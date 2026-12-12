@@ -160,6 +160,14 @@ pub struct SettingsView {
     pub z_offset_shown: bool,
     /// The machine's maximum feed in mm/min: where the Speed field's bar ends (Frage 438 A).
     pub max_speed_mm_min: u64,
+    /// The active head's optical power in W, which the watts line under Power reads
+    /// (`specs/qg91-machine-heads` criterion 13); absent without one (criterion 14).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub head_w: Option<f64>,
+    /// The Air flow field while the machine copy has an Air pump (`specs/qg91-machine-heads`
+    /// criterion 36); absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub air_flow: Option<super::air_flow::AirFlowView>,
 }
 
 /// The lower part of an unfolded row (`specs/0111` criterion 20).
@@ -399,6 +407,10 @@ pub(super) struct PageFacts {
     pub(super) placed: HashMap<NodeId, String>,
     /// The effective-feed line of each Engrave kind that has one (`specs/0174` criterion 22).
     pub(super) effective: HashMap<NodeId, String>,
+    /// The active head's optical power (`specs/qg91-machine-heads` criterion 13).
+    pub(super) head_w: Option<curvyo_laser_core::OpticalPower>,
+    /// The Air pump's Default flow, `None` without an Air pump (criterion 36).
+    pub(super) air_default: Option<u8>,
 }
 
 impl PageFacts {
@@ -415,6 +427,8 @@ impl PageFacts {
             raster: session.raster_facts(),
             placed: session.placed_lines(),
             effective: session.effective_feed_lines(),
+            head_w: session.active_head_watts(),
+            air_default: session.active_air_pump().map(|p| p.default_flow.get()),
         }
     }
 }
@@ -541,6 +555,8 @@ pub(super) fn settings_view(
         }),
         z_offset_shown: page.motorised_z,
         max_speed_mm_min: u64::from(page.max_feed.get()),
+        head_w: page.head_w.map(curvyo_laser_core::OpticalPower::watts),
+        air_flow: super::air_flow::air_flow_view(&read, page.air_default),
     })
 }
 

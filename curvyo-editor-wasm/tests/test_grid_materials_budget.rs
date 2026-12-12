@@ -47,6 +47,7 @@ fn recipe_12() -> TestRecipe {
     TestRecipe::new(&RecipeDefaults {
         max_feed,
         set: None,
+        spot: None,
     })
     .with_field(RecipeField::Count(Side::Columns), "12", max_feed)
     .unwrap()
@@ -154,6 +155,7 @@ fn records(history: usize) -> Vec<(String, String)> {
                             Set {
                                 numbers: numbers(kind),
                                 source: SetSource::Typed,
+                                set_for_w: None,
                             },
                         )
                     })

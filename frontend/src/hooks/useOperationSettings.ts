@@ -32,6 +32,9 @@ export interface OperationSettingsApi {
   edit: (id: OperationId, role: SettingsRole, field: SettingsField, value: number) => string;
   /** Reset to material of `id`. */
   reset: (id: OperationId) => boolean;
+  /** Types `text` into the Air flow of `id` (empty: the Air pump's default,
+   * `specs/qg91-machine-heads` criterion 36); the chip text, empty when taken. */
+  airFlow: (id: OperationId, text: string) => string;
 }
 
 const SKIP_MS = 5000;
@@ -101,5 +104,15 @@ export function useOperationSettings(editor: OperationSettingsEditor): Operation
     [getSession, sync],
   );
 
-  return { skip, pick, pickAll, usePick, edit, reset };
+  const airFlow = useCallback(
+    (id: OperationId, text: string) => {
+      const session = getSession();
+      if (!session) return "";
+      const chip = session.set_operation_air_flow(operationIdText(id), text);
+      sync();
+      return chip;
+    },
+    [getSession, sync],
+  );
+  return { skip, pick, pickAll, usePick, edit, reset, airFlow };
 }

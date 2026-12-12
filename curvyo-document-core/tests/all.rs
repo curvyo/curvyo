@@ -317,6 +317,8 @@ mod image_format;
 mod images;
 #[path = "join_split_outline_records.rs"]
 mod join_split_outline_records;
+#[path = "laser_air_pump_format.rs"]
+mod laser_air_pump_format;
 #[path = "laser_burn_format.rs"]
 mod laser_burn_format;
 #[path = "laser_heads_format.rs"]
@@ -327,6 +329,8 @@ mod laser_output_format;
 mod laser_path_options_format;
 #[path = "laser_settings_format.rs"]
 mod laser_settings_format;
+#[path = "laser_watts_format.rs"]
+mod laser_watts_format;
 #[path = "layers_format.rs"]
 mod layers_format;
 #[path = "layers_model.rs"]

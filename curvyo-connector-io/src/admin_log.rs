@@ -142,6 +142,26 @@ pub enum AdminEvent {
         /// The cause.
         detail: String,
     },
+    /// A configured hook at the connector's start (ADR gy9m R7): its add-on, name, path and
+    /// SHA-256, or why it cannot run.
+    Hook {
+        /// The add-on id.
+        id: String,
+        /// `<hook> <path> sha256=<hex>`, or `<hook> <cause>`.
+        detail: String,
+    },
+    /// A hook call failed: `<event> <cause>`.
+    HookFailed {
+        /// The add-on id.
+        id: String,
+        /// `<event> <cause>`.
+        detail: String,
+    },
+    /// An owner resumed without the add-ons for the rest of the job.
+    AddonSkipped {
+        /// The add-on id.
+        id: String,
+    },
 }
 
 /// `owner` or `member`, as the file and `curvyoctl` write a role.
@@ -231,6 +251,9 @@ impl AdminEvent {
             Self::ServiceRemoved { name } => ("service-removed", name.clone(), String::new()),
             Self::ServiceDone { name, counter } => ("service-done", name.clone(), counter.clone()),
             Self::ServiceDropped { detail } => ("service-dropped", String::new(), detail.clone()),
+            Self::Hook { id, detail } => ("hook", id.clone(), detail.clone()),
+            Self::HookFailed { id, detail } => ("hook-failed", id.clone(), detail.clone()),
+            Self::AddonSkipped { id } => ("addon-skipped", id.clone(), String::new()),
         }
     }
 }

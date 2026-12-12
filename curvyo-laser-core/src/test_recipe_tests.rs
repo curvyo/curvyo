@@ -11,6 +11,7 @@ fn defaults() -> RecipeDefaults {
     RecipeDefaults {
         max_feed: feed(6000),
         set: None,
+        spot: None,
     }
 }
 
@@ -38,6 +39,7 @@ fn a_new_grid_follows_criterion_6_and_g7() {
     let slow = TestRecipe::new(&RecipeDefaults {
         max_feed: feed(5),
         set: None,
+        spot: None,
     });
     assert_eq!(slow.axis(Side::Rows).min().steps(), 1, "at least 1 mm/min");
 }
@@ -175,6 +177,7 @@ fn a_freed_parameter_moves_to_the_shared_values_with_its_default() {
             },
             interval: None,
         }),
+        spot: None,
     };
     let from_set = recipe.with_axis_param(Side::Columns, Param::Passes, &with_set);
     assert_eq!(from_set.fixed(Param::Power).unwrap().to_string(), "45");

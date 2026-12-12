@@ -17,12 +17,24 @@ import {
   refusalText,
 } from "./connectorText.ts";
 import { type JobListMessage } from "./jobList.ts";
+import { type AddonsMessage, type AddonsSlot, NO_ADDONS, addonsOf } from "./addonsView.ts";
 import { NO_SERVICE, type ServiceSlot, type ServiceTasksMessage, tasksOf } from "./serviceState.ts";
 import { notStartedText } from "./sendText.ts";
 
 /** The one press of a profile's connector controls that waits for its answer; the others of the
  * Machine block and the Machine controls footer are greyed meanwhile (`specs/0118` M11). */
-export type Busy = "test" | "pair" | "send" | "start" | "resume" | "pause" | "stop" | "unlock" | "home" | "frame";
+export type Busy =
+  | "test"
+  | "pair"
+  | "send"
+  | "start"
+  | "resume"
+  | "resume_without_addons"
+  | "pause"
+  | "stop"
+  | "unlock"
+  | "home"
+  | "frame";
 
 /** What the page knows of the pairing of a profile; `unknown` until it was read. */
 export type Link = "unknown" | "paired" | "not_paired" | "no_longer_paired" | "key_changed";
@@ -81,6 +93,8 @@ export interface LinkEntry {
   jobList: JobListMessage | null;
   /** The connector's maintenance tasks (`specs/zxzg-machine-maintenance`). */
   service: ServiceSlot;
+  /** The add-ons the connector drives by hooks (`specs/qg91-machine-heads` criterion 43). */
+  addons: AddonsSlot;
   /** What the connector's controller reported at its last identify (`specs/0127` G19). */
   controller: ControllerInfo | null;
   /** The connection dropped while a job was in flight; the last values stay. */
@@ -125,6 +139,8 @@ type Payload =
   | { profileId: string; kind: "jobList"; list: JobListMessage }
   | { profileId: string; kind: "service"; tasks: ServiceTasksMessage }
   | { profileId: string; kind: "serviceUnsupported" }
+  | { profileId: string; kind: "addons"; addons: AddonsMessage }
+  | { profileId: string; kind: "addonsUnsupported" }
   | { profileId: string; kind: "sending"; name: string }
   | { profileId: string; kind: "lost" }
   | { profileId: string; kind: "failed"; error: LinkError }
@@ -165,6 +181,7 @@ const EMPTY: LinkEntry = {
   status: null,
   jobList: null,
   service: NO_SERVICE,
+  addons: NO_ADDONS,
   controller: null,
   lost: false,
   held: null,
@@ -334,15 +351,21 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
       case "serviceUnsupported":
         patch(profileId, { service: { tasks: null, unsupported: true, live: true } });
         break;
+      case "addons":
+        patch(profileId, { addons: addonsOf(payload.addons) });
+        break;
+      case "addonsUnsupported":
+        patch(profileId, { addons: { ...NO_ADDONS, unsupported: true } });
+        break;
       case "sending":
         patch(profileId, { sendingName: payload.name, discarded: null });
         break;
       case "lost":
-        patch(profileId, { service: { ...get(profileId).service, live: false } });
+        patch(profileId, { service: { ...get(profileId).service, live: false }, addons: NO_ADDONS });
         if (jobIsActive(get(profileId).status?.state ?? { name: "Idle" })) patch(profileId, { lost: true });
         break;
       case "failed":
-        patch(profileId, { service: { ...get(profileId).service, live: false } });
+        patch(profileId, { service: { ...get(profileId).service, live: false }, addons: NO_ADDONS });
         if (payload.error.kind === "keyChanged" || payload.error.kind === "noLongerPaired") {
           linkFailure(profileId, payload.error);
         } else if (jobIsActive(get(profileId).status?.state ?? { name: "Idle" })) {

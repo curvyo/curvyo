@@ -73,3 +73,104 @@ Implementer, 2026-12-11. Criteria 1 to 12 of `specification.md` (prefix `MH`); d
 1. `feat(curvyo-laser-core)`: tasks 1 to 4 (record format 10, copy keys, effective limit).
 2. `feat(curvyo-editor-wasm)`: tasks 5 to 8 (format 110, the job follows, the pick, the Machines tab).
 3. `feat(frontend)`: tasks 9 and 10.
+
+---
+
+# Plan for slices 2 and 3 (head in the job; spot size and test grid)
+
+Implementer, 2026-12-12. Criteria 13 to 33 (`MH`); decisions `adrs.md` H9 to H12 and the build order steps 5 and
+6; `ux-notes.md` sections 12, 13, 15 and 17 (HU13 to HU20, HUX7 to HUX16). Frage 41dv built on recommendation B.
+Slice 4 (criteria 34 to 57) is not part of this plan.
+
+## Numbers
+
+| What | Number |
+|---|---|
+| Project `CURRENT_FORMAT_VERSION` | **110 to 111**: `op_settings.set_for_w`; head `spot_mm` in the copy's `heads` (slice 4 extends 111, no second bump) |
+| Laser material record (`material_record_file.rs`) | **5 to 6**: `set_for_w` on a set and a pick set, written only when present; the key in a format 5 or older record is damage; `newer_format.json` moves to 7 |
+| Laser machine-profile record (`machine_profile_file.rs`) | **10 to 11**: head `spot_mm`, written only when present; the key in a format 10 record is damage; `newer_format.json` moves to 12 |
+
+## Tasks (build order, each test-first)
+
+- [x] **11. Core: `head_watts.rs`** (MH 15, 18, 19, 20). `mismatch(set_for, head)` (exact tenths), `scale_power` (integer,
+  half up, clamped 1 to 100 %), `scale_lowest` (0 to 100 %, never above the scaled power), `remembered(set_w, head_w)`
+  (`head_w.map(|h| set_w.unwrap_or(h))`: nothing without head watts, criterion 14 over 15). Tests: 10 % 10 W on 40 W is
+  2.5 %, 40 % 40 W on 10 W is 100 %, 1 % 10 W on 1000 W is 1 %, equal tenths no mismatch.
+- [x] **12. Core: `set_for_w` in `op_settings`** (MH 15, 24). `StoredSettings.set_for_w`, key `set_for_w` (watts, one
+  decimal), a bad value is the damage `BadWatts`; Scale power on stored settings (own numbers change, a link gets power
+  overrides). Tests: round trip, damage, absent reads none.
+- [x] **13. Core: material record 6** (MH 16, 17, 24, 25). `Set.set_for_w`, written only when present (sets and pick
+  sets); `judge` takes the watts; `unmark` keeps them (Proposal); typed sets carry none. Goldens
+  `materials/format6_set_for_w.json`, every format 5 golden reads unchanged, `set_for_w` in format 5 is damage,
+  `newer_format.json` is 7.
+- [x] **14. Core: spot size** (MH 26, 27, 29, 30, 31). `head_spot.rs`: `SpotSize` (hundredths, 1 to 200), `Head.spot`,
+  chip "Spot size is 0.01 to 2 mm.", `spot_mm` in the record and the copy, `new_interval(set_interval, spot)`,
+  `grid_interval_range(spot)` (s/2 half up, 2s, clamped); `RecipeDefaults.spot`. Record 11, golden
+  `machine_profiles/format11_spot.json`, `spot_mm` in format 10 is damage, `newer_format.json` is 12.
+- [x] **15. Document: format 111, `scale_power` and `scale_all`** (MH 19, 20, 24, 31). Version and doc comment, one
+  command writing `op_settings` and `op_options` of several operations in one step, labels and history names, goldens
+  `laser_watts_v111.curvyo` and `laser_spot_v111.curvyo`, export goldens' version.
+- [x] **16. Editor: remembered watts and the checks** (MH 13 to 23). Stamp `set_for_w` on a typed Power, Use material,
+  Use pick, a material refresh, Reset to material and a new operation (Proposal); Own numbers keeps it. Settings view
+  sends the head's watts; Output checks get the mismatch lines with an acting button and the fold at 10; Scale power
+  and Scale all; the machine line names the head; the Materials tab set view sends its watts; judging stamps the page's
+  head watts when the page's machine is the test's. Tests: one undo step, G-code byte-identical with a mismatch.
+- [x] **17. Editor: spot size** (MH 26 to 30, 32). `head.<i>.spot`, the Head pick's detail, a new Engrave / Engrave +
+  Outline / Image takes the spot as its interval unless the material set has one, a new Test grid's Interval axis.
+- [x] **18. Frontend** (MH 13, 17 to 20, 23, 26). Watts line under Power, `for 40 W` in the set heading, the check's
+  acting button and the fold, the Spot size line, the Head pick's detail truncation. Vitest.
+- [x] **19. Docs** design-system rows, `adrs.md` as built, `specs/README.md` format row.
+
+## Commits (3)
+
+1. `feat(curvyo-laser-core)`: tasks 11 to 14 (material record 6, laser record 11).
+2. `feat(curvyo-editor-wasm)`: tasks 15 to 17 (project 111).
+3. `feat(frontend)`: tasks 18 and 19.
+
+---
+
+# Plan for slice 4 (add-ons, air pump flow)
+
+Implementer, 2026-12-12. Criteria 34 to 57 (`MH`); decisions `adrs.md` H13 to H22, ADR gy9m (option A, "As built /
+refined" R1 to R10); `ux-notes.md` section 14 (HU21 to HU32). Build order steps 7 to 9 of `adrs.md`.
+
+## Numbers
+
+| What | Number |
+|---|---|
+| Project `CURRENT_FORMAT_VERSION` | stays **111** (raised by slice 2): the copy's `addons`, `output_format` `grblhal`, `op_settings.air_flow_pct` |
+| Laser machine-profile record | stays **11** (raised by slice 3): `addons` (written only when not empty, Proposal: keeps `format11_spot.json` byte-identical) and `grblhal`; either in a format 10 record is damage |
+| `CONFIG_FORMAT` (connector) | **3 to 4**, needed only by a file with `[[addons]]` |
+| `PROTOCOL_VERSION` | stays 1: `GetAddons`, `Addons`, `Status.addon_failure`, `Resume.skip_addons` are additive |
+
+## Tasks (build order, each test-first)
+
+- [x] **20. Core: the Air pump** (MH 34, 35, 37). `machine_profile_addons.rs`: `FlowPercent`, `AnalogOutput`,
+  `HookAddonId`, `Drive`, `AirPump`, `Addon`, edits with chips, record and copy JSON (strict and lenient).
+  Golden `machine_profiles/format11_spot_air_pump.json`.
+- [x] **21. Core: `air_flow_pct` and `grblhal`** (MH 36, 38, 39). `StoredSettings.air_flow_pct` (damage `BadFlow`;
+  a material pick and refresh keep it), `OutputFormat::GrblHal` (label "grblHAL", same extension).
+- [x] **22. Core: the writer** (MH 38 to 41). `job_write_addon.rs`: `AirOut` (`for_export`), `block_flow`, the
+  `M67` and marker lines at each changed flow, laser off; `Job.air`, `Block.flow`. Goldens in
+  `tests/fixtures/output/addons/`.
+- [x] **23. Document: format 111 extended** (MH 37). Doc comment, goldens `laser_air_pump_v111.curvyo`,
+  `laser_addon_damaged_v111.curvyo`.
+- [x] **24. Connector core `addon`** (MH 40, 41, 45, 47, 48, 50, 52 to 54, 57). Configuration and validation
+  (`CONFIG_FORMAT` 4 only with `[[addons]]`), marker grammar, events and their environment, `values_before`, failure
+  decision, `GetAddons`/`Addons`, `Status.addon_failure`, `Resume.skip_addons`, goldens.
+- [x] **25. Connector io `hooks`** (MH 46, 48, 51, 55, 56). Folders and the pure verdict, spawn with the cleared
+  environment, runner thread with an injected limit, `pwm_sysfs::run`, the SHA-256 audit line.
+- [x] **26. Streamer, hub and server** (MH 49 to 55). Marker hold in `grbl/stream.rs`, runner calls outside the hub
+  lock, pause on failure, Resume and Resume without the add-on, `end stopped` at start, `--hooks-dir`, the
+  `curvyo-hook-pwm-sysfs` binary, `apply-config` refusals.
+- [x] **27. Editor** (MH 34 to 39, 42 to 44). Machines tab add-on keys and steps, the Air flow field, `AirOut` for
+  Send from the connector's answer, the two Output checks, `GetAddons` in the watcher, id table and marker round
+  trip against the connector core.
+- [x] **28. Frontend** (MH 34 to 36, 43, 44, 52, 53). `AddOnsGroup`, the Air flow field, Connection group lines,
+  the pause line and "Resume without the add-on".
+- [x] **29. Docs** `docs/guides/connector-hooks.md`, `specs/README.md` rows, `adrs.md` as built.
+
+## Not automated
+
+The `M67` Q scale on a real grblHAL board (H16) and PWM on a real Raspberry Pi (criterion 56): the customer tries both
+at the demo.

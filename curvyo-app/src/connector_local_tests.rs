@@ -85,6 +85,7 @@ impl Rig {
                 state_dir: state_dir.to_owned(),
                 host_name: "test".to_owned(),
                 timing: ServerTiming::default(),
+                hooks: None,
             })
             .map_err(|e| Failure::Other {
                 text: e.to_string(),

@@ -1,6 +1,7 @@
 //! The edits of one material record: sets per laser, tests, judging, note and photo
 //! (ADR 0058 §2, §3; `specs/0112` criteria 17 to 26).
 
+use crate::machine_profile_heads::OpticalPower;
 use crate::material::{
     CellIndex, MAX_HISTORY_ENTRIES, MAX_MATERIAL_NAME_CHARS, MachineTie, PickKind, SetKind,
     SetNumbers, Thickness, next_modified,
@@ -165,6 +166,7 @@ impl Material {
         let set = Set {
             numbers,
             source: SetSource::Typed,
+            set_for_w: None,
         };
         self.write_set(machine, kind, set, stamp)?;
         self.touch(stamp.now);
@@ -289,7 +291,8 @@ impl Material {
     /// `pick`, and its numbers (the two axis values over the shared values) the laser's set of
     /// the recipe's kind for Best (with a `set` entry), else the laser's pick set (no entry),
     /// source the test. A tap on the pick's cell changes nothing (G14); the session sends it to
-    /// [`Self::unmark`].
+    /// [`Self::unmark`]. The set keeps `set_for_w`, the watts of the head active on the page the
+    /// test was judged on (`specs/qg91-machine-heads` criterion 16).
     ///
     /// # Errors
     /// No such test or cell, no change, 16 lasers or 500 entries.
@@ -298,6 +301,7 @@ impl Material {
         id: TestId,
         cell: CellIndex,
         pick: PickKind,
+        set_for_w: Option<OpticalPower>,
         stamp: Stamp<'_>,
     ) -> Result<(), RecordRefusal> {
         let test = &self.tests[self.test_index(id)?];
@@ -311,6 +315,7 @@ impl Material {
         let set = Set {
             numbers: test.recipe.cell_values(cell.column, cell.row),
             source: SetSource::Test(id),
+            set_for_w,
         };
         let written = match pick {
             PickKind::Best => self.write_set(&machine, kind, set, stamp),
@@ -348,9 +353,11 @@ impl Material {
         let ours = |set: Option<&Set>| set.is_some_and(|s| s.source == SetSource::Test(id));
         if pick == PickKind::Best {
             if let Some(set) = self.set_for(&machine.id, kind).filter(|s| ours(Some(s))) {
+                // the numbers stay, so do the watts they were found with (Proposal)
                 let typed = Set {
                     numbers: set.numbers,
                     source: SetSource::Typed,
+                    set_for_w: set.set_for_w,
                 };
                 self.write_set(&machine, kind, typed, stamp)?;
             }

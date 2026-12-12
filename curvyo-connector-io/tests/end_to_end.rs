@@ -63,7 +63,9 @@ fn the_demo_path_from_pairing_to_revoke() {
     connection.send(&Message::Pause).unwrap();
     let paused = wait_state(&mut connection, State::Paused);
     assert!(line_of(&paused) >= line_of(&moving));
-    connection.send(&Message::Resume).unwrap();
+    connection
+        .send(&Message::Resume { skip_addons: false })
+        .unwrap();
     wait_state(&mut connection, State::Running);
     let before = line_of(&paused);
     wait_for(&mut connection, |s| line_of(s) > before);

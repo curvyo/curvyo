@@ -80,6 +80,9 @@ pub struct Block {
     /// Whether air assist is on while it burns (only on a machine with air assist, ADR 0098
     /// decision 6).
     pub air: bool,
+    /// The Air pump's flow for it (its own, else the default); `None` without an Air pump
+    /// (`specs/qg91-machine-heads` adrs H15).
+    pub flow: Option<crate::machine_profile_addons::FlowPercent>,
 }
 
 impl Block {
@@ -176,6 +179,9 @@ pub struct Job {
     pub moves: Vec<Move>,
     /// The raster sweeps the `Sweep` moves point into; each pass reuses the same sweeps.
     pub sweeps: Vec<Arc<Sweep>>,
+    /// How the Air pump's flow is written; `None` writes no add-on line (adrs H15). Built as for
+    /// Export; Send replaces it from the connector's answer.
+    pub air: Option<crate::job_write_addon::AirOut>,
 }
 
 impl Job {

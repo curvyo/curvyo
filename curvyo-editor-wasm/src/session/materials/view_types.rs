@@ -177,6 +177,10 @@ pub struct SetView {
     /// The other picks of the kind (Second best, Fastest, Deepest), read only (`specs/0146`
     /// criterion 9).
     pub other_picks: Vec<OtherPickView>,
+    /// "for 40 W", the watts the set was saved for (`specs/qg91-machine-heads` criterion 17);
+    /// absent when it has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub for_watts: Option<String>,
 }
 
 /// One pick set under a laser's set of its kind.

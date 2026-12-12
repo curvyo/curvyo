@@ -8,6 +8,7 @@
 )]
 
 mod access;
+pub mod addon;
 mod admin;
 mod assembly;
 mod axis_values;

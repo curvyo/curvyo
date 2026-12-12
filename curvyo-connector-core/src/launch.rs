@@ -181,6 +181,7 @@ impl LocalSettings {
                 lines_per_second: DEFAULT_LINES_PER_SECOND,
                 alarm_at_line: None,
             },
+            addons: Vec::new(),
         });
         let host = if self.reachable {
             "0.0.0.0"

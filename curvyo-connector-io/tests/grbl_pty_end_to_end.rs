@@ -118,7 +118,7 @@ fn g23_the_whole_demo_over_a_real_pty() {
     c.send(&Message::Pause).unwrap();
     wait_state(&mut c, State::Paused);
     assert!(!pty.sim.lock().unwrap().laser_lit(), "no beam while held");
-    c.send(&Message::Resume).unwrap();
+    c.send(&Message::Resume { skip_addons: false }).unwrap();
     wait_state(&mut c, State::Running);
     c.send(&Message::Stop).unwrap();
     let stopped = State::Done {

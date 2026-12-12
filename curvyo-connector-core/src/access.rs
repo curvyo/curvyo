@@ -70,12 +70,14 @@ fn kind(message: &Message) -> Kind {
         | Message::JobChunk { .. }
         | Message::Start { .. }
         | Message::Pause
-        | Message::Resume
+        | Message::Resume { .. }
         | Message::Stop
         | Message::Unlock
         | Message::Home
         | Message::JogStop
         | Message::GetServiceTasks { .. }
+        | Message::GetAddons
+        | Message::Addons { .. }
         | Message::MarkServiceDone { .. }
         | Message::Welcome { .. }
         | Message::Authenticated { .. }
@@ -174,6 +176,7 @@ mod tests {
                 lines_per_second: 20,
                 alarm_at_line: None,
             },
+            addons: Vec::new(),
         }
     }
 
@@ -209,7 +212,7 @@ mod tests {
             ("GetStatus", Message::GetStatus),
             ("Start", Message::Start { job_id: id }),
             ("Pause", Message::Pause),
-            ("Resume", Message::Resume),
+            ("Resume", Message::Resume { skip_addons: false }),
             ("Stop", Message::Stop),
             ("Unlock", Message::Unlock),
             ("Home", Message::Home),

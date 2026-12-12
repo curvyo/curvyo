@@ -24,6 +24,7 @@ fn fake() -> ConnectorConfig {
             lines_per_second: 20,
             alarm_at_line: None,
         },
+        addons: Vec::new(),
     }
 }
 

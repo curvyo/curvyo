@@ -44,6 +44,9 @@ export interface PickRow {
   disabled?: boolean;
   /** The row's accessible name where the shown detail does not say it all. */
   ariaLabel?: string;
+  /** A long detail is cut at its end and the name keeps at least 96 px (the Head pick,
+   * `specs/qg91-machine-heads` HU20); otherwise the detail keeps its width. */
+  cutDetail?: boolean;
 }
 
 
@@ -366,7 +369,7 @@ export function InlinePickList({
                   >
                     {Symbol ? <Symbol size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden className="shrink-0" /> : null}
                     {row.status === undefined ? (
-                      <span className="min-w-0 flex-1 truncate">{row.name}</span>
+                      <span className={`${row.cutDetail ? "min-w-[96px]" : "min-w-0"} flex-1 truncate`}>{row.name}</span>
                     ) : (
                       <span className="flex min-w-0 flex-1 flex-col py-0.5">
                         <span className="truncate">{row.name}</span>
@@ -377,7 +380,9 @@ export function InlinePickList({
                         </span>
                       </span>
                     )}
-                    <span className="shrink-0 tabular-nums text-[var(--panel-muted-fg)]">{row.detail}</span>
+                    <span className={`${row.cutDetail ? "min-w-0 truncate" : "shrink-0"} tabular-nums text-[var(--panel-muted-fg)]`}>
+                      {row.detail}
+                    </span>
                   </div>
                 </Tooltip>
               );

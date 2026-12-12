@@ -294,4 +294,25 @@ impl WasmSession {
     pub fn reset_operation_to_material(&mut self, id: &str) -> bool {
         node(id).is_some_and(|id| self.session.reset_operation_to_material(id))
     }
+
+    /// Scale power of operation `id` on a head mismatch (`specs/qg91-machine-heads` criterion
+    /// 19). Whether it changed.
+    pub fn scale_operation_power(&mut self, id: &str) -> bool {
+        node(id).is_some_and(|id| self.session.scale_operation_power(id))
+    }
+
+    /// Types `text` into the Air flow of operation `id` (`specs/qg91-machine-heads` criterion
+    /// 36): empty returns to the Air pump's default. The chip, empty when taken.
+    pub fn set_operation_air_flow(&mut self, id: &str, text: &str) -> String {
+        node(id)
+            .map(|id| self.session.set_operation_air_flow(id, text))
+            .and_then(Result::err)
+            .unwrap_or_default()
+    }
+
+    /// Scale all mismatching operations (`specs/qg91-machine-heads` criterion 20). Whether it
+    /// changed.
+    pub fn scale_all_operation_power(&mut self) -> bool {
+        self.session.scale_all_operation_power()
+    }
 }

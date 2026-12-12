@@ -2,6 +2,7 @@
 //! ADR 0064 §9 to §11, ADR 0065): the job built from the page, its caches, the Toolpath view, the
 //! play bar, the exports not yet saved.
 
+mod addon_send;
 mod commands;
 mod cut_keys;
 pub(in crate::session) mod effect_cache;
@@ -34,7 +35,7 @@ mod tab_facts;
 mod tests;
 mod toolpath;
 mod user_origin;
-mod view_json;
+pub(in crate::session) mod view_json;
 
 use std::collections::HashSet;
 

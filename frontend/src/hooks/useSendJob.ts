@@ -4,6 +4,7 @@ import type { JobExportEditor } from "@/hooks/useJobExport";
 import { listFull } from "@/lib/jobList";
 import { linkStore } from "@/hooks/useLinkEntry";
 import { type LinkEntry } from "@/lib/connectorLink";
+import { addonsAnswer } from "@/lib/addonsView";
 import { controllerWord } from "@/lib/connectorText";
 import { flushMaterialWrites } from "@/lib/materialsFile";
 import { parseExportNotice } from "@/lib/outputText";
@@ -59,12 +60,14 @@ export function useSendJob(editor: JobExportEditor): SendApi {
       const [state, word] = machineOf(entry);
       const dialect = entry.controller?.dialect ?? "";
       const mode = entry.controller?.mode ?? "";
-      const told = `${state}|${word}|${dialect}|${mode}`;
+      const addons = addonsAnswer(entry.addons);
+      const told = `${state}|${word}|${dialect}|${mode}|${addons}`;
       const session = getSession();
       if (!session || toldMachine.current === told) return;
       toldMachine.current = told;
       session.set_send_machine(state, word);
       session.set_send_controller(dialect, mode);
+      session.set_connector_addons(addons);
       sync();
     },
     [getSession, sync],
@@ -77,9 +80,11 @@ export function useSendJob(editor: JobExportEditor): SendApi {
       const [state, word] = machineOf(entry);
       const dialect = entry.controller?.dialect ?? "";
       const mode = entry.controller?.mode ?? "";
-      toldMachine.current = `${state}|${word}|${dialect}|${mode}`;
+      const addons = addonsAnswer(entry.addons);
+      toldMachine.current = `${state}|${word}|${dialect}|${mode}|${addons}`;
       session.set_send_machine(state, word);
       session.set_send_controller(dialect, mode);
+      session.set_connector_addons(addons);
       const starts = session.send_will_start();
       sync();
       return starts;

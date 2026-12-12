@@ -121,16 +121,47 @@ pub(super) fn laser_fields(p: &MachineProfile, builtin: bool) -> Vec<MachineFiel
             builtin,
         ),
         field("air_assist", "Air assist", on(v.air_assist), "", s, builtin),
-        field(
-            "output",
-            "Output",
-            curvyo_laser_core::job::name(v.output_format).to_owned(),
-            "",
-            FieldKind::Text,
-            builtin,
-        ),
+        laser_output(v.output_format, builtin),
     ]);
     out
+}
+
+/// A laser's Output (`specs/qg91-machine-heads` adrs H14): a pick of GRBL and grblHAL on an own
+/// machine, "Output GRBL" on a built-in.
+fn laser_output(format: curvyo_laser_core::OutputFormat, builtin: bool) -> MachineFieldView {
+    use curvyo_laser_core::OutputFormat;
+    let name = curvyo_laser_core::job::name;
+    if builtin {
+        return field(
+            "output",
+            "Output",
+            name(format).to_owned(),
+            "",
+            FieldKind::Text,
+            true,
+        );
+    }
+    let mut pick = field(
+        "output",
+        "Output",
+        format.as_str().to_owned(),
+        "",
+        FieldKind::Pick,
+        false,
+    );
+    pick.rows = Some(
+        OutputFormat::ALL
+            .iter()
+            .map(|f| super::PickRowView {
+                id: f.as_str(),
+                name: name(*f),
+                detail: "",
+                status: (!f.hardware_tested()).then_some(super::UNTESTED_ON_HARDWARE),
+                selected: *f == format,
+            })
+            .collect(),
+    );
+    pick
 }
 
 /// The Focus point mode's pulse (`specs/0118` 35 a, W60 to W62), greyed while Laser mode is off;

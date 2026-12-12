@@ -23,6 +23,8 @@ mod fixture_slot;
 mod fixture_snap;
 mod fixture_stored;
 mod grid_layout;
+mod head_spot;
+mod head_watts;
 mod image_adjust_ai;
 mod image_adjust_cache;
 mod image_adjust_field_specs;
@@ -76,11 +78,13 @@ mod job_sweep;
 mod job_sweep_order;
 mod job_timeline;
 mod job_write;
+mod job_write_addon;
 mod job_write_frame;
 mod job_write_grbl;
 pub mod lbrn2;
 mod library_merge;
 mod machine_profile;
+mod machine_profile_addons;
 mod machine_profile_copy;
 mod machine_profile_file;
 mod machine_profile_fixtures;
@@ -243,7 +247,8 @@ pub mod job {
     pub use crate::job_timeline::{
         Head, Timeline, duration_text, estimate_text, length_text, lengths_text, readout_text,
     };
-    pub use crate::job_write::{extension, file_type, name, write, write_frame};
+    pub use crate::job_write::{extension, file_type, name, write, write_frame, write_with_air};
+    pub use crate::job_write_addon::{AirOut, block_flow, marker_line};
     pub use crate::job_write_frame::FRAME_FEED;
     pub use crate::job_write_grbl::{coordinate, s_value};
     pub use crate::output_settings::{
@@ -376,6 +381,8 @@ pub use grid_layout::{
     GridArea, GridLayout, GridPadding, GridSpec, Lattice, Number, TAPE_BAND_MM, Tape, TapeEdge,
     TapeEdges, Tick, layout,
 };
+pub use head_spot::{SpotSize, grid_interval_range, new_interval};
+pub use head_watts::{mismatch, remembered, scale_lowest, scale_power, scale_settings, set_watts};
 pub use library_merge::{merge_machine_record, merge_material_record};
 pub use machine_profile::{
     Acceleration, BaudRate, Connection, DefaultNumbers, FeedRate, FocusPulse, GENERIC_LASER_ID,
@@ -384,6 +391,10 @@ pub use machine_profile::{
     clamp_acceleration, clamp_address, clamp_baud, clamp_default_power, clamp_default_speed,
     clamp_feed, clamp_name, clamp_port, clamp_power, clamp_rapid, clamp_work_area, clamp_work_side,
     edit_max_feed, grouped, is_valid_work_side, machine_size_offer, save_as_name,
+};
+pub use machine_profile_addons::{
+    Addon, AddonError, AirPump, AnalogOutput, Drive, FlowPercent, HookAddonId, MAX_ADDONS,
+    add_air_pump, air_pump, air_pump_mut,
 };
 pub use machine_profile_copy::{
     CopyRead, DAMAGED_NAME_NOTICE, ProfileCopy, align_due, differs, read_copy, sets_differ,

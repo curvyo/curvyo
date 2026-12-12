@@ -2,6 +2,7 @@
 //! family with its machines, built-ins first, each row's line 2 and body fields, and the inline
 //! offer to update the pages after an edit.
 
+mod addons;
 mod block;
 mod connection;
 mod edit;
@@ -172,6 +173,10 @@ pub struct MachineRowView {
     /// and on every other family.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub heads: Option<heads::HeadsView>,
+    /// The Add-ons section of a maker's laser (`specs/qg91-machine-heads` criterion 34); absent
+    /// on a built-in and on every other family.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub addons: Option<addons::AddonsView>,
     /// The Motion group of a maker's laser (`specs/0174` UX 1): Rapid and Acceleration with the
     /// state of each value; plain lines on a built-in, `None` elsewhere.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -391,27 +396,7 @@ impl Session {
                 .profiles
                 .listed()
                 .into_iter()
-                .map(|p| {
-                    let builtin = p.is_builtin();
-                    MachineRowView {
-                        id: p.id.clone(),
-                        name: p.values.name.clone(),
-                        line2: laser_line2(p),
-                        builtin,
-                        used: false,
-                        fields: fields::laser_fields(p, builtin),
-                        connection: (!builtin).then(|| ConnectionView {
-                            connector_address: p.connection.connector_address.clone(),
-                            controller_port: p.connection.controller_port.clone(),
-                            baud_rate: p.connection.baud_rate.get(),
-                        }),
-                        work_areas: None,
-                        tools: None,
-                        heads: (!builtin)
-                            .then(|| heads::heads_view(&p.values.heads, p.values.max_feed.get())),
-                        motion: Some(fields::motion_view(p, builtin)),
-                    }
-                })
+                .map(laser_row)
                 .collect(),
             Family::Plotter => self
                 .plotter_profiles()
@@ -433,6 +418,7 @@ impl Session {
                         work_areas: Some(work_area_views(&p.values.work_areas)),
                         tools: fields::plotter_tools(&p.values, builtin),
                         heads: None,
+                        addons: None,
                         motion: None,
                     }
                 })
@@ -457,6 +443,7 @@ impl Session {
                         work_areas: Some(work_area_views(&p.values.work_areas)),
                         tools: None,
                         heads: None,
+                        addons: None,
                         motion: None,
                     }
                 })
@@ -477,10 +464,34 @@ impl Session {
                         work_areas: None,
                         tools: None,
                         heads: None,
+                        addons: None,
                         motion: None,
                     }
                 })
                 .collect(),
         }
+    }
+}
+
+/// The row of the laser record `p`: a maker's has Connection, Heads and Add-ons.
+fn laser_row(p: &curvyo_laser_core::MachineProfile) -> MachineRowView {
+    let builtin = p.is_builtin();
+    MachineRowView {
+        id: p.id.clone(),
+        name: p.values.name.clone(),
+        line2: laser_line2(p),
+        builtin,
+        used: false,
+        fields: fields::laser_fields(p, builtin),
+        connection: (!builtin).then(|| ConnectionView {
+            connector_address: p.connection.connector_address.clone(),
+            controller_port: p.connection.controller_port.clone(),
+            baud_rate: p.connection.baud_rate.get(),
+        }),
+        work_areas: None,
+        tools: None,
+        heads: (!builtin).then(|| heads::heads_view(&p.values.heads, p.values.max_feed.get())),
+        addons: (!builtin).then(|| addons::addons_view(&p.values.addons)),
+        motion: Some(fields::motion_view(p, builtin)),
     }
 }

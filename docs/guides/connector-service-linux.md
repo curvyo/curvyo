@@ -119,6 +119,16 @@ stopped job can over-count by at most what was in that buffer. A GP-GL job sent 
 and G-code without a Z move, cannot be measured: the task then says "This job type is not
 measured" until the next job that can.
 
+## Add-ons and hooks
+
+An air pump (or another add-on) can be driven from the connector's host by a **hook**, a program
+root installs in `/usr/lib/curvyo-connector/hooks/` or `/etc/curvyo-connector/hooks/` and an owner
+enables by name in `connector.toml` (`[[addons]]`, configuration format 4). The shipped
+`pwm-sysfs` hook is the binary `curvyo-hook-pwm-sysfs`; install it with
+`sudo install -o root -g root -m 0755 curvyo-hook-pwm-sysfs /usr/lib/curvyo-connector/hooks/pwm-sysfs`.
+The contract, the trust rule and the Raspberry Pi PWM setup are in
+[connector-hooks.md](connector-hooks.md).
+
 ## Reset
 
 `curvyoctl reset --confirm workshop-laser` stops a running job, deletes the state (clients, logs and maintenance tasks) and ends the

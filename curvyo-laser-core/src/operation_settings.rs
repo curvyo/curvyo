@@ -5,6 +5,8 @@
 use serde_json::{Map, Value, json};
 
 use crate::machine_profile::{DefaultNumbers, FeedRate};
+use crate::machine_profile_addons::{FlowPercent, read_flow};
+use crate::machine_profile_heads::OpticalPower;
 use crate::material::{
     Interval, MAX_MATERIAL_NAME_CHARS, Passes, PickKind, PowerPercent, SetKind, Settings,
 };
@@ -153,6 +155,11 @@ pub struct StoredSettings {
     pub material: Option<MaterialLink>,
     /// The typed numbers over a linked operation; always empty without a link.
     pub overrides: Overrides,
+    /// The watts its power was set for (`specs/qg91-machine-heads` criterion 15); `None` when it
+    /// remembers nothing.
+    pub set_for_w: Option<OpticalPower>,
+    /// The operation's air flow (criterion 36); `None` is the Air pump's Default flow.
+    pub air_flow_pct: Option<FlowPercent>,
 }
 
 /// Why a stored `op_settings` does not read: it is kept, runs nothing and is never repaired.
@@ -174,6 +181,11 @@ pub enum SettingsDamage {
     /// An `interval_mm` in an `outline` set or override, or on a kind without an interval, or one
     /// out of range (ADR 0056 §5).
     BadInterval,
+    /// A `set_for_w` that is no watts value of 0.1 to 1,000 W in whole tenths
+    /// (`specs/qg91-machine-heads` adrs H10).
+    BadWatts,
+    /// An `air_flow_pct` that is no whole number 0 to 100 (adrs H13).
+    BadFlow,
 }
 
 /// The stored value as read; an absent value reads as own numbers (`specs/0150` criterion 15).
@@ -186,6 +198,10 @@ pub enum SettingsRead {
 }
 
 const SET_KEYS: [&str; 3] = ["power_pct", "speed_mm_min", "passes"];
+/// The key of the remembered watts.
+const KEY_SET_FOR_W: &str = "set_for_w";
+/// The key of the operation's air flow.
+const KEY_AIR_FLOW: &str = "air_flow_pct";
 /// The key of the hatch interval in `main` and `overrides.main`.
 const KEY_INTERVAL: &str = "interval_mm";
 
@@ -366,7 +382,14 @@ pub fn read_settings(
 
 fn read_stored(value: &Value, kind: OperationKind) -> Result<StoredSettings, SettingsDamage> {
     let map = value.as_object().ok_or(SettingsDamage::NotAMap)?;
-    let known = ["main", "outline", "material", "overrides"];
+    let known = [
+        "main",
+        "outline",
+        "material",
+        "overrides",
+        KEY_SET_FOR_W,
+        KEY_AIR_FLOW,
+    ];
     if map.keys().any(|k| !known.contains(&k.as_str())) {
         return Err(SettingsDamage::UnknownKey);
     }
@@ -389,12 +412,27 @@ fn read_stored(value: &Value, kind: OperationKind) -> Result<StoredSettings, Set
         (Some(_), None) => return Err(SettingsDamage::BadOverride),
         (Some(value), Some(_)) => read_overrides(value, kind)?,
     };
+    let set_for_w = match map.get(KEY_SET_FOR_W) {
+        None => None,
+        Some(value) => Some(
+            value
+                .as_f64()
+                .and_then(OpticalPower::from_stored)
+                .ok_or(SettingsDamage::BadWatts)?,
+        ),
+    };
+    let air_flow_pct = match map.get(KEY_AIR_FLOW) {
+        None => None,
+        Some(value) => Some(read_flow(value).ok_or(SettingsDamage::BadFlow)?),
+    };
     Ok(StoredSettings {
         main,
         interval,
         outline,
         material,
         overrides,
+        set_for_w,
+        air_flow_pct,
     })
 }
 
@@ -409,6 +447,8 @@ impl StoredSettings {
             outline: (kind == OperationKind::EngraveOutline).then(|| outline.unwrap_or(main)),
             material: None,
             overrides: Overrides::default(),
+            set_for_w: None,
+            air_flow_pct: None,
         }
     }
 
@@ -446,6 +486,12 @@ impl StoredSettings {
                 }
                 map.insert("overrides".to_owned(), Value::Object(roles));
             }
+        }
+        if let Some(watts) = self.set_for_w {
+            map.insert(KEY_SET_FOR_W.to_owned(), json!(watts.watts()));
+        }
+        if let Some(flow) = self.air_flow_pct {
+            map.insert(KEY_AIR_FLOW.to_owned(), json!(flow.get()));
         }
         Value::Object(map)
     }

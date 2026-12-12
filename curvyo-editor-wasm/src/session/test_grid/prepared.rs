@@ -135,7 +135,8 @@ impl Session {
     }
 
     /// The defaults a recipe on the active page takes (criterion 6, G7): the machine's maximum
-    /// feed and the picked material's set of `kind` for the page's laser.
+    /// feed, the picked material's set of `kind` for the page's laser and the active head's spot
+    /// (`specs/qg91-machine-heads` criterion 29).
     pub(in crate::session) fn recipe_defaults(
         &self,
         material: Option<&MaterialRef>,
@@ -152,6 +153,7 @@ impl Session {
         RecipeDefaults {
             max_feed: self.active_max_feed(),
             set,
+            spot: self.active_spot(),
         }
     }
 

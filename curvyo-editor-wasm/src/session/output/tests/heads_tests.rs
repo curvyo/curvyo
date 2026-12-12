@@ -9,7 +9,7 @@ use crate::session::Session;
 
 /// A laser page with a square, a Cut at 24,000 mm/min, and the maker's machine "Ortur LM3"
 /// (24,000 mm/min) with the three heads of criterion 3, the page on it.
-fn lm3() -> (Session, NodeId, String, NodeId) {
+pub(super) fn lm3() -> (Session, NodeId, String, NodeId) {
     let (mut s, square) = laser_with_square();
     let op = cut(&mut s, &[square]);
     let id = s.duplicate_machine("generic-laser", [5; 16], 1).unwrap();
@@ -46,7 +46,7 @@ fn row(s: &Session, id: &str) -> Value {
         .unwrap()
 }
 
-fn picker(s: &Session) -> Value {
+pub(super) fn picker(s: &Session) -> Value {
     serde_json::from_str::<Value>(&s.machine_picker_json()).unwrap()["heads"].clone()
 }
 
@@ -240,7 +240,7 @@ fn c12_the_job_file_follows_the_limit_and_names_no_head() {
     );
 }
 
-fn s_active_machine(s: &Session) -> String {
+pub(super) fn s_active_machine(s: &Session) -> String {
     serde_json::from_str::<Value>(&s.machine_picker_json()).unwrap()["id"]
         .as_str()
         .unwrap()
@@ -334,7 +334,7 @@ fn c2_c8_a_head_edit_undoes_and_redoes_with_the_record() {
         .find_map(|w| w["text"].as_str())
         .unwrap();
     assert!(
-        text.contains("\"format_version\": 10") && text.contains("\"heads\""),
+        text.contains("\"format_version\": 11") && text.contains("\"heads\""),
         "{text}"
     );
 }

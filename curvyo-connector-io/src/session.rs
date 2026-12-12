@@ -1,6 +1,7 @@
 //! One connection of the connector: the peer check, TLS, the WebSocket, the hello, the access
 //! gate, login and pairing, and the relay of messages to the hub.
 
+mod addons;
 #[cfg(test)]
 mod gate_tests;
 mod motion;
@@ -74,6 +75,8 @@ struct Session {
     service_updates: Option<Receiver<Message>>,
     /// The client asked for the units form of the maintenance tasks (MM11).
     service_units: bool,
+    /// The add-ons this connection follows once it sent `GetAddons` (ADR gy9m R8).
+    addon_updates: Option<Receiver<Message>>,
 }
 
 #[allow(clippy::result_large_err)] // the signature tungstenite's callback asks for
@@ -150,6 +153,7 @@ pub fn serve(
         read_wait: None,
         service_updates: None,
         service_units: false,
+        addon_updates: None,
     };
     session
         .hub
@@ -302,11 +306,11 @@ impl Session {
                 }
             }
         }
-        if !self.flush_service(socket) {
+        if !self.flush_service(socket) || !self.flush_addons(socket) {
             return false;
         }
         match self.limiter.due(now) {
-            Some(status) => send(socket, status),
+            Some(status) => send(socket, self.addon_form(status)),
             None => true,
         }
     }
@@ -414,6 +418,7 @@ impl Session {
             | Message::EditServiceTask { .. }
             | Message::RemoveServiceTask { .. }
             | Message::MarkServiceDone { .. } => self.on_service(socket, message, peer),
+            Message::GetAddons => self.on_get_addons(socket),
             Message::Unlock => {
                 let status = self.hub.unlock(peer, now);
                 self.limiter.answered(now);
@@ -434,7 +439,9 @@ impl Session {
                 if answers.iter().any(|m| matches!(m, Message::Status { .. })) {
                     self.limiter.answered(now);
                 }
-                answers.into_iter().all(|m| send(socket, m))
+                answers
+                    .into_iter()
+                    .all(|m| send(socket, self.addon_form(m)))
             }
         }
     }
@@ -452,7 +459,7 @@ impl Session {
 
     /// The job list, then the current status: a connection starts with both (`specs/0132` L3).
     pub(super) fn send_list_and_status(&mut self, socket: &mut Socket) -> bool {
-        send(socket, self.hub.job_list()) && send(socket, self.hub.status())
+        send(socket, self.hub.job_list()) && send(socket, self.addon_form(self.hub.status()))
     }
 
     /// The connection is now `name` with `role`: it gets the statuses and is told who it is.

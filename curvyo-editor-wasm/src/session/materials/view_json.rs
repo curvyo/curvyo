@@ -96,6 +96,12 @@ fn set_view(kind: SetKind, set: &Set, laser: &LaserSets) -> SetView {
             .interval
             .map(curvyo_laser_core::settings::Interval::mm),
         source: source_text(set),
+        for_watts: set.set_for_w.map(|watts| {
+            format!(
+                "for {}",
+                crate::session::operations::head_watts::watts_text(watts)
+            )
+        }),
     }
 }
 
@@ -447,6 +453,7 @@ mod raster_tests {
         let defaults = RecipeDefaults {
             max_feed: curvyo_laser_core::FeedRate::default(),
             set: None,
+            spot: None,
         };
         let engrave = TestRecipe::new(&defaults).with_kind(SetKind::Engrave, &defaults);
         let record = |recipe: TestRecipe| TestRecord {

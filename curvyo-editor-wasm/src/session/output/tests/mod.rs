@@ -1,6 +1,7 @@
 //! Session tests of `specs/0029-laser-job-preview-and-output` Part C, one file per criterion group;
 //! this module holds their shared laser page builders.
 
+mod addons_tests;
 mod burn_0166_tester;
 mod burn_cut_out_tests;
 mod burn_engrave_tests;
@@ -12,6 +13,7 @@ mod focus_tests;
 mod frame_tests;
 mod group_tests;
 mod heads_tests;
+mod heads_watts_tests;
 mod image_kind_tests;
 mod part_tests;
 mod play_tests;

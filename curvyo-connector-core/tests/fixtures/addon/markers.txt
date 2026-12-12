@@ -1,0 +1,17 @@
+(curvyo addon air 40) -> air 40
+(curvyo addon air 0) -> air 0
+(curvyo addon air 100) -> air 100
+(curvyo addon pump-2 7) -> pump-2 7
+G1 X10 Y10 -> line
+(curvyo) -> line
+; curvyo addon air 40 -> line
+(curvyo addon air 101) -> bad
+(curvyo addon air 040) -> bad
+(curvyo addon air -1) -> bad
+(curvyo addon air  40) -> bad
+(curvyo addon Air 40) -> bad
+(curvyo addon ../x 40) -> bad
+(curvyo addon air 40 1) -> bad
+(curvyo addon air 40)x -> bad
+(curvyo addon air) -> bad
+(curvyo addon aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 40) -> bad

@@ -155,7 +155,7 @@ fn a13_a_members_resume_waits_and_an_owner_resumes_it() {
     let out = rig.from(&phone(), Message::Pause);
     assert_eq!(out.commands, vec![ControllerCommand::Pause]);
     assert_eq!(rig.machine.state(), State::Paused);
-    let out = rig.from(&phone(), Message::Resume);
+    let out = rig.from(&phone(), Message::Resume { skip_addons: false });
     assert_eq!(out.commands, Vec::new());
     assert_eq!(rig.machine.state(), State::AwaitingLocalStart);
     assert!(matches!(
@@ -175,7 +175,7 @@ fn a14_a_stop_of_a_waiting_resume_stops_the_paused_job_through_the_controller() 
     rig.start(&laptop());
     rig.from(&phone(), Message::Pause);
     rig.machine.handle(Event::Held);
-    rig.from(&phone(), Message::Resume);
+    rig.from(&phone(), Message::Resume { skip_addons: false });
     assert!(rig.machine.waits_for_resume());
     let out = rig.from(&phone(), Message::Stop);
     assert_eq!(out.commands, vec![ControllerCommand::Stop]);
@@ -194,8 +194,8 @@ fn a14_an_owners_resume_of_a_waiting_resume_waits_for_the_controller_on_a_real_m
     rig.start(&laptop());
     rig.from(&laptop(), Message::Pause);
     rig.machine.handle(Event::Held);
-    rig.from(&phone(), Message::Resume);
-    let out = rig.from(&laptop(), Message::Resume);
+    rig.from(&phone(), Message::Resume { skip_addons: false });
+    let out = rig.from(&laptop(), Message::Resume { skip_addons: false });
     assert_eq!(out.commands, vec![ControllerCommand::Resume]);
     assert_eq!(rig.machine.state(), State::Paused);
     rig.machine.handle(Event::Resumed);

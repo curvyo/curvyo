@@ -1,0 +1,5 @@
+#!/bin/sh
+# Appends its environment (without the shell's own PWD, SHLVL and _) to record.out next to it.
+dir=$(dirname "$0")
+env | grep -v -e '^PWD=' -e '^SHLVL=' -e '^_=' | sort >> "$dir/record.out"
+echo "--" >> "$dir/record.out"

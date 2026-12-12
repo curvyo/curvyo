@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::machine_profile::FeedRate;
+use crate::machine_profile_heads::OpticalPower;
 use crate::material::{
     Interval, MAX_HISTORY_ENTRIES, MAX_MATERIAL_NAME_CHARS, MachineTie, Passes, PowerPercent,
     SetKind, SetNumbers, Settings, Thickness,
@@ -33,7 +34,14 @@ use crate::test_id::TestId;
 /// `fastest` and `deepest` beside `best`, and a laser entry the `picks` sets after `sets`; a
 /// record of format 2 to 4 reads as is and is written back as format 5 at its next save, one
 /// holding either is damaged.
-pub const RECORD_FORMAT_VERSION: u64 = 5;
+///
+/// Format 6 (`specs/qg91-machine-heads` adrs H9, H10) lets a set and a pick set carry
+/// `set_for_w`, the head's watts it was saved for, written only when known; a record of format 2
+/// to 5 reads as is and is written back as format 6 at its next save, one holding the key is
+/// damaged.
+pub const RECORD_FORMAT_VERSION: u64 = 6;
+/// The record format of `set_for_w`.
+const RECORD_FORMAT_WATTS: u64 = 6;
 /// The oldest record format this build reads; format 1 is skipped as older.
 const OLDEST_READ_FORMAT: u64 = 2;
 /// The largest record text that is read or written (ADR 0058 §6, 640 KiB since ADR 0093
@@ -111,6 +119,8 @@ pub(crate) struct SetJson {
     pub(crate) passes: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) interval_mm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) set_for_w: Option<f64>,
     pub(crate) source: Value,
 }
 
@@ -168,7 +178,7 @@ pub(crate) fn material_read(
 ///
 /// # Errors
 /// [`RecordFileError::OtherFamily`] for a `kind` of another family this build knows (ADR 0097 §4),
-/// [`RecordFileError::Newer`] above format 4 or for a `kind` this build does not know,
+/// [`RecordFileError::Newer`] above format 6 or for a `kind` this build does not know,
 /// [`RecordFileError::Older`] for format 1, and
 /// [`RecordFileError::Damaged`] with one reason for every damage of ADR 0055 §3 and ADR 0058 §6.
 /// Nothing is written on read.
@@ -383,6 +393,7 @@ fn read_lasers(
                 },
             )?;
             let source = read_source(&set.source)?;
+            let set_for_w = read_set_watts(set.set_for_w, version)?;
             if let SetSource::Test(id) = source {
                 // A source naming no test at all is a deleted test (its id stays reserved,
                 // criterion 25 of 0112); a test that exists must fit the set.
@@ -395,7 +406,14 @@ fn read_lasers(
                     )));
                 }
             }
-            sets.insert(kind, Set { numbers, source });
+            sets.insert(
+                kind,
+                Set {
+                    numbers,
+                    source,
+                    set_for_w,
+                },
+            );
         }
         let picks = read_picks(laser.picks, &machine, tests, version)?;
         out.push(LaserSets {
@@ -440,6 +458,22 @@ fn read_entry(entry: EntryJson, version: u64) -> Result<HistoryEntry, RecordFile
     })
 }
 
+/// The watts of a set or pick set of a record of format `version`: none before format 6.
+pub(crate) fn read_set_watts(
+    stored: Option<f64>,
+    version: u64,
+) -> Result<Option<OpticalPower>, RecordFileError> {
+    match stored {
+        None => Ok(None),
+        Some(_) if version < RECORD_FORMAT_WATTS => {
+            Err(damaged(format!("A format-{version} record holds watts.")))
+        }
+        Some(watts) => OpticalPower::from_stored(watts)
+            .map(Some)
+            .ok_or_else(|| damaged(format!("Watts {watts} are outside 0.1 to 1,000 W."))),
+    }
+}
+
 pub(crate) fn machine_json(machine: &MachineTie) -> MachineJson {
     MachineJson {
         id: machine.id.clone(),
@@ -476,6 +510,7 @@ pub fn write_record(material: &Material) -> String {
                 speed_mm_min: n.speed_mm_min,
                 passes: n.passes,
                 interval_mm: n.interval_mm,
+                set_for_w: set.set_for_w.map(OpticalPower::watts),
                 source: source_json(&set.source),
             }
         })

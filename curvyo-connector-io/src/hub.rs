@@ -1,6 +1,7 @@
 //! The state shared by all connections of one connector, under one lock: the job machine, its
 //! controller, the mode, the pairing code, the paired clients and the fan-out of status messages.
 
+mod addons;
 mod exit;
 mod journal;
 mod link;
@@ -179,6 +180,8 @@ pub(crate) struct Inner {
     /// The serial port the current controller choice names; a serial thread of another port
     /// (one a new configuration replaced) attaches and loses nothing.
     serial_port: Option<String>,
+    /// The add-on hooks (ADR gy9m).
+    addons: addons::AddonState,
 }
 
 /// One turn of the serial thread: the bytes to write and whether to close the port.
@@ -306,6 +309,7 @@ impl Hub {
                 configured_by: None,
                 window_told: false,
                 serial_port: serial_port_of(&settings.controller),
+                addons: addons::AddonState::default(),
             }),
             started,
             clients: Clients::new(&settings.state_dir),
@@ -348,7 +352,8 @@ impl Hub {
     /// The current `Status`.
     #[must_use]
     pub fn status(&self) -> Message {
-        self.lock().machine.status()
+        let inner = self.lock();
+        with_addon_cause(&inner, inner.machine.status())
     }
 
     /// The current job state.
@@ -373,7 +378,12 @@ impl Hub {
         // and no answer shows a dead link as `Running` (G15).
         self.turn(&mut inner, &[], now);
         if message == Message::GetStatus {
-            return vec![inner.machine.status()];
+            return vec![with_addon_cause(&inner, inner.machine.status())];
+        }
+        if let Message::Resume { skip_addons } = message
+            && let Some(answer) = self.addon_resume(&mut inner, skip_addons, peer)
+        {
+            return answer;
         }
         let mut direct = Vec::new();
         self.apply(
@@ -519,6 +529,9 @@ impl Hub {
             let output = inner.machine.handle(event);
             for command in &output.commands {
                 inner.service_start(command);
+                if let ControllerCommand::StartAt { from_line, .. } = command {
+                    inner.addons.restart_from = Some(*from_line);
+                }
                 if matches!(command, ControllerCommand::Start { .. }) {
                     inner.job_name = inner
                         .machine
@@ -566,6 +579,7 @@ impl Hub {
     }
 
     fn route(&self, inner: &mut Inner, message: Message, direct: &mut Vec<Message>) {
+        let message = with_addon_cause(inner, message);
         match message {
             Message::Status { .. } | Message::JobList { .. } => inner
                 .subscribers
@@ -585,6 +599,12 @@ impl Hub {
             other => direct.push(other),
         }
     }
+}
+
+/// `message` with the add-on pause cause when it is a `Status` of a job paused for a hook
+/// (ADR gy9m R6); the session leaves it out for a connection that did not ask for add-ons.
+fn with_addon_cause(inner: &Inner, message: Message) -> Message {
+    curvyo_connector_core::addon::with_failure(message, inner.addons.pause_cause())
 }
 
 /// The streamer's tick period.

@@ -34,7 +34,7 @@ fn a_picture_test_keeps_its_source_and_strength_axis_byte_for_byte() {
     let material = read(&text).unwrap();
     assert_eq!(
         write_record(&material),
-        text.replacen("\"format_version\": 4,", "\"format_version\": 5,", 1)
+        text.replacen("\"format_version\": 4,", "\"format_version\": 6,", 1)
     );
     let picture_test = material.test(TestId::parse("7ST4R").unwrap()).unwrap();
     let recipe = &picture_test.recipe;
@@ -71,7 +71,7 @@ fn a_format_3_record_reads_as_is_and_is_written_as_format_4() {
     let written = write_record(&material);
     assert_eq!(
         written,
-        text.replacen("\"format_version\": 3,", "\"format_version\": 5,", 1)
+        text.replacen("\"format_version\": 3,", "\"format_version\": 6,", 1)
     );
     assert_eq!(read(&written).unwrap(), material);
 }
@@ -105,6 +105,7 @@ fn the_strength_axis_follows_the_picture_source() {
     let defaults = RecipeDefaults {
         max_feed: curvyo_laser_core::FeedRate::new(6000).unwrap(),
         set: None,
+        spot: None,
     };
     let image = TestRecipe::new(&defaults).with_kind(SetKind::Image, &defaults);
     let refused = image.with_axis_param(Side::Columns, Param::Strength, &defaults);

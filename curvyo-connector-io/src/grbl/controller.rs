@@ -72,6 +72,8 @@ pub struct GrblController {
     /// An alarm came while the Home command's `$H` was in flight: its `ok` ends nothing.
     pub(super) home_alarmed: bool,
     pub(super) stream: Option<Stream>,
+    /// The add-ons the connector drives by hooks (ADR gy9m R5); empty: markers pass as comments.
+    addon_ids: Vec<String>,
     pub(super) stop: Option<Stop>,
     /// An alarm raised during the stop, shown after `Stopped` (G9).
     pub(super) deferred_alarm: bool,
@@ -169,6 +171,7 @@ impl GrblController {
             owed: VecDeque::new(),
             home_alarmed: false,
             stream: None,
+            addon_ids: Vec::new(),
             stop: None,
             deferred_alarm: false,
             expect_banner: false,
@@ -405,8 +408,35 @@ impl GrblController {
                 elapsed_ms: 0,
                 detail: texts::failed_at(refused.line, refused.cause.text()),
             }),
-            Ok(lines) => self.begin_stream(lines, at),
+            Ok(lines) => {
+                let stream = self.addon_stream(Stream::new(lines, at), &job.text);
+                self.begin(stream);
+            }
         }
+    }
+
+    /// `stream` held for the add-on hooks when the connector drives any: the job's markers of a
+    /// configured add-on wait for their `set`; a marker of another id passes as the comment it is,
+    /// with a terminal line.
+    pub(super) fn addon_stream(&mut self, mut stream: Stream, text: &str) -> Stream {
+        use curvyo_connector_core::addon::{MarkerRead, read_marker};
+        if self.addon_ids.is_empty() {
+            return stream;
+        }
+        let mut markers = std::collections::BTreeMap::new();
+        for (line, raw) in (1_u32..).zip(text.lines()) {
+            match read_marker(raw.trim()) {
+                MarkerRead::Marker { id, value } if self.addon_ids.contains(&id) => {
+                    markers.insert(line, (id, value));
+                }
+                MarkerRead::Line => {}
+                MarkerRead::Marker { .. } | MarkerRead::Bad => self.notices.push(format!(
+                    "Job line {line}: add-on marker not configured, passed on"
+                )),
+            }
+        }
+        stream.hold_for_addons(markers);
+        stream
     }
 
     /// Streams the prepared `lines`: a job's or a frame's.
@@ -580,6 +610,27 @@ impl Controller for GrblController {
             self.note_arrival();
         }
         self.take()
+    }
+
+    fn set_addons(&mut self, ids: Vec<String>) {
+        self.addon_ids = ids;
+        if self.addon_ids.is_empty()
+            && let Some(stream) = self.stream.as_mut()
+        {
+            stream.skip_addons();
+        }
+    }
+
+    fn addon_wait(&self) -> Option<crate::grbl::stream::AddonWait> {
+        self.stream.as_ref().and_then(Stream::addon_wait)
+    }
+
+    fn addon_passed(&mut self) {
+        let owed = self.owed_bytes();
+        if let Some(stream) = self.stream.as_mut() {
+            stream.addon_passed();
+            stream.fill(owed, &mut self.out);
+        }
     }
 }
 

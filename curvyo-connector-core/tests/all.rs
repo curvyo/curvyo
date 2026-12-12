@@ -17,6 +17,8 @@ mod acceptance_0118_2d_tester;
 mod acceptance_0118_2e_tester;
 #[path = "acceptance_0132_tester.rs"]
 mod acceptance_0132_tester;
+#[path = "addons_qg91.rs"]
+mod addons_qg91;
 #[path = "chunk_assembly.rs"]
 mod chunk_assembly;
 #[path = "confirming_machine.rs"]

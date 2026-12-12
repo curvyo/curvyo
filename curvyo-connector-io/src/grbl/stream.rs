@@ -1,6 +1,7 @@
 //! One job streaming to GRBL (`specs/0127` G6, G8 to G11): the prepared lines, what is in flight,
 //! the hold and the running time without pauses. Pure: time comes in as `at`.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::grbl::flow::Flow;
@@ -53,6 +54,22 @@ pub struct Stream {
     entry: usize,
     /// The job line of the first line after the entry (1 for a whole job).
     first_line: u32,
+    /// The add-ons this job drives: their markers by job line (ADR gy9m R5); empty for a job
+    /// without hooks, a frame, or once every add-on was skipped.
+    markers: BTreeMap<u32, (String, u8)>,
+    /// Nothing goes out until the add-ons' `start` (and a restart's values) ran.
+    addon_gate: bool,
+    /// The marker whose `set` the stream waits for, every line before it answered.
+    addon_due: Option<(String, u8)>,
+}
+
+/// What the stream waits for from the add-on hooks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AddonWait {
+    /// The job's `start` calls, before its first line.
+    Gate,
+    /// The `set` of a marker, every line before it answered.
+    Set(String, u8),
 }
 
 impl Stream {
@@ -70,7 +87,45 @@ impl Stream {
             finished_at_report: None,
             entry: 0,
             first_line: 1,
+            markers: BTreeMap::new(),
+            addon_gate: false,
+            addon_due: None,
         }
+    }
+
+    /// Holds the stream for add-on hooks: the job waits for `start`, and each marker of `markers`
+    /// (job line, add-on, value) waits for its `set`. Without markers nothing changes.
+    pub fn hold_for_addons(&mut self, markers: BTreeMap<u32, (String, u8)>) {
+        self.addon_gate = true;
+        self.markers = markers;
+    }
+
+    /// What the stream waits for from the hooks, if anything.
+    #[must_use]
+    pub fn addon_wait(&self) -> Option<AddonWait> {
+        if self.addon_gate {
+            return Some(AddonWait::Gate);
+        }
+        self.addon_due
+            .clone()
+            .map(|(id, value)| AddonWait::Set(id, value))
+    }
+
+    /// The awaited calls succeeded (or were skipped): the gate opens, a due marker counts as
+    /// answered without being sent.
+    pub fn addon_passed(&mut self) {
+        if self.addon_gate {
+            self.addon_gate = false;
+        } else if self.addon_due.take().is_some() {
+            let job_line = self.job_line(self.next);
+            self.flow.push(job_line, 0);
+            self.next += 1;
+        }
+    }
+
+    /// Every add-on is skipped for the rest of the job: markers pass as the empty lines they are.
+    pub fn skip_addons(&mut self) {
+        self.markers.clear();
     }
 
     /// A restart from `first_line` (`specs/0118` 2e, adrs R9): the `entry` lines, then `lines`,
@@ -121,7 +176,7 @@ impl Stream {
     /// Writes the next lines that fit beside `other` bytes of non-job lines; empty lines count
     /// as they come. Nothing goes out unless the job runs.
     pub fn fill(&mut self, other: usize, out: &mut Vec<u8>) {
-        if self.hold != Hold::Running {
+        if self.hold != Hold::Running || self.addon_gate || self.addon_due.is_some() {
             return;
         }
         while let Some(line) = self.lines.get(self.next) {
@@ -129,6 +184,16 @@ impl Stream {
                 break;
             }
             let job_line = self.job_line(self.next);
+            if self.next >= self.entry
+                && let Some(marker) = self.markers.get(&job_line)
+            {
+                // The marker waits until every line before it is answered (`G4 P0` makes that
+                // "executed"), then for its `set`; it is never sent.
+                if self.flow.is_idle() {
+                    self.addon_due = Some(marker.clone());
+                }
+                break;
+            }
             if line.eq_ignore_ascii_case("M0") {
                 // The connector holds here itself, so GRBL stays Idle and takes jogs (CN41).
                 self.hold = Hold::Change {

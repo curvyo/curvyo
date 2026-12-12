@@ -24,3 +24,10 @@ export function useLinkEntry(profileId: string | null, address: string, active: 
   }, [profileId, address, active, bootstrapping]);
   return entry;
 }
+
+/** The add-ons the connector of `profileId` announced, read without following the connector
+ * (`specs/qg91-machine-heads` UX 14.2, 14.5): the Machines tab's readers. */
+export function useAddonsSlot(profileId: string): LinkEntry["addons"] {
+  const snapshot = () => linkStore.get(profileId).addons;
+  return useSyncExternalStore(linkStore.subscribe, snapshot, snapshot);
+}

@@ -40,6 +40,7 @@ pub fn fake_config(lines_per_second: u32) -> ConnectorConfig {
             lines_per_second,
             alarm_at_line: None,
         },
+        addons: Vec::new(),
     }
 }
 
@@ -52,6 +53,7 @@ pub fn service_config(dir: &std::path::Path, window: Duration) -> ServiceConfig 
             maintenance_window: window,
             ..ServerTiming::default()
         },
+        hooks: None,
     }
 }
 

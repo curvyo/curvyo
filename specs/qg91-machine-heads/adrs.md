@@ -353,6 +353,61 @@ on GRBL: no `M67`, a warn line. Hook not announced: no marker, a warn line. Boar
 the job fails at that line. A hook call fails: the connector pauses (gy9m decision 3). Never a
 blocked Send.
 
+**As built (H9 to H12, slices 2 and 3; implementer 2026-12-12).**
+- **Numbers:** project 111, laser record 11, material record 6, each raised once. `newer_format.json` fixtures
+  moved to 12 (laser) and 7 (material). Goldens: `laser_watts_v111.curvyo`, `laser_spot_v111.curvyo`,
+  `machine_profiles/format11_spot.json`, `materials/format6_set_for_w.json`. The H9 name
+  `format11_spot_air_pump.json` is left to slice 4; this golden holds spots only, and slice 4's `addons: []`
+  will change record 11's canonical text, so it needs a golden of its own rather than regenerating this one.
+- **`set_for_w` in `op_settings` is strict:** a value that is no whole tenth of 0.1 to 1,000 W is the damage
+  `BadWatts` (the operation reads as Damaged settings, as every other bad key of the register). A `set_for_w` or
+  `spot_mm` key in a record of the format before is damage, as `heads` in a format 9 record.
+- **When the watts are stamped:** a typed Power, Use material, Use pick, Reset to material, a material refresh
+  (also the save refresh, per page head) and a **new operation** (Proposal: otherwise a new operation never shows a
+  mismatch after a head swap). Own numbers keeps them; a typed speed or passes keeps them; the derived fill at save
+  writes none. With no head watts nothing is remembered, also when the material set has watts (criterion 14 over
+  15; H10's "set's watts else head's" applies only while the head has watts).
+- **Material sets:** judging a cell stores the watts of the active page's head when that page's machine is the
+  test's laser, else none; a typed set keeps none; Unmark of Best keeps the watts with its numbers (Proposal).
+- **Scale power** also scales an Image operation's Grey lowest power (H11 finding, a deviation from criterion
+  19's "every other number stays"); the power is clamped to 1 to 100 % (a result below 1 % becomes 1 %). Both
+  registers are written by one new command `write_operation_settings_and_options` in one step.
+- **Machine line (criterion 23):** the built laser line has no work area ("Ortur LM3 · GRBL"), so the head name
+  is inserted after the profile name: "Ortur LM3 · LU3-40A 40 W · GRBL".
+- **Spot (H12):** `SpotSize` lives in `head_spot.rs` (`machine_profile_heads.rs` stays under 500 lines). A new
+  grid's Interval axis reads the spot through `RecipeDefaults.spot`; an existing grid that changes an axis to
+  Interval takes the same default (a freed parameter takes the defaults, criterion 6 of `0112`).
+
+**As built (H13 to H22, slice 4; implementer 2026-12-12).**
+- **Numbers:** project 111 and laser record 11 extended, not raised again; `CONFIG_FORMAT` 4 only for a file with
+  `[[addons]]`; protocol stays 1. **Deviation (Proposal):** the record writes `addons` only when not empty (H13 said
+  always, `[]` when empty), so `format11_spot.json` keeps its bytes and record 11 with an Air pump has its own golden
+  `format11_spot_air_pump.json`. `addons` or `grblhal` in a format 10 record is damage.
+- **Laser core:** `machine_profile_addons.rs` (`FlowPercent`, `AnalogOutput`, `HookAddonId`, `Drive`, `AirPump`,
+  `Addon`), `op_settings.air_flow_pct` (damage `BadFlow`; a material pick, a refresh and Own numbers keep it),
+  `OutputFormat::GrblHal` ("grblHAL", "Untested on hardware" in the pick). `job_write_addon.rs`: `AirOut::for_export`,
+  `Block.flow`, `Job.air`; the lines go before a block's first move after `M5` under M3, `M67 E<n> Q0` after the final
+  `M5`, no marker after the last operation. Send writes through `write_with_air` with the air of the connector's answer.
+- **Gate rows (deviation):** the two add-on checks are built in the editor (`output/addon_send.rs`), as slice 2's
+  mismatch lines, not in `job_gate_rows.rs`; they never block. An Air pump on the Hook drive without an id shows the
+  "not available" check and writes no marker (HUX10).
+- **Connector:** core `addon` (config with string fields checked by `check_addons`, so a refusal names its field;
+  marker; events; `on_failure`; wire types and `with_failure`). io `hooks` (folders, pure `verdict`, `call`, `Runner`,
+  `pwm_sysfs::run`, `sha256_hex`) and `hub/addons.rs`: the GRBL `Stream` holds a job behind a gate until `start` ran and
+  at each marker until the lines before it are answered and `set` ran (the marker counts as an answered line, never
+  sent); a failed call injects the host's Pause; Resume retries; an owner's `Resume { skip_addons }` skips (a member's
+  is `OwnerRequired`); the job's end queues `end`; at start `start_hooks` writes the audit lines and `end stopped`.
+  `Status.addon_failure` reaches only connections that sent `GetAddons`. `Addons` carries `end_failed` (HUX11: until
+  the next successful `end` or a restart). The marker of an unknown id passes as the empty line `prepare` makes of a
+  comment, with a terminal line (the journal, not `jobs.log`: deviation). The watcher sends `GetAddons` after
+  `GetServiceTasks` and tells the two `UnknownType` answers apart by their order.
+- **Not built in this slice:** the server-level end-to-end test of the `curvyo-hook-pwm-sysfs` binary (R9's second
+  test; the logic is tested in `-io`), a hub-level test of Restart from line's values (the core's `values_before` is
+  tested), `curvyoctl` integration tests with `[[addons]]` (the core table and the hub's `ApplyConfig` test cover the
+  refusals).
+- **Not testable in CI:** the `M67` Q scale on a real grblHAL board (H16) and PWM on a real Raspberry Pi with
+  `dtoverlay=pwm` and the unit drop-in (criterion 56); both are for the demo.
+
 ## Build order of the PR (all three specs, 2026-12-12)
 
 Each step builds and passes the gate on its own. The PR's five commits (§8): {1, 2} safety

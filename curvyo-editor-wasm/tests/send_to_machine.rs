@@ -297,7 +297,7 @@ fn s17_the_whole_path_from_pairing_to_a_second_send() {
     wait_state(&mut app, State::Running);
     app.send(&Message::Pause).unwrap();
     wait_state(&mut app, State::Paused);
-    app.send(&Message::Resume).unwrap();
+    app.send(&Message::Resume { skip_addons: false }).unwrap();
     wait_state(&mut app, State::Running);
     app.send(&Message::Stop).unwrap();
     wait_state(

@@ -26,6 +26,14 @@ pub const USE_PICK_COMMIT_LABEL: &str = "use_pick";
 pub const EDIT_OPERATION_SETTINGS_COMMIT_LABEL: &str = "edit_operation_settings";
 /// The label of Reset to material (criterion 24).
 pub const RESET_TO_MATERIAL_COMMIT_LABEL: &str = "reset_to_material";
+/// The label of Scale power on one operation's head mismatch (`specs/qg91-machine-heads` criterion
+/// 19).
+pub const SCALE_POWER_COMMIT_LABEL: &str = "scale_power";
+/// The label of Scale all over every mismatching operation (`specs/qg91-machine-heads` criterion
+/// 20).
+pub const SCALE_ALL_COMMIT_LABEL: &str = "scale_all";
+/// The label of an operation's Air flow edit (`specs/qg91-machine-heads` criterion 36).
+pub const EDIT_AIR_FLOW_COMMIT_LABEL: &str = "edit_air_flow";
 /// The label of Own numbers in the pick (criterion 25).
 pub const USE_OWN_NUMBERS_COMMIT_LABEL: &str = "use_own_numbers";
 /// The label of a set edit, a set removal or a thickness change of a material (criterion 22).
@@ -84,6 +92,12 @@ pub enum SettingsStep {
     ResetToMaterial,
     /// Use own numbers.
     UseOwnNumbers,
+    /// Scale power (`specs/qg91-machine-heads` criterion 19).
+    ScalePower,
+    /// Scale all (`specs/qg91-machine-heads` criterion 20).
+    ScaleAll,
+    /// Edit air flow (`specs/qg91-machine-heads` criterion 36).
+    EditAirFlow,
 }
 
 impl SettingsStep {
@@ -94,6 +108,9 @@ impl SettingsStep {
             Self::EditSettings => EDIT_OPERATION_SETTINGS_COMMIT_LABEL,
             Self::ResetToMaterial => RESET_TO_MATERIAL_COMMIT_LABEL,
             Self::UseOwnNumbers => USE_OWN_NUMBERS_COMMIT_LABEL,
+            Self::ScalePower => SCALE_POWER_COMMIT_LABEL,
+            Self::ScaleAll => SCALE_ALL_COMMIT_LABEL,
+            Self::EditAirFlow => EDIT_AIR_FLOW_COMMIT_LABEL,
         }
     }
 }
@@ -246,6 +263,39 @@ impl Document {
     ) -> Result<bool, OperationError> {
         let metas = self.settings_targets(writes)?;
         if !Self::write_settings(&metas, writes) {
+            return Ok(false);
+        }
+        self.commit_with_label(step.label());
+        Ok(true)
+    }
+
+    /// Writes the settings `writes` and the whole `op_options` maps `options` of operations in one
+    /// history step `step` (`specs/qg91-machine-heads` criteria 19, 20: Scale power converts the
+    /// powers of `op_settings` and an Image operation's lowest power of `op_options` together).
+    /// `Ok(false)` and nothing written when every value is already stored.
+    ///
+    /// # Errors
+    /// As [`Document::write_operation_settings`]; nothing is written then.
+    pub fn write_operation_settings_and_options(
+        &self,
+        step: SettingsStep,
+        writes: &[SettingsWrite],
+        options: &[(NodeId, serde_json::Map<String, serde_json::Value>)],
+    ) -> Result<bool, OperationError> {
+        let metas = self.settings_targets(writes)?;
+        let option_metas = options
+            .iter()
+            .map(|(id, _)| self.writable_operation_meta(*id))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut changed = Self::write_settings(&metas, writes);
+        for (meta, (_, value)) in option_metas.iter().zip(options) {
+            let now = stored_at(meta, KEY_OP_OPTIONS);
+            if now.as_ref().and_then(serde_json::Value::as_object) != Some(value) {
+                write_plain_map(meta, KEY_OP_OPTIONS, value);
+                changed = true;
+            }
+        }
+        if !changed {
             return Ok(false);
         }
         self.commit_with_label(step.label());

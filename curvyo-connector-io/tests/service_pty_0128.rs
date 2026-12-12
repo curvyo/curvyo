@@ -50,7 +50,7 @@ fn a3_the_port_of_the_later_configuration_reads_zero_bytes_until_it_is_applied()
         Message::Start { job_id },
         Message::Home,
         Message::Unlock,
-        Message::Resume,
+        Message::Resume { skip_addons: false },
     ] {
         let answer = c.request(&message, deadline()).unwrap();
         assert_eq!(code_of(&answer), Some(ErrorCode::Maintenance));

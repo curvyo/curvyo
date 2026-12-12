@@ -105,7 +105,7 @@ fn ph2_pause_during_homing_holds_when_homing_ends_before_any_further_line() {
 
     // Resume continues with the next line and runs the job to the end.
     let from = bench.sim.log.len();
-    bench.app(Message::Resume);
+    bench.app(Message::Resume { skip_addons: false });
     bench.step();
     assert!(bench.sim.log[from..].contains(&b'~'));
     assert!(bench.run_until(|b| matches!(b.state(), State::Done { .. }), 3_000));
@@ -132,7 +132,7 @@ fn ph4_resume_while_pending_cancels_it_and_the_job_runs_on() {
     let pushed = bench.pushed.len();
     bench.app(Message::Pause);
     assert_eq!(bench.pushed.len(), pushed, "nothing for a second Pause");
-    bench.app(Message::Resume);
+    bench.app(Message::Resume { skip_addons: false });
     assert!(!pending(&bench));
     assert_eq!(bench.state(), State::Running);
     assert!(bench.run_until(|b| matches!(b.state(), State::Done { .. }), 3_000));

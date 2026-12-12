@@ -117,7 +117,7 @@ fn event(name: &str) -> Event {
         "Start" => Event::Message(Message::Start { job_id: job_id() }, Peer::host()),
         "StartOtherJob" => Event::Message(Message::Start { job_id: other }, Peer::host()),
         "Pause" => Event::Message(Message::Pause, Peer::host()),
-        "Resume" => Event::Message(Message::Resume, Peer::host()),
+        "Resume" => Event::Message(Message::Resume { skip_addons: false }, Peer::host()),
         "Stop" => Event::Message(Message::Stop, Peer::host()),
         "Connected" => Event::ControllerConnected,
         "Lost" => Event::ControllerLost,
@@ -233,7 +233,7 @@ fn a_job_walks_from_plug_in_to_done_with_the_fake_controller() {
     rig.app(Message::Pause);
     assert!(rig.controller.paused);
     assert_eq!(rig.machine.state(), State::Paused);
-    rig.app(Message::Resume);
+    rig.app(Message::Resume { skip_addons: false });
     assert!(!rig.controller.paused);
     let e = rig.controller.advance(3);
     rig.send(e);
@@ -331,7 +331,11 @@ fn stop_pause_and_resume_are_idempotent() {
     assert!(rig.app(Message::Pause).messages.is_empty());
     assert_eq!(rig.machine.state(), State::Paused);
     let mut rig = reach("Running");
-    assert!(rig.app(Message::Resume).messages.is_empty());
+    assert!(
+        rig.app(Message::Resume { skip_addons: false })
+            .messages
+            .is_empty()
+    );
     assert_eq!(rig.machine.state(), State::Running);
 }
 

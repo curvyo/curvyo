@@ -25,6 +25,7 @@ fn grbl() -> ConnectorConfig {
             spindle: false,
             homing_timeout_s: 120,
         },
+        addons: Vec::new(),
     }
 }
 
@@ -41,6 +42,7 @@ fn fake() -> ConnectorConfig {
             lines_per_second: 20,
             alarm_at_line: Some(3),
         },
+        addons: Vec::new(),
     }
 }
 
@@ -199,6 +201,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 frame_id: None,
                 target: None,
                 tool_change: None,
+                addon_failure: None,
             },
         ),
     ]

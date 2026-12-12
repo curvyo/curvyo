@@ -153,13 +153,15 @@ impl Machine {
                     self.run_waiting(Some(peer), out);
                 }
             }
-            Message::Resume if member && self.state == State::Paused && !self.stop_pending => {
+            Message::Resume { .. }
+                if member && self.state == State::Paused && !self.stop_pending =>
+            {
                 self.request(Waiting::Resume, peer, out);
             }
-            Message::Resume if member && self.state == State::AwaitingLocalStart => {
+            Message::Resume { .. } if member && self.state == State::AwaitingLocalStart => {
                 Self::wrong_state(out);
             }
-            Message::Resume if self.waits_for_resume() => self.run_waiting(Some(peer), out),
+            Message::Resume { .. } if self.waits_for_resume() => self.run_waiting(Some(peer), out),
             Message::Stop if self.waits_for_resume() => {
                 // A waiting resume is a paused job: it stops through the controller (G12).
                 self.state = State::Paused;
@@ -292,7 +294,7 @@ impl Machine {
         });
         if resume {
             self.state = State::Paused;
-            self.control(&Message::Resume, out);
+            self.control(&Message::Resume { skip_addons: false }, out);
             if self.state == State::Paused {
                 // A confirming controller resumes on `Resumed`; until then the job is paused.
                 out.messages.push(self.status());

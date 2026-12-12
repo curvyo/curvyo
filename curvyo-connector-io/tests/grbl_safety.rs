@@ -94,7 +94,7 @@ fn g10_paused_only_at_hold_zero_with_the_laser_off_and_g11_resume_goes_on() {
         State::Paused,
         "Pause while Paused is idempotent"
     );
-    bench.app(Message::Resume);
+    bench.app(Message::Resume { skip_addons: false });
     assert!(bench.run_until(|b| b.state() == State::Running, 500));
     assert!(
         bench.run_until(|b| b.line() > count, 500),

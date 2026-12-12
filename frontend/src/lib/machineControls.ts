@@ -374,6 +374,8 @@ export const SETTLES: Record<
   frame: { done: () => true, ms: 0 },
   // A pending pause is the connector's answer: from there the status drives Pause (`specs/0133`).
   resume: { done: (s) => s?.state.name !== "Paused" && !pausePending(s), ms: 3_000 },
+  // An owner's Resume without the add-on (`specs/qg91-machine-heads` criterion 53).
+  resume_without_addons: { done: (s) => s?.state.name !== "Paused", ms: 3_000 },
   pause: { done: (s) => s?.state.name !== "Running" || pausePending(s), ms: 3_000 },
   stop: {
     done: (s) => !["Running", "Paused", "Homing", "Pulsing"].includes(s?.state.name ?? ""),

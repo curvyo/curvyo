@@ -68,6 +68,9 @@ export interface MaterialSet {
   source: string;
   /** The Second best, Fastest and Deepest sets of the kind, in that order. */
   otherPicks: OtherPick[];
+  /** "for 40 W", the watts the set was saved for (`specs/qg91-machine-heads` criterion 17);
+   * absent when it has none. */
+  forWatts?: string;
 }
 
 /** One laser block of the unfolded material. */
@@ -233,7 +236,8 @@ function set(value: unknown): MaterialSet | null {
     !count(n.speed_mm_min) ||
     !count(n.passes) ||
     (value.interval_mm !== null && !num(value.interval_mm)) ||
-    typeof value.source !== "string"
+    typeof value.source !== "string" ||
+    (value.for_watts !== undefined && typeof value.for_watts !== "string")
   ) {
     return null;
   }
@@ -245,6 +249,7 @@ function set(value: unknown): MaterialSet | null {
     intervalMm: value.interval_mm as number | null,
     source: value.source,
     otherPicks: others,
+    ...(typeof value.for_watts === "string" ? { forWatts: value.for_watts } : {}),
   };
 }
 

@@ -91,6 +91,10 @@ function SetFields({ materialId, laser, set, api, arm, onReturnFocus }: LaserSet
       <div className="flex h-6 items-center gap-1 text-xs text-[var(--toolbar-icon)]">
         <OperationGlyph kind={set.kind} />
         <span className="font-semibold">{KIND_WORD[set.kind]}</span>
+        {/* The watts the set was saved for, a muted detail (`specs/qg91-machine-heads` HU15). */}
+        {set.forWatts === undefined ? null : (
+          <span className="ml-1 shrink-0 text-[11px] text-[var(--panel-muted-fg)]">{set.forWatts}</span>
+        )}
         <span className="min-w-0 flex-1 truncate text-right text-[11px] text-[var(--panel-muted-fg)]">{set.source}</span>
         <Tooltip side="left" content={armed ? "Press again to delete" : "Delete"}>
           <button

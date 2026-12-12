@@ -160,7 +160,9 @@ impl GrblController {
             Err(detail) => self.refuse_start(detail),
             Ok((entry, rest)) => {
                 self.entering = Some([start.target[0].0, start.target[1].0]);
-                self.begin(Stream::new_at(entry, rest, start.from_line, at));
+                let stream = Stream::new_at(entry, rest, start.from_line, at);
+                let stream = self.addon_stream(stream, &recheck.job.text);
+                self.begin(stream);
             }
         }
     }

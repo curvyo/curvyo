@@ -156,11 +156,17 @@ fn start_foreground(args: &Args) -> Result<RunningServer> {
 
 /// The service (A1, A31): configured by `connector.toml`, else maintenance mode.
 fn start_service(args: &Args) -> Result<RunningServer> {
+    let folders = match &args.hooks_dir {
+        Some(dir) => curvyo_connector_io::hooks::HookFolders::only(dir, &args.state_dir)
+            .context("--hooks-dir")?,
+        None => curvyo_connector_io::hooks::HookFolders::system(),
+    };
     let service = ServiceConfig {
         listen: args.listen,
         state_dir: args.state_dir.clone(),
         host_name: host_name(),
         timing: ServerTiming::default(),
+        hooks: Some((folders, curvyo_connector_io::hooks::HOOK_TIMEOUT)),
     };
     let server = RunningServer::start_service(&service).context("cannot start")?;
     let log = log_level(&server);

@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::machine_profile_heads::OpticalPower;
 use crate::material::{CellIndex, MachineTie, PickKind, SetKind, SetNumbers, Thickness};
 use crate::test_id::TestId;
 use crate::test_recipe::TestRecipe;
@@ -32,6 +33,9 @@ pub struct Set {
     pub numbers: SetNumbers,
     /// Their source.
     pub source: SetSource,
+    /// The head's watts the set was saved for (`specs/qg91-machine-heads` criterion 16); `None`
+    /// when unknown.
+    pub set_for_w: Option<OpticalPower>,
 }
 
 /// The sets of one laser in a material.

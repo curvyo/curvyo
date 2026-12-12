@@ -12,11 +12,14 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { ConnectorGroup } from "@/components/workbench/ConnectorGroup";
 import { ConnectorFind } from "@/components/workbench/ConnectorFind";
 import { ConnectorProgram } from "@/components/workbench/ConnectorProgram";
+import { AddOnsGroup } from "@/components/workbench/AddOnsGroup";
+import { ConnectorAddons } from "@/components/workbench/ConnectorAddons";
 import { HeadsGroup } from "@/components/workbench/HeadsGroup";
 import { MaintenanceGroup, MaintenanceNote } from "@/components/workbench/MaintenanceGroup";
 import { MachineSizeOffer } from "@/components/workbench/MachineSizeOffer";
 import { MotionGroup } from "@/components/workbench/MotionGroup";
 import { ARM_TRASH, ARM_ZONE, type DeleteArm } from "@/hooks/useDeleteArm";
+import { useAddonsSlot } from "@/hooks/useLinkEntry";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
 import { areaLine, machineFieldLines, plainLines, plainValue } from "@/lib/machineFieldLines";
 import type { MachineConnection, MachineField, MachineRow, MachineWorkArea } from "@/lib/machinesView";
@@ -242,6 +245,7 @@ function ConnectionGroup({
   onCommit: (address: string, port: string, baud: number) => string;
 }) {
   const [notice, setNotice] = useState("");
+  const addons = useAddonsSlot(row.id);
   const { connector_address: address, controller_port: port, baud_rate: baud } = connection;
   const commit = (a: string, p: string, b: number) => {
     setNotice(onCommit(a, p, b));
@@ -279,6 +283,7 @@ function ConnectionGroup({
       />
       {notice ? <p className="text-[11px] text-[var(--panel-muted-fg)]">{notice}</p> : null}
       <ConnectorGroup profileId={row.id} address={address.trim()} />
+      <ConnectorAddons addons={addons} usesHook={row.addons?.air_pump?.drive === "hook"} />
     </section>
   );
 }
@@ -473,6 +478,7 @@ export function MachineBody({
   onAddPage: () => void;
 }) {
   const number = (key: string) => Number(row.fields.find((f) => f.key === key)?.value ?? "0");
+  const addons = useAddonsSlot(row.id);
   return (
     // One 228 px body column (UX review 2026-12 P2 11): pairs 112 + 4 + 112, a work area's Name
     // 196 plus its 28 px trash.
@@ -509,6 +515,17 @@ export function MachineBody({
       {row.heads ? (
         // `specs/qg91-machine-heads` UX 1.1: after the field lines, where a plotter has its work areas.
         <HeadsGroup row={row} heads={row.heads} workbenches={workbenches} onReturnFocus={onReturnFocus} arm={arm} />
+      ) : null}
+      {row.addons ? (
+        // `specs/qg91-machine-heads` UX 14.1: directly after Heads.
+        <AddOnsGroup
+          row={row}
+          pump={row.addons.air_pump}
+          addons={addons}
+          workbenches={workbenches}
+          onReturnFocus={onReturnFocus}
+          arm={arm}
+        />
       ) : null}
       {row.workAreas ? (
         <WorkAreasGroup row={row} areas={row.workAreas} workbenches={workbenches} onReturnFocus={onReturnFocus} arm={arm} />

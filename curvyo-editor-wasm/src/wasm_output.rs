@@ -246,6 +246,13 @@ impl WasmSession {
         self.session.set_send_controller(dialect, mode);
     }
 
+    /// What the page connector answered to `GetAddons` (`specs/qg91-machine-heads` criteria 42 to
+    /// 44): `""` while unknown, `predates` for a connector before add-ons, else the JSON list of
+    /// `Addons.addons`. Session state, never saved.
+    pub fn set_connector_addons(&mut self, answer: &str) {
+        self.session.set_connector_addons(answer);
+    }
+
     /// Whether a press of Send to machine now also starts the job (`0134` UX P4), read at the
     /// arming and at the confirming press.
     #[must_use]

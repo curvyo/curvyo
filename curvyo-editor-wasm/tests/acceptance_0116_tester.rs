@@ -107,6 +107,7 @@ fn judged_test() -> TestRecord {
         recipe: TestRecipe::new(&RecipeDefaults {
             max_feed: FeedRate::DEFAULT,
             set: None,
+            spot: None,
         }),
         lasered: Some(1_800_000_000_000),
         marks: curvyo_laser_core::library::Marks {

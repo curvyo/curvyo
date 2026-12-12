@@ -36,6 +36,7 @@ mod on_linux {
             state_dir: dir.to_owned(),
             host_name: "workshop-pi".into(),
             timing: ServerTiming::default(),
+            hooks: None,
         };
         RunningServer::start_service_on(&service, bus).unwrap()
     }
@@ -266,6 +267,7 @@ fn c22_without_mdns_the_key_is_accepted_and_one_line_says_so() {
         state_dir: dir.path().to_owned(),
         host_name: "h".into(),
         timing: ServerTiming::default(),
+        hooks: None,
     })
     .unwrap();
     server.shutdown();

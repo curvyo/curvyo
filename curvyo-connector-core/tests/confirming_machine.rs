@@ -61,6 +61,7 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
                 frame_id: None,
                 target: None,
                 tool_change: None,
+                addon_failure: None,
             },
         ),
         (
@@ -81,6 +82,7 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
                 frame_id: None,
                 target: None,
                 tool_change: None,
+                addon_failure: None,
             },
         ),
         (
@@ -101,6 +103,7 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
                 frame_id: None,
                 target: None,
                 tool_change: None,
+                addon_failure: None,
             },
         ),
         (
@@ -201,7 +204,7 @@ fn g10_pause_waits_for_the_hold_and_g11_resume_waits_for_the_run() {
     assert_eq!(m.state(), State::Paused);
     // Pause while Paused stays idempotent.
     assert_eq!(app(&mut m, Message::Pause), Output::default());
-    let out = app(&mut m, Message::Resume);
+    let out = app(&mut m, Message::Resume { skip_addons: false });
     assert_eq!(out.commands, [ControllerCommand::Resume]);
     assert_eq!(m.state(), State::Paused, "Paused until GRBL runs");
     m.handle(Event::Resumed);
@@ -230,7 +233,11 @@ fn g12_g30_stop_answers_stopping_at_once_and_ends_once_when_confirmed() {
         assert_eq!(detail_of(&out.messages[0]).as_deref(), Some("Stopping"));
         assert_eq!(m.state(), before, "state unchanged until the stop ends");
         // While the stop is pending nothing else is taken.
-        for message in [Message::Pause, Message::Resume, Message::Stop] {
+        for message in [
+            Message::Pause,
+            Message::Resume { skip_addons: false },
+            Message::Stop,
+        ] {
             assert!(app(&mut m, message).commands.is_empty());
         }
         m.handle(Event::Held);

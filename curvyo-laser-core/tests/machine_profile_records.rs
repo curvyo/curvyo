@@ -51,9 +51,9 @@ fn as_format_8(old: &str) -> String {
         "  \"default_power_pct\": 10.0,\n  \"default_speed_mm_min\": 1000,\n"
     };
     let head = head
-        .replacen("\"format_version\": 5", "\"format_version\": 10", 1)
-        .replacen("\"format_version\": 6", "\"format_version\": 10", 1)
-        .replacen("\"format_version\": 7", "\"format_version\": 10", 1);
+        .replacen("\"format_version\": 5", "\"format_version\": 11", 1)
+        .replacen("\"format_version\": 6", "\"format_version\": 11", 1)
+        .replacen("\"format_version\": 7", "\"format_version\": 11", 1);
     format!("{head}{output}{pair}{FOCUS_KEYS}{HEADS_KEY}{tail}")
 }
 
@@ -65,8 +65,8 @@ fn as_format_10(old: &str) -> String {
     let at = old.find("  \"connection\"").unwrap();
     let (head, tail) = old.split_at(at);
     let head = head
-        .replacen("\"format_version\": 8", "\"format_version\": 10", 1)
-        .replacen("\"format_version\": 9", "\"format_version\": 10", 1);
+        .replacen("\"format_version\": 8", "\"format_version\": 11", 1)
+        .replacen("\"format_version\": 9", "\"format_version\": 11", 1);
     format!("{head}{HEADS_KEY}{tail}")
 }
 
@@ -337,7 +337,7 @@ fn another_family_is_skipped_silently_and_an_unknown_kind_is_newer() {
     let name = record_file_name(id);
     let cutter = laser
         .replacen("\"kind\": \"laser\"", "\"kind\": \"cutter\"", 1)
-        .replacen("\"format_version\": 7", "\"format_version\": 10", 1);
+        .replacen("\"format_version\": 7", "\"format_version\": 11", 1);
     assert_eq!(read_record(&name, &cutter), Err(RecordError::OtherFamily));
     let plasma = laser.replacen("\"kind\": \"laser\"", "\"kind\": \"plasma\"", 1);
     assert_eq!(read_record(&name, &plasma), Err(RecordError::Newer));
@@ -402,7 +402,11 @@ fn format_10_with_three_heads_reads_and_writes_back_byte_for_byte() {
         profile.values.active_head(None).unwrap().name,
         "LU3-40A 40 W"
     );
-    assert_eq!(write_record(&profile), text);
+    assert_eq!(
+        write_record(&profile),
+        text.replacen("\"format_version\": 10", "\"format_version\": 11", 1),
+        "written back as format 11, otherwise byte for byte"
+    );
 
     let old = read("format9_motion.json").unwrap();
     assert!(old.values.heads.is_empty(), "format 9 reads no heads");
@@ -451,6 +455,7 @@ fn a_record_with_seventeen_heads_is_damaged() {
             name: format!("Head {n}"),
             optical_power: None,
             max_feed: None,
+            spot: None,
         });
     }
     let text = write_record(&profile);

@@ -40,6 +40,7 @@ fn material(id: &str, modified: u64, sets: &[(SetKind, Settings)]) -> Material {
                                 interval: None,
                             },
                             source: SetSource::Typed,
+                            set_for_w: None,
                         },
                     )
                 })
@@ -64,6 +65,8 @@ fn linked(main: Settings, modified: u64, overrides: Overrides) -> SettingsRead {
             pick: PickKind::Best,
         }),
         overrides,
+        set_for_w: None,
+        air_flow_pct: None,
     })
 }
 
@@ -632,6 +635,7 @@ fn with_pick(mut m: Material, kind: SetKind, pick: PickKind, settings: Settings)
                     .then(|| Interval::from_hundredths(10).unwrap()),
             },
             source: SetSource::Test(crate::test_id::TestId::parse("7K2QX").unwrap()),
+            set_for_w: None,
         },
     );
     m

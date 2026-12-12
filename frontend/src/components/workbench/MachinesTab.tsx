@@ -108,7 +108,13 @@ export function MachineGroup({
         <InlinePickList
           label={`Head: ${picker.heads.name}`}
           className={PICK}
-          rows={picker.heads.rows.map((h) => ({ id: h.id, name: h.name, detail: h.detail }))}
+          rows={picker.heads.rows.map((h) => ({
+            id: h.id,
+            name: h.name,
+            detail: h.detail,
+            cutDetail: true,
+            ariaLabel: h.detail === "" ? undefined : `${h.name}, ${h.detail}`,
+          }))}
           onPick={(id) => {
             if (workbenches.output.pickHead(id)) onReturnFocus();
           }}

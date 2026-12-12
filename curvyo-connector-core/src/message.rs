@@ -346,8 +346,13 @@ pub enum Message {
     },
     /// Pauses.
     Pause,
-    /// Resumes.
-    Resume,
+    /// Resumes; an add-on pause retries the failed hook call first (ADR gy9m R6).
+    Resume {
+        /// An owner's "Resume without the add-on": every add-on is skipped for the rest of the
+        /// job (a member's is `OwnerRequired`); left out when false.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        skip_addons: bool,
+    },
     /// Stops; idempotent.
     Stop,
     /// Leaves the controller's alarm lock (GRBL `$X`); only in `Alarm` (`specs/0127` G14).
@@ -419,6 +424,20 @@ pub enum Message {
         job_id: Uuid,
         /// The new value.
         on: bool,
+    },
+    /// Asks for the add-ons the connector drives by hooks; the answer is `Addons`, and the
+    /// connection gets one on every change of an add-on's usability and the add-on pause cause
+    /// in `Status` from then on (ADR gy9m R8).
+    GetAddons,
+    /// The configured add-ons, at most 2: the answer to `GetAddons`, then a push to each
+    /// connection that asked.
+    Addons {
+        /// The add-ons in configuration order.
+        addons: Vec<crate::addon::AddonEntry>,
+        /// The last `end` call failed (the job result stands): "check the pump" (criterion 54);
+        /// left out when none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        end_failed: Option<crate::addon::AddonFailure>,
     },
     /// Asks for the maintenance tasks; the answer is `ServiceTasks`, and the connection gets one
     /// on every change from then on (`specs/zxzg-machine-maintenance`). `units` on any service
@@ -666,6 +685,10 @@ pub enum Message {
         /// empty; through a jog or Home of the hold too. Left out otherwise.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tool_change: Option<String>,
+        /// The job paused because an add-on's hook call failed (ADR gy9m R6); only for a
+        /// connection that sent `GetAddons`, left out otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        addon_failure: Option<crate::addon::AddonFailure>,
     },
     /// A refusal that keeps the connection open, except where stated.
     Error {

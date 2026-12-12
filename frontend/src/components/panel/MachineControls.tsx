@@ -1,4 +1,4 @@
-import { CircleAlert, LockOpen, TriangleAlert } from "lucide-react";
+import { CircleAlert, LockOpen, Play, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { GLYPH, SMALL } from "@/components/workbench/machineStyles";
@@ -32,6 +32,8 @@ import { pulseAsks, startAsks } from "@/lib/safetyStart";
 import { isTauri } from "@/platform/host";
 import { controller_warnings } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { SECTION_HEADING } from "@/components/ui/looks";
+import { Button } from "@/components/ui/button";
+import { pauseText } from "@/lib/addonsView";
 import { Tooltip } from "@/components/ui/tooltip";
 
 interface Props {
@@ -200,8 +202,11 @@ function ControlsBody({
   // A hold of a job another app sent reads the connector's comment (`specs/0161` 99).
   const own =
     cnc !== null && status?.state.name === "Paused" && status.job !== null ? cnc.pausedLine(status.job.line) : null;
-  const paused = own ?? (controls === "cnc" ? toolChangeLine(status) : null);
-  const line = shown !== null && paused !== null ? { ...shown, text: paused } : shown;
+  // A pause by a failed hook names the add-on's cause (`specs/qg91-machine-heads` criterion 52).
+  const addonPause = status?.state.name === "Paused" && status.addon_failure ? pauseText(status.addon_failure) : null;
+  const paused = addonPause ?? own ?? (controls === "cnc" ? toolChangeLine(status) : null);
+  const line =
+    shown !== null && paused !== null ? { ...shown, text: paused, alerts: shown.alerts || addonPause !== null } : shown;
   // Send and start (`specs/0134` UX P8): the in-between Ready is not said while the start step
   // runs; a start that did not happen is said once with its Ready line, as an alert.
   const notStarted = notStartedLine(model.entry);
@@ -224,6 +229,7 @@ function ControlsBody({
         line={line}
         failure={notStarted ?? refused}
         onUnlockFocus={() => (unlockHadFocus.current = true)}
+        addonPaused={addonPause !== null}
       />
       <JobList model={model} family={machine} compact={asking !== null} />
       {padOpen ? (
@@ -288,12 +294,16 @@ function JobBlock({
   line,
   failure,
   onUnlockFocus,
+  addonPaused,
 }: {
   model: MachineControlsModel;
   line: ControlsLine | null;
   /** "Not started: <reason>" or a refused page send, under the line in the failure look. */
   failure: string | null;
   onUnlockFocus: () => void;
+  /** The job paused for a failed hook: the warn glyph, and an owner's Resume without the add-on
+   * under the line (`specs/qg91-machine-heads` HU28). */
+  addonPaused: boolean;
 }) {
   const { entry, own } = model;
   if (line === null) return null;
@@ -312,7 +322,11 @@ function JobBlock({
           id="machine-controls-state"
           className={`flex items-start gap-1 [overflow-wrap:anywhere] ${line.alarm ? "pt-1.5" : ""} ${line.failure ? "text-[var(--destructive)]" : line.muted ? "text-[var(--panel-muted-fg)]" : "text-[var(--toolbar-icon)]"}`}
         >
-          {line.alarm ? <TriangleAlert {...SMALL} className="mt-0.5 shrink-0" /> : line.failure ? <CircleAlert {...SMALL} className="mt-0.5 shrink-0" /> : null}
+          {line.alarm || addonPaused ? (
+            <TriangleAlert {...SMALL} className="mt-0.5 shrink-0" />
+          ) : line.failure ? (
+            <CircleAlert {...SMALL} className="mt-0.5 shrink-0" />
+          ) : null}
           <span>{line.text}</span>
         </p>
         {line.alarm ? (
@@ -334,6 +348,19 @@ function JobBlock({
           </span>
         ) : null}
       </div>
+      {addonPaused && entry.session?.role === "Owner" ? (
+        <Button
+          variant="secondary"
+          size="bar"
+          icon={Play}
+          className="self-start"
+          aria-label="Resume without the air pump"
+          disabled={entry.busy !== null}
+          onClick={() => model.command("resume_without_addons")}
+        >
+          Resume without the add-on
+        </Button>
+      ) : null}
       {failure !== null ? (
         <p data-line-failure className="flex items-start gap-1 text-xs text-[var(--destructive)] [overflow-wrap:anywhere]">
           <CircleAlert {...SMALL} className="mt-0.5 shrink-0" />

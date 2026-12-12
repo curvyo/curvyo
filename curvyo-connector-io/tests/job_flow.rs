@@ -82,7 +82,9 @@ fn q14_q15_start_pause_resume_stop_and_the_log() {
     // Newer pushes may still be in flight; GetStatus answers with the newest state.
     let after = wait_state(&mut connection, State::Paused);
     assert!(line_of(&after) >= held);
-    connection.send(&Message::Resume).unwrap();
+    connection
+        .send(&Message::Resume { skip_addons: false })
+        .unwrap();
     wait_state(&mut connection, State::Running);
     let resumed = wait_for(&mut connection, |s| line_of(s) > line_of(&after));
     assert!(line_of(&resumed) > line_of(&after));

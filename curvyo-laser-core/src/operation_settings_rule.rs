@@ -273,6 +273,13 @@ pub fn use_pick(
             pick,
         }),
         overrides: Overrides::default(),
+        // the caller stamps the watts (`head_watts::remembered`): the head is not known here
+        set_for_w: None,
+        // the Air flow field alone writes the flow (adrs H13): a material pick keeps it
+        air_flow_pct: match previous {
+            SettingsRead::Stored(stored) => stored.air_flow_pct,
+            SettingsRead::Damaged(_) => None,
+        },
     })
 }
 
@@ -404,6 +411,8 @@ pub fn refresh(
             pick: link.pick,
         }),
         overrides: stored.overrides,
+        set_for_w: stored.set_for_w,
+        air_flow_pct: stored.air_flow_pct,
     })
 }
 
@@ -435,6 +444,8 @@ pub fn use_own_numbers(
     let run = state.run()?;
     let mut own = StoredSettings::own(kind, run.main, run.outline);
     own.interval = stored.overrides.main.interval.or(stored.interval);
+    own.set_for_w = stored.set_for_w;
+    own.air_flow_pct = stored.air_flow_pct;
     Some(own)
 }
 

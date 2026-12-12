@@ -62,8 +62,21 @@ impl Session {
                 this.change_record(change, material, |m| m.unmark(test, pick, stamp))
             });
         }
+        // The set keeps the watts of the head on the active page when that page is the test's
+        // laser (`specs/qg91-machine-heads` criterion 16).
+        let tested_on = self
+            .materials
+            .library()
+            .find(material)
+            .and_then(|m| m.test(test))
+            .map(|t| t.machine.id.clone());
+        let watts = self
+            .active_head_watts()
+            .filter(|_| tested_on.is_some() && tested_on == self.active_profile_id());
         self.library_step(JUDGE_TEST_COMMIT_LABEL, |this, change| {
-            this.change_record(change, material, |m| m.judge(test, cell, pick, stamp))
+            this.change_record(change, material, |m| {
+                m.judge(test, cell, pick, watts, stamp)
+            })
         })
     }
 

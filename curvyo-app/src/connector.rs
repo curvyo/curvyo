@@ -427,7 +427,9 @@ fn command_message(
             job_id: ready_job_id(status, list)?,
         },
         "pause" => Message::Pause,
-        "resume" => Message::Resume,
+        "resume" => Message::Resume { skip_addons: false },
+        // An owner's Resume without the add-on (`specs/qg91-machine-heads` criterion 53).
+        "resume_without_addons" => Message::Resume { skip_addons: true },
         "stop" => Message::Stop,
         // Leaves GRBL's alarm lock (`specs/0127` G14, Frage 239 B); only in `Alarm`.
         "unlock" => Message::Unlock,
@@ -604,6 +606,12 @@ enum WatchView {
     },
     /// The connector predates maintenance tasks.
     ServiceUnsupported,
+    /// The add-ons the connector drives by hooks (`specs/qg91-machine-heads` criterion 43).
+    Addons {
+        addons: Message,
+    },
+    /// The connector predates add-ons (criterion 44).
+    AddonsUnsupported,
     Sending {
         name: String,
     },
@@ -682,6 +690,8 @@ pub(crate) fn connector_watch(
                     }
                     WatchEvent::Service(tasks) => WatchView::Service { tasks },
                     WatchEvent::ServiceUnsupported => WatchView::ServiceUnsupported,
+                    WatchEvent::Addons(addons) => WatchView::Addons { addons },
+                    WatchEvent::AddonsUnsupported => WatchView::AddonsUnsupported,
                     WatchEvent::Controller(controller) => WatchView::Controller { controller },
                     WatchEvent::Lost => WatchView::Lost,
                     WatchEvent::Failed(e) => WatchView::Failed { error: e.into() },
@@ -772,6 +782,7 @@ mod tests {
             state_dir: dir.path().to_owned(),
             host_name: "workshop-pi".into(),
             timing: curvyo_connector_io::server::ServerTiming::default(),
+            hooks: None,
         })
         .unwrap();
         let answer = run_test_unpaired("127.0.0.1", service.addr().port());
@@ -833,6 +844,7 @@ mod tests {
             frame_id: None,
             target: None,
             tool_change: None,
+            addon_failure: None,
         }
     }
 

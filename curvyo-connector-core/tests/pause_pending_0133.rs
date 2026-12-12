@@ -83,6 +83,7 @@ fn p2_status_pause_pending_matches_its_golden_file_and_old_files_are_unchanged()
         frame_id: None,
         target: None,
         tool_change: None,
+        addon_failure: None,
     };
     let golden = fixture("messages/status_pause_pending.json");
     assert_eq!(encode(&message).unwrap(), golden);
@@ -138,13 +139,16 @@ fn ph4_a_second_pause_is_idempotent_and_resume_cancels() {
     let mut m = pending();
     let out = app(&mut m, Message::Pause);
     assert_eq!(out, Output::default(), "nothing for a second Pause");
-    let out = app(&mut m, Message::Resume);
+    let out = app(&mut m, Message::Resume { skip_addons: false });
     assert_eq!(out.commands, [ControllerCommand::Resume]);
     assert_eq!(out.messages.len(), 1);
     assert!(!is_pending(&out.messages[0]));
     assert_eq!(m.state(), State::Running);
     // Without a pending pause, Resume in Running stays a no-op.
-    assert_eq!(app(&mut m, Message::Resume), Output::default());
+    assert_eq!(
+        app(&mut m, Message::Resume { skip_addons: false }),
+        Output::default()
+    );
 }
 
 #[test]

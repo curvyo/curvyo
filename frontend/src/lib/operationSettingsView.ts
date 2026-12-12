@@ -91,6 +91,12 @@ export interface OperationSettings {
   zOffsetShown: boolean;
   /** The machine's maximum feed in mm/min, where the Speed bar ends (Frage 438 A). */
   maxSpeedMmMin: number;
+  /** The active head's optical power in W, which the watts line under Power reads
+   * (`specs/qg91-machine-heads` criterion 13); absent without one. */
+  headW?: number;
+  /** The Air flow field while the machine has an Air pump (`specs/qg91-machine-heads` criterion
+   * 36): the operation's own flow (`null`: the pump's default) and that default. */
+  airFlow?: { value: number | null; default: number };
 }
 
 /** The lower part of an unfolded row (`specs/0111` criterion 20). */
@@ -486,6 +492,8 @@ export function decodeSettings(value: unknown): OperationSettings | null | undef
     options === undefined ||
     typeof value.z_offset_shown !== "boolean" ||
     !whole(value.max_speed_mm_min) ||
+    (value.head_w !== undefined && !finite(value.head_w)) ||
+    (value.air_flow !== undefined && !isAirFlow(value.air_flow)) ||
     !STATES.includes(value.state) ||
     needs === null ||
     reason === undefined ||
@@ -528,7 +536,16 @@ export function decodeSettings(value: unknown): OperationSettings | null | undef
     options,
     zOffsetShown: value.z_offset_shown,
     maxSpeedMmMin: value.max_speed_mm_min as number,
+    ...(value.head_w === undefined ? {} : { headW: value.head_w as number }),
+    ...(isAirFlow(value.air_flow) ? { airFlow: value.air_flow } : {}),
   };
+}
+
+/** Whether `value` is the session's Air flow view. */
+function isAirFlow(value: unknown): value is { value: number | null; default: number } {
+  if (typeof value !== "object" || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return (v.value === null || whole(v.value)) && whole(v.default);
 }
 
 /** The pick of the active machine's materials; `null` when wrong. */

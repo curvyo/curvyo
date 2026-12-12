@@ -47,6 +47,7 @@ fn config(port: u16, lines_per_second: u32) -> ConnectorConfig {
             lines_per_second,
             alarm_at_line: None,
         },
+        addons: Vec::new(),
     }
 }
 
