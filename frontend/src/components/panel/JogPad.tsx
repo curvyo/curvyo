@@ -5,7 +5,7 @@ import { HELD, toggleClass } from "@/components/ui/looks";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Tooltip } from "@/components/ui/tooltip";
 import { GLYPH, ICON_BUTTON } from "@/components/workbench/machineStyles";
-import { type FocusPointToggle, focusMode, useFocusPoint } from "@/hooks/useFocusPoint";
+import { type FocusPointToggle, type PulseGate, focusMode, useFocusPoint } from "@/hooks/useFocusPoint";
 import { type FramePage } from "@/hooks/useFramePage";
 import { type MachineControlsModel } from "@/hooks/useMachineControls";
 import { FOCUS_POINT } from "@/lib/focusPoint";
@@ -63,6 +63,8 @@ interface Props {
   /** A CNC page's pad (`specs/0161` 96, 97): Zero X Y in the centre, the Z column, no Focus
    * point; the laser's otherwise. */
   family?: JogFamily;
+  /** Asks the maker before a pulse (the safety checklist). */
+  pulseGate?: PulseGate;
 }
 
 /** One arrow press at a time: which arrow, its reducer state, and what started it. */
@@ -84,7 +86,7 @@ interface Active {
  * 300 ms is one step, a press held past it moves the head until the release, kept alive every
  * 100 ms from here; the connector stops a hold whose keep-alive is late.
  */
-export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame, family = "full" }: Props) {
+export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame, family = "full", pulseGate }: Props) {
   const cnc = family === "cnc";
   const [pressed, setPressed] = useState<PadKey | null>(null);
   // A jog of this pad keeps the Focus point mode on until the connector leaves Jogging (W56).
@@ -95,7 +97,7 @@ export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame, fa
     setWasJogging(jogging);
     if (!jogging && pressed === null) setJogged(false);
   }
-  const focus = useFocusPoint(model, frame, jogged || pressed !== null);
+  const focus = useFocusPoint(model, frame, jogged || pressed !== null, pulseGate);
   const [rover, setRover] = useState<PadKey>("up");
   const active = useRef<Active | null>(null);
   const buttons = useRef<Partial<Record<PadKey, HTMLButtonElement | null>>>({});

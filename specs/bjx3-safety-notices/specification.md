@@ -1,6 +1,6 @@
 # Safety notices: a short checklist in the side panel before a machine starts, confirmed once, hidden when the maker says so
 
-Status: Slice 1 Done (PR #666); slices 2 to 4 Ready (2026-12-09; Fragen hrfc B, 0mzd A and zbq9 B answered, zbq9 by the customer 2026-12-10; architect notes `adrs.md` and UX notes `ux-notes.md` exist; every open Frage has a default)
+Status: Slice 1 Done (PR #666); slices 2 to 4 Ready (2026-12-12; criteria 16 to 38; Fragen hrfc B, 0mzd A and zbq9 B answered, zbq9 by the customer 2026-12-10; Frage 9qv9 (plotter and embroidery notices) runs on its default A; architect notes `adrs.md` and UX notes `ux-notes.md` exist for slices 1 to 3 and get the plotter and embroidery lists from the architect and the ux-engineer before the build; every open Frage has a default; built in one PR with the other two specs; the laser-on Frame and Frame covers the Start wait for `0140`)
 Priority: Should
 Origin: Customer, 2026-12-09 (translated): "Safety notices: shown smartly before starting, concisely, in the side panel; one must confirm them there, until one ticks that one does not want to see the warning any more." He supplied two German example texts (laser, CNC milling) and wrote: "The texts are only examples; they should be so clear that one can read them as a checklist and get the most important points at a glance. They must be in English as long as we have no i18n." Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 
@@ -65,16 +65,31 @@ No legal advice is claimed; the final liability wording is the customer's decisi
 
 What the condensation still leaves out of the customer's examples (consequence lines, unknown or explosive materials, for CNC noise as its own hazard and "keep an emergency stop within reach") is listed in `ux-notes.md` 6.4; the customer accepted that on 2026-12-10 (Frage zbq9 B). The laser list now has its 8 hazard lines, so a further line needs another one dropped (criterion 9).
 
-### Later slice: plotter and embroidery
+### Plotter: heading "Plotter safety" (slice 4; drafts, Frage 9qv9)
 
-Only proposed as a later slice: plotter (blade injury, pinch points of the moving carriage, material fixed) and embroidery (needle and moving hoop, keep hands and hair away, thread breaks and bird nests, never leave running). Not drafted.
+1. **Blade.** Sharp. Never touch the blade or pen holder while it runs.
+2. **Carriage.** Keep hands, hair and sleeves clear of the moving carriage.
+3. **Fixing.** Fix it flat. Never pull or hold it while it runs.
+4. **Tools.** Change blade, pen or tool only when the machine is idle.
+5. **Supervision.** Never leave it running. Stop if material jams or lifts.
+6. **Materials.** Cut only what machine and blade are approved for.
+
+### Embroidery: heading "Embroidery safety" (drafted, built only if the customer answers 9qv9 B)
+
+1. **Needle.** Keep fingers away from the needle while it sews.
+2. **Frame.** It moves fast. Keep hands and hair clear of the frame.
+3. **Clothing.** Tie back long hair and loose sleeves.
+4. **Threads.** Clear a jam or a bird nest only when the machine is stopped.
+5. **Supervision.** Never leave it running.
+
+Both lists end with the two fixed lines above, verbatim. These drafts are the product owner's **(Proposal)**: the customer supplied examples only for laser and CNC, the shape rules of criterion 9 apply (at most 8 hazard lines, at most 70 characters, a hazard word each), and the final words are the customer's (Frage 9qv9).
 
 ## Slices
 
 - **Slice 1: laser notice at the Send press, with confirm, tick, storage and the switch** (criteria 1 to 15). Try: pair the fake connector, press Send to machine, confirm with and without the tick, turn the notice back on in the Machines tab.
-- **Slice 2: the other starts:** Machine controls Start (also the Start that follows a held send) and the focus pulse (criteria 16 to 20). The laser-on Frame and "Frame covers the Start" wait for `0140`.
-- **Slice 3: CNC notice** (data only, with both fixed lines; may join slice 1 if the customer wants, since GRBL-family CNC Send exists).
-- **Slice 4 (later): plotter and embroidery notices.**
+- **Slice 2: the other starts** (Ready; criteria 16 to 24): Machine controls Start (also the Start that follows a held send and a start after a Stop) and the focus pulse. The laser-on Frame and "Frame covers the Start" wait for `0140`. Try: pair the fake connector, press Start in the Machine controls, then Focus point with the pulse on.
+- **Slice 3: CNC notice** (Ready; criteria 25 to 31): data only, with both fixed lines, shown at the CNC Send press and the CNC Start. Try: a CNC page on the virtual GRBL, Send to machine, confirm with and without the tick, then the Machines tab switch.
+- **Slice 4: plotter and embroidery notices** (Ready; criteria 32 to 38): the Plotter notice at the plotter Send press and Start; the Embroidery text only if Frage 9qv9 B (an embroidery machine reads a USB stick and the app has no start press for it). Try: a plotter page with the fake HPGL connector.
 
 ## Acceptance criteria
 
@@ -105,16 +120,41 @@ Prefix `SN`.
 18. Given a Frame (laser off) or a CNC Frame, then no checklist is shown.
 19. Given a member's request and an owner's "Confirm start", then the checklist shows in the owner's app at the owner's press and not at the member's request.
 20. Given the focus pulse with the profile's pulse on and no tick **(Proposal)**, then the same checklist is shown before the first pulse of a Focus point mode, confirming runs it, and later pulses in the same mode run without the checklist.
+21. Given the checklist is open above the Machine controls toolbar, then **Stop** stays visible and works (a press on Stop closes the checklist and stops); Cancel, Escape, a pointer press outside, focus leaving, the job changing or Start no longer being possible close it and nothing starts; no timeout closes it; a press within 400 ms of opening is ignored; the checklist's tick is the family's tick of criteria 5 to 7, so a tick given at Start hides the notice at Send to machine and the reverse.
+22. Given a stopped job and its **Restart from line** or a Start after a **Stop** (`0132`), then the checklist shows as at Start (a Stop ended the confirmed run) **(Proposal)**; given a Resume after a Pause, a hold for a tool change or any Jog, Home or Go to point without the pulse, then no checklist is shown.
+23. Given the focus pulse and the checklist open, when Cancel, Escape or an outside press closes it, then no Go to point and no pulse is sent, the Focus point mode stays on and the next press shows the checklist again; given Confirm, then that press's Go to point and pulse run, the button reads "Confirm and pulse", and every later press in the same mode runs without it **(Proposal)**; given the maker leaves the mode (Escape, another tool, a page change, a connection change), then the next mode shows it again unless the notice is ticked away; given the profile's focus pulse off, then Focus point shows nothing.
+24. Given a member's app, then it never shows the checklist for a pulse (a member has no Focus point, `0118` W63) and shows it for no Start it requests (criterion 19); given the owner's app, then the owner's "Confirm start" shows it once; given a keyboard user, then criterion 10 holds for the Start and pulse variants (Tab order tick, Cancel, Confirm as built in slice 1, focus starting on Cancel; the accessible names "Confirm and start" and "Confirm and pulse").
+
+### Slice 3
+
+25. Given the CNC list, then it has the heading "CNC safety", the 8 hazard lines and the two fixed lines of the Texts section, verbatim, each hazard line a bold hazard word with at most 70 characters (the shape test of criterion 9 runs over every family with a text), its own text version and a pinned hash so that changing the words without a new version fails a test (criterion 11).
+26. Given a CNC page with a paired connector and no stored CNC tick, when the maker presses Send to machine and the press would start the job, or presses Start in the Machine controls of the CNC controls, then the CNC checklist shows exactly as criteria 1 to 6 and 16 to 17 describe for the laser (Confirm and start, Cancel, Escape, outside press, no timeout, 400 ms guard, tick stored on Confirm only).
+27. Given the CNC tick stored, then the laser notice still shows and the reverse (criterion 7 both ways); given a machine of another family on the same device, then it is not affected by the CNC tick.
+28. Given a CNC Frame, a probe, a tool-change hold's Resume, Jog, Home or Go to point, then no checklist is shown (the spindle is off or the run was confirmed, criteria 17 and 18).
+29. Given the Machines tab, then the Safety notices section lists **Laser** and **CNC** in the machines list's family order (fixed, not active-first), each with its own "Show before starting" switch and read-only view (criteria 13 and 14 for CNC); the CNC checklist fits the side panel without scrolling at the default panel width at 1080 px, or the UX review states the measured height (the UX notes estimate about 560 px).
+30. Given the CNC notice, then nothing is written to the `.curvyo` file, a record or the library (criterion 8) and the G-code and the job sent are byte-identical to a start without the notice.
+31. Given a stored tick from the laser slice (`curvyo.safety-notices` `{"laser": 1}`), then it keeps working after the CNC text exists; given a damaged value, then both families show their notices (criterion 15).
+
+### Slice 4
+
+32. Given the plotter list, then it has the heading "Plotter safety", the six hazard lines of the Plotter text and the two fixed lines, verbatim, with its own version and hash (criteria 9 and 11 for the plotter).
+33. Given a plotter page with a paired connector and no stored plotter tick, when the maker presses Send to machine and the press would start the job, or presses Start in the Machine controls (the job controls), then the Plotter checklist shows as criteria 1 to 6 and 16 to 17 describe for the laser; a Frame, a Jog, a Home and a tool-change Resume show none.
+34. Given the plotter tick stored, then the laser and CNC notices still show and the reverse; given the Machines tab, then its Safety notices section lists Plotter after CNC with its own switch and read-only view.
+35. Given Frage 9qv9 default A, then no Embroidery text is built and no embroidery row is listed; given the customer answers B, then the Embroidery text (five hazard lines and the two fixed lines, verbatim) is built with its version and hash and listed in the Machines tab, and nothing shows it at a start because an embroidery machine has no start press in the app (it reads a USB stick, `0160`); a start press for embroidery comes with embroidery send and its own story.
+36. Given the plotter notice, then nothing is written to the project file, a record or the library (criterion 8) and the job sent is byte-identical to a start without the notice.
+37. Given a family with a text, then a test enumerates the family list and fails when a family has a text without a version, a hash, two fixed lines or a Machines tab row.
+38. Given a plotter page whose connector is not the desktop app's (the browser build), then the notice shows at the same presses as for the laser (storage is per origin, criterion 15 holds).
 
 ## Tests
 
 - Pure function in `curvyo-library-core` (architect: `adrs.md` S1): given (family, stored tick with version) returns show or hide; unit tests for criteria 5, 6, 7, 11, 15; a hash test that fails when the words change without a version bump.
 - The texts as data with a test for the shape of criterion 9 (hazard word, at most 70 characters, at most 8 lines, English only); the fit at 1080 px is a UX review measurement.
+- Slices 2 to 4: the same pure function and shape test run over every family with a text (25, 32, 37); Start, restart-after-Stop and pulse variants with a mock connector, including Stop visible, the shared tick, the once-per-mode rule and member behaviour (16 to 24); CNC and plotter Send and Start presses, per-family ticks, the Machines tab rows (26 to 29, 33, 34); a test that nothing is written to the project file or library (30, 36).
 - Frontend tests for the inline checklist, confirm sending (mock connector), Escape, focus loss and outside press, accessible structure, the Machines tab switch (1 to 3, 10 to 14); a test that nothing is written to the project file or library (8).
 
 ## Out of scope
 
-- Language versions (no i18n yet); plotter and embroidery texts (slice 4).
+- Language versions (no i18n yet); an embroidery start press (no send for embroidery yet); a per-machine tick; texts for families that do not exist yet.
 - Legal text and liability claims beyond the neutral responsibility line.
 - Blocking an unconfirmed start by the connector or on the machine; starting from outside the app (`curvyoctl confirm-start`, Enter at the host, the machine's own panel); teaching or video material.
 - Syncing the tick between devices (data leaving the machine is the customer's call).
@@ -144,6 +184,8 @@ A: a Safety notices row in the Machines tab (switch per family, read-only text).
 
 **Frage zbq9 (SAFE-WORDING): the condensed checklist texts?** Answered by the customer 2026-12-10: B.
 A: accept the condensed texts above. B: as A, plus the free 8th laser line "**Plastics.** ABS, PC, foam, CFRP only if approved for your machine." C: the customer rewrites them. Recommendation: B. Default: A (customer chose B).
+
+**Frage 9qv9 (SAFE-FAMILIES): plotter and embroidery notices?** The customer wrote examples for laser and CNC only. A: build the Plotter notice from the drafts above (adjustable at the demo); the Embroidery text is not built until an embroidery start press exists. B: build both texts now; the Embroidery row in the Machines tab has nothing that shows it. C: the customer rewrites both. Recommendation: A. Default: A.
 
 ## Links
 

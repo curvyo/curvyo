@@ -43,18 +43,20 @@ Top to bottom:
 | 8 px | |
 | **Tick** | 14 px checkbox and its 12 px label **"Don't show this again"**, unchecked on every open |
 | 8 px | |
-| **Buttons** | **Cancel** 76 px (outline button) at the left, 8 px, **"Confirm and start"** 160 px in the Start variant's accent look (1 px `--armed-accent` border and label on white; hover, focus or press fill it with a white label), 28 px high |
+| **Buttons** | **Cancel** 76 px (outline button, no glyph) at the left, 8 px, **"Confirm and start"** **142 px** in the Start variant's accent look (1 px `--armed-accent` border and label on white; hover, focus or press fill it with a white label), 28 px high. **Amended 2026-12-12:** the block's inner width is 226 px (244 minus the 2 px border and 16 px padding), so 76 + 8 + 160 did not fit; the built Cancel with its `X` glyph is about 90 px and leaves the action about 127 px. Cancel loses the glyph and is fixed at 76 px; the action fills the rest, 142 px. Every action label in this block has at most 17 characters at 12 px ("Confirm and start", "Confirm and pulse", about 124 px with padding) |
 
 - **Hazard word on every line (SU2):** the semibold first word is what the eye scans down. Each line is one or two short imperatives.
 - **No consequence lines:** the hazard word names the danger, and the imperative says what to do. This is the customer's "checklist" (SUX2).
 
 ### 1.2 Fit (criterion 9)
 
+- **Superseded by section 16 (2026-12-12):** the inner width is 226 px, not 244; build from section 16's numbers.
 - **Measured from the texts of section 6** at the 244 px Output group width, about 36 characters per 12 px line:
   - laser: 8 hazard lines of 2 visual lines each (the eighth, Plastics, added by Frage zbq9 B); the fixed lines 2 + 6; the frame, heading, tick and buttons about 150 px; in all about **560 px**;
   - CNC: about **560 px**.
 - **At 1080 px screen height** the panel body is about 950 px, so the whole block shows without scrolling once it is scrolled into view (SU4). At 800 × 600 it scrolls, which the spec accepts (criterion 9 names 1080 px).
 - **A text test fails** above 8 hazard lines or above 70 characters per hazard line (section 6). The two fixed lines are exempt: they stay verbatim.
+- **Measured per family at the 226 px inner width (2026-12-12; section 16):** laser and CNC are the tallest, about 555 px; plotter about 485 px.
 
 ## 2. Where it shows: the Send press in the Output group (slice 1; criteria 1 to 6)
 
@@ -149,7 +151,7 @@ The checklist shows in the app whose press is the **last press in an app before 
 
 - **Where:** the end of the Machines tab, after the machine list (`MachinesTab.tsx`, after the `<ul>`): 16 px, then a section `aria-label="Safety notices"` with the `SECTION_HEADING` **"Safety notices"**.
   - It is part of the tab's one scroll area, with no fold of its own.
-- **One block per family with a text:** Laser in slice 1, CNC from slice 3, in the families' list order. Each has two lines:
+- **One block per family with a text:** Laser in slice 1, CNC from slice 3, Plotter from slice 4, in the fixed order of section 15.3 (Laser, CNC, Plotter). Each has two lines:
   1. a 28 px row: the disclosure chevron (`ChevronRight` / `ChevronDown` 12 px, `aria-expanded`, name "Laser safety notice"), the family's kind glyph 12 px muted, the family word **"Laser"** 14 px;
   2. the **`ToggleButton`** `TriangleAlert` **"Show before starting"**, 228 px, pressed while the notice shows (`SwitchField`'s look). Its name is "Show laser safety notice before starting".
 - **Switch:**
@@ -277,3 +279,138 @@ Each hazard line is at most 70 characters, hazard word included. The two fixed l
 - Local settings for the tick with its version; a test reads the project file and the library for its absence.
 - The Machines tab section with the disclosure and the switch (slice 1).
 - Slice 2: footer variant above the toolbar for Start and the focus pulse ("Confirm and pulse", once per Focus point mode); Frame waits for `0140`.
+
+---
+
+Sections 13 to 19: slices 2 to 4 (criteria 16 to 38), ux-engineer, 2026-12-12. Checked against the built `SafetyChecklist.tsx` (`SafetyBlock`, `X`-glyph Cancel, `flex-1` action), `SafetyNoticesView.tsx`, `MachinesTab.tsx` (notices taken from the sections, which sort the active page's family first), `MachineControls.tsx` (`shrink-0` footer: heading, warnings, `JobBlock`, `JobList`, `JogPad`, `FrameRow`, `Toolbar`; `controls` "full", "cnc", "job"), `curvyo-editor-wasm/src/session/machines/mod.rs` (`Family::ALL` = Laser, Plotter, Embroidery, CNC) and the design system's Start variant. Section 3 stays valid; these sections add what it left open. Decisions continue as **SU18 to SU30**, mismatches as **SUX10 to SUX15**.
+
+## 13. Slice 2: the footer variant (criteria 16 to 24)
+
+### 13.1 Presses that open it (criteria 16, 19, 22)
+
+| Press (Machine controls footer, an app of the owner or a maker without members) | Block | Action label |
+|---|---|---|
+| **Start**, also "Start <job name>" (first waiting job) and the Start after a held send | above the toolbar (3.1) | "Confirm and start" |
+| An owner's **Confirm start** of a member's request | above the toolbar | "Confirm and start" |
+| Start after a **Stop** | above the toolbar | "Confirm and start" |
+| **Restart from line** (Job list) | one block in the Job list row's place (13.3) | "Confirm and start" |
+| A Focus point press with the profile's pulse on | above the toolbar (3.4) | "Confirm and pulse" |
+
+No block: Resume after a Pause, a tool-change hold's Resume, Frame, Jog, Home, Go to point without the pulse, Confirm home, a member's request press, Send job... (it only sends).
+
+### 13.2 Room in the footer at 1080 px (criteria 16, 21; SU18, SU19)
+
+- **Order bottom to top** while the block shows: toolbar (unchanged, Stop always in view), **the block**, the Job list, the job block, warnings, heading.
+- **What gives way while the block shows (SU18):**
+  - the **jog pad** is not rendered; its toggle keeps its pressed state and the pad returns when the block closes;
+  - the **Frame row** is not rendered (framing during a start confirmation would be a press outside; it returns on close);
+  - the **Job list** shows at most two waiting rows, as while the Restart confirm is open.
+- **Budget at 1080 px** (panel body about 950 px): heading and divider about 30, job block about 60, Job list header and two rows about 116, block about 555 (laser, CNC) plus 8, toolbar 28, padding 12, gaps about 40: about **850 px**, so the block shows whole with Stop in view.
+- **Smaller windows (SU19):** the footer never grows past the panel. The block's hazard list takes `max-height` = what is left with the toolbar in view and scrolls inside (the only scroll); the heading, the two fixed lines, the tick and the buttons stay in view. At 1080 px and more it never scrolls.
+- **Focus pulse while another tab shows:** the press brings the panel body and the Operations tab into view first (as an Inline check raised by a chord shows its tab), then opens the block.
+
+### 13.3 Restart from line with the notice due (criterion 22; SU20)
+
+- **One block, one press:** the built Restart confirm (Start variant, in the Job list row's place under the header) becomes the checklist block. There is no second confirm.
+- **Top to bottom:** the Restart sentence **"Restart <name> from line <n> of <total>?"** 12 px ink (the built text, middle-cut name), 8 px, then the checklist of 1.1 from its heading down.
+- **Action:** **"Confirm and start"** (142 px). "Restart from line 12,345" does not fit 142 px at 12 px, and the sentence above names the line. Accessible name "Confirm and start from line 1,234" (the visible label first).
+- **Group name:** `aria-labelledby` the sentence and the heading ("Restart Box.gcode from line 1,234 of 9,876? Laser safety").
+- **Accepted:** as built, the focus goes to Stop; the state line reads "Moving to line <n>".
+- **Ticked away:** the built Restart confirm, unchanged.
+
+### 13.4 Focus pulse details (criteria 20, 23, 24)
+
+Section 3.4 holds. Added:
+- **Once per mode:** a confirmed mode is remembered in memory only, per mode instance; leaving the mode (Escape, another tool, a page change, a connection change, Stop) forgets it.
+- **Cancel, Escape or a press outside:** no Go to point and no pulse; the mode stays on; the next canvas press opens the block again.
+- **Pulse off in the profile:** no block (criterion 23).
+
+### 13.5 Keyboard (criterion 24; SU21)
+
+- The built Tab order of slice 1 holds for every variant: **tick, Cancel, Confirm**. Focus starts on Cancel; Tab reaches Confirm; Shift+Tab from Cancel reaches the tick. Tab past Confirm leaves the block and closes it (focus leaving, 2.3).
+- Accessible names: "Confirm and start", "Confirm and pulse", "Confirm and start from line <n>".
+
+## 14. Slice 3: CNC (criteria 25 to 31)
+
+- **Text:** heading **"CNC safety"**, the 8 lines of 6.2 and the two fixed lines, verbatim; the same block (1.1).
+- **Presses:** the CNC page's Output group Send press that would start (the slice 1 placement, 2.1) and the Start of the CNC controls (`controls="cnc"`: Start / Resume, Pause, Stop), with the footer rules of 13.2.
+- **No block:** CNC Frame, a probe, a tool-change hold's Resume, Jog, Home, Go to point (criterion 28).
+- **Tick:** its own family key; the laser's tick does not hide it and the reverse (criterion 27).
+
+## 15. Slice 4: plotter, embroidery and the Machines tab order (criteria 32 to 38)
+
+### 15.1 Plotter (criteria 32, 33, 36, 38)
+
+- **Text:** heading **"Plotter safety"**, the six lines of the spec's Plotter text and the two fixed lines, verbatim; the same block.
+- **Presses:** the plotter page's Output group Send press that would start, and the Start of the job controls (`controls="job"`: Start / Resume, Pause, Stop), with 13.2.
+- **No block:** Frame, Jog, Home, a tool-change Resume.
+- **Browser build:** the same presses (criterion 38).
+
+### 15.2 Embroidery (criterion 35; Frage 9qv9 default A)
+
+Nothing is built: no text, no block, no Machines tab row.
+
+### 15.3 Order of the Machines tab's Safety notices (criteria 29, 34; SU22)
+
+- **Fixed order Laser, CNC, Plotter** (the slice order; criterion 34 "Plotter after CNC", criterion 29 Laser before CNC). It does **not** follow the machine list's "active page's family first" sort: rows that move with the page read as restless.
+- **Listed:** each family that has a text and whose process is enabled (a disabled family has no machines and no pages, so its notice could not show).
+- Each row as section 5: chevron, kind glyph, family word ("Laser", "Plotter", "CNC"), the "Show before starting" switch named "Show plotter safety notice before starting", the read-only text.
+
+## 16. Fit per family (criterion 9, 29; measured estimate)
+
+At the 226 px inner width, 12 px / 16 px text, about 35 characters per line; frame 18, heading 20 + 8, list, divider 17, emergency-stop line 48 (3 lines), 4, responsibility line 96 (6 lines), tick 8 + 16, buttons 8 + 28:
+
+| Family | Hazard lines | Visual lines | List | Block |
+|---|---|---|---|---|
+| Laser | 8 | 16 | 284 px | **about 555 px** |
+| CNC | 8 | 16 | 284 px | **about 555 px** |
+| Plotter | 6 | 12 to 14 ("Carriage" and "Supervision" may take 3) | 212 to 244 px | about 485 to 515 px |
+
+- **The tallest is laser and CNC, not plotter.** Every family fits the Output group at 1080 px without scrolling, and the footer by 13.2.
+- The Restart variant adds its sentence, about 40 px.
+- The UX review measures the built blocks and states the numbers (criterion 29).
+
+## 17. Texts of slices 2 to 4
+
+| Text | Where |
+|---|---|
+| "CNC safety", "Plotter safety" | headings |
+| the spec's CNC and Plotter texts, the fixed lines | verbatim |
+| "Confirm and start", "Confirm and pulse"; "Confirm and start from line <n>" | action; restart name |
+| "Restart <name> from line <n> of <total>?" | Restart variant sentence (built) |
+| "Plotter", "CNC"; "Plotter safety notice", "CNC safety notice"; "Show plotter safety notice before starting", "Show CNC safety notice before starting" | Machines tab rows |
+
+## 18. Decisions for veto (Proposal), slices 2 to 4
+
+- **SU18** While the block shows in the footer, the jog pad and the Frame row are not rendered and the Job list shows two waiting rows.
+- **SU19** Below 1080 px the hazard list scrolls inside the block; the toolbar never leaves view.
+- **SU20** Restart from line with the notice due is one block: the Restart sentence above the checklist, action "Confirm and start".
+- **SU21** Tab order tick, Cancel, Confirm in every variant, focus starting on Cancel.
+- **SU22** The Machines tab lists notices in the fixed order Laser, CNC, Plotter, enabled families only.
+- **SU23** Cancel is 76 px without a glyph; the action fills 142 px; action labels at most 17 characters.
+- **SU24** A Focus point press on another tab first shows the Operations tab.
+- **SU25** The "once per mode" memory is never stored.
+- **SU26** No Embroidery text, block or row (Frage 9qv9 A).
+- **SU27** CNC and plotter use the laser's block, rules and footer variant unchanged.
+- **SU28** An owner's Confirm start opens the block with "Confirm and start".
+- **SU29** No notice, toast or status line after any confirm, in every family.
+- **SU30** Every family's tick is its own key in `curvyo.safety-notices`; a damaged value shows every family's notice.
+
+## 19. Mismatches, slices 2 to 4
+
+- **SUX10 (1.1 and the design system, "Cancel 76 px, action 160 px"):** 76 + 8 + 160 = 244 px does not fit the 226 px inner width. Amended in 1.1 and in the design system's Checklist variant: Cancel 76, action 142 (SU23).
+- **SUX11 (criterion 24, "Tab order Cancel, tick, Confirm"):** the built slice 1 order is tick, Cancel, Confirm (focus starting on Cancel), which also follows the visual order. Wording fixed in the spec (SU21).
+- **SUX12 (criteria 29 and 34):** the machine list sorts the active page's family first (`Family::ALL` is Laser, Plotter, Embroidery, CNC), so "the machines list's family order" of 29 would move the rows with the page; 34 says "Plotter after CNC". Default SU22, Laser, CNC, Plotter, which satisfies both; criterion 29 gained "(fixed, not active-first)" in the spec.
+- **SUX13 (criterion 22):** Restart from line already has its own confirm; two confirms in a row is not stated. Default SU20.
+- **SUX14 (lead's brief, "longest text Plotter 6 lines"):** by measurement laser and CNC (8 lines, about 555 px) are taller than plotter (about 485 to 515 px). The fit check runs against laser and CNC.
+- **SUX15 (spec Plotter text, line 3 "Fixing. Fix it flat."):** "it" is the material here but the machine in "while it runs" on the same line. For the customer at the demo (Frage 9qv9): "Fixing. Fix the material flat. Never pull or hold it while it runs." (67 characters). Not changed here: the texts are the customer's.
+
+## 20. Implementer checklist, slices 2 to 4
+
+- `SafetyChecklist`: Cancel 76 px without the glyph, action `flex-1` (142 px); an `action` label prop ("Confirm and start", "Confirm and pulse") and an optional sentence above the heading (Restart).
+- `MachineControls`: the footer variant above the toolbar for Start, Confirm start, Start after Stop and the focus pulse; jog pad and Frame row not rendered and the Job list at two rows while open; the hazard list's `max-height` below 1080 px.
+- `JobList` Restart: the checklist block in place of the Restart confirm while the notice is due.
+- Focus point: once-per-mode memory; showing the Operations tab first.
+- Texts as data for CNC and plotter with versions and hashes; the family enumeration test (criterion 37).
+- `MachinesTab` / `SafetyNoticesView`: fixed order Laser, CNC, Plotter, enabled families only.
+- Damaged or unreadable tick storage: every family's notice shows (criteria 15, 31; SU30).

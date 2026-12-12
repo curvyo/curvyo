@@ -922,6 +922,7 @@ export function PropertiesPanel({
             frame={frame}
             profileId={output.view.send.profileId}
             address={output.view.send.address}
+            family={output.view.send.family}
             profile={
               manufacturing?.machine
                 ? {

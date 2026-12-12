@@ -92,7 +92,70 @@ of scope:
   - the app closing.
 - **A rule with no subject yet:** see finding 1.
 
-## Slice order
+## Slices 2 to 4 (architect, 2026-12-12)
+
+For criteria 16 to 38 as the PO wrote them on 2026-12-12; built in one PR with `qg91` slices 2 to
+4 and `zxzg` slices 2 and 3, as steps 1 and 2 of the PR's build order
+(`specs/qg91-machine-heads/adrs.md`, "Build order of the PR"). Still no ADR, no format, record,
+library or protocol change, no new crate or dependency: the texts are data in
+`curvyo-library-core/src/safety_notice.rs`, the presses are frontend. Findings 1 and 2 above are
+settled by the spec (the focus pulse is in slice 2; the laser-on Frame and S4 wait for `0140`).
+
+**S5. Slice 2: the other starts** (criteria 16 to 24), frontend only.
+- **One checklist component** for every place: the Output group's Send (slice 1) and, new, the
+  Start of `MachineControls.tsx`, the Start after a held send, Restart from line and a Start after
+  Stop (criterion 22), and the focus pulse. It takes the family, the confirm label ("Confirm and
+  start", "Confirm and pulse") and the action; the show rule stays the core `shows` through the
+  existing wasm export. Above the toolbar it grows upward so Stop stays visible (criterion 21).
+- **No per-run memory for Start:** every Start shows the checklist unless the family is ticked
+  away; nothing is kept between presses (the "confirmed run" of S4 waits for `0140`).
+- **Owner and member** (criteria 19, 24): the checklist belongs to the press that starts motion.
+  A member's request shows nothing; the owner's "Confirm start" for it shows the checklist once.
+  A member's app never shows it for the pulse (no Focus point for members, `0118` W63).
+- **Focus pulse once per mode** (criteria 20, 23): a boolean `pulseConfirmed` in the Focus point
+  mode's own state in memory, set on Confirm, cleared when the mode ends (Escape, another tool, a
+  page change, a connection change); never stored. With the profile's pulse off nothing shows.
+- **What never shows it:** Resume after a Pause, a tool-change Resume, Jog, Home, Go to point
+  without the pulse, any Frame (criteria 17, 18, 22).
+- **The tick** is the family's tick of slice 1 (S2): one entry per family key in
+  `curvyo.safety-notices`, so a tick at Start hides the notice at Send and the reverse.
+
+**S6. Slice 3: the CNC text** (criteria 25 to 31).
+- `notice(Family::Cnc)` returns the "CNC safety" notice: the 8 hazard lines and the two fixed
+  lines (`CLOSING`, shared), version 1, its own pinned `(version, sha256)`.
+- The stored value stays one object keyed by `Family::key()` (`{"laser": 1, "cnc": 1}`); slice
+  1's `{"laser": 1}` reads unchanged, and a damaged value shows every family (criterion 31).
+- Presses: the CNC page's Send and the CNC Machine controls Start use S5's component with the
+  page's family; a CNC Frame, a probe, Jog, Home, Go to point and a tool-change Resume show none
+  (criterion 28).
+
+**S7. Slice 4: the plotter text** (criteria 32 to 34, 36, 38).
+- `notice(Family::Cutter)` returns the "Plotter safety" notice (6 hazard lines, the fixed lines,
+  version 1, pinned hash). The storage key is the family key `cutter`; the UI says "Plotter".
+- Presses: the plotter page's Send and Start; Frame, Jog, Home and a tool-change Resume show none.
+- The browser build (criterion 38) needs nothing extra: storage per origin, S2.
+
+**S8. Order and the enumeration test** (criteria 29, 34, 35, 37).
+- `Family::ALL` is Laser, Cutter, Embroidery, Cnc, but the Machines tab lists Laser, CNC,
+  Plotter. New const `NOTICE_ORDER: [Family; 3] = [Laser, Cnc, Cutter]` in `safety_notice.rs`;
+  `safety_notices_json` (editor-wasm) iterates it instead of `Family::ALL`, and the Machines tab
+  renders the JSON in its order, so every family with a text has a row by construction.
+- **Embroidery** (Frage 9qv9 default A): `notice(Family::Embroidery)` stays `None`; no text, no
+  row. If the customer answers B, only the data and the order list grow.
+- **The test** walks `Family::ALL`: a family has a notice exactly when it is in `NOTICE_ORDER`;
+  each notice has a version above 0, a pinned hash, `closing == CLOSING` (two lines), at most 8
+  hazards, each line at most 70 characters with its word, ASCII only. Adding a family's text
+  without its order entry or its pin fails.
+- **Nothing written** (criteria 30, 36): the existing slice-1 test that reads the project file and
+  the library extends to a CNC and a plotter page.
+
+**S9. Tests.** Core: S8's test and the pins (25, 32, 37); `shows` per family with ticks of other
+families (27, 34). Frontend: S5's presses with a mock connector (Start, restart after Stop, the
+held-send Start, owner and member, pulse once per mode, Stop visible, the 400 ms guard, the
+shared tick), CNC and plotter Send and Start, the Machines tab rows in order (16 to 24, 26 to 29,
+33, 34). The fit at 1080 px is the UX review's measurement (finding 5).
+
+## Slice order (slice 1, as written 2026-12-09)
 
 1. **Slice 1, the first one the customer can try end to end** (criteria 1 to 12 plus the Machines
    tab switch; one PR, no format change). The commits:

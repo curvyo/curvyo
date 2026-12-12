@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { type FramePage } from "@/hooks/useFramePage";
-import { type MachineControlsModel } from "@/hooks/useMachineControls";
-import { focusCause, ownFocus, pageCause, pressTakes, ringTarget } from "@/lib/focusPoint";
+import type { FramePage } from "@/hooks/useFramePage";
+import type { MachineControlsModel } from "@/hooks/useMachineControls";
+import { type FocusPulse, focusCause, ownFocus, pageCause, pressTakes, ringTarget } from "@/lib/focusPoint";
 
 /**
  * The Focus point mode of this app (`specs/0118` slice 2d, UX notes W54, W56, W57): on or off,
@@ -12,10 +12,14 @@ import { focusCause, ownFocus, pageCause, pressTakes, ringTarget } from "@/lib/f
 const listeners = new Set<() => void>();
 let on = false;
 let press: ((x: number, y: number) => void) | null = null;
+// The safety checklist was confirmed for this mode's pulses (`specs/bjx3-safety-notices`
+// criterion 23): in memory only, forgotten when the mode ends.
+let pulseConfirmed = false;
 
 function set(next: boolean) {
   if (on === next) return;
   on = next;
+  if (!next) pulseConfirmed = false;
   for (const listener of listeners) listener();
 }
 
@@ -27,9 +31,19 @@ export const focusMode = {
       listeners.delete(listener);
     };
   },
+  /** Whether this mode's pulses were confirmed through the safety checklist. */
+  pulseConfirmed: () => pulseConfirmed,
+  /** Remembers the confirmation until the mode ends; nothing while the mode is off. */
+  confirmPulse() {
+    pulseConfirmed = on;
+  },
   /** A press on the canvas at the document point `(x, y)` mm. */
   press(x: number, y: number) {
     press?.(x, y);
+  },
+  /** Starts the mode (the toggle). */
+  begin() {
+    set(true);
   },
   /** Ends the mode: the toggle, Escape, Stop, a tool change; it stops nothing. */
   end() {
@@ -42,6 +56,10 @@ export function useFocusMode(): boolean {
   return useSyncExternalStore(focusMode.subscribe, focusMode.get);
 }
 
+/** Asks the maker before a pulse (the safety checklist): takes over the press's `run` and returns
+ * true when it will call it later, false when the press may run now. */
+export type PulseGate = (run: () => void, pulse: FocusPulse) => boolean;
+
 export interface FocusPointToggle {
   on: boolean;
   cause: string | null;
@@ -53,16 +71,21 @@ export interface FocusPointToggle {
  * canvas press as a go to point (W57, W58) and the target ring at the connector's clamped target
  * (W59). `ownJog` is a jog of this pad, which keeps the mode on.
  */
-export function useFocusPoint(model: MachineControlsModel, frame: FramePage, ownJog: boolean): FocusPointToggle {
+export function useFocusPoint(
+  model: MachineControlsModel,
+  frame: FramePage,
+  ownJog: boolean,
+  gate?: PulseGate,
+): FocusPointToggle {
   const active = useFocusMode();
   // This app sent the go to point the connector runs or waits with.
   const [pressed, setPressed] = useState(false);
   const status = model.entry.status;
   const own = ownFocus(status, pressed);
   const cause = focusCause(model.entry, pageCause(frame.target(0, 0)), { jog: ownJog, focus: own });
-  const latest = useRef({ status, pressed, model, frame });
+  const latest = useRef({ status, pressed, model, frame, gate });
   useEffect(() => {
-    latest.current = { status, pressed, model, frame };
+    latest.current = { status, pressed, model, frame, gate };
   });
   // The own go to point is over once the connector leaves its states after it.
   const [wasOwn, setWasOwn] = useState(own);
@@ -90,11 +113,15 @@ export function useFocusPoint(model: MachineControlsModel, frame: FramePage, own
       if (!pressTakes(now.status, now.pressed)) return;
       const target = now.frame.target(x, y);
       if (target === null || "cause" in target) return;
-      now.frame.clearRing();
-      setPressed(true);
-      void now.model.goToPoint(target.x, target.y, now.frame.pulse()).then((took) => {
-        if (!took) setPressed(false);
-      });
+      const pulse = now.frame.pulse();
+      const go = () => {
+        now.frame.clearRing();
+        setPressed(true);
+        void now.model.goToPoint(target.x, target.y, pulse).then((took) => {
+          if (!took) setPressed(false);
+        });
+      };
+      if (pulse === null || now.gate?.(go, pulse) !== true) go();
     };
     return () => {
       press = null;
@@ -105,7 +132,7 @@ export function useFocusPoint(model: MachineControlsModel, frame: FramePage, own
   useEffect(() => () => focusMode.end(), [pageId]);
   const toggle = useCallback(() => {
     if (focusMode.get()) focusMode.end();
-    else if (cause === null) set(true);
+    else if (cause === null) focusMode.begin();
   }, [cause]);
   return { on: active, cause, toggle };
 }

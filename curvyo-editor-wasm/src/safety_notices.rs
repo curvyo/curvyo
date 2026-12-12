@@ -2,12 +2,12 @@
 //! family that has one, and the rule that decides whether one shows; pass-throughs to
 //! `curvyo-library-core`.
 
-use curvyo_library_core::{Family, notice, shows};
+use curvyo_library_core::{Family, NOTICE_ORDER, notice, shows};
 use serde_json::{Value, json};
 
-/// Every family's checklist: `[{family, heading, version, hazards: [{word, text}], closing}]`.
+/// Every family's checklist in the Machines tab's fixed order (Laser, CNC, Plotter): `[{family, heading, version, hazards: [{word, text}], closing}]`.
 fn notices() -> Value {
-    Family::ALL
+    NOTICE_ORDER
         .into_iter()
         .filter_map(|family| {
             let n = notice(family)?;
@@ -50,11 +50,34 @@ mod tests {
         assert_eq!(laser["hazards"].as_array().unwrap().len(), 8);
         assert_eq!(laser["hazards"][0]["word"], "Beam");
         assert_eq!(laser["closing"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn criteria_29_34_35_the_checklists_come_in_the_machines_tab_order() {
+        let list = notices();
+        let families: Vec<_> = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| {
+                (
+                    n["family"].as_str().unwrap(),
+                    n["heading"].as_str().unwrap(),
+                )
+            })
+            .collect();
         assert_eq!(
-            list.as_array().unwrap().len(),
-            1,
-            "only the laser has a text in slice 1"
+            families,
+            [
+                ("laser", "Laser safety"),
+                ("cnc", "CNC safety"),
+                ("cutter", "Plotter safety")
+            ],
+            "no embroidery row (Frage 9qv9 A)"
         );
+        assert_eq!(list[1]["hazards"].as_array().unwrap().len(), 8);
+        assert_eq!(list[2]["hazards"].as_array().unwrap().len(), 6);
+        assert_eq!(list[2]["closing"], list[0]["closing"]);
     }
 
     #[test]
@@ -63,7 +86,12 @@ mod tests {
         assert!(safety_notice_shows("laser", -1));
         assert!(!safety_notice_shows("laser", version));
         assert!(safety_notice_shows("laser", version - 1));
-        assert!(!safety_notice_shows("cnc", -1));
+        assert!(safety_notice_shows("cnc", -1));
+        assert!(safety_notice_shows("cutter", -1));
+        assert!(
+            !safety_notice_shows("embroidery", -1),
+            "no text, nothing to show"
+        );
         assert!(!safety_notice_shows("unknown", -1));
     }
 }

@@ -1,33 +1,34 @@
-import { CircleAlert, FileUp, House, LockOpen, Move, Pause, Play, Square, TriangleAlert } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
+import { CircleAlert, LockOpen, TriangleAlert } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { GLYPH, SMALL } from "@/components/workbench/machineStyles";
 import { JobList } from "@/components/panel/JobList";
 import { FrameRow } from "@/components/panel/FrameRow";
 import { JogPad } from "@/components/panel/JogPad";
+import { Toolbar, focusToolbar } from "@/components/panel/MachineToolbar";
+import { SafetyChecklist } from "@/components/panel/SafetyChecklist";
 import { SymbolButton } from "@/components/workbench/SymbolButton";
-import { focusMode } from "@/hooks/useFocusPoint";
+import { type PulseGate, focusMode, useFocusMode } from "@/hooks/useFocusPoint";
+import { useSafetyNotices } from "@/hooks/useSafetyNotices";
 import { type FramePage } from "@/hooks/useFramePage";
 import { type MachineControlsModel, useMachineControls } from "@/hooks/useMachineControls";
 import { useJogView } from "@/hooks/useJogView";
 import { notStartedLine } from "@/lib/connectorLink";
 import { type Corner } from "@/lib/jog";
-import { firstWaiting, listFull, senderText, startName } from "@/lib/jobList";
-import { confirmKind, countUnit, formatCount, formatElapsed, jobButtons } from "@/lib/connectorText";
+import { senderText } from "@/lib/jobList";
+import { countUnit, formatCount, formatElapsed } from "@/lib/connectorText";
 import {
   type ControlsLine,
   afterHoming,
   controlsLine,
   countsName,
   footerNotice,
-  homeButton,
   ownFailureBelow,
   workOffsetNotice,
   sendFailureBelow,
-  pauseButton,
-  pausePending,
   toolChangeLine,
 } from "@/lib/machineControls";
+import { pulseAsks, startAsks } from "@/lib/safetyStart";
 import { isTauri } from "@/platform/host";
 import { controller_warnings } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { SECTION_HEADING } from "@/components/ui/looks";
@@ -35,6 +36,8 @@ import { Tooltip } from "@/components/ui/tooltip";
 
 interface Props {
   profileId: string;
+  /** The page's machine family key: whose safety checklist a start shows (`specs/bjx3-safety-notices`). */
+  family: string;
   address: string;
   /** The page profile's Laser mode and Max power, for the settings warning lines (W9). */
   profile: ProfileValues | null;
@@ -69,7 +72,7 @@ export function MachineControls(props: Props) {
   return <MachineControlsFor key={`${props.profileId}|${props.address}`} {...props} />;
 }
 
-function MachineControlsFor({ profileId, address, profile, frame, cnc = null, controls = "full" }: Props) {
+function MachineControlsFor({ profileId, address, family, profile, frame, cnc = null, controls = "full" }: Props) {
   const heading = useId();
   const model = useMachineControls(profileId, address, isTauri);
   const notice = footerNotice(model.entry, isTauri);
@@ -91,7 +94,7 @@ function MachineControlsFor({ profileId, address, profile, frame, cnc = null, co
       ) : paired ? (
         <>
           <Warnings model={model} profile={profile} offsetTold={controls === "full"} />
-          <ControlsBody model={model} corner={profile?.origin ?? "bottom_left"} frame={frame} cnc={cnc} controls={controls} />
+          <ControlsBody model={model} family={family} corner={profile?.origin ?? "bottom_left"} frame={frame} cnc={cnc} controls={controls} />
         </>
       ) : null}
     </section>
@@ -129,14 +132,22 @@ function Warnings({
   );
 }
 
+/** What the open footer checklist will do on Confirm. */
+interface Ask {
+  kind: "start" | "pulse";
+  run: () => void;
+}
+
 function ControlsBody({
   model,
+  family: machine,
   corner,
   frame,
   cnc,
   controls,
 }: {
   model: MachineControlsModel;
+  family: string;
   corner: Corner;
   frame: FramePage;
   cnc: NonNullable<Props["cnc"]> | null;
@@ -149,6 +160,19 @@ function ControlsBody({
   const padId = useId();
   const family = controls === "cnc" ? "cnc" : "full";
   const [view, setView] = useJogView(family);
+  // The safety checklist above the toolbar for a start or a focus pulse (`specs/bjx3-safety-notices`
+  // ux-notes 13): while it shows, the jog pad is hidden (its mode lives on) and the Frame row is gone.
+  const safety = useSafetyNotices();
+  const notice = safety.due(machine);
+  const [asking, setAsking] = useState<Ask | null>(null);
+  const modeOn = useFocusMode();
+  const closeAsk = () => setAsking(null);
+  if (asking !== null && (notice === null || (asking.kind === "pulse" && !modeOn))) setAsking(null);
+  const pulseGate: PulseGate = (run, pulse) => {
+    if (notice === null || !pulseAsks(pulse, focusMode.pulseConfirmed())) return false;
+    setAsking({ kind: "pulse", run });
+    return true;
+  };
   // A member's app has no pad: rights are drawn, not greyed (`specs/0118` 12, W25).
   const jogs = model.entry.session?.role !== "Member" && controls !== "job";
   const padOpen = jogs && view.open;
@@ -201,8 +225,9 @@ function ControlsBody({
         failure={notStarted ?? refused}
         onUnlockFocus={() => (unlockHadFocus.current = true)}
       />
-      <JobList model={model} />
+      <JobList model={model} family={machine} compact={asking !== null} />
       {padOpen ? (
+        <div className={asking === null ? "contents" : "hidden"}>
         <JogPad
           id={padId}
           model={model}
@@ -212,7 +237,9 @@ function ControlsBody({
           onSetOrigin={frame.setOrigin}
           frame={frame}
           family={family}
+          pulseGate={pulseGate}
         />
+        </div>
       ) : null}
       <p role="status" className="sr-only">
         {polite}
@@ -220,135 +247,39 @@ function ControlsBody({
       <p role="alert" className="sr-only">
         {alert}
       </p>
-      {controls !== "job" ? <FrameRow model={model} frame={frame} /> : null}
+      {controls !== "job" && asking === null ? <FrameRow model={model} frame={frame} /> : null}
+      {asking !== null && notice !== null ? (
+        <SafetyChecklist
+          notice={notice}
+          footer
+          action={asking.kind === "pulse" ? "Confirm and pulse" : "Confirm and start"}
+          onCancel={(pointer) => {
+            closeAsk();
+            if (!pointer) focusToolbar(toolbar);
+          }}
+          onConfirm={(tick, pointer) => {
+            const { kind, run } = asking;
+            if (tick) safety.hide(notice);
+            if (kind === "pulse") focusMode.confirmPulse();
+            closeAsk();
+            run();
+            if (!pointer) focusToolbar(toolbar);
+          }}
+        />
+      ) : null}
       <Toolbar
         model={model}
+        asking={asking?.kind === "start"}
+        onCloseAsk={closeAsk}
+        onStart={(name, run) => {
+          if (notice !== null && startAsks(name, model.entry.session?.role)) setAsking({ kind: "start", run });
+          else run();
+        }}
         toolbarRef={toolbar}
         jog={jogs ? { open: padOpen, controls: padId, toggle: () => setView({ ...view, open: !view.open }) } : null}
         jobOnly={controls === "job"}
       />
     </>
-  );
-}
-
-interface Item {
-  key: string;
-  name: string;
-  enabled: boolean;
-  busy: boolean;
-  cause?: string | null;
-  describedBy?: string;
-  /** A toggle that opens the jog pad. */
-  toggle?: { expanded: boolean; controls: string };
-  icon: ReactNode;
-  press: () => void;
-}
-
-interface JogToggle {
-  open: boolean;
-  controls: string;
-  toggle: () => void;
-}
-
-function Toolbar({
-  model,
-  toolbarRef,
-  jog,
-  jobOnly,
-}: {
-  model: MachineControlsModel;
-  toolbarRef: RefObject<HTMLDivElement | null>;
-  jog: JogToggle | null;
-  /** A CNC page: Start / Resume, Pause and Stop only (`specs/0161` `ux-notes.md` 21.5). */
-  jobOnly: boolean;
-}) {
-  const { entry } = model;
-  const confirm = confirmKind(entry.status, entry.session);
-  const buttons = jobButtons(entry.status?.state ?? null, pausePending(entry.status), confirm);
-  const idle = entry.busy === null;
-  const home = homeButton(entry);
-  const pause = pauseButton(entry);
-  const resume = buttons.startName === "Resume";
-  // With no job to start but one waiting, Start takes the first waiting job and names it
-  // (`specs/0132` criterion 4, Frage 301 A).
-  const stateName = entry.status?.state.name;
-  const next = stateName === "Idle" || stateName === "Done" ? firstWaiting(entry.jobList) : null;
-  const full = listFull(entry.jobList);
-  const all: Item[] = [
-    { key: "home", name: home.name ?? "Home", enabled: home.enabled, busy: home.busy, cause: home.cause, describedBy: home.name === "Confirm home" ? "machine-controls-state" : undefined, icon: <House {...GLYPH} />, press: () => model.command("home") },
-    // Opening moves nothing, so the toggle is never greyed while paired (`specs/0118` 15, 20).
-    ...(jog === null
-      ? []
-      : [
-          {
-            key: "jog",
-            name: "Jog",
-            enabled: true,
-            busy: false,
-            toggle: { expanded: jog.open, controls: jog.controls },
-            icon: <Move {...GLYPH} />,
-            press: jog.toggle,
-          } satisfies Item,
-        ]),
-    { key: "send", name: "Send job...", enabled: buttons.send && idle && !full, busy: entry.busy === "send", cause: full ? "List full" : null, icon: <FileUp {...GLYPH} />, press: model.send },
-    {
-      key: "start",
-      name: next !== null ? startName(next) : buttons.startName,
-      // Greyed while the page's own Start is in flight (`0134` P6).
-      enabled: (buttons.start || next !== null) && idle && !entry.startStep,
-      busy: entry.busy === (resume ? "resume" : "start"),
-      // The job block's state line names the requester and the job (`0128` UX notes 8.2).
-      describedBy: confirm !== null ? "machine-controls-state" : undefined,
-      icon: <Play {...GLYPH} />,
-      press: () => model.command(resume ? "resume" : "start"),
-    },
-    { key: "pause", name: "Pause", enabled: pause.enabled, busy: pause.busy, cause: pause.cause, icon: <Pause {...GLYPH} />, press: () => model.command("pause") },
-    { key: "stop", name: "Stop", enabled: buttons.stop && idle, busy: entry.busy === "stop", icon: <Square {...GLYPH} />, press: () => {
-        // Stop ends the Focus point mode: the canvas is not left armed (W56).
-        focusMode.end();
-        model.command("stop");
-      } },
-  ];
-  const items = jobOnly ? all.filter((item) => ["start", "pause", "stop"].includes(item.key)) : all;
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  const [rover, setRover] = useState(0);
-  const move = (event: KeyboardEvent, at: number) => {
-    const target =
-      event.key === "ArrowLeft" ? Math.max(0, at - 1)
-      : event.key === "ArrowRight" ? Math.min(items.length - 1, at + 1)
-      : event.key === "Home" ? 0
-      : event.key === "End" ? items.length - 1
-      : null;
-    if (target === null) return;
-    event.preventDefault();
-    setRover(target);
-    refs.current[target]?.focus();
-  };
-  return (
-    <div ref={toolbarRef} role="toolbar" aria-label="Machine" className="flex gap-1">
-      {items.map((item, at) => (
-        <div key={item.key} className={item.key === (jog === null ? "home" : "jog") ? "mr-1 flex" : "flex"}>
-          <SymbolButton
-            name={item.name}
-            enabled={item.enabled}
-            busy={item.busy}
-            cause={item.cause}
-            describedBy={item.describedBy}
-            toggle={item.toggle}
-            side="top"
-            tabIndex={rover === at ? 0 : -1}
-            buttonRef={(node) => {
-              refs.current[at] = node;
-            }}
-            onFocus={() => setRover(at)}
-            onKeyDown={(event) => move(event, at)}
-            onPress={item.press}
-          >
-            {item.icon}
-          </SymbolButton>
-        </div>
-      ))}
-    </div>
   );
 }
 

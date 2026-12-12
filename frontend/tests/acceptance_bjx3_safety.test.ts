@@ -199,7 +199,7 @@ test("1, 5, 9, 11, 13, 15: the wasm gives the laser checklist and the rule", ski
   };
   bindings.initSync({ module: readFileSync(WASM) });
   const [laser, ...others] = readNotices(bindings.safety_notices_json());
-  assert.equal(others.length, 0);
+  assert.equal(others.length, 2, "the CNC and the plotter text follow (slices 3 and 4)");
   assert.equal(laser.family, "laser");
   assert.equal(laser.hazards.length, 8);
   assert.ok(laser.hazards.every((h) => `${h.word}. ${h.text}`.length <= 70));

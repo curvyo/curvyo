@@ -55,7 +55,8 @@ const st = (
 });
 
 const src = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
-const TOOLBAR = src("../src/components/panel/MachineControls.tsx");
+// The toolbar moved to `MachineToolbar.tsx` (bjx3 slice 2: `MachineControls.tsx` stays under 500 lines).
+const TOOLBAR = src("../src/components/panel/MachineControls.tsx") + src("../src/components/panel/MachineToolbar.tsx");
 const MACHINE_BLOCK = [
   src("../src/components/workbench/ConnectorGroup.tsx"),
   // ADR 0098: the laser's Connection group lives in the Machines tab.

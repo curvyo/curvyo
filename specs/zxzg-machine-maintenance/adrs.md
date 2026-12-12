@@ -168,7 +168,170 @@ dependency; criteria 2 to 9).
 - A bad name or interval is `Malformed`; names refuse control characters.
 - Shown tenths round half up; due compares exact seconds.
 
-## Slice order
+## Slices 2 and 3 (architect, 2026-12-12)
+
+For criteria 18 to 38 as the PO wrote them on 2026-12-12; built in one PR with `qg91` slices 2 to
+4 and `bjx3` slices 2 to 4 (build order: `specs/qg91-machine-heads/adrs.md`, "Build order of the
+PR", steps 3 and 4). No new crate, dependency, trait or numbered ADR; one dated amendment of ADR
+0071 (2026-12-12). Still no project or record change. Numbers: `service.json` 1 to 2 (written
+only when needed, MM10), `PROTOCOL_VERSION` stays 1 (MM11), `CONFIG_FORMAT` untouched here.
+
+**The rule behind MM8 to MM11.** Neither the messages nor `service.json` refuse unknown keys (only
+`ConnectorConfig` is `deny_unknown_fields`). A new field that changes the meaning of an old one
+(a 30-day interval in a field an older build reads as tenths of an hour) is misread silently, not
+refused. So every unit other than Job hours lives behind a **format number** (the file) or a
+**request flag** (the wire), never behind an optional field alone.
+
+**MM8. Units in core** (`curvyo-connector-core/src/service/unit.rs`; criteria 18 to 20, 29, 35).
+- `ServiceUnit`: `job-hours`, `spindle-hours`, `days`, `cut-metres`, plus `#[serde(other)]
+  Unknown` so a newer connector's unit never fails a decode (criterion 37: the app shows the task
+  with "Update the app" and offers Mark done and delete only).
+- **Interval per unit**, each a newtype with its range: `ServiceInterval` (tenths of an hour, 1 to
+  1,000,000; both hour units), `DayCount(u16)` 1 to 3,650, `MetreCount(u32)` 1 to 1,000,000.
+- **Counter per unit:** `RunSeconds` (both hour units), `CutMm(u64)` whole millimetres, and for
+  Days nothing stored: the count is derived.
+- **Days.** core has no time crate. -io passes `Now { unix_s: i64, text: String }` made from one
+  `OffsetDateTime` (`text` is `log_time`'s RFC 3339). A Days task stores `since_s: i64` beside the
+  existing `since` text, both set from the same `Now`. Count = `max(0, now.unix_s - since_s) /
+  86,400` in whole days, so a clock that steps back shows 0, never below (criterion 20).
+- **Due**, integers only: hours `counted_s >= tenths x 360`; metres `counted_mm >= m x 1,000`;
+  days `days >= interval`.
+- **Unit is fixed** at Add (criterion 18): `edit` changes name and interval; the interval must be
+  of the task's unit.
+- **One measure per run:** `RunMeasure { job_s, spindle_s, cut: Option<CutMm> }`; `add_run`
+  gives each task its unit's part; Days tasks take nothing; `cut: None` marks the task
+  `unmeasured` (MM14).
+
+**MM9. History** (criteria 21 to 25, 36; Frage ckqt B).
+- `history: Vec<Done>`, newest first, at most 10; `Done { at, counted, interval }`, both numbers
+  in the task's unit step (seconds, days, millimetres; tenths, days, metres), so "9 Dec · 12.4 of
+  10 h" needs the interval of that time. The entry's unit is the task's, which never changes, so
+  it is not stored twice.
+- Mark done on a counter of 0 (a Days task in its first 24 hours too) changes nothing and logs
+  nothing. An eleventh entry drops the oldest. Delete takes the history with the task.
+- Slice 1's `last_done` becomes the one entry, with the task's current interval (the only one
+  known).
+
+**MM10. `service.json` format 2, written only when needed** (criterion 24, the architect's
+choice the PO left open).
+- Format 2 = format 1 plus `unit` and `history` per task, `since_s` on Days tasks, and
+  `interval`/`counted` in the unit's step; `last_done` is not written in 2.
+- `StoredService::needed_format()`, as `ConnectorConfig::needed_format` (`specs/0173` NT4): **1**
+  while every task is Job hours with at most one history entry whose interval equals the task's
+  interval (written exactly as slice 1 writes it, `last_done` = that entry); else **2**.
+- **Why (the downgrade answer).** A slice-1 connector already refuses any format but 1 (it keeps
+  `service.json.damaged` and starts empty); that build is shipped and cannot change. The new
+  build's only lever is which number it writes. Written-when-needed keeps a connector that uses
+  only what slice 1 knew readable by the build before (a desktop app switched back to an older
+  build reads its local connector's tasks); a file with Days, other units or a longer history is
+  refused, never misread. Rejected: always 2 (every downgrade loses the tasks); format 1 with
+  extra keys (a Days task would read as hours).
+- Reads 1 and 2; 3 and above is `ServiceError::Format`, kept as damaged.
+- Guide sentence (criterion 24): "Update the apps and the connector together. An older connector
+  starts without tasks when Days, other units or a longer history were used; they stay in
+  `service.json.damaged`."
+- **Goldens** (`curvyo-connector-core/tests/fixtures/service/`): `service_v1.json` reads and is
+  written back byte-identically (it fits 1); `service_v2.json` (a Days task, a Cut metres task, a
+  Spindle hours task, a three-entry history) round-trips; `service_v1_then_days.json` is the v1
+  file plus one Days task, written as 2.
+
+**MM11. The wire: a request flag, protocol stays 1** (criteria 27, 37).
+- **Why not 2:** the handshake needs equal versions; a 2 cuts every older app from every newer
+  connector.
+- Every service call gains `units: bool` (left out when false). `GetServiceTasks` becomes a
+  struct variant `GetServiceTasks { units }`; the slice-1 golden `{"type":"GetServiceTasks"}`
+  still decodes (pinned). An older connector ignores the extra key on its unit variant (serde's
+  internally tagged unit visitor skips map entries); a test pins that with a copy of the slice-1
+  enum shape. If that test fails, the flag becomes its own message `GetServiceTaskUnits` instead.
+- A connection is **units-aware** once it sent a service call with `units: true`. To it, every
+  answer and push is the units form:
+  `ServiceTasks { units: true, tasks: [], unit_tasks: [UnitEntry] }` with
+  `UnitEntry { task_id, name, unit, interval, counted, since, history, due, unmeasured }`
+  (`counted` of a Days task is the derived day count; `unmeasured` left out when false).
+- **To every other connection: the slice-1 form with Job hours tasks only** (`last_done` = newest
+  entry); Days, Spindle hours and Cut metres tasks are left out, and the badge of an older app
+  does not count them. That is the safe rule of criterion 27: an older app never shows a Days task
+  as hours, it shows nothing of it. The PR states it.
+- `AddServiceTask` units form: `{ name, unit, interval, units: true }`, **without**
+  `interval_tenths`; an older connector requires `interval_tenths` and answers `Malformed`
+  instead of creating a 30 h task. `interval_tenths` becomes optional (left out when absent), so
+  slice-1 goldens stay byte-identical. `EditServiceTask` likewise: exactly one of
+  `interval_tenths` (Job hours tasks only) and `interval`.
+- **The new app sends `units: true` on every service call**, including the one-press calls on a
+  fresh connection (Add, Edit, Remove, Mark done), so each answer is the units form. It reads
+  `units` in the answer: absent means an older connector, and the Unit strip offers Job hours
+  only (no new text; the PR names it). An older connector answers a units-form Add with
+  `Error { Malformed }` and keeps the connection open (`codec.rs`).
+- No new `ErrorCode`: a wrong interval or unit is `Malformed`.
+- **Goldens** (`fixtures/messages/`): `get_service_tasks_units`, `add_service_task_days`,
+  `service_tasks_units` (one task per unit, a history), `service_tasks_legacy_filtered` (the same
+  tasks as an older app gets them).
+
+**MM12. Days becoming due without an event** (criterion 20). The hub's existing 60 s tick (MM3)
+also runs while idle: it computes the day counts with `Now` and pushes `ServiceTasks` to
+subscribers when a count or `due` changed. The tick takes `Now` as an argument; the server's
+timer passes the wall clock, tests pass their own (criterion 26).
+
+**MM13. Spindle hours** (criteria 31, 32), `curvyo-connector-core/src/service/spindle.rs`.
+- `SpindleClock`, beside `RunClock`: `line(text, at)` for each line the controller acknowledged
+  (the spindle word `M3`/`M4`/`M5` and `S` through `gcode_words.rs`, as `modal.rs` reads them) and
+  `observe(before, after, at)` for state changes. It counts while the state is `Running` and the
+  spindle is on with S above 0; `Paused` (a feed hold or the tool-change hold, `State::Paused`
+  as built) stops it.
+- **Known offset:** an `ok` means "queued", so the clock runs ahead by the controller's buffer
+  (seconds at most); the service guide says so.
+- A laser job's `M4 S` also counts, but only Spindle hours tasks take the value and the app offers
+  that unit on CNC machines only. Frame, Jog, Home, Go to point are not `Running` of a job.
+  **To verify in the plan:** a probe runs outside `Running` of a `JobKind::Job`; if not, the
+  clock excludes it.
+
+**MM14. Cut metres** (criteria 33 to 35), `curvyo-connector-core/src/service/cut_length.rs`.
+- `CutMeter` per dialect, fed with what the connector streams:
+  - **HPGL** (`hpgl-serial`): `PU`/`PD`/`PA`/`PR` with coordinates; pen-down segment lengths.
+  - **GP-GL** (`gpgl-usb`): `M` moves, `D` draws.
+  - **G-code** (CutcutGo on GRBL): XY length of `G1` moves (and `G2`/`G3` by their I/J arc,
+    R-form as the chord) while Z is below the Z of the job's first Z move (CutcutGo writes the
+    tool-up line first, `write_cutcutgo.rs`). A job with no Z move is not measured.
+- **Units.** Plotter units vary (GP-GL step 50 or 100 µm per cutter profile), and the connector
+  cannot know them. `SubmitJob` gains `step_um: Option<u32>` (left out when none; an older
+  connector ignores it): the editor sends 25 for HPGL (`write_hpgl::UNITS_PER_MM` 40) and the
+  profile's GP-GL step. Without `step_um`, HPGL assumes 25 µm (the HPGL standard) and GP-GL is not
+  measured: `unmeasured: true`, the row says "This job type is not measured" until the next
+  measured job (criterion 34, Proposal).
+- **What counts as done.** GRBL: acknowledged lines. HPGL and GP-GL have no per-command
+  acknowledgement (64-byte chunks under XON/XOFF), so the meter counts commands written to the
+  port; a stopped job over-counts by at most the device's buffer (criterion 33's guide sentence).
+- **Arithmetic.** Segment lengths in µm as `f64`, summed into whole µm (`u64`); the counter adds
+  whole millimetres at each checkpoint and keeps the sub-millimetre rest for the run. Tests
+  compare with "0.1 % or 1 mm, whichever is larger" as the explicit tolerance (§5).
+- **Goldens** (`fixtures/service/cut/`): a 100 x 100 mm square written by `curvyo-cutter-core`'s
+  HPGL, GP-GL (both steps) and CutcutGo writers, each with its expected 400 mm; generated once and
+  checked in.
+- **Where in -io:** the GRBL streamer's acknowledgement handler and the HPGL and GP-GL controllers'
+  chunk writers hand each line or command to the job's meters (held with the job state, pure
+  counting); `RunClock`'s exits and the 60 s checkpoint read them.
+
+**MM15. Families in the app** (criteria 28 to 30, 36, 37). `session/machines/service.rs` holds
+the units per family as a const table (laser: Job hours, Days; CNC: Job hours, Spindle hours,
+Days; plotter: Job hours, Cut metres, Days; embroidery: Days, with the line of Frage 1dyh B) and
+the prepared tasks per family. The Maintenance section shows on every family's row that has a
+paired connector, with slice 1's states. Embroidery stitches: nothing is built (Frage 1dyh).
+
+**MM16. Tests.**
+- core: units and ranges, due per unit, Days with a passed-in `Now` incl. a clock step back,
+  history trim and the no-entry-at-zero case, `needed_format` table, the four file goldens, the
+  message goldens and the legacy filter, `SpindleClock` with pause and tool-change hold, `CutMeter`
+  per dialect against the goldens.
+- -io: the idle tick with a given `Now`; fake-controller integration for a CNC job with a known
+  spindle time and a pause; one plotter job per dialect, a stopped one; Frame and Jog measure
+  nothing (criteria 31 to 34).
+- No wall time anywhere (`CLAUDE.md` §5).
+
+**MM17. Risks.** A Pi without a real-time clock counts Days wrong until NTP (guide). An older app
+sees fewer tasks than a newer one on the same connector. Going back to an older connector after
+using a slice-2 feature loses the tasks to `.damaged`.
+
+## Slice order (slice 1, as written 2026-12-09)
 
 1. **Slice 1, the first one the customer can try end to end** (criteria 1 to 15; one PR). The
    commits:

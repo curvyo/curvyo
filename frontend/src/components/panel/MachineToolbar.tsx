@@ -1,0 +1,157 @@
+import { House, FileUp, Move, Pause, Play, Square } from "lucide-react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useRef, useState } from "react";
+
+import { GLYPH } from "@/components/workbench/machineStyles";
+import { SymbolButton } from "@/components/workbench/SymbolButton";
+import { focusMode } from "@/hooks/useFocusPoint";
+import type { MachineControlsModel } from "@/hooks/useMachineControls";
+import { confirmKind, jobButtons } from "@/lib/connectorText";
+import { firstWaiting, listFull, startName } from "@/lib/jobList";
+import { homeButton, pauseButton, pausePending } from "@/lib/machineControls";
+
+// The toolbar of the Machine controls footer (`specs/0118-machine-control` UX notes sections 3 to 8):
+// Home | Jog | Send job..., Start / Resume, Pause, Stop, one roving Tab stop.
+
+interface Item {
+  key: string;
+  name: string;
+  enabled: boolean;
+  busy: boolean;
+  cause?: string | null;
+  describedBy?: string;
+  /** A toggle that opens the jog pad. */
+  toggle?: { expanded: boolean; controls: string };
+  icon: ReactNode;
+  press: () => void;
+}
+
+export interface JogToggle {
+  open: boolean;
+  controls: string;
+  toggle: () => void;
+}
+
+/** Puts the keyboard back on the toolbar's current button once the checklist is gone. */
+export function focusToolbar(toolbar: RefObject<HTMLDivElement | null>): void {
+  requestAnimationFrame(() => toolbar.current?.querySelector<HTMLButtonElement>('[tabindex="0"]')?.focus());
+}
+
+export function Toolbar({
+  model,
+  toolbarRef,
+  jog,
+  jobOnly,
+  asking,
+  onCloseAsk,
+  onStart,
+}: {
+  model: MachineControlsModel;
+  /** The Start's checklist shows: it closes, starting nothing, when Start can no longer start. */
+  asking: boolean;
+  onCloseAsk: () => void;
+  /** The Start press with the name the button shows; the owner decides whether to ask first. */
+  onStart: (name: string, run: () => void) => void;
+  toolbarRef: RefObject<HTMLDivElement | null>;
+  jog: JogToggle | null;
+  /** A CNC page: Start / Resume, Pause and Stop only (`specs/0161` `ux-notes.md` 21.5). */
+  jobOnly: boolean;
+}) {
+  const { entry } = model;
+  const confirm = confirmKind(entry.status, entry.session);
+  const buttons = jobButtons(entry.status?.state ?? null, pausePending(entry.status), confirm);
+  const idle = entry.busy === null;
+  const home = homeButton(entry);
+  const pause = pauseButton(entry);
+  const resume = buttons.startName === "Resume";
+  // With no job to start but one waiting, Start takes the first waiting job and names it
+  // (`specs/0132` criterion 4, Frage 301 A).
+  const stateName = entry.status?.state.name;
+  const next = stateName === "Idle" || stateName === "Done" ? firstWaiting(entry.jobList) : null;
+  const full = listFull(entry.jobList);
+  const startLabel = next !== null ? startName(next) : buttons.startName;
+  const startEnabled = (buttons.start || next !== null) && idle && !entry.startStep;
+  // The checklist belongs to the Start it opened for (`specs/bjx3-safety-notices` 21).
+  const [askedFor, setAskedFor] = useState(startLabel);
+  if (asking && (!startEnabled || startLabel !== askedFor)) onCloseAsk();
+  const all: Item[] = [
+    { key: "home", name: home.name ?? "Home", enabled: home.enabled, busy: home.busy, cause: home.cause, describedBy: home.name === "Confirm home" ? "machine-controls-state" : undefined, icon: <House {...GLYPH} />, press: () => model.command("home") },
+    // Opening moves nothing, so the toggle is never greyed while paired (`specs/0118` 15, 20).
+    ...(jog === null
+      ? []
+      : [
+          {
+            key: "jog",
+            name: "Jog",
+            enabled: true,
+            busy: false,
+            toggle: { expanded: jog.open, controls: jog.controls },
+            icon: <Move {...GLYPH} />,
+            press: jog.toggle,
+          } satisfies Item,
+        ]),
+    { key: "send", name: "Send job...", enabled: buttons.send && idle && !full, busy: entry.busy === "send", cause: full ? "List full" : null, icon: <FileUp {...GLYPH} />, press: model.send },
+    {
+      key: "start",
+      name: startLabel,
+      // Greyed while the page's own Start is in flight (`0134` P6).
+      enabled: startEnabled,
+      busy: entry.busy === (resume ? "resume" : "start"),
+      // The job block's state line names the requester and the job (`0128` UX notes 8.2).
+      describedBy: confirm !== null ? "machine-controls-state" : undefined,
+      icon: <Play {...GLYPH} />,
+      press: () => {
+        setAskedFor(startLabel);
+        onStart(startLabel, () => model.command(resume ? "resume" : "start"));
+      },
+    },
+    { key: "pause", name: "Pause", enabled: pause.enabled, busy: pause.busy, cause: pause.cause, icon: <Pause {...GLYPH} />, press: () => model.command("pause") },
+    { key: "stop", name: "Stop", enabled: buttons.stop && idle, busy: entry.busy === "stop", icon: <Square {...GLYPH} />, press: () => {
+        // Stop ends the Focus point mode: the canvas is not left armed (W56).
+        focusMode.end();
+        onCloseAsk();
+        model.command("stop");
+      } },
+  ];
+  const items = jobOnly ? all.filter((item) => ["start", "pause", "stop"].includes(item.key)) : all;
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [rover, setRover] = useState(0);
+  const move = (event: KeyboardEvent, at: number) => {
+    const target =
+      event.key === "ArrowLeft" ? Math.max(0, at - 1)
+      : event.key === "ArrowRight" ? Math.min(items.length - 1, at + 1)
+      : event.key === "Home" ? 0
+      : event.key === "End" ? items.length - 1
+      : null;
+    if (target === null) return;
+    event.preventDefault();
+    setRover(target);
+    refs.current[target]?.focus();
+  };
+  return (
+    <div ref={toolbarRef} role="toolbar" aria-label="Machine" className="flex gap-1">
+      {items.map((item, at) => (
+        <div key={item.key} className={item.key === (jog === null ? "home" : "jog") ? "mr-1 flex" : "flex"}>
+          <SymbolButton
+            name={item.name}
+            enabled={item.enabled}
+            busy={item.busy}
+            cause={item.cause}
+            describedBy={item.describedBy}
+            toggle={item.toggle}
+            side="top"
+            tabIndex={rover === at ? 0 : -1}
+            buttonRef={(node) => {
+              refs.current[at] = node;
+            }}
+            onFocus={() => setRover(at)}
+            onKeyDown={(event) => move(event, at)}
+            onPress={item.press}
+          >
+            {item.icon}
+          </SymbolButton>
+        </div>
+      ))}
+    </div>
+  );
+}
+

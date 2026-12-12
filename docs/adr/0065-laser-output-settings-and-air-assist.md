@@ -52,3 +52,16 @@ The job, the toolpath, the gate and the summary are derived from the page (crite
 - Published keys: `x.curvyo.laser.fixture_material`, `x.curvyo.laser.start` and its three spellings (amended 2026-11-17; `start_from` and `home_first` are never published), `mfg_profile.air_assist`, `mfg_profile.output_format` and its spelling `grbl`, the record keys `air_assist` and `output_format`. Renaming one, or adding an `output_format` value, is a format change.
 - The `specs/README.md` format table gains row 48 for `0029` (the lead, with the story PR; the number is taken at merge).
 - A live Home button (`0064`) needs no stored value; it reuses nothing of this ADR.
+
+## Amendment 2026-12-12: the `grblhal` value and the air pump add-on (spec `qg91-machine-heads` slice 4)
+
+`output_format` gains its second value, `grblhal` (label "grblHAL"), as this ADR foresaw ("adding
+an `output_format` value is a format change"; the customer's review of PR #370: "it must be easy to
+extend"). It rides laser profile record format 11 and project format 111; an older build skips the
+record and refuses the project, as for every format change. The writer is the GRBL writer; the
+only difference is that it writes `M67 E<n> Q<flow>` for an air pump add-on with the controller
+drive, so a `grblhal` job without an add-on is byte-identical to the `grbl` one. `air_assist` and
+its `M8`/`M9` stay unchanged; the add-on (`mfg_profile.addons`, record `addons`, operation
+`air_flow_pct`) adds a flow level only. Details: `specs/qg91-machine-heads/adrs.md` H13 to H16 and
+ADR gy9m. No customer question: the value extends a closed enum by the rule above, inside an
+accepted story.
