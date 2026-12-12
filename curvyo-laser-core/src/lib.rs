@@ -118,6 +118,7 @@ mod operation_path_options;
 mod operation_sequence;
 mod operation_settings;
 mod operation_settings_edit;
+mod operation_settings_overrides;
 mod operation_settings_rule;
 mod operation_summary;
 mod output_settings;

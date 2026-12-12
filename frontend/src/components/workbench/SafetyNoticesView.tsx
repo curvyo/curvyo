@@ -60,7 +60,7 @@ export function SafetyNoticesView({
             <ToggleButton
               icon={TriangleAlert}
               label="Show before starting"
-              name={`Show ${notice.heading.toLowerCase()} notice before starting`}
+              name={`Show ${notice.heading.replace(/^[A-Z][a-z]+/, (word) => word.toLowerCase())} notice before starting`}
               pressed={shows(notice.family)}
               onPressedChange={(on) => onSwitch(notice, on)}
               onReturnFocus={onReturnFocus}

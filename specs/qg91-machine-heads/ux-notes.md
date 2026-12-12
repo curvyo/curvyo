@@ -121,7 +121,7 @@ One `ARM_ZONE` per head, the `WorkAreasGroup` block: 4 px between lines, 8 px be
 - **Watts in the operation row:** a read-only 12 px muted line under the Power Value field, **"16 W of 40 W"**.
   - It uses the Chamfer depth line pattern of `bn46` 3.3: not a field and not a Tab stop, the Power field's `aria-describedby`.
   - It shows only when the active head has watts.
-- **Head in the Output group:** the machine line adds the head: "**Ortur LM3** · LU3-40A 40 W · 400 × 400 mm".
+- **Head in the Output group:** the machine line adds the head: "**Ortur LM3** · LU3-40A 40 W · GRBL" (as built: the head sits between profile and dialect).
 - **Mismatch (HU7):** a **warn check** in the Output group (ink with `TriangleAlert`, the built look). The design system has no amber.
   - Text: "<operation>: set for 10 W, head is 40 W." The operation name is the text button that unfolds the row, as built.
   - A trailing text button **"Scale power"** converts that operation's percentages (power × 10 / 40, capped at 100 %) in one undo step "Scale power" (Proposal: the first check button that acts instead of navigating).
@@ -244,7 +244,7 @@ Sections 12 to 18: slices 2 to 4 (criteria 13 to 57), ux-engineer, 2026-12-12. C
 
 ### 12.5 The machine line in the Output group (criterion 23; HU18)
 
-- The built line (`machineLineParts`): profile name in its built weight, then " · LU3-40A 40 W · 400 × 400 mm" in the rest. The separator stays the built "×" (the spec writes "x").
+- The built line (`machineLineParts`): profile name in its built weight, then " · LU3-40A 40 W · GRBL" in the rest (the built line has no work area).
 - The rest is cut with an ellipsis at the end; the full line is the title and the accessible text.
 - Without an active head the line is as today.
 
@@ -368,7 +368,7 @@ Warn look (ink, `TriangleAlert`), standing lines in the Checks list, **no text b
 | "<operation>: set for 10 W, head is 40 W."; "Scale power" | mismatch check |
 | "12 operations: set for other watts, head is 40 W."; "Scale all" | folded check |
 | "Scale power", "Scale all" | History steps |
-| "Ortur LM3 · LU3-40A 40 W · 400 × 400 mm" | Output machine line |
+| "Ortur LM3 · LU3-40A 40 W · GRBL" | Output machine line |
 | "Spot size", "mm"; "Spot size is 0.01 to 2 mm." | head field; chip |
 | "Add-ons"; "Add-on", "Add add-on to <machine>"; "Air pump" | section; add control; pick row and block word |
 | "Drive"; "Controller (analog)", "Connector hook" | strip name; cells |

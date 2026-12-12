@@ -69,7 +69,7 @@ What the condensation still leaves out of the customer's examples (consequence l
 
 1. **Blade.** Sharp. Never touch the blade or pen holder while it runs.
 2. **Carriage.** Keep hands, hair and sleeves clear of the moving carriage.
-3. **Fixing.** Fix it flat. Never pull or hold it while it runs.
+3. **Fixing.** Fix the material flat. Never pull or hold it while it runs.
 4. **Tools.** Change blade, pen or tool only when the machine is idle.
 5. **Supervision.** Never leave it running. Stop if material jams or lifts.
 6. **Materials.** Cut only what machine and blade are approved for.

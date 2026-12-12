@@ -1684,9 +1684,12 @@ criterion, an ADR or a customer answer.
 **EM75. What E17 stores** (criterion 192).
 - **Stored.** `op_kind` `lettering` and `op_options` `{ trim }`, always written (S1). No
   `size_percent` (EM73).
-- **Bump.** It shares the project bump of the PR it ships in: **101 on the branch** with `0161`
+- **Bump.** It shares the project bump of the PR it ships in: **111 on the branch** with `0161`
   C13 and C14 (`specs/0161-cnc-output/adrs.md` CN56), else the next free number at its final PR.
 - **Older builds** refuse the file by its version.
+- **As built (2026-12-12).** `trim` lives in `op_settings` (`Field::LetteringTrim`), not in
+  `op_options`: it is a per-operation setting like EM19's satin settings, so it goes where they
+  go. The rest of this entry stands.
 - **Golden.** `embroidery_page_v<N>.curvyo` gains a Lettering operation with a stitch-font text and
   a TrueType text. Its damaged variant gains an unknown `trim`, which reads as Between words with
   a notice.

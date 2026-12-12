@@ -1,6 +1,7 @@
 //! Tests of the canvas symbol pills (`operation_symbol`).
 
 use super::*;
+use crate::theme::{OP_ARMED, OP_CUT, OP_INK, OP_MUTED_INK};
 
 const ALL: [Glyph; 6] = [
     Glyph::Cut,

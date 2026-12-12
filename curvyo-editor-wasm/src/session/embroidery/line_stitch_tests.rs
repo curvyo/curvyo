@@ -72,7 +72,8 @@ fn c34_the_select_bar_offers_the_line_stitches_after_running_and_a_press_creates
             KindView::Circular,
             KindView::Gradient,
             KindView::CrossStitch,
-            KindView::Tartan
+            KindView::Tartan,
+            KindView::Lettering
         ]
     );
     let bean = s.press_operation_kind("bean_stitch", false).unwrap();

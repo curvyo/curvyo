@@ -226,6 +226,12 @@ const EMBROIDERY: Record<string, NumberField[][]> = {
 const STITCH_SIDES = ["Inside", "Outside"].map((label) => ({ id: label.toLowerCase(), label, tooltip: label, content: label }));
 const RIPPLE_DIRECTIONS = ["Inward", "Outward"].map((label) => ({ id: label.toLowerCase(), label, tooltip: label, content: label }));
 const RIPPLE_LENGTH: NumberField = { key: "stitch_length_mm", label: "Stitch length", unit: "mm", unitWords: MM, width: 228 };
+/** `0160` criterion 188: where a Lettering trims inside a text. */
+const LETTERING_TRIMS = [
+  ["between_words", "Between words"],
+  ["between_letters", "Between letters"],
+  ["never", "Never"],
+].map(([id, label]) => ({ id, label, tooltip: label, content: label }));
 
 // `0160` 20.5: the Satin column's numbers, its Short stitches pair and the three underlays, each
 // with the two fields that unfold under its switch.
@@ -627,15 +633,20 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
             onReturnFocus={onReturnToRow}
           />
         ) : null}
-        <p className={HEADING}>Trim after</p>
-        <PresetStrip
-          label="Trim after"
-          cells={TRIMS}
-          value={sewing.trimAfter}
-          onPress={(id) => onEdit("trim_after", id)}
-          onReturnFocus={onReturnToRow}
-          width="w-[228px]"
-        />
+        {/* `0160` UX 30.2 (E78): a Lettering's Trim replaces Trim after on its row. */}
+        {body.kind === "lettering" ? null : (
+          <>
+            <p className={HEADING}>Trim after</p>
+            <PresetStrip
+              label="Trim after"
+              cells={TRIMS}
+              value={sewing.trimAfter}
+              onPress={(id) => onEdit("trim_after", id)}
+              onReturnFocus={onReturnToRow}
+              width="w-[228px]"
+            />
+          </>
+        )}
         <ToggleButton
           icon={Anchor}
           label="Ties"
@@ -927,6 +938,15 @@ export function FamilyBodyView({ row, body, onEdit, onReturnToRow, rowKey, onHei
               width="w-[228px]"
             />
           </>
+        ) : body.kind === "lettering" ? (
+          <PresetStrip
+            label="Trim"
+            cells={LETTERING_TRIMS}
+            value={text(body.fields.trim)}
+            onPress={(id) => onEdit("trim", id)}
+            onReturnFocus={onReturnToRow}
+            width="w-[228px]"
+          />
         ) : body.kind === "e_stitch" ? (
           <>
             {rows(lines, body.fields)}

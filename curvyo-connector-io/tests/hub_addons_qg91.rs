@@ -368,8 +368,22 @@ fn c45_c57_the_toml_spelling_and_apply_config_checks_the_hook() {
         refused.text
     );
     config.addons[0].hook = "fail".into();
+    let hook_lines = |r: &Rig| r.admin().matches("\thook\t").count();
+    let before = hook_lines(&r);
+    r.hub
+        .apply_config(config.clone(), "Laptop", Some(&owner()), peer, r.now())
+        .unwrap();
+    assert_eq!(r.hub.config().unwrap().addons[0].hook, "fail");
+    // R7: the changed add-on's hook is audited by whom with its SHA-256; an unchanged one is not.
+    assert_eq!(hook_lines(&r), before + 1, "{}", r.admin());
+    let admin = r.admin();
+    let line = admin.lines().rfind(|l| l.contains("\thook\t")).unwrap();
+    assert!(
+        line.contains("Laptop") && line.contains("fail ") && line.contains("sha256="),
+        "{line}"
+    );
     r.hub
         .apply_config(config, "Laptop", Some(&owner()), peer, r.now())
         .unwrap();
-    assert_eq!(r.hub.config().unwrap().addons[0].hook, "fail");
+    assert_eq!(hook_lines(&r), before + 1, "{}", r.admin());
 }

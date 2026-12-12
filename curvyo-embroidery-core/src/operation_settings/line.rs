@@ -23,9 +23,21 @@ pub enum RippleDirection {
     Outward,
 }
 
+/// Where a Lettering trims inside a text (criterion 188, `adrs.md` EM73).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LetteringTrim {
+    /// Jumps inside a word, a trim at each word gap.
+    BetweenWords,
+    /// A trim at every join between letters.
+    BetweenLetters,
+    /// Jumps only.
+    Never,
+}
+
 /// The stored choices of a pick, in raw order (the first is the default).
 pub(super) const SIDES: [&str; 2] = ["inside", "outside"];
 pub(super) const DIRECTIONS: [&str; 2] = ["inward", "outward"];
+pub(super) const TRIMS: [&str; 3] = ["between_words", "between_letters", "never"];
 
 /// The spec row of a line stitch field: key, scale, step, min, max, default and message; lengths
 /// are raw hundredths of a mm, repeats and lines a count.
@@ -79,6 +91,15 @@ pub(super) const fn row(field: Field) -> Row {
             "Width is 0.5 to 10.0 mm.",
         ),
         Field::Side => ("side", 1.0, 1, 0, 1, 0, "Side is Inside or Outside."),
+        Field::LetteringTrim => (
+            "trim",
+            1.0,
+            1,
+            0,
+            2,
+            0,
+            "Trim is Between words, Between letters or Never.",
+        ),
         Field::Lines => ("lines", 1.0, 1, 2, 50, 5, "Lines is 2 to 50."),
         Field::RippleSpacing => (
             "spacing_mm",
@@ -165,6 +186,16 @@ impl EmbroiderySettings {
     #[must_use]
     pub fn ripple_spacing(self) -> Mm {
         self.hundredths(Field::RippleSpacing)
+    }
+
+    /// Lettering: where a text trims between its letters.
+    #[must_use]
+    pub fn lettering_trim(self) -> LetteringTrim {
+        match self.at(Field::LetteringTrim) {
+            1 => LetteringTrim::BetweenLetters,
+            2 => LetteringTrim::Never,
+            _ => LetteringTrim::BetweenWords,
+        }
     }
 
     /// Ripple: the way the copies step.

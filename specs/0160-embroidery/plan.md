@@ -1473,7 +1473,7 @@ workflow, README sizes, `pr-body.md`) follow.
   hash is listed, Cancel stops after the first).
 - [x] **Frage 515 default A items:** the font place rows Font licence, Credit, Glyphs, Sizes, Files
   (`FontFacts`); the "Font" row goes.
-- [ ] Not built, with the reason in the PR: source words "catalogue" / "added" (28.6 reaches the Fonts
+- [ ] Still not built after the bn46 follow-ups (2026-12-12, Frage s40h A): source words "catalogue" / "added" (28.6 reaches the Fonts
   tab, tiles, Info and the Font button's name over the whole library, a slice of its own) and
   "Licence was X" on Update (the installed record keeps no licence to compare, so it needs a record
   change, architect first).
@@ -1485,6 +1485,47 @@ workflow, README sizes, `pr-body.md`) follow.
 `cargo nextest run --workspace -E 'package(curvyo-ui-core)'`, `-E 'package(curvyo-app) and test(/c177|c183/)'`,
 `npm test`, `tsc -b --noEmit`, `oxlint`. Not run: a browser or Tauri session against the live
 catalogue, `build:wasm` (no wasm export changed).
+
+## Slice 17: the Lettering operation (criteria 187 to 194; EM73 to EM75; built 2026-12-12 on `story/machine-followups-hooks`, Frage s40h default A)
+
+### Affected crates/modules
+
+- `curvyo-embroidery-core`:
+  - `OpKind::Lettering` (`lettering`, after Tartan, a rarer kind) and `Field::LetteringTrim` (`trim`: `between_words`, `between_letters`, `never`) in `operation.rs` and `operation_settings`;
+  - new `lettering_outline.rs` (EM74's split and the per-letter runs);
+  - per-run `joins` in `KindRuns` and `ItemStitches`, `Emitter::enter_joined`, and `StitchPlan::not_text`.
+- `curvyo-editor-wasm`:
+  - new `session/embroidery/lettering_job.rs` (unsewn stitch texts, missing letters, the check lines, `add_lettering`);
+  - `with_word_gaps` in `job.rs`, and a space as an empty stitch letter in `stitch_text.rs`;
+  - `KindView::Lettering`, line 3 "Between words", the wasm `add_lettering`.
+- `curvyo-render-core`: `Glyph::Lettering` (`stitch_symbol.rs`).
+- `frontend`:
+  - the kind, label and glyph;
+  - the Trim strip on the row (`FamilyBody.tsx`);
+  - "Add Lettering" as the check line's acting button (`OutputGroup.tsx`, `outputView.ts`, `useOutput.ts`).
+- Format: project format **111**, this branch's bump, shared with `qg91` (no further bump). Goldens `embroidery_page_v111.curvyo` and `embroidery_page_damaged_v111.curvyo`.
+
+### Tasks
+
+- [x] **Verify first (190):** the fixture's stitch text sews and draws once a Lettering holds it. The thread-coloured triangles are inside the letters' box (`c189_c190_...`). The customer's build was not reproduced; the slice 15 placement fix (page mm) is the likely cause.
+- [x] 187: the kind, after Tartan in the rarer kinds; a non-text item is left out with "Lettering 1: 1 item is not a text; not sewn." (`c187_...` core tests, `lettering_job.rs`).
+- [x] 188: the text sews by its font. A stitch font sews as digitised (equal needle points to Tatami's). A single-line font sews as Running. An outline font is filled on its wide part (a disc of 8 mm fits) and sewn as satin columns on its narrow part. Trim covers words, letters or never; inside a letter it always jumps (`c188_...` in `tests/lettering_operation.rs`).
+- [x] 189: "1 text is not sewn yet." with the action "Add Lettering". The press puts the unsewn stitch-font texts into a Lettering in one step.
+- [x] 191: each character the font lacks is named once (`Face::missing_chars`), in UX 30.3's words.
+- [x] 192: `lettering` and `trim` are always written. An unknown trim reads as Between words with the notice. Goldens v111.
+- [x] 193: every earlier golden passes unchanged (full `curvyo-embroidery-core` and `curvyo-editor-wasm` runs).
+- [x] 194: `e194_a_forty_letter_text_in_a_lettering` (`embroidery_lettering_budget.rs`). In debug, 45 ms for the stitch font and 86 ms for Source Sans 3 (the EM75 probe).
+- [ ] Later (Proposal, spec line after criterion 194): 188 **Size** field (the text's size in percent of the font's design size on the row, a text edit): not built. A Lettering of several texts at different sizes needs a rule first (Proposal for the PO: shown only while all its stitch-font texts share one size).
+- [x] Frage 515 "Licence was X" on Update (slice 16's open item, built with slice 17): no record change. The host reads the installed `.ttf`'s licence (name ID 13, which the converter writes from the same SPDX id as the index's `licence.name`, criterion 172). `FontInstall::Update { licence_was }` carries it when the index names another, and the row's second line ends "· Licence was X". Tests: `f515_an_update_that_changes_the_licence_names_the_old_one` (`curvyo-app`, the fixture catalogue with its index licence changed) and the row line in `c176_a_font_row_has_install_installed_or_update`.
+- [ ] Frage 515 source words "catalogue" / "added" (28.6): still not built. UX 28.6 sets the word by a name shared across the whole library: all font blocks and Document Fonts. It is then shown in the Fonts tab row, the tile footer, Info's subline, the Font button's name and the Missing row. That needs a shared-name pass over every block's family list, which no row builder has today. That pass is the blocker, so the narrow version was not built.
+- [ ] Later (Proposal, spec line after criterion 194): 189 a Lettering **created on Sew**: not built. The state line and Add Lettering are the only ways in (Proposal: nothing is created behind the maker's back).
+- [x] UX 30 aligned: the glyph of 30.1, line 3 "Mixed · trim between words" and its siblings (30.2), and Trim after hidden on a Lettering row (E78). The missing-character line reads "Lettering 1: 'A' is not in Curvyo Stitch Test.", or "6 characters ..." past 70 characters (30.3). Add Lettering's history step is the kind press's own label, not "Add Lettering" (Proposal).
+
+### Deviations (Proposal)
+
+- **Word gaps.** The text engine gives a space no outline entry. The editor inserts a 0 at each run of white space when the drawn glyphs are one per other character (`with_word_gaps`). With a ligature there are no word gaps, and Between words then behaves as Never. A stitch font's space is an empty letter.
+- **The narrow part's satin** uses the Satin column defaults, whose Max width is 8 mm. The wide part uses the Tatami defaults.
+- **The check action** is `"action": "add_lettering"` on the family check. The output group shows it as the acting button "Add Lettering", like Scale power.
 
 ## Slice 18: the ">>" / "<<" expander (criteria 195 to 197; UX notes 31)
 
@@ -1504,8 +1545,8 @@ catalogue, `build:wasm` (no wasm export changed).
   row and the Text, Pencil, Pen and Trace bars keep `ChevronsDown`.
 
 Deviations (Proposal): the 9-cells-per-line wrap is the group's natural flex wrap at the bar's
-width, not a fixed limit; "<<" is kept with the last extra kind by a no-wrap pair. Lettering is not
-among the extras (slice 17 is not built). The old test titles "second row" in
+width, not a fixed limit; "<<" is kept with the last extra kind by a no-wrap pair. Lettering joined
+the extras with slice 17 (2026-12-12). The old test titles "second row" in
 `machine_families_polish.test.ts` stay (the tester's); a new test covers the expander.
 
 ### Validation

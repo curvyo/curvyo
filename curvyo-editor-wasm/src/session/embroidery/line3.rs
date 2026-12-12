@@ -2,7 +2,7 @@
 //! 20.5, 21.3, 21.4): each kind's numbers in a few words.
 
 use curvyo_embroidery_core::{
-    ContourStrategy, EmbroiderySettings, Field, OpKind, RippleDirection, StitchSide,
+    ContourStrategy, EmbroiderySettings, Field, LetteringTrim, OpKind, RippleDirection, StitchSide,
 };
 
 /// A length without trailing zeros ("2.5 mm", "3 mm").
@@ -124,6 +124,12 @@ fn own_line3(kind: OpKind, s: EmbroiderySettings) -> String {
             mm(s.stitch_length().get())
         ),
         OpKind::PatternStitch | OpKind::CrossStitch | OpKind::Tartan => pattern_line3(kind, s),
+        // `ux-notes.md` 30.2: the Trim, "trim between words" (the row puts the look first).
+        OpKind::Lettering => match s.lettering_trim() {
+            LetteringTrim::BetweenWords => "trim between words".to_owned(),
+            LetteringTrim::BetweenLetters => "trim between letters".to_owned(),
+            LetteringTrim::Never => "no trims".to_owned(),
+        },
         // `ux-notes.md` 20.5: "0.4 mm, 0.2 mm, Walk + Contour + Zigzag".
         OpKind::SatinColumn => {
             let mut text = format!(

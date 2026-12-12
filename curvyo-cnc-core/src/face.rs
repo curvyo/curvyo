@@ -164,8 +164,9 @@ fn crosses_edge(a: Point, b: Point, c: Point, d: Point) -> bool {
     (-slack..=1.0 + slack).contains(&t) && (-slack..=1.0 + slack).contains(&u)
 }
 
-/// The grown holes of `outlines`: each hole offset outward by `radius`, as closed polylines, and
-/// the same cut to the item's outer shapes, so a tool centre never leaves the area.
+/// The grown holes of `outlines`: each hole, less the islands inside it, offset outward by
+/// `radius`, as closed polylines, and the same cut to the item's shapes, so a tool centre never
+/// leaves the area and an island inside a hole is faced as area again (its own contour inside).
 fn grown_holes(outlines: &[ItemOutline], radius: f64) -> (Vec<Vec<Point>>, Vec<Vec<Point>>) {
     let views: Vec<Outline<'_>> = outlines
         .iter()
@@ -173,11 +174,11 @@ fn grown_holes(outlines: &[ItemOutline], radius: f64) -> (Vec<Vec<Point>>, Vec<V
         .collect();
     let nesting = outline_nesting(&views);
     let anchors = oriented(outlines);
-    let (mut outer, mut holes) = (Vec::new(), Vec::new());
+    let (mut outer, mut holes, mut has_hole) = (Vec::new(), Vec::new(), false);
     for (a, n) in anchors.into_iter().zip(nesting) {
-        if n.depth == 0 {
-            outer.push(a);
-        } else if n.depth % 2 == 1 {
+        // Every outline below the top level is reversed: a hole paints positive, an island in
+        // it negative, so the nonzero offset grows the hole less its islands (finding of bn46).
+        if n.depth > 0 {
             holes.push(
                 a.iter()
                     .rev()
@@ -185,8 +186,13 @@ fn grown_holes(outlines: &[ItemOutline], radius: f64) -> (Vec<Vec<Point>>, Vec<V
                     .collect::<Vec<_>>(),
             );
         }
+        if n.depth.is_multiple_of(2) {
+            outer.push(a);
+        } else {
+            has_hole = true;
+        }
     }
-    if holes.is_empty() {
+    if !has_hole {
         return (Vec::new(), Vec::new());
     }
     let operand: Vec<Outline<'_>> = holes.iter().map(|a| Outline::new(a, true)).collect();
@@ -217,7 +223,7 @@ fn grown_holes(outlines: &[ItemOutline], radius: f64) -> (Vec<Vec<Point>>, Vec<V
         Ok(clipped) => clipped
             .into_outlines()
             .into_iter()
-            .filter(|c| c.len() > 2 && signed_area_mm2(c) > 0.0)
+            .filter(|c| c.len() > 2 && signed_area_mm2(c).abs() > 0.0)
             .collect(),
         Err(BooleanError::EmptyResult) => Vec::new(),
         Err(_) => grown.clone(),
@@ -418,137 +424,5 @@ pub(crate) fn face_moves(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use curvyo_document_core::Vec2;
-
-    fn rect(w: f64, h: f64) -> ItemOutline {
-        ItemOutline {
-            anchors: [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)]
-                .iter()
-                .map(|&(x, y)| (Point::new(x, y), Vec2::ZERO, Vec2::ZERO))
-                .collect(),
-            closed: true,
-        }
-    }
-
-    fn raster(l: ItemLoops) -> Raster {
-        match l {
-            ItemLoops::Raster(r) => r,
-            other => panic!("{other:?}"),
-        }
-    }
-
-    #[test]
-    fn c9_a_50_by_30_shape_with_a_6_mm_tool_at_50_percent_has_11_lines_3_mm_apart() {
-        let r = raster(face_item(
-            &[rect(50.0, 30.0)],
-            3.0,
-            3.0,
-            RasterAngle::default(),
-        ));
-        assert_eq!(r.spans.len(), 11);
-        let ys: Vec<f64> = r.spans.iter().map(|s| s.from.y).collect();
-        assert!(
-            (ys[0] - 0.0).abs() < 1e-3 && (ys[10] - 30.0).abs() < 1e-3,
-            "{ys:?}"
-        );
-        assert!((ys[1] - ys[0] - 3.0).abs() < 1e-3);
-        assert!(r.spans.iter().all(|s| (s.from.x - s.to.x).abs() > 49.9));
-        assert!(
-            r.spans[1..].iter().all(|s| s.linked),
-            "the zigzag links stay on the edge"
-        );
-        assert!(r.spans[0].from.x < r.spans[0].to.x && r.spans[1].from.x > r.spans[1].to.x);
-    }
-
-    #[test]
-    fn c9_an_island_stops_the_lines_at_its_offset_and_leaves_a_contour() {
-        let mut island = rect(10.0, 10.0);
-        for a in &mut island.anchors {
-            a.0 = Point::new(a.0.x + 20.0, a.0.y + 10.0);
-        }
-        let r = raster(face_item(
-            &[rect(50.0, 30.0), island],
-            3.0,
-            3.0,
-            RasterAngle::default(),
-        ));
-        assert_eq!(r.contours.len(), 1);
-        // No span enters the grown island's straight sides, x 17 to 33 beside y 10 to 20.
-        for s in &r.spans {
-            let inside = s.from.y > 10.001 && s.from.y < 19.999;
-            if inside {
-                let (a, b) = (s.from.x.min(s.to.x), s.from.x.max(s.to.x));
-                assert!(b <= 17.001 || a >= 32.999, "{s:?}");
-            }
-        }
-        let at_15 = r
-            .spans
-            .iter()
-            .filter(|s| (s.from.y - 15.0).abs() < 1e-3)
-            .count();
-        assert_eq!(at_15, 2);
-    }
-
-    #[test]
-    fn an_open_path_is_skipped() {
-        let mut open = rect(10.0, 10.0);
-        open.closed = false;
-        assert_eq!(
-            face_item(&[open], 3.0, 3.0, RasterAngle::default()),
-            ItemLoops::Skipped(Skip::OpenPath)
-        );
-    }
-
-    #[test]
-    fn an_island_one_mm_from_the_edge_has_a_contour_inside_the_area() {
-        let mut island = rect(10.0, 10.0);
-        for a in &mut island.anchors {
-            a.0 = Point::new(a.0.x + 1.0, a.0.y + 10.0);
-        }
-        let r = raster(face_item(
-            &[rect(50.0, 30.0), island],
-            3.0,
-            3.0,
-            RasterAngle::default(),
-        ));
-        assert_eq!(r.contours.len(), 1);
-        for p in r.contours.iter().flatten() {
-            assert!(
-                p.x >= -1e-6 && p.x <= 50.0 + 1e-6 && p.y >= -1e-6 && p.y <= 30.0 + 1e-6,
-                "{p:?}"
-            );
-        }
-        // The grown island's left side would be at x = -2: the contour runs along the edge x = 0.
-        let left = r
-            .contours
-            .iter()
-            .flatten()
-            .map(|p| p.x)
-            .fold(f64::INFINITY, f64::min);
-        assert!(left.abs() < 1e-2, "{left}");
-    }
-
-    #[test]
-    fn a_link_that_would_cut_across_an_island_is_a_retract() {
-        let mut island = rect(10.0, 10.0);
-        for a in &mut island.anchors {
-            a.0 = Point::new(a.0.x + 20.0, a.0.y + 10.0);
-        }
-        let r = raster(face_item(
-            &[rect(50.0, 30.0), island],
-            3.0,
-            3.0,
-            RasterAngle::default(),
-        ));
-        // Two spans on a line beside the island: the second starts after a retract, not a link.
-        let beside: Vec<&RasterSpan> = r
-            .spans
-            .iter()
-            .filter(|s| (s.from.y - 15.0).abs() < 1e-3)
-            .collect();
-        assert_eq!(beside.len(), 2);
-        assert!(!beside[1].linked);
-    }
-}
+#[path = "face_tests.rs"]
+mod tests;

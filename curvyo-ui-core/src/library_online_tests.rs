@@ -621,12 +621,27 @@ fn c176_a_font_row_has_install_installed_or_update() {
     );
     for (state, action, word) in [
         (FontInstall::Installed, "installed", "installed"),
-        (FontInstall::Update, "update", "update available"),
+        (
+            FontInstall::Update { licence_was: None },
+            "update",
+            "update available",
+        ),
     ] {
         let row = font(&font_rows(HashMap::from([(path.clone(), state)])));
         assert_eq!(row.online.as_ref().unwrap().font_action, action);
         assert!(row.label.ends_with(word), "{}", row.label);
     }
+    // Frage 515 A: an Update that changes the licence names the old one on the second line.
+    let changed = font(&font_rows(HashMap::from([(
+        path.clone(),
+        FontInstall::Update {
+            licence_was: Some("SIL Open Font License 1.1".into()),
+        },
+    )])));
+    assert_eq!(
+        changed.line,
+        "Public domain · Curvyo test suite · 4 KB · Licence was SIL Open Font License 1.1"
+    );
     let failed = font(&font_rows(HashMap::from([(
         path.clone(),
         FontInstall::Failed {
@@ -694,7 +709,10 @@ fn c185_install_all_lists_the_fonts_not_installed_that_the_search_shows() {
     // An installed font and an Update are not "not installed"; a failed Install still is.
     let held = HashMap::from([
         ("fonts/one".to_owned(), FontInstall::Installed),
-        ("fonts/two".to_owned(), FontInstall::Update),
+        (
+            "fonts/two".to_owned(),
+            FontInstall::Update { licence_was: None },
+        ),
     ]);
     assert_eq!(
         install_all_of(&three_font_rows(held, "")),

@@ -71,6 +71,7 @@ fn c55_satin_column_follows_satin_in_row_one_and_a_press_creates_satin_column_1(
             (KindView::Gradient, true),
             (KindView::CrossStitch, true),
             (KindView::Tartan, true),
+            (KindView::Lettering, true),
         ]
     );
     let op = s.press_operation_kind("satin_column", false).unwrap();

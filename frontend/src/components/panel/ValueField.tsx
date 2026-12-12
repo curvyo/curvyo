@@ -37,6 +37,8 @@ interface ValueFieldProps {
   dragMin?: number;
   /** The value is the automatic one (Line spacing Auto): drawn muted. */
   muted?: boolean;
+  /** The value is worked out from others (Air flow's default): drawn in `--field-derived-fg`. */
+  derived?: boolean;
   /** `aria-valuetext` and the tooltip's value when the field words them itself. */
   valueText?: string;
   tipValue?: string;
@@ -138,6 +140,7 @@ export function ValueField({
   dragLimit = 1,
   dragMin = 0,
   muted = false,
+  derived = false,
   valueText,
   tipValue,
   mixed,
@@ -355,7 +358,7 @@ export function ValueField({
                 <span className="text-[var(--field-placeholder)]">Mixed</span>
               ) : (
                 <>
-                  <span className={muted ? "text-[var(--panel-muted-fg)]" : "text-[var(--toolbar-icon)]"}>
+                  <span className={derived ? "text-[var(--field-derived-fg)]" : muted ? "text-[var(--panel-muted-fg)]" : "text-[var(--toolbar-icon)]"}>
                     {text}
                   </span>
                   {unitText && (

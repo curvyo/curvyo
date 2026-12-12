@@ -10,7 +10,9 @@ use curvyo_library_core::{
 };
 
 use crate::library_index::IndexedDocument;
-pub use crate::library_online_fonts::{FontInstall, failure_line as font_failure_line};
+pub use crate::library_online_fonts::{
+    FontInstall, failure_line as font_failure_line, licence_was,
+};
 use crate::library_online_fonts::{install_all, push_fonts};
 use crate::library_online_icons::push_iconify;
 use crate::library_online_templates::push_templates;

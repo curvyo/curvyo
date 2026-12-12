@@ -129,6 +129,11 @@ The customer asked for "the plotter, CNC and embroidery side of the bn46 follow-
 **Frage s40h (BN46-FOLLOWUPS): what does "the plotter, CNC and embroidery side of the bn46 follow-ups" mean, and in what order?**
 A: only the work that needs no new meaning: row 1 (bn46 findings and tests, CNC) and row 9 (embroidery slices 16 to 18); plotter has nothing without hardware data or a meaning line (rows 8). B: A plus the CNC operations of rows 2, 3 and 4 after you confirm their lines (Rest Pocket, V-carve roughing as an option of V-Carving, Fluting, Texturing), in the order of the epic's build order; then plotter print-then-cut if you confirm its meaning. C: everything but row 5 (3D relief, large) and row 8's direct drive. Recommendation: A now, with the meaning lines of rows 2 to 4 put to you at the same time so B can start right after. Default: A.
 
+### Built for Frage s40h default A (implementer, 2026-12-12, `story/machine-followups-hooks`)
+
+- **Row 1 built.** Chamfer's sloped face is measured on the height map (`bn46` criterion 29). The frame budgets of criteria 15, 32 and 41 have tests. The cutting-length line of `0161` criterion 143 exists for Pocket and Bore; neither kind takes a V-bit yet, so it is quiet. An island inside a hole of a Face is faced and gets its own contour. `session/cnc/job.rs` and `operation_symbol.rs` are split. Details are in `specs/bn46-cnc-flat-and-round-operations/plan.md`, "Follow-ups (b2jm row 1)". The `unmeasured` key of `service.json` is the Cut metres counter of `zxzg`, not a frame budget, so nothing uses it here.
+- **Row 9.** Slices 16 and 18 were already built (commit `f840d7529`, on `main`). Slice 17 (Lettering) is built except the Size field of criterion 188 and Lettering being created on Sew (criterion 189). Of the two remaining Frage 515 items, "Licence was X" is built. The source words stay open, because they need a shared-name pass over the whole font library. Details are in `specs/0160-embroidery/plan.md`, "Slice 17".
+
 ## UX notes
 
 Filled in by the ux-engineer per slice (the Select bar's operation picks and the Value fields exist: `0161`).

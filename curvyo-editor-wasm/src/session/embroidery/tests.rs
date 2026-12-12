@@ -173,7 +173,8 @@ fn criterion_5_6_three_kinds_each_with_its_numbers_and_thread() {
         .map(|k| k["label"].as_str().unwrap())
         .collect();
     // Slices 5 to 7 and 13 (criteria 55, 69, 81, 146): the bar's first row, then its second,
-    // Pattern stitch after Ripple and Cross stitch and Tartan after the last fill.
+    // Pattern stitch after Ripple, Cross stitch and Tartan after the last fill, then
+    // Lettering (criterion 187).
     assert_eq!(
         kinds,
         [
@@ -193,7 +194,8 @@ fn criterion_5_6_three_kinds_each_with_its_numbers_and_thread() {
             "Circular",
             "Gradient",
             "Cross stitch",
-            "Tartan"
+            "Tartan",
+            "Lettering"
         ]
     );
     let rows = view(&s)["operations"].clone();

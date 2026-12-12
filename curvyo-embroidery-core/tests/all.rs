@@ -11,6 +11,8 @@ mod fabric_records;
 mod import_goldens;
 #[path = "lettering.rs"]
 mod lettering;
+#[path = "lettering_operation.rs"]
+mod lettering_operation;
 #[path = "satin_column.rs"]
 mod satin_column;
 #[path = "stitch_order.rs"]

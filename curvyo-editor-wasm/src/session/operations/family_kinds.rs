@@ -40,6 +40,7 @@ pub(super) fn family_glyph(family: &FamilyPage, op: &OperationSnapshot) -> Optio
             curvyo_embroidery_core::OpKind::PatternStitch => Glyph::PatternStitch,
             curvyo_embroidery_core::OpKind::CrossStitch => Glyph::CrossStitch,
             curvyo_embroidery_core::OpKind::Tartan => Glyph::Tartan,
+            curvyo_embroidery_core::OpKind::Lettering => Glyph::Lettering,
         }),
         FamilyPage::Cnc(page) => CncPage::kind_of(op).map(|kind| match kind {
             curvyo_cnc_core::OpKind::Pocket => Glyph::Pocket,

@@ -262,6 +262,16 @@ export function OperationGlyph({ kind, size = 16 }: { kind: OperationKind; size?
           <line x1="1.5" y1="11" x2="14.5" y2="11" />
         </svg>
       );
+    // `0160` 30.1: a capital A, a needle from (10, 3) to (15, 15) and its eye (`stitch_symbol.rs`).
+    case "lettering":
+      return (
+        <svg {...common}>
+          <polyline points="2,14 7,2 12,14" strokeLinejoin="round" />
+          <line x1="3.67" y1="10" x2="10.33" y2="10" />
+          <line x1="10" y1="3" x2="15" y2="15" />
+          <rect x="10.5" y="4" width="1" height="2" strokeWidth={0.5} />
+        </svg>
+      );
     // `0160` 20.1: two rails widening to the right with a 1 px zigzag between them.
     case "satin_column":
       return (

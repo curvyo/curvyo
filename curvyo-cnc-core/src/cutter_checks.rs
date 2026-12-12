@@ -93,6 +93,17 @@ pub fn flute_form_line(
     }
 }
 
+/// "Depth is more than the tool's cutting length" for a Pocket or a Bore of `depth` mm on a tool
+/// that has a Cutting length (`specs/0161-cnc-output` criterion 143, `bn46` criterion 44). Only
+/// V-bits have one so far and neither kind takes a V-bit, so the line waits for the first tool
+/// kind with a Cutting length that they take.
+#[must_use]
+pub fn cutting_length_line(tool: &Tool, kind: OpKind, depth: f64) -> Option<String> {
+    let length = tool.cutting_length?;
+    (matches!(kind, OpKind::Pocket | OpKind::Bore) && depth > length.get() + DEPTH_TOLERANCE_MM)
+        .then(|| "Depth is more than the tool's cutting length".to_owned())
+}
+
 /// "Flat 3.175 mm runs at 18000 rpm, over the machine's 12000 rpm." for a tool whose own number
 /// (Tool, Typed or Default source) lies outside the machine's spindle range; under the minimum
 /// only while the minimum is above 0. Typed numbers are never changed (criterion 14).
@@ -176,6 +187,33 @@ mod tests {
         assert_eq!(
             flute_form_line(&flat(3.0), OpKind::Profile, 50.0, Some(6.0)),
             None
+        );
+    }
+
+    #[test]
+    fn c143_a_pocket_deeper_than_the_bits_cutting_length_warns() {
+        let mut v = Tool::new_of(ToolKind::VBit, "v");
+        v.cutting_length = crate::units::CuttingLength::new(2.0);
+        let line = Some("Depth is more than the tool's cutting length");
+        assert_eq!(
+            cutting_length_line(&v, OpKind::Pocket, 2.5).as_deref(),
+            line
+        );
+        assert_eq!(cutting_length_line(&v, OpKind::Bore, 2.5).as_deref(), line);
+        assert_eq!(
+            cutting_length_line(&v, OpKind::Pocket, 2.0),
+            None,
+            "at the length"
+        );
+        assert_eq!(
+            cutting_length_line(&v, OpKind::Profile, 5.0),
+            None,
+            "Pocket and Bore only"
+        );
+        assert_eq!(
+            cutting_length_line(&flat(3.0), OpKind::Pocket, 50.0),
+            None,
+            "no Cutting length, no line"
         );
     }
 

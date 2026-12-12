@@ -315,4 +315,11 @@ impl WasmSession {
     pub fn scale_all_operation_power(&mut self) -> bool {
         self.session.scale_all_operation_power()
     }
+
+    /// The output group's Add Lettering (`specs/0160-embroidery` criterion 189): the stitch-font
+    /// texts of the active embroidery page that no operation holds go to a Lettering, in one
+    /// step. Whether anything changed.
+    pub fn add_lettering(&mut self) -> bool {
+        self.session.add_lettering()
+    }
 }

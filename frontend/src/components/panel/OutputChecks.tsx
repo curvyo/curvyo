@@ -18,7 +18,7 @@ function focusAfterAction(list: HTMLElement | null, index: number): void {
   requestAnimationFrame(() => {
     const actions = list?.querySelectorAll<HTMLElement>("[data-check-action]") ?? [];
     const next = actions[index] ?? list?.querySelector<HTMLElement>("button");
-    (next ?? document.querySelector<HTMLElement>("[data-send-job]"))?.focus();
+    (next ?? document.querySelector<HTMLElement>("[data-send-job]") ?? document.querySelector<HTMLElement>("[data-export-job]"))?.focus();
   });
 }
 

@@ -1,5 +1,5 @@
 import { Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { InlinePickList } from "@/components/InlinePickList";
 import { EntryField } from "@/components/panel/EntryField";
@@ -127,6 +127,17 @@ export function AddOnsGroup({
   arm: DeleteArm;
 }) {
   const key = `addon:${row.id}`;
+  const driveRef = useRef<HTMLDivElement>(null);
+  const focusDrive = useRef(false);
+  // A pick of "Air pump" moves the focus to the Drive strip once it is drawn (ux-notes 14.1).
+  useEffect(() => {
+    if (pump === null || !focusDrive.current) return;
+    focusDrive.current = false;
+    requestAnimationFrame(() => {
+      const radios = driveRef.current?.querySelectorAll<HTMLElement>('[role="radio"]');
+      (driveRef.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]') ?? radios?.[0])?.focus();
+    });
+  }, [pump]);
   const armed = arm.armed === key;
   const heading = <h3 className={`${SECTION_HEADING} flex h-7 flex-1 items-center`}>Add-ons</h3>;
   return (
@@ -136,6 +147,7 @@ export function AddOnsGroup({
           label="Add-on"
           rows={[{ id: "air-pump", name: "Air pump", detail: "" }]}
           onPick={() => {
+            focusDrive.current = true;
             const first = airPumpIds(addons)[0] ?? "";
             workbenches.machines.set(row.id, "addon_add", first);
           }}
@@ -172,6 +184,7 @@ export function AddOnsGroup({
                   {...{ [ARM_TRASH]: key }}
                   aria-label={armed ? "Press again to delete air pump." : "Delete air pump"}
                   className={`flex size-7 shrink-0 items-center justify-center rounded-[5px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:size-9 ${armed ? "bg-[var(--destructive)] text-white" : "text-[var(--toolbar-icon)] hover:bg-[var(--editor-accent-hover)]"}`}
+                tabIndex={-1}
                   onClick={() =>
                     arm.press(key, "Press again to delete air pump.", () => {
                       workbenches.machines.set(row.id, "addon.delete", "");
@@ -183,6 +196,7 @@ export function AddOnsGroup({
                 </button>
               </Tooltip>
             </div>
+            <div ref={driveRef}>
             <PresetStrip
               label="Drive"
               cells={[
@@ -197,6 +211,7 @@ export function AddOnsGroup({
               width="w-[228px]"
               fixedRows={{ breakAfter: ["controller"] }}
             />
+            </div>
             <PumpField
               row={row}
               fieldKey="addon.flow"

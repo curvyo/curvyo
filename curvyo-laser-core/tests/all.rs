@@ -145,6 +145,8 @@ mod tabs_document_goldens;
 mod tabs_goldens;
 #[path = "test_grid_goldens.rs"]
 mod test_grid_goldens;
+#[path = "tester_mh26.rs"]
+mod tester_mh26;
 #[path = "user_origin_0118.rs"]
 mod user_origin_0118;
 

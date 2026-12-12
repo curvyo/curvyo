@@ -77,6 +77,7 @@ impl Emitter {
     /// Trim after `after` (criteria 10, 111): a colour change before a new colour; in the same
     /// colour after another item a trim as the last item's Trim after says (Automatic: a travel
     /// over Trim over); the jumps there, and the first needle point at `start`.
+    #[cfg(test)]
     pub(crate) fn enter(
         &mut self,
         start: StitchPoint,
@@ -84,17 +85,35 @@ impl Emitter {
         item: (usize, usize),
         after: TrimAfter,
     ) {
+        self.enter_joined(start, thread, item, (after, None));
+    }
+
+    /// Starts a block as `enter` does, with the block's own join inside its item: `Some(true)`
+    /// trims before it, `Some(false)` never does, `None` follows Trim over (a Lettering's Trim,
+    /// criterion 188).
+    pub(crate) fn enter_joined(
+        &mut self,
+        start: StitchPoint,
+        thread: ThreadColour,
+        item: (usize, usize),
+        (after, join): (TrimAfter, Option<bool>),
+    ) {
+        let same_item = self.last.is_some_and(|(last, _)| last == item);
         let rule = match self.last {
             Some((last, rule)) if last != item => rule,
             _ => TrimAfter::Automatic,
         };
         let far = self.at.distance_mm(start) > self.trim_over.mm();
+        let trims = match join {
+            Some(own) if same_item => own && start != self.at,
+            _ => {
+                (rule == TrimAfter::Always && start != self.at)
+                    || (rule == TrimAfter::Automatic && far)
+            }
+        };
         match self.thread {
             Some(current) if current != thread => self.push(self.at, StitchKind::ColourChange),
-            Some(_)
-                if (rule == TrimAfter::Always && start != self.at)
-                    || (rule == TrimAfter::Automatic && far) =>
-            {
+            Some(_) if trims => {
                 self.push(self.at, StitchKind::Trim);
             }
             _ => {}

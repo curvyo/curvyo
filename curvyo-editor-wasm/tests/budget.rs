@@ -57,6 +57,8 @@ mod clone_budget;
 mod cnc_clearing_budget;
 #[path = "cnc_flat_budget.rs"]
 mod cnc_flat_budget;
+#[path = "cnc_flat_frame_budget.rs"]
+mod cnc_flat_frame_budget;
 #[path = "cnc_material_cpu_time.rs"]
 mod cnc_material_cpu_time;
 #[path = "cnc_passes_budget.rs"]

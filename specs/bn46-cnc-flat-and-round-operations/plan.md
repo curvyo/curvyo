@@ -70,3 +70,22 @@ Sources fetched 2026-12-09.
 - Chamfer's Width has no `aria-describedby` on the depth line (the shared Value field takes none).
 - Frame and rebuild budgets of criteria 15, 32 and 41 are not measured (only the builds, which run in the `budget` binary, release, nightly).
 - Criterion 44: a Pocket has no cutting-length warn in the code, so Bore has none either.
+
+## Follow-ups (b2jm row 1, Frage s40h default A, 2026-12-12)
+
+1. [x] Criterion 29: `c29_the_chamfers_sloped_face_rises_in_a_straight_line_on_the_height_map` (`curvyo-cnc-core/tests/bn46_followups.rs`). It runs the real Chamfer job through `MapJob` and `MapBuild` and compares each cell centre with the exact line within 0.05 mm. The grid's 0.25 mm cells do not matter there, so no `Grid::with_cell` is needed.
+2. [x] Criteria 15, 32, 41 frame budgets in `curvyo-editor-wasm/tests/cnc_flat_frame_budget.rs` (`budget` binary):
+   - a frame without an edit on a Face of 100 compound shapes, 1,000 Chamfer items, 1,000 Dogbone slots and 1,000 Bore circles;
+   - a Step-over and an Angle change of one 200 x 200 mm Face (Proposal: the criterion names no area, and 300 mm does not fit the default page);
+   - a Width change of the 1,000 Chamfers;
+   - one move-drag step of a slot and of a circle.
+3. [x] `0161` criterion 143 and `bn46` criterion 44: `cutting_length_line` (`cutter_checks.rs`) is in the output group's numbers lines. Test: `c143_a_pocket_deeper_than_the_bits_cutting_length_warns`. Pocket and Bore take no V-bit, so no session test can reach it.
+4. [x] Criterion 12: an island inside a hole is faced. `grown_holes` offsets every outline below the top level reversed, so the hole less its islands is grown. The island joins the clip area, and a contour may be a hole of the clip. Test: `c12_an_island_inside_a_hole_is_faced_and_gets_its_own_contour` (`face_tests.rs`, split from `face.rs`).
+5. [x] Splits, behaviour-preserving:
+   - `session/cnc/job.rs` 588 to 360, with the run cache in `job_run.rs` (251);
+   - `operation_symbol.rs` 1006 to 408, with `kind_symbol.rs` (344) and `stitch_symbol.rs` (272).
+   The `docs/technical-debt.md` entry is removed.
+6. The `unmeasured` key of `service.json` belongs to `zxzg`'s Cut metres counter, not to frame budgets. Nothing here uses it.
+
+Not run: the frame budgets in release. A release build of the workspace did not finish within 580 s in this checkout, so the numbers are measured by the nightly performance job. In debug the frames without an edit took 3 to 38 ms, the rebuilds 63 to 497 ms and the move steps 44 to 55 ms. `0161`'s `c32_a_thousand_profile_items...` passes the same budgets in release at night. In debug on the same machine it measures 27 ms frames, 51 ms move steps and a 458 ms diameter rebuild, about the same as these, so they are likely to pass; the nightly job decides.
+

@@ -48,6 +48,7 @@ export const KIND_WORDS: Record<OperationKind, string> = {
   pattern_stitch: "Pattern stitch",
   cross_stitch: "Cross stitch",
   tartan: "Tartan",
+  lettering: "Lettering",
   profile_outside: "Profile outside",
   profile_inside: "Profile inside",
   profile_on_line: "Profile on the line",

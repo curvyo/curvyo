@@ -163,7 +163,10 @@ fn c179_update_and_no_longer_in_the_catalogue() {
     let mut older = installed_with(&catalogue);
     older.ttf_sha256 = sha256_hex(b"older");
     state.set_installed(vec![older]);
-    assert_eq!(state_of(&state, &entry)[PATH], FontInstall::Update);
+    assert_eq!(
+        state_of(&state, &entry)[PATH],
+        FontInstall::Update { licence_was: None }
+    );
     assert!(state.fetch_font(&served, &entry, PATH).is_ok());
     // A font of this source that the index does not list.
     state.set_installed(vec![InstalledFont {
@@ -399,4 +402,52 @@ fn c182_forty_ttf_files_are_checked_within_100_ms_of_cpu_time() {
     }
     let spent = thread_cpu().saturating_sub(start);
     assert!(spent.as_millis() < 100, "{spent:?}");
+}
+
+/// Frage 515 A: an Update that changes a font's licence names the installed one ("Licence was
+/// X"), read from the installed `.ttf`; an Update under the same licence names none.
+#[test]
+fn f515_an_update_that_changes_the_licence_names_the_old_one() {
+    let served = Served::fixture();
+    let dir = tempfile::tempdir().unwrap();
+    let (file, fonts) = (
+        dir.path().join("catalogue-fonts.json"),
+        dir.path().join("fonts"),
+    );
+    std::fs::create_dir_all(&fonts).unwrap();
+    let ttf = expected(&format!("{PATH}/curvyo_stitch_test.ttf"));
+    std::fs::write(fonts.join("curvyo_stitch_test.ttf"), &ttf).unwrap();
+    let state = OnlineState::default();
+    state.use_record(file, fonts);
+    let (_, entry) = source();
+    state.fetch_list(&served, &entry);
+    let catalogue = state.with(&entry.key(), |h| h.catalogue.clone()).unwrap();
+    state.add_installed(InstalledFont {
+        ttf_file: "curvyo_stitch_test.ttf".into(),
+        ttf_sha256: sha256_hex(b"older"),
+        ..installed_with(&catalogue)
+    });
+    assert_eq!(
+        state_of(&state, &entry)[PATH],
+        FontInstall::Update { licence_was: None },
+        "the same licence"
+    );
+    let mut index: serde_json::Value =
+        serde_json::from_slice(&expected("curvyo-catalogue.json")).unwrap();
+    index["fonts"][0]["licence"] = serde_json::json!({
+        "spdx": "OFL-1.1",
+        "name": "SIL Open Font License 1.1",
+        "url": "https://openfontlicense.org"
+    });
+    served.put(
+        &format!("{BASE}curvyo-catalogue.json"),
+        serde_json::to_vec(&index).unwrap(),
+    );
+    state.fetch_list(&served, &entry);
+    assert_eq!(
+        state_of(&state, &entry)[PATH],
+        FontInstall::Update {
+            licence_was: Some("Public domain".into())
+        }
+    );
 }

@@ -1,7 +1,7 @@
 //! The stitch font rows of a Git catalogue in the Online group (`specs/0160-embroidery`
 //! criteria 175, 176, 179, `ux-notes.md` 28.1).
 
-use curvyo_library_core::{Failure, FontCatalogueEntry};
+use curvyo_library_core::{Failure, FontCatalogueEntry, Licence};
 
 use crate::library_online::{
     InstallAll, InstallItem, OnlineExtra, OnlineSourceView, OnlineView, kind_glyph,
@@ -14,8 +14,12 @@ use crate::library_tree::{LibraryRow, RowKind, matched, plain_row, row_key};
 pub enum FontInstall {
     /// Installed and equal to the index's files.
     Installed,
-    /// Installed, and the index names other files.
-    Update,
+    /// Installed, and the index names other files; the installed font's licence when the update
+    /// changes it (Frage 515 A, "Licence was X").
+    Update {
+        /// The licence the installed `.ttf` states, when the index now names another.
+        licence_was: Option<String>,
+    },
     /// The last Install (`update` false) or Update failed.
     Failed {
         /// Why.
@@ -151,7 +155,12 @@ fn push_font(
     parts.push(size);
     let (line, action, word) = match state {
         Some(FontInstall::Installed) => (parts.join(" · "), "installed", "installed"),
-        Some(FontInstall::Update) => (parts.join(" · "), "update", "update available"),
+        Some(FontInstall::Update { licence_was }) => {
+            if let Some(was) = licence_was {
+                parts.push(format!("Licence was {was}"));
+            }
+            (parts.join(" · "), "update", "update available")
+        }
         Some(FontInstall::Failed { failure, update }) => (
             failure_line(*failure),
             if *update { "update" } else { "install" },
@@ -185,6 +194,16 @@ fn push_font(
     built.matched = matched(&entry.name, view.query);
     built.unreadable = matches!(state, Some(FontInstall::Failed { .. }));
     rows.push(built);
+}
+
+/// The licence an Update changes away from (Frage 515 A): the installed `.ttf`'s stated licence
+/// `installed` when the index's licence `listed` names another (the converter writes the same
+/// name into both, `specs/0160-embroidery` criterion 172); `None` when equal or not stated.
+#[must_use]
+pub fn licence_was(installed: Option<&str>, listed: Option<&Licence>) -> Option<String> {
+    let installed = installed.map(str::trim).filter(|l| !l.is_empty())?;
+    let (now, _) = licence_line(listed);
+    (installed != now).then(|| installed.to_owned())
 }
 
 /// The second line of a row whose Install or Update failed (`ux-notes.md` 28.1).

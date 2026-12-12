@@ -3423,20 +3423,32 @@ the 100 mm pocket, most of them retracts). A route through the cleared cells (a 
 `ClearedMap`) would keep the tool down and save the retracts' air time. **Resolution:** a path search
 on the cleared cells for links within a few tool diameters, measured against the rapids it saves.
 
-## Two modules over 500 lines after bn46 (2026-12-09)
+## Embroidery modules over 500 lines after `0160` slice 17 (2026-12-12)
 
-`curvyo-editor-wasm/src/session/cnc/job.rs` (588 after `0161` slice 15) and
-`curvyo-render-core/src/operation_symbol.rs` (1006) are over 500 lines after bn46 (2026-12-09);
-split them when next touched.
+The Lettering operation (`specs/0160-embroidery` slice 17) grew four files that were already over
+the ~500 lines of CLAUDE.md §5: `curvyo-embroidery-core/src/plan.rs` (581 to 607: the per-run joins
+and the not-a-text count), `item_runs.rs` (502 to 508), `operation_settings/mod.rs` (534 to 538,
+the Trim field) and `curvyo-editor-wasm/src/session/embroidery/view_json.rs` (583 to 584; the
+Lettering lines are in `lettering_job.rs`). **Resolution:** move `ItemStitches` and
+`item_stitches` out of `plan.rs` into `item_stitches.rs`, and the checks of `view_json.rs` into
+`checks.rs`, when each is next touched.
 
-## Two files over 500 lines after the maintenance and heads stories (2026-12-11)
+## Modules over 500 lines and functions over 60 lines after the heads and maintenance follow-ups (2026-12-12)
 
-`curvyo-connector-core/src/message.rs` (707 lines; `specs/zxzg-machine-maintenance` added the six
-task messages) and `curvyo-laser-core/src/machine_profile_copy.rs` (691; `specs/qg91-machine-heads`
-added `heads` and `active_head`) are over the ~500 lines of CLAUDE.md §5. **Resolution:** move the
-message enum's payload types (`ControllerInfo`, `ControllerSettings`, `Progress`, `ListEntry`) into
-their own module, and the copy's heads reading and writing into `machine_profile_heads.rs`, when
-each is next touched.
+`specs/qg91-machine-heads` (add-ons, heads, watts) and `specs/zxzg-machine-maintenance` left these
+files over the ~500 lines of CLAUDE.md §5: `curvyo-laser-core/src/machine_profile_copy.rs` (706;
+`heads` and `active_head`), `machine_profile_file.rs` (609), `material_record_file.rs` (565),
+`curvyo-connector-io/src/grbl/controller.rs` (648), `hub.rs` (611),
+`curvyo-editor-wasm/src/session/machines/fields.rs` (650) and
+`curvyo-connector-core/src/message.rs` (707; the six task messages). Two functions are over ~60
+lines: `Hub::on_reply` in `curvyo-connector-io/src/hub/addons.rs` (63) and `lettering_runs` in
+`curvyo-embroidery-core/src/lettering_outline.rs` (65). `operation_settings.rs` and
+`curvyo-connector-io/src/server.rs` were split below the mark (`operation_settings_overrides.rs`,
+`server_accept.rs`). **Resolution:** when each is next touched: the copy's heads reading and
+writing into `machine_profile_heads.rs`; the message enum's payload types (`ControllerInfo`,
+`ControllerSettings`, `Progress`, `ListEntry`) into their own module; each file's reader and writer
+into two modules; `on_reply`'s pause branch into its own function; `lettering_runs`' per-glyph
+split into its own function.
 
 ## Modules over 500 lines after 0022 (2026-12-09)
 
@@ -3495,3 +3507,6 @@ moved to `height_map/map.rs`). **Resolution:** move `NodeId` and its text form t
 module, the index's group walk to its own module, the step scope's label table to its own module,
 the stock check of `checks.rs` and its tests to `stock_checks.rs`, and the stock session tests into
 two files by criterion, in a refactor PR with no behaviour change. Trigger: the next feature that adds to one of them.
+
+## Machines tab list scroll cutoff (qg91 UX review, finding 3)
+The Machines tab's list is cut off at the bottom by the scroll area when the last section is open; pre-existing, not from `qg91`. Trigger: the next change to the Machines tab layout.

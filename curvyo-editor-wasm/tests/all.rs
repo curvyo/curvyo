@@ -490,6 +490,8 @@ mod edit_polish_orientation;
 mod edit_polish_typed_skew_move;
 #[path = "embroidery_catalogue_font.rs"]
 mod embroidery_catalogue_font;
+#[path = "embroidery_lettering_v111.rs"]
+mod embroidery_lettering_v111;
 #[path = "embroidery_page_format.rs"]
 mod embroidery_page_format;
 #[path = "embroidery_page_format_v89.rs"]
