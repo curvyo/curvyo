@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { refuseViewOnly } from "@/lib/viewOnlyStore";
 import { useBusyWindow } from "@/hooks/useRailCommands";
 import {
   FINISH_PEN_NOTICE_MS,
@@ -311,6 +312,10 @@ export function useHistory(
         return;
       }
       event.preventDefault();
+      if (outcome === "view-only") {
+        refuseViewOnly();
+        return;
+      }
       handleKeyOutcome(outcome);
       onChangeRef.current();
     };

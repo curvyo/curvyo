@@ -550,6 +550,7 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
   read_device_keys: (args) => readDeviceKeys(browserKeys, String(args?.room ?? "")),
   // The browser's tab title names no share (the desktop build is slice 1).
   set_shared: () => undefined,
+  set_view_only: () => undefined,
   write_document_keys: (args) => writeRoomKeys(browserKeys, String(args?.room), args?.keys as [number, string][]),
   // The browser is a device (`specs/0096-own-devices-sync` criteria 33 to 40): its name defaults
   // to the browser and the system; its synced workspaces live in IndexedDB (`browserWorkspaces`).
