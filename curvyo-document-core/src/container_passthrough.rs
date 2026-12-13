@@ -47,6 +47,9 @@ pub(crate) struct Passthrough {
     pub(crate) written_by: Vec<String>,
     /// Set when the file uses a `readonly` feature this build does not know.
     pub(crate) notice: Option<ReadOnlyNotice>,
+    /// The file lists a feature this build does not know (and does not refuse): nodes of an
+    /// unknown kind are then opaque nodes, not damage (ADR dqvc decision 11c).
+    pub(crate) opaque_ok: bool,
 }
 
 impl Passthrough {

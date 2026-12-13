@@ -223,17 +223,19 @@ pub fn unpack(peer_id: u64, bytes: &[u8]) -> Result<Document, OpenError> {
         });
     }
 
+    let notice = features::check(REGISTRY, &manifest.features)?;
     let mut pass = crate::container_passthrough::Passthrough {
         extra: manifest.extra,
         written_by: manifest.written_by,
-        notice: features::check(REGISTRY, &manifest.features)?,
+        opaque_ok: features::has_unknown(REGISTRY, &manifest.features),
+        notice,
         features: manifest.features,
         ..Default::default()
     };
     pass.read_members(&mut archive)?;
     let (share, legacy) = crate::container_share::read_share(&mut archive)?;
     let loro_bytes = read_member(&mut archive, LORO_SNAPSHOT_MEMBER)?;
-    let document = Document::from_loro_snapshot(peer_id, &loro_bytes)?;
+    let document = Document::from_loro_snapshot_with(peer_id, &loro_bytes, pass.opaque_ok)?;
     *document.assets.borrow_mut() = crate::container_assets::read_assets(&mut archive);
     // ADR 0077 §5: the results the opened tree refers to are this session's, so a save after
     // their removal keeps them for undo.

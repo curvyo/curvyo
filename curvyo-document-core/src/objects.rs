@@ -975,7 +975,7 @@ pub(crate) fn translate_meta(meta: &loro::LoroMap, offset: Vec2, write: MoveWrit
         shape_codec::LeafKind::Sketch => {
             crate::sketch_codec::map_placement(meta, crate::Affine::translation(offset));
         }
-        shape_codec::LeafKind::Clone => {}
+        shape_codec::LeafKind::Clone | shape_codec::LeafKind::Opaque => {}
         shape_codec::LeafKind::Text => crate::text_codec::translate_text_meta(meta, offset),
         shape_codec::LeafKind::Image => crate::image_codec::translate_image_meta(meta, offset),
         shape_codec::LeafKind::Dimension => {

@@ -193,7 +193,9 @@ impl Document {
     /// or `None` when nothing was pending (no step is added).
     pub(crate) fn commit_step(&self, label: &str, extra: &[(&str, String)]) -> Option<StepRef> {
         let state = &self.commit_state;
-        if self.loro().get_pending_txn_len() == 0 {
+        // A view-only document commits no step: the backstop of the editing surfaces that are off
+        // (ADR dqvc decision 3, `docs/guides/format-features.md`).
+        if self.is_view_only() || self.loro().get_pending_txn_len() == 0 {
             state.continue_next.set(false);
             return None;
         }
@@ -270,7 +272,7 @@ impl Document {
     /// Commits the pending writes of an undo or redo with the given header. Not listed among
     /// [`Document::own_steps`], and never joined: a nudge after Ctrl+Z is a new step.
     pub(crate) fn commit_with_header(&self, header: &StepHeader) {
-        if self.loro().get_pending_txn_len() > 0 {
+        if !self.is_view_only() && self.loro().get_pending_txn_len() > 0 {
             self.loro()
                 .commit_with(CommitOptions::new().commit_msg(&header.format()));
         }
@@ -329,7 +331,7 @@ impl Document {
             let _guard = BatchGuard(&self.commit_state);
             write(self);
         }
-        if self.loro().get_pending_txn_len() > 0 {
+        if !self.is_view_only() && self.loro().get_pending_txn_len() > 0 {
             let header = StepHeader::new(label, 0, self.commit_state.time.get());
             self.loro()
                 .commit_with(CommitOptions::new().commit_msg(&header.format()));
@@ -365,6 +367,24 @@ mod tests {
         let change = document.loro().get_change(loro::ID::new(5, 0)).unwrap();
         assert_eq!(change.message.as_deref(), Some("new_document;s=0;t=0"));
         assert_eq!(change.len, 7); // version, size and four initial page registers.
+    }
+
+    #[test]
+    fn a_view_only_document_commits_no_step() {
+        let document = Document::new(5);
+        document.set_read_only_notice(Some(crate::ReadOnlyNotice {
+            feature: "future.shape".into(),
+            since: None,
+        }));
+        let _ = rect(&document, 0.0);
+        assert_eq!(document.own_step_count(), 0);
+        document.set_read_only_notice(None);
+        let _ = rect(&document, 20.0);
+        assert_eq!(
+            document.own_step_count(),
+            1,
+            "steps resume when view only ends"
+        );
     }
 
     #[test]

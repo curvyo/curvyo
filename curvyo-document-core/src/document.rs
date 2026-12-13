@@ -1443,6 +1443,16 @@ impl Document {
     /// Does not panic in practice: setting the peer id on a freshly
     /// created doc, before `import` records anything, cannot fail.
     pub(crate) fn from_loro_snapshot(peer_id: u64, bytes: &[u8]) -> Result<Self, OpenError> {
+        Self::from_loro_snapshot_with(peer_id, bytes, false)
+    }
+
+    /// [`Document::from_loro_snapshot`]; `opaque_ok` lets nodes of a kind this build does not know
+    /// pass, which the caller allows only for a file that lists an unknown non-required feature.
+    pub(crate) fn from_loro_snapshot_with(
+        peer_id: u64,
+        bytes: &[u8],
+        opaque_ok: bool,
+    ) -> Result<Self, OpenError> {
         let loro = LoroDoc::new();
         // invariant: setting the peer id on a freshly created doc with no
         // recorded operations yet cannot fail.
@@ -1456,7 +1466,7 @@ impl Document {
         }
         if !crate::history::updates::format_is_readable(&loro)
             || crate::history::updates::writes_newer_format(&loro, &loro::VersionVector::default())
-            || !crate::path_codec::validate_path_tree(&loro, OBJECTS_TREE)
+            || !crate::path_codec::validate_path_tree(&loro, OBJECTS_TREE, opaque_ok)
             || !crate::document_background::validate(&loro)
             || !crate::snapping::validate(&loro)
             || !crate::page_grid::validate(&loro)
@@ -1498,18 +1508,23 @@ impl Document {
         Ok(doc)
     }
 
-    /// The document's size in millimetres.
-    ///
-    /// Both axes fall back to the A4 default if either stored value is
-    /// missing, not a finite number, or outside
-    /// [`MIN_DOCUMENT_MM`]`..=`[`MAX_DOCUMENT_MM`]
-    /// (`specs/0015-document-size-and-rulers/` criterion 13). The read is
-    /// defensive and writes nothing: a file written by a build that stored
-    /// no size, or damaged by hand, opens at A4 instead of being refused,
-    /// and stays as it is until the maker resizes.
+    /// Why the document is view only: the first `readonly` feature of the opened file that this
+    /// build does not know (ADR dqvc decision 3), `None` otherwise.
     #[must_use]
     pub fn read_only_notice(&self) -> Option<crate::ReadOnlyNotice> {
         self.passthrough.borrow().notice.clone()
+    }
+
+    /// Test-only: makes the document view only as a file with a `readonly` feature does.
+    #[cfg(test)]
+    pub(crate) fn set_read_only_notice(&self, notice: Option<crate::ReadOnlyNotice>) {
+        self.passthrough.borrow_mut().notice = notice;
+    }
+
+    /// Whether the document is view only, as [`Document::read_only_notice`] says.
+    #[must_use]
+    pub fn is_view_only(&self) -> bool {
+        self.passthrough.borrow().notice.is_some()
     }
 
     /// The size of the page area, in millimetres.
