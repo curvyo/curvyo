@@ -106,7 +106,7 @@ async fn first_checks(gap: Duration, rooms: std::ops::Range<u8>) -> Vec<String> 
 /// add back left A's session); B is admitted within 5 s through the real server.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_first_start_after_an_add_back_is_admitted() {
-    let wrong = first_checks(Duration::from_millis(300), 0x90..0x96).await;
+    let wrong = Box::pin(first_checks(Duration::from_millis(300), 0x90..0x96)).await;
     assert!(wrong.is_empty(), "first checks: {wrong:?}");
 }
 
@@ -121,6 +121,6 @@ async fn the_first_start_after_an_add_back_is_admitted() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "FINDING (low): a check started within ~40 ms of the add back answers 'not yet' (A's UI lists B before the relay holds the add; Nagle on the client socket)"]
 async fn a_start_right_after_the_add_back_is_admitted() {
-    let wrong = first_checks(Duration::ZERO, 0xa0..0xa6).await;
+    let wrong = Box::pin(first_checks(Duration::ZERO, 0xa0..0xa6)).await;
     assert!(wrong.is_empty(), "first checks: {wrong:?}");
 }
