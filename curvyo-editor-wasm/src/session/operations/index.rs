@@ -59,6 +59,8 @@ pub(in crate::session) enum LeafSource {
 struct Entry {
     read: Arc<DocumentRead>,
     manufacturing: NodeId,
+    /// The node the page's stock register names, which is no leaf (`specs/5mrn-cnc-stock-on-canvas` ST2).
+    stock: Option<NodeId>,
     /// The part keys that have their own operations, which decide how a generated object splits.
     detached: Detached,
     leaves: Arc<[IndexedLeaf]>,
@@ -114,9 +116,11 @@ impl Session {
                 .operations(manufacturing.id)
                 .unwrap_or_default(),
         );
+        let stock = super::super::cnc::stock::register_node(manufacturing);
         if let Some(entry) = cache.borrow().as_ref()
             && Arc::ptr_eq(&entry.read, &read)
             && entry.manufacturing == manufacturing.id
+            && entry.stock == stock
             && entry.detached == detached
         {
             return Arc::clone(&entry.leaves);
@@ -125,6 +129,7 @@ impl Session {
         *cache.borrow_mut() = Some(Entry {
             read,
             manufacturing: manufacturing.id,
+            stock,
             detached,
             leaves: Arc::clone(&leaves),
         });
@@ -161,8 +166,11 @@ fn build_leaves(
         read.leaves.iter().map(|o| (o.id(), o)).collect();
     let links = session.document.clone_links();
     let mut out = Vec::new();
+    // A CNC page's stock is no item any operation can cut or assign (`specs/5mrn-cnc-stock-on-canvas`
+    // criterion 2, ST2), whatever membership a merge or an older build gave it.
+    let stock = super::super::cnc::stock::register_node(manufacturing);
     for (at, object) in read.leaves.iter().enumerate() {
-        if !output_capable(object, read) {
+        if !output_capable(object, read) || stock == Some(object.id()) {
             continue;
         }
         if !membership.is_member(page, object.id(), object_bounds(object), Reach::Touches) {

@@ -275,6 +275,7 @@ export function Canvas({
           shown: editor.tool === "select",
           centreLinesEnabled: editor.selectBar.centreLinesEnabled,
           onCentreLines: editor.centreLines.press,
+          stock: { state: editor.stockState, onToggle: editor.toggleStock },
         }}
         centreLines={
           editor.centreLines.open

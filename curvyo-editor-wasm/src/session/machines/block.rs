@@ -70,8 +70,6 @@ impl Session {
             "cncMaterials": self.cnc_material_options().unwrap_or(Value::Null),
             // `specs/hhhm-cnc-materials` criterion 12: the Safe range under a picked CNC material.
             "cncSafeRange": self.cnc_safe_range_view().unwrap_or(Value::Null),
-            // `specs/0161` criterion 124: the Stock switch and its fields after the Material pick.
-            "cncStock": self.cnc_stock_view().unwrap_or(Value::Null),
         }))
     }
 

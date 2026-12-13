@@ -189,6 +189,10 @@ impl Session {
                     .collect()
             }
         };
+        // A CNC page's stock is picked on its outline only, as a guide is, and last, under every
+        // item (`specs/5mrn-cnc-stock-on-canvas` criterion 4, UX S5); it is drawn as its board,
+        // not by its own style (criterion 2).
+        let stocks = self.stock_nodes();
         let pickable: Arc<[ObjectSnapshot]> = if read.guides.is_empty() {
             units.pickable(&objects).into_owned().into()
         } else {
@@ -221,9 +225,33 @@ impl Session {
         } else {
             pickable
         };
+        let (pickable, drawn): (Arc<[ObjectSnapshot]>, Arc<[ObjectSnapshot]>) = if stocks.is_empty()
+        {
+            (pickable, Arc::clone(&read.drawn))
+        } else {
+            let (stock, rest): (Vec<ObjectSnapshot>, Vec<ObjectSnapshot>) = pickable
+                .iter()
+                .cloned()
+                .partition(|o| stocks.contains(&o.id()));
+            let pickable = stock
+                .into_iter()
+                .map(|mut o| {
+                    o.style_mut().fill.enabled = false;
+                    o
+                })
+                .chain(rest)
+                .collect();
+            let drawn = read
+                .drawn
+                .iter()
+                .filter(|o| !stocks.contains(&o.id()))
+                .cloned()
+                .collect();
+            (pickable, drawn)
+        };
         let held = Held {
             all,
-            drawn: Arc::clone(&read.drawn),
+            drawn,
             context,
             objects,
             pickable,

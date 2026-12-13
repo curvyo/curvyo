@@ -74,6 +74,7 @@ import { createSession, openFileSession, openRecoveredSession, openSession } fro
 import { moveWorkspaceLink } from "@/lib/workspaceLink";
 import type { WasmSession } from "@/lib/editorSession";
 import { freeCanvasArea, type GuideState, readGuideState } from "@/lib/guideText";
+import { readStockState, readStockStyle, type StockState, type StockStyle } from "@/lib/stockText";
 import type { EditHint } from "@/components/EditHintChip";
 import type { WidthChipAt, WidthEntry } from "@/components/WidthPointEntry";
 import type { BooleanOp, BooleanResult } from "@/lib/booleanText";
@@ -890,6 +891,17 @@ export interface EditorSession {
   guideState: GuideState;
   /** A press of the Guide button: one step "Guide". */
   toggleGuide: () => void;
+  /** The Select bar's Stock toggle and context-menu item (`specs/5mrn-cnc-stock-on-canvas`
+   * criterion 1). */
+  stockState: StockState;
+  /** A press of the Stock toggle: one step "Convert to stock" or "Release stock". */
+  toggleStock: () => void;
+  /** The Style tab's Stock block while the stock alone is selected (criterion 5). */
+  stockStyle: StockStyle | null;
+  /** Thickness of the selected stock, one step: the field message, empty when taken. */
+  editStockThickness: (text: string) => string;
+  /** Into the bed of the selected stock, one step: the field message, empty when taken. */
+  editStockIntoBed: (text: string) => string;
   /** The File tab's Template button, once the file is read: the session's outcome string
    * (`"loaded:<n>"` or `"error:<message>"`). */
   loadTemplate: (bytes: Uint8Array) => string;
@@ -1238,6 +1250,8 @@ export function useEditorSession(
   const [gridCommandsHidden, setGridCommandsHidden] = useState(false);
   const [alignBar, setAlignBar] = useState<AlignBarState>(NO_ALIGN_BAR);
   const [guideState, setGuideState] = useState<GuideState>("disabled");
+  const [stockState, setStockState] = useState<StockState>("hidden");
+  const [stockStyle, setStockStyle] = useState<StockStyle | null>(null);
   const keyHintCounter = useRef(0);
   const nudgeFeedback = useNudgeFeedback();
   const {
@@ -1361,6 +1375,9 @@ export function useEditorSession(
     const nextAlign = readAlignBar(session);
     setAlignBar((previous) => (sameAlignBar(previous, nextAlign) ? previous : nextAlign));
     setGuideState(readGuideState(session.guide_state()));
+    setStockState(readStockState(session.stock_toggle_state()));
+    const nextStock = readStockStyle(session.stock_style_json());
+    setStockStyle((previous) => (JSON.stringify(previous) === JSON.stringify(nextStock) ? previous : nextStock));
     const nextBar = readSelectBar(session.select_bar_state(), session.selection_kinds());
     setSelectBar((previous) => (sameSelectBar(previous, nextBar) ? previous : nextBar));
     const zoom = session.zoom_percent();
@@ -2099,6 +2116,29 @@ export function useEditorSession(
     sessionRef.current?.toggle_guide();
     syncFromSession();
   }, [syncFromSession]);
+
+  const toggleStock = useCallback(() => {
+    sessionRef.current?.toggle_stock();
+    syncFromSession();
+  }, [syncFromSession]);
+
+  const editStockThickness = useCallback(
+    (text: string) => {
+      const message = sessionRef.current?.edit_stock_thickness(text) ?? "";
+      syncFromSession();
+      return message;
+    },
+    [syncFromSession],
+  );
+
+  const editStockIntoBed = useCallback(
+    (text: string) => {
+      const message = sessionRef.current?.edit_stock_into_bed(text) ?? "";
+      syncFromSession();
+      return message;
+    },
+    [syncFromSession],
+  );
 
   const loadTemplate = useCallback((bytes: Uint8Array): string => {
     const session = sessionRef.current;
@@ -3786,6 +3826,11 @@ export function useEditorSession(
     align,
     guideState,
     toggleGuide,
+    stockState,
+    toggleStock,
+    stockStyle,
+    editStockThickness,
+    editStockIntoBed,
     loadTemplate,
     arcBar,
     placement,

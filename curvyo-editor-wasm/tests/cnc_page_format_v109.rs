@@ -14,6 +14,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
+use crate::cnc_page_format_v100::but_stock;
 use std::path::PathBuf;
 
 use curvyo_document_core::{CURRENT_FORMAT_VERSION, Document, NodeId, Point, unpack};
@@ -225,8 +226,8 @@ fn c145_c150_the_v109_golden_reads_back_every_clearing_and_offset() {
     assert!(!text.contains("G8"), "no canned cycle");
     let again = unpack(114, &s.pack("0.1.0").unwrap()).unwrap();
     assert_eq!(
-        again.manufacturings(),
-        unpack(115, &bytes).unwrap().manufacturings()
+        but_stock(again.manufacturings()),
+        but_stock(unpack(115, &bytes).unwrap().manufacturings())
     );
 }
 
@@ -241,8 +242,8 @@ fn c145_the_damaged_v109_golden_reads_rings_and_offset_0_with_a_notice() {
     assert_eq!(line3(&view)[0], "Ø 3.175 mm, 3 mm deep, 3 levels, 40 %");
     let again = unpack(116, &s.pack("0.1.0").unwrap()).unwrap();
     assert_eq!(
-        again.manufacturings(),
-        unpack(117, &bytes).unwrap().manufacturings(),
+        but_stock(again.manufacturings()),
+        but_stock(unpack(117, &bytes).unwrap().manufacturings()),
         "nothing rewritten on read"
     );
 }
@@ -295,7 +296,10 @@ fn c148_a_v108_file_exports_its_golden_g_code_and_is_not_rewritten() {
         read_or_write("cnc_page_v108_export.nc", || out.clone())
     );
     let again = unpack(123, &s.pack("0.1.0").unwrap()).unwrap();
-    assert_eq!(again.manufacturings(), d.manufacturings());
+    assert_eq!(
+        but_stock(again.manufacturings()),
+        but_stock(d.manufacturings())
+    );
     for m in cnc_pages(&d) {
         assert_eq!(again.operations(m.id).unwrap(), d.operations(m.id).unwrap());
     }
@@ -368,8 +372,8 @@ fn bn46_the_v109_golden_reads_back_the_four_kinds_and_writes_their_file() {
     );
     let again = unpack(214, &s.pack("0.1.0").unwrap()).unwrap();
     assert_eq!(
-        again.manufacturings(),
-        unpack(215, &bytes).unwrap().manufacturings()
+        but_stock(again.manufacturings()),
+        but_stock(unpack(215, &bytes).unwrap().manufacturings())
     );
 }
 
@@ -401,8 +405,8 @@ fn bn46_the_damaged_v109_golden_reads_each_kind_as_its_defaults_with_a_notice() 
     );
     let again = unpack(216, &s.pack("0.1.0").unwrap()).unwrap();
     assert_eq!(
-        again.manufacturings(),
-        unpack(217, &bytes).unwrap().manufacturings(),
+        but_stock(again.manufacturings()),
+        but_stock(unpack(217, &bytes).unwrap().manufacturings()),
         "nothing rewritten on read"
     );
 }

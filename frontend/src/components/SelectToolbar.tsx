@@ -38,6 +38,8 @@ import { AlignBarGroup, DistributeBarGroup, GapBarGroup } from "@/components/Ali
 import { GridBarGroup } from "@/components/GridGroup";
 import { FlipGroup } from "@/components/FlipGroup";
 import { GuideButton } from "@/components/GuideButton";
+import { StockButton } from "@/components/StockButton";
+import type { StockState } from "@/lib/stockText";
 import { ClipGroup } from "@/components/ClipGroup";
 import type { ClipApi } from "@/hooks/useClip";
 import { IS_DESKTOP } from "@/lib/clipText";
@@ -164,6 +166,8 @@ export interface SelectToolbarProps {
   /** The Clip group (`specs/0067-clipping` criterion 1), directly after Guide; absent in tests
    * that do not show it. */
   clip?: ClipApi;
+  /** The Stock toggle of a CNC page (`specs/5mrn-cnc-stock-on-canvas` criterion 1), the last group. */
+  stock?: { state: StockState; onToggle: () => void };
   /** The path direction view and Reverse direction, shown while the selection holds a path
    * (`0172` criteria 20, 28). */
   direction?: NodeActions["direction"];
@@ -721,6 +725,7 @@ export function SelectToolbar({
   guideState,
   onToggleGuide,
   clip,
+  stock,
   direction,
   reduce,
   arcBar,
@@ -978,6 +983,14 @@ export function SelectToolbar({
   if (widthEdit) {
     // Last, in a group of its own, so no earlier control moves.
     groups.push(<div key="width-edit">{widthEdit}</div>);
+  }
+  if (stock && stock.state !== "hidden" && edits) {
+    // The Stock toggle, last in a group of its own, so no earlier control moves (UX notes §2).
+    groups.push(
+      <div key="stock" className="py-1">
+        <StockButton state={stock.state} onToggle={stock.onToggle} onReturnFocus={onReturnFocus} />
+      </div>,
+    );
   }
   const kindButtons = operationKinds && enteredBarShown(operationKinds.buttons) ? operationKinds.buttons : null;
   // `specs/0160` 31: the Operation group's own ">>" / "<<" expander (criteria 195 to 197).

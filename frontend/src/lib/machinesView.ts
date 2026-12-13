@@ -166,21 +166,12 @@ export interface MachinePicker {
   } | null;
   /** The page's Safe range while its Material is a CNC material (`specs/hhhm-cnc-materials` criterion 12). */
   cncSafeRange?: { value: number; line: string; window: string | null } | null;
-  /** The Stock switch of a CNC page and its fields while on (`specs/0161` criterion 124). */
-  cncStock?: CncStock | null;
 }
 
 /** The Head pick of a page: the active head's name and every head with what it sets. */
 export interface HeadPick {
   name: string;
   rows: { id: string; name: string; detail: string; chosen: boolean }[];
-}
-
-/** A CNC page's stock (`specs/0161` `ux-notes.md` 26.1): the switch and, while on, each field with
- * the range a typed value must meet. */
-export interface CncStock {
-  on: boolean;
-  fields: { key: string; label: string; width: 112 | 228; value: number; min: number; max: number }[];
 }
 
 /** An embroidery page's Fabric pick: the page's fabric (`null`: No fabric) and the pickable ones. */

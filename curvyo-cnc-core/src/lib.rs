@@ -50,6 +50,8 @@ mod profile_file;
 mod profile_tabs;
 mod profile_toolpath;
 mod stock;
+mod stock_legacy;
+mod stock_region;
 mod tool_builtins;
 mod tool_change;
 mod tool_feeds;
@@ -131,7 +133,12 @@ pub use profile_toolpath::{
     BAND_TOLERANCE_MM, FLATTEN_TOLERANCE_MM, ItemLoops, ItemOutline, OFFSET_TOLERANCE_MM, ToolLoop,
     band_of_pieces, band_rings, band_rings_of_width, profile_loops,
 };
-pub use stock::{MAX_INTO_BED_MM, STOCK_FIELD, Stock};
+pub use stock::{
+    DEFAULT_INTO_BED_MM, DEFAULT_THICKNESS_MM, MAX_INTO_BED_MM, MIN_THICKNESS_MM,
+    STOCK_OBJECT_FIELD, Stock, StockRead, StockRegister, typed_into_bed, typed_thickness,
+};
+pub use stock_legacy::{LEGACY_STOCK_FIELD, LegacyStock};
+pub use stock_region::StockRegion;
 pub use tool_builtins::{BUILTIN_TOOL_IDS, builtin_tool, builtin_tools, is_builtin_tool};
 pub use tool_change::{
     ChangeStep, DEFAULT_CHANGE_HEIGHT_MM, REMOVE_CLIP, ToolChange, change_steps, change_text,

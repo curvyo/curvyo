@@ -117,8 +117,8 @@ impl Checkpoints {
             match j.checked_sub(1).map(|j| &list[j].1) {
                 Some(cells) if *tile.z == **cells => continue,
                 Some(cells) => tile.z.copy_from_slice(cells),
-                None if tile.is_fresh(grid, index) => continue,
-                None => tile.reset(grid, index),
+                None if tile.is_fresh(&grid, index) => continue,
+                None => tile.reset(&grid, index),
             }
             tile.changed = stamp;
         }

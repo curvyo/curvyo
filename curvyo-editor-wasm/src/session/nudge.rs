@@ -27,7 +27,10 @@ impl Session {
         // Select all never takes a fixture (`specs/0102` criterion 10).
         self.clear_fixture_selection();
         let ids = self.page_selection_ids(&self.pickable_objects());
-        let ids = self.units().widen(&ids);
+        let mut ids = self.units().widen(&ids);
+        // Ctrl+A leaves a CNC page's stock out (`specs/5mrn-cnc-stock-on-canvas` UX S6).
+        let stocks = self.stock_nodes();
+        ids.retain(|id| !stocks.contains(id));
         self.selection.set(&ids);
         KeyOutcome::SelectedAll
     }

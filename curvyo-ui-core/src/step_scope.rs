@@ -534,6 +534,11 @@ pub const EDIT_STEPS: &[&str] = &[
     "tile",
     "edit_tiling",
     "release_tiling",
+    // `specs/5mrn-cnc-stock-on-canvas` ST5: the selected object becomes or stops being the stock.
+    "convert_to_stock",
+    "release_stock",
+    "edit_stock_thickness",
+    "edit_stock_into_bed",
 ];
 
 /// What a commit label is to a move-only selection.

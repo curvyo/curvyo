@@ -683,11 +683,22 @@ export function LayersTab({
       return new Map<string, string>();
     }
   }, [getSession, syncRevision]);
+  // The CNC pages' stock objects read "<name> · Stock" (`specs/5mrn-cnc-stock-on-canvas` criterion 2).
+  const stockNodes = useMemo(() => {
+    void syncRevision;
+    try {
+      const ids = JSON.parse(getSession()?.stock_nodes_json() ?? "[]") as { peer: string; counter: number }[];
+      return new Set(ids.map(memberKey));
+    } catch {
+      return new Set<string>();
+    }
+  }, [getSession, syncRevision]);
   const listedRows = pinnedRoot ? [pinnedRoot, ...view.rows.filter((row) => row.index !== 0)] : view.rows;
   // Only a row in a slot is copied: the pinned root is found by identity below.
   const listed = listedRows.map((row) => {
     const slot = memberSlots.get(memberKey(row.id));
-    return slot ? { ...row, slot } : row;
+    const stock = stockNodes.has(memberKey(row.id));
+    return slot || stock ? { ...row, ...(slot ? { slot } : {}), ...(stock ? { stock } : {}) } : row;
   });
   const rows = listed.map((row) => (
     <LayerRow

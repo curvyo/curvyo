@@ -4,7 +4,7 @@
 //! than the bit reaches and cuts outside the stock only warn. Several tools no longer block
 //! (criterion 71).
 
-use curvyo_document_core::{DocumentSize, Tolerance};
+use curvyo_document_core::{DocumentSize, Point, Tolerance};
 use curvyo_geometry_core::flatten_outline;
 
 use crate::job_moves::{CncJob, Move, MoveKind};
@@ -96,20 +96,44 @@ pub fn outside_work_area(job: &CncJob, work_area: DocumentSize) -> Vec<usize> {
     out
 }
 
-/// The operations of `job` with a cutting move whose tool of radius `radius[operation]` reaches
-/// outside `stock` (criterion 127), an arc by its farthest points.
+/// The operations of `job` with a cutting move whose tool of radius `radius[operation]` leaves
+/// `stock`'s outline (`0161` criterion 127, `specs/5mrn-cnc-stock-on-canvas` `adrs.md` ST6): a
+/// straight move by its swept disc, an arc by its end and its farthest points.
 #[must_use]
 pub fn outside_stock(job: &CncJob, stock: &Stock, radius: &[f64]) -> Vec<usize> {
+    let region = &stock.region;
     let mut out: Vec<usize> = Vec::new();
     let mut from = WorkPoint::mm(0.0, 0.0, 0.0);
+    // Whether `from` lies inside, while known: a move that stays clear of the outline ends on the
+    // same side, so a chain of moves reads the winding once.
+    let mut inside_from: Option<bool> = None;
     for m in &job.moves {
         let r = radius.get(m.operation).copied().unwrap_or(0.0);
-        if m.kind != MoveKind::Rapid
-            && !out.contains(&m.operation)
-            && reaches(from, m, |to| !stock.holds_disc(to.x(), to.y(), r))
-        {
-            out.push(m.operation);
+        let (a, b) = (
+            Point::new(from.x(), from.y()),
+            Point::new(m.to.x(), m.to.y()),
+        );
+        let mut clear = false;
+        if m.kind != MoveKind::Rapid && !out.contains(&m.operation) {
+            let leaves = match m.arc {
+                None => {
+                    let inside = *inside_from.get_or_insert_with(|| region.contains(a));
+                    clear = region.holds_sweep(a, b, r, inside);
+                    !clear
+                }
+                Some(_) => reaches(from, m, |to| {
+                    !region.holds_disc(Point::new(to.x(), to.y()), r)
+                }),
+            };
+            if leaves {
+                out.push(m.operation);
+            }
         }
+        // The side of the end is known only when the move did not cross the outline.
+        inside_from = match (m.arc, inside_from) {
+            (None, Some(inside)) if clear || region.holds_sweep(a, b, 0.0, true) => Some(inside),
+            _ => None,
+        };
         from = m.to;
     }
     out
@@ -265,36 +289,57 @@ mod tests {
     use crate::job_moves::ArcTo;
     use curvyo_document_core::Length;
 
+    /// A stock `degrees` turned about `(x, y)`, `w` by `h` mm, 10 mm thick.
+    fn board(x: f64, y: f64, width: f64, length: f64, degrees: f64) -> Stock {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let at = |u: f64, v: f64| Point::new(x + u * cos - v * sin, y + u * sin + v * cos);
+        let (w, h) = (width, length);
+        Stock {
+            region: crate::StockRegion::from_rings(vec![vec![
+                at(0.0, 0.0),
+                at(w, 0.0),
+                at(w, h),
+                at(0.0, h),
+            ]])
+            .unwrap(),
+            thickness: Length::from_mm(10.0),
+            into_bed: Length::from_mm(0.3),
+        }
+    }
+
+    fn cut_at(x: f64, y: f64, op: usize) -> Move {
+        Move {
+            kind: MoveKind::Cut,
+            to: WorkPoint::mm(x, y, -1.0),
+            feed: None,
+            operation: op,
+            pass: 1,
+            arc: None,
+        }
+    }
+
     #[test]
     fn c126_c127_a_depth_past_the_allowance_and_a_cut_outside_the_stock() {
-        let stock = Stock::default_for(DocumentSize::from_mm(300.0, 300.0), Length::from_mm(80.0));
+        let stock = board(0.0, 0.0, 200.0, 150.0, 0.0);
         assert_eq!(into_bed_mm(10.3, &stock), None);
         let by = into_bed_mm(11.7, &stock).unwrap();
         assert_eq!(
             into_bed_text("Profile 2", by),
             "Profile 2 cuts 1.7 mm into the bed."
         );
-        let cut = |x: f64, op: usize| Move {
-            kind: MoveKind::Cut,
-            to: WorkPoint::mm(x, 50.0, -1.0),
-            feed: None,
-            operation: op,
-            pass: 1,
-            arc: None,
-        };
         let rapid = Move {
             kind: MoveKind::Rapid,
-            ..cut(250.0, 0)
+            ..cut_at(100.0, 50.0, 0)
         };
         let job = CncJob {
             moves: vec![
                 rapid,
                 Move {
                     kind: MoveKind::Plunge,
-                    ..cut(100.0, 0)
+                    ..cut_at(100.0, 50.0, 0)
                 },
-                cut(150.0, 0),
-                cut(198.0, 1),
+                cut_at(150.0, 50.0, 0),
+                cut_at(198.0, 50.0, 1),
             ],
             ..CncJob::default()
         };
@@ -308,6 +353,33 @@ mod tests {
             outside_stock_text("Pocket 1"),
             "Pocket 1 cuts outside the stock."
         );
+    }
+
+    #[test]
+    fn c4_a_rotated_stock_warns_a_cut_leaving_its_outline_and_not_one_inside() {
+        // 200 x 150 turned 30 degrees about (100, 20): its unturned back-left corner area is off it.
+        let stock = board(100.0, 20.0, 200.0, 150.0, 30.0);
+        let job = |points: &[(f64, f64)]| CncJob {
+            moves: std::iter::once(Move {
+                kind: MoveKind::Rapid,
+                ..cut_at(points[0].0, points[0].1, 0)
+            })
+            .chain(points.iter().map(|&(x, y)| cut_at(x, y, 0)))
+            .collect(),
+            ..CncJob::default()
+        };
+        // A small square around the board's centre stays inside.
+        let (s, c) = 30_f64.to_radians().sin_cos();
+        let (cx, cy) = (100.0 + 100.0 * c - 75.0 * s, 20.0 + 100.0 * s + 75.0 * c);
+        let inside = job(&[
+            (cx - 10.0, cy - 10.0),
+            (cx + 10.0, cy - 10.0),
+            (cx + 10.0, cy + 10.0),
+        ]);
+        assert_eq!(outside_stock(&inside, &stock, &[1.5]), Vec::<usize>::new());
+        // A pass along the unturned rectangle's front edge leaves the turned outline.
+        let leaving = job(&[(110.0, 25.0), (290.0, 25.0)]);
+        assert_eq!(outside_stock(&leaving, &stock, &[1.5]), [0]);
     }
 
     #[test]

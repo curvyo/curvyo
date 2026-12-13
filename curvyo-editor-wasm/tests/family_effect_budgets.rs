@@ -620,14 +620,32 @@ fn c115_b_the_map_of_a_thousand_profile_items_in_the_session() {
     material_frames(&mut s);
 }
 
-/// `0161` criterion 131 (a): a stock field change re-checks the job of 1,000 Profile items.
+/// A rectangle over the whole active page drawn with the Rectangle tool and converted to the
+/// page's stock (`specs/5mrn-cnc-stock-on-canvas` criterion 2).
+fn whole_page_stock(s: &mut Session) {
+    let page = s.active_page();
+    let (o, w, h) = (
+        page.origin,
+        page.size.width.as_mm(),
+        page.size.height.as_mm(),
+    );
+    s.set_tool(Tool::Rectangle);
+    s.pointer_down(Point::new(o.x, o.y), false);
+    s.pointer_up(Point::new(o.x + w, o.y + h), false, false);
+    s.set_tool(Tool::Select);
+    assert_eq!(s.selected_object_count(), 1);
+    assert!(s.toggle_stock());
+}
+
+/// `0161` criterion 131 (a), `specs/5mrn-cnc-stock-on-canvas` ST6: a Thickness edit re-checks the
+/// job of 1,000 Profile items.
 #[test]
 fn c131_a_a_stock_field_change_rechecks_a_thousand_profile_items() {
     let (mut s, _, _) = c70_page();
-    assert!(s.set_cnc_stock(true));
+    whole_page_stock(&mut s);
     let _ = s.cnc_view_json();
     let ((), took) = cpu_time::cpu_time_of(|| {
-        assert_eq!(s.edit_cnc_stock("thickness", "8"), Ok(true));
+        assert_eq!(s.edit_stock_thickness("8"), Ok(true));
         let _ = s.cnc_view_json();
     });
     check(
@@ -657,9 +675,7 @@ fn c131_b_the_map_with_stock_of_a_thousand_profile_items() {
         .collect();
     operation(&d, &page, "profile", 0, &items);
     let mut s = session_of(&d, &page);
-    assert!(s.set_cnc_stock(true));
-    assert_eq!(s.edit_cnc_stock("width", &w.to_string()), Ok(true));
-    assert_eq!(s.edit_cnc_stock("length", &h.to_string()), Ok(true));
+    whole_page_stock(&mut s);
     let page = s.active_page().id;
     assert!(s.toggle_toolpath_view(&page));
     let _ = s.frame_draw_list();

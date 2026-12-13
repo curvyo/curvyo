@@ -5,6 +5,7 @@ import {
   Barcode,
   CircleDashed,
   Box,
+  Cuboid,
   Crosshair,
   ChevronDown,
   ChevronRight,
@@ -277,7 +278,7 @@ export function LayerRow({
       inputRef.current?.select();
     }
   }, [renaming]);
-  const Kind = row.generator ? GENERATOR_GLYPHS[row.generator] : KIND_GLYPHS[row.kind];
+  const Kind = row.stock ? Cuboid : row.generator ? GENERATOR_GLYPHS[row.generator] : KIND_GLYPHS[row.kind];
   const selected = row.mark === "selected";
   const active = row.mark === "active";
   const entered = row.mark === "entered";
@@ -343,7 +344,7 @@ export function LayerRow({
       aria-selected={selected}
       aria-expanded={row.container ? row.expanded : undefined}
       aria-current={active || entered ? "true" : undefined}
-      aria-label={row.slot ? `${row.label}, in ${row.slot}` : row.label}
+      aria-label={row.stock ? `${row.label}, stock` : row.slot ? `${row.label}, in ${row.slot}` : row.label}
       aria-readonly={row.readOnly ? "true" : undefined}
       tabIndex={tabbable && cell === "name" ? 0 : -1}
       data-row-index={row.index}
@@ -454,6 +455,7 @@ export function LayerRow({
             </Tooltip>
           )}
           {row.slot ? <span className="shrink-0 text-xs text-[var(--panel-muted-fg)]">{` · ${row.slot}`}</span> : null}
+          {row.stock ? <span className="shrink-0 text-xs text-[var(--panel-muted-fg)]">{" · Stock"}</span> : null}
           {root ? (
             <span className="flex shrink-0 items-center gap-1 text-[11px] text-[var(--panel-muted-fg)]">
               <Zap {...SMALL_GLYPH} aria-hidden />

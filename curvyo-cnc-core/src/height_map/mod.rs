@@ -8,6 +8,7 @@ mod job;
 mod levels;
 mod play;
 mod shape;
+mod stock_cells;
 mod sweep;
 
 pub use build::{MAX_WARNINGS, MapBuild, MapWarning, TICK_VISITS, WARN_TOLERANCE_MM, WarningKind};

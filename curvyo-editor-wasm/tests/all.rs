@@ -438,6 +438,8 @@ mod cnc_page_format_v109;
 mod cnc_page_format_v110;
 #[path = "cnc_page_format_v92.rs"]
 mod cnc_page_format_v92;
+#[path = "cnc_stock_object.rs"]
+mod cnc_stock_object;
 #[path = "codes_barcodes_session.rs"]
 mod codes_barcodes_session;
 #[path = "codes_checks_session.rs"]
