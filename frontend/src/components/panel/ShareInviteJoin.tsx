@@ -12,6 +12,7 @@ import { SettingField } from "@/components/panel/ShareSettingField";
 import type { CollaborationApi } from "@/hooks/useCollaboration";
 import type { DevicesApi } from "@/hooks/useDevices";
 import type { WorkspaceSyncApi } from "@/hooks/useWorkspaceSync";
+import { cancelLeavesSession } from "@/lib/joinPhase";
 import { formatPairCode, pairCodeComplete } from "@/lib/pairCode";
 import { invite_link_kind, invite_link_refusal, sharing_word } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { Button } from "@/components/ui/button";
@@ -195,7 +196,7 @@ export function JoinEntry({
     );
   }
   const close = () => {
-    if (busy) {
+    if (cancelLeavesSession(phase)) {
       collab.leave();
     }
     setText("");

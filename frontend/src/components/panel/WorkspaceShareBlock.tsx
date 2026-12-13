@@ -1,4 +1,7 @@
 import { Plus, RefreshCw, UserPlus, X } from "lucide-react";
+import { DeletedAlert, ServerDeleteControl, ServerStorageLines } from "@/components/panel/ServerDelete";
+import type { ServerDeleteApi } from "@/hooks/useServerDelete";
+import { askedHere } from "@/lib/serverDelete";
 import { GLYPH } from "@/components/ui/looks";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
@@ -100,6 +103,7 @@ export function inviteBlocker(context: InviteContext, workspaceOpen: boolean, li
 export function InvitePersonButton({ blocker, onPress }: { blocker: string; onPress: () => void }) {
   const button = (
     <Button icon={UserPlus}
+      data-invite-person
       aria-disabled={blocker !== ""}
       aria-description={blocker || undefined}
       
@@ -139,6 +143,8 @@ interface WorkspaceShareBlockProps {
   notices?: ReactNode;
   /** The Removed block of a workspace this device was removed from or left (ux-notes 7). */
   ended?: ReactNode;
+  /** "Delete from server" and the deleted alert (`specs/yccg-cloud` ux-notes 7.4, 7.5). */
+  serverDelete: ServerDeleteApi;
   onReturnFocus: () => void;
 }
 
@@ -159,6 +165,7 @@ export function WorkspaceShareBlock({
   participants,
   notices,
   ended,
+  serverDelete,
   onReturnFocus,
 }: WorkspaceShareBlockProps) {
   const arm = useArm("sync-switch");
@@ -173,7 +180,9 @@ export function WorkspaceShareBlock({
   const synced = linked || devices?.on === true;
   const othersIn = linked && others.length > 0;
   const switching = sharing || (devices !== undefined && devices.switching !== "");
-  const state = sharing ? devices_text("sharing-header") : sharing_workspace_state(synced, othersIn);
+  const deletedAlert = view.deleted != null && !askedHere(view.deleted, serverDelete.state.phase) ? view.deleted.alert : "";
+  // Before OK the Share tab says what the File tab says: "Deleted on the server".
+  const state = deletedAlert ? view.stateLine : sharing ? devices_text("sharing-header") : sharing_workspace_state(synced, othersIn);
   // Invite person in a Local workspace: the invite is written once the workspace syncs, once.
   const inviteNow = inviteAfterSync && linked && view.admin === true;
   const invited = useRef(false);
@@ -197,6 +206,38 @@ export function WorkspaceShareBlock({
   const startSharing = () => (devices ? devices.switchOn() : sync.shareWorkspace());
   const failure = devices?.failure || (sync.share.kind === "failed" ? sync.share.text : "");
   const blocker = inviteBlocker(invite, true, linked, view.admin === true, sharing);
+  const storage = view.workspace?.storage;
+  const deleteView = view.workspace?.delete;
+  const deleting = serverDelete.state.phase === "deleting";
+  const section = useRef<HTMLElement>(null);
+  const deleteButton = useRef<HTMLButtonElement>(null);
+  // A deleted workspace went local here: the focus goes to Invite person (ux-notes 7.4).
+  const wentLocal = serverDelete.wentLocal;
+  const seenLocal = useRef(wentLocal);
+  const [focusInvite, setFocusInvite] = useState(false);
+  useEffect(() => {
+    if (wentLocal !== seenLocal.current) {
+      seenLocal.current = wentLocal;
+      // An invite that was open at the deletion ends with it, or Invite person stays hidden.
+      setInviteAfterSync(false);
+      invited.current = false;
+      setConfirm(false);
+      setFocusInvite(true);
+    }
+  }, [wentLocal]);
+  useEffect(() => {
+    // After the render that shows the button again.
+    // The flag stays until the button exists: on a device that did not ask, the deleted alert
+    // still hides it in the render where the flag is set.
+    if (!focusInvite) {
+      return;
+    }
+    const button = section.current?.querySelector<HTMLButtonElement>("[data-invite-person]");
+    if (button) {
+      setFocusInvite(false);
+      button.focus();
+    }
+  }, [focusInvite, deletedAlert]);
   const line =
     sync.share.kind === "uploading"
       ? workspace_uploading_text(sync.share.done, sync.share.total)
@@ -209,13 +250,26 @@ export function WorkspaceShareBlock({
             : (devices?.leftLine ?? "");
 
   return (
-    <section aria-label={`Workspace ${name}`} className="flex flex-col gap-2 border-b border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] pb-3">
+    <section
+      ref={section}
+      aria-label={`Workspace ${name}`}
+      aria-description={storage?.description || undefined}
+      aria-busy={deleting || undefined}
+      className="flex flex-col gap-2 border-b border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] pb-3"
+    >
       <div className="flex items-baseline justify-between gap-2">
         <p className="min-w-0 truncate text-sm font-semibold text-[var(--toolbar-icon)]" title={name}>
           {name}
         </p>
-        <span className={MUTED}>{state}</span>
+        {storage?.description ? (
+          <Tooltip side="left" content={storage.description}>
+            <span className={MUTED}>{state}</span>
+          </Tooltip>
+        ) : (
+          <span className={MUTED}>{state}</span>
+        )}
       </div>
+      {deletedAlert ? <DeletedAlert alert={deletedAlert} onOk={serverDelete.ok} /> : null}
       {!synced && ended ? ended : null}
       {devices ? (
         <div {...arm.zone} className="flex flex-col gap-1" aria-busy={switching}>
@@ -302,6 +356,7 @@ export function WorkspaceShareBlock({
           {view.workspace?.receiving ?? view.stateLine}
         </p>
       ) : null}
+      {linked ? <ServerStorageLines storage={storage} /> : null}
       {linked ? notices : null}
       {linked && blocker === "" ? (
         <InviteBlock
@@ -312,10 +367,18 @@ export function WorkspaceShareBlock({
             invited.current = false;
           }}
         />
-      ) : confirm || (inviteAfterSync && !linked) ? null : (
+      ) : confirm || (inviteAfterSync && !linked) || deletedAlert ? null : (
         <InvitePersonButton blocker={blocker} onPress={() => setConfirm(true)} />
       )}
       {linked ? participants : null}
+      {linked && deleteView ? (
+        <ServerDeleteControl
+          api={serverDelete}
+          delete={deleteView}
+          buttonRef={deleteButton}
+          tryAgain={<TryAgain onPress={serverDelete.request} />}
+        />
+      ) : null}
       {sync.notAdded.length > 0 ? (
         <p role="status" className={MUTED}>
           {workspace_not_added_text(JSON.stringify(sync.notAdded))}

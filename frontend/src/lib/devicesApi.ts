@@ -145,6 +145,10 @@ export interface DevicesApi {
   /** The person leave of the open synced workspace (`specs/0097` criterion 16); "" when the
    * `left` mark went out, else why not. */
   leavePerson: () => string;
+  /** Writes workspace `id` switched off in the devices list, for a workspace the server deleted:
+   * no device syncs it again (`specs/yccg-cloud` criterion 12). Nothing while offline or when
+   * the list does not mark it on. */
+  stopSyncing: (id: string, name: string) => void;
   /** Clears the `left` mark of a workspace and waits for the relay; `false` when it could not. */
   clearLeft: (id: string, name: string) => Promise<boolean>;
   /** The workspaces the devices list marks as left by the maker. */

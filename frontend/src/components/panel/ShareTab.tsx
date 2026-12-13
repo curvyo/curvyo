@@ -17,6 +17,7 @@ import type { CollaborationApi } from "@/hooks/useCollaboration";
 import type { DevicesApi } from "@/hooks/useDevices";
 import type { MakeWorkspaceApi } from "@/hooks/useMakeWorkspace";
 import type { MembershipApi } from "@/hooks/useMembership";
+import { useServerDelete } from "@/hooks/useServerDelete";
 import type { WorkspaceSyncApi } from "@/hooks/useWorkspaceSync";
 import { myDeviceIds } from "@/lib/devicesApi";
 import { cloudLineOf } from "@/lib/cloudLine";
@@ -124,6 +125,7 @@ export function ShareTab({ collab, onReturnFocus, workspace, desktop, makeWorksp
     return () => window.clearInterval(timer);
   }, [visible, server, linked, checkServer]);
 
+  const serverDelete = useServerDelete(collab, workspace?.open ? workspace.name : "", devices?.stopSyncing);
   const serverReason =
     server === ""
       ? "Set a server address."
@@ -267,6 +269,7 @@ export function ShareTab({ collab, onReturnFocus, workspace, desktop, makeWorksp
           participants={participantList}
           notices={notices}
           ended={ended ? <EndedBlock membership={membership} /> : null}
+          serverDelete={serverDelete}
           onReturnFocus={onReturnFocus}
           devices={
             devices && paired
