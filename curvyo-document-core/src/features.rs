@@ -164,6 +164,27 @@ pub(crate) fn check(
     Ok(notice)
 }
 
+/// The feature list this build would write for `document`: what a shared session tells its peers
+/// (ADR dqvc, Sync). The entries of an opened file this build cannot judge are not included.
+#[must_use]
+pub fn used_features(document: &Document) -> BTreeMap<String, FeatureEntry> {
+    written(REGISTRY, document, &BTreeMap::new())
+}
+
+/// The open rule of this build's [`REGISTRY`] applied to a peer's feature list, as the join does:
+/// the notice for the first unknown `readonly` feature; an unknown `required` one is returned as
+/// the notice too, because a session that is already joined cannot be refused, only paused.
+#[must_use]
+pub fn peer_feature_notice(entries: &BTreeMap<String, FeatureEntry>) -> Option<ReadOnlyNotice> {
+    match check(REGISTRY, entries) {
+        Ok(notice) => notice,
+        Err(OpenError::FeatureRequired { feature, since }) => {
+            Some(ReadOnlyNotice { feature, since })
+        }
+        Err(_) => None,
+    }
+}
+
 /// Whether the list holds a feature this build does not know, or knows at a lower version.
 pub(crate) fn has_unknown(registry: &[Feature], entries: &BTreeMap<String, FeatureEntry>) -> bool {
     entries

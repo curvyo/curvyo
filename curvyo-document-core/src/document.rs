@@ -1515,9 +1515,10 @@ impl Document {
         self.passthrough.borrow().notice.clone()
     }
 
-    /// Test-only: makes the document view only as a file with a `readonly` feature does.
-    #[cfg(test)]
-    pub(crate) fn set_read_only_notice(&self, notice: Option<crate::ReadOnlyNotice>) {
+    /// Makes the document view only as a file with a `readonly` feature does (`None` ends it): a
+    /// shared session whose peer starts using a feature this build does not know (ADR dqvc,
+    /// Sync). Local steps, saves and relay updates stop; remote updates still arrive.
+    pub fn set_read_only_notice(&self, notice: Option<crate::ReadOnlyNotice>) {
         self.passthrough.borrow_mut().notice = notice;
     }
 

@@ -448,7 +448,10 @@ pub use ellipse_arc::{
     arc_bounds, ellipse_after_linear_map, ellipse_point, rotated_arc_bounds, wrapped_angle,
 };
 pub use error::{OpenError, SaveError};
-pub use features::{CNC_STOCK_OBJECT_KEY, Feature, FeatureEntry, Level, REGISTRY, ReadOnlyNotice};
+pub use features::{
+    CNC_STOCK_OBJECT_KEY, Feature, FeatureEntry, Level, REGISTRY, ReadOnlyNotice,
+    peer_feature_notice, used_features,
+};
 pub use format_edit::{FormatError, FormatField, FormatReason, FormatSpec, GroupTarget};
 pub use format_library::FormatLibrary;
 pub use format_library_file::{
