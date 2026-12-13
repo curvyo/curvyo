@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { MUTED } from "@/components/panel/devicesUi";
 import { EndedBlock } from "@/components/panel/EndedBlock";
 import { CloudAddressRow } from "@/components/panel/CloudOriginParts";
+import { CloudFinder } from "@/components/panel/CloudFinder";
 import { AdminChangeLine, MembershipNotices } from "@/components/panel/MembershipNotices";
 import { MyDevicesBlock } from "@/components/panel/MyDevicesBlock";
 import { PlainAddressNotice } from "@/components/panel/PlainAddressNotice";
@@ -168,6 +169,39 @@ export function ShareTab({ collab, onReturnFocus, workspace, desktop, makeWorksp
   // works here, no Server row and no Join, and one line in My devices.
   const cloudLine = cloudLineOf(collab.cloud);
   const onCloud = collab.cloud.kind === "cloud";
+  const serverField = (
+    <SettingField
+      key={serverText}
+      label="Server"
+      // The shown form of ux-notes 2.1: what is shown, typed back, gives the same address;
+      // the full stored form is the tooltip.
+      value={serverText}
+      title={server}
+      placeholder="Server address"
+      onCommit={collab.setServer}
+      standing={collab.serverRefusal}
+      // The reachability line is absent while the field shows a refusal (ux-notes 3.1).
+      below={
+        reachLine ? (
+          <div className="flex items-center gap-2">
+            <p role="status" aria-live="polite" className={`${MUTED} min-w-0 flex-1`}>
+              {reachLine}
+            </p>
+            {collab.reach === "unreachable" ? (
+              <TryAgain
+                onPress={() => {
+                  // Checks the server again and retries every waiting link at once.
+                  collab.checkServer();
+                  collab.reconnect();
+                  devices?.retryNow();
+                }}
+              />
+            ) : null}
+          </div>
+        ) : null
+      }
+    />
+  );
   const inviteContext = {
     desktop,
     serverSet: server !== "",
@@ -189,39 +223,11 @@ export function ShareTab({ collab, onReturnFocus, workspace, desktop, makeWorksp
         ) : onCloud ? (
           <CloudAddressRow address={server} />
         ) : (
-          <>
-            <SettingField
-              key={serverText}
-              label="Server"
-              // The shown form of ux-notes 2.1: what is shown, typed back, gives the same address;
-              // the full stored form is the tooltip.
-              value={serverText}
-              title={server}
-              placeholder="Server address"
-              onCommit={collab.setServer}
-              standing={collab.serverRefusal}
-              // The reachability line is absent while the field shows a refusal (ux-notes 3.1).
-              below={
-                reachLine ? (
-                  <div className="flex items-center gap-2">
-                    <p role="status" aria-live="polite" className={`${MUTED} min-w-0 flex-1`}>
-                      {reachLine}
-                    </p>
-                    {collab.reach === "unreachable" ? (
-                      <TryAgain
-                        onPress={() => {
-                          // Checks the server again and retries every waiting link at once.
-                          collab.checkServer();
-                          collab.reconnect();
-                          devices?.retryNow();
-                        }}
-                      />
-                    ) : null}
-                  </div>
-                ) : null
-              }
-            />
-          </>
+          desktop ? (
+            <CloudFinder field={serverField} setServer={collab.setServer} visible={visible} />
+          ) : (
+            serverField
+          )
         )}
         <SettingField
           key={collab.name}

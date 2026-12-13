@@ -72,17 +72,30 @@ export interface FindSession {
   close(): void;
 }
 
-export function createFindSession(deps: {
+/** The host calls of one search; the connector's by default, the cloud finder passes its own. */
+export interface FindCommands {
+  start: () => Promise<unknown>;
+  read: () => Promise<unknown>;
+  stop: () => Promise<unknown>;
+}
+
+export function createFindSession<T = Found>(deps: {
   invoke: (command: string) => Promise<unknown>;
   every: (run: () => void, ms: number) => () => void;
-  onFound: (found: Found) => void;
+  onFound: (found: T) => void;
+  commands?: FindCommands;
 }): FindSession {
+  const commands: FindCommands = deps.commands ?? {
+    start: () => deps.invoke("connector_discover_start"),
+    read: () => deps.invoke("connector_discover_read"),
+    stop: () => deps.invoke("connector_discover_stop"),
+  };
   let stopTimer: (() => void) | null = null;
   const read = () => {
-    void deps.invoke("connector_discover_read").then(
+    void commands.read().then(
       (found) => {
         // An answer that arrives after the list closed is dropped.
-        if (stopTimer !== null) deps.onFound(found as Found);
+        if (stopTimer !== null) deps.onFound(found as T);
       },
       () => undefined,
     );
@@ -91,13 +104,13 @@ export function createFindSession(deps: {
     open() {
       if (stopTimer !== null) return;
       stopTimer = deps.every(read, READ_MS);
-      void deps.invoke("connector_discover_start").then(read, () => undefined);
+      void commands.start().then(read, () => undefined);
     },
     close() {
       if (stopTimer === null) return;
       stopTimer();
       stopTimer = null;
-      void deps.invoke("connector_discover_stop").catch(() => undefined);
+      void commands.stop().catch(() => undefined);
     },
   };
 }

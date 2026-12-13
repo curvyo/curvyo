@@ -123,3 +123,9 @@ export function elsewhereLink(place: CloudPlace): string {
 export function holdsSockets(place: CloudPlace): boolean {
   return place.kind === "insecure" || place.kind === "elsewhere";
 }
+
+/** The side of the code in pixels: whole pixels per module, the largest that stays within 160
+ * (37 modules: 4 px each, 148 px; a fractional module size draws uneven modules). */
+export function qrSide(modules: number): number {
+  return modules * Math.max(1, Math.floor(160 / modules));
+}
