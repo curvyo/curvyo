@@ -144,3 +144,37 @@ fn a_snapshot_with_an_unknown_required_feature_pauses_without_a_rejection() {
         "future.engine"
     );
 }
+
+#[test]
+fn unsaved_local_edits_keep_the_session_dirty_and_the_notice_says_they_cannot_be_saved() {
+    let (mut net, a, b) = shared_pair();
+    net.s(b).pack_for_save().unwrap();
+    net.s(b).mark_saved();
+    draw_rect(net.s(b), (50.0, 50.0), (60.0, 60.0));
+    assert!(net.s(b).is_dirty());
+    let _ = notices(&mut net, b);
+    send_features(
+        &mut net,
+        a,
+        BTreeMap::from([("future.shape".to_owned(), entry(Level::Readonly))]),
+    );
+    assert!(net.s(b).document.is_view_only());
+    assert!(net.s(b).is_dirty(), "closing still warns");
+    let text = notices(&mut net, b).join(" ");
+    assert!(text.contains("unsaved changes cannot be saved"), "{text}");
+    assert!(net.s(b).pack_for_save().is_err(), "Save stays refused");
+}
+
+#[test]
+fn a_clean_session_that_pauses_is_not_dirty() {
+    let (mut net, a, b) = shared_pair();
+    net.s(b).pack_for_save().unwrap();
+    net.s(b).mark_saved();
+    send_features(
+        &mut net,
+        a,
+        BTreeMap::from([("future.shape".to_owned(), entry(Level::Readonly))]),
+    );
+    assert!(!net.s(b).is_dirty());
+    assert!(!notices(&mut net, b).join(" ").contains("unsaved"));
+}

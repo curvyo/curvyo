@@ -135,12 +135,17 @@ impl Session {
         if self.document.is_view_only() {
             return;
         }
+        // Local edits not saved yet stay in memory and cannot be saved any more: the session
+        // stays dirty so leaving still warns, and the notice says so.
+        let unsaved = self.document.version() != self.saved;
         let text = curvyo_ui_core::share_text::peer_feature_notice_text(
             &notice.feature,
             notice.since.as_deref(),
+            unsaved,
         );
-        self.document.set_read_only_notice(Some(notice));
+        self.document.mark_view_only(notice);
         if let Some(link) = self.sync.as_mut() {
+            link.paused_unsaved = unsaved;
             link.notice(text, true);
         }
     }

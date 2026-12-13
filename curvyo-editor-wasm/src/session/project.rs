@@ -79,7 +79,11 @@ impl Session {
     /// batch of commits.
     #[must_use]
     pub fn is_dirty(&self) -> bool {
-        // A view-only document has no edits to lose (ADR dqvc decision 3).
-        !self.document.is_view_only() && self.document.version() != self.saved
+        // A view-only document has no edits to lose (ADR dqvc decision 3), except the unsaved
+        // ones a running session had when a peer's feature paused it.
+        if self.document.is_view_only() {
+            return self.sync.as_ref().is_some_and(|link| link.paused_unsaved);
+        }
+        self.document.version() != self.saved
     }
 }

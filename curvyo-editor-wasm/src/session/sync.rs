@@ -133,6 +133,9 @@ pub(super) struct SyncLink {
     pub(super) last_presence: Vec<u8>,
     /// The feature list this device's presence carries, with the document version it was read
     /// at (reading it scans the document, so it is redone only after a change).
+    /// The session went view only for a peer's feature while local edits were unsaved: it stays
+    /// dirty, so closing still warns (ADR dqvc, Sync).
+    pub(super) paused_unsaved: bool,
     pub(super) own_features: Option<(
         curvyo_document_core::DocumentVersion,
         std::collections::BTreeMap<String, curvyo_document_core::FeatureEntry>,
@@ -200,6 +203,7 @@ impl SyncLink {
             keys_changed: true,
             last_presence: Vec::new(),
             own_features: None,
+            paused_unsaved: false,
             contested_for: Vec::new(),
             actions: VecDeque::new(),
             notices: VecDeque::new(),
