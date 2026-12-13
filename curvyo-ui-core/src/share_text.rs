@@ -289,6 +289,20 @@ pub fn needs_newer_text(feature: Option<&str>, since: Option<&str>) -> String {
     }
 }
 
+/// The notice line of a running session that went view only because a peer started using a feature
+/// this build does not know (ADR dqvc, Sync). `since` is the first release that has it.
+#[must_use]
+pub fn peer_feature_notice_text(feature: &str, since: Option<&str>) -> String {
+    match since {
+        Some(since) => format!(
+            "A collaborator now uses {feature}, which needs Curvyo {since} or later. This document is view only for the rest of the session."
+        ),
+        None => format!(
+            "A collaborator now uses {feature} of a newer Curvyo. This document is view only for the rest of the session."
+        ),
+    }
+}
+
 /// Why a join did not go through.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JoinRefusal {
