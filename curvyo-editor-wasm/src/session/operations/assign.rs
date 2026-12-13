@@ -124,10 +124,15 @@ impl Session {
     /// one target, the group node (criterion 9): its leaves are not.
     pub(in crate::session) fn selection_targets(&self) -> Selection {
         let read = self.document_read();
+        let stocks = self.stock_nodes();
         let mut selection = Selection::default();
         for unit in self.units().selected(self.selection.ids()) {
             let id = unit.id;
-            if self.in_test_grid(id) {
+            // A CNC page's stock is no item: a kind press skips it silently
+            // (`specs/5mrn-cnc-stock-on-canvas` UX S3).
+            if stocks.contains(&id) {
+                selection.skipped += 1;
+            } else if self.in_test_grid(id) {
                 selection.in_grid += 1;
             } else if read.guides.contains(&id) {
                 selection.guides += 1;

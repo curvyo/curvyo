@@ -37,6 +37,9 @@ export interface LayerRowData {
   named: boolean;
   /** The slot the member's centre lies in, " · Slot 2" after the name (`specs/0154` V17). */
   slot?: string;
+  /** The row's object is a CNC page's stock: " · Stock" and the Cuboid glyph
+   * (`specs/5mrn-cnc-stock-on-canvas` criterion 2). Set by the tab, not read from the session's rows. */
+  stock?: boolean;
   /** What the row shows when it differs from the name: a dimension's value without the kind
    * word (`0070` UI review); the name when absent. */
   text?: string;

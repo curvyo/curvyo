@@ -525,7 +525,14 @@ fn c128_with_stock_material_and_rapids_meet_only_the_stock_and_the_bed_warns_pas
     ];
     let mut tool = tool;
     tool.step_down = None;
-    let grid = Grid::for_area(50.0, 50.0).with_stock((10.0, 10.0), (30.0, 30.0), 2.0, 0.3);
+    let square = curvyo_cnc_core::StockRegion::from_rings(vec![vec![
+        Point::new(10.0, 10.0),
+        Point::new(30.0, 10.0),
+        Point::new(30.0, 30.0),
+        Point::new(10.0, 30.0),
+    ]])
+    .unwrap();
+    let grid = Grid::for_area(50.0, 50.0).with_stock(&square, 2.0, 0.3);
     let job = Arc::new(MapJob::new(grid, vec![tool], segments));
     let b = built(&job);
     let found: Vec<(WarningKind, usize)> = b

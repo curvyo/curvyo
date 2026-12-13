@@ -126,8 +126,8 @@ impl MapJob {
 
     /// The grid.
     #[must_use]
-    pub const fn grid(&self) -> Grid {
-        self.grid
+    pub fn grid(&self) -> Grid {
+        self.grid.clone()
     }
 
     /// The segments.

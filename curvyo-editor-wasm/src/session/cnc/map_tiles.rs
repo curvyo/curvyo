@@ -135,17 +135,20 @@ impl MapTiles {
         list: &mut DrawList,
     ) {
         let (width, height) = size;
-        // The uncut ground: the work area, with a stock only the stock (criterion 128).
-        let ((x0, y0), (x1, y1)) = map
+        // The uncut ground: the work area, with a stock only its cells, along a turned or free
+        // outline too (criterion 128, `specs/5mrn-cnc-stock-on-canvas` criterion 6).
+        let ground = map
             .grid()
-            .stock_mm()
-            .unwrap_or(((0.0, 0.0), (width, height)));
-        quad(
-            list,
-            (origin.x + x0, origin.x + x1.min(width)),
-            (origin.y + height - y1.min(height), origin.y + height - y0),
-            UNCUT,
-        );
+            .stock_ground_mm()
+            .unwrap_or_else(|| vec![((0.0, 0.0), (width, height))]);
+        for ((x0, y0), (x1, y1)) in ground {
+            quad(
+                list,
+                (origin.x + x0, origin.x + x1.min(width)),
+                (origin.y + height - y1.min(height), origin.y + height - y0),
+                UNCUT,
+            );
+        }
         let deepest = deepest.get().min(-CUT_MM);
         let key = TileKey {
             source,

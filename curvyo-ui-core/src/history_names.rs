@@ -182,6 +182,11 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     // `specs/0161-cnc-output` slice 11: the page's stock.
     ("cnc_stock", "Stock"),
     ("edit_cnc_stock", "Edit stock"),
+    // `specs/5mrn-cnc-stock-on-canvas` ST5: the stock on the canvas.
+    ("convert_to_stock", "Convert to stock"),
+    ("release_stock", "Release stock"),
+    ("edit_stock_thickness", "Edit thickness"),
+    ("edit_stock_into_bed", "Edit into the bed"),
     ("save_tool_to_library", "Save to library"),
     // `specs/0161-cnc-output` slice 6: Group by tool and the Tool order.
     ("group_by_tool", "Group by tool"),

@@ -212,6 +212,29 @@ pub fn build_fixture_look(look: &FixtureLook, view: ViewTransform, dpr: f64) -> 
     list
 }
 
+/// A CNC page's stock board along its own outline (`specs/5mrn-cnc-stock-on-canvas` `ux-notes.md`
+/// section 3): the board look of a holder over any closed rings in document mm, a rotated
+/// rectangle or a free shape alike.
+#[must_use]
+pub fn build_stock_board(rings: &[Vec<Point>], view: ViewTransform) -> DrawList {
+    let px = 1.0 / view.scale();
+    let mut list = DrawList::default();
+    for ring in rings.iter().filter(|r| r.len() >= 3) {
+        ring_of(&mut list, ring, OUTLINE_PX * px, INK);
+    }
+    for ring in rings.iter().filter(|r| r.len() >= 3) {
+        ring_of(
+            &mut list,
+            ring,
+            OUTLINE_PX * 3.0 * px,
+            theme::SELECTION_CASING,
+        );
+    }
+    list.triangles
+        .extend(crate::fill::fill_rings(rings, BOARD).triangles);
+    list
+}
+
 fn grid_triangles(list: &mut DrawList, grid: &GridLook, px: f64, dpr: f64) {
     let device = px / if dpr > 0.0 { dpr } else { 1.0 };
     for tape in &grid.tapes {

@@ -144,8 +144,12 @@ impl Session {
                 json!({"profileId": id, "address": address, "enabled": !job.blocked() && cause.is_none(), "cause": cause})
             }),
             // Criterion 20: damaged values read as their defaults, with a notice.
-            "notice": (page.damaged + job.damaged > 0)
-                .then_some("Some stored values could not be read and show their defaults."),
+            "notice": match page.damaged + job.damaged {
+                0 => None,
+                // `specs/5mrn-cnc-stock-on-canvas` UX section 6: the stock's own words.
+                1 if page.stock_facts.thickness_damaged => Some(super::stock::THICKNESS_NOTICE),
+                _ => Some("Some stored values could not be read and show their defaults."),
+            },
         }))
     }
 }

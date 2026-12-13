@@ -94,7 +94,7 @@ pub use document_area::{
 pub use fill::fill_rings;
 pub use fixture_look::{
     BoardLook, FixtureLook, GridLook, PinLook, ScrewLook, SlotLook, SlotOutline, StopLook,
-    TapeLook, TickLook, build_fixture_look,
+    TapeLook, TickLook, build_fixture_look, build_stock_board,
 };
 pub use fixture_overlay::{
     build_fixture_box, build_fixture_ghost, build_fixture_preview, build_slot_cue,

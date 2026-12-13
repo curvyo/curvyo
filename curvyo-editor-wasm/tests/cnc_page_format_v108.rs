@@ -7,6 +7,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
+use crate::cnc_page_format_v100::but_stock;
 use std::path::PathBuf;
 
 use curvyo_document_core::{
@@ -198,7 +199,10 @@ fn c5_c14_c24_c29_the_v108_golden_reads_back_each_new_controller() {
     }
     let (s, _) = opened(&bytes, 0);
     let again = unpack(114, &s.pack("0.1.0").unwrap()).unwrap();
-    assert_eq!(again.manufacturings(), d.manufacturings());
+    assert_eq!(
+        but_stock(again.manufacturings()),
+        but_stock(d.manufacturings())
+    );
 }
 
 #[test]
@@ -213,8 +217,8 @@ fn c5_the_damaged_v108_golden_reads_grbl_with_a_notice_and_is_not_rewritten() {
     assert_eq!(s.cnc_export().unwrap().extension, "nc");
     let again = unpack(115, &s.pack("0.1.0").unwrap()).unwrap();
     assert_eq!(
-        again.manufacturings(),
-        unpack(116, &bytes).unwrap().manufacturings(),
+        but_stock(again.manufacturings()),
+        but_stock(unpack(116, &bytes).unwrap().manufacturings()),
         "nothing rewritten on read"
     );
 }

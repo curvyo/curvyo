@@ -17,6 +17,7 @@ import {
   Triangle,
   Minus as MakeLineIcon,
   SquareRoundCorner,
+  Cuboid,
 } from "lucide-react";
 import { GLYPH, PRESSED, glyphButtonClass } from "@/components/ui/looks";
 import { ContextMenu } from "radix-ui";
@@ -29,6 +30,7 @@ import type { NodePositionApi } from "@/hooks/useNodePosition";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useActionNotice } from "@/hooks/useActionNotice";
 import { CENTRE_LINES_LABEL, focusCentreLinesBar } from "@/lib/centreLinesText";
+import { stockMenuLabel, type StockState } from "@/lib/stockText";
 import { CLONE_NODES_TEXT, GENERATED_NODES_TEXT } from "@/lib/cloneText";
 import { joinNoticeText, joinReasonLines, splitNoticeText } from "@/lib/nodeText";
 import { noticeMs } from "@/lib/pathText";
@@ -674,6 +676,9 @@ export interface SelectMenuItems {
    * with the refusal, ux-notes §2). */
   centreLinesEnabled: boolean;
   onCentreLines: () => void;
+  /** Convert to stock or Release stock after Find centre lines (`specs/5mrn-cnc-stock-on-canvas`
+   * criterion 1); absent where the Select bar's Stock toggle is absent. */
+  stock?: { state: StockState; onToggle: () => void };
 }
 
 interface NodeContextMenuProps {
@@ -745,7 +750,17 @@ export function NodeContextMenu({ state, actions, select, centreLines, children,
               <Route className="size-4" strokeWidth={1.5} aria-hidden />
               {CENTRE_LINES_LABEL}
             </ContextMenu.Item>
-          ) : (
+          ) : null}
+          {select?.shown && select.stock && select.stock.state !== "hidden" ? (
+            <ContextMenu.Item
+              onSelect={select.stock.onToggle}
+              className="flex items-center gap-2 rounded-[5px] px-2 py-1.5 text-sm outline-none data-highlighted:bg-muted"
+            >
+              <Cuboid className="size-4" strokeWidth={1.5} aria-hidden />
+              {stockMenuLabel(select.stock.state)}
+            </ContextMenu.Item>
+          ) : null}
+          {select?.shown ? null : (
             <>
               <NodeMenuItems state={state} actions={actions} />
               {centreLines?.shown ? (

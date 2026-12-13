@@ -566,21 +566,21 @@ fn stock_checks(
     list_index: &[usize],
     job: &CncJob,
 ) -> (Vec<(usize, f64)>, Vec<usize>) {
-    let Some(stock) = page.stock else {
+    let Some(stock) = page.stock.as_ref() else {
         return (Vec::new(), Vec::new());
     };
     let into_bed = operations
         .iter()
         .zip(list_index)
         .filter_map(|(op, &list)| {
-            curvyo_cnc_core::into_bed_mm(op.settings.depth.get(), &stock).map(|by| (list, by))
+            curvyo_cnc_core::into_bed_mm(op.settings.depth.get(), stock).map(|by| (list, by))
         })
         .collect();
     let radius: Vec<f64> = operations
         .iter()
         .map(|op| op.tool.diameter.get() / 2.0)
         .collect();
-    let outside = curvyo_cnc_core::outside_stock(job, &stock, &radius)
+    let outside = curvyo_cnc_core::outside_stock(job, stock, &radius)
         .into_iter()
         .map(|i| list_index[i])
         .collect();

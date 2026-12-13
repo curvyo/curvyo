@@ -287,7 +287,7 @@ impl Mesh3d {
         let size = wgpu::Extent3d {
             width: (32 * TILE) as u32,
             height: (rows * TILE) as u32,
-            depth_or_array_layers: atlas_layers(frame.grid).max(2) as u32,
+            depth_or_array_layers: atlas_layers(&frame.grid).max(2) as u32,
         };
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("curvyo height map atlas"),

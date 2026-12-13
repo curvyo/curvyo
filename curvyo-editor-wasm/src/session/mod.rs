@@ -1236,6 +1236,8 @@ impl Session {
             pen_peers: Vec::new(),
             pen_fit_insets: (0.0, 0.0),
         };
+        // An old CNC stock record becomes a stock object (`specs/5mrn-cnc-stock-on-canvas` ST4).
+        session.migrate_cnc_stock();
         // A file another tool wrote can hold clones whose original is gone (`0049` criterion 35).
         session.remove_orphans_after_open();
         session.arm_generated_notice();

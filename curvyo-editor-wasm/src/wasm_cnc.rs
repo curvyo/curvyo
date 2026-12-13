@@ -148,19 +148,49 @@ impl WasmSession {
         self.session.save_cnc_material_to_library(id)
     }
 
-    /// The Stock switch of the active CNC page (`specs/0161-cnc-output` criterion 124), one
-    /// step "Stock". Whether it changed.
-    pub fn set_cnc_stock(&mut self, on: bool) -> bool {
-        self.session.set_cnc_stock(on)
+    /// The Select bar's Stock toggle (`specs/5mrn-cnc-stock-on-canvas` criterion 1): `hidden`,
+    /// `off` or `pressed`; the context-menu item follows it.
+    #[must_use]
+    pub fn stock_toggle_state(&self) -> String {
+        self.session.stock_toggle_code().to_owned()
     }
 
-    /// A stock field of the active CNC page (criterion 124), one step "Edit stock": the field
-    /// message, empty when taken.
-    pub fn edit_cnc_stock(&mut self, field: &str, text: &str) -> String {
+    /// The Stock toggle's press: Convert to stock or Release stock, one step (criteria 2, 8).
+    pub fn toggle_stock(&mut self) -> bool {
+        self.session.toggle_stock()
+    }
+
+    /// The Style tab's Stock block as JSON, `null` unless the stock alone is selected
+    /// (criterion 5).
+    #[must_use]
+    pub fn stock_style_json(&self) -> String {
+        self.session.stock_style_json()
+    }
+
+    /// Thickness of the selected stock, one step "Edit thickness": the field message, empty
+    /// when taken.
+    pub fn edit_stock_thickness(&mut self, text: &str) -> String {
         self.session
-            .edit_cnc_stock(field, text)
+            .edit_stock_thickness(text)
             .err()
             .unwrap_or_default()
+    }
+
+    /// Into the bed of the selected stock, one step "Edit into the bed": the field message,
+    /// empty when taken.
+    pub fn edit_stock_into_bed(&mut self, text: &str) -> String {
+        self.session
+            .edit_stock_into_bed(text)
+            .err()
+            .unwrap_or_default()
+    }
+
+    /// The objects that are a CNC page's stock, as `{peer, counter}` ids: their Layers rows read
+    /// "<name> · Stock" (criterion 2).
+    #[must_use]
+    pub fn stock_nodes_json(&self) -> String {
+        let nodes: Vec<curvyo_document_core::NodeId> = self.session.stock_object_ids();
+        serde_json::to_string(&nodes).unwrap_or_else(|_| "[]".to_owned())
     }
 
     /// Group by tool on the CNC page (`specs/0161` criterion 73); whether it changed.

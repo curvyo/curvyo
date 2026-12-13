@@ -286,24 +286,15 @@ impl Session {
         {
             return;
         }
-        // A CNC page's stock lies under its fixtures and over the page's view grid
-        // (`specs/0161-cnc-output` criterion 125): the laser board's look, one implementation.
+        // A CNC page's stock lies under its fixtures and over the page's view grid, along its own
+        // outline (`specs/5mrn-cnc-stock-on-canvas` criterion 2, UX section 3).
         let mut boards: Vec<(usize, DrawList)> = self
             .cnc_stock_boards(pages)
             .into_iter()
-            .map(|(index, corners)| {
-                let look = FixtureLook {
-                    boards: vec![BoardLook {
-                        corners,
-                        slots: Vec::new(),
-                        engraved: false,
-                    }],
-                    ..FixtureLook::default()
-                };
-                let view = self.view();
+            .map(|(index, rings)| {
                 (
                     index,
-                    curvyo_render_core::build_fixture_look(&look, view, self.device_pixel_ratio),
+                    curvyo_render_core::build_stock_board(&rings, self.view()),
                 )
             })
             .collect();

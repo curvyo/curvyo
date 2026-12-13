@@ -60,6 +60,7 @@ import { GeneratorBlock } from "@/components/panel/GeneratorBlock";
 import { TestGridBlock } from "@/components/panel/TestGridBlock";
 import type { TestGridToolApi } from "@/hooks/useTestGridTool";
 import { StyleSection } from "@/components/panel/StyleSection";
+import { StockStyleBlock } from "@/components/panel/StockStyleBlock";
 import { useGeneratorBlock } from "@/hooks/useGenerators";
 import { useGeneratorPresets } from "@/hooks/useGeneratorPresets";
 import { useSketchInstance } from "@/hooks/useSketchInstance";
@@ -403,8 +404,11 @@ export function PropertiesPanel({
       : doc.view.content === "document"
       ? page.name
       : doc.view.content === "style"
-        ? // A generated object is named by its kind ("Gear", "Box"; `specs/0141` UX notes §3).
-          (generators.view?.subject ?? panel.view.subject)
+        ? // A generated object is named by its kind ("Gear", "Box"; `specs/0141` UX notes §3); the
+          // stock alone reads "Stock" (`specs/5mrn-cnc-stock-on-canvas` UX notes §4).
+          editor.stockStyle
+          ? "Stock"
+          : (generators.view?.subject ?? panel.view.subject)
         : doc.view.content === "fonts"
           ? fontsSubject(editor.text.fonts)
           : doc.view.content === "library"
@@ -767,7 +771,14 @@ export function PropertiesPanel({
                   <PlacedPageBlock text={placedPage} />
                   {/* A placed page has no style of its own: no Stroke, no Fill (`specs/0106`
                       criterion 12). */}
-                  {printAndCut.marks ? (
+                  {editor.stockStyle ? (
+                    <StockStyleBlock
+                      stock={editor.stockStyle}
+                      onThickness={editor.editStockThickness}
+                      onIntoBed={editor.editStockIntoBed}
+                      onReturnFocus={returnFocus}
+                    />
+                  ) : printAndCut.marks ? (
                     <RegistrationMarksBlock api={printAndCut} onReturnFocus={returnFocus} />
                   ) : placedPage === "" && generators.view?.pending !== true ? (
                     <ColourBlocksContext.Provider value={colourBlocks}>

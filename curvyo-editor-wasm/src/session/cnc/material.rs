@@ -68,20 +68,14 @@ impl std::fmt::Debug for Material {
 fn map_grid(page: &CncPage) -> Grid {
     let size = page.page.size;
     let grid = Grid::for_area(size.width.as_mm(), size.height.as_mm());
-    page.stock.map_or(grid, |s| {
-        let (x, y) = (s.x.as_mm(), s.y.as_mm());
-        grid.with_stock(
-            (x, y),
-            (x + s.width.as_mm(), y + s.length.as_mm()),
-            s.thickness.as_mm(),
-            s.into_bed.as_mm(),
-        )
+    page.stock.as_ref().map_or(grid.clone(), |s| {
+        grid.with_stock(&s.region, s.thickness.as_mm(), s.into_bed.as_mm())
     })
 }
 
 /// Whether `built` is the map of `view`'s job over `grid`.
-fn is_of(built: &Built, view: &CncJobView, grid: Grid) -> bool {
-    Arc::ptr_eq(&built.job, &view.job) && built.grid == grid
+fn is_of(built: &Built, view: &CncJobView, grid: &Grid) -> bool {
+    Arc::ptr_eq(&built.job, &view.job) && built.grid == *grid
 }
 
 /// The map job of `view` on `page`: the work area's grid, each job operation's tool, the moves
@@ -150,14 +144,14 @@ impl Session {
         let view = self.held_cnc_job(&page);
         let grid = map_grid(&page);
         let mut held = self.manufacturing.cnc.material.held.borrow_mut();
-        if held.done.as_ref().is_some_and(|d| is_of(d, &view, grid)) {
+        if held.done.as_ref().is_some_and(|d| is_of(d, &view, &grid)) {
             held.building = None;
             return false;
         }
         if held
             .building
             .as_ref()
-            .is_none_or(|b| !is_of(b, &view, grid))
+            .is_none_or(|b| !is_of(b, &view, &grid))
         {
             held.next_id += 1;
             let id = held.next_id;
@@ -259,7 +253,7 @@ impl Session {
     ) -> Vec<(MapWarning, usize)> {
         let grid = map_grid(page);
         let held = self.manufacturing.cnc.material.held.borrow();
-        let Some(done) = held.done.as_ref().filter(|d| is_of(d, view, grid)) else {
+        let Some(done) = held.done.as_ref().filter(|d| is_of(d, view, &grid)) else {
             return Vec::new();
         };
         let warnings = done.build.warnings();

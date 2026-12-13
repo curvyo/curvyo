@@ -34,9 +34,30 @@ pub struct Feature {
     pub used: fn(&Document) -> bool,
 }
 
+/// The CNC page register naming the object that is the page's stock (`specs/5mrn-cnc-stock-on-canvas`
+/// `adrs.md` ST1, ST3). Opaque here; `curvyo-cnc-core` reads it.
+pub const CNC_STOCK_OBJECT_KEY: &str = "x.curvyo.cnc.stock_object";
+
+/// Whether some manufacturing of `document` holds a stock object (ST3).
+fn uses_cnc_stock_object(document: &Document) -> bool {
+    document
+        .manufacturings()
+        .iter()
+        .any(|m| m.process_values.contains_key(CNC_STOCK_OBJECT_KEY))
+}
+
 /// Every feature this build writes and reads. The baseline (everything up to format 110) is no
 /// feature; a story that adds content to the file adds an entry here (`docs/guides/format-features.md`).
-pub const REGISTRY: &[Feature] = &[];
+pub const REGISTRY: &[Feature] = &[
+    // An older build sees a plain closed shape no operation names: it cuts nothing different.
+    Feature {
+        name: "cnc.stock_object",
+        v: 1,
+        level: Level::Optional,
+        since: "0.1.0",
+        used: uses_cnc_stock_object,
+    },
+];
 
 /// One entry of the manifest's `features` map.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

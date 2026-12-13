@@ -68,6 +68,20 @@ impl NodeId {
         }
     }
 
+    /// The node's text form `<peer>:<counter>`, as a register names a node
+    /// (`specs/5mrn-cnc-stock-on-canvas` `adrs.md` ST1: a CNC page's stock object). The part is
+    /// left out.
+    #[must_use]
+    pub fn to_text(self) -> String {
+        crate::history::encode_node(crate::paths::tree_id_of(self.node()))
+    }
+
+    /// The inverse of [`NodeId::to_text`]; `None` for a malformed text.
+    #[must_use]
+    pub fn from_text(text: &str) -> Option<Self> {
+        crate::history::decode_node(text).map(crate::group_tree::node_id)
+    }
+
     /// This node's part `key` (ADR 0082 §10): the target an operation holds as
     /// `member.<node>#<key>`. `None` when `key` is not a valid part key (1 to 15 characters of
     /// `a-z`, `0-9` and `-`).

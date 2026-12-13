@@ -440,6 +440,7 @@ function Editor() {
               align={editor.align}
               guideState={editor.guideState}
               onToggleGuide={editor.toggleGuide}
+              stock={{ state: editor.stockState, onToggle: editor.toggleStock }}
               clip={editor.clip}
               arcBar={editor.arcBar}
               operationKinds={{

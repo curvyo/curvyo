@@ -95,7 +95,7 @@ impl CncPage {
                 push(no_feeds_text(&self.tool(&id).name(), material), None);
             }
         }
-        let thickness = self.stock.map(|s| s.thickness.as_mm());
+        let thickness = self.stock.as_ref().map(|s| s.thickness.as_mm());
         for op in &self.operations {
             let Some(kind) = Self::kind_of(op) else {
                 continue;

@@ -1,6 +1,11 @@
 //! The height map's grid of cells in tiles (`specs/0161-cnc-output` criterion 107, `adrs.md`
 //! CN44): the lowest Z reached per cell over the work area.
 
+use std::sync::Arc;
+
+use super::stock_cells::StockCells;
+use crate::stock_region::StockRegion;
+
 /// Cells per tile side.
 pub const TILE: usize = 64;
 /// Cells per tile.
@@ -59,24 +64,17 @@ impl Volume {
     }
 }
 
-/// The cells of a stock (criterion 128): the columns and rows whose centres lie on it, its
-/// bottom and the lowest Z a cut may reach (the bottom minus Into the bed).
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct StockCells {
-    cols: (usize, usize),
-    rows: (usize, usize),
-    bottom: CellZ,
-    floor: f64,
-}
+/// A box of uncut ground in work mm: its front-left and back-right corners.
+pub type GroundBox = ((f64, f64), (f64, f64));
 
 /// The cells over a work area: `cols` by `rows` cells of `cell` mm from work zero, X right and
 /// Y up; with a stock, material lies only on its cells.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Grid {
     cell: f64,
     cols: usize,
     rows: usize,
-    stock: Option<StockCells>,
+    stock: Option<Arc<StockCells>>,
 }
 
 /// Cells of side `cell` over `mm`.
@@ -103,64 +101,55 @@ impl Grid {
         }
     }
 
-    /// The grid with material only on the stock from `(x0, y0)` to `(x1, y1)` work mm, from
-    /// Z = 0 down to −`thickness` mm (criterion 128); every other cell starts at that bottom. A
-    /// cut may go `into_bed` mm below it (criterion 126) before it warns.
+    /// The grid with material only on the cells whose centres lie inside `region` (work mm,
+    /// `specs/5mrn-cnc-stock-on-canvas` `adrs.md` ST6), from Z = 0 down to −`thickness` mm
+    /// (criterion 128); every other cell starts at that bottom. A cut may go `into_bed` mm below
+    /// it (criterion 126) before it warns.
     #[must_use]
-    pub fn with_stock(
-        self,
-        (x0, y0): (f64, f64),
-        (x1, y1): (f64, f64),
-        thickness: f64,
-        into_bed: f64,
-    ) -> Self {
-        let cols = self.span(x0, x1, self.cols);
-        let rows = self.span(y0, y1, self.rows);
+    pub fn with_stock(self, region: &StockRegion, thickness: f64, into_bed: f64) -> Self {
+        let cells = StockCells::of(&self, region, CellZ::mm(-thickness), -thickness - into_bed);
         Self {
-            stock: Some(StockCells {
-                cols: (cols.start, cols.end),
-                rows: (rows.start, rows.end),
-                bottom: CellZ::mm(-thickness),
-                floor: -thickness - into_bed,
-            }),
+            stock: Some(Arc::new(cells)),
             ..self
         }
     }
 
-    /// The stock's cells as work mm from `(x0, y0)` to `(x1, y1)`, `None` without a stock.
+    /// The stock's material cells as boxes in work mm from `(x0, y0)` to `(x1, y1)` (a rectangle
+    /// is one box, a turned or free outline many), `None` without a stock.
     #[must_use]
     #[allow(clippy::cast_precision_loss)] // exact: far fewer cells than 2^53
-    pub fn stock_mm(self) -> Option<((f64, f64), (f64, f64))> {
-        self.stock.map(|s| {
+    pub fn stock_ground_mm(&self) -> Option<Vec<GroundBox>> {
+        self.stock.as_ref().map(|s| {
             let mm = |n: usize| n as f64 * self.cell;
-            ((mm(s.cols.0), mm(s.rows.0)), (mm(s.cols.1), mm(s.rows.1)))
+            s.boxes()
+                .into_iter()
+                .map(|((c0, c1), (r0, r1))| ((mm(c0), mm(r0)), (mm(c1), mm(r1))))
+                .collect()
         })
     }
 
     /// The lowest Z in mm a cut may reach: the stock's bottom minus Into the bed; `None`
     /// without a stock.
     #[must_use]
-    pub fn stock_floor(self) -> Option<f64> {
-        self.stock.map(|s| s.floor)
+    pub fn stock_floor(&self) -> Option<f64> {
+        self.stock.as_ref().map(|s| s.floor)
     }
 
     /// Whether cell `(col, row)` starts as material: every cell without a stock, else the
     /// stock's.
     #[must_use]
-    pub fn holds_material(self, col: usize, row: usize) -> bool {
-        self.stock.is_none_or(|s| {
-            (s.cols.0..s.cols.1).contains(&col) && (s.rows.0..s.rows.1).contains(&row)
-        })
+    pub fn holds_material(&self, col: usize, row: usize) -> bool {
+        self.stock.as_ref().is_none_or(|s| s.holds(col, row))
     }
 
     /// The Z cell `i` of tile `tile` starts at: the top on material, else the stock's bottom.
-    pub(crate) fn start_z(self, tile: usize, i: usize) -> CellZ {
-        let Some(stock) = self.stock else {
+    pub(crate) fn start_z(&self, tile: usize, i: usize) -> CellZ {
+        let Some(stock) = self.stock.as_ref() else {
             return CellZ::TOP;
         };
         let col = (tile % self.tiles_x()) * TILE + i % TILE;
         let row = (tile / self.tiles_x()) * TILE + i / TILE;
-        if self.holds_material(col, row) {
+        if stock.holds(col, row) {
             CellZ::TOP
         } else {
             stock.bottom
@@ -169,44 +158,44 @@ impl Grid {
 
     /// The cell side in mm.
     #[must_use]
-    pub const fn cell_mm(self) -> f64 {
+    pub const fn cell_mm(&self) -> f64 {
         self.cell
     }
 
     /// The columns.
     #[must_use]
-    pub const fn cols(self) -> usize {
+    pub const fn cols(&self) -> usize {
         self.cols
     }
 
     /// The rows.
     #[must_use]
-    pub const fn rows(self) -> usize {
+    pub const fn rows(&self) -> usize {
         self.rows
     }
 
     /// The tiles across.
     #[must_use]
-    pub const fn tiles_x(self) -> usize {
+    pub const fn tiles_x(&self) -> usize {
         self.cols.div_ceil(TILE)
     }
 
     /// The tiles up.
     #[must_use]
-    pub const fn tiles_y(self) -> usize {
+    pub const fn tiles_y(&self) -> usize {
         self.rows.div_ceil(TILE)
     }
 
     /// The tiles.
     #[must_use]
-    pub const fn tile_count(self) -> usize {
+    pub const fn tile_count(&self) -> usize {
         self.tiles_x() * self.tiles_y()
     }
 
     /// The centre of cell `(col, row)` in work mm.
     #[must_use]
     #[allow(clippy::cast_precision_loss)] // exact: far fewer cells than 2^53
-    pub fn centre(self, col: usize, row: usize) -> (f64, f64) {
+    pub fn centre(&self, col: usize, row: usize) -> (f64, f64) {
         (
             (col as f64 + 0.5) * self.cell,
             (row as f64 + 0.5) * self.cell,
@@ -216,7 +205,7 @@ impl Grid {
     /// The cell holding the work point `(x, y)`, `None` off the grid.
     #[must_use]
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // checked to lie on the grid
-    pub fn cell_at(self, x: f64, y: f64) -> Option<(usize, usize)> {
+    pub fn cell_at(&self, x: f64, y: f64) -> Option<(usize, usize)> {
         let (c, r) = ((x / self.cell).floor(), (y / self.cell).floor());
         #[allow(clippy::cast_precision_loss)] // exact: far fewer cells than 2^53
         let inside = c >= 0.0 && r >= 0.0 && c < self.cols as f64 && r < self.rows as f64;
@@ -225,7 +214,7 @@ impl Grid {
 
     /// The columns or rows whose centres lie within `[lo, hi]` mm, clamped to `n`.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // clamped to the grid
-    pub(crate) fn span(self, lo: f64, hi: f64, n: usize) -> std::ops::Range<usize> {
+    pub(crate) fn span(&self, lo: f64, hi: f64, n: usize) -> std::ops::Range<usize> {
         let first = ((lo / self.cell) - 0.5).ceil().max(0.0);
         let last = ((hi / self.cell) - 0.5).floor();
         #[allow(clippy::cast_precision_loss)] // exact: far fewer cells than 2^53
@@ -237,7 +226,7 @@ impl Grid {
     }
 
     /// The tile and the index within it of cell `(col, row)`.
-    pub(crate) const fn slot(self, col: usize, row: usize) -> (usize, usize) {
+    pub(crate) const fn slot(&self, col: usize, row: usize) -> (usize, usize) {
         let tile = (row / TILE) * self.tiles_x() + col / TILE;
         (tile, (row % TILE) * TILE + col % TILE)
     }
@@ -252,7 +241,7 @@ pub(crate) struct Tile {
 
 impl Tile {
     /// Whether every cell holds the Z it starts at as tile `index` of `grid`.
-    pub(crate) fn is_fresh(&self, grid: Grid, index: usize) -> bool {
+    pub(crate) fn is_fresh(&self, grid: &Grid, index: usize) -> bool {
         self.z
             .iter()
             .enumerate()
@@ -261,7 +250,7 @@ impl Tile {
 
     /// Sets every cell to the Z it starts at as tile `index` of `grid`; a tile off the stock
     /// in part is marked changed at stamp 1.
-    pub(crate) fn reset(&mut self, grid: Grid, index: usize) {
+    pub(crate) fn reset(&mut self, grid: &Grid, index: usize) {
         let mut off = false;
         for (i, z) in self.z.iter_mut().enumerate() {
             *z = grid.start_z(index, i);
@@ -294,7 +283,7 @@ impl HeightMap {
         let mut tiles = vec![tile; grid.tile_count()];
         if grid.stock.is_some() {
             for (index, tile) in tiles.iter_mut().enumerate() {
-                tile.reset(grid, index);
+                tile.reset(&grid, index);
             }
         }
         Self {
@@ -306,8 +295,8 @@ impl HeightMap {
 
     /// The grid.
     #[must_use]
-    pub const fn grid(&self) -> Grid {
-        self.grid
+    pub fn grid(&self) -> Grid {
+        self.grid.clone()
     }
 
     /// The Z of cell `(col, row)`.
@@ -350,7 +339,7 @@ impl HeightMap {
     /// cut removes nothing.
     #[must_use]
     pub fn removed(&self) -> Volume {
-        let g = self.grid;
+        let g = &self.grid;
         let mut sum = 0.0_f64;
         for (index, tile) in self.tiles.iter().enumerate() {
             if tile.changed == 0 {
@@ -359,7 +348,7 @@ impl HeightMap {
             let (tx, ty) = (index % g.tiles_x(), index / g.tiles_x());
             let cols = (g.cols - tx * TILE).min(TILE);
             let rows = (g.rows - ty * TILE).min(TILE);
-            match g.stock {
+            match g.stock.as_ref() {
                 None => {
                     for row in 0..rows {
                         let line = &tile.z[row * TILE..row * TILE + cols];
@@ -370,12 +359,13 @@ impl HeightMap {
                 Some(stock) => {
                     let bottom = stock.bottom.get();
                     let (c0, r0) = (tx * TILE, ty * TILE);
-                    let cols = stock.cols.0.max(c0)..stock.cols.1.min(c0 + cols);
-                    for row in stock.rows.0.max(r0)..stock.rows.1.min(r0 + rows) {
-                        for col in cols.clone() {
-                            sum -= tile.z[(row - r0) * TILE + col - c0]
-                                .get()
-                                .clamp(bottom, 0.0);
+                    for row in r0..r0 + rows {
+                        for col in c0..c0 + cols {
+                            if stock.holds(col, row) {
+                                sum -= tile.z[(row - r0) * TILE + col - c0]
+                                    .get()
+                                    .clamp(bottom, 0.0);
+                            }
                         }
                     }
                 }
@@ -408,8 +398,15 @@ mod tests {
 
     #[test]
     fn c128_material_lies_only_on_the_stock_and_counts_down_to_its_bottom() {
-        let g = Grid::for_area(20.0, 20.0).with_stock((5.0, 5.0), (15.0, 15.0), 2.0, 0.3);
-        let mut m = HeightMap::new(g);
+        let square = crate::stock_region::StockRegion::from_rings(vec![vec![
+            curvyo_document_core::Point::new(5.0, 5.0),
+            curvyo_document_core::Point::new(15.0, 5.0),
+            curvyo_document_core::Point::new(15.0, 15.0),
+            curvyo_document_core::Point::new(5.0, 15.0),
+        ]])
+        .unwrap();
+        let g = Grid::for_area(20.0, 20.0).with_stock(&square, 2.0, 0.3);
+        let mut m = HeightMap::new(g.clone());
         assert_eq!(m.z_at(10.0, 10.0), Some(CellZ::TOP));
         assert_eq!(m.z_at(2.0, 10.0), None);
         assert_eq!(m.at(0, 0), CellZ::mm(-2.0));
@@ -419,7 +416,7 @@ mod tests {
         let (tile, i) = g.slot(40, 40);
         m.lower(tile, i, -3.0);
         assert!((m.removed().mm3() - 2.0 * 0.25 * 0.25).abs() < 1e-9);
-        assert!(!m.tiles[0].is_fresh(g, 0));
+        assert!(!m.tiles[0].is_fresh(&g, 0));
     }
 
     #[test]

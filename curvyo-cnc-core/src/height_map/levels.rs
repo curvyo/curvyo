@@ -33,7 +33,7 @@ pub const fn vertices_per_side(stride: usize) -> usize {
 /// The cell that vertex `index` of tile `tile` at `stride` reads (row by row from the tile's
 /// front-left corner), clamped to the grid's last column and row. The shader does the same.
 #[must_use]
-pub const fn vertex_cell(grid: Grid, tile: usize, stride: usize, index: usize) -> (usize, usize) {
+pub fn vertex_cell(grid: &Grid, tile: usize, stride: usize, index: usize) -> (usize, usize) {
     let side = vertices_per_side(stride);
     let (i, j) = (index % side, index / side);
     let (tx, ty) = (tile % grid.tiles_x(), tile / grid.tiles_x());
@@ -49,7 +49,7 @@ pub const fn vertex_cell(grid: Grid, tile: usize, stride: usize, index: usize) -
 
 /// The atlas layers a grid's tiles take.
 #[must_use]
-pub const fn atlas_layers(grid: Grid) -> usize {
+pub fn atlas_layers(grid: &Grid) -> usize {
     grid.tile_count().div_ceil(ATLAS_TILES * ATLAS_TILES)
 }
 
@@ -67,7 +67,7 @@ pub const fn atlas_tile(tile: usize) -> (usize, usize, usize) {
 
 /// The atlas layer and texel holding cell `(col, row)`.
 #[must_use]
-pub const fn atlas_texel(grid: Grid, col: usize, row: usize) -> (usize, usize, usize) {
+pub fn atlas_texel(grid: &Grid, col: usize, row: usize) -> (usize, usize, usize) {
     let tile = (row / TILE) * grid.tiles_x() + col / TILE;
     let (layer, x, y) = atlas_tile(tile);
     (layer, x + col % TILE, y + row % TILE)
@@ -109,7 +109,7 @@ impl Levels {
     /// one of them (the tile to its left, below and diagonally), and chooses the strides again.
     /// The changed tiles, in order: the ones to upload.
     pub fn update(&mut self, map: &HeightMap) -> Vec<usize> {
-        let g = self.grid;
+        let g = self.grid.clone();
         let changed: Vec<usize> = (0..g.tile_count())
             .filter(|&t| map.tile_stamp(t) != self.stamps[t])
             .collect();
@@ -176,8 +176,8 @@ impl Levels {
 
     /// The grid.
     #[must_use]
-    pub const fn grid(&self) -> Grid {
-        self.grid
+    pub fn grid(&self) -> Grid {
+        self.grid.clone()
     }
 }
 
@@ -195,7 +195,7 @@ fn tile_range(map: &HeightMap, tile: usize) -> f32 {
     }
     let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
     for index in 0..side * side {
-        let (col, row) = vertex_cell(g, tile, 1, index);
+        let (col, row) = vertex_cell(&g, tile, 1, index);
         let z = map.at(col, row).get();
         lo = lo.min(z);
         hi = hi.max(z);
@@ -242,27 +242,27 @@ mod tests {
         let g = Grid::for_area(40.0, 20.1); // 160 x 81 cells, 3 x 2 tiles
         assert_eq!((g.tiles_x(), g.tiles_y()), (3, 2));
         // Tile 1's first vertex reads the cell after tile 0's last full column.
-        assert_eq!(vertex_cell(g, 1, 1, 0), (64, 0));
+        assert_eq!(vertex_cell(&g, 1, 1, 0), (64, 0));
         assert_eq!(
-            vertex_cell(g, 0, 1, 64),
+            vertex_cell(&g, 0, 1, 64),
             (64, 0),
             "tile 0's last vertex is tile 1's first"
         );
         // Row two of tile 4 (tx 1, ty 1) at stride 2.
         let side = vertices_per_side(2);
-        assert_eq!(vertex_cell(g, 4, 2, side * 2 + 3), (64 + 6, 64 + 4));
+        assert_eq!(vertex_cell(&g, 4, 2, side * 2 + 3), (64 + 6, 64 + 4));
         // The last tile's vertices beyond the grid read its last column and row.
         let last = vertices_per_side(1) * vertices_per_side(1) - 1;
-        assert_eq!(vertex_cell(g, 5, 1, last), (159, 80));
+        assert_eq!(vertex_cell(&g, 5, 1, last), (159, 80));
         // One quad: the four corners.
         assert_eq!(vertices_per_side(FLAT_STRIDE), 2);
-        assert_eq!(vertex_cell(g, 0, FLAT_STRIDE, 3), (64, 64));
+        assert_eq!(vertex_cell(&g, 0, FLAT_STRIDE, 3), (64, 64));
         // Every vertex of every stride reads a cell on the grid.
         for stride in [1, 2, 4, 8, 16, 32, 64] {
             let side = vertices_per_side(stride);
             for tile in 0..g.tile_count() {
                 for index in 0..side * side {
-                    let (c, r) = vertex_cell(g, tile, stride, index);
+                    let (c, r) = vertex_cell(&g, tile, stride, index);
                     assert!(c < g.cols() && r < g.rows());
                 }
             }
@@ -272,16 +272,16 @@ mod tests {
     #[test]
     fn c119_the_atlas_holds_each_cell_once() {
         let g = Grid::for_area(300.0, 300.0); // 1,200 cells: 19 x 19 tiles
-        assert_eq!(atlas_layers(g), 1);
-        assert_eq!(atlas_texel(g, 0, 0), (0, 0, 0));
-        assert_eq!(atlas_texel(g, 65, 1), (0, 65, 1));
+        assert_eq!(atlas_layers(&g), 1);
+        assert_eq!(atlas_texel(&g, 0, 0), (0, 0, 0));
+        assert_eq!(atlas_texel(&g, 65, 1), (0, 65, 1));
         // Tile 32 (tx 13, ty 1) is slot 32: the atlas's second row of tiles.
         let (c, r) = (13 * 64 + 5, 64 + 7);
-        assert_eq!(atlas_texel(g, c, r), (0, 5, 64 + 7));
+        assert_eq!(atlas_texel(&g, c, r), (0, 5, 64 + 7));
         let mut seen = std::collections::HashSet::new();
         for row in (0..g.rows()).step_by(7) {
             for col in (0..g.cols()).step_by(5) {
-                let texel = atlas_texel(g, col, row);
+                let texel = atlas_texel(&g, col, row);
                 assert!(texel.1 < ATLAS_CELLS && texel.2 < ATLAS_CELLS);
                 assert!(seen.insert(texel));
             }
@@ -289,7 +289,7 @@ mod tests {
         // A grid of more than 1,024 tiles takes a second layer.
         let long = Grid::for_area(5_000.0, 200.0);
         assert!(long.tile_count() > 1_024);
-        assert_eq!(atlas_layers(long), 2);
+        assert_eq!(atlas_layers(&long), 2);
         assert_eq!(atlas_tile(1_024), (1, 0, 0));
     }
 
@@ -329,7 +329,7 @@ mod tests {
                 cut((0.0, y), (300.0, y), -1.0)
             })
             .collect();
-        let map = map_of(g, segments);
+        let map = map_of(g.clone(), segments);
         let levels = Levels::new(&map);
         assert!(361 * triangles(1) > MAX_TRIANGLES);
         assert!(
@@ -352,7 +352,7 @@ mod tests {
             step_down: None,
         };
         let job = MapJob::new(
-            g,
+            g.clone(),
             vec![tool],
             vec![
                 cut((4.0, 4.0), (10.0, 4.0), -1.0),
@@ -361,7 +361,7 @@ mod tests {
         );
         let mut build = MapBuild::new(Arc::new(job));
         while !build.step(TICK_VISITS) {}
-        let mut play = MapPlay::new(g);
+        let mut play = MapPlay::new(g.clone());
         play.go_to(
             &build,
             MapAt {

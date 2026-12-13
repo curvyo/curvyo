@@ -303,6 +303,14 @@ impl Document {
         step
     }
 
+    /// Runs `write` as one open-time conversion commit `migrate_format`, outside the undo history:
+    /// the editor's conversion of a register no build writes any more (`specs/5mrn-cnc-stock-on-canvas`
+    /// `adrs.md` ST4). The commits of `write`'s inner methods are absorbed; nothing is committed when
+    /// `write` wrote nothing.
+    pub fn migrate_format(&self, write: impl FnOnce(&Self)) {
+        self.commit_migration(write);
+    }
+
     /// Runs `write` as one commit with the reserved label `migrate_format` (ADR 0042 §9): no step
     /// of this session's stacks and no row of the history list; nothing is committed when
     /// `write` wrote nothing.

@@ -10,6 +10,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
+use crate::cnc_page_format_v100::but_stock;
 use std::path::PathBuf;
 
 use curvyo_document_core::{CURRENT_FORMAT_VERSION, Document, Point, unpack};
@@ -171,7 +172,10 @@ fn c20_the_v106_golden_runs_on_its_stored_copy_and_reads_back_unchanged() {
     let gcode = String::from_utf8(s.cnc_export().unwrap().bytes).unwrap();
     assert!(gcode.contains("S19894"), "{gcode}");
     let again = unpack(106, &s.pack("0.1.0").unwrap()).unwrap();
-    assert_eq!(again.manufacturings(), d.manufacturings());
+    assert_eq!(
+        but_stock(again.manufacturings()),
+        but_stock(d.manufacturings())
+    );
 }
 
 #[test]
@@ -207,8 +211,8 @@ fn c20_the_damaged_v106_golden_reads_defaults_with_a_notice_and_is_not_rewritten
     );
     let again = unpack(107, &s.pack("0.1.0").unwrap()).unwrap();
     assert_eq!(
-        again.manufacturings(),
-        unpack(108, &bytes).unwrap().manufacturings(),
+        but_stock(again.manufacturings()),
+        but_stock(unpack(108, &bytes).unwrap().manufacturings()),
         "nothing rewritten on read"
     );
 }

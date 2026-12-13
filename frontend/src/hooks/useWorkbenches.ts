@@ -273,10 +273,6 @@ export function useWorkbenches(editor: EditorSession) {
       useCncMaterial: (name: string, id = "") => run((session) => session.use_cnc_material(name, id)) ?? false,
       /** The CNC page's Safe range in whole percent (`specs/hhhm-cnc-materials` criterion 12), one step. */
       setCncSafeRange: (percent: number) => run((session) => session.set_cnc_safe_range(percent)) ?? false,
-      /** The CNC page's Stock switch (`specs/0161` criterion 124), one step "Stock". */
-      setCncStock: (on: boolean) => run((session) => session.set_cnc_stock(on)) ?? false,
-      /** A stock field (criterion 124), one step "Edit stock": the field message, empty when taken. */
-      editCncStock: (field: string, text: string) => run((session) => session.edit_cnc_stock(field, text)) ?? "",
       /** Save to library of the page's missing fabric (criterion 100). */
       saveFabric: () => run((session) => session.save_fabric_to_library()) ?? false,
     },

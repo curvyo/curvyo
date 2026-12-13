@@ -172,6 +172,10 @@ pub(super) fn checks(page: &CncPage, job: &CncJobView) -> Vec<Value> {
         let op = &page.operations[l];
         out.push(json!({"severity": "warn", "text": curvyo_cnc_core::outside_stock_text(&op.name), "items": [], "operation": op.id.full_id()}));
     }
+    // `specs/5mrn-cnc-stock-on-canvas` ST1: an older build opened the stock into a subpath.
+    if page.stock_facts.not_closed {
+        out.push(json!({"severity": "warn", "text": super::stock::NOT_CLOSED_TEXT, "items": []}));
+    }
     report_checks(page, job, &mut out);
     super::flat_view::skip_checks(page, job, &mut out);
     deeper_checks(page, &mut out);
