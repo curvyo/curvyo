@@ -222,6 +222,8 @@ mod wasm_shape_tools;
 #[cfg(target_arch = "wasm32")]
 mod wasm_split;
 #[cfg(target_arch = "wasm32")]
+mod wasm_storage;
+#[cfg(target_arch = "wasm32")]
 mod wasm_stroke_to_path;
 #[cfg(target_arch = "wasm32")]
 mod wasm_svg_export;

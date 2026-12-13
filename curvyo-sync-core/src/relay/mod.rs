@@ -5,16 +5,20 @@
 mod admission;
 mod backups;
 mod bodies;
+mod delete;
 mod guard;
 mod limits;
 mod memory_store;
 mod pair_slots;
+mod quota;
 mod records;
 mod room;
+mod room_snapshot;
 mod snapshot;
 mod store_failure;
+mod usage;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use curvyo_crypto_core::MemberId;
 
@@ -31,11 +35,16 @@ pub use memory_store::MemoryStore;
 pub use pair_slots::{
     PAIR_JOINS_PER_SLOT, PAIR_MESSAGE_MAX, PAIR_SLOT_LIFETIME_MS, PAIR_SLOTS_PER_SERVER, PairSlots,
 };
+pub use quota::{Bytes, Quotas, ROOM_QUOTA_DEFAULT, USAGE_INTERVAL_MS};
 pub use room::RoomLog;
 pub use snapshot::STAGED_BYTES_MAX;
 
-use crate::frame::{ClientFrame, ConnectionId, FrameError, RefusalReason, RelayFrame, RoomId};
+use crate::frame::{
+    ClientFrame, ConnectionId, FrameError, NackReason, RefusalReason, RelayFrame, RoomId,
+};
 use crate::time::Millis;
+use quota::UsageSent;
+use room::Handled;
 
 /// One effect of the relay's decision, for the server to carry out in order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -111,6 +120,13 @@ pub enum StoreOp {
         /// The room.
         room: RoomId,
     },
+    /// Delete the room (ADR 17n3 decision 7): the server writes the tombstone, then removes the
+    /// room's directory. A failure before the tombstone is a store failure (the room comes
+    /// back); one after it is the server's to log, the deletion stands.
+    Delete {
+        /// The room.
+        room: RoomId,
+    },
     /// Store or replace a passkey backup (ADR 0040 decision 13).
     Backup(StoredBackup),
     /// Delete a passkey backup.
@@ -158,9 +174,11 @@ enum Stage {
         room: RoomId,
         member: MemberId,
         since_seq: u64,
+        nonce: [u8; 32],
     },
-    /// In the room.
-    Admitted { room: RoomId },
+    /// In the room; `nonce` is the connection's own `Challenge` nonce, which a `DeleteRoom`
+    /// signature must cover.
+    Admitted { room: RoomId, nonce: [u8; 32] },
 }
 
 /// Every room this relay holds and every open connection.
@@ -178,6 +196,14 @@ pub struct Relay {
     /// Connections the limits refused at connect, with the reason and the time, until their
     /// first frame tells their protocol.
     refusing: BTreeMap<ConnectionId, (RefusalReason, Millis)>,
+    /// The byte quotas; the defaults until the server sets them.
+    quotas: Quotas,
+    /// What each protocol 4 connection was last told of its room's use.
+    usage: BTreeMap<ConnectionId, UsageSent>,
+    /// The ids of deleted rooms: never created again (ADR 17n3 decision 7).
+    tombstones: BTreeSet<RoomId>,
+    /// The deletion whose store write is being carried out, for a failure to undo.
+    deleting: Option<delete::Deleting>,
 }
 
 impl Relay {
@@ -200,6 +226,14 @@ impl Relay {
             relay.rooms.insert(room.room(), room);
         }
         Ok(relay)
+    }
+
+    /// The relay refusing every id in `tombstones` (the server's start reads them from its
+    /// `tombstones/` directory).
+    #[must_use]
+    pub fn with_tombstones(mut self, tombstones: impl IntoIterator<Item = RoomId>) -> Self {
+        self.tombstones.extend(tombstones);
+        self
     }
 
     /// The relay with `limits` against strangers (the server; criteria 8 to 10).
@@ -232,6 +266,7 @@ impl Relay {
     /// Forgets a connection's protocol and its place in the limits.
     fn forget(&mut self, connection: ConnectionId) {
         self.refusing.remove(&connection);
+        self.usage.remove(&connection);
         self.connections.remove(&connection);
         self.protocols.remove(&connection);
         if let Some(limits) = self.limits.as_mut() {
@@ -245,7 +280,7 @@ impl Relay {
         let mut out = Vec::new();
         let stage = self.connections.get(&connection).copied();
         self.forget(connection);
-        if let Some(Stage::Admitted { room }) = stage
+        if let Some(Stage::Admitted { room, .. }) = stage
             && let Some(log) = self.rooms.get_mut(&room)
         {
             log.leave(connection, &mut out);
@@ -264,6 +299,7 @@ impl Relay {
     ) -> Vec<RelayOutput> {
         let mut out = Vec::new();
         self.writing = None;
+        self.deleting = None;
         if let Some((reason, _)) = self.refusing.remove(&connection) {
             self.refused_at_first(connection, reason, bytes, &mut out);
             return out;
@@ -290,6 +326,9 @@ impl Relay {
             Ok(Some(next)) => {
                 if let (Stage::Admitted { .. }, Some(limits)) = (next, self.limits.as_mut()) {
                     limits.admitted(connection);
+                }
+                if let Stage::Admitted { room, .. } = next {
+                    self.usage_after_welcome(connection, room, now, &mut out);
                 }
                 self.connections.insert(connection, next);
             }
@@ -331,9 +370,10 @@ impl Relay {
                     room,
                     member,
                     since_seq,
+                    nonce,
                 },
-                &nonce,
                 &mut self.rooms,
+                &self.tombstones,
                 connection,
                 out,
             ),
@@ -341,30 +381,63 @@ impl Relay {
                 room,
                 member,
                 since_seq,
+                nonce,
             } => admission::genesis_or_claim(
                 &frame,
                 &admission::Claimant {
                     room,
                     member,
                     since_seq,
+                    nonce,
                 },
                 now,
                 &mut self.rooms,
+                &self.tombstones,
                 connection,
                 out,
             ),
-            Stage::Admitted { room } => {
-                if let ClientFrame::Push { client_id, .. } = frame
-                    && !self.push_allowed(connection, client_id, room, now, out)
-                {
-                    return Ok(None);
-                }
-                match self.rooms.get_mut(&room) {
-                    Some(log) => log.handle(connection, frame, out),
-                    None => Err(RefusalReason::Protocol),
-                }
+            Stage::Admitted { room, nonce } => {
+                self.admitted_frame(room, nonce, frame, connection, now, out)
             }
         }
+    }
+
+    /// A frame from a connection admitted to `room`: a push passes the rate, then the quota.
+    fn admitted_frame(
+        &mut self,
+        room: RoomId,
+        nonce: [u8; 32],
+        frame: ClientFrame,
+        connection: ConnectionId,
+        now: Millis,
+        out: &mut Vec<RelayOutput>,
+    ) -> Result<Option<Stage>, RefusalReason> {
+        if let ClientFrame::DeleteRoom { signature } = &frame {
+            return self.on_delete_room(room, connection, &nonce, signature, out);
+        }
+        if let ClientFrame::Push {
+            client_id,
+            envelope,
+            ..
+        } = &frame
+        {
+            if !self.push_allowed(connection, *client_id, room, now, out) {
+                return Ok(None);
+            }
+            if !self.push_fits(room, envelope.len() as u64) {
+                self.writing = None;
+                self.nack(connection, *client_id, NackReason::Full, out);
+                return Ok(None);
+            }
+        }
+        let allowance = self.allowance(room);
+        let Some(log) = self.rooms.get_mut(&room) else {
+            return Err(RefusalReason::Protocol);
+        };
+        if let Handled::Full = log.handle(connection, frame, allowance, out)? {
+            self.snapshot_full(connection, out);
+        }
+        Ok(None)
     }
 
     /// Sends `Refused`, closes and forgets the connection.
@@ -398,3 +471,4 @@ impl Relay {
 }
 
 pub(crate) use admission::relay_proof_message;
+pub(crate) use delete::delete_room_message;

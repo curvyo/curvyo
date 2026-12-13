@@ -4,8 +4,8 @@
 use curvyo_crypto_core::keyring::{Entry, Keyring, Payload, Role};
 use curvyo_crypto_core::{EnvelopeKind, Identity, InviteKey, MemberId};
 
-use super::{ClientSession, InviteSecret, OutItem, SessionError, SessionEvent, State};
-use crate::frame::{ClientFrame, MAX_MESSAGE_LEN, RecordKind};
+use super::{ClientSession, Deletion, InviteSecret, OutItem, SessionError, SessionEvent, State};
+use crate::frame::{ClientFrame, MAX_MESSAGE_LEN, PROTOCOL_VERSION, RecordKind};
 use crate::time::Millis;
 
 impl ClientSession {
@@ -61,6 +61,7 @@ impl ClientSession {
             .ok_or(SessionError::NoKey)?;
         self.since_snapshot = (0, 0);
         self.snapshot_asked = false;
+        self.snapshot_refused = None;
         if self.is_online() {
             self.send(&ClientFrame::Snapshot {
                 covers_seq,
@@ -99,6 +100,7 @@ impl ClientSession {
         }
         self.since_snapshot = (0, 0);
         self.snapshot_asked = false;
+        self.snapshot_refused = None;
         self.workspace_snapshot = Some(parts.iter().map(|p| p.len() as u64).sum());
         if self.is_online() {
             self.send_parts(covers_seq, envelopes);
@@ -303,6 +305,29 @@ impl ClientSession {
         Ok(())
     }
 
+    /// Asks the server to delete this room with all its data (criterion 12): signs
+    /// `"curvyo-delete-room-v1" ‖ room ‖ nonce` with the nonce of this connection's `Challenge`.
+    /// The answer is [`SessionEvent::Deleted`] (every device of the room, this one first) or
+    /// [`SessionEvent::DeleteFailed`]; the local copy is never touched. Admin only.
+    ///
+    /// # Errors
+    /// `NotAdmin`, `NotAMember`, `Offline` (also on a protocol 3 fallback), `Ended`.
+    pub fn delete_room(&mut self) -> Result<(), SessionError> {
+        self.require_admin()?;
+        // A relay of protocol 3 refuses the frame: no deletion is offered over a fallback.
+        if self.protocol < PROTOCOL_VERSION {
+            return Err(SessionError::Offline);
+        }
+        let nonce = self.nonce.ok_or(SessionError::Offline)?;
+        let signature = self
+            .keys
+            .identity
+            .sign(&crate::relay::delete_room_message(self.room, &nonce));
+        self.send(&ClientFrame::DeleteRoom { signature });
+        self.deletion = Deletion::Asked;
+        Ok(())
+    }
+
     fn rotated(&mut self) {
         self.event(SessionEvent::KeyringChanged);
         self.snapshot_asked = true;
@@ -337,7 +362,7 @@ impl ClientSession {
 
     /// Sends every queued push that has not gone out on this connection, sealed now.
     pub(super) fn flush(&mut self) -> Result<(), SessionError> {
-        if !self.is_online() {
+        if !self.is_online() || self.full_hold.is_some() {
             return Ok(());
         }
         let ids: Vec<u64> = self

@@ -1,11 +1,11 @@
 //! A relay store held in memory that answers [`StoreOp::Read`] as the server's disk does, for
 //! the simulators and tests.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::bodies::{IndexEntry, RoomIndex, SnapshotIndex, StoredRead, StoredRoom, StreamTag};
 use super::{RelayOutput, StoreOp};
-use crate::frame::{RecordKind, RelayFrame, RoomId};
+use crate::frame::{ConnectionId, RecordKind, RelayFrame, RoomId};
 
 /// The rooms a relay stored, with their envelopes: [`Self::apply`] carries out a [`StoreOp`] and
 /// [`Self::indexes`] is what a restart of the relay reads (`Relay::restore_index`).
@@ -15,6 +15,11 @@ pub struct MemoryStore {
     pub rooms: BTreeMap<RoomId, StoredRoom>,
     /// The snapshot parts staged per room (`snapshot.part/`).
     staged: BTreeMap<RoomId, Vec<Vec<u8>>>,
+    /// The ids of deleted rooms (the server's `tombstones/`); [`Relay::with_tombstones`] reads
+    /// them at a restart.
+    ///
+    /// [`Relay::with_tombstones`]: super::Relay::with_tombstones
+    pub tombstones: BTreeSet<RoomId>,
 }
 
 impl MemoryStore {
@@ -85,30 +90,43 @@ impl MemoryStore {
             StoreOp::DropStagedParts { room } => {
                 self.staged.remove(&room);
             }
+            StoreOp::Delete { room } => {
+                self.rooms.remove(&room);
+                self.staged.remove(&room);
+                self.tombstones.insert(room);
+            }
             StoreOp::Read {
                 connection,
                 room,
                 reads,
-            } => {
-                let stored = self.rooms.get(&room);
-                return reads
-                    .into_iter()
-                    .filter_map(|read| {
-                        let (seq, kind, envelope) = stored?.read(read)?;
-                        Some(RelayOutput::Send {
-                            connection,
-                            frame: RelayFrame::Record {
-                                seq,
-                                kind,
-                                envelope,
-                            },
-                        })
-                    })
-                    .collect();
-            }
+            } => return self.serve_reads(connection, room, reads),
             StoreOp::Backup(_) | StoreOp::DropBackup { .. } => {}
         }
         Vec::new()
+    }
+
+    /// The `Record` frames for the stored envelopes `reads` name, those the room holds.
+    fn serve_reads(
+        &self,
+        connection: ConnectionId,
+        room: RoomId,
+        reads: Vec<StoredRead>,
+    ) -> Vec<RelayOutput> {
+        let stored = self.rooms.get(&room);
+        reads
+            .into_iter()
+            .filter_map(|read| {
+                let (seq, kind, envelope) = stored?.read(read)?;
+                Some(RelayOutput::Send {
+                    connection,
+                    frame: RelayFrame::Record {
+                        seq,
+                        kind,
+                        envelope,
+                    },
+                })
+            })
+            .collect()
     }
 
     fn room_mut(&mut self, room: RoomId) -> &mut StoredRoom {

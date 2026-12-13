@@ -190,6 +190,22 @@ impl Net {
         }
     }
 
+    /// Like [`Net::run`], and the relay ticks too: its `Usage` frames follow the quota.
+    pub(super) fn run_ticking(&mut self, ms: u64) {
+        let until = self.now.plus(ms);
+        while self.now < until {
+            self.run(STEP_MS);
+            let mut queue = VecDeque::new();
+            let out = self.relay.tick(self.now, STEP_MS);
+            self.route(out, &mut queue);
+            while let Some(Delivery::Bytes(i, bytes)) = queue.pop_front() {
+                let now = self.now;
+                self.devices[i].session.sync_received(&bytes, now);
+            }
+            self.pump();
+        }
+    }
+
     pub(super) fn json(&mut self, i: usize) -> Vec<u8> {
         self.devices[i].session.document.export_json().unwrap()
     }

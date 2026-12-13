@@ -100,6 +100,11 @@ impl RelayFrame {
                 out.extend_from_slice(&client_id.to_le_bytes());
                 out.push(reason.tag());
             }
+            Self::Usage { used, quota } => {
+                out.push(tag::USAGE);
+                out.extend_from_slice(&used.to_le_bytes());
+                out.extend_from_slice(&quota.to_le_bytes());
+            }
         }
         out
     }
@@ -107,7 +112,7 @@ impl RelayFrame {
     /// Reads one message.
     ///
     /// # Errors
-    /// `TooLarge` over [`MAX_MESSAGE_LEN`]; `Malformed` otherwise.
+    /// `TooLarge` over [`super::MAX_MESSAGE_LEN`]; `Malformed` otherwise.
     pub fn decode(bytes: &[u8]) -> Result<Self, FrameError> {
         let mut reader = Reader::new(bytes)?;
         let frame = match reader.u8()? {
@@ -171,6 +176,10 @@ impl RelayFrame {
             tag::NACK => Self::Nack {
                 client_id: reader.u64()?,
                 reason: NackReason::from_tag(reader.u8()?)?,
+            },
+            tag::USAGE => Self::Usage {
+                used: reader.u64()?,
+                quota: reader.u64()?,
             },
             _ => return Err(FrameError::Malformed),
         };

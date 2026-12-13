@@ -8,7 +8,8 @@ mod support;
 
 use curvyo_sync_core::{
     ClientFrame, ClientOutput, ClientSession, MemoryStore, Millis, PROTOCOL_VERSION, RecordKind,
-    RefusalReason, Relay, RelayFrame, RelayOutput, SessionConfig, SessionEvent, SessionStart,
+    RefusalReason, Relay, RelayFrame, RelayOutput, SessionConfig, SessionError, SessionEvent,
+    SessionStart,
 };
 use support::{ROOM, device};
 
@@ -126,6 +127,8 @@ fn an_older_relay_is_asked_again_in_protocol_3() {
             .any(|e| matches!(e, SessionEvent::Acked { .. }))
     );
     assert!(!client.has_ended());
+    // Review S3: a relay of protocol 3 does not know `DeleteRoom`; none is sent.
+    assert_eq!(client.delete_room(), Err(SessionError::Offline));
 }
 
 #[test]

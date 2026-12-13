@@ -366,3 +366,5 @@ fn every_test_file_is_in_a_test_binary() {
 mod acceptance_0022_r10_tester;
 #[path = "acceptance_0022_r_tester.rs"]
 mod acceptance_0022_r_tester;
+#[path = "acceptance_yccg_a4_tester.rs"]
+mod acceptance_yccg_a4_tester;

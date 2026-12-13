@@ -32,6 +32,7 @@ mod close_path;
 mod closing_join;
 pub mod cloud_find_text;
 pub mod cloud_qr;
+pub mod cloud_storage_text;
 pub mod cloud_text;
 pub mod code_checks;
 pub mod code_contrast;

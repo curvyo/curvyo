@@ -4,7 +4,7 @@
 //! keyring lists it. A removed identity is refused as removed unless its claim makes it a member
 //! again.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use curvyo_crypto_core::keyring::{Entry, Keyring, Payload};
 use curvyo_crypto_core::{MemberId, verify, verify_claim_proof};
@@ -32,6 +32,8 @@ pub(super) struct Claimant {
     pub(super) room: RoomId,
     pub(super) member: MemberId,
     pub(super) since_seq: u64,
+    /// The nonce of the connection's `Challenge`, kept for the admitted stage.
+    pub(super) nonce: [u8; 32],
 }
 
 type Verdict = Result<Option<Stage>, RefusalReason>;
@@ -71,8 +73,8 @@ pub(super) fn hello(
 pub(super) fn proof(
     frame: &ClientFrame,
     claimant: &Claimant,
-    nonce: &[u8; 32],
     rooms: &mut BTreeMap<RoomId, RoomLog>,
+    tombstones: &BTreeSet<RoomId>,
     connection: ConnectionId,
     out: &mut Vec<RelayOutput>,
 ) -> Verdict {
@@ -81,14 +83,21 @@ pub(super) fn proof(
     };
     verify(
         &claimant.member,
-        &relay_proof_message(claimant.room, nonce),
+        &relay_proof_message(claimant.room, &claimant.nonce),
         signature,
     )
     .map_err(|_| RefusalReason::NotAMember)?;
+    // A deleted id is refused where membership is decided, once the proof verifies: nothing
+    // about the room reaches an unproven connection and no genesis is ever read (ADR 17n3
+    // decision 7).
+    if tombstones.contains(&claimant.room) {
+        return Err(RefusalReason::Deleted);
+    }
     let proven = Stage::Proven {
         room: claimant.room,
         member: claimant.member,
         since_seq: claimant.since_seq,
+        nonce: claimant.nonce,
     };
     let Some(log) = rooms.get_mut(&claimant.room) else {
         return Ok(Some(proven));
@@ -97,6 +106,7 @@ pub(super) fn proof(
         log.admit(connection, claimant.member, claimant.since_seq, out);
         return Ok(Some(Stage::Admitted {
             room: claimant.room,
+            nonce: claimant.nonce,
         }));
     }
     // A removed identity that knows nothing of the room (`since_seq` 0) may offer a claim of a
@@ -117,9 +127,14 @@ pub(super) fn genesis_or_claim(
     claimant: &Claimant,
     now: Millis,
     rooms: &mut BTreeMap<RoomId, RoomLog>,
+    tombstones: &BTreeSet<RoomId>,
     connection: ConnectionId,
     out: &mut Vec<RelayOutput>,
 ) -> Verdict {
+    // A connection proven before the deletion must not create the id again: no entry is decoded.
+    if tombstones.contains(&claimant.room) {
+        return Err(RefusalReason::Deleted);
+    }
     let removed = rooms
         .get(&claimant.room)
         .is_some_and(|log| log.keyring().was_removed(&claimant.member));
@@ -137,6 +152,7 @@ pub(super) fn genesis_or_claim(
     }
     let admitted = Ok(Some(Stage::Admitted {
         room: claimant.room,
+        nonce: claimant.nonce,
     }));
     let Some(log) = rooms.get_mut(&claimant.room) else {
         let mut log = genesis(&entry, bytes, claimant.room)?;

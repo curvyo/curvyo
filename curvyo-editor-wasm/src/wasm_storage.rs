@@ -1,0 +1,47 @@
+//! Thin host bridge for the server storage and "Delete from server" of a shared workspace
+//! (`specs/yccg-cloud` criteria 11, 12 and 16). The state is in `share_view_json`; the words
+//! are `curvyo_ui_core::cloud_storage_text`'s.
+
+use curvyo_sync_core::SessionError;
+use curvyo_ui_core::cloud_storage_text as texts;
+use wasm_bindgen::prelude::*;
+
+use crate::wasm_api::WasmSession;
+
+#[wasm_bindgen]
+impl WasmSession {
+    /// Asks the server to delete this shared workspace's room. Empty when the request went out
+    /// (the answer is the share view's `deleted` or `delete.failed`), else the sentence why not.
+    pub fn delete_from_server(&mut self) -> String {
+        match self.session.delete_from_server() {
+            Ok(()) => String::new(),
+            Err(SessionError::NotAdmin) => texts::ONLY_ADMIN.to_owned(),
+            Err(SessionError::Offline) => curvyo_ui_core::membership_text::NOT_CONNECTED.to_owned(),
+            Err(_) => curvyo_ui_core::membership_text::COULD_NOT.to_owned(),
+        }
+    }
+}
+
+/// `{"button", "confirm", "cancel", "deleting", "deletedState", "ok"}`: the fixed words of
+/// "Delete from server" (UX notes 7.4 and 7.5).
+#[wasm_bindgen]
+#[must_use]
+pub fn cloud_storage_texts_json() -> String {
+    serde_json::json!({
+        "button": texts::DELETE_BUTTON,
+        "confirm": texts::DELETE_CONFIRM,
+        "cancel": texts::DELETE_CANCEL,
+        "deleting": texts::DELETING,
+        "deletedState": texts::DELETED_STATE,
+        "ok": texts::OK,
+    })
+    .to_string()
+}
+
+/// "Could not delete Box job from the server: the server did not answer in time. Nothing was
+/// deleted."
+#[wasm_bindgen]
+#[must_use]
+pub fn cloud_delete_timeout(name: &str) -> String {
+    texts::delete_timeout(name)
+}

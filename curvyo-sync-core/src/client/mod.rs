@@ -5,6 +5,7 @@
 //! [`ClientOutput::Close`]), feeds received messages and the time in, sends the bytes that come
 //! out, and applies the [`SessionEvent`]s to its document. No document type appears here.
 
+mod answers;
 mod api;
 mod confirm;
 mod inbound;
@@ -20,7 +21,7 @@ use curvyo_crypto_core::keyring::{Entry, Keyring};
 use curvyo_crypto_core::{EpochKey, InviteKey, MemberId};
 
 use crate::entropy::Entropy;
-use crate::frame::{ClientFrame, ConnectionId, PROTOCOL_VERSION, RecordKind, RoomId};
+use crate::frame::{ClientFrame, ConnectionId, NackReason, PROTOCOL_VERSION, RecordKind, RoomId};
 use crate::time::Millis;
 pub use api::{
     ClientOutput, InviteSecret, SessionConfig, SessionError, SessionEvent, SessionStart,
@@ -37,6 +38,9 @@ pub use probe::{ProbeError, ProbeVerdict, RoomProbe};
 pub const SNAPSHOT_RECORDS: u64 = 500;
 /// How long after a `Nack` the session sends the records the relay did not store again.
 pub const NACK_RETRY_MS: u64 = 1_000;
+/// How long a push the relay refused as `full` is held before it is sent again, when no
+/// `Usage` showed room for it sooner (ADR 17n3 notes 2026-12-13, Proposal).
+pub const FULL_RETRY_MS: u64 = 60_000;
 /// A room log larger than this many bytes since its snapshot asks for a new one.
 pub const SNAPSHOT_BYTES: u64 = 4 * 1024 * 1024;
 
@@ -56,6 +60,24 @@ enum State {
     Ended,
 }
 
+/// Whether an invite joiner still waits for the room's snapshot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FirstRecord {
+    /// A member or sharer, which nothing is sent later.
+    NotAwaited,
+    Awaited,
+}
+
+/// Where the deletion of the room stands, from this session's side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Deletion {
+    None,
+    /// This device asked and has no answer yet.
+    Asked,
+    /// The relay told this session the room is deleted.
+    Done,
+}
+
 struct OutItem {
     kind: RecordKind,
     plaintext: Vec<u8>,
@@ -70,6 +92,9 @@ pub struct ClientSession {
     start: Start,
     invite_expires: Option<u64>,
     awaiting_admission: bool,
+    /// A joiner that has received no record yet: a `Usage` showing the room grew asks for a
+    /// resync (ADR 17n3 notes 2026-12-13, Proposal).
+    first_record: FirstRecord,
     state: State,
     link: Link,
     presence: Presence,
@@ -88,6 +113,9 @@ pub struct ClientSession {
     receiving_snapshot: (u64, u64),
     since_snapshot: (u64, u64),
     snapshot_asked: bool,
+    /// The room quota in force when a snapshot was refused `full` (0 when no `Usage` came yet): a
+    /// later `Usage` with a larger quota asks the app for the snapshot again.
+    snapshot_refused: Option<u64>,
     rejected_shown: bool,
     /// The highest sequence the room was known to hold when this session last resynced from
     /// the snapshot; a rejected record up to it starts no new resync.
@@ -100,6 +128,16 @@ pub struct ClientSession {
     protocol: u16,
     /// When pushes the relay did not store (`Nack`) are sent again.
     retry_nacked: Option<Millis>,
+    /// While set, no push goes out: the relay refused one as `full`; sent again at this time or
+    /// at the next `Usage` that shows room.
+    full_hold: Option<Millis>,
+    /// Why the last push was not stored, until a push is stored or a `Usage` shows room.
+    blocked: Option<NackReason>,
+    /// The room's use as the relay last reported it: `(used, quota)`.
+    usage: Option<(u64, u64)>,
+    /// The `Challenge` nonce of the open connection, which a `DeleteRoom` signs.
+    nonce: Option<[u8; 32]>,
+    deletion: Deletion,
     out: Vec<ClientOutput>,
 }
 
@@ -147,6 +185,11 @@ impl ClientSession {
             start,
             invite_expires: None,
             awaiting_admission,
+            first_record: if awaiting_admission {
+                FirstRecord::Awaited
+            } else {
+                FirstRecord::NotAwaited
+            },
             state: State::Connecting,
             link,
             presence: Presence::default(),
@@ -161,12 +204,18 @@ impl ClientSession {
             receiving_snapshot: (0, 0),
             since_snapshot: (0, 0),
             snapshot_asked: false,
+            snapshot_refused: None,
             rejected_shown: false,
             resynced_through: None,
             head_seq: since_seq,
             confirmation,
             protocol: PROTOCOL_VERSION,
             retry_nacked: None,
+            full_hold: None,
+            blocked: None,
+            usage: None,
+            nonce: None,
+            deletion: Deletion::None,
             out: vec![ClientOutput::Connect],
         })
     }
@@ -246,6 +295,32 @@ impl ClientSession {
         self.state == State::Ended
     }
 
+    /// The room's stored bytes and its quota as the relay last reported them (criterion 11).
+    #[must_use]
+    pub fn usage(&self) -> Option<(u64, u64)> {
+        self.usage
+    }
+
+    /// Why the last push was not stored, until a push is stored or a `Usage` shows room:
+    /// `Full` (criterion 11) or `Store` (criterion 16, "the server cannot store").
+    #[must_use]
+    pub fn write_blocked(&self) -> Option<NackReason> {
+        self.blocked
+    }
+
+    /// How many pushes wait for the relay to store them.
+    #[must_use]
+    pub fn waiting(&self) -> usize {
+        self.outbox.len()
+    }
+
+    /// Whether the server deleted the room (criterion 12): the session has ended and the local
+    /// copy stays.
+    #[must_use]
+    pub fn was_deleted(&self) -> bool {
+        self.deletion == Deletion::Done
+    }
+
     /// The socket opened.
     pub fn connected(&mut self, now: Millis) {
         if self.state != State::Connecting {
@@ -305,6 +380,10 @@ impl ClientSession {
             if self.link.ping_due(now) {
                 self.send_ping();
             }
+            if self.full_hold.is_some_and(|at| now >= at) {
+                self.full_hold = None;
+                let _ = self.flush();
+            }
             if self.retry_nacked.is_some_and(|at| now >= at) {
                 self.retry_nacked = None;
                 // A push that cannot be sealed now waits for the next flush.
@@ -342,6 +421,7 @@ impl ClientSession {
             self.event(SessionEvent::Offline);
         }
         self.peers.clear();
+        self.nonce = None;
         for connection in self.presence.forget_all() {
             self.event(SessionEvent::PresenceGone { connection });
         }

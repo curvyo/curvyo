@@ -18,16 +18,21 @@ struct Live {
 /// The records after a room's snapshot, ascending.
 pub(super) struct Records {
     list: Vec<Live>,
+    /// The sum of the live envelope lengths.
+    bytes: u64,
 }
 
 impl Records {
     pub(super) fn new() -> Self {
-        Self { list: Vec::new() }
+        Self {
+            list: Vec::new(),
+            bytes: 0,
+        }
     }
 
     /// Records of the server's startup scan.
     pub(super) fn from_index(index: Vec<IndexEntry>) -> Self {
-        let list = index
+        let list: Vec<Live> = index
             .into_iter()
             .map(|r| Live {
                 seq: r.seq,
@@ -36,7 +41,8 @@ impl Records {
                 length: r.length,
             })
             .collect();
-        Self { list }
+        let bytes = list.iter().map(|r| u64::from(r.length)).sum();
+        Self { list, bytes }
     }
 
     /// The head sequence after a snapshot covering `covers`, checking the records ascend after it
@@ -54,16 +60,38 @@ impl Records {
 
     /// Appends a stored record.
     pub(super) fn push(&mut self, seq: u64, kind: RecordKind, envelope: &[u8]) {
+        let length = length_of(envelope);
+        self.bytes += u64::from(length);
         self.list.push(Live {
             seq,
             kind,
             tag: StreamTag::default(),
-            length: length_of(envelope),
+            length,
         });
+    }
+
+    /// How many live records there are.
+    pub(super) fn len(&self) -> usize {
+        self.list.len()
+    }
+
+    /// The bytes of the live envelopes.
+    pub(super) fn bytes(&self) -> u64 {
+        self.bytes
+    }
+
+    /// The bytes of the live envelopes a snapshot covering `covers` would prune.
+    pub(super) fn bytes_up_to(&self, covers: u64) -> u64 {
+        self.list
+            .iter()
+            .take_while(|r| r.seq <= covers)
+            .map(|r| u64::from(r.length))
+            .sum()
     }
 
     /// Drops the records a snapshot covers.
     pub(super) fn prune(&mut self, covers: u64) {
+        self.bytes -= self.bytes_up_to(covers);
         self.list.retain(|r| r.seq > covers);
     }
 
