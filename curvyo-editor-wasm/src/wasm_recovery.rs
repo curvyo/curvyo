@@ -235,21 +235,20 @@ pub fn recovery_record_text(
 }
 
 /// What a stored copy says: `{name, pages, last_step_ms, problem}` from its record text and
-/// container bytes (`problem` is `damaged`, `newer` or null), the browser's listing of criterion 7.
+/// container bytes (`problem` is `damaged`, `newer`, `newer:<since>` or null), the browser's listing of criterion 7.
 #[wasm_bindgen]
 #[must_use]
 pub fn recovery_check_entry(record: &str, copy: &[u8]) -> String {
     let decoded = ui::decode_record(record.as_bytes());
     let problem = match (&decoded, check_recovery_copy(copy)) {
         (Err(ui::RecordError::Newer), _)
-        | (
-            _,
-            Err(
-                curvyo_document_core::OpenError::FormatTooNew { .. }
-                | curvyo_document_core::OpenError::FeatureRequired { .. },
-            ),
-        ) => Some("newer"),
-        (Err(_), _) | (_, Err(_)) => Some("damaged"),
+        | (_, Err(curvyo_document_core::OpenError::FormatTooNew { .. })) => {
+            Some("newer".to_owned())
+        }
+        (_, Err(curvyo_document_core::OpenError::FeatureRequired { since, .. })) => {
+            Some(since.map_or_else(|| "newer".to_owned(), |since| format!("newer:{since}")))
+        }
+        (Err(_), _) | (_, Err(_)) => Some("damaged".to_owned()),
         (Ok(_), Ok(())) => None,
     };
     let record = decoded.ok();
@@ -341,8 +340,11 @@ pub fn recovery_row_view(row: &str, at: &str, now: &str) -> String {
     let changed = row["changed"].as_bool().unwrap_or(false);
     let problem = match row["problem"].as_str() {
         Some("damaged") => Some(ui::Unrestorable::Damaged),
-        Some("newer") => Some(ui::Unrestorable::Newer),
-        _ => None,
+        Some("newer") => Some(ui::Unrestorable::Newer(None)),
+        Some(other) => other
+            .strip_prefix("newer:")
+            .map(|since| ui::Unrestorable::Newer(Some(since))),
+        None => None,
     };
     let time = ui::time_text(at, now);
     let subject = ui::row_subject(name, &time);

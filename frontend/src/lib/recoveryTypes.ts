@@ -3,6 +3,9 @@
 // platform imports so `tests/recoveryStore.test.ts` covers it with a double backend; the real
 // IndexedDB and Web Locks backend is in `recoveryStore.ts`.
 
+/** Why a copy cannot be restored: `newer:<since>` names the first release that can read it. */
+export type RecoveryProblem = "damaged" | "newer" | `newer:${string}`;
+
 /** One copy waiting at start, the shape both stores answer (`curvyo-app`'s `Row`). */
 export interface RecoveryRow {
   key: string;
@@ -14,7 +17,7 @@ export interface RecoveryRow {
   /** The saved file the copy was based on has changed or is gone (desktop only). */
   changed: boolean;
   /** Criterion 7. */
-  problem: "damaged" | "newer" | null;
+  problem: RecoveryProblem | null;
 }
 
 /** The listing at start. `path` is where the desktop keeps the copies, `null` in the browser. */
@@ -86,7 +89,7 @@ export interface BrowserBackend {
 
 /** The Rust checks the listing needs (`recovery_check_entry`, `recovery_prune_plan`). */
 export interface RecoveryRules {
-  check(record: string, copy: Uint8Array): { name: string | null; pages: number; last_step_ms: number | null; problem: "damaged" | "newer" | null };
+  check(record: string, copy: Uint8Array): { name: string | null; pages: number; last_step_ms: number | null; problem: RecoveryProblem | null };
   prune(candidates: { key: string; bytes: number; last_step_ms: number; locked: boolean }[]): string[];
 }
 
