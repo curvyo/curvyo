@@ -137,15 +137,18 @@ refusal at all; the few that do (an old build would draw, cut or burn wrongly) a
 - Sync: the relay carries Loro updates, not files, so a `required` or `readonly` feature the other device
   lacks is handled at the pairing step as well. Built: the joiner compares the manifest of every document of
   the joined snapshot with its registry; `required` refuses the join ("Nothing was joined.", nothing is
-  written), `readonly` writes the file whole and it opens view only (updates in, none out). **Still open (needs a design):** a
-  peer that adds such a feature to a document during a running session is not detected. The manifest
-  is not in Loro, so the joiner sees only Loro updates that carry the new keys. Options: **(A)** the room's
-  snapshot and each presence record carry the sender's feature list, and a joiner that sees an unknown
-  non-optional feature goes view only for the rest of the session (small, needs a sync protocol field);
-  **(B)** a Loro-level marker (`features` map in the root map, written by the build that first uses a
-  feature), so every replica can read it from the data (a format change, a new ADR); **(C)** accept the
-  gap: the unsaved local edits of the older build are kept as they are and a save is refused only when the
-  file itself lists the feature. Recommendation: A. Until it is decided, nothing is built.
+  written), `readonly` writes the file whole and it opens view only (updates in, none out). **Built (option A, customer-confirmed):** the manifest feature list (name -> `v`, `level`, `since`) of a
+  shared document travels with the workspace snapshot (it is the snapshot's own manifest) and with every
+  presence payload (`features`, JSON inside the seal, absent when empty). An already-joined build compares a
+  peer's list with its `REGISTRY` exactly like the join (`features::check`): an unknown `required` or `readonly`
+  feature switches the session to view only for the rest of the session (the existing view-only machinery; the
+  notice line names the feature and `since`) and it sends no further update; an unknown `optional` one changes
+  nothing. A peer or relay that sends no list counts as "no features". No Loro change, no `format_version`
+  change; the presence payload keeps `PRESENCE_VERSION` 1 because the field is optional both ways (as
+  `pen_peer`), so no protocol ADR was needed. Unsaved local edits of the paused session stay in memory; the
+  next save is refused like any view-only save (the rejected option C's gap, narrowed to that case).
+  The options weighed were: **(A)** the room's snapshot and each presence record carry the sender's feature list
+  (chosen); **(B)** a Loro-level marker (a format change, a new ADR); **(C)** accept the gap.
 - The pass-through is the same code for Save, autosave, recovery and relay snapshots (`pack_members`), so one
   change and one test set covers all four; the spike's three `#[ignore]`d tests become its acceptance tests.
 - The read-only mode is new UI (a notice, saving off): a UX note and the customer's word on the wording come

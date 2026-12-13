@@ -114,8 +114,11 @@ and without a button: `role="status"`, announced once on open, never focused, sh
   `TriangleAlert`): "This shared document uses `<feature>`, which needs Curvyo `<since>` or later. Nothing was
   joined."
 - With a `readonly` feature, the join proceeds view only (§2 shared text). Updates arrive live and none are sent.
-- A peer that adds such a feature during a running session (where unsaved local edits may exist) is left to the
-  sync PR (the open point in the ADR's Consequences).
+- A peer that adds such a feature during a running session is detected (built, ADR dqvc option A): its
+  presence and snapshot carry its feature list. An unknown `required` or `readonly` feature switches the running
+  session to view only; the notice line reads "A collaborator now uses `<feature>`, which needs Curvyo `<since>`
+  or later. This document is view only for the rest of the session." (without `<since>`: "... uses `<feature>` of
+  a newer Curvyo. ..."). Unsaved local edits stay in memory and the next save is refused as in §2.
 
 **6. Keyboard and a11y.**
 - `inert` takes the paused rail and bars out of the Tab order. The File and Share tabs and the panel tab keys work

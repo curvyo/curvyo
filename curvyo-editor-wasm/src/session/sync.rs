@@ -131,6 +131,12 @@ pub(super) struct SyncLink {
     pub(super) keys_changed: bool,
     /// The last presence sent, to send only changes.
     pub(super) last_presence: Vec<u8>,
+    /// The feature list this device's presence carries, with the document version it was read
+    /// at (reading it scans the document, so it is redone only after a change).
+    pub(super) own_features: Option<(
+        curvyo_document_core::DocumentVersion,
+        std::collections::BTreeMap<String, curvyo_document_core::FeatureEntry>,
+    )>,
     /// The local selection the "is editing this" notice was last given for.
     pub(super) contested_for: Vec<curvyo_document_core::NodeId>,
     pub(super) actions: VecDeque<TransportAction>,
@@ -193,6 +199,7 @@ impl SyncLink {
             resyncing: false,
             keys_changed: true,
             last_presence: Vec::new(),
+            own_features: None,
             contested_for: Vec::new(),
             actions: VecDeque::new(),
             notices: VecDeque::new(),

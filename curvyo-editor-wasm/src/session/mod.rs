@@ -297,6 +297,8 @@ mod fuse;
 mod fuse_tests;
 #[cfg(test)]
 mod membership_tests;
+#[cfg(test)]
+mod peer_feature_tests;
 mod pen_layers;
 #[cfg(test)]
 mod single_line_tests;

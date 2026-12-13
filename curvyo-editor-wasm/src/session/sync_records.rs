@@ -170,9 +170,22 @@ impl Session {
     /// A member's snapshot (its cursor lay before the room's snapshot, or it resyncs) merges
     /// into the replica. `false` when it does not open or merge.
     pub(super) fn merge_snapshot(&mut self, bytes: &[u8]) -> bool {
-        let Ok(received) = curvyo_document_core::unpack(self.peer.wrapping_add(1), bytes) else {
-            return false;
+        let received = match curvyo_document_core::unpack(self.peer.wrapping_add(1), bytes) {
+            Ok(received) => received,
+            // A snapshot of a peer that now uses a feature this build cannot work with: not merged,
+            // the session pauses (ADR dqvc, Sync). Not a rejection, which would resync forever.
+            Err(curvyo_document_core::OpenError::FeatureRequired { feature, since }) => {
+                self.go_view_only_for_peer_feature(curvyo_document_core::ReadOnlyNotice {
+                    feature,
+                    since,
+                });
+                return true;
+            }
+            Err(_) => return false,
         };
+        if let Some(notice) = received.read_only_notice() {
+            self.go_view_only_for_peer_feature(notice);
+        }
         if received.has_extended_path_history() {
             return false;
         }

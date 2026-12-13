@@ -91,6 +91,12 @@ impl Session {
                 .and_then(|l| l.other_peer)
                 .map(|p| p.to_string())
                 .unwrap_or_default(),
+            features: self
+                .sync
+                .as_ref()
+                .and_then(|s| s.own_features.as_ref())
+                .map(|(_, features)| features.clone())
+                .unwrap_or_default(),
         }
     }
 
@@ -103,6 +109,56 @@ impl Session {
             .unwrap_or_default()
     }
 
+    /// Reads the document's feature list again when the document changed since it was read.
+    fn refresh_own_features(&mut self) {
+        let version = self.document.version();
+        let Some(link) = self.sync.as_mut() else {
+            return;
+        };
+        if link
+            .own_features
+            .as_ref()
+            .is_some_and(|(at, _)| *at == version)
+        {
+            return;
+        }
+        link.own_features = Some((version, curvyo_document_core::used_features(&self.document)));
+    }
+
+    /// A peer's presence or snapshot lists a feature this build does not know at `readonly` or
+    /// `required`: the session goes view only for the rest of its life and says why (ADR dqvc,
+    /// Sync). Unsaved local edits stay as they are; only the next save is refused.
+    pub(super) fn go_view_only_for_peer_feature(
+        &mut self,
+        notice: curvyo_document_core::ReadOnlyNotice,
+    ) {
+        if self.document.is_view_only() {
+            return;
+        }
+        let text = curvyo_ui_core::share_text::peer_feature_notice_text(
+            &notice.feature,
+            notice.since.as_deref(),
+        );
+        self.document.set_read_only_notice(Some(notice));
+        if let Some(link) = self.sync.as_mut() {
+            link.notice(text, true);
+        }
+    }
+
+    /// Looks at every peer's feature list and goes view only for the first one this build cannot
+    /// work with.
+    pub(super) fn check_peer_features(&mut self) {
+        let notice = self.sync.as_ref().and_then(|link| {
+            link.peers
+                .values()
+                .filter_map(|p| p.presence.as_ref())
+                .find_map(|p| curvyo_document_core::peer_feature_notice(&p.features))
+        });
+        if let Some(notice) = notice {
+            self.go_view_only_for_peer_feature(notice);
+        }
+    }
+
     /// Hands the session this device's presence when it changed; the session throttles it.
     pub(super) fn send_presence(&mut self, now: Millis) {
         let Some(link) = self.sync.as_ref() else {
@@ -111,6 +167,7 @@ impl Session {
         if link.ended.is_some() {
             return;
         }
+        self.refresh_own_features();
         let Ok(bytes) = serde_json::to_vec(&self.own_presence()) else {
             return;
         };
