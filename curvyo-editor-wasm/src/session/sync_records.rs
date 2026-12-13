@@ -12,6 +12,10 @@ impl Session {
     /// Pushes the local commits since the last export as one update, after the bytes of any
     /// image they brought in (so a receiver never meets the reference before its picture).
     pub(super) fn sync_export(&mut self) {
+        // A view-only document sends nothing (ADR dqvc decision 3).
+        if self.document.is_view_only() {
+            return;
+        }
         let Some(link) = self.sync.as_ref() else {
             return;
         };

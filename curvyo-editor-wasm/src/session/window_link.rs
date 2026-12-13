@@ -269,6 +269,9 @@ impl Session {
     /// The commits since the last frame with the pictures the other side lacks (A5).
     fn link_export(&mut self) -> (Vec<(AssetHash, Vec<u8>)>, Option<Updates>) {
         let version = self.document.version();
+        if self.document.is_view_only() {
+            return (Vec::new(), None);
+        }
         let Some(link) = self.link.as_ref().filter(|link| link.exports()) else {
             return (Vec::new(), None);
         };

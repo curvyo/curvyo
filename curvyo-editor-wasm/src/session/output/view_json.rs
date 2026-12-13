@@ -287,6 +287,9 @@ fn check_view(issue: &Issue, names: &Names) -> CheckView {
     }
 }
 
+/// The reason line of Export job file and Send while the document is view only.
+const VIEW_ONLY_OUTPUT: &str = "Made with a newer Curvyo. Output is off.";
+
 impl Session {
     /// The output group of the active output page of any family (ADR 0098 decision 3), `None` on
     /// another page or with its extension off.
@@ -302,8 +305,19 @@ impl Session {
         let gate = &job.gate;
         let names = &facts.names;
         let format = job.input.machine.values.output_format;
-        let first_block = gate.first_block().map(|i| check_text(i, names).whole());
-        let send = self.send_view(&job, first_block.clone());
+        let view_only = self.document.is_view_only();
+        let first_block = if view_only {
+            Some(VIEW_ONLY_OUTPUT.to_owned())
+        } else {
+            gate.first_block().map(|i| check_text(i, names).whole())
+        };
+        let mut send = self.send_view(&job, first_block.clone());
+        if view_only && let Some(send) = send.as_mut() {
+            send.enabled = false;
+            send.starts = false;
+            send.cause = Some("blocked");
+            send.text = Some(VIEW_ONLY_OUTPUT.to_owned());
+        }
         Some(OutputGroupView {
             machine: machine_line(&gate.machine),
             start: Some(StartView {
@@ -328,7 +342,7 @@ impl Session {
                 .total_view(&job, facts.summary.as_ref())
                 .map(|total| if stale { stale_total(total) } else { total }),
             export: ExportView {
-                enabled: gate.export_allowed(),
+                enabled: gate.export_allowed() && !view_only,
                 tooltip: first_block,
                 file_type: file_type(format),
                 extension: extension(format),

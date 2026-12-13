@@ -115,6 +115,9 @@ pub(super) struct WorkspaceChannel {
     assembling: Option<(u64, SnapshotAssembler)>,
     /// Joining: the first snapshot gives the list and every document as a new file.
     pub(super) joining: bool,
+    /// A joined document needs a feature of a newer build (ADR dqvc, sync join): its name and
+    /// the first release that has it. The join is refused and nothing of it is written.
+    pub(super) refused: Option<(String, Option<String>)>,
     /// Documents of the joined snapshot written so far and how many the list names.
     pub(super) received: Option<(usize, usize)>,
     /// The parts of the first snapshot, prepared by Share before the room exists.
@@ -156,6 +159,7 @@ impl WorkspaceChannel {
             writes_pending: BTreeMap::new(),
             assembling: None,
             joining: false,
+            refused: None,
             received: None,
             prepared: None,
             snapshot_due: None,
@@ -288,6 +292,15 @@ impl WorkspaceChannel {
                 }
                 return Routed::Done(true);
             };
+            // The registry of the sender against this build's: a feature this build cannot
+            // work with refuses the join before a byte is written; a `readonly` one opens the
+            // file view only (`Session::open`).
+            if let Err(curvyo_document_core::OpenError::FeatureRequired { feature, since }) =
+                curvyo_document_core::check_recovery_copy(&entry.bytes)
+            {
+                self.refused.get_or_insert((feature, since));
+                return Routed::Done(true);
+            }
             if let Some((done, _)) = self.received.as_mut() {
                 *done += 1;
             }

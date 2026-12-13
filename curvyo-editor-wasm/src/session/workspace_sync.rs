@@ -20,7 +20,7 @@ use curvyo_sync_core::{
 use curvyo_ui_core::share_text::JoinRefusal;
 
 use super::Session;
-use super::sync::{JoinPhase, SyncLink, SyncSeeds};
+use super::sync::{JoinPhase, SyncEnd, SyncLink, SyncSeeds};
 pub use super::workspace_channel::{BackgroundItem, BackgroundKind, DocumentPlace, WorkspaceWrite};
 use super::workspace_channel::{Routed, WorkspaceChannel};
 pub use super::workspace_files::MarkerFiles;
@@ -290,7 +290,10 @@ impl Session {
         let routed = channel.route(seq, kind, bytes);
         let notices = std::mem::take(&mut channel.notices);
         let joined = !channel.joining;
-        if joined && link.join == Some(JoinPhase::Downloading) {
+        if channel.refused.is_some() {
+            link.join = Some(JoinPhase::Refused(JoinRefusal::NeedsNewer));
+            link.ended = Some(SyncEnd::Refused);
+        } else if joined && link.join == Some(JoinPhase::Downloading) {
             link.join = Some(JoinPhase::Done);
         }
         for notice in notices {
