@@ -415,7 +415,7 @@ pub use clones::{
 pub use container::{CURRENT_LORO_SNAPSHOT_VERSION, pack, pack_recovery, pack_snapshot, unpack};
 pub use container_ended::{ENDED_FORMAT_VERSION, EndReason, EndedRecord};
 pub use container_recovery::{
-    RecoveryAsset, assemble_recovery_copy, check_recovery_copy, recovery_assets,
+    RecoveryAsset, assemble_recovery_copy, check_manifest, check_recovery_copy, recovery_assets,
 };
 pub use container_share::{
     CURRENT_SHARE_FORMAT_VERSION, ContainerShareMembers, WorkspaceRoomRecord, WorkspaceShareRecord,

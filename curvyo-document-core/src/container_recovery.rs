@@ -69,6 +69,14 @@ pub fn check_recovery_copy(bytes: &[u8]) -> Result<(), OpenError> {
         std::io::Read::read_to_end(&mut file, &mut text).map_err(|_| OpenError::Damaged)?;
         serde_json::from_slice(&text).map_err(|_| OpenError::Damaged)?
     };
+    check_manifest_versions(&manifest)?;
+    for member in ["document.loro", "document.json"] {
+        archive.by_name(member).map_err(|_| OpenError::Damaged)?;
+    }
+    Ok(())
+}
+
+fn check_manifest_versions(manifest: &Manifest) -> Result<(), OpenError> {
     if manifest.format_version > CURRENT_FORMAT_VERSION {
         return Err(OpenError::FormatTooNew {
             found: manifest.format_version,
@@ -82,10 +90,18 @@ pub fn check_recovery_copy(bytes: &[u8]) -> Result<(), OpenError> {
         });
     }
     crate::features::check(crate::features::REGISTRY, &manifest.features)?;
-    for member in ["document.loro", "document.json"] {
-        archive.by_name(member).map_err(|_| OpenError::Damaged)?;
-    }
     Ok(())
+}
+
+/// Checks the text of a `manifest.json` like an Open does, before anything else of the file is
+/// read: the versions and the feature list, for a row that must say why a file cannot be read.
+///
+/// # Errors
+/// [`OpenError::Damaged`] for a manifest that does not parse, [`OpenError::FormatTooNew`] and
+/// [`OpenError::FeatureRequired`] as [`crate::unpack`].
+pub fn check_manifest(text: &[u8]) -> Result<(), OpenError> {
+    let manifest: Manifest = serde_json::from_slice(text).map_err(|_| OpenError::Damaged)?;
+    check_manifest_versions(&manifest)
 }
 
 /// A normal `.curvyo` made of a recovery `copy` and its `assets` (name below `assets/`, bytes):

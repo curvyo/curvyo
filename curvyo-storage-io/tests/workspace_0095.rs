@@ -503,6 +503,35 @@ fn zip_with(members: &[(&str, &[u8])]) -> Vec<u8> {
     writer.finish().unwrap().into_inner()
 }
 
+/// ADR dqvc: a file whose manifest lists a `required` feature of a newer build says which release
+/// it needs; a `readonly` one is readable (it opens view only).
+#[test]
+fn a_probe_names_the_release_a_required_feature_needs() {
+    let dir = tempfile::tempdir().unwrap();
+    let required = br#"{"format_version":110,"loro_snapshot_version":1,"app_version":"9","features":{"x.y":{"v":1,"level":"required","since":"2.0"}}}"#;
+    let readonly = br#"{"format_version":110,"loro_snapshot_version":1,"app_version":"9","features":{"x.y":{"v":1,"level":"readonly","since":"2.0"}}}"#;
+    fs::write(
+        dir.path().join("Req.curvyo"),
+        zip_with(&[("manifest.json", required)]),
+    )
+    .unwrap();
+    fs::write(
+        dir.path().join("Ro.curvyo"),
+        zip_with(&[("manifest.json", readonly)]),
+    )
+    .unwrap();
+    assert_eq!(
+        probe_document(dir.path(), &p("Req.curvyo")).unwrap(),
+        DocumentProbe::NeedsNewer {
+            since: Some("2.0".to_owned())
+        }
+    );
+    assert_eq!(
+        probe_document(dir.path(), &p("Ro.curvyo")).unwrap(),
+        DocumentProbe::Readable { thumbnail: None }
+    );
+}
+
 /// Criteria 6 and 8: a row reads only the container's thumbnail (none in a file without one), and
 /// a file that is no container or a damaged one says so; nothing is written.
 #[test]

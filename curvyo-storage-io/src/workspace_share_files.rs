@@ -141,7 +141,9 @@ pub fn replace_document(root: &Path, path: &[String], bytes: &[u8]) -> Result<()
     let target = resolve(root, path)?;
     let old = match probe_document(root, path)? {
         DocumentProbe::Readable { thumbnail } => thumbnail,
-        DocumentProbe::NotCurvyo | DocumentProbe::Damaged => None,
+        DocumentProbe::NotCurvyo | DocumentProbe::Damaged | DocumentProbe::NeedsNewer { .. } => {
+            None
+        }
     };
     let kept = old
         .and_then(|png| with_thumbnail_if_absent(bytes, &png))
