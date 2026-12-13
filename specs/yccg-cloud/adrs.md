@@ -255,3 +255,13 @@ decision 7) and exception X2 (discovery in clear, confirmed, decision 8).
   by "every room found" are rejected. Plan task R5 gets the probe and its tests; A6 (protocol 4)
   keeps it working through the version fallback. **(Proposal)**: `since_seq` `u64::MAX`, and no
   probe when no room has a stored keyring.
+- 2026-12-13, PR a4 pre-build pass (architect): room bytes are counted in `curvyo-sync-core::relay`
+  from its index, quotas passed in; `Nack` reason 3 `full`, `Usage` tag `0x91` (`used u64 ‖ quota
+  u64`, the room's own quota), `DeleteRoom` tag `0x11` signed over the connection's own challenge
+  nonce, refusal 12 `deleted`, protocol stays 4 (ADR 17n3 notes); the tombstone is the commit point of
+  a deletion and the start finishes a half-removed room (17n3); `curvyo-account-core` starts with the
+  settings and the `accounts.json` codec only, the file `accounts/accounts.json` is declared by data
+  format 2, B1.0's migration creates nothing (1zr0, k68q, rz9m notes); the admin socket lives in
+  `curvyo-sync-server` with one JSON line each way (1zr0 note). No customer question. The plan's Q5
+  placed "Delete from server" in `MyDevicesBlock.tsx` and the usage as a Sync-block line; criterion
+  12 and ux-notes 7.1 and 7.4 place both in the Workspace block, and the plan now says so.

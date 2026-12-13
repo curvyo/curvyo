@@ -171,3 +171,17 @@ local address is one setting.
 ## Notes 2026-12-11 (`yccg-cloud` PR a2, architect review)
 
 - Decision 7: The `healthcheck` subcommand is built in a2, ahead of E1a (Kubernetes exec probes).
+
+## Note 2026-12-13 (`yccg-cloud` PR a4, architect pre-build pass)
+
+- Decision 1: format 2 declares, beside `tombstones/`, the file `accounts/accounts.json` holding the
+  instance settings only, with an empty `accounts` list (ADR k68q note 2026-12-13). Each is created at
+  its first write (the first deletion; the first `admin settings set`); a missing file means the
+  defaults. Migration 1 to 2 still rewrites, copies and adds nothing. Format 3 (slice b, B1.0)
+  declares accounts inside that file, `accounts/sessions.json` and `accounts/audit.log`; migration 2
+  to 3 still rewrites and creates nothing. Why: a quota must survive a restart in a4 (criterion 11),
+  and ADR k68q decision 1 already fixes the file of the settings, so writing them there now needs no
+  move later. Rejected: `settings.json` in format 2 and a move into `accounts.json` in B1.0 (a
+  rewriting step in a migration that otherwise rewrites nothing); writing `accounts/` under format 2
+  without declaring it here (no binary writes what its format does not declare). An a1 to a3 binary
+  refuses format 2, so it never ignores a quota or a tombstone.

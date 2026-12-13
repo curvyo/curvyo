@@ -269,3 +269,29 @@ verifier; recorded as the resolution of the debt entry of decision 6.
   focused review with ADR 0070's Noise; the crate's part is covered by its tests and ours.
 - The operator is the data controller of account names, sign-in days and the audit log's
   addresses; the guide says so.
+
+## Note 2026-12-13 (`yccg-cloud` PR a4, architect pre-build pass)
+
+- Decision 1: `accounts.json` exists from PR a4 (data format 2, ADR rz9m note 2026-12-13), holding
+  the instance settings only, created at the first settings change (absent: the defaults). Its
+  exact text, written by `curvyo-account-core` (pretty JSON, two-space indent, a final newline;
+  golden `curvyo-account-core/tests/fixtures/accounts_v1_settings.json`):
+
+  ```json
+  {
+    "format": 1,
+    "settings": {
+      "room_quota": 2000000000,
+      "total_quota": null
+    },
+    "accounts": []
+  }
+  ```
+
+  Bytes as integers; `total_quota` `null` is unset; the room quota is always set (default
+  `ROOM_QUOTA_DEFAULT` = 2,000,000,000, the specification's "2 GB" in the decimal units of ux-notes
+  7.1), and a set quota is at least 1,000,000 bytes **(Proposal)**. The a4 reader refuses an unknown
+  key and a non-empty `accounts` list as damaged. Slice b adds the account records to `accounts` and
+  the settings `login`, grace end, create on first login and the per-account quota, each read with
+  its default when absent, so an a4 file reads unchanged and `format` stays 1 (a slice-b file never
+  reaches an a4 binary: data format 3).

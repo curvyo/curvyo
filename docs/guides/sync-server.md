@@ -71,18 +71,33 @@ curvyo-sync-server: listening on 127.0.0.1:8787
 curvyo-sync-server: version 0.1.0
 curvyo-sync-server: No public URL set: login and discovery are off.
 curvyo-sync-server: web app /usr/share/curvyo-cloud/web
-curvyo-sync-server: new data directory, format 1
-curvyo-sync-server: startup scan done: 0 rooms, 0 backups
+curvyo-sync-server: new data directory, format 2
+curvyo-sync-server: startup scan done: 0 rooms, 0 backups, room quota 2000000000 bytes, total quota off
 ```
 
 With `public_url` set the third line is `public URL https://cloud.example.org`, and a line about
 discovery follows the web app line (see [Finding the cloud](#finding-the-cloud)). Without a web app
 of the server's own version the fourth line reads `no web app of version 0.1.0 in <directory>:
 browsers get a notice, devices keep syncing` (see [The web app](#the-web-app)). A data directory
-of an older relay (rooms but no `curvyo-data.toml`) prints `data directory opened as is, format 1`:
+of an older relay (rooms but no `curvyo-data.toml`) prints `data directory opened as is, format 2`:
 the server adds only the marker file and the lock file and changes nothing else. A directory
 written by a newer Curvyo cloud is refused ("this data directory was written by a newer Curvyo
 cloud (format n)") before the server listens, and nothing in it is written.
+
+### Upgrading the data directory (format 1 to 2)
+
+This version writes data directory format 2, which declares two things that are created only when
+they are first needed: the directory `tombstones/` (at the first room deletion, see
+[Deleting a room](#deleting-a-room)) and the file `accounts/accounts.json` (at the first change of
+the instance settings). A directory marked `format = 1`, as the earlier cloud versions left it,
+is migrated at the start, under the lock: the server rewrites the marker `curvyo-data.toml` to
+`format = 2` and nothing else (no room file is rewritten, copied or added) and prints
+`data directory migrated from format 1 to format 2: only its marker was rewritten`. There is no
+copy to take first and nothing to run. **The step is one way:** a server of an earlier version
+refuses a format 2 directory ("written by a newer Curvyo cloud (format 2)") rather than ignore
+a tombstone or a quota it does not know, so to go back to an earlier version restore a copy of the
+directory taken before the upgrade. A directory of a format above 2 is refused by this version in
+the same way.
 
 ## Settings
 
@@ -383,13 +398,74 @@ works without a proxy (read as `ws://localhost:8787`).
 ## Data, backup and restart
 
 Everything the server stores is in the data directory: one subdirectory per room (the room id in
-hex) with `keyring.log`, `log` and `snapshot`, the format marker `curvyo-data.toml` and the lock
-file `lock`. To back it up, stop the server and copy the
+hex) with `keyring.log`, `log` and `snapshot`, the format marker `curvyo-data.toml`, the lock
+file `lock`, the directory `tombstones/` once a room was deleted, the directory `accounts/` once
+the instance settings were changed, and, while the server runs, the socket file `admin.sock` (a
+backup of the directory does not need it). The data directory's path is at most 92 bytes long (83
+with the admin socket's private directory): the admin socket is a file in it, and a Unix socket's
+path is at most 107 bytes. A longer path stops the start with `bind <path>: path must be shorter
+than SUN_LEN`. To back it up, stop the server and copy the
 directory; starting the server on the same directory restores every room. The apps keep the
 complete document in their own `.curvyo` files, so losing the server loses no document.
 
 The log goes to stdout and holds lifecycle lines only (listening, version, public URL, data
 directory, startup scan, a failed store write, shutdown); no client address and no message body.
+
+## Room size, quotas and the admin command
+
+Every room has a size limit. The default is 2 GB per room (decimal: 2,000,000,000 bytes of
+sealed records, the current snapshot and the keyring, as `admin rooms` counts them); the
+instance has no total limit until you set one. A device that writes into a room that is full is
+told the room is full, keeps its changes and tries again, and every other device keeps syncing
+what fits; a snapshot that makes a full room smaller is always accepted, so a full room can compact.
+Nothing already stored is ever deleted by a quota, also when you lower it below what a room
+holds. A raised quota takes effect at once, without a restart or a new pairing.
+
+The operator's command runs on the computer that runs the server, as the user the server runs as
+(or root), through the file `<data>/admin.sock`, which only that user can open (mode 0600). It
+never leaves the machine, uses no password and prints ids, sizes, counts and times, never a
+document, device or workspace name:
+
+```text
+curvyo-sync-server admin rooms
+curvyo-sync-server admin delete-room <room id> --confirm <room id>
+curvyo-sync-server admin settings
+curvyo-sync-server admin settings set room_quota 5GB
+curvyo-sync-server admin settings set total_quota off
+```
+
+Add `--data <directory>` (or `--config <file>`) when the server's data directory is not the default
+`/data`; in a container: `docker exec <container> curvyo-sync-server admin rooms`.
+
+- `admin rooms` prints a header and one line per room, newest activity first: the room id, its size,
+  record count, device count and last activity (UTC, `2026-12-09 14:02`).
+- `admin delete-room <id> --confirm <id>` deletes a room as an admin of it would (see
+  [Deleting a room](#deleting-a-room)): the confirmation has to be the room id again, a mismatch is
+  refused by the command itself with exit code 2 and nothing is sent. Done: `Deleted room <id> (412
+  MB). Its devices are told when they connect.`; unknown id: `No room <id> on this server.` (exit 1).
+- `admin settings` prints the two quotas; `admin settings set room_quota 5GB` answers `Room quota is
+  now 5 GB.` Sizes are whole numbers with `kB`, `MB`, `GB` or `TB` (decimal) or plain bytes; a quota
+  is at least 1 MB, `total_quota` can be `off`, `room_quota` cannot. The settings are in
+  `<data>/accounts/accounts.json` (created at the first change) and survive a restart; the start line
+  `startup scan done: ... room quota <bytes> bytes, total quota off|<bytes> bytes` shows what was read.
+- Exit codes: 0 done, 1 the server said no or no server runs on that data directory (`No Curvyo
+  cloud is running on <data>.`), 2 the command line is wrong.
+
+## Deleting a room
+
+An admin of a room deletes it from the app (the Workspace block of the Share tab, "Delete from
+server"). The server then removes the room's directory (`keyring.log`, `log` and `snapshot` with it)
+and leaves one empty file, `tombstones/<room id in hex>`, so that nobody who knows the room id can
+create the room again; it never removes a tombstone and a tombstone holds nothing but the id. Every
+device connected to the room is told it was deleted and a device that was offline is told when it
+next connects; each keeps its own copy of the document, which can be shared again as a new room.
+The server writes the tombstone first and removes the directory second: if the server stops
+between the two, the next start removes the directory before it reads any room, so a deleted room
+never comes back. If the server cannot write the tombstone (the data directory is read-only or full) the
+deletion fails, the room stays as it was and the requesting app is told the server cannot store. If it can
+write the tombstone but not remove the room's directory (that directory is read-only), the deletion
+stands: the room is gone from `admin rooms` and refused to every connection at once, its files stay on the
+disk until the next start removes them, and the server log names the directory.
 
 ## Kubernetes
 

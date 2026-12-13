@@ -2257,6 +2257,22 @@ Drop badge, the Drag ghost, the Armed action, the canvas notice slot.
 | Inline list in place (`0022` rescope, U22) | An open-ended pick inside a **fixed-height** area (the palette button) opens its inline list **in place of the controls under it in that area**, not under the row, so nothing below the area moves: List row look (28px), 11px muted group captions, first-letter type-ahead, closes on a pick, Escape, Tab, a press outside, a tab or selection change. Outside a fixed area the inline list keeps opening under its row |
 | Colour model fields (`0022` rescope, U29) | Value fields 76px wide, three per row 8px apart, one-letter label, no reset slot (a colour channel has no default; Old is the reset); the row count is fixed by the tallest model so a model switch moves nothing |
 
+## Server storage and Delete from server (`yccg-cloud` a4, 2026-12-13)
+
+Workspace block of the Share tab. The use ("Server storage: 1.2 GB of 2 GB.") is only the tooltip of
+the state word and the section's `aria-description`; from 90 percent a 12px muted status line
+("Box job is almost full on the server: 1.8 GB of 2 GB."); a refused write at the quota shows an
+`AlertLine` and the state "Server full, n changes waiting"; a server that cannot store shows its own
+`AlertLine`. **Delete from server** is the block's last control: an outline `Button` (`Trash2`);
+for a member who is no admin it is greyed with "Only an admin can delete it from the server." (the
+Invite person pattern). Pressed, the **Inline confirm**, destructive variant, takes its place: the
+sentence names what is deleted and what stays, Cancel is focused, **Delete** (`--destructive`)
+ignores presses for 400 ms and a held key, Escape and Cancel return the focus to the button. Then
+"Deleting..." (`role="status"`, `aria-busy` on the block); no answer in 30 s or a server that cannot
+store the deletion shows an `AlertLine` with Try again. A device that learns the room was deleted
+shows one `AlertLine` with **OK** (`Check`) at the top of the block; the device that asked goes
+local at once with the focus on Invite person. No new token.
+
 ## Keyboard shortcuts established so far
 
 | Action | Shortcut | Notes |

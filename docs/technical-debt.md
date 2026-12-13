@@ -3493,3 +3493,32 @@ two files by criterion, in a refactor PR with no behaviour change. Trigger: the 
 
 ## Machines tab list scroll cutoff (qg91 UX review, finding 3)
 The Machines tab's list is cut off at the bottom by the scroll area when the last section is open; pre-existing, not from `qg91`. Trigger: the next change to the Machines tab layout.
+
+## My devices and documents outside their workspace show no deleted, full or cannot-store state (`yccg-cloud` PR a4)
+
+A workspace the server deleted, filled or could not store shows its state and the alerts only in the
+Share tab of the workspace that is open (`specs/yccg-cloud/ux-notes.md` 7.1, 7.2, 7.4). The My devices
+block has no deleted, full or cannot-store line for a background workspace, and a document opened
+outside its workspace shows no alert in its own session. A background runner that is refused `deleted`
+is written off in the devices list (architect review R2), so no device dials the room again, but the
+person is not told in My devices. **Resolution:** the lines of ux-notes 7.1, 7.2 and 7.4 in the My
+devices block and the alert in a document's own session. Owner: the PO decides whether criterion 12's
+wording needs it before the customer demo.
+
+## The device group's own room cannot be deleted from the server (`yccg-cloud` PR a4)
+
+"Delete from server" is offered for a shared workspace only. The room of the device group (the list
+of devices and the library) can be deleted with the operator's `admin delete-room`, but no device
+has a button for it. **Resolution:** a story that decides what deleting the group's room means for its devices (a
+new feature, so the customer decides); until then the operator's command is the only way.
+
+## `acceptance_0097_tester::a_leaver_whose_leave_was_lost_can_be_added_back` depends on the simulator's random latency schedule (`yccg-cloud` PR a4)
+
+The test asserts on a state device A reaches by chance in a 20 ms window. PR a4 gave `Usage` a fixed
+latency in `curvyo-sync-core/tests/support/sim.rs` so that the old seeds keep their schedules. It is
+not a product race as far as the code shows (keyring entries and their `Pong` ordering are
+unchanged), but the test is hidden behind a seed and so it is written down. **Resolution:** the
+tester makes the test wait for the state it asserts (or drives it deterministically), and the
+`Usage` special case in `tests/support/sim.rs` goes. Trigger: the next change to the simulator's
+latencies.
+

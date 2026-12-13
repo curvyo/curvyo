@@ -173,3 +173,45 @@ grows by the wasm module (about 20 MB).
 ## Note 2026-12-12 (Frage fhad A, customer)
 
 - Decision 3: `connect-src` gains exactly `https://models.curvyo.org` (Frage fhad A: `connect-src 'self' blob: https://models.curvyo.org`), so the three AI steps of Adjust download their model on a cloud's origin. No wildcard and no other host or directive; the download is a `GET` on Run with no cookie and no referrer. "Never another origin" above has this one exception.
+
+## Notes 2026-12-13 (`yccg-cloud` PR a4, architect pre-build pass)
+
+- Decision 1: `curvyo-account-core` is created in PR a4 with two modules only: `settings` (the
+  `InstanceSettings` record, its defaults and its validation) and `accounts_file` (the
+  `accounts.json` codec, ADR k68q note 2026-12-13). Doc comment as decided above. Dependencies
+  `serde`, `serde_json`, `thiserror` (`sha2` and `base64` join at their first use in b1). From the
+  first commit: `#![forbid(unsafe_code)]`, the `wasm32-unknown-unknown` CI build, the `getrandom`
+  ban list, the `deny.toml` AGPL exception, and the dependency-edges job (only `curvyo-sync-server`
+  depends on it). `CLAUDE.md` §5: the crate is authorized here, so no new ADR; it has one consumer
+  with a real use from day one (the quota that survives a restart, criterion 11) and holds only the
+  record and codec that b1 extends: no account type, no session, no trait. Rejected: a server module
+  now and a move in B1.1 (a code and golden move for nothing), `settings.json` (ADR rz9m note).
+- Decision 4: a settings change is written first (temp file, `fsync`, rename, directory `fsync`) and
+  then given to the relay (`Relay::set_quotas`); a failed write changes nothing and answers `store`.
+- Decision 5, the admin socket of PR a4: module `admin_socket.rs` and the subcommand `admin` of
+  `curvyo-sync-server`, not a `-ctl` crate. ADR 0071's `-ctl` is a remote client with its own state,
+  credentials and TLS; this client is the server binary on its own machine, sharing the request types,
+  and a crate would split one type set across a boundary for one consumer (§5). At start, under the
+  lock, a stale `admin.sock` is removed; the listener creates `admin.sock.d` (mode `0700`), binds
+  `admin.sock.d/admin.sock` in it, sets mode `0600`, renames it to `admin.sock` and removes the
+  directory, so no other user can reach the socket before its mode is set; it is removed at shutdown. A
+  peer whose uid (`UnixStream::peer_cred`) is neither the socket file's owner nor 0 is closed.
+  **Wire** (one request per connection; one JSON line of at most 64 KiB within 5 s, one JSON line
+  back, then close):
+  - `{"command":"rooms"}` → `{"ok":true,"rooms":[{"room":"<32 hex>","bytes":n,"records":n,"devices":n,"last_activity":<Unix s>}]}`
+  - `{"command":"delete-room","room":"<32 hex>"}` → `{"ok":true,"bytes":n}`
+  - `{"command":"settings"}` → `{"ok":true,"settings":{"room_quota":n,"total_quota":n|null}}`
+  - `{"command":"settings-set","key":"room_quota"|"total_quota","value":n|null}` → as `settings`
+  - any failure → `{"ok":false,"error":"<word>"}`, words `unknown-room`, `invalid`, `store`,
+    `unknown-command`.
+  `bytes` is the relay's stored bytes (ADR 17n3 note 2026-12-13), `records` the live records,
+  `devices` the current members of the room's keyring, `last_activity` the newest modification time
+  of the room's files (read by the store). The hub task carries out each request (a channel and a
+  one-shot reply), so the socket never races the relay. The command line renders ux-notes 7.6's
+  texts (`admin rooms`, `admin delete-room <id> --confirm <id>`, `admin settings`, `admin settings
+  set <key> <value>` with decimal `kB`, `MB`, `GB`, `TB` and `off` for the total), compares
+  `--confirm` before connecting (mismatch: exit 2, nothing sent), prints times as UTC
+  `YYYY-MM-DD HH:MM` with a small hand-written civil-date function (no date crate), and exits 0, 1
+  or 2 as the server. New edges `serde` and `serde_json` (locked, MIT OR Apache-2.0; `serde_json` is
+  already listed for the server in the spec's `adrs.md`); `tokio`'s `net` feature already has
+  `UnixListener`. `cfg(unix)` only.

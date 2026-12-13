@@ -122,7 +122,7 @@ for "the server is not reachable there" (R7).
 | a1 | `curvyo-sync-core` (relay, frame), `curvyo-sync-server`, scripts, CI | `relay/room.rs`, `relay/snapshot.rs`, new `relay/limits.rs`, `frame/mod.rs`, server `store.rs` (split), `hub.rs`, `server.rs`, `config.rs` (split), new `forwarded.rs`, `data_dir.rs` (marker), `health.rs` | 36 |
 | a2 | `curvyo-sync-server`, `frontend`, `docs`, `deploy` | new `web.rs`, `public_url.rs`, `/.well-known`, `useDevices.ts`, `useSyncedWorkspaces.ts`, proxy example files (nginx, traefik, Caddy, Kubernetes with TLS sidecar) and harness | 36 |
 | a3 | **`curvyo-dnssd-io`**, `curvyo-connector-io`, `curvyo-connector-core`, `curvyo-app`, `curvyo-sync-server`, `frontend` | moved `avahi/` and `dns_sd`, server `discovery.rs`, app browse command, `MyDevicesBlock.tsx`, connect page | 26 |
-| a4 | **`curvyo-account-core`** (settings codec only), `curvyo-sync-core`, `curvyo-sync-server`, `curvyo-editor-wasm`, `curvyo-ui-core`, `frontend` | `relay/limits.rs`, new `relay/delete.rs`, server `admin_socket.rs`, `accounts_store.rs` (settings), wasm sync glue, Sync block | 30 |
+| a4 | **`curvyo-account-core`** (settings codec only), `curvyo-sync-core`, `curvyo-sync-server`, `curvyo-editor-wasm`, `curvyo-ui-core`, `frontend` | `relay/quota.rs`, new `relay/delete.rs`, server `admin_socket.rs`, `accounts_store.rs` (settings), wasm sync glue, Workspace block | 30 |
 | b1 | `curvyo-account-core`, `curvyo-sync-server`, `frontend`, `deny.toml`, CI | account-core records, session, throttle, admin rule; server `data_dir.rs` (format 3), `oidc.rs`, `api.rs`, `accounts_store.rs`, `audit.rs`, `tests/support/oidc_provider.rs`, sign-in pages | 47 |
 | b2 | `curvyo-sync-core`, `curvyo-account-core`, `curvyo-sync-server`, `curvyo-editor-wasm`, `curvyo-ui-core`, `frontend` | `frame` (`Ticket`, `Link`), `relay/admission` policy, server `tickets.rs`, admin API, `ShareTab.tsx`, admin view | 40 |
 | b3 | `curvyo-app`, `curvyo-sync-server`, `frontend` | app loopback sign-in, credential store record, server `/api/oidc/start?app=`, account page sessions | 14 |
@@ -740,24 +740,35 @@ Commit 4: acceptance and docs
 
 ### a4 Room full and delete from server (commits: 1 quota and delete in the relay, 2 admin and client, 3 UI and docs)
 
-- [ ] Q1 Quotas in `relay::Limits`: room bytes on disk (keyring, log, snapshots), room quota 2 GB,
-      instance total unset; `Nack{full}`; a snapshot upload admitted while the room after swap and
-      prune is no larger (a full room can compact); `Usage{used, quota}` after `Welcome` and on
-      change at most once a minute; a raised quota resumes without re-pairing. Tests first:
+- [x] Q1 Quotas in `relay/quota.rs` (ADR 17n3 notes 2026-12-13): stored bytes counted from the relay's
+      index (keyring entries, live record envelopes, current snapshot parts; file framing and staged
+      parts not counted), quotas passed in by `Relay::set_quotas` (room quota default 2,000,000,000
+      bytes, instance total unset); `Nack{full}` (reason 3) for a push; a snapshot upload admitted
+      while the room after swap and prune is within the quotas or no larger (a full room can
+      compact), else staged parts dropped and `Nack{client_id: 0, full}`; keyring entries never
+      refused; `Usage` (tag `0x91`, `used u64 ‖ quota u64`, the room's own quota) after `Welcome` and
+      on the tick when changed, at most once per 60 s per connection; protocol stays 4; a raised
+      quota resumes without re-pairing. Tests first:
       simulator at the quota, others keep syncing what fits, nothing stored is lost, a compaction in
       a full room is admitted, a raised quota resumes. Criterion 11.
-- [ ] Q2 Instance settings store. **Gap, resolved as a Proposal:** 1zr0 decision 4 puts instance
-      settings in the data directory, k68q puts them in `accounts/accounts.json`, and no accounts
-      store exists before b. **(Proposal)** create `curvyo-account-core` now with only the
-      `InstanceSettings` record and the `accounts.json` codec (`format = 1`, golden file, empty
-      accounts list), and the server's `accounts_store.rs` writing it (temp, `fsync`, rename,
-      directory `fsync`). b1 adds accounts and sessions to the same file with no move and no
-      migration. The crate is authorised by 1zr0; it builds for `wasm32` and `getrandom` is on its
-      ban list from the first commit. Alternative if the architect objects: `settings.json` now and a
-      move in b1. Test first: round trip, golden, a quota survives a restart. Criterion 11.
-- [ ] Q3 `DeleteRoom{signature}` over `"curvyo-delete-room-v1" ‖ room ‖ nonce` by a current admin of
-      the room; tombstone `<data>/tombstones/<room hex>`; `Refused{deleted}` to every connection; a
-      later `Hello` or genesis for the id refused; the directory removed at once. New
+- [x] Q2 Instance settings store. **Decided 2026-12-13 (architect; notes in ADRs 1zr0, k68q, rz9m):**
+      create `curvyo-account-core` now with only `settings` (`InstanceSettings`: `room_quota`,
+      `total_quota`, defaults, validation) and `accounts_file` (the `accounts.json` codec, `format =
+      1`, the exact text of the k68q note, golden file, empty accounts list); the server's
+      `accounts_store.rs` writes `<data>/accounts/accounts.json` (temp, `fsync`, rename, directory
+      `fsync`) at the first settings change, a missing file meaning the defaults. Data format 2
+      declares that file (rz9m note), so b1 adds accounts and sessions with no move and no
+      migration. The crate builds for `wasm32`, and `getrandom` is on its ban list from the first
+      commit. Test first: round trip, golden, a quota survives a restart. Criterion 11.
+- [x] Q3 `DeleteRoom{signature}` over `"curvyo-delete-room-v1" ‖ room ‖ nonce` by a current admin of
+      the room (client tag `0x11`; the nonce is the connection's own `Challenge` nonce; admin is
+      `Role::Admin` in the relay's keyring; otherwise `Refused{forbidden}`); tombstone
+      `<data>/tombstones/<room hex>`, an empty file; `Refused{deleted}` (reason 12) to every
+      connection; a later `Hello` for the id refused `deleted` once its `Proof` verifies; the
+      directory removed at once. Store order (ADR 17n3 note 2026-12-13): `tombstones/` and its sync,
+      the tombstone and its directory sync (commit point; a failure before it is a store failure,
+      the room comes back and the requester gets `Nack{client_id: 0, store}`), then the room
+      directory's removal (a failure is logged; the start finishes it before the room scan). New
       `relay/delete.rs`, `StoreOp::Delete`. Tests first: admin deletes, non-admin refused, replayed
       signature on a new connection refused (nonce), a stranger who knows the id cannot re-create
       it, the directory is empty of keyring, log and snapshot. Criterion 12. Security document:
@@ -767,20 +778,147 @@ Commit 4: acceptance and docs
       writes the number last and prints what it did. Tests first: A4's format-1 fixture migrates to 2
       byte-identical apart from the marker; a directory of format 3 is refused; a tombstone written
       under 2 survives a restart; the `tombstones/` directory exists only after a deletion.
-- [ ] Q4 `admin_socket.rs`: `<data>/admin.sock` mode `0600` and `curvyo-sync-server admin rooms |
-      delete-room <id> --confirm <id> | settings`; `rooms` lists id, size, record count, device
-      count, last activity only. Tests first: no output contains a name or content marker; mode
-      `0600`; a confirm mismatch refuses. Criteria 12, 13.
-- [ ] Q5 (A-UI) Client and UI: the client handles `Usage`, `Nack{full | rate | store}` and
-      `Refused{deleted}` in `curvyo-sync-core::client` and the `curvyo-editor-wasm` glue; texts in
-      `curvyo-ui-core`; the Sync block's "<used> of <quota>" line and the 90 and 100 percent
-      messages (the count only, no verbose hint labels); "Delete from server" in
-      `MyDevicesBlock.tsx` for a device-group admin with the confirm naming what is deleted and what
+- [x] Q4 `admin_socket.rs` in `curvyo-sync-server` (no `-ctl` crate): `<data>/admin.sock` mode
+      `0600` (bound in `admin.sock.d` (0700), `chmod`, rename; peer uid checked), one JSON line each way
+      as in ADR 1zr0's note of 2026-12-13, and `curvyo-sync-server admin rooms | delete-room <id>
+      --confirm <id> | settings | settings set <key> <value>` with ux-notes 7.6's texts; `rooms`
+      lists id, size, record count, device count, last activity only. Tests first: no output
+      contains a name or content marker; mode `0600`; a confirm mismatch refuses with exit 2 and
+      sends nothing. Criteria 12, 13.
+- [x] Q5 (A-UI) Client and UI: the client handles `Usage`, `Nack{full | rate | store}` (a push
+      nacked `full` is sent again at the next `Usage` with room or after 60 s; `client_id` 0 is a
+      snapshot or deletion) and `Refused{deleted}` (terminal: no reconnect) in
+      `curvyo-sync-core::client` and the `curvyo-editor-wasm` glue; texts in `curvyo-ui-core`; the
+      usage in the Workspace block's tooltip and accessible description and the 90 and 100 percent
+      lines (ux-notes 7.1, 7.2; the count only, no verbose hint labels); "Delete from server" in
+      the Workspace block of the Share tab for an admin of the room (ux-notes 7.4, criterion 12),
+      with the confirm naming what is deleted and what
       stays; "Deleted on the server" on next connect with the local copy kept and share-again as a
       new room; "the server cannot store". Tests first: ui-core string tests, Vitest for the states,
       a wasm test with the simulator for the deleted state. Criteria 11, 12, 16 (app).
-- [ ] Q6 Acceptance (tester): 11, 12, 13, 16, and 17 against the finished guide (quota, deletion and
+- [x] Q6 Acceptance (tester): 11, 12, 13, 16, and 17 against the finished guide (quota, deletion and
       admin command parts); debt entry closes its quota half.
+
+**a4 build notes (implementer, 2026-12-13).** Q1: `relay/quota.rs` (pure: `Bytes`, `Quotas`,
+`ROOM_QUOTA_DEFAULT`, `USAGE_INTERVAL_MS`, the allowance and the due rule), `relay/usage.rs` (the
+`Relay` side: `set_quotas`, `quotas`, `stored_bytes`, `Usage` after `Welcome` and on the tick); a
+room keeps running counters of its live record bytes and snapshot bytes, the instance sum is added
+up from the rooms only when a total is set **(Proposal)**. Nothing of Q1 reaches the server except
+the `Usage` frame and `Nack{full}` going through the existing hub; the server still has to call
+`Relay::set_quotas` (Q2 at start, Q4 on a change). The existing suites needed two changes:
+`frames.rs` took reason 3 out of its malformed examples (it is `full` now), and two `relay_rules.rs`
+assertions expect the `Usage` after `Welcome`. The simulator ticks the relay each step and gives a
+`Usage` frame a fixed latency, so that no seed of an older suite draws a different schedule (one
+tester test, `acceptance_0097_tester::a_leaver_whose_leave_was_lost_can_be_added_back`, asserts on
+a state that A reaches by chance within a 20 ms latency window; an extra random draw exposed it).
+Q2: `curvyo-account-core` (`settings`: `Bytes`, `InstanceSettings`, `SettingKey`, `QUOTA_MIN`,
+`ROOM_QUOTA_DEFAULT`, `with` and `validate`; `accounts_file`: `encode`, `decode`, golden
+`accounts_v1_settings.json`) and `curvyo-sync-server/src/accounts_store.rs` (`load_settings`,
+`save_settings`, `quotas_of`, all public). The start reads the file before the hub starts and calls
+`Relay::set_quotas`; it prints them on the `startup scan done` line (`room quota <n> bytes, total quota off|<n> bytes`; a line of its own would break the lifecycle-lines test of criterion 36); a damaged file stops
+the start (a quota is never silently dropped). The crate has its own `Bytes`, as `curvyo-sync-core`
+has; `quotas_of` converts. Q4 needs: validate with `InstanceSettings::with`, `save_settings` first,
+then `Relay::set_quotas(quotas_of(..))` in the hub. The data format marker is still 1 here; Q3
+raises it to 2 and so makes an a1 to a3 binary refuse a directory that holds this file.
+
+**a4 build notes, Q3 (implementer, 2026-12-13).** `DeleteRoom` is `ClientFrame::DeleteRoom`
+(`frame/codec_client.rs`), the refusal is `RefusalReason::Deleted` (12), the relay side is
+`relay/delete.rs` (`delete_room_message`, `Relay::delete_room` for the operator, `Relay::tombstoned`,
+`Relay::with_tombstones`, `StoreOp::Delete`). The challenge nonce is kept in `Stage::Proven` and
+`Stage::Admitted` (no side map). A protocol below 4 sending `DeleteRoom` is refused `protocol`. The
+tombstone set is checked in `admission::proof`, after the signature verifies, so a stranger gets
+`deleted` and the genesis stage is never reached. **Clarification of ADR 17n3's order (Proposal):**
+the relay forgets the room and closes every connection of it at once, the requester included; when
+the store write fails the shell's existing failure path reads the room back (`store_failed` takes the
+id out of the set) and the requester is sent `Nack{0, store}` from `undo_deletion`, before its close
+(the connection itself cannot stay: the relay already forgot it); the other connections reconnect
+and find the room. `Store::delete_room` returns the removal step's failure as a value (the hub logs
+it, the deletion stands); `Store::open` finishes pending removals before the room scan and reads the
+tombstone ids (`Store::tombstones`). `MemoryStore` gained `tombstones`. `room.rs` was 515 lines: the
+snapshot upload handlers moved to `relay/room_snapshot.rs` (440 and 101 lines). Data format 2:
+`DATA_FORMAT` is 2, `Opened::Migrated` is a directory marked 1 (marker rewritten, nothing else), an
+unmarked directory with rooms stays `AsIs` and is marked 2. **Two tester tests of PR a1 were
+changed** because the decided format changed (`acceptance_yccg_a1_tester_start.rs`: the marker is
+`format = 2`, and the refused "newer" numbers are 3 and 99); `data_dir_format_1.rs` likewise. The
+security document and `docs/guides/sync-server.md` carry the exact bytes and the upgrade note.
+
+**a4 build notes, Q4 (implementer, 2026-12-13).** Modules of `curvyo-sync-server`: `admin_wire.rs`
+(the JSON lines, parsed by hand from `serde_json::Value`, replies written with the ADR's key order),
+`admin_socket.rs` (bind in the private directory `admin.sock.d` (0700), `chmod 0600`, rename; peer uid; at most 64 KiB in 5 s;
+a bad line is answered `invalid` and the rest of what the client sends is drained for at most 1 s
+and 1 MiB so the reset does not eat the answer), `hub_admin.rs` (carried out by the hub between two
+messages through `ToHub::Admin` and a one-shot), `admin_text.rs` (sizes, UTC times, the lines) and
+`admin_command.rs` (the command line, blocking `std` socket, no runtime). `Hub::with_settings` gives
+the hub the data directory and the settings it read. `serde` and `serde_json` join the server's
+dependencies (workspace, already locked; no new package in `Cargo.lock`). **Proposals:** `settings
+set` takes a whole number with `kB MB GB TB` (decimal) or bytes, `off` for the total; a quota is
+shown exactly (`5 GB`, `1500 MB`, else bytes); a room's size is rounded (`412 MB`); `admin` takes
+`--data` and `--config` as the server does; exit 1 for what the server answered no, 2 for a wrong
+command line, a mismatched `--confirm` or a refused value. The data directory now holds `admin.sock`
+while the server runs: eleven test helpers that walk the directory skip it (tester tests of a0, a1,
+a2, 0095 and 0096 among them; their assertions are unchanged). The peer-uid refusal is a pure
+function with a unit test; a foreign uid cannot be made in the test environment.
+
+**a4 build notes, Q5 (implementer, 2026-12-13).** Client: `ClientSession` keeps `usage`, `blocked`
+(`write_blocked`, `waiting`), a `full_hold` (a push nacked `full` is held, no push goes out at all,
+until a `Usage` with room for the smallest waiting push or `FULL_RETRY_MS` = 60 s; `rate` and
+`store` keep the 1 s retry) and the `Challenge` nonce; events `Usage`, `Deleted{requested}` (replaces
+`Refused(deleted)`, the session ends) and `DeleteFailed`; `delete_room()` for an admin. A refused
+snapshot (`Nack{0, full}`) is asked for again after the next stored push. The relay's `Usage` comes
+at most once a minute, so a raised quota resumes within about a minute (the simulator test runs 60
+s). The existing `a_raised_quota_resumes_without_reconnecting` window grew from 5 s to
+`USAGE_INTERVAL_MS + FULL_RETRY_MS` for that reason. The simulator's `restart_relay` now passes the
+store's tombstones. Texts: `curvyo-ui-core::cloud_storage_text`. Glue: `session/sync_storage.rs`
+(the `storage`, `delete` and `deleted` parts of `share_view_json`, `delete_from_server`,
+`SyncEnd::Deleted`), `wasm_storage.rs`. **Proposals:** a deletion leaves no record on disk (a closed
+app learns it again on its next connect, so no new file format); `DeleteFailed` text "the server
+cannot store the deletion"; the confirm's reach words ("your 3 devices and for Ben", "you" for one
+own device); the deleting hand-over of a device that asked is automatic (no OK), the others press OK.
+**Not done (open for the lead):** the My devices block and background workspaces (a workspace that
+is not open) do not show "Deleted on the server" or the full and cannot-store lines; a background
+runner that is refused `deleted` stops and is tried again every `RETRY_MS`; the device group's own
+room has no delete. `clippy::large_futures`: two tester tests of 0097 got `Box::pin` because the
+session grew.
+
+**a4 build notes, after the architect review (implementer, 2026-12-13).** R1: `genesis_or_claim`
+takes the tombstones and refuses a tombstoned id `deleted` before any entry is decoded
+(`relay/admission.rs`; tests `relay_delete.rs` and `delete_socket.rs`, both `..._proven_before_the_deletion_...`).
+R2: a background runner whose link ended `deleted` is written off with `stopSyncing` and not retried
+(`lib/endedRunner.ts`, `useSyncedWorkspaces.ts`, `useDevices.ts`; `tests/endedRunner.test.ts`); while the
+group is offline it waits without dialling. R3a: the admin socket is bound in the private directory
+`admin.sock.d` (mode 0700); the stale sweep removes a leftover one; the data directory's path may be at
+most 83 bytes (92 before). R3b to R3d, S2 text: security document, ADR 17n3 and 1zr0 notes,
+`docs/guides/sync-server.md` as the review wrote them. R4: `client/answers.rs` (the relay's answers to
+pushes and the end of a session) split off `client/inbound.rs` (429 lines now); `MemoryStore::apply`,
+`Snapshots::stage`, `Server::start_on` and the group's `on_event` lost an arm or a block into helpers.
+R5: three debt entries. S1: `Store::delete_room` syncs the removal of a tombstone it takes back and
+counts a failed removal as committed. S2: a failing admin socket start stops the serve task and the
+hub. S3: `delete_room` on a protocol 3 fallback is `Offline`. S4: a held push resumes when the free
+room covers its sealed size (plaintext + 79). S5: the two public `stored_bytes` return `Bytes`. S6: the
+B1.0 line. Tester tests: none changed. One more finding (tester observation): a device that joins
+with an invite of a room deleted meanwhile got the deleted alert and a notice promising a local copy;
+the joining link now ends as a refused invite (`sync_storage.rs` `sync_deleted`, test
+`a_joiner_of_a_deleted_room_is_not_told_its_copy_stays`).
+
+**a4 build notes, UX review 2 fixes (implementer, 2026-12-13).** 1: `on_ack` (`client/inbound.rs`)
+cleared `blocked` for any acknowledged push, so the `Ack` of the small update the real relay stores
+beside a refused picture wiped the full state while the picture was held (the 60 s late alert); it now
+clears only when neither `full_hold` nor `retry_nacked` is set (`sim_quota`, `an_ack_of_a_small_edit_...`).
+This was the cause of D2; its debt entry is gone. The alert names the quota of the latest `Usage`
+(`storage_json`); `Usage` comes at most once a minute and `Nack` carries no quota, so after an operator
+lowers the quota while connected it can name the old one until the next `Usage` (explained, not fixed).
+2 **(Proposal)**: `ClientSession` keeps `first_record` (`Awaited` for an invite joiner until a
+`Record` arrives); `on_usage` calls `resync()` when `used` grew over the last `Usage`, the session is
+joined and caught up, and the flag is set (`client/answers.rs`; `sim_quota`,
+`a_waiting_joiner_gets_the_snapshot_stored_after_it_connected`). The relay has no cheap existing path
+to send a newly stored snapshot to admitted connections (`relay/room_snapshot.rs` sends it to none).
+The joiner's tab shows "Resyncing..." for the moment of the reconnect. Rule in ADR 17n3 notes and the
+security document. 3: `WorkspaceShareBlock.tsx` keeps `focusInvite` until `[data-invite-person]`
+exists (`deletedAlert` in the dependencies). 4: `endDeleted` also calls `setInvite(null)`. 5:
+`full_state(0)` and `cannot_store_state(0)` have no count (`cloud_storage_text.rs`; the pill name
+follows); UX notes 7.2 has the dated note.
+
+**a4 tester notes, Q6 (tester, 2026-12-13).** Written from criteria 11, 12, 13, 16, the a4 part of 17 and the security summary before the code was read. `curvyo-sync-server/tests/acceptance_yccg_a4_tester.rs` (19 tests: the real binary with its admin command and `admin.sock` mode, real clients through the `support` devices for the quota, deletion, tombstone, offline return, read-only data and the marker search, the format 1 and 3 starts, the guide's text); `curvyo-ui-core/tests/acceptance_yccg_a4_tester.rs` (13 tests: the UX 7.1 to 7.5 texts and the 90 and 100 percent rules). Nightly: `a4_c11_a_full_room...` (62 s, the resume after a raise waits for `FULL_RETRY_MS`, 60 s); listed in `.config/nextest.toml`. Gate 2026-12-13: fmt and clippy clean, `cargo nextest run --workspace` 23093 passed, 307 skipped, `cargo doc` clean, frontend 2698 tests (2488 pass, 0 fail, 210 skipped), oxlint 0 errors. Not covered from outside: the content marker (only the name marker is put in), ENOSPC (read-only is simulated with permissions), the usage tooltip and the Share tab's button, focus and 400 ms arming (frontend), the packet capture, and the guide's examples (criterion 17 is checked by its phrases only).
 
 ## Slices b to e at task level
 
@@ -790,11 +928,15 @@ crates build for `wasm32-unknown-unknown`.
 ### Slice b: accounts by OpenID Connect (G-SEC before b1, b2, b4)
 
 **b1 Sign in with your OpenID provider**
-- B1.0 Data directory format 3 (rz9m decision 1): `accounts/` joins the layout; migration 2 to 3 rewrites
-  and copies nothing, writes the number last under the lock and prints what it did, so that a slice-a
-  binary refuses a directory whose rooms may need a login. Tests first: A4's format-1 fixture migrates
-  to 3 byte-identical apart from the marker and `accounts/`; a slice-a binary refuses the result. Criterion
-  14 (still "opened as is").
+- B1.0 Data directory format 3 (rz9m decision 1 and note 2026-12-13): accounts inside `accounts/accounts.json`,
+  `accounts/sessions.json` and `accounts/audit.log` join the layout (the file with settings only is format
+  2's, from a4); migration 2 to 3 rewrites, copies and creates nothing, writes the number last under the
+  lock and prints what it did, so that a slice-a binary refuses a directory whose rooms may need a login.
+  Tests first: A4's format-1 fixture migrates to 3 byte-identical apart from the marker; an a4 directory
+  with `accounts/accounts.json` keeps it byte-identical; a slice-a binary refuses the result. Criterion
+  14 (still "opened as is"). Write `accounts/accounts.json` with mode 0600 from its first account
+  (slice b puts issuers, subjects and display names in it; a4 writes it with the umask's mode,
+  `store::replace`; architect review S6).
 - B1.1 `curvyo-account-core` (adds to Q2): account, session and link records and codec
   (`accounts.json`, `sessions.json`, goldens); session lifetimes (idle 7 d, absolute 30 d, admin
   window 12 h, as named constants); sign-in throttle (30 starts per minute, then 2^(n−50) s for
@@ -1264,8 +1406,9 @@ open points 6 (criterion 14 versus a rewrite: a1 writes a marker only) and 7 (`/
    adds only if the words stay).
 6. **A message of exactly 64 MiB** (49wc decision 8's tester run) is refused by design
    (`MAX_MESSAGE_LEN` includes the frame head); W5 uses the largest accepted size.
-7. **Instance settings before accounts:** Q2's Proposal (create `curvyo-account-core` in a4 with only
-   settings).
+7. **(Closed 2026-12-13, architect.)** Instance settings before accounts: `curvyo-account-core` in a4
+   with only settings and the `accounts.json` codec; the file is data format 2's (ADRs 1zr0, k68q,
+   rz9m notes of 2026-12-13).
 8. **(Closed 2026-12-09, architect.)** `tombstones/` is data format 2, raised in a4 by Q3; accounts
    are 3 (B1.0), tags 4 (C2.1); ADR rz9m decision 1, `adrs.md` dated note. No task order changes. One
    follow-up outside the plan: the specification's criterion 103 says "data format 3" and needs
@@ -1289,3 +1432,35 @@ open points 6 (criterion 14 versus a rewrite: a1 writes a marker only) and 7 (`/
     `trusted_proxies` is set (A8's Proposal warning); memory and CPU on a Pi (E2d); one browser at a time
     and no browser during builds (RAM); the `openidconnect` release block (no release until the `rsa`
     ignore can go).
+
+**a4 build notes, UX review fixes (implementer, 2026-12-13).** Frontend: the deleted alert no longer
+takes the focus; "Deleting..." takes it when the confirm unmounts and Try again after a failure; the
+confirm's two buttons are 118 px; a deletion that arrives after the time-out is the other devices'
+path (`askedHere` in `lib/serverDelete.ts`: the deleted alert with OK); before OK the Share tab's state
+word is "Deleted on the server" and Invite person is hidden; a deletion ends an invite that was open
+(`inviteAfterSync` reset) and then focuses Invite person. Texts (`curvyo-ui-core`): the time-out
+sentence lost "Nothing was deleted." (the app cannot know it; the "cannot store" one keeps it, the
+server says so); `pill_name` takes the blocked sync state, so the pill's accessible name reads
+"Collaboration, 2 people, Server full, 1 change waiting" (its visible text already did). One tester
+expectation changed: `acceptance_yccg_a4_tester.rs`, the `delete_timeout` assertion in
+`a4_c12_a_timeout_says_that_nothing_was_deleted` (the test name still says it). **D1 (cause):** a
+snapshot the room refused `full` (`Nack{0, full}`) was asked for again only after the next stored
+push; a new share's first snapshot has none after it, so a raised quota never brought it and the
+room stayed empty. `ClientSession` now remembers the quota of the refusal and asks the app for the
+snapshot again (`SnapshotDue`) when a `Usage` shows a larger one (`sim_quota`). **D2 (not found):**
+the simulator and the wasm session show the full state within the same step for a vector edit and a
+pasted picture (`sync_storage_tests`), and no flicker over 130 s; the 30 to 35 s of the browser run
+could not be reproduced without it, a debt entry follows. **D3 (confirmed):** a failure of the
+directory removal after the tombstone is the designed path (`Store::delete_room`); the room is out of
+the relay, so `admin rooms` and every read are done; the security document and the guide now say it.
+
+**a4 build notes, third UX pass (implementer, 2026-12-13).** `on_ack` also keeps `blocked` while
+`snapshot_refused` is set: the small edit stored beside a refused share snapshot no longer lifts the
+full state (`sim_quota`). A joiner's wait now ends on a `Snapshot` record only (`first_record` in
+`received`), not on any record: a room that holds update records but no snapshot yet leaves the
+joiner waiting, and each `Usage` that shows a larger `used` resyncs it once. That cannot loop: the
+resync re-reads the same records, `usage` is kept, so the next resync needs growth again (extended
+`a_waiting_joiner_gets_the_snapshot_stored_after_it_connected`; the simulator ignores an update
+before a snapshot, as the app has no document to apply it to). The ADR 17n3 bullet and the security
+document now say "no snapshot yet". Frontend: Cancel of the Join field also leaves a refused join
+(`cancelLeavesSession` in `lib/joinPhase.ts`), so a deleted room's "This link is not valid." closes.

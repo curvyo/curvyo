@@ -166,3 +166,72 @@ versus local only (the spec wants it on every device).
 - Decision 6: Pairing and backup connections count against the unauthenticated limits.
 - Decision 6: An IPv6 source is its /64.
 - Decision 6 (implementer): the failed-proof window (`limits.failed_proof_window_ms`, default 60 s) is a setting like the other numbers.
+
+## Notes 2026-12-13 (`yccg-cloud` PR a4, architect pre-build pass)
+
+- Decision 6, what counts **(Proposal)**: a room's stored bytes are its keyring entries' bytes, the
+  envelope bytes of its live records and the envelope bytes of its current snapshot's parts (blobs
+  join in slice c). `curvyo-sync-core::relay` counts them from its own index (module `relay/quota.rs`,
+  no I/O; the server's startup scan fills the index as today). Not counted: the files' framing (13
+  bytes per log record, the snapshot and keyring headers) and staged snapshot parts (bounded by
+  `STAGED_BYTES_MAX`). `Usage.used` and the admin socket's room size are this one number. The quota
+  numbers are passed in by the server (`Relay::set_quotas`, at start and after every settings
+  change, from `accounts/accounts.json`, ADR k68q note 2026-12-13); the relay adds up the instance sum from its rooms' counters when a total is set
+  (Proposal of the build).
+- Decision 6, the checks: a push passes the rate first, then is refused `Nack{full}` when `used + len`
+  exceeds the room quota or, with a total set, the instance sum plus `len` exceeds the total. A
+  `Snapshot`, or the `last` `SnapshotPart`, is admitted when the room's size after its swap and prune
+  (used, minus the records it covers, minus the current snapshot, plus the new parts) is within the
+  quotas or no larger than before; otherwise its staged parts are dropped (`DropStagedParts`) and a
+  protocol 4 uploader gets `Nack{client_id: 0, full}` (a protocol 1 to 3 uploader nothing: the
+  snapshot is dropped as an older-than-stored one is today, the connection stays). `client_id` 0
+  means "not a push" (clients number pushes from 1). Keyring entries, a genesis included, are
+  counted but never refused by a quota: a removal or rotation must always land (ADR 0031 decision
+  6a). Lowering a quota below a room's use deletes nothing.
+- Decision 2, `Nack` and `Usage`: `Nack` reason 3 is `full` (wire unchanged, `client_id u64 ‖ reason
+  u8`). `Usage` is relay tag `0x91`, `used u64 ‖ quota u64` (little-endian), where `quota` is the
+  room's own quota, never the instance total or what is left of it (that would tell a room's
+  members how much the other rooms store). Protocol 4 only: sent right after `Welcome`, then on the
+  hub tick to each admitted connection whose last sent `(used, quota)` differs, at most once per
+  60 s per connection (`USAGE_INTERVAL_MS`). The client **(Proposal)** sends a push nacked `full`
+  again at the next `Usage` with room for it or after 60 s (`FULL_RETRY_MS`), never every
+  `NACK_RETRY_MS`; so a raised quota resumes writing within a minute, without re-pairing.
+- Decision 2, protocol number: stays 4. No release was cut since PR a1 (`frame/mod.rs`: later
+  frames of the epic join 4 until a release is cut), and a client built from a1 to a3 drops a frame
+  it cannot decode (`client/inbound.rs`), so it ignores `Usage`, reason 3 and reason 12. A client of
+  protocol 1 to 3 never receives `Usage`; a push over a quota closes it without a frame, as `rate`
+  and `store` do.
+- Decision 7, the frame: `DeleteRoom` is client tag `0x11`, `signature [64]` over
+  `"curvyo-delete-room-v1" ‖ room [16] ‖ nonce [32]`; the nonce is the `Challenge` nonce of the same
+  connection (kept in the admitted stage), the key is the connection's admitted identity, so a
+  signature is useless on any other connection. A current admin is `Keyring::role(identity) ==
+  Some(Role::Admin)` in the relay's replayed keyring when the frame arrives. A bad signature or a
+  non-admin gets `Refused{forbidden}` and a close; the room is untouched. New refusal reason 12
+  `deleted`.
+- Decision 7, order and crash safety: the relay emits `Store(Delete{room})`, then `Refused{deleted}`
+  and a close to every admitted connection of the room (protocol 1 to 3: a close without a frame),
+  forgets the room and adds its id to a tombstone set. The store (1) creates `tombstones/` if missing
+  and syncs `<data>`, (2) creates the empty file `tombstones/<room hex>` and syncs `tombstones/`
+  (the commit point), (3) removes `<room hex>/` and syncs `<data>`. A failure in (1) or (2) is a store
+  failure: the rescan finds the room, `store_failed` rebuilds it and takes the id out of the set, and
+  a protocol 4 requester gets `Nack{client_id: 0, store}`. A failure in (3) is logged and the
+  deletion stands. At start, before the room scan, every tombstone whose room directory still exists
+  gets it removed (a crash between 2 and 3), and the tombstoned ids are passed to the relay. The
+  admin socket's `delete-room` calls the same relay function without a signature.
+- Decision 7, where a deleted id is refused: when the `Proof` of a `Hello` for it verifies (where
+  membership is decided today), so nothing about the room reaches an unproven connection, and the
+  genesis stage is never reached for that id. A tombstone is an empty file named by the 32 lowercase
+  hex digits of the id; the server never removes one.
+- Correction (a4 review): the tombstone set is also checked in the genesis-or-claim stage, so a
+  connection proven before the deletion cannot send a genesis for the id afterwards.
+- Waiting joiner (a4 UX review 2) **(Proposal of the build)**: the relay sends a snapshot only at an
+  admission, so a joiner admitted to a room that held nothing (the first snapshot was refused `full`)
+  would wait for ever once the snapshot is stored. A session that is admitted, joined as an invite, has
+  received no snapshot yet and gets a `Usage` whose `used` is larger than the last one it saw reconnects
+  (the existing `resync`), once per `Usage`; no frame and no relay change. The relay has no existing
+  path that sends a newly stored snapshot to connections that hold none (`relay/room_snapshot.rs`
+  swaps it in and sends it to no one); building one is the alternative.
+- A held push keeps the full state: an `Ack` of another push does not clear `blocked` while a push
+  refused `full` or rate-limited is still held (`full_hold`, `retry_nacked`); the UI shows the state
+  from the first refusal. The full alert names the quota of the latest `Usage`, which the relay sends
+  at most once a minute; after an operator lowered the quota the alert can name the old one until then.
