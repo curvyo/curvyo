@@ -428,7 +428,7 @@ pub(crate) fn read_path_snapshot(id: NodeId, meta: &LoroMap) -> Option<PathSnaps
 /// missing or malformed value (see `read_closed` et al.), so a document with
 /// those fields merely absent or odd-shaped is not "damaged", just reverting
 /// to defaults, matching slice 1's forward-compatible reading stance.
-pub(crate) fn validate_path_tree(loro: &LoroDoc, paths_tree_key: &str) -> bool {
+pub(crate) fn validate_path_tree(loro: &LoroDoc, paths_tree_key: &str, opaque_ok: bool) -> bool {
     let tree = loro.get_tree(paths_tree_key);
     // Without the history marker no object may carry extended path data; the one walk over the
     // tree checks both.
@@ -438,7 +438,7 @@ pub(crate) fn validate_path_tree(loro: &LoroDoc, paths_tree_key: &str) -> bool {
         None => validate_unmarked_object_node,
     };
     crate::sketch_page::valid_claims(&loro.get_map(crate::document::ROOT_MAP))
-        && crate::group_tree::validate_tree(&tree, node_ok)
+        && crate::group_tree::validate_tree(&tree, node_ok, opaque_ok)
 }
 
 /// [`validate_object_node`] for a document without the extended-history marker.
@@ -490,6 +490,8 @@ fn validate_object_node(tree: &LoroTree, id: loro::TreeID) -> bool {
         {
             crate::registration_mark_codec::validate_mark_node(&meta)
         }
+        // An unknown tag lands here as Damaged: `validate_tree` lets an opaque node through only
+        // for a file that lists an unknown non-required feature (ADR dqvc decision 11c).
         ShapeTag::Present(shape) => crate::shape_codec::validate_primitive_node(&meta, &shape),
         ShapeTag::Absent => validate_path_node(&meta),
         ShapeTag::Mistyped => false,

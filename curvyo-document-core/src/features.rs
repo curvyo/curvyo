@@ -120,6 +120,13 @@ pub(crate) fn check(
     Ok(notice)
 }
 
+/// Whether the list holds a feature this build does not know, or knows at a lower version.
+pub(crate) fn has_unknown(registry: &[Feature], entries: &BTreeMap<String, FeatureEntry>) -> bool {
+    entries
+        .iter()
+        .any(|(name, entry)| entry.v > known_version(registry, name))
+}
+
 /// The feature list a save writes: the features `document` uses, plus every entry of the opened
 /// file this build does not know (or knows at a lower version), which it cannot judge and so
 /// never drops (ADR dqvc decision 9).

@@ -153,23 +153,46 @@ pub(crate) enum LeafKind {
     Generated,
     /// A registration mark (`shape = "registration_mark"`, ADR 0081 §1).
     RegistrationMark,
+    /// A tag of a newer build (ADR dqvc decision 11c): kept untouched, never read, drawn or moved.
+    Opaque,
+}
+
+/// The `shape` tag of a sketch object.
+pub(crate) const SHAPE_SKETCH: &str = "sketch";
+
+/// The kind of a leaf by its `shape` tag; a tag this build does not know is [`LeafKind::Opaque`].
+fn kind_of_tag(tag: &str) -> LeafKind {
+    match tag {
+        SHAPE_SKETCH => LeafKind::Sketch,
+        crate::clone_codec::SHAPE_CLONE => LeafKind::Clone,
+        crate::text_codec::SHAPE_TEXT => LeafKind::Text,
+        crate::image_codec::SHAPE_IMAGE => LeafKind::Image,
+        crate::dimension_codec::SHAPE_DIMENSION => LeafKind::Dimension,
+        crate::generated_codec::SHAPE_GENERATED => LeafKind::Generated,
+        crate::registration_mark_codec::SHAPE_REGISTRATION_MARK => LeafKind::RegistrationMark,
+        SHAPE_RECT
+        | SHAPE_ELLIPSE
+        | SHAPE_POLYGON
+        | SHAPE_STAR
+        | crate::operation_codec::SHAPE_OPERATION
+        | crate::fixture_job_codec::SHAPE_FIXTURE_JOB
+        | crate::manufacturing_codec::SHAPE_PLACEMENT
+        | crate::manufacturing_codec::SHAPE_FIXTURE
+        | crate::manufacturing_codec::SHAPE_FIXTURE_SLOT
+        | crate::manufacturing_codec::SHAPE_FIXTURE_SET => LeafKind::Primitive(tag.to_owned()),
+        _ => LeafKind::Opaque,
+    }
+}
+
+/// Whether this build knows the `shape` tag `tag`. A leaf with any other tag comes from a newer
+/// build and is kept untouched (ADR dqvc decision 11c).
+pub(crate) fn is_known_shape(tag: &str) -> bool {
+    kind_of_tag(tag) != LeafKind::Opaque
 }
 
 /// The kind of the leaf `meta` holds.
 pub(crate) fn leaf_kind(meta: &LoroMap) -> LeafKind {
-    match read_shape_tag(meta) {
-        None => LeafKind::Path,
-        Some(tag) if tag == "sketch" => LeafKind::Sketch,
-        Some(tag) if tag == crate::clone_codec::SHAPE_CLONE => LeafKind::Clone,
-        Some(tag) if tag == crate::text_codec::SHAPE_TEXT => LeafKind::Text,
-        Some(tag) if tag == crate::image_codec::SHAPE_IMAGE => LeafKind::Image,
-        Some(tag) if tag == crate::dimension_codec::SHAPE_DIMENSION => LeafKind::Dimension,
-        Some(tag) if tag == crate::generated_codec::SHAPE_GENERATED => LeafKind::Generated,
-        Some(tag) if tag == crate::registration_mark_codec::SHAPE_REGISTRATION_MARK => {
-            LeafKind::RegistrationMark
-        }
-        Some(tag) => LeafKind::Primitive(tag),
-    }
+    read_shape_tag(meta).map_or(LeafKind::Path, |tag| kind_of_tag(&tag))
 }
 
 pub(crate) fn write_shape_tag(meta: &LoroMap, shape: &str) {

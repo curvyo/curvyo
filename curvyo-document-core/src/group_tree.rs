@@ -184,7 +184,11 @@ pub(crate) fn parents_of(tree: &LoroTree, ids: &[TreeID]) -> Vec<Option<TreeID>>
 /// children, a group carries no anchors and no shape tag, and no chain holds more than
 /// [`MAX_GROUP_DEPTH`] groups. `node_ok` validates what is stored in one leaf node. A cycle cannot
 /// be stored in a Loro tree, so only the depth needs a bound.
-pub(crate) fn validate_tree(tree: &LoroTree, node_ok: fn(&LoroTree, TreeID) -> bool) -> bool {
+pub(crate) fn validate_tree(
+    tree: &LoroTree,
+    node_ok: fn(&LoroTree, TreeID) -> bool,
+    opaque_ok: bool,
+) -> bool {
     let mut stack: Vec<(TreeID, usize)> = children_of(tree, None)
         .into_iter()
         .map(|id| (id, 0))
@@ -202,7 +206,17 @@ pub(crate) fn validate_tree(tree: &LoroTree, node_ok: fn(&LoroTree, TreeID) -> b
         }
         match meta.get(KEY_GROUP) {
             None => {
-                if !children.is_empty() || !node_ok(tree, node) {
+                // An opaque node of a newer build (ADR dqvc decision 11c) passes only when the
+                // file lists an unknown non-required feature; its children are kept, not read.
+                let opaque = matches!(
+                    crate::shape_codec::leaf_kind(&meta),
+                    crate::shape_codec::LeafKind::Opaque
+                );
+                if opaque {
+                    if !opaque_ok {
+                        return false;
+                    }
+                } else if !children.is_empty() || !node_ok(tree, node) {
                     return false;
                 }
             }

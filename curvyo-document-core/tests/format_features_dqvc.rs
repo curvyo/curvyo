@@ -220,3 +220,129 @@ fn the_registry_keeps_every_released_feature() {
         );
     }
 }
+
+/// A newer file whose tree holds a node of a kind this build does not draw (ADR dqvc decision
+/// 11c): `shape = "future_blob"` with its own keys and one child node of its own.
+fn newer_file_with_unknown_node(features: &Value) -> Vec<u8> {
+    let mut ms = members(&newer_file(features));
+    let loro = loro::LoroDoc::new();
+    loro.import(member(&ms, "document.loro").unwrap()).unwrap();
+    let tree = loro.get_tree("paths");
+    let blob = tree.create(None).unwrap();
+    let meta = tree.get_meta(blob).unwrap();
+    meta.insert("shape", "future_blob").unwrap();
+    meta.insert("blob_payload", "opaque data").unwrap();
+    meta.insert("blob_size", 42).unwrap();
+    let child = tree.create(blob).unwrap();
+    tree.get_meta(child)
+        .unwrap()
+        .insert("child_key", "kept")
+        .unwrap();
+    loro.commit();
+    let snap = loro.export(loro::ExportMode::Snapshot).unwrap();
+    for m in &mut ms {
+        if m.0 == "document.loro" {
+            m.1.clone_from(&snap);
+        }
+    }
+    zip_of(&ms)
+}
+
+fn readonly_blob() -> Value {
+    json!({"future.blob": {"v": 1, "level": "readonly", "since": "1.5"}})
+}
+
+fn blob_text(ms: &Members) -> String {
+    loro_text(ms)
+}
+
+/// The keys of the opaque node's meta map in a packed file, and of its child.
+fn blob_keys(ms: &Members) -> (Vec<String>, Vec<String>) {
+    let l = loro::LoroDoc::new();
+    l.import(member(ms, "document.loro").unwrap()).unwrap();
+    let tree = l.get_tree("paths");
+    let keys = |id| {
+        let mut k: Vec<String> = tree
+            .get_meta(id)
+            .unwrap()
+            .keys()
+            .map(|k| k.to_string())
+            .collect();
+        k.sort();
+        k
+    };
+    let blob = tree
+        .nodes()
+        .into_iter()
+        .find(|id| {
+            tree.get_meta(*id)
+                .unwrap()
+                .get("shape")
+                .is_some_and(|v| format!("{v:?}").contains("future_blob"))
+        })
+        .expect("the opaque node is there");
+    let child = tree
+        .children(loro::TreeParentId::Node(blob))
+        .unwrap()
+        .into_iter()
+        .next()
+        .expect("its child is there");
+    (keys(blob), keys(child))
+}
+
+#[test]
+fn an_unknown_node_kind_in_a_file_without_an_unknown_feature_is_damaged() {
+    let file = newer_file_with_unknown_node(&json!({}));
+    assert!(matches!(unpack(2, &file), Err(OpenError::Damaged)));
+    // A feature this build knows does not make the tag known either.
+    let required = json!({"future.blob": {"v": 1, "level": "required"}});
+    assert!(matches!(
+        unpack(2, &newer_file_with_unknown_node(&required)),
+        Err(OpenError::FeatureRequired { .. })
+    ));
+}
+
+#[test]
+fn an_unknown_node_kind_is_kept_whole_through_open_and_a_relay_or_recovery_copy() {
+    let file = newer_file_with_unknown_node(&readonly_blob());
+    let d = unpack(2, &file).unwrap();
+    assert!(d.read_only_notice().is_some());
+    for bytes in [
+        pack_snapshot(&d, "1.0.0").unwrap(),
+        pack_recovery(&d, "1.0.0").unwrap(),
+    ] {
+        let text = blob_text(&members(&bytes));
+        for kept in ["future_blob", "opaque data", "child_key"] {
+            assert!(text.contains(kept), "{kept} lost");
+        }
+    }
+}
+
+#[test]
+fn an_unknown_node_kind_survives_an_edit_next_to_it_and_a_save() {
+    // The test file claims `optional` only to let `pack` run; the core mechanism is the same.
+    let file = newer_file_with_unknown_node(&optional());
+    let d = unpack(2, &file).unwrap();
+    let ids = d.object_ids();
+    assert_eq!(
+        ids.len(),
+        3,
+        "the opaque node is listed beside the two rectangles"
+    );
+    d.translate_objects(&ids, Vec2::new(5.0, 5.0)).unwrap();
+    d.delete_objects(&ids[1..2]).unwrap();
+    let saved = members(&pack(&d, "1.0.0").unwrap());
+    let text = blob_text(&saved);
+    let (blob, child) = blob_keys(&saved);
+    assert!(
+        ["blob_payload", "blob_size", "shape"]
+            .iter()
+            .all(|k| blob.iter().any(|b| b == k)),
+        "{blob:?}"
+    );
+    assert_eq!(blob.len(), 3, "no key added to the opaque node: {blob:?}");
+    assert_eq!(child, vec!["child_key".to_owned()]);
+    for kept in ["future_blob", "opaque data", "child_key"] {
+        assert!(text.contains(kept), "{kept} lost");
+    }
+}

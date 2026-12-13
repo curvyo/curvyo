@@ -227,6 +227,10 @@ fn raw_from_meta_with(
         });
     }
     if let Some(tag) = read_shape_tag(meta) {
+        // An opaque node of a newer build has no snapshot (ADR dqvc decision 11c).
+        if !crate::shape_codec::is_known_shape(&tag) {
+            return RawLeaf::Unreadable(id);
+        }
         return RawLeaf::Primitive(read_primitive_snapshot(id, meta, &tag));
     }
     path(meta).map_or(RawLeaf::Unreadable(id), RawLeaf::Path)

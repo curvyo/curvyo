@@ -600,6 +600,7 @@ pub(crate) fn object_in(tree: &loro::LoroTree, id: NodeId) -> Option<ObjectSnaps
         Some(shape) if shape == "sketch" => crate::sketch_read::read(id, &meta)
             .ok()
             .map(|sketch| ObjectSnapshot::Sketch(Box::new(sketch))),
+        Some(shape) if !shape_codec::is_known_shape(&shape) => None,
         Some(shape) => Some(ObjectSnapshot::Primitive(
             shape_codec::read_primitive_snapshot(id, &meta, &shape),
         )),

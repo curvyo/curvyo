@@ -96,7 +96,12 @@ impl Document {
         // problem. Validate on a copy first so rejected data cannot mutate the live document.
         let mut slot = self.import_trial.borrow_mut();
         let trial = self.caught_up_trial(slot.take());
-        let verdict = check_on_trial(&trial, bytes, shared);
+        let verdict = check_on_trial(
+            &trial,
+            bytes,
+            shared,
+            self.passthrough.borrow().opaque_ok || self.is_view_only(),
+        );
         if verdict.is_ok() {
             self.loro()
                 .import(bytes)
@@ -114,7 +119,7 @@ impl Document {
             let trial = self.loro().fork();
             // A fork decodes its containers and indexes its tree on first read; one check of
             // the whole tree here keeps that out of the first import.
-            let _ = crate::path_codec::validate_path_tree(&trial, OBJECTS_TREE);
+            let _ = crate::path_codec::validate_path_tree(&trial, OBJECTS_TREE, true);
             *slot = Some(trial);
         }
     }
@@ -138,7 +143,12 @@ impl Document {
 
 /// Imports `bytes` into `trial` and checks the result like an opened file; `trial` holds the
 /// bytes afterwards either way.
-fn check_on_trial(trial: &LoroDoc, bytes: &[u8], shared: bool) -> Result<(), SyncError> {
+fn check_on_trial(
+    trial: &LoroDoc,
+    bytes: &[u8],
+    shared: bool,
+    opaque_ok: bool,
+) -> Result<(), SyncError> {
     let before = trial.oplog_vv();
     let status = trial.import(bytes).map_err(|_| SyncError::Malformed)?;
     if status.pending.is_some() {
@@ -149,7 +159,7 @@ fn check_on_trial(trial: &LoroDoc, bytes: &[u8], shared: bool) -> Result<(), Syn
     if writes_newer_format(&alone, &VersionVector::default())
         || writes_newer_format(trial, &before)
         || !format_is_readable(trial)
-        || !crate::path_codec::validate_path_tree(trial, OBJECTS_TREE)
+        || !crate::path_codec::validate_path_tree(trial, OBJECTS_TREE, opaque_ok)
     {
         return Err(SyncError::Malformed);
     }
@@ -189,7 +199,8 @@ impl Document {
     /// # Errors
     /// [`SyncError::Malformed`] for bytes that are no snapshot this build reads.
     pub fn from_snapshot(peer_id: u64, bytes: &[u8]) -> Result<Self, SyncError> {
-        Self::from_loro_snapshot(peer_id, bytes).map_err(|_| SyncError::Malformed)
+        // A replica seed of a document this build already opened: it may hold opaque nodes.
+        Self::from_loro_snapshot_with(peer_id, bytes, true).map_err(|_| SyncError::Malformed)
     }
 }
 
