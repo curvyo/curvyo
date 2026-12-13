@@ -259,14 +259,17 @@ These are accepted behaviour or text that this spec changes. None of them is cha
 
 ## Open questions
 
-Defaults apply until answered; each is the customer's decision under CLAUDE.md §3. No question is open.
+Defaults apply until answered; each is the customer's decision under CLAUDE.md §3.
+
+No question is open.
 
 None.
 
 ### Answered
 
-All answered by the customer on 2026-12-08, except Fragen eypw, 4vp1 and xznn (2026-12-09) and fhad (2026-12-12).
+All answered by the customer on 2026-12-08, except Fragen eypw, 4vp1 and xznn (2026-12-09), fhad (2026-12-12) and 4zv2 (2026-12-13).
 
+- **Frage 4zv2 (CLOUD-DELETE-MEANING): A (2026-12-13).** "Delete from server" means: an admin of the workspace deletes its encrypted data on the cloud (keyring, log, snapshots) for all devices and people; every device keeps its local copy; the workspace can be shared again as a new room; it cannot be undone. The app has the button in the workspace's Share tab block (B, only the instance admin with `curvyo-sync-server admin delete-room` and no button in the app, declined). Built in PR a4.
 - **Frage fhad (CLOUD-AI-MODELS): A (2026-12-12).** The cloud's `connect-src` also allows exactly `https://models.curvyo.org`, so Remove background, Upscale and Denoise download their models in the web app on a cloud's origin (B, desktop-only on a cloud, and C, the cloud serves the models, declined). Criterion 3 gets this one exception.
 
 **Frage qe0w (CLOUD-OIDC-LIB): Which OpenID Connect code?** Answer: **B**, the `openidconnect` crate, not hand-written code. It pulls `rsa`, which carries advisory RUSTSEC-2023-0071, so `cargo deny` gets one documented exception (ADR k68q). The customer, translated: that is exactly why we do not build it ourselves; it is good that we are aware of the advisory, `rsa` will very likely be fixed, we are far from a release and can wait it out. Rejected: A, hand-written on crates already locked.

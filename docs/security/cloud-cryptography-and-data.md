@@ -85,7 +85,7 @@ Every label below is used verbatim as bytes. No two uses share a label.
 | `curvyo-connector pair confirm app`, `curvyo-connector pair confirm connector` | HMAC messages | C9 | Built | `spake.rs` `APP_CONFIRM`, `CONNECTOR_CONFIRM` |
 | `curvyo-connector-channel-v1` | Noise prologue prefix | C15 | Planned | ADR 0070 |
 | `curvyo-stream-tag-v1` | prefix of the stream tag hash | C5 | Planned | ADR 17n3 decision 1 |
-| `curvyo-delete-room-v1` | prefix of the `DeleteRoom` signature message | C3 | Planned | ADR 17n3 decision 2 |
+| `curvyo-delete-room-v1` | prefix of the `DeleteRoom` signature message: `"curvyo-delete-room-v1" ‖ room [16] ‖ nonce [32]`, 21 + 16 + 32 = 69 bytes | C3 | Built (PR a4 task Q3) | `curvyo-sync-core/src/relay/delete.rs` `DELETE_TAG`, `delete_room_message` |
 | `curvyo-backup-link-v1` | prefix of the `BackupLink` signature message | C3 | Planned | ADR zway decision 5 |
 | `curvyo-recovery-v1` | HKDF salt of the recovery code; infos `identity`, `wrap`, `id`, `write` | C4 | Planned | ADR zway decision 4 |
 | `curvyo.fontblob1` | 16-byte stream id of font blobs (not a key label; a fixed id inside sealed records) | none | Built | `curvyo-sync-core/src/library_blob.rs` `BLOB_STREAM_ID` |
@@ -313,6 +313,7 @@ One binary WebSocket message is one frame: tag `u8`, then the fields; a message 
 | 0x0e | BackupBegin | `id [16]` |
 | 0x0f | BackupPut | `write_key [32] ‖ signature [64] ‖ record` (E9, at most 4,096 bytes) |
 | 0x10 | BackupDelete | `signature [64]` |
+| 0x11 | DeleteRoom | `signature [64]` over `"curvyo-delete-room-v1" ‖ room [16] ‖ nonce [32]` (the nonce of this connection's own `Challenge`; protocol 4 only; Built in PR a4 task Q3, E4a) |
 
 | Tag | Relay frame | Fields |
 |---|---|---|
@@ -323,7 +324,7 @@ One binary WebSocket message is one frame: tag `u8`, then the fields; a message 
 | 0x85 | Ack | `client_id u64 ‖ seq u64` |
 | 0x86 | Peer | `connection u64 ‖ present u8 ‖ member [32] if present = 1` |
 | 0x87 | Awareness | `connection u64 ‖ envelope` |
-| 0x88 | Refused | `reason u8`: 1 used, 2 expired, 3 not-a-member, 4 too-large, 5 protocol, 6 removed, 7 unknown, 8 locked, 9 busy, 10 forbidden, 11 rate (protocol 4, Built in PR a1) |
+| 0x88 | Refused | `reason u8`: 1 used, 2 expired, 3 not-a-member, 4 too-large, 5 protocol, 6 removed, 7 unknown, 8 locked, 9 busy, 10 forbidden, 11 rate (protocol 4, Built in PR a1), 12 deleted (protocol 4, Built in PR a4 task Q3) |
 | 0x89 | Pong | none |
 | 0x8a | PairSlot | `slot u16 ‖ expires_in_s u32` |
 | 0x8b | PairJoined | `sid [16]` (K13) |
@@ -331,7 +332,8 @@ One binary WebSocket message is one frame: tag `u8`, then the fields; a message 
 | 0x8d | PairClose | `reason u8` |
 | 0x8e | BackupRecord | `record` |
 | 0x8f | BackupDone | none |
-| 0x90 | Nack | `client_id u64 ‖ reason u8` (1 rate, 2 store); protocol 4 only (Built in PR a1) |
+| 0x90 | Nack | `client_id u64 ‖ reason u8` (1 rate, 2 store; 3 full, Built in PR a4 task Q1); protocol 4 only (Built in PR a1); `client_id` 0 is a snapshot upload, which is not a push |
+| 0x91 | Usage | `used u64 ‖ quota u64`, little-endian; protocol 4 only (Built in PR a4 task Q1) |
 
 Admission (Built, `relay/admission.rs`): the relay admits a connection whose proof verifies for the
 `Hello` identity and that the replayed keyring lists as a current member, or whose first keyring
@@ -363,10 +365,82 @@ client of protocol 4 refused with `Protocol` before `Welcome` asks again in prot
 the room probe of "Change address…" always speaks 3 (`PROBE_PROTOCOL_VERSION`). Goldens:
 `curvyo-sync-core/tests/fixtures/frames_v4.bin`.
 
+**Room quotas, Built in PR a4 task Q1** (ADR 17n3 decision 6 and note 2026-12-13, criterion 11;
+`curvyo-sync-core/src/relay/quota.rs`, `usage.rs`). A room's stored bytes are the bytes of its keyring
+entries, the envelope bytes of its live records and the envelope bytes of its current snapshot's
+parts (`RoomLog::stored_bytes`); the files' framing (13 bytes per log record, the headers) and staged
+snapshot parts (at most `STAGED_BYTES_MAX`) are not counted. The room quota is 2,000,000,000 bytes
+(`ROOM_QUOTA_DEFAULT`, decimal) and the instance total is unset until set; both are passed in by
+`Relay::set_quotas`. A push that passes the rate and then does not fit (`used + len` over the room
+quota, or over what the total leaves after the other rooms) gets `Nack{full}` and is neither stored
+nor relayed; a protocol 1 to 3 connection is closed without a frame, as for `rate` and `store`. A
+`Snapshot`, or the last `SnapshotPart`, is admitted when the room's size after its swap and prune is
+within the quotas or no larger than before (a full room can compact); otherwise the staged parts are
+dropped (`DropStagedParts`) and a protocol 4 uploader gets `Nack{client_id 0, full}`, a protocol 1 to 3
+uploader nothing (the connection stays). A keyring entry is counted and never refused. Lowering a
+quota below a room's use deletes nothing. `Usage` (tag `0x91`, `used u64 ‖ quota u64` little-endian,
+`quota` the room's own quota and never the total) is sent to a protocol 4 connection right after
+`Welcome`, then on the hub tick when `used` or `quota` differs from what that connection was last
+sent, at most once per `USAGE_INTERVAL_MS` = 60,000 ms. A snapshot stored after a connection was
+admitted is sent to no connection, so a joiner admitted to a room that held nothing, which has received
+no snapshot yet (update records alone do not count), reconnects once when a `Usage` shows a larger `used` than the last it saw, and is
+then sent the snapshot as at any admission (`client/answers.rs` `on_usage`; the reconnect is the
+client's `resync`, with no new frame). The protocol number stays 4. Golden:
+`curvyo-sync-core/tests/fixtures/frames_v4_quota.bin`.
+
+**Deleting a room, Built in PR a4 task Q3** (ADR 17n3 decision 7 and note 2026-12-13, criterion 12;
+`curvyo-sync-core/src/relay/delete.rs`, `curvyo-sync-server/src/store.rs` `Store::delete_room`).
+`DeleteRoom` (client tag `0x11`, `signature [64]`, total 65 bytes; protocol 4 connections only, any
+other gets `Refused{protocol}`) is obeyed on a connection admitted to the room when the Ed25519
+signature (`verify_strict`, C3) of the connection's admitted identity over
+`"curvyo-delete-room-v1" ‖ room [16] ‖ nonce [32]` verifies, the nonce being the 32 bytes of the
+`Challenge` the relay sent on that same connection, and the replayed keyring lists that identity with
+`Role::Admin`; a bad signature (including a signature made for another connection's nonce or another
+room) and a non-admin both get `Refused{forbidden}` (reason 10) and a close, and the room is
+untouched. On success the relay forgets the room, adds its id to its tombstone set and emits, in this
+order: the store write `Delete{room}`; then, for each admitted connection of the room in ascending
+connection number, the requester included, `Refused{deleted}` (reason 12, `88 0c`; none to a
+protocol 1 to 3 connection) followed by its close. When the store write fails, the server drops
+those `Refused` frames and carries out the closes. The store: (1) creates `tombstones/` if missing and syncs the data directory;
+(2) creates the empty file `tombstones/<room hex>`, syncs it and syncs `tombstones/` (the commit
+point); (3) removes `<room hex>/` and syncs the data directory. A failure in (1) or (2) is a store
+failure: the tombstone file is removed if it was created, the relay reads the room back from its
+files (`Store::rescan`), the id leaves the tombstone set, every connection of the room is closed and
+a protocol 4 requester is first sent `Nack{client_id 0, store}`. A failure in (3) is logged
+(`a deleted room's directory could not be removed, the next start removes it: <error>`, which names the
+path and so the room id) and the deletion stands: until the next start has removed them, `keyring.log`, `log` and `snapshot` of the room remain on the disk, while the room is not listed by `admin rooms` and no connection can read it, since the relay and the store have forgotten it and its tombstone refuses every `Hello` for it; at the start, before the room scan,
+`Store::open` removes every `<room hex>/` that has a tombstone. A later `Hello` for a tombstoned id
+gets its `Challenge` as any `Hello`, and once its `Proof` verifies (`admission.rs` `proof`) it is
+refused `deleted` and closed: nothing about the room reaches an unproven connection, a genesis is
+never read, and a stranger who knows the id cannot create it again; a proof that does not verify is
+`not-a-member` as before. A connection that proved its identity for the id before the deletion and
+was not admitted (it waits for a genesis or a claim) is refused `deleted` at its next frame
+(`admission.rs` `genesis_or_claim`); no keyring entry is read for a tombstoned id. The relay is given the tombstones at the start (`Relay::with_tombstones`).
+The server never removes a tombstone. Goldens:
+`curvyo-sync-core/tests/fixtures/frames_v4_delete.bin`.
+
+**The client side of `DeleteRoom` (PR a4 task Q5).** `ClientSession::delete_room`
+(`curvyo-sync-core/src/client/outgoing.rs`) signs `delete_room_message(room, nonce)` with the
+device's Ed25519 identity key, the nonce being the one from the `Challenge` of the connection the
+frame goes out on (kept in memory until that connection ends; a new connection has a new nonce, so a
+copy of the frame is useless), and is offered only to a device whose replayed keyring says
+`Role::Admin` and that is connected and caught up (`require_admin`); a member's call fails before
+anything is sent. The answer is `Refused{deleted}` on the same connection, or `Nack{client_id 0,
+store}` when the server could not store the deletion (nothing was deleted). `Refused{deleted}` ends
+the session for good (no reconnect); a device that was offline gets it on its next connect, after
+its `Proof` verifies. **What the client keeps after a deletion:** everything on its own computer: the
+document and workspace files, the keyring log, the epoch keys in the credential store and the
+device's identity; **what it drops:** the share link of the workspace (the session, the marker's
+share files and, for a workspace synced to my devices, the "on" mark in the devices list, so no
+device syncs it again). It never deletes a local file, and a deleted room's keyring and keys remain
+useless to it (no server holds the room; sharing again makes a new room id and a new genesis). The
+client writes nothing about the deletion to disk, so none of it needs a format number: a device that
+was closed before it learned of it learns it again on its next connect.
+
 **Planned, relay protocol 4** (ADR 17n3 decision 2, zway decision 1, m3wr decision 1; tag numbers
-are assigned when built and entered here; `Nack` reason `full` will be 3): `Hello` gains `streams`; `Fetch`, `Push` with `tag
-[16]`, `SnapshotPart` with `tag`, `BlobPut{tag, envelope ≤ 64 KiB}`, `BlobGet`, `Blob`, `Usage{used, quota}`, `DeleteRoom{signature over "curvyo-delete-room-v1"
-‖ room [16] ‖ connection nonce [32]}`, `Ticket{bytes [32]}`, `Link`, `BackupLink{signature over
+are assigned when built and entered here; `Nack` reason `full` (3) and `Usage` (relay tag `0x91`,
+`used u64 ‖ quota u64`, the room's own quota) and `DeleteRoom` (`0x11`) with refusal reason 12 `deleted` are Built, see above): `Hello` gains `streams`; `Fetch`, `Push` with `tag
+[16]`, `SnapshotPart` with `tag`, `BlobPut{tag, envelope ≤ 64 KiB}`, `BlobGet`, `Blob`, `Ticket{bytes [32]}`, `Link`, `BackupLink{signature over
 "curvyo-backup-link-v1" ‖ account id ‖ nonce}`, `ChannelOpen{target}`, `ChannelMsg{channel,
 bytes}`, `ChannelClose{channel, reason}`. Stream tag = first 16 bytes of
 SHA-256(`"curvyo-stream-tag-v1"` ‖ room id [16] ‖ stream id [16]).
@@ -438,7 +512,7 @@ extended.
 | `<room hex>/snapshot.part/<index, 8 decimal digits>` | one staged envelope per file; removed by the startup scan |
 | `backups/<id hex>` | `version u8 (1) ‖ write key [32] ‖ record (E6)`; replaced by temp file and rename |
 | `.healthz` | probe file written and removed by each readiness check |
-| `curvyo-data.toml` | `format = <n>` and a newline (TOML), `n` = `DATA_FORMAT` (1); written at the first start when absent (rooms or `backups/` present: "opened as is", only the marker and `lock` written; otherwise "new"); a larger `n` is refused before anything is written, the lock file included, and before the server listens; a leftover `curvyo-data.toml.tmp` is removed (ADR rz9m decision 1; `data_dir.rs`, Built in PR a1) |
+| `curvyo-data.toml` | `format = <n>` and a newline (TOML), `n` = `DATA_FORMAT` (2 since PR a4 task Q3); written at the first start when absent (rooms or `backups/` present: "opened as is", only the marker and `lock` written; otherwise "new"); marked 1: migrated to 2, only the marker rewritten (§5.1); a larger `n` is refused before anything is written, the lock file included, and before the server listens; a leftover `curvyo-data.toml.tmp` is removed (ADR rz9m decision 1; `data_dir.rs`, Built in PR a1) |
 | `lock` | empty; an exclusive advisory lock (`File::try_lock`, `flock` on Linux) held while the server runs; a second process on the directory is refused (ADR 1zr0 decision 7; `data_dir.rs`, Built in PR a1) |
 
 ### E8 Desktop key file (Built; ADR 0031 decision 12; `curvyo-storage-io/src/credentials.rs`)
@@ -480,22 +554,49 @@ data = UTF-8 `name`. A record that does not open is reported as unreadable and n
 
 | Path | Content | Clear or sealed | Reveals | Retention | Deletion |
 |---|---|---|---|---|---|
-| `<room hex>/keyring.log` | signed keyring entries | public by design (ADR 0008 §10) | member identities (public keys), roles, membership history, invite ids and expiries, wraps (sealed) | as long as the room | none built (Planned: `DeleteRoom`, admin, account deletion, ADR 17n3 decision 7) |
+| `<room hex>/keyring.log` | signed keyring entries | public by design (ADR 0008 §10) | member identities (public keys), roles, membership history, invite ids and expiries, wraps (sealed) | as long as the room | `DeleteRoom` by an admin of the room (Built, PR a4 task Q3; the whole `<room hex>/` directory is removed); the admin socket's `delete-room` (Built, task Q4); Planned: account deletion |
 | `<room hex>/log` | records after the snapshot | envelopes sealed; header clear (E1) | per record: kind, epoch, key id, room id, sender peer id, signer if signed, size, sequence, time of arrival (file times) | until a snapshot covers them (`prune_log`) | as above |
 | `<room hex>/snapshot`, `snapshot.part/` | signed snapshot parts | sealed | sizes (padded to 64 KiB), signer, time | replaced by the next snapshot | as above |
 | `backups/<id hex>` | passkey backup records | sealed (E6) | that a backup exists, write key, size, times | until a signed delete | `BackupDelete` |
 | `.healthz` | empty probe | none | nothing | removed at once | itself |
 | standard output | log lines | clear | lifecycle events and counts, the public URL, and on a failed store write the file's path (which holds the room id) and the error; never a client address or a message body (`curvyo-sync-server/src/log.rs`, `hub.rs` `write_failed`) | the operator's log system | the operator's |
-| `curvyo-data.toml` (Built in PR a1, format 1) | `format = <n>`: 1 from slice a (marker only); Planned: 2 from slice a, PR a4 (`tombstones/`), 3 from slice b (`accounts/`), 4 from slice c (tags) | clear | the format | permanent | none (ADR rz9m decision 1) |
+| `curvyo-data.toml` (Built in PR a1; format 2 Built in PR a4 task Q3) | `format = <n>\n`: 1 in PR a1 to a3 (marker only); **2 from PR a4** (declares `tombstones/` and `accounts/accounts.json` with instance settings only, each created at its first write; ADR rz9m note 2026-12-13): a directory marked 1 is migrated at the start, under the lock, by rewriting the marker (temp file, `fsync`, rename, directory `fsync`) and nothing else (no file rewritten, copied or added), the number written last, and the start prints `data directory migrated from format 1 to format 2: only its marker was rewritten`; a directory without a marker that holds rooms or `backups/` is the pre-marker layout, opened as is and marked 2 (`data directory opened as is, format 2`); a marker above 2 is refused before anything is written (`this data directory was written by a newer Curvyo cloud (format <n>)`); Planned: 3 from slice b (accounts in that file, `sessions.json`, `audit.log`), 4 from slice c (tags) | clear | the format | permanent | none (ADR rz9m decision 1) |
 | `lock` (Built in PR a1) | empty file, locked while the server runs | clear | that a server ran here | permanent | none |
-| Planned `accounts/accounts.json` | instance settings; per account: id, provider id, issuer, subject, display name, created day, last sign-in day, quota, disabled flag, room links, backup links | clear | who has an account, which rooms and backups are an account's | until account deletion | account deletion (ADR k68q decision 1) |
+| `accounts/accounts.json` (Built in PR a4 task Q2, `curvyo-account-core` `encode`/`decode`, `curvyo-sync-server/src/accounts_store.rs`; declared by data format 2, Built in task Q3; slice b, format 3: accounts) | Q2 text, pretty JSON, two-space indent, final newline: `{"format": 1, "settings": {"room_quota": 2000000000, "total_quota": null}, "accounts": []}` (golden `curvyo-account-core/tests/fixtures/accounts_v1_settings.json`); `room_quota` always set, default `ROOM_QUOTA_DEFAULT` = 2,000,000,000, at least `QUOTA_MIN` = 1,000,000 bytes (Proposal), `total_quota` `null` is unset; read at start (a missing file is the defaults, an unknown key, a `format` other than 1, a non-empty `accounts` list or an invalid value stops the start), written by a synced temporary file, rename and directory sync at the first settings change (task Q4); per account (slice b): id, provider id, issuer, subject, display name, created day, last sign-in day, quota, disabled flag, room links, backup links | clear | who has an account, which rooms and backups are an account's | until account deletion | account deletion (ADR k68q decision 1) |
 | Planned `accounts/sessions.json` | per session: SHA-256 of the token, account id, kind, admin until, created, last use (hour) | clear (hashes only) | session count and times per account | until sign-out, idle 7 d, absolute 30 d | sign-out, disable, deletion |
 | Planned `accounts/audit.log` | time, actor account id, event, subject, source address | clear | sign-ins, failures, admin actions, links, quota changes, addresses | operator's rotation (Planned guide rule) | operator's |
-| Planned `tombstones/<room hex>` (format 2, slice a, task Q3) | empty file, directory created at the first deletion | clear | that a room id was deleted | permanent | none |
+| `tombstones/<room hex>` (Built, format 2, PR a4 task Q3; `curvyo-sync-server/src/store.rs` `TOMBSTONES`, `Store::delete_room`) | a zero-length file named by the room id's 32 lowercase hex digits; the directory `tombstones/` (default mode, created by the server) exists only after the first deletion; the server never removes a tombstone | clear | that a room id was deleted | permanent | none |
 | Planned room `blobs/`, per-stream snapshot directories | sealed thumbnails and per-stream snapshots | sealed; stream tag clear | which records form one document (Frage bk1e A), sizes, times | until replaced or room deletion | room deletion |
-| Planned `admin.sock`, `pre-migration/` | admin socket (`0600`), copies before a migration | clear | nothing new | `pre-migration/` until the operator removes it | operator |
+| `admin.sock` (Built, PR a4 task Q4; `curvyo-sync-server/src/admin_socket.rs`) | a Unix stream socket file, mode `0600` (`SOCKET_MODE`), owned by the user the server runs as; exists while the server runs (removed at shutdown, a stale one is removed at the next start under the lock); `admin.sock.d/` (mode `0700`) exists only for the moment between binding and the rename | clear (the socket never leaves the machine and carries no key) | nothing a connection to it does not show: room ids, sizes, counts, times (see below) | while the server runs | the server, at shutdown |
+| Planned `pre-migration/` | copies before a migration | clear | nothing new | until the operator removes it | operator |
 
 The server stores no TLS key (Frage eypw A), no OpenID client secret (P5) and no password.
+
+**The admin socket, Built in PR a4 task Q4** (ADR 1zr0 note 2026-12-13 decision 5, criteria 12 and
+13; `admin_socket.rs`, `admin_wire.rs`, `admin_command.rs`). At start, under the data directory's
+lock and after the relay runs, the server removes `admin.sock` and `admin.sock.d` if they exist,
+creates the directory `<data>/admin.sock.d` with mode `0700`, binds `admin.sock.d/admin.sock` in
+it, sets the socket's mode to `0600`, renames it to `<data>/admin.sock` and removes the directory,
+so no other user can reach the socket before its mode is set; a leftover `admin.sock.d` is removed
+at the next start. `UnixStream::peer_cred` gives each connection's user
+id; a connection whose uid is neither the socket file's owner nor 0 is closed without a byte
+(`peer_allowed`). One request per connection: one JSON line (UTF-8, at most 65,536 bytes before its
+`\n`, within 5 s; a longer, unfinished or late line is answered `invalid`), one JSON line back, then
+close. Requests and replies (keys in this order; `<hex>` is 32 lowercase hex digits):
+
+| Request | Reply |
+|---|---|
+| `{"command":"rooms"}` | `{"ok":true,"rooms":[{"room":"<hex>","bytes":n,"records":n,"devices":n,"last_activity":<Unix s>}]}`, newest `last_activity` first; `bytes` = `RoomLog::stored_bytes`, `records` = live records, `devices` = current members of the keyring, `last_activity` = newest modification time of `keyring.log`, `log`, `snapshot` (0 when none) |
+| `{"command":"delete-room","room":"<hex>"}` | `{"ok":true,"bytes":n}` after the same deletion as an admin's `DeleteRoom` (tombstone first), `bytes` as listed |
+| `{"command":"settings"}` | `{"ok":true,"settings":{"room_quota":n,"total_quota":n|null}}` |
+| `{"command":"settings-set","key":"room_quota"|"total_quota","value":n|null}` | the same as `settings` after the change; the new settings are written to `accounts/accounts.json` (temp file, `fsync`, rename, directory `fsync`) before the relay uses them (`Relay::set_quotas`) |
+| anything else | `{"ok":false,"error":"<word>"}`, `unknown-room`, `invalid` (also a malformed request or an out-of-range value: a quota below 1,000,000 bytes, the room quota `null`), `store` (the write failed; nothing changed), `unknown-command` |
+
+Nothing in a reply is a document name, a device name, a record's content or a key: the fields are
+ids, byte counts, counts and times, and `devices` is a number. The command line
+`curvyo-sync-server admin rooms | delete-room <id> --confirm <id> | settings [set <key> <size|off>]`
+prints the same facts as text and exits 0, 1 (the server said no, or no server is there) or 2 (a
+wrong command line, a `--confirm` that is not the room id, which is refused before anything is sent).
 
 ### 5.2 Browser storage (origin of the web app; Built)
 
@@ -1093,7 +1194,12 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `curvyo-sync-core/src/relay/limits.rs` | `RECORDS_PER_SECOND` | `100` |
 | `curvyo-sync-core/src/relay/limits.rs` | `RECORD_BURST` | `1_000` |
 | `curvyo-sync-server/src/data_dir.rs` | `MARKER` | `"curvyo-data.toml"` |
-| `curvyo-sync-server/src/data_dir.rs` | `DATA_FORMAT` | `1` |
+| `curvyo-sync-server/src/data_dir.rs` | `DATA_FORMAT` | `2` |
+| `curvyo-sync-server/src/store.rs` | `TOMBSTONES` | `"tombstones"` |
+| `curvyo-sync-server/src/admin_socket.rs` | `ADMIN_SOCKET` | `"admin.sock"` |
+| `curvyo-sync-server/src/admin_socket.rs` | `SOCKET_MODE` | `0o600` |
+| `curvyo-sync-server/src/admin_wire.rs` | `REQUEST_MAX` | `64 * 1024` |
+| `curvyo-sync-core/src/relay/delete.rs` | `DELETE_TAG` | `b"curvyo-delete-room-v1"` |
 | `curvyo-sync-server/src/data_dir.rs` | `LOCK` | `"lock"` |
 | `curvyo-sync-server/src/hub.rs` | `TICK_MS` | `1_000` |
 | `curvyo-sync-server/src/config.rs` | `CONFIG_VARIABLE` | `"CURVYO_SYNC_CONFIG"` |

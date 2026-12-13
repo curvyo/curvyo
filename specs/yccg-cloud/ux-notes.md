@@ -375,6 +375,10 @@ Other devices keep syncing what fits; nothing stored is lost. When the quota is 
 resumes and the lines go in the same frame (no notice). The device group's own room uses the same
 texts with "Your devices' list" as the name.
 
+Note 2026-12-13 (UX review 2): with nothing waiting (a new share's snapshot was refused) the sync
+state is "Server full" without a count, never "Server full, 0 changes waiting"; likewise "Server
+cannot store". The pill's accessible name follows ("Collaboration, 2 people, Server full").
+
 ### 7.3 The server cannot store (criterion 16, app part)
 
 `Nack{store}`: sync state "Server cannot store, 2 changes waiting" and one `AlertLine` in My devices
@@ -402,7 +406,9 @@ next acknowledged write.
   Invite person; no notice.
 - **Refused**: not connected: `AlertLine` "Not connected. Try again when connected." (existing text),
   confirm stays; no answer in 30 s: "Could not delete Box job from the server: the server did not
-  answer in time. Nothing was deleted." with Try again.
+  answer in time." with Try again. (2026-12-13, a4 UX review: "Nothing was deleted." dropped, the
+  app cannot know it; a deletion that arrives after the time-out is shown as the deleted alert of
+  7.5 with OK, the device did not see the answer.)
 
 ### 7.5 Deleted on the server (criterion 12, other devices)
 
