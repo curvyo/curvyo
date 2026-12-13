@@ -30,6 +30,8 @@ import { operationIdKey, type OperationsView } from "@/lib/operationsView";
 import { bodyOpen, pressUnfolds, rowHeight, unfoldedViewport } from "@/lib/operationUnfold";
 import { visibleRange } from "@/lib/operationWindow";
 import { ToggleButton } from "@/components/ui/toggle-button";
+import { PreviewToggle } from "@/components/cnc3d/PreviewToggle";
+import { setCncPanelHighlight } from "@/lib/cncPanelStore";
 
 /** The list's scroll area: 300 px high; the rows outside it (and the overscan) are not drawn. */
 const VIEWPORT = 300;
@@ -123,6 +125,11 @@ export function OperationsSection({ api, selectionCount, onReturnFocus, fixtureJ
   useEffect(() => {
     disarmArm();
   }, [disarmArm, order]);
+  // The selected rows' moves are highlighted in the CNC 3D preview (`aavx` criterion 9).
+  const selectedText = selectedKeys.join(",");
+  useEffect(() => {
+    setCncPanelHighlight(selectedText === "" ? [] : selectedText.split(","));
+  }, [selectedText]);
 
   const [stop, setStop] = useState(0);
   const [scrollTop, setScrollTop] = useState(0);
@@ -409,7 +416,11 @@ export function OperationsSection({ api, selectionCount, onReturnFocus, fixtureJ
 
   return (
     <section ref={addRef} aria-label="Operations" className="flex flex-col gap-2">
+      {/* The top row: "Material for all" when shown, 4, the 3D preview toggle at the right
+          (`specs/aavx-cnc-3d-preview-panel` UX §2). */}
+      <div className="flex items-start gap-1 empty:hidden">
       {view.allMaterial === null ? null : (
+        <div className="min-w-0 flex-1">
         <MaterialPick
           label="Material for all"
           name="Material for all operations"
@@ -421,7 +432,10 @@ export function OperationsSection({ api, selectionCount, onReturnFocus, fixtureJ
           disabledFor={(id) => (view.allMaterial?.disabled.find((entry) => entry.id === id)?.reason ?? null)}
           onPick={(id) => settings.pickAll(id)}
         />
+        </div>
       )}
+      <PreviewToggle />
+      </div>
       {view.cutsLast === null ? null : (
         <ToggleButton icon={ArrowDownToLine}
           label="Cuts last"

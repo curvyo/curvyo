@@ -61,7 +61,11 @@ mod gpu_images;
 mod gpu_info;
 #[cfg(target_arch = "wasm32")]
 mod gpu_mesh3d;
+#[cfg(target_arch = "wasm32")]
+mod gpu_mesh3d_layout;
 mod gpu_mesh3d_shader;
+#[cfg(target_arch = "wasm32")]
+mod gpu_panel;
 #[cfg(target_arch = "wasm32")]
 mod gpu_pipeline;
 mod gpu_shader;
@@ -97,6 +101,8 @@ mod wasm_clone;
 mod wasm_cloud;
 #[cfg(target_arch = "wasm32")]
 mod wasm_cnc;
+#[cfg(target_arch = "wasm32")]
+mod wasm_cnc_panel;
 #[cfg(target_arch = "wasm32")]
 mod wasm_colour_model;
 #[cfg(target_arch = "wasm32")]

@@ -181,7 +181,8 @@ impl StockRegion {
         (self.min, self.max)
     }
 
-    /// Whether `p` lies inside by the non-zero rule.
+    /// Whether `p` lies inside the outline by non-zero winding; one closed outline reads the same
+    /// under either fill rule (`specs/5mrn-cnc-stock-on-canvas` criterion 1).
     #[must_use]
     pub fn contains(&self, p: Point) -> bool {
         if p.x < self.min.x || p.x > self.max.x || p.y < self.min.y || p.y > self.max.y {

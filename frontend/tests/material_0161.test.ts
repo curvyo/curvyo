@@ -10,9 +10,9 @@ const bar = { fraction: 0.5, playing: false, readout: "1 min of 2 min · Z −3.
 
 test("c106 c109 a CNC play bar carries Material, its build and the removed volume", () => {
   const view = decodePlayView({ ...bar, material: { on: true, building: false, removed: "Removed: 12.4 cm³" } });
-  assert.deepEqual(view?.material, { on: true, building: false, removed: "Removed: 12.4 cm³", threeD: false });
+  assert.deepEqual(view?.material, { on: true, building: false, removed: "Removed: 12.4 cm³" });
   const off = decodePlayView({ ...bar, material: { on: false, building: true, removed: null } });
-  assert.deepEqual(off?.material, { on: false, building: true, removed: null, threeD: false });
+  assert.deepEqual(off?.material, { on: false, building: true, removed: null });
   assert.equal(decodePlayView(bar)?.material, null, "a laser bar has none");
 });
 
@@ -26,9 +26,7 @@ test("c110 a map warning's line moves the slider to its move", () => {
   assert.deepEqual(decodeMaterialMarkersText("broken"), []);
 });
 
-test("c116 the 3D toggle's state rides on Material", () => {
+test("aavx c4 the play bar no longer carries a 3D toggle", () => {
   const view = decodePlayView({ ...bar, material: { on: true, building: false, removed: null, threeD: true } });
-  assert.equal(view?.material?.threeD, true);
-  const odd = decodePlayView({ ...bar, material: { on: true, building: false, removed: null, threeD: "yes" } });
-  assert.equal(odd?.material?.threeD, false);
+  assert.deepEqual(view?.material, { on: true, building: false, removed: null });
 });

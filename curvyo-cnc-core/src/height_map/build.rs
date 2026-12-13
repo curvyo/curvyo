@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use super::checkpoints::{COPIES_CAP_BYTES, Checkpoints};
-use super::grid::HeightMap;
 use super::job::{MapJob, MapSegment};
+use super::map::HeightMap;
 use super::sweep::{Stamp, sweep};
 use crate::work::WorkPoint;
 
@@ -84,8 +84,11 @@ impl MapBuild {
     /// The start of the build of `job` with its checkpoint copies capped at `cap` bytes.
     #[must_use]
     pub fn with_cap(job: Arc<MapJob>, cap: usize) -> Self {
-        let map = HeightMap::new(job.grid());
+        let mut map = HeightMap::new(job.grid());
         let checkpoints = Checkpoints::new(&map, cap);
+        // The first cuts take a stamp of their own: a tile that starts off the stock in part is
+        // stamped 1 already, and a cut of it before the first checkpoint must read as a change.
+        map.next_stamp();
         Self {
             job,
             map,
@@ -107,7 +110,8 @@ impl MapBuild {
             self.next += 1;
             spent += done.visits.max(1);
             self.warn(s, done);
-            self.checkpoints.count(&self.map, done.visits, self.next);
+            self.checkpoints
+                .count(&mut self.map, done.visits, self.next);
         }
         self.is_done()
     }

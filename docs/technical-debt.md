@@ -3462,3 +3462,36 @@ made for the cloud finder's browse (`curvyo-app/src/cloud_discover.rs` is tested
 **Resolution:** one shared test helper (a dev-only module included by `#[path]`, or a test-support
 crate with an ADR) that takes the service type; the browse of the cloud list then gets a bus test.
 Trigger: the next change to either copy.
+
+## The height map's visit cap is not measured in a release build (`aavx` slice 1, PV4, 2026-12-13)
+
+`VISIT_CAP` in `curvyo-cnc-core/src/height_map/cell_rule.rs` (47 million cell visits per full map
+build) should come from the reference build in a release build, as PV4 names. It was measured in a
+test build only (27 million visits per second, which would give 32 million); a release run of
+`aavx_c16_the_finer_map_builds_within_its_budget` did not get to the test (2026-12-13: the workspace
+release build stops at `curvyo-app`). 47 million is kept, a **Proposal**, so no page gets a cell
+coarser than the 0.25 mm of `0161` criterion 115's job. **Resolution:** measure VISIT_CAP in
+release (`cargo nextest run --release --workspace -E 'test(aavx_c16)'` once the release build
+passes, or that test's crates alone) and set the cap from it.
+
+## Bare `f64` lengths in the height map's own API (`aavx` slice 1, review 8, 2026-12-13)
+
+`Grid::with_stock` takes `Length` since the review; the rest of `curvyo-cnc-core/src/height_map`
+(`Grid::over`, `Grid::for_area`, `CellZ::mm`, `swept_mm2`, `choose_cell`, the segment points) still
+passes millimetres as `f64`, the precedent `0161` slice 9 set for the map's inner loops (CN44).
+**Resolution:** move the map's public constructors to `Length` and `Area`, keeping `f64` inside the
+sweep, in a refactor PR with no behaviour change. Trigger: the next public function the map gets.
+
+## Modules over 500 lines after the CNC stock and 3D preview (`5mrn`, `aavx`, 2026-12-13)
+
+`curvyo-document-core/src/path_model.rs` (575: the `NodeId` text form joined the path model),
+`curvyo-editor-wasm/src/session/operations/index.rs` (560: the stock leaves the leaf index) and
+`curvyo-ui-core/src/step_scope.rs` (605: four step labels) grew past the ~500 line mark by a few lines
+each; each holds one responsibility a split would cut in the middle. The review fixes grew
+`curvyo-cnc-core/src/checks.rs` to 591 (its tests are half of it; the arc's chords joined the stock
+check) and the session's `cnc/stock_tests.rs` to 588 (tests only); `curvyo-ui-core/src/select_tool.rs`
+was over the mark before (3,138 now, the outline-only press). `height_map/grid.rs` was split (the map
+moved to `height_map/map.rs`). **Resolution:** move `NodeId` and its text form to its own
+module, the index's group walk to its own module, the step scope's label table to its own module,
+the stock check of `checks.rs` and its tests to `stock_checks.rs`, and the stock session tests into
+two files by criterion, in a refactor PR with no behaviour change. Trigger: the next feature that adds to one of them.

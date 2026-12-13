@@ -113,16 +113,28 @@ impl Session {
                 self.select.gesture_kind().is_some(),
             )
         } else {
+            let (objects, pickable) = (self.objects(), self.pickable_objects());
+            let artwork = |path: &_| self.width_artwork(path);
             let target = classify_press_with_artwork(
-                &self.objects(),
-                &self.pickable_objects(),
+                &objects,
+                &pickable,
                 &self.selection,
                 pointer,
                 self.object_tolerance(),
                 self.transform_handle_tolerances(),
                 self.held,
-                &|path| self.width_artwork(path),
+                &artwork,
                 self.units().clip_mask(),
+            );
+            // A CNC page's stock moves by its outline only (`specs/5mrn-cnc-stock-on-canvas` 4).
+            let target = self.select.outline_only_press(
+                target,
+                &objects,
+                &self.selection,
+                &pickable,
+                pointer,
+                self.object_tolerance(),
+                &artwork,
             );
             (
                 target.begins_move(),

@@ -124,3 +124,48 @@ fn a_build_of_format_99_refuses_the_v100_goldens() {
         assert!(version > 99, "{name}: {version}");
     }
 }
+
+/// Review 5: a page that holds both the old record and a stock object (an older build wrote the
+/// old one back) opens with the stock object as it was, the old record dropped, and clean.
+#[test]
+fn review5_both_records_open_as_the_stock_object_without_the_old_one_and_clean() {
+    let (_, saved, _) = opened(&fixture("cnc_page_v100.curvyo"));
+    let before = migrated(&saved);
+    let old = json!({"width_mm": 100.0, "length_mm": 50.0, "thickness_mm": 12.0, "x_mm": 5.0, "y_mm": 5.0, "into_bed_mm": 0.3});
+    saved
+        .set_process_register(stock_page(&saved).id, "stock", Some(&old), "x")
+        .unwrap();
+    let both = curvyo_document_core::pack(&saved, "0.1.0").unwrap();
+    let again = Session::open(107, &both).unwrap();
+    assert!(!again.is_dirty(), "the open leaves the project clean");
+    let reopened = unpack(108, &again.pack("0.1.0").unwrap()).unwrap();
+    assert_eq!(migrated(&reopened), before, "the stock object as it was");
+}
+
+/// Review 5: Release, save and open again: no stock comes back from an old record.
+#[test]
+fn review5_a_released_stock_stays_released_after_save_and_open() {
+    let (mut s, saved, _) = opened(&fixture("cnc_page_v100.curvyo"));
+    let node = NodeId::from_text(
+        stock_page(&saved).process_values[NEW]["node"]
+            .as_str()
+            .unwrap(),
+    )
+    .unwrap();
+    s.set_tool(curvyo_editor_wasm::Tool::Select);
+    let _ = s.press_layer_row(
+        &serde_json::to_string(&node).unwrap(),
+        curvyo_editor_wasm::RowPress::Plain,
+    );
+    assert_eq!(s.stock_toggle_code(), "pressed");
+    assert!(s.toggle_stock());
+    let bytes = s.pack("0.1.0").unwrap();
+    let again = Session::open(109, &bytes).unwrap();
+    assert!(
+        again.stock_object_ids().is_empty(),
+        "no stock after the open"
+    );
+    let d = unpack(110, &again.pack("0.1.0").unwrap()).unwrap();
+    let m = stock_page(&d);
+    assert!(!m.process_values.contains_key(OLD) && !m.process_values.contains_key(NEW));
+}

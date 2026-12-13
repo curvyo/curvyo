@@ -1,6 +1,7 @@
 //! The height map drawn under the Toolpath view (`specs/0161-cnc-output` criterion 106,
-//! `ux-notes.md` 24.2): each tile's cut cells as row runs of one ramp step in page mm, held
-//! per tile and redrawn only when the tile changed (the held machinery of the Toolpath view).
+//! `ux-notes.md` 24.2): each tile's cut cells as row runs of one ramp step in page mm, read at a
+//! power-of-2 stride so a drawn cell is at least one device pixel (`specs/aavx-cnc-3d-preview-panel`
+//! PV7), held per tile and redrawn only when the tile or the stride changed.
 
 use std::cell::RefCell;
 
@@ -24,6 +25,7 @@ const CUT_MM: f64 = 0.000_5;
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct TileKey {
     source: usize,
+    stride: usize,
     origin: (u64, u64),
     height: u64,
     deepest: u64,
@@ -80,9 +82,27 @@ fn quad(list: &mut DrawList, (x0, x1): (f64, f64), (y0, y1): (f64, f64), color: 
     ]);
 }
 
-/// Tile `index` of `map` drawn: its cut cells' row runs of one step, page mm from the page's
-/// corner `origin` on a page `height` high (work Y up, page Y down).
-fn draw_tile(map: &HeightMap, index: usize, origin: Point, height: f64, deepest: f64) -> DrawList {
+/// The power-of-2 cell stride (1 to a tile) at which a cell of `cell` mm is at least one device
+/// pixel at `device_px_per_mm` (PV7).
+pub(in crate::session) fn stride_for(cell: f64, device_px_per_mm: f64) -> usize {
+    let mut stride = 1;
+    #[allow(clippy::cast_precision_loss)] // at most a tile
+    while stride < TILE && cell * stride as f64 * device_px_per_mm < 1.0 {
+        stride *= 2;
+    }
+    stride
+}
+
+/// Tile `index` of `map` drawn at `stride`: its cut cells' row runs of one step, page mm from the
+/// page's corner `origin` on a page `height` high (work Y up, page Y down); each run reads every
+/// `stride`-th cell of every `stride`-th row.
+fn draw_tile(
+    map: &HeightMap,
+    index: usize,
+    (origin, height): (Point, f64),
+    deepest: f64,
+    stride: usize,
+) -> DrawList {
     let mut list = DrawList::default();
     let grid = map.grid();
     let cells = map.tile(index);
@@ -90,14 +110,16 @@ fn draw_tile(map: &HeightMap, index: usize, origin: Point, height: f64, deepest:
     let cols = (grid.cols() - tx * TILE).min(TILE);
     let rows = (grid.rows() - ty * TILE).min(TILE);
     let side = grid.cell_mm();
+    let (gx, gy) = grid.origin();
     #[allow(clippy::cast_precision_loss)] // exact: far fewer cells than 2^53
     let at = |n: usize| n as f64 * side;
-    let width = at(grid.cols());
-    for row in 0..rows {
+    let right = gx + at(grid.cols());
+    let top = gy + at(grid.rows());
+    for row in (0..rows).step_by(stride) {
         let line = &cells[row * TILE..row * TILE + cols];
         let r = ty * TILE + row;
-        let y0 = origin.y + height - at(r + 1).min(height);
-        let y1 = origin.y + height - at(r);
+        let y0 = origin.y + height - (gy + at(r + stride)).min(top).min(height);
+        let y1 = origin.y + height - (gy + at(r));
         let mut c = 0;
         // Off the stock the work area stays plain (`specs/0161-cnc-output` UX 26.3).
         let step = |c: usize| {
@@ -107,15 +129,15 @@ fn draw_tile(map: &HeightMap, index: usize, origin: Point, height: f64, deepest:
         };
         while c < cols {
             let Some(k) = step(c) else {
-                c += 1;
+                c += stride;
                 continue;
             };
             let start = c;
             while c < cols && step(c) == Some(k) {
-                c += 1;
+                c += stride;
             }
-            let x0 = origin.x + at(tx * TILE + start);
-            let x1 = origin.x + at(tx * TILE + c).min(width);
+            let x0 = origin.x + gx + at(tx * TILE + start);
+            let x1 = origin.x + (gx + at(tx * TILE + c)).min(right);
             quad(&mut list, (x0, x1), (y0, y1), step_colour(k));
         }
     }
@@ -124,14 +146,14 @@ fn draw_tile(map: &HeightMap, index: usize, origin: Point, height: f64, deepest:
 
 impl MapTiles {
     /// Appends `map` (source `source`, deepest cell `deepest`) to `list` over the work area of
-    /// `size` mm at page corner `origin`: the uncut ground, then every tile, a tile redrawn only
-    /// when it changed.
+    /// `size` mm at page corner `origin`, seen at `device_px_per_mm`: the uncut ground, then every
+    /// tile, a tile redrawn only when it or the stride changed.
     pub(in crate::session) fn append(
         &self,
         map: &HeightMap,
         source: usize,
         deepest: CellZ,
-        (origin, size): (Point, (f64, f64)),
+        (origin, size, device_px_per_mm): (Point, (f64, f64), f64),
         list: &mut DrawList,
     ) {
         let (width, height) = size;
@@ -150,8 +172,10 @@ impl MapTiles {
             );
         }
         let deepest = deepest.get().min(-CUT_MM);
+        let stride = stride_for(map.grid().cell_mm(), device_px_per_mm);
         let key = TileKey {
             source,
+            stride,
             origin: (origin.x.to_bits(), origin.y.to_bits()),
             height: height.to_bits(),
             deepest: deepest.to_bits(),
@@ -172,7 +196,7 @@ impl MapTiles {
                 *tile = if now == 0 {
                     DrawList::default()
                 } else {
-                    draw_tile(map, index, origin, height, deepest)
+                    draw_tile(map, index, (origin, height), deepest, stride)
                 };
             }
             list.triangles.extend_from_slice(&tile.triangles);
@@ -191,5 +215,15 @@ mod tests {
         assert_eq!(step_of(CellZ::mm(-0.0001), -3.0), None);
         assert_eq!(step_of(CellZ::mm(-3.0), -3.0), Some(32));
         assert_eq!(step_of(CellZ::mm(-1.5), -3.0), Some(16));
+    }
+
+    #[test]
+    fn c15_the_2d_map_reads_cells_at_a_stride_of_at_least_a_device_pixel() {
+        // `specs/aavx-cnc-3d-preview-panel` PV7: 0.05 mm cells at 4 device px per mm are a fifth
+        // of a pixel; every fourth cell is 0.8, every eighth 1.6 px.
+        assert_eq!(stride_for(0.05, 4.0), 8);
+        assert_eq!(stride_for(0.05, 20.0), 1);
+        assert_eq!(stride_for(0.25, 4.0), 1);
+        assert_eq!(stride_for(0.05, 0.001), TILE);
     }
 }

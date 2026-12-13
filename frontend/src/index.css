@@ -122,6 +122,9 @@
     --toolbar-icon-active-bg: #2F6FEE;
     --toolbar-icon-active-fg: #FFFFFF;
     --editor-accent: #2F6FEE;
+    /* The white casing under selection lines, markers and canvas labels (the canvas's
+       `SELECTION_CASING`); the overlays read it, so it is defined once here. */
+    --selection-casing: #FFFFFF;
     --editor-accent-hover: color-mix(in srgb, #2F6FEE 20%, transparent);
     /* docs/design-system.md, "Color tokens": the line a drag leaves at its origin (`--accent` at
        60 %); the list rows of Operations and Fixture jobs read it. */

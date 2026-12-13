@@ -3,7 +3,8 @@
 //! fields of the Style tab's Stock block, each one step.
 
 use curvyo_cnc_core::{
-    MIN_THICKNESS_MM, STOCK_OBJECT_FIELD, StockRegister, typed_into_bed, typed_thickness,
+    LEGACY_STOCK_FIELD, MIN_THICKNESS_MM, STOCK_OBJECT_FIELD, StockRegister, typed_into_bed,
+    typed_thickness,
 };
 use curvyo_document_core::{Length, MovePlan, MoveTarget, NodeId, ObjectSnapshot};
 use curvyo_ui_core::{Reach, object_bounds};
@@ -138,6 +139,9 @@ impl Session {
                         target: MoveTarget::BackOf(layer),
                     });
                 }
+                // An old record an older build wrote goes too, so no open turns it into a stock
+                // again (review 5).
+                let _ = doc.set_process_register(page.id, LEGACY_STOCK_FIELD, None, CONVERT_LABEL);
                 doc.set_process_register(page.id, STOCK_OBJECT_FIELD, Some(&value), CONVERT_LABEL)
                     .unwrap_or(false)
             })
@@ -151,9 +155,15 @@ impl Session {
             return false;
         };
         self.recording(|this| {
-            this.document
-                .set_process_register(page.id, STOCK_OBJECT_FIELD, None, RELEASE_LABEL)
-                .unwrap_or(false)
+            this.document.batch(RELEASE_LABEL, |doc| {
+                // An old record goes too: a later open would turn it into a stock (review 5).
+                let old = doc
+                    .set_process_register(page.id, LEGACY_STOCK_FIELD, None, RELEASE_LABEL)
+                    .unwrap_or(false);
+                doc.set_process_register(page.id, STOCK_OBJECT_FIELD, None, RELEASE_LABEL)
+                    .unwrap_or(false)
+                    || old
+            })
         })
     }
 

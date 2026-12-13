@@ -4,7 +4,7 @@
 use curvyo_cnc_core::height_map::ToolShape;
 use curvyo_ui_core::Vec3;
 
-use super::view3d::ToolVertex;
+use super::panel_frame::ToolVertex;
 
 /// Segments around the axis.
 const AROUND: usize = 32;

@@ -1,6 +1,7 @@
-//! The CNC 3D view on the GPU (`specs/0161-cnc-output` criteria 116, 119, `adrs.md` CN47): a
-//! second set of pipelines on the editor's `wgpu` device that displaces a fixed grid per tile
-//! from the height map's atlas, draws the toolpath as lines and the tool as lit triangles.
+//! The CNC 3D preview panel on the GPU (`specs/0161-cnc-output` criteria 116, 119, `adrs.md`
+//! CN47; `specs/aavx-cnc-3d-preview-panel` PV1, PV3): pipelines on the panel's `wgpu` device that
+//! displace a fixed grid per tile from the height map's atlas, close the board with its walls,
+//! draw the toolpath as lines and the tool as lit triangles.
 //! Compiles for `wasm32` only, like `gpu.rs`.
 
 use std::sync::Arc;
@@ -9,9 +10,12 @@ use wgpu::util::DeviceExt;
 
 use curvyo_cnc_core::height_map::{TILE, atlas_layers, atlas_tile, vertices_per_side};
 
+use crate::gpu_mesh3d_layout::{
+    bind_layout, instance_layout, line_layout, tool_layout, wall_layout,
+};
 use crate::gpu_mesh3d_shader::MESH3D_SHADER;
 use crate::gpu_pipeline::DEPTH_FORMAT;
-use crate::session::{Frame3d, LineVertex};
+use crate::session::{Frame3d, LineVertex, WallVertex};
 
 /// The strides a tile is drawn at; 64 is the one quad.
 const STRIDES: [u32; 7] = [1, 2, 4, 8, 16, 32, 64];
@@ -30,6 +34,7 @@ struct Scene {
     tool: [f32; 4],
     grid: [u32; 4],
     params: [f32; 4],
+    board: [f32; 4],
 }
 
 /// A colour of the theme as the shader's `vec4`.
@@ -49,6 +54,7 @@ pub(crate) struct Mesh3d {
     surface: wgpu::RenderPipeline,
     lines: wgpu::RenderPipeline,
     tool: wgpu::RenderPipeline,
+    walls: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     scene: wgpu::Buffer,
     /// Per stride, its index buffer and count.
@@ -56,6 +62,8 @@ pub(crate) struct Mesh3d {
     atlas: Option<Atlas>,
     /// The toolpath's lines as last uploaded.
     line_buffer: Option<(Arc<[LineVertex]>, wgpu::Buffer)>,
+    /// The board's walls as last uploaded.
+    wall_buffer: Option<(Arc<[WallVertex]>, wgpu::Buffer)>,
 }
 
 fn grid_indices(stride: u32) -> Vec<u32> {
@@ -70,93 +78,6 @@ fn grid_indices(stride: u32) -> Vec<u32> {
         }
     }
     out
-}
-
-/// A tile instance: its index and stride.
-const fn instance_layout() -> wgpu::VertexBufferLayout<'static> {
-    wgpu::VertexBufferLayout {
-        array_stride: 8,
-        step_mode: wgpu::VertexStepMode::Instance,
-        attributes: &[wgpu::VertexAttribute {
-            format: wgpu::VertexFormat::Uint32x2,
-            offset: 0,
-            shader_location: 0,
-        }],
-    }
-}
-
-/// A toolpath line's vertex: position, distance along a rapid, colour.
-const fn line_layout() -> wgpu::VertexBufferLayout<'static> {
-    wgpu::VertexBufferLayout {
-        array_stride: 32,
-        step_mode: wgpu::VertexStepMode::Vertex,
-        attributes: &[
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x3,
-                offset: 0,
-                shader_location: 0,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32,
-                offset: 12,
-                shader_location: 1,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x4,
-                offset: 16,
-                shader_location: 2,
-            },
-        ],
-    }
-}
-
-/// A tool vertex: position and normal.
-const fn tool_layout() -> wgpu::VertexBufferLayout<'static> {
-    wgpu::VertexBufferLayout {
-        array_stride: 24,
-        step_mode: wgpu::VertexStepMode::Vertex,
-        attributes: &[
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x3,
-                offset: 0,
-                shader_location: 0,
-            },
-            wgpu::VertexAttribute {
-                format: wgpu::VertexFormat::Float32x3,
-                offset: 12,
-                shader_location: 1,
-            },
-        ],
-    }
-}
-
-/// The scene uniform and the atlas, group 0.
-fn bind_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
-    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-        label: Some("curvyo 3d layout"),
-        entries: &[
-            wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            },
-            wgpu::BindGroupLayoutEntry {
-                binding: 1,
-                visibility: wgpu::ShaderStages::VERTEX,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                    view_dimension: wgpu::TextureViewDimension::D2Array,
-                    multisampled: false,
-                },
-                count: None,
-            },
-        ],
-    })
 }
 
 /// Per stride, the index buffer of a tile's grid and its count.
@@ -174,6 +95,16 @@ fn tile_indices(device: &wgpu::Device) -> Vec<(wgpu::Buffer, u32)> {
             (buffer, data.len() as u32)
         })
         .collect()
+}
+
+/// The scene uniform's buffer.
+fn scene_buffer(device: &wgpu::Device) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("curvyo 3d scene"),
+        size: std::mem::size_of::<Scene>() as u64,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
 }
 
 impl Mesh3d {
@@ -238,6 +169,13 @@ impl Mesh3d {
             })
         };
         let (instance, line, tool) = (instance_layout(), line_layout(), tool_layout());
+        let walls = make(
+            "curvyo 3d walls",
+            ("vs_wall", "fs_wall"),
+            &[Some(wall_layout())],
+            wgpu::PrimitiveTopology::TriangleList,
+            wgpu::CompareFunction::Less,
+        );
         let surface = make(
             "curvyo 3d surface",
             ("vs_surface", "fs_surface"),
@@ -259,23 +197,25 @@ impl Mesh3d {
             wgpu::PrimitiveTopology::TriangleList,
             wgpu::CompareFunction::Less,
         );
-        let scene = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("curvyo 3d scene"),
-            size: std::mem::size_of::<Scene>() as u64,
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let indices = tile_indices(device);
         Self {
             surface,
             lines,
             tool,
+            walls,
             layout,
-            scene,
-            indices,
+            scene: scene_buffer(device),
+            indices: tile_indices(device),
             atlas: None,
             line_buffer: None,
+            wall_buffer: None,
         }
+    }
+
+    /// Frees the atlas and the buffers (a closed panel, criterion 11); the pipelines stay.
+    pub(crate) fn release(&mut self) {
+        self.atlas = None;
+        self.line_buffer = None;
+        self.wall_buffer = None;
     }
 
     /// A zeroed atlas for `frame`'s grid: 2,048 cells wide, as tall as its tiles need, at least
@@ -400,6 +340,12 @@ impl Mesh3d {
                 frame.px_per_mm,
                 0.0,
             ],
+            board: [
+                frame.grid.origin().0 as f32,
+                frame.grid.origin().1 as f32,
+                frame.bottom,
+                if frame.masked { 1.0 } else { 0.0 },
+            ],
         };
         queue.write_buffer(&self.scene, 0, bytemuck::bytes_of(&scene));
         pass.set_bind_group(0, &atlas.bind_group, &[]);
@@ -421,6 +367,27 @@ impl Mesh3d {
                 pass.draw_indexed(0..*count, 0, start as u32..end as u32);
             }
             start = end;
+        }
+        // The board's walls (PV3).
+        if self
+            .wall_buffer
+            .as_ref()
+            .is_none_or(|(walls, _)| !Arc::ptr_eq(walls, &frame.walls))
+        {
+            let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("curvyo 3d walls"),
+                contents: bytemuck::cast_slice(&frame.walls),
+                usage: wgpu::BufferUsages::VERTEX,
+            });
+            self.wall_buffer = Some((Arc::clone(&frame.walls), buffer));
+        }
+        if let Some((walls, buffer)) = &self.wall_buffer
+            && !walls.is_empty()
+        {
+            pass.set_pipeline(&self.walls);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            #[allow(clippy::cast_possible_truncation)] // a board's walls fit a u32
+            pass.draw(0..walls.len() as u32, 0..1);
         }
         // The toolpath and the work area's outline.
         if self

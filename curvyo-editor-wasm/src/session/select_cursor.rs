@@ -153,16 +153,28 @@ impl Session {
         }
         let units = self.units();
         let pickable = self.pickable_objects();
-        match classify_press_with_artwork(
+        let visible = units.visible_at(&pickable, pointer);
+        let artwork = |path: &_| self.width_artwork(path);
+        let target = classify_press_with_artwork(
             objects,
-            &units.visible_at(&pickable, pointer),
+            &visible,
             &self.selection,
             pointer,
             self.object_tolerance(),
             self.transform_handle_tolerances(),
             self.held,
-            &|path| self.width_artwork(path),
+            &artwork,
             units.clip_mask(),
+        );
+        // A CNC page's stock moves by its outline only (`specs/5mrn-cnc-stock-on-canvas` 4).
+        match self.select.outline_only_press(
+            target,
+            objects,
+            &self.selection,
+            &visible,
+            pointer,
+            self.object_tolerance(),
+            &artwork,
         ) {
             PressTarget::InsideSelectedBox => "move",
             // The 8 px band around the outline of the sole selected object:

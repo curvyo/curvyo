@@ -159,13 +159,20 @@ impl Session {
     /// Home, End, Page Up or Page Down on the canvas: the selected objects of the context change
     /// their stacking order among their siblings, in one step (criterion 33).
     pub(super) fn reorder_selection(&mut self, how: Reorder) -> KeyOutcome {
+        // A CNC page's stock keeps its place: it is drawn under everything whatever its place
+        // (`specs/5mrn-cnc-stock-on-canvas` UX S4), so the keys write no step for it.
+        let stocks = self.stock_nodes();
         self.recording(|this| {
             let nodes: Vec<NodeId> = this
                 .units()
                 .selected(this.selection.ids())
                 .into_iter()
                 .map(|unit| unit.id)
+                .filter(|id| !stocks.contains(id))
                 .collect();
+            if nodes.is_empty() {
+                return KeyOutcome::Reordered;
+            }
             match this.run_reorder(&nodes, how) {
                 Ok(true) => {}
                 // A press that changes nothing is said (criterion 33, amended 2026-10-12).

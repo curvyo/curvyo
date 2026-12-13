@@ -1,7 +1,8 @@
 //! One straight move of a tool stamped into the height map (`specs/0161-cnc-output` criterion
 //! 108, `adrs.md` CN44): each cell takes `min over t of z(t) + profile(|p - c(t)|)`.
 
-use super::grid::{CellZ, HeightMap};
+use super::grid::CellZ;
+use super::map::HeightMap;
 use super::shape::ToolShape;
 
 /// The golden-section search stops when the bracket is this short along the move, in mm.
@@ -103,6 +104,24 @@ fn lowest_on(
     best
 }
 
+/// The cells a sweep of segment `s` of `job` visits on `map`'s grid, without sweeping.
+pub(crate) fn visits_of(
+    map: &HeightMap,
+    job: &super::job::MapJob,
+    s: &super::job::MapSegment,
+) -> usize {
+    let (from, to) = (s.from, s.to);
+    let low = from.z().min(to.z());
+    if low >= CellZ::TOP.get() {
+        return 0;
+    }
+    let reach = job.tools()[s.tool].shape.reach(CellZ::TOP.get() - low);
+    let grid = map.grid();
+    let cols = grid.cols_within(from.x().min(to.x()) - reach, from.x().max(to.x()) + reach);
+    let rows = grid.rows_within(from.y().min(to.y()) - reach, from.y().max(to.y()) + reach);
+    cols.len() * rows.len()
+}
+
 /// Stamps the tool `shape` moving straight from `from` to `to` (work mm) into `map`.
 pub(crate) fn sweep(map: &mut HeightMap, from: [f64; 3], to: [f64; 3], shape: ToolShape) -> Stamp {
     let mut stamp = Stamp::default();
@@ -113,16 +132,8 @@ pub(crate) fn sweep(map: &mut HeightMap, from: [f64; 3], to: [f64; 3], shape: To
     }
     let reach = shape.reach(top - low);
     let grid = map.grid();
-    let cols = grid.span(
-        from[0].min(to[0]) - reach,
-        from[0].max(to[0]) + reach,
-        grid.cols(),
-    );
-    let rows = grid.span(
-        from[1].min(to[1]) - reach,
-        from[1].max(to[1]) + reach,
-        grid.rows(),
-    );
+    let cols = grid.cols_within(from[0].min(to[0]) - reach, from[0].max(to[0]) + reach);
+    let rows = grid.rows_within(from[1].min(to[1]) - reach, from[1].max(to[1]) + reach);
     stamp.visits = cols.len() * rows.len();
     let step = (to[0] - from[0], to[1] - from[1]);
     let rise = to[2] - from[2];

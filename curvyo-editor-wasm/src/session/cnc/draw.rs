@@ -227,12 +227,13 @@ impl Session {
         let material = self.cnc_material_on(&page);
         if material {
             let size = (page.page.size.width.as_mm(), height);
+            let device = self.view().scale() * self.device_pixel_ratio.max(f64::MIN_POSITIVE);
             self.with_cnc_map(&job, |map, map_job, source| {
                 self.manufacturing.cnc.material.tiles.append(
                     map,
                     source,
                     map_job.deepest(),
-                    (origin, size),
+                    (origin, size, device),
                     list,
                 );
             });

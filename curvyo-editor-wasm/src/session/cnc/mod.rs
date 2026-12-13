@@ -1,6 +1,6 @@
 //! The session's CNC pages (`specs/0161-cnc-output` slices 1 to 3, ADR 0097): which output page of
 //! process `curvyo.cnc` is active, its copy, tools and operations as read, the maker's CNC
-//! profiles, the play position, the send in flight, the material simulation and its 3D view. Reading only; the commands live in the
+//! profiles, the play position, the send in flight, the material simulation and its 3D preview panel. Reading only; the commands live in the
 //! submodules.
 
 mod arcs;
@@ -23,6 +23,7 @@ mod map_tiles;
 pub(in crate::session) mod material;
 mod material_commands;
 mod material_library;
+mod material_markers;
 pub(in crate::session) mod material_page;
 #[cfg(test)]
 mod material_starter_tests;
@@ -32,6 +33,11 @@ mod material_sync_tests;
 mod material_tests;
 mod material_view;
 pub(in crate::session) mod operations;
+pub(in crate::session) mod panel;
+pub(in crate::session) mod panel_frame;
+mod panel_play;
+#[cfg(test)]
+mod panel_tests;
 mod pass_commands;
 pub(in crate::session) mod pass_job;
 mod pass_view;
@@ -74,7 +80,6 @@ mod tool_library_tests;
 mod tool_mesh;
 pub(in crate::session) mod tool_order;
 pub(in crate::session) mod tool_page;
-pub(in crate::session) mod view3d;
 mod view_checks;
 mod view_json;
 mod view_rows;
@@ -137,8 +142,8 @@ pub(in crate::session) struct CncState {
     pub(in crate::session) sent: Option<String>,
     /// The Material toggles and the height map (slice 9).
     pub(in crate::session) material: material::Material,
-    /// The 3D toggles and cameras (slice 10).
-    pub(in crate::session) three_d: view3d::ThreeD,
+    /// The 3D preview panels (`specs/aavx-cnc-3d-preview-panel`).
+    pub(in crate::session) panels: panel::Panels,
     /// The CNC pages' stocks, read once per document version (`specs/5mrn-cnc-stock-on-canvas`).
     pub(in crate::session) stock_boards: stock::StockBoards,
 }

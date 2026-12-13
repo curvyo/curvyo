@@ -107,6 +107,11 @@ pub struct DocumentPoint {
 pub struct WasmSession {
     pub(crate) session: crate::frame_gate::TrackedSession,
     pub(crate) gpu: Option<Gpu>,
+    /// The CNC 3D preview panel's own device (`specs/aavx-cnc-3d-preview-panel` PV1), made on its
+    /// first open and kept for the session.
+    pub(crate) panel_gpu: Option<crate::gpu_panel::PanelGpu>,
+    /// The panel's camera at a drag's press, for Escape to put back.
+    pub(crate) held_camera: Option<curvyo_ui_core::OrbitView>,
     /// The phase times of drawn frames for the performance probe; off by default.
     pub(crate) phases: crate::frame_phases::FramePhases,
 }

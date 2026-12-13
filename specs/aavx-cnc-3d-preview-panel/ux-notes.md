@@ -29,7 +29,7 @@ The 3D preview is therefore a **new pane kind `cnc-3d`**, opened from the Operat
 - **Divider:** the `SplitDivider` (7 px hit, `col-resize`, 3 px accent on hover, drag and focus, Left and Right 16 px, double-click resets), named "3D preview width".
 - **Minimum sizes:**
   - The pane is at least 360 px wide.
-  - The drawing is at least **600 px** (T1): the rail, 12, the CNC play bar's 520 px (now 488, section 6) and 12.
+  - The drawing is at least **652 px** (T1): the play bar's left edge at 152 px, the CNC play bar's 488 px (section 6) and 12 (review U3, 2026-12-13; was 600).
   - When a split would leave the drawing narrower, the pane opens Full, and the Full view button is not in the tree (the `0077` rule, with this kind's own drawing minimum).
 - **Full view / Split view:** the `0077` buttons and rules. In Full view the drawing is hidden and `inert`, not unmounted.
 - **State, per page, session only:** open or closed, split share, Full, camera and the pane's play position. Nothing is saved in the project and nothing is a History step. Another page kind hides the pane; coming back to the CNC page shows it as it was.
@@ -103,7 +103,7 @@ The 3D preview is therefore a **new pane kind `cnc-3d`**, opened from the Operat
 
 ## 8. Decisions for veto (Proposal)
 
-- **T1** The drawing minimum is 600 px for this pane kind; below it the pane opens Full.
+- **T1** The drawing minimum is 652 px for this pane kind; below it the pane opens Full.
 - **T2** Markers move the pane; a check's "line n" moves both while the pane is open.
 - **T3** Escape outside the pane does not close it.
 - **T4** The 2D CNC bar shrinks to 488 px.

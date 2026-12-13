@@ -72,7 +72,7 @@ impl Session {
     fn style_subject(&self) -> (Arc<[ObjectSnapshot]>, Cow<'_, ObjectSelection>) {
         let objects = self.objects();
         let Some(edit) = self.text.edit.as_ref() else {
-            return (objects, Cow::Borrowed(&self.selection));
+            return (objects, self.selection_but_stock());
         };
         if edit_id(edit).is_some() || edit.string().is_empty() {
             return (objects, Cow::Borrowed(&self.selection));
@@ -82,6 +82,24 @@ impl Session {
         let mut selection = ObjectSelection::default();
         selection.set(&[NEW_TEXT_ID]);
         (with_new.into(), Cow::Owned(selection))
+    }
+
+    /// The selection without a CNC page's stock when other objects are selected with it: the
+    /// Style tab shows and edits the others only (`specs/5mrn-cnc-stock-on-canvas` UX S10).
+    fn selection_but_stock(&self) -> Cow<'_, ObjectSelection> {
+        let stocks = self.stock_nodes();
+        let ids = self.selection.ids();
+        if stocks.is_empty() || ids.len() < 2 || !ids.iter().any(|id| stocks.contains(id)) {
+            return Cow::Borrowed(&self.selection);
+        }
+        let others: Vec<_> = ids
+            .iter()
+            .copied()
+            .filter(|id| !stocks.contains(id))
+            .collect();
+        let mut selection = ObjectSelection::default();
+        selection.set(&others);
+        Cow::Owned(selection)
     }
 
     /// Before a style edit in edit mode on a new text: the text is written as Save writes it,

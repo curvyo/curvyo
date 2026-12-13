@@ -1,7 +1,8 @@
 //! Copies of the height map's tiles taken along a build, so a scrub restores the nearest one
 //! and sweeps forward (`specs/0161-cnc-output` criteria 109, 115, `adrs.md` CN45).
 
-use super::grid::{CellZ, HeightMap, TILE_CELLS};
+use super::grid::{CellZ, TILE_CELLS};
+use super::map::HeightMap;
 
 /// Cell visits between two checkpoints at first.
 pub const CHECKPOINT_VISITS: usize = 500_000;
@@ -43,14 +44,16 @@ impl Checkpoints {
 
     /// Counts `visits` of the segment just swept; a checkpoint after `swept` segments when the
     /// spacing is reached.
-    pub(crate) fn count(&mut self, map: &HeightMap, visits: usize, swept: usize) {
+    pub(crate) fn count(&mut self, map: &mut HeightMap, visits: usize, swept: usize) {
         self.since += visits;
         if self.since >= self.spacing {
             self.take(map, swept);
         }
     }
 
-    fn take(&mut self, map: &HeightMap, swept: usize) {
+    /// Copies every tile changed since the last checkpoint, then starts a new stamp: a tile
+    /// changed again before the next checkpoint differs from its stamp there and is copied again.
+    fn take(&mut self, map: &mut HeightMap, swept: usize) {
         self.since = 0;
         let k = self.at.len();
         self.at.push(swept);
@@ -61,6 +64,7 @@ impl Checkpoints {
                 self.bytes += TILE_BYTES;
             }
         }
+        map.next_stamp();
         if self.bytes > self.cap {
             self.thin();
         }

@@ -992,7 +992,12 @@ export function SelectToolbar({
       </div>,
     );
   }
-  const kindButtons = operationKinds && enteredBarShown(operationKinds.buttons) ? operationKinds.buttons : null;
+  // With the stock alone selected the Operation group is absent: the stock is no item
+  // (`specs/5mrn-cnc-stock-on-canvas` UX notes §2).
+  const kindButtons =
+    operationKinds && enteredBarShown(operationKinds.buttons) && stock?.state !== "pressed"
+      ? operationKinds.buttons
+      : null;
   // `specs/0160` 31: the Operation group's own ">>" / "<<" expander (criteria 195 to 197).
   const kindsRow2 =
     operationKinds?.row2 && kindButtons?.some((k) => k.secondRow)

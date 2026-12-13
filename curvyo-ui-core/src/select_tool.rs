@@ -177,9 +177,44 @@ pub struct SelectTool {
     /// without the hidden and locked ones (`specs/0050-layers-and-objects-panel` criteria 19 and
     /// 20). Set by the host with the units, from its own cache; `None` means every object.
     pickable: Option<std::sync::Arc<[ObjectSnapshot]>>,
+    /// The objects picked on their outline only even while selected alone (a CNC page's stock,
+    /// `specs/5mrn-cnc-stock-on-canvas` criterion 4): a press inside their box is no move, the
+    /// objects under the pointer decide. Set by the host with the units.
+    outline_only: Vec<curvyo_document_core::NodeId>,
 }
 
 impl SelectTool {
+    /// Sets the objects picked on their outline only (see the field `outline_only`).
+    pub fn set_outline_only(&mut self, ids: Vec<curvyo_document_core::NodeId>) {
+        self.outline_only = ids;
+    }
+
+    /// `target`, a press classified by [`press::classify_press_with_artwork`], with the objects
+    /// picked on their outline only: inside the box of one selected alone, the objects under the
+    /// pointer decide as with nothing selected (its outline moves it, another object is picked,
+    /// empty canvas arms the marquee). The press, the cursor and the move badges read it.
+    #[must_use]
+    #[allow(clippy::too_many_arguments)]
+    pub fn outline_only_press(
+        &self,
+        target: PressTarget,
+        objects: &[ObjectSnapshot],
+        selection: &ObjectSelection,
+        pickable: &[ObjectSnapshot],
+        point: Point,
+        tolerance: Tolerance,
+        artwork: &crate::VariableArtworkLookup<'_>,
+    ) -> PressTarget {
+        let outline_only = target == PressTarget::InsideSelectedBox
+            && sole_selected(objects, selection)
+                .is_some_and(|o| self.outline_only.contains(&o.id()));
+        if !outline_only {
+            return target;
+        }
+        crate::hit_test_object::hit_test_object_with_artwork(pickable, point, tolerance, artwork)
+            .map_or(PressTarget::Empty, PressTarget::Object)
+    }
+
     /// Sets the objects the next events may hit (see the field `pickable`).
     pub fn set_pickable(&mut self, pickable: Option<std::sync::Arc<[ObjectSnapshot]>>) {
         self.pickable = pickable;
@@ -352,6 +387,9 @@ impl SelectTool {
             modifiers,
             artwork,
             units.clip_mask(),
+        );
+        let target = self.outline_only_press(
+            target, objects, selection, &pickable, point, tolerance, artwork,
         );
         // An Alt press keeps the cycle: its release without movement
         // continues it.

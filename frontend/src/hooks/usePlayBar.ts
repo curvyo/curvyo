@@ -22,8 +22,6 @@ export interface PlayBarApi {
   setSpeed: (speed: number) => void;
   /** A CNC page's Material toggle (`specs/0161` criterion 106). */
   toggleMaterial: () => void;
-  /** A CNC page's 3D toggle (`specs/0161` criterion 116). */
-  toggle3d: () => void;
 }
 
 /** The play bar's API for the session `getSession` gives. */
@@ -83,8 +81,5 @@ export function usePlayBar(getSession: () => WasmSession | null): PlayBarApi {
   const toggleMaterial = useCallback(() => {
     getSession()?.toggle_cnc_material();
   }, [getSession]);
-  const toggle3d = useCallback(() => {
-    getSession()?.toggle_cnc_3d();
-  }, [getSession]);
-  return { view, toggle, seek, key, setSpeed, toggleMaterial, toggle3d };
+  return { view, toggle, seek, key, setSpeed, toggleMaterial };
 }
