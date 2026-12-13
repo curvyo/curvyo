@@ -29,10 +29,17 @@ refusal at all; the few that do (an old build would draw, cut or burn wrongly) a
    - `optional`: ignores it; its keys are kept on save (Loro keeps unknown keys). Nothing is lost, nothing
      is said. For information an old build can drop without a wrong drawing, cut or burn (colour history,
      thread link, palette copies).
-   - `readonly` **(Proposal)**: the file opens, is shown and may be exported as it is, with the notice
-     "Made with a newer Curvyo; saving is switched off so nothing is lost" and "Save a copy" off as well.
-     For content an old build can show but would damage by editing (a new operation kind it would skip, a
-     key whose meaning changed). The maker can still look, measure and send it, instead of being locked out.
+   - `readonly` **(Proposal)**: the file opens **view only** (Proposal; Frage h62s, default A):
+     it is shown, and editing, saving, "Save as" and the autosave recovery copy are off, with the notice "Made
+     with a newer Curvyo (uses `<feature>`, new in Curvyo `<since>`). Editing and saving are off so nothing is
+     lost." Edits that can never be saved would be lost work, and in a shared session they would reach newer
+     peers. SVG export stays on; job output and Send are off (Proposal; Frage c53f, default B: a page that uses content
+     this build cannot interpret would be cut or burned without it). For content an old build can show but
+     would damage by editing (a new operation kind it would skip, a key whose meaning changed). The maker can
+     still look and measure instead of being locked out. The backstops: while a read-only notice is set, core withholds history steps only (`commit_*`); the
+     recovery copy, the relay update and the window-link update are withheld by guards in `curvyo-editor-wasm`
+     (`recovery.rs`, `sync_events.rs`, `sync_records.rs`, `window_link.rs`), and `pack` refuses a save
+     (`docs/guides/format-features.md`, "UX notes: view only and refusal").
    - `required`: refused, naming the feature and the first release that has it. For content an old build
      would draw, cut or burn wrongly and cannot even show safely.
    A newer container generation is always refused. Nothing is read partially: the check runs on the manifest
@@ -112,9 +119,12 @@ refusal at all; the few that do (an old build would draw, cut or burn wrongly) a
 11. **What cannot be kept.** (a) A newer *Loro snapshot version*: the old build cannot import it, so it is
     refused (decision 6); this is the single hard wall, which is why a Loro upgrade is a format migration with
     goldens (ADR 0004 §9) and is held back until a release can carry it. (b) A newer container generation. (c) A
-    node kind the older build does not draw: kept as an opaque node (grey bounds placeholder, data untouched,
-    children kept); deleting or moving it works, editing inside it does not. Tests for (c) come with the
-    first new node kind.
+    node kind the older build does not draw: kept as an opaque node (data untouched, children kept; open and
+    save write it back, `format_features_dqvc.rs`); the node is accepted only when the file lists an unknown
+    non-required feature, otherwise the file is Damaged as before. Under an `optional` feature deleting it
+    works and editing inside it does not; under `readonly` nothing is edited. It has no
+    snapshot, so it is not drawn yet: the grey bounds placeholder needs a bounds key that the first new node
+    kind defines (open until then).
 
 ## Consequences
 
@@ -125,8 +135,11 @@ refusal at all; the few that do (an old build would draw, cut or burn wrongly) a
 - More discipline in review: every key belongs to a feature and every feature to a level. The registry and
   freeze tests make a forgotten entry or a silent reinterpretation a red build.
 - Sync: the relay carries Loro updates, not files, so a `required` or `readonly` feature the other device
-  lacks must be handled at the pairing step as well (read-only join, or refuse), with the same registry
-  compared on join. Open point for the PR that builds this; the file side does not depend on it.
+  lacks is handled at the pairing step as well. Built: the joiner compares the manifest of every document of
+  the joined snapshot with its registry; `required` refuses the join ("Nothing was joined.", nothing is
+  written), `readonly` writes the file whole and it opens view only (updates in, none out). **Still open:** a
+  peer that adds such a feature to a document during a running session (where the joiner may hold unsaved
+  edits) is not detected; it needs the sync protocol to carry the registry.
 - The pass-through is the same code for Save, autosave, recovery and relay snapshots (`pack_members`), so one
   change and one test set covers all four; the spike's three `#[ignore]`d tests become its acceptance tests.
 - The read-only mode is new UI (a notice, saving off): a UX note and the customer's word on the wording come
