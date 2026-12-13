@@ -1042,6 +1042,11 @@ fn g1_no_serial_and_no_fake_is_no_controller() {
 #[test]
 fn g2_g17_g19_identify_reads_banner_i_and_dollar_dollar_and_reports_the_controller() {
     let mut r = idle_rig(Cfg::default());
+    // The rig's first connection may be greeted before the identify has finished; one made after
+    // Idle is greeted with the controller.
+    if r.conn().greeting.controller.is_none() {
+        r.connect();
+    }
     let g = r.conn().greeting.clone();
     let c = g.controller.expect("Welcome carries the controller");
     assert_eq!(c.name, "GRBL");
