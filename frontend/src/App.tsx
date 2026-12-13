@@ -103,6 +103,9 @@ import { RULER_THICKNESS_PX } from "@/lib/rulerDraw";
 import { LicencesPane } from "@/components/LicencesPane";
 import { CncPreviewPane } from "@/components/cnc3d/CncPreviewPane";
 import { useCncPanel } from "@/hooks/useCncPanel";
+import { MachinePane } from "@/components/machinePane/MachinePane";
+import { useMachinePane } from "@/hooks/useMachinePane";
+import { MACHINE_PANE_MINIMUMS } from "@/lib/machinePaneStore";
 import { CNC_PANE_MINIMUMS } from "@/lib/cncPanelView";
 import { useLicencesPane } from "@/hooks/useLicencesPane";
 import { isTauri, unsupportedReason } from "@/platform/host";
@@ -201,6 +204,8 @@ function Editor() {
   const licences = useLicencesPane();
   // The CNC 3D preview (`specs/aavx-cnc-3d-preview-panel`): the sixth kind of the one side pane.
   const cnc3d = useCncPanel(editor.getSession);
+  // The Machine pane (`specs/3q0n-machine-setup-and-jog`): the seventh kind of the one side pane.
+  const machinePane = useMachinePane();
   usePaneExclusion(preview.store.open, beforeAfter.open, preview.close, beforeAfter.close);
   // The library browser (`specs/0152`): the fourth kind of the one side pane.
   const libraryBrowser = useLibraryBrowser();
@@ -676,10 +681,12 @@ function Editor() {
         <CanvasArea
           keepViewOrigin={keepViewOrigin}
           coverDrawing={editor.coverCanvasRight}
-          open={preview.store.open || beforeAfter.open || libraryPane.open || libraryBrowser.open || licences.open || cnc3d.open}
-          minimums={cnc3d.open ? CNC_PANE_MINIMUMS : undefined}
+          open={preview.store.open || beforeAfter.open || libraryPane.open || libraryBrowser.open || licences.open || cnc3d.open || machinePane.open}
+          minimums={machinePane.open ? MACHINE_PANE_MINIMUMS : cnc3d.open ? CNC_PANE_MINIMUMS : undefined}
           wantFull={
-            cnc3d.open
+            machinePane.open
+              ? machinePane.full
+              : cnc3d.open
               ? cnc3d.full
               : licences.open
               ? licences.full
@@ -692,14 +699,16 @@ function Editor() {
                   : preview.wantFull
           }
           size={
-            beforeAfter.open || libraryPane.open || licences.open
+            beforeAfter.open || libraryPane.open || licences.open || machinePane.open
               ? SIZE_RANGE.min
               : libraryBrowser.open
                 ? paneLayoutSize(libraryBrowser.prefs.size)
                 : preview.size
           }
           toggleFull={
-            cnc3d.open
+            machinePane.open
+              ? machinePane.toggleFull
+              : cnc3d.open
               ? cnc3d.toggleFull
               : licences.open
               ? licences.toggleFull
@@ -712,7 +721,9 @@ function Editor() {
                   : preview.toggleFull
           }
           split={
-            cnc3d.open
+            machinePane.open
+              ? machinePane.split
+              : cnc3d.open
               ? cnc3d.split
               : licences.open
               ? licences.split
@@ -725,7 +736,9 @@ function Editor() {
                   : preview.split
           }
           setSplit={
-            cnc3d.open
+            machinePane.open
+              ? machinePane.setSplit
+              : cnc3d.open
               ? cnc3d.setSplit
               : licences.open
               ? licences.setSplit
@@ -738,7 +751,9 @@ function Editor() {
                   : preview.setSplit
           }
           dividerLabel={
-            cnc3d.open
+            machinePane.open
+              ? "Machine settings width"
+              : cnc3d.open
               ? "3D preview width"
               : licences.open
               ? "Licences width"
@@ -750,7 +765,15 @@ function Editor() {
                   ? "Resize library browser"
                   : undefined
           }
-          pane={(layout, switchView, resizing) => cnc3d.open ? (
+          pane={(layout, switchView, resizing) => machinePane.open ? (
+            <MachinePane
+              api={machinePane}
+              workbenches={workbenches}
+              layout={layout}
+              onSwitchView={switchView}
+              onReturnFocus={returnToText}
+            />
+          ) : cnc3d.open ? (
             <CncPreviewPane api={cnc3d} layout={layout} onSwitchView={switchView} onReturnFocus={returnToText} />
           ) : licences.open ? (
             <LicencesPane layout={layout} onSwitchView={switchView} onReturnFocus={returnToText} />

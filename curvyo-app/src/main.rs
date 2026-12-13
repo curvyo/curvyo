@@ -81,6 +81,7 @@ mod raster;
 mod raw_ipc;
 mod recent_documents;
 mod recovery;
+mod settings_file;
 mod state;
 mod stitch_fonts;
 mod svg_export;
@@ -176,6 +177,8 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         formats::set_formats_file_aside,
         formats::import_formats_file,
         formats::export_formats_file,
+        settings_file::pick_settings_file,
+        settings_file::save_settings_file,
         extensions_file::read_extensions_file,
         extensions_file::write_extensions_file,
         preferences_file::read_preferences_file,
@@ -248,6 +251,7 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         connector::connector_send_job,
         connector::connector_command,
         connector_settings::connector_read_settings,
+        connector_settings::connector_write_settings,
         connector_frame::connector_send_frame,
         connector_jog::connector_jog_hold,
         connector_jog::connector_jog_keep,

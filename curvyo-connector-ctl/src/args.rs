@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use curvyo_connector_io::pairing_code::normalise;
 
 use crate::error::CtlError;
+use crate::settings::SettingsVerb;
 use crate::texts::{command_help, usage_of};
 
 /// The default of `--last`.
@@ -89,6 +90,13 @@ pub enum Command {
     Logout(Option<String>),
     /// `whoami`.
     Whoami(Option<String>),
+    /// `settings`: the controller's `$` settings.
+    Settings {
+        /// `--connector`.
+        connector: Option<String>,
+        /// The sub-verb.
+        verb: SettingsVerb,
+    },
 }
 
 /// What one command takes: the options with a value, the flags without one, the most
@@ -107,6 +115,7 @@ fn shape(command: &str) -> Option<(&'static [&'static str], &'static [&'static s
         "reset" => (&["--confirm"], &[], 1),
         "login" => (&["--code"], &[], 1),
         "version" => (&[], &[], 0),
+        "settings" => (&["--connector", "-f"], &[], usize::MAX),
         _ => return None,
     })
 }
@@ -314,6 +323,10 @@ pub fn parse(words: &[String]) -> Result<Command, CtlError> {
             Command::Login { address, code }
         }
         "logout" => Command::Logout(line.first()),
+        "settings" => Command::Settings {
+            connector: line.value("--connector"),
+            verb: SettingsVerb::parse(&line.positionals, line.value("-f").as_deref())?,
+        },
         _ => Command::Whoami(line.first()),
     })
 }

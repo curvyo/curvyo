@@ -3,7 +3,9 @@
 
 use std::time::{Duration, Instant};
 
-use curvyo_connector_core::{ControllerSettings, ErrorCode, Message};
+use curvyo_connector_core::{
+    ControllerSettings, ErrorCode, Message, SettingResult, SettingWrite, SettingsTable,
+};
 use curvyo_connector_io::client::{
     CONNECT_TIMEOUT, ClientError, Connection, DEFAULT_PORT, open_paired_on,
 };
@@ -37,8 +39,11 @@ pub(crate) enum Unavailable {
     rename_all_fields = "camelCase"
 )]
 pub(crate) enum ReadAnswer {
-    /// The controller's settings.
-    Read { settings: Box<ControllerSettings> },
+    /// The controller's settings, and every `$` row it printed (empty from an older connector).
+    Read {
+        settings: Box<ControllerSettings>,
+        table: SettingsTable,
+    },
     /// No read is possible, and that is no error.
     NotAvailable { why: Unavailable },
     /// The connector refused: a job or a motion is on.
@@ -50,8 +55,9 @@ pub(crate) enum ReadAnswer {
 /// The answer the connector's reply stands for; `None` for a message that is no reply.
 pub(crate) fn answer_of(message: Message) -> Option<ReadAnswer> {
     Some(match message {
-        Message::SettingsRead { settings } => ReadAnswer::Read {
+        Message::SettingsRead { settings, table } => ReadAnswer::Read {
             settings: Box::new(settings),
+            table,
         },
         Message::Error { code, message } => match code {
             ErrorCode::WrongState => ReadAnswer::Refused { message },
@@ -74,6 +80,102 @@ pub(crate) fn answer_of(message: Message) -> Option<ReadAnswer> {
 fn failed(error: ClientError) -> ReadAnswer {
     ReadAnswer::Failed {
         message: format!("{:?}", LinkError::from(error)),
+    }
+}
+
+/// What a press of Write came to (ADR fv64).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub(crate) enum WriteAnswer {
+    /// One result per row and the table the controller printed after the writes.
+    Written {
+        results: Vec<SettingResult>,
+        table: SettingsTable,
+    },
+    /// No write is possible, and that is no error.
+    NotAvailable { why: Unavailable },
+    /// The connector refused: a state that moves.
+    Refused { message: String },
+    /// Only an owner changes machine settings.
+    OwnerRequired { message: String },
+    /// The write failed, or the link did.
+    Failed { message: String },
+}
+
+/// The answer the connector's reply to a `WriteSettings` stands for; `None` for a message that is
+/// no reply.
+pub(crate) fn write_answer_of(message: Message) -> Option<WriteAnswer> {
+    Some(match message {
+        Message::SettingsWritten { results, table } => WriteAnswer::Written { results, table },
+        Message::Error { code, message } => match code {
+            ErrorCode::WrongState => WriteAnswer::Refused { message },
+            ErrorCode::OwnerRequired => WriteAnswer::OwnerRequired { message },
+            ErrorCode::NotAvailable => WriteAnswer::NotAvailable {
+                why: Unavailable::Kind,
+            },
+            ErrorCode::UnknownType => WriteAnswer::NotAvailable {
+                why: Unavailable::OldConnector,
+            },
+            ErrorCode::Maintenance | ErrorCode::MaintenanceClosed => WriteAnswer::NotAvailable {
+                why: Unavailable::Maintenance,
+            },
+            _ => WriteAnswer::Failed { message },
+        },
+        _ => return None,
+    })
+}
+
+fn write_failed(error: ClientError) -> WriteAnswer {
+    WriteAnswer::Failed {
+        message: format!("{:?}", LinkError::from(error)),
+    }
+}
+
+/// Writes the rows to the controller behind `address` for the profile `profile_id`.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+pub(crate) fn connector_write_settings(
+    app: AppHandle,
+    open: State<'_, OpenStore>,
+    profile_id: String,
+    address: String,
+    rows: Vec<SettingWrite>,
+) -> WriteAnswer {
+    let record = match load_record(&app, &open, &profile_id) {
+        Ok(record) => record,
+        Err(error) => {
+            return WriteAnswer::Failed {
+                message: format!("{error:?}"),
+            };
+        }
+    };
+    let mut connection = match open_paired_on(
+        &address,
+        DEFAULT_PORT,
+        record.spki,
+        &record.token,
+        CONNECT_TIMEOUT,
+    ) {
+        Ok((connection, _)) => connection,
+        Err(e) => return write_failed(e),
+    };
+    if let Err(e) = connection.send(&Message::WriteSettings { rows }) {
+        return write_failed(e);
+    }
+    let deadline = Instant::now() + ANSWER_LIMIT;
+    loop {
+        match connection.recv_message(deadline) {
+            Ok(message) => {
+                if let Some(answer) = write_answer_of(message) {
+                    return answer;
+                }
+            }
+            Err(e) => return write_failed(e),
+        }
     }
 }
 
@@ -156,5 +258,25 @@ mod tests {
             answer_of(Message::GetStatus).is_none(),
             "a status is no reply"
         );
+    }
+
+    /// S1-C13 on the app's side: an owner's refusal and a state refusal have their own words.
+    #[test]
+    fn every_write_reply_maps_to_one_answer() {
+        assert!(matches!(
+            write_answer_of(error(ErrorCode::OwnerRequired)),
+            Some(WriteAnswer::OwnerRequired { .. })
+        ));
+        assert!(matches!(
+            write_answer_of(error(ErrorCode::WrongState)),
+            Some(WriteAnswer::Refused { .. })
+        ));
+        assert!(matches!(
+            write_answer_of(error(ErrorCode::UnknownType)),
+            Some(WriteAnswer::NotAvailable {
+                why: Unavailable::OldConnector
+            })
+        ));
+        assert!(write_answer_of(Message::GetStatus).is_none());
     }
 }

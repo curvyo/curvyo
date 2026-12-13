@@ -32,13 +32,14 @@ impl Read {
 impl GrblController {
     /// `ControllerCommand::ReadSettings`: refused with nothing written unless the controller
     /// stands Idle or in Alarm with nothing of the connector's own in flight.
-    pub(super) fn read_settings(&mut self, at: Duration) {
+    pub(super) fn read_settings(&mut self) {
         let busy = self.stream.is_some()
             || self.stop.is_some()
             || self.jog.is_some()
             || self.pulse.is_some()
             || self.recheck.is_some()
             || self.read.is_some()
+            || self.write.is_some()
             || self.home_in_flight();
         if busy || !matches!(self.state.as_str(), "Idle" | "Alarm") {
             let word = if self.state.is_empty() {
@@ -50,11 +51,16 @@ impl GrblController {
                 .push(Event::SettingsRefused(format!("Controller state: {word}")));
             return;
         }
+        self.start_read();
+    }
+
+    /// Sends `$$` and waits for its answer.
+    pub(super) fn start_read(&mut self) {
         self.out.extend_from_slice(SETTINGS_LINE);
         self.owed.push_back(Owed::Settings);
         self.read = Some(Read {
             fresh: Settings::default(),
-            deadline: at + LIMIT,
+            deadline: self.now + LIMIT,
         });
     }
 
@@ -76,11 +82,16 @@ impl GrblController {
         if self.read.take().is_none() {
             return;
         }
+        if self.write.is_some() {
+            return self.write_read_ended(result);
+        }
         match result {
             Ok(fresh) => {
                 self.take_settings(fresh);
-                self.events
-                    .push(Event::SettingsRead(self.settings.to_wire()));
+                self.events.push(Event::SettingsRead(
+                    self.settings.to_wire(),
+                    self.settings.to_table(),
+                ));
             }
             Err(sentence) => self.events.push(Event::SettingsNotRead(sentence)),
         }

@@ -16,6 +16,7 @@ impl GrblController {
             || self.home_in_flight()
             || self.jogging()
             || self.pulse.is_some()
+            || self.write.is_some()
             || self.alarmed;
         let line = axes.line();
         if busy || self.owed_bytes() + line.len() + 1 > self.rx_size {

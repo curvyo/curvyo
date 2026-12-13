@@ -37,6 +37,12 @@ A second computer:
   logout                             remove the connector from this computer
   whoami                             this computer's name, role and the key
 
+Controller settings (set and import: owner):
+  settings get [<key>...]            the $ settings as $n=v lines
+  settings set <key>=<value>...      write settings
+  settings export|import|diff -f <file>
+                                     save, load or compare with a file
+
 Offline:
   analyse <file> [--accel <x>,<y>] [--rapid <mm/min>]
                                      report on a G-code file
@@ -63,7 +69,7 @@ pub struct CommandHelp {
 }
 
 /// Every command's own help.
-pub const COMMANDS: [CommandHelp; 19] = [
+pub const COMMANDS: [CommandHelp; 20] = [
     CommandHelp {
         name: "analyse",
         usage: "Usage: curvyoctl analyse <file> [--accel <x>,<y>] [--rapid <mm/min>]",
@@ -181,6 +187,19 @@ pub const COMMANDS: [CommandHelp; 19] = [
         usage: "Usage: curvyoctl whoami [<connector>]",
         sentence: "Print this computer's name and role on the connector, and its key.",
         options: &[],
+    },
+    CommandHelp {
+        name: "settings",
+        usage: "Usage: curvyoctl settings [--connector <name>] get [<key>...]\n       curvyoctl settings [--connector <name>] set <key>=<value>...\n       curvyoctl settings [--connector <name>] export|import|diff -f <file>",
+        sentence: "Read, write, save, load and compare the controller's $ settings.",
+        options: &[
+            "get      print the table as $n=v lines, as the panel's Save writes it",
+            "set      write the numbers named (owner), a result per key",
+            "export   save the table to a file",
+            "import   write the file's rows that differ from the controller (owner)",
+            "diff     print the file's rows that differ, old and new; writes nothing",
+            "--connector <name>   a name from this computer's list",
+        ],
     },
     CommandHelp {
         name: "version",

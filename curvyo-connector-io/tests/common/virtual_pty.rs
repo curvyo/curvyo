@@ -22,6 +22,8 @@ use super::{WAIT, state_of, wait_state};
 /// The virtual GRBL behind a pty reached through `link`, its clock fast.
 pub struct VirtualPty {
     pub grbl: Arc<Mutex<VirtualGrbl>>,
+    /// Every byte the connector sent to the machine, in order (the recording controller).
+    pub received: Arc<Mutex<Vec<u8>>>,
     stop: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
@@ -37,12 +39,14 @@ impl VirtualPty {
         std::os::unix::fs::symlink(slave.name().unwrap(), link).unwrap();
         drop(slave);
         let stop = Arc::new(AtomicBool::new(false));
-        let (g, s) = (Arc::clone(&grbl), Arc::clone(&stop));
+        let received = Arc::new(Mutex::new(Vec::new()));
+        let (g, s, rec) = (Arc::clone(&grbl), Arc::clone(&stop), Arc::clone(&received));
         let thread = std::thread::spawn(move || {
             master.set_timeout(Duration::from_millis(5)).unwrap();
             let mut buf = [0_u8; 512];
             while !s.load(Ordering::Relaxed) {
                 let n = master.read(&mut buf).unwrap_or(0);
+                rec.lock().unwrap().extend_from_slice(&buf[..n]);
                 let out = {
                     let mut g = g.lock().unwrap();
                     g.receive(&buf[..n]);
@@ -56,6 +60,7 @@ impl VirtualPty {
         });
         Self {
             grbl,
+            received,
             stop,
             thread: Some(thread),
         }
@@ -102,6 +107,14 @@ pub fn connected<T>(
     spindle: bool,
     run: impl FnOnce(&mut Connection, &Arc<Mutex<VirtualGrbl>>, &Path) -> T,
 ) -> T {
+    connected_with(spindle, |c, pty, state| run(c, &pty.grbl, state))
+}
+
+/// [`connected`] with the whole virtual machine, its recording of the bytes included.
+pub fn connected_with<T>(
+    spindle: bool,
+    run: impl FnOnce(&mut Connection, &VirtualPty, &Path) -> T,
+) -> T {
     let dir = tempfile::tempdir().unwrap();
     let link = dir.path().join("ttyVGRBL");
     let pty = VirtualPty::plug(&link);
@@ -120,7 +133,7 @@ pub fn connected<T>(
     if state_of(&first) != State::Idle {
         wait_state(&mut c, State::Idle);
     }
-    let answer = run(&mut c, &pty.grbl, &dir.path().join("state"));
+    let answer = run(&mut c, &pty, &dir.path().join("state"));
     server.shutdown();
     drop(pty);
     answer

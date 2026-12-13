@@ -60,7 +60,7 @@ fn every_read_is_a_fresh_dollar_dollar_over_the_virtual_grbl() {
             .unwrap()
             .receive(b"$110=20040\n$111=20040\n$120=2000\n$121=1800\n");
         std::thread::sleep(Duration::from_millis(100));
-        let Message::SettingsRead { settings } = read(c) else {
+        let Message::SettingsRead { settings, .. } = read(c) else {
             panic!("not read");
         };
         let json = serde_json::to_value(&settings).unwrap();
@@ -68,7 +68,7 @@ fn every_read_is_a_fresh_dollar_dollar_over_the_virtual_grbl() {
         assert_eq!(json["acceleration"]["y"], 1800.0);
         grbl.lock().unwrap().receive(b"$121=1500\n");
         std::thread::sleep(Duration::from_millis(100));
-        let Message::SettingsRead { settings } = read(c) else {
+        let Message::SettingsRead { settings, .. } = read(c) else {
             panic!("not read");
         };
         let json = serde_json::to_value(&settings).unwrap();

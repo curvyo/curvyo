@@ -10,20 +10,33 @@ impl Machine {
     /// `Alarm` (GRBL answers `$$` in an alarm); refused while anything runs or moves.
     #[must_use]
     pub fn settings_read_refusal(&self) -> Option<String> {
-        let why = match self.state() {
+        match self.state() {
             State::Idle | State::Receiving | State::Ready | State::Done { .. } | State::Alarm => {
-                return None;
+                None
             }
-            State::NoController => "No controller",
-            State::Running => "A job is running",
-            State::Paused => "A job is paused",
-            State::AwaitingLocalStart => "A start waits for the button on the connector",
-            State::Homing => "The controller is homing",
-            State::Jogging => "The head is jogging",
-            State::Framing => "A frame is running",
-            State::Focusing => "The head moves to a focus point",
-            State::Pulsing => "A focus pulse is firing",
-        };
-        Some(format!("Settings are not read now: {why}."))
+            other => Some(format!(
+                "Settings are not read now: {}.",
+                state_words(other)
+            )),
+        }
+    }
+}
+
+/// The cause a state gives for refusing a settings read or write, the words the panel greys its
+/// buttons with.
+pub(super) fn state_words(state: State) -> &'static str {
+    match state {
+        State::Idle | State::Ready | State::Done { .. } => "Idle",
+        State::Receiving => "A job is being received",
+        State::Alarm => "The machine is in Alarm",
+        State::NoController => "No controller",
+        State::Running => "A job is running",
+        State::Paused => "A job is paused",
+        State::AwaitingLocalStart => "A start waits for the button on the connector",
+        State::Homing => "The controller is homing",
+        State::Jogging => "The head is jogging",
+        State::Framing => "A frame is running",
+        State::Focusing => "The head moves to a focus point",
+        State::Pulsing => "A focus pulse is firing",
     }
 }

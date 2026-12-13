@@ -26,6 +26,8 @@ pub enum Owed {
     },
     /// A restart's `$$`, which reads `$32` again before the entry (`specs/0118` 38).
     Settings,
+    /// A settings write's `$<n>=<v>` line, with its bytes (ADR fv64).
+    SettingLine(usize),
 }
 
 impl Owed {
@@ -33,7 +35,10 @@ impl Owed {
     #[must_use]
     pub fn bytes(self) -> usize {
         match self {
-            Self::Line(bytes) | Self::Jog(bytes) | Self::Pulse { bytes, .. } => bytes,
+            Self::Line(bytes)
+            | Self::Jog(bytes)
+            | Self::Pulse { bytes, .. }
+            | Self::SettingLine(bytes) => bytes,
             Self::Home => HOME_LINE.len(),
             Self::Settings => crate::grbl::restart::SETTINGS_LINE.len(),
         }
@@ -44,6 +49,13 @@ impl GrblController {
     /// Writes `$H` once, alone, never while a job streams or a stop runs (G14: only on the
     /// command). No `$X` first: GRBL 1.1 takes `$H` in Idle and in Alarm.
     pub(super) fn home(&mut self) {
+        if self.write.is_some() {
+            // The job machine already entered Homing: it ends as a failed homing, not stuck.
+            self.events.push(Event::HomingFailed {
+                detail: texts::WRITE_IN_FLIGHT.to_owned(),
+            });
+            return;
+        }
         if self.stream_owns_link() || self.stop.is_some() || self.home_in_flight() {
             return;
         }

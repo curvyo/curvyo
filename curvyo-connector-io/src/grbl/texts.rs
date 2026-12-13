@@ -165,6 +165,22 @@ pub const READ_TIMEOUT: &str = "The controller did not finish its settings withi
 /// A settings read whose `$$` listed no setting.
 pub const READ_EMPTY: &str = "The controller listed no settings.";
 
+/// A start that came while a settings write was in flight.
+pub const WRITE_IN_FLIGHT: &str = "Settings are being written";
+/// A settings write whose line got no `ok` in time.
+pub const WRITE_TIMEOUT: &str = "The controller did not answer a setting within 5 s.";
+/// A row that cannot be written because the setting holds text or the key is no `$` number.
+pub const WRITE_NOT_NUMBER: &str = "Not a number setting";
+
+/// A setting line that GRBL answered with `error:<n>`: the code and its words.
+#[must_use]
+pub fn write_error(code: u16) -> String {
+    match error_meaning(code) {
+        Some(meaning) => format!("error:{code}, {}", meaning.to_lowercase()),
+        None => format!("error:{code}"),
+    }
+}
+
 /// A settings read that GRBL answered with `error:<n>`.
 #[must_use]
 pub fn read_error(code: u16) -> String {

@@ -16,6 +16,7 @@ import { AddOnsGroup } from "@/components/workbench/AddOnsGroup";
 import { ConnectorAddons } from "@/components/workbench/ConnectorAddons";
 import { HeadsGroup } from "@/components/workbench/HeadsGroup";
 import { MaintenanceGroup, MaintenanceNote } from "@/components/workbench/MaintenanceGroup";
+import { MachinePaneToggle } from "@/components/workbench/MachinePaneToggle";
 import { MachineSizeOffer } from "@/components/workbench/MachineSizeOffer";
 import { MotionGroup } from "@/components/workbench/MotionGroup";
 import { ARM_TRASH, ARM_ZONE, type DeleteArm } from "@/hooks/useDeleteArm";
@@ -51,6 +52,13 @@ function kindIcon(kind: OperationKind) {
   return function KindIcon({ size }: { size?: number }) {
     return <OperationGlyph kind={kind} size={size} />;
   };
+}
+
+/** A maker's laser or CNC machine whose output is GRBL family (the connection exists only then)
+ * has the Machine settings pane (`specs/3q0n` UX 0.1); a built-in, a plotter and an embroidery
+ * machine have not. */
+function hasSettings(row: MachineRow, family: string): boolean {
+  return !row.builtin && row.connection !== null && family !== "plotter" && family !== "embroidery";
 }
 
 /** One read-only line of a built-in's compact body: label left, value right, 12 px. */
@@ -484,9 +492,14 @@ export function MachineBody({
     // One 228 px body column (UX review 2026-12 P2 11): pairs 112 + 4 + 112, a work area's Name
     // 196 plus its 28 px trash.
     <div className="flex w-[246px] flex-col gap-2 border-l-2 border-[var(--editor-accent)] py-2 pl-4" data-machine-body>
-      <Button icon={FilePlus2} aria-label={`Add page of ${row.name}`} className="w-fit" onClick={onAddPage}>
-        Add page
-      </Button>
+      <div className="flex items-center">
+        <Button icon={FilePlus2} aria-label={`Add page of ${row.name}`} className="w-fit" onClick={onAddPage}>
+          Add page
+        </Button>
+        {hasSettings(row, family) ? (
+          <MachinePaneToggle id={row.id} name={row.name} changed={workbenches.machines.settingsChanged(row.id)} />
+        ) : null}
+      </div>
       {row.builtin ? <PlainLines fields={row.fields} /> : null}
       {row.builtin ? null : machineFieldLines(row.fields).map((line) => (
         <div key={line.fields.map((f) => f.key).join("-")} className="contents">

@@ -36,6 +36,8 @@ enum Kind {
     /// `MarkServiceDone` are any paired client's).
     OwnerList,
     OwnerCall,
+    /// `WriteSettings`: only an owner changes the controller's settings (ADR fv64).
+    Setting,
 }
 
 fn kind(message: &Message) -> Kind {
@@ -48,6 +50,7 @@ fn kind(message: &Message) -> Kind {
         | Message::JogKeep
         | Message::GoToPoint { .. }
         | Message::SetZero { .. } => Kind::Motion,
+        Message::WriteSettings { .. } => Kind::Setting,
         Message::MoveJob { .. }
         | Message::RestartFromLine { .. }
         | Message::AddServiceTask { .. }
@@ -92,6 +95,7 @@ fn kind(message: &Message) -> Kind {
         | Message::ShuttingDown
         | Message::Paired { .. }
         | Message::SettingsRead { .. }
+        | Message::SettingsWritten { .. }
         | Message::JobAccepted { .. }
         | Message::JobList { .. }
         | Message::ServiceTasks { .. }
@@ -123,9 +127,10 @@ pub fn admit(mode: Mode, peer: Option<Role>, message: &Message) -> Result<(), Er
         Mode::Configured => match (kind, peer) {
             (Kind::Login, _) | (_, Some(Role::Owner)) => Ok(()),
             (Kind::ListPorts | Kind::ApplyConfig, _)
-            | (Kind::OwnerCall | Kind::Motion | Kind::OwnerList, Some(Role::Member)) => {
-                Err(ErrorCode::OwnerRequired)
-            }
+            | (
+                Kind::OwnerCall | Kind::Motion | Kind::OwnerList | Kind::Setting,
+                Some(Role::Member),
+            ) => Err(ErrorCode::OwnerRequired),
             (_, None) => Err(ErrorCode::PairingRequired),
             (_, Some(Role::Member)) => Ok(()),
         },

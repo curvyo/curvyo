@@ -162,6 +162,16 @@ pub enum AdminEvent {
         /// The add-on id.
         id: String,
     },
+    /// The controller took a setting from its old value to a new one (ADR fv64); the old value is
+    /// the connector's own fresh read, empty when the controller had not listed the setting.
+    SettingWritten {
+        /// The setting, `$110`.
+        key: String,
+        /// The value before.
+        old: String,
+        /// The value after.
+        new: String,
+    },
 }
 
 /// `owner` or `member`, as the file and `curvyoctl` write a role.
@@ -254,6 +264,10 @@ impl AdminEvent {
             Self::Hook { id, detail } => ("hook", id.clone(), detail.clone()),
             Self::HookFailed { id, detail } => ("hook-failed", id.clone(), detail.clone()),
             Self::AddonSkipped { id } => ("addon-skipped", id.clone(), String::new()),
+            Self::SettingWritten { key, old, new } => {
+                let old = if old.is_empty() { "(not listed)" } else { old };
+                ("setting-written", key.clone(), format!("{old} -> {new}"))
+            }
         }
     }
 }

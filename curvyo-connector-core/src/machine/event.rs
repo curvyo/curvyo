@@ -7,8 +7,11 @@ use uuid::Uuid;
 use super::Peer;
 use crate::focus::{PulseLength, PulsePower};
 use crate::jog::{Feed, JogAxis, JogDirection, TravelBox, ZeroAxes};
-use crate::message::{ControllerSettings, Message};
+use crate::message::{ControllerSettings, ErrorCode, Message};
 use crate::millimetres::Millimetres;
+use crate::settings_table::{
+    SettingKey, SettingResult, SettingText, SettingWrite, SettingsTable, WriteValue,
+};
 
 /// Something that happened: a message from the app or an event from the controller side.
 #[derive(Debug, Clone, PartialEq)]
@@ -164,13 +167,37 @@ pub enum Event {
     PulseSkipped,
     /// The controller's fresh `$$` was read (`specs/0174` J15); the hub answers the waiting
     /// connections, the job machine changes nothing.
-    SettingsRead(ControllerSettings),
+    SettingsRead(ControllerSettings, SettingsTable),
     /// The `$$` could not be read, for the sentence's reason (`NotRead`).
     SettingsNotRead(String),
     /// The controller has no `$` settings (`NotAvailable`).
     SettingsNotAvailable,
     /// The controller refused the read at once, for the sentence's reason (`WrongState`).
     SettingsRefused(String),
+    /// A write ended: every row's result and the table read after it (`ADR fv64`).
+    SettingsWritten {
+        /// One result per row, in the request's order.
+        results: Vec<SettingResult>,
+        /// The table after the writes.
+        table: SettingsTable,
+    },
+    /// The controller took `key` from `old` to `new`; the hub logs it.
+    SettingLogged {
+        /// The setting.
+        key: SettingKey,
+        /// The value the connector's own fresh read held.
+        old: Option<SettingText>,
+        /// The value written.
+        new: WriteValue,
+    },
+    /// A write ended before any row was sent, or cannot be done at all: the code and sentence of
+    /// the `Error` the asking connection gets.
+    SettingsWriteFailed {
+        /// `WrongState`, `NotRead` or `NotAvailable`.
+        code: ErrorCode,
+        /// The sentence.
+        text: String,
+    },
 }
 
 /// What the transport has to tell the controller.
@@ -257,6 +284,11 @@ pub enum ControllerCommand {
     /// Send `$$` and report what the controller answers (`specs/0174` J15); the job machine
     /// is not involved, so it never gives this command itself.
     ReadSettings,
+    /// Write these settings (ADR fv64): a fresh `$$`, one line per row that changes, a final `$$`.
+    WriteSettings {
+        /// The rows.
+        rows: Vec<SettingWrite>,
+    },
     /// Fire one low-power pulse where the head stands, the beam off again after `length`.
     Pulse {
         /// The power in per mille of the controller's full power.

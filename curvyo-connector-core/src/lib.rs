@@ -32,6 +32,10 @@ mod modal;
 mod restart;
 mod send_watch;
 mod service;
+mod settings_catalogue;
+mod settings_table;
+mod settings_text;
+mod settings_units;
 pub mod virtual_grbl;
 
 pub use access::{Mode, admit, refusal};
@@ -83,5 +87,12 @@ pub use service::{
     ServiceError, ServiceInterval, ServiceList, ServiceTask, ServiceUnit, SpindleClock,
     StoredService, UnitEntry, check_name as check_service_name, days_since, legacy_form,
 };
+pub use settings_catalogue::{CATALOGUE, CatalogueEntry, Editor, Group, Unit, entry_of, grouped};
+pub use settings_table::{
+    MAX_WRITE_ROWS, SETTING_TOLERANCE, SettingError, SettingKey, SettingResult, SettingText,
+    SettingWrite, SettingsTable, WriteOutcome, WriteValue, check_rows, same,
+};
+pub use settings_text::{Change, ReadText, WriteRows, diff, read_text, write_rows, write_text};
+pub use settings_units::{AxisMask, Microseconds, Milliseconds, Rpm, SettingValue, StepsPerMm};
 /// The id type of jobs and frames, so callers need no `uuid` dependency of their own.
 pub use uuid::Uuid;

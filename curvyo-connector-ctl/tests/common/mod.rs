@@ -2,6 +2,8 @@
 //! against it, with its own folder and a file credential store (addendum D16).
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
 
+pub mod virtual_tcp;
+
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -32,6 +34,31 @@ pub fn connector_in(dir: tempfile::TempDir) -> Connector {
     Connector {
         server: RunningServer::start_service(&service).unwrap(),
         dir,
+    }
+}
+
+/// A connector whose controller is the virtual GRBL behind `machine`, and the config file that
+/// sets it up (`computer.config`), format 3.
+pub fn grbl_config(machine: &virtual_tcp::VirtualTcp) -> String {
+    format!(
+        "format = 3\nname = \"workshop-laser\"\nowner = \"Marc\"\n\n[controller]\nkind = \"grbl-tcp\"\nhost = \"127.0.0.1\"\nport = {}\n",
+        machine.port
+    )
+}
+
+/// Waits on `connection` until the controller stands Idle.
+pub fn wait_idle(connection: &mut Connection) {
+    let until = Instant::now() + WAIT;
+    connection
+        .send(&curvyo_connector_core::Message::GetStatus)
+        .unwrap();
+    loop {
+        if let curvyo_connector_core::Message::Status { state, .. } =
+            connection.recv_message(until).unwrap()
+            && state == curvyo_connector_core::State::Idle
+        {
+            return;
+        }
     }
 }
 

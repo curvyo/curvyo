@@ -1,0 +1,107 @@
+// The Machine pane (`specs/3q0n-machine-setup-and-jog` UX notes 0.2 to 0.7): the canvas area's side
+// pane for one machine profile, with the font preview's header frame. Slice 1 has the Settings tab
+// only, so no tab strip is drawn and the tab's name stands in its place.
+import { Maximize2, Minimize2, X } from "lucide-react";
+import { useEffect } from "react";
+
+import { SettingsTab } from "@/components/machinePane/SettingsTab";
+import { GLYPH, iconButtonClass } from "@/components/ui/looks";
+import { Tooltip } from "@/components/ui/tooltip";
+import type { MachinePaneApi } from "@/hooks/useMachinePane";
+import { useLinkEntry } from "@/hooks/useLinkEntry";
+import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
+import type { PaneLayout } from "@/lib/fontPreviewLayout";
+import { MACHINE_PANE_ID, machineToggleId, rememberTab } from "@/lib/machinePaneStore";
+import type { MachineRow } from "@/lib/machinesView";
+import { isTauri } from "@/platform/host";
+
+/** The row of profile `id` in the Machines tab's view. */
+function rowOf(workbenches: WorkbenchesApi, id: string): MachineRow | undefined {
+  return workbenches.machines.view?.sections.flatMap((s) => s.rows).find((r) => r.id === id);
+}
+
+export function MachinePane({
+  api,
+  workbenches,
+  layout,
+  onSwitchView,
+  onReturnFocus,
+}: {
+  api: MachinePaneApi;
+  workbenches: WorkbenchesApi;
+  layout: PaneLayout;
+  onSwitchView: () => void;
+  /** The canvas takes the focus (the toggle is not shown). */
+  onReturnFocus: () => void;
+}) {
+  const id = api.profileId ?? "";
+  const row = rowOf(workbenches, id);
+  const address = row?.connection?.connector_address.trim() ?? "";
+  const entry = useLinkEntry(id, address, isTauri && address !== "", false);
+  useEffect(() => rememberTab("settings"), []);
+  // A deleted profile closes the pane (UX 0.2).
+  const gone = row === undefined;
+  const { close: closePane } = api;
+  useEffect(() => {
+    if (gone && workbenches.machines.view !== null) closePane();
+  }, [gone, closePane, workbenches.machines.view]);
+  const FullGlyph = layout.full ? Minimize2 : Maximize2;
+  const close = () => {
+    const inside = document.getElementById(MACHINE_PANE_ID)?.contains(document.activeElement) ?? false;
+    api.close();
+    if (!inside) return;
+    const toggle = document.getElementById(machineToggleId(id));
+    if (toggle) toggle.focus();
+    else onReturnFocus();
+  };
+  if (row === undefined) return null;
+  const firmware = entry.controller?.firmware ? `${entry.controller.name} ${entry.controller.firmware}` : "GRBL";
+  const narrow = layout.width < 440;
+  return (
+    <section
+      id={MACHINE_PANE_ID}
+      role="region"
+      aria-label="Machine settings"
+      className="flex min-h-0 flex-1 flex-col"
+      onKeyDown={(event) => {
+        // Escape in a field reverts the field's edit (its own rule); anywhere else it closes.
+        if (event.key === "Escape" && !event.defaultPrevented && !(event.target instanceof HTMLInputElement)) {
+          event.stopPropagation();
+          close();
+        }
+      }}
+    >
+      <header className="flex h-11 shrink-0 items-center gap-1 border-b border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] bg-[var(--panel-bg)] p-2">
+        <h2 className="shrink-0 text-sm font-semibold text-[var(--toolbar-icon)]">Settings</h2>
+        <span className="ml-3 min-w-0 flex-1 truncate text-xs text-[var(--panel-muted-fg)]">{`${row.name} · ${firmware}`}</span>
+        {layout.canSplit ? (
+          <Tooltip side="bottom" content={layout.full ? "Split view" : "Full view"}>
+            <button
+              type="button"
+              aria-label={layout.full ? "Split view" : "Full view"}
+              className={iconButtonClass()}
+              onClick={onSwitchView}
+            >
+              <FullGlyph {...GLYPH} aria-hidden />
+            </button>
+          </Tooltip>
+        ) : null}
+        <Tooltip side="bottom" content="Close machine settings">
+          <button type="button" aria-label="Close machine settings" className={iconButtonClass()} onClick={close}>
+            <X {...GLYPH} aria-hidden />
+          </button>
+        </Tooltip>
+      </header>
+      <div className={`flex min-h-0 flex-1 flex-col ${layout.full ? "max-w-[640px]" : ""}`}>
+        <SettingsTab
+          key={row.id}
+          row={row}
+          workbenches={workbenches}
+          narrow={narrow}
+          byKey={api.byKey}
+          onReturnFocus={onReturnFocus}
+        />
+      </div>
+    </section>
+  );
+}

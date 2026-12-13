@@ -114,7 +114,11 @@ impl GrblController {
         let Some(job) = job else {
             return;
         };
-        if self.stop.is_some() || self.recheck.is_some() || self.read.is_some() {
+        if self.stop.is_some()
+            || self.recheck.is_some()
+            || self.read.is_some()
+            || self.write.is_some()
+        {
             return;
         }
         let refusal = self

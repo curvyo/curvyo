@@ -9,6 +9,20 @@ Most entries are costs an accepted ADR chose to pay; some are shortcuts a featur
 (each names its slice). An entry is removed when its resolution lands, or stays with the note that
 it is accepted for good.
 
+## The Machine pane's Settings tab is slice 1 only (`specs/3q0n` slice 1, ADR fv64 and me2y, 2026-12-13)
+
+Accepted gaps: (1) `curvyoctl settings` names the connector with `--connector <name>` (the other
+verbs take it as a positional, which would clash with the keys); the spec's `--machine` (several
+machines on one connector) is absent until `specs/0177` is built; (2) no value locks, no
+`Locked` outcome and no client kind in `Hello` (slice 2, ADR xw54); (3) the profile fill (rapid,
+acceleration, laser mode, max power, bed size) exists for the laser profile only, a CNC profile has
+no such fields yet; (4) Read stays offered in an alarm, because GRBL answers `$$` there and the
+connector takes the read (accepted `0174` behaviour), although S1-C8 names Alarm for Read and
+Write; Write is refused there; (5) grblHAL numbers the catalogue does not name are raw rows, and
+the `$ES` enumeration of ADR fv64 (alternative D) is deferred; (6) the machine pane has the
+Settings tab only: Set up (slice 1b) and Jog (slice 4) are not built, and the footer jog pad stays
+where it is.
+
 ## `openidconnect` pulls `rsa` 0.9 under a `cargo deny` ignore (`yccg-cloud` slice b, ADR k68q decision 8, 2026-12-08)
 
 The customer chose the `openidconnect` crate (Frage qe0w B). Version 4.1.0 requires `rsa ^0.9.2`,

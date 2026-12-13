@@ -205,11 +205,11 @@ function readStored(key: string): string | null {
 
 /** Browser Import: a picked `.toml` file's name and text, or `null` when the
  * picker was cancelled. */
-function pickTextFile(): Promise<{ name: string; text: string } | null> {
+function pickTextFile(accept = ".toml"): Promise<{ name: string; text: string } | null> {
   return new Promise((resolve, reject) => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = ".toml";
+    input.accept = accept;
     input.onchange = () => {
       const file = input.files?.[0];
       if (!file) {
@@ -340,6 +340,12 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
     window.localStorage.removeItem(FORMATS_KEY);
   },
   import_formats_file: () => pickTextFile(),
+  // The Machine pane's Load and Save work in the browser too (`specs/3q0n` UX 1.2).
+  pick_settings_file: () => pickTextFile(".txt,.gcode,.nc"),
+  save_settings_file: (args) => {
+    downloadText(String(args?.suggestedName ?? "settings.txt"), String(args?.text));
+    return true;
+  },
   read_extensions_file: () => readStored(EXTENSIONS_KEY),
   write_extensions_file: (args) => window.localStorage.setItem(EXTENSIONS_KEY, String(args?.text)),
   read_preferences_file: () => readStored(PREFERENCES_KEY),
@@ -399,6 +405,7 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
   connector_send_job: () => notInTheBrowser("connector_send_job"),
   connector_command: () => notInTheBrowser("connector_command"),
   connector_read_settings: () => notInTheBrowser("connector_read_settings"),
+  connector_write_settings: () => notInTheBrowser("connector_write_settings"),
   connector_jog_hold: () => notInTheBrowser("connector_jog_hold"),
   connector_jog_keep: () => notInTheBrowser("connector_jog_keep"),
   connector_jog_release: () => notInTheBrowser("connector_jog_release"),
