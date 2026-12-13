@@ -37,12 +37,21 @@ export function projectName(fileName: string | null): string {
 /** The status line under the name: "File missing" once another program removed the open file
  * (`specs/0095-workspace` criterion 7), "Unsaved changes" while dirty, otherwise whether the
  * project has a saved file to compare with. */
-export function projectStatus(fileName: string | null, dirty: boolean, missing = false, deleted = ""): string {
+export function projectStatus(
+  fileName: string | null,
+  dirty: boolean,
+  missing = false,
+  deleted = "",
+  viewOnly = false,
+): string {
   if (deleted !== "") {
     return deleted;
   }
   if (missing) {
     return "File missing";
+  }
+  if (viewOnly) {
+    return "View only";
   }
   if (dirty) {
     return "Unsaved changes";
@@ -92,7 +101,11 @@ function shortName(name: string, max: number): string {
 /** The window title, and the page title in the browser: "Curvyo", "<file> — Curvyo", and a
  * leading asterisk while the project has unsaved changes. The same rule as `window_title` in
  * `curvyo-app`. */
-export function projectTitle(fileName: string | null, dirty: boolean): string {
+export function projectTitle(fileName: string | null, dirty: boolean, viewOnly = false): string {
   const marker = dirty ? "*" : "";
-  return fileName === null || fileName === "" ? `${marker}Curvyo` : `${marker}${fileName} — Curvyo`;
+  const named = fileName === null || fileName === "";
+  if (viewOnly) {
+    return named ? "Curvyo (view only)" : `${fileName} (view only) — Curvyo`;
+  }
+  return named ? `${marker}Curvyo` : `${marker}${fileName} — Curvyo`;
 }

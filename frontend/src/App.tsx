@@ -61,6 +61,8 @@ import type { WorkbenchContext } from "@/workbenches/builtin";
 import "@/workbenches/builtin";
 import { activeKind, workbenchEntry } from "@/workbenches/registry";
 import { HistoryPreviewFrame, HistoryPreviewLine } from "@/components/HistoryPreview";
+import { ViewOnlyLine } from "@/components/ViewOnlyLine";
+import { useViewOnly } from "@/lib/viewOnlyStore";
 import { usePreviewState } from "@/lib/historyPreviewStore";
 import { useRailCommands } from "@/hooks/useRailCommands";
 import { useEditorSession } from "@/hooks/useEditorSession";
@@ -126,6 +128,7 @@ function Editor() {
   const sketch = useSketch(editor);
   const workbenches = useWorkbenches(editor);
   const historyPreview = usePreviewState();
+  const viewOnly = useViewOnly();
   const railCommands = useRailCommands(editor);
   const closePathState = useClosePathState(editor);
   const documentPanel = useDocumentPanel(editor);
@@ -347,11 +350,11 @@ function Editor() {
           // The bars' live box, for the canvas labels and tags that keep clear of them (0164 F42, F50).
           ref={publishBarBox}
           data-bar-area
-          inert={historyPreview.kind === "document"}
+          inert={historyPreview.kind === "document" || viewOnly !== null}
           // One anchor for every bar: left, right of the tool rail, so a bar's first control never
           // moves with the selection or the tool (`docs/ui-elements.md` §13, 0164 F43, Proposal).
           className={`pointer-events-none absolute top-3 right-3 left-[calc(var(--rail-right)+12px)] z-20 flex justify-start ${
-            historyPreview.kind === "document" ? "opacity-40" : ""
+            historyPreview.kind === "document" || viewOnly !== null ? "opacity-40" : ""
           } ${
             // The Select bar's chips (Curve to Bézier, Width) go to a second row when they do
             // not fit beside it, so they never squeeze it (`specs/0110` UX review U4).
@@ -645,6 +648,7 @@ function Editor() {
             <>
               <ImportReportNotice />
               <HistoryPreviewLine getSession={editor.getSession} />
+              <ViewOnlyLine />
               <SlotReplaceNotice />
             </>
           }
@@ -656,7 +660,7 @@ function Editor() {
     sketch,
     workbenches,
     railCommands,
-    paused: historyPreview.kind === "document",
+    paused: historyPreview.kind === "document" || viewOnly !== null,
     onImport: () => void project.importFiles(),
     drawingOverlay,
   };

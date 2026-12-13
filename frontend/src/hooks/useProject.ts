@@ -17,6 +17,8 @@ import { closePenWindow, downloadSvg, invoke, isTauri, listen, PLATFORM } from "
 import { withGradientNotice } from "@/hooks/useGradient";
 import { type JobCheck, useJobCheck } from "@/hooks/useJobCheck";
 import type { LocalJobApi } from "@/hooks/useLocalJob";
+import { parseViewOnly } from "@/lib/viewOnly";
+import { isViewOnly, refuseViewOnly, setViewOnly, useViewOnly } from "@/lib/viewOnlyStore";
 import { parseSvgExportAnswer, parseTimedNotice, type SvgExportOptions } from "@/lib/svgExport";
 import {
   clipboard_notice,
@@ -264,6 +266,7 @@ export function useProject(deps: ProjectDeps): ProjectApi {
   }, []);
 
   const [dirty, setDirty] = useState(false);
+  const viewOnly = useViewOnly();
   const dirtyRef = useRef(false);
 
   const [check, setCheckState] = useState<PendingCheck | null>(null);
@@ -285,6 +288,9 @@ export function useProject(deps: ProjectDeps): ProjectApi {
    * Runs every frame, before the paint of the frame in which a commit landed, so the title and the
    * dot change with the canvas (criterion 31). */
   const refreshDirty = useCallback(() => {
+    // View only is read from the session in the same pass; the title follows it.
+    const notice = parseViewOnly(depsRef.current.editor.getSession()?.view_only_notice() ?? "");
+    setViewOnly(notice);
     const next = depsRef.current.editor.getSession()?.is_dirty() ?? false;
     if (next === dirtyRef.current) {
       return;
@@ -293,7 +299,7 @@ export function useProject(deps: ProjectDeps): ProjectApi {
     setDirty(next);
     void invoke("set_dirty", { dirty: next }).catch(() => undefined);
     if (!isTauri) {
-      document.title = projectTitle(infoRef.current.fileName, next);
+      document.title = projectTitle(infoRef.current.fileName, next, isViewOnly());
     }
   }, []);
 
@@ -320,9 +326,9 @@ export function useProject(deps: ProjectDeps): ProjectApi {
   // The browser's tab title follows the file name too; the desktop host sets the window title.
   useEffect(() => {
     if (!isTauri) {
-      document.title = projectTitle(info.fileName, dirty);
+      document.title = projectTitle(info.fileName, dirty, viewOnly !== null);
     }
-  }, [info.fileName, dirty]);
+  }, [info.fileName, dirty, viewOnly]);
 
   // The one popup the page cannot avoid: reloading or closing it with unsaved changes. It is
   // registered only while dirty, in the desktop build too (a WebView2 reload is seen by no host
@@ -889,6 +895,11 @@ export function useProject(deps: ProjectDeps): ProjectApi {
       if (checkRef.current && (command === "save" || command === "save-as")) {
         // Ctrl+S and Ctrl+Shift+S while the check shows press its Save.
         void saveFromCheck();
+        return;
+      }
+      // View only: Save and Save as are off; the key shows the refusal (ADR dqvc decision 3).
+      if (isViewOnly() && (command === "save" || command === "save-as")) {
+        refuseViewOnly();
         return;
       }
       switch (command) {
