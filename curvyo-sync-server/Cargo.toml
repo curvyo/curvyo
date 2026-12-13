@@ -16,9 +16,11 @@ path = "tests/all.rs"
 [lints]
 workspace = true
 
-# ADR 0031 decisions 1 and 13: the server's only `curvyo-*` dependencies are `curvyo-sync-core`
+# ADR 0031 decisions 1 and 13: the server's `curvyo-*` dependencies are `curvyo-sync-core`
 # (the relay rules) and `curvyo-crypto-core` (the `keyring.log` header), so it never sees a
-# document type and a document-model change never forces a relay deploy (ADR 0008 §5).
+# document type and a document-model change never forces a relay deploy (ADR 0008 §5); and
+# `curvyo-dnssd-io` (ADR 49wc decision 10, a Linux target dependency below), which announces the
+# cloud on the local network through Avahi over D-Bus.
 [dependencies]
 curvyo-crypto-core = { path = "../curvyo-crypto-core", version = "0.1.0" }
 curvyo-sync-core = { path = "../curvyo-sync-core", version = "0.1.0" }
@@ -42,3 +44,11 @@ curvyo-document-core = { path = "../curvyo-document-core", version = "0.1.0" }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 tempfile = "3"
 tokio-tungstenite = "0.30"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+curvyo-dnssd-io = { path = "../curvyo-dnssd-io", version = "0.1.0" }
+
+# The fake Avahi of the announce tests serves objects on a private bus (`tests/support/dbus_bus.rs`);
+# the same `zbus` (already locked) as `curvyo-dnssd-io`'s.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { workspace = true, features = ["service"] }

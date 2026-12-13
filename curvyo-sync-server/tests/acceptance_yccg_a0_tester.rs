@@ -11,6 +11,12 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 fn start(args: &[&str], env: &[(&str, &str)]) -> (Child, String) {
+    try_start(args, env).unwrap_or_else(|stderr| panic!("no listening line; stderr {stderr:?}"))
+}
+
+/// Starts the server; `Err` holds its stderr when it ended without a listening line (in a
+/// parallel run another process may take the port between `free_port` and the server's bind).
+fn try_start(args: &[&str], env: &[(&str, &str)]) -> Result<(Child, String), String> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_curvyo-sync-server"))
         .args(args)
         .envs(env.iter().copied())
@@ -21,12 +27,15 @@ fn start(args: &[&str], env: &[(&str, &str)]) -> (Child, String) {
     let mut out = BufReader::new(child.stdout.take().unwrap());
     let mut line = String::new();
     out.read_line(&mut line).unwrap();
+    if line.is_empty() {
+        return Err(stop(child));
+    }
     let addr = line
         .trim()
         .strip_prefix("curvyo-sync-server: listening on ")
         .unwrap_or_else(|| panic!("first stdout line {line:?}"))
         .to_owned();
-    (child, addr)
+    Ok((child, addr))
 }
 
 fn free_port() -> u16 {
@@ -99,13 +108,23 @@ fn c129_default_listen_is_unreachable_from_the_lan() {
 #[test]
 fn c129_explicit_wildcard_listen_starts_without_refusal_or_warning() {
     for round in 0..3 {
-        let port = free_port();
-        let listen = format!("0.0.0.0:{port}");
-        let data = tempfile::tempdir().unwrap();
-        let (mut child, addr) = start(
-            &["--listen", &listen, "--data", data.path().to_str().unwrap()],
-            &[],
-        );
+        // A taken port is no refusal of the wildcard: try another port, at most five times.
+        let mut attempt = 0;
+        let (_data, listen, mut child, addr) = loop {
+            let port = free_port();
+            let listen = format!("0.0.0.0:{port}");
+            let data = tempfile::tempdir().unwrap();
+            match try_start(
+                &["--listen", &listen, "--data", data.path().to_str().unwrap()],
+                &[],
+            ) {
+                Ok((child, addr)) => break (data, listen, child, addr),
+                Err(stderr) if attempt < 4 && stderr.to_lowercase().contains("in use") => {
+                    attempt += 1;
+                }
+                Err(stderr) => panic!("round {round}: the server did not start: {stderr}"),
+            }
+        };
         assert_eq!(addr, listen, "round {round}");
         std::thread::sleep(Duration::from_millis(800));
         let alive = child.try_wait().unwrap().is_none();

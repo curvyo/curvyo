@@ -84,6 +84,9 @@ fn the_server_settings_are_accepted_by_the_server_and_stay_on_loopback() {
         assert!(config.public_url.unwrap().is_https(), "{file}");
         let loopback: curvyo_sync_server::TrustedProxy = "127.0.0.1/32".parse().unwrap();
         assert!(config.trusted_proxies.contains(&loopback), "{file}");
+        // A pod is not on the LAN: the Kubernetes example turns discovery off (criterion 5, ADR
+        // 49wc decision 10); the host example leaves it on.
+        assert_eq!(config.discovery, file != "kubernetes/cloud.toml", "{file}");
     }
 }
 

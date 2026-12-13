@@ -149,6 +149,8 @@ mod acceptance_object_transform_refinements;
 mod acceptance_otr_tester;
 #[path = "acceptance_shape_center_tester.rs"]
 mod acceptance_shape_center_tester;
+#[path = "acceptance_yccg_a3_tester.rs"]
+mod acceptance_yccg_a3_tester;
 #[path = "advanced_selection_gestures.rs"]
 mod advanced_selection_gestures;
 #[path = "advanced_selection_hit_test.rs"]

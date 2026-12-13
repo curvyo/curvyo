@@ -146,6 +146,28 @@ impl UreqTransport {
         })
     }
 
+    /// One GET of `url`, no redirect followed (a 3xx is [`HttpError::Redirect`]), no token, no
+    /// cookie; the body at most `max_bytes` long. The cloud's `/.well-known/curvyo-cloud` is read
+    /// this way: an answer from another place than the address the maker confirmed is no answer.
+    ///
+    /// # Errors
+    /// [`HttpError`].
+    pub fn get_once(&self, url: &str, max_bytes: usize) -> Result<Vec<u8>, HttpError> {
+        let mut response = self
+            .agent()
+            .get(url)
+            .call()
+            .map_err(|_| HttpError::Connection)?;
+        let status = response.status().as_u16();
+        if matches!(status, 301 | 302 | 303 | 307 | 308) {
+            return Err(HttpError::Redirect);
+        }
+        if status != 200 {
+            return Err(HttpError::Status(status));
+        }
+        read_body(&mut response, max_bytes)
+    }
+
     fn get_url(
         &self,
         url: &str,
@@ -183,19 +205,27 @@ impl UreqTransport {
             if status != 200 {
                 return Err(HttpError::Status(status));
             }
-            let limit = u64::try_from(max_bytes).unwrap_or(u64::MAX);
-            return response
-                .body_mut()
-                .with_config()
-                .limit(limit)
-                .read_to_vec()
-                .map_err(|error| match error {
-                    ureq::Error::BodyExceedsLimit(_) => HttpError::TooLarge,
-                    _ => HttpError::Connection,
-                });
+            return read_body(&mut response, max_bytes);
         }
         Err(HttpError::Redirect)
     }
+}
+
+/// The answer's body, at most `max_bytes` long.
+fn read_body(
+    response: &mut ureq::http::Response<ureq::Body>,
+    max_bytes: usize,
+) -> Result<Vec<u8>, HttpError> {
+    let limit = u64::try_from(max_bytes).unwrap_or(u64::MAX);
+    response
+        .body_mut()
+        .with_config()
+        .limit(limit)
+        .read_to_vec()
+        .map_err(|error| match error {
+            ureq::Error::BodyExceedsLimit(_) => HttpError::TooLarge,
+            _ => HttpError::Connection,
+        })
 }
 
 /// Scheme, host and port of a URL, lower case: the unit a token is bound to.
@@ -300,6 +330,41 @@ mod tests {
         );
         assert_eq!(
             transport.get_url(&format!("{base}/b"), false, 100, None),
+            Err(HttpError::Status(404))
+        );
+    }
+
+    /// `get_once` never follows a redirect: the second server is never asked.
+    #[test]
+    fn get_once_does_not_follow_a_redirect() {
+        let (target, seen_target) = serve_recording(vec![ok("elsewhere")]);
+        let (base, seen) = serve_recording(vec![format!(
+            "HTTP/1.1 302 Found\r\nLocation: {target}/x\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        )]);
+        let transport = UreqTransport::new(false);
+        assert_eq!(
+            transport.get_once(&format!("{base}/.well-known/curvyo-cloud"), 100),
+            Err(HttpError::Redirect)
+        );
+        assert_eq!(seen.lock().unwrap().len(), 1);
+        assert!(seen_target.lock().unwrap().is_empty());
+        let request = seen.lock().unwrap()[0].to_ascii_lowercase();
+        assert!(!request.contains("authorization") && !request.contains("cookie"));
+    }
+
+    #[test]
+    fn get_once_reads_the_body_and_maps_statuses() {
+        let base = serve(vec![
+            ok("{}"),
+            "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".into(),
+        ]);
+        let transport = UreqTransport::new(false);
+        assert_eq!(
+            transport.get_once(&format!("{base}/a"), 100).unwrap(),
+            b"{}"
+        );
+        assert_eq!(
+            transport.get_once(&format!("{base}/b"), 100),
             Err(HttpError::Status(404))
         );
     }

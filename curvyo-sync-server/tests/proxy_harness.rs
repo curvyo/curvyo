@@ -67,6 +67,7 @@ async fn the_web_app_loads_through_the_stand_in_with_its_headers() {
         &[
             ("CURVYO_SYNC_WEB", web.to_str().unwrap()),
             ("CURVYO_SYNC_PUBLIC_URL", "https://cloud.test"),
+            ("CURVYO_SYNC_DISCOVERY", "false"),
             ("CURVYO_SYNC_TRUSTED_PROXIES", "127.0.0.1/32"),
         ],
     )

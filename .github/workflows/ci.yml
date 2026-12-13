@@ -41,7 +41,7 @@
 #                        ADR.
 #   dependency-edges  — ADR 0011 §4/§6 (note of 2026-11-03): the `curvyo-*` dependencies of
 #                        `crypto-core` (none), `sync-core` (`crypto-core` only) and
-#                        `sync-server` (`crypto-core` and `sync-core` only), from `cargo
+#                        `sync-server` (`crypto-core`, `dnssd-io` and `sync-core` only), from `cargo
 #                        metadata`, ubuntu only.
 #   performance-budgets — nightly only (customer 2026-11-28). The performance budgets in a
 #                        release build, ubuntu only: the boolean
@@ -405,7 +405,7 @@ jobs:
           meta=$(cargo metadata --no-deps --format-version=1)
           status=0
           for spec in "curvyo-crypto-core=" "curvyo-sync-core=curvyo-crypto-core" \
-                      "curvyo-sync-server=curvyo-crypto-core,curvyo-sync-core"; do
+                      "curvyo-sync-server=curvyo-crypto-core,curvyo-dnssd-io,curvyo-sync-core"; do
             crate=${spec%%=*}
             want=${spec#*=}
             got=$(echo "$meta" | jq -r --arg c "$crate" '.packages[] | select(.name == $c)

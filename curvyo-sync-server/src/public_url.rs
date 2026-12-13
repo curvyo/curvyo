@@ -38,6 +38,28 @@ impl PublicUrl {
     }
 }
 
+impl PublicUrl {
+    /// The port the cloud is reached at: the one written, else 443 for `https` and 80 for `http`.
+    #[must_use]
+    pub fn port(&self) -> u16 {
+        let authority = self.text.split_once("://").map_or("", |(_, rest)| rest);
+        let written = match authority.find(']') {
+            Some(end) if authority.starts_with('[') => authority[end + 1..].strip_prefix(':'),
+            _ => authority.split_once(':').map(|(_, port)| port),
+        };
+        written
+            .and_then(|port| port.parse().ok())
+            .unwrap_or(if self.https { 443 } else { 80 })
+    }
+
+    /// Whether the host is this computer (`localhost`, `127.0.0.0/8`, `::1`): no other computer
+    /// can reach what is announced there.
+    #[must_use]
+    pub fn is_loopback(&self) -> bool {
+        curvyo_sync_core::is_loopback_host(self.host())
+    }
+}
+
 impl fmt::Display for PublicUrl {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.text)
@@ -144,6 +166,24 @@ mod tests {
             "http://192.168.1.20:8787",
         ] {
             assert!(text.parse::<PublicUrl>().is_err(), "{text}");
+        }
+    }
+
+    /// The port written, else the scheme's own; loopback hosts are named by the text alone.
+    #[test]
+    fn the_port_and_the_loopback_host() {
+        for (text, port, loopback) in [
+            ("https://cloud.lan", 443, false),
+            ("https://cloud.lan:8443", 8443, false),
+            ("https://[2001:db8::1]", 443, false),
+            ("https://[2001:db8::1]:9443", 9443, false),
+            ("http://localhost:8787", 8787, true),
+            ("http://127.0.0.1", 80, true),
+            ("http://[::1]:8787", 8787, true),
+            ("https://localhost", 443, true),
+        ] {
+            let url: PublicUrl = text.parse().unwrap();
+            assert_eq!((url.port(), url.is_loopback()), (port, loopback), "{text}");
         }
     }
 }

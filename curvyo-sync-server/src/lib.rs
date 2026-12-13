@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod announce;
 mod backup_file;
 mod config;
 mod config_file;
@@ -33,6 +34,7 @@ mod web;
 mod web_response;
 mod well_known;
 
+pub use announce::Bus;
 pub use config::{
     CONFIG_VARIABLE, Config, ConfigError, DEFAULT_DATA, DEFAULT_LISTEN, USAGE, variable,
 };
