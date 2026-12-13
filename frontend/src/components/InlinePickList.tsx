@@ -25,6 +25,9 @@ export interface PickRow {
   id: string;
   name: string;
   detail: string;
+  /** The whole second line for the tooltip and the accessible name when `status` is a cut or
+   * shortened form of it (the full address, the full refusal). */
+  statusFull?: string;
   /** A group heading, not a choice (`specs/0171`). */
   heading?: boolean;
   /** The caption of the group the row sits under (a non-focusable line above its run of rows). */
@@ -36,6 +39,9 @@ export interface PickRow {
   /** A second line under the name (11 px muted), such as "Untested on hardware" (`specs/t049`
    * UX 3); the row's accessible name is then "name, detail, status". */
   status?: string;
+  /** The row is shown but cannot be picked (`aria-disabled`; its `status` is the reason, read as
+   * the row's description and drawn in the invalid colour). The arrows still reach it. */
+  disabled?: boolean;
 }
 
 
@@ -73,6 +79,7 @@ export function InlinePickList({
   onOpen,
   onClose,
   emptyNote,
+  emptyAction,
   lead,
   renderTrigger,
   closeOnOutside = false,
@@ -80,6 +87,9 @@ export function InlinePickList({
   dense = false,
   listClassName,
   name,
+  initiallyOpen = false,
+  replacement,
+  reopen = 0,
 }: {
   /** The symbol left of the label (`docs/ui-elements.md` §0 Icon rule). */
   icon?: LucideIcon;
@@ -95,6 +105,8 @@ export function InlinePickList({
   onClose?: () => void;
   /** A muted line above the rows that no press chooses ("No ports found"). */
   emptyNote?: string;
+  /** A control beside the note, such as Try again. */
+  emptyAction?: ReactNode;
   /** The field the symbol-button trigger stands beside. */
   lead?: ReactNode;
   /** A symbol button in place of the full-width one. */
@@ -109,23 +121,53 @@ export function InlinePickList({
   listClassName?: string;
   /** The button's `data-pick-list` name, for a caller that finds it again (focus after a pick). */
   name?: string;
+  /** The list is open when it mounts (back from a confirm that was cancelled); `onOpen` runs. */
+  initiallyOpen?: boolean;
+  /** A box shown under the row in place of the list (the confirm of a pick). The button then
+   * stands expanded and keeps its place; a press, or Escape on it, calls `onCancel`. */
+  replacement?: { content: ReactNode; onCancel: () => void };
+  /** When this number changes the list opens afresh (`onOpen` runs) and the button takes the
+   * focus: back from a cancelled confirm. */
+  reopen?: number;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(initiallyOpen);
   const button = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const listId = useId();
+  // The confirm that replaces the list: the button controls it while it is shown.
+  const boxId = useId();
+  useEffect(() => {
+    if (initiallyOpen) onOpen?.();
+    // Once, when the list mounts open.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // A list with group captions draws 28 px rows (UX notes of `0170` section 2); the others keep 36.
   const grouped = rows.some((row) => row.group !== undefined && row.group !== "");
   const options = () =>
     Array.from(listRef.current?.querySelectorAll<HTMLElement>("[role=option]") ?? []);
   /** Whether a node is the list or its button: the field beside the button is outside. */
   const inside = (node: Node | null) =>
-    node !== null && ((button.current?.contains(node) ?? false) || (listRef.current?.contains(node) ?? false));
+    node !== null && ((button.current?.contains(node) ?? false) || (panelRef.current?.contains(node) ?? false));
   const close = () => {
     setOpen(false);
     onClose?.();
   };
+  const reopened = useRef(reopen);
+  useLayoutEffect(() => {
+    if (reopened.current === reopen) return;
+    reopened.current = reopen;
+    setOpen(true);
+    onOpen?.();
+    button.current?.focus();
+    // Only a new `reopen` counts.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [reopen]);
   const toggle = () => {
+    if (replacement) {
+      replacement.onCancel();
+      return;
+    }
     if (open) {
       close();
       return;
@@ -148,7 +190,7 @@ export function InlinePickList({
     const gone = focusedId.current;
     if (open && gone !== null && !ids.includes(gone)) {
       const active = document.activeElement;
-      if (active === document.body || (active !== null && listRef.current?.contains(active))) {
+      if (active === document.body || (active !== null && panelRef.current?.contains(active))) {
         const next = focusAfterLoss(lastIds.current, ids, gone);
         const target = next === null ? button.current : options().find((el) => el.dataset.id === next);
         target?.focus();
@@ -169,11 +211,19 @@ export function InlinePickList({
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [open, closeOnOutside]);
   const trigger = renderTrigger?.({
-    open,
-    controls: listId,
+    open: open || replacement !== undefined,
+    controls: replacement ? boxId : listId,
     press: toggle,
     buttonRef: button,
     onKeyDown: (event) => {
+      if (event.key === "Escape" && (open || replacement !== undefined)) {
+        // Rows never take the focus on their own, so the button holds it nearly always.
+        event.preventDefault();
+        event.stopPropagation();
+        if (replacement) replacement.onCancel();
+        else close();
+        return;
+      }
       if (event.key === "ArrowDown" && open && options().length > 0) {
         event.preventDefault();
         options()[0]?.focus();
@@ -201,7 +251,7 @@ export function InlinePickList({
         aria-label={ariaLabel}
         data-pick-list={name}
         aria-expanded={open}
-        aria-controls={listId}
+        aria-controls={replacement ? boxId : listId}
         onClick={toggle}
       >
         {Icon ? <Icon size={16} strokeWidth={1.5} absoluteStrokeWidth aria-hidden /> : null}
@@ -213,12 +263,10 @@ export function InlinePickList({
         )}
       </button>
       )}
-      {open && (
+      {replacement ? <div id={boxId}>{replacement.content}</div> : null}
+      {open && !replacement && (
         <div
-          id={listId}
-          ref={listRef}
-          role="listbox"
-          aria-label={listLabel ?? label}
+          ref={panelRef}
           className={listClassName ?? "max-h-[216px] overflow-y-auto rounded-[5px] p-1"}
           style={{ background: "var(--toolbar-bg)" }}
           onKeyDown={(e) => {
@@ -249,10 +297,14 @@ export function InlinePickList({
           }}
         >
           {emptyNote ? (
-            <div role="status" className="px-2 py-1 text-xs text-[var(--panel-muted-fg)]">
-              {emptyNote}
+            <div className="flex items-center gap-2 px-2 py-1 text-xs text-[var(--panel-muted-fg)]">
+              <span role="status" className="min-w-0 flex-1">
+                {emptyNote}
+              </span>
+              {emptyAction}
             </div>
           ) : null}
+          <div id={listId} ref={listRef} role="listbox" aria-label={listLabel ?? label}>
           {groupRuns(rows).map((run) => {
             const items = run.rows.map((row) => {
               if (row.heading) {
@@ -269,22 +321,43 @@ export function InlinePickList({
               }
               const Symbol = row.icon;
               return (
-                <Tooltip key={row.id} side="bottom" content={row.name}>
+                <Tooltip
+                  key={row.id}
+                  side="bottom"
+                  content={
+                    row.statusFull === undefined ? (
+                      row.name
+                    ) : (
+                      <>
+                        <div>{row.name}</div>
+                        <div className="text-muted-foreground">{row.statusFull}</div>
+                      </>
+                    )
+                  }
+                >
                   <div
                     role="option"
                     aria-selected={row.selected === true}
                     tabIndex={-1}
                     data-id={row.id}
-                    aria-label={row.status === undefined ? undefined : `${row.name}, ${row.detail}, ${row.status}`}
+                    aria-label={
+                      row.status === undefined
+                        ? undefined
+                        : [row.name, row.detail, row.disabled === true ? "" : (row.statusFull ?? row.status)].filter((t) => t !== "").join(", ")
+                    }
+                    aria-disabled={row.disabled === true ? true : undefined}
+                    aria-description={row.disabled === true ? (row.statusFull ?? row.status) : undefined}
                     className={`flex ${dense || grouped ? "min-h-7" : "min-h-9"} cursor-default items-center gap-2 rounded-[5px] px-2 text-xs hover:bg-[var(--editor-accent-hover)] focus-visible:outline-2 focus-visible:outline-[var(--editor-accent)] pointer-coarse:min-h-11 ${row.selected ? "bg-[var(--value-fill)] shadow-[inset_3px_0_0_var(--editor-accent)]" : ""}`}
                     onFocus={() => {
                       focusedId.current = row.id;
                     }}
-                    onClick={() => pick(row.id)}
+                    onClick={() => {
+                      if (row.disabled !== true) pick(row.id);
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        pick(row.id);
+                        if (row.disabled !== true) pick(row.id);
                       }
                     }}
                   >
@@ -294,7 +367,11 @@ export function InlinePickList({
                     ) : (
                       <span className="flex min-w-0 flex-1 flex-col py-0.5">
                         <span className="truncate">{row.name}</span>
-                        <span className="truncate text-[11px] text-[var(--panel-muted-fg)]">{row.status}</span>
+                        <span
+                          className={`truncate text-[11px] ${row.disabled === true ? "text-[var(--field-invalid)]" : "text-[var(--panel-muted-fg)]"}`}
+                        >
+                          {row.status}
+                        </span>
                       </span>
                     )}
                     <span className="shrink-0 tabular-nums text-[var(--panel-muted-fg)]">{row.detail}</span>
@@ -313,6 +390,7 @@ export function InlinePickList({
               </div>
             );
           })}
+          </div>
         </div>
       )}
     </div>

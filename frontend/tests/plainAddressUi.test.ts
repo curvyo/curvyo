@@ -631,3 +631,80 @@ test("held relay sockets: no socket is built while the cloud line stands", async
     Object.defineProperty(globalThis, "WebSocket", { value: original, configurable: true, writable: true });
   }
 });
+
+// a3 N4 (ux-notes 6.2): the cloud's address as a QR code, drawn by the Rust encoder through the wasm
+// module; the toggle's names, the square's name, and no code where the page has no public https URL.
+test("the QR toggle and the code: names, pressed state, and exactly the public https URL", async () => {
+  const line = (await server.ssrLoadModule("/src/lib/cloudLine.ts")) as Loaded;
+  const qr = line.cloudQr("wss://cloud.lan:443");
+  assert.equal(qr.url, "https://cloud.lan");
+  assert.equal(qr.label, "QR code of https://cloud.lan");
+  assert.equal(qr.size, 25 + 8, "17 bytes at level M need version 2 (25 modules); the quiet zone adds 8");
+  assert.equal(line.cloudQr("wss://cloud.lan:8443").url, "https://cloud.lan:8443");
+  assert.equal(line.cloudQr("ws://localhost:8787"), null, "a page on this computer has no public URL");
+  const draw = (open: boolean, code: unknown) =>
+    render("/src/components/panel/CloudOriginParts.tsx", "CloudAddressRowView", {
+      address: "wss://cloud.lan:443",
+      copied: false,
+      onCopy: noop,
+      qr: code,
+      qrOpen: open,
+      onQrToggle: noop,
+    });
+  const closed = await draw(false, qr);
+  assert.match(closed, /aria-label="Show QR code"/);
+  assert.match(closed, /aria-pressed="false"/);
+  assert.ok(!closed.includes("<svg role=\"img\""));
+  const open = await draw(true, qr);
+  // The name does not change with the state; `aria-pressed` and the Pressed look tell it.
+  assert.match(open, /aria-label="Show QR code"/);
+  assert.ok(!open.includes("Hide QR code"));
+  assert.match(open, /aria-pressed="true"/);
+  assert.match(open, /aria-pressed:bg-\[var\(--toolbar-icon-active-bg\)\]/);
+  assert.match(open, /<svg role="img" aria-label="QR code of https:\/\/cloud.lan"[^>]*width="132" height="132"/); // 33 modules of 4 whole pixels
+  assert.match(open, /<rect[^>]*fill="#ffffff"/);
+  assert.match(open, /<path d="M\d+ \d+h\d+v1h-\d+z/);
+  // No code, no toggle (and the earlier rows of the row stay as they were).
+  const none = await draw(true, null);
+  assert.ok(!none.includes("QR code") && !none.includes("aria-pressed"));
+});
+
+// a3 N3 (ux-notes 6.1, 8): a found cloud whose announced address is not https is a row that is
+// shown, `aria-disabled`, with the rule's text as its description, and a press does not pick it.
+test("the cloud list: a plain entry is disabled with the rule's text, a good one reads 'name, address'", async () => {
+  const list = await server.ssrLoadModule("/src/components/InlinePickList.tsx");
+  const found = await server.ssrLoadModule("/src/lib/cloudFind.ts");
+  const wasm = await server.ssrLoadModule("/src/lib/cloudFindWasm.ts");
+  const texts = wasm.findTexts();
+  const rows = found
+    .rowsOf(
+      {
+        available: true,
+        reason: null,
+        searching: false,
+        entries: [
+          { name: "Old", url: "http://cloud.lan" },
+          { name: "Workshop", url: "https://cloud.lan" },
+        ],
+      },
+      wasm.findRule,
+      texts,
+    )
+    .map((r: Loaded) => ({ id: r.id, name: r.name, detail: "", status: r.second, statusFull: r.full, disabled: r.disabled }));
+  const html = await render("/src/components/InlinePickList.tsx", "InlinePickList", {
+    label: texts.button,
+    listLabel: texts.list,
+    className: "",
+    dense: true,
+    initiallyOpen: true,
+    rows,
+    onPick: noop,
+  });
+  assert.ok(list.InlinePickList);
+  assert.match(html, /aria-label="Clouds on this network"/);
+  assert.match(html, /aria-label="Workshop, cloud.lan"/);
+  const old = html.slice(html.indexOf('data-id="http://cloud.lan|Old"') - 80, html.indexOf("Old</span>") + 400);
+  assert.match(old, /aria-disabled="true"/);
+  assert.ok(old.includes(`aria-description="${T1}"`), old);
+  assert.ok(old.includes("--field-invalid"), "the reason is drawn in the invalid colour");
+});

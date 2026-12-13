@@ -15,6 +15,7 @@ import {
   elsewhereLink,
   holdsSockets,
   originAddress,
+  qrSide,
   readWellKnown,
 } from "../src/lib/cloudOrigin.ts";
 import { COPIED_MS, copyFeedback } from "../src/lib/copyFeedback.ts";
@@ -181,4 +182,11 @@ test("the Copy feedback shows for 2 s after a copy", () => {
   } finally {
     mock.timers.reset();
   }
+});
+
+test("the QR code is drawn in whole pixels per module, within 160 px", () => {
+  assert.equal(qrSide(37), 148);
+  assert.equal(qrSide(29), 145);
+  assert.equal(qrSide(160), 160);
+  assert.equal(qrSide(200), 200);
 });

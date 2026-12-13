@@ -3,7 +3,7 @@
 
 import { type CloudPlace, elsewhereLink } from "@/lib/cloudOrigin";
 import { viewShown } from "@/lib/relaySocket";
-import { cloud_elsewhere, cloud_texts_json } from "@/wasm-bindings/curvyo_editor_wasm.js";
+import { cloud_elsewhere, cloud_qr_json, cloud_texts_json } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 export interface CloudTexts {
   needsHttps: string;
@@ -12,6 +12,30 @@ export interface CloudTexts {
   openItThere: string;
   copyAddress: string;
   copied: string;
+  showQr: string;
+}
+
+/** The cloud's address as a QR code (ux-notes 6.2): drawn from Rust's encoder, no request. */
+export interface CloudQr {
+  /** The public `https` URL the code holds, exactly. */
+  url: string;
+  /** The accessible name of the drawing: "QR code of https://cloud.lan". */
+  label: string;
+  /** The side in modules, the quiet zone included. */
+  size: number;
+  /** SVG path data in module units. */
+  path: string;
+}
+
+/** The code of the cloud at relay address `address`; `null` where it has no public `https` URL
+ * (an address on this computer) or the module is not ready. */
+export function cloudQr(address: string): CloudQr | null {
+  try {
+    const json = cloud_qr_json(address);
+    return json === "" ? null : (JSON.parse(json) as CloudQr);
+  } catch {
+    return null;
+  }
 }
 
 let texts: CloudTexts | null = null;
@@ -20,7 +44,7 @@ export function cloudTexts(): CloudTexts {
   try {
     texts ??= JSON.parse(cloud_texts_json()) as CloudTexts;
   } catch {
-    return { needsHttps: "", howToSetUpHttps: "", proxyGuideUrl: "", openItThere: "", copyAddress: "", copied: "" };
+    return { needsHttps: "", howToSetUpHttps: "", proxyGuideUrl: "", openItThere: "", copyAddress: "", copied: "", showQr: "" };
   }
   return texts;
 }
