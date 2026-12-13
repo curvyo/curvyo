@@ -7,14 +7,15 @@
 mod support;
 
 use curvyo_sync_core::{
-    ClientFrame, ClientOutput, ClientSession, Millis, PROTOCOL_VERSION, RecordKind, RefusalReason,
-    Relay, RelayFrame, RelayOutput, SessionConfig, SessionEvent, SessionStart,
+    ClientFrame, ClientOutput, ClientSession, MemoryStore, Millis, PROTOCOL_VERSION, RecordKind,
+    RefusalReason, Relay, RelayFrame, RelayOutput, SessionConfig, SessionEvent, SessionStart,
 };
 use support::{ROOM, device};
 
 /// A relay that, like one before protocol 4, refuses a `Hello` naming a newer protocol.
 struct Relay3 {
     relay: Relay,
+    store: MemoryStore,
     old: bool,
     /// Refuses the next connection with this reason before its `Hello` (the limits).
     refuse_next: Vec<RefusalReason>,
@@ -64,7 +65,8 @@ fn run(session: &mut ClientSession, relay: &mut Relay3, ms: u64) -> (Vec<u16>, V
                                 continue;
                             }
                         }
-                        for out in relay.relay.receive(c, &bytes, now, [3; 32]) {
+                        let answered = relay.relay.receive(c, &bytes, now, [3; 32]);
+                        for out in relay.store.settle(answered) {
                             if let RelayOutput::Send { connection, frame } = out
                                 && connection == c
                             {
@@ -106,6 +108,7 @@ fn session() -> ClientSession {
 fn an_older_relay_is_asked_again_in_protocol_3() {
     let mut relay = Relay3 {
         relay: Relay::new(),
+        store: MemoryStore::new(),
         old: true,
         refuse_next: Vec::new(),
     };
@@ -129,6 +132,7 @@ fn an_older_relay_is_asked_again_in_protocol_3() {
 fn a_protocol_4_relay_admits_at_once() {
     let mut relay = Relay3 {
         relay: Relay::new(),
+        store: MemoryStore::new(),
         old: false,
         refuse_next: Vec::new(),
     };
@@ -144,6 +148,7 @@ fn a_protocol_4_relay_admits_at_once() {
 fn a_limit_refusal_is_retried_and_then_admitted() {
     let mut relay = Relay3 {
         relay: Relay::new(),
+        store: MemoryStore::new(),
         old: false,
         refuse_next: vec![RefusalReason::Busy, RefusalReason::Rate],
     };

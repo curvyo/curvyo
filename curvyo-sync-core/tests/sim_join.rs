@@ -49,7 +49,7 @@ fn sharing_writes_a_genesis_and_uploads_the_state() {
     assert_eq!(keyring.participants().len(), 1);
     assert_eq!(keyring.participants()[0].identity.member, member(1));
     let room = net.relay.room(&ROOM).expect("the relay holds the room");
-    assert!(room.snapshot_seq() == 0 && net.store[&ROOM].snapshot.is_some());
+    assert!(room.snapshot_seq() == 0 && net.store.rooms[&ROOM].snapshot.is_some());
     assert_eq!(room.keyring().participants().len(), 1);
 }
 
@@ -143,7 +143,7 @@ fn a_used_or_expired_link_is_refused_with_its_reason() {
     net.join(b, once.clone());
     assert!(net.run_until(5_000, |n| n.converged(&[a, b])).is_some());
     net.run(2_000);
-    let stored_before = net.store[&ROOM].clone();
+    let stored_before = net.store.rooms[&ROOM].clone();
     net.join(c, once);
     net.join(d, expiring);
     net.run(2_000);
@@ -158,7 +158,7 @@ fn a_used_or_expired_link_is_refused_with_its_reason() {
                 .any(|e| matches!(e, SessionEvent::Remote { .. }))
         );
     }
-    assert_eq!(net.store[&ROOM], stored_before);
+    assert_eq!(net.store.rooms[&ROOM], stored_before);
 }
 
 /// Criterion 27: a device that was never invited, holding only the room id, is refused and

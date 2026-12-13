@@ -2738,16 +2738,6 @@ relay from an `https://` page, so it waits for `wss://`.
 **Resolution:** the Kubernetes step: a TLS-terminating ingress offering `wss://`, then room
 quotas and rate limits in the server (own story).
 
-## Production serves from disk, the simulators from memory (`yccg-cloud` PR a1, architect review S1, 2026-12-11)
-
-Only the server builds its relay with `Relay::restore_index`, so only it runs `Body::OnDisk` and
-`StoreOp::Read`; every `sim_*` suite and most relay tests run the kept-in-memory path
-(`Relay::new`, `Relay::restore`). The disk path is covered by the server's store, hub and socket
-tests only.
-
-**Resolution:** let the simulator store answer `StoreOp::Read`, run the `sim_*` suites through
-`restore_index`, then remove `keep` and `Body::Kept`; before PR a4.
-
 ## Unauthenticated connections can hold a 64 MiB message each (`yccg-cloud` PR a1, architect review S7, 2026-12-11)
 
 Up to 512 unauthenticated connections (ADR 17n3 decision 6) may each send one message of up to
@@ -2757,13 +2747,6 @@ security document §12.3.
 
 **Resolution:** a smaller message limit before admission (a `Hello` and a `Proof` are small), set
 on the socket until the relay admits the connection.
-
-## `frame/codec.rs` is over 500 lines (`yccg-cloud` PR a1, 2026-12-11)
-
-The hand-written codec of both directions holds 560 lines after protocol 4's `Nack`; its `encode`
-and `decode` matches are long by nature (one arm per frame).
-
-**Resolution:** split the relay and the client codec into two modules before PR a4 adds frames.
 
 ## The relay's file store allows one replica (`0092`, 2026-11-03)
 

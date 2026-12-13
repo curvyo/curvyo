@@ -11,9 +11,9 @@ use std::collections::VecDeque;
 
 use curvyo_crypto_core::EnvelopeHeader;
 use curvyo_sync_core::{
-    ClientFrame, ClientOutput, ClientSession, ConnectionId, InviteKind, InviteLink, Millis,
-    PART_BYTES, RecordKind, Relay, RelayOutput, RoomId, SessionConfig, SessionEvent, SessionStart,
-    SnapshotAssembler, StreamEntry, decode_inner_record, encode_inner_record,
+    ClientFrame, ClientOutput, ClientSession, ConnectionId, InviteKind, InviteLink, MemoryStore,
+    Millis, PART_BYTES, RecordKind, Relay, RelayOutput, RoomId, SessionConfig, SessionEvent,
+    SessionStart, SnapshotAssembler, StreamEntry, decode_inner_record, encode_inner_record,
     encode_snapshot_stream, split_snapshot,
 };
 use support::{device, seed};
@@ -33,6 +33,7 @@ struct Device {
 
 struct Net {
     relay: Relay,
+    store: MemoryStore,
     now: Millis,
     devices: Vec<Device>,
     nonce: u8,
@@ -42,6 +43,7 @@ impl Net {
     fn new() -> Self {
         Self {
             relay: Relay::new(),
+            store: MemoryStore::new(),
             now: START,
             devices: Vec::new(),
             nonce: 0,
@@ -93,7 +95,7 @@ impl Net {
                             };
                             self.nonce = self.nonce.wrapping_add(1);
                             let out = self.relay.receive(conn, &bytes, self.now, [self.nonce; 32]);
-                            for o in out {
+                            for o in self.store.settle(out) {
                                 if let RelayOutput::Send { connection, frame } = o
                                     && let Some(to) =
                                         self.devices.iter().position(|d| d.conn == Some(connection))

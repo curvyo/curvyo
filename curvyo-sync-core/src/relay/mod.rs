@@ -7,6 +7,7 @@ mod backups;
 mod bodies;
 mod guard;
 mod limits;
+mod memory_store;
 mod pair_slots;
 mod records;
 mod room;
@@ -26,6 +27,7 @@ pub use limits::{
     ADMISSION_MS, FAILED_PROOF_WINDOW_MS, FAILED_PROOFS, LimitConfig, Limits, RECORD_BURST,
     RECORDS_PER_SECOND, REFUSAL_MS, Source, UNAUTHENTICATED_PER_SOURCE, UNAUTHENTICATED_TOTAL,
 };
+pub use memory_store::MemoryStore;
 pub use pair_slots::{
     PAIR_JOINS_PER_SLOT, PAIR_MESSAGE_MAX, PAIR_SLOT_LIFETIME_MS, PAIR_SLOTS_PER_SERVER, PairSlots,
 };
@@ -162,12 +164,11 @@ enum Stage {
 }
 
 /// Every room this relay holds and every open connection.
+#[derive(Default)]
 pub struct Relay {
     rooms: BTreeMap<RoomId, RoomLog>,
     connections: BTreeMap<ConnectionId, Stage>,
     next_connection: u64,
-    /// Whether envelopes are kept in memory (simulators, tests) or left to the shell's store.
-    keep: bool,
     /// The protocol each connection named in its `Hello`.
     protocols: BTreeMap<ConnectionId, u16>,
     /// The limits against strangers; none in simulators and tests.
@@ -179,39 +180,12 @@ pub struct Relay {
     refusing: BTreeMap<ConnectionId, (RefusalReason, Millis)>,
 }
 
-impl Default for Relay {
-    fn default() -> Self {
-        Self {
-            rooms: BTreeMap::new(),
-            connections: BTreeMap::new(),
-            next_connection: 0,
-            keep: true,
-            protocols: BTreeMap::new(),
-            limits: None,
-            writing: None,
-            refusing: BTreeMap::new(),
-        }
-    }
-}
-
 impl Relay {
-    /// A relay without rooms that keeps every envelope in memory (simulators and tests).
+    /// A relay without rooms. It keeps no envelope: a catch-up is a [`StoreOp::Read`] (ADR 1zr0
+    /// decision 6).
     #[must_use]
     pub fn new() -> Self {
         Self::default()
-    }
-
-    /// A relay holding the stored rooms with their envelopes in memory (a simulator's restart).
-    ///
-    /// # Errors
-    /// See [`RestoreError`].
-    pub fn restore(rooms: Vec<StoredRoom>) -> Result<Self, RestoreError> {
-        let mut relay = Self::new();
-        for stored in rooms {
-            let room = RoomLog::restore(stored)?;
-            relay.rooms.insert(room.room(), room);
-        }
-        Ok(relay)
     }
 
     /// A relay holding the indexes of the server's startup scan (criterion 20): every envelope
@@ -220,10 +194,7 @@ impl Relay {
     /// # Errors
     /// See [`RestoreError`].
     pub fn restore_index(rooms: Vec<RoomIndex>) -> Result<Self, RestoreError> {
-        let mut relay = Self {
-            keep: false,
-            ..Self::default()
-        };
+        let mut relay = Self::new();
         for index in rooms {
             let room = RoomLog::restore_index(index)?;
             relay.rooms.insert(room.room(), room);
@@ -378,7 +349,6 @@ impl Relay {
                     since_seq,
                 },
                 now,
-                self.keep,
                 &mut self.rooms,
                 connection,
                 out,

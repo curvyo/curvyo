@@ -66,7 +66,7 @@ fn run(relay: &mut Relay, probe: &mut RoomProbe) -> Run {
 }
 
 fn keyring_log(net: &Net, room: curvyo_sync_core::RoomId) -> Vec<u8> {
-    let entries: Vec<Entry> = net.store[&room]
+    let entries: Vec<Entry> = net.store.rooms[&room]
         .keyring
         .iter()
         .map(|bytes| Entry::decode(bytes).unwrap())

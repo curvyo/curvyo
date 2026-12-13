@@ -199,7 +199,7 @@ fn room() -> Room {
 }
 
 fn keyring_len(relay: &Relay) -> usize {
-    relay.room(&ROOM).unwrap().stored().keyring.len()
+    relay.room(&ROOM).unwrap().index().keyring.len()
 }
 
 /// Finding 1 / test (a): the removed device at cursor 0 with its own old secret, within 24 h,

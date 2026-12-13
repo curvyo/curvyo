@@ -108,7 +108,7 @@ fn frame(net: &Net, i: usize) -> (f64, f64, f64, f64) {
 
 /// Every byte the relay stores for `room`.
 fn stored_bytes(net: &Net, room: curvyo_sync_core::RoomId) -> Vec<Vec<u8>> {
-    let stored = &net.store[&room];
+    let stored = &net.store.rooms[&room];
     let mut out: Vec<Vec<u8>> = stored.keyring.clone();
     out.extend(stored.records.iter().map(|r| r.envelope.clone()));
     if let Some((_, snapshot)) = &stored.snapshot {
@@ -182,7 +182,7 @@ fn t24_relay_store_and_wire_hold_no_plaintext() {
 fn t16_presence_is_not_stored_and_not_in_the_document() {
     let (mut net, c) = shared(160, ROOM, Document::new(100), &[2]);
     let (a, b) = (c[0], c[1]);
-    let before_store = net.store[&ROOM].clone();
+    let before_store = net.store.rooms[&ROOM].clone();
     let before_version = net.clients[a].doc().version();
     for n in 0..20u8 {
         net.presence(a, &[b'p', n]);
@@ -197,7 +197,7 @@ fn t16_presence_is_not_stored_and_not_in_the_document() {
         "B saw A's presence"
     );
     assert_eq!(
-        net.store[&ROOM], before_store,
+        net.store.rooms[&ROOM], before_store,
         "the relay stores no presence"
     );
     assert_eq!(net.clients[a].doc().version(), before_version);
@@ -270,12 +270,12 @@ fn t4_a_used_invite_stays_used_after_a_relay_restart() {
         net.run_until(30_000, |n| n.clients[a].session().is_online())
             .is_some()
     );
-    let stored = net.store[&ROOM].clone();
+    let stored = net.store.rooms[&ROOM].clone();
     net.join(c, once);
     net.run(3_000);
     assert!(net.clients[c].saw(&SessionEvent::Refused(RefusalReason::Used)));
     assert!(net.clients[c].doc.is_none());
-    assert_eq!(net.store[&ROOM], stored, "the attempt stored nothing");
+    assert_eq!(net.store.rooms[&ROOM], stored, "the attempt stored nothing");
 }
 
 /// Criterion 4: two devices race for one invite; exactly one is admitted, the other is refused
@@ -370,14 +370,14 @@ fn four(seed: u64) -> (Net, [usize; 4]) {
 #[test]
 fn t32_removing_a_stranger_or_while_offline_is_refused() {
     let (mut net, [a, ..]) = four(320);
-    let stored = net.store[&ROOM].clone();
+    let stored = net.store.rooms[&ROOM].clone();
     assert_eq!(remove(&mut net, a, 9), Err(SessionError::NotAMember));
     net.set_link(a, false);
     net.run(6_000);
     assert_eq!(remove(&mut net, a, 2), Err(SessionError::Offline));
     net.set_link(a, true);
     net.run(15_000);
-    assert_eq!(net.store[&ROOM], stored, "nothing written");
+    assert_eq!(net.store.rooms[&ROOM], stored, "nothing written");
     assert_eq!(epoch(&net, a), 0);
     assert_eq!(participants(&net, a).len(), 4);
 }
@@ -417,7 +417,7 @@ fn t32_two_removals_rotate_twice_and_the_rest_converge() {
     assert_eq!(net.clients[b].doc().object_ids().len(), kept_b);
     assert!(net.clients[c].session().has_ended());
     assert_eq!(net.clients[a].doc().object_ids().len(), 4);
-    let entries: Vec<_> = net.store[&ROOM]
+    let entries: Vec<_> = net.store.rooms[&ROOM]
         .keyring
         .iter()
         .map(|e| curvyo_crypto_core::keyring::Entry::decode(e).unwrap())
@@ -492,7 +492,7 @@ fn t33_a_push_from_a_frozen_removed_device_is_not_merged() {
     }
     // The rotation's snapshot pruned older records: everything stored now is sealed under
     // epoch 1, so B's late push under epoch 0 was not stored.
-    for record in &net.store[&ROOM].records {
+    for record in &net.store.rooms[&ROOM].records {
         assert_eq!(EnvelopeHeader::parse(&record.envelope).unwrap().epoch, 1);
     }
     assert!(

@@ -184,7 +184,6 @@ fn a_large_snapshot_is_served_from_disk() {
         );
     }
     a.drain(&mut hub);
-    assert_eq!(hub.relay.room(&ROOM).unwrap().resident_bytes(), 0);
     for restart in [false, true] {
         if restart {
             hub = new_hub(dir.path());
@@ -208,7 +207,6 @@ fn a_large_snapshot_is_served_from_disk() {
             served == parts,
             "the parts come back byte-equal: {lens:?} restart {restart}"
         );
-        assert_eq!(hub.relay.room(&ROOM).unwrap().resident_bytes(), 0);
     }
 }
 

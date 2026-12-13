@@ -154,7 +154,7 @@ fn sync_off_leaves_this_device_without_a_link() {
         .room(&curvyo_sync_core::RoomId(WORKSPACE))
         .unwrap();
     assert_eq!(
-        room.stored().keyring.len(),
+        room.index().keyring.len(),
         entries,
         "no keyring entry for the end"
     );

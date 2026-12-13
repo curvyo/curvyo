@@ -1,0 +1,187 @@
+//! The codec of the frames a client sends to the relay.
+
+use curvyo_crypto_core::{BackupId, MemberId};
+
+use super::codec::{Reader, slot, tag};
+use super::{ClientFrame, FrameError, PairCloseReason, RecordKind, RoomId};
+
+impl ClientFrame {
+    /// The message bytes.
+    #[must_use]
+    pub fn encode(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        match self {
+            Self::Hello {
+                protocol,
+                room,
+                since_seq,
+                identity,
+            } => {
+                out.push(tag::HELLO);
+                out.extend_from_slice(&protocol.to_le_bytes());
+                out.extend_from_slice(&room.0);
+                out.extend_from_slice(&since_seq.to_le_bytes());
+                out.extend_from_slice(&identity.0);
+            }
+            Self::Proof { signature } => {
+                out.push(tag::PROOF);
+                out.extend_from_slice(signature);
+            }
+            Self::Keyring { entry } => {
+                out.push(tag::KEYRING);
+                out.extend_from_slice(entry);
+            }
+            Self::Push {
+                client_id,
+                kind,
+                envelope,
+            } => {
+                out.push(tag::PUSH);
+                out.extend_from_slice(&client_id.to_le_bytes());
+                out.push(kind.tag());
+                out.extend_from_slice(envelope);
+            }
+            Self::Snapshot {
+                covers_seq,
+                envelope,
+            } => {
+                out.push(tag::SNAPSHOT);
+                out.extend_from_slice(&covers_seq.to_le_bytes());
+                out.extend_from_slice(envelope);
+            }
+            Self::Awareness { envelope } => {
+                out.push(tag::AWARENESS);
+                out.extend_from_slice(envelope);
+            }
+            Self::Ping => out.push(tag::PING),
+            Self::SnapshotPart {
+                covers_seq,
+                index,
+                last,
+                envelope,
+            } => {
+                out.push(tag::SNAPSHOT_PART);
+                out.extend_from_slice(&covers_seq.to_le_bytes());
+                out.extend_from_slice(&index.to_le_bytes());
+                out.push(u8::from(*last));
+                out.extend_from_slice(envelope);
+            }
+            Self::PairOpen => out.push(tag::PAIR_OPEN),
+            Self::PairJoin { slot } => {
+                out.push(tag::PAIR_JOIN);
+                out.extend_from_slice(&slot.to_le_bytes());
+            }
+            Self::PairMsg { bytes } => {
+                out.push(tag::PAIR_MSG);
+                out.extend_from_slice(bytes);
+            }
+            Self::PairClose { reason } => {
+                out.push(tag::PAIR_CLOSE);
+                out.push(reason.tag());
+            }
+            Self::BackupGet { id } => {
+                out.push(tag::BACKUP_GET);
+                out.extend_from_slice(&id.0);
+            }
+            Self::BackupBegin { id } => {
+                out.push(tag::BACKUP_BEGIN);
+                out.extend_from_slice(&id.0);
+            }
+            Self::BackupPut {
+                write_key,
+                signature,
+                record,
+            } => {
+                out.push(tag::BACKUP_PUT);
+                out.extend_from_slice(&write_key.0);
+                out.extend_from_slice(signature);
+                out.extend_from_slice(record);
+            }
+            Self::BackupDelete { signature } => {
+                out.push(tag::BACKUP_DELETE);
+                out.extend_from_slice(signature);
+            }
+        }
+        out
+    }
+
+    /// Reads one message.
+    ///
+    /// # Errors
+    /// `TooLarge` over [`MAX_MESSAGE_LEN`]; `Malformed` otherwise (a `Push` of kind snapshot
+    /// among them).
+    pub fn decode(bytes: &[u8]) -> Result<Self, FrameError> {
+        let mut reader = Reader::new(bytes)?;
+        let frame = match reader.u8()? {
+            tag::HELLO => Self::Hello {
+                protocol: reader.u16()?,
+                room: RoomId(reader.array()?),
+                since_seq: reader.u64()?,
+                identity: MemberId(reader.array()?),
+            },
+            tag::PROOF => Self::Proof {
+                signature: reader.array()?,
+            },
+            tag::KEYRING => Self::Keyring {
+                entry: reader.rest_nonempty()?,
+            },
+            tag::PUSH => {
+                let client_id = reader.u64()?;
+                let kind = RecordKind::from_tag(reader.u8()?)?;
+                if kind == RecordKind::Snapshot {
+                    return Err(FrameError::Malformed);
+                }
+                Self::Push {
+                    client_id,
+                    kind,
+                    envelope: reader.rest_nonempty()?,
+                }
+            }
+            tag::SNAPSHOT => Self::Snapshot {
+                covers_seq: reader.u64()?,
+                envelope: reader.rest_nonempty()?,
+            },
+            tag::AWARENESS => Self::Awareness {
+                envelope: reader.rest_nonempty()?,
+            },
+            tag::PING => Self::Ping,
+            tag::SNAPSHOT_PART => Self::SnapshotPart {
+                covers_seq: reader.u64()?,
+                index: reader.u32()?,
+                last: match reader.u8()? {
+                    0 => false,
+                    1 => true,
+                    _ => return Err(FrameError::Malformed),
+                },
+                envelope: reader.rest_nonempty()?,
+            },
+            tag::PAIR_OPEN => Self::PairOpen,
+            tag::PAIR_JOIN => Self::PairJoin {
+                slot: slot(reader.u16()?)?,
+            },
+            tag::PAIR_MSG => Self::PairMsg {
+                bytes: reader.rest_nonempty()?,
+            },
+            tag::PAIR_CLOSE => Self::PairClose {
+                reason: PairCloseReason::from_tag(reader.u8()?)?,
+            },
+            tag::BACKUP_GET => Self::BackupGet {
+                id: BackupId(reader.array()?),
+            },
+            tag::BACKUP_BEGIN => Self::BackupBegin {
+                id: BackupId(reader.array()?),
+            },
+            tag::BACKUP_PUT => Self::BackupPut {
+                write_key: MemberId(reader.array()?),
+                signature: reader.array()?,
+                record: reader.rest_nonempty()?,
+            },
+            tag::BACKUP_DELETE => Self::BackupDelete {
+                signature: reader.array()?,
+            },
+            _ => return Err(FrameError::Malformed),
+        };
+        reader.finish()?;
+        Ok(frame)
+    }
+}

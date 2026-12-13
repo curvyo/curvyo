@@ -22,8 +22,8 @@ use std::collections::VecDeque;
 use curvyo_crypto_core::keyring::Role;
 use curvyo_document_core::{DocumentVersion, LibraryKind, LibraryList};
 use curvyo_sync_core::{
-    ClientOutput, ClientSession, ConnectionId, GroupRecord, Millis, RecordKind, Relay, RelayOutput,
-    RoomId, SessionConfig, SessionEvent, SessionStart, StoreOp, encode_library_record,
+    ClientOutput, ClientSession, ConnectionId, GroupRecord, MemoryStore, Millis, RecordKind, Relay,
+    RelayOutput, RoomId, SessionConfig, SessionEvent, SessionStart, StoreOp, encode_library_record,
     route_group_record,
 };
 use support::{device, seed};
@@ -131,6 +131,7 @@ struct Device {
 /// server's database files and logs would.
 struct Net {
     relay: Relay,
+    store: MemoryStore,
     now: Millis,
     devices: Vec<Device>,
     nonce: u8,
@@ -143,6 +144,7 @@ impl Net {
     fn new() -> Self {
         Self {
             relay: Relay::new(),
+            store: MemoryStore::new(),
             now: START,
             devices: Vec::new(),
             nonce: 0,
@@ -255,6 +257,7 @@ impl Net {
     }
 
     fn route(&mut self, out: Vec<RelayOutput>) {
+        let out = self.store.settle(out);
         for output in out {
             match output {
                 RelayOutput::Send { connection, frame } => {

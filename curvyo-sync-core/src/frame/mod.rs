@@ -3,6 +3,8 @@
 //! of the message.
 
 mod codec;
+mod codec_client;
+mod codec_relay;
 
 use curvyo_crypto_core::{BackupId, DocumentId, MemberId};
 

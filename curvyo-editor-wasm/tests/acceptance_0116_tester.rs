@@ -26,7 +26,7 @@ use curvyo_laser_core::settings::{CellIndex, MachineTie, Thickness};
 use curvyo_laser_core::{
     FeedRate, MachineProfile, record_file_name, write_choice, write_record as write_machine,
 };
-use curvyo_sync_core::{ConnectionId, Millis, Relay, RelayOutput, StoreOp};
+use curvyo_sync_core::{ConnectionId, MemoryStore, Millis, Relay, RelayOutput, StoreOp};
 use curvyo_ui_core::library_text as texts;
 use serde_json::Value;
 
@@ -189,6 +189,7 @@ struct Device {
 /// sees (its store writes and every byte on the wire), for the scans of criteria 24, 25 and 27.
 struct Net {
     relay: Relay,
+    store: MemoryStore,
     devices: Vec<Device>,
     now: u64,
     entropy: u8,
@@ -201,6 +202,7 @@ impl Net {
     fn new() -> Self {
         Self {
             relay: Relay::new(),
+            store: MemoryStore::new(),
             devices: Vec::new(),
             now: 1_800_000_000_000,
             entropy: 0,
@@ -292,6 +294,7 @@ impl Net {
     }
 
     fn route(&mut self, out: Vec<RelayOutput>) {
+        let out = self.store.settle(out);
         let now = Millis(self.now);
         for output in out {
             match output {

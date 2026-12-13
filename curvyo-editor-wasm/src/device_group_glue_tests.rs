@@ -1,5 +1,5 @@
 //! Tests of the device group glue: two and three devices in one in-memory relay.
-use curvyo_sync_core::{ConnectionId, Relay, RelayOutput, SessionEvent};
+use curvyo_sync_core::{ConnectionId, MemoryStore, Relay, RelayOutput, SessionEvent};
 
 use super::*;
 use crate::session::hex;
@@ -22,6 +22,7 @@ fn identity(n: u8) -> Identity {
 /// Devices in one in-memory relay, each with at most one connection.
 struct Net {
     relay: Relay,
+    store: MemoryStore,
     devices: Vec<(DeviceGroupGlue, Option<ConnectionId>)>,
     now: u64,
 }
@@ -30,6 +31,7 @@ impl Net {
     fn new() -> Self {
         Self {
             relay: Relay::new(),
+            store: MemoryStore::new(),
             devices: Vec::new(),
             now: 1_800_000_000_000,
         }
@@ -72,6 +74,7 @@ impl Net {
     }
 
     fn route(&mut self, out: Vec<RelayOutput>) {
+        let out = self.store.settle(out);
         let now = Millis(self.now);
         for output in out {
             match output {
