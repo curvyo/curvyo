@@ -41,3 +41,11 @@ export const VIEW_ONLY_REFUSAL_MS = 8000;
 export function viewOnlySaveTooltip(tooltip: string): string {
   return `${tooltip}\n${VIEW_ONLY_SAVE_REASON}`;
 }
+
+/** The muted reason line of the inert History row actions: apply and clone (UX notes §3). */
+export const VIEW_ONLY_EDIT_REASON = "Made with a newer Curvyo. Editing is off.";
+
+/** The tooltip of an inert History row action: its own words, then the reason. */
+export function viewOnlyEditTooltip(tooltip: string): string {
+  return `${tooltip}\n${VIEW_ONLY_EDIT_REASON}`;
+}

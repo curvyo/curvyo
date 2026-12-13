@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 
-import { parseViewOnly, viewOnlyLine, viewOnlySaveTooltip } from "../src/lib/viewOnly.ts";
+import { parseViewOnly, viewOnlyEditTooltip, viewOnlyLine, viewOnlySaveTooltip } from "../src/lib/viewOnly.ts";
 import { projectStatus, projectTitle } from "../src/lib/projectText.ts";
 
 test("an empty text is not view only; a notice names the feature and the release", () => {
@@ -37,4 +38,21 @@ test("the status line and the title say view only", () => {
   assert.equal(projectStatus("Poster.curvyo", false, true, "", true), "File missing");
   assert.equal(projectTitle("Poster.curvyo", false, true), "Poster.curvyo (view only) — Curvyo");
   assert.equal(projectTitle(null, false, true), "Curvyo (view only)");
+});
+
+test("the inert History row actions keep their tooltip and add the reason", () => {
+  assert.equal(
+    viewOnlyEditTooltip("Clone this version as a new object"),
+    "Clone this version as a new object\nMade with a newer Curvyo. Editing is off.",
+  );
+});
+
+test("the History row dims and guards apply and clone in view only", () => {
+  const row = readFileSync(new URL("../src/components/panel/HistoryRow.tsx", import.meta.url), "utf8");
+  assert.match(row, /aria-disabled=\{viewOnly && action === "clone" \? true : undefined\}/);
+  assert.match(row, /aria-disabled=\{viewOnly \? true : undefined\}/);
+  assert.match(row, /const applyVersion = \(\) => \{\s*if \(!viewOnly\)/);
+  assert.match(row, /const cloneVersion = \(touched\?: number\) => \{\s*if \(!viewOnly\)/);
+  const tab = readFileSync(new URL("../src/components/panel/HistoryTab.tsx", import.meta.url), "utf8");
+  assert.match(tab, /viewOnly=\{viewOnly\}/);
 });

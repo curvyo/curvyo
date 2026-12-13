@@ -33,6 +33,7 @@ import {
   objectsHeight,
   SUB_ROW_HEIGHT_PX,
 } from "@/lib/historyItems";
+import { viewOnlyEditTooltip } from "@/lib/viewOnly";
 import { pressOnId, rowHintAriaName, rowHintTooltip, rowKeyAction } from "@/lib/historyPreview";
 import {
   type HistoryRowData,
@@ -190,6 +191,8 @@ interface StepRowProps {
   onToggleObjects?: () => void;
   /** Clone of the row's version: of the object (`undefined`) or of the `touched`-th object. */
   onClone: (touched?: number) => void;
+  /** View only: apply and clone stay in place, dimmed and inert, with the reason in the tooltip. */
+  viewOnly?: boolean;
 }
 
 const ACTION_CLASS =
@@ -221,12 +224,25 @@ export function StepRow({
   objectsOpen = false,
   onToggleObjects,
   onClone,
+  viewOnly = false,
 }: StepRowProps) {
   const Glyph = GLYPHS[glyphKey(row)] ?? Pencil;
   const undone = isUndone(row);
   const lead = leadWords(row);
   const muted = undone ? "text-[var(--panel-muted-fg)]" : "text-[var(--toolbar-icon)]";
   const main = useRef<HTMLDivElement>(null);
+  const applyVersion = () => {
+    if (!viewOnly) {
+      onApply();
+    }
+  };
+  const cloneVersion = (touched?: number) => {
+    if (!viewOnly) {
+      onClone(touched);
+    }
+  };
+  const cloneTip = viewOnly ? viewOnlyEditTooltip(CLONE_TOOLTIP) : CLONE_TOOLTIP;
+  const dim = viewOnly ? " opacity-40" : "";
   const side = useRef<HTMLButtonElement>(null);
   const continuation = row.gutter
     .filter((segment) => segment[0] === "line" && segment[3] === "bottom")
@@ -257,7 +273,7 @@ export function StepRow({
             }}
             onDoubleClick={(event) => {
               if (!pressOnId(event.target instanceof Element ? event.target : null)) {
-                onApply();
+                applyVersion();
               }
             }}
             onKeyDown={(event) => {
@@ -267,7 +283,7 @@ export function StepRow({
               }
               event.preventDefault();
               if (action === "apply") {
-                onApply();
+                applyVersion();
               } else if (action === "preview") {
                 onPress();
               } else {
@@ -304,7 +320,7 @@ export function StepRow({
         </Tooltip>
         {action !== null ? (
           <span className="flex w-7 shrink-0 items-center justify-center">
-            <Tooltip side="left" content={action === "clone" ? CLONE_TOOLTIP : "Objects of this step"}>
+            <Tooltip side="left" content={action === "clone" ? cloneTip : "Objects of this step"}>
               <button
                 ref={side}
                 type="button"
@@ -317,8 +333,9 @@ export function StepRow({
                     main.current?.focus();
                   }
                 }}
-                onClick={() => (action === "clone" ? onClone() : onToggleObjects?.())}
-                className={ACTION_CLASS}
+                aria-disabled={viewOnly && action === "clone" ? true : undefined}
+                onClick={() => (action === "clone" ? cloneVersion() : onToggleObjects?.())}
+                className={action === "clone" ? ACTION_CLASS + dim : ACTION_CLASS}
               >
                 {action === "clone" ? (
                   <CopyPlus {...GLYPH} aria-hidden />
@@ -351,12 +368,13 @@ export function StepRow({
                     ) : null}
                   </span>
                   {object.shape !== "group" ? (
-                    <Tooltip side="left" content={CLONE_TOOLTIP}>
+                    <Tooltip side="left" content={cloneTip}>
                       <button
                         type="button"
                         aria-label={`Clone ${name} at version ${row.id}`}
-                        onClick={() => onClone(n)}
-                        className={ACTION_CLASS}
+                        aria-disabled={viewOnly ? true : undefined}
+                        onClick={() => cloneVersion(n)}
+                        className={ACTION_CLASS + dim}
                       >
                         <CopyPlus {...GLYPH} aria-hidden />
                       </button>

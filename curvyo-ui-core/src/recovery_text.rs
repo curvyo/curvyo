@@ -129,7 +129,8 @@ pub fn row_label(
     match damaged {
         Some(Unrestorable::Damaged) => label.push_str(", cannot be restored: damaged"),
         Some(Unrestorable::Newer(since)) => {
-            label.push_str(&format!(", cannot be read: needs {}", needs_text(since)));
+            label.push_str(", cannot be read: needs ");
+            label.push_str(&needs_text(since));
         }
         None => {}
     }
