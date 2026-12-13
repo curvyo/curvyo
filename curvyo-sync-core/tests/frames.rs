@@ -244,7 +244,7 @@ fn truncated_extended_and_unknown_messages_are_malformed() {
         ClientFrame::decode(&[push, vec![3, 1]].concat()),
         Err(FrameError::Malformed)
     );
-    assert_eq!(RelayFrame::decode(&[0x88, 12]), Err(FrameError::Malformed));
+    assert_eq!(RelayFrame::decode(&[0x88, 13]), Err(FrameError::Malformed));
     assert_eq!(
         RelayFrame::decode(&[0x86, 0, 0, 0, 0, 0, 0, 0, 0, 2]),
         Err(FrameError::Malformed)
@@ -450,10 +450,101 @@ fn protocol_4_frames_match_their_golden_bytes() {
         "frames_v4.bin differs"
     );
     for bad in [
-        vec![0x90, 1, 0, 0, 0, 0, 0, 0, 0, 3],
+        vec![0x90, 1, 0, 0, 0, 0, 0, 0, 0, 4],
         vec![0x90, 1, 0, 0],
-        vec![0x88, 12],
+        vec![0x88, 13],
     ] {
         assert_eq!(RelayFrame::decode(&bad), Err(FrameError::Malformed));
+    }
+}
+
+/// Room quotas (plan task Q1, ADR 17n3 decision 2): `Nack` reason 3 `full` and `Usage` (relay tag
+/// `0x91`, `used u64 || quota u64`, little-endian), golden in `frames_v4_quota.bin`; regenerate
+/// with `CURVYO_UPDATE_GOLDEN=1`. The protocol number stays 4.
+#[test]
+fn quota_frames_match_their_golden_bytes() {
+    assert_eq!(PROTOCOL_VERSION, 4);
+    let relay = [
+        RelayFrame::Nack {
+            client_id: 7,
+            reason: NackReason::Full,
+        },
+        RelayFrame::Nack {
+            client_id: 0,
+            reason: NackReason::Full,
+        },
+        RelayFrame::Usage {
+            used: 0x0102_0304_0506_0708,
+            quota: 2_000_000_000,
+        },
+    ];
+    let mut bytes = Vec::new();
+    for frame in &relay {
+        let message = frame.encode();
+        assert_eq!(RelayFrame::decode(&message).unwrap(), *frame);
+        bytes.extend_from_slice(&u32::try_from(message.len()).unwrap().to_le_bytes());
+        bytes.extend_from_slice(&message);
+    }
+    assert_eq!(relay[0].encode(), [0x90, 7, 0, 0, 0, 0, 0, 0, 0, 3]);
+    assert_eq!(
+        relay[2].encode(),
+        [
+            0x91, 8, 7, 6, 5, 4, 3, 2, 1, 0x00, 0x94, 0x35, 0x77, 0, 0, 0, 0
+        ],
+        "tag 0x91, used u64, quota u64"
+    );
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/frames_v4_quota.bin");
+    if std::env::var_os("CURVYO_UPDATE_GOLDEN").is_some() {
+        std::fs::write(&path, &bytes).unwrap();
+    }
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        bytes,
+        "frames_v4_quota.bin differs"
+    );
+    for bad in [vec![0x91, 1, 0, 0, 0, 0, 0, 0, 0], vec![0x91; 18], {
+        let mut long = relay[2].encode();
+        long.push(0);
+        long
+    }] {
+        assert_eq!(RelayFrame::decode(&bad), Err(FrameError::Malformed));
+    }
+}
+
+/// Deleting a room (plan task Q3, ADR 17n3 decision 7): the client frame `DeleteRoom` (tag
+/// `0x11`, `signature [64]`) and the refusal reason 12 `deleted`, golden in
+/// `frames_v4_delete.bin`; regenerate with `CURVYO_UPDATE_GOLDEN=1`. The protocol number stays 4.
+#[test]
+fn delete_room_frames_match_their_golden_bytes() {
+    assert_eq!(PROTOCOL_VERSION, 4);
+    let client = ClientFrame::DeleteRoom {
+        signature: [0x5a; 64],
+    };
+    let relay = RelayFrame::Refused {
+        reason: RefusalReason::Deleted,
+    };
+    let mut expected = vec![0x11];
+    expected.extend_from_slice(&[0x5a; 64]);
+    assert_eq!(client.encode(), expected, "tag 0x11, signature [64]");
+    assert_eq!(ClientFrame::decode(&expected).unwrap(), client);
+    assert_eq!(relay.encode(), [0x88, 12], "tag 0x88, reason 12");
+    assert_eq!(RelayFrame::decode(&[0x88, 12]).unwrap(), relay);
+    let mut bytes = Vec::new();
+    for message in [client.encode(), relay.encode()] {
+        bytes.extend_from_slice(&u32::try_from(message.len()).unwrap().to_le_bytes());
+        bytes.extend_from_slice(&message);
+    }
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/frames_v4_delete.bin");
+    if std::env::var_os("CURVYO_UPDATE_GOLDEN").is_some() {
+        std::fs::write(&path, &bytes).unwrap();
+    }
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        bytes,
+        "frames_v4_delete.bin differs"
+    );
+    for bad in [vec![0x11], vec![0x11; 64], vec![0x11; 66]] {
+        assert_eq!(ClientFrame::decode(&bad), Err(FrameError::Malformed));
     }
 }

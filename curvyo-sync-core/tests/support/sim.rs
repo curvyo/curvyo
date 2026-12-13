@@ -10,7 +10,7 @@ use curvyo_crypto_core::{EpochKey, Identity};
 use curvyo_document_core::{Document, DocumentVersion, pack, unpack};
 use curvyo_sync_core::{
     ClientOutput, ClientSession, ConnectionId, InviteSecret, MemoryStore, Millis, RecordKind,
-    Relay, RelayOutput, RoomId, SessionConfig, SessionEvent, SessionStart,
+    Relay, RelayFrame, RelayOutput, RoomId, SessionConfig, SessionEvent, SessionStart,
 };
 
 use super::{device, seed};
@@ -265,6 +265,17 @@ impl Net {
         result
     }
 
+    /// Client `i` asks the server to delete its room (criterion 12).
+    pub fn delete_room(&mut self, i: usize) -> Result<(), curvyo_sync_core::SessionError> {
+        let result = self.clients[i]
+            .session
+            .as_mut()
+            .expect("a session")
+            .delete_room();
+        self.pump(i);
+        result
+    }
+
     /// Client `i`'s presence payload changes.
     pub fn presence(&mut self, i: usize, payload: &[u8]) {
         let now = self.now;
@@ -306,7 +317,9 @@ impl Net {
 
     /// The relay process restarts on its stored data; every socket closes (code 1012).
     pub fn restart_relay(&mut self) {
-        self.relay = Relay::restore_index(self.store.indexes()).unwrap();
+        self.relay = Relay::restore_index(self.store.indexes())
+            .unwrap()
+            .with_tombstones(self.store.tombstones.iter().copied());
         self.conns.clear();
         for i in 0..self.clients.len() {
             let client = &mut self.clients[i];
@@ -410,6 +423,8 @@ impl Net {
                 self.deliver_down(i);
             }
         }
+        let out = self.relay.tick(self.now, STEP_MS);
+        self.route(out);
         for i in 0..self.clients.len() {
             if self.clients[i].frozen {
                 continue;
@@ -479,7 +494,14 @@ impl Net {
             match output {
                 RelayOutput::Send { connection, frame } => {
                     if let Some(&i) = self.conns.get(&connection) {
-                        let due = self.due(self.clients[i].down.back().map(|(t, _)| *t));
+                        let last = self.clients[i].down.back().map(|(t, _)| *t);
+                        // A usage draws no random latency, so the seeds of the suites that
+                        // predate it keep their schedules.
+                        let due = if matches!(frame, RelayFrame::Usage { .. }) {
+                            last.map_or(self.now.plus(1), |l| l.max(self.now.plus(1)))
+                        } else {
+                            self.due(last)
+                        };
                         self.clients[i]
                             .down
                             .push_back((due, Msg::Data(frame.encode())));
@@ -552,8 +574,11 @@ impl Net {
         match event {
             SessionEvent::Remote { kind, bytes, .. } => match kind {
                 RecordKind::Update => {
-                    let doc = client.doc.as_ref().expect("an update before any snapshot");
-                    if doc.import_updates(bytes).is_err() {
+                    // A joiner that holds no document yet has nothing to apply an update to; it
+                    // waits for the snapshot.
+                    if let Some(doc) = client.doc.as_ref()
+                        && doc.import_updates(bytes).is_err()
+                    {
                         client.import_failures += 1;
                     }
                 }

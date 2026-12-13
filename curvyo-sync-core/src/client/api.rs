@@ -138,8 +138,25 @@ pub enum SessionEvent {
     /// After a rejected record the session reconnects from the room's snapshot: every record
     /// from the snapshot on arrives again (ADR 0031 decision 3, UX notes §6 "Resyncing").
     Resyncing,
-    /// The relay did not store a push (protocol 4): over the room's rate, or the server cannot
-    /// store (criterion 16). The session sends it again.
+    /// The room's stored bytes and its quota (protocol 4, criterion 11), after the welcome and
+    /// whenever either changed.
+    Usage {
+        /// The room's stored bytes.
+        used: u64,
+        /// The room's quota in bytes.
+        quota: u64,
+    },
+    /// The server deleted the room (criterion 12): the session has ended and will not
+    /// reconnect; the document and the files stay on this device.
+    Deleted {
+        /// Whether this device asked for it.
+        requested: bool,
+    },
+    /// This device's deletion was not stored by the server: nothing was deleted.
+    DeleteFailed,
+    /// The relay did not store a push (protocol 4): over the room's rate, the room is full
+    /// (criterion 11) or the server cannot store (criterion 16). The session sends it again;
+    /// `client_id` 0 is a snapshot, not a push.
     NotStored {
         /// The push.
         client_id: u64,

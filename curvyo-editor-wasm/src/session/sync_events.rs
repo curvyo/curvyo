@@ -156,9 +156,14 @@ impl Session {
                 link.resyncing = true;
                 link.peers.clear();
             }
-            // The session sends a push the relay did not store again (protocol 4); the Sync
-            // block's message for it comes with the quota line (plan task Q5).
-            SessionEvent::NotStored { .. } => {}
+            // The session holds and sends a push the relay did not store again (protocol 4); the
+            // Share tab reads the use and the blocked state from the client (`sync_storage`).
+            SessionEvent::NotStored { .. } | SessionEvent::Usage { .. } => {}
+            SessionEvent::Deleted { requested } => self.sync_deleted(requested),
+            SessionEvent::DeleteFailed => {
+                link.deleting = false;
+                link.delete_failed = true;
+            }
         }
     }
 

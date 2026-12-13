@@ -4,12 +4,10 @@ use curvyo_crypto_core::keyring::Entry;
 use curvyo_crypto_core::{EnvelopeHeader, EnvelopeKind};
 
 use super::{
-    ClientOutput, ClientSession, NACK_RETRY_MS, SNAPSHOT_BYTES, SNAPSHOT_RECORDS, SessionEvent,
+    ClientOutput, ClientSession, FirstRecord, SNAPSHOT_BYTES, SNAPSHOT_RECORDS, SessionEvent,
     Start, State,
 };
-use crate::frame::{
-    ClientFrame, ConnectionId, NackReason, PROTOCOL_VERSION, RecordKind, RefusalReason, RelayFrame,
-};
+use crate::frame::{ClientFrame, ConnectionId, RecordKind, RelayFrame};
 use crate::relay::relay_proof_message;
 use crate::time::Millis;
 
@@ -42,6 +40,11 @@ impl ClientSession {
                 envelope,
             } => {
                 self.head_seq = self.head_seq.max(seq);
+                // Only a snapshot ends the wait: updates alone give a joiner nothing to apply
+                // them to.
+                if kind == RecordKind::Snapshot {
+                    self.first_record = FirstRecord::NotAwaited;
+                }
                 self.pending.push_back((seq, kind, envelope));
                 self.deliver_pending();
             }
@@ -57,6 +60,7 @@ impl ClientSession {
             RelayFrame::Refused { reason } => self.on_refused(reason, now),
             RelayFrame::Nack { client_id, reason } => self.on_nack(client_id, reason, now),
             RelayFrame::Pong => self.on_pong(now),
+            RelayFrame::Usage { used, quota } => self.on_usage(used, quota),
             // Pairing and backup frames belong to their own connections, never to a room
             // session.
             RelayFrame::PairSlot { .. }
@@ -110,49 +114,20 @@ impl ClientSession {
     fn on_ack(&mut self, client_id: u64, seq: u64) {
         if let Some(item) = self.outbox.remove(&client_id) {
             self.count_record(item.plaintext.len());
+            // A push refused as full or rate-limited and still held, or a share snapshot
+            // refused as full, keeps its state.
+            if self.full_hold.is_none()
+                && self.retry_nacked.is_none()
+                && self.snapshot_refused.is_none()
+            {
+                self.blocked = None;
+            }
         }
         if self.pending.is_empty() {
             self.delivered = self.delivered.max(seq);
         }
         self.event(SessionEvent::Acked { client_id, seq });
         self.check_snapshot();
-    }
-
-    /// A refusal ends the session, but a limit refusal (`Rate`, `Busy`) before admission is
-    /// retried with the backoff, and a relay older than this protocol refusing the `Hello` is
-    /// asked again in protocol 3 (plan task A6).
-    fn on_refused(&mut self, reason: RefusalReason, now: Millis) {
-        // The relay's limits against strangers are temporary: reconnect with the backoff
-        // (ADR 17n3 decision 6).
-        if matches!(reason, RefusalReason::Rate | RefusalReason::Busy)
-            && self.state == State::Handshake
-        {
-            self.lose(now, true);
-            return;
-        }
-        if reason == RefusalReason::Protocol
-            && self.state == State::Handshake
-            && self.protocol == PROTOCOL_VERSION
-        {
-            self.protocol = PROTOCOL_VERSION - 1;
-            self.lose(now, true);
-            return;
-        }
-        self.event(SessionEvent::Refused(reason));
-        if reason == RefusalReason::Removed {
-            self.end_removed();
-        } else {
-            self.end();
-        }
-    }
-
-    /// The relay did not store a push: it is sent again after [`NACK_RETRY_MS`].
-    fn on_nack(&mut self, client_id: u64, reason: NackReason, now: Millis) {
-        if let Some(item) = self.outbox.get_mut(&client_id) {
-            item.sent = false;
-        }
-        self.retry_nacked.get_or_insert(now.plus(NACK_RETRY_MS));
-        self.event(SessionEvent::NotStored { client_id, reason });
     }
 
     fn on_awareness(&mut self, connection: ConnectionId, envelope: &[u8], now: Millis) {
@@ -167,6 +142,7 @@ impl ClientSession {
     }
 
     fn on_challenge(&mut self, nonce: &[u8; 32]) {
+        self.nonce = Some(*nonce);
         let signature = self
             .keys
             .identity

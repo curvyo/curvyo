@@ -101,6 +101,10 @@ impl ClientFrame {
                 out.push(tag::BACKUP_DELETE);
                 out.extend_from_slice(signature);
             }
+            Self::DeleteRoom { signature } => {
+                out.push(tag::DELETE_ROOM);
+                out.extend_from_slice(signature);
+            }
         }
         out
     }
@@ -108,7 +112,7 @@ impl ClientFrame {
     /// Reads one message.
     ///
     /// # Errors
-    /// `TooLarge` over [`MAX_MESSAGE_LEN`]; `Malformed` otherwise (a `Push` of kind snapshot
+    /// `TooLarge` over [`super::MAX_MESSAGE_LEN`]; `Malformed` otherwise (a `Push` of kind snapshot
     /// among them).
     pub fn decode(bytes: &[u8]) -> Result<Self, FrameError> {
         let mut reader = Reader::new(bytes)?;
@@ -177,6 +181,9 @@ impl ClientFrame {
                 record: reader.rest_nonempty()?,
             },
             tag::BACKUP_DELETE => Self::BackupDelete {
+                signature: reader.array()?,
+            },
+            tag::DELETE_ROOM => Self::DeleteRoom {
                 signature: reader.array()?,
             },
             _ => return Err(FrameError::Malformed),

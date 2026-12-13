@@ -38,15 +38,7 @@ impl DeviceGroupGlue {
 
     pub(super) fn on_event(&mut self, event: SessionEvent) {
         match event {
-            SessionEvent::Online => {
-                self.online = true;
-                self.retries = None;
-                self.bump();
-                self.write_pending();
-                self.write_own_label();
-                self.export_library();
-                self.flush_font_blobs();
-            }
+            SessionEvent::Online => self.went_online(),
             SessionEvent::Offline => {
                 self.online = false;
                 self.bump();
@@ -64,25 +56,7 @@ impl DeviceGroupGlue {
                     self.update_record(&bytes);
                 }
             }
-            SessionEvent::Acked { client_id, .. } => {
-                self.fonts.ack(client_id);
-                if let Some(version) = self.library_pushed.remove(&client_id) {
-                    self.library_synced = version;
-                    self.files_changed = true;
-
-                    if self.snapshot_after_ack && self.library_pushed.is_empty() {
-                        self.snapshot_after_ack = false;
-                        if !self.newer_list && !self.newer_library {
-                            let covers_seq = self.client.cursor();
-                            self.upload_group_snapshot(covers_seq);
-                        }
-                    }
-                }
-                if let Some(version) = self.pushed.remove(&client_id) {
-                    self.synced = version;
-                    self.files_changed = true;
-                }
-            }
+            SessionEvent::Acked { client_id, .. } => self.acked(client_id),
             SessionEvent::KeyringChanged | SessionEvent::Admitted => self.keyring_changed(),
             // A replica that refused a newer list or library does not hold every record it
             // would cover.
@@ -111,8 +85,44 @@ impl DeviceGroupGlue {
             | SessionEvent::UpdateRejected
             | SessionEvent::SnapshotDue { .. }
             | SessionEvent::Resyncing
-            // The session sends a push the relay did not store again (protocol 4).
-            | SessionEvent::NotStored { .. } => {}
+            // The session sends a push the relay did not store again (protocol 4); the devices
+            // list has no delete and shows its storage state with the sync states (plan Q5).
+            | SessionEvent::NotStored { .. }
+            | SessionEvent::Usage { .. }
+            | SessionEvent::Deleted { .. }
+            | SessionEvent::DeleteFailed => {}
+        }
+    }
+
+    /// The session is admitted: what waited for the connection is written and exported.
+    fn went_online(&mut self) {
+        self.online = true;
+        self.retries = None;
+        self.bump();
+        self.write_pending();
+        self.write_own_label();
+        self.export_library();
+        self.flush_font_blobs();
+    }
+
+    /// The relay stored the push `client_id`: what it carried is synced now.
+    fn acked(&mut self, client_id: u64) {
+        self.fonts.ack(client_id);
+        if let Some(version) = self.library_pushed.remove(&client_id) {
+            self.library_synced = version;
+            self.files_changed = true;
+
+            if self.snapshot_after_ack && self.library_pushed.is_empty() {
+                self.snapshot_after_ack = false;
+                if !self.newer_list && !self.newer_library {
+                    let covers_seq = self.client.cursor();
+                    self.upload_group_snapshot(covers_seq);
+                }
+            }
+        }
+        if let Some(version) = self.pushed.remove(&client_id) {
+            self.synced = version;
+            self.files_changed = true;
         }
     }
 

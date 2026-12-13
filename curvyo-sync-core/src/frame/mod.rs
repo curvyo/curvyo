@@ -9,8 +9,8 @@ mod codec_relay;
 use curvyo_crypto_core::{BackupId, DocumentId, MemberId};
 
 /// The protocol version a client names in its `Hello`: 2 adds `SnapshotPart` (ADR 0037 decision
-/// 7), 3 the pairing frames (ADR 0040 decision 3), 4 `Nack` and the refusal `Rate` (ADR 17n3
-/// decision 6; later frames of the cloud epic join 4 until a release is cut). The relay still
+/// 7), 3 the pairing frames (ADR 0040 decision 3), 4 `Nack`, `Usage`, the refusal `Rate` and `DeleteRoom` with the refusal `Deleted` (ADR 17n3
+/// decisions 6 and 7; later frames of the cloud epic join 4 until a release is cut). The relay still
 /// admits clients of protocols 1 to 3 and sends them nothing of 4.
 pub const PROTOCOL_VERSION: u16 = 4;
 /// The oldest protocol version the relay admits.
@@ -82,6 +82,10 @@ pub enum RefusalReason {
     /// too many failed proofs (protocol 4; sent before the `Hello`, so an older client reads a
     /// malformed frame and closes).
     Rate,
+    /// The room was deleted from the server (protocol 4, ADR 17n3 decision 7): sent to every
+    /// connection of the room when it is deleted, and to a `Hello` for its id once the `Proof`
+    /// verifies. Terminal: the room is not created again.
+    Deleted,
 }
 
 /// Why the relay did not store a pushed record (protocol 4, ADR 17n3 decision 6). The record is
@@ -92,6 +96,9 @@ pub enum NackReason {
     Rate,
     /// The server cannot store: its disk is read-only or full.
     Store,
+    /// The room is at its quota (or the instance at its total), so the record or snapshot was
+    /// not stored (criterion 11). `client_id` 0 is a snapshot, which is not a push.
+    Full,
 }
 
 /// Why a pairing ended, sent by either side and forwarded by the relay (ADR 0040 decision 4).
@@ -212,6 +219,13 @@ pub enum ClientFrame {
         /// The signature (op delete, empty record).
         signature: [u8; 64],
     },
+    /// Deletes the room the connection is admitted to (protocol 4; ADR 17n3 decision 7). Only a
+    /// current admin of the room is obeyed.
+    DeleteRoom {
+        /// The admitted identity's signature over `"curvyo-delete-room-v1" ‖ room ‖ nonce`,
+        /// with the nonce of this connection's own `Challenge`.
+        signature: [u8; 64],
+    },
 }
 
 /// A frame the relay sends to a client.
@@ -309,6 +323,15 @@ pub enum RelayFrame {
         client_id: u64,
         /// Why.
         reason: NackReason,
+    },
+    /// How much the room stores and what its quota is (protocol 4): sent right after `Welcome`
+    /// and later when either changed, at most once per minute per connection. `quota` is the
+    /// room's own quota, never the instance total (ADR 17n3 decision 2).
+    Usage {
+        /// The room's stored bytes (ADR 17n3 decision 6).
+        used: u64,
+        /// The room's quota in bytes.
+        quota: u64,
     },
 }
 

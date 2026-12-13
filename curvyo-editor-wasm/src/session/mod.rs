@@ -318,6 +318,9 @@ mod sync_presence;
 mod sync_records;
 #[cfg(test)]
 mod sync_removal_tests;
+mod sync_storage;
+#[cfg(test)]
+mod sync_storage_tests;
 #[cfg(test)]
 mod sync_test_support;
 #[cfg(test)]

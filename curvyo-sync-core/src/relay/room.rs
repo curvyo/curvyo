@@ -8,20 +8,31 @@ use curvyo_crypto_core::keyring::{Entry, Keyring};
 use curvyo_crypto_core::{EnvelopeHeader, EnvelopeKind, MemberId};
 
 use super::bodies::{RoomIndex, StoredRecord};
+use super::quota::Allowance;
 use super::records::Records;
-use super::snapshot::{Snapshots, Staged};
-use super::{RelayOutput, RestoreError, Stage, StoreOp};
+use super::room_snapshot::Part;
+use super::snapshot::Snapshots;
+use super::{RelayOutput, RestoreError, StoreOp};
 use crate::frame::{ClientFrame, ConnectionId, RecordKind, RefusalReason, RelayFrame, RoomId};
+
+/// What a room did with an admitted connection's frame.
+pub(super) enum Handled {
+    /// Handled (stored, relayed, answered or ignored).
+    Done,
+    /// A snapshot upload the quotas do not admit was dropped (ADR 17n3 decision 6); the shell
+    /// tells a protocol 4 uploader.
+    Full,
+}
 
 /// One room: its keyring, the index of its log after the newest snapshot, and its admitted
 /// connections.
 pub struct RoomLog {
-    room: RoomId,
+    pub(super) room: RoomId,
     entries: Vec<(Entry, Vec<u8>)>,
     keyring: Keyring,
-    head_seq: u64,
-    snapshots: Snapshots,
-    records: Records,
+    pub(super) head_seq: u64,
+    pub(super) snapshots: Snapshots,
+    pub(super) records: Records,
     online: BTreeMap<ConnectionId, MemberId>,
 }
 
@@ -85,6 +96,20 @@ impl RoomLog {
         &self.keyring
     }
 
+    /// The bytes the room stores: its keyring entries, its live record envelopes and its current
+    /// snapshot's parts (ADR 17n3 decision 6; not the files' framing, not staged parts). The
+    /// quotas, `Usage` and the admin socket's room size are this number.
+    #[must_use]
+    pub fn stored_bytes(&self) -> super::Bytes {
+        super::Bytes(self.used())
+    }
+
+    /// [`Self::stored_bytes`] as the relay's own arithmetic uses it.
+    pub(super) fn used(&self) -> u64 {
+        let entries: u64 = self.entries.iter().map(|(_, b)| b.len() as u64).sum();
+        entries + self.records.bytes() + self.snapshots.bytes()
+    }
+
     /// The newest record sequence.
     #[must_use]
     pub fn head_seq(&self) -> u64 {
@@ -106,6 +131,17 @@ impl RoomLog {
     /// failed store write).
     pub(super) fn take_online(&mut self, old: Self) {
         self.online = old.online;
+    }
+
+    /// The member an admitted connection proved to be.
+    pub(super) fn member_of(&self, connection: ConnectionId) -> Option<MemberId> {
+        self.online.get(&connection).copied()
+    }
+
+    /// How many live records the room holds (after its newest snapshot).
+    #[must_use]
+    pub fn record_count(&self) -> usize {
+        self.records.len()
     }
 
     /// The members with an open, admitted connection.
@@ -194,8 +230,9 @@ impl RoomLog {
         &mut self,
         connection: ConnectionId,
         frame: ClientFrame,
+        allowance: Allowance,
         out: &mut Vec<RelayOutput>,
-    ) -> Result<Option<Stage>, RefusalReason> {
+    ) -> Result<Handled, RefusalReason> {
         match frame {
             ClientFrame::Keyring { entry } => {
                 let decoded = Entry::decode(&entry).map_err(|_| RefusalReason::Protocol)?;
@@ -211,13 +248,21 @@ impl RoomLog {
             ClientFrame::Snapshot {
                 covers_seq,
                 envelope,
-            } => self.on_snapshot(covers_seq, envelope, out)?,
+            } => return self.on_snapshot(covers_seq, envelope, allowance, out),
             ClientFrame::SnapshotPart {
                 covers_seq,
                 index,
                 last,
                 envelope,
-            } => self.on_snapshot_part(connection, covers_seq, index, last, envelope, out)?,
+            } => {
+                let part = Part {
+                    covers_seq,
+                    index,
+                    last,
+                    envelope,
+                };
+                return self.on_snapshot_part(connection, part, allowance, out);
+            }
             ClientFrame::Awareness { envelope } => {
                 self.check_envelope(&envelope, EnvelopeKind::Presence)?;
                 self.broadcast(
@@ -242,11 +287,12 @@ impl RoomLog {
             | ClientFrame::BackupGet { .. }
             | ClientFrame::BackupBegin { .. }
             | ClientFrame::BackupPut { .. }
-            | ClientFrame::BackupDelete { .. } => {
+            | ClientFrame::BackupDelete { .. }
+            | ClientFrame::DeleteRoom { .. } => {
                 return Err(RefusalReason::Protocol);
             }
         }
-        Ok(None)
+        Ok(Handled::Done)
     }
 
     /// Stores a pushed update or asset under the next sequence, acknowledges it to the sender
@@ -286,54 +332,6 @@ impl RoomLog {
             envelope,
         };
         self.broadcast(Some(connection), &frame, out);
-        Ok(())
-    }
-
-    /// Keeps a signed snapshot that covers at least the stored one's records and prunes them.
-    fn on_snapshot(
-        &mut self,
-        covers_seq: u64,
-        envelope: Vec<u8>,
-        out: &mut Vec<RelayOutput>,
-    ) -> Result<(), RefusalReason> {
-        let header = self.check_envelope(&envelope, EnvelopeKind::Snapshot)?;
-        if !header.signed || covers_seq > self.head_seq {
-            return Err(RefusalReason::Protocol);
-        }
-        if self.snapshots.replace(covers_seq, &envelope) {
-            out.push(RelayOutput::Store(StoreOp::Snapshot {
-                room: self.room,
-                covers_seq,
-                envelope,
-            }));
-            self.records.prune(covers_seq);
-        }
-        Ok(())
-    }
-
-    /// Stages one part of a multi-part snapshot; the last swaps the parts in and prunes the
-    /// records they cover (ADR 0037 decision 7).
-    fn on_snapshot_part(
-        &mut self,
-        connection: ConnectionId,
-        covers_seq: u64,
-        index: u32,
-        last: bool,
-        envelope: Vec<u8>,
-        out: &mut Vec<RelayOutput>,
-    ) -> Result<(), RefusalReason> {
-        let header = self.check_envelope(&envelope, EnvelopeKind::Snapshot)?;
-        if !header.signed || covers_seq > self.head_seq {
-            return Err(RefusalReason::Protocol);
-        }
-        let mut ops = Vec::new();
-        let staged = self.snapshots.stage(
-            self.room, connection, covers_seq, index, last, envelope, &mut ops,
-        );
-        out.extend(ops.into_iter().map(RelayOutput::Store));
-        if let Staged::Swapped { covers } = staged? {
-            self.records.prune(covers);
-        }
         Ok(())
     }
 
@@ -413,7 +411,7 @@ impl RoomLog {
     }
 
     /// An envelope of the expected kind, for this room, under an epoch key its keyring names.
-    fn check_envelope(
+    pub(super) fn check_envelope(
         &self,
         envelope: &[u8],
         kind: EnvelopeKind,

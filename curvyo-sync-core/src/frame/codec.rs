@@ -22,6 +22,7 @@ pub(in crate::frame) mod tag {
     pub(in crate::frame) const BACKUP_BEGIN: u8 = 0x0e;
     pub(in crate::frame) const BACKUP_PUT: u8 = 0x0f;
     pub(in crate::frame) const BACKUP_DELETE: u8 = 0x10;
+    pub(in crate::frame) const DELETE_ROOM: u8 = 0x11;
     pub(in crate::frame) const CHALLENGE: u8 = 0x81;
     pub(in crate::frame) const WELCOME: u8 = 0x82;
     pub(in crate::frame) const RELAY_KEYRING: u8 = 0x83;
@@ -38,6 +39,7 @@ pub(in crate::frame) mod tag {
     pub(in crate::frame) const BACKUP_RECORD: u8 = 0x8e;
     pub(in crate::frame) const BACKUP_DONE: u8 = 0x8f;
     pub(in crate::frame) const NACK: u8 = 0x90;
+    pub(in crate::frame) const USAGE: u8 = 0x91;
 }
 
 impl RecordKind {
@@ -73,6 +75,7 @@ impl RefusalReason {
             Self::Busy => 9,
             Self::Forbidden => 10,
             Self::Rate => 11,
+            Self::Deleted => 12,
         }
     }
 
@@ -89,6 +92,7 @@ impl RefusalReason {
             9 => Ok(Self::Busy),
             10 => Ok(Self::Forbidden),
             11 => Ok(Self::Rate),
+            12 => Ok(Self::Deleted),
             _ => Err(FrameError::Malformed),
         }
     }
@@ -99,6 +103,7 @@ impl NackReason {
         match self {
             Self::Rate => 1,
             Self::Store => 2,
+            Self::Full => 3,
         }
     }
 
@@ -106,6 +111,7 @@ impl NackReason {
         match tag {
             1 => Ok(Self::Rate),
             2 => Ok(Self::Store),
+            3 => Ok(Self::Full),
             _ => Err(FrameError::Malformed),
         }
     }

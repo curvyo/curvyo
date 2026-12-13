@@ -39,12 +39,18 @@ mod pairing;
 mod probe;
 #[path = "protocol_fallback.rs"]
 mod protocol_fallback;
+#[path = "relay_delete.rs"]
+mod relay_delete;
+#[path = "relay_quota.rs"]
+mod relay_quota;
 #[path = "relay_rules.rs"]
 mod relay_rules;
 #[path = "session_timing.rs"]
 mod session_timing;
 #[path = "sim_confirmation.rs"]
 mod sim_confirmation;
+#[path = "sim_delete.rs"]
+mod sim_delete;
 #[path = "sim_editing.rs"]
 mod sim_editing;
 #[path = "sim_join.rs"]
@@ -53,6 +59,8 @@ mod sim_join;
 mod sim_membership;
 #[path = "sim_offline.rs"]
 mod sim_offline;
+#[path = "sim_quota.rs"]
+mod sim_quota;
 #[path = "sim_removal.rs"]
 mod sim_removal;
 #[path = "workspace_relay.rs"]

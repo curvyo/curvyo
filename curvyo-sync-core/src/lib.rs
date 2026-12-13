@@ -28,9 +28,9 @@ mod workspace_stream;
 
 pub use backup::{BackupExchange, BackupOutcome};
 pub use client::{
-    ClientOutput, ClientSession, InviteSecret, NACK_RETRY_MS, PendingAct, PendingKind, ProbeError,
-    ProbeVerdict, RoomProbe, SNAPSHOT_BYTES, SNAPSHOT_RECORDS, SessionConfig, SessionError,
-    SessionEvent, SessionStart,
+    ClientOutput, ClientSession, FULL_RETRY_MS, InviteSecret, NACK_RETRY_MS, PendingAct,
+    PendingKind, ProbeError, ProbeVerdict, RoomProbe, SNAPSHOT_BYTES, SNAPSHOT_RECORDS,
+    SessionConfig, SessionError, SessionEvent, SessionStart,
 };
 pub use devices::{
     DeviceAction, Plan, Target, WorkspaceInput, may_readmit, reconcile, reconcile_with_left,
@@ -57,12 +57,13 @@ pub use pairing::{
     PairingError, check_word,
 };
 pub use relay::{
-    ADMISSION_MS, BACKUP_RECORD_MAX, Backups, FAILED_PROOF_WINDOW_MS, FAILED_PROOFS, IndexEntry,
-    LimitConfig, Limits, MemoryStore, PAIR_JOINS_PER_SLOT, PAIR_MESSAGE_MAX, PAIR_SLOT_LIFETIME_MS,
-    PAIR_SLOTS_PER_SERVER, PairSlots, RECORD_BURST, RECORDS_PER_SECOND, REFUSAL_MS,
-    REFUSED_HELLO_WAIT_MS, Relay, RelayOutput, RestoreError, RoomIndex, RoomLog, STAGED_BYTES_MAX,
-    SnapshotIndex, Source, StoreOp, StoredBackup, StoredRead, StoredRecord, StoredRoom, StreamTag,
-    UNAUTHENTICATED_PER_SOURCE, UNAUTHENTICATED_TOTAL,
+    ADMISSION_MS, BACKUP_RECORD_MAX, Backups, Bytes, FAILED_PROOF_WINDOW_MS, FAILED_PROOFS,
+    IndexEntry, LimitConfig, Limits, MemoryStore, PAIR_JOINS_PER_SLOT, PAIR_MESSAGE_MAX,
+    PAIR_SLOT_LIFETIME_MS, PAIR_SLOTS_PER_SERVER, PairSlots, Quotas, RECORD_BURST,
+    RECORDS_PER_SECOND, REFUSAL_MS, REFUSED_HELLO_WAIT_MS, ROOM_QUOTA_DEFAULT, Relay, RelayOutput,
+    RestoreError, RoomIndex, RoomLog, STAGED_BYTES_MAX, SnapshotIndex, Source, StoreOp,
+    StoredBackup, StoredRead, StoredRecord, StoredRoom, StreamTag, UNAUTHENTICATED_PER_SOURCE,
+    UNAUTHENTICATED_TOTAL, USAGE_INTERVAL_MS,
 };
 pub use server_address::{
     NOT_ENCRYPTED_TEXT, PlainAddress, check_encrypted, is_loopback_host, normalize_server_address,

@@ -32,6 +32,7 @@ impl Relay {
     pub fn tick(&mut self, now: Millis, ahead_ms: u64) -> Vec<RelayOutput> {
         self.writing = None;
         let mut out = Vec::new();
+        self.usage_changes(now, &mut out);
         let Some(limits) = self.limits.as_mut() else {
             return out;
         };

@@ -12,6 +12,7 @@ impl Relay {
     /// that followed the failed write. A room rebuilt here is served from disk.
     pub fn store_failed(&mut self, room: RoomId, on_disk: Option<RoomIndex>) -> Vec<RelayOutput> {
         let mut out = Vec::new();
+        self.undo_deletion(room, &mut out);
         let rebuilt = on_disk.and_then(|index| RoomLog::restore_index(index).ok());
         let old = self.rooms.remove(&room);
         match (rebuilt, old) {

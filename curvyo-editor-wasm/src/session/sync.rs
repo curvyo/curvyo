@@ -82,6 +82,8 @@ pub enum SyncEnd {
     Refused,
     /// This device left by its own `RemoveMember` (`specs/0097` criteria 10 and 15).
     Left,
+    /// The server deleted the room (criterion 12): the local copy stays, the link is gone.
+    Deleted,
 }
 
 /// One other participant's connection, as the relay reported it and its presence says.
@@ -159,6 +161,12 @@ pub(super) struct SyncLink {
     /// The participants this device added back whose add the relay has not confirmed yet: their
     /// "was added back" notice waits for it.
     pub(super) adding_back: BTreeSet<MemberId>,
+    /// This device asked the server to delete the room and has no answer yet (criterion 12).
+    pub(super) deleting: bool,
+    /// The server deleted the room: whether this device asked for it.
+    pub(super) deleted: Option<bool>,
+    /// The deletion this device asked for was not stored by the server.
+    pub(super) delete_failed: bool,
 }
 
 impl SyncLink {
@@ -205,6 +213,9 @@ impl SyncLink {
             leaving,
             pending: Vec::new(),
             adding_back: BTreeSet::new(),
+            deleting: false,
+            deleted: None,
+            delete_failed: false,
         }
     }
 

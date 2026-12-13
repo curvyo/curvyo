@@ -59,17 +59,22 @@ impl Session {
             .filter(|p| p["online"].as_bool() == Some(true))
             .count();
         let join = join_json(link);
-        let workspace = workspace_json(link, participants.len(), state);
+        let workspace = workspace_json(link, participants.len(), state, is_admin, &participants);
         let people = people_json(link, &participants);
+        let blocked = super::sync_storage::blocked_state(link);
         json!({
             "shared": shared,
             "live": link.ended.is_none(),
             "server": link.server,
             "serverShown": server_shown(&link.server),
             "state": state.name(),
-            "stateLine": state.tab_line(&link.server),
-            "pillText": state.pill_text(),
-            "pillName": pill_name(online_people, state),
+            "stateLine": blocked
+                .as_ref()
+                .map_or_else(|| state.tab_line(&link.server), |b| b.state.clone()),
+            "pillText": blocked
+                .as_ref()
+                .map_or_else(|| state.pill_text().to_owned(), |b| b.state.clone()),
+            "pillName": pill_name(online_people, state, blocked.as_ref().map(|b| b.state.as_str())),
             "subject": share_subject(shared, participants.len(), state),
             "epoch": keyring.map(|k| k.current_epoch().number),
             "admin": is_admin,
@@ -80,6 +85,7 @@ impl Session {
             "ended": link.ended.map(ended_name),
             "endedRoom": link.ended.map(|_| super::sync::hex(&ended_room(link))),
             "workspace": workspace,
+            "deleted": super::sync_storage::deleted_json(link),
         })
         .to_string()
     }
@@ -91,6 +97,7 @@ fn ended_name(end: SyncEnd) -> &'static str {
         SyncEnd::Removed => "removed",
         SyncEnd::Refused => "refused",
         SyncEnd::Left => "left",
+        SyncEnd::Deleted => "deleted",
     }
 }
 
@@ -194,12 +201,10 @@ fn participant_rows(link: &SyncLink, is_admin: bool) -> Vec<Value> {
         .collect()
 }
 
-/// The participant rows grouped by person for display (`specs/0105` criterion 14): each
-/// person's line and its devices' member ids, by the label each device sealed.
-fn people_json(link: &SyncLink, rows: &[Value]) -> Value {
+/// The label each participant row's device sealed, in the rows' order (own label for the own row).
+pub(super) fn device_labels(link: &SyncLink, rows: &[Value]) -> Vec<String> {
     let me = link.client.me();
-    let labels: Vec<String> = rows
-        .iter()
+    rows.iter()
         .map(|row| {
             let member = row["member"].as_str().unwrap_or_default();
             let own = super::sync::unhex::<32>(member).is_some_and(|m| m == me.0);
@@ -211,7 +216,13 @@ fn people_json(link: &SyncLink, rows: &[Value]) -> Value {
                     .unwrap_or_default()
             }
         })
-        .collect();
+        .collect()
+}
+
+/// The participant rows grouped by person for display (`specs/0105` criterion 14): each
+/// person's line and its devices' member ids, by the label each device sealed.
+fn people_json(link: &SyncLink, rows: &[Value]) -> Value {
+    let labels = device_labels(link, rows);
     let devices: Vec<curvyo_ui_core::sharing_text::PersonDevice<'_>> = rows
         .iter()
         .zip(&labels)
@@ -244,6 +255,8 @@ fn workspace_json(
     link: &SyncLink,
     people: usize,
     state: curvyo_ui_core::share_text::ConnectionState,
+    is_admin: bool,
+    rows: &[Value],
 ) -> Option<Value> {
     use curvyo_ui_core::workspace_share_text::{shared_header_line, shared_through_text};
     let channel = link.workspace.as_ref()?;
@@ -251,7 +264,8 @@ fn workspace_json(
     Some(json!({
         "id": super::sync::hex(&channel.workspace),
         "name": channel.name,
-        "headerLine": shared_header_line(people, state, receiving),
+        "headerLine": super::sync_storage::blocked_state(link)
+            .map_or_else(|| shared_header_line(people, state, receiving), |b| b.word),
         "receiving": receiving.map(|(done, total)| {
             curvyo_ui_core::workspace_share_text::receiving_text(done, total)
         }),
@@ -259,6 +273,8 @@ fn workspace_json(
         "documentLine": shared_through_text(&channel.name),
         "people": curvyo_ui_core::workspace_share_text::people_text(people),
         "joining": channel.joining,
+        "storage": super::sync_storage::storage_json(link, &channel.name),
+        "delete": super::sync_storage::delete_json(link, &channel.name, is_admin, &device_labels(link, rows)),
     }))
 }
 

@@ -40,6 +40,8 @@ pub(super) enum Staged {
     Swapped { covers: u64 },
     /// The last part completed a snapshot older than the stored one; it was dropped.
     Dropped,
+    /// The last part completed a snapshot the quotas do not admit; the staged parts were dropped.
+    Full,
     /// The part belongs to an upload that started while another connection's was under way;
     /// it was dropped.
     Ignored,
@@ -72,6 +74,13 @@ impl Snapshots {
         self.current.as_ref().map_or(0, |(seq, _)| *seq)
     }
 
+    /// The bytes of the stored snapshot's parts.
+    pub(super) fn bytes(&self) -> u64 {
+        self.current.as_ref().map_or(0, |(_, parts)| {
+            parts.iter().map(|len| u64::from(*len)).sum()
+        })
+    }
+
     /// The stored snapshot.
     pub(super) fn current(&self) -> Option<&(u64, Vec<u32>)> {
         self.current.as_ref()
@@ -93,19 +102,16 @@ impl Snapshots {
     /// another connection stages, the part is dropped without a refusal: two members may reach
     /// the threshold at once, and the one that loses uploads again at its next threshold. A part
     /// that would take the staged bytes past [`STAGED_BYTES_MAX`] drops the staging and is
-    /// refused with `Protocol`.
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "the room, the sender and the fields of one SnapshotPart frame"
-    )]
+    /// refused with `Protocol`. When the last part completes a snapshot that replaces the stored
+    /// one, `admits(covers, parts_bytes)` decides whether the quotas admit it; if not, the staged
+    /// parts are dropped (ADR 17n3 decision 6).
     pub(super) fn stage(
         &mut self,
         room: RoomId,
         owner: ConnectionId,
-        covers_seq: u64,
-        index: u32,
-        last: bool,
+        (covers_seq, index, last): (u64, u32, bool),
         envelope: Vec<u8>,
+        admits: impl FnOnce(u64, u64) -> bool,
         out: &mut Vec<StoreOp>,
     ) -> Result<Staged, RefusalReason> {
         let busy = self.staged.as_ref().is_some_and(|s| s.owner != owner);
@@ -149,12 +155,29 @@ impl Snapshots {
         if !last {
             return Ok(Staged::Waiting);
         }
+        self.finish(room, index, admits, out)
+    }
+
+    /// The last part arrived: the staged snapshot is dropped when an older or a quota-refused
+    /// one, else swapped in.
+    fn finish(
+        &mut self,
+        room: RoomId,
+        index: u32,
+        admits: impl FnOnce(u64, u64) -> bool,
+        out: &mut Vec<StoreOp>,
+    ) -> Result<Staged, RefusalReason> {
         let Some(Staging { covers, parts, .. }) = self.staged.take() else {
             return Err(RefusalReason::Protocol);
         };
         if covers < self.covers() {
             out.push(StoreOp::DropStagedParts { room });
             return Ok(Staged::Dropped);
+        }
+        let bytes: u64 = parts.iter().map(|len| u64::from(*len)).sum();
+        if !admits(covers, bytes) {
+            out.push(StoreOp::DropStagedParts { room });
+            return Ok(Staged::Full);
         }
         out.push(StoreOp::SnapshotParts {
             room,
@@ -193,7 +216,14 @@ mod tests {
     fn staging_past_the_ceiling_is_refused_and_dropped() {
         let mut snapshots = Snapshots::default();
         let mut out = Vec::new();
-        let staged = snapshots.stage(ROOM, OWNER, 5, 0, false, vec![0; 10], &mut out);
+        let staged = snapshots.stage(
+            ROOM,
+            OWNER,
+            (5, 0, false),
+            vec![0; 10],
+            |_, _| true,
+            &mut out,
+        );
         assert!(matches!(staged, Ok(Staged::Waiting)));
         // Stand-ins for parts already on disk, up to the ceiling's last byte.
         let near = u32::try_from(STAGED_BYTES_MAX / 2).unwrap();
@@ -201,9 +231,59 @@ mod tests {
         staging.parts.push(near);
         staging.parts.push(near - 10);
         out.clear();
-        let refused = snapshots.stage(ROOM, OWNER, 5, 3, true, vec![0; 1], &mut out);
+        let refused = snapshots.stage(ROOM, OWNER, (5, 3, true), vec![0; 1], |_, _| true, &mut out);
         assert!(matches!(refused, Err(RefusalReason::Protocol)));
         assert_eq!(out, vec![StoreOp::DropStagedParts { room: ROOM }]);
+        assert!(snapshots.staged.is_none());
+    }
+
+    /// Plan task Q1: a last part the quotas do not admit drops the staged parts and leaves the
+    /// stored snapshot as it was; one they admit swaps in with the parts' bytes.
+    #[test]
+    fn a_last_part_the_quota_refuses_drops_the_staging() {
+        let mut snapshots = Snapshots::default();
+        let mut out = Vec::new();
+        let first = snapshots.stage(
+            ROOM,
+            OWNER,
+            (5, 0, false),
+            vec![0; 10],
+            |_, _| true,
+            &mut out,
+        );
+        assert!(matches!(first, Ok(Staged::Waiting)));
+        out.clear();
+        let asked = std::cell::Cell::new((0, 0));
+        let last = snapshots.stage(
+            ROOM,
+            OWNER,
+            (5, 1, true),
+            vec![0; 5],
+            |covers, bytes| {
+                asked.set((covers, bytes));
+                false
+            },
+            &mut out,
+        );
+        assert!(matches!(last, Ok(Staged::Full)));
+        assert_eq!(
+            asked.get(),
+            (5, 15),
+            "the covered sequence and all parts' bytes"
+        );
+        assert_eq!(
+            out,
+            vec![
+                StoreOp::SnapshotPart {
+                    room: ROOM,
+                    covers_seq: 5,
+                    index: 1,
+                    envelope: vec![0; 5]
+                },
+                StoreOp::DropStagedParts { room: ROOM }
+            ]
+        );
+        assert_eq!((snapshots.covers(), snapshots.bytes()), (0, 0));
         assert!(snapshots.staged.is_none());
     }
 }

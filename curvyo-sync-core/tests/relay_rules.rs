@@ -214,16 +214,18 @@ fn a_genesis_creates_the_room_and_a_member_is_admitted_on_its_proof() {
             ..
         }
     ));
+    // Protocol 4: the usage follows the welcome (plan task Q1).
+    assert!(matches!(frames[1], RelayFrame::Usage { .. }));
     assert_eq!(
-        frames[1],
+        frames[2],
         RelayFrame::Keyring {
             entry: g.encode().unwrap()
         }
     );
-    assert!(matches!(frames[2], RelayFrame::Record { seq: 2, .. }));
-    assert!(matches!(frames[3], RelayFrame::Record { seq: 3, .. }));
+    assert!(matches!(frames[3], RelayFrame::Record { seq: 2, .. }));
+    assert!(matches!(frames[4], RelayFrame::Record { seq: 3, .. }));
     assert_eq!(
-        frames[4],
+        frames[5],
         RelayFrame::Peer {
             connection: conn,
             identity: Some(device(1).identity().member)
@@ -574,8 +576,9 @@ fn a_return_check_cursor_gets_the_keyring_and_no_content() {
     let (check, out) = handshake(&mut relay, &admin, ROOM, u64::MAX);
     let frames = sends(&out, check);
     assert!(matches!(frames[0], RelayFrame::Welcome { head_seq: 4, .. }));
+    assert!(matches!(frames[1], RelayFrame::Usage { .. }));
     assert_eq!(
-        frames[1..],
+        frames[2..],
         [
             RelayFrame::Keyring {
                 entry: g.encode().unwrap()

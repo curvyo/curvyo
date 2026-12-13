@@ -204,13 +204,17 @@ pub fn share_subject(shared: bool, people: usize, state: ConnectionState) -> Str
     }
 }
 
-/// The pill's accessible name, "Collaboration, 2 people, connected".
+/// The pill's accessible name, "Collaboration, 2 people, connected"; while the room refuses
+/// writes `blocked` (the sync state, "Server full, 3 changes waiting") takes the state's place.
 #[must_use]
-pub fn pill_name(online_people: usize, state: ConnectionState) -> String {
+pub fn pill_name(online_people: usize, state: ConnectionState, blocked: Option<&str>) -> String {
     let people = match online_people {
         1 => "1 person".to_owned(),
         n => format!("{n} people"),
     };
+    if let Some(blocked) = blocked {
+        return format!("Collaboration, {people}, {blocked}");
+    }
     let state = match state {
         ConnectionState::Connected => "connected",
         ConnectionState::Reconnecting | ConnectionState::Waiting => "reconnecting",
@@ -375,8 +379,20 @@ mod tests {
         );
         assert_eq!(share_subject(true, 2, ConnectionState::Offline), "Offline");
         assert_eq!(
-            pill_name(2, ConnectionState::Connected),
+            pill_name(2, ConnectionState::Connected, None),
             "Collaboration, 2 people, connected"
+        );
+        assert_eq!(
+            pill_name(
+                2,
+                ConnectionState::Connected,
+                Some("Server full, 1 change waiting")
+            ),
+            "Collaboration, 2 people, Server full, 1 change waiting"
+        );
+        assert_eq!(
+            pill_name(2, ConnectionState::Connected, Some("Server full")),
+            "Collaboration, 2 people, Server full"
         );
         assert_eq!(
             ConnectionState::NotConnected.tab_line("wss://192.168.1.20:8080"),
