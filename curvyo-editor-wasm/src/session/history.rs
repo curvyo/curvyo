@@ -380,6 +380,7 @@ impl Session {
             || self.select.has_entry()
             || self.document_preview_active()
             || self.path_preview_held()
+            || self.document.is_view_only()
         {
             return HistoryResult {
                 notice: String::new(),

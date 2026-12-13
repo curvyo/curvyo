@@ -121,7 +121,11 @@ impl Session {
     }
 
     fn press_object_history(&mut self, direction: Direction) -> HistoryResult {
-        if self.operation_in_flight() || self.select.has_entry() || self.document_preview_active() {
+        if self.operation_in_flight()
+            || self.select.has_entry()
+            || self.document_preview_active()
+            || self.document.is_view_only()
+        {
             return nothing("");
         }
         self.end_object_preview();

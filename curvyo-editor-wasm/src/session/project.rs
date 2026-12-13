@@ -55,6 +55,12 @@ impl Session {
         Ok(bytes)
     }
 
+    /// Why the document is view only, `None` when it is not (ADR dqvc decision 3).
+    #[must_use]
+    pub fn read_only_notice(&self) -> Option<curvyo_document_core::ReadOnlyNotice> {
+        self.document.read_only_notice()
+    }
+
     /// The bytes of the last [`Session::pack_for_save`] are written: the version that went into
     /// them is the saved one. A change made while the write ran stays unsaved.
     pub fn mark_saved(&mut self) {
@@ -73,6 +79,7 @@ impl Session {
     /// batch of commits.
     #[must_use]
     pub fn is_dirty(&self) -> bool {
-        self.document.version() != self.saved
+        // A view-only document has no edits to lose (ADR dqvc decision 3).
+        !self.document.is_view_only() && self.document.version() != self.saved
     }
 }

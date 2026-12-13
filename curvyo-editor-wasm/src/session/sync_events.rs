@@ -215,7 +215,7 @@ impl Session {
             }
             return;
         }
-        if self.sync.is_none() {
+        if self.sync.is_none() || self.document.is_view_only() {
             return;
         }
         self.embed_used_fonts();

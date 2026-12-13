@@ -294,6 +294,18 @@ fn join_json(link: &SyncLink) -> Option<Value> {
                 ),
         }),
         JoinPhase::Done => json!({"phase": "done", "text": ""}),
+        JoinPhase::Refused(curvyo_ui_core::share_text::JoinRefusal::NeedsNewer) => json!({
+            "phase": "refused",
+            "text": match workspace.and_then(|c| c.refused.as_ref()) {
+                Some((feature, since)) => {
+                    curvyo_ui_core::share_text::needs_newer_text(Some(feature), since.as_deref())
+                }
+                None => join_refusal_text(
+                    curvyo_ui_core::share_text::JoinRefusal::NeedsNewer,
+                    &link.server,
+                ),
+            },
+        }),
         JoinPhase::Refused(reason) => json!({
             "phase": "refused",
             "text": join_refusal_text(reason, &link.server),

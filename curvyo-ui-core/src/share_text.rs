@@ -266,6 +266,22 @@ pub fn join_refusal_text(reason: JoinRefusal, server: &str) -> String {
         JoinRefusal::Unreachable => {
             format!("Cannot reach the server at {}.", server_shown(server))
         }
+        JoinRefusal::NeedsNewer => needs_newer_text(None, None),
+    }
+}
+
+/// The refusal of a join whose document needs a feature of a newer build (ADR dqvc, Sync join;
+/// `docs/guides/format-features.md`, UX notes §5). `since` is the first release that has it.
+#[must_use]
+pub fn needs_newer_text(feature: Option<&str>, since: Option<&str>) -> String {
+    match (feature, since) {
+        (Some(feature), Some(since)) => format!(
+            "This shared document uses {feature}, which needs Curvyo {since} or later. Nothing was joined."
+        ),
+        (Some(feature), None) => format!(
+            "This shared document uses {feature} of a newer Curvyo. Update the app. Nothing was joined."
+        ),
+        (None, _) => "This shared document uses a feature of a newer Curvyo. Update the app. Nothing was joined.".to_owned(),
     }
 }
 
@@ -282,6 +298,8 @@ pub enum JoinRefusal {
     Unreachable,
     /// The link names a plain address that is not on this computer (T1 and T3).
     NotEncrypted,
+    /// The document needs a feature of a newer Curvyo (ADR dqvc, the sync join).
+    NeedsNewer,
 }
 
 #[cfg(test)]
@@ -378,6 +396,19 @@ mod tests {
         assert_eq!(
             join_refusal_text(JoinRefusal::Expired, ""),
             "This link has expired. Ask for a new one."
+        );
+    }
+
+    #[test]
+    fn a_join_that_needs_a_newer_build_names_the_feature() {
+        assert_eq!(
+            needs_newer_text(Some("cnc.pocket_clearing"), Some("1.6")),
+            "This shared document uses cnc.pocket_clearing, which needs Curvyo 1.6 or later. Nothing was joined."
+        );
+        assert!(needs_newer_text(Some("a.b"), None).contains("a.b of a newer Curvyo"));
+        assert_eq!(
+            join_refusal_text(JoinRefusal::NeedsNewer, ""),
+            "This shared document uses a feature of a newer Curvyo. Update the app. Nothing was joined."
         );
     }
 

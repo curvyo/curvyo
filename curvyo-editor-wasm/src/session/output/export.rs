@@ -111,6 +111,10 @@ impl Session {
     /// The active laser page's job and its effects, `None` on another page and while a block
     /// disables Export; the one place Export and Send check the gate (`0125` B3).
     pub(super) fn hand_out(&self) -> Option<HandOut> {
+        // View only: no job output (`docs/guides/format-features.md`, Frage c53f default B).
+        if self.document.is_view_only() {
+            return None;
+        }
         // A series' rows are not in the job input yet (`0170` slice 5 debt): never a silent partial job.
         if self.series_in_document() {
             return None;
@@ -126,6 +130,9 @@ impl Session {
     /// The job file of the active laser page for the save dialog (criterion 27), `None` while a
     /// block disables Export or on another page. Nothing is written to the project.
     pub fn export_job(&mut self, project_file: &str) -> Option<ExportedJob> {
+        if self.document.is_view_only() {
+            return None;
+        }
         // The jobs of every machine family read the stored outline of a code; a QR series would give
         // one code of its grid. Refused until its rows stream into the jobs (ADR 0111 decision 10, debt).
         if self.series_in_document() {

@@ -394,6 +394,8 @@ mod trace_text_write;
 mod transform_entry;
 #[cfg(test)]
 mod transport_rule_entries_tests;
+#[cfg(test)]
+mod view_only_tests;
 mod weld;
 #[cfg(test)]
 mod weld_tests;
@@ -1277,6 +1279,12 @@ impl Session {
     /// no acceptance criterion exercises switching tools mid-drag, so
     /// the same conservative stance applies.
     pub fn set_tool(&mut self, tool: Tool) {
+        // A view-only document keeps the Select tool (ADR dqvc decision 3).
+        let tool = if self.document.is_view_only() {
+            Tool::Select
+        } else {
+            tool
+        };
         let before = self.tool;
         if !tool.is_generator() {
             self.generators.replace = None;
@@ -1402,6 +1410,10 @@ impl Session {
     /// The pointer went down at `point` (document space): one dispatch of a press in its order
     /// of precedence, the active tool last.
     pub fn pointer_down(&mut self, point: Point, shift: bool) {
+        // A press changes nothing in a view-only document: no move, draw or nudge.
+        if self.document.is_view_only() {
+            return;
+        }
         self.recording_unguarded(|this| {
             let Some(point) = sanitized_point(point) else {
                 return;
@@ -1811,6 +1823,9 @@ impl Session {
 
     /// [`Session::double_click`], telling the host which hint to show, if any.
     pub fn double_click_hint(&mut self, point: Point, shift: bool, ctrl: bool) -> DoubleClickHint {
+        if self.document.is_view_only() {
+            return DoubleClickHint::None;
+        }
         if let Some(point) = sanitized_point(point)
             && self.width_select_under(point)
         {

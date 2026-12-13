@@ -195,6 +195,9 @@ impl Session {
     /// The job of the active laser page for the connector (S6): the gate is checked again at
     /// this moment, and `None` unless Send is enabled. Nothing is written to the project.
     pub fn send_job(&mut self) -> Option<SentJobFile> {
+        if self.document.is_view_only() {
+            return None;
+        }
         // A CNC page sends its G-code (`specs/0161`, ADR 0098 decision 3), a plotter page its
         // HPGL, GP-GL or CutcutGo job (`specs/0159` criterion 96).
         if self.active_cnc().is_some() {

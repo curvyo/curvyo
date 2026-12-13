@@ -145,7 +145,7 @@ impl WasmSession {
     /// above — describing why the file could not be opened.
     pub fn open(peer: u64, bytes: &[u8]) -> Result<WasmSession, JsValue> {
         let mut session = Session::open(peer, bytes)
-            .map_err(|err| JsValue::from_str(crate::session::map_open_error(&err)))?;
+            .map_err(|err| JsValue::from_str(&crate::session::map_open_error(&err)))?;
         session.show_default_view();
         Ok(Self::of(session))
     }
@@ -157,7 +157,7 @@ impl WasmSession {
     /// As [`WasmSession::open`].
     pub fn open_recovered(peer: u64, bytes: &[u8]) -> Result<WasmSession, JsValue> {
         let mut session = Session::open_recovered(peer, bytes)
-            .map_err(|err| JsValue::from_str(crate::session::map_open_error(&err)))?;
+            .map_err(|err| JsValue::from_str(&crate::session::map_open_error(&err)))?;
         session.show_default_view();
         Ok(Self::of(session))
     }
@@ -185,6 +185,18 @@ impl WasmSession {
     #[must_use]
     pub fn is_dirty(&self) -> bool {
         self.session.is_dirty()
+    }
+
+    /// Why the document is view only: `{"feature":"...","since":"..."}` (`since` absent when the
+    /// file does not say), empty when it is not (ADR dqvc decision 3).
+    #[must_use]
+    pub fn view_only_notice(&self) -> String {
+        self.session
+            .read_only_notice()
+            .map(|notice| {
+                serde_json::json!({"feature": notice.feature, "since": notice.since}).to_string()
+            })
+            .unwrap_or_default()
     }
 
     /// The application version: the File tab shows it and every saved file records it, in both

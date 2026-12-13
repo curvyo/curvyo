@@ -155,3 +155,66 @@ fn switching_documents_moves_their_waiting_records() {
         "the open one still waits for its save"
     );
 }
+
+use super::super::view_only_tests::file_with_features;
+
+fn snapshot_of(lid: Vec<u8>) -> Vec<Vec<u8>> {
+    let list = list();
+    let stream = encode_snapshot_stream(&[
+        StreamEntry {
+            stream: WORKSPACE,
+            bytes: list.snapshot().unwrap(),
+        },
+        StreamEntry {
+            stream: LID,
+            bytes: lid,
+        },
+        StreamEntry {
+            stream: SIDE,
+            bytes: b"side".to_vec(),
+        },
+    ]);
+    split_snapshot(&stream, [1; 16])
+}
+
+/// ADR dqvc, sync join: a document that needs a feature of a newer build is not written; the
+/// join is refused naming the feature.
+#[test]
+fn a_joined_document_with_a_required_feature_is_refused_and_not_written() {
+    let mut channel = joining();
+    let file = file_with_features(&serde_json::json!(
+        {"future.engine": {"v": 1, "level": "required", "since": "2.0"}}
+    ));
+    for part in snapshot_of(file) {
+        channel.route(4, RecordKind::Snapshot, &part);
+    }
+    assert_eq!(
+        channel.refused,
+        Some(("future.engine".to_owned(), Some("2.0".to_owned())))
+    );
+    assert!(
+        !channel
+            .writes
+            .iter()
+            .any(|w| matches!(w, WorkspaceWrite::Document { document: LID, .. })),
+        "the refused file is not written"
+    );
+}
+
+/// A `readonly` feature joins: the file is written whole and opens view only.
+#[test]
+fn a_joined_document_with_a_readonly_feature_is_written_and_opens_view_only() {
+    let mut channel = joining();
+    let file = file_with_features(&serde_json::json!(
+        {"future.shape": {"v": 1, "level": "readonly", "since": "1.5"}}
+    ));
+    for part in snapshot_of(file.clone()) {
+        channel.route(4, RecordKind::Snapshot, &part);
+    }
+    assert_eq!(channel.refused, None);
+    assert!(channel.writes.iter().any(
+        |w| matches!(w, WorkspaceWrite::Document { document: LID, bytes, .. } if *bytes == file)
+    ));
+    let opened = curvyo_document_core::unpack(1, &file).unwrap();
+    assert!(opened.is_view_only());
+}

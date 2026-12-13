@@ -46,6 +46,10 @@ impl Session {
     /// Whether a step was committed since the last call: the page tells the schedule. The first
     /// call only remembers the state (an opened or new project is not a step).
     pub fn recovery_changed(&mut self) -> bool {
+        // A view-only document has no step to keep and writes no recovery copy.
+        if self.document.is_view_only() {
+            return false;
+        }
         let version = self.document.version();
         let changed = self
             .recovery
@@ -63,6 +67,9 @@ impl Session {
     /// # Errors
     /// [`SyncError::Encode`] if the bytes cannot be encoded.
     pub fn recovery_export(&mut self) -> Result<RecoveryDelta, SyncError> {
+        if self.document.is_view_only() {
+            return Err(SyncError::Encode);
+        }
         let version = self.document.version();
         let delta = match self.recovery.handed.clone() {
             Some(since) => RecoveryDelta {

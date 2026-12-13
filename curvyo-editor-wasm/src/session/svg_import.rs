@@ -48,8 +48,8 @@ impl Session {
         match file_kind(bytes) {
             FileKind::Svg => Self::open_svg(peer, bytes, file_name),
             FileKind::Project => {
-                let mut session = Self::open(peer, bytes)
-                    .map_err(|error| super::map_open_error(&error).to_owned())?;
+                let mut session =
+                    Self::open(peer, bytes).map_err(|error| super::map_open_error(&error))?;
                 // A file shared on its own by an older build opens local (`specs/0105`
                 // criterion 4): one notice says so.
                 if session.document.legacy_share() {
