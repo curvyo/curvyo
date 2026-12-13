@@ -271,21 +271,27 @@ describe("centre lines jobs keep the newest values (tester, 0117 criterion 15b)"
     });
     const reply = (i: number, data: unknown) => made[i].worker.onmessage?.({ data });
     const last = (i: number, type: string) => [...made[i].got].reverse().find((r) => r.type === type) as Req;
-    return { jobs, made, previews, reply, last };
+    const count = (i: number, type: string) => (made[i]?.got ?? []).filter((r) => r.type === type).length;
+    // Waits for a message the worker is due, however long the runner takes (a fixed wait was too
+    // short on a loaded one).
+    const until = async (due: () => boolean) => {
+      for (let n = 0; n < 2000 && !due(); n += 1) await new Promise((resolve) => setTimeout(resolve, 1));
+      assert.ok(due(), "the worker got the message it was due");
+    };
+    return { jobs, made, previews, reply, last, count, until };
   };
-  const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
   const o = (overlap: number): [number, number, number, number, number] => [overlap, 6, 0.75, 0, 0.3];
 
   it("sends new subjects even when a newer request without subjects overwrites the pending one", async () => {
-    const { jobs, made, reply, last, previews } = await harness();
+    const { jobs, made, reply, last, previews, count, until } = await harness();
     jobs.request(o(0.1), new Float64Array([1, 1]));
-    await tick();
+    await until(() => count(0, "centre-finish") === 1);
     const first = last(0, "centre-finish");
     // While the first runs: the selection changes (new subjects), then a slider moves on.
     jobs.request(o(0.2), new Float64Array([2, 2]));
     const newest = jobs.request(o(0.3));
     reply(0, { id: first.id, kind: "centre-preview", wire: new Float64Array([9]), ms: 1 });
-    await tick();
+    await until(() => count(0, "centre-finish") === 2);
     const subjects = made[0].got.filter((r) => r.type === "centre-subjects");
     assert.equal(subjects.length, 2, "the new subjects went to the worker");
     assert.deepEqual([...(subjects[1].wire ?? [])], [2, 2]);
@@ -297,18 +303,18 @@ describe("centre lines jobs keep the newest values (tester, 0117 criterion 15b)"
   });
 
   it("gives Apply the newest generation's result, never an older one", async () => {
-    const { jobs, reply, last } = await harness();
+    const { jobs, reply, last, count, until } = await harness();
     jobs.request(o(0.1), new Float64Array([1, 1]));
-    await tick();
+    await until(() => count(0, "centre-finish") === 1);
     const first = last(0, "centre-finish");
     jobs.request(o(0.4));
     const result = jobs.result();
     reply(0, { id: first.id, kind: "centre-preview", wire: new Float64Array([1]), ms: 1 });
-    await tick();
+    await until(() => count(0, "centre-finish") === 2);
     const second = last(0, "centre-finish");
     assert.deepEqual(second.options, o(0.4));
     reply(0, { id: second.id, kind: "centre-preview", wire: new Float64Array([2]), ms: 1 });
-    await tick();
+    await until(() => count(0, "centre-result") === 1);
     const asked = last(0, "centre-result");
     assert.equal(asked.id, second.id, "the result of the newest generation is asked for");
     reply(0, { id: asked.id, kind: "centre-result", wire: new Float64Array([42]) });
@@ -316,13 +322,13 @@ describe("centre lines jobs keep the newest values (tester, 0117 criterion 15b)"
   });
 
   it("starts a fresh worker after a failure; the page closes the bar and a new press resends the subjects", async () => {
-    const { jobs, made, reply, last, previews } = await harness();
+    const { jobs, made, reply, last, previews, count, until } = await harness();
     jobs.request(o(0.1), new Float64Array([5, 5]));
-    await tick();
+    await until(() => count(0, "centre-finish") === 1);
     reply(0, { id: last(0, "centre-finish").id, kind: "error", message: "trap" });
     assert.equal(made[0].terminated, true);
     const gen = jobs.request(o(0.2), new Float64Array([6, 6]));
-    await tick();
+    await until(() => count(1, "centre-finish") === 1);
     assert.equal(made.length, 2, "a fresh worker");
     const subjects = made[1].got.find((r) => r.type === "centre-subjects");
     assert.deepEqual([...(subjects?.wire ?? [])], [6, 6]);
