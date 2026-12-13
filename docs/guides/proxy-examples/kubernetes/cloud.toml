@@ -9,3 +9,6 @@ public_url = "https://cloud.example.org"
 # NetworkPolicy of curvyo-cloud.yaml is enforced (a CNI that enforces policies): it lets only the
 # ingress controller reach the pod.
 trusted_proxies = ["127.0.0.1/32", "10.244.0.0/16"]
+# A pod is not on the workshop's LAN: nothing there could hear an announcement, and Avahi is not
+# in the pod. The maker types the cloud's address in the app (guide: "Finding the cloud").
+discovery = false

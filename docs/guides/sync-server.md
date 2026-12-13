@@ -75,7 +75,8 @@ curvyo-sync-server: new data directory, format 1
 curvyo-sync-server: startup scan done: 0 rooms, 0 backups
 ```
 
-With `public_url` set the third line is `public URL https://cloud.example.org`. Without a web app
+With `public_url` set the third line is `public URL https://cloud.example.org`, and a line about
+discovery follows the web app line (see [Finding the cloud](#finding-the-cloud)). Without a web app
 of the server's own version the fourth line reads `no web app of version 0.1.0 in <directory>:
 browsers get a notice, devices keep syncing` (see [The web app](#the-web-app)). A data directory
 of an older relay (rooms but no `curvyo-data.toml`) prints `data directory opened as is, format 1`:
@@ -87,9 +88,9 @@ cloud (format n)") before the server listens, and nothing in it is written.
 
 Every setting can be given in a TOML settings file (`--config <file>` or `CURVYO_SYNC_CONFIG`) or
 as an environment variable `CURVYO_SYNC_<KEY>` (`limits.record_burst` is
-`CURVYO_SYNC_LIMITS_RECORD_BURST`); `--listen` and `--data` are also flags. A flag wins over the
+`CURVYO_SYNC_LIMITS_RECORD_BURST`); `--listen`, `--data` and `--discovery` are also flags. A flag wins over the
 environment, the environment over the file, the file over the default. An unknown key in the
-file is refused at start; the keys of later slices (`log_level`, `discovery`) are not known yet.
+file is refused at start; the keys of later slices (`log_level`) are not known yet.
 The file holds process settings only; nothing in it is a secret.
 
 | Key | Default | Meaning |
@@ -99,6 +100,7 @@ The file holds process settings only; nothing in it is a secret.
 | `public_url` | none | The `https://` address people use, without a path (`https://cloud.example.org`); `http://` only for `localhost`. Without it only this computer can use the cloud, and login and discovery are off. |
 | `web` | `web/` beside the executable | The web app's directory (the frontend build, with its `version.txt`). The image sets `/usr/share/curvyo-cloud/web`. |
 | `name` | the host of `public_url`, else `Curvyo cloud` | The cloud's name in `/.well-known/curvyo-cloud`, 1 to 64 characters. Anyone who reaches the cloud reads it; the machine's own host name is never used. |
+| `discovery` | `true` | Whether a cloud with a `public_url` announces itself on the local network (see [Finding the cloud](#finding-the-cloud)). `true` or `false`. |
 | `trusted_proxies` | none | Addresses or networks (`127.0.0.1/32`, `10.0.0.0/8`) of your proxies. Only from these is `X-Forwarded-For` read; from anywhere else it is ignored. |
 | `limits.unauthenticated_per_source` | `16` | Connections one address (an IPv6 address: its /64) may hold before it is admitted to a room; pairing and backup connections count too. |
 | `limits.unauthenticated_total` | `512` | The same over all addresses. |
@@ -121,6 +123,57 @@ data = "/srv/curvyo"
 public_url = "https://cloud.example.org"
 trusted_proxies = ["127.0.0.1/32"]
 ```
+
+## Finding the cloud
+
+The desktop app (Linux; other systems follow with the connector's discovery) lists the clouds on the
+same network under "Connect to a Curvyo cloud" in the Share tab, by name and address, so nobody
+types the address. A browser cannot find a cloud: the web app that the cloud serves shows its own
+address and a QR code instead.
+
+A cloud announces itself through Avahi (DNS-SD over multicast DNS) **only when `public_url` is set
+and `discovery` is on** (the default). The announcement is one service of type
+`_curvyo-cloud._tcp` at the port of the public URL (not the server's own port), with exactly four
+text records:
+
+| Record | Content |
+|---|---|
+| `txtvers` | `1` |
+| `proto` | the newest relay protocol the server speaks |
+| `name` | the setting `name`, else the host of `public_url` |
+| `url` | the `public_url`, `https://...` |
+
+Nothing else: no user, device, document or machine state. Multicast DNS is not encrypted: everyone
+on the same network can read these four records, and next to them Avahi publishes, in its own
+records that Curvyo does not control, the host name and the addresses of the computer and the
+announced port; that is everything a listener learns (security document §12.3 X2, confirmed by the
+customer on 2026-12-09). The app shows a found cloud's name without control and bidirectional
+formatting characters, next to the address it will use. A cloud with no
+`public_url` announces nothing, and neither does one whose `public_url` is `http://localhost`
+(another computer cannot use it): the start line says so. The app never contacts a found cloud
+until the maker confirms its name and address, and then only reads `/.well-known/curvyo-cloud` over
+`https`; it never changes an address already stored for My devices or a workspace (that is "Change
+address...").
+
+The start line names what is announced, for example:
+
+```text
+curvyo-sync-server: discovery: announcing _curvyo-cloud._tcp as "Workshop" at https://cloud.lan (port 443), with txtvers, proto, name and url
+```
+
+Without D-Bus or without Avahi the server prints one line `advertise-unavailable: Avahi is not
+running` (or `no D-Bus: ...`) and runs on; it never starts the Avahi daemon and does not retry.
+Turn announcing off with `discovery = false` (or `CURVYO_SYNC_DISCOVERY=false`, or `--discovery
+false`).
+
+**In a container or Kubernetes** the announcement needs the host's system D-Bus and the host's
+network: run the container with `--network host` and the host's D-Bus socket
+(`-v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket`), with Avahi running on the host. On
+the usual bridge network there is no multicast to the LAN and no Avahi in the container, so the
+server logs `advertise-unavailable` and the maker types the address. A Kubernetes pod is not on the
+workshop's network at all: the example in `proxy-examples/kubernetes/cloud.toml` sets
+`discovery = false`, and the maker types the cloud's address. The hand-built image contains no
+Avahi.
 
 ## The web app
 

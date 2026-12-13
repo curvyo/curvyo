@@ -669,7 +669,7 @@ Commit 4: acceptance and docs
 
 ### a3 Desktop finds the cloud (commits: 1 move, 2 server and app, 3 UI and acceptance)
 
-- [ ] N1 (refactorer, Haiku) Move the Avahi advertise and browse code of
+- [x] N1 (refactorer, Haiku) Move the Avahi advertise and browse code of
       `curvyo-connector-io::avahi` and the generic label and TXT helpers of
       `curvyo-connector-core::dns_sd` into **new crate `curvyo-dnssd-io`** (49wc decision 10; doc
       comment "It announces and finds DNS-SD services through Avahi."; dependency `zbus`, locked;
@@ -678,13 +678,13 @@ Commit 4: acceptance and docs
       edges for `sync-server`; it becomes crypto-core, sync-core, dnssd-io, and later account-core),
       Renovate `zbus` group. The connector's own tests and the fake-Avahi test bus move with the
       code and stay green; no behaviour change.
-- [ ] N2 Server announce: `discovery` setting (default on) and **only when `public_url` is set** (a cloud
+- [x] N2 Server announce: `discovery` setting (default on) and **only when `public_url` is set** (a cloud
       without one announces nothing and never its plain port); `_curvyo-cloud._tcp`, the port of the
       public URL, TXT exactly `txtvers`, `proto`, `name`, `url`; one `advertise-unavailable` log line
       without D-Bus; console prints the address. Tests first: the fake Avahi bus asserts type, port, TXT
       keys and nothing else (no machine, user or document), with and without `public_url`. Exception X2
       is confirmed by the customer (2026-12-09). Criteria 5, 130.
-- [ ] N3 (A-UI) App list and confirm: `curvyo-app` browse command through `curvyo-dnssd-io` (listed within
+- [x] N3 (A-UI) App list and confirm: `curvyo-app` browse command through `curvyo-dnssd-io` (listed within
       10 s on Linux), "Connect to a Curvyo cloud" list showing name and https address; the confirm shows
       name and address. There is no plain-link notice (a plain link is refused by R1). On confirm and not
       before (R-SYS-007) the host reads `https://<public url>/.well-known/curvyo-cloud` (R1's check first:
@@ -693,14 +693,50 @@ Commit 4: acceptance and docs
       decision 4). Where discovery does not exist the list says so and the address is typed. Tests first:
       Vitest for list states and confirm text, `curvyo-ui-core` strings, a counting server that sees no
       connection before the confirm and no plain request ever. Criterion 5.
-- [ ] N4 (A-UI) The web app's "Connect a device" page shows the cloud's address with a QR code drawn by
-      the frontend (**open: a small permissive npm package or about 300 lines of own encoder;
-      licence check before choosing**); `design-system.md` rows. Criterion 5.
+- [x] N4 (A-UI) The web app's "Connect a device" page shows the cloud's address with a QR code drawn by
+      the frontend (decided by the lead: the workspace's own Rust QR encoder through the wasm
+      session, no npm package, no new encoder); `design-system.md` rows. Criterion 5.
 - [ ] N5 Acceptance (tester): 5 (listing time, announce content including `url`, nothing before the
       confirm, public URL taken over, no plain request), 130 (browse with and without `public_url`, every
       field listed), 6 with `A` and `B` connecting by discovery and by
       address; the guide's discovery section; the container limits written down (host D-Bus and
       host networking; off in Kubernetes). Windows and macOS rows are a manual checklist.
+
+#### a3 build notes (implementer, 2026-12-12): deviations from the plan
+
+- **Not done:** N5 (tester). No browser was run, so the cloud finder and the QR toggle are tested by server-side rendering and node tests only, not looked at. Real Avahi was not run on this machine: the announce tests use a fake Avahi on a private `dbus-daemon`; the browse of the cloud list is tested by feeding `Event`s (the fake bus of the connector's browse tests was not copied a third time). Windows and macOS: the app builds the stub (`available: false`), not run here. The spec's `Status` and the `specs/README.md` row are left for the lead.
+- **N2:** `discovery` setting (file key, `CURVYO_SYNC_DISCOVERY`, new flag `--discovery <true|false>`; only `true` and `false` are values). `curvyo-sync-server/src/announce.rs` decides what is announced (`Plan`: off, no public URL, this computer, URL too long, announce) and holds the advertiser; `Server::start_on(config, log, bus)` takes the bus (the tests' private bus), `Server::start` uses the system bus. The announcement starts after the relay is ready and is freed first in `shutdown`. Start lines: "discovery: announcing _curvyo-cloud._tcp as "<name>" at <url> (port <p>), with txtvers, proto, name and url"; "discovery off: this cloud is not announced on the network"; "public URL is this computer only: nothing is announced on the network" (an `http://` loopback public URL); the existing "No public URL set: login and discovery are off." stays. One line `advertise-unavailable: <reason>` in the log. **(Proposal)** A public URL whose `url=` record would exceed one 255-byte TXT string is not announced (never cut) and the start line says so. `PublicUrl` gained `port()` (written port, else 443; 80 for `http`) and `is_loopback()`. The server's `curvyo-*` edges are now crypto-core, dnssd-io and sync-core; `ci.yml` `dependency-edges` and its comment are updated.
+- **Where the helpers went (N2):** the service type `_curvyo-cloud._tcp`, `txtvers`, the four TXT strings, the caps (label 63 bytes, a TXT string 255 bytes: `name` is cut, `url` is refused) and the reader of a found cloud's TXT strings are `curvyo-sync-core/src/discovery.rs` (moved there in the fix round after the architect review: domain format, pure, wasm-safe; `curvyo-dnssd-io` is Linux-only again). `curvyo-connector-core::dns_sd` keeps its own `cut` and caps (a connector core crate does not depend on sync-core); the duplicate is six lines.
+- **Tests that started a server with a `public_url`** (`web_socket.rs`, `proxy_harness.rs`, `acceptance_yccg_a1_tester_start.rs`, `acceptance_yccg_a2_tester.rs`) now also set `CURVYO_SYNC_DISCOVERY=false`, so a developer's real Avahi never announces a test server; mechanical edits in tester files, plus `discovery` removed from the "unknown keys" lists of `config_tests.rs` and the tester's `c100_settings_without_a_feature_are_refused_as_unknown_keys` (`#[allow(clippy::single_element_loop)]`). The fake-Avahi helper `tests/support/dbus_bus.rs` is a copy of the connector's (`curvyo-connector-io/tests/common/dbus_bus.rs`, with the `mdns` feature gate removed): two copies of 465 lines are a debt for a refactorer (one shared test helper).
+- **N3 split:** the host (`curvyo-app/src/cloud_discover.rs`) browses through `curvyo-dnssd-io` (commands `cloud_discover_start`, `_read`, `_stop`; one row per instance through connector core's `Roster`, its `address` field holding the announced URL) and makes the confirm request (`cloud_confirm`): rule first (`https` only, `check_encrypted`, `normalize_server_address`), then `UreqTransport::get_once` (new in `curvyo-storage-io`: no redirect, no token, https only, 16 KiB); the desktop CSP allows no `https:` connect source, so the request cannot be the webview's. `curvyo-app` gained `curvyo-sync-core` (pure) and, on Linux, `curvyo-dnssd-io`. The page (`frontend/src/lib/cloudFind.ts`, `components/panel/CloudFinder.tsx`) holds no text and no rule of its own: words from `curvyo-ui-core/src/cloud_find_text.rs` (through `cloud_find_texts_json` and three sentence functions), the rule from the wasm module. `InlinePickList` gained `disabled` rows (second line in `--field-invalid`, `aria-disabled`, `aria-description`, no pick), `emptyAction` and `initiallyOpen`; `createFindSession` takes the command names.
+- **N3 deviations (Proposal):** (1) Only `https` announcements can be picked; an announced `http://localhost` passes `check_encrypted` but another computer announcing "localhost" is nonsense, so it is disabled like any plain entry (ux-notes 6.1 says "not `https://`"). (2) After Cancel the list opens again (a fresh search); a pick closes the list and so ends the search. (3) "Searching..." lasts until Avahi's `AllForNow` or 10 s; the host's search limit is 10 s, not the connector list's 3 s. (4) The list sits under the Server field **and its reachability line** (the field, its label and the line are one block in `SettingField`); ux-notes 6.1 wants the list above the reachability line. (5) On a failed confirm "Try again" shows only for "Cannot reach"; "not a Curvyo cloud" has none. (6) A 404, a redirect or any other answer but 5xx and a lost connection reads "not a Curvyo cloud".
+- **N4:** `curvyo-ui-core/src/cloud_qr.rs` makes the code with `curvyo-codes-core`'s `encode` (level M, the QR holds `https://host[:port]` derived from the relay address, port 443 omitted) and returns SVG path data (runs of dark modules, 4-module quiet zone); `cloud_qr_json` in `curvyo-editor-wasm/src/wasm_cloud.rs`; the toggle and the 160 px square are in `CloudOriginParts.tsx`. Not scanned with a real reader or decoder; the test reads the path data back and compares it module for module with the encoder's grid.
+- **Docs:** security document §12.4 rows 22 and 23 and the new block "Row 23 in full" (exact TXT content, what a listener on the LAN learns, the confirm's request), X2 wording for the cloud's `name`, Appendix A (`curvyo-sync-core/src/discovery.rs` constants, `curvyo-app/src/cloud_discover.rs` `WELL_KNOWN_MAX` and `WELL_KNOWN_PATH`); `docs/guides/sync-server.md` "Finding the cloud" (records, loopback and long-URL cases, container limits: host D-Bus socket and `--network host`, off in Kubernetes); `proxy-examples/kubernetes/cloud.toml` sets `discovery = false` (checked in `proxy_examples.rs`); ADR 49wc notes of 2026-12-12; `docs/design-system.md` rows "Connect to a Curvyo cloud (yccg a3)" and "Cloud address QR (yccg a3)".
+- **Architect review fix round (2026-12-13):** items 1 to 5 and 7 done as written: records moved to `curvyo-sync-core::discovery`; the reader drops control and bidi characters from `name` (`clean_name`, fallback the label cleaned the same way, then the address) and keeps the first of a repeated key; `CloudFinder.tsx` shows the normalised address in the tooltip; `TooLarge` is "not a Curvyo cloud"; `config.rs` doc comment; the app's tests are in `cloud_discover_tests.rs`. The confirm returns no name from `/.well-known/curvyo-cloud` (only the address), so that name is shown nowhere; `discovery::clean_name` is the one filter if it ever is. Item 6 (the spec's reading of criterion 125) is the product owner's; the test `a_refused_public_url_gets_no_byte_and_the_confirmed_address_stays` covers the behaviour. `browse.rs::run` stays as moved.
+
+#### a3 tester notes (tester, 2026-12-13)
+
+- Acceptance tests: `curvyo-sync-server/tests/acceptance_yccg_a3_tester.rs` (17 tests: criteria 130,
+  5 announce, listing, nothing sent before the confirm, name limits, hostile names, criterion 6 with
+  one typed and one discovered device) and `curvyo-ui-core/tests/acceptance_yccg_a3_tester.rs` (6
+  tests: the QR of the public https URL read back with `rqrr` through `curvyo-codes-core`). Gate green
+  (numbers in the tester report); the nightly profile runs the same 23 tests without a slow one.
+- Not covered by a black-box test (the seam is missing): the app's list model, the confirm, the
+  `/.well-known` read and the rule that a plain announced `url` is never pickable live in
+  `curvyo-app/src/cloud_discover.rs` as `pub(crate)` functions. Their checks are that module's own
+  unit tests, which the tester did not read or run as acceptance. Criterion 5 "a stored address is
+  never rewritten by discovery" has no black-box test yet.
+- Criterion 6 at protocol level only: the test cloud is plain loopback, so the TLS hop of the real
+  path (proxy or ingress, `wss://`) is not exercised; the proxy examples have their own tests.
+- Manual checklist (not run; Windows and macOS follow the connector's discovery, `0173`):
+  1. Windows and macOS: the "Connect to a Curvyo cloud" control shows "Clouds cannot be found on this
+     system. Type the address." and no rows; no request is made.
+  2. Windows and macOS: a typed `https://` address works through the confirm; a typed `ws://` LAN
+     address is refused with the criterion 125 text before any name lookup.
+  3. Windows and macOS: the web app's QR code (Share tab, on the cloud's origin) decodes to the
+     public https URL with a phone camera.
+  4. Linux with a real Avahi daemon (not the fake): a cloud with `public_url` is listed within 10 s
+     and a cloud without one is not listed.
 
 ### a4 Room full and delete from server (commits: 1 quota and delete in the relay, 2 admin and client, 3 UI and docs)
 
