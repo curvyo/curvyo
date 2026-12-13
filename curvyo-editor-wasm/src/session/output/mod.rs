@@ -47,6 +47,7 @@ pub(in crate::session) use frame::FrameView;
 #[cfg(target_arch = "wasm32")]
 pub use frame::shape_of;
 pub(in crate::session) use job_cache::PageJob;
+pub(in crate::session) use play::PLAY_WHOLE_MS;
 pub use play::PlayView;
 pub use send::{SendView, SentJobFile, send_notice};
 pub use send_shape::SendShape;

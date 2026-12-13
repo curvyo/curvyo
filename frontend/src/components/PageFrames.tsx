@@ -6,7 +6,6 @@ import { OPERATIONS_VIEW_NAME, TOOLPATH_VIEW_NAME, PAGE_LABEL_TOP, operationsTog
 import { PlayBar } from "@/components/PlayBar";
 import { MaterialMarkers } from "@/components/MaterialMarkers";
 import { RingLabels } from "@/components/RingLabels";
-import { ThreeDView } from "@/components/ThreeDView";
 import { UserOriginMarks } from "@/components/UserOriginMarks";
 import { Tooltip } from "@/components/ui/tooltip";
 import { GLYPH, ICON_PX } from "@/components/ui/looks";
@@ -30,15 +29,12 @@ export function PageFrames({
 }) {
   perfRender("PageFrames");
   const [json, setJson] = useState("[]");
-  // The active CNC page's 3D view replaces the page frames (`specs/0161` criterion 116, UX 25.1).
-  const [threeD, setThreeD] = useState(false);
   useLayoutEffect(() => perfPagesCommitted(), [json]);
   useEffect(() => {
     let previous = "";
     return watchSession(getSession, (session) => {
       const probeStart = perfStart();
       perfPagesTick(true);
-      setThreeD(session?.cnc_3d_on() ?? false);
       const next = session?.pages_json() ?? "[]";
       const changed = next !== previous;
       if (changed) {
@@ -59,21 +55,16 @@ export function PageFrames({
       className="pointer-events-none absolute inset-0 overflow-hidden"
       data-page-frames=""
     >
-      {/* In 3D no page frame or label shows: the bar's 3D toggle and Reset view are the way back
-          (UX review 2026-12 P2 22). */}
-      {pages.filter(() => !threeD).map((page) => (
+      {pages.map((page) => (
         <div
           key={page.id}
           className="absolute"
           style={{
-            // In 3D only the active page's label stays, 12 px from the view's top-left (UX 25.1).
-            left: threeD ? 12 : page.screenX,
-            top: threeD ? 12 : page.screenY,
-            width: threeD ? 480 : page.screenWidth,
-            height: threeD ? 16 : page.screenHeight,
-            outline: threeD ? "none" : `${page.active ? 2 : 1}px solid var(--toolbar-icon)`,
-            // Over the 3D view, so its toggles stay pressable; the view is the next Tab stop.
-            zIndex: threeD ? 1 : undefined,
+            left: page.screenX,
+            top: page.screenY,
+            width: page.screenWidth,
+            height: page.screenHeight,
+            outline: `${page.active ? 2 : 1}px solid var(--toolbar-icon)`,
             outlineOffset: -1,
             outlineColor: page.active
               ? "var(--toolbar-icon)"
@@ -96,7 +87,7 @@ export function PageFrames({
             <span
               data-page-label=""
               className="absolute left-0 flex h-4 max-w-full items-center gap-1.5 whitespace-nowrap text-xs"
-              style={{ color: "var(--toolbar-icon)", top: threeD ? 0 : PAGE_LABEL_TOP }}
+              style={{ color: "var(--toolbar-icon)", top: PAGE_LABEL_TOP }}
             >
               <span aria-hidden className={`min-w-0 truncate ${page.active || page.home ? "font-semibold" : ""}`}>
                 {page.name}
@@ -129,24 +120,18 @@ export function PageFrames({
           )}
         </div>
       ))}
-      {route && threeD ? <ThreeDView getSession={getSession} /> : null}
-      {threeD ? null : <UserOriginMarks getSession={getSession} />}
+      <UserOriginMarks getSession={getSession} />
       {route ? (
         <>
-          {threeD ? null : <RingLabels getSession={getSession} />}
+          <RingLabels getSession={getSession} />
           <MaterialMarkers getSession={getSession} />
           <PlayBar
             getSession={getSession}
-            frame={
-              threeD
-                ? // In 3D the bar sticks to the view's bottom, left at the rail (UX 25.1).
-                  { left: 0, bottom: -1, width: 0 }
-                : {
-                    left: route.screenX,
-                    bottom: route.screenY + route.screenHeight,
-                    width: route.screenWidth,
-                  }
-            }
+            frame={{
+              left: route.screenX,
+              bottom: route.screenY + route.screenHeight,
+              width: route.screenWidth,
+            }}
           />
         </>
       ) : null}

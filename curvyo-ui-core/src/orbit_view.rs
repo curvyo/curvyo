@@ -76,7 +76,8 @@ pub type Matrix = [[f32; 4]; 4];
 /// The camera: where it looks, from which direction and how far.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct OrbitView {
-    /// The work area's width and depth, mm.
+    /// The box looked at: its front-left corner and its width and depth, mm.
+    corner: (f64, f64),
     area: (f64, f64),
     target: Vec3,
     /// Degrees about Z from the front (0 looks along +Y).
@@ -84,6 +85,8 @@ pub struct OrbitView {
     /// Degrees above the work plane.
     elevation: f64,
     distance: f64,
+    /// The view's width over its height the start view fits.
+    aspect: f64,
 }
 
 impl OrbitView {
@@ -91,25 +94,54 @@ impl OrbitView {
     /// above, fitted with a 10 % margin.
     #[must_use]
     pub fn new(width: f64, depth: f64) -> Self {
+        Self::around((0.0, 0.0), (width, depth))
+    }
+
+    /// The start view of the box of `width` by `depth` mm whose front-left corner is `corner`
+    /// (the stock's, `specs/aavx-cnc-3d-preview-panel` `adrs.md` PV2): from the front, 45 degrees
+    /// from above, about its centre, fitted with a 10 % margin.
+    #[must_use]
+    pub fn around(corner: (f64, f64), (width, depth): (f64, f64)) -> Self {
         let area = (width.max(1.0), depth.max(1.0));
         Self {
+            corner,
             area,
-            target: Vec3::new(area.0 / 2.0, area.1 / 2.0, 0.0),
+            target: Vec3::new(corner.0 + area.0 / 2.0, corner.1 + area.1 / 2.0, 0.0),
             azimuth: 0.0,
             elevation: START_ELEVATION_DEG,
-            distance: Self::start_distance(area),
+            distance: Self::start_distance(area, 1.0),
+            aspect: 1.0,
         }
     }
 
-    /// The distance at which the work area with its margin fits the field of view.
-    fn start_distance(area: (f64, f64)) -> f64 {
-        let radius = 0.5 * (area.0 * area.0 + area.1 * area.1).sqrt() * (1.0 + MARGIN);
-        radius / (FOV_DEG.to_radians() / 2.0).sin()
+    /// The start view fitted to a view of `aspect` (width over height): a portrait view fits the
+    /// box across its narrower width too (`specs/aavx-cnc-3d-preview-panel` review U2).
+    #[must_use]
+    pub fn fitted(self, aspect: f64) -> Self {
+        let aspect = if aspect.is_finite() && aspect > 0.0 {
+            aspect
+        } else {
+            1.0
+        };
+        Self {
+            distance: Self::start_distance(self.area, aspect),
+            aspect,
+            ..self
+        }
     }
 
-    /// Back to the start view (Reset view, Home).
-    pub fn reset(&mut self) {
-        *self = Self::new(self.area.0, self.area.1);
+    /// The distance at which the work area with its margin fits the field of view, across both
+    /// its height and its width at `aspect`.
+    fn start_distance(area: (f64, f64), aspect: f64) -> f64 {
+        let radius = 0.5 * (area.0 * area.0 + area.1 * area.1).sqrt() * (1.0 + MARGIN);
+        let half_v = (FOV_DEG.to_radians() / 2.0).tan();
+        let half = half_v.atan().min((half_v * aspect.min(1.0)).atan());
+        radius / half.sin()
+    }
+
+    /// Back to the start view fitted to a view of `aspect` (Reset view, Home).
+    pub fn reset(&mut self, aspect: f64) {
+        *self = Self::around(self.corner, self.area).fitted(aspect);
     }
 
     /// The point looked at.
@@ -178,7 +210,7 @@ impl OrbitView {
     /// `(x, y)` of a `width` by `height` view meets the work plane Z = 0; toward the target when
     /// the ray misses it. The distance stays within 0.1 to 50 times the start distance.
     pub fn zoom_at(&mut self, factor: f64, (x, y): (f64, f64), (width, height): (f64, f64)) {
-        let start = Self::start_distance(self.area);
+        let start = Self::start_distance(self.area, self.aspect);
         let distance = (self.distance / factor.max(1e-6)).clamp(start * MIN_ZOOM, start * MAX_ZOOM);
         let k = 1.0 - distance / self.distance;
         if let Some(hit) = self.ray_hit_plane((x, y), (width, height)) {
@@ -348,7 +380,7 @@ mod tests {
         assert!(near(v.distance(), start.distance() * MAX_ZOOM, 1e-6));
         v.orbit_deg(30.0, 20.0);
         v.pan_px(50.0, -20.0, VIEW.1);
-        v.reset();
+        v.reset(1.0);
         assert_eq!(v, start);
     }
 
@@ -362,5 +394,76 @@ mod tests {
         assert!(near(v.target().z, 0.0, 1e-9));
         let (x, _) = v.project(before, VIEW).unwrap();
         assert!(near(x, 500.0, 1e-6), "{x}");
+    }
+
+    /// `p` through the `f32` matrix the GPU gets, to screen px of a `VIEW`.
+    fn through_gpu(v: &OrbitView, p: Vec3) -> (f64, f64) {
+        let m = v.view_projection(VIEW.0 / VIEW.1);
+        let p = [p.x, p.y, p.z, 1.0];
+        let clip: Vec<f64> = (0..4)
+            .map(|r| (0..4).map(|c| f64::from(m[c][r]) * p[c]).sum())
+            .collect();
+        let (nx, ny) = (clip[0] / clip[3], clip[1] / clip[3]);
+        (f64::midpoint(nx, 1.0) * VIEW.0, (1.0 - ny) / 2.0 * VIEW.1)
+    }
+
+    #[test]
+    fn c7_the_label_anchor_projects_where_the_gpu_draws_its_corner() {
+        // `specs/aavx-cnc-3d-preview-panel` criterion 7, PV6: a 200 x 150 mm stock at (40, 30),
+        // its front-left top corner, at two orbit angles and a zoom.
+        let mut v = OrbitView::around((40.0, 30.0), (200.0, 150.0));
+        assert!(near(v.target().x, 140.0, 1e-9) && near(v.target().y, 105.0, 1e-9));
+        let corner = Vec3::new(40.0, 30.0, 0.0);
+        let mut seen = Vec::new();
+        for step in 0..3 {
+            match step {
+                1 => v.orbit_deg(70.0, 20.0),
+                2 => v.zoom_at(2.5, (300.0, 400.0), VIEW),
+                _ => {}
+            }
+            let label = v.project(corner, VIEW).unwrap();
+            let drawn = through_gpu(&v, corner);
+            assert!(
+                near(label.0, drawn.0, 1.0) && near(label.1, drawn.1, 1.0),
+                "{label:?} {drawn:?}"
+            );
+            seen.push(label);
+        }
+        // The label moves with the board.
+        assert!(
+            seen.windows(2)
+                .all(|w| (w[0].0 - w[1].0).hypot(w[0].1 - w[1].1) > 10.0)
+        );
+        // Reset returns to the box's start view, not the work area's.
+        v.reset(1.0);
+        assert_eq!(v, OrbitView::around((40.0, 30.0), (200.0, 150.0)));
+    }
+
+    #[test]
+    fn u2_a_portrait_view_fits_the_box_across_its_width_too() {
+        // A 450 x 800 px pane: the 200 x 150 mm board's corners all lie inside it.
+        let view = (450.0, 800.0);
+        let aspect = view.0 / view.1;
+        let inside = |v: &OrbitView| {
+            [(40.0, 30.0), (240.0, 30.0), (40.0, 180.0), (240.0, 180.0)]
+                .into_iter()
+                .all(|(x, y)| {
+                    let (px, py) = v.project(Vec3::new(x, y, 0.0), view).unwrap();
+                    (0.0..=view.0).contains(&px) && (0.0..=view.1).contains(&py)
+                })
+        };
+        assert!(!inside(&OrbitView::around((40.0, 30.0), (200.0, 150.0))));
+        let mut v = OrbitView::around((40.0, 30.0), (200.0, 150.0)).fitted(aspect);
+        assert!(inside(&v));
+        // A landscape view keeps the start distance as it was; Home fits the view's aspect.
+        assert_eq!(
+            OrbitView::around((40.0, 30.0), (200.0, 150.0))
+                .fitted(1.6)
+                .distance(),
+            OrbitView::around((40.0, 30.0), (200.0, 150.0)).distance()
+        );
+        v.orbit_deg(40.0, 10.0);
+        v.reset(aspect);
+        assert!(inside(&v));
     }
 }

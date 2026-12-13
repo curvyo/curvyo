@@ -67,7 +67,7 @@ mod small_paths_preview;
 mod smart_preview;
 pub use clipboard::SharedClipboard;
 #[cfg_attr(not(target_arch = "wasm32"), allow(unused_imports))]
-pub use cnc::view3d::{Frame3d, LineVertex};
+pub use cnc::panel_frame::{Frame3d, LineVertex, WallVertex};
 #[cfg(test)]
 mod boolean_groups_tests;
 #[cfg(test)]
@@ -1237,7 +1237,10 @@ impl Session {
             pen_fit_insets: (0.0, 0.0),
         };
         // An old CNC stock record becomes a stock object (`specs/5mrn-cnc-stock-on-canvas` ST4).
-        session.migrate_cnc_stock();
+        // A record whose write failed stays as it was (no stock on its page) and the project
+        // opens unsaved, so the next open converts it again.
+        let migrated = session.migrate_cnc_stock();
+        debug_assert!(migrated.is_ok(), "the stock migration: {migrated:?}");
         // A file another tool wrote can hold clones whose original is gone (`0049` criterion 35).
         session.remove_orphans_after_open();
         session.arm_generated_notice();
@@ -1289,8 +1292,6 @@ impl Session {
             self.centre_lines_close();
             self.path_preview_close();
         }
-        // A tool press leaves a CNC page's 3D view (`specs/0161` criterion 117, UX N50).
-        self.leave_cnc_3d();
         self.end_width_wheel();
         self.width_edit = None;
         // Another tool releases the ink and leaves the Handwriting mode (`0158` slice 6

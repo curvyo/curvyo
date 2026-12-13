@@ -326,6 +326,9 @@ impl Session {
         let units = self.units();
         self.select.set_units(units);
         self.select.set_pickable(Some(self.pickable_objects()));
+        // A CNC page's stock is picked on its outline only, selected or not (criterion 4).
+        self.select
+            .set_outline_only(self.stock_nodes().into_iter().collect());
         // The key object is only meaningful while its unit is selected
         // (`specs/0061-align-and-distribute/` UX notes).
         self.drop_detached_key_object();

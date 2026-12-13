@@ -716,31 +716,42 @@ fn material_frames(s: &mut Session) {
     three_d_frames(s);
 }
 
-/// `0161` criterion 123 (`adrs.md` CN47) on criterion 115's map: entering 3D chooses the levels
-/// and hands over the atlas, an orbit or zoom frame, and a Play frame's tile rebuild.
+/// `0161` criterion 123 (`adrs.md` CN47) on criterion 115's map, run against the 3D preview
+/// panel (`specs/aavx-cnc-3d-preview-panel` criterion 11): opening it chooses the levels and hands
+/// over the atlas, an orbit or zoom frame, a Play frame's tile rebuild; a closed panel builds no
+/// frame.
 fn three_d_frames(s: &mut Session) {
-    assert!(s.toggle_cnc_3d());
-    let (frame, enter) = cpu_time::cpu_time_of(|| s.cnc_3d_frame(1.6).unwrap());
+    assert!(
+        s.cnc_panel_frame(true).is_none(),
+        "a closed panel costs nothing"
+    );
+    assert!(s.toggle_cnc_panel());
+    s.set_cnc_panel_size(640.0, 400.0);
+    let (frame, enter) = cpu_time::cpu_time_of(|| s.cnc_panel_frame(false).unwrap());
     assert!(frame.reset && !frame.uploads.is_empty());
     check(
-        "0161 123: entering 3D (levels and atlas)",
+        "aavx 11: opening the panel (levels and atlas)",
         enter,
         Duration::from_millis(300),
     );
     let ((), orbit) = cpu_time::cpu_time_of(|| {
-        s.cnc_3d_drag(30.0, 10.0, false);
-        let _ = s.cnc_3d_frame(1.6).unwrap();
+        s.cnc_panel_drag(30.0, 10.0, false);
+        let _ = s.cnc_panel_frame(false).unwrap();
     });
-    check("0161 123: an orbit frame", orbit, FRAME);
+    check("aavx 11: an orbit frame", orbit, FRAME);
     let ((), zoom) = cpu_time::cpu_time_of(|| {
-        s.cnc_3d_wheel(1.0, 800.0, 500.0);
-        let _ = s.cnc_3d_frame(1.6).unwrap();
+        s.cnc_panel_wheel(1.0, 320.0, 200.0);
+        let _ = s.cnc_panel_frame(false).unwrap();
     });
-    check("0161 123: a zoom frame", zoom, FRAME);
-    s.set_play_position(0.502);
-    let (played, frame) = cpu_time::cpu_time_of(|| s.cnc_3d_frame(1.6).unwrap());
+    check("aavx 11: a zoom frame", zoom, FRAME);
+    s.set_cnc_panel_position(0.5);
+    let _ = s.cnc_panel_frame(false);
+    s.set_cnc_panel_position(0.502);
+    let (played, frame) = cpu_time::cpu_time_of(|| s.cnc_panel_frame(false).unwrap());
     assert!(!played.reset);
-    check("0161 123: a Play frame in 3D", frame, FRAME);
+    check("aavx 11: a Play frame in the panel", frame, FRAME);
+    s.close_cnc_panel();
+    assert!(s.cnc_panel_frame(true).is_none());
 }
 
 /// `0159` criterion 44 (`adrs.md` PL20): 1,000 Perforate items of 20 nodes and about 100 mm (about
@@ -2182,8 +2193,21 @@ fn c115_map_job(
     job: &curvyo_cnc_core::CncJob,
     tool: &curvyo_cnc_core::Tool,
 ) -> std::sync::Arc<curvyo_cnc_core::height_map::MapJob> {
+    c115_map_job_over(
+        job,
+        tool,
+        curvyo_cnc_core::height_map::Grid::for_area(300.0, 300.0),
+    )
+}
+
+/// [`c115_map_job`] over `grid`.
+fn c115_map_job_over(
+    job: &curvyo_cnc_core::CncJob,
+    tool: &curvyo_cnc_core::Tool,
+    grid: curvyo_cnc_core::height_map::Grid,
+) -> std::sync::Arc<curvyo_cnc_core::height_map::MapJob> {
     use curvyo_cnc_core::WorkPoint;
-    use curvyo_cnc_core::height_map::{Grid, MapJob, MapTool, segments_of};
+    use curvyo_cnc_core::height_map::{MapJob, MapTool, segments_of};
     let segments = segments_of(job, &[0, 0], |from, m| {
         let Some(arc) = m.arc else {
             return vec![m.to];
@@ -2201,18 +2225,16 @@ fn c115_map_job(
         .map(|p| WorkPoint::mm(p[0], p[1], p[2]))
         .collect()
     });
-    std::sync::Arc::new(MapJob::new(
-        Grid::for_area(300.0, 300.0),
-        vec![MapTool::of(tool)],
-        segments,
-    ))
+    std::sync::Arc::new(MapJob::new(grid, vec![MapTool::of(tool)], segments))
 }
 
-/// `0161` criterion 115: the height map of the job of 1,000 Profile items of 20 nodes (and of
-/// criterion 68's golden) built whole, a Play frame of 1/600 of the job, a scrub to any time.
-#[test]
-fn c115_the_height_map_built_played_and_scrubbed() {
-    use curvyo_cnc_core::height_map::MapBuild;
+/// The jobs of criterion 115: criterion 68's golden and 1,000 Profile items of 20 nodes, with
+/// their tool.
+fn c115_jobs() -> (
+    Vec<curvyo_cnc_core::JobOperation>,
+    curvyo_cnc_core::JobOperation,
+    curvyo_cnc_core::Tool,
+) {
     let items: Vec<Vec<curvyo_cnc_core::ItemOutline>> = (0..1_000)
         .map(|i| {
             let c = Point::new(10.0 + 9.0 * (i % 40) as f64, 10.0 + 9.0 * (i / 40) as f64);
@@ -2273,6 +2295,15 @@ fn c115_the_height_map_built_played_and_scrubbed() {
             own_tabs: Vec::new(),
         },
     ];
+    (Vec::from(golden), big, tool)
+}
+
+/// `0161` criterion 115: the height map of the job of 1,000 Profile items of 20 nodes (and of
+/// criterion 68's golden) built whole, a Play frame of 1/600 of the job, a scrub to any time.
+#[test]
+fn c115_the_height_map_built_played_and_scrubbed() {
+    use curvyo_cnc_core::height_map::MapBuild;
+    let (golden, big, tool) = c115_jobs();
     let page = curvyo_document_core::Length::from_mm(300.0);
     let safe = curvyo_document_core::Length::from_mm(5.0);
     for (name, ops, budget) in [
@@ -2294,6 +2325,61 @@ fn c115_the_height_map_built_played_and_scrubbed() {
         );
         c115_play_and_scrub(name, &job, &b);
     }
+}
+
+/// `specs/aavx-cnc-3d-preview-panel` criteria 13, 14, 16 (`adrs.md` PV4, PV7): the jobs of
+/// criterion 115 on a 100 x 100 mm and a 300 x 300 mm face at the cell the rule chooses, built
+/// whole within 300 ms (the golden) and 1,500 ms (1,000 Profile items), a Play frame and a scrub
+/// reported; and the rate the visit cap was calibrated from (1,000 Profile items at 0.05 mm).
+#[test]
+fn aavx_c16_the_finer_map_builds_within_its_budget() {
+    use curvyo_cnc_core::height_map::{Grid, MapBuild, choose_cell, swept_mm2};
+    let (golden, big, tool) = c115_jobs();
+    let page = curvyo_document_core::Length::from_mm(300.0);
+    let safe = curvyo_document_core::Length::from_mm(5.0);
+    let build = |job: &std::sync::Arc<curvyo_cnc_core::height_map::MapJob>| {
+        cpu_time::cpu_time_of(|| {
+            let mut b = MapBuild::new(std::sync::Arc::clone(job));
+            b.step(usize::MAX);
+            b
+        })
+    };
+    for (name, ops, budget) in [
+        ("criterion 68's golden", &golden[..], 300),
+        ("1,000 Profile items", std::slice::from_ref(&big), 1_500),
+    ] {
+        let cnc = curvyo_cnc_core::build_job(ops, page, safe);
+        let probe = c115_map_job(&cnc, &tool);
+        for side in [100.0, 300.0] {
+            let swept = swept_mm2(probe.segments(), probe.tools(), ((0.0, 0.0), (side, side)));
+            let cell = choose_cell((side, side), swept);
+            let grid = Grid::over((0.0, 0.0), (side, side), cell);
+            let cells = grid.cols() * grid.rows();
+            let job = c115_map_job_over(&cnc, &tool, grid);
+            let (b, spent) = build(&job);
+            eprintln!(
+                "aavx 16: {name} on {side} x {side} mm: cell {cell} mm, {cells} cells, {:.1} million visits",
+                swept / (cell * cell) / 1e6
+            );
+            check(
+                &format!("aavx 16: the map of {name} on {side} x {side} mm"),
+                spent,
+                Duration::from_millis(budget),
+            );
+            c115_play_and_scrub(&format!("{name} on {side} mm"), &job, &b);
+        }
+    }
+    // The calibration of `VISIT_CAP`: 1,000 Profile items at 0.05 mm over 200 x 150 mm.
+    let cnc = curvyo_cnc_core::build_job(std::slice::from_ref(&big), page, safe);
+    let grid = Grid::over((0.0, 0.0), (200.0, 150.0), 0.05);
+    let job = c115_map_job_over(&cnc, &tool, grid);
+    let visits = swept_mm2(job.segments(), job.tools(), ((0.0, 0.0), (200.0, 150.0))) / 0.0025;
+    let (_, spent) = build(&job);
+    eprintln!(
+        "aavx 16: calibration: {:.1} million visits in {spent:?}: {:.1} million per second",
+        visits / 1e6,
+        visits / 1e6 / spent.as_secs_f64()
+    );
 }
 
 /// A Play frame of 1/600 of `job` and a scrub to any time, each within its budget.

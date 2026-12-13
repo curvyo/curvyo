@@ -25,6 +25,29 @@ export interface PaneLayout {
   width: number;
 }
 
+/** A pane kind's own minimums, in px: the pane's width and the drawing's beside it (the CNC 3D
+ * preview: 360 and 600, `specs/aavx-cnc-3d-preview-panel` criterion 1, T1). Without them the pane
+ * holds one tile column at `size` and the drawing keeps 360px. */
+export interface PaneMinimums {
+  pane: number;
+  drawing: number;
+}
+
+/** The narrowest pane: `minimums.pane`, else one tile column at `size`. */
+function paneMin(size: number, minimums?: PaneMinimums): number {
+  return minimums?.pane ?? oneColumnPane(size);
+}
+
+/** The narrowest drawing beside a split pane. */
+export function drawingMin(minimums?: PaneMinimums): number {
+  return minimums?.drawing ?? DRAWING_MIN_PX;
+}
+
+/** The narrowest pane of a kind: its own minimum, else one tile column at `size`. */
+export function narrowestPane(size: number, minimums?: PaneMinimums): number {
+  return paneMin(size, minimums);
+}
+
 /** The pane width that holds exactly one tile column at `size`: the column, the grid's padding
  * and the pane's chrome. */
 export function oneColumnPane(size: number): number {
@@ -35,26 +58,26 @@ export function oneColumnPane(size: number): number {
 export const SPLIT_KEY_STEP_PX = 16;
 
 /** A pane width held to one tile column at `size` and to a drawing of at least 360px. */
-function clampedPane(areaWidth: number, size: number, width: number): number {
-  return Math.min(Math.max(width, oneColumnPane(size)), areaWidth - DRAWING_MIN_PX);
+function clampedPane(areaWidth: number, size: number, width: number, minimums?: PaneMinimums): number {
+  return Math.min(Math.max(width, paneMin(size, minimums)), areaWidth - drawingMin(minimums));
 }
 
 /** The split pane's width: the dragged share of the canvas area (`split`), else 35 % of it or one
  * tile column if that is wider; held to one column and a 360px drawing (criteria 3 and 27). */
-function splitWidth(areaWidth: number, size: number, split?: number): number {
-  const wanted = split === undefined ? Math.max(areaWidth * SPLIT_SHARE, oneColumnPane(size)) : areaWidth * split;
-  return Math.round(clampedPane(areaWidth, size, wanted));
+function splitWidth(areaWidth: number, size: number, split?: number, minimums?: PaneMinimums): number {
+  const wanted = split === undefined ? Math.max(areaWidth * SPLIT_SHARE, paneMin(size, minimums)) : areaWidth * split;
+  return Math.round(clampedPane(areaWidth, size, wanted, minimums));
 }
 
 /** Whether a split leaves the drawing at least 360px beside one tile column (criterion 3). */
-function splitFits(areaWidth: number, size: number): boolean {
-  return areaWidth - oneColumnPane(size) >= DRAWING_MIN_PX;
+function splitFits(areaWidth: number, size: number, minimums?: PaneMinimums): boolean {
+  return areaWidth - paneMin(size, minimums) >= drawingMin(minimums);
 }
 
 /** The share of the canvas area to keep after the divider was dragged (or moved by key) to a pane
  * `width` px wide, held to one column and a 360px drawing (criterion 27). */
-export function splitAfterDrag(areaWidth: number, size: number, width: number): number {
-  return Math.round(clampedPane(areaWidth, size, width)) / areaWidth;
+export function splitAfterDrag(areaWidth: number, size: number, width: number, minimums?: PaneMinimums): number {
+  return Math.round(clampedPane(areaWidth, size, width, minimums)) / areaWidth;
 }
 
 /** The pane: in split view the dragged share `split` or 35 % of the canvas area, at least one
@@ -66,18 +89,25 @@ export function paneLayout(
   wantFull: boolean,
   held = false,
   split?: number,
+  minimums?: PaneMinimums,
 ): PaneLayout {
-  const canSplit = splitFits(areaWidth, size);
+  const canSplit = splitFits(areaWidth, size, minimums);
   const full = wantFull || held || !canSplit;
-  return { full, canSplit, width: full ? areaWidth : splitWidth(areaWidth, size, split) };
+  return { full, canSplit, width: full ? areaWidth : splitWidth(areaWidth, size, split, minimums) };
 }
 
 /** Whether the forced full view holds: it starts when a split of the open pane's measured area
  * would leave the drawing under 360px and ends only when the preview closes (or the maker
  * switches, `switchedView`), so widening the window does not switch the view by itself
  * (criterion 3). */
-export function heldFull(held: boolean, open: boolean, areaWidth: number, size: number): boolean {
-  return open && (held || (areaWidth > 0 && !splitFits(areaWidth, size)));
+export function heldFull(
+  held: boolean,
+  open: boolean,
+  areaWidth: number,
+  size: number,
+  minimums?: PaneMinimums,
+): boolean {
+  return open && (held || (areaWidth > 0 && !splitFits(areaWidth, size, minimums)));
 }
 
 /** The maker's Full view/Split view switch: it ends a hold; it toggles the stored choice unless it

@@ -1,6 +1,6 @@
 // The machine families UX re-check (UX review 2026-12, "Re-check 2026-12", R1 to R4): units
 // measured at the size they are drawn in, family row names that keep their width while the arrows
-// show, the ruler band in the 3D view, and the Tools and Machines tab plain lines. Components
+// show, and the Tools and Machines tab plain lines. Components
 // render on the server through the vite harness of `machinesTabRows.test.ts`.
 
 import assert from "node:assert/strict";
@@ -8,7 +8,6 @@ import { readFileSync } from "node:fs";
 import { after, before, test } from "node:test";
 
 import { plainFeeds } from "../src/lib/plainFeeds.ts";
-import { rulerBand } from "../src/lib/rulerBand.ts";
 import { UNIT_PX, unitGutter } from "../src/lib/unitGutter.ts";
 
 type Server = {
@@ -181,17 +180,9 @@ test("R2: a family row's arrows lie over lines 2 and 3, so line 1 keeps the name
   assert.match(line1(laser), /aria-label="Move Cut 1 down"/);
 });
 
-test("R3: in the 3D view the ruler band takes the pasteboard ground, its marks hidden", () => {
-  assert.deepEqual(rulerBand(true), {
-    marks: "hidden",
-    strip: "var(--pasteboard-bg)",
-    corner: "var(--pasteboard-bg)",
-    ink: "transparent",
-    edge: "transparent",
-  });
-  assert.deepEqual(rulerBand(false), { marks: "", strip: "", corner: "var(--ruler-bg)", ink: "var(--panel-muted-fg)", edge: "var(--ruler-edge)" });
+test("R3 removed with the canvas 3D mode (`aavx` Removed): the rulers always measure", () => {
   const rulers = source("components/Rulers.tsx");
-  assert.match(rulers, /rulerBand\(session\.cnc_3d_on\(\)\)/);
+  assert.doesNotMatch(rulers, /rulerBand|cnc_3d_on/);
   assert.doesNotMatch(rulers, /parentElement, corner\]/, "the band is no longer hidden to the white behind it");
 });
 

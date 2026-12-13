@@ -532,7 +532,11 @@ fn c128_with_stock_material_and_rapids_meet_only_the_stock_and_the_bed_warns_pas
         Point::new(10.0, 30.0),
     ]])
     .unwrap();
-    let grid = Grid::for_area(50.0, 50.0).with_stock(&square, 2.0, 0.3);
+    let grid = Grid::for_area(50.0, 50.0).with_stock(
+        &square,
+        curvyo_document_core::Length::from_mm(2.0),
+        curvyo_document_core::Length::from_mm(0.3),
+    );
     let job = Arc::new(MapJob::new(grid, vec![tool], segments));
     let b = built(&job);
     let found: Vec<(WarningKind, usize)> = b
@@ -571,4 +575,110 @@ fn c110_a_plunge_pocket_with_offset_and_leave_raises_no_step_down_warning() {
         let b = built(&map_job(&cnc, &ops, 160.0, 150.0));
         assert!(b.warnings().is_empty(), "{:?}", b.warnings());
     }
+}
+
+/// `specs/aavx-cnc-3d-preview-panel` review U9: a 52 x 44 x 3 mm Pocket in three passes removes its
+/// whole volume at the cell the rule chooses, built and played to its end (the play restores a
+/// checkpoint: a tile cut again after one is copied again at the next), with arcs as the editor
+/// builds it, and the same inside a stock that holds it as without one.
+#[test]
+fn u9_a_pocket_removes_the_same_volume_inside_a_stock_as_without_one() {
+    use curvyo_cnc_core::height_map::{choose_cell, swept_mm2};
+    let ops = [op(
+        OpKind::Pocket,
+        Tool::default_with_id("default"),
+        3.0,
+        vec![vec![rect(20.0, 20.0, 52.0, 44.0)]],
+    )];
+    // 52 x 44 x 3 mm less the four corners the 3.175 mm end mill leaves round.
+    let r = 3.175 / 2.0;
+    let want = (52.0 * 44.0 - (4.0 - std::f64::consts::PI) * r * r) * 3.0;
+    let tools: Vec<MapTool> = ops.iter().map(|o| MapTool::of(&o.tool)).collect();
+    let board = curvyo_cnc_core::StockRegion::from_rings(vec![vec![
+        Point::new(10.0, 76.0),
+        Point::new(90.0, 76.0),
+        Point::new(90.0, 140.0),
+        Point::new(10.0, 140.0),
+    ]])
+    .unwrap();
+    // A board turned 10 degrees about the pocket's centre: its box is no whole number of tiles,
+    // and its edge tiles start off the stock in part.
+    let (sin, cos) = 10_f64.to_radians().sin_cos();
+    let turned = |u: f64, v: f64| Point::new(46.0 + u * cos - v * sin, 108.0 + u * sin + v * cos);
+    let tilted = curvyo_cnc_core::StockRegion::from_rings(vec![vec![
+        turned(-41.0, -32.0),
+        turned(41.0, -32.0),
+        turned(41.0, 32.0),
+        turned(-41.0, 32.0),
+    ]])
+    .unwrap();
+    let (lo, hi) = tilted.bounds();
+    for (name, job) in [("flat", flat(&ops)), ("arcs", arcs(&ops))] {
+        let segments = segments_of(&job, &[0], chords);
+        for (stock, origin, size) in [
+            (None, (0.0, 0.0), (100.0, H)),
+            (Some(&board), (10.0, 76.0), (80.0, 64.0)),
+            (Some(&tilted), (lo.x, lo.y), (hi.x - lo.x, hi.y - lo.y)),
+        ] {
+            let cell = choose_cell(size, swept_mm2(&segments, &tools, (origin, size)));
+            let mut grid = Grid::over(origin, size, cell);
+            if let Some(region) = stock {
+                grid = grid.with_stock(region, Length::from_mm(10.0), Length::from_mm(0.3));
+            }
+            let map_job = Arc::new(MapJob::new(grid.clone(), tools.clone(), segments.clone()));
+            let b = built(&map_job);
+            let mut play = MapPlay::new(grid);
+            play.go_to(&b, map_job.at(usize::MAX, 0.0));
+            let stock = stock.is_some();
+            assert!(
+                play.map().same_cells(b.map()),
+                "{name}, stock {stock}: the played end is the built map"
+            );
+            for (what, v) in [
+                ("build", b.map().removed().mm3()),
+                ("play", play.map().removed().mm3()),
+            ] {
+                assert!(
+                    (v - want).abs() <= want * 0.01,
+                    "{name}, {what}, stock {stock}, cell {cell}: {v} mm³ of {want}"
+                );
+            }
+        }
+    }
+}
+
+/// Review U9: a one-pass Pocket that reaches the edge tiles of a board (tiles that start off the
+/// stock in part) plays to the same map the build made: a tile cut only before the first
+/// checkpoint is copied there too.
+#[test]
+fn u9_a_play_to_the_end_equals_the_build_on_a_board_s_edge_tiles() {
+    use curvyo_cnc_core::height_map::{choose_cell, swept_mm2};
+    let ops = [op(
+        OpKind::Pocket,
+        Tool::default_with_id("default"),
+        1.0,
+        vec![vec![rect(20.0, 20.0, 52.0, 44.0)]],
+    )];
+    let tools: Vec<MapTool> = ops.iter().map(|o| MapTool::of(&o.tool)).collect();
+    // The board 1 mm round the pocket (work Y 86 to 130).
+    let board = curvyo_cnc_core::StockRegion::from_rings(vec![vec![
+        Point::new(19.0, 85.0),
+        Point::new(73.0, 85.0),
+        Point::new(73.0, 131.0),
+        Point::new(19.0, 131.0),
+    ]])
+    .unwrap();
+    let (origin, size) = ((19.0, 85.0), (54.0, 46.0));
+    let segments = segments_of(&flat(&ops), &[0], chords);
+    let cell = choose_cell(size, swept_mm2(&segments, &tools, (origin, size)));
+    let grid = Grid::over(origin, size, cell).with_stock(
+        &board,
+        Length::from_mm(10.0),
+        Length::from_mm(0.3),
+    );
+    let job = Arc::new(MapJob::new(grid.clone(), tools, segments));
+    let b = built(&job);
+    let mut play = MapPlay::new(grid);
+    play.go_to(&b, job.at(usize::MAX, 0.0));
+    assert!(play.map().same_cells(b.map()));
 }

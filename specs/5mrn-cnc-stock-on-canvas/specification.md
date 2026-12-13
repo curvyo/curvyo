@@ -1,6 +1,6 @@
 # CNC stock on the canvas
 
-Status: Ready for slice 1 (2026-12-13: spec, `adrs.md` and `ux-notes.md` agree with the criteria; Fragen 19, 20 and 21 default A applied, not answered by the customer). Slice 2 (camera) stays Draft until `0120` exists.
+Status: Slice 1 Done (PR #678); slice 2 (camera) Draft, waits for `0120` (Ready for slice 1 (2026-12-13: spec, `adrs.md` and `ux-notes.md` agree with the criteria; Fragen 19, 20 and 21 default A applied, not answered by the customer). Slice 2 (camera) stays Draft until `0120` exists.)
 Priority: Should
 Origin: Customer (request of 2026-12-12)
 

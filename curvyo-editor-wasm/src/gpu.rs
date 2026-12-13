@@ -16,7 +16,6 @@ use web_sys::HtmlCanvasElement;
 use crate::gpu_gradient_buffer::GradientAttributes;
 use crate::gpu_images::{GpuImages, ImageDraws};
 use crate::gpu_info::describe;
-use crate::gpu_mesh3d::Mesh3d;
 use crate::gpu_pipeline::{
     DEPTH_FORMAT, PipelineKind, ScreenTransform, TransformResources, create_depth_view,
     create_msaa_view, create_pipeline, create_transform_resources,
@@ -161,8 +160,6 @@ pub struct Gpu {
     info: String,
     /// The draw-list vertex buffer of each frame ([`VertexUpload`]).
     vertices: VertexUpload,
-    /// The CNC 3D view's pipelines, made on its first frame (`specs/0161` criterion 116).
-    mesh3d: Option<Mesh3d>,
 }
 
 /// The surface, its backing adapter-derived device/queue, the
@@ -170,13 +167,13 @@ pub struct Gpu {
 /// count this specific adapter/format combination actually supports.
 /// Split out of [`Gpu::attach`] for the same `clippy::too_many_lines`
 /// reason as [`create_transform_resources`].
-struct SurfaceAndDevice {
-    surface: wgpu::Surface<'static>,
-    device: wgpu::Device,
-    queue: wgpu::Queue,
-    config: wgpu::SurfaceConfiguration,
-    sample_count: u32,
-    info: String,
+pub(crate) struct SurfaceAndDevice {
+    pub(crate) surface: wgpu::Surface<'static>,
+    pub(crate) device: wgpu::Device,
+    pub(crate) queue: wgpu::Queue,
+    pub(crate) config: wgpu::SurfaceConfiguration,
+    pub(crate) sample_count: u32,
+    pub(crate) info: String,
 }
 
 /// The non-sRGB twin of `default` when the surface supports it, else
@@ -199,7 +196,7 @@ fn prefer_unorm_format(
     }
 }
 
-async fn create_surface_and_device(
+pub(crate) async fn create_surface_and_device(
     canvas: HtmlCanvasElement,
     width: u32,
     height: u32,
@@ -360,7 +357,6 @@ impl Gpu {
             },
             info,
             vertices: VertexUpload::default(),
-            mesh3d: None,
         })
     }
 
@@ -540,70 +536,6 @@ impl Gpu {
 
         self.queue.submit(Some(encoder.finish()));
         self.queue.present(frame);
-        Ok(())
-    }
-}
-
-impl Gpu {
-    /// The surface's width over its height.
-    pub fn aspect(&self) -> f64 {
-        f64::from(self.config.width.max(1)) / f64::from(self.config.height.max(1))
-    }
-
-    /// Draws a CNC page's 3D view (`specs/0161-cnc-output` criterion 116) in place of the draw
-    /// list: the same targets, cleared to `--canvas-bg`. Submits and presents.
-    ///
-    /// # Errors
-    /// As [`Gpu::draw`].
-    pub fn draw_3d(&mut self, frame: &crate::session::Frame3d) -> Result<(), JsValue> {
-        let surface = self.acquire_frame()?;
-        let view_texture = surface
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor::default());
-        let mesh = self.mesh3d.get_or_insert_with(|| {
-            Mesh3d::new(&self.device, self.config.format, self.sample_count)
-        });
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("curvyo 3d encoder"),
-            });
-        let background = curvyo_render_core::CANVAS_BG;
-        let clear = wgpu::LoadOp::Clear(wgpu::Color {
-            r: f64::from(background.r) / 255.0,
-            g: f64::from(background.g) / 255.0,
-            b: f64::from(background.b) / 255.0,
-            a: 1.0,
-        });
-        let (view, resolve_target, store) = match &self.msaa_view {
-            Some(msaa) => (msaa, Some(&view_texture), wgpu::StoreOp::Discard),
-            None => (&view_texture, None, wgpu::StoreOp::Store),
-        };
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("curvyo 3d pass"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    depth_slice: None,
-                    resolve_target,
-                    ops: wgpu::Operations { load: clear, store },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &self.depth_view,
-                    depth_ops: Some(wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(1.0),
-                        store: wgpu::StoreOp::Discard,
-                    }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            mesh.draw(&self.device, &self.queue, frame, &mut pass);
-        }
-        self.queue.submit(Some(encoder.finish()));
-        self.queue.present(surface);
         Ok(())
     }
 }

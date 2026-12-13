@@ -2,7 +2,8 @@
 //! `adrs.md` CN47): one quad for a flat tile, else the cell grid at a stride, at most
 //! [`MAX_TRIANGLES`] in all, and where each vertex reads its cell in the GPU atlas.
 
-use super::grid::{Grid, HeightMap, TILE};
+use super::grid::{Grid, TILE};
+use super::map::HeightMap;
 
 /// The most triangles the surface draws.
 pub const MAX_TRIANGLES: usize = 2_000_000;
@@ -45,6 +46,35 @@ pub fn vertex_cell(grid: &Grid, tile: usize, stride: usize, index: usize) -> (us
         if col < last_col { col } else { last_col },
         if row < last_row { row } else { last_row },
     )
+}
+
+/// The atlas value of a cell off the stock: the 3D view draws no top over a quad that reads one
+/// (`specs/aavx-cnc-3d-preview-panel` `adrs.md` PV3).
+pub const OFF_STOCK: f32 = 1.0e9;
+
+/// Tile `tile`'s cells as the atlas holds them, row by row: each cell's Z in mm, [`OFF_STOCK`]
+/// for a cell off the stock (cells beyond the grid's edge as the map holds them).
+#[must_use]
+pub fn atlas_cells(map: &HeightMap, tile: usize) -> Vec<f32> {
+    let grid = map.grid();
+    #[allow(clippy::cast_possible_truncation)] // a cell's Z is an f32 already
+    let mut out: Vec<f32> = map.tile(tile).iter().map(|z| z.get() as f32).collect();
+    if grid.stock_floor().is_none() {
+        return out;
+    }
+    let (tx, ty) = (tile % grid.tiles_x(), tile / grid.tiles_x());
+    let (c0, r0) = (tx * TILE, ty * TILE);
+    for row in 0..TILE.min(grid.rows().saturating_sub(r0)) {
+        let line = &mut out[row * TILE..(row + 1) * TILE];
+        let mut at = 0;
+        for (a, b) in grid.material_runs(r0 + row) {
+            let (a, b) = (a.clamp(c0, c0 + TILE) - c0, b.clamp(c0, c0 + TILE) - c0);
+            line[at..a.max(at)].fill(OFF_STOCK);
+            at = at.max(b);
+        }
+        line[at..].fill(OFF_STOCK);
+    }
+    out
 }
 
 /// The atlas layers a grid's tiles take.
@@ -286,11 +316,42 @@ mod tests {
                 assert!(seen.insert(texel));
             }
         }
-        // A grid of more than 1,024 tiles takes a second layer.
+        // A grid of more than 1,024 tiles takes more layers: 313 x 13 tiles take four.
         let long = Grid::for_area(5_000.0, 200.0);
-        assert!(long.tile_count() > 1_024);
-        assert_eq!(atlas_layers(&long), 2);
+        assert!(long.tile_count() > 3 * 1_024);
+        assert_eq!(atlas_layers(&long), 4);
         assert_eq!(atlas_tile(1_024), (1, 0, 0));
+    }
+
+    #[test]
+    fn c6_the_atlas_marks_the_cells_off_the_stock() {
+        let diamond = crate::stock_region::StockRegion::from_rings(vec![vec![
+            curvyo_document_core::Point::new(10.0, 3.0),
+            curvyo_document_core::Point::new(17.0, 10.0),
+            curvyo_document_core::Point::new(10.0, 17.0),
+            curvyo_document_core::Point::new(3.0, 10.0),
+        ]])
+        .unwrap();
+        let g = Grid::for_area(20.0, 20.0).with_stock(
+            &diamond,
+            curvyo_document_core::Length::from_mm(2.0),
+            curvyo_document_core::Length::from_mm(0.3),
+        );
+        let map = HeightMap::new(g.clone());
+        let cells = atlas_cells(&map, 0);
+        for row in 0..TILE {
+            for col in 0..TILE {
+                let want = if g.holds_material(col, row) {
+                    0.0
+                } else {
+                    OFF_STOCK
+                };
+                assert_eq!(cells[row * TILE + col], want, "({col}, {row})");
+            }
+        }
+        // Without a stock the atlas holds the map as it is.
+        let plain = HeightMap::new(Grid::for_area(20.0, 20.0));
+        assert!(atlas_cells(&plain, 0).iter().all(|&z| z == 0.0));
     }
 
     #[test]

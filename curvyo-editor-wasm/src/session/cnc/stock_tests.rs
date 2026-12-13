@@ -403,3 +403,186 @@ fn c9_the_machines_tab_has_no_stock_block() {
     assert!(picker.get("cncStock").is_none());
     assert!(!s.machine_picker_json().contains("into_bed"));
 }
+
+/// Review U9: a 52 x 44 x 3 mm Pocket's map removes its whole volume, the same on a board that
+/// holds it as without one (the Material view and the 3D preview read this map).
+#[test]
+fn u9_a_pocket_removes_the_same_volume_on_the_board_as_without_one() {
+    let mut s = Session::new(5_112);
+    s.resize_viewport(1200.0, 800.0);
+    s.add_page_of_kind("curvyo.cnc", None).unwrap();
+    let pocket = rect(&s, (100.0, 90.0), (152.0, 134.0));
+    s.selection.set(&[pocket]);
+    let op = s.press_cnc_profile("pocket", false).unwrap();
+    s.selection.set(&[]);
+    let _ = s.edit_cnc_setting(op, "depth_mm", "3");
+    let removed = |s: &Session| {
+        tick(s);
+        let view = s.held_cnc_job(&s.active_cnc().unwrap());
+        s.with_cnc_map(&view, |map, _, _| map.removed().mm3())
+            .unwrap()
+    };
+    let r = 3.175 / 2.0;
+    let want = (52.0 * 44.0 - (4.0 - std::f64::consts::PI) * r * r) * 3.0;
+    let without = removed(&s);
+    assert!(
+        (without - want).abs() <= want * 0.01,
+        "{without} mm³ of {want}"
+    );
+    let _ = board(&mut s);
+    let with = removed(&s);
+    assert!(
+        (with - want).abs() <= want * 0.01,
+        "on the board: {with} mm³ of {want}"
+    );
+}
+
+/// Review 5 and 9: Convert and Release drop an old stock record an older build wrote, so a later
+/// open cannot turn it into a stock again; the register keys of the document and of the session
+/// are one.
+#[test]
+fn review5_convert_and_release_drop_the_old_stock_record() {
+    assert_eq!(
+        curvyo_document_core::CNC_STOCK_OBJECT_KEY,
+        format!(
+            "x.{}.{}",
+            curvyo_cnc_core::PROCESS_ID,
+            curvyo_cnc_core::STOCK_OBJECT_FIELD
+        )
+    );
+    let (mut s, a, _) = page("3");
+    let id = s.active_cnc().unwrap().id;
+    let old = serde_json::json!({"width_mm": 100.0, "length_mm": 50.0, "x_mm": 0.0, "y_mm": 0.0});
+    let has_old = |s: &Session| {
+        s.document
+            .manufacturing(id)
+            .unwrap()
+            .process_values
+            .contains_key("x.curvyo.cnc.stock")
+    };
+    s.document
+        .set_process_register(id, "stock", Some(&old), "x")
+        .unwrap();
+    convert(&mut s, a);
+    assert!(!has_old(&s), "Convert drops it");
+    s.document
+        .set_process_register(id, "stock", Some(&old), "x")
+        .unwrap();
+    s.selection.set(&[a]);
+    assert!(s.toggle_stock());
+    assert!(!has_old(&s), "Release drops it");
+}
+
+/// Review U1 (criterion 4): with the stock selected, a press inside the board is a press on what
+/// lies there: a part on it is picked, empty board deselects, and only its outline moves it.
+#[test]
+fn u1_the_selected_stock_is_still_picked_on_its_outline_only() {
+    let (mut s, a, _) = page("3");
+    let b = board(&mut s);
+    let page = s.active_cnc().unwrap().page;
+    let (o, h) = (page.origin, page.size.height.as_mm());
+    let at = |x: f64, y: f64| Point::new(o.x + x, o.y + h - y);
+    let click = |s: &mut Session, x: f64, y: f64| {
+        s.pointer_down(at(x, y), false);
+        s.pointer_up(at(x, y), false, false);
+    };
+    // The part on the board wins over the selected stock.
+    s.selection.set(&[b]);
+    click(&mut s, 20.0, 85.0);
+    assert_eq!(s.selection.ids(), [a]);
+    // Empty board deselects.
+    s.selection.set(&[b]);
+    click(&mut s, 150.0, 30.0);
+    assert!(s.selection.ids().is_empty(), "empty board deselects");
+    // A drag inside the board moves nothing, and the cursor does not say it would; one from its
+    // outline moves it.
+    s.selection.set(&[b]);
+    s.pointer_move(at(150.0, 30.0), false, false, false);
+    assert_ne!(s.cursor_hint(), "move");
+    let before = s.document.object(b).unwrap();
+    s.pointer_down(at(150.0, 30.0), false);
+    s.pointer_move(at(160.0, 30.0), false, false, false);
+    s.pointer_up(at(160.0, 30.0), false, false);
+    assert_eq!(
+        s.document.object(b).unwrap(),
+        before,
+        "a marquee, not a move"
+    );
+    s.selection.set(&[b]);
+    s.pointer_down(at(200.0, 30.0), false);
+    s.pointer_move(at(210.0, 30.0), false, false, false);
+    s.pointer_up(at(210.0, 30.0), false, false);
+    assert_ne!(
+        s.document.object(b).unwrap(),
+        before,
+        "its outline moves it"
+    );
+}
+
+/// Review U5 (UX S4): Page Up, Page Down, Home and End on the stock write no step.
+#[test]
+fn u5_the_reorder_keys_write_no_step_for_the_stock() {
+    let (mut s, a, _) = page("3");
+    let b = board(&mut s);
+    s.selection.set(&[b]);
+    let steps = s.document.own_step_count();
+    for k in ["PageUp", "PageDown", "Home", "End"] {
+        let _ = s.key_down(super::super::keys::KeyInput {
+            key: k,
+            ..Default::default()
+        });
+    }
+    assert_eq!(s.document.own_step_count(), steps);
+    assert_eq!(s.selection.ids(), [b]);
+    let _ = a;
+}
+
+/// Review U6 (UX S10): the stock with an ellipse selected: the Style tab is the ellipse's.
+#[test]
+fn u6_with_the_stock_and_an_ellipse_selected_the_style_tab_counts_the_ellipse_only() {
+    let (mut s, a, _) = page("3");
+    let b = board(&mut s);
+    s.selection.set(&[a]);
+    let alone = s.style_scope();
+    s.selection.set(&[a, b]);
+    let both = s.style_scope();
+    assert_eq!(both.ids, alone.ids);
+    assert_eq!(both.subject, alone.subject);
+}
+
+/// Review U8: after a second Convert the new stock is the back row of its layer.
+#[test]
+fn u8_a_replacing_stock_lands_at_the_back_of_its_layer() {
+    let (mut s, a, _) = page("3");
+    let b = rect(&s, (100.0, 100.0), (250.0, 250.0));
+    convert(&mut s, a);
+    convert(&mut s, b);
+    let parent = s.document.parent_node(b);
+    assert_eq!(
+        s.document.children(parent).first(),
+        Some(&b),
+        "{:?}",
+        s.document.children(parent)
+    );
+    // The same for shapes drawn with the Rectangle tool, which go into the Initial Layer.
+    let page = s.active_cnc().unwrap().page;
+    let (o, h) = (page.origin, page.size.height.as_mm());
+    let mut draw = |x0: f64, x1: f64| {
+        s.set_tool(Tool::Rectangle);
+        s.pointer_down(Point::new(o.x + x0, o.y + h - 20.0), false);
+        s.pointer_up(Point::new(o.x + x1, o.y + h - 60.0), false, false);
+        s.selection.ids()[0]
+    };
+    let c = draw(10.0, 60.0);
+    let d = draw(80.0, 140.0);
+    convert(&mut s, c);
+    convert(&mut s, d);
+    let layer = s.document.parent_node(d);
+    assert!(layer.is_some_and(|l| s.document.is_layer(l)));
+    assert_eq!(
+        s.document.children(layer).first(),
+        Some(&d),
+        "{:?}",
+        s.document.children(layer)
+    );
+}

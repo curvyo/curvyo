@@ -35,7 +35,8 @@ fn crossings(region: &StockRegion, y: f64) -> Vec<(f64, i32)> {
     out
 }
 
-/// The X ranges inside `region` on the row line `y` by the non-zero rule.
+/// The X ranges inside `region` on the row line `y` by non-zero winding (as
+/// [`StockRegion::contains`]).
 fn row_ranges(region: &StockRegion, y: f64) -> Vec<(f64, f64)> {
     let mut out = Vec::new();
     let mut winding = 0;
@@ -56,13 +57,13 @@ impl StockCells {
     /// The cells of `grid` whose centres lie inside `region`.
     pub(crate) fn of(grid: &Grid, region: &StockRegion, bottom: CellZ, floor: f64) -> Self {
         let (lo, hi) = region.bounds();
-        let rows = grid.span(lo.y, hi.y, grid.rows());
+        let rows = grid.rows_within(lo.y, hi.y);
         let mut spans = Vec::with_capacity(rows.len());
         for row in rows.clone() {
             let y = grid.centre(0, row).1;
             let line: Vec<(usize, usize)> = row_ranges(region, y)
                 .into_iter()
-                .map(|(x0, x1)| grid.span(x0, x1, grid.cols()))
+                .map(|(x0, x1)| grid.cols_within(x0, x1))
                 .filter(|r| !r.is_empty())
                 .map(|r| (r.start, r.end))
                 .collect();
@@ -74,6 +75,13 @@ impl StockCells {
             bottom,
             floor,
         }
+    }
+
+    /// Row `row`'s material column ranges, ends exclusive.
+    pub(crate) fn row(&self, row: usize) -> &[(usize, usize)] {
+        row.checked_sub(self.first_row)
+            .and_then(|r| self.spans.get(r))
+            .map_or(&[], Vec::as_slice)
     }
 
     /// Whether cell `(col, row)` holds material.
@@ -131,7 +139,11 @@ mod tests {
             Point::new(3.0, 10.0),
         ]])
         .unwrap();
-        let grid = Grid::for_area(20.0, 20.0).with_stock(&diamond, 2.0, 0.3);
+        let grid = Grid::for_area(20.0, 20.0).with_stock(
+            &diamond,
+            curvyo_document_core::Length::from_mm(2.0),
+            curvyo_document_core::Length::from_mm(0.3),
+        );
         let cell = |x: f64, y: f64| grid.cell_at(x, y).unwrap();
         let holds = |x, y| {
             let (c, r) = cell(x, y);
@@ -164,7 +176,11 @@ mod tests {
             Point::new(5.0, 15.0),
         ]])
         .unwrap();
-        let grid = Grid::for_area(20.0, 20.0).with_stock(&square, 2.0, 0.3);
+        let grid = Grid::for_area(20.0, 20.0).with_stock(
+            &square,
+            curvyo_document_core::Length::from_mm(2.0),
+            curvyo_document_core::Length::from_mm(0.3),
+        );
         assert_eq!(
             grid.stock_ground_mm().unwrap(),
             [((5.0, 5.0), (15.0, 15.0))]

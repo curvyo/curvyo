@@ -3,7 +3,7 @@
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-import { DRAWING_MIN_PX, SPLIT_KEY_STEP_PX, oneColumnPane, splitAfterDrag } from "@/lib/fontPreviewLayout";
+import { type PaneMinimums, SPLIT_KEY_STEP_PX, drawingMin, narrowestPane, splitAfterDrag } from "@/lib/fontPreviewLayout";
 import { latestPerFrame } from "@/lib/latestPerFrame";
 
 interface SplitDividerProps {
@@ -25,6 +25,8 @@ interface SplitDividerProps {
   onReset: () => void;
   /** The separator's accessible name: the pane it sizes ("Font preview width"). */
   label?: string;
+  /** The pane kind's own minimums, else the font preview's. */
+  minimums?: PaneMinimums;
 }
 
 export function SplitDivider({
@@ -37,6 +39,7 @@ export function SplitDivider({
   onCommit,
   onReset,
   label = "Font preview width",
+  minimums,
 }: SplitDividerProps) {
   const start = useRef<{ x: number; width: number; moved: boolean } | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -64,7 +67,7 @@ export function SplitDivider({
         flushSync(onDragStart);
       }
       // The divider sits on the pane's left edge: moving it left widens the pane.
-      moves.push(splitAfterDrag(areaWidth, size, start.current.width - (event.clientX - start.current.x)));
+      moves.push(splitAfterDrag(areaWidth, size, start.current.width - (event.clientX - start.current.x), minimums));
     }
   };
   const end = () => {
@@ -79,7 +82,7 @@ export function SplitDivider({
     const step = { ArrowLeft: SPLIT_KEY_STEP_PX, ArrowRight: -SPLIT_KEY_STEP_PX }[event.key];
     if (step !== undefined) {
       event.preventDefault();
-      onCommit(splitAfterDrag(areaWidth, size, width + step));
+      onCommit(splitAfterDrag(areaWidth, size, width + step, minimums));
     }
   };
 
@@ -88,8 +91,8 @@ export function SplitDivider({
       role="separator"
       aria-orientation="vertical"
       aria-label={label}
-      aria-valuemin={percent(oneColumnPane(size))}
-      aria-valuemax={percent(areaWidth - DRAWING_MIN_PX)}
+      aria-valuemin={percent(narrowestPane(size, minimums))}
+      aria-valuemax={percent(areaWidth - drawingMin(minimums))}
       aria-valuenow={percent(width)}
       aria-valuetext={`${width} px`}
       tabIndex={0}

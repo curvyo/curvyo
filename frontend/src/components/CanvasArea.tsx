@@ -9,6 +9,7 @@ import { SplitDivider } from "@/components/SplitDivider";
 import {
   CANVAS_OVERHANG_VAR,
   type PaneLayout,
+  type PaneMinimums,
   drawingLoss,
   drawingWidthDelta,
   heldFull,
@@ -38,6 +39,9 @@ interface CanvasAreaProps {
   pane: (layout: PaneLayout, switchView: () => void, resizing: boolean) => ReactNode;
   /** The divider's accessible name; the font preview's by default. */
   dividerLabel?: string;
+  /** The open kind's own pane and drawing minimums (the CNC 3D preview), else the font
+   * preview's rule. */
+  minimums?: PaneMinimums;
 }
 
 export function CanvasArea({
@@ -52,6 +56,7 @@ export function CanvasArea({
   drawing,
   pane,
   dividerLabel,
+  minimums,
 }: CanvasAreaProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [areaWidth, setAreaWidth] = useState(0);
@@ -70,7 +75,7 @@ export function CanvasArea({
 
   // A forced full view holds until the maker switches or closes (criterion 3).
   const [held, setHeld] = useState(false);
-  const holds = heldFull(held, open, areaWidth, size);
+  const holds = heldFull(held, open, areaWidth, size, minimums);
   if (holds !== held) {
     setHeld(holds);
   }
@@ -99,7 +104,7 @@ export function CanvasArea({
     setDragging(false);
   }, [setSplit]);
   const share = dragShare ?? split;
-  const layout = paneLayout(areaWidth, size, wantFull, holds, share);
+  const layout = paneLayout(areaWidth, size, wantFull, holds, share, minimums);
   const loss = drawingLoss(open, layout);
   // The drawing's canvas element always spans the whole area and is resized by the window only:
   // the split pane lies over its right part (customer report 2026-10-23: every canvas resize
@@ -152,6 +157,7 @@ export function CanvasArea({
               onCommit={setSplit}
               onReset={() => setSplit(undefined)}
               label={dividerLabel}
+              minimums={minimums}
             />
           )}
           {pane(layout, switchView, dragging)}

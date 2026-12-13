@@ -79,3 +79,31 @@ S10; own choices are marked **(Proposal)**.
   line), shown while the value is damaged, not once per open.
 - Not built: UX S4's "Bring to front, Send to back write no step for the stock" (the board is
   drawn first whatever its tree place, so only the extra step remains).
+
+## Review fixes (2026-12-13)
+
+- [x] Architect 4, 5: the migration propagates its register errors and removes the old record only
+  after the stock object is written; beside a stock object it drops the old record; Convert and
+  Release drop it too (tests `review5_*`).
+- [x] Architect 6: an arc is checked by its chords' swept discs (`review6_*`, a notch between the
+  poles); 9: the register keys of document-core and the session are one test.
+- [x] UX U1 (criterion 4): a press inside the selected stock's box is no move; the objects under
+  the pointer decide (`u1_*`). U4: the Operation group is absent with the stock alone selected.
+  U5: the reorder keys write no step for the stock. U6: with others selected the Style tab is
+  theirs only.
+- [x] UX U9: reproduced. A played map restored stale checkpoint copies (the build never started a
+  new stamp, so a tile cut again after a checkpoint was not copied again): a 3-pass 52 x 44 x 3 mm
+  Pocket read 5.0 of 6.9 cm³ in the editor and 2.1 in a played core map, with rings left at the
+  first pass's depth. A second path was the stock's own: a tile that starts off the board in part
+  is stamped 1 already, so its cuts before the first checkpoint were not copied either (less with a
+  stock than without). Fixed in `height_map/checkpoints.rs` and `build.rs` (a new stamp after the
+  baseline and after each checkpoint); tests in core (a played end equals the build, also on a
+  turned board and on a board's edge tiles) and in the session.
+- U8, not reproduced: a replacing stock is the back row of its layer in the session, at the root
+  and in the Initial Layer (`u8_*`); if the Layers panel shows otherwise it is the panel's row
+  order, to be checked in the browser.
+- **(Proposal)** Release then Convert again starts at the default Thickness (10 mm): Release
+  removes the register and with it the typed Thickness; keeping it would need a register on the
+  released object. Vetoable at the demo.
+- Not done: the history row of a Convert on a primitive reads "1 path" (the history names the
+  object kind from the step's shape list); not trivial, left for the history names.

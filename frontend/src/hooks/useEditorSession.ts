@@ -1,4 +1,5 @@
 import { secondaryPressIgnored } from "@/lib/secondaryPress";
+import { handOverCncPanel } from "@/lib/cncPanelDevice";
 import type { BridgeResult, BridgeSettings } from "@/lib/bridgeText";
 import { memoForImport } from "@/lib/imageClipboard";
 import { preventsLoneAlt } from "@/lib/loneAlt";
@@ -1714,6 +1715,9 @@ export function useEditorSession(
           session.set_generator_memory_json(memory);
         }
         if (sessionRef.current) session.link_continue(sessionRef.current);
+        // The CNC 3D preview's device lives on the session: the new one takes it over before the
+        // old one is freed, after an attach still in flight on it settles.
+        if (sessionRef.current) await handOverCncPanel(sessionRef.current, session);
         sessionRef.current?.free();
         sessionRef.current = null;
         // A new or opened project keeps the pane over the canvas (`coverCanvasRight`).

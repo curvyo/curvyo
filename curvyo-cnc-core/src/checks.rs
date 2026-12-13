@@ -7,7 +7,7 @@
 use curvyo_document_core::{DocumentSize, Point, Tolerance};
 use curvyo_geometry_core::flatten_outline;
 
-use crate::job_moves::{CncJob, Move, MoveKind};
+use crate::job_moves::{ArcTo, CncJob, Move, MoveKind};
 use crate::profile_toolpath::{FLATTEN_TOLERANCE_MM, ItemOutline};
 use crate::stock::Stock;
 use crate::work::{WorkPoint, work_to_page};
@@ -96,9 +96,54 @@ pub fn outside_work_area(job: &CncJob, work_area: DocumentSize) -> Vec<usize> {
     out
 }
 
+/// Calls `chord` with each chord of the arc of `m` from `from` (XY, work mm), flattened within
+/// [`FLATTEN_TOLERANCE_MM`] as the G-code writer flattens it, until one returns `false`; whether
+/// every chord returned `true`. Allocates nothing.
+fn all_chords(
+    from: WorkPoint,
+    m: &Move,
+    arc: ArcTo,
+    mut chord: impl FnMut(Point, Point) -> bool,
+) -> bool {
+    let tau = std::f64::consts::TAU;
+    let (cx, cy) = (arc.centre.x(), arc.centre.y());
+    let radius = (from.x() - cx).hypot(from.y() - cy);
+    let a0 = (from.y() - cy).atan2(from.x() - cx);
+    let a1 = (m.to.y() - cy).atan2(m.to.x() - cx);
+    let mut sweep = if arc.clockwise {
+        -(a0 - a1).rem_euclid(tau)
+    } else {
+        (a1 - a0).rem_euclid(tau)
+    };
+    // A start on the end is a full circle.
+    if sweep.abs() < 1e-9 && radius > 0.0 {
+        sweep = if arc.clockwise { -tau } else { tau };
+    }
+    let step = 2.0 * (1.0 - FLATTEN_TOLERANCE_MM / radius.max(FLATTEN_TOLERANCE_MM)).acos();
+    // invariant: the count is a small positive whole number
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let count = (sweep.abs() / step.max(1e-6)).ceil().max(1.0) as usize;
+    let mut start = Point::new(from.x(), from.y());
+    for index in 1..=count {
+        #[allow(clippy::cast_precision_loss)] // a small count
+        let angle = a0 + sweep * index as f64 / count as f64;
+        let end = if index == count {
+            Point::new(m.to.x(), m.to.y())
+        } else {
+            Point::new(cx + radius * angle.cos(), cy + radius * angle.sin())
+        };
+        if !chord(start, end) {
+            return false;
+        }
+        start = end;
+    }
+    true
+}
+
 /// The operations of `job` with a cutting move whose tool of radius `radius[operation]` leaves
 /// `stock`'s outline (`0161` criterion 127, `specs/5mrn-cnc-stock-on-canvas` `adrs.md` ST6): a
-/// straight move by its swept disc, an arc by its end and its farthest points.
+/// straight move by its swept disc, an arc by the swept discs of its chords, each grown by the
+/// flattening tolerance so the arc between them is covered.
 #[must_use]
 pub fn outside_stock(job: &CncJob, stock: &Stock, radius: &[f64]) -> Vec<usize> {
     let region = &stock.region;
@@ -115,23 +160,21 @@ pub fn outside_stock(job: &CncJob, stock: &Stock, radius: &[f64]) -> Vec<usize> 
         );
         let mut clear = false;
         if m.kind != MoveKind::Rapid && !out.contains(&m.operation) {
-            let leaves = match m.arc {
-                None => {
-                    let inside = *inside_from.get_or_insert_with(|| region.contains(a));
-                    clear = region.holds_sweep(a, b, r, inside);
-                    !clear
-                }
-                Some(_) => reaches(from, m, |to| {
-                    !region.holds_disc(Point::new(to.x(), to.y()), r)
+            let inside = *inside_from.get_or_insert_with(|| region.contains(a));
+            clear = match m.arc {
+                None => region.holds_sweep(a, b, r, inside),
+                Some(arc) => all_chords(from, m, arc, |p, q| {
+                    region.holds_sweep(p, q, r + FLATTEN_TOLERANCE_MM, inside)
                 }),
             };
-            if leaves {
+            if !clear {
                 out.push(m.operation);
             }
         }
         // The side of the end is known only when the move did not cross the outline.
         inside_from = match (m.arc, inside_from) {
-            (None, Some(inside)) if clear || region.holds_sweep(a, b, 0.0, true) => Some(inside),
+            (_, Some(inside)) if clear => Some(inside),
+            (None, Some(inside)) if region.holds_sweep(a, b, 0.0, true) => Some(inside),
             _ => None,
         };
         from = m.to;
@@ -417,6 +460,61 @@ mod tests {
         }
         // Clockwise from the east the first half runs south, the second north: both bulge.
         assert_eq!(outside_work_area(&clockwise, area(55.0)), [0]);
+    }
+
+    #[test]
+    fn review6_an_arc_through_a_notch_between_its_poles_leaves_the_stock() {
+        // 100 x 100 mm with a slot from the right edge, X 60 to 100, Y 60 to 68.
+        let notched = |slot: bool| Stock {
+            region: crate::StockRegion::from_rings(vec![if slot {
+                [
+                    (0.0, 0.0),
+                    (100.0, 0.0),
+                    (100.0, 60.0),
+                    (60.0, 60.0),
+                    (60.0, 68.0),
+                    (100.0, 68.0),
+                    (100.0, 100.0),
+                    (0.0, 100.0),
+                ]
+                .map(|(x, y)| Point::new(x, y))
+                .to_vec()
+            } else {
+                [(0.0, 0.0), (100.0, 0.0), (100.0, 100.0), (0.0, 100.0)]
+                    .map(|(x, y)| Point::new(x, y))
+                    .to_vec()
+            }])
+            .unwrap(),
+            thickness: Length::from_mm(10.0),
+            into_bed: Length::from_mm(0.3),
+        };
+        // Clockwise about (50, 50) from (30, 50) over the north to (70, 50): its ends and its
+        // four poles lie on the board, its 45 degree point (64.1, 64.1) in the slot.
+        let job = CncJob {
+            moves: vec![
+                Move {
+                    kind: MoveKind::Rapid,
+                    ..cut_at(30.0, 50.0, 0)
+                },
+                Move {
+                    kind: MoveKind::Plunge,
+                    ..cut_at(30.0, 50.0, 0)
+                },
+                Move {
+                    arc: Some(ArcTo {
+                        centre: WorkPoint::mm(50.0, 50.0, -1.0),
+                        clockwise: true,
+                    }),
+                    ..cut_at(70.0, 50.0, 0)
+                },
+            ],
+            ..CncJob::default()
+        };
+        assert_eq!(outside_stock(&job, &notched(true), &[1.0]), [0]);
+        assert_eq!(
+            outside_stock(&job, &notched(false), &[1.0]),
+            Vec::<usize>::new()
+        );
     }
 }
 

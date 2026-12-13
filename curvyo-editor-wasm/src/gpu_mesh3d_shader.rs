@@ -1,5 +1,5 @@
-//! The WGSL source of the CNC 3D view (`specs/0161-cnc-output` criteria 116, 119, `adrs.md`
-//! CN47). Compiled on every target so the host tests can validate it for WebGL 2 (GLSL ES 3.00);
+//! The WGSL source of the CNC 3D preview panel (`specs/0161-cnc-output` criteria 116, 119,
+//! `adrs.md` CN47; `specs/aavx-cnc-3d-preview-panel` PV3: the closed board). Compiled on every target so the host tests can validate it for WebGL 2 (GLSL ES 3.00);
 //! only `gpu_mesh3d.rs` (wasm32) builds pipelines from it.
 //!
 //! `cell_z` and `vs_surface` read the atlas as `curvyo-cnc-core`'s `height_map/levels.rs`
@@ -20,6 +20,9 @@ struct Scene {
     grid: vec4<u32>,
     // The cell side in mm, the deepest cell in mm (< 0), screen px per mm.
     params: vec4<f32>,
+    // The grid's front-left corner in work mm, the board's underside in mm, 1 when cells off
+    // the stock are left out of the top.
+    board: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> scene: Scene;
@@ -31,15 +34,34 @@ const AMBIENT: f32 = 0.55;
 const DIFFUSE: f32 = 0.45;
 const STEPS: f32 = 32.0;
 const CUT_MM: f32 = 0.0005;
+// At or above this an atlas cell lies off the stock (`OFF_STOCK` of `levels.rs`).
+const OFF: f32 = 1.0e8;
 
-// The Z of cell (col, row): its tile's slot in the atlas, then the cell within the tile.
-fn cell_z(col: u32, row: u32) -> f32 {
+// What the atlas holds for cell (col, row): its tile's slot in the atlas, then the cell within
+// the tile.
+fn cell_raw(col: u32, row: u32) -> f32 {
     let tile = (row / TILE) * scene.grid.z + col / TILE;
     let per_layer = ATLAS_TILES * ATLAS_TILES;
     let slot = tile % per_layer;
     let x = (slot % ATLAS_TILES) * TILE + col % TILE;
     let y = (slot / ATLAS_TILES) * TILE + row % TILE;
     return textureLoad(atlas, vec2<i32>(i32(x), i32(y)), i32(tile / per_layer), 0).r;
+}
+
+// The Z of cell (col, row); `fallback` off the stock.
+fn cell_z_or(col: u32, row: u32, fallback: f32) -> f32 {
+    let raw = cell_raw(col, row);
+    return select(raw, fallback, raw >= OFF);
+}
+
+// The Z of cell (col, row); the board's underside off the stock.
+fn cell_z(col: u32, row: u32) -> f32 {
+    return cell_z_or(col, row, scene.board.z);
+}
+
+// Whether cell (col, row), clamped to the grid, holds material.
+fn cell_on(col: u32, row: u32) -> bool {
+    return cell_raw(min(col, scene.grid.x - 1u), min(row, scene.grid.y - 1u)) < OFF;
 }
 
 fn shade(normal: vec3<f32>) -> f32 {
@@ -50,6 +72,8 @@ struct SurfaceOut {
     @builtin(position) position: vec4<f32>,
     @location(0) normal: vec3<f32>,
     @location(1) z: f32,
+    // Lattice units from cell (0, 0)'s centre.
+    @location(2) lattice: vec2<f32>,
 };
 
 // Vertex `index` of tile `instance.x` at stride `instance.y`: row by row from the tile's
@@ -75,19 +99,33 @@ fn vs_surface(@builtin(vertex_index) index: u32, @location(0) instance: vec2<u32
     let up = min(row + reach, last_row);
     let dx = max(f32(right - left), 1.0) * cell;
     let dy = max(f32(up - down), 1.0) * cell;
-    let gx = (cell_z(right, row) - cell_z(left, row)) / dx;
-    let gy = (cell_z(col, up) - cell_z(col, down)) / dy;
+    // A neighbour off the stock reads as this cell, so the board's edge is lit as its top.
+    let gx = (cell_z_or(right, row, z) - cell_z_or(left, row, z)) / dx;
+    let gy = (cell_z_or(col, up, z) - cell_z_or(col, down, z)) / dy;
     var out: SurfaceOut;
-    let at = vec3<f32>((f32(col) + 0.5) * cell, (f32(row) + 0.5) * cell, z);
+    let at = vec3<f32>(
+        scene.board.x + (f32(col) + 0.5) * cell,
+        scene.board.y + (f32(row) + 0.5) * cell,
+        z,
+    );
     out.position = scene.view_projection * vec4<f32>(at, 1.0);
     out.normal = vec3<f32>(-gx, -gy, 1.0);
     out.z = z;
+    out.lattice = vec2<f32>(f32(col), f32(row));
     return out;
 }
 
-// The 2D map's colours (`ux-notes.md` 24.2): uncut, else the ramp step of the depth.
+// The 2D map's colours (`ux-notes.md` 24.2): uncut, else the ramp step of the depth. With a
+// stock, a quad that reads a cell off it is not drawn: the walls close the board there (PV3).
 @fragment
 fn fs_surface(input: SurfaceOut) -> @location(0) vec4<f32> {
+    if scene.board.w > 0.5 {
+        let q = vec2<u32>(max(floor(input.lattice), vec2<f32>(0.0)));
+        if !(cell_on(q.x, q.y) && cell_on(q.x + 1u, q.y) && cell_on(q.x, q.y + 1u)
+            && cell_on(q.x + 1u, q.y + 1u)) {
+            discard;
+        }
+    }
     var colour = scene.uncut;
     if input.z <= -CUT_MM {
         let f = clamp(input.z / min(scene.params.y, -CUT_MM), 0.0, 1.0);
@@ -95,6 +133,36 @@ fn fs_surface(input: SurfaceOut) -> @location(0) vec4<f32> {
         colour = mix(scene.shallow, scene.deep, k);
     }
     return vec4<f32>(colour.rgb * shade(input.normal), 1.0);
+}
+
+struct WallOut {
+    @builtin(position) position: vec4<f32>,
+    @location(0) normal: vec3<f32>,
+};
+
+// A wall's corner: lattice vertex `at`, its top (`top` 1) on the vertex's cell and never below
+// the underside, else the underside; uncut ground lit from `out_dir` (PV3).
+@vertex
+fn vs_wall(@location(0) at: vec2<f32>, @location(1) top: f32, @location(2) out_dir: vec2<f32>) -> WallOut {
+    let cell = scene.params.x;
+    let col = min(u32(at.x), scene.grid.x - 1u);
+    let row = min(u32(at.y), scene.grid.y - 1u);
+    let bottom = scene.board.z;
+    let z = select(bottom, max(cell_z(col, row), bottom), top > 0.5);
+    let p = vec3<f32>(
+        scene.board.x + (f32(col) + 0.5) * cell,
+        scene.board.y + (f32(row) + 0.5) * cell,
+        z,
+    );
+    var out: WallOut;
+    out.position = scene.view_projection * vec4<f32>(p, 1.0);
+    out.normal = vec3<f32>(out_dir, 0.0);
+    return out;
+}
+
+@fragment
+fn fs_wall(input: WallOut) -> @location(0) vec4<f32> {
+    return vec4<f32>(scene.uncut.rgb * shade(input.normal), 1.0);
 }
 
 struct LineOut {
@@ -167,6 +235,8 @@ mod tests {
             (naga::ShaderStage::Fragment, "fs_line"),
             (naga::ShaderStage::Vertex, "vs_tool"),
             (naga::ShaderStage::Fragment, "fs_tool"),
+            (naga::ShaderStage::Vertex, "vs_wall"),
+            (naga::ShaderStage::Fragment, "fs_wall"),
         ] {
             let options = naga::back::glsl::Options {
                 version: naga::back::glsl::Version::Embedded {

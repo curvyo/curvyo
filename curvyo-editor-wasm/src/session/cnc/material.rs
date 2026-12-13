@@ -8,8 +8,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use curvyo_cnc_core::height_map::{
-    Grid, MapAt, MapBuild, MapJob, MapPlay, MapTool, MapWarning, TICK_VISITS, WarningKind,
-    segments_of,
+    Grid, HeightMap, MapAt, MapBuild, MapJob, MapPlay, MapTool, MapWarning, TICK_VISITS,
+    WarningKind, choose_cell, segments_of, swept_mm2,
 };
 use curvyo_cnc_core::{CncJob, GcodeHeader, move_lines};
 use curvyo_document_core::NodeId;
@@ -27,23 +27,45 @@ struct Built {
     id: usize,
     /// The job it was built from (by identity).
     job: Arc<CncJob>,
-    /// The grid it was built over, with the page's stock (criterion 128).
-    grid: Grid,
+    /// The extent it was built over, with the page's stock (criterion 128).
+    extent: MapExtent,
     build: MapBuild,
     /// Each move's G-code line, read once a warning needs it.
     lines: OnceCell<Vec<usize>>,
 }
 
-/// The builds and the map at the play time.
+/// Who reads a map at its own play position (`specs/aavx-cnc-3d-preview-panel` `adrs.md` PV2):
+/// the play bar's 2D map or the 3D preview panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::session) enum Viewer {
+    /// The play bar's Material map.
+    Bar,
+    /// The 3D preview panel.
+    Panel,
+}
+
+/// The builds and the maps at the viewers' play times.
 #[derive(Default)]
 struct Held {
     /// The last finished build; drawn until the next one is done (UX 24.1, Busy).
     done: Option<Built>,
     /// The build of the current job while it runs.
     building: Option<Built>,
-    /// The map at the play time and the build it was moved on.
-    play: Option<(usize, MapPlay)>,
+    /// The play bar's map at its play time and the build it was moved on.
+    bar: Option<(usize, MapPlay)>,
+    /// The panel's map at its play time and the build it was moved on.
+    panel: Option<(usize, MapPlay)>,
     next_id: usize,
+}
+
+impl Held {
+    /// The map slot of `viewer`.
+    fn slot(&mut self, viewer: Viewer) -> &mut Option<(usize, MapPlay)> {
+        match viewer {
+            Viewer::Bar => &mut self.bar,
+            Viewer::Panel => &mut self.panel,
+        }
+    }
 }
 
 /// The Material toggles and the map.
@@ -63,23 +85,56 @@ impl std::fmt::Debug for Material {
     }
 }
 
-/// The grid of `page`'s map: its work area, with Stock on material only on the stock
-/// (criterion 128).
-fn map_grid(page: &CncPage) -> Grid {
-    let size = page.page.size;
-    let grid = Grid::for_area(size.width.as_mm(), size.height.as_mm());
-    page.stock.as_ref().map_or(grid.clone(), |s| {
-        grid.with_stock(&s.region, s.thickness.as_mm(), s.into_bed.as_mm())
-    })
+/// What a page's map lies over (`specs/aavx-cnc-3d-preview-panel` `adrs.md` PV4): the stock's
+/// bounding box with its outline (criterion 128), else the work area from work zero.
+#[derive(Debug, Clone, PartialEq)]
+pub(in crate::session) struct MapExtent {
+    /// The front-left corner, work mm.
+    pub(in crate::session) origin: (f64, f64),
+    /// Width and depth, mm.
+    pub(in crate::session) size: (f64, f64),
+    /// The stock.
+    pub(in crate::session) stock: Option<Box<curvyo_cnc_core::Stock>>,
 }
 
-/// Whether `built` is the map of `view`'s job over `grid`.
-fn is_of(built: &Built, view: &CncJobView, grid: &Grid) -> bool {
-    Arc::ptr_eq(&built.job, &view.job) && built.grid == *grid
+impl MapExtent {
+    /// The grid over this extent with cells of `cell` mm, material only on the stock.
+    pub(in crate::session) fn grid(&self, cell: f64) -> Grid {
+        let grid = Grid::over(self.origin, self.size, cell);
+        match &self.stock {
+            None => grid,
+            Some(s) => grid.with_stock(&s.region, s.thickness, s.into_bed),
+        }
+    }
 }
 
-/// The map job of `view` on `page`: the work area's grid, each job operation's tool, the moves
-/// as the chords the Toolpath view draws and the planner times (criterion 112).
+/// The extent of `page`'s map.
+pub(in crate::session) fn map_extent(page: &CncPage) -> MapExtent {
+    match &page.stock {
+        Some(stock) => {
+            let (lo, hi) = stock.region.bounds();
+            MapExtent {
+                origin: (lo.x, lo.y),
+                size: (hi.x - lo.x, hi.y - lo.y),
+                stock: Some(stock.clone()),
+            }
+        }
+        None => MapExtent {
+            origin: (0.0, 0.0),
+            size: (page.page.size.width.as_mm(), page.page.size.height.as_mm()),
+            stock: None,
+        },
+    }
+}
+
+/// Whether `built` is the map of `view`'s job over `extent`.
+fn is_of(built: &Built, view: &CncJobView, extent: &MapExtent) -> bool {
+    Arc::ptr_eq(&built.job, &view.job) && built.extent == *extent
+}
+
+/// The map job of `view` on `page`: the extent's grid at the cell the rule chooses for the job
+/// (criteria 13, 14), each job operation's tool, the moves as the chords the Toolpath view draws
+/// and the planner times (criterion 112).
 fn map_job(page: &CncPage, view: &CncJobView) -> MapJob {
     let tools: Vec<MapTool> = view
         .tool_ids
@@ -92,10 +147,12 @@ fn map_job(page: &CncPage, view: &CncJobView) -> MapJob {
     } else {
         tools
     };
-    let grid = map_grid(page);
     let segments = segments_of(&view.job, &tool_of, |from, m| {
         chords(from, m, ARC_TOLERANCE_MM)
     });
+    let extent = map_extent(page);
+    let swept = swept_mm2(&segments, &tools, (extent.origin, extent.size));
+    let grid = extent.grid(choose_cell(extent.size, swept));
     MapJob::new(grid, tools, segments)
 }
 
@@ -127,8 +184,7 @@ impl Session {
         };
         let on = &mut self.manufacturing.cnc.material.on;
         if on.remove(&page.id) {
-            // Material off leaves 3D (`ux-notes.md` 25.1).
-            self.manufacturing.cnc.three_d.on.remove(&page.id);
+            self.drop_cnc_map_of(Viewer::Bar);
             return false;
         }
         on.insert(page.id);
@@ -142,23 +198,23 @@ impl Session {
             return false;
         };
         let view = self.held_cnc_job(&page);
-        let grid = map_grid(&page);
+        let extent = map_extent(&page);
         let mut held = self.manufacturing.cnc.material.held.borrow_mut();
-        if held.done.as_ref().is_some_and(|d| is_of(d, &view, &grid)) {
+        if held.done.as_ref().is_some_and(|d| is_of(d, &view, &extent)) {
             held.building = None;
             return false;
         }
         if held
             .building
             .as_ref()
-            .is_none_or(|b| !is_of(b, &view, &grid))
+            .is_none_or(|b| !is_of(b, &view, &extent))
         {
             held.next_id += 1;
             let id = held.next_id;
             held.building = Some(Built {
                 id,
                 job: Arc::clone(&view.job),
-                grid,
+                extent,
                 build: MapBuild::new(Arc::new(map_job(&page, &view))),
                 lines: OnceCell::new(),
             });
@@ -185,45 +241,89 @@ impl Session {
             return false;
         }
         held.done = held.building.take();
-        held.play = None;
+        held.bar = None;
+        held.panel = None;
         true
     }
 
     /// Calls `f` with the map to draw and its job and source id: the finished build's map at
-    /// the play time (at its end when it is an older job's), else the running build's map as far
-    /// as it is built; `None` before any build.
+    /// the play bar's time (at its end when it is an older job's), else the running build's map
+    /// as far as it is built; `None` before any build.
     pub(in crate::session) fn with_cnc_map<R>(
         &self,
         view: &CncJobView,
-        f: impl FnOnce(&curvyo_cnc_core::height_map::HeightMap, &MapJob, usize) -> R,
+        f: impl FnOnce(&HeightMap, &MapJob, usize) -> R,
+    ) -> Option<R> {
+        let t = self.manufacturing.cnc.play;
+        self.with_cnc_map_of(view, Viewer::Bar, t, usize::MAX, |map, job, source, _| {
+            f(map, job, source)
+        })
+    }
+
+    /// Calls `f` with `viewer`'s map at play time `t` of `view`'s job, sweeping at most about
+    /// `visits` cells forward (`specs/aavx-cnc-3d-preview-panel` criterion 16, Frage 24 A), with
+    /// its job, source id and where the map stands (`None` while a build runs). `None` before any
+    /// build.
+    pub(in crate::session) fn with_cnc_map_of<R>(
+        &self,
+        view: &CncJobView,
+        viewer: Viewer,
+        t: Option<f64>,
+        visits: usize,
+        f: impl FnOnce(&HeightMap, &MapJob, usize, Option<MapAt>) -> R,
     ) -> Option<R> {
         let mut held = self.manufacturing.cnc.material.held.borrow_mut();
         let held = &mut *held;
         if let Some(done) = &held.done {
             let map = done.build.job();
-            let t = Arc::ptr_eq(&done.job, &view.job)
-                .then_some(self.manufacturing.cnc.play)
-                .flatten();
             let at = if Arc::ptr_eq(&done.job, &view.job) {
                 map_at(map, view, t)
             } else {
                 map.at(usize::MAX, 0.0)
             };
-            let play = match &mut held.play {
+            let slot = match viewer {
+                Viewer::Bar => &mut held.bar,
+                Viewer::Panel => &mut held.panel,
+            };
+            let play = match slot {
                 Some((id, play)) if *id == done.id => play,
                 slot => &mut slot.insert((done.id, MapPlay::new(map.grid()))).1,
             };
-            if play.at() != at {
-                play.go_to(&done.build, at);
-            }
-            return Some(f(play.map(), map, done.id));
+            let reached = if play.at() == at {
+                at
+            } else {
+                play.advance(&done.build, at, visits)
+            };
+            return Some(f(play.map(), map, done.id, Some(reached)));
         }
         let building = held.building.as_ref()?;
         Some(f(
             building.build.map(),
             building.build.job(),
             usize::MAX - building.id,
+            None,
         ))
+    }
+
+    /// Drops `viewer`'s map: it is not shown (PV2, held only while shown).
+    pub(in crate::session) fn drop_cnc_map_of(&self, viewer: Viewer) {
+        *self
+            .manufacturing
+            .cnc
+            .material
+            .held
+            .borrow_mut()
+            .slot(viewer) = None;
+    }
+
+    /// The grid of the active page's finished or running build.
+    #[cfg(test)]
+    pub(in crate::session) fn cnc_map_grid(&self) -> Option<Grid> {
+        let held = self.manufacturing.cnc.material.held.borrow();
+        held.done
+            .as_ref()
+            .or(held.building.as_ref())
+            .map(|b| b.build.job().grid())
     }
 
     /// Whether the active page's map is still being built for its current job.
@@ -251,9 +351,9 @@ impl Session {
         page: &CncPage,
         view: &CncJobView,
     ) -> Vec<(MapWarning, usize)> {
-        let grid = map_grid(page);
+        let extent = map_extent(page);
         let held = self.manufacturing.cnc.material.held.borrow();
-        let Some(done) = held.done.as_ref().filter(|d| is_of(d, view, &grid)) else {
+        let Some(done) = held.done.as_ref().filter(|d| is_of(d, view, &extent)) else {
             return Vec::new();
         };
         let warnings = done.build.warnings();
@@ -329,6 +429,11 @@ impl Session {
         let total = view.total.get();
         let fraction = if total > 0.0 { start / total } else { 0.0 };
         self.set_play_position(fraction);
+        // A "go to": while the 3D preview is open it moves its position too
+        // (`specs/aavx-cnc-3d-preview-panel` criterion 3, T2).
+        if self.cnc_panel_open() {
+            self.cnc_panel_go_to(start);
+        }
         true
     }
 
@@ -356,63 +461,6 @@ impl Session {
     }
 }
 
-/// A warning's marker on the map (UX 24.3), in canvas CSS px.
-#[derive(Debug, Clone, PartialEq, serde::Serialize)]
-pub struct MaterialMarker {
-    /// Its centre.
-    pub x: f64,
-    /// Its centre.
-    pub y: f64,
-    /// The check text (its tooltip).
-    pub text: String,
-    /// The move a press moves the slider to.
-    #[serde(rename = "move")]
-    pub move_index: usize,
-}
-
-impl Session {
-    /// The warnings' markers while the Toolpath view and Material are on (criterion 110).
-    #[must_use]
-    pub fn cnc_material_markers(&self) -> Vec<MaterialMarker> {
-        let Some(page) = self.active_cnc() else {
-            return Vec::new();
-        };
-        if !self.toolpath_view_pressed(page.id) || !self.cnc_material_on(&page) {
-            return Vec::new();
-        }
-        let view = self.held_cnc_job(&page);
-        let (origin, height) = (page.page.origin, page.page.size.height.as_mm());
-        let transform = self.view();
-        let three_d = self.cnc_3d_on_page(&page);
-        self.cnc_material_warnings(&page, &view)
-            .into_iter()
-            .filter_map(|(w, line)| {
-                // In 3D the marker sits where the camera shows the move (`ux-notes.md` 25.2).
-                let (x, y) = if three_d {
-                    self.cnc_3d_project(&page, w.at)?
-                } else {
-                    transform.document_to_screen(curvyo_document_core::Point::new(
-                        origin.x + w.at.x(),
-                        origin.y + height - w.at.y(),
-                    ))
-                };
-                Some(MaterialMarker {
-                    x,
-                    y,
-                    text: w.text(line),
-                    move_index: w.move_index,
-                })
-            })
-            .collect()
-    }
-
-    /// [`Session::cnc_material_markers`] as JSON (`[{"x", "y", "text", "move"}]`).
-    #[must_use]
-    pub fn cnc_material_markers_json(&self) -> String {
-        serde_json::to_string(&self.cnc_material_markers()).unwrap_or_else(|_| "[]".to_owned())
-    }
-}
-
 #[cfg(test)]
 impl Session {
     /// Holds `map` as the finished map of the active page's current job (a hand-made segment
@@ -427,11 +475,12 @@ impl Session {
         held.done = Some(Built {
             id: held.next_id,
             job: Arc::clone(&view.job),
-            grid: map_grid(&page),
+            extent: map_extent(&page),
             build,
             lines: OnceCell::new(),
         });
         held.building = None;
-        held.play = None;
+        held.bar = None;
+        held.panel = None;
     }
 }

@@ -99,6 +99,9 @@ import { CollaborationPill } from "@/components/CollaborationPill";
 import { PresenceOverlay } from "@/components/PresenceOverlay";
 import { RULER_THICKNESS_PX } from "@/lib/rulerDraw";
 import { LicencesPane } from "@/components/LicencesPane";
+import { CncPreviewPane } from "@/components/cnc3d/CncPreviewPane";
+import { useCncPanel } from "@/hooks/useCncPanel";
+import { CNC_PANE_MINIMUMS } from "@/lib/cncPanelView";
 import { useLicencesPane } from "@/hooks/useLicencesPane";
 import { isTauri, unsupportedReason } from "@/platform/host";
 import { useHandwriting } from "@/hooks/useHandwriting";
@@ -193,6 +196,8 @@ function Editor() {
   // The Library's page preview: the canvas area's one side pane with the font preview (`0137`).
   const libraryPane = useLibraryPane(preview.store.open);
   const licences = useLicencesPane();
+  // The CNC 3D preview (`specs/aavx-cnc-3d-preview-panel`): the sixth kind of the one side pane.
+  const cnc3d = useCncPanel(editor.getSession);
   usePaneExclusion(preview.store.open, beforeAfter.open, preview.close, beforeAfter.close);
   // The library browser (`specs/0152`): the fourth kind of the one side pane.
   const libraryBrowser = useLibraryBrowser();
@@ -667,9 +672,12 @@ function Editor() {
         <CanvasArea
           keepViewOrigin={keepViewOrigin}
           coverDrawing={editor.coverCanvasRight}
-          open={preview.store.open || beforeAfter.open || libraryPane.open || libraryBrowser.open || licences.open}
+          open={preview.store.open || beforeAfter.open || libraryPane.open || libraryBrowser.open || licences.open || cnc3d.open}
+          minimums={cnc3d.open ? CNC_PANE_MINIMUMS : undefined}
           wantFull={
-            licences.open
+            cnc3d.open
+              ? cnc3d.full
+              : licences.open
               ? licences.full
               : beforeAfter.open
               ? beforeAfter.full
@@ -687,7 +695,9 @@ function Editor() {
                 : preview.size
           }
           toggleFull={
-            licences.open
+            cnc3d.open
+              ? cnc3d.toggleFull
+              : licences.open
               ? licences.toggleFull
               : beforeAfter.open
               ? beforeAfter.toggleFull
@@ -698,7 +708,9 @@ function Editor() {
                   : preview.toggleFull
           }
           split={
-            licences.open
+            cnc3d.open
+              ? cnc3d.split
+              : licences.open
               ? licences.split
               : beforeAfter.open
               ? beforeAfter.split
@@ -709,7 +721,9 @@ function Editor() {
                   : preview.split
           }
           setSplit={
-            licences.open
+            cnc3d.open
+              ? cnc3d.setSplit
+              : licences.open
               ? licences.setSplit
               : beforeAfter.open
               ? beforeAfter.setSplit
@@ -720,7 +734,9 @@ function Editor() {
                   : preview.setSplit
           }
           dividerLabel={
-            licences.open
+            cnc3d.open
+              ? "3D preview width"
+              : licences.open
               ? "Licences width"
               : beforeAfter.open
               ? undefined
@@ -730,7 +746,9 @@ function Editor() {
                   ? "Resize library browser"
                   : undefined
           }
-          pane={(layout, switchView, resizing) => licences.open ? (
+          pane={(layout, switchView, resizing) => cnc3d.open ? (
+            <CncPreviewPane api={cnc3d} layout={layout} onSwitchView={switchView} onReturnFocus={returnToText} />
+          ) : licences.open ? (
             <LicencesPane layout={layout} onSwitchView={switchView} onReturnFocus={returnToText} />
           ) : beforeAfter.open ? (
             <BeforeAfterPane api={beforeAfter} layout={layout} onSwitchView={switchView} onReturnFocus={returnToText} />
