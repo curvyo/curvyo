@@ -58,10 +58,10 @@ test("c14 Enter and double-click apply, Space and click preview, a double-click 
   assert.equal(preview.rowKeyAction(enter, true), "apply");
   assert.equal(preview.rowKeyAction({ ...enter, key: " " }, true), "preview");
   assert.match(row, /rowKeyAction\(event/);
-  assert.match(row, /action === "apply"\)[\s\S]{0,40}onApply\(\)/);
+  assert.match(row, /action === "apply"\)[\s\S]{0,40}applyVersion\(\)/);
   assert.match(row, /action === "preview"\)[\s\S]{0,40}onPress\(\)/);
   assert.match(row, /onClick=\{[\s\S]{0,120}pressOnId[\s\S]{0,80}onPress\(\)/);
-  assert.match(row, /onDoubleClick=\{[\s\S]{0,120}pressOnId[\s\S]{0,80}onApply\(\)/);
+  assert.match(row, /onDoubleClick=\{[\s\S]{0,120}pressOnId[\s\S]{0,80}applyVersion\(\)/);
   assert.equal(preview.pressOnId({ closest: (sel: string) => (sel === "[data-step-id]" ? {} : null) }), true);
   assert.match(row, /data-step-id/);
 });
