@@ -76,6 +76,7 @@ Rust `normalize_server_address`, then `check_encrypted`; one rule for every fiel
 | T2 | Not encrypted: this server's address must change | ADR 7xv5 decision 4, criterion 128, verbatim (no full stop, as in the ADR) |
 | T3 | Ask for a new invite. | ADR 7xv5 decision 4, appended after T1 for an invite link |
 | S1 | Address must change | state word for the short slots (File tab header, detail lines, pill) **(Proposal)** |
+| S2 | Not encrypted | state word of a found cloud whose announced `url` is not `https` (6.1, the row's second line; T1 is its tooltip and description); T1's first words, no new wording |
 | R1 | Use the server's wss:// address. | reason line of a greyed button whose server is plain; it is T1's last sentence, no new wording |
 
 ## 3. a0: no unencrypted data on the network
@@ -298,38 +299,61 @@ else (no version list, no directory path).
 ### 6.1 "Connect to a Curvyo cloud" (criteria 5, 130; desktop)
 
 - **Entry**: a 28px icon button at the right of the Server field, `Radar` 16px, tooltip and name
-  "Connect to a Curvyo cloud", `aria-expanded`, `aria-controls` the list. Absent while the Server
-  row is read-only (linked) and in the browser. Nothing is sent before the maker picks and
-  confirms (R-SYS-007); the browse is local mDNS.
-- **List** (in place under the field, above the reachability line): `ul` named "Clouds on this
-  network", 40px rows (44 coarse), `Cloud` 16px, the cloud's name 14px (ellipsis) over its address
-  12px mono muted (shown form of the announced `url`). One Tab stop, Up and Down move, Enter picks,
-  Escape closes the list and returns focus to the button. Rows appear as found, sorted by name.
-- **States** (one 12px muted line under the list, `role="status"`): "Searching..." for the first
-  10 s; then nothing if rows exist, else "No clouds found." with **Try again**. Where discovery does
-  not exist (no Avahi, other systems): "Clouds cannot be found on this system. Type the address."
-  and no rows. An announced `url` that is not `https://`: the row is shown with T1 as its second line
-  in `--field-invalid`, `aria-disabled`, and cannot be picked (criterion 125 for discovery input).
+  "Connect to a Curvyo cloud", `aria-expanded`, `aria-controls` the list. Its top is level with the
+  input's top (not with the label). Absent while the Server row is read-only (linked) and in the
+  browser. Nothing is sent before the maker picks and confirms (R-SYS-007); the browse is local mDNS.
+- **List** (in place under the field **and its reachability line**: the label, the field and its
+  line are one block and stay together; decided in the a3 review). The `InlinePickList` look of the
+  connector list (`0173`), one list look in the app (decided in the a3 review, replacing the 40px
+  rows with a `Cloud` glyph first drawn here): `listbox` named "Clouds on this network", rows 28px
+  minimum (44 coarse), the cloud's name 12px (ellipsis) over its address 11px muted, the shown form of
+  the announced `url` **cut in the middle** (the port stays visible); the tooltip holds the full name
+  and address, the accessible name "Workshop, cloud.lan" the full address. No Tab stop of its own:
+  Down from the button enters it; Up, Down, Home, End move; Enter picks; Escape, in the list **or on
+  the button while the list is open**, closes it and leaves focus on the button. Rows appear as
+  found, sorted by name, and never take the focus. Tab order: field, the line's Try again when
+  shown, the button, the list.
+- **States** (one 12px muted line at the top of the list, `role="status"`): "Searching..." until
+  the first row or the end of the search (Avahi's "all for now" or 10 s); then nothing if rows
+  exist, else "No clouds found." with **Try again** (a press keeps the focus on the button, the
+  search restarts). Where discovery does not exist (no Avahi, other systems): "Clouds cannot be
+  found on this system. Type the address." and no rows. An announced `url` that is not `https://`
+  (also `http://localhost`: another computer announcing "localhost" means nothing): the row is
+  shown with the state words **"Not encrypted"** (S2) as its second line in `--field-invalid`, T1 as its
+  tooltip and `aria-description`, `aria-disabled`, and cannot be picked (criterion 125 for discovery
+  input; T1 cut to one line of the list said nothing, decided in the a3 review).
 - **Confirm** (criterion 5): picking replaces the list by an inline form box, `role="group"` named
-  "Connect to <name>": the name 14px, the address 12px mono, **Cancel** (focused) and **Connect**
-  (primary, `Check`). Escape = Cancel, back to the list.
+  "Connect to <name>": the name 14px (ellipsis, full name as tooltip), the address 12px mono cut in
+  the middle to 30 characters (full address as tooltip), **Cancel** (focused) and **Connect**
+  (primary, `Check`). The field and the Radar button stay where they are (no jump); the button is
+  pressed (`aria-expanded` true) while the confirm stands and a press on it is Cancel. Escape and
+  Cancel go back to the list with a fresh search, focus on the Radar button (decided in the a3
+  review).
 - **Connect**: "Connecting..." (`aria-busy`); the host reads `https://<url>/.well-known/curvyo-cloud`
-  (https only). Success: the Server field holds the cloud's relay address, the list closes, focus to
-  the field; when the well-known names another `public_url`, that one is used and one status line
-  under the field says "This cloud's address is cloud.example.org." until the tab is hidden.
-  Failures, under the confirm, the confirm stays: "Cannot reach cloud.lan. Nothing was changed."
-  (Try again) / "cloud.lan is not a Curvyo cloud. Nothing was changed."
+  (https only). Cancel or Escape while it runs drops the answer when it comes: nothing is changed.
+  Success: the Server field holds the cloud's relay address, the list closes, focus to the field
+  after it has rendered; when the well-known names another `public_url`, that one is used and one
+  status line under the field says "This cloud's address is cloud.example.org." until the tab is
+  hidden. Failures, under the confirm, the confirm stays: "Cannot reach cloud.lan. Nothing was
+  changed." (Try again; a press moves the focus to Connect, since Try again leaves while it runs)
+  / "cloud.lan is not a Curvyo cloud. Nothing was changed." (no Try again: asking again changes
+  nothing).
 - It sets only the Server field. A device group on another address is not moved: that is Change
   address… (3.3) when its address is plain, else the existing "other server" alert of `0096`.
 
 ### 6.2 The cloud's address as a QR code (criterion 5, N4; browser)
 
 Browsers cannot discover, so the web app on the cloud's origin shows its address for typing or
-scanning: in the read-only Server row of 5.1 a 28px toggle (`QrCode`, `aria-pressed`, name "Show
-QR code" / "Hide QR code") shows under the row a 160 x 160px QR of the public URL: black modules on
-a white square with a 4-module quiet zone in both themes (scanners need the contrast; no theme
-token), `role="img"` with `aria-label` "QR code of https://cloud.lan". Closed by the toggle or
-Escape on it. Drawn by the frontend, not an image file; no request.
+scanning: in the read-only Server row of 5.1 a 28px toggle button (`docs/ui-elements.md` §6, look
+"icon": `QrCode`, `aria-pressed`, the Pressed look while the code shows; name and tooltip "Show QR
+code" in both states, since a toggle's name does not change with its state; decided in the a3
+review) shows under the row the QR of the public URL: a square of whole pixels per module, the
+largest that stays within 160px (37 modules: 4px each, 148px; a fractional module size draws
+uneven modules), black modules on a white square with a 4-module quiet zone in both themes
+(scanners need the contrast; no theme token), `role="img"` with `aria-label` "QR code of
+https://cloud.lan". Closed by the toggle or Escape on it. Absent where the page has no public
+`https` URL (`http://localhost:<port>`: only Copy address). Drawn by the frontend, not an image
+file; no request.
 
 ## 7. a4: room full and delete from server
 
@@ -411,12 +435,12 @@ content or device name. Without the admin socket: "No Curvyo cloud is running on
 | Control | Keys | Name, role, announcement |
 |---|---|---|
 | Server field | Enter commits, Escape restores | label "Server"; refusal `AlertLine` via `aria-describedby`, announced once |
-| Connect to a Curvyo cloud | Enter or Space toggles the list | icon button, `aria-expanded`, `aria-controls` |
-| Cloud list | one Tab stop; Up, Down, Home, End; Enter picks; Escape closes | `ul` "Clouds on this network", rows "Workshop, cloud.lan"; a refused row has `aria-disabled` and T1 as `aria-description` |
-| Connect confirm | Tab between Cancel and Connect; Escape = Cancel | `role="group"` "Connect to Workshop"; focus on Cancel |
+| Connect to a Curvyo cloud | Enter or Space toggles the list; Down enters it; Escape closes it | icon button, `aria-expanded`, `aria-controls` |
+| Cloud list | Down from the button; Up, Down, Home, End; Enter picks; Escape closes, focus on the button | `listbox` "Clouds on this network", rows "Workshop, cloud.lan"; a refused row has `aria-disabled` and T1 as `aria-description` |
+| Connect confirm | Tab between Cancel and Connect; Escape = Cancel | `role="group"` "Connect to Workshop"; focus on Cancel; after Cancel on the Radar button, after success on the Server field |
 | Change address… | Enter or Space opens the form | outline button; the notice's `AlertLine` is announced once when it first mounts in a session, not on every tab switch **(Proposal)** |
 | Change address form | focus on the field; Enter = Change; Escape = Cancel, focus back on Change address… | `role="group"` "Change address"; old address and "Used by" are text in the group's description; check status polite; refusals assertive once |
-| Copy address, QR toggle | Enter or Space | names "Copy address", "Show QR code" / "Hide QR code" with `aria-pressed`; QR `role="img"` with the address |
+| Copy address, QR toggle | Enter or Space | names "Copy address", "Show QR code" (in both states) with `aria-pressed`; QR `role="img"` with the address |
 | Delete from server | Enter or Space opens the confirm; Escape and Cancel close it | confirm `role="group"` named by its sentence; focus on Cancel; Delete ignores presses for 400 ms |
 | Deleted alert, OK | Enter on OK | `role="alert"` once; OK is the block's only stop |
 

@@ -734,8 +734,8 @@ exceptions are exactly X1 to X5 (12.3); a new one needs an ADR and the customer.
 - **X2 Discovery announcements (confirmed by the customer on 2026-12-09: "yes, discovery is
   plaintext").** DNS-SD over multicast DNS cannot be encrypted. In clear: service type
   (`_curvyo-conn._tcp`, `_curvyo-cloud._tcp`), instance name, port, TXT `txtvers`, `proto`, `name`
-  (the maker's name for the connector or cloud, default the host name), for a cloud `url` (its public
-  URL); Avahi publishes the host name and addresses regardless of Curvyo; the app's browse queries
+  (for a connector the maker's name, default its host name; for a cloud the setting `name`, default the
+  host of its public URL, never the machine's host name), for a cloud `url` (its public URL); Avahi publishes the host name and addresses regardless of Curvyo; the app's browse queries
   name the service type only and run only while the list is open (Frage 537 A). No user, document,
   job, key, token or machine state.
 - **X3 Metadata of encrypted connections (Proposal).** DNS queries through the operating
@@ -811,8 +811,8 @@ network or not Curvyo's traffic).
 | 19 | `grbl-tcp` controller link | `curvyo-connector-io/src/tcp_link.rs` (`specs/0173`) | GRBL controller | plain TCP: job text, status, `$$` | exception (X4, customer, 2026-12-09) | warning in README and connector guide; no code change |
 | 20 | Serial and USB controller links | `serial_link.rs`, `usb_link.rs` | cable | not a network | out of scope | none |
 | 21 | Connector announcement | `curvyo-dnssd-io/src/advertise.rs`; TXT `curvyo-connector-core/src/dns_sd.rs` | multicast | clear (X2) | exception (confirmed 2026-12-09) | none |
-| 22 | Discovery browse | `curvyo-dnssd-io/src/browse.rs`, `curvyo-app` | multicast | queries in clear (X2) | exception (confirmed 2026-12-09) | none |
-| 23 | Cloud announcement | Planned `curvyo-dnssd-io` (ADR 49wc decision 10) | multicast | clear, with `url` | exception (confirmed 2026-12-09) | only with `public_url` |
+| 22 | Discovery browse | `curvyo-dnssd-io/src/browse.rs`, `curvyo-app/src/connector_discover.rs`, `curvyo-app/src/cloud_discover.rs` | multicast | queries in clear (X2) | exception (confirmed 2026-12-09) | none; the cloud list's browse runs only while the list is open (Built in PR a3) |
+| 23 | Cloud announcement and the confirm-time request | **Built (a3):** `curvyo-sync-server/src/announce.rs`, `curvyo-sync-core/src/discovery.rs` (records), `curvyo-dnssd-io/src/advertise.rs`; the app's `curvyo-app/src/cloud_discover.rs`, `curvyo-storage-io/src/http.rs` `get_once` | multicast (the announcement); the cloud's own `https` address (the confirm) | announcement: clear, with `url` (X2); the confirm: `https` with a checked certificate | announcement: exception (confirmed 2026-12-09); confirm: complies | announcement only with `public_url` and setting `discovery` on, never an `http` loopback URL (see below); a found cloud's name is shown as text with control and bidi characters removed; the confirm only after the maker's click and never to a plain address |
 | 24 | Model download | `frontend/src/lib/modelDownload.ts`, URL from `curvyo-imageai-core` manifest (ADR 0076) | `https://models.curvyo.org` | https | complies; on a cloud's origin the server's CSP allows exactly this host in `connect-src` (Frage fhad A, answered 2026-12-12), so the download works in the web app there too; it starts only when the maker runs Remove background, Upscale or Denoise in Adjust, is a `GET` with `credentials: "omit"` and `referrerPolicy: "no-referrer"`, and sends no document data (`tests/modelDownload.test.ts`) | none |
 | 25 | Online library, Git catalogues, Iconify | `curvyo-storage-io/src/http.rs` (`https_only`, redirects to https only, bearer to its origin only), `online_fetch.rs`; `curvyo-library-core` refuses `http` (`RequestError::NotHttps`) | catalogue hosts | https, OS roots | complies | none (its tests use `http://127.0.0.1`, X1) |
 | 26 | Fonts, wasm and app files | `frontend` `fetch` of `BASE_URL` (`useText.ts`, `fontFaceLoader.ts`, `traceJobs.ts`, ...) | the app's own origin | desktop: Tauri asset protocol, no network; browser: the page's origin | complies (follows 6 for a cloud origin) | none |
@@ -862,6 +862,67 @@ Both policies also name `http://ipc.localhost`: this is Tauri's in-process IPC a
 inside the application and never sent to a network interface. It is listed here because its
 spelling is `*.localhost`, which the loopback definition of ADR 7xv5 decision 2 does not accept for
 a server address; no server address check ever sees it.
+
+#### Row 23 in full: the cloud's announcement and the confirm (Built in PR a3)
+
+**What is announced** (`announce.rs` `plan`, `curvyo-sync-core/src/discovery.rs` `txt_strings`). Only when
+the server has a `public_url` **and** the setting `discovery` is on (default on; file key, flag
+`--discovery` and `CURVYO_SYNC_DISCOVERY`), and the public URL is not `http://` on loopback (a
+loopback address is useless to another computer; the start line says "public URL is this computer
+only: nothing is announced on the network"). Avahi registers one service:
+
+| Part | Content |
+|---|---|
+| Service type | `_curvyo-cloud._tcp` |
+| Instance label | the cloud's name, at most 63 bytes (cut at a character boundary), the DNS label limit |
+| Port | the port of the public URL (443 when it names none), never the server's own port |
+| TXT `txtvers` | `1` |
+| TXT `proto` | the newest relay protocol the server speaks (`PROTOCOL_VERSION`, 4 today) |
+| TXT `name` | the setting `name`, else the host of the public URL, else "Curvyo cloud" (`well_known.rs` `cloud_name`; the machine's host name is never read), cut so that `name=` and the value fit one 255-byte TXT string |
+| TXT `url` | the public URL as the operator wrote it, `https://...`; a URL that does not fit one TXT string (251 bytes) is not announced and the start line says so |
+
+Exactly these four TXT keys; a test with a fake Avahi on a private bus asserts the type, the port and
+every TXT string (`curvyo-sync-server/tests/announce_socket.rs`). There is no user, device,
+document, job, key, token, account or machine state in it. Without `public_url` nothing is announced
+and the plain port never is (criterion 130).
+
+**What a listener on the LAN learns.** In total: from Curvyo's own four TXT values, that a Curvyo
+cloud exists, its name (`name`), its public URL (`url`; a name the operator already chose to
+publish, the cloud answers the same to anyone who reaches the URL), the TXT version (`txtvers`) and
+the newest relay protocol number (`proto`); plus, from Avahi's own records next to ours (the A and
+AAAA records and the SRV record's target and port, which Curvyo does not control and cannot
+suppress), the host name of the computer the server runs on, its addresses and the announced port
+(the public URL's port) (X2). A listener learns nothing about who uses the cloud, what rooms,
+devices or documents exist, or about the machine beyond what Avahi publishes. Announcements are
+unauthenticated: anyone on the LAN can announce a name and a URL of their own. That is why the app
+lists a found cloud only as an offer (below), and a name read from the network is shown as text
+with control characters (C0, DEL, C1) and bidirectional formatting characters (U+061C, U+200E,
+U+200F, U+202A to U+202E, U+2066 to U+2069) removed, never opened; the address shown next to it is
+the transport rule's own form (an ASCII host and port), which is what the maker confirms. A key
+repeated in the TXT records counts once, the first (RFC 6763 section 6.4).
+
+**When it stops.** The registration is freed before the process ends (shutdown frees it first). Without
+D-Bus or Avahi the server logs one line `advertise-unavailable: <reason>` and runs on; it never starts
+the Avahi daemon (every call carries `NoAutoStart`) and never retries in a loop. In a container the
+announcement needs the host's D-Bus and host networking; in Kubernetes the pod is not on the LAN and
+the example sets `discovery = false`.
+
+**What the desktop app does with it** (`cloud_discover.rs`; criterion 5). The list "Connect to a
+Curvyo cloud" browses `_curvyo-cloud._tcp` only while it is open (multicast queries naming the
+service type, X2) and lists the name and the announced `url`. An entry whose `url` is not `https://`
+(or that the rule refuses: `ws://`, a path, user information) is shown disabled with the rule's
+refusal text and can never be picked, in the page and again in the host's confirm. **Nothing is sent
+to a found cloud before the maker confirms** (R-SYS-007). On the confirm the host makes exactly one
+request: `GET <url>/.well-known/curvyo-cloud` over `https` (`UreqTransport::get_once`: the system's
+trust roots, no redirect followed, no cookie, no `Authorization`, no token, no body sent, at most
+16 KiB read, 10 s to connect and 60 s in all; a plain address is refused before any connection).
+It reads `name`, `protocols` and `public_url`; when `public_url` differs from the confirmed address
+and itself passes the same rule (`https`, no path), the app uses that one and says so; otherwise the
+confirmed address stays. The result is the Server field only: a stored address of a device group or
+a workspace is never rewritten by discovery (ADR 7xv5 decision 4; that is "Change address..."). The
+web app cannot discover; on a cloud's origin it shows the cloud's address and a QR code drawn from
+that address by `curvyo-codes-core`'s encoder in the page (no request, the code holds exactly the
+public `https` URL).
 
 ### 12.5 Kubernetes with a TLS sidecar (the loopback layout of Frage 4vp1): the sketch the tested files follow
 
@@ -1098,6 +1159,12 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `curvyo-sync-server/src/well_known.rs` | `WELL_KNOWN_PATH` | `"/.well-known/curvyo-cloud"` |
 | `curvyo-sync-server/src/well_known.rs` | `FALLBACK_NAME` | `"Curvyo cloud"` |
 | `curvyo-sync-server/src/healthcheck.rs` | `HEALTHCHECK_TIMEOUT` | `Duration::from_secs(5)` |
+| `curvyo-sync-core/src/discovery.rs` | `SERVICE_TYPE` | `"_curvyo-cloud._tcp"` |
+| `curvyo-sync-core/src/discovery.rs` | `TXT_VERSION` | `1` |
+| `curvyo-sync-core/src/discovery.rs` | `MAX_LABEL_BYTES` | `63` |
+| `curvyo-sync-core/src/discovery.rs` | `MAX_TXT_STRING_BYTES` | `255` |
+| `curvyo-app/src/cloud_discover.rs` | `WELL_KNOWN_MAX` | `16 * 1024` |
+| `curvyo-app/src/cloud_discover.rs` | `WELL_KNOWN_PATH` | `"/.well-known/curvyo-cloud"` |
 | `frontend/src/lib/cloudOrigin.ts` | `WELL_KNOWN_PATH` | `"/.well-known/curvyo-cloud"` |
 | `curvyo-ui-core/src/cloud_text.rs` | `PROXY_GUIDE_URL` | `"https://github.com/curvyo/curvyo/blob/main/docs/guides/sync-server.md#behind-a-proxy"` |
 | `curvyo-app/src/main.rs` | `LOOPBACK_SOURCES` | `["ws://localhost:*", "ws://127.0.0.1:*", "ws://[::1]:*"]` |

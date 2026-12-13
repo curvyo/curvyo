@@ -214,3 +214,29 @@ no service.
 ## Notes 2026-12-11 (`yccg-cloud` PR a2, architect review)
 
 - Decision 10: `name` defaults to the host of `public_url`, else 'Curvyo cloud'; the machine's host name is never sent.
+
+## Notes 2026-12-12 (`yccg-cloud` PR a3, implementer)
+
+- Decision 10: `name` is cut to what one TXT string allows and the instance label to 63 bytes. A
+  `public_url` too long for one TXT string (`url=` and the URL over 255 bytes) is not announced and
+  the start line says so (it is never cut: a cut URL would send the app to another address).
+- Decision 10: an `http://` loopback `public_url` announces nothing (a loopback address is useless
+  to another computer); the start line says "public URL is this computer only: nothing is announced
+  on the network". With `discovery = false` the line is "discovery off: this cloud is not announced
+  on the network". `advertise-unavailable` is logged once as `advertise-unavailable: <reason>`.
+- Decision 10: the app lists only `https` announcements as pickable: an announced `url` that is
+  not `https://` (loopback `http` included, which the transport rule alone would accept) is shown
+  disabled with the rule's text and can never be picked; the host checks again before the confirm.
+  The confirm's request is `UreqTransport::get_once` (no redirect, no credentials, 16 KiB, https
+  only). Nothing is sent to a found cloud before the confirm. A `public_url` in the answer that
+  differs from the confirmed address is taken over only when it passes the same rule; one that does
+  not is ignored and the confirmed address stays.
+- Decision 10: the web app shows the cloud's address as a QR code drawn from `curvyo-codes-core`'s
+  encoder through the wasm module (`curvyo-ui-core::cloud_qr`): the code holds exactly the public
+  `https` URL, error correction M, a 4-module quiet zone; no npm package, no request.
+
+## Notes 2026-12-13 (`yccg-cloud` PR a3, architect review)
+
+- Decision 10: the cloud's DNS-SD records (service type `_curvyo-cloud._tcp`, `txtvers`, the four TXT keys, the 63-byte label and 255-byte TXT caps, the reader) are `curvyo-sync-core::discovery`, pure; `curvyo-dnssd-io` is Linux-only I/O and takes the service type and records from its caller.
+- Decision 10: a found cloud's `name` is untrusted LAN text: control and bidirectional formatting characters are removed before it is shown; the confirm's trust anchor is the address line, normalised by the transport rule to an ASCII host and port.
+- Decision 10: a `public_url` in the well-known answer that the rule refuses is ignored and the confirmed address stays; no byte is sent to it (criterion 125).

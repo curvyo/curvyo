@@ -3452,3 +3452,13 @@ document root). The slice put its own new code in new modules (`thread_link.rs`,
 **Resolution:** split `drawing_insert.rs` into the node writer and the registers writer, `style_codec.rs`
 into reads and writes, and move the format history of `document.rs` to its own module, in a refactor
 PR with no behaviour change. Trigger: the next feature that adds to one of them.
+
+## The fake Avahi test bus exists twice (yccg-cloud a3)
+
+`curvyo-connector-io/tests/common/dbus_bus.rs` and `curvyo-sync-server/tests/support/dbus_bus.rs` are
+the same 465 lines (a private `dbus-daemon` and a fake Avahi on it), the server's with the `mdns`
+feature gate removed and the same hard-coded service type in its browse signals. A third copy was not
+made for the cloud finder's browse (`curvyo-app/src/cloud_discover.rs` is tested with `Event`s).
+**Resolution:** one shared test helper (a dev-only module included by `#[path]`, or a test-support
+crate with an ADR) that takes the service type; the browse of the cloud list then gets a bus test.
+Trigger: the next change to either copy.
