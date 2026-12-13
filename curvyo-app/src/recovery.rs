@@ -75,8 +75,8 @@ pub(crate) struct Row {
     last_step_ms: u64,
     /// Criterion 6: the saved file the copy was based on has changed or is gone.
     changed: bool,
-    /// Criterion 7: `damaged` or `newer`.
-    problem: Option<&'static str>,
+    /// Criterion 7: `damaged`, `newer` or `newer:<since>`.
+    problem: Option<String>,
 }
 
 /// The listing: where the copies are kept and the rows, newest first.
@@ -106,18 +106,20 @@ fn row_of(folder: &RecoveryFolder, copy: &ListedCopy) -> Row {
     let decoded = copy.record.as_deref().map(decode_record);
     let record: Option<&RecoveryRecord> = decoded.as_ref().and_then(|r| r.as_ref().ok());
     let problem = match &decoded {
-        Some(Err(RecordError::Newer)) => Some("newer"),
-        Some(Err(RecordError::Damaged)) | None => Some("damaged"),
+        Some(Err(RecordError::Newer)) => Some("newer".to_owned()),
+        Some(Err(RecordError::Damaged)) | None => Some("damaged".to_owned()),
         Some(Ok(_)) => match folder
             .read_copy(&copy.key)
             .map(|bytes| check_recovery_copy(&bytes))
         {
             Ok(Ok(())) => None,
-            Ok(Err(
-                curvyo_document_core::OpenError::FormatTooNew { .. }
-                | curvyo_document_core::OpenError::FeatureRequired { .. },
-            )) => Some("newer"),
-            _ => Some("damaged"),
+            Ok(Err(curvyo_document_core::OpenError::FormatTooNew { .. })) => {
+                Some("newer".to_owned())
+            }
+            Ok(Err(curvyo_document_core::OpenError::FeatureRequired { since, .. })) => {
+                Some(since.map_or_else(|| "newer".to_owned(), |since| format!("newer:{since}")))
+            }
+            _ => Some("damaged".to_owned()),
         },
     };
     let changed = record.and_then(|r| r.base.as_ref()).is_some_and(|base| {
@@ -376,7 +378,9 @@ mod tests {
         let mut rows = listing(&folder).rows;
         rows.sort_by(|a, b| a.key.cmp(&b.key));
         assert_eq!(
-            rows.iter().map(|r| r.problem).collect::<Vec<_>>(),
+            rows.iter()
+                .map(|r| r.problem.as_deref())
+                .collect::<Vec<_>>(),
             [Some("damaged"), Some("damaged")]
         );
     }
@@ -387,7 +391,62 @@ mod tests {
         let folder = RecoveryFolder::new(dir.path().join("recovery"));
         let good = pack_recovery(&Document::new(1), "0.1.0").unwrap();
         put(&folder, KEY, &good, b"{\"format_version\":99}");
-        assert_eq!(listing(&folder).rows[0].problem, Some("newer"));
+        assert_eq!(listing(&folder).rows[0].problem.as_deref(), Some("newer"));
+    }
+
+    /// A copy whose manifest names an unknown `required` feature, with or without `since`.
+    fn copy_needing(since: Option<&str>) -> Vec<u8> {
+        use std::io::{Cursor, Read, Write};
+        let good = pack_recovery(&Document::new(1), "0.1.0").unwrap();
+        let mut archive = zip::ZipArchive::new(Cursor::new(good)).unwrap();
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for i in 0..archive.len() {
+            let mut file = archive.by_index(i).unwrap();
+            let name = file.name().unwrap().to_string();
+            let mut bytes = Vec::new();
+            file.read_to_end(&mut bytes).unwrap();
+            if name == "manifest.json" {
+                let mut manifest: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+                let mut feature = serde_json::json!({"v": 1, "level": "required"});
+                if let Some(since) = since {
+                    feature["since"] = since.into();
+                }
+                manifest["features"] = serde_json::json!({"future.engine": feature});
+                bytes = serde_json::to_vec(&manifest).unwrap();
+            }
+            writer
+                .start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(&bytes).unwrap();
+        }
+        writer.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn a_copy_that_needs_a_feature_names_the_release_when_it_knows() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = RecoveryFolder::new(dir.path().join("recovery"));
+        put(
+            &folder,
+            KEY,
+            &copy_needing(Some("2.0")),
+            &record(KEY, None, None, 5),
+        );
+        let other = "ffeeddccbbaa99887766554433221100";
+        put(
+            &folder,
+            other,
+            &copy_needing(None),
+            &record(other, None, None, 4),
+        );
+        let mut rows = listing(&folder).rows;
+        rows.sort_by(|a, b| a.key.cmp(&b.key));
+        assert_eq!(
+            rows.iter()
+                .map(|r| r.problem.as_deref())
+                .collect::<Vec<_>>(),
+            [Some("newer:2.0"), Some("newer")]
+        );
     }
 
     #[test]

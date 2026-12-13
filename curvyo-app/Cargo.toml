@@ -108,6 +108,8 @@ gtk = "0.18"
 [dev-dependencies]
 # The key-file store of the credential command's test (`device_keys.rs`).
 tempfile = "3"
+# Rewrites a copy's manifest in the `needs Curvyo <since>` test (`recovery.rs`); already in the workspace.
+zip.workspace = true
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 # PNG fixtures for the preview tests; already the decoder of `curvyo-image-core`.

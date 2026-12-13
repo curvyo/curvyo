@@ -48,11 +48,19 @@ pub fn pages_text(pages: u32) -> String {
 
 /// Why a copy cannot be restored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Unrestorable {
+pub enum Unrestorable<'a> {
     /// Truncated or unreadable.
     Damaged,
-    /// Made by a newer Curvyo.
-    Newer,
+    /// Made by a newer Curvyo; the first release that can read it, when the copy says.
+    Newer(Option<&'a str>),
+}
+
+/// "Curvyo 1.5" or "a newer Curvyo": what the copy needs.
+fn needs_text(since: Option<&str>) -> String {
+    since.map_or_else(
+        || "a newer Curvyo".to_owned(),
+        |since| format!("Curvyo {since}"),
+    )
 }
 
 /// Line 2 of a row: "12:03 · 3 pages", or the damaged sentence (the open errors of `0001`
@@ -62,11 +70,11 @@ pub fn row_line_two(
     at: LocalTime,
     now: LocalTime,
     pages: u32,
-    damaged: Option<Unrestorable>,
+    damaged: Option<Unrestorable<'_>>,
 ) -> String {
     match damaged {
         Some(Unrestorable::Damaged) => "Cannot be restored: damaged.".to_owned(),
-        Some(Unrestorable::Newer) => "Cannot be restored: made by a newer Curvyo.".to_owned(),
+        Some(Unrestorable::Newer(since)) => format!("Cannot be read: needs {}.", needs_text(since)),
         None => format!("{} · {}", time_text(at, now), pages_text(pages)),
     }
 }
@@ -108,7 +116,7 @@ pub fn row_label(
     time: &str,
     pages: u32,
     changed: bool,
-    damaged: Option<Unrestorable>,
+    damaged: Option<Unrestorable<'_>>,
 ) -> String {
     let mut label = format!(
         "{}, last change {time}, {}",
@@ -120,7 +128,9 @@ pub fn row_label(
     }
     match damaged {
         Some(Unrestorable::Damaged) => label.push_str(", cannot be restored: damaged"),
-        Some(Unrestorable::Newer) => label.push_str(", cannot be restored: made by a newer Curvyo"),
+        Some(Unrestorable::Newer(since)) => {
+            label.push_str(&format!(", cannot be read: needs {}", needs_text(since)));
+        }
         None => {}
     }
     label
@@ -226,8 +236,22 @@ mod tests {
             "Cannot be restored: damaged."
         );
         assert_eq!(
-            row_line_two(t, NOW, 3, Some(Unrestorable::Newer)),
-            "Cannot be restored: made by a newer Curvyo."
+            row_line_two(t, NOW, 3, Some(Unrestorable::Newer(None))),
+            "Cannot be read: needs a newer Curvyo."
+        );
+        assert_eq!(
+            row_line_two(t, NOW, 3, Some(Unrestorable::Newer(Some("1.5")))),
+            "Cannot be read: needs Curvyo 1.5."
+        );
+        assert_eq!(
+            row_label(
+                Some("a.curvyo"),
+                "12:03",
+                1,
+                false,
+                Some(Unrestorable::Newer(Some("1.5")))
+            ),
+            "a.curvyo, last change 12:03, 1 page, cannot be read: needs Curvyo 1.5"
         );
     }
 

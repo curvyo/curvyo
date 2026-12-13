@@ -155,8 +155,8 @@ fn c07_damaged_row_line_two_has_the_ux_words() {
         "Cannot be restored: damaged."
     );
     assert_eq!(
-        row_line_two(at, at, 3, Some(Unrestorable::Newer)),
-        "Cannot be restored: made by a newer Curvyo."
+        row_line_two(at, at, 3, Some(Unrestorable::Newer(None))),
+        "Cannot be read: needs a newer Curvyo."
     );
 }
 
