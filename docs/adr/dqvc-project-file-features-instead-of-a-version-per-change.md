@@ -124,7 +124,7 @@ refusal at all; the few that do (an old build would draw, cut or burn wrongly) a
     non-required feature, otherwise the file is Damaged as before. Under an `optional` feature deleting it
     works and editing inside it does not; under `readonly` nothing is edited. It has no
     snapshot, so it is not drawn yet: the grey bounds placeholder needs a bounds key that the first new node
-    kind defines (open until then).
+    kind defines (open until then; no bounds convention exists for an unknown kind, and none is invented here).
 
 ## Consequences
 
@@ -137,9 +137,15 @@ refusal at all; the few that do (an old build would draw, cut or burn wrongly) a
 - Sync: the relay carries Loro updates, not files, so a `required` or `readonly` feature the other device
   lacks is handled at the pairing step as well. Built: the joiner compares the manifest of every document of
   the joined snapshot with its registry; `required` refuses the join ("Nothing was joined.", nothing is
-  written), `readonly` writes the file whole and it opens view only (updates in, none out). **Still open:** a
-  peer that adds such a feature to a document during a running session (where the joiner may hold unsaved
-  edits) is not detected; it needs the sync protocol to carry the registry.
+  written), `readonly` writes the file whole and it opens view only (updates in, none out). **Still open (needs a design):** a
+  peer that adds such a feature to a document during a running session is not detected. The manifest
+  is not in Loro, so the joiner sees only Loro updates that carry the new keys. Options: **(A)** the room's
+  snapshot and each presence record carry the sender's feature list, and a joiner that sees an unknown
+  non-optional feature goes view only for the rest of the session (small, needs a sync protocol field);
+  **(B)** a Loro-level marker (`features` map in the root map, written by the build that first uses a
+  feature), so every replica can read it from the data (a format change, a new ADR); **(C)** accept the
+  gap: the unsaved local edits of the older build are kept as they are and a save is refused only when the
+  file itself lists the feature. Recommendation: A. Until it is decided, nothing is built.
 - The pass-through is the same code for Save, autosave, recovery and relay snapshots (`pack_members`), so one
   change and one test set covers all four; the spike's three `#[ignore]`d tests become its acceptance tests.
 - The read-only mode is new UI (a notice, saving off): a UX note and the customer's word on the wording come
