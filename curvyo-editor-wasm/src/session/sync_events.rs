@@ -145,7 +145,10 @@ impl Session {
                 connection,
                 member,
                 payload,
-            } => presence(link, connection, member, &payload),
+            } => {
+                presence(link, connection, member, &payload);
+                self.check_peer_features();
+            }
             SessionEvent::PresenceGone { connection } => {
                 link.peers.remove(&connection);
             }
