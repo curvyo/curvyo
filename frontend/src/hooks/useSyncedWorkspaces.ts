@@ -17,6 +17,7 @@ import {
   resumeBackground,
 } from "@/lib/backgroundWorkspace";
 import { mintPeerId, wasmReady } from "@/lib/editorSession";
+import { endedStep } from "@/lib/endedRunner";
 import { RETRY_MS, type SwitchOnResult, UnreachableWorkspaces } from "@/lib/unreachableWorkspaces";
 import { commitShare, prepareShare, toHex, type ShareEntry } from "@/lib/workspaceShare";
 import type { RecentWorkspaceData } from "@/lib/workspaceRows";
@@ -100,6 +101,8 @@ export interface SyncedWorkspacesDeps {
   recentsChanged: () => void;
   /** The Share tab's server address as typed, for an alert about another server. */
   tabServer: () => string;
+  /** Writes workspace `id` switched off in the devices list (the server deleted its room). */
+  stopSyncing: (id: string, name: string) => void;
 }
 
 export interface SyncedWorkspacesApi {
@@ -429,6 +432,19 @@ export function useSyncedWorkspaces(deps: SyncedWorkspacesDeps): SyncedWorkspace
       }
       if (runner) {
         if (!runner.live) {
+          const step = endedStep(runner.connection.ended, group.is_online());
+          if (step === "wait") {
+            // The server deleted the room and the list cannot be written now: no dialling.
+            continue;
+          }
+          if (step === "write-off") {
+            // The server deleted the room: this device writes the workspace off (switched off in
+            // the devices list) and never dials it again.
+            depsRef.current.stopSyncing(workspace.id, workspace.name);
+            retryAtRef.current.delete(workspace.id);
+            void runner.stop();
+            continue;
+          }
           // Refused (not admitted yet) or ended: stop, and try again later.
           retryAtRef.current.set(workspace.id, now + RETRY_MS);
           void runner.stop();

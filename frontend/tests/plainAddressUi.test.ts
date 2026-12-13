@@ -214,6 +214,7 @@ function workspaceProps(context: Record<string, boolean>, devicesOn: boolean) {
       reconnect: noop,
     },
     participants: null,
+    serverDelete: { state: { phase: "idle", error: "", asked: null }, open: noop, cancel: noop, request: noop, ok: noop, wentLocal: 0 },
     onReturnFocus: noop,
   };
 }

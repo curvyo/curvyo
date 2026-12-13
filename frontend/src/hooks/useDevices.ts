@@ -190,6 +190,8 @@ export function useDevices(
     return shown && !shown.joining ? shown.id : "";
   }, []);
 
+  /** `stopSyncing`, defined below: the background workspaces call it for a deleted room. */
+  const stopSyncingRef = useRef<(id: string, name: string) => void>(() => undefined);
   const synced = useSyncedWorkspaces({
     group: () => groupRef.current,
     record: recordRef,
@@ -205,6 +207,7 @@ export function useDevices(
     ownMember: () => viewRef.current?.rows.find((row) => row.own)?.member ?? "",
     recentsChanged: () => refs.current.workspace.reloadRecents(),
     tabServer: () => refs.current.collab.server,
+    stopSyncing: (id, name) => stopSyncingRef.current(id, name),
   });
   const syncedRef = useRef(synced);
   useEffect(() => {
@@ -872,6 +875,24 @@ export function useDevices(
     return "";
   }, [getSession, openWorkspaceId]);
 
+  /** Writes workspace `id` switched off after the server deleted its room. */
+  const stopSyncing = useCallback(
+    (id: string, name: string) => {
+      const group = groupRef.current;
+      if (!group || !group.is_online() || !viewRef.current?.workspaces.some((w) => w.id === id && w.on)) {
+        return;
+      }
+      group.switch_workspace(id, name, false);
+      groupTransport.current?.drain();
+      void persist(group);
+    },
+    [persist],
+  );
+
+  useEffect(() => {
+    stopSyncingRef.current = stopSyncing;
+  }, [stopSyncing]);
+
   /** Clears the `left` mark of workspace `id` (Sync again, ux-notes 5.4): the entry is written
    * switched off without the mark, and this resolves once the relay stored it (`false` after
    * 10 s or offline: nothing connects then). */
@@ -1085,6 +1106,7 @@ export function useDevices(
     retryNow,
     leavePerson,
     clearLeft,
+    stopSyncing,
     leftIds: view ? view.workspaces.filter((w) => w.left).map((w) => w.id) : [],
     ownMembers: view && !view.removed ? view.rows.map((row) => row.member).filter((m) => m !== "") : [],
     switching,

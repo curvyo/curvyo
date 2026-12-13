@@ -63,6 +63,9 @@ export interface ShareView {
   people?: SharePerson[];
   /** The shared workspace's link (`specs/0095-workspace`). */
   workspace?: WorkspaceShareView | null;
+  /** The server deleted the room (`specs/yccg-cloud` criterion 12): whether this device asked
+   * for it, and the alert's words; `null` while the room exists. */
+  deleted?: { requested: boolean; alert: string } | null;
 }
 
 /** One person of the people view: its line and its devices' member ids. */
@@ -82,6 +85,28 @@ export interface WorkspaceShareView {
   documentLine: string;
   people: string;
   joining: boolean;
+  /** The room's use and its refused writes (ux-notes 7.1 to 7.3); every text may be empty. */
+  storage?: WorkspaceStorageView;
+  /** "Delete from server" (ux-notes 7.4). */
+  delete?: WorkspaceDeleteView;
+}
+
+/** The words of the room's server storage: the tooltip and description ("Server storage: 1.2 GB
+ * of 2 GB."), the line from 90 percent, and the alert of a refused write. */
+export interface WorkspaceStorageView {
+  description: string;
+  line: string;
+  alert: string;
+}
+
+/** What "Delete from server" needs: whether this device may ask, the reason if not, the
+ * confirm's sentence, whether the answer is awaited and the failure sentence of the last try. */
+export interface WorkspaceDeleteView {
+  admin: boolean;
+  blocker: string;
+  sentence: string;
+  deleting: boolean;
+  failed: string;
 }
 
 /** The invite on screen. */
@@ -134,6 +159,11 @@ export interface CollaborationApi {
   deviceKeys: (room: string, retry: () => void) => Promise<DeviceKeys | null>;
   /** Carries out what `session` just queued on the transport (a shared workspace's start). */
   drive: (session: SessionLike) => void;
+  /** Asks the server to delete the open shared workspace's room; "" when the request went out,
+   * else the sentence why not. */
+  deleteFromServer: () => string;
+  /** Drops the link of a workspace the server deleted: it is local from now on. */
+  endDeleted: () => void;
 }
 
 /** This device's identity (hex) and a room's epoch keys. */
@@ -464,6 +494,22 @@ export function useCollaboration(editor: EditorSession): CollaborationApi {
 
   const drive = useCallback((session: SessionLike) => carry(transportRef.current, session), []);
 
+  const deleteFromServer = useCallback(() => {
+    const session = getSession();
+    if (!session) {
+      return "";
+    }
+    const refusal = session.delete_from_server();
+    carry(transportRef.current, session);
+    return refusal;
+  }, [getSession]);
+
+  const endDeleted = useCallback(() => {
+    getSession()?.drop_ended_link();
+    // The invite of the deleted room is dead: Share again must not show it.
+    setInvite(null);
+  }, [getSession]);
+
   const submitPassphrase = useCallback((text: string) => {
     passphraseRef.current = text;
     const pending = pendingRef.current;
@@ -497,5 +543,7 @@ export function useCollaboration(editor: EditorSession): CollaborationApi {
     submitPassphrase,
     deviceKeys: keysFor,
     drive,
+    deleteFromServer,
+    endDeleted,
   };
 }
