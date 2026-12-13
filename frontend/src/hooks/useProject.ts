@@ -290,7 +290,11 @@ export function useProject(deps: ProjectDeps): ProjectApi {
   const refreshDirty = useCallback(() => {
     // View only is read from the session in the same pass; the title follows it.
     const notice = parseViewOnly(depsRef.current.editor.getSession()?.view_only_notice() ?? "");
+    const changedViewOnly = isViewOnly() !== (notice !== null);
     setViewOnly(notice);
+    if (changedViewOnly) {
+      void invoke("set_view_only", { viewOnly: notice !== null }).catch(() => undefined);
+    }
     const next = depsRef.current.editor.getSession()?.is_dirty() ?? false;
     if (next === dirtyRef.current) {
       return;

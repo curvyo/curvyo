@@ -1,4 +1,5 @@
 import { PanelTooltipScope } from "@/components/ui/tooltip";
+import { useViewOnly } from "@/lib/viewOnlyStore";
 import { useFramePage } from "@/hooks/useFramePage";
 import { Frame, Plus, TriangleAlert } from "lucide-react";
 import { GLYPH } from "@/components/ui/looks";
@@ -196,6 +197,7 @@ export function PropertiesPanel({
   onNewMaterial,
 }: PropertiesPanelProps) {
   const { open, setOpen } = panelOpen;
+  const viewOnly = useViewOnly();
   /** The "Fixture jobs" check: each press expands that section and focuses its pick (`specs/0029` P15). */
   const [fixturePickRequest, setFixturePickRequest] = useState(0);
   // The Library tab's document count for the header's subject line (`specs/0137` UX notes 3).
@@ -615,13 +617,17 @@ export function PropertiesPanel({
           <TabsContent
             value={doc.view.activeTab}
             tabIndex={-1}
+            // View only: the editing controls of Style, Document and Layers are inert and dimmed,
+            // the pause pattern of a Document preview (ADR dqvc decision 3, UX notes §3).
+            inert={viewOnly !== null && (doc.view.content === "style" || doc.view.content === "document" || doc.view.content === "layers")}
             className={
-              doc.view.content === "history" ||
+              (viewOnly !== null && (doc.view.content === "style" || doc.view.content === "document" || doc.view.content === "layers") ? "opacity-40 " : "") +
+              (doc.view.content === "history" ||
               doc.view.content === "layers" ||
               doc.view.content === "fonts" ||
               doc.view.content === "library"
                 ? "flex min-h-0 flex-1 flex-col outline-none"
-                : "outline-none"
+                : "outline-none")
             }
           >
             {doc.view.content === "file" ? (

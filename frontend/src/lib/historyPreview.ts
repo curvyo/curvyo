@@ -59,8 +59,8 @@ export function rowHintAriaName(name: string): string {
 
 /** Whether the panel's Undo, Redo and Wipe are disabled: a document preview pauses editing
  * (criterion 19). */
-export function historyButtonsPaused(state: PreviewState): boolean {
-  return state.kind === "document";
+export function historyButtonsPaused(state: PreviewState, viewOnly = false): boolean {
+  return state.kind === "document" || viewOnly;
 }
 
 /** What a key does on a row of the History list (criteria 9, 10 and 14): Enter applies the

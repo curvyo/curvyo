@@ -15,6 +15,7 @@ import type { EditorSession } from "@/hooks/useEditorSession";
 import { FoldRow, StepRow } from "@/components/panel/HistoryRow";
 import { useHistoryList } from "@/hooks/useHistoryList";
 import { useBusyWindow } from "@/hooks/useRailCommands";
+import { useViewOnly } from "@/lib/viewOnlyStore";
 import { NO_PREVIEW, applyNotice, historyButtonsPaused, parsePreview } from "@/lib/historyPreview";
 import { setPreviewState, usePreviewState } from "@/lib/historyPreviewStore";
 import {
@@ -471,7 +472,7 @@ function HistoryHeader({
 }) {
   const { historyNames, pressHistory, canvasNotice, historyBusy } = editor;
   // A document preview pauses editing: Undo and Redo are disabled (`0042` criterion 19).
-  const paused = historyButtonsPaused(usePreviewState());
+  const paused = historyButtonsPaused(usePreviewState(), useViewOnly() !== null);
   const { scope, info, hasGroup, choose } = historyScope;
   const [now] = useState(() => new Date());
   const objectScope = scope === "object" && info !== null;
@@ -599,7 +600,7 @@ function WipeFooter({
   } = editor;
   const objectScope = scope === "object";
   // A document preview pauses editing: Wipe is disabled (`0042` criterion 19).
-  const paused = historyButtonsPaused(usePreviewState());
+  const paused = historyButtonsPaused(usePreviewState(), useViewOnly() !== null);
   const question = objectScope ? objectWipeQuestion(total) : wipeQuestion(total);
   const showNotice = showHistoryNotice;
   const [confirming, setConfirming] = useState(false);

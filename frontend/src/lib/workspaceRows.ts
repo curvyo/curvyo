@@ -131,7 +131,7 @@ export function parseProbe(outcome: { png: Uint8Array<ArrayBuffer> } | { error: 
     return { kind: "readable", png: outcome.png.length > 0 ? outcome.png : null };
   }
   const code = String(outcome.error);
-  return UNREADABLE_CODES.has(code) ? { kind: "unreadable", code } : null;
+  return UNREADABLE_CODES.has(code) || code === "newer" || code.startsWith("newer:") ? { kind: "unreadable", code } : null;
 }
 
 /** Probes the document at `path` through `call` (the host's raw `probe_workspace_document`). */
