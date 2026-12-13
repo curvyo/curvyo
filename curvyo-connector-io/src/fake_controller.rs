@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use curvyo_connector_core::{
-    ControllerCommand, ControllerInfo, Event, Feed, Job, Millimetres, check_frame,
+    ControllerCommand, ControllerInfo, ErrorCode, Event, Feed, Job, Millimetres, check_frame,
 };
 
 use crate::controller::{Advance, Controller};
@@ -155,7 +155,8 @@ impl FakeController {
             | ControllerCommand::Frame { .. }
             | ControllerCommand::GoTo { .. }
             | ControllerCommand::SetZero { .. }
-            | ControllerCommand::ReadSettings => {}
+            | ControllerCommand::ReadSettings
+            | ControllerCommand::WriteSettings { .. } => {}
             ControllerCommand::Pulse { length, .. } => {
                 self.pulse_until = Some(at + length.duration());
             }
@@ -288,6 +289,12 @@ impl Controller for FakeController {
         }
         if matches!(command, ControllerCommand::ReadSettings) {
             return vec![Event::SettingsNotAvailable];
+        }
+        if matches!(command, ControllerCommand::WriteSettings { .. }) {
+            return vec![Event::SettingsWriteFailed {
+                code: ErrorCode::NotAvailable,
+                text: "This controller has no settings to write.".to_owned(),
+            }];
         }
         if let ControllerCommand::GoTo { target, feed } = command {
             return self.go_to(*target, *feed, at);

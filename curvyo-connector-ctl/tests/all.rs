@@ -9,12 +9,16 @@
 mod acceptance_0128_tester;
 #[path = "acceptance_0174_tester.rs"]
 mod acceptance_0174_tester;
+#[path = "acceptance_3q0n_s1_tester.rs"]
+mod acceptance_3q0n_s1_tester;
 #[path = "analyse_0174.rs"]
 mod analyse_0174;
 #[path = "ctl_owner_0128.rs"]
 mod ctl_owner_0128;
 #[path = "ctl_setup_0128.rs"]
 mod ctl_setup_0128;
+#[path = "settings_3q0n.rs"]
+mod settings_3q0n;
 
 /// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
 /// or as a `[[test]]` of `Cargo.toml`.

@@ -135,6 +135,8 @@ mod library_browser_budget;
 mod library_fonts_cpu_budget;
 #[path = "machine_profile_budget.rs"]
 mod machine_profile_budget;
+#[path = "machine_settings_3q0n_budget.rs"]
+mod machine_settings_3q0n_budget;
 #[path = "manufacturing_budget.rs"]
 mod manufacturing_budget;
 #[path = "move_placement_cpu_time.rs"]

@@ -31,6 +31,8 @@ mod acceptance_0134_tester;
 mod acceptance_0142_tester;
 #[path = "acceptance_0173_tester.rs"]
 mod acceptance_0173_tester;
+#[path = "acceptance_3q0n_s1_tester.rs"]
+mod acceptance_3q0n_s1_tester;
 #[path = "avahi_0173.rs"]
 mod avahi_0173;
 #[path = "avahi_browse_0173.rs"]
@@ -93,6 +95,8 @@ mod grbl_tcp_0173;
 mod grbl_travel_0131;
 #[path = "grbl_virtual_cnc.rs"]
 mod grbl_virtual_cnc;
+#[path = "grbl_write_settings_3q0n.rs"]
+mod grbl_write_settings_3q0n;
 #[path = "home_fake.rs"]
 mod home_fake;
 #[path = "hooks_qg91.rs"]

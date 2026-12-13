@@ -9,7 +9,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use curvyo_connector_core::{ControllerCommand, ControllerInfo, Dialect, Event, Job};
+use curvyo_connector_core::{ControllerCommand, ControllerInfo, Dialect, ErrorCode, Event, Job};
 
 use crate::controller::{Advance, Controller};
 
@@ -287,6 +287,10 @@ impl Controller for GpglController {
             }],
             ControllerCommand::Pulse { .. } => vec![Event::PulseSkipped],
             ControllerCommand::ReadSettings => vec![Event::SettingsNotAvailable],
+            ControllerCommand::WriteSettings { .. } => vec![Event::SettingsWriteFailed {
+                code: ErrorCode::NotAvailable,
+                text: "This controller has no settings to write.".to_owned(),
+            }],
             ControllerCommand::StartAt { .. }
             | ControllerCommand::Frame { .. }
             | ControllerCommand::Unlock

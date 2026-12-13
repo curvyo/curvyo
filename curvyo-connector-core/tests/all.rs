@@ -17,6 +17,8 @@ mod acceptance_0118_2d_tester;
 mod acceptance_0118_2e_tester;
 #[path = "acceptance_0132_tester.rs"]
 mod acceptance_0132_tester;
+#[path = "acceptance_3q0n_s1_tester.rs"]
+mod acceptance_3q0n_s1_tester;
 #[path = "addons_qg91.rs"]
 mod addons_qg91;
 #[path = "chunk_assembly.rs"]
@@ -61,6 +63,8 @@ mod pause_pending_0133;
 mod require_home_0169;
 #[path = "restart_0118.rs"]
 mod restart_0118;
+#[path = "settings_fv64.rs"]
+mod settings_fv64;
 #[path = "state_machine.rs"]
 mod state_machine;
 

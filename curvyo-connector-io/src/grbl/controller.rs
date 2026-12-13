@@ -101,6 +101,10 @@ pub struct GrblController {
     pub(super) state: String,
     /// A settings read the app asked for waits for its `$$` (`specs/0174` J15).
     pub(super) read: Option<crate::grbl::settings_read::Read>,
+    /// A settings write waits for its lines (ADR fv64).
+    pub(super) write: Option<crate::grbl::settings_write::Write>,
+    /// The time of the last step or command, for the limits of what is sent from deep inside.
+    pub(super) now: Duration,
 }
 
 impl GrblController {
@@ -186,6 +190,8 @@ impl GrblController {
             spindle: false,
             state: String::new(),
             read: None,
+            write: None,
+            now: at,
         }
     }
 
@@ -203,7 +209,7 @@ impl GrblController {
         self.pulse = None;
         self.entering = None;
         self.recheck = None;
-        self.end_read(Err(texts::READ_LOST.to_owned()));
+        self.end_settings(texts::READ_LOST);
     }
 
     fn on_identify(&mut self, outcome: Outcome, at: Duration) {
@@ -337,6 +343,7 @@ impl GrblController {
         }
         self.jog_time(at);
         self.read_time(at);
+        self.write_time(at);
         if self
             .last_poll
             .is_none_or(|last| at >= last + self.poll_period())
@@ -377,6 +384,15 @@ impl GrblController {
         };
         if self.stop.is_some() {
             // A stop is still being confirmed; its end decides, never a new stream.
+            return;
+        }
+        if self.write.is_some() {
+            // A settings write in flight is milliseconds, but the job machine already took the
+            // start: it ends as a failed job rather than waiting for a stream that never comes.
+            self.events.push(Event::JobFailedWith {
+                elapsed_ms: 0,
+                detail: texts::WRITE_IN_FLIGHT.to_owned(),
+            });
             return;
         }
         let mode = self.guarded_laser_mode(&self.settings);
@@ -520,6 +536,7 @@ impl Controller for GrblController {
         if self.closed || self.identify.is_some() {
             return Vec::new();
         }
+        self.now = at;
         if let Some(stream) = self.stream.as_mut() {
             stream.tick(at);
         }
@@ -552,7 +569,8 @@ impl Controller for GrblController {
             ControllerCommand::SetZero { axes } => self.set_zero(*axes),
             ControllerCommand::GoTo { target, feed } => self.go_to(*target, feed.0, at),
             ControllerCommand::Pulse { power, length } => self.pulse(*power, *length),
-            ControllerCommand::ReadSettings => self.read_settings(at),
+            ControllerCommand::ReadSettings => self.read_settings(),
+            ControllerCommand::WriteSettings { rows } => self.write_settings(rows),
         }
         std::mem::take(&mut self.events)
     }
@@ -561,6 +579,7 @@ impl Controller for GrblController {
         if self.closed {
             return Advance::default();
         }
+        self.now = at;
         let lines = self.lines.push(read);
         self.during_homing(at);
         let answered = lines.iter().any(|l| l.starts_with('<'));
@@ -638,6 +657,42 @@ impl Controller for GrblController {
 mod tests {
     use super::*;
     use crate::grbl::identify::RESET;
+
+    /// A start that reaches the controller while a settings write is in flight ends as a failed
+    /// job, not silently, and no byte of the job goes out.
+    #[test]
+    fn a_start_during_a_settings_write_fails_visibly_and_streams_nothing() {
+        use curvyo_connector_core::{Dialect, Job, JobKind, JobMode};
+        let mut c = GrblController::new("/dev/ttyUSB0", 115_200, Timing::default(), Duration::ZERO);
+        c.identify = None;
+        c.state = "Idle".to_owned();
+        c.settings.set(32, "1");
+        c.out.clear();
+        c.write_settings(&[]);
+        let sent_by_write = std::mem::take(&mut c.out);
+        assert_eq!(sent_by_write, b"$$\n");
+        let job = Job {
+            job_id: curvyo_connector_core::Uuid::nil(),
+            name: "a.gcode".to_owned(),
+            kind: JobKind::Job,
+            dialect: Dialect::Gcode,
+            mode: Some(JobMode::Laser),
+            text: "G21\nG1 X5 F300 S100\n".into(),
+        };
+        let events = c.command(
+            &ControllerCommand::Start { job_id: job.job_id },
+            Some(&job),
+            Duration::ZERO,
+        );
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::JobFailedWith { .. })),
+            "{events:?}"
+        );
+        assert!(c.stream.is_none());
+        assert!(c.out.is_empty(), "no job byte went out");
+    }
 
     #[test]
     fn the_first_byte_is_the_soft_reset() {

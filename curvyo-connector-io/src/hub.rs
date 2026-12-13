@@ -11,6 +11,7 @@ mod owner;
 mod pairing;
 mod service;
 mod settings_read;
+mod settings_write;
 mod setup;
 
 use std::collections::{HashSet, VecDeque};
@@ -39,6 +40,7 @@ use link::{fake_of, serial_port_of};
 use notices::Notices;
 pub use service::wall_now;
 pub use settings_read::ReadStart;
+pub use settings_write::WriteStart;
 pub use setup::{ExitReason, HubMode};
 
 /// Settings of the fake controller.
@@ -171,6 +173,8 @@ pub(crate) struct Inner {
     sessions: Vec<SessionEntry>,
     /// The connections that wait for the answer of the one `$$` in flight (`specs/0174` J14).
     read_waiters: Vec<Sender<Message>>,
+    /// The connection that waits for the one settings write in flight (ADR fv64), and its name.
+    write_waiter: Option<(Sender<Message>, String)>,
     /// Where a controller change goes: the supervisor of the controller thread.
     supervisor: Option<Sender<curvyo_connector_core::ControllerConfig>>,
     /// Who configured the connector, from which address (A7).
@@ -305,6 +309,7 @@ impl Hub {
                 epoch: 0,
                 sessions: Vec::new(),
                 read_waiters: Vec::new(),
+                write_waiter: None,
                 supervisor: None,
                 configured_by: None,
                 window_told: false,
@@ -492,7 +497,16 @@ impl Hub {
         while let Some(event) = queue.pop_front() {
             if matches!(
                 event,
-                Event::SettingsRead(_)
+                Event::SettingsWritten { .. }
+                    | Event::SettingLogged { .. }
+                    | Event::SettingsWriteFailed { .. }
+            ) {
+                self.finish_write(inner, event);
+                continue;
+            }
+            if matches!(
+                event,
+                Event::SettingsRead(..)
                     | Event::SettingsNotRead(_)
                     | Event::SettingsNotAvailable
                     | Event::SettingsRefused(_)

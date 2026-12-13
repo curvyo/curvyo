@@ -29,7 +29,13 @@ fn ortur() -> ControllerSettings {
 fn the_read_request_answer_and_errors_match_their_goldens() {
     let cases = [
         ("read_settings", Message::ReadSettings),
-        ("settings_read", Message::SettingsRead { settings: ortur() }),
+        (
+            "settings_read",
+            Message::SettingsRead {
+                settings: ortur(),
+                table: curvyo_connector_core::SettingsTable::default(),
+            },
+        ),
         (
             "error_not_available",
             Message::Error {

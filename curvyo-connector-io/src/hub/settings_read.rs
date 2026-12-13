@@ -50,7 +50,7 @@ impl Hub {
     /// The `$$` ended: every waiting connection gets the same answer, and none waits any more.
     pub(super) fn finish_read(inner: &mut Inner, event: Event) {
         let answer = match event {
-            Event::SettingsRead(settings) => Message::SettingsRead { settings },
+            Event::SettingsRead(settings, table) => Message::SettingsRead { settings, table },
             Event::SettingsNotRead(text) => error(ErrorCode::NotRead, text),
             Event::SettingsNotAvailable => error(
                 ErrorCode::NotAvailable,
@@ -69,6 +69,7 @@ impl Hub {
 
     /// The controller goes away: a read in flight cannot finish.
     pub(super) fn fail_read(inner: &mut Inner) {
+        Self::fail_write(inner);
         Self::finish_read(
             inner,
             Event::SettingsNotRead("The controller was lost while its settings were read.".into()),

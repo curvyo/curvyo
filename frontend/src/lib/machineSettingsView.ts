@@ -1,0 +1,191 @@
+/**
+ * The Machine pane's Settings tab (`specs/3q0n-machine-setup-and-jog` slice 1, UX notes section 1):
+ * the session's view of the table as the panel reads it, the cause a button is greyed for, the
+ * failure lines of the host's answers and the words of the footer. Pure, so it is tested without
+ * a window; the rules (catalogue, tolerance, rows to write) are the session's.
+ */
+import type { LinkEntry } from "./connectorLink.ts";
+
+/** One row of the table, as `machine_settings_view_json` sends it. */
+export interface SettingRow {
+  key: string;
+  name: string;
+  kind: "number" | "switch" | "mask" | "raw" | "text";
+  value: string;
+  unit: string;
+  was: string | null;
+  changed: boolean;
+  invalid: boolean;
+  unknown: boolean;
+  editable: boolean;
+  axes: number;
+}
+
+export interface SettingGroup {
+  name: string;
+  rows: SettingRow[];
+  changed: number;
+}
+
+export interface SettingsControl {
+  enabled: boolean;
+  cause: string | null;
+  busy: boolean;
+}
+
+export interface SettingsView {
+  not_read: boolean;
+  member: boolean;
+  groups: SettingGroup[];
+  bar: { read: SettingsControl; write: SettingsControl | null; write_count: number; load: boolean; save: SettingsControl };
+  footer: { read_at_ms: number | null; answered: number; changed: number };
+  failure: string | null;
+}
+
+/** The host's answer to `connector_write_settings`. */
+export type WriteAnswer =
+  | { kind: "written"; results: { key: string; result: string; text?: string }[]; table: Record<string, string> }
+  | { kind: "notAvailable"; why: "kind" | "oldConnector" | "maintenance" }
+  | { kind: "refused"; message: string }
+  | { kind: "ownerRequired"; message: string }
+  | { kind: "failed"; message: string };
+
+/** The host's answer to `connector_read_settings`, with the table. */
+export type SettingsReadAnswer =
+  | { kind: "read"; settings: unknown; table?: Record<string, string> }
+  | { kind: "notAvailable"; why: "kind" | "oldConnector" | "maintenance" }
+  | { kind: "refused"; message: string }
+  | { kind: "failed"; message: string };
+
+/** The session's JSON as a view; `null` for anything else. */
+export function decodeSettingsView(text: string): SettingsView | null {
+  try {
+    const parsed = JSON.parse(text) as SettingsView | null;
+    return parsed !== null && typeof parsed === "object" && Array.isArray(parsed.groups) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Why the link cannot be used for settings, `null` when it can: the words of `0174` (UX 1.2). The
+ * job machine's own states are the session's. */
+export function linkCause(entry: LinkEntry, inTheApp: boolean): string | null {
+  if (!inTheApp) return "Not available in the browser";
+  if (entry.link === "not_paired" || entry.link === "no_longer_paired") return "Not paired";
+  if (entry.link === "key_changed" || entry.readError !== null || entry.lost) return "Connection lost";
+  const controller = entry.controller;
+  if (controller === null) return "No controller found";
+  if (controller.dialect !== undefined && controller.dialect !== "gcode") return "Not available for this controller";
+  if (controller.name !== "GRBL") return "Not available for this controller";
+  return null;
+}
+
+/** The link the session needs for its enabling: the cause, the state name and the role. */
+export function linkJson(entry: LinkEntry, inTheApp: boolean): string {
+  return JSON.stringify({
+    cause: linkCause(entry, inTheApp),
+    state: entry.status?.state.name ?? null,
+    // An unknown role (the browser, no pairing yet, before the first status) keeps the owner's
+    // layout, with Read and Write greyed by their cause; a member is told by the connector.
+    owner: entry.session?.role !== "Member",
+  });
+}
+
+/** The failure line of a read that did not read (the table keeps its last values). */
+export function readFailure(answer: SettingsReadAnswer): string | null {
+  switch (answer.kind) {
+    case "refused":
+      return `Read failed: ${answer.message.replace(/^Settings are not read now: /, "").replace(/\.$/, "")}.`;
+    case "failed":
+      return "Read failed: no answer from the controller.";
+    case "notAvailable":
+      return answer.why === "oldConnector" ? "Read failed: the connector is too old." : "Read failed: not available for this controller.";
+    case "read":
+      return null;
+  }
+}
+
+/** The failure line of a write that did not run at all; a refused row comes with the results. */
+export function writeFailure(answer: WriteAnswer): string | null {
+  switch (answer.kind) {
+    case "refused":
+      return `Write failed: ${answer.message.replace(/^Settings are not written now: /, "").replace(/\.$/, "")}.`;
+    case "ownerRequired":
+      return "Only an owner changes machine settings.";
+    case "failed":
+      return "Write failed: no answer from the controller.";
+    case "notAvailable":
+      return answer.why === "oldConnector" ? "Write failed: the connector is too old." : "Write failed: not available for this controller.";
+    case "written":
+      return null;
+  }
+}
+
+/** `14:05` of a Unix time in milliseconds, in the viewer's time zone. */
+export function clockText(ms: number): string {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+/** "Read at 14:05 · 74 settings · 2 changed" (UX 1.1); "Not read" before the first read. */
+export function footerText(view: SettingsView, cause: string | null): string {
+  const parts: string[] = [];
+  if (view.footer.read_at_ms === null) {
+    parts.push("Not read");
+  } else {
+    parts.push(`Read at ${clockText(view.footer.read_at_ms)}`);
+    parts.push(`${view.footer.answered} settings`);
+  }
+  if (view.footer.changed > 0) parts.push(`${view.footer.changed} changed`);
+  if (cause !== null && view.bar.read.cause === cause) parts.push(cause);
+  return parts.join(" · ");
+}
+
+/** A number with the thousands grouped and the controller's decimals kept: `20040.000` is
+ * `20,040.000`; anything that is no plain number stays as it is. */
+export function groupedValue(value: string): string {
+  const match = /^(-?)(\d+)(\.\d+)?$/.exec(value);
+  if (!match) return value;
+  const whole = match[2].replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${match[1]}${whole}${match[3] ?? ""}`;
+}
+
+/** The value as the field shows it: grouped, with its unit as the field's suffix. */
+export function fieldText(row: SettingRow): string {
+  return row.kind === "number" ? groupedValue(row.value) : row.value;
+}
+
+/** "Changed, was 8,000 mm/min" (UX 1.6). */
+export function changedText(row: SettingRow): string {
+  const was = row.was === null ? "not listed" : `${groupedValue(row.was)}${row.unit ? ` ${row.unit}` : ""}`;
+  return `Changed, was ${was}`;
+}
+
+/** The word a switch shows: its value. */
+export function switchWord(row: SettingRow): "On" | "Off" {
+  return Number(row.value) !== 0 ? "On" : "Off";
+}
+
+/** The axis letters of a mask's cells. */
+export const AXIS_LETTERS = ["X", "Y", "Z", "A", "B", "C"] as const;
+
+/** A member's mask: "Inverted: X, Y" or "Inverted: none" (UX 1.7). */
+export function maskWords(row: SettingRow): string {
+  const bits = Number(row.value);
+  const names = AXIS_LETTERS.slice(0, row.axes).filter((_, i) => (bits & (1 << i)) !== 0);
+  return names.length === 0 ? "Inverted: none" : `Inverted: ${names.join(", ")}`;
+}
+
+/** The plain text of a member's (or any non-editable) value. */
+export function plainText(row: SettingRow): string {
+  if (row.unknown) return "Unknown";
+  if (row.kind === "switch") return switchWord(row);
+  if (row.kind === "mask") return maskWords(row);
+  return row.unit ? `${fieldText(row)} ${row.unit}` : fieldText(row);
+}
+
+/** The suggested name of a saved file: "<profile name> settings.txt". */
+export function fileName(profileName: string): string {
+  const clean = profileName.replace(/[\\/:*?"<>|]+/g, " ").trim();
+  return `${clean === "" ? "Machine" : clean} settings.txt`;
+}

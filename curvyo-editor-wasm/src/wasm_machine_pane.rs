@@ -1,0 +1,77 @@
+//! Thin host bridge of the Machine pane's Settings tab (ADR me2y decision 4): the view, an edit,
+//! revert, Load, Save and the write request, and the two answers the app brings back. All rules
+//! live in the session and in `curvyo-connector-core`.
+
+use wasm_bindgen::prelude::*;
+
+use crate::wasm_api::WasmSession;
+
+#[allow(clippy::cast_possible_truncation)] // a Unix time in milliseconds
+fn millis(now_ms: f64) -> i64 {
+    now_ms as i64
+}
+
+#[wasm_bindgen]
+impl WasmSession {
+    /// The Settings tab of profile `id` as JSON; `link` is `{"cause","state","owner"}`.
+    pub fn machine_settings_view_json(&self, id: &str, link: &str) -> String {
+        self.session.machine_settings_view_json(id, link)
+    }
+
+    /// How many settings of profile `id` differ from the controller.
+    pub fn machine_settings_changed(&self, id: &str) -> u32 {
+        self.session.machine_settings_changed(id)
+    }
+
+    /// The panel waits for `"reading"` or `"writing"`, or for nothing (`""`).
+    pub fn machine_settings_busy(&mut self, id: &str, busy: &str) {
+        self.session.machine_settings_busy(id, Some(busy));
+    }
+
+    /// A read or write ended without an answer: the status line.
+    pub fn machine_settings_failed(&mut self, id: &str, message: &str) {
+        self.session.machine_settings_failed(id, message);
+    }
+
+    /// Takes the app's read answer as JSON `{"settings","table"}`. False when it is not one.
+    pub fn machine_settings_take_read(&mut self, id: &str, answer: &str, now_ms: f64) -> bool {
+        self.session
+            .machine_settings_take_read(id, answer, millis(now_ms))
+    }
+
+    /// Takes the app's write answer as JSON `{"results","table"}`. False when it is not one.
+    pub fn machine_settings_take_written(&mut self, id: &str, answer: &str, now_ms: f64) -> bool {
+        self.session
+            .machine_settings_take_written(id, answer, millis(now_ms))
+    }
+
+    /// The maker typed `text` into the row of `key`: `{}` or `{"error"}`.
+    pub fn machine_settings_edit(&mut self, id: &str, key: &str, text: &str) -> String {
+        self.session.machine_settings_edit(id, key, text)
+    }
+
+    /// A switch flips, or axis `bit` of a mask toggles. Whether it changed.
+    pub fn machine_settings_toggle(&mut self, id: &str, key: &str, bit: u8) -> bool {
+        self.session.machine_settings_toggle(id, key, bit)
+    }
+
+    /// Reverts the row of `key` to the value read.
+    pub fn machine_settings_revert(&mut self, id: &str, key: &str) -> bool {
+        self.session.machine_settings_revert(id, key)
+    }
+
+    /// Load: the file's text becomes edits; `{"skipped":[..]}` or `{"error"}`.
+    pub fn machine_settings_load(&mut self, id: &str, text: &str) -> String {
+        self.session.machine_settings_load(id, text)
+    }
+
+    /// Save: the `$n=v` lines of the values shown, empty with nothing to save.
+    pub fn machine_settings_save_text(&self, id: &str) -> String {
+        self.session.machine_settings_save_text(id)
+    }
+
+    /// The `WriteSettings` rows as `{"rows":[..]}`, `{}` when nothing differs.
+    pub fn machine_settings_write_request(&self, id: &str) -> String {
+        self.session.machine_settings_write_request(id)
+    }
+}

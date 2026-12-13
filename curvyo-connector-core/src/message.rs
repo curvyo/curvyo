@@ -9,6 +9,7 @@ use crate::config::ConnectorConfig;
 use crate::focus::{Pulse, within_reach};
 use crate::jog::{Feed, JogAxis, JogDirection, JogStep, ZeroAxes};
 use crate::millimetres::Millimetres;
+use crate::settings_table::{SettingResult, SettingWrite, SettingsTable};
 
 pub use crate::dialect::Dialect;
 
@@ -305,8 +306,14 @@ pub enum Message {
     /// Asks for a `Status`.
     GetStatus,
     /// Asks the controller for its settings with a fresh `$$`; answered `SettingsRead` or an
-    /// `Error` (`specs/0174` J13). Reads only: no setting is ever written.
+    /// `Error` (`specs/0174` J13).
     ReadSettings,
+    /// Writes settings, one `$<n>=<v>` per row, an owner's only (ADR fv64); answered
+    /// `SettingsWritten` or an `Error`.
+    WriteSettings {
+        /// The rows, at most 200, every key once.
+        rows: Vec<SettingWrite>,
+    },
     /// Announces a job; `JobChunk`s follow.
     SubmitJob {
         /// The job.
@@ -599,6 +606,16 @@ pub enum Message {
     SettingsRead {
         /// What the controller reported.
         settings: ControllerSettings,
+        /// Every setting it answered, as it printed them; left out when empty.
+        #[serde(default, skip_serializing_if = "SettingsTable::is_empty")]
+        table: SettingsTable,
+    },
+    /// Answer to `WriteSettings`, to the asking connection alone.
+    SettingsWritten {
+        /// One result per row, in the request's order.
+        results: Vec<SettingResult>,
+        /// The table the controller printed after the writes.
+        table: SettingsTable,
     },
     /// The job is assembled: `Ready`, or in the job list at `position`.
     JobAccepted {

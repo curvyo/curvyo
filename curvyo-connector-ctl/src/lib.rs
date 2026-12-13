@@ -18,6 +18,7 @@ mod passphrase;
 mod people;
 mod reset;
 mod secrets;
+mod settings;
 mod setup;
 mod texts;
 
@@ -30,6 +31,7 @@ pub use args::{Command, Target};
 pub use context::Context;
 pub use error::CtlError;
 pub use known::{KNOWN_FILE, Known};
+pub use settings::SettingsVerb;
 
 use crate::args::parse;
 use crate::texts::{HELP, command_help};
@@ -84,6 +86,9 @@ fn dispatch(command: &Command, ctx: &mut Context) -> Result<(String, Option<CtlE
         Command::Login { address, code } => done(login::login(ctx, address, code)?),
         Command::Logout(c) => done(login::logout(ctx, c.as_deref())?),
         Command::Whoami(c) => done(login::whoami(ctx, c.as_deref())?),
+        Command::Settings { connector, verb } => {
+            settings::settings(ctx, connector.as_deref(), verb)?
+        }
     })
 }
 

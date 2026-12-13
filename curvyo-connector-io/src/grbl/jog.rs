@@ -97,6 +97,7 @@ impl GrblController {
             || self.home_in_flight()
             || self.alarmed
             || self.pulse.is_some()
+            || self.write.is_some()
     }
 
     fn capped(&self, axis: JogAxis, feed: f64) -> f64 {

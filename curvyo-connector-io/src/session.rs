@@ -71,6 +71,8 @@ struct Session {
     holding: bool,
     /// The answer of a `ReadSettings` this connection waits for.
     read_wait: Option<Receiver<Message>>,
+    /// The answer of a `WriteSettings` this connection waits for.
+    write_wait: Option<Receiver<Message>>,
     /// The tasks this connection follows once it asked for them.
     service_updates: Option<Receiver<Message>>,
     /// The client asked for the units form of the maintenance tasks (MM11).
@@ -151,6 +153,7 @@ pub fn serve(
         maintenance_epoch: None,
         holding: false,
         read_wait: None,
+        write_wait: None,
         service_updates: None,
         service_units: false,
         addon_updates: None,
@@ -193,6 +196,21 @@ fn silent_too_long(
 fn is_idle(error: &tungstenite::Error) -> bool {
     matches!(error, tungstenite::Error::Io(e)
         if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut))
+}
+
+/// The messages a settings write in flight holds back: they make the controller move or stream.
+fn starts_motion_or_job(message: &Message) -> bool {
+    matches!(
+        message,
+        Message::Start { .. }
+            | Message::Resume { .. }
+            | Message::RestartFromLine { .. }
+            | Message::Home
+            | Message::Jog { .. }
+            | Message::JogKeep
+            | Message::GoToPoint { .. }
+            | Message::SetZero { .. }
+    )
 }
 
 fn send_frame(socket: &mut Socket, frame: &Frame) -> bool {
@@ -289,6 +307,14 @@ impl Session {
             && let Ok(answer) = wait.try_recv()
         {
             self.read_wait = None;
+            if !send(socket, answer) {
+                return false;
+            }
+        }
+        if let Some(wait) = &self.write_wait
+            && let Ok(answer) = wait.try_recv()
+        {
+            self.write_wait = None;
             if !send(socket, answer) {
                 return false;
             }
@@ -399,6 +425,16 @@ impl Session {
 
     fn on_logged_in(&mut self, socket: &mut Socket, message: Message, peer: &Peer) -> bool {
         let now = Instant::now();
+        if starts_motion_or_job(&message) && self.hub.settings_write_in_flight() {
+            // A start or a move between two setting lines would take their `ok`s.
+            return send(
+                socket,
+                error(
+                    ErrorCode::WrongState,
+                    "Settings are being written; try again in a moment.",
+                ),
+            );
+        }
         match message {
             Message::Home
             | Message::Jog { .. }
@@ -413,6 +449,18 @@ impl Session {
                     true
                 }
             },
+            Message::WriteSettings { rows } => {
+                if let Err(e) = curvyo_connector_core::check_rows(&rows) {
+                    return send(socket, error(ErrorCode::Malformed, &e.to_string()));
+                }
+                match self.hub.write_settings(rows, &peer.name, now) {
+                    crate::hub::WriteStart::Answer(answer) => send(socket, *answer),
+                    crate::hub::WriteStart::Wait(receiver) => {
+                        self.write_wait = Some(receiver);
+                        true
+                    }
+                }
+            }
             Message::GetServiceTasks { .. }
             | Message::AddServiceTask { .. }
             | Message::EditServiceTask { .. }

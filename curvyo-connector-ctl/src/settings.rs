@@ -1,0 +1,273 @@
+//! `curvyoctl settings` (ADR fv64 decision 10): read, write, export, import and compare the
+//! controller's settings through the connector, with the messages and rules of the panel.
+
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+
+use curvyo_connector_core::{
+    ErrorCode, Message, SettingKey, SettingWrite, SettingsTable, WriteOutcome, WriteValue, diff,
+    read_text, write_rows, write_text,
+};
+
+use crate::connect::{self, Owner, refusal};
+use crate::context::Context;
+use crate::error::CtlError;
+use crate::texts::usage_of;
+
+/// What `settings` does (ADR fv64 decision 10).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SettingsVerb {
+    /// `get [<key>...]`: the `$$` shape, restricted to the keys.
+    Get(Vec<SettingKey>),
+    /// `set <key>=<value>...`.
+    Set(Vec<(SettingKey, WriteValue)>),
+    /// `export -f <file>`.
+    Export(PathBuf),
+    /// `import -f <file>`.
+    Import(PathBuf),
+    /// `diff -f <file>`.
+    Diff(PathBuf),
+}
+
+/// The answer to `message`; an `Error` answer is turned into its words, a connector's own
+/// sentence for a state it refuses in.
+fn ask(owner: &mut Owner, message: &Message) -> Result<Message, CtlError> {
+    let who = owner.entry.name.clone();
+    match connect::request(&mut owner.connection, message, &who)? {
+        Message::Error {
+            code: ErrorCode::WrongState | ErrorCode::NotRead | ErrorCode::NotAvailable,
+            message,
+        } => Err(CtlError::refused(format!("{who}: {message}"))),
+        Message::Error { code, .. } => Err(refusal(code, &who, &owner.connection.greeting.version)),
+        answer => Ok(answer),
+    }
+}
+
+/// The table the controller prints now.
+fn read(owner: &mut Owner) -> Result<SettingsTable, CtlError> {
+    match ask(owner, &Message::ReadSettings)? {
+        Message::SettingsRead { table, .. } if !table.is_empty() => Ok(table),
+        Message::SettingsRead { .. } => Err(CtlError::refused(format!(
+            "connector too old (version {})",
+            owner.connection.greeting.version
+        ))),
+        other => Err(CtlError::refused(format!("unexpected answer: {other:?}"))),
+    }
+}
+
+fn read_file(file: &Path) -> Result<SettingsTable, CtlError> {
+    let text = std::fs::read_to_string(file)
+        .map_err(|e| CtlError::refused(format!("cannot read {}: {e}", file.display())))?;
+    Ok(read_text(&text).table)
+}
+
+/// The words of one row's result.
+fn outcome_words(outcome: &WriteOutcome) -> String {
+    match outcome {
+        WriteOutcome::Written => "written".to_owned(),
+        WriteOutcome::Unchanged => "unchanged".to_owned(),
+        WriteOutcome::Refused { text } => format!("refused, {text}"),
+        WriteOutcome::Changed => "not sent, the controller's value changed".to_owned(),
+        WriteOutcome::NotSent => "not sent".to_owned(),
+    }
+}
+
+/// Sends `rows`, prints a result per key; exit 1 unless every row is written or unchanged.
+fn send(
+    owner: &mut Owner,
+    rows: Vec<SettingWrite>,
+    skipped: &[SettingKey],
+) -> Result<(String, Option<CtlError>), CtlError> {
+    let mut text = String::new();
+    for key in skipped {
+        let _ = writeln!(text, "{key}: not sent, the file's value is no number");
+    }
+    if rows.is_empty() {
+        return Ok((text, skipped_refusal(skipped)));
+    }
+    let Message::SettingsWritten { results, .. } = ask(owner, &Message::WriteSettings { rows })?
+    else {
+        return Err(CtlError::refused("unexpected answer"));
+    };
+    for r in &results {
+        let _ = writeln!(text, "{}: {}", r.key, outcome_words(&r.outcome));
+    }
+    let failed = results.iter().any(|r| !r.outcome.is_done());
+    let refusal = if failed {
+        Some(CtlError::refused("not every setting was written"))
+    } else {
+        skipped_refusal(skipped)
+    };
+    Ok((text, refusal))
+}
+
+fn skipped_refusal(skipped: &[SettingKey]) -> Option<CtlError> {
+    (!skipped.is_empty()).then(|| CtlError::refused("not every setting was written"))
+}
+
+/// `settings <verb>`.
+///
+/// # Errors
+/// The failure or the connector's refusal in words.
+pub fn settings(
+    ctx: &mut Context,
+    connector: Option<&str>,
+    verb: &SettingsVerb,
+) -> Result<(String, Option<CtlError>), CtlError> {
+    let mut owner = connect::owner(ctx, connector)?;
+    match verb {
+        SettingsVerb::Get(keys) => {
+            let table = read(&mut owner)?;
+            let mut shown = SettingsTable::default();
+            for key in keys {
+                let text = table.get(key).ok_or_else(|| {
+                    CtlError::refused(format!("{} does not list {key}", owner.entry.name))
+                })?;
+                shown.insert(key.clone(), text.clone());
+            }
+            let out = if keys.is_empty() { &table } else { &shown };
+            Ok((write_text(out, None), None))
+        }
+        SettingsVerb::Set(pairs) => {
+            let rows = pairs
+                .iter()
+                .map(|(key, value): &(SettingKey, WriteValue)| SettingWrite {
+                    key: key.clone(),
+                    value: value.clone(),
+                    base: None,
+                })
+                .collect();
+            send(&mut owner, rows, &[])
+        }
+        SettingsVerb::Export(file) => {
+            let table = read(&mut owner)?;
+            std::fs::write(file, write_text(&table, None))
+                .map_err(|e| CtlError::refused(format!("cannot write {}: {e}", file.display())))?;
+            Ok((String::new(), None))
+        }
+        SettingsVerb::Import(file) => {
+            let wanted = read_file(file)?;
+            let table = read(&mut owner)?;
+            let out = write_rows(&table, &wanted);
+            send(&mut owner, out.rows, &out.skipped)
+        }
+        SettingsVerb::Diff(file) => {
+            let wanted = read_file(file)?;
+            let table = read(&mut owner)?;
+            let mut text = String::new();
+            for change in diff(&table, &wanted) {
+                let from = change
+                    .from
+                    .as_ref()
+                    .map_or("(not listed)".to_owned(), ToString::to_string);
+                let _ = writeln!(text, "{}: {from} -> {}", change.key, change.to);
+            }
+            Ok((text, None))
+        }
+    }
+}
+
+impl SettingsVerb {
+    /// The sub-verb and its arguments of a `settings` command line: `positionals` after the
+    /// command word and the `-f` option's value.
+    ///
+    /// # Errors
+    /// A usage error (exit 2) naming the fault.
+    pub fn parse(positionals: &[String], file_option: Option<&str>) -> Result<Self, CtlError> {
+        let usage = |text: String| CtlError::Usage {
+            text,
+            usage: usage_of("settings"),
+        };
+        let (verb, rest) = positionals
+            .split_first()
+            .ok_or_else(|| usage("settings needs get, set, export, import or diff".to_owned()))?;
+        let key = |text: &str| {
+            text.parse::<SettingKey>()
+                .map_err(|_| usage(format!("{text} is not a setting number")))
+        };
+        let file = || {
+            file_option
+                .map(PathBuf::from)
+                .ok_or_else(|| usage(format!("settings {verb} needs -f <file>")))
+        };
+        let no_arguments = || match rest.first() {
+            Some(extra) => Err(usage(format!("unexpected argument {extra}"))),
+            None => Ok(()),
+        };
+        match verb.as_str() {
+            "get" => Ok(Self::Get(
+                rest.iter().map(|k| key(k)).collect::<Result<_, _>>()?,
+            )),
+            "set" => {
+                if rest.is_empty() {
+                    return Err(usage("settings set needs <key>=<value>".to_owned()));
+                }
+                let pair = |text: &String| {
+                    let (k, v) = text
+                        .split_once('=')
+                        .ok_or_else(|| usage(format!("{text} is not <key>=<value>")))?;
+                    let value = WriteValue::new(v.trim())
+                        .map_err(|_| usage(format!("{v:?} is not a number")))?;
+                    Ok((key(k)?, value))
+                };
+                Ok(Self::Set(
+                    rest.iter().map(pair).collect::<Result<_, CtlError>>()?,
+                ))
+            }
+            "export" => no_arguments().and_then(|()| file()).map(Self::Export),
+            "import" => no_arguments().and_then(|()| file()).map(Self::Import),
+            "diff" => no_arguments().and_then(|()| file()).map(Self::Diff),
+            other => Err(usage(format!("unknown settings command {other}"))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::args::{Command, parse};
+
+    fn words(line: &str) -> Vec<String> {
+        line.split_whitespace().map(str::to_owned).collect()
+    }
+
+    fn text(line: &str) -> String {
+        parse(&words(line)).unwrap_err().to_string()
+    }
+
+    #[test]
+    fn s1_settings_verbs_and_their_usage_errors() {
+        let key = |n| SettingKey::of(n);
+        let value = |v| WriteValue::new(v).unwrap();
+        assert_eq!(
+            parse(&words("settings get $110 32")).unwrap(),
+            Command::Settings {
+                connector: None,
+                verb: SettingsVerb::Get(vec![key(110), key(32)])
+            }
+        );
+        assert_eq!(
+            parse(&words("settings --connector shop set $110=700 $111=-1.5")).unwrap(),
+            Command::Settings {
+                connector: Some("shop".into()),
+                verb: SettingsVerb::Set(vec![(key(110), value("700")), (key(111), value("-1.5"))])
+            }
+        );
+        assert_eq!(
+            parse(&words("settings diff -f a.txt")).unwrap(),
+            Command::Settings {
+                connector: None,
+                verb: SettingsVerb::Diff("a.txt".into())
+            }
+        );
+        assert_eq!(
+            text("settings"),
+            "settings needs get, set, export, import or diff"
+        );
+        assert_eq!(text("settings export"), "settings export needs -f <file>");
+        assert_eq!(text("settings set 110"), "110 is not <key>=<value>");
+        assert_eq!(text("settings get x"), "x is not a setting number");
+        assert_eq!(text("settings frob"), "unknown settings command frob");
+        assert_eq!(text("settings import a -f b"), "unexpected argument a");
+    }
+}

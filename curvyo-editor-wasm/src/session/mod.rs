@@ -155,6 +155,7 @@ pub use library_preview::PreviewView;
 mod library_journal;
 mod library_sync;
 mod library_sync_kinds;
+mod machine_pane;
 pub(crate) mod machines;
 mod manufacturing;
 mod materials;
@@ -896,6 +897,8 @@ pub struct Session {
     /// The manufacturing workbenches' views, tabs, notice and extension switches
     /// (`manufacturing/`).
     manufacturing: manufacturing::ManufacturingState,
+    /// The Machine pane's Settings tab of each profile (`machine_pane/`).
+    machine_pane: machine_pane::MachinePane,
     /// The laser operations of the active laser page (`operations/`).
     operations: operations::OperationsState,
     /// The laser fixtures of the active laser page (`fixtures/`, `specs/0102-laser-fixtures`).
@@ -1074,6 +1077,7 @@ impl Session {
             trace_text: trace_text::TraceTextState::default(),
             tiling: None,
             manufacturing: manufacturing::ManufacturingState::default(),
+            machine_pane: machine_pane::MachinePane::default(),
             operations: operations::OperationsState::default(),
             output: output::OutputState::default(),
             image_adjust: image_adjust::AdjustState::default(),
@@ -1228,6 +1232,7 @@ impl Session {
             trace_text: trace_text::TraceTextState::default(),
             tiling: None,
             manufacturing: manufacturing::ManufacturingState::default(),
+            machine_pane: machine_pane::MachinePane::default(),
             operations: operations::OperationsState::default(),
             output: output::OutputState::default(),
             image_adjust: image_adjust::AdjustState::default(),

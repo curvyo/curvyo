@@ -323,6 +323,13 @@ export function useWorkbenches(editor: EditorSession) {
           notice?: string;
           error?: string;
         },
+      /** The Machine pane's Settings tab of `id` as JSON, for the link `link` (`specs/3q0n`). */
+      settingsView: (id: string, link: string) => getSession()?.machine_settings_view_json(id, link) ?? "null",
+      /** How many settings of `id` differ from the controller (the toggle's pending dot). */
+      settingsChanged: (id: string) => getSession()?.machine_settings_changed(id) ?? 0,
+      /** A command on the session's Settings model; the machines view follows (the profile's own
+       * fields take what a read or write found). */
+      withSession: run,
       /** Read from machine (`specs/0174`): the controller's numbers as JSON, one step. */
       readFromMachine: (id: string, json: string) => run((session) => session.read_machine_of(id, json, Date.now())) ?? false,
       duplicate: (id: string) => run((session) => session.duplicate_machine(id, randomBytes(), Date.now())) ?? "",

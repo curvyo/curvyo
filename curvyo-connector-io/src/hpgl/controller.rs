@@ -5,7 +5,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use curvyo_connector_core::{ControllerCommand, ControllerInfo, Dialect, Event, FlowControl, Job};
+use curvyo_connector_core::{
+    ControllerCommand, ControllerInfo, Dialect, ErrorCode, Event, FlowControl, Job,
+};
 
 use crate::controller::{Advance, Controller};
 
@@ -200,6 +202,10 @@ impl Controller for HpglController {
             }],
             ControllerCommand::Pulse { .. } => vec![Event::PulseSkipped],
             ControllerCommand::ReadSettings => vec![Event::SettingsNotAvailable],
+            ControllerCommand::WriteSettings { .. } => vec![Event::SettingsWriteFailed {
+                code: ErrorCode::NotAvailable,
+                text: "This controller has no settings to write.".to_owned(),
+            }],
             // Refused before they reach a cutter (frames are G-code) or nothing to do.
             ControllerCommand::StartAt { .. }
             | ControllerCommand::Frame { .. }

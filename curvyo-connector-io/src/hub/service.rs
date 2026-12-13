@@ -149,6 +149,7 @@ impl Inner {
             | ControllerCommand::GoTo { .. }
             | ControllerCommand::SetZero { .. }
             | ControllerCommand::ReadSettings
+            | ControllerCommand::WriteSettings { .. }
             | ControllerCommand::Pulse { .. }
             | ControllerCommand::Home
             | ControllerCommand::Jog { .. }

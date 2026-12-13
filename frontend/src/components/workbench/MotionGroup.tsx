@@ -109,7 +109,8 @@ function Pair({
 /**
  * The Motion group of a maker's laser (`specs/0174` UX 1, 2): Rapid and Acceleration with the
  * state of each value, and Read from machine at the heading's right. Reading changes the record
- * only through the session's `read_machine_of`; no `$` setting is ever written.
+ * only through the session's `read_machine_of`; this button writes no `$` setting (the Machine pane's
+ * Settings tab does, `specs/3q0n`).
  */
 export function MotionGroup({
   row,
