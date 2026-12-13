@@ -10,6 +10,8 @@ import { TEXT_LINK_CLASS } from "@/components/ui/looks";
 
 /** The name of the Import SVG… button and its tooltip (UX notes: the control's name only). */
 import { checkSentence, projectName, projectStatus } from "@/lib/projectText";
+import { viewOnlySaveTooltip } from "@/lib/viewOnly";
+import { useViewOnly } from "@/lib/viewOnlyStore";
 import { Button } from "@/components/ui/button";
 import { GLYPH, buttonClass } from "@/components/ui/looks";
 import { type JobCheck, JOB_CHECK_SENTENCE } from "@/hooks/useJobCheck";
@@ -79,6 +81,7 @@ export function FileTab({
   diagnostics,
 }: FileTabProps) {
   const { info, dirty, check } = project;
+  const viewOnly = useViewOnly() !== null;
   const buttonProps = { project, desktop, tooltipFor, onReturnFocus };
   return (
     <div className="flex flex-col">
@@ -89,6 +92,7 @@ export function FileTab({
         dirty={dirty}
         missing={info.missing ?? false}
         deleted={info.deletedStatus ?? ""}
+        viewOnly={viewOnly}
         desktop={desktop}
         failure={recovery?.failure ?? null}
       />
@@ -142,9 +146,11 @@ function ProjectBlock({
   dirty,
   missing,
   deleted,
+  viewOnly,
   desktop,
   failure,
 }: {
+  viewOnly: boolean;
   failure: string | null;
   fileName: string | null;
   path: string | null;
@@ -165,7 +171,7 @@ function ProjectBlock({
       ) : (
         name
       )}
-      <p className="text-xs text-[var(--panel-muted-fg)]">{projectStatus(fileName, dirty, missing, deleted)}</p>
+      <p className="text-xs text-[var(--panel-muted-fg)]">{projectStatus(fileName, dirty, missing, deleted, viewOnly)}</p>
       {failure ? (
         // The failed write of the recovery copy (`specs/0136` criterion 13), until the next success.
         <AlertLine>
@@ -229,11 +235,15 @@ function CommandButton({
   tooltipFor,
   onReturnFocus,
 }: ButtonProps & { command: FileCommandName; label: string; icon: LucideIcon }) {
+  // Save and Save as stay in place, dimmed and in the Tab order, with the reason in the tooltip
+  // (UX notes "view only and refusal" §3).
+  const off = useViewOnly() !== null && (command === "save" || command === "save-as");
   return (
-    <Tooltip side="left" content={tooltipFor(command)}>
+    <Tooltip side="left" content={off ? viewOnlySaveTooltip(tooltipFor(command)) : tooltipFor(command)}>
       <Button
         icon={icon}
         data-file-command={command}
+        aria-disabled={off ? true : undefined}
         onClick={(event) => {
           project.press(command);
           // `detail` is 0 for keyboard activation, 1 or more for a click. A check that this press
@@ -242,7 +252,7 @@ function CommandButton({
             onReturnFocus();
           }
         }}
-        className="min-w-[118px]"
+        className={off ? "min-w-[118px] opacity-40" : "min-w-[118px]"}
       >
         {label}
       </Button>
