@@ -41,7 +41,11 @@ impl Session {
         index: usize,
         touched: usize,
     ) -> CloneOutcome {
-        if self.operation_in_flight() || self.select.has_entry() || self.pen_path_open() {
+        if self.document.is_view_only()
+            || self.operation_in_flight()
+            || self.select.has_entry()
+            || self.pen_path_open()
+        {
             return CloneOutcome::Ignored;
         }
         let Some(row) = self.history_row_at(object, index) else {
@@ -121,6 +125,9 @@ impl Session {
     /// the Object scope to the selected object, as one step "Go to version" that Ctrl+Z takes
     /// back (criterion 10). A preview that shows ends.
     pub fn apply_history_item(&mut self, object: bool, index: usize) -> GoToOutcome {
+        if self.document.is_view_only() {
+            return GoToOutcome::Ignored;
+        }
         // A History row click discards a lasso in progress, then acts (`specs/0114` UX notes §6).
         self.discard_trace_lasso();
         if self.operation_in_flight() || self.select.has_entry() || self.pen_path_open() {

@@ -120,6 +120,7 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         project::set_dirty,
         project::set_job_running,
         project::set_shared,
+        project::set_view_only,
         project::save_project_bytes,
         library::library_scan,
         library::library_rows,

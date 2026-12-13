@@ -52,11 +52,14 @@ pub fn open_refusal_text(refusal: OpenRefusal) -> &'static str {
 /// The row text of a file that cannot be read (criterion 8): `code` is `"not-curvyo"` or
 /// anything else for damage.
 #[must_use]
-pub fn unreadable_text(code: &str) -> &'static str {
-    if code == "not-curvyo" {
-        "Cannot be read: not a Curvyo file."
-    } else {
-        "Cannot be read: damaged."
+pub fn unreadable_text(code: &str) -> String {
+    match code {
+        "not-curvyo" => "Cannot be read: not a Curvyo file.".to_owned(),
+        "newer" => "Cannot be read: needs a newer Curvyo.".to_owned(),
+        other => match other.strip_prefix("newer:") {
+            Some(since) => format!("Cannot be read: needs Curvyo {since}."),
+            None => "Cannot be read: damaged.".to_owned(),
+        },
     }
 }
 
@@ -297,6 +300,14 @@ mod tests {
             "Cannot be read: not a Curvyo file."
         );
         assert_eq!(unreadable_text("damaged"), "Cannot be read: damaged.");
+        assert_eq!(
+            unreadable_text("newer:1.6"),
+            "Cannot be read: needs Curvyo 1.6."
+        );
+        assert_eq!(
+            unreadable_text("newer"),
+            "Cannot be read: needs a newer Curvyo."
+        );
         assert_eq!(
             operation_failed_text("exists"),
             "An item with this name appeared meanwhile. Nothing was changed."

@@ -101,6 +101,8 @@ pub struct AppState {
     job_running: AtomicBool,
     /// The open document is shared (the title's "(shared)").
     shared: AtomicBool,
+    /// The open document is view only (the title's "(view only)", ADR dqvc decision 3).
+    view_only: AtomicBool,
     quitting: AtomicBool,
     /// The file an export's save dialog chose (Export SVG…, `specs/0024` criterion 4; Export job
     /// file, `specs/0029` criterion 27), until the page hands over the bytes; one export at a time.
@@ -202,6 +204,16 @@ impl AppState {
     /// Records whether the open document is shared.
     pub fn set_shared(&self, shared: bool) {
         self.shared.store(shared, Ordering::SeqCst);
+    }
+
+    /// Records whether the open document is view only.
+    pub fn set_view_only(&self, view_only: bool) {
+        self.view_only.store(view_only, Ordering::SeqCst);
+    }
+
+    /// Whether the open document is view only.
+    pub fn is_view_only(&self) -> bool {
+        self.view_only.load(Ordering::SeqCst)
     }
 
     /// Whether the open document is shared.

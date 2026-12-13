@@ -81,8 +81,8 @@ pub(crate) enum OpPayload {
 pub(crate) enum ProbePayload {
     /// The PNG bytes of the container's thumbnail, or none.
     Readable { thumbnail: Option<Vec<u8>> },
-    /// Why the file cannot be read: `not-curvyo` or `damaged`.
-    Unreadable { code: &'static str },
+    /// Why the file cannot be read: `not-curvyo`, `damaged`, `newer` or `newer:<since>`.
+    Unreadable { code: String },
 }
 
 /// The code the page maps to words for a failed operation.
@@ -186,8 +186,15 @@ pub(crate) fn probe_open(state: &AppState, path: &[String]) -> Result<ProbePaylo
     let root = state.workspace().ok_or_else(|| "not-found".to_owned())?;
     match curvyo_storage_io::probe_document(&root, path) {
         Ok(DocumentProbe::Readable { thumbnail }) => Ok(ProbePayload::Readable { thumbnail }),
-        Ok(DocumentProbe::NotCurvyo) => Ok(ProbePayload::Unreadable { code: "not-curvyo" }),
-        Ok(DocumentProbe::Damaged) => Ok(ProbePayload::Unreadable { code: "damaged" }),
+        Ok(DocumentProbe::NotCurvyo) => Ok(ProbePayload::Unreadable {
+            code: "not-curvyo".to_owned(),
+        }),
+        Ok(DocumentProbe::Damaged) => Ok(ProbePayload::Unreadable {
+            code: "damaged".to_owned(),
+        }),
+        Ok(DocumentProbe::NeedsNewer { since }) => Ok(ProbePayload::Unreadable {
+            code: since.map_or_else(|| "newer".to_owned(), |since| format!("newer:{since}")),
+        }),
         Err(error) => Err(error_code(&error)),
     }
 }
@@ -380,7 +387,7 @@ pub(crate) fn probe_workspace_document(
 ) -> Result<Response, String> {
     match probe_open(&app.state::<AppState>(), &path)? {
         ProbePayload::Readable { thumbnail } => Ok(Response::new(thumbnail.unwrap_or_default())),
-        ProbePayload::Unreadable { code } => Err(code.to_owned()),
+        ProbePayload::Unreadable { code } => Err(code),
     }
 }
 
@@ -510,7 +517,9 @@ mod tests {
         assert_eq!(scanned.len(), 2);
         assert_eq!(
             probe_open(&state, &p("Sides/Lid.curvyo")).unwrap(),
-            ProbePayload::Unreadable { code: "not-curvyo" }
+            ProbePayload::Unreadable {
+                code: "not-curvyo".to_owned()
+            }
         );
     }
 
