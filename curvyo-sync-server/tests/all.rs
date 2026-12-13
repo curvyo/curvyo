@@ -27,6 +27,10 @@ mod acceptance_yccg_a2_tester;
 mod acceptance_yccg_a2_tester_relay;
 #[path = "acceptance_yccg_a3_tester.rs"]
 mod acceptance_yccg_a3_tester;
+#[path = "acceptance_yccg_a4_tester.rs"]
+mod acceptance_yccg_a4_tester;
+#[path = "admin_socket.rs"]
+mod admin_socket;
 #[path = "announce_socket.rs"]
 mod announce_socket;
 #[path = "backup_socket.rs"]
@@ -35,6 +39,8 @@ mod backup_socket;
 mod binary;
 #[path = "data_dir_format_1.rs"]
 mod data_dir_format_1;
+#[path = "delete_socket.rs"]
+mod delete_socket;
 #[path = "pairing_socket.rs"]
 mod pairing_socket;
 #[path = "probe_socket.rs"]
@@ -43,6 +49,8 @@ mod probe_socket;
 mod proxy_examples;
 #[path = "proxy_harness.rs"]
 mod proxy_harness;
+#[path = "quota_socket.rs"]
+mod quota_socket;
 #[path = "relay_socket.rs"]
 mod relay_socket;
 #[path = "strangers_socket.rs"]

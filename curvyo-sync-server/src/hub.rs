@@ -9,7 +9,10 @@
 //! request, one answer.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+use curvyo_account_core::InstanceSettings;
 
 use curvyo_sync_core::{
     Backups, ClientFrame, ConnectionId, Millis, PairSlots, Relay, RelayOutput, RoomId, Source,
@@ -20,6 +23,7 @@ use curvyo_sync_core::{
 pub(crate) const TICK_MS: u64 = 1_000;
 use tokio::sync::{OwnedSemaphorePermit, oneshot};
 
+use crate::admin_wire::{Reply, Request};
 use crate::log::Log;
 use crate::outbox::{Outbox, OutboxError, Queue};
 use crate::store::{Store, StoreError};
@@ -54,6 +58,13 @@ pub(crate) enum ToHub {
         /// Which connection.
         connection: ConnectionId,
     },
+    /// The operator's admin socket asks (`admin_socket.rs`); the answer goes back on `reply`.
+    Admin {
+        /// What is asked.
+        request: Request,
+        /// Where the answer goes.
+        reply: oneshot::Sender<Reply>,
+    },
     /// A second passed: pairing slots whose lifetime ended are refused as expired, and
     /// connections not admitted in time are closed.
     Tick,
@@ -86,7 +97,13 @@ pub(crate) struct Hub {
     /// Backup connections.
     backup_connections: BTreeSet<ConnectionId>,
     log: Log,
+    /// The data directory and the instance settings, for the admin socket's settings changes.
+    data: PathBuf,
+    settings: InstanceSettings,
 }
+
+#[path = "hub_admin.rs"]
+mod admin;
 
 /// What a connection is, by its first message.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -108,7 +125,16 @@ impl Hub {
             pairs: BTreeSet::new(),
             backup_connections: BTreeSet::new(),
             log,
+            data: PathBuf::new(),
+            settings: InstanceSettings::default(),
         }
+    }
+
+    /// The hub with the data directory and the instance settings it read at the start.
+    pub(crate) fn with_settings(mut self, data: PathBuf, settings: InstanceSettings) -> Self {
+        self.data = data;
+        self.settings = settings;
+        self
     }
 
     /// Handles messages until every sender is gone (all sockets closed and the server stopped),
@@ -156,6 +182,10 @@ impl Hub {
                 if let Some(Err(e)) = pumped {
                     self.overloaded(connection, matches!(e, OutboxError::Overflow))?;
                 }
+            }
+            ToHub::Admin { request, reply } => {
+                // A closed reply channel is a command that gave up; the change stands.
+                let _ = reply.send(self.admin(request)?);
             }
             ToHub::Tick => {
                 let out = self.pairing.expire(now());
@@ -241,7 +271,7 @@ impl Hub {
                     }
                 }
                 RelayOutput::Store(op) => {
-                    if let Err(error) = self.store.apply(&op) {
+                    if let Err(error) = self.apply_store(&op) {
                         // What followed the write (its `Ack`, the relays) is dropped, but not its
                         // closes: the relay has already forgotten those connections.
                         let closes: Vec<RelayOutput> = outputs
@@ -271,6 +301,20 @@ impl Hub {
             self.overloaded(connection, overflow)?;
         }
         Ok(())
+    }
+
+    /// One store write of the relay; a deletion's last step failing is logged, the deletion
+    /// stands (ADR 17n3 decision 7).
+    fn apply_store(&mut self, op: &StoreOp) -> Result<(), StoreError> {
+        if let StoreOp::Delete { room } = op {
+            if let Some(error) = self.store.delete_room(*room)? {
+                self.log.line(&format!(
+                    "a deleted room's directory could not be removed, the next start removes it: {error}"
+                ));
+            }
+            return Ok(());
+        }
+        self.store.apply(op)
     }
 
     /// A store write failed (criterion 16, ADR 17n3 decision 6): the server stays up. A room is
@@ -315,6 +359,7 @@ fn op_room(op: &StoreOp) -> Option<RoomId> {
         | StoreOp::SnapshotPart { room, .. }
         | StoreOp::SnapshotParts { room, .. }
         | StoreOp::DropStagedParts { room }
+        | StoreOp::Delete { room }
         | StoreOp::Read { room, .. } => Some(*room),
         StoreOp::Backup(_) | StoreOp::DropBackup { .. } => None,
     }

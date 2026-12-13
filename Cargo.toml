@@ -24,6 +24,7 @@ members = [
     "curvyo-ui-core",
     "curvyo-library-core",
     "curvyo-crypto-core",
+    "curvyo-account-core",
     "curvyo-sync-core",
     "curvyo-sync-server",
     "curvyo-render-core",

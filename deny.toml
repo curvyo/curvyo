@@ -162,6 +162,11 @@ name = "curvyo-library-core"
 allow = ["AGPL-3.0-or-later"]
 name = "curvyo-crypto-core"
 
+# ADR 1zr0 note 2026-12-13 decision 1: the instance settings and the accounts file's text.
+[[licenses.exceptions]]
+allow = ["AGPL-3.0-or-later"]
+name = "curvyo-account-core"
+
 # ADR 0031: the relay protocol crate.
 [[licenses.exceptions]]
 allow = ["AGPL-3.0-or-later"]

@@ -22,9 +22,14 @@ workspace = true
 # `curvyo-dnssd-io` (ADR 49wc decision 10, a Linux target dependency below), which announces the
 # cloud on the local network through Avahi over D-Bus.
 [dependencies]
+# ADR 1zr0 note 2026-12-13 decision 1: the instance settings and the text of `accounts.json`.
+curvyo-account-core = { path = "../curvyo-account-core", version = "0.1.0" }
 curvyo-crypto-core = { path = "../curvyo-crypto-core", version = "0.1.0" }
 curvyo-sync-core = { path = "../curvyo-sync-core", version = "0.1.0" }
 anyhow = "1"
+serde.workspace = true
+# The admin socket's one-line JSON messages (ADR 1zr0 note 2026-12-13 decision 5); already locked.
+serde_json.workspace = true
 thiserror.workspace = true
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws"] }
 # The `Challenge` nonces of the handshake (the relay rules take entropy from their caller).

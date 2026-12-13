@@ -26,6 +26,9 @@ use crate::room_files::{
 use crate::{backup_file, snapshot_file};
 
 pub(crate) const TEMP_SUFFIX: &str = ".tmp";
+/// The directory of tombstones: one empty file per deleted room, named by the room's 32 hex digits
+/// (ADR 17n3 note 2026-12-13, data format 2). It exists only after the first deletion.
+pub const TOMBSTONES: &str = "tombstones";
 
 /// Why the store cannot be read or written.
 #[derive(Debug, thiserror::Error)]
@@ -64,6 +67,8 @@ pub(crate) fn io_err(
 pub struct Store {
     root: PathBuf,
     rooms: BTreeMap<RoomId, RoomFiles>,
+    /// The ids of the tombstones found at the start.
+    tombstones: Vec<RoomId>,
 }
 
 impl Store {
@@ -79,6 +84,7 @@ impl Store {
         let mut store = Self {
             root: root.to_owned(),
             rooms: BTreeMap::new(),
+            tombstones: finish_deletions(root)?,
         };
         let mut found = Vec::new();
         for item in fs::read_dir(root).map_err(io_err("read", root))? {
@@ -152,10 +158,76 @@ impl Store {
                 self.swapped(*room, &dir, *covers_seq, places)
             }
             StoreOp::DropStagedParts { room } => snapshot_file::drop_staged(&self.room_dir(*room)?),
+            StoreOp::Delete { room } => self.delete_room(*room).map(|_| ()),
             StoreOp::Backup(backup) => backup_file::write(&self.root, backup),
             StoreOp::DropBackup { id } => backup_file::delete(&self.root, *id),
             StoreOp::Read { .. } => Ok(()),
         }
+    }
+
+    /// The ids of the rooms deleted before this start, for the relay to refuse.
+    #[must_use]
+    pub fn tombstones(&self) -> &[RoomId] {
+        &self.tombstones
+    }
+
+    /// Deletes a room (ADR 17n3 decision 7): creates `tombstones/` if missing and syncs the data
+    /// directory, creates the empty `tombstones/<room hex>` and syncs `tombstones/` (the commit
+    /// point), then removes the room's directory and syncs the data directory. Returns what went
+    /// wrong in that last step, if anything: the deletion stands and the next start finishes it.
+    ///
+    /// # Errors
+    /// A failure before the commit point; the tombstone is taken back (removal synced) if it was
+    /// created, and the room's files are untouched. If the tombstone cannot be taken back the
+    /// deletion counts as committed and the failure is returned in `Ok`.
+    pub fn delete_room(&mut self, room: RoomId) -> Result<Option<StoreError>, StoreError> {
+        let tombstones = self.root.join(TOMBSTONES);
+        let mark = tombstones.join(room_hex(room));
+        let committed = (|| {
+            if !tombstones.is_dir() {
+                fs::create_dir(&tombstones).map_err(io_err("create", &tombstones))?;
+            }
+            sync_dir(&self.root)?;
+            File::create(&mark)
+                .and_then(|file| file.sync_all())
+                .map_err(io_err("create", &mark))?;
+            sync_dir(&tombstones)
+        })();
+        let mut noted = None;
+        if let Err(error) = committed {
+            // The mark is taken back and the removal synced; if that fails the tombstone may be
+            // durable, so the deletion counts as committed and the next start finishes it
+            // (architect review S1).
+            let taken_back = if fs::symlink_metadata(&mark).is_err() {
+                // Never created: nothing to take back.
+                Ok(())
+            } else {
+                fs::remove_file(&mark)
+                    .map_err(io_err("remove", &mark))
+                    .and_then(|()| sync_dir(&tombstones))
+            };
+            match taken_back {
+                Ok(()) => return Err(error),
+                Err(second) => noted = Some(second),
+            }
+        }
+        self.rooms.remove(&room);
+        let dir = self.root.join(room_hex(room));
+        let removed = remove_room_dir(&self.root, &dir);
+        Ok(noted.or(removed.err()))
+    }
+
+    /// When a room's files last changed, in Unix seconds; `None` for a room without files.
+    #[must_use]
+    pub fn last_activity(&self, room: RoomId) -> Option<u64> {
+        let dir = self.root.join(room_hex(room));
+        [KEYRING, LOG, snapshot_file::SNAPSHOT]
+            .iter()
+            .filter_map(|name| fs::metadata(dir.join(name)).ok()?.modified().ok())
+            .max()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()
+            .map(|since| since.as_secs())
     }
 
     /// Reads one envelope the relay serves from disk.
@@ -239,6 +311,38 @@ impl Store {
         }
         Ok(dir)
     }
+}
+
+/// Removes a room's directory and makes the removal durable.
+fn remove_room_dir(root: &Path, dir: &Path) -> Result<(), StoreError> {
+    match fs::remove_dir_all(dir) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(io_err("remove", dir)(e)),
+    }
+    sync_dir(root)
+}
+
+/// At the start, before the room scan: the tombstones, and the room directories a crash between
+/// a tombstone and the removal left behind, removed (ADR 17n3 decision 7). Nothing is created.
+fn finish_deletions(root: &Path) -> Result<Vec<RoomId>, StoreError> {
+    let dir = root.join(TOMBSTONES);
+    let entries = match fs::read_dir(&dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(io_err("read", &dir)(e)),
+    };
+    let mut found = Vec::new();
+    for item in entries {
+        let child = item.map_err(io_err("read", &dir))?;
+        let Some(id) = child.file_name().to_str().and_then(room_from_hex) else {
+            continue;
+        };
+        remove_room_dir(root, &root.join(room_hex(id)))?;
+        found.push(id);
+    }
+    found.sort();
+    Ok(found)
 }
 
 /// The 32 lowercase hex digits naming a room's directory.

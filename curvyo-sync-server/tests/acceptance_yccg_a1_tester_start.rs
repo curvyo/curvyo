@@ -146,6 +146,9 @@ fn tree(dir: &Path) -> BTreeMap<String, Option<Vec<u8>>> {
     fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Option<Vec<u8>>>) {
         for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
+            if path.file_name().is_some_and(|n| n == "admin.sock") {
+                continue;
+            }
             let name = path.strip_prefix(root).unwrap().display().to_string();
             if path.is_dir() {
                 out.insert(name, None);
@@ -315,8 +318,8 @@ fn c14_fixture_opens_as_is_and_every_room_file_stays_byte_identical() {
         .expect("criterion 14: the marker is written");
     let marker = String::from_utf8(marker).unwrap();
     assert!(
-        marker.lines().any(|l| l.trim() == "format = 1"),
-        "criterion 14: the marker says {marker:?}, not format 1"
+        marker.lines().any(|l| l.trim() == "format = 2"),
+        "criterion 14: the marker says {marker:?}, not format 2 (plan task Q3 raised it)"
     );
 }
 
@@ -324,7 +327,7 @@ fn c14_fixture_opens_as_is_and_every_room_file_stays_byte_identical() {
 /// opened, nothing is rewritten and the marker keeps its text.
 #[test]
 fn c14_newer_format_is_refused_and_nothing_changes() {
-    for newer in ["format = 2\n", "format = 99\n"] {
+    for newer in ["format = 3\n", "format = 99\n"] {
         let (_root, data) = fixture_copy();
         std::fs::write(data.join("curvyo-data.toml"), newer).unwrap();
         let before = tree(&data);

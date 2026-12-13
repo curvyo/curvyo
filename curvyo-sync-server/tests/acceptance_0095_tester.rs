@@ -260,6 +260,9 @@ fn structure(dir: &Path, hex: &str) -> BTreeMap<String, u64> {
     while let Some(d) = stack.pop() {
         for entry in std::fs::read_dir(&d).unwrap() {
             let entry = entry.unwrap();
+            if entry.file_name() == "admin.sock" {
+                continue;
+            }
             let rel = entry
                 .path()
                 .strip_prefix(dir)
@@ -283,6 +286,9 @@ fn all_bytes(dir: &Path) -> Vec<u8> {
     while let Some(d) = stack.pop() {
         for entry in std::fs::read_dir(&d).unwrap() {
             let entry = entry.unwrap();
+            if entry.file_name() == "admin.sock" {
+                continue;
+            }
             out.extend_from_slice(entry.file_name().to_string_lossy().as_bytes());
             if entry.file_type().unwrap().is_dir() {
                 stack.push(entry.path());

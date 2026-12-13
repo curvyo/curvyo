@@ -446,7 +446,16 @@ fn c130_without_a_bus_the_server_starts_and_serves() {
     let data = tempfile::tempdir().unwrap();
     let e = https_cloud_env_no_bus("https://cloud.example.org");
     let cloud = Cloud::start(data.path(), &e);
-    let health = raw_get(cloud.addr(), "/healthz");
+    // The health route answers 503 "not ready" until the store thread has reported in, so a busy
+    // machine gets a few tries.
+    let mut health = raw_get(cloud.addr(), "/healthz");
+    for _ in 0..50 {
+        if status_of(&health) == 200 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+        health = raw_get(cloud.addr(), "/healthz");
+    }
     assert_eq!(
         status_of(&health),
         200,
