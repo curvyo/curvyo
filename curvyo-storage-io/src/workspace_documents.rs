@@ -33,6 +33,12 @@ pub enum DocumentProbe {
     NotCurvyo,
     /// A zip archive that cannot be read through.
     Damaged,
+    /// A container whose manifest needs a build newer than this one (a `required` feature, or a
+    /// newer format); `since` is the first release that has the feature, when the file says.
+    NeedsNewer {
+        /// The release.
+        since: Option<String>,
+    },
 }
 
 /// The bytes of the document at `path`.
@@ -70,7 +76,17 @@ pub fn probe_document(root: &Path, path: &[String]) -> Result<DocumentProbe, Wor
     match read_zip_member(&mut archive, MANIFEST_MEMBER, MAX_MANIFEST_BYTES) {
         Member::Missing => return Ok(DocumentProbe::NotCurvyo),
         Member::Broken => return Ok(DocumentProbe::Damaged),
-        Member::TooLarge | Member::Read(_) => {}
+        Member::TooLarge => {}
+        Member::Read(text) => match curvyo_document_core::check_manifest(&text) {
+            Err(curvyo_document_core::OpenError::FeatureRequired { since, .. }) => {
+                return Ok(DocumentProbe::NeedsNewer { since });
+            }
+            Err(curvyo_document_core::OpenError::FormatTooNew { .. }) => {
+                return Ok(DocumentProbe::NeedsNewer { since: None });
+            }
+            // A manifest that does not parse stays as readable as before; Open names it.
+            _ => {}
+        },
     }
     let thumbnail = match read_zip_member(&mut archive, THUMBNAIL_MEMBER, MAX_THUMBNAIL_BYTES) {
         Member::Read(bytes) => Some(bytes),
