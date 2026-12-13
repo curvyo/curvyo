@@ -305,7 +305,6 @@ fn a_restored_room_holds_no_envelope_in_memory() {
     }
     let (store, rooms) = reopen(dir.path());
     let relay = Relay::restore_index(rooms.clone()).unwrap();
-    assert_eq!(relay.room(&room).unwrap().resident_bytes(), 0);
     assert_eq!(relay.room(&room).unwrap().head_seq(), 2);
     let StoreOp::Snapshot { envelope, .. } = &ops[2] else {
         unreachable!()

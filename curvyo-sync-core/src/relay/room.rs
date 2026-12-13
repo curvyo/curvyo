@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use curvyo_crypto_core::keyring::{Entry, Keyring};
 use curvyo_crypto_core::{EnvelopeHeader, EnvelopeKind, MemberId};
 
-use super::bodies::{RoomIndex, StoredRecord, StoredRoom};
+use super::bodies::{RoomIndex, StoredRecord};
 use super::records::Records;
 use super::snapshot::{Snapshots, Staged};
 use super::{RelayOutput, RestoreError, Stage, StoreOp};
@@ -26,35 +26,22 @@ pub struct RoomLog {
 }
 
 impl RoomLog {
-    pub(super) fn new(
-        room: RoomId,
-        genesis: Entry,
-        bytes: Vec<u8>,
-        keyring: Keyring,
-        keep: bool,
-    ) -> Self {
+    pub(super) fn new(room: RoomId, genesis: Entry, bytes: Vec<u8>, keyring: Keyring) -> Self {
         Self {
             room,
             entries: vec![(genesis, bytes)],
             keyring,
             head_seq: 0,
             snapshots: Snapshots::default(),
-            records: Records::new(keep),
+            records: Records::new(),
             online: BTreeMap::new(),
         }
     }
 
-    /// A room from a store that holds its envelopes in memory (simulators and tests).
-    pub(super) fn restore(stored: StoredRoom) -> Result<Self, RestoreError> {
-        let snapshots = Snapshots::kept(stored.snapshot, stored.snapshot_rest);
-        let records = Records::kept(stored.records);
-        Self::rebuild(stored.room, stored.keyring, snapshots, records)
-    }
-
     /// A room from the server's startup scan: the index only, the envelopes stay on disk.
     pub(super) fn restore_index(index: RoomIndex) -> Result<Self, RestoreError> {
-        let snapshots = Snapshots::on_disk(index.snapshot);
-        let records = Records::on_disk(index.records);
+        let snapshots = Snapshots::from_index(index.snapshot);
+        let records = Records::from_index(index.records);
         Self::rebuild(index.room, index.keyring, snapshots, records)
     }
 
@@ -110,20 +97,6 @@ impl RoomLog {
         self.snapshots.covers()
     }
 
-    /// The records after the snapshot, with the envelopes this room keeps in memory (empty ones
-    /// when they are on the server's disk; see [`Self::index`]).
-    #[must_use]
-    pub fn records(&self) -> Vec<StoredRecord> {
-        self.records.stored()
-    }
-
-    /// The envelope bytes this room holds in memory: 0 for a room the server serves from disk,
-    /// whatever its size (ADR 1zr0 decision 6).
-    #[must_use]
-    pub fn resident_bytes(&self) -> u64 {
-        self.records.resident() + self.snapshots.resident()
-    }
-
     /// The admitted connections.
     pub(super) fn connections(&self) -> Vec<ConnectionId> {
         self.online.keys().copied().collect()
@@ -139,19 +112,6 @@ impl RoomLog {
     #[must_use]
     pub fn online(&self) -> Vec<MemberId> {
         self.online.values().copied().collect()
-    }
-
-    /// Everything stored, with the envelopes this room keeps in memory (empty ones when they
-    /// are on the server's disk; see [`Self::index`]).
-    #[must_use]
-    pub fn stored(&self) -> StoredRoom {
-        StoredRoom {
-            room: self.room,
-            keyring: self.entries.iter().map(|(_, b)| b.clone()).collect(),
-            snapshot: self.snapshots.first_part(),
-            snapshot_rest: self.snapshots.other_parts(),
-            records: self.records(),
-        }
     }
 
     /// The keyring and the index, as the server's startup scan reads them.
@@ -340,10 +300,7 @@ impl RoomLog {
         if !header.signed || covers_seq > self.head_seq {
             return Err(RefusalReason::Protocol);
         }
-        if self
-            .snapshots
-            .replace(covers_seq, self.records.body(&envelope))
-        {
+        if self.snapshots.replace(covers_seq, &envelope) {
             out.push(RelayOutput::Store(StoreOp::Snapshot {
                 room: self.room,
                 covers_seq,
@@ -371,14 +328,7 @@ impl RoomLog {
         }
         let mut ops = Vec::new();
         let staged = self.snapshots.stage(
-            self.room,
-            connection,
-            covers_seq,
-            index,
-            last,
-            envelope,
-            self.records.keep(),
-            &mut ops,
+            self.room, connection, covers_seq, index, last, envelope, &mut ops,
         );
         out.extend(ops.into_iter().map(RelayOutput::Store));
         if let Staged::Swapped { covers } = staged? {

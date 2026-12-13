@@ -47,7 +47,7 @@ fn act(net: &mut Net, i: usize, f: impl FnOnce(&mut ClientSession) -> Result<(),
 }
 
 fn stored_entries(net: &Net) -> Vec<Entry> {
-    net.store[&ROOM]
+    net.store.rooms[&ROOM]
         .keyring
         .iter()
         .map(|e| Entry::decode(e).unwrap())

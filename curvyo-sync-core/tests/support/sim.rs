@@ -9,8 +9,8 @@ use curvyo_crypto_core::keyring::{Role, decode_log, encode_log};
 use curvyo_crypto_core::{EpochKey, Identity};
 use curvyo_document_core::{Document, DocumentVersion, pack, unpack};
 use curvyo_sync_core::{
-    ClientOutput, ClientSession, ConnectionId, InviteSecret, Millis, RecordKind, Relay,
-    RelayOutput, RoomId, SessionConfig, SessionEvent, SessionStart, StoreOp, StoredRoom,
+    ClientOutput, ClientSession, ConnectionId, InviteSecret, MemoryStore, Millis, RecordKind,
+    Relay, RelayOutput, RoomId, SessionConfig, SessionEvent, SessionStart,
 };
 
 use super::{device, seed};
@@ -127,9 +127,7 @@ impl Client {
 /// The relay, its store, the clients and the virtual clock.
 pub struct Net {
     pub relay: Relay,
-    pub store: BTreeMap<RoomId, StoredRoom>,
-    /// The snapshot parts the relay staged per room (`snapshot.part/`).
-    staged: BTreeMap<RoomId, Vec<Vec<u8>>>,
+    pub store: MemoryStore,
     pub now: Millis,
     pub clients: Vec<Client>,
     conns: BTreeMap<ConnectionId, usize>,
@@ -142,8 +140,7 @@ impl Net {
     pub fn new(seed: u64) -> Self {
         Self {
             relay: Relay::new(),
-            store: BTreeMap::new(),
-            staged: BTreeMap::new(),
+            store: MemoryStore::new(),
             now: Millis(START_MS),
             clients: Vec::new(),
             conns: BTreeMap::new(),
@@ -309,7 +306,7 @@ impl Net {
 
     /// The relay process restarts on its stored data; every socket closes (code 1012).
     pub fn restart_relay(&mut self) {
-        self.relay = Relay::restore(self.store.values().cloned().collect()).unwrap();
+        self.relay = Relay::restore_index(self.store.indexes()).unwrap();
         self.conns.clear();
         for i in 0..self.clients.len() {
             let client = &mut self.clients[i];
@@ -494,69 +491,11 @@ impl Net {
                         self.clients[i].down.push_back((due, Msg::Close));
                     }
                 }
-                RelayOutput::Store(op) => self.apply_store(op),
-            }
-        }
-    }
-
-    fn apply_store(&mut self, op: StoreOp) {
-        let room_of = |room: RoomId| StoredRoom {
-            room,
-            keyring: Vec::new(),
-            snapshot: None,
-            snapshot_rest: Vec::new(),
-            records: Vec::new(),
-        };
-        match op {
-            StoreOp::Keyring { room, entry } => self
-                .store
-                .entry(room)
-                .or_insert_with(|| room_of(room))
-                .keyring
-                .push(entry),
-            StoreOp::Record { room, record } => self
-                .store
-                .entry(room)
-                .or_insert_with(|| room_of(room))
-                .records
-                .push(record),
-            StoreOp::Snapshot {
-                room,
-                covers_seq,
-                envelope,
-            } => {
-                let stored = self.store.entry(room).or_insert_with(|| room_of(room));
-                stored.records.retain(|r| r.seq > covers_seq);
-                stored.snapshot = Some((covers_seq, envelope));
-                stored.snapshot_rest.clear();
-            }
-            StoreOp::SnapshotPart {
-                room,
-                index,
-                envelope,
-                ..
-            } => {
-                let staged = self.staged.entry(room).or_default();
-                if index == 0 {
-                    staged.clear();
+                RelayOutput::Store(op) => {
+                    let answers = self.store.apply(op);
+                    self.route(answers);
                 }
-                staged.push(envelope);
             }
-            StoreOp::SnapshotParts {
-                room, covers_seq, ..
-            } => {
-                let mut parts = self.staged.remove(&room).unwrap_or_default().into_iter();
-                let stored = self.store.entry(room).or_insert_with(|| room_of(room));
-                stored.records.retain(|r| r.seq > covers_seq);
-                stored.snapshot = parts.next().map(|first| (covers_seq, first));
-                stored.snapshot_rest = parts.collect();
-            }
-            StoreOp::DropStagedParts { room } => {
-                self.staged.remove(&room);
-            }
-            // The room relay never writes a backup (ADR 0040 decision 13), and a relay that keeps
-            // its envelopes never reads them from a store.
-            StoreOp::Backup(_) | StoreOp::DropBackup { .. } | StoreOp::Read { .. } => {}
         }
     }
 

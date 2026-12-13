@@ -9,9 +9,9 @@ mod support;
 use curvyo_crypto_core::keyring::{Entry, Payload, RecipientWrap};
 use curvyo_crypto_core::{EnvelopeKind, EpochKey, IdentityKeys, Sealing, seal, wrap_epoch_key};
 use curvyo_sync_core::{
-    ClientFrame, ConnectionId, Millis, PROTOCOL_VERSION, RecordKind, Relay, RelayFrame,
-    RelayOutput, RoomId, StoredRoom, StreamEntry, encode_inner_record, encode_snapshot_stream,
-    split_snapshot,
+    ClientFrame, ConnectionId, MemoryStore, Millis, PROTOCOL_VERSION, RecordKind, Relay,
+    RelayFrame, RelayOutput, RoomId, StoredRoom, StreamEntry, encode_inner_record,
+    encode_snapshot_stream, split_snapshot,
 };
 use support::device;
 
@@ -83,8 +83,22 @@ fn connect(relay: &mut Relay, who: &IdentityKeys, room: RoomId) -> ConnectionId 
     conn
 }
 
+/// Sends `frame` and carries out what the relay asks of its store.
+fn send_stored(
+    relay: &mut Relay,
+    store: &mut MemoryStore,
+    conn: ConnectionId,
+    frame: &ClientFrame,
+) {
+    for output in send(relay, conn, frame) {
+        if let RelayOutput::Store(op) = output {
+            store.apply(op);
+        }
+    }
+}
+
 /// Device 1 creates the workspace room `room` and stays connected.
-fn create(relay: &mut Relay, room: RoomId) -> ConnectionId {
+fn create(relay: &mut Relay, store: &mut MemoryStore, room: RoomId) -> ConnectionId {
     let admin = device(1);
     let conn = connect(relay, &admin, room);
     let me = admin.identity();
@@ -101,8 +115,9 @@ fn create(relay: &mut Relay, room: RoomId) -> ConnectionId {
         },
     )
     .unwrap();
-    send(
+    send_stored(
         relay,
+        store,
         conn,
         &ClientFrame::Keyring {
             entry: genesis.encode().unwrap(),
@@ -115,12 +130,14 @@ fn create(relay: &mut Relay, room: RoomId) -> ConnectionId {
 /// 60 times in the same pattern of record sizes, then compacted by one multi-part snapshot.
 fn workspace_server_data(documents: u8, total: usize, list_bytes: usize) -> StoredRoom {
     let mut relay = Relay::new();
-    let conn = create(&mut relay, WORKSPACE);
+    let mut store = MemoryStore::new();
+    let conn = create(&mut relay, &mut store, WORKSPACE);
     for n in 0..60_u64 {
         let document = [u8::try_from(n % u64::from(documents)).unwrap(); 16];
         let plaintext = encode_inner_record(document, 3, &[0x5a; 200]);
-        send(
+        send_stored(
             &mut relay,
+            &mut store,
             conn,
             &ClientFrame::Push {
                 client_id: n,
@@ -140,8 +157,9 @@ fn workspace_server_data(documents: u8, total: usize, list_bytes: usize) -> Stor
     let parts = split_snapshot(&encode_snapshot_stream(&entries), [0x99; 16]);
     let count = parts.len();
     for (index, part) in parts.iter().enumerate() {
-        send(
+        send_stored(
             &mut relay,
+            &mut store,
             conn,
             &ClientFrame::SnapshotPart {
                 covers_seq: 50,
@@ -156,7 +174,7 @@ fn workspace_server_data(documents: u8, total: usize, list_bytes: usize) -> Stor
             },
         );
     }
-    relay.room(&WORKSPACE).unwrap().stored()
+    store.rooms.remove(&WORKSPACE).unwrap()
 }
 
 /// The shape of what the relay stores: keyring entry sizes, record sequences, kinds and sizes,
@@ -220,8 +238,9 @@ fn three_or_thirty_documents_look_the_same_to_the_relay() {
 #[test]
 fn two_workspaces_of_one_maker_are_separate_rooms() {
     let mut relay = Relay::new();
-    let first = create(&mut relay, WORKSPACE);
-    let second = create(&mut relay, OTHER_WORKSPACE);
+    let mut store = MemoryStore::new();
+    let first = create(&mut relay, &mut store, WORKSPACE);
+    let second = create(&mut relay, &mut store, OTHER_WORKSPACE);
     let out = send(
         &mut relay,
         first,

@@ -4,7 +4,7 @@
 
 use std::collections::VecDeque;
 
-use curvyo_sync_core::{ConnectionId, Millis, Relay, RelayOutput};
+use curvyo_sync_core::{ConnectionId, MemoryStore, Millis, Relay, RelayOutput};
 use serde_json::Value;
 
 use super::Session;
@@ -39,6 +39,7 @@ pub(super) struct Device {
 
 pub(super) struct Net {
     pub(super) relay: Relay,
+    store: MemoryStore,
     pub(super) now: Millis,
     pub(super) devices: Vec<Device>,
     nonce: u8,
@@ -55,6 +56,7 @@ impl Net {
     pub(super) fn new() -> Self {
         Self {
             relay: Relay::new(),
+            store: MemoryStore::new(),
             now: Millis(START_MS),
             devices: Vec::new(),
             nonce: 0,
@@ -81,6 +83,7 @@ impl Net {
     }
 
     fn route(&mut self, out: Vec<RelayOutput>, queue: &mut VecDeque<Delivery>) {
+        let out = self.store.settle(out);
         for output in out {
             match output {
                 RelayOutput::Send { connection, frame } => {

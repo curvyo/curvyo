@@ -37,7 +37,7 @@ use curvyo_document_core::{
 use curvyo_editor_wasm::{
     DeviceGroupGlue, FontArrival, FontChange, FontInput, SyncSeeds, TransportAction,
 };
-use curvyo_sync_core::{ConnectionId, Millis, Relay, RelayOutput, StoreOp};
+use curvyo_sync_core::{ConnectionId, MemoryStore, Millis, Relay, RelayOutput, StoreOp};
 use curvyo_ui_core::library_text as texts;
 
 const SERVER: &str = "ws://127.0.0.1:8787";
@@ -119,6 +119,7 @@ struct Device {
 /// sees (every byte on the wire, every store write).
 struct Net {
     relay: Relay,
+    store: MemoryStore,
     devices: Vec<Device>,
     now: u64,
     entropy: u8,
@@ -130,6 +131,7 @@ impl Net {
     fn new() -> Self {
         Self {
             relay: Relay::new(),
+            store: MemoryStore::new(),
             devices: Vec::new(),
             now: 1_800_000_000_000,
             entropy: 0,
@@ -242,6 +244,7 @@ impl Net {
     }
 
     fn route(&mut self, out: Vec<RelayOutput>) {
+        let out = self.store.settle(out);
         let now = Millis(self.now);
         for output in out {
             match output {

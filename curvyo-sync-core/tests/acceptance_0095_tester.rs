@@ -20,8 +20,8 @@ use std::collections::VecDeque;
 
 use curvyo_crypto_core::{EnvelopeHeader, EnvelopeKind, open};
 use curvyo_sync_core::{
-    ClientFrame, ClientOutput, ClientSession, ConnectionId, InviteKind, InviteLink, Millis,
-    PART_BYTES, PART_PADDING, RecordKind, RefusalReason, Relay, RelayOutput, RoomId,
+    ClientFrame, ClientOutput, ClientSession, ConnectionId, InviteKind, InviteLink, MemoryStore,
+    Millis, PART_BYTES, PART_PADDING, RecordKind, RefusalReason, Relay, RelayOutput, RoomId,
     SNAPSHOT_STREAM_VERSION, SessionConfig, SessionEvent, SessionStart, SnapshotAssembler,
     StreamEntry, StreamError, decode_inner_record, encode_inner_record, encode_snapshot_stream,
     snapshot_due, split_snapshot,
@@ -257,6 +257,7 @@ struct Dev {
 
 struct Net {
     relay: Relay,
+    store: MemoryStore,
     now: Millis,
     devs: Vec<Dev>,
     nonce: u8,
@@ -278,6 +279,7 @@ impl Net {
     fn new() -> Self {
         Self {
             relay: Relay::new(),
+            store: MemoryStore::new(),
             now: START,
             devs: Vec::new(),
             nonce: 0,
@@ -378,7 +380,10 @@ impl Net {
                         queue.push_back((to, None));
                     }
                 }
-                RelayOutput::Store(_) => {}
+                RelayOutput::Store(op) => {
+                    let answers = self.store.apply(op);
+                    self.route(answers, queue);
+                }
             }
         }
     }
@@ -600,7 +605,7 @@ fn c43_c44_removal_rotates_the_key_and_closes_out_the_removed_device() {
         net.pump();
         net.run(200);
     }
-    let stored = net.relay.room(&WS).unwrap().stored();
+    let stored = net.store.rooms[&WS].clone();
     let mut envelopes: Vec<(Vec<u8>, EnvelopeKind)> = Vec::new();
     if let Some((_, first)) = &stored.snapshot {
         envelopes.push((first.clone(), EnvelopeKind::Snapshot));
@@ -664,8 +669,8 @@ fn c45_an_offline_removed_device_cannot_push_its_offline_edits() {
     let room = net.relay.room(&WS).unwrap();
     assert!(
         room.head_seq() == head_before
-            || room
-                .records()
+            || net.store.rooms[&WS]
+                .records
                 .iter()
                 .all(|r| EnvelopeHeader::parse(&r.envelope).unwrap().epoch
                     > net.devs[b]
@@ -770,7 +775,7 @@ fn c34_the_relay_sees_no_peer_or_document_in_the_clear() {
     }
     net.pump();
     net.run(300);
-    let stored = net.relay.room(&WS).unwrap().stored();
+    let stored = net.store.rooms[&WS].clone();
     let all = stored
         .records
         .iter()

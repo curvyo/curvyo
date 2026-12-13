@@ -597,7 +597,7 @@ fn role_seen_by(net: &Net, i: usize, who: u8) -> Option<Role> {
 }
 
 fn stored_keyring(net: &Net) -> Keyring {
-    let entries: Vec<Entry> = net.store[&ROOM]
+    let entries: Vec<Entry> = net.store.rooms[&ROOM]
         .keyring
         .iter()
         .map(|e| Entry::decode(e).unwrap())
@@ -606,7 +606,7 @@ fn stored_keyring(net: &Net) -> Keyring {
 }
 
 fn stored_has(net: &Net, wanted: impl Fn(&Payload, &MemberId) -> bool) -> bool {
-    net.store.get(&ROOM).is_some_and(|room| {
+    net.store.rooms.get(&ROOM).is_some_and(|room| {
         room.keyring.iter().any(|e| {
             let entry = Entry::decode(e).unwrap();
             wanted(&entry.payload, &entry.author)
@@ -797,7 +797,7 @@ fn mutual_removal_through_one_relay_after_both_were_cut_off() {
             Some(Role::Admin),
             "{report}"
         );
-        let stored_hashes: Vec<EntryHash> = net.store[&ROOM]
+        let stored_hashes: Vec<EntryHash> = net.store.rooms[&ROOM]
             .keyring
             .iter()
             .map(|e| Entry::decode(e).unwrap().try_hash().unwrap())

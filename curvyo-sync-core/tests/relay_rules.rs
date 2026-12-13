@@ -11,11 +11,50 @@ use curvyo_crypto_core::{
     EnvelopeKind, EpochKey, IdentityKeys, InviteKey, Sealing, seal, wrap_epoch_key,
 };
 use curvyo_sync_core::{
-    ClientFrame, ConnectionId, LimitConfig, Limits, MAX_MESSAGE_LEN, Millis, NackReason,
-    PROTOCOL_VERSION, RecordKind, RefusalReason, Relay, RelayFrame, RelayOutput, RestoreError,
-    RoomId, Source, StoreOp, StoredRead, StoredRoom,
+    ClientFrame, ConnectionId, LimitConfig, Limits, MAX_MESSAGE_LEN, MemoryStore, Millis,
+    NackReason, PROTOCOL_VERSION, RecordKind, RefusalReason, Relay, RelayFrame, RelayOutput,
+    RestoreError, RoomId, RoomIndex, Source, StoreOp,
 };
+use std::ops::{Deref, DerefMut};
 use support::{ROOM, device};
+
+/// A relay with the store it writes to, as the server runs one: every store write is carried out
+/// and a read is answered with its `Record` frames, right after the read in the outputs.
+struct Rig {
+    relay: Relay,
+    store: MemoryStore,
+}
+
+impl Rig {
+    fn new() -> Self {
+        Self {
+            relay: Relay::new(),
+            store: MemoryStore::new(),
+        }
+    }
+
+    /// The relay restarted on what the store holds (the server's startup scan).
+    fn restarted(&self) -> Self {
+        Self {
+            relay: Relay::restore_index(self.store.indexes()).unwrap(),
+            store: self.store.clone(),
+        }
+    }
+}
+
+impl Deref for Rig {
+    type Target = Relay;
+
+    fn deref(&self) -> &Relay {
+        &self.relay
+    }
+}
+
+impl DerefMut for Rig {
+    fn deref_mut(&mut self) -> &mut Relay {
+        &mut self.relay
+    }
+}
 
 const NOW: Millis = Millis(1_800_000_000_000);
 
@@ -79,13 +118,14 @@ fn refused(out: &[RelayOutput], to: ConnectionId) -> Option<RefusalReason> {
     })
 }
 
-fn send(relay: &mut Relay, conn: ConnectionId, frame: &ClientFrame) -> Vec<RelayOutput> {
-    relay.receive(conn, &frame.encode(), NOW, [9; 32])
+fn send(relay: &mut Rig, conn: ConnectionId, frame: &ClientFrame) -> Vec<RelayOutput> {
+    let out = relay.receive(conn, &frame.encode(), NOW, [9; 32]);
+    relay.store.settle(out)
 }
 
 /// Hello and proof for `who`; returns the outputs of the proof.
 fn handshake(
-    relay: &mut Relay,
+    relay: &mut Rig,
     who: &IdentityKeys,
     room: RoomId,
     since: u64,
@@ -118,8 +158,8 @@ fn handshake(
 }
 
 /// A relay holding `ROOM` created by device 1, connected as `conn`.
-fn room_with_admin() -> (Relay, ConnectionId, Entry) {
-    let mut relay = Relay::new();
+fn room_with_admin() -> (Rig, ConnectionId, Entry) {
+    let mut relay = Rig::new();
     let admin = device(1);
     let (conn, out) = handshake(&mut relay, &admin, ROOM, 0);
     assert!(
@@ -198,7 +238,11 @@ fn a_genesis_creates_the_room_and_a_member_is_admitted_on_its_proof() {
     );
     let room = relay.room(&ROOM).unwrap();
     assert_eq!(
-        room.records().iter().map(|r| r.seq).collect::<Vec<_>>(),
+        room.index()
+            .records
+            .iter()
+            .map(|r| r.seq)
+            .collect::<Vec<_>>(),
         vec![1, 2, 3]
     );
     // Leaving is reported to the others.
@@ -460,7 +504,11 @@ fn snapshots_replace_and_prune() {
     let room = relay.room(&ROOM).unwrap();
     assert_eq!(room.snapshot_seq(), 3);
     assert_eq!(
-        room.records().iter().map(|r| r.seq).collect::<Vec<_>>(),
+        room.index()
+            .records
+            .iter()
+            .map(|r| r.seq)
+            .collect::<Vec<_>>(),
         vec![4]
     );
     let (fresh, out) = handshake(&mut relay, &admin, ROOM, 0);
@@ -592,10 +640,11 @@ fn a_restored_relay_continues_the_sequence() {
             },
         );
     }
-    let stored = relay.room(&ROOM).unwrap().stored();
-    let mut restored = Relay::restore(vec![stored.clone()]).unwrap();
+    let stored = relay.store.indexes();
+    let mut restored = relay.restarted();
     assert_eq!(restored.room(&ROOM).unwrap().head_seq(), 2);
-    assert_eq!(restored.room(&ROOM).unwrap().stored(), stored);
+    assert_eq!(restored.store.indexes(), stored);
+    assert_eq!(vec![restored.room(&ROOM).unwrap().index()], stored);
     let (conn, _) = handshake(&mut restored, &device(1), ROOM, 2);
     let out = send(
         &mut restored,
@@ -614,26 +663,25 @@ fn a_restored_relay_continues_the_sequence() {
         }]
     );
     let mut damaged = stored.clone();
-    damaged.keyring[0][5] ^= 1;
+    damaged[0].keyring[0][5] ^= 1;
     assert_eq!(
-        Relay::restore(vec![damaged]).err(),
+        Relay::restore_index(damaged).err(),
         Some(RestoreError::DamagedKeyring)
     );
     let mut unordered = stored;
-    unordered.records.reverse();
+    unordered[0].records.reverse();
     assert_eq!(
-        Relay::restore(vec![unordered]).err(),
+        Relay::restore_index(unordered).err(),
         Some(RestoreError::DamagedLog)
     );
-    let empty = StoredRoom {
+    let empty = RoomIndex {
         room: ROOM,
         keyring: Vec::new(),
         snapshot: None,
-        snapshot_rest: Vec::new(),
         records: Vec::new(),
     };
     assert_eq!(
-        Relay::restore(vec![empty]).err(),
+        Relay::restore_index(vec![empty]).err(),
         Some(RestoreError::DamagedKeyring)
     );
 }
@@ -663,7 +711,7 @@ fn snapshot_records(out: &[RelayOutput], to: ConnectionId) -> Vec<(u64, RecordKi
         .collect()
 }
 
-fn pushed(relay: &mut Relay, conn: ConnectionId, count: u8) {
+fn pushed(relay: &mut Rig, conn: ConnectionId, count: u8) {
     for n in 1..=count {
         send(
             relay,
@@ -693,7 +741,7 @@ fn snapshot_parts_are_staged_and_swapped_in_on_the_last() {
         })
     )));
     assert_eq!(relay.room(&ROOM).unwrap().snapshot_seq(), 0);
-    assert_eq!(relay.room(&ROOM).unwrap().records().len(), 4);
+    assert_eq!(relay.room(&ROOM).unwrap().index().records.len(), 4);
     let out = send(&mut relay, conn, &part(3, 1, true, 21));
     assert!(out.iter().any(|o| matches!(
         o,
@@ -706,7 +754,11 @@ fn snapshot_parts_are_staged_and_swapped_in_on_the_last() {
     let room = relay.room(&ROOM).unwrap();
     assert_eq!(room.snapshot_seq(), 3);
     assert_eq!(
-        room.records().iter().map(|r| r.seq).collect::<Vec<_>>(),
+        room.index()
+            .records
+            .iter()
+            .map(|r| r.seq)
+            .collect::<Vec<_>>(),
         vec![4]
     );
     let (fresh, out) = handshake(&mut relay, &device(1), ROOM, 0);
@@ -854,10 +906,10 @@ fn a_restored_relay_serves_its_parts_and_protocol_1_still_connects() {
     pushed(&mut relay, conn, 2);
     send(&mut relay, conn, &part(2, 0, false, 20));
     send(&mut relay, conn, &part(2, 1, true, 21));
-    let stored = relay.room(&ROOM).unwrap().stored();
+    let stored = relay.store.rooms[&ROOM].clone();
     assert_eq!(stored.snapshot.as_ref().map(|(seq, _)| *seq), Some(2));
     assert_eq!(stored.snapshot_rest.len(), 1);
-    let mut restored = Relay::restore(vec![stored]).unwrap();
+    let mut restored = relay.restarted();
     let conn = restored.connect();
     let out = send(
         &mut restored,
@@ -887,10 +939,10 @@ fn a_restored_relay_serves_its_parts_and_protocol_1_still_connects() {
 
 /// A room where device 2 claimed invite 5 and was then removed; invite 6 is still open.
 /// Returns the relay, the admin's connection and the entries in order.
-fn room_with_removed_device() -> (Relay, ConnectionId, Vec<Entry>) {
+fn room_with_removed_device() -> (Rig, ConnectionId, Vec<Entry>) {
     let (mut relay, admin_conn, g) = room_with_admin();
     let admin = device(1);
-    let keyring = |relay: &mut Relay, entry: &Entry| {
+    let keyring = |relay: &mut Rig, entry: &Entry| {
         send(
             relay,
             admin_conn,
@@ -994,7 +1046,7 @@ fn a_backdated_claim_of_a_removed_device_is_not_admitted_or_stored() {
         assert_eq!(stores(&out), 0, "invite {n}");
     }
     assert_eq!(
-        relay.room(&ROOM).unwrap().stored().keyring.len(),
+        relay.room(&ROOM).unwrap().index().keyring.len(),
         entries.len()
     );
 }
@@ -1053,14 +1105,13 @@ fn a_removed_device_is_admitted_by_a_fresh_invite_on_current_heads() {
 
 // ------------------------------------------- the index (ADR 1zr0 decision 6, plan task A1, A2)
 
-/// What a newcomer from `since` is served: each record as (seq, kind, length), from frames for a
-/// relay that keeps envelopes, from the shell's reads for one restored from an index.
-fn served(relay: &mut Relay, since: u64) -> Vec<(u64, RecordKind, u32)> {
+/// What a newcomer from `since` is served: each record as (seq, kind, length), from the frames
+/// of the relay and the answers of its store to the relay's reads.
+fn served(relay: &mut Rig, since: u64) -> Vec<(u64, RecordKind, u32)> {
     let (conn, out) = handshake(relay, &device(1), ROOM, since);
-    let room = relay.room(&ROOM).unwrap().index();
-    let mut served = Vec::new();
-    for output in &out {
-        match output {
+    let served = out
+        .iter()
+        .filter_map(|output| match output {
             RelayOutput::Send {
                 connection,
                 frame:
@@ -1069,35 +1120,16 @@ fn served(relay: &mut Relay, since: u64) -> Vec<(u64, RecordKind, u32)> {
                         kind,
                         envelope,
                     },
-            } if *connection == conn => {
-                served.push((*seq, *kind, u32::try_from(envelope.len()).unwrap()));
-            }
-            RelayOutput::Store(StoreOp::Read { reads, .. }) => {
-                for read in reads {
-                    served.push(match *read {
-                        StoredRead::Part { covers_seq, index } => {
-                            let snapshot = room.snapshot.as_ref().unwrap();
-                            assert_eq!(snapshot.covers_seq, covers_seq);
-                            let len = snapshot.parts[usize::try_from(index).unwrap()];
-                            (covers_seq, RecordKind::Snapshot, len)
-                        }
-                        StoredRead::Record { seq, kind } => {
-                            let entry = room.records.iter().find(|r| r.seq == seq).unwrap();
-                            (seq, kind, entry.length)
-                        }
-                    });
-                }
-            }
-            _ => {}
-        }
-    }
+            } if *connection == conn => Some((*seq, *kind, u32::try_from(envelope.len()).unwrap())),
+            _ => None,
+        })
+        .collect();
     relay.disconnect(conn);
     served
 }
 
 /// A1: a room restored from its index serves the same records, in the same order, as the room
-/// that built it, for every cursor; it holds no envelope in memory, and it keeps serving and
-/// storing after more pushes.
+/// that built it, for every cursor, and it keeps serving and storing after more pushes.
 #[test]
 fn a_room_restored_from_its_index_serves_what_the_original_served() {
     let (mut relay, conn, _) = room_with_admin();
@@ -1114,9 +1146,7 @@ fn a_room_restored_from_its_index_serves_what_the_original_served() {
         },
     );
     let index = relay.room(&ROOM).unwrap().index();
-    assert!(relay.room(&ROOM).unwrap().resident_bytes() > 0);
-    let mut restored = Relay::restore_index(vec![index.clone()]).unwrap();
-    assert_eq!(restored.room(&ROOM).unwrap().resident_bytes(), 0);
+    let mut restored = relay.restarted();
     assert_eq!(restored.room(&ROOM).unwrap().index(), index);
     for since in 0..=5 {
         assert_eq!(
@@ -1139,7 +1169,7 @@ fn a_room_restored_from_its_index_serves_what_the_original_served() {
         o,
         RelayOutput::Store(StoreOp::Record { record, .. }) if record.seq == 5
     )));
-    assert_eq!(restored.room(&ROOM).unwrap().resident_bytes(), 0);
+    assert_eq!(restored.room(&ROOM).unwrap().index().records.len(), 3);
 }
 
 // ------------------------------------- limits and protocol 4 (ADR 17n3 decision 6, tasks A5, A6)
@@ -1162,11 +1192,10 @@ fn push(client_id: u64) -> ClientFrame {
 }
 
 /// The room of `room_with_admin` in a relay with limits, the admin admitted under `protocol`.
-fn limited_room(config: LimitConfig, protocol: u16) -> (Relay, ConnectionId) {
+fn limited_room(config: LimitConfig, protocol: u16) -> (Rig, ConnectionId) {
     let (relay, _, _) = room_with_admin();
-    let mut relay = Relay::restore(vec![relay.room(&ROOM).unwrap().stored()])
-        .unwrap()
-        .with_limits(Limits::new(config));
+    let mut relay = relay.restarted();
+    relay.relay = relay.relay.with_limits(Limits::new(config));
     let admin = device(1);
     let conn = relay.connect_from(Source([1; 16]), NOW);
     assert!(!relay.is_refusing(conn));
@@ -1230,7 +1259,8 @@ fn a_push_over_the_rate_is_nacked_and_not_stored() {
 /// while another source is let in; criterion 8: one not admitted within 10 s is closed.
 #[test]
 fn strangers_are_counted_per_source_and_closed_after_10_s() {
-    let mut relay = Relay::new().with_limits(Limits::new(LimitConfig::default()));
+    let mut relay = Rig::new();
+    relay.relay = Relay::new().with_limits(Limits::new(LimitConfig::default()));
     let a = Source([0xa; 16]);
     let mut idle = Vec::new();
     for _ in 0..16 {
@@ -1286,9 +1316,8 @@ fn strangers_are_counted_per_source_and_closed_after_10_s() {
 #[test]
 fn thirty_bad_proofs_refuse_the_source() {
     let (relay, _, _) = room_with_admin();
-    let mut relay = Relay::restore(vec![relay.room(&ROOM).unwrap().stored()])
-        .unwrap()
-        .with_limits(Limits::new(LimitConfig::default()));
+    let mut relay = relay.restarted();
+    relay.relay = relay.relay.with_limits(Limits::new(LimitConfig::default()));
     let x = Source([0x5; 16]);
     for _ in 0..30 {
         let conn = relay.connect_from(x, NOW);
@@ -1311,7 +1340,7 @@ fn thirty_bad_proofs_refuse_the_source() {
 #[test]
 fn a_failed_store_write_nacks_the_push_and_keeps_the_room() {
     let (relay, _, _) = room_with_admin();
-    let mut relay = Relay::restore_index(vec![relay.room(&ROOM).unwrap().index()]).unwrap();
+    let mut relay = relay.restarted();
     let (conn, _) = handshake(&mut relay, &device(1), ROOM, 0);
     pushed(&mut relay, conn, 2);
     let on_disk = relay.room(&ROOM).unwrap().index();

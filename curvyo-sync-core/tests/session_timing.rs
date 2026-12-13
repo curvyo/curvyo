@@ -165,7 +165,7 @@ fn a_snapshot_follows_500_records_and_prunes_the_log() {
     let due = net.clients[a].count(|e| matches!(e, SessionEvent::SnapshotDue { .. }))
         + net.clients[b].count(|e| matches!(e, SessionEvent::SnapshotDue { .. }));
     assert!(due >= 2, "the share's snapshot and one after 500 records");
-    let stored = &net.store[&ROOM];
+    let stored = &net.store.rooms[&ROOM];
     let covers = stored.snapshot.as_ref().unwrap().0;
     assert!(covers > SNAPSHOT_RECORDS);
     assert!(stored.records.iter().all(|r| r.seq > covers));

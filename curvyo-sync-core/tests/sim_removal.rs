@@ -75,7 +75,7 @@ fn removal_writes_remove_then_rotation_then_a_snapshot() {
     );
     assert!(!keyring.holds(&member(2), keyring.current_epoch()));
     assert!(keyring.holds(&member(3), keyring.current_epoch()));
-    let stored = &net.store[&ROOM];
+    let stored = &net.store.rooms[&ROOM];
     let entries: Vec<_> = stored
         .keyring
         .iter()

@@ -1,6 +1,5 @@
 //! What the relay and its store exchange about a room's records and snapshot parts (ADR 1zr0
-//! decision 6): the envelopes themselves, or an index of their lengths whose bytes the store
-//! reads for a catch-up.
+//! decision 6): an index of their lengths, whose bytes the store reads for a catch-up.
 
 use crate::frame::{RecordKind, RoomId};
 
@@ -8,51 +7,9 @@ use crate::frame::{RecordKind, RoomId};
 /// ADR 17n3 decision 1, plan task C2.1); in memory only.
 pub type StreamTag = [u8; 16];
 
-/// The envelope of one record or snapshot part: its bytes, or only its length when the shell's
-/// store holds them.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum Body {
-    /// The bytes, held by the relay (a relay built by [`super::Relay::new`] or
-    /// [`super::Relay::restore`]: the simulators and tests).
-    Kept(Vec<u8>),
-    /// The length; the bytes are on the shell's disk (a relay built by
-    /// [`super::Relay::restore_index`]: the server).
-    OnDisk(u32),
-}
-
-impl Body {
-    /// A body for `envelope`: kept, or reduced to its length when the store holds it.
-    pub(super) fn new(envelope: &[u8], keep: bool) -> Self {
-        if keep {
-            Self::Kept(envelope.to_vec())
-        } else {
-            Self::OnDisk(u32::try_from(envelope.len()).unwrap_or(u32::MAX))
-        }
-    }
-
-    /// The envelope's length in bytes.
-    pub(super) fn len(&self) -> u64 {
-        match self {
-            Self::Kept(bytes) => bytes.len() as u64,
-            Self::OnDisk(len) => u64::from(*len),
-        }
-    }
-
-    /// The bytes the relay holds for it (0 when they are on disk).
-    pub(super) fn resident(&self) -> u64 {
-        match self {
-            Self::Kept(bytes) => bytes.len() as u64,
-            Self::OnDisk(_) => 0,
-        }
-    }
-
-    /// The bytes, or nothing when they are on disk (a stored room as tests read it back).
-    pub(super) fn bytes(&self) -> Vec<u8> {
-        match self {
-            Self::Kept(bytes) => bytes.clone(),
-            Self::OnDisk(_) => Vec::new(),
-        }
-    }
+/// The length of an envelope as the index holds it; the bytes are on the shell's store.
+pub(super) fn length_of(envelope: &[u8]) -> u32 {
+    u32::try_from(envelope.len()).unwrap_or(u32::MAX)
 }
 
 /// One live record of a room's log in the index.
@@ -122,8 +79,8 @@ pub struct StoredRecord {
     pub envelope: Vec<u8>,
 }
 
-/// Everything the relay stores of one room, envelopes included: what a simulator's store reads
-/// back (the server's startup scan reads a [`RoomIndex`]).
+/// Everything a store holds of one room, envelopes included: what [`super::MemoryStore`] keeps
+/// (the server's startup scan reads a [`RoomIndex`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredRoom {
     /// The room.

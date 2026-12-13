@@ -6,8 +6,8 @@ use curvyo_laser_core::library::{Material, write_record as write_material};
 use curvyo_laser_core::settings::Thickness;
 use curvyo_laser_core::{MachineProfile, record_file_name, write_record as write_machine};
 use curvyo_sync_core::{
-    ConnectionId, Millis, RecordKind, Relay, RelayOutput, SessionEvent, encode_group_snapshot,
-    encode_library_record, split_snapshot,
+    ConnectionId, MemoryStore, Millis, RecordKind, Relay, RelayOutput, SessionEvent,
+    encode_group_snapshot, encode_library_record, split_snapshot,
 };
 
 use super::DeviceGroupGlue;
@@ -98,6 +98,7 @@ impl Device {
 /// The devices in one in-memory relay, each with at most one connection.
 pub(super) struct Net {
     relay: Relay,
+    store: MemoryStore,
     pub(super) devices: Vec<Device>,
     pub(super) now: u64,
 }
@@ -106,6 +107,7 @@ impl Net {
     pub(super) fn new() -> Self {
         Self {
             relay: Relay::new(),
+            store: MemoryStore::new(),
             devices: Vec::new(),
             now: 1_800_000_000_000,
         }
@@ -156,6 +158,7 @@ impl Net {
     }
 
     fn route(&mut self, out: Vec<RelayOutput>) {
+        let out = self.store.settle(out);
         let now = Millis(self.now);
         for output in out {
             match output {

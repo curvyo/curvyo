@@ -110,7 +110,7 @@ fn a_relay_restart_loses_nothing() {
     let (mut net, a, b) = pair(4);
     net.edit(a, |d| rect(d, 10.0, 0.0));
     net.run(500);
-    let before = net.store[&ROOM].clone();
+    let before = net.store.rooms[&ROOM].clone();
     net.edit(a, |d| rect(d, 20.0, 0.0));
     net.edit(b, |d| rect(d, 30.0, 0.0));
     net.restart_relay();
@@ -120,7 +120,7 @@ fn a_relay_restart_loses_nothing() {
     assert!(took.is_some(), "reconnected within 30 s");
     assert!(net.run_until(5_000, |n| n.converged(&[a, b])).is_some());
     assert_eq!(net.clients[a].doc().object_ids().len(), 4);
-    let after = &net.store[&ROOM];
+    let after = &net.store.rooms[&ROOM];
     assert_eq!(after.keyring, before.keyring);
     assert_eq!(after.snapshot, before.snapshot);
     assert_eq!(&after.records[..before.records.len()], &before.records[..]);
@@ -138,7 +138,7 @@ fn altered_or_moved_records_are_refused_once() {
         ids.push(net.edit(a, |d| rect(d, f64::from(n) * 6.0, 30.0)));
     }
     net.run(500);
-    let records = &mut net.store.get_mut(&ROOM).unwrap().records;
+    let records = &mut net.store.rooms.get_mut(&ROOM).unwrap().records;
     let count = records.len();
     // One flipped ciphertext byte, a header naming another epoch, another room's document id.
     let last = records[count - 1].envelope.len() - 1;

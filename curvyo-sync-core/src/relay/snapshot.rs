@@ -4,7 +4,7 @@
 use crate::frame::{ConnectionId, RefusalReason, RoomId};
 
 use super::StoreOp;
-use super::bodies::{Body, SnapshotIndex};
+use super::bodies::{SnapshotIndex, length_of};
 
 /// The most bytes one room's staged snapshot parts may hold; a part past it is refused with
 /// `Protocol` and the staging dropped (Proposal: the room quota default of ADR 17n3 decision 6).
@@ -14,7 +14,7 @@ pub const STAGED_BYTES_MAX: u64 = 2 * 1024 * 1024 * 1024;
 #[derive(Debug, Default)]
 pub(super) struct Snapshots {
     /// The newest complete snapshot: the sequence it covers and its parts in order.
-    current: Option<(u64, Vec<Body>)>,
+    current: Option<(u64, Vec<u32>)>,
     /// The snapshot being uploaded, by one connection at a time.
     staged: Option<Staging>,
     /// Connections whose upload is being dropped because another one staged first.
@@ -29,12 +29,12 @@ struct Staging {
     /// Its `covers_seq`.
     covers: u64,
     /// The parts so far.
-    parts: Vec<Body>,
+    parts: Vec<u32>,
 }
 
 /// What a staged part led to.
 pub(super) enum Staged {
-    /// Kept; more parts follow.
+    /// Staged; more parts follow.
     Waiting,
     /// The last part completed a snapshot that replaces the stored one: prune up to `covers`.
     Swapped { covers: u64 },
@@ -46,7 +46,7 @@ pub(super) enum Staged {
 }
 
 impl Snapshots {
-    fn restored(current: Option<(u64, Vec<Body>)>) -> Self {
+    fn restored(current: Option<(u64, Vec<u32>)>) -> Self {
         Self {
             current,
             staged: None,
@@ -54,45 +54,16 @@ impl Snapshots {
         }
     }
 
-    /// The stored snapshot of a simulator's store: the first part and the others.
-    pub(super) fn kept(first: Option<(u64, Vec<u8>)>, rest: Vec<Vec<u8>>) -> Self {
-        Self::restored(first.map(|(seq, first)| {
-            let mut parts = vec![Body::Kept(first)];
-            parts.extend(rest.into_iter().map(Body::Kept));
-            (seq, parts)
-        }))
-    }
-
     /// The stored snapshot of the server's startup scan: the part lengths only.
-    pub(super) fn on_disk(index: Option<SnapshotIndex>) -> Self {
-        Self::restored(index.map(|s| {
-            let parts = s.parts.into_iter().map(Body::OnDisk).collect();
-            (s.covers_seq, parts)
-        }))
-    }
-
-    /// The covered sequence and the first part's kept bytes.
-    pub(super) fn first_part(&self) -> Option<(u64, Vec<u8>)> {
-        let (seq, parts) = self.current.as_ref()?;
-        Some((*seq, parts.first()?.bytes()))
-    }
-
-    /// The kept bytes of the parts after the first.
-    pub(super) fn other_parts(&self) -> Vec<Vec<u8>> {
-        self.current
-            .as_ref()
-            .map(|(_, parts)| parts.iter().skip(1).map(Body::bytes).collect())
-            .unwrap_or_default()
+    pub(super) fn from_index(index: Option<SnapshotIndex>) -> Self {
+        Self::restored(index.map(|s| (s.covers_seq, s.parts)))
     }
 
     /// The stored snapshot as an index.
     pub(super) fn index(&self) -> Option<SnapshotIndex> {
         self.current.as_ref().map(|(seq, parts)| SnapshotIndex {
             covers_seq: *seq,
-            parts: parts
-                .iter()
-                .map(|p| u32::try_from(p.len()).unwrap_or(u32::MAX))
-                .collect(),
+            parts: parts.clone(),
         })
     }
 
@@ -102,25 +73,18 @@ impl Snapshots {
     }
 
     /// The stored snapshot.
-    pub(super) fn current(&self) -> Option<&(u64, Vec<Body>)> {
+    pub(super) fn current(&self) -> Option<&(u64, Vec<u32>)> {
         self.current.as_ref()
-    }
-
-    /// The envelope bytes held in memory: kept parts, current and staged.
-    pub(super) fn resident(&self) -> u64 {
-        let current = self.current.iter().flat_map(|(_, parts)| parts);
-        let staged = self.staged.iter().flat_map(|s| &s.parts);
-        current.chain(staged).map(Body::resident).sum()
     }
 
     /// A single-envelope snapshot (`ClientFrame::Snapshot`): kept when it covers at least the
     /// stored one's records, since a rotation re-seals the same state under a new key (ADR 0031
     /// decision 6a). Returns whether it was kept.
-    pub(super) fn replace(&mut self, covers_seq: u64, envelope: Body) -> bool {
+    pub(super) fn replace(&mut self, covers_seq: u64, envelope: &[u8]) -> bool {
         if covers_seq < self.covers() {
             return false;
         }
-        self.current = Some((covers_seq, vec![envelope]));
+        self.current = Some((covers_seq, vec![length_of(envelope)]));
         true
     }
 
@@ -142,7 +106,6 @@ impl Snapshots {
         index: u32,
         last: bool,
         envelope: Vec<u8>,
-        keep: bool,
         out: &mut Vec<StoreOp>,
     ) -> Result<Staged, RefusalReason> {
         let busy = self.staged.as_ref().is_some_and(|s| s.owner != owner);
@@ -168,21 +131,21 @@ impl Snapshots {
             return Err(RefusalReason::Protocol);
         };
         let next = u32::try_from(staging.parts.len()).map_err(|_| RefusalReason::Protocol)?;
-        let staged: u64 = staging.parts.iter().map(Body::len).sum();
+        let staged: u64 = staging.parts.iter().map(|len| u64::from(*len)).sum();
         let too_many = staged + envelope.len() as u64 > STAGED_BYTES_MAX;
         if staging.covers != covers_seq || next != index || too_many {
             self.staged = None;
             out.push(StoreOp::DropStagedParts { room });
             return Err(RefusalReason::Protocol);
         }
-        let body = Body::new(&envelope, keep);
+        let length = length_of(&envelope);
         out.push(StoreOp::SnapshotPart {
             room,
             covers_seq,
             index,
             envelope,
         });
-        staging.parts.push(body);
+        staging.parts.push(length);
         if !last {
             return Ok(Staged::Waiting);
         }
@@ -230,18 +193,17 @@ mod tests {
     fn staging_past_the_ceiling_is_refused_and_dropped() {
         let mut snapshots = Snapshots::default();
         let mut out = Vec::new();
-        let staged = snapshots.stage(ROOM, OWNER, 5, 0, false, vec![0; 10], false, &mut out);
+        let staged = snapshots.stage(ROOM, OWNER, 5, 0, false, vec![0; 10], &mut out);
         assert!(matches!(staged, Ok(Staged::Waiting)));
         // Stand-ins for parts already on disk, up to the ceiling's last byte.
         let near = u32::try_from(STAGED_BYTES_MAX / 2).unwrap();
         let staging = snapshots.staged.as_mut().unwrap();
-        staging.parts.push(Body::OnDisk(near));
-        staging.parts.push(Body::OnDisk(near - 10));
+        staging.parts.push(near);
+        staging.parts.push(near - 10);
         out.clear();
-        let refused = snapshots.stage(ROOM, OWNER, 5, 3, true, vec![0; 1], false, &mut out);
+        let refused = snapshots.stage(ROOM, OWNER, 5, 3, true, vec![0; 1], &mut out);
         assert!(matches!(refused, Err(RefusalReason::Protocol)));
         assert_eq!(out, vec![StoreOp::DropStagedParts { room: ROOM }]);
         assert!(snapshots.staged.is_none());
-        assert_eq!(snapshots.resident(), 0);
     }
 }

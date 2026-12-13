@@ -14,8 +14,8 @@ use std::collections::VecDeque;
 
 use curvyo_crypto_core::keyring::Role;
 use curvyo_sync_core::{
-    BlobAssembler, ClientOutput, ClientSession, ConnectionId, MAX_BLOB_BYTES, Millis, RecordKind,
-    Relay, RelayOutput, RoomId, SessionConfig, SessionEvent, SessionStart, StoreOp,
+    BlobAssembler, ClientOutput, ClientSession, ConnectionId, MAX_BLOB_BYTES, MemoryStore, Millis,
+    RecordKind, Relay, RelayOutput, RoomId, SessionConfig, SessionEvent, SessionStart, StoreOp,
     decode_blob_entry, decode_blob_part, encode_blob_entry, encode_blob_parts,
 };
 use support::{device, seed};
@@ -139,6 +139,7 @@ struct Device {
 /// relay's store keeps, as the server's data directory and logs would.
 struct Net {
     relay: Relay,
+    store: MemoryStore,
     now: Millis,
     devices: Vec<Device>,
     nonce: u8,
@@ -150,6 +151,7 @@ impl Net {
     fn new() -> Self {
         Self {
             relay: Relay::new(),
+            store: MemoryStore::new(),
             now: START,
             devices: Vec::new(),
             nonce: 0,
@@ -250,6 +252,7 @@ impl Net {
     }
 
     fn route(&mut self, out: Vec<RelayOutput>) {
+        let out = self.store.settle(out);
         for output in out {
             match output {
                 RelayOutput::Send { connection, frame } => {
