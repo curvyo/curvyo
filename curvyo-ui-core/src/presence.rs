@@ -4,7 +4,9 @@
 //! It travels JSON-encoded inside a sealed presence envelope; this module holds its shape and
 //! the checks a received one passes before anything draws it.
 
-use curvyo_document_core::NodeId;
+use std::collections::BTreeMap;
+
+use curvyo_document_core::{FeatureEntry, NodeId};
 use serde::{Deserialize, Serialize};
 
 /// The payload version this build writes and reads.
@@ -51,6 +53,11 @@ pub struct PresencePayload {
     /// window)"; empty without a pen window. Older builds ignore it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub pen_peer: String,
+    /// The manifest feature list the sender's document uses now (name -> v, level, since), so a
+    /// build that joined earlier learns that a peer started using a feature it does not know (ADR
+    /// dqvc, Sync). Absent from older builds, which read as "no features"; they ignore it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub features: BTreeMap<String, FeatureEntry>,
 }
 
 impl PresencePayload {
@@ -109,6 +116,7 @@ mod tests {
             document: String::new(),
             list_peer: String::new(),
             pen_peer: String::new(),
+            features: BTreeMap::new(),
         }
     }
 
