@@ -15,6 +15,7 @@
 // to the stricter rule.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod cloud_discover;
 mod cmyk_profile;
 mod connector;
 mod connector_discover;
@@ -250,6 +251,10 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         connector_service::connector_service_command,
         connector::connector_watch,
         connector::connector_unwatch,
+        cloud_discover::cloud_discover_start,
+        cloud_discover::cloud_discover_read,
+        cloud_discover::cloud_discover_stop,
+        cloud_discover::cloud_confirm,
         connector_discover::connector_discover_start,
         connector_discover::connector_discover_read,
         connector_discover::connector_discover_stop,
@@ -316,6 +321,7 @@ fn main() {
         .manage(AppState::default())
         .manage(cmyk_profile::PickedProfile::default())
         .manage(connector_local_run::LocalProcess::default())
+        .manage(cloud_discover::CloudDiscovery::default())
         .manage(connector_discover::Discovery::default())
         .manage(library::LibraryState::default())
         .manage(online::OnlineState::default())

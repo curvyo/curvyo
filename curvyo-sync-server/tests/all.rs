@@ -25,6 +25,10 @@ mod acceptance_yccg_a1_tester_start;
 mod acceptance_yccg_a2_tester;
 #[path = "acceptance_yccg_a2_tester_relay.rs"]
 mod acceptance_yccg_a2_tester_relay;
+#[path = "acceptance_yccg_a3_tester.rs"]
+mod acceptance_yccg_a3_tester;
+#[path = "announce_socket.rs"]
+mod announce_socket;
 #[path = "backup_socket.rs"]
 mod backup_socket;
 #[path = "binary.rs"]

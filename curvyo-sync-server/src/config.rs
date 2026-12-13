@@ -26,7 +26,7 @@ pub(crate) const NAME_CHARS_MAX: usize = 64;
 
 /// The usage text printed for a wrong command line.
 pub const USAGE: &str = "usage: curvyo-sync-server [healthcheck] [--config <file>] \
-     [--listen <address:port>] [--data <directory>]\n\
+     [--listen <address:port>] [--data <directory>] [--discovery <true|false>]\n\
      every setting of the file is also CURVYO_SYNC_<KEY> (limits.x: CURVYO_SYNC_LIMITS_X); \
      a flag wins over the environment, the environment over the file";
 
@@ -38,6 +38,7 @@ pub(crate) const KEYS: &[&str] = &[
     "trusted_proxies",
     "web",
     "name",
+    "discovery",
 ];
 /// The keys of `[limits]` (ADR 17n3 decision 6).
 pub(crate) const LIMIT_KEYS: &[&str] = &[
@@ -64,8 +65,11 @@ pub struct Config {
     pub trusted_proxies: Vec<TrustedProxy>,
     /// The web app's directory (ADR 1zr0 decision 3); none: `web/` beside the executable.
     pub web: Option<PathBuf>,
-    /// The cloud's name in `/.well-known/curvyo-cloud`; none: the machine's host name.
+    /// The cloud's name in `/.well-known/curvyo-cloud`; none: the host of `public_url`, else "Curvyo cloud".
     pub name: Option<String>,
+    /// Whether a cloud with a public URL announces itself on the local network (ADR 49wc
+    /// decision 10); default on.
+    pub discovery: bool,
     /// The limits against strangers.
     pub limits: LimitConfig,
 }
@@ -137,6 +141,7 @@ impl Config {
             trusted_proxies: proxies(value("trusted_proxies"))?,
             web: value("web").map(PathBuf::from),
             name: name(value("name"))?,
+            discovery: switch(value("discovery").as_deref(), "discovery", true)?,
             limits: limits(&value)?,
         })
     }
@@ -171,7 +176,7 @@ pub fn variable(key: &str) -> String {
     format!("CURVYO_SYNC_{}", key.to_ascii_uppercase().replace('.', "_"))
 }
 
-/// The three flags: `--config`, `--listen`, `--data`, as `--flag value` or `--flag=value`.
+/// The flags `--config`, `--listen`, `--data` and `--discovery`, as `--flag value` or `--flag=value`.
 fn flags(args: impl IntoIterator<Item = String>) -> Result<BTreeMap<String, String>, ConfigError> {
     let mut found = BTreeMap::new();
     let mut args = args.into_iter();
@@ -184,6 +189,7 @@ fn flags(args: impl IntoIterator<Item = String>) -> Result<BTreeMap<String, Stri
             "--config" => "config",
             "--listen" => "listen",
             "--data" => "data",
+            "--discovery" => "discovery",
             // Only a flag's name is echoed, never a value (it could be a secret).
             _ if flag.starts_with("--") => return Err(ConfigError::UnknownArgument(flag)),
             _ => {
@@ -234,6 +240,19 @@ fn name(text: Option<String>) -> Result<Option<String>, ConfigError> {
         });
     }
     Ok(Some(name.to_owned()))
+}
+
+/// A setting that is `true` or `false`; `default` when unset.
+fn switch(text: Option<&str>, key: &str, default: bool) -> Result<bool, ConfigError> {
+    match text.map(str::trim) {
+        None => Ok(default),
+        Some("true") => Ok(true),
+        Some("false") => Ok(false),
+        Some(_) => Err(ConfigError::BadValue {
+            key: key.to_owned(),
+            reason: "must be true or false".to_owned(),
+        }),
+    }
 }
 
 fn proxies(text: Option<String>) -> Result<Vec<TrustedProxy>, ConfigError> {

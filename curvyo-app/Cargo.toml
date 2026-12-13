@@ -60,6 +60,10 @@ curvyo-storage-io = { path = "../curvyo-storage-io", version = "0.1.0" }
 # pairing and the status watcher run in this host; the webview never holds the token or the pin.
 curvyo-connector-core = { path = "../curvyo-connector-core", version = "0.1.0" }
 curvyo-connector-io = { path = "../curvyo-connector-io", version = "0.1.0", default-features = false }
+# "Connect to a Curvyo cloud" (`specs/yccg-cloud` criterion 5, ADR 49wc decision 10): the transport
+# rule (`check_encrypted`, `normalize_server_address`) checked in the host before the one request
+# the maker's confirm makes; `curvyo-sync-core` is pure and already in the webview's wasm module.
+curvyo-sync-core = { path = "../curvyo-sync-core", version = "0.1.0" }
 
 # The import's file limit, checked before a pasted or dropped local file is read
 # (`specs/0087-image-clipboard-and-drop` criterion 6); on Linux the import dialog's preview also
@@ -80,6 +84,8 @@ curvyo-library-core = { path = "../curvyo-library-core", version = "0.1.0" }
 curvyo-connector-io = { path = "../curvyo-connector-io", version = "0.1.0", default-features = false, features = ["serial"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# The cloud finder browses `_curvyo-cloud._tcp` through Avahi over D-Bus (ADR 49wc decision 10).
+curvyo-dnssd-io = { path = "../curvyo-dnssd-io", version = "0.1.0" }
 # The Find connectors list browses `_curvyo-conn._tcp` through Avahi over D-Bus (`specs/0173`
 # slice 3, ADR 0112 decision 2): `zbus` is already the connector's dependency, no new crate.
 curvyo-connector-io = { path = "../curvyo-connector-io", version = "0.1.0", default-features = false, features = ["mdns"] }

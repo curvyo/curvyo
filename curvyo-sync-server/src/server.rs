@@ -11,6 +11,7 @@ use tokio::net::TcpListener;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
+use crate::announce::{self, Announcement, Bus};
 use crate::config::Config;
 use crate::data_dir::{DATA_FORMAT, DataDir, DataDirError, Opened};
 use crate::headers::Https;
@@ -64,6 +65,8 @@ pub struct Server {
     serve: JoinHandle<io::Result<()>>,
     hub: JoinHandle<Result<(), HubError>>,
     log: Log,
+    /// The announcement on the local network, while there is one.
+    announcement: Option<Announcement>,
     /// Holds the data directory's lock while the server runs.
     _data: DataDir,
 }
@@ -76,6 +79,14 @@ impl Server {
     /// # Errors
     /// See [`ServerError`].
     pub async fn start(config: &Config, log: Log) -> Result<Self, ServerError> {
+        Self::start_on(config, log, Bus::default()).await
+    }
+
+    /// [`Server::start`] announcing on `bus` (the tests' private bus).
+    ///
+    /// # Errors
+    /// See [`ServerError`].
+    pub async fn start_on(config: &Config, log: Log, bus: Bus) -> Result<Self, ServerError> {
         // A locked directory or a newer format is refused before anything listens (criterion
         // 14); nothing is written in a refused directory.
         let data_path = config.data.clone();
@@ -106,6 +117,10 @@ impl Server {
             log.line(&line);
         }
         log.line(&web_line(&web_dir, &found));
+        let plan = announce::plan(config);
+        if let Some(line) = plan.start_line() {
+            log.line(&line);
+        }
 
         let (store, relay, backups) = match scan(config.data.clone()).await {
             Ok(found) => found,
@@ -134,12 +149,15 @@ impl Server {
             result
         });
         health.scanned();
+        // Announced once the relay is ready, so no other computer is sent to a cloud still scanning.
+        let announcement = Announcement::start(&plan, bus, &log);
         Ok(Self {
             addr,
             stop,
             serve,
             hub,
             log,
+            announcement,
             _data: data,
         })
     }
@@ -163,6 +181,12 @@ impl Server {
     /// A relay or serving error.
     pub async fn shutdown(self) -> Result<(), ServerError> {
         self.log.line("shutting down");
+        if let Some(announcement) = self.announcement {
+            // Freed before anything else, so the entry is gone when the process is.
+            tokio::task::spawn_blocking(move || announcement.stop())
+                .await
+                .map_err(|_| ServerError::Panicked)?;
+        }
         let _ = self.stop.send(true);
         let served = self.serve.await.map_err(|_| ServerError::Panicked)?;
         let hub = self.hub.await.map_err(|_| ServerError::Panicked)?;

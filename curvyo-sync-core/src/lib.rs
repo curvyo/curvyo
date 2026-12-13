@@ -13,6 +13,7 @@
 mod backup;
 mod client;
 mod devices;
+pub mod discovery;
 mod entropy;
 mod frame;
 mod invite_link;

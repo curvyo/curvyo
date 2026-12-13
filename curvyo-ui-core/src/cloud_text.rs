@@ -13,8 +13,11 @@ pub const PROXY_GUIDE_URL: &str =
 pub const OPEN_IT_THERE: &str = "Open it there";
 /// The name and tooltip of the Copy button of the read-only Server row (UX notes 5.1).
 pub const COPY_ADDRESS: &str = "Copy address";
-/// The Copy button's tooltip for 2 s after a copy.
+/// The hidden status text for 2 s after a copy (the name and tooltip stay "Copy address").
 pub const COPIED: &str = "Copied";
+/// The name and tooltip of the QR toggle in both states (UX notes 6.2: a toggle's name does not
+/// change with its state; `aria-pressed` tells it).
+pub const SHOW_QR: &str = "Show QR code";
 
 /// "This cloud's address is cloud.example.org." for a cloud that names another public URL
 /// (UX notes 5.3); `shown` is that address in its shown form.

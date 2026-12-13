@@ -247,6 +247,7 @@ fn c1_public_url_from_the_environment_is_printed() {
         &[
             ("CURVYO_SYNC_LISTEN", &listen),
             ("CURVYO_SYNC_PUBLIC_URL", "https://cloud.example"),
+            ("CURVYO_SYNC_DISCOVERY", "false"),
         ],
     );
     assert_eq!(proc.listen_addr().as_deref(), Some(listen.as_str()));
@@ -504,6 +505,7 @@ fn c100_public_url_with_a_path_or_no_host_is_refused() {
             &[
                 ("CURVYO_SYNC_LISTEN", &format!("127.0.0.1:{}", free_port())),
                 ("CURVYO_SYNC_PUBLIC_URL", bad),
+                ("CURVYO_SYNC_DISCOVERY", "false"),
             ],
         );
         let status = proc.exit_within(Duration::from_secs(5));
@@ -588,6 +590,7 @@ fn c1_http_public_url_is_refused_for_a_non_loopback_host_only() {
             &[
                 ("CURVYO_SYNC_LISTEN", &format!("127.0.0.1:{}", free_port())),
                 ("CURVYO_SYNC_PUBLIC_URL", bad),
+                ("CURVYO_SYNC_DISCOVERY", "false"),
             ],
         );
         let status = proc.exit_within(Duration::from_secs(5));
@@ -604,6 +607,7 @@ fn c1_http_public_url_is_refused_for_a_non_loopback_host_only() {
         &[
             ("CURVYO_SYNC_LISTEN", &listen),
             ("CURVYO_SYNC_PUBLIC_URL", "http://localhost:8787"),
+            ("CURVYO_SYNC_DISCOVERY", "false"),
         ],
     );
     assert_eq!(ok.listen_addr().as_deref(), Some(listen.as_str()));
@@ -617,10 +621,11 @@ fn c1_http_public_url_is_refused_for_a_non_loopback_host_only() {
 
 /// Fix round (2026-12-11): `name`, `web`, `log_level` and `discovery` are not settings yet and are
 /// refused in the configuration file as unknown keys, each by its name.
-/// (a2: `name` and `web` became settings; mechanical edit by the implementer.)
+/// (a2: `name` and `web` became settings; a3: `discovery` did; mechanical edits by the implementer.)
 #[test]
+#[allow(clippy::single_element_loop)]
 fn c100_settings_without_a_feature_are_refused_as_unknown_keys() {
-    for line in ["log_level = \"info\"", "discovery = true"] {
+    for line in ["log_level = \"info\""] {
         let key = line.split(' ').next().unwrap();
         let config_dir = tempfile::tempdir().unwrap();
         let config = config_dir.path().join("sync.toml");

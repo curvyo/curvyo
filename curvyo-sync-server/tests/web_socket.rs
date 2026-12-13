@@ -170,6 +170,7 @@ async fn hsts_only_behind_an_https_public_url() {
             &[
                 ("CURVYO_SYNC_WEB", web.to_str().unwrap()),
                 ("CURVYO_SYNC_PUBLIC_URL", public_url),
+                ("CURVYO_SYNC_DISCOVERY", "false"),
                 ("CURVYO_SYNC_TRUSTED_PROXIES", "127.0.0.1/32"),
             ],
         )
@@ -189,6 +190,7 @@ async fn the_well_known_document_names_the_cloud() {
         &[
             ("CURVYO_SYNC_NAME", "Workshop"),
             ("CURVYO_SYNC_PUBLIC_URL", "https://cloud.lan"),
+            ("CURVYO_SYNC_DISCOVERY", "false"),
             ("CURVYO_SYNC_TRUSTED_PROXIES", "127.0.0.1/32"),
         ],
     )

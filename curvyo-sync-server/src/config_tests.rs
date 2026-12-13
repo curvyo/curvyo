@@ -33,6 +33,34 @@ fn defaults_without_any_setting() {
     assert_eq!(config.limits, LimitConfig::default());
     assert_eq!(config.web, None);
     assert_eq!(config.name, None);
+    assert!(config.discovery, "discovery is on unless it is turned off");
+}
+
+/// `discovery` (ADR 49wc decision 10): file key, variable and flag, a flag over the variable over
+/// the file; only `true` and `false` are values.
+#[test]
+fn discovery_has_a_file_key_a_variable_and_a_flag() {
+    let (_dir, path) = file("discovery = false\n");
+    let from_file = Config::from_args_and_env(args(&["--config", &path]), env_of(&[])).unwrap();
+    assert!(!from_file.discovery);
+    let env = env_of(&[("CURVYO_SYNC_DISCOVERY", "true")]);
+    let over_file = Config::from_args_and_env(args(&["--config", &path]), env).unwrap();
+    assert!(over_file.discovery, "the variable wins over the file");
+    let env = env_of(&[("CURVYO_SYNC_DISCOVERY", "true")]);
+    let flag = Config::from_args_and_env(args(&["--discovery", "false"]), env).unwrap();
+    assert!(!flag.discovery, "the flag wins over the variable");
+    let inline = Config::from_args_and_env(args(&["--discovery=false"]), env_of(&[])).unwrap();
+    assert!(!inline.discovery);
+    for bad in ["yes", "1", "", "off"] {
+        let env = env_of(&[("CURVYO_SYNC_DISCOVERY", bad)]);
+        assert!(
+            matches!(
+                Config::from_args_and_env(args(&[]), env),
+                Err(ConfigError::BadValue { .. })
+            ),
+            "{bad:?}"
+        );
+    }
 }
 
 /// ADR 7xv5 decision 5, criterion 129: an address set by any source is used as it is, a
@@ -86,8 +114,8 @@ fn a_flag_wins_over_the_environment_and_the_environment_over_the_file() {
 }
 
 /// Criterion 100: every process setting can be set in the file and by its variable; the
-/// settings of later slices (`log_level`, `discovery`) are not known yet and are refused
-/// (architect review S4); `web` and `name` came with a2.
+/// settings of later slices (`log_level`) are not known yet and are refused (architect review
+/// S4); `web` and `name` came with a2, `discovery` with a3.
 #[test]
 fn every_setting_has_a_file_key_and_a_variable() {
     let (_dir, path) = file(
@@ -124,14 +152,9 @@ fn every_setting_has_a_file_key_and_a_variable() {
     let config = Config::from_args_and_env(args(&[]), env).unwrap();
     assert_eq!(config.web, Some(PathBuf::from("/w")));
     assert_eq!(config.name.as_deref(), Some("Shop"));
-    for later in ["log_level = \"info\"", "discovery = true"] {
-        let (_dir, path) = file(later);
-        let refused = Config::from_args_and_env(args(&["--config", &path]), env_of(&[]));
-        assert!(
-            matches!(refused, Err(ConfigError::UnknownKey(_))),
-            "{later}"
-        );
-    }
+    let (_dir, path) = file("log_level = \"info\"");
+    let refused = Config::from_args_and_env(args(&["--config", &path]), env_of(&[]));
+    assert!(matches!(refused, Err(ConfigError::UnknownKey(_))));
 }
 
 /// Tester defect: a value given with an unknown flag is never echoed.

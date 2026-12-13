@@ -1016,12 +1016,14 @@ version = "0.1.0"
 dependencies = [
  "curvyo-connector-core",
  "curvyo-connector-io",
+ "curvyo-dnssd-io",
  "curvyo-document-core",
  "curvyo-image-core",
  "curvyo-laser-core",
  "curvyo-library-core",
  "curvyo-storage-io",
  "curvyo-svg-core",
+ "curvyo-sync-core",
  "curvyo-text-core",
  "curvyo-ui-core",
  "gtk",
@@ -1455,6 +1457,7 @@ dependencies = [
  "anyhow",
  "axum",
  "curvyo-crypto-core",
+ "curvyo-dnssd-io",
  "curvyo-document-core",
  "curvyo-sync-core",
  "futures-util",
@@ -1465,6 +1468,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite 0.30.0",
  "toml 1.2.3+spec-1.1.0",
+ "zbus",
 ]
 
 [[package]]

@@ -878,6 +878,7 @@ async fn c4_hsts_only_with_an_https_public_url_and_never_subdomains_or_preload()
         &[
             ("CURVYO_SYNC_WEB", &fixture.web_str()),
             ("CURVYO_SYNC_PUBLIC_URL", "https://cloud.example.test"),
+            ("CURVYO_SYNC_DISCOVERY", "false"),
         ],
     );
     check_security_headers("200 https", &get(cloud.addr, "/").await, true);
@@ -901,6 +902,7 @@ async fn c4_http_localhost_public_url_starts_with_login_off_and_no_hsts() {
         &[
             ("CURVYO_SYNC_WEB", &fixture.web_str()),
             ("CURVYO_SYNC_PUBLIC_URL", "http://localhost"),
+            ("CURVYO_SYNC_DISCOVERY", "false"),
         ],
     );
     check_security_headers("200 http localhost", &get(cloud.addr, "/").await, false);
@@ -932,7 +934,10 @@ async fn c4_http_public_url_for_another_host_is_refused_at_start_naming_public_u
             "--data".to_owned(),
             data.path().to_str().unwrap().to_owned(),
         ],
-        &[("CURVYO_SYNC_PUBLIC_URL", "http://cloud.example.test")],
+        &[
+            ("CURVYO_SYNC_PUBLIC_URL", "http://cloud.example.test"),
+            ("CURVYO_SYNC_DISCOVERY", "false"),
+        ],
     );
     let deadline = Instant::now() + Duration::from_secs(10);
     let status = loop {
@@ -1066,6 +1071,7 @@ async fn c4_well_known_names_the_public_url_when_one_is_set() {
         &[
             ("CURVYO_SYNC_NAME", "WorkshopCloud"),
             ("CURVYO_SYNC_PUBLIC_URL", "https://cloud.example.test"),
+            ("CURVYO_SYNC_DISCOVERY", "false"),
         ],
     );
     let body = no_space(
@@ -1125,7 +1131,10 @@ async fn c4_default_name_is_the_public_url_host_or_curvyo_cloud() {
     let data2 = tempfile::tempdir().unwrap();
     let named = start_loopback(
         data2.path(),
-        &[("CURVYO_SYNC_PUBLIC_URL", "https://cloud.example.test")],
+        &[
+            ("CURVYO_SYNC_PUBLIC_URL", "https://cloud.example.test"),
+            ("CURVYO_SYNC_DISCOVERY", "false"),
+        ],
     );
     let body = no_space(
         &get(named.addr, "/.well-known/curvyo-cloud")
