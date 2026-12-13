@@ -3,7 +3,9 @@
 //! (`de7e9a50c`) before the store changed; its two rooms' epoch keys are in
 //! `data-dir-format-1.keys` (test keys, worthless). The new server opens it as is, adds only its
 //! marker and lock, and the rooms' devices sync on; a directory of a newer format and a second
-//! process are refused.
+//! process are refused. Since plan task Q3 the current format is 2: the unmarked fixture is opened
+//! as is and marked 2, a directory marked 1 (cloud slices a1 to a3) is migrated by rewriting its
+//! marker alone, and format 3 is refused.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -47,6 +49,9 @@ fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
         for item in fs::read_dir(dir).unwrap() {
             let path = item.unwrap().path();
+            if path.file_name().is_some_and(|n| n == "admin.sock") {
+                continue;
+            }
             if path.is_dir() {
                 walk(root, &path, out);
             } else {
@@ -87,13 +92,21 @@ async fn a_format_1_directory_opens_as_is_and_its_rooms_sync_on() {
     let server = start("127.0.0.1:0".parse().unwrap(), dir.path(), &log).await;
     let printed = String::from_utf8(log.bytes()).unwrap();
     assert!(
-        printed.contains("data directory opened as is, format 1"),
+        printed.contains("data directory opened as is, format 2"),
         "{printed}"
     );
     let after = files(dir.path());
     let added: Vec<&PathBuf> = after.keys().filter(|p| !before.contains_key(*p)).collect();
     assert_eq!(added, vec![&PathBuf::from(MARKER), &PathBuf::from(LOCK)]);
-    assert_eq!(after[&PathBuf::from(MARKER)], b"format = 1\n");
+    assert_eq!(after[&PathBuf::from(MARKER)], b"format = 2\n");
+    assert!(
+        !dir.path().join("tombstones").exists(),
+        "created at the first deletion"
+    );
+    assert!(
+        !dir.path().join("accounts").exists(),
+        "created at the first settings change"
+    );
     for (path, bytes) in &before {
         assert_eq!(after.get(path), Some(bytes), "{} changed", path.display());
     }
@@ -175,13 +188,13 @@ fn exited(child: &mut std::process::Child) -> (Option<i32>, String, String) {
 fn a_newer_format_is_refused_and_left_alone() {
     let dir = tempfile::tempdir().unwrap();
     copy_dir(&fixture(), dir.path());
-    fs::write(dir.path().join(MARKER), "format = 2\n").unwrap();
+    fs::write(dir.path().join(MARKER), "format = 3\n").unwrap();
     let before = files(dir.path());
     let mut child = spawn(dir.path());
     let (code, err, out) = exited(&mut child);
     assert_ne!(code, Some(0));
     assert!(
-        err.contains("this data directory was written by a newer Curvyo cloud (format 2)"),
+        err.contains("this data directory was written by a newer Curvyo cloud (format 3)"),
         "{err}"
     );
     // The first version checked only the files that were there before and the exit code, so it
@@ -192,6 +205,55 @@ fn a_newer_format_is_refused_and_left_alone() {
         before,
         "nothing written, the lock file neither"
     );
+}
+
+/// ADR rz9m decision 1 (plan task Q3): the fixture marked `format = 1`, as the cloud slices a1 to
+/// a3 left their directories, is migrated to 2 under the lock: every room file is byte-identical
+/// afterwards, the marker is the only file that changed, the lock the only one added, the start
+/// says what it did, and the rooms' devices sync on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_marked_format_1_directory_is_migrated_by_its_marker_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    copy_dir(&fixture(), dir.path());
+    fs::write(dir.path().join(MARKER), "format = 1\n").unwrap();
+    let before = files(dir.path());
+    let log = Captured::default();
+    let server = start("127.0.0.1:0".parse().unwrap(), dir.path(), &log).await;
+    let printed = String::from_utf8(log.bytes()).unwrap();
+    assert!(
+        printed.contains(
+            "data directory migrated from format 1 to format 2: only its marker was rewritten"
+        ),
+        "{printed}"
+    );
+    let after = files(dir.path());
+    let added: Vec<&PathBuf> = after.keys().filter(|p| !before.contains_key(*p)).collect();
+    assert_eq!(added, vec![&PathBuf::from(LOCK)]);
+    assert_eq!(after[&PathBuf::from(MARKER)], b"format = 2\n");
+    for (path, bytes) in before
+        .iter()
+        .filter(|(p, _)| p.as_path() != Path::new(MARKER))
+    {
+        assert_eq!(after.get(path), Some(bytes), "{} changed", path.display());
+    }
+    let url = format!("ws://{}/", server.local_addr());
+    let (n, room) = ROOMS[0];
+    let keyring = fs::read(dir.path().join(room_hex(room)).join("keyring.log")).unwrap();
+    let start = SessionStart::Member {
+        keyring: decode_log(&keyring).unwrap(),
+        epoch_keys: vec![(0, epoch_key("a"))],
+    };
+    let mut device = Device::start(n, &url, room, start);
+    let caught_up = run_until(&mut [&mut device], Duration::from_secs(20), |d| {
+        d[0].is_online() && d[0].doc.is_some()
+    })
+    .await;
+    assert!(
+        caught_up.is_some(),
+        "the room syncs on: {:?}",
+        device.events
+    );
+    server.shutdown().await.unwrap();
 }
 
 /// ADR 1zr0 decision 7: a second process on the same directory is refused while the first runs.

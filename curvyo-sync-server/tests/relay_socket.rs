@@ -67,6 +67,9 @@ fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     let mut out = BTreeMap::new();
     for item in fs::read_dir(dir).unwrap() {
         let path = item.unwrap().path();
+        if path.file_name().is_some_and(|n| n == "admin.sock") {
+            continue;
+        }
         if path.is_dir() {
             out.extend(files(&path));
         } else {

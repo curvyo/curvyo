@@ -459,6 +459,7 @@ async fn c128_restore_second_read_changes_nothing_and_distinguishes_servers() {
 
 /// The data directory's marker and lock (plan task A4), written by every start; not room data.
 fn server_owned(path: &std::path::Path) -> bool {
-    path.file_name()
-        .is_some_and(|n| n == curvyo_sync_server::MARKER || n == curvyo_sync_server::LOCK)
+    path.file_name().is_some_and(|n| {
+        n == curvyo_sync_server::MARKER || n == curvyo_sync_server::LOCK || n == "admin.sock"
+    })
 }

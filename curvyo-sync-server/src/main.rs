@@ -1,6 +1,7 @@
 //! `curvyo-sync-server`: reads its configuration from flags and environment, runs the relay and
 //! shuts down on SIGTERM or SIGINT within 10 s (criteria 35 to 37); `curvyo-sync-server
-//! healthcheck` asks the running server's `/healthz` and exits 0 when it is ready.
+//! healthcheck` asks the running server's `/healthz` and exits 0 when it is ready; `curvyo-sync-server
+//! admin` is the operator's command over the admin socket.
 
 #![forbid(unsafe_code)]
 
@@ -14,6 +15,17 @@ const SHUTDOWN_LIMIT: Duration = Duration::from_secs(8);
 
 fn main() -> anyhow::Result<()> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+    #[cfg(unix)]
+    if args.first().is_some_and(|first| first == "admin") {
+        // The operator's command line: blocking, one request, no runtime.
+        let code = curvyo_sync_server::admin(
+            &args[1..],
+            |key| std::env::var(key).ok(),
+            &mut std::io::stdout(),
+            &mut std::io::stderr(),
+        );
+        std::process::exit(code);
+    }
     let check = args.first().is_some_and(|first| first == "healthcheck");
     if check {
         args.remove(0);

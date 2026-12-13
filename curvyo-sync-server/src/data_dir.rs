@@ -10,9 +10,12 @@ use crate::store::{TEMP_SUFFIX, io_err, replace, room_from_hex};
 
 /// The marker file: `format = <n>`.
 pub const MARKER: &str = "curvyo-data.toml";
-/// The format this binary reads and writes: 1, the layout of the relay before the cloud (plan
-/// task A4; task Q3 raises it to 2).
-pub const DATA_FORMAT: u32 = 1;
+/// The format this binary reads and writes: 2 (ADR rz9m decision 1 and note 2026-12-13). Format 1
+/// is the relay's layout before the cloud and the first cloud slices; 2 declares `tombstones/` and
+/// `accounts/accounts.json`, each created at its first write.
+pub const DATA_FORMAT: u32 = 2;
+/// The format the migration reads: the layout before `tombstones/` and `accounts/`.
+const FORMAT_1: u32 = 1;
 /// The lock file; the lock is held while the server runs.
 pub const LOCK: &str = "lock";
 
@@ -24,6 +27,9 @@ pub enum Opened {
     /// Rooms or backups of a relay from before the marker: opened as is, the marker and the lock
     /// file added and nothing else written (criterion 14).
     AsIs,
+    /// Marked format 1: migrated to 2 under the lock. The migration rewrites, copies and adds
+    /// nothing; it writes the marker, last (ADR rz9m decision 1).
+    Migrated,
     /// Marked with the current format.
     Current,
 }
@@ -85,6 +91,10 @@ impl DataDir {
         }
         let opened = match read_marker(root)? {
             Some(format) if format > DATA_FORMAT => return Err(DataDirError::Newer(format)),
+            Some(FORMAT_1) => {
+                replace(root, MARKER, format!("format = {DATA_FORMAT}\n").as_bytes())?;
+                Opened::Migrated
+            }
             Some(_) => Opened::Current,
             None => {
                 let opened = if holds_rooms(root)? {
@@ -144,7 +154,7 @@ mod tests {
         let data = DataDir::open(&dir.path().join("data")).unwrap();
         assert_eq!(data.opened, Opened::New);
         let marker = fs::read_to_string(dir.path().join("data").join(MARKER)).unwrap();
-        assert_eq!(marker, "format = 1\n");
+        assert_eq!(marker, "format = 2\n");
         drop(data);
         assert_eq!(
             DataDir::open(&dir.path().join("data")).unwrap().opened,
@@ -173,15 +183,15 @@ mod tests {
     #[test]
     fn a_newer_format_is_refused() {
         let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join(MARKER), "format = 2\n").unwrap();
+        fs::write(dir.path().join(MARKER), "format = 3\n").unwrap();
         let error = DataDir::open(dir.path()).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "this data directory was written by a newer Curvyo cloud (format 2)"
+            "this data directory was written by a newer Curvyo cloud (format 3)"
         );
         assert_eq!(
             fs::read_to_string(dir.path().join(MARKER)).unwrap(),
-            "format = 2\n"
+            "format = 3\n"
         );
         assert!(
             !dir.path().join(LOCK).exists(),
@@ -194,6 +204,36 @@ mod tests {
                 Err(DataDirError::BadMarker(_))
             ));
         }
+    }
+
+    /// ADR rz9m decision 1 (plan task Q3): format 1 migrates to 2 by writing the marker, nothing
+    /// else; the next open finds it current, and nothing is created for the later formats' files.
+    #[test]
+    fn format_1_is_migrated_by_its_marker_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join(MARKER), "format = 1\n").unwrap();
+        fs::create_dir(dir.path().join("ef".repeat(16))).unwrap();
+        let data = DataDir::open(dir.path()).unwrap();
+        assert_eq!(data.opened, Opened::Migrated);
+        drop(data);
+        assert_eq!(
+            fs::read_to_string(dir.path().join(MARKER)).unwrap(),
+            "format = 2\n"
+        );
+        let mut names: Vec<String> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        assert_eq!(
+            names,
+            [
+                "curvyo-data.toml",
+                "efefefefefefefefefefefefefefefef",
+                "lock"
+            ]
+        );
+        assert_eq!(DataDir::open(dir.path()).unwrap().opened, Opened::Current);
     }
 
     /// ADR 1zr0 decision 7: a second process is refused while the first holds the lock; a lock

@@ -63,7 +63,7 @@ async fn an_empty_server_refuses_the_probe_within_a_second_and_stays_empty() {
     let captured = Captured::default();
     let server = start("127.0.0.1:0".parse().unwrap(), data.path(), &captured).await;
     let url = format!("ws://{}/", server.local_addr());
-    let before = std::fs::read_dir(data.path()).unwrap().count();
+    let before = entries(data.path());
 
     let mut probe = RoomProbe::new(ROOM, keys, &log).unwrap();
     let started = std::time::Instant::now();
@@ -88,9 +88,18 @@ async fn an_empty_server_refuses_the_probe_within_a_second_and_stays_empty() {
     assert!(started.elapsed() < Duration::from_secs(1));
     server.shutdown().await.unwrap();
     // No room was created: the data directory holds what it held before.
-    assert_eq!(std::fs::read_dir(data.path()).unwrap().count(), before);
+    assert_eq!(entries(data.path()), before);
     let rooms = data.path().join("rooms");
     if rooms.exists() {
         assert_eq!(std::fs::read_dir(rooms).unwrap().count(), 0);
     }
+}
+
+/// How many entries the data directory holds, not counting the admin socket (which the running
+/// server owns and removes at its shutdown).
+fn entries(dir: &std::path::Path) -> usize {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .filter(|e| e.as_ref().unwrap().file_name() != "admin.sock")
+        .count()
 }

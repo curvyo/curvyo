@@ -339,3 +339,41 @@ fn room_names_are_hex() {
     assert_eq!(room_from_hex("AB".repeat(16).as_str()), None);
     assert_eq!(room_from_hex("lost+found"), None);
 }
+
+/// ADR 17n3 decision 7: a deletion writes the empty tombstone, then removes the room's directory;
+/// `tombstones/` exists only after it; a restart reads the id back and the room is gone.
+#[test]
+fn a_deleted_room_leaves_an_empty_tombstone_and_nothing_else() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut store, _) = Store::open(dir.path()).unwrap();
+    store.apply(&keyring(1)).unwrap();
+    store.apply(&record(1, RecordKind::Update, 5)).unwrap();
+    assert!(!dir.path().join(TOMBSTONES).exists());
+    assert!(store.delete_room(ROOM).unwrap().is_none());
+    let mark = dir.path().join(TOMBSTONES).join(room_hex(ROOM));
+    assert_eq!(fs::read(&mark).unwrap(), Vec::<u8>::new());
+    assert!(!dir.path().join(room_hex(ROOM)).exists());
+    let (store, rooms) = reopen(dir.path());
+    assert_eq!(rooms.len(), 0);
+    assert_eq!(store.tombstones(), [ROOM]);
+}
+
+/// A failure before the commit point (here: `tombstones` is a file, not a directory) is an error,
+/// leaves no tombstone and leaves the room as it was.
+#[test]
+fn a_deletion_that_cannot_write_its_tombstone_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut store, _) = Store::open(dir.path()).unwrap();
+    store.apply(&keyring(1)).unwrap();
+    fs::write(dir.path().join(TOMBSTONES), b"in the way").unwrap();
+    assert!(store.delete_room(ROOM).is_err());
+    assert!(dir.path().join(room_hex(ROOM)).join(KEYRING).exists());
+    let (store, rooms) = reopen_ignoring_blocker(dir.path());
+    assert_eq!(rooms.len(), 1);
+    assert_eq!(store.tombstones(), []);
+}
+
+fn reopen_ignoring_blocker(root: &Path) -> (Store, Vec<RoomIndex>) {
+    fs::remove_file(root.join(TOMBSTONES)).unwrap();
+    reopen(root)
+}

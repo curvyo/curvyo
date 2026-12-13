@@ -1011,6 +1011,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "curvyo-account-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "curvyo-app"
 version = "0.1.0"
 dependencies = [
@@ -1456,6 +1465,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "curvyo-account-core",
  "curvyo-crypto-core",
  "curvyo-dnssd-io",
  "curvyo-document-core",
@@ -1463,6 +1473,8 @@ dependencies = [
  "futures-util",
  "getrandom 0.3.4",
  "http-body",
+ "serde",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

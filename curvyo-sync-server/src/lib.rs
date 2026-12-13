@@ -10,6 +10,13 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod accounts_store;
+#[cfg(unix)]
+mod admin_command;
+#[cfg(unix)]
+mod admin_socket;
+mod admin_text;
+mod admin_wire;
 mod announce;
 mod backup_file;
 mod config;
@@ -34,6 +41,13 @@ mod web;
 mod web_response;
 mod well_known;
 
+pub use accounts_store::{
+    ACCOUNTS_DIR, ACCOUNTS_FILE, SettingsStoreError, load_settings, quotas_of, save_settings,
+};
+#[cfg(unix)]
+pub use admin_command::{ADMIN_USAGE, run as admin};
+#[cfg(unix)]
+pub use admin_socket::ADMIN_SOCKET;
 pub use announce::Bus;
 pub use config::{
     CONFIG_VARIABLE, Config, ConfigError, DEFAULT_DATA, DEFAULT_LISTEN, USAGE, variable,

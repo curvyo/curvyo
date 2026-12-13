@@ -6,11 +6,15 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use curvyo_sync_core::{Backups, Limits, Relay, RestoreError};
+use curvyo_account_core::InstanceSettings;
+use curvyo_sync_core::{Backups, Limits, Quotas, Relay, RestoreError};
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
+use crate::accounts_store::{SettingsStoreError, load_settings, quotas_of};
+#[cfg(unix)]
+use crate::admin_socket::AdminSocket;
 use crate::announce::{self, Announcement, Bus};
 use crate::config::Config;
 use crate::data_dir::{DATA_FORMAT, DataDir, DataDirError, Opened};
@@ -35,6 +39,9 @@ pub enum ServerError {
     /// The data directory could not be read.
     #[error("startup scan: {0}")]
     Store(#[from] StoreError),
+    /// The instance settings file is not valid or cannot be read.
+    #[error("startup scan: {0}")]
+    Settings(#[from] SettingsStoreError),
     /// The data directory is locked by another process or written by a newer cloud.
     #[error("{0}")]
     DataDir(#[from] DataDirError),
@@ -67,6 +74,9 @@ pub struct Server {
     log: Log,
     /// The announcement on the local network, while there is one.
     announcement: Option<Announcement>,
+    /// The operator's socket in the data directory (Unix only).
+    #[cfg(unix)]
+    admin: Option<Box<AdminSocket>>,
     /// Holds the data directory's lock while the server runs.
     _data: DataDir,
 }
@@ -107,22 +117,15 @@ impl Server {
         let (stop, stop_rx) = watch::channel(false);
         let (hub_tx, hub_rx) = mpsc::unbounded_channel();
         let health = Arc::new(Health::new(config.data.clone()));
+        let admin_hub = hub_tx.clone();
         let state = AppState::new(config, hub_tx, Arc::clone(&health), stop_rx.clone(), web);
         let https = Https(config.public_url.as_ref().is_some_and(PublicUrl::is_https));
         tokio::spawn(tick(state.hub.clone(), stop_rx.clone()));
         let serve = tokio::spawn(serve(listener, state, https, stop_rx));
-        log.line(&format!("listening on {addr}"));
-        log.line(concat!("version ", env!("CARGO_PKG_VERSION")));
-        for line in config.start_lines() {
-            log.line(&line);
-        }
-        log.line(&web_line(&web_dir, &found));
         let plan = announce::plan(config);
-        if let Some(line) = plan.start_line() {
-            log.line(&line);
-        }
+        log_start(&log, config, addr, &web_line(&web_dir, &found), &plan);
 
-        let (store, relay, backups) = match scan(config.data.clone()).await {
+        let (store, relay, backups, settings) = match scan(config.data.clone()).await {
             Ok(found) => found,
             Err(e) => {
                 let _ = stop.send(true);
@@ -132,12 +135,14 @@ impl Server {
         };
         log.line(&opened_line(data.opened));
         log.line(&format!(
-            "startup scan done: {} rooms, {} backups",
+            "startup scan done: {} rooms, {} backups, {}",
             relay.room_ids().len(),
-            backups.count()
+            backups.count(),
+            quotas_text(&relay.quotas())
         ));
         let relay = relay.with_limits(Limits::new(config.limits));
-        let hub = Hub::new(relay, backups, store, log.clone());
+        let hub = Hub::new(relay, backups, store, log.clone())
+            .with_settings(config.data.clone(), settings);
         let failed = stop.clone();
         let hub_log = log.clone();
         let hub = tokio::task::spawn_blocking(move || {
@@ -148,6 +153,19 @@ impl Server {
             }
             result
         });
+        // The operator's socket, once the relay runs; a stale one of a dead process is replaced
+        // (this process holds the directory's lock).
+        #[cfg(unix)]
+        let admin = match AdminSocket::start(&config.data, admin_hub, stop.subscribe()) {
+            Ok(socket) => Some(Box::new(socket)),
+            Err(e) => {
+                // Nothing listens on a half-started server: stop what runs and wait for it.
+                let _ = stop.send(true);
+                let _ = serve.await;
+                let _ = hub.await;
+                return Err(ServerError::Store(e));
+            }
+        };
         health.scanned();
         // Announced once the relay is ready, so no other computer is sent to a cloud still scanning.
         let announcement = Announcement::start(&plan, bus, &log);
@@ -158,6 +176,8 @@ impl Server {
             hub,
             log,
             announcement,
+            #[cfg(unix)]
+            admin,
             _data: data,
         })
     }
@@ -188,12 +208,30 @@ impl Server {
                 .map_err(|_| ServerError::Panicked)?;
         }
         let _ = self.stop.send(true);
+        #[cfg(unix)]
+        if let Some(admin) = self.admin {
+            admin.stop().await;
+        }
         let served = self.serve.await.map_err(|_| ServerError::Panicked)?;
         let hub = self.hub.await.map_err(|_| ServerError::Panicked)?;
         hub?;
         served.map_err(ServerError::Serve)?;
         self.log.line("stopped");
         Ok(())
+    }
+}
+
+/// What the start prints once it listens: the address, the version, the settings, the web app
+/// line and the announcement.
+fn log_start(log: &Log, config: &Config, addr: SocketAddr, web: &str, plan: &announce::Plan) {
+    log.line(&format!("listening on {addr}"));
+    log.line(concat!("version ", env!("CARGO_PKG_VERSION")));
+    for line in config.start_lines() {
+        log.line(&line);
+    }
+    log.line(web);
+    if let Some(line) = plan.start_line() {
+        log.line(&line);
     }
 }
 
@@ -221,22 +259,37 @@ fn web_line(dir: &std::path::Path, found: &Found) -> String {
     }
 }
 
+/// The quotas in force, so the operator sees what a restart read (criterion 11).
+fn quotas_text(quotas: &Quotas) -> String {
+    let total = quotas
+        .total
+        .map_or_else(|| "off".to_owned(), |total| format!("{} bytes", total.0));
+    format!("room quota {} bytes, total quota {total}", quotas.room.0)
+}
+
 /// What the start prints about the data directory (criterion 14: "opened as is").
 fn opened_line(opened: Opened) -> String {
     match opened {
         Opened::New => format!("new data directory, format {DATA_FORMAT}"),
         Opened::AsIs => format!("data directory opened as is, format {DATA_FORMAT}"),
+        Opened::Migrated => format!(
+            "data directory migrated from format 1 to format {DATA_FORMAT}: only its marker was \
+             rewritten"
+        ),
         Opened::Current => format!("data directory format {DATA_FORMAT}"),
     }
 }
 
 /// The startup scan, off the async threads.
-async fn scan(data: PathBuf) -> Result<(Store, Relay, Backups), ServerError> {
+async fn scan(data: PathBuf) -> Result<(Store, Relay, Backups, InstanceSettings), ServerError> {
     tokio::task::spawn_blocking(move || {
         let (store, rooms) = Store::open(&data)?;
-        let relay = Relay::restore_index(rooms)?;
+        let mut relay =
+            Relay::restore_index(rooms)?.with_tombstones(store.tombstones().iter().copied());
         let backups = Backups::restore(crate::backup_file::load(&data)?);
-        Ok((store, relay, backups))
+        let settings = load_settings(&data)?;
+        relay.set_quotas(quotas_of(&settings));
+        Ok((store, relay, backups, settings))
     })
     .await
     .map_err(|_| ServerError::Panicked)?

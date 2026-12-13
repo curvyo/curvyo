@@ -54,6 +54,9 @@ fn every_file(dir: &Path) -> Vec<u8> {
     let mut all = Vec::new();
     for item in std::fs::read_dir(dir).unwrap() {
         let path = item.unwrap().path();
+        if path.file_name().is_some_and(|n| n == "admin.sock") {
+            continue;
+        }
         if path.is_dir() {
             all.extend(every_file(&path));
         } else {
