@@ -55,6 +55,32 @@ pub enum KeyHint {
     NothingSelected,
 }
 
+/// Whether `input` is a key that edits the document: Delete, a nudge, a reorder, or an edit chord
+/// (cut, paste, undo, redo, group, duplicate). Pan, zoom, copy and the file chords are not.
+fn is_editing_key(input: &KeyInput<'_>) -> bool {
+    let key = input.key;
+    if matches!(
+        key,
+        "Delete"
+            | "Backspace"
+            | "ArrowUp"
+            | "ArrowDown"
+            | "ArrowLeft"
+            | "ArrowRight"
+            | "Home"
+            | "End"
+            | "PageUp"
+            | "PageDown"
+    ) {
+        return true;
+    }
+    input.ctrl
+        && matches!(
+            key.to_lowercase().as_str(),
+            "v" | "x" | "z" | "y" | "u" | "g" | "d" | "j"
+        )
+}
+
 /// What `Session::key_down` did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum KeyOutcome {
@@ -117,6 +143,9 @@ pub enum KeyOutcome {
     },
     /// A document preview pauses editing: the key did nothing, and its page default is prevented.
     Paused,
+    /// A key that would edit refused in a view-only document (ADR dqvc decision 3): nothing
+    /// happened, the page shows the refusal.
+    ViewOnly,
     /// H or V flipped the selection, or found it looking the same flipped
     /// (`specs/0056-mirror-and-negative-scale/` criteria 3 and 4).
     Flipped(FlipAxis, FlipOutcome),
@@ -168,6 +197,7 @@ impl KeyOutcome {
         match self {
             Self::Ignored => "ignored",
             Self::Paused => "paused",
+            Self::ViewOnly => "view-only",
             Self::PlacementStarted => "placement-started",
             Self::PenEntryOpened => "pen-entry",
             Self::TextEditStarted => "text-edit",
@@ -415,6 +445,14 @@ impl Session {
     pub fn key_down(&mut self, input: KeyInput<'_>) -> KeyOutcome {
         self.edit_context.refused = false;
         let repeat = input.repeat;
+        // A view-only document takes no edit: the editing keys say so (ADR dqvc decision 3).
+        if self.document.is_view_only()
+            && !self.document_preview_active()
+            && !input.dom_blocked
+            && is_editing_key(&input)
+        {
+            return KeyOutcome::ViewOnly;
+        }
         let outcome = self.key_down_dispatch(input);
         // A chord that reached a guarded edit with a move-only selection says so once
         // (`specs/0106` criterion 9).

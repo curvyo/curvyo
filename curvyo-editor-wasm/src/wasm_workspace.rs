@@ -89,7 +89,7 @@ pub fn workspace_open_refusal(code: &str) -> String {
 #[wasm_bindgen]
 #[must_use]
 pub fn workspace_unreadable(code: &str) -> String {
-    unreadable_text(code).to_owned()
+    unreadable_text(code)
 }
 
 /// The alert of a file operation the host could not run, for its code.

@@ -97,14 +97,24 @@ pub(crate) enum SaveOutcome {
 /// The window title for a project: `Curvyo`, `<file> — Curvyo`, and a leading `*` while it has
 /// unsaved changes (`specs/0051-sidebar-and-no-menu/` criterion 30). The page applies the same rule
 /// to the browser tab's title.
-pub(crate) fn window_title(file_name: Option<&str>, dirty: bool, shared: bool) -> String {
+pub(crate) fn window_title(
+    file_name: Option<&str>,
+    dirty: bool,
+    shared: bool,
+    view_only: bool,
+) -> String {
     let marker = if dirty { "*" } else { "" };
-    // A shared document says so (`specs/0092-cooperative-editing` criterion 1d).
-    let shared = if shared { " (shared)" } else { "" };
-    match (file_name, shared.is_empty()) {
-        (Some(name), _) => format!("{marker}{name}{shared} — Curvyo"),
-        (None, true) => format!("{marker}Curvyo"),
-        (None, false) => format!("{marker}Untitled{shared} — Curvyo"),
+    // A shared document says so (`specs/0092-cooperative-editing` criterion 1d), and so does a
+    // view-only one (ADR dqvc decision 3).
+    let shared = format!(
+        "{}{}",
+        if shared { " (shared)" } else { "" },
+        if view_only { " (view only)" } else { "" }
+    );
+    match (file_name, ()) {
+        (Some(name), ()) => format!("{marker}{name}{shared} — Curvyo"),
+        (None, ()) if shared.is_empty() => format!("{marker}Curvyo"),
+        (None, ()) => format!("{marker}Untitled{shared} — Curvyo"),
     }
 }
 
@@ -150,7 +160,12 @@ pub(crate) fn project_title_name(state: &AppState) -> Option<String> {
 pub(crate) fn refresh_window_title(app: &AppHandle) {
     let state = app.state::<AppState>();
     let file_name = project_title_name(&state);
-    let title = window_title(file_name.as_deref(), state.is_dirty(), state.is_shared());
+    let title = window_title(
+        file_name.as_deref(),
+        state.is_dirty(),
+        state.is_shared(),
+        state.is_view_only(),
+    );
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
         let _ = window.set_title(&title);
     }
@@ -296,6 +311,14 @@ pub(crate) fn set_job_running(app: AppHandle, running: bool) {
 #[allow(clippy::needless_pass_by_value)]
 pub(crate) fn set_shared(app: AppHandle, shared: bool) {
     app.state::<AppState>().set_shared(shared);
+    refresh_window_title(&app);
+}
+
+/// The page reports whether the open document is view only: the title says "(view only)".
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub(crate) fn set_view_only(app: AppHandle, view_only: bool) {
+    app.state::<AppState>().set_view_only(view_only);
     refresh_window_title(&app);
 }
 
@@ -501,15 +524,28 @@ mod tests {
     /// Criterion 30: the title for every combination of file name and dirty state.
     #[test]
     fn the_title_names_the_file_and_marks_unsaved_changes() {
-        assert_eq!(window_title(None, false, false), "Curvyo");
-        assert_eq!(window_title(None, true, false), "*Curvyo");
+        assert_eq!(window_title(None, false, false, false), "Curvyo");
+        assert_eq!(window_title(None, true, false, false), "*Curvyo");
         assert_eq!(
-            window_title(Some("Poster.curvyo"), false, false),
+            window_title(Some("Poster.curvyo"), false, false, false),
             "Poster.curvyo — Curvyo"
         );
         assert_eq!(
-            window_title(Some("Poster.curvyo"), true, false),
+            window_title(Some("Poster.curvyo"), true, false, false),
             "*Poster.curvyo — Curvyo"
+        );
+    }
+
+    /// ADR dqvc decision 3: a view-only document is marked in the title.
+    #[test]
+    fn a_view_only_document_is_marked_in_the_title() {
+        assert_eq!(
+            window_title(Some("Poster.curvyo"), false, false, true),
+            "Poster.curvyo (view only) — Curvyo"
+        );
+        assert_eq!(
+            window_title(None, false, false, true),
+            "Untitled (view only) — Curvyo"
         );
     }
 
@@ -517,11 +553,11 @@ mod tests {
     #[test]
     fn a_shared_document_is_marked_in_the_title() {
         assert_eq!(
-            window_title(Some("Poster.curvyo"), true, true),
+            window_title(Some("Poster.curvyo"), true, true, false),
             "*Poster.curvyo (shared) — Curvyo"
         );
         assert_eq!(
-            window_title(None, true, true),
+            window_title(None, true, true, false),
             "*Untitled (shared) — Curvyo"
         );
     }

@@ -265,7 +265,8 @@ impl Session {
     /// "Wipe" was confirmed: cuts the history, empties both stacks and writes the one step
     /// "History wiped". The drawing is unchanged.
     pub fn wipe_history(&mut self) -> WipeOutcome {
-        if self.operation_in_flight()
+        if self.document.is_view_only()
+            || self.operation_in_flight()
             || self.select.has_entry()
             || self.pen_path_open()
             || self.document_preview_active()

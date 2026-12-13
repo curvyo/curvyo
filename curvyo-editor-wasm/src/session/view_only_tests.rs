@@ -131,3 +131,60 @@ fn a_view_only_session_keeps_the_select_tool_and_ignores_presses() {
     assert!(session.export_job("").is_none());
     assert!(session.send_job().is_none());
 }
+
+#[test]
+fn editing_keys_are_refused_and_paste_and_history_jumps_do_nothing() {
+    use super::keys::{KeyInput, KeyOutcome};
+    let mut session = Session::new(1);
+    draw_rect(&mut session, (10.0, 10.0), (40.0, 30.0));
+    make_view_only(&mut session);
+    let key = |session: &mut Session, key: &str, ctrl: bool| {
+        session.key_down(KeyInput {
+            key,
+            shift: false,
+            ctrl,
+            alt: false,
+            repeat: false,
+            dom_blocked: false,
+            mac: false,
+            time_ms: 0.0,
+        })
+    };
+    for (name, ctrl) in [
+        ("Delete", false),
+        ("ArrowLeft", false),
+        ("v", true),
+        ("z", true),
+    ] {
+        assert_eq!(
+            key(&mut session, name, ctrl),
+            KeyOutcome::ViewOnly,
+            "{name}"
+        );
+    }
+    assert_eq!(session.document.object_ids().len(), 1);
+    assert!(!session.paste_held());
+    assert_eq!(session.paste_source("x", 2), "nothing");
+    assert_eq!(
+        session.apply_history_item(false, 0),
+        super::history_version::GoToOutcome::Ignored
+    );
+}
+
+#[test]
+fn the_output_view_of_a_view_only_laser_page_has_export_and_send_off() {
+    let mut session = Session::new(1);
+    session.add_page_of_kind("curvyo.laser", None).unwrap();
+    make_view_only(&mut session);
+    assert!(session.export_job("Poster.curvyo").is_none());
+    assert!(session.send_job().is_none());
+    let view = session
+        .output_group_view()
+        .expect("a laser page has an output group");
+    assert!(!view.export.enabled);
+    assert_eq!(
+        view.export.tooltip.as_deref(),
+        Some("Made with a newer Curvyo. Output is off.")
+    );
+    assert!(view.send.is_none_or(|send| !send.enabled));
+}

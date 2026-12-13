@@ -186,6 +186,10 @@ impl Session {
     /// of the clipboard (`paste_rank`).
     #[must_use]
     pub fn paste_source(&self, clip_text: &str, rank: u8) -> String {
+        // A view-only document takes no paste (ADR dqvc decision 3).
+        if self.document.is_view_only() {
+            return "nothing".to_owned();
+        }
         let rank = match rank {
             2 => PasteRank::Image,
             1 => PasteRank::Refused,
@@ -205,6 +209,9 @@ impl Session {
     /// selected. Returns whether the document changed; a refusal writes nothing and leaves its
     /// notice for [`Session::take_clipboard_notice`].
     pub fn paste_held(&mut self) -> bool {
+        if self.document.is_view_only() {
+            return false;
+        }
         let as_new = self.clip.armed.take().unwrap_or(false);
         let shared = self.clip.shared.clone();
         if let Some((copy, _)) = shared.nodes() {
