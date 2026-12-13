@@ -69,6 +69,7 @@ export function HistoryTab({ editor, shown, onReturnFocus, historyScope }: Histo
   const now = list.readAt;
   const object = scope === "object";
   const preview = usePreviewState();
+  const viewOnly = useViewOnly() !== null;
   const [busy, setBusy] = useState(false);
   useBusyWindow(busy);
 
@@ -352,6 +353,7 @@ export function HistoryTab({ editor, shown, onReturnFocus, historyScope }: Histo
           applyRow(index);
         }}
         action={object ? "clone" : item.objects.length > 0 ? "objects" : null}
+        viewOnly={viewOnly}
         objectsOpen={open?.index === index}
         onToggleObjects={() =>
           setOpenObjects(open?.index === index ? null : { step: item.step, index })
