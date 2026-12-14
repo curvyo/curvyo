@@ -36,6 +36,7 @@ mod job;
 mod job_moves;
 mod job_passes;
 mod job_pocket;
+mod keep_out;
 mod manifest;
 mod material;
 mod material_calc;
@@ -56,6 +57,7 @@ mod profile_copy;
 mod profile_file;
 mod profile_tabs;
 mod profile_toolpath;
+mod raise_over;
 mod stock;
 mod stock_legacy;
 mod stock_region;
@@ -122,6 +124,11 @@ pub use job::{
     JobOperation, OperationLoops, build_job, build_job_flat, item_loops, job_from_loops,
 };
 pub use job_moves::{ArcTo, CncJob, DrillCycle, Move, MoveKind, OperationReport, Skip};
+pub use keep_out::{
+    ABOVE_MM, Clearance, CrossKind, Crossing, KeepOut, LegArc, Level, MAX_HEIGHT_MM, PathLeg,
+    Reach, SIDE_MARGIN_MM, TOLERANCE_MM, Tolerance, Top, Xyz, crossings, default_height,
+    grow_polygon,
+};
 pub use manifest::{ADD_PAGE_COMMIT_LABEL, PROCESS_ID, WORD, manifest};
 pub use material::{CncMaterial, MATERIAL_COPY_FIELD, MAX_NOTE_CHARS, SAFE_RANGE_FIELD};
 pub use material_calc::{
@@ -160,6 +167,7 @@ pub use profile_toolpath::{
     BAND_TOLERANCE_MM, FLATTEN_TOLERANCE_MM, ItemLoops, ItemOutline, OFFSET_TOLERANCE_MM, ToolLoop,
     band_of_pieces, band_rings, band_rings_of_width, profile_loops,
 };
+pub use raise_over::{RaiseOver, raise_over_fixtures, toolpath_legs};
 pub use stock::{
     DEFAULT_INTO_BED_MM, DEFAULT_THICKNESS_MM, MAX_INTO_BED_MM, MIN_THICKNESS_MM,
     STOCK_OBJECT_FIELD, Stock, StockRead, StockRegister, typed_into_bed, typed_thickness,

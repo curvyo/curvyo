@@ -69,6 +69,19 @@ impl WasmSession {
         })
     }
 
+    /// The Height above the stock's top of the fixture `id` of a CNC page in mm (`specs/3q0n`
+    /// S15-C1); `false` outside 0 to 500 mm, on a laser page or for a locked fixture.
+    pub fn set_fixture_height(&mut self, id: &str, mm: f64) -> bool {
+        self.part(id)
+            .is_some_and(|id| self.session.set_fixture_height(id, mm))
+    }
+
+    /// "Use" on a default height (S15-C2): the default becomes the maker's own value.
+    pub fn use_fixture_height(&mut self, id: &str) -> bool {
+        self.part(id)
+            .is_some_and(|id| self.session.use_fixture_height(id))
+    }
+
     /// The grid's Major every (criterion 15).
     pub fn set_grid_major_every(&mut self, id: &str, count: f64) -> bool {
         self.part(id)

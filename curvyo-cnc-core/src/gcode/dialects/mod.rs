@@ -158,6 +158,14 @@ impl OutputFormat {
         self.facts().manual_change
     }
 
+    /// Whether a Drill is written as a canned cycle (`G98` with `G81` or `G83`): the controller
+    /// then travels between the holes at the initial height, and the job's own rapids between
+    /// them are not written (`specs/3q0n` S15-C8).
+    #[must_use]
+    pub fn writes_canned_drills(self) -> bool {
+        super::rules::rules(self).drill == super::rules::DrillStyle::Canned
+    }
+
     /// Whether a tool-change description is written: the GRBL family, GRBL and grblHAL with
     /// their twins (`specs/3q0n` S7-C21). Every other dialect ignores it.
     #[must_use]

@@ -94,6 +94,23 @@ impl WasmSession {
             .cnc_raise_safe_z(change, offset_vec(offset_x, offset_y, offset_z))
     }
 
+    /// Raise over fixtures of the active CNC page (`specs/3q0n` S15-C7): its value, `undefined`
+    /// while the page has no fixture.
+    #[must_use]
+    pub fn cnc_raise_over_fixtures(&self) -> Option<bool> {
+        self.session.cnc_raise_over_fixtures()
+    }
+
+    /// Sets Raise over fixtures; whether it changed.
+    pub fn set_cnc_raise_over_fixtures(&mut self, on: bool) -> bool {
+        self.session.set_cnc_raise_over_fixtures(on)
+    }
+
+    /// The controller's work offset, when it reported one (`specs/3q0n` S15-C10); none clears it.
+    pub fn set_cnc_work_offset(&mut self, x: Option<f64>, y: Option<f64>, z: Option<f64>) {
+        self.session.set_cnc_work_offset(offset_vec(x, y, z));
+    }
+
     /// The machine list of Add page with CNC.
     pub fn cnc_profiles_json(&self) -> String {
         self.session.cnc_profiles_json()

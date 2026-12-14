@@ -8,6 +8,7 @@ import { ToolChangeGuide } from "@/components/panel/ToolChangeGuide";
 import { FrameRow } from "@/components/panel/FrameRow";
 import { Toolbar, focusToolbar } from "@/components/panel/MachineToolbar";
 import { SafetyChecklist } from "@/components/panel/SafetyChecklist";
+import type { SafetyNotice } from "@/lib/safetyNotices";
 import { SymbolButton } from "@/components/workbench/SymbolButton";
 import { useSafetyNotices } from "@/hooks/useSafetyNotices";
 import { type FramePage } from "@/hooks/useFramePage";
@@ -48,13 +49,20 @@ interface Props {
    * On a family page (`specs/0161` criterion 79): the Paused line of a tool change read from the
    * job this app sent; `null` on a laser page.
    */
-  cnc?: { pausedLine: (answered: number) => string | null } | null;
+  cnc?: { pausedLine: (answered: number) => string | null; youRows?: string[] } | null;
   /** The control set (`specs/0161` criterion 95): `full` (a laser page), `cnc` (Frame and the tool
    * change's lines) or `job` (Start / Resume, Pause and Stop on a plotter or embroidery page). The
    * jog pad is in the Machine pane's Jog tab. */
   controls?: "full" | "cnc" | "job";
   /** Whether the page's job holds a power ramp (`specs/3q0n` S12-C7). */
   holdsRamp?: () => boolean;
+}
+
+/** `notice` with the You rows `rows` in front of its hazards. */
+function withYouRows(notice: SafetyNotice | null, rows: string[]): SafetyNotice | null {
+  if (notice === null || rows.length === 0) return notice;
+  const first = rows.map((text) => ({ word: "Check", text }));
+  return { ...notice, hazards: [...first, ...notice.hazards] };
 }
 
 interface ProfileValues {
@@ -160,7 +168,9 @@ function ControlsBody({
   // The safety checklist above the toolbar for a start (`specs/bjx3-safety-notices` ux-notes 13):
   // while it shows the Frame row is gone. A focus pulse asks in the Jog tab.
   const safety = useSafetyNotices();
-  const notice = safety.due(machine);
+  // The fixtures' rows come before the machine's own and show even when its tick hides the rest
+  // (`specs/3q0n` S15-C6, S15-C10, `ux-notes.md` 17.4).
+  const notice = withYouRows(safety.due(machine) ?? (cnc?.youRows?.length ? (safety.notices.find((n) => n.family === machine) ?? null) : null), cnc?.youRows ?? []);
   const [asking, setAsking] = useState<Ask | null>(null);
   const closeAsk = () => setAsking(null);
   if (asking !== null && notice === null) setAsking(null);

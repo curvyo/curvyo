@@ -48,6 +48,13 @@ pub struct OutputGroupView {
     /// tool, the Tool order and the stick-out line; absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tools: Option<crate::session::cnc::tool_order::ToolOrderView>,
+    /// A CNC page's Raise over fixtures switch (`specs/3q0n` S15-C7): absent without a fixture.
+    #[serde(rename = "raiseOver", skip_serializing_if = "Option::is_none")]
+    pub raise_over: Option<bool>,
+    /// The You rows the workholding adds to Start (S15-C6, S15-C10): "The toolpath enters Clamp
+    /// 3." and "Fixtures not checked: no work offset is known."
+    #[serde(rename = "youRows", skip_serializing_if = "Vec::is_empty")]
+    pub you_rows: Vec<String>,
     /// An embroidery page's Trim over in mm (`specs/0160` criterion 111, `ux-notes.md` 23.6);
     /// absent on every other page.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -373,6 +380,8 @@ impl Session {
             controls: "full",
             fabric: None,
             tools: None,
+            raise_over: None,
+            you_rows: Vec::new(),
             trim_over: None,
             notes: Vec::new(),
         })

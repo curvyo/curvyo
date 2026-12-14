@@ -93,6 +93,14 @@ export interface FixtureRow {
   round: RoundValues | null;
   slots: SlotRow[];
   canAddSlot: boolean;
+  /** The Height above the stock's top of a CNC page's fixture (`specs/3q0n` S15-C1); `null` on a laser page. */
+  height: FixtureHeight | null;
+}
+
+/** A fixture's height: the maker's own (`typed`), the kind's (`default`, counted as unknown) or none. */
+export interface FixtureHeight {
+  mm: number | null;
+  origin: "typed" | "default" | "none";
 }
 
 /** One machine set of the page (criteria 2 to 10). */
@@ -297,6 +305,14 @@ function asRound(value: unknown): RoundValues | null | undefined {
   };
 }
 
+function asHeight(value: unknown): FixtureHeight | null {
+  if (!isObject(value)) return null;
+  const { mm, origin } = value;
+  if (origin !== "typed" && origin !== "default" && origin !== "none") return null;
+  if (mm !== null && typeof mm !== "number") return null;
+  return { mm: mm ?? null, origin };
+}
+
 function asRow(value: unknown): FixtureRow | null {
   if (!isObject(value)) return null;
   const grid = asGrid(value.grid);
@@ -339,6 +355,7 @@ function asRow(value: unknown): FixtureRow | null {
     round,
     slots,
     canAddSlot: value.can_add_slot,
+    height: asHeight(value.height),
   };
 }
 

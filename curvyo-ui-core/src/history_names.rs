@@ -193,6 +193,7 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("save_tool_to_library", "Save to library"),
     // `specs/0161-cnc-output` slice 6: Group by tool and the Tool order.
     ("group_by_tool", "Group by tool"),
+    ("raise_over_fixtures", "Raise over fixtures"),
     ("cnc_tool_order", "Tool order"),
     ("edit_z_travel", "Edit Z travel"),
     ("edit_spindle_max", "Edit spindle max"),

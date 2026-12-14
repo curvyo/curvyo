@@ -474,3 +474,58 @@ recording), `curvyo-document-core/tests/power_ramp_format.rs` (C1), `curvyo-lase
 `tests/power_test_record_3q0n_s12.rs` (C1 to C4, C9, C11), `curvyo-library-core/src/correction/tests.rs` (C10),
 `curvyo-editor-wasm/src/session/machine_pane/power_test_tests.rs` and `src/session/test_grid/ramp_tests.rs` (C1, C2, C4 to C12), `curvyo-app/src/connector_fire.rs`,
 `frontend/tests/power_3q0n_s12.test.ts`.
+
+## Slice 15: Workholding in the route and the toolpath (ADR eaet)
+
+### Decisions where the brief, the ADR and the code differ (Proposal)
+
+1. **One check, two callers.** `curvyo-cnc-core/src/keep_out.rs` holds `crossings` (S15-C4, C11); slice 9
+   had not created it, so its route check moved in: `change_route::check` is now a thin adapter that
+   builds the legs and `KeepOut`s and calls `crossings` (the public `route_check`, `Obstacle` and `LegFlag`
+   did not change; `Obstacle::polygon` takes a rotated footprint and a `grow`). The check grows a footprint
+   by a circle (distance to the polygon), so a rotated clamp is no bounding box.
+2. **Tolerance reads like this:** a leg touching the grown footprint within 0.01 mm is inside; a leg at or
+   within 0.01 mm of the top plus 5 mm is clear. An unknown top reaches the top of the Z travel.
+3. **Raise over fixtures is a job rewrite, not a text post-pass:** `curvyo-cnc-core/src/raise_over.rs`
+   (the ADR names `gcode/raise_over.rs`) turns each crossing rapid into hop up, XY at the hop, way down on
+   the `CncJob`, so every dialect and writer entry takes it unchanged. A hop is the highest crossed top plus
+   5 mm, at least the global retract and at least the rapid's own Z, at most the top of the Z travel; with
+   an unknown top and no known Z-travel top (no work offset Z) nothing is raised. A crossing the cap leaves
+   stays flagged. A Drill written as a canned cycle
+   (`OutputFormat::writes_canned_drills`) takes the holes alone and travels between them at the initial
+   height, so its rapids are left as they are and the check, which judges the job as written, keeps them
+   flagged. The Toolpath view does not draw the hops.
+4. **A default or missing height is not stored:** only a typed height writes `x.curvyo.cnc.fixture_height`
+   (`{ mm, origin: "typed" }`), so a page of defaults lists no feature and opens in an older build as today.
+   `origin: "default"` is the absence of the key.
+5. **A grid has no keep-out** (a marking on the bed, not a thing on it); a holder has no default height and
+   counts as unknown.
+6. **The work offset** reaches the session as `set_cnc_work_offset` (X, Y, and Z when reported), set by the
+   frontend from the connector's status; the toolpath check and its marks need it (S15-C10). Fixtures are in
+   page coordinates which are work coordinates, so the offset's Z alone places the top of the Z travel.
+7. **Route legs are not lifted by the option:** S15-C8's "the same guard for the route of S9-C3" is met by
+   the one check (the route check flags a leg by name, S15-C11) and slice 9's **Raise safe Z**; Raise over
+   fixtures does not rewrite the changer's G53 legs on its own.
+8. **Words:** the Start rows read "The toolpath enters Clamp 3" and "Fixtures not checked" under the word
+   "Check"; a route leg over a typed height reads "Leg 2 passes Clamp 3 below the safe Z." (the stock
+   keeps slice 9's "less than 5 mm above its top").
+9. **Not built:** S15-C12 (simulator, "not covered: simulator not integrated"); the 3D preview's keep-out
+   boxes and the keep-out labels and warning discs on the canvas (the outlines and red segments are drawn);
+   the hops of Raise are not drawn in the Toolpath view.
+
+### Tasks
+
+- [x] 1. cnc-core: `keep_out.rs` (`crossings`, newtypes, `default_height`, `grow_polygon`) with the table tests (S15-C4).
+- [x] 2. cnc-core: `change_route::check` calls `crossings`; the slice 9 tests unchanged (S15-C11).
+- [x] 3. cnc-core: `raise_over.rs`, `toolpath_legs`, golden `cnc_grbl_raise_over.nc`, the property test (S15-C7 to C9).
+- [x] 4. document-core: feature `cnc.fixture_height` v1 readonly, `used`, golden `cnc_fixture_height_v1.curvyo` (S15-C1, C3).
+- [x] 5. editor-wasm: `cnc/workholding.rs` (keep-outs, check, Raise switch, work offset, lines and rows), `workholding_draw.rs`, the export (S15-C5 to C7, C9, C10).
+- [x] 6. editor-wasm: `set_fixture_height`, `use_fixture_height`, the row's `height`; the route's heights and labels (S15-C1, C2, C11).
+- [x] 7. frontend: `FixtureHeightField`, the Output switch, Start rows, the Play bar tail, the work offset (S15-C13).
+- [ ] 8. **Not covered:** S15-C12 (simulator).
+
+### Validation (slice 15)
+
+Tests are named `s15_cNN_...`: `curvyo-cnc-core/src/keep_out_tests.rs` and `tests/keep_out_3q0n_s15.rs` (C4, C5, C7 to C9,
+C11), `curvyo-document-core/tests/fixture_height_format.rs` and `features_used.rs` (C1, C3),
+`curvyo-editor-wasm/src/session/cnc/s15_tests.rs` (C1 to C3, C5 to C7, C9 to C11), `frontend/tests/workholding_3q0n_s15.test.ts` (C13).

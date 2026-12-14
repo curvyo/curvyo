@@ -30,7 +30,7 @@ export interface ToolChangeView {
   subject: string;
   area: { min: [number, number]; max: [number, number] };
   stock: { min: [number, number]; max: [number, number] } | null;
-  fixtures: { name: string; outline: [number, number][] }[];
+  fixtures: { name: string; outline: [number, number][]; label?: string | null }[];
   pockets: { number: number; tool: number; at: [number, number]; ringed: boolean }[];
   sensor: [number, number];
   legs: LegView[];

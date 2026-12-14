@@ -313,7 +313,7 @@ impl Session {
 
     /// Writes the page register `field` in one step `name`; a register touches no node, so the
     /// drawing is not read again (criterion 83).
-    fn cnc_register_step(
+    pub(super) fn cnc_register_step(
         &mut self,
         name: &str,
         field: &str,

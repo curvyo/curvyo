@@ -234,6 +234,7 @@ pub const FREE_STEPS: &[&str] = &[
     "edit_cnc_stock",
     "save_tool_to_library",
     "group_by_tool",
+    "raise_over_fixtures",
     "cnc_tool_order",
     "edit_z_travel",
     "edit_spindle_max",

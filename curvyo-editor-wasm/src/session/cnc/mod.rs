@@ -50,6 +50,8 @@ mod pocket_view;
 #[cfg(test)]
 mod program_lines_tests;
 #[cfg(test)]
+mod s15_tests;
+#[cfg(test)]
 mod slice10_tests;
 #[cfg(test)]
 mod slice13_tests;
@@ -94,6 +96,8 @@ mod view_checks;
 mod view_json;
 mod view_rows;
 mod view_text;
+pub(in crate::session) mod workholding;
+mod workholding_draw;
 
 pub(in crate::session) use material_library::CncMaterialLibrary;
 pub(in crate::session) use tool_library::ToolLibrary;
@@ -162,6 +166,9 @@ pub(in crate::session) struct CncState {
         NodeId,
         std::collections::BTreeMap<usize, curvyo_cnc_core::MachineZ>,
     >,
+    /// The controller's work offset (X and Y, and Z when it reported one) while it is known (`specs/3q0n` S15-C10): fixtures
+    /// are in page coordinates, the Z travel's top in machine ones.
+    pub(in crate::session) work_offset: Option<([f64; 2], Option<f64>)>,
 }
 
 impl CncState {

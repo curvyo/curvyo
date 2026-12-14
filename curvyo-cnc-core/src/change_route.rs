@@ -1,11 +1,15 @@
 //! The route check of a changer (`specs/3q0n` slice 9, ADR qyhc decision 4): the legs of a
 //! change in machine X and Y, and which of them cross a fixture's keep-out at the safe Z. It is
 //! pure and never refuses: a leg is flagged, the job is still written (permit over refuse).
-//! Fixtures have no height until slice 15, so an unknown top is flagged as such and never
-//! offers a raise.
+//! The geometry is [`crate::keep_out::crossings`], the one check of the route and the toolpath
+//! (slice 15, ADR eaet); a fixture without a typed height is flagged as unknown and never offers
+//! a raise.
 
 use crate::change_setup::{MachineXy, MachineZ};
 use crate::changer_setup::{ChangerSetup, Pocket};
+use crate::keep_out::{
+    Clearance, CrossKind, KeepOut, PathLeg, Reach, Tolerance, Top, Xyz, crossings,
+};
 
 /// A known fixture top closer than this (mm) below the safe Z is flagged (S9-C4).
 pub const TOP_CLEARANCE_MM: f64 = 5.0;
@@ -15,13 +19,22 @@ pub const TOP_CLEARANCE_MM: f64 = 5.0;
 pub struct Obstacle {
     /// The fixture's name.
     pub name: String,
-    /// The outline as a polygon in machine mm.
+    /// The outline as a convex polygon in machine mm, grown by [`Self::grow`].
     pub outline: Vec<[f64; 2]>,
+    /// How far the keep-out reaches around the outline (the tool's radius and its margin); 0 for
+    /// an outline that is grown already.
+    pub grow: f64,
     /// The machine Z of its top; `None` until the fixture has a height (slice 15).
     pub top: Option<MachineZ>,
 }
 
 impl Obstacle {
+    /// The outline grown by [`Self::grow`]: the keep-out as it is drawn.
+    #[must_use]
+    pub fn grown_outline(&self) -> Vec<[f64; 2]> {
+        crate::keep_out::grow_polygon(&self.outline, self.grow)
+    }
+
     /// The keep-out of an axis-aligned fixture box `min` to `max` grown by `by` mm.
     #[must_use]
     pub fn boxed(name: &str, min: [f64; 2], max: [f64; 2], by: f64, top: Option<MachineZ>) -> Self {
@@ -33,6 +46,19 @@ impl Obstacle {
                 [max[0] + by, max[1] + by],
                 [min[0] - by, max[1] + by],
             ],
+            grow: 0.0,
+            top,
+        }
+    }
+
+    /// The keep-out of the convex polygon `outline` (a fixture's rotated footprint) grown by
+    /// `by` mm all round.
+    #[must_use]
+    pub fn polygon(name: &str, outline: Vec<[f64; 2]>, by: f64, top: Option<MachineZ>) -> Self {
+        Self {
+            name: name.to_owned(),
+            outline,
+            grow: by,
             top,
         }
     }
@@ -145,53 +171,6 @@ pub enum RouteCheck {
     Checked(Vec<LegFlag>),
 }
 
-fn orient(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 {
-    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-}
-
-fn segments_cross(p: [f64; 2], q: [f64; 2], a: [f64; 2], b: [f64; 2]) -> bool {
-    let (d1, d2) = (orient(a, b, p), orient(a, b, q));
-    let (d3, d4) = (orient(p, q, a), orient(p, q, b));
-    ((d1 > 0.0) != (d2 > 0.0) && (d3 > 0.0) != (d4 > 0.0))
-        || [(d1, p), (d2, q)]
-            .iter()
-            .any(|(d, pt)| d.abs() < 1e-9 && on_segment(a, b, *pt))
-        || [(d3, a), (d4, b)]
-            .iter()
-            .any(|(d, pt)| d.abs() < 1e-9 && on_segment(p, q, *pt))
-}
-
-fn on_segment(a: [f64; 2], b: [f64; 2], p: [f64; 2]) -> bool {
-    p[0] >= a[0].min(b[0]) - 1e-9
-        && p[0] <= a[0].max(b[0]) + 1e-9
-        && p[1] >= a[1].min(b[1]) - 1e-9
-        && p[1] <= a[1].max(b[1]) + 1e-9
-}
-
-fn contains(outline: &[[f64; 2]], p: [f64; 2]) -> bool {
-    let mut inside = false;
-    for (i, a) in outline.iter().enumerate() {
-        let b = outline[(i + 1) % outline.len()];
-        if (a[1] > p[1]) != (b[1] > p[1])
-            && p[0] < (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) + a[0]
-        {
-            inside = !inside;
-        }
-    }
-    inside
-}
-
-/// Whether the segment `from` to `to` touches the polygon.
-fn crosses(from: [f64; 2], to: [f64; 2], outline: &[[f64; 2]]) -> bool {
-    if outline.len() < 3 {
-        return false;
-    }
-    contains(outline, from)
-        || contains(outline, to)
-        || (0..outline.len())
-            .any(|i| segments_cross(from, to, outline[i], outline[(i + 1) % outline.len()]))
-}
-
 /// The flags of `legs` run at `safe_z` past `obstacles`; `None` obstacles (no work offset) is
 /// [`RouteCheck::NotChecked`]. A leg without a start is not checked (the head comes from the
 /// cut, which no description knows).
@@ -200,27 +179,51 @@ pub fn check(legs: &[Leg], safe_z: MachineZ, obstacles: Option<&[Obstacle]>) -> 
     let Some(obstacles) = obstacles else {
         return RouteCheck::NotChecked;
     };
-    let mut flags = Vec::new();
-    for (i, leg) in legs.iter().enumerate() {
-        let Some(from) = leg.from else { continue };
-        let (a, b) = ([from.x(), from.y()], [leg.to.x(), leg.to.y()]);
-        for o in obstacles.iter().filter(|o| crosses(a, b, &o.outline)) {
-            let kind = match o.top {
-                None => Some(FlagKind::HeightUnknown),
-                Some(top) if safe_z.get() < top.get() + TOP_CLEARANCE_MM => {
-                    Some(FlagKind::TooLow { top: top.get() })
-                }
-                Some(_) => None,
+    // A leg without a start is not checked (the head comes from the cut, which no description
+    // knows).
+    let z = safe_z.get();
+    let (indexes, path): (Vec<usize>, Vec<PathLeg>) = legs
+        .iter()
+        .enumerate()
+        .filter_map(|(i, leg)| {
+            let from = leg.from?;
+            Some((
+                i,
+                PathLeg {
+                    from: Xyz::new(from.x(), from.y(), z)?,
+                    to: Xyz::new(leg.to.x(), leg.to.y(), z)?,
+                    arc: None,
+                    kind: CrossKind::Rapid,
+                },
+            ))
+        })
+        .unzip();
+    let above = Reach::new(TOP_CLEARANCE_MM).unwrap_or(Reach::ZERO);
+    let mut flags: Vec<LegFlag> = obstacles
+        .iter()
+        .flat_map(|o| {
+            let keep = KeepOut {
+                id: o.name.clone(),
+                name: o.name.clone(),
+                footprint: o.outline.clone(),
+                top: o.top.map_or(Top::Unknown, |z| Top::Known(z.into())),
             };
-            if let Some(kind) = kind {
-                flags.push(LegFlag {
-                    leg: i,
-                    fixture: o.name.clone(),
-                    kind,
-                });
-            }
-        }
-    }
+            let clearance = Clearance {
+                side: Reach::new(o.grow).unwrap_or(Reach::ZERO),
+                above,
+            };
+            crossings(&path, &[keep], clearance, Tolerance::DEFAULT)
+        })
+        .map(|c| LegFlag {
+            leg: indexes[c.leg],
+            fixture: c.name,
+            kind: match c.top {
+                Top::Unknown => FlagKind::HeightUnknown,
+                Top::Known(top) => FlagKind::TooLow { top: top.get() },
+            },
+        })
+        .collect();
+    flags.sort_by_key(|f| f.leg);
     RouteCheck::Checked(flags)
 }
 

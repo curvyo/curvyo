@@ -247,6 +247,8 @@ mod drawing_insert;
 mod edit_polish_duplicate;
 #[path = "editable_curve_0110.rs"]
 mod editable_curve_0110;
+#[path = "fixture_height_format.rs"]
+mod fixture_height_format;
 #[path = "fixture_jobs_commands.rs"]
 mod fixture_jobs_commands;
 #[path = "fixture_jobs_format.rs"]

@@ -41,6 +41,8 @@ export interface OutputApi {
   toggleRoute: (page: string) => boolean;
   /** A CNC page's Group by tool (`specs/0161` criterion 73): one step; whether it changed. */
   setGroupByTool: (on: boolean) => boolean;
+  /** A CNC page's Raise over fixtures (`specs/3q0n` S15-C7): one step; whether it changed. */
+  setRaiseOver: (on: boolean) => boolean;
   /** Moves a CNC page's tool `id` to place `to` of its Tool order (criterion 74): one step. */
   moveTool: (id: string, to: number) => boolean;
   /** A CNC map warning's line (`specs/0161` criterion 110): the Toolpath view and Material on,
@@ -96,6 +98,7 @@ export function useOutput(
   const selectRunning = useCallback(() => run((s) => s.select_operation_items("running")), [run]);
   const toggleRoute = useCallback((page: string) => run((s) => s.toggle_toolpath_view(page)), [run]);
   const setGroupByTool = useCallback((on: boolean) => run((s) => s.set_cnc_group_by_tool(on)), [run]);
+  const setRaiseOver = useCallback((on: boolean) => run((s) => s.set_cnc_raise_over_fixtures(on)), [run]);
   const moveTool = useCallback((id: string, to: number) => run((s) => s.move_cnc_tool(id, to)), [run]);
   const showMove = useCallback((index: number) => run((s) => s.cnc_show_move(index)), [run]);
   const setTrimOver = useCallback(
@@ -123,6 +126,7 @@ export function useOutput(
     selectRunning,
     toggleRoute,
     setGroupByTool,
+    setRaiseOver,
     moveTool,
     showMove,
     setTrimOver,

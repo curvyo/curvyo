@@ -449,8 +449,8 @@ pub use ellipse_arc::{
 };
 pub use error::{OpenError, SaveError};
 pub use features::{
-    CNC_STOCK_OBJECT_KEY, Feature, FeatureEntry, Level, REGISTRY, ReadOnlyNotice,
-    peer_feature_notice, used_features,
+    CNC_FIXTURE_HEIGHT_KEY, CNC_RAISE_OVER_FIXTURES_KEY, CNC_STOCK_OBJECT_KEY, Feature,
+    FeatureEntry, Level, REGISTRY, ReadOnlyNotice, peer_feature_notice, used_features,
 };
 pub use format_edit::{FormatError, FormatField, FormatReason, FormatSpec, GroupTarget};
 pub use format_library::FormatLibrary;

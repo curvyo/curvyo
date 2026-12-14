@@ -29,6 +29,9 @@ struct FixtureView {
     name: String,
     /// The keep-out polygon, machine mm.
     outline: Vec<[f64; 2]>,
+    /// "Clamp 1 · 20", " default" after a default, "height not set" without one (UX 17.2); the
+    /// stock has none.
+    label: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -181,10 +184,14 @@ fn flag_text(number: usize, flag: &curvyo_cnc_core::LegFlag) -> String {
             "Leg {number} passes {}; its height is not known.",
             flag.fixture
         ),
-        FlagKind::TooLow { .. } => format!(
+        // The stock keeps slice 9's words; a fixture's known height says it as UX 17.5 does.
+        FlagKind::TooLow { .. } if flag.fixture == "Stock" => format!(
             "Leg {number} passes {} less than 5 mm above its top.",
             flag.fixture
         ),
+        FlagKind::TooLow { .. } => {
+            format!("Leg {number} passes {} below the safe Z.", flag.fixture)
+        }
     }
 }
 
@@ -257,21 +264,54 @@ fn stock_obstacle(
 }
 
 impl Session {
-    /// The obstacles of the active page in machine mm: its fixtures grown by `grow` mm, placed
-    /// with the work offset `offset` (`MPos = WPos + WCO`); a fixture has no top until slice 15.
-    fn change_obstacles(&self, page: &CncPage, offset: [f64; 2], grow: f64) -> Vec<Obstacle> {
+    /// The label of each fixture on the bed, in the order of [`Self::change_obstacles`].
+    fn keep_out_labels(&self) -> Vec<String> {
+        use super::workholding::{Height, height_of};
+        let number = curvyo_cnc_core::number;
+        self.active_fixture_boxes()
+            .into_iter()
+            .map(|f| {
+                let height = self
+                    .document
+                    .fixture(f.id)
+                    .map_or(Height::Unset, |s| height_of(&s.kind, &s.params));
+                match height {
+                    Height::Typed(mm) => format!("{} · {}", f.name, number(mm)),
+                    Height::Default(mm) => format!("{} · {} default", f.name, number(mm)),
+                    Height::Unset => format!("{} · height not set", f.name),
+                }
+            })
+            .collect()
+    }
+
+    /// The obstacles of the active page in machine mm: its fixtures' rotated footprints grown by
+    /// `grow` mm, placed with the work offset `offset` (`MPos = WPos + WCO`). A fixture's top is
+    /// known only when its height was typed, in machine Z with the work offset's Z (work zero is
+    /// the stock's top, S15-C11); a default or missing height stays unknown.
+    fn change_obstacles(
+        &self,
+        page: &CncPage,
+        offset: [f64; 2],
+        offset_z: Option<f64>,
+        grow: f64,
+    ) -> Vec<Obstacle> {
         let height = page.page.size.height.as_mm();
         let to_machine = |p: Point| [p.x + offset[0], (height - p.y) + offset[1]];
         self.active_fixture_boxes()
             .into_iter()
-            .map(|(name, corners)| {
-                let pts = corners.map(to_machine);
-                let (mut lo, mut hi) = (pts[0], pts[0]);
-                for p in pts {
-                    lo = [lo[0].min(p[0]), lo[1].min(p[1])];
-                    hi = [hi[0].max(p[0]), hi[1].max(p[1])];
-                }
-                Obstacle::boxed(&name, lo, hi, grow, None::<MachineZ>)
+            .map(|f| {
+                let top = self
+                    .document
+                    .fixture(f.id)
+                    .and_then(
+                        |s| match super::workholding::height_of(&s.kind, &s.params) {
+                            super::workholding::Height::Typed(mm) => Some(mm),
+                            _ => None,
+                        },
+                    )
+                    .zip(offset_z)
+                    .and_then(|(mm, z)| MachineZ::new(z + mm));
+                Obstacle::polygon(&f.name, f.corners.map(to_machine).to_vec(), grow, top)
             })
             .collect()
     }
@@ -302,8 +342,9 @@ impl Session {
         );
         let legs = change_legs(changer, old.1, new.1);
         let radius = from.tool.diameter.get().max(to.tool.diameter.get()) / 2.0;
+        let labels = self.keep_out_labels();
         let obstacles = offset.map(|o| {
-            let mut all = self.change_obstacles(&page, o, radius + MARGIN_MM);
+            let mut all = self.change_obstacles(&page, o, offset_z, radius + MARGIN_MM);
             all.extend(stock_obstacle(&page, o, offset_z, radius + MARGIN_MM));
             all
         });
@@ -350,9 +391,11 @@ impl Session {
             fixtures: obstacles
                 .iter()
                 .flatten()
-                .map(|o| FixtureView {
+                .enumerate()
+                .map(|(i, o)| FixtureView {
                     name: o.name.clone(),
-                    outline: o.outline.clone(),
+                    outline: o.grown_outline(),
+                    label: labels.get(i).cloned(),
                 })
                 .collect(),
             pockets: pocket_views(&changer.pockets, [old.1.tool, new.1.tool]),

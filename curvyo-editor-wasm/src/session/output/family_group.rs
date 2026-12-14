@@ -217,6 +217,16 @@ impl Session {
             tools: serde_json::from_value(view["toolOrder"].clone())
                 .ok()
                 .flatten(),
+            raise_over: view["workholding"]["raise"].as_bool(),
+            you_rows: view["workholding"]["rows"]
+                .as_array()
+                .map(|rows| {
+                    rows.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
+                .unwrap_or_default(),
             trim_over: view["trimOver"].as_f64(),
             notes: view["notes"]
                 .as_array()
@@ -258,7 +268,15 @@ impl Session {
                 .then(|| play["colour"].as_str().map(str::to_owned))
                 .flatten(),
             speed: embroidery.then_some(self.output.play.speed),
-            tool_line: view["toolLine"].as_str().map(str::to_owned),
+            // The workholding's count joins the tool line (`specs/3q0n` UX 17.2).
+            tool_line: match (
+                view["toolLine"].as_str().filter(|t| !t.is_empty()),
+                view["workholding"]["line"].as_str(),
+            ) {
+                (Some(tool), Some(line)) => Some(format!("{tool} · {line}")),
+                (None, Some(line)) => Some(line.to_owned()),
+                (tool, None) => view["toolLine"].as_str().or(tool).map(str::to_owned),
+            },
             material: view["material"]
                 .as_object()
                 .map(|m| super::play::MaterialView {
