@@ -20,7 +20,7 @@ Written 2026-12-14 against `specification.md` (Ready, criteria 1 to 9), `adrs.md
 - [x] 4. `NodeContextMenu` renders the group from the model (`aria-disabled`, 40 %, key text 12 px muted right-aligned, glyphs), `Canvas.tsx`
   passes it; other tools keep their right-click. (AC 1, 2, 8, 9)
 - [x] 5. Layers tab Duplicate glyph is `CopyPlus` (verified, built with `0175`). (AC 6, UX M2)
-- [ ] 6. Docs rows in `docs/design-system.md` and `docs/ui-elements.md` as the last commit; status `Done (PR pending)`. (UX notes 9)
+- [x] 6. Docs rows in `docs/design-system.md` and `docs/ui-elements.md` as the last commit; status `Done (PR pending)`. (UX notes 9)
 
 ## Validation
 Node tests above, the Rust test, the full gate of `CLAUDE.md` section 7. Browser check of the menu is the tester's and the customer's demo.
