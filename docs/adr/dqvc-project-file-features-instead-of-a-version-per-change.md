@@ -1,6 +1,6 @@
 # ADR dqvc: Project file features instead of a format version per change
 
-**Status:** Proposed 2026-12-12 (architect), built in PR #667 on the customer's go (2026-12-12); `needs-customer` (persistence, document model). Frage dqvc-1 answered B by the customer 2026-12-12 (cut at the first release); the rest awaits sign-off. Amends
+**Status:** Accepted 2026-12-14 (customer); built in PR #667, #668, #676, #683 and #684. Frage dqvc-1 answered B (cut at the first release), Frage h62s = A, c53f = B and k7d2 = A confirmed by the customer. Amends
 [ADR 0004](0004-persistence-and-cross-machine-sync.md) §9 (the refusal rule); nothing else of it. Choices marked
 **(Proposal)** are the architect's. Decided before the first release, because after it every file in the
 wild is one a later build must read.
@@ -51,7 +51,7 @@ refusal at all; the few that do (an old build would draw, cut or burn wrongly) a
      it is not that default, so a file made without the feature is bit-for-bit what an old build would write.
    - *Enums are open.* A reader maps an unknown variant to a stated fallback (`Unknown(raw)`, kept and written
      back untouched), never to the first variant. A new operation kind, node kind or paint kind is `readonly`
-     at least; an old build shows it as a grey placeholder of its bounds and keeps its data.
+     at least; an old build keeps its data untouched (no placeholder is drawn).
    - *Nothing is deleted from the format.* A key that goes out of use stays readable for ever and is marked
      retired in the registry; a retired key is dropped on save only by the build that migrated it.
    - *Derived data is never required.* Caches, previews and thumbnails are rebuilt by any build; a file
@@ -123,8 +123,7 @@ refusal at all; the few that do (an old build would draw, cut or burn wrongly) a
     save write it back, `format_features_dqvc.rs`); the node is accepted only when the file lists an unknown
     non-required feature, otherwise the file is Damaged as before. Under an `optional` feature deleting it
     works and editing inside it does not; under `readonly` nothing is edited. It has no
-    snapshot, so it is not drawn yet: the grey bounds placeholder needs a bounds key that the first new node
-    kind defines (open until then; no bounds convention exists for an unknown kind, and none is invented here).
+    snapshot, so it is not drawn; there is no placeholder (decided by the customer, 2026-12-14).
 
 ## Consequences
 
