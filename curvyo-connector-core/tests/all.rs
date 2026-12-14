@@ -53,6 +53,8 @@ mod home_0118;
 mod job_list_0132;
 #[path = "jog_0118.rs"]
 mod jog_0118;
+#[path = "locks_3q0n_s2.rs"]
+mod locks_3q0n_s2;
 #[path = "machine_controls_0161.rs"]
 mod machine_controls_0161;
 #[path = "owner_rule_0128.rs"]

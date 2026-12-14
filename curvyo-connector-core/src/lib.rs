@@ -33,6 +33,7 @@ mod restart;
 mod send_watch;
 mod service;
 mod settings_catalogue;
+mod settings_lock;
 mod settings_table;
 mod settings_text;
 mod settings_units;
@@ -88,6 +89,10 @@ pub use service::{
     StoredService, UnitEntry, check_name as check_service_name, days_since, legacy_form,
 };
 pub use settings_catalogue::{CATALOGUE, CatalogueEntry, Editor, Group, Unit, entry_of, grouped};
+pub use settings_lock::{
+    APP_SOFTWARE, CTL_SOFTWARE, ClientKind, LockChange, LockEntry, MAX_LOCK_AT, MAX_LOCK_BY,
+    MAX_LOCKS, SettingLock, is_host_local, lock_change,
+};
 pub use settings_table::{
     MAX_WRITE_ROWS, SETTING_TOLERANCE, SettingError, SettingKey, SettingResult, SettingText,
     SettingWrite, SettingsTable, WriteOutcome, WriteValue, check_rows, same,

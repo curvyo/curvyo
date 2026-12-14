@@ -42,6 +42,9 @@ Controller settings (set and import: owner):
   settings set <key>=<value>...      write settings
   settings export|import|diff -f <file>
                                      save, load or compare with a file
+  settings lock <key>...|--all       protect settings from the app (owner)
+  settings unlock <key>...|--all     lift locks (owner, on the host only)
+  settings locks                     who locked what, and when
 
 Offline:
   analyse <file> [--accel <x>,<y>] [--rapid <mm/min>]
@@ -190,7 +193,7 @@ pub const COMMANDS: [CommandHelp; 20] = [
     },
     CommandHelp {
         name: "settings",
-        usage: "Usage: curvyoctl settings [--connector <name>] get [<key>...]\n       curvyoctl settings [--connector <name>] set <key>=<value>...\n       curvyoctl settings [--connector <name>] export|import|diff -f <file>",
+        usage: "Usage: curvyoctl settings [--connector <name>] get [<key>...]\n       curvyoctl settings [--connector <name>] set <key>=<value>...\n       curvyoctl settings [--connector <name>] export|import|diff -f <file>\n       curvyoctl settings [--connector <name>] lock|unlock <key>...|--all\n       curvyoctl settings [--connector <name>] locks",
         sentence: "Read, write, save, load and compare the controller's $ settings.",
         options: &[
             "get      print the table as $n=v lines, as the panel's Save writes it",
@@ -198,6 +201,9 @@ pub const COMMANDS: [CommandHelp; 20] = [
             "export   save the table to a file",
             "import   write the file's rows that differ from the controller (owner)",
             "diff     print the file's rows that differ, old and new; writes nothing",
+            "lock     protect settings from the app; --all locks every row (owner)",
+            "unlock   lift locks, only on the connector's host; --all: all (owner)",
+            "locks    list the locks with who set them and when",
             "--connector <name>   a name from this computer's list",
         ],
     },

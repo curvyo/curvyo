@@ -15,6 +15,9 @@ pub struct Link {
     /// This client is an owner of the connector.
     #[serde(default)]
     pub owner: bool,
+    /// The connector's name, for the lock line; `None` when not known.
+    #[serde(default)]
+    pub connector: Option<String>,
 }
 
 /// The cause the machine's state gives for refusing a settings read, `None` when it is taken.

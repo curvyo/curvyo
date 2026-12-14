@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{
-    ControllerSettings, ErrorCode, Message, SettingResult, SettingWrite, SettingsTable,
+    ControllerSettings, ErrorCode, Message, SettingLock, SettingResult, SettingWrite, SettingsTable,
 };
 use curvyo_connector_io::client::{
     CONNECT_TIMEOUT, ClientError, Connection, DEFAULT_PORT, open_paired_on,
@@ -43,6 +43,8 @@ pub(crate) enum ReadAnswer {
     Read {
         settings: Box<ControllerSettings>,
         table: SettingsTable,
+        /// The settings locked at the connector (ADR xw54); empty from an older connector.
+        locks: Vec<SettingLock>,
     },
     /// No read is possible, and that is no error.
     NotAvailable { why: Unavailable },
@@ -55,9 +57,14 @@ pub(crate) enum ReadAnswer {
 /// The answer the connector's reply stands for; `None` for a message that is no reply.
 pub(crate) fn answer_of(message: Message) -> Option<ReadAnswer> {
     Some(match message {
-        Message::SettingsRead { settings, table } => ReadAnswer::Read {
+        Message::SettingsRead {
+            settings,
+            table,
+            locks,
+        } => ReadAnswer::Read {
             settings: Box::new(settings),
             table,
+            locks,
         },
         Message::Error { code, message } => match code {
             ErrorCode::WrongState => ReadAnswer::Refused { message },

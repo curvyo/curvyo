@@ -19,12 +19,19 @@ export interface SettingRow {
   unknown: boolean;
   editable: boolean;
   axes: number;
+  /** The connector holds a lock on it (`specs/3q0n` slice 2): plain text and the lock glyph. */
+  locked: boolean;
+  /** The glyph's accessible name and tooltip: who locked it and when. */
+  lock: string | null;
+  /** "not written" or "locked, not changed" beside `$n`. */
+  note: "not written" | "locked, not changed" | null;
 }
 
 export interface SettingGroup {
   name: string;
   rows: SettingRow[];
   changed: number;
+  locked: number;
 }
 
 export interface SettingsControl {
@@ -38,8 +45,10 @@ export interface SettingsView {
   member: boolean;
   groups: SettingGroup[];
   bar: { read: SettingsControl; write: SettingsControl | null; write_count: number; load: boolean; save: SettingsControl };
-  footer: { read_at_ms: number | null; answered: number; changed: number };
+  footer: { read_at_ms: number | null; answered: number; changed: number; locked: number };
   failure: string | null;
+  /** The lock line under the bar, an owner's, `null` when nothing is locked. */
+  lock_line: string | null;
 }
 
 /** The host's answer to `connector_write_settings`. */
@@ -52,7 +61,12 @@ export type WriteAnswer =
 
 /** The host's answer to `connector_read_settings`, with the table. */
 export type SettingsReadAnswer =
-  | { kind: "read"; settings: unknown; table?: Record<string, string> }
+  | {
+      kind: "read";
+      settings: unknown;
+      table?: Record<string, string>;
+      locks?: { key: string; by?: string | null; at?: string | null }[];
+    }
   | { kind: "notAvailable"; why: "kind" | "oldConnector" | "maintenance" }
   | { kind: "refused"; message: string }
   | { kind: "failed"; message: string };
@@ -88,6 +102,7 @@ export function linkJson(entry: LinkEntry, inTheApp: boolean): string {
     // An unknown role (the browser, no pairing yet, before the first status) keeps the owner's
     // layout, with Read and Write greyed by their cause; a member is told by the connector.
     owner: entry.session?.role !== "Member",
+    connector: entry.paired?.connectorName ?? null,
   });
 }
 
@@ -136,9 +151,25 @@ export function footerText(view: SettingsView, cause: string | null): string {
     parts.push(`Read at ${clockText(view.footer.read_at_ms)}`);
     parts.push(`${view.footer.answered} settings`);
   }
+  if (view.footer.locked > 0) parts.push(`${view.footer.locked} locked`);
   if (view.footer.changed > 0) parts.push(`${view.footer.changed} changed`);
   if (cause !== null && view.bar.read.cause === cause) parts.push(cause);
   return parts.join(" · ");
+}
+
+/** The count after a group's name: "6", "6 · 2 locked", "8 · 3 locked · 1 changed" (UX 1.3, 3.1). */
+export function groupCount(group: SettingGroup): string {
+  const parts = [String(group.rows.length)];
+  if (group.locked > 0) parts.push(`${group.locked} locked`);
+  if (group.changed > 0) parts.push(`${group.changed} changed`);
+  return parts.join(" · ");
+}
+
+/** The name of the revert press: a locked row only drops its pending change (UX 3.3). */
+export function revertName(row: SettingRow): string {
+  if (row.locked) return `Drop the change of ${row.name}`;
+  const was = row.was === null ? "not listed" : `${groupedValue(row.was)}${row.unit ? ` ${row.unit}` : ""}`;
+  return `Revert ${row.name} to ${was}`;
 }
 
 /** A number with the thousands grouped and the controller's decimals kept: `20040.000` is

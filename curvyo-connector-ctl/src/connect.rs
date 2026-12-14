@@ -3,9 +3,9 @@
 
 use std::time::{Duration, Instant};
 
-use curvyo_connector_core::{ErrorCode, Message};
+use curvyo_connector_core::{ClientKind, ErrorCode, Message};
 use curvyo_connector_io::client::{
-    CONNECT_TIMEOUT, ClientError, Connection, DEFAULT_PORT, connect,
+    CONNECT_TIMEOUT, ClientError, Connection, DEFAULT_PORT, connect_as,
 };
 use curvyo_connector_io::pin_verifier::PinMode;
 use curvyo_connector_io::spki::SpkiHash;
@@ -70,7 +70,7 @@ pub fn client_error(error: ClientError, who: &str, address: &str) -> CtlError {
 /// The failure in words.
 pub fn insecure(address: &str) -> Result<Connection, CtlError> {
     let address = normal(address);
-    connect(&address, PinMode::Capture, CONNECT_TIMEOUT)
+    connect_as(ClientKind::Ctl, &address, PinMode::Capture, CONNECT_TIMEOUT)
         .map_err(|e| client_error(e, &address, &address))
 }
 
@@ -79,8 +79,13 @@ pub fn insecure(address: &str) -> Result<Connection, CtlError> {
 /// # Errors
 /// The failure in words; a changed key names `who`.
 pub fn pinned(address: &str, spki: SpkiHash, who: &str) -> Result<Connection, CtlError> {
-    connect(address, PinMode::Expect(spki), CONNECT_TIMEOUT)
-        .map_err(|e| client_error(e, who, address))
+    connect_as(
+        ClientKind::Ctl,
+        address,
+        PinMode::Expect(spki),
+        CONNECT_TIMEOUT,
+    )
+    .map_err(|e| client_error(e, who, address))
 }
 
 /// The entry `name` names; without a name the only one (UX notes V5; usage errors otherwise).

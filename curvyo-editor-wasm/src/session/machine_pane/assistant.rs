@@ -173,6 +173,10 @@ impl Session {
             if p.mark == Mark::YourValue || model.hand.contains(&key) {
                 continue;
             }
+            if model.locks.contains_key(&key) {
+                // The connector keeps it: listed as "locked, not changed", never an edit (S1b-C11).
+                continue;
+            }
             let Some(entry) = entry_of(&key) else {
                 continue;
             };
@@ -221,6 +225,19 @@ impl Session {
             .map(|p| {
                 let key = key_of(p.target);
                 let mut row = row_of(model, &key, owner, axes);
+                if row.locked {
+                    // A proposal the connector would keep: said, not counted.
+                    let proposed = entry_of(&key)
+                        .and_then(|e| e.check(&format!("{:.3}", p.value)).ok())
+                        .map(|v| v.as_text());
+                    let read = model.read.as_ref().and_then(|r| r.table.get(&key));
+                    let differs = match (proposed, read) {
+                        (Some(p), Some(r)) => !curvyo_connector_core::same(&p, r),
+                        (Some(_), None) => true,
+                        _ => false,
+                    };
+                    row.note = differs.then_some("locked, not changed");
+                }
                 let your = p.mark == Mark::YourValue;
                 if your {
                     row.editable = false;
@@ -257,7 +274,11 @@ impl Session {
         let model = &self.machine_pane.models[id];
         let mut wanted = SettingsTable::default();
         for (row, key) in self.setup_rows(id, true) {
-            if let Some(text) = model.edits.get(&key).filter(|_| row.mark != "your_value") {
+            if let Some(text) = model
+                .edits
+                .get(&key)
+                .filter(|_| row.mark != "your_value" && !row.row.locked)
+            {
                 wanted.insert(key, text.clone());
             }
         }
@@ -296,6 +317,11 @@ impl Session {
             .or_else(|| model.read.is_none().then(|| "Not read yet".to_owned()))
             .or_else(|| (model.busy == Some(Busy::Reading)).then(|| "Reading".to_owned()))
             .or_else(|| (model.busy == Some(Busy::Writing)).then(|| "Writing".to_owned()))
+            .or_else(|| {
+                model
+                    .everything_locked()
+                    .then(|| "Everything locked".to_owned())
+            })
             .or_else(|| (write_count == 0).then(|| "Nothing changed".to_owned()));
         let fields = if model.read.is_some() {
             Vec::new()

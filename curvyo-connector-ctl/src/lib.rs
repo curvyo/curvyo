@@ -31,7 +31,7 @@ pub use args::{Command, Target};
 pub use context::Context;
 pub use error::CtlError;
 pub use known::{KNOWN_FILE, Known};
-pub use settings::SettingsVerb;
+pub use settings::{LockTarget, SettingsVerb};
 
 use crate::args::parse;
 use crate::texts::{HELP, command_help};

@@ -5,6 +5,7 @@ mod addons;
 mod exit;
 mod journal;
 mod link;
+mod locks;
 mod motion;
 mod notices;
 mod owner;
@@ -37,6 +38,7 @@ use crate::pairing_code::PairingCodes;
 use crate::spki::SpkiHash;
 
 use link::{fake_of, serial_port_of};
+pub use locks::Origin;
 use notices::Notices;
 pub use service::wall_now;
 pub use settings_read::ReadStart;
@@ -186,6 +188,16 @@ pub(crate) struct Inner {
     serial_port: Option<String>,
     /// The add-on hooks (ADR gy9m).
     addons: addons::AddonState,
+    /// The settings locks of foreground mode, in memory only (ADR xw54); configured mode keeps
+    /// them in its configuration.
+    foreground_locks: std::collections::BTreeMap<
+        curvyo_connector_core::SettingKey,
+        curvyo_connector_core::LockEntry,
+    >,
+    /// The table of the last settings read or write: what `lock --all` locks and "n of m" counts.
+    known: curvyo_connector_core::SettingsTable,
+    /// The write in flight, split by the locks (ADR xw54).
+    write_split: Option<locks::Split>,
 }
 
 /// One turn of the serial thread: the bytes to write and whether to close the port.
@@ -315,6 +327,9 @@ impl Hub {
                 window_told: false,
                 serial_port: serial_port_of(&settings.controller),
                 addons: addons::AddonState::default(),
+                foreground_locks: std::collections::BTreeMap::new(),
+                known: curvyo_connector_core::SettingsTable::default(),
+                write_split: None,
             }),
             started,
             clients: Clients::new(&settings.state_dir),

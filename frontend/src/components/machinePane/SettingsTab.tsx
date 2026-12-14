@@ -2,7 +2,7 @@
 // the controller's `$` table in groups that are always open, Read, Write, Load and Save, the
 // changed rows, and a failure line. Nothing is written but by the press of Write; there is no
 // notice after anything that worked.
-import { Download, FolderOpen, Save, Upload } from "lucide-react";
+import { Download, FolderOpen, Lock, Save, Upload } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { SettingRowView } from "@/components/machinePane/SettingRows";
@@ -12,7 +12,7 @@ import { SECTION_HEADING } from "@/components/ui/looks";
 import { useLinkEntry } from "@/hooks/useLinkEntry";
 import { useMachineSettingsIo } from "@/hooks/useMachineSettingsIo";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
-import { type SettingsView, decodeSettingsView, footerText, linkJson } from "@/lib/machineSettingsView";
+import { type SettingsView, decodeSettingsView, footerText, groupCount, linkJson } from "@/lib/machineSettingsView";
 import type { MachineRow } from "@/lib/machinesView";
 import { isTauri } from "@/platform/host";
 
@@ -27,8 +27,9 @@ const NO_VIEW: SettingsView = {
     load: false,
     save: { enabled: false, cause: "Nothing to save", busy: false },
   },
-  footer: { read_at_ms: null, answered: 0, changed: 0 },
+  footer: { read_at_ms: null, answered: 0, changed: 0, locked: 0 },
   failure: null,
+  lock_line: null,
 };
 
 /** The tooltip of a greyed button: its name, then the cause. */
@@ -157,6 +158,12 @@ export function SettingsTab({
           Only an owner changes machine settings.
         </p>
       ) : null}
+      {view.lock_line ? (
+        <p className="flex shrink-0 items-center gap-1 px-3 pt-2 text-xs text-[var(--panel-muted-fg)]">
+          <Lock size={12} aria-hidden />
+          {view.lock_line}
+        </p>
+      ) : null}
       {failure ? (
         <div className="shrink-0 px-3 pt-2">
           <AlertLine>{failure}</AlertLine>
@@ -183,7 +190,7 @@ export function SettingsTab({
               >
                 {group.name}
                 <span className="text-[11px] font-normal text-[var(--panel-muted-fg)]">
-                  {group.changed > 0 ? `${group.rows.length} · ${group.changed} changed` : group.rows.length}
+                  {groupCount(group)}
                 </span>
               </h3>
               <ul>

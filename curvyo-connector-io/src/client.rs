@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{
-    ConnectorMode, ControllerInfo, ErrorCode, Message, PROTOCOL_VERSION, Role,
+    ClientKind, ConnectorMode, ControllerInfo, ErrorCode, Message, PROTOCOL_VERSION, Role,
 };
 use rustls::pki_types::ServerName;
 use rustls::{ClientConfig, ClientConnection, StreamOwned};
@@ -97,6 +97,8 @@ pub struct Connection {
     pub session: Option<(String, Role)>,
     /// The job list the connector sent before the first `Status` (`specs/0132` L3).
     pub job_list: Option<Message>,
+    /// What this client says it is in `Hello`.
+    kind: ClientKind,
 }
 
 fn is_idle(error: &tungstenite::Error) -> bool {
@@ -179,11 +181,39 @@ pub fn connect(address: &str, mode: PinMode, timeout: Duration) -> Result<Connec
     connect_on(address, DEFAULT_PORT, mode, timeout)
 }
 
+/// [`connect`] as a client of `kind`: `Hello.software` says it, and the connector's lock rule
+/// reads it (ADR xw54).
+///
+/// # Errors
+/// [`ClientError`].
+pub fn connect_as(
+    kind: ClientKind,
+    address: &str,
+    mode: PinMode,
+    timeout: Duration,
+) -> Result<Connection, ClientError> {
+    connect_on_as(kind, address, DEFAULT_PORT, mode, timeout)
+}
+
 /// [`connect`] with another port for an address that has none (tests use a free one).
 ///
 /// # Errors
 /// [`ClientError`].
 pub fn connect_on(
+    address: &str,
+    default_port: u16,
+    mode: PinMode,
+    timeout: Duration,
+) -> Result<Connection, ClientError> {
+    connect_on_as(ClientKind::App, address, default_port, mode, timeout)
+}
+
+/// [`connect_on`] as a client of `kind`.
+///
+/// # Errors
+/// [`ClientError`].
+pub fn connect_on_as(
+    kind: ClientKind,
     address: &str,
     default_port: u16,
     mode: PinMode,
@@ -245,6 +275,7 @@ pub fn connect_on(
             .ok_or_else(|| ClientError::Tls("no key was presented".to_owned()))?,
         session: None,
         job_list: None,
+        kind,
     };
     connection.greet(deadline)?;
     Ok(connection)
@@ -355,7 +386,7 @@ impl Connection {
         }
         self.send(&Message::Hello {
             protocol: PROTOCOL_VERSION,
-            software: "curvyo-app".to_owned(),
+            software: self.kind.software().to_owned(),
             version: env!("CARGO_PKG_VERSION").to_owned(),
         })?;
         match self.recv_message(deadline)? {
@@ -464,8 +495,34 @@ pub fn open_paired_on(
     token: &Token,
     timeout: Duration,
 ) -> Result<(Connection, Message), ClientError> {
+    open_paired_on_as(ClientKind::App, address, default_port, spki, token, timeout)
+}
+
+/// [`open_paired`] as a client of `kind`.
+///
+/// # Errors
+/// [`ClientError`].
+pub fn open_paired_as(
+    kind: ClientKind,
+    address: &str,
+    spki: SpkiHash,
+    token: &Token,
+    timeout: Duration,
+) -> Result<(Connection, Message), ClientError> {
+    open_paired_on_as(kind, address, DEFAULT_PORT, spki, token, timeout)
+}
+
+fn open_paired_on_as(
+    kind: ClientKind,
+    address: &str,
+    default_port: u16,
+    spki: SpkiHash,
+    token: &Token,
+    timeout: Duration,
+) -> Result<(Connection, Message), ClientError> {
     let deadline = Instant::now() + timeout;
-    let mut connection = connect_on(address, default_port, PinMode::Expect(spki), timeout)?;
+    let mut connection =
+        connect_on_as(kind, address, default_port, PinMode::Expect(spki), timeout)?;
     let status = connection.auth(token, deadline)?;
     Ok((connection, status))
 }

@@ -36,7 +36,8 @@ enum Kind {
     /// `MarkServiceDone` are any paired client's).
     OwnerList,
     OwnerCall,
-    /// `WriteSettings`: only an owner changes the controller's settings (ADR fv64).
+    /// `WriteSettings`, `LockSettings`, `UnlockSettings`: only an owner changes the controller's
+    /// settings or their locks (ADR fv64, xw54).
     Setting,
 }
 
@@ -50,7 +51,9 @@ fn kind(message: &Message) -> Kind {
         | Message::JogKeep
         | Message::GoToPoint { .. }
         | Message::SetZero { .. } => Kind::Motion,
-        Message::WriteSettings { .. } => Kind::Setting,
+        Message::WriteSettings { .. }
+        | Message::LockSettings { .. }
+        | Message::UnlockSettings { .. } => Kind::Setting,
         Message::MoveJob { .. }
         | Message::RestartFromLine { .. }
         | Message::AddServiceTask { .. }
@@ -69,6 +72,8 @@ fn kind(message: &Message) -> Kind {
         // answers only a connector sends (the job machine refuses those as unexpected).
         Message::GetStatus
         | Message::ReadSettings
+        | Message::GetSettingsLocks
+        | Message::SettingsLocks { .. }
         | Message::SubmitJob { .. }
         | Message::JobChunk { .. }
         | Message::Start { .. }
@@ -182,6 +187,7 @@ mod tests {
                 alarm_at_line: None,
             },
             addons: Vec::new(),
+            locks: std::collections::BTreeMap::new(),
         }
     }
 
@@ -269,6 +275,21 @@ mod tests {
                     on: true,
                 },
             ),
+            (
+                "LockSettings",
+                Message::LockSettings {
+                    keys: Vec::new(),
+                    all: true,
+                },
+            ),
+            (
+                "UnlockSettings",
+                Message::UnlockSettings {
+                    keys: Vec::new(),
+                    all: true,
+                },
+            ),
+            ("GetSettingsLocks", Message::GetSettingsLocks),
             ("GetConfig", Message::GetConfig),
             (
                 "IssueCode",
@@ -355,6 +376,9 @@ mod tests {
             "RemoveJob: Maintenance Maintenance PairingRequired yes yes PairingRequired yes",
             "RestartFromLine: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
             "SetRunNext: Maintenance Maintenance PairingRequired yes yes PairingRequired yes",
+            "LockSettings: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
+            "UnlockSettings: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
+            "GetSettingsLocks: Maintenance Maintenance PairingRequired yes yes PairingRequired yes",
             "GetConfig: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired OwnerRequired",
             "IssueCode: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired OwnerRequired",
             "ListClients: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired OwnerRequired",

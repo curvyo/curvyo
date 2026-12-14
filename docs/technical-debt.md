@@ -3662,8 +3662,19 @@ record; the key store cannot keep a deleted record, so a durable mark would be a
 
 - **Homing numbers are not in the reviewed table.** `$24`, `$25` and `$27` (250 / 500 / 1000 mm/min seek, 10 / 25 / 100 feed, 1 / 2 / 5 mm pull-off) are the architect's cautious **(Proposal)** around GRBL's defaults, one set for every class; the customer reviews them with the table (S5) before slice 1b is accepted.
 - **Rows the table lacks** (laser rack and ball screw, a moving bed on a mill, an unknown kinematics on a laser) take the nearest lower class; see `specs/3q0n-machine-setup-and-jog/plan.md`, decision 2.
-- **Locked rows** ("locked, not changed", S1b-C11) arrive with slice 2, which builds locks.
+- **Locked rows** ("locked, not changed", S1b-C11) are built with slice 2.
 - **CoreXY firmware** cannot be told from plain GRBL (the connector reports `GRBL` for both), so the CoreXY note is shown for every CoreXY answer.
 - **No Read in the Set up tab.** The summary compares with the last read of the Settings tab; before a read it shows "—" and Write says "Not read yet".
 - **Picture cards** of UX 2.2 are text cards without the line drawings.
 **Resolution:** slice 2 (locks), a controller identify that names grblHAL, and the customer's review of the numbers.
+
+
+## Locks have gaps in their first version (`3q0n` slice 2)
+
+- **Per connector, not per machine.** Locks live in `connector.toml` (config format 5) for the one controller of the connector; when `specs/0177` gives a connector several machines they move into each machine's section, and "a reset of one machine removes only its locks" (S2-C10, second half) is built and tested then.
+- **Foreground mode** holds locks in memory only; they end with the program.
+- **The test-run level and calibration** do not exist yet; they will send `WriteSettings` and meet the same check in the hub (S2-C3, S2-C12 name them), their own tests come with slices 4b and 11.
+- **"Local" is the peer address**, loopback or the host's own address, and the client kind is `Hello.software`; a tunnel on the host or a program that says `curvyoctl` passes (ADR xw54, documented in `docs/guides/connector-settings.md`). A local Unix socket would be stronger and is not built.
+- **Lock a row the table does not list:** `lock <key>` accepts any `$` key, even one the controller never printed; `locks` shows it, "n of m" counts it in n only.
+- **An older app** cannot read `GetConfig` from a connector that has locks (`deny_unknown_fields`, format 5), as with format 4's add-ons.
+**Resolution:** `specs/0177` (per machine), slices 4b and 11 (their writers).

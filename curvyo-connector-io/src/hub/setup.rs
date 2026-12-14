@@ -2,17 +2,18 @@
 //! foreground; the `Welcome` of each, the first configuration and its race, later configuration
 //! changes and the reset's exit request.
 
+use std::collections::BTreeMap;
 use std::net::IpAddr;
 use std::sync::mpsc::Sender;
 use std::time::Instant;
 
 use curvyo_connector_core::{
-    ConnectorConfig, ConnectorMode, ErrorCode, LogLevel, Message, Mode, Peer, Role, StartRule,
-    State, check_client_name,
+    ConnectorConfig, ConnectorMode, ErrorCode, LockChange, LockEntry, LogLevel, Message, Mode,
+    Peer, Role, SettingKey, StartRule, State, check_client_name, lock_change,
 };
 use time::OffsetDateTime;
 
-use super::{Hub, Inner, PoisonError, Refused};
+use super::{Hub, Inner, Origin, PoisonError, Refused};
 use crate::admin_log::AdminEvent;
 use crate::config_file;
 use crate::log_tail::last_lines;
@@ -90,6 +91,9 @@ fn changed_fields(old: &ConnectorConfig, new: &ConnectorConfig) -> Vec<&'static 
     }
     if old.addons != new.addons {
         fields.push("addons");
+    }
+    if old.locks != new.locks {
+        fields.push("locks");
     }
     fields
 }
@@ -203,6 +207,7 @@ impl Hub {
         client_name: &str,
         owner: Option<&Peer>,
         peer: IpAddr,
+        origin: Origin,
         now: Instant,
     ) -> Result<Option<String>, Refused> {
         let mut inner = self.lock();
@@ -212,6 +217,7 @@ impl Hub {
                 Err(Refused::fixed(ErrorCode::MaintenanceClosed))
             }
             (HubMode::Maintenance(_), _) => {
+                Self::check_lock_difference(&BTreeMap::new(), &config, None, origin)?;
                 self.first_config(&mut inner, config, client_name, peer)
             }
             (HubMode::Configured(_), None) => {
@@ -223,10 +229,42 @@ impl Hub {
             }
             (HubMode::Configured(old), Some(by)) => {
                 let old = (**old).clone();
+                Self::check_lock_difference(&old.locks, &config, Some(by.role), origin)?;
                 self.change_config(&mut inner, &old, config, &by.name)
                     .map(|()| None)
             }
         }
+    }
+
+    /// A configuration changes the locks only as `lock` and `unlock` would (ADR xw54 decision 6):
+    /// an added or changed entry needs `curvyoctl`, a removed one `curvyoctl` on the host.
+    fn check_lock_difference(
+        old: &BTreeMap<SettingKey, LockEntry>,
+        config: &ConnectorConfig,
+        role: Option<Role>,
+        origin: Origin,
+    ) -> Result<(), Refused> {
+        let new = &config.locks;
+        let added = new.iter().any(|(key, entry)| old.get(key) != Some(entry));
+        let removed = old.keys().any(|key| !new.contains_key(key));
+        for (needed, change) in [(added, LockChange::Add), (removed, LockChange::Remove)] {
+            if needed {
+                lock_change(change, role, origin.kind, origin.local).map_err(|code| {
+                    let text = match code {
+                        ErrorCode::UnlockLocalOnly => {
+                            "Locks are lifted only on the connector's host.".to_owned()
+                        }
+                        ErrorCode::LockedAtConnector => {
+                            "Locks are set and lifted at the connector, not from the app."
+                                .to_owned()
+                        }
+                        _ => Refused::fixed(code).text,
+                    };
+                    error(code, text)
+                })?;
+            }
+        }
+        Ok(())
     }
 
     fn first_config(

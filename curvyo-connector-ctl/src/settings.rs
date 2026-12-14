@@ -5,8 +5,8 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use curvyo_connector_core::{
-    ErrorCode, Message, SettingKey, SettingWrite, SettingsTable, WriteOutcome, WriteValue, diff,
-    read_text, write_rows, write_text,
+    ErrorCode, Message, SettingKey, SettingLock, SettingWrite, SettingsTable, WriteOutcome,
+    WriteValue, diff, entry_of, read_text, write_rows, write_text,
 };
 
 use crate::connect::{self, Owner, refusal};
@@ -27,6 +27,21 @@ pub enum SettingsVerb {
     Import(PathBuf),
     /// `diff -f <file>`.
     Diff(PathBuf),
+    /// `lock <key>...` or `lock --all` (ADR xw54).
+    Lock(LockTarget),
+    /// `unlock <key>...` or `unlock --all`.
+    Unlock(LockTarget),
+    /// `locks`.
+    Locks,
+}
+
+/// What `lock` and `unlock` name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LockTarget {
+    /// These keys.
+    Keys(Vec<SettingKey>),
+    /// Every key the connector knows (`lock`) or every lock (`unlock`).
+    All,
 }
 
 /// The answer to `message`; an `Error` answer is turned into its words, a connector's own
@@ -35,7 +50,12 @@ fn ask(owner: &mut Owner, message: &Message) -> Result<Message, CtlError> {
     let who = owner.entry.name.clone();
     match connect::request(&mut owner.connection, message, &who)? {
         Message::Error {
-            code: ErrorCode::WrongState | ErrorCode::NotRead | ErrorCode::NotAvailable,
+            code:
+                ErrorCode::WrongState
+                | ErrorCode::NotRead
+                | ErrorCode::NotAvailable
+                | ErrorCode::UnlockLocalOnly
+                | ErrorCode::LockedAtConnector,
             message,
         } => Err(CtlError::refused(format!("{who}: {message}"))),
         Message::Error { code, .. } => Err(refusal(code, &who, &owner.connection.greeting.version)),
@@ -69,6 +89,7 @@ fn outcome_words(outcome: &WriteOutcome) -> String {
         WriteOutcome::Refused { text } => format!("refused, {text}"),
         WriteOutcome::Changed => "not sent, the controller's value changed".to_owned(),
         WriteOutcome::NotSent => "not sent".to_owned(),
+        WriteOutcome::Locked => "not sent, locked at the connector".to_owned(),
     }
 }
 
@@ -103,6 +124,37 @@ fn send(
 
 fn skipped_refusal(skipped: &[SettingKey]) -> Option<CtlError> {
     (!skipped.is_empty()).then(|| CtlError::refused("not every setting was written"))
+}
+
+/// One line per lock, `$110  X max rate  Marc  2026-12-13T14:05:00Z`, then "n of m locked".
+fn locks_text(locks: &[SettingLock], known: u32) -> String {
+    let mut text = String::new();
+    for lock in locks {
+        let name = entry_of(&lock.key).map_or("", |e| e.name);
+        let by = lock.by.as_deref().unwrap_or("connector.toml");
+        let at = lock.at.as_deref().unwrap_or("");
+        let _ = writeln!(text, "{}  {name}  {by}  {at}", lock.key);
+    }
+    let n = locks.len();
+    if known == 0 {
+        let _ = writeln!(text, "{n} locked");
+    } else {
+        let _ = writeln!(text, "{n} of {known} locked");
+    }
+    text
+}
+
+/// The locks now held. A connector that has not read its table since it started does not know
+/// "m": one best-effort read tells it, and a refusal of that read (a job runs) is not an error.
+fn locks_listing(owner: &mut Owner) -> Result<(String, Option<CtlError>), CtlError> {
+    let mut answer = ask(owner, &Message::GetSettingsLocks)?;
+    if matches!(answer, Message::SettingsLocks { known: 0, .. }) && read(owner).is_ok() {
+        answer = ask(owner, &Message::GetSettingsLocks)?;
+    }
+    match answer {
+        Message::SettingsLocks { locks, known } => Ok((locks_text(&locks, known), None)),
+        other => Err(CtlError::refused(format!("unexpected answer: {other:?}"))),
+    }
 }
 
 /// `settings <verb>`.
@@ -151,6 +203,27 @@ pub fn settings(
             let out = write_rows(&table, &wanted);
             send(&mut owner, out.rows, &out.skipped)
         }
+        SettingsVerb::Lock(target) => {
+            let (keys, all) = match target {
+                LockTarget::Keys(keys) => (keys.clone(), false),
+                LockTarget::All => {
+                    // The connector locks the keys of the table it read last: read it now.
+                    read(&mut owner)?;
+                    (Vec::new(), true)
+                }
+            };
+            ask(&mut owner, &Message::LockSettings { keys, all })?;
+            locks_listing(&mut owner)
+        }
+        SettingsVerb::Unlock(target) => {
+            let (keys, all) = match target {
+                LockTarget::Keys(keys) => (keys.clone(), false),
+                LockTarget::All => (Vec::new(), true),
+            };
+            ask(&mut owner, &Message::UnlockSettings { keys, all })?;
+            locks_listing(&mut owner)
+        }
+        SettingsVerb::Locks => locks_listing(&mut owner),
         SettingsVerb::Diff(file) => {
             let wanted = read_file(file)?;
             let table = read(&mut owner)?;
@@ -173,14 +246,18 @@ impl SettingsVerb {
     ///
     /// # Errors
     /// A usage error (exit 2) naming the fault.
-    pub fn parse(positionals: &[String], file_option: Option<&str>) -> Result<Self, CtlError> {
+    pub fn parse(
+        positionals: &[String],
+        file_option: Option<&str>,
+        all: bool,
+    ) -> Result<Self, CtlError> {
         let usage = |text: String| CtlError::Usage {
             text,
             usage: usage_of("settings"),
         };
-        let (verb, rest) = positionals
-            .split_first()
-            .ok_or_else(|| usage("settings needs get, set, export, import or diff".to_owned()))?;
+        let (verb, rest) = positionals.split_first().ok_or_else(|| {
+            usage("settings needs get, set, export, import, diff, lock, unlock or locks".to_owned())
+        })?;
         let key = |text: &str| {
             text.parse::<SettingKey>()
                 .map_err(|_| usage(format!("{text} is not a setting number")))
@@ -217,6 +294,28 @@ impl SettingsVerb {
             "export" => no_arguments().and_then(|()| file()).map(Self::Export),
             "import" => no_arguments().and_then(|()| file()).map(Self::Import),
             "diff" => no_arguments().and_then(|()| file()).map(Self::Diff),
+            "lock" | "unlock" => {
+                let target = match (all, rest.is_empty()) {
+                    (true, true) => LockTarget::All,
+                    (true, false) => {
+                        return Err(usage(format!(
+                            "settings {verb} takes keys or --all, not both"
+                        )));
+                    }
+                    (false, true) => {
+                        return Err(usage(format!("settings {verb} needs <key>... or --all")));
+                    }
+                    (false, false) => {
+                        LockTarget::Keys(rest.iter().map(|k| key(k)).collect::<Result<_, _>>()?)
+                    }
+                };
+                Ok(if verb == "lock" {
+                    Self::Lock(target)
+                } else {
+                    Self::Unlock(target)
+                })
+            }
+            "locks" => no_arguments().map(|()| Self::Locks),
             other => Err(usage(format!("unknown settings command {other}"))),
         }
     }
@@ -262,7 +361,7 @@ mod tests {
         );
         assert_eq!(
             text("settings"),
-            "settings needs get, set, export, import or diff"
+            "settings needs get, set, export, import, diff, lock, unlock or locks"
         );
         assert_eq!(text("settings export"), "settings export needs -f <file>");
         assert_eq!(text("settings set 110"), "110 is not <key>=<value>");

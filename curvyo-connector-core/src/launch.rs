@@ -182,6 +182,7 @@ impl LocalSettings {
                 alarm_at_line: None,
             },
             addons: Vec::new(),
+            locks: std::collections::BTreeMap::new(),
         });
         let host = if self.reachable {
             "0.0.0.0"

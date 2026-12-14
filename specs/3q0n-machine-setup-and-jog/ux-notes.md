@@ -22,7 +22,7 @@ The lead reconciles `specification.md` with these (the spec is not edited here).
 | D6 | Member and the Set up tab | Absent for a member (as the spec says). A member's pane shows Settings only, read-only. | Slice 2 "What changes in the demo": "Set up and Jog tabs are absent for a member" (agrees) |
 | D7 | Lock text | The spike's short state line; owner and date move to the lock glyph's accessible name and tooltip, and into the state line when one owner set every lock (section 3.1). | Slice 2 "What changes in the demo": "Locked at the connector by <owner name> on <date>. Lifted only at …" |
 | D8 | Header and footer lines | One multi-line field each (the accepted spike), not a list of rows with Add and Delete. | Slice 3 "What changes in the demo": "a list of lines, one per row" |
-| D9 | Program group and roles | Profile data, saved like a Machines tab field; roles and locks do not apply (Frage qytx below, with default). | Slice 4c "Roles and locks": "Own points are the app's data: locks and roles do not apply to them" (same reasoning) |
+| D9 | Program group and roles | Profile data, saved like a Machines tab field; locks do not apply. A member sees the Program group read-only like every other row (Frage qytx B, S3-C8); only an owner edits it. | Slice 3 "What changes in the demo" and S3-C8 (agree) |
 | D10 | `$11`, `$12` | In Motion (motion planning), not in "Directions and inputs" as the spike drew them (Proposal). | Slice 1, second bullet: lists the settings, no groups for them |
 | D11 | Switch rows read "On" / "Off" | The accepted spike's look: the visible word is the value. A deviation from `docs/ui-elements.md` §6 ("the label … does not change with the state"), accepted for table rows only, where the row already shows the name. Named by `aria-labelledby` = row name + value word, so the visible word is in the name. | none (`ui-elements.md` §6) |
 
@@ -302,35 +302,39 @@ As 1.7, and locked rows show the lock glyph with its name and tooltip (3.1), so 
 
 ### 4.1 Where and what
 
-- Group 8 of the Settings tab, heading **Program** with the count "Curvyo · 5" (the word marks that these live in Curvyo, not in the controller).
+- Group 8 of the Settings tab, heading **Program** with the count "Curvyo · 2" (the word marks that these live in Curvyo, not in the controller).
 - Shown for every profile the pane opens for, also never read, disconnected and in the browser build: in the never-read state it is the only group, under "Not read yet.".
-- **Profile data:** each field commits on Enter (single-line) or on blur, saved to the machine profile like a Machines tab field. No dot, no revert slot, not counted in Write, not in the `$n=v` file of Load and Save, never locked (locks are the connector's).
+- **Profile data (owner):** each field commits on blur (Enter adds a line, 4.2), saved to the machine profile like a Machines tab field. No dot, no revert slot, not counted in Write, not in the `$n=v` file of Load and Save, never locked (locks are the connector's).
+- **Member:** the group is read-only like every other row (1.7, Frage qytx B, S3-C8): see 4.4.
 
 ### 4.2 Rows
 
 | Row | Control | Default |
 |---|---|---|
-| Start-up line | single-line text field, 12 px monospace, 240 px (176 px under 440 px) | empty, the dialect's line as placeholder in `--field-placeholder` ("G21 G90 G17 G94"); empty writes the dialect's line, so the output stays byte-identical |
 | Header lines | multi-line text field, 12 px monospace, full row width under the label (label on its own 28 px line), 2 lines high, grows to 8 lines, then scrolls | empty |
 | Footer lines | as Header lines | empty |
-| Decimal digits | `EntryField` 152 px, 1 to 6 | 3 (the writer's) |
-| Arc accuracy | `EntryField` 152 px, mm | the dialect's value |
 
-- Header lines are written after the start-up line and before the first move; footer lines after the last move.
-- **Variable (Proposal, list in ADR `machine-program-lines`):** `{spindle}`, the first tool's spindle speed in rpm. No template language.
+- Header lines are written after the dialect's own start-up lines (a start-up line of the maker's is simply the first header line) and before the first spindle or laser word and the first move; footer lines after the last move and the spindle or laser off, before the program end word (ADR hg07 decision 4).
+- **Variables (closed list, ADR hg07, S3-C6):** laser `{s_max}`; CNC `{tool}` and `{rpm}` of the first run. No template language; any other text is written as typed.
+- **Limits (ADR hg07):** at most 50 lines of 255 characters each. Typing beyond that is limited and a 12 px `--panel-muted-fg` line under the field says "At most 50 lines." or "At most 255 characters per line." (Proposal); a longer paste keeps what fits.
 - Multi-line keys: Enter adds a line, Tab leaves, Escape reverts the field's edit, blur commits.
+- Cutter and embroidery profiles get no Program group (ADR hg07 decision 7); the pane is not offered for them (0.1).
 
 ### 4.3 Flags (permit over refuse)
 
-A line that is too long for the dialect, holds a character outside printable ASCII, or names an unknown `{…}` is written as typed. Under the field, one 12 px `--panel-muted-fg` line per flag with `TriangleAlert` 12 px, linked as the field's description; the field keeps its normal border (it is not refused):
+A line that is too long for the dialect, holds a character outside printable ASCII, holds a modal change (`G20`, `G91`, `G18`, `G19`, `G93`) or names an unknown `{...}` is written as typed (S3-C2). Under the field, one 12 px `--panel-muted-fg` line per flag with `TriangleAlert` 12 px, linked as the field's description; the field keeps its normal border (it is not refused):
 
-- "Line 2 is longer than 79 characters."
-- "Line 3 has a character outside printable ASCII."
+- "Line 2 is longer than 79 characters." (the dialect's line length)
+- "Line 3 has a character outside printable ASCII. The connector refuses such a job."
+- "Line 4 holds G91, which changes how the moves after it are read."
 - "Line 1: {feed} is not a value Curvyo fills."
 
-### 4.4 Roles (Frage qytx below)
+A member sees the same flag lines under the read-only text (they describe what the job will contain); they are not interactive.
 
-By default the Program group follows the profile's own rule: editable wherever the Machines tab fields are editable (not on a built-in), for an owner and a member alike, because it changes what this app writes into its own jobs, not the machine.
+### 4.4 Roles (Frage qytx B, decided)
+
+- **Owner:** edits the group as 4.1 and 4.2 say.
+- **Member:** the Program group is read-only, exactly as the settings rows are (1.7): Header lines and Footer lines show as plain text, 12 px monospace, no frame, at the field's text position (the label on its own line, the text under it, line breaks as typed, every line shown, never a scroll box); an empty list reads "None" in `--panel-muted-fg`. Plain text is not a Tab stop (the table's scroll region still scrolls by keyboard, 1.8); each text is exposed as a read-only value named by its label ("Header lines"), the flag lines stay its description. No Write, Load or revert exists for the group anyway. The member state line (1.7) is the only line; it is not live and says nothing more for this group. The group is still shown when the profile was never read, disconnected and in the browser build, as in 4.1.
 
 ## 5. Questions
 
