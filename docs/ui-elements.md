@@ -101,7 +101,7 @@ the font info view (a sample, not UI text).
 | Delete, Remove | `Trash2` | Discard, Wipe | `Eraser` |
 | Undo move, Restore | `Undo2` | Reset placement | `RotateCcw` |
 | Edit | `Pencil` | Copy, Copy report | `Copy` |
-| Duplicate (Layers tab, Ctrl+D) | `CopyPlus` | | |
+| Duplicate (Layers tab and canvas menu, Ctrl+D) | `CopyPlus` | Paste, Paste as new object (canvas menu) | `ClipboardPaste`, `ClipboardPlus` |
 | Import ... | `FileInput` | Export ... | `FileOutput` |
 | Download | `Download` | Try again | `RefreshCw` |
 | Join, Connect, Pair | `LogIn`, `Plug`, `KeyRound` | Link, Unlink | `Link2`, `Unlink` |
