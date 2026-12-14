@@ -6,6 +6,7 @@ use curvyo_connector_core::{CATALOGUE, Editor, Group, SettingKey, entry_of, same
 use serde::Serialize;
 
 use super::enabling::{Link, read_cause, write_cause};
+use super::locks;
 use super::{Busy, SettingsModel};
 
 /// One row of the table.
@@ -34,6 +35,12 @@ pub struct RowView {
     pub editable: bool,
     /// How many axis cells a mask shows.
     pub axes: u8,
+    /// The connector holds a lock on it: plain text, and the glyph.
+    pub locked: bool,
+    /// The glyph's accessible name and tooltip, when locked.
+    pub lock: Option<String>,
+    /// "not written" (a pending change on a locked row) or "locked, not changed".
+    pub note: Option<&'static str>,
 }
 
 /// One group of rows.
@@ -45,6 +52,8 @@ pub struct GroupView {
     pub rows: Vec<RowView>,
     /// How many of them are changed.
     pub changed: usize,
+    /// How many of them are locked.
+    pub locked: usize,
 }
 
 /// A button of the bar.
@@ -82,6 +91,8 @@ pub struct Footer {
     pub answered: usize,
     /// How many rows are changed.
     pub changed: usize,
+    /// How many settings are locked at the connector.
+    pub locked: usize,
 }
 
 /// The whole tab.
@@ -99,6 +110,8 @@ pub struct PaneView {
     pub footer: Footer,
     /// The failure line, `None` when there is none.
     pub failure: Option<String>,
+    /// The lock line under the bar: an owner's, when something is locked (UX 3.1).
+    pub lock_line: Option<String>,
 }
 
 /// The highest axis count a read shows: X, Y, Z, and A, B, C where grblHAL answered them.
@@ -117,7 +130,8 @@ pub(super) fn row_of(model: &SettingsModel, key: &SettingKey, owner: bool, axes:
     let entry = entry_of(key);
     let read = model.read.as_ref().and_then(|r| r.table.get(key));
     let edit = model.edits.get(key);
-    let shown = edit.or(read);
+    let lock = model.locks.get(key);
+    let shown = model.shown(key);
     let changed = edit.is_some_and(|e| read.is_none_or(|r| !same(r, e)));
     let numeric = shown.is_none_or(|s| s.number().is_some());
     let kind = match (entry.map(|e| e.editor), numeric) {
@@ -134,7 +148,7 @@ pub(super) fn row_of(model: &SettingsModel, key: &SettingKey, owner: bool, axes:
         kind,
         value: shown.map(ToString::to_string).unwrap_or_default(),
         unit: entry.map_or("", |e| e.unit.label()),
-        was: if changed {
+        was: if changed && lock.is_none() {
             read.map(ToString::to_string)
         } else {
             None
@@ -142,8 +156,15 @@ pub(super) fn row_of(model: &SettingsModel, key: &SettingKey, owner: bool, axes:
         changed,
         invalid: model.refused.as_ref() == Some(key),
         unknown: shown.is_none(),
-        editable: owner && writable && numeric && shown.is_some(),
+        editable: owner && writable && numeric && shown.is_some() && lock.is_none(),
         axes,
+        locked: lock.is_some(),
+        lock: lock.map(locks::glyph_words),
+        note: match lock {
+            Some(_) if changed => Some("not written"),
+            Some(_) if model.not_changed.contains(key) => Some("locked, not changed"),
+            _ => None,
+        },
     }
 }
 
@@ -154,10 +175,12 @@ fn groups_of(model: &SettingsModel, owner: bool, axes: u8) -> Vec<GroupView> {
     let mut push = |name: &'static str, rows: Vec<RowView>| {
         if !rows.is_empty() {
             let changed = rows.iter().filter(|r| r.changed).count();
+            let locked = rows.iter().filter(|r| r.locked).count();
             groups.push(GroupView {
                 name,
                 rows,
                 changed,
+                locked,
             });
         }
     };
@@ -204,7 +227,7 @@ pub(super) fn build(model: &SettingsModel, link: &Link) -> PaneView {
     };
     let changed: usize = groups.iter().map(|g| g.changed).sum();
     let write_count = read.map_or(0, |r| {
-        curvyo_connector_core::write_rows(&r.table, &model.edits_table())
+        curvyo_connector_core::write_rows(&r.table, &model.open_edits())
             .rows
             .len()
     });
@@ -220,9 +243,20 @@ pub(super) fn build(model: &SettingsModel, link: &Link) -> PaneView {
             } else {
                 model.edits.len()
             },
+            locked: model.locks.len(),
         },
         groups,
         failure: model.failure.clone(),
+        lock_line: link
+            .owner
+            .then(|| {
+                locks::state_line(
+                    &model.locks,
+                    model.everything_locked(),
+                    link.connector.as_deref(),
+                )
+            })
+            .flatten(),
     }
 }
 
@@ -233,6 +267,11 @@ fn bar(model: &SettingsModel, link: &Link, write_count: usize) -> Bar {
     let write_cause = write_cause(link)
         .or_else(|| (busy == Some(Busy::Reading)).then(|| "Reading".to_owned()))
         .or_else(|| (busy == Some(Busy::Writing)).then(|| "Writing".to_owned()))
+        .or_else(|| {
+            model
+                .everything_locked()
+                .then(|| "Everything locked".to_owned())
+        })
         .or_else(|| (write_count == 0).then(|| "Nothing changed".to_owned()));
     let can_save = model.read.is_some() || !model.edits.is_empty();
     Bar {

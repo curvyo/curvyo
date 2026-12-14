@@ -26,6 +26,7 @@ fn grbl() -> ConnectorConfig {
             homing_timeout_s: 120,
         },
         addons: Vec::new(),
+        locks: std::collections::BTreeMap::new(),
     }
 }
 
@@ -43,6 +44,7 @@ fn fake() -> ConnectorConfig {
             alarm_at_line: Some(3),
         },
         addons: Vec::new(),
+        locks: std::collections::BTreeMap::new(),
     }
 }
 

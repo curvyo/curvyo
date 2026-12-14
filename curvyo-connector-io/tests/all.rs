@@ -33,6 +33,8 @@ mod acceptance_0142_tester;
 mod acceptance_0173_tester;
 #[path = "acceptance_3q0n_s1_tester.rs"]
 mod acceptance_3q0n_s1_tester;
+#[path = "acceptance_3q0n_s2_tester.rs"]
+mod acceptance_3q0n_s2_tester;
 #[path = "avahi_0173.rs"]
 mod avahi_0173;
 #[path = "avahi_browse_0173.rs"]
@@ -119,6 +121,8 @@ mod jog_service_0118;
 mod launch_0169;
 #[path = "local_setup_0169.rs"]
 mod local_setup_0169;
+#[path = "locks_3q0n_s2.rs"]
+mod locks_3q0n_s2;
 #[path = "plotter_send_0159.rs"]
 mod plotter_send_0159;
 #[path = "restart_hub.rs"]

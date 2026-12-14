@@ -1,6 +1,6 @@
 // The rows of the Settings tab (`specs/3q0n-machine-setup-and-jog` UX notes 1.3, 1.6, 1.7, 1.8):
 // name, `$n`, the value control of its kind, and the revert press of a changed row.
-import { Undo2 } from "lucide-react";
+import { Lock, Undo2 } from "lucide-react";
 import { useState } from "react";
 
 import { EntryField } from "@/components/panel/EntryField";
@@ -11,8 +11,8 @@ import {
   type SettingRow,
   changedText,
   fieldText,
-  groupedValue,
   plainText,
+  revertName,
   switchWord,
 } from "@/lib/machineSettingsView";
 
@@ -22,6 +22,24 @@ export interface RowCommands {
   toggle: (key: string, bit: number) => void;
   revert: (key: string) => void;
   onReturnFocus: () => void;
+}
+
+/** The lock glyph of a locked row: a picture with the full sentence as its name and tooltip; it is
+ * not a Tab stop and it is no control (the app neither sets nor lifts a lock, UX 3). */
+export function LockGlyph({ row }: { row: SettingRow }) {
+  if (!row.locked || row.lock === null) return null;
+  return (
+    <Tooltip side="left" content={row.lock}>
+      <span role="img" aria-label={row.lock} className="flex size-6 items-center justify-center text-[var(--panel-muted-fg)]">
+        <Lock size={14} aria-hidden />
+      </span>
+    </Tooltip>
+  );
+}
+
+/** The 11 px words after `$n`: "not written" or "locked, not changed". */
+export function RowNote({ row }: { row: SettingRow }) {
+  return row.note === null ? null : <span className="shrink-0 text-[11px] text-[var(--panel-muted-fg)]">{row.note}</span>;
 }
 
 export const DOT = "size-1.5 rounded-full bg-[var(--editor-accent)]";
@@ -114,7 +132,9 @@ export function SettingRowView({
   ) : (
     <NumberValue row={row} narrow={narrow} commands={commands} />
   );
-  const revertName = `Revert ${row.name} to ${row.was === null ? "not listed" : `${groupedValue(row.was)}${row.unit ? ` ${row.unit}` : ""}`}`;
+  const revert = revertName(row);
+  // A locked row has no field; its pending change can still be dropped (UX 3.3).
+  const canRevert = row.changed && (row.editable || row.locked);
   return (
     <li className="flex h-8 items-center gap-1" data-setting={row.key}>
       <span className="flex w-3 shrink-0 justify-center">{row.changed ? <span aria-hidden className={DOT} /> : null}</span>
@@ -122,21 +142,30 @@ export function SettingRowView({
         {row.name}
       </span>
       <span className="shrink-0 text-[11px] text-[var(--panel-muted-fg)]">{row.key}</span>
+      <RowNote row={row} />
       <span className="ml-auto flex shrink-0 items-center justify-end">{control}</span>
-      <span className="flex w-6 shrink-0 justify-center">
-        {row.changed && row.editable ? (
-          <Tooltip side="left" content={revertName}>
-            <button
-              type="button"
-              aria-label={revertName}
-              className={iconButtonClass("plain", 24)}
-              onClick={() => commands.revert(row.key)}
-            >
-              <Undo2 {...GLYPH} aria-hidden />
-            </button>
-          </Tooltip>
-        ) : null}
-      </span>
+      {/* The lock takes the slot of the revert; a locked row with a pending change has both. */}
+      {!row.locked || canRevert ? (
+        <span className="flex w-6 shrink-0 justify-center">
+          {canRevert ? (
+            <Tooltip side="left" content={revert}>
+              <button
+                type="button"
+                aria-label={revert}
+                className={iconButtonClass("plain", 24)}
+                onClick={() => commands.revert(row.key)}
+              >
+                <Undo2 {...GLYPH} aria-hidden />
+              </button>
+            </Tooltip>
+          ) : null}
+        </span>
+      ) : null}
+      {row.locked ? (
+        <span className="flex w-6 shrink-0 justify-center">
+          <LockGlyph row={row} />
+        </span>
+      ) : null}
     </li>
   );
 }

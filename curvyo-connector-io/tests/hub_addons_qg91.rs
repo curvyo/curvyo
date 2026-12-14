@@ -21,7 +21,9 @@ use curvyo_connector_core::{
 };
 use curvyo_connector_io::grbl::Timing;
 use curvyo_connector_io::hooks::HookFolders;
-use curvyo_connector_io::hub::{ControllerChoice, Hub, HubMode, HubSettings, SerialSettings};
+use curvyo_connector_io::hub::{
+    ControllerChoice, Hub, HubMode, HubSettings, Origin, SerialSettings,
+};
 use curvyo_connector_io::spki::SpkiHash;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -100,6 +102,7 @@ fn rig(hook: &str) -> Rig {
             hook: hook.into(),
             args: vec![0, 0, 40_000],
         }],
+        locks: std::collections::BTreeMap::new(),
     };
     hub.set_mode(HubMode::Configured(Box::new(config)));
     hub.set_hooks(HookFolders::only(hooks.path(), dir.path()).unwrap(), LIMIT);
@@ -359,7 +362,14 @@ fn c45_c57_the_toml_spelling_and_apply_config_checks_the_hook() {
     let peer = "127.0.0.1".parse().unwrap();
     let refused = r
         .hub
-        .apply_config(config.clone(), "Laptop", Some(&owner()), peer, r.now())
+        .apply_config(
+            config.clone(),
+            "Laptop",
+            Some(&owner()),
+            peer,
+            Origin::default(),
+            r.now(),
+        )
         .unwrap_err();
     assert_eq!(refused.code, ErrorCode::InvalidConfig);
     assert!(
@@ -371,7 +381,14 @@ fn c45_c57_the_toml_spelling_and_apply_config_checks_the_hook() {
     let hook_lines = |r: &Rig| r.admin().matches("\thook\t").count();
     let before = hook_lines(&r);
     r.hub
-        .apply_config(config.clone(), "Laptop", Some(&owner()), peer, r.now())
+        .apply_config(
+            config.clone(),
+            "Laptop",
+            Some(&owner()),
+            peer,
+            Origin::default(),
+            r.now(),
+        )
         .unwrap();
     assert_eq!(r.hub.config().unwrap().addons[0].hook, "fail");
     // R7: the changed add-on's hook is audited by whom with its SHA-256; an unchanged one is not.
@@ -383,7 +400,14 @@ fn c45_c57_the_toml_spelling_and_apply_config_checks_the_hook() {
         "{line}"
     );
     r.hub
-        .apply_config(config, "Laptop", Some(&owner()), peer, r.now())
+        .apply_config(
+            config,
+            "Laptop",
+            Some(&owner()),
+            peer,
+            Origin::default(),
+            r.now(),
+        )
         .unwrap();
     assert_eq!(hook_lines(&r), before + 1, "{}", r.admin());
 }

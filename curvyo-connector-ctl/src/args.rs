@@ -115,9 +115,18 @@ fn shape(command: &str) -> Option<(&'static [&'static str], &'static [&'static s
         "reset" => (&["--confirm"], &[], 1),
         "login" => (&["--code"], &[], 1),
         "version" => (&[], &[], 0),
-        "settings" => (&["--connector", "-f"], &[], usize::MAX),
+        "settings" => (&["--connector", "-f"], &["--all"], usize::MAX),
         _ => return None,
     })
+}
+
+/// The sub-verb of a `settings` line.
+fn settings_verb(line: &Line) -> Result<SettingsVerb, CtlError> {
+    SettingsVerb::parse(
+        &line.positionals,
+        line.value("-f").as_deref(),
+        line.has("--all"),
+    )
 }
 
 struct Line {
@@ -132,6 +141,10 @@ impl Line {
             .iter()
             .find(|(o, _)| o == option)
             .map(|(_, v)| v.clone())
+    }
+
+    fn has(&self, flag: &str) -> bool {
+        self.flags.iter().any(|f| f == flag)
     }
 
     fn first(&self) -> Option<String> {
@@ -325,7 +338,7 @@ pub fn parse(words: &[String]) -> Result<Command, CtlError> {
         "logout" => Command::Logout(line.first()),
         "settings" => Command::Settings {
             connector: line.value("--connector"),
-            verb: SettingsVerb::parse(&line.positionals, line.value("-f").as_deref())?,
+            verb: settings_verb(&line)?,
         },
         _ => Command::Whoami(line.first()),
     })

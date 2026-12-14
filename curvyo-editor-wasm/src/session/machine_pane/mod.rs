@@ -4,19 +4,21 @@
 
 mod assistant;
 mod enabling;
+mod locks;
 mod view;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use curvyo_connector_core::{
-    ControllerSettings, SettingKey, SettingResult, SettingText, SettingsTable, WriteOutcome,
-    entry_of, read_text, same, write_rows, write_text,
+    ControllerSettings, SettingKey, SettingLock, SettingResult, SettingText, SettingsTable,
+    WriteOutcome, entry_of, read_text, same, write_rows, write_text,
 };
 use serde::Deserialize;
 
 use super::Session;
 
 use enabling::Link;
+use locks::LockInfo;
 
 /// What a read left.
 #[derive(Debug, Clone)]
@@ -47,6 +49,12 @@ pub struct SettingsModel {
     assisted: BTreeSet<SettingKey>,
     /// The rows the maker touched: the assistant leaves them alone (UX 2.3).
     hand: BTreeSet<SettingKey>,
+    /// The settings locked at the connector, as the last read said (ADR xw54); a `Locked` result
+    /// of a write adds to it.
+    locks: BTreeMap<SettingKey, LockInfo>,
+    /// Locked rows a Load or the assistant would have changed: "locked, not changed" until the
+    /// next read or load.
+    not_changed: BTreeSet<SettingKey>,
 }
 
 /// The models of every profile the pane was opened for.
@@ -61,6 +69,8 @@ struct ReadAnswer {
     settings: ControllerSettings,
     #[serde(default)]
     table: SettingsTable,
+    #[serde(default)]
+    locks: Vec<SettingLock>,
 }
 
 /// What a write answer carries.
@@ -73,9 +83,11 @@ struct WriteAnswer {
 impl SettingsModel {
     /// The value shown for `key`: the edit, else the read.
     fn shown(&self, key: &SettingKey) -> Option<&SettingText> {
-        self.edits
-            .get(key)
-            .or_else(|| self.read.as_ref().and_then(|r| r.table.get(key)))
+        let read = self.read.as_ref().and_then(|r| r.table.get(key));
+        if self.locks.contains_key(key) {
+            return read;
+        }
+        self.edits.get(key).or(read)
     }
 
     /// The table of what the maker wants: the read with every edit applied.
@@ -84,7 +96,11 @@ impl SettingsModel {
             .read
             .as_ref()
             .map_or_else(SettingsTable::default, |r| r.table.clone());
-        for (key, text) in &self.edits {
+        for (key, text) in self
+            .edits
+            .iter()
+            .filter(|(k, _)| !self.locks.contains_key(*k))
+        {
             table.insert(key.clone(), text.clone());
         }
         table
@@ -114,6 +130,35 @@ impl SettingsModel {
             table.insert(key.clone(), text.clone());
         }
         table
+    }
+
+    /// The edits Write sends: the locked rows are the connector's to keep (S2-C2).
+    fn open_edits(&self) -> SettingsTable {
+        let mut table = SettingsTable::default();
+        for (key, text) in self
+            .edits
+            .iter()
+            .filter(|(k, _)| !self.locks.contains_key(*k))
+        {
+            table.insert(key.clone(), text.clone());
+        }
+        table
+    }
+
+    /// Every answered row is locked: nothing can be written (UX 3.2).
+    fn everything_locked(&self) -> bool {
+        self.read.as_ref().is_some_and(|r| {
+            !r.table.is_empty() && r.table.iter().all(|(k, _)| self.locks.contains_key(k))
+        })
+    }
+
+    /// The locked rows with a pending change, in key order.
+    fn locked_pending(&self, also: &BTreeSet<SettingKey>) -> Vec<SettingKey> {
+        self.locks
+            .keys()
+            .filter(|k| self.edits.contains_key(*k) || also.contains(*k))
+            .cloned()
+            .collect()
     }
 }
 
@@ -200,6 +245,8 @@ impl Session {
             model.failure = Some("The connector is too old to list the settings.".to_owned());
         } else {
             model.failure = None;
+            model.locks = locks::from_read(answer.locks);
+            model.not_changed.clear();
             model.read = Some(Read {
                 table: answer.table,
                 at_ms: now_ms,
@@ -225,19 +272,39 @@ impl Session {
         let (failure, refused) = failure_of(&answer.results);
         let model = self.pane_model(id);
         model.busy = None;
-        model.failure = failure;
         model.refused = refused;
-        model.read = Some(Read {
-            table: answer.table,
-            at_ms: now_ms,
-        });
+        // An all-locked write answers with the table the connector knew, which is empty after
+        // its restart: the last read stays.
+        let fresh = !answer.table.is_empty();
+        if fresh {
+            model.read = Some(Read {
+                table: answer.table,
+                at_ms: now_ms,
+            });
+        }
         let kept: Vec<_> = std::mem::take(&mut model.edits).into_iter().collect();
         for (key, text) in kept {
             model.set_edit(key, text);
         }
+        // A row the connector says is locked is locked here too, whoever set it.
+        let mut told = BTreeSet::new();
+        for result in &answer.results {
+            if result.outcome == WriteOutcome::Locked {
+                told.insert(result.key.clone());
+                model.locks.entry(result.key.clone()).or_default();
+            }
+        }
+        let skipped = model.locked_pending(&told);
+        let line = locks::not_written(&skipped.iter().collect::<Vec<_>>());
+        model.failure = match (failure, line) {
+            (Some(a), Some(b)) => Some(format!("{a} {b}")),
+            (a, b) => a.or(b),
+        };
         self.pane_model(id).forget_ended();
         self.apply_proposals(id);
-        self.read_machine_of(id, &fill_json(&settings), now_ms);
+        if fresh {
+            self.read_machine_of(id, &fill_json(&settings), now_ms);
+        }
         true
     }
 
@@ -254,6 +321,9 @@ impl Session {
                 .map(|v| v.as_text())
                 .map_err(|_| "Not a number".to_owned()),
         };
+        if self.pane_model(id).locks.contains_key(&key) {
+            return serde_json::json!({ "error": "Locked at the connector" }).to_string();
+        }
         match checked {
             Ok(value) => {
                 let model = self.pane_model(id);
@@ -274,6 +344,9 @@ impl Session {
             return false;
         };
         let model = self.pane_model(id);
+        if model.locks.contains_key(&key) {
+            return false;
+        }
         let Some(shown) = model.shown(&key).and_then(SettingText::number) else {
             return false;
         };
@@ -331,7 +404,16 @@ impl Session {
             let lines: Vec<String> = read.skipped_lines.iter().map(u32::to_string).collect();
             format!("Skipped lines that are not $n=v: {}.", lines.join(", "))
         });
+        model.not_changed.clear();
         for (key, text) in read.table.iter() {
+            if model.locks.contains_key(key) {
+                // The connector keeps a locked row: the file cannot change it (S2-C11).
+                let current = model.read.as_ref().and_then(|r| r.table.get(key));
+                if current.is_none_or(|c| !same(c, text)) {
+                    model.not_changed.insert(key.clone());
+                }
+                continue;
+            }
             model.touched(key);
             model.set_edit(key.clone(), text.clone());
         }
@@ -358,7 +440,7 @@ impl Session {
         let Some(read) = &model.read else {
             return "{}".to_owned();
         };
-        let rows = write_rows(&read.table, &model.edits_table()).rows;
+        let rows = write_rows(&read.table, &model.open_edits()).rows;
         if rows.is_empty() {
             return "{}".to_owned();
         }
@@ -388,5 +470,7 @@ impl Session {
 
 #[cfg(test)]
 mod assistant_tests;
+#[cfg(test)]
+mod locks_tests;
 #[cfg(test)]
 mod tests;

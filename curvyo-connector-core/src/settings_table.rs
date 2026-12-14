@@ -303,6 +303,8 @@ pub enum WriteOutcome {
     Changed,
     /// An earlier row was refused; nothing was sent.
     NotSent,
+    /// The connector holds a lock on this key (ADR xw54); nothing was sent.
+    Locked,
 }
 
 /// The result of one row.

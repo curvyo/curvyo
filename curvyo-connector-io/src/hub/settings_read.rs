@@ -50,7 +50,14 @@ impl Hub {
     /// The `$$` ended: every waiting connection gets the same answer, and none waits any more.
     pub(super) fn finish_read(inner: &mut Inner, event: Event) {
         let answer = match event {
-            Event::SettingsRead(settings, table) => Message::SettingsRead { settings, table },
+            Event::SettingsRead(settings, table) => {
+                inner.known = table.clone();
+                Message::SettingsRead {
+                    settings,
+                    table,
+                    locks: inner.lock_list(),
+                }
+            }
             Event::SettingsNotRead(text) => error(ErrorCode::NotRead, text),
             Event::SettingsNotAvailable => error(
                 ErrorCode::NotAvailable,

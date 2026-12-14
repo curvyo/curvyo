@@ -12,7 +12,7 @@ use curvyo_connector_core::{
 
 use crate::client::{CONNECT_TIMEOUT, connect};
 use crate::controller::{Advance, Controller};
-use crate::hub::{ControllerChoice, Hub, HubMode, HubSettings};
+use crate::hub::{ControllerChoice, Hub, HubMode, HubSettings, Origin};
 use crate::maintenance::MaintenanceWindow;
 use crate::pin_verifier::PinMode;
 use crate::server_tls::server_config;
@@ -183,10 +183,11 @@ fn a5_the_window_closes_by_the_injected_clock_and_nothing_reopens_it() {
             alarm_at_line: None,
         },
         addons: Vec::new(),
+        locks: std::collections::BTreeMap::new(),
     };
     let peer: IpAddr = "192.168.1.30".parse().unwrap();
     let late = opened + Duration::from_secs(1800);
-    let refused = hub.apply_config(config.clone(), "ctl", None, peer, late);
+    let refused = hub.apply_config(config.clone(), "ctl", None, peer, Origin::default(), late);
     assert_eq!(refused.unwrap_err().code, ErrorCode::MaintenanceClosed);
     assert_eq!(
         hub.access_mode(late),
@@ -199,13 +200,14 @@ fn a5_the_window_closes_by_the_injected_clock_and_nothing_reopens_it() {
             "ctl",
             None,
             peer,
+            Origin::default(),
             late + Duration::from_secs(60)
         )
         .is_err()
     );
     let in_time = opened + Duration::from_secs(1799);
     assert!(
-        hub.apply_config(config, "ctl", None, peer, in_time)
+        hub.apply_config(config, "ctl", None, peer, Origin::default(), in_time)
             .unwrap()
             .is_some()
     );

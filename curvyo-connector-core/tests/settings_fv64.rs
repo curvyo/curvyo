@@ -64,6 +64,7 @@ fn s1_c06_the_write_messages_match_their_goldens() {
     let read = Message::SettingsRead {
         settings: ControllerSettings::from_table(&read_table),
         table: read_table,
+        locks: Vec::new(),
     };
     for (name, message) in [
         ("write_settings", write_request()),

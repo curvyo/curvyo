@@ -71,6 +71,7 @@ fn the_new_keys_match_their_golden_and_every_default_is_left_out() {
             homing_timeout_s: 600,
         },
         addons: Vec::new(),
+        locks: std::collections::BTreeMap::new(),
     };
     let golden = fixture("config/connector_grbl_0169.json");
     assert_eq!(serde_json::to_string(&config).unwrap(), golden);

@@ -6,7 +6,7 @@ import { RadioGroup } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
 
 import { EntryField } from "@/components/panel/EntryField";
-import { NumberValue, type RowCommands } from "@/components/machinePane/SettingRows";
+import { LockGlyph, NumberValue, type RowCommands } from "@/components/machinePane/SettingRows";
 import { Button } from "@/components/ui/button";
 import { GLYPH, iconButtonClass } from "@/components/ui/looks";
 import { AlertLine } from "@/components/ui/notice";
@@ -138,7 +138,7 @@ function Words({
 function ProposalRow({ row, narrow, commands }: { row: SetupRow; narrow: boolean; commands: RowCommands }) {
   const your = row.mark === "your_value";
   const was = row.read === null ? "—" : `${groupedValue(row.read)}${row.unit ? ` ${row.unit}` : ""}`;
-  const revertName = `Revert ${row.name} to ${row.was === null ? "not listed" : groupedValue(row.was)}`;
+  const revert = `Revert ${row.name} to ${row.was === null ? "not listed" : groupedValue(row.was)}`;
   return (
     <li className="flex min-h-8 items-center gap-1" data-setting={row.key}>
       <span className="flex w-3 shrink-0 justify-center">
@@ -148,7 +148,9 @@ function ProposalRow({ row, narrow, commands }: { row: SetupRow; narrow: boolean
       <span className="shrink-0 text-[11px] text-[var(--panel-muted-fg)]">{row.key}</span>
       <span className="ml-auto shrink-0 text-right text-xs tabular-nums text-[var(--panel-muted-fg)]">{was}</span>
       <span className="flex shrink-0 items-center justify-end">
-        {your ? (
+        {row.locked ? (
+          <span className="w-[120px] text-right text-xs text-[var(--panel-muted-fg)]">{row.note ?? "locked"}</span>
+        ) : your ? (
           <span className="w-[120px] text-right text-xs text-[var(--panel-muted-fg)]">your value</span>
         ) : (
           <>
@@ -162,9 +164,10 @@ function ProposalRow({ row, narrow, commands }: { row: SetupRow; narrow: boolean
         )}
       </span>
       <span className="flex w-6 shrink-0 justify-center">
+        <LockGlyph row={row} />
         {row.changed && row.editable ? (
-          <Tooltip side="left" content={revertName}>
-            <button type="button" aria-label={revertName} className={iconButtonClass("plain", 24)} onClick={() => commands.revert(row.key)}>
+          <Tooltip side="left" content={revert}>
+            <button type="button" aria-label={revert} className={iconButtonClass("plain", 24)} onClick={() => commands.revert(row.key)}>
               <Undo2 {...GLYPH} aria-hidden />
             </button>
           </Tooltip>

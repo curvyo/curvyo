@@ -53,6 +53,9 @@ function row(patch: Partial<SettingRow>): SettingRow {
     unknown: false,
     editable: true,
     axes: 3,
+    locked: false,
+    lock: null,
+    note: null,
     ...patch,
   };
 }
@@ -71,7 +74,7 @@ test("S1-C8: the link's cause is in words, the browser has none to ask", () => {
 
 test("S1-C13: the session is told the role, the state and the cause", () => {
   const owner = JSON.parse(linkJson(entry({ status: { state: { name: "Running" } } as LinkEntry["status"] }), true));
-  assert.deepEqual(owner, { cause: null, state: "Running", owner: true });
+  assert.deepEqual(owner, { cause: null, state: "Running", owner: true, connector: null });
   const member = JSON.parse(linkJson(entry({ session: { role: "Member" } as LinkEntry["session"] }), true));
   assert.equal(member.owner, false);
   const unknown = JSON.parse(linkJson(entry({ session: null }), true));
@@ -120,13 +123,13 @@ test("the footer says the plain state, the table's own time and the count of cha
         load: true,
         save: { enabled: true, cause: null, busy: false },
       },
-      footer: { read_at_ms: new Date(2026, 11, 13, 14, 5).getTime(), answered: 74, changed: 2 },
+      footer: { read_at_ms: new Date(2026, 11, 13, 14, 5).getTime(), answered: 74, changed: 2, locked: 0 },
       failure: null,
     }),
   ) as SettingsView;
   assert.equal(footerText(view, null), "Read at 14:05 · 74 settings · 2 changed");
   assert.equal(clockText(new Date(2026, 11, 13, 9, 3).getTime()), "09:03");
-  const unread = { ...view, footer: { read_at_ms: null, answered: 0, changed: 0 } };
+  const unread = { ...view, footer: { read_at_ms: null, answered: 0, changed: 0, locked: 0 } };
   assert.equal(footerText(unread, null), "Not read");
   assert.equal(decodeSettingsView("null"), null);
   assert.equal(decodeSettingsView("nonsense"), null);

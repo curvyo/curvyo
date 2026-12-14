@@ -9,7 +9,8 @@ use crate::config::ConnectorConfig;
 use crate::focus::{Pulse, within_reach};
 use crate::jog::{Feed, JogAxis, JogDirection, JogStep, ZeroAxes};
 use crate::millimetres::Millimetres;
-use crate::settings_table::{SettingResult, SettingWrite, SettingsTable};
+use crate::settings_lock::SettingLock;
+use crate::settings_table::{SettingKey, SettingResult, SettingWrite, SettingsTable};
 
 pub use crate::dialect::Dialect;
 
@@ -252,11 +253,16 @@ pub enum ErrorCode {
     NotRead,
     /// No maintenance task has this id (`specs/zxzg-machine-maintenance`).
     UnknownTask,
+    /// The Curvyo app asked to set or lift a settings lock: locks are the connector's own
+    /// (ADR xw54).
+    LockedAtConnector,
+    /// A lock is lifted only on the connector's host, with `curvyoctl` (ADR xw54).
+    UnlockLocalOnly,
 }
 
 impl ErrorCode {
     /// Every code, in the order of the golden files `errors/codes*.json`.
-    pub const ALL: [ErrorCode; 18] = [
+    pub const ALL: [ErrorCode; 20] = [
         ErrorCode::UnsupportedProtocol,
         ErrorCode::Malformed,
         ErrorCode::UnknownType,
@@ -275,6 +281,8 @@ impl ErrorCode {
         ErrorCode::NotAvailable,
         ErrorCode::NotRead,
         ErrorCode::UnknownTask,
+        ErrorCode::LockedAtConnector,
+        ErrorCode::UnlockLocalOnly,
     ];
 }
 
@@ -314,6 +322,27 @@ pub enum Message {
         /// The rows, at most 200, every key once.
         rows: Vec<SettingWrite>,
     },
+    /// Locks settings at the connector, an owner's with `curvyoctl` only; answered
+    /// `SettingsLocks` (ADR xw54). `all` locks every key of the table the connector read last.
+    LockSettings {
+        /// The keys to lock.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        keys: Vec<SettingKey>,
+        /// Lock every key the connector knows.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        all: bool,
+    },
+    /// Lifts locks, from `curvyoctl` on the connector's host only; answered `SettingsLocks`.
+    UnlockSettings {
+        /// The keys to lift.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        keys: Vec<SettingKey>,
+        /// Lift every lock.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        all: bool,
+    },
+    /// Asks for the locks; answered `SettingsLocks`.
+    GetSettingsLocks,
     /// Announces a job; `JobChunk`s follow.
     SubmitJob {
         /// The job.
@@ -609,6 +638,9 @@ pub enum Message {
         /// Every setting it answered, as it printed them; left out when empty.
         #[serde(default, skip_serializing_if = "SettingsTable::is_empty")]
         table: SettingsTable,
+        /// The settings locked at the connector; left out when none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        locks: Vec<SettingLock>,
     },
     /// Answer to `WriteSettings`, to the asking connection alone.
     SettingsWritten {
@@ -616,6 +648,13 @@ pub enum Message {
         results: Vec<SettingResult>,
         /// The table the controller printed after the writes.
         table: SettingsTable,
+    },
+    /// Answer to `LockSettings`, `UnlockSettings` and `GetSettingsLocks`: every lock now held.
+    SettingsLocks {
+        /// The locks, by key.
+        locks: Vec<SettingLock>,
+        /// How many keys the connector's last read table has ("n of m locked").
+        known: u32,
     },
     /// The job is assembled: `Ready`, or in the job list at `position`.
     JobAccepted {

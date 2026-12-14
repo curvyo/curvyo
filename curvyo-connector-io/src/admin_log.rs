@@ -172,6 +172,24 @@ pub enum AdminEvent {
         /// The value after.
         new: String,
     },
+    /// An owner locked settings with `curvyoctl` (ADR xw54).
+    SettingsLocked {
+        /// The keys, `$110 $111`, or `all, 74 keys`.
+        keys: String,
+        /// The call came from the connector's own host.
+        local: bool,
+    },
+    /// An owner lifted locks with `curvyoctl` on the host (ADR xw54).
+    SettingsUnlocked {
+        /// The keys, or `all, n keys`.
+        keys: String,
+        /// The call came from the connector's own host (always true: a remote lift is refused).
+        local: bool,
+    },
+}
+
+fn origin_word(local: bool) -> &'static str {
+    if local { "local" } else { "remote" }
 }
 
 /// `owner` or `member`, as the file and `curvyoctl` write a role.
@@ -268,6 +286,16 @@ impl AdminEvent {
                 let old = if old.is_empty() { "(not listed)" } else { old };
                 ("setting-written", key.clone(), format!("{old} -> {new}"))
             }
+            Self::SettingsLocked { keys, local } => (
+                "settings-locked",
+                keys.clone(),
+                origin_word(*local).to_owned(),
+            ),
+            Self::SettingsUnlocked { keys, local } => (
+                "settings-unlocked",
+                keys.clone(),
+                origin_word(*local).to_owned(),
+            ),
         }
     }
 }

@@ -38,7 +38,7 @@ export function useMachineSettingsIo(profileId: string, name: string, address: s
     );
     if (answer.kind === "read") {
       send((s) =>
-        s.machine_settings_take_read(profileId, JSON.stringify({ settings: answer.settings, table: answer.table ?? {} }), Date.now()),
+        s.machine_settings_take_read(profileId, JSON.stringify({ settings: answer.settings, table: answer.table ?? {}, locks: answer.locks ?? [] }), Date.now()),
       );
     } else {
       send((s) => s.machine_settings_failed(profileId, readFailure(answer) ?? ""));

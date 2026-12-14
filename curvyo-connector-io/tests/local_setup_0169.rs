@@ -25,6 +25,7 @@ fn fake() -> ConnectorConfig {
             alarm_at_line: None,
         },
         addons: Vec::new(),
+        locks: std::collections::BTreeMap::new(),
     }
 }
 

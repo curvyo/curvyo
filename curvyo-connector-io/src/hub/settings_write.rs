@@ -30,6 +30,13 @@ impl Hub {
     /// is in flight, else sent. The caller checked the rows (`check_rows`) and the role.
     pub fn write_settings(&self, rows: Vec<SettingWrite>, by: &str, now: Instant) -> WriteStart {
         let mut inner = self.lock();
+        let mut split = Self::split_locked(&inner, rows);
+        if !split.locked.is_empty() && split.open.is_empty() {
+            // Every row is locked: nothing goes to the controller, whatever its state.
+            let results = split.merge(Vec::new());
+            let table = inner.known.clone();
+            return WriteStart::Answer(Box::new(Message::SettingsWritten { results, table }));
+        }
         self.turn(&mut inner, &[], now);
         if let Some(why) = inner.machine.settings_write_refusal() {
             return WriteStart::Answer(Box::new(error(ErrorCode::WrongState, why)));
@@ -42,6 +49,8 @@ impl Hub {
         }
         let (sender, receiver) = channel();
         inner.write_waiter = Some((sender, by.to_owned()));
+        let rows = std::mem::take(&mut split.open);
+        inner.write_split = Some(split);
         let at = self.at(now);
         let events = match inner.controller.as_mut() {
             Some(controller) => {
@@ -83,9 +92,17 @@ impl Hub {
                 return;
             }
             Event::SettingsWritten { results, table } => {
+                let results = match inner.write_split.take() {
+                    Some(split) => split.merge(results),
+                    None => results,
+                };
+                inner.known = table.clone();
                 Message::SettingsWritten { results, table }
             }
-            Event::SettingsWriteFailed { code, text } => error(code, text),
+            Event::SettingsWriteFailed { code, text } => {
+                inner.write_split = None;
+                error(code, text)
+            }
             _ => return,
         };
         if let Some((waiter, _)) = inner.write_waiter.take() {
@@ -95,6 +112,7 @@ impl Hub {
 
     /// The controller goes away: a write in flight cannot finish.
     pub(super) fn fail_write(inner: &mut Inner) {
+        inner.write_split = None;
         if let Some((waiter, _)) = inner.write_waiter.take() {
             let _ = waiter.send(error(
                 ErrorCode::NotRead,

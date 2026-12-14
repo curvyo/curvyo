@@ -58,3 +58,30 @@ Criteria `S1b-C1` to `S1b-C15`. ADR s0nm. The `$` keys and the table rows stay s
 - [x] 3. Session: `machine_pane/assistant.rs` (Target to `$` map, apply as edits, Write of the assistant's rows, view), wasm bindings (S1b-C10, S1b-C12, S1b-C14, S1b-C15).
 - [x] 4. Frontend: tab strip, `SetupTab`, shared settings I/O hook, tab rules (S1b-C1, S1b-C10, S1b-C14).
 - [x] 5. Docs: `docs/technical-debt.md`, spec plan row.
+
+# Plan for slice 2: Locks
+
+Criteria `S2-C1` to `S2-C13`, and `S1b-C11` (left open by slice 1b). ADR xw54. No new crate, no new dependency, `format_version` untouched; config format 4 to 5.
+
+## Decisions where the spec, ADRs and UX notes need a choice (Proposal)
+
+1. **One check:** the hub splits every `WriteSettings` by the locks (`hub/locks.rs`); settings Write, the assistant, `curvyoctl settings set` and `import` all send that message, so there is no second path (S2-C12).
+2. **An all-locked write** is answered at once with every row `Locked`, whatever the machine's state, and nothing is sent. A mixed write is refused or taken as before, and its answer lists every row in the request's order.
+3. **`lock --all`** needs the connector's last table: `curvyoctl` reads first (it sends `ReadSettings`), the hub locks the keys of that table; with no table the call is `NotRead`.
+4. **Client kind** travels in `Hello.software` (`curvyoctl`, anything else is an app); `client::connect_as` and `open_paired_as` take it, `connect` stays the app.
+5. **Session/UX:** the app sends only unlocked rows; a row that turns out locked (stale read) comes back `Locked` and the status line says "n rows locked, not written: $110, $111." in both cases. A locked row shows the controller's value, never the pending edit.
+6. **Foreground mode** holds locks in memory only; a reset of "one machine" (`0177`) does not exist yet, so S2-C10's second half is not covered here.
+7. **Test-run level (S2-C3)** does not exist before slice 4b: not covered.
+8. **S2-C4 "both calls are logged"** is read as `lock` and `unlock` (ADR xw54 decision 7); the read-only `locks` listing writes no `admin.log` line.
+9. **"n of m"** needs the connector's table: `lock`, `unlock` and `locks` of `curvyoctl` do one best-effort read when the connector has none yet (after its restart).
+10. **The app never sends `ApplyConfig` or `GetConfig`:** its configuration form edits the local file through `LocalSettings::apply`, which keeps `[locks]` (test `s2_c09_the_apps_config_writer_keeps_the_locks`).
+
+## Tasks
+
+- [x] 1. Core: `settings_lock` (`ClientKind`, `lock_change`, `is_host_local`, `LockEntry`), messages, error codes, `Locked` outcome, access rows, `[locks]` and config format 5 (S2-C3, S2-C6 to S2-C9).
+- [x] 2. Hub: locks storage and split of writes, lock calls, `ApplyConfig` rule, `admin.log`, `SettingsRead.locks` (S2-C1, S2-C2, S2-C4, S2-C5, S2-C10, S2-C12).
+- [x] 3. Session: client kind and local origin; `client::connect_as` (S2-C6 to S2-C8).
+- [x] 4. `curvyoctl settings lock|unlock|locks` (S2-C4, S2-C5, S2-C12).
+- [x] 5. Editor session: lock view (glyph words, state line, counts, notes), Write skips locked rows, Load and assistant skip them (S2-C2, S2-C11, S1b-C11).
+- [x] 6. Frontend: lock glyph, state line, heading counts, notes, revert on a locked row (S2-C11).
+- [x] 7. Docs: `docs/guides/connector-settings.md` (not a safety device, S2-C13), `docs/technical-debt.md`.

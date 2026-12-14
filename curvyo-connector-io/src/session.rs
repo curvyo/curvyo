@@ -4,6 +4,8 @@
 mod addons;
 #[cfg(test)]
 mod gate_tests;
+#[cfg(test)]
+mod lock_tests;
 mod motion;
 mod owner;
 mod pairing;
@@ -16,7 +18,8 @@ use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{
-    ErrorCode, Handshake, Message, Mode, Outcome, PROTOCOL_VERSION, Peer, Role, admit, refusal,
+    ClientKind, ErrorCode, Handshake, Message, Mode, Outcome, PROTOCOL_VERSION, Peer, Role, admit,
+    is_host_local, refusal,
 };
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use tungstenite::handshake::server::{ErrorResponse, Request, Response};
@@ -24,7 +27,7 @@ use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{HandshakeError, WebSocket};
 
 use crate::frames::{self, Frame, IoFrame, PATH, RefusalReason, SOCKET_LIMIT};
-use crate::hub::Hub;
+use crate::hub::{Hub, Origin};
 use crate::maintenance::is_local;
 use crate::spake::SessionKey;
 use crate::status_limit::StatusLimiter;
@@ -63,6 +66,9 @@ struct Session {
     peer: Option<Peer>,
     /// The address the connection came from.
     peer_ip: IpAddr,
+    /// What the client said it is in `Hello` (an app until it says otherwise), and whether the
+    /// connection is from the connector's own host (ADR xw54).
+    origin: Origin,
     /// Set by a revoke of this client: the connection closes at its next turn (A11).
     close: Option<Arc<AtomicBool>>,
     /// The hub's maintenance epoch this connection was greeted in; it closes when it moves (A6).
@@ -114,6 +120,9 @@ pub fn serve(
     if stream.set_read_timeout(Some(POLL)).is_err() || stream.set_nodelay(true).is_err() {
         return;
     }
+    let local = stream
+        .local_addr()
+        .is_ok_and(|arrived| is_host_local(peer_ip, arrived.ip()));
     let Ok(connection) = ServerConnection::new(Arc::clone(tls)) else {
         return;
     };
@@ -149,6 +158,10 @@ pub fn serve(
         last_frame: Instant::now(),
         peer: None,
         peer_ip,
+        origin: Origin {
+            kind: ClientKind::App,
+            local,
+        },
         close: None,
         maintenance_epoch: None,
         holding: false,
@@ -372,6 +385,9 @@ impl Session {
         match self.handshake.on_message(&message) {
             Outcome::Hello => {
                 self.greeted = true;
+                if let Message::Hello { software, .. } = &message {
+                    self.origin.kind = ClientKind::from_software(software);
+                }
                 if matches!(
                     self.hub.access_mode(Instant::now()),
                     Mode::Maintenance { .. }
@@ -461,6 +477,14 @@ impl Session {
                     }
                 }
             }
+            Message::LockSettings { keys, all } => {
+                send(socket, self.hub.lock_settings(keys, all, peer, self.origin))
+            }
+            Message::UnlockSettings { keys, all } => send(
+                socket,
+                self.hub.unlock_settings(keys, all, peer, self.origin),
+            ),
+            Message::GetSettingsLocks => send(socket, self.hub.settings_locks()),
             Message::GetServiceTasks { .. }
             | Message::AddServiceTask { .. }
             | Message::EditServiceTask { .. }

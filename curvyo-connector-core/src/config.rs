@@ -1,17 +1,21 @@
 //! The connector's configuration (`connector.toml`, `ApplyConfig`) and its validation, pure.
 
 use core::net::SocketAddr;
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
 use crate::count::count;
+use crate::settings_lock::{LockEntry, MAX_LOCK_AT, MAX_LOCK_BY, MAX_LOCKS};
+use crate::settings_table::SettingKey;
 
 /// The newest format this build reads and the newest it ever writes; it reads every format from 1
 /// up to it. 2 since `specs/0159` slice 9 (the kinds `hpgl-serial` and `gpgl-usb`,
 /// `flow_control`; adrs PL30), 3 since `specs/0173` (the kind `grbl-tcp`, the key `advertise`), 4
-/// since `specs/qg91-machine-heads` slice 4 (`[[addons]]`, ADR gy9m R1).
+/// since `specs/qg91-machine-heads` slice 4 (`[[addons]]`, ADR gy9m R1), 5 since `specs/3q0n` slice 2
+/// (`[locks]`, ADR xw54).
 /// A writer sets a file's format with [`ConnectorConfig::with_needed_format`], not to this.
-pub const CONFIG_FORMAT: u32 = 4;
+pub const CONFIG_FORMAT: u32 = 5;
 /// The longest host name or address of a `grbl-tcp` controller, in bytes (RFC 1035).
 pub const MAX_HOST_BYTES: usize = 253;
 /// The longest connector name and owner label, in characters (A16).
@@ -95,6 +99,10 @@ pub struct ConnectorConfig {
     /// The add-ons driven by hooks (ADR gy9m); left out when none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub addons: Vec<crate::addon::AddonConfig>,
+    /// The settings locked at the connector (ADR xw54), by key; left out when none. Written by
+    /// `curvyoctl settings lock` and by hand; an app never changes them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub locks: BTreeMap<SettingKey, LockEntry>,
 }
 
 fn yes() -> bool {
@@ -332,11 +340,12 @@ impl ConnectorConfig {
             ));
         }
         self.controller.validate()?;
-        crate::addon::check_addons(&self.addons)
+        crate::addon::check_addons(&self.addons)?;
+        check_locks(&self.locks)
     }
 
     /// The lowest format that holds every key and kind this configuration uses (`specs/0173`
-    /// adrs NT4): 4 for `[[addons]]`, 3 for `grbl-tcp` or `advertise = false`, 2 for the cutter kinds, else 1. An older connector refuses a newer key anyway; the format makes its
+    /// adrs NT4): 5 for `[locks]`, 4 for `[[addons]]`, 3 for `grbl-tcp` or `advertise = false`, 2 for the cutter kinds, else 1. An older connector refuses a newer key anyway; the format makes its
     /// refusal read "written by a newer version".
     #[must_use]
     pub fn needed_format(&self) -> u32 {
@@ -347,7 +356,8 @@ impl ConnectorConfig {
         };
         let by_keys = if self.advertise { 1 } else { 3 };
         let by_addons = if self.addons.is_empty() { 1 } else { 4 };
-        by_controller.max(by_keys).max(by_addons)
+        let by_locks = if self.locks.is_empty() { 1 } else { 5 };
+        by_controller.max(by_keys).max(by_addons).max(by_locks)
     }
 
     /// This configuration with its `format` raised to [`Self::needed_format`], never lowered:
@@ -363,6 +373,29 @@ impl ConnectorConfig {
     pub fn listen_addr(&self) -> Option<SocketAddr> {
         self.listen.as_deref().and_then(|l| l.parse().ok())
     }
+}
+
+/// Checks `[locks]`: at most [`MAX_LOCKS`] entries, `by` and `at` plain text when present.
+fn check_locks(locks: &BTreeMap<SettingKey, LockEntry>) -> Result<(), ConfigError> {
+    if locks.len() > MAX_LOCKS {
+        return Err(fault(
+            "locks",
+            format!(
+                "has more than {} entries",
+                count(u32::try_from(MAX_LOCKS).unwrap_or(u32::MAX))
+            ),
+        ));
+    }
+    for (key, entry) in locks {
+        let field = format!("locks.{key}");
+        if let Some(by) = &entry.by {
+            check_text(by, MAX_LOCK_BY).map_err(|r| fault(&format!("{field}.by"), r))?;
+        }
+        if let Some(at) = &entry.at {
+            check_text(at, MAX_LOCK_AT).map_err(|r| fault(&format!("{field}.at"), r))?;
+        }
+    }
+    Ok(())
 }
 
 fn check_port(port: &str) -> Result<(), ConfigError> {
@@ -552,6 +585,7 @@ mod tests {
                 alarm_at_line: None,
             },
             addons: Vec::new(),
+            locks: std::collections::BTreeMap::new(),
         }
     }
 
@@ -728,10 +762,10 @@ mod tests {
         assert_eq!(usb_ids("0b4d:1137"), Some((0x0b4d, 0x1137)));
         assert_eq!(usb_ids("0b4d-1137"), None);
         let mut newer = config;
-        newer.format = 5;
+        newer.format = 6;
         assert_eq!(
             newer.validate().unwrap_err().to_string(),
-            "format: 5 was written by a newer version (this one reads 1 to 4)"
+            "format: 6 was written by a newer version (this one reads 1 to 5)"
         );
     }
 

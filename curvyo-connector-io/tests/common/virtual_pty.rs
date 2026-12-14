@@ -8,9 +8,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use curvyo_connector_core::State;
 use curvyo_connector_core::virtual_grbl::{GrblSettings, VirtualGrbl};
-use curvyo_connector_io::client::{CONNECT_TIMEOUT, Connection, connect, open_paired};
+use curvyo_connector_core::{ClientKind, State};
+use curvyo_connector_io::client::{
+    CONNECT_TIMEOUT, Connection, connect, connect_as, open_paired, open_paired_as,
+};
 use curvyo_connector_io::grbl::Timing;
 use curvyo_connector_io::hub::{ControllerChoice, SerialSettings};
 use curvyo_connector_io::pin_verifier::PinMode;
@@ -134,6 +136,38 @@ pub fn connected_with<T>(
         wait_state(&mut c, State::Idle);
     }
     let answer = run(&mut c, &pty, &dir.path().join("state"));
+    server.shutdown();
+    drop(pty);
+    answer
+}
+
+/// [`connected_with`] and a second paired connection that greets as `curvyoctl` (the lock calls
+/// of ADR xw54 are its own): `run` gets the app's and the command line's connection.
+pub fn connected_with_ctl<T>(
+    run: impl FnOnce(&mut Connection, &mut Connection, &VirtualPty, &Path) -> T,
+) -> T {
+    let dir = tempfile::tempdir().unwrap();
+    let link = dir.path().join("ttyVGRBL");
+    let pty = VirtualPty::plug(&link);
+    let server = server(&link, dir.path(), false);
+    let address = server.addr().to_string();
+    let pair = |kind: ClientKind, name: &str, code: String| {
+        let record = connect_as(kind, &address, PinMode::Capture, CONNECT_TIMEOUT)
+            .unwrap()
+            .pair(&code, name, Instant::now() + WAIT)
+            .unwrap();
+        open_paired_as(kind, &address, record.spki, &record.token, CONNECT_TIMEOUT).unwrap()
+    };
+    let (mut app, first) = pair(ClientKind::App, "Laptop", server.current_code().unwrap());
+    if state_of(&first) != State::Idle {
+        wait_state(&mut app, State::Idle);
+    }
+    let (mut ctl, _) = pair(
+        ClientKind::Ctl,
+        "curvyoctl@test",
+        server.new_code().unwrap(),
+    );
+    let answer = run(&mut app, &mut ctl, &pty, &dir.path().join("state"));
     server.shutdown();
     drop(pty);
     answer
