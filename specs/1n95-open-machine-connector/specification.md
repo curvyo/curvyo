@@ -1,6 +1,6 @@
 # Open machine connector: machine knowledge moves into the connector, and other programs can use it
 
-Status: Draft (concept epic, 2026-12-14; not buildable as a whole. Slice A may start before PR #685 merges, slices B to F only after it. Open Fragen ez1f, hp73, 438y, y7ax, 5tsb, zys6.)
+Status: Draft (concept epic, 2026-12-14; not buildable as a whole. Only slice A's database repository and its first entries may start before PR #685 merges; everything in a crate, including slice A's loader, copy and sync in `connector-core`, only after it. Fragen ez1f, hp73, 438y, y7ax, 5tsb, zys6 answered by the customer 2026-12-14; ADRs 72h7, 5wxg, e7py.)
 Priority: Should
 Origin: Customer (the direction, 2026-12-14); everything below the direction is **(Proposal)** until the customer accepts it
 
@@ -55,13 +55,22 @@ grids, the editor's own preview drawing.
 
 ## The open connector
 
-What a third party gets, in this order of delivery (slice B first):
+Where it lives (Frage hp73 B, [ADR 72h7](../../docs/adr/72h7-connector-in-its-own-repository.md)): the connector crates
+(`connector-core`, `-io`, `-server`, `-ctl`) and `curvyo-dnssd-io` move with their history to the public repository
+https://github.com/curvyo/connector, after #685 merges and after `-ctl`'s edges to `laser-core` and `storage-io` are cut.
+Curvyo takes them as a git dependency pinned by tag, like `vectrace`. The app's use of the client, the editor glue, the
+Machine pane and this spec stay here. Licences (Frage 438y A): crates MIT OR Apache-2.0, protocol spec and conformance
+cases CC0; precondition: written consent of every copyright holder of the moved code (ADR 72h7 decision 3).
 
-1. **A published protocol spec** (`docs/connector-protocol.md` plus a machine-readable schema): framing (WebSocket over
+What a third party gets, in this order of delivery (slice B first; details [ADR e7py](../../docs/adr/e7py-open-connector-protocol.md)):
+
+1. **A published protocol spec** (`docs/protocol/connector-protocol.md` in `curvyo/connector` plus one example JSON per
+   message as the machine-readable part): framing (WebSocket over
    TLS 1.3, one JSON frame per message, `ws://` only on loopback, ADR 7xv5), every message and field, errors, the job
    state machine, the pairing handshake (SPAKE2 code to token), roles and lock rules. Today only the golden file defines it.
-2. **Version negotiation instead of exact equality.** Hello carries the client's `protocol_min` and `protocol_max`; the
-   connector answers the version it will speak or refuses with the range it supports. New messages stay additive (serde
+2. **Version negotiation instead of exact equality.** Hello carries the client's lowest major (`protocol`, as today) and
+   optional `protocol_max` and `minor`; the connector answers the major and minor it will speak or refuses with the range
+   it supports. New messages stay additive (serde
    optional); a message a peer does not know is answered `UnknownType`, never a dropped connection. Rule: one major
    version number, minor additions never break an older client.
 3. **Client identity.** `Hello.software` (name, version) is recorded when a client pairs and shown in the owner's client
@@ -83,12 +92,14 @@ What a third-party program can and cannot do (**Proposal**, same rules as `curvy
 - It cannot read other clients' tokens, the config of another machine, or anything of a Curvyo document. The connector
   holds no document.
 - Nothing leaves the machine through the connector: it listens on the local network only, has no cloud and no telemetry;
-  `Hello.software` is stored locally. Publishing the spec and the crate is not data leaving the machine (but see Frage 438y).
+  `Hello.software` is stored locally. Publishing the spec and the crates is not data leaving the machine (Frage 438y A).
+- Frage 5tsb A: this is all; no capability limit per client and no allow-list.
 
 ## Machine database
 
-**This epic takes over slice 8's database from `specs/3q0n-machine-setup-and-jog`** (impa will not build it; impa drops
-slice 8 from the plan text when ADR qhxy is superseded or confirmed here). Reused unchanged: the public repository
+**This epic takes over slice 8's database from `specs/3q0n-machine-setup-and-jog`** (impa will not build it and drops
+slice 8 from the plan text; [ADR 5wxg](../../docs/adr/5wxg-machine-database-in-connector-core-synchronised-by-release.md)
+supersedes decisions 3 to 5 of ADR qhxy, keeps 1 and 2, and moves 6 to slice F). Reused unchanged: the public repository
 `curvyo/machine-database` (CC0 1.0, Frage nzc7 A), curated from vendors' public manuals, every value with its source,
 LightBurn and Fusion files never read (Frage 7z3y A), one TOML per machine `data/machines/<id>.toml`, `schema = 1`,
 values `{ v, src, at }`, unknown key is an error, releases are tags `vN`, `scripts/check.py` as a contributor courtesy,
@@ -99,7 +110,15 @@ What changes by the concept (only these, as ADR qhxy amendments):
 - Entries gain what the connector needs: **controller kind** (extensible: `grbl`, `grblhal`, `ruida`, `xtool`, `epilog`,
   `linuxcnc`, `smoothie`, `duet`), maximum power and speed, laser data (wavelength, tube or diode), and an optional
   **connection hint** (default baud, default port name, network port), never a user's own address.
-- The connector and the app read the **same release**. Where the connector gets it from is Frage ez1f.
+- **One database, a copy in the app and one in the connector** (Frage ez1f C). There is one source copy with its parser,
+  in `curvyo-connector-core`; the app embeds it through its connector dependency and the connector binary embeds it too.
+  The two can differ in the field ("connector and app can have different states; they must then be synchronised",
+  customer). **Sync rule:** `Hello` and `Welcome` carry `machine_db { schema, release, sha256 }`; with the same schema the
+  higher release wins as a whole, and the older side takes it over the paired connection, checks the hash, parses every
+  entry and keeps its own copy on any failure. The app keeps a fetched release for the session; the connector takes a
+  push only from an owner and stores it until its own embedded release catches up. Nothing comes from the internet, and an
+  entry is never a safety limit (ADR 5wxg).
+- The new fields enter `schema = 1` before tag `v1`.
 - The assistant's tool-change steps and `ProbeZ` (S8-C9 to S8-C14, S8-C18) are not data; they are slice F here, after
   impa's slices 7 and 1b are merged.
 
@@ -117,13 +136,15 @@ read and to port from, not a library to link.
 - The idea of **dialect as data**: a template string per command (laser on, linear move, air assist, home, preamble,
   postscript) as the way to describe the *new* G-code laser controllers (Smoothie, Marlin-like, FluidNC) without a Rust
   function each. The templates are our own text.
-- Its list of laser models as a **hint of which machines exist**, not as data.
+- Its list of laser models as a **hint of which machines exist**, not as data, and its values as a **cross-check**: a
+  value entered from a vendor manual that differs from RayForge's is looked at again (Frage zys6 A).
 
 **We do not take:**
 
 - The device profile YAML (43 folders, 75 files). It is MIT, which cannot be relicensed to CC0, and copying it
   systematically carries database-right risk in the EU. Values enter the database only from vendor manuals with a source
-  per value, RayForge's number serving at most as a pointer to the right manual page.
+  per value, RayForge's number serving at most as a pointer to the right manual page (Frage zys6 A). The customer contacts
+  the RayForge author himself; we do not.
 - Its Python code as a dependency, and add-ons that RayForge sells.
 
 **Attribution rule for ported code (binding, S-RF1):** every ported file keeps RayForge's MIT notice and names the
@@ -138,14 +159,14 @@ A slice is one PR the customer can try end to end. Invisible parts are commits o
 
 | Slice | Delivers (demo) | Needs |
 |---|---|---|
-| **A** Machine database | Maker picks a ready-made machine in Set up and the profile fills; public CC0 repository exists | Frage ez1f. The data repository and the 20 or so first entries may start **before** #685 merges (no Curvyo crate touched). The picker needs the Set up tab of #685, so the PR waits for the merge |
-| **B** Open protocol | The Machine pane shows the connector's protocol version and the paired clients by name (curvyoctl, Curvyo); an older or newer client now works; `docs/connector-protocol.md` and the conformance suite exist | After #685 merges (messages and `Hello` change there) |
+| **A** Machine database | Maker picks a ready-made machine in Set up and the profile fills; public CC0 repository exists; app and connector sync their releases | ADR 5wxg. The data repository and the 20 or so first entries may start **before** #685 merges (no Curvyo crate touched). The picker needs the Set up tab of #685, so the PR waits for the merge |
+| **B** Open protocol | The Machine pane shows the connector's protocol version and the paired clients by name (curvyoctl, Curvyo); an older or newer client now works; `docs/protocol/connector-protocol.md` and the conformance suite exist | After #685 merges (messages and `Hello` change there); built in `curvyo/connector` once moved (ADR 72h7, e7py) |
 | **C** Settings meaning in the connector | The Settings tab and "Read from machine" behave as before for GRBL and now come entirely from the connector's view; controller warnings appear from the connector | After #685 (fv64, xw54 are the base) and slice B |
-| **D** Standalone connector | `curvyo-connector-server` and `curvyoctl` build and run without any Curvyo family crate; one connection record; frame intent | Slices B, C; Frage on profile `Connection` change (row 5) |
+| **D** Standalone connector | `curvyo-connector-server` and `curvyoctl` build and run without any Curvyo family crate; one connection record; frame intent | The crate edges come first, right after #685, as the precondition of the move (ADR 72h7 decision 4); the rest after slices B, C; Frage on profile `Connection` change (row 5) |
 | **E** One planner, open formats | The preview and the connector's checks give identical numbers from one planner; the connector lists the formats it takes | Slice D |
 | **F** Assistant steps | The setup assistant's tool-change steps (S8-C9 to S8-C14, S8-C18 of 3q0n) | Slice A, impa's 1b and 7 merged |
-| **G** Third-party client | `curvyo-connector-client` crate, the docs and an example program that jobs a file to a fake controller | Slices B to E, Frage 438y and 5tsb |
-| **H to J** New laser controller kinds | One kind per PR, each with a simulator or captured trace and hardware tried by the customer when available (order: Frage y7ax) | Slices B to E; ADR per kind |
+| **G** Third-party client | `curvyo-connector-client` crate, the docs and an example program that jobs a file to a fake controller | Slices B to E; licence and rules settled (Frage 438y A, 5tsb A) |
+| **H to J** New laser controller kinds | One kind per PR, each with a simulator or captured trace and hardware tried by the customer when available | Slices B to E; ADR per kind; order (Frage y7ax A): after 8dpk's GRBL family, LinuxCNC, Smoothie, Duet come Ruida, then xTool, then Epilog; every kind is done ("we have to go through all of them anyway", customer) |
 
 ## Acceptance criteria (draft, numbered per slice; binding only when a slice is Ready)
 
@@ -162,17 +183,25 @@ A slice is one PR the customer can try end to end. Invisible parts are commits o
    the vendor-recommended settings appear as changed rows that only Write sends (as S8-C7).
 5. Given the build, then no network access happens and no URL of the repository appears outside `PIN`, scripts and docs
    (as S8-C2); no LightBurn or Fusion file name appears in the tree (as S8-C6).
-6. Given the vendored copy and the connector's copy (if Frage ez1f is C), then both have the same `PIN` tag (check in CI).
+6. Given an app and a connector with the same `schema` and different releases, when the app connects, then afterwards
+   both use the higher release: a newer connector's entries appear in the app's picker for the session; an owner app with
+   the newer release pushes it and the connector serves it to other clients; a member or third-party client never pushes
+   (one test per case against the fake connector).
+7. Given a received release with a wrong hash, another `schema` or one entry that does not parse, then the receiving side
+   keeps its own release and the Machine pane names both releases; given a pushed release, then no connector limit
+   changes (ADR 5wxg decision 6).
 
 **Slice B: open protocol**
 
 1. Given a client with `protocol_min..max` containing a version the connector speaks, when it says Hello, then the
-   connector answers the chosen version and the session works; given no overlap, then the answer names the connector's
+   connector answers the chosen version and minor and the session works; given today's connector (exact equality) and a
+   client sending `protocol: 1, protocol_max: 2`, then the session works; given no overlap, then the answer names the connector's
    range and the connection closes cleanly (test with a fake older and a fake newer client).
 2. Given a message type the peer does not know, then the answer is `UnknownType` and the connection stays up (golden).
 3. Given Hello with `software { name, version }`, when the client pairs, then the owner's client list shows the name and
-   version; given Hello without it (an old client), then the list shows "unknown client" and everything else is unchanged.
-4. Given `docs/connector-protocol.md`, then a test lists every message in `tests/golden_messages.rs` and fails when one
+   version; given a client paired before this slice, then the list shows "unknown client" until its next Hello, and
+   everything else is unchanged (`software` and `version` are required in Hello already, ADR e7py).
+4. Given `docs/protocol/connector-protocol.md`, then a test lists every message in `tests/golden_messages.rs` and fails when one
    has no section in the document (the spec cannot rot).
 5. Given the conformance suite, then it runs against the fake controller and the virtual GRBL in CI and a deliberately
    broken server (a test double) fails it.
@@ -227,56 +256,56 @@ A slice is one PR the customer can try end to end. Invisible parts are commits o
 6. Given a real machine of the kind, then the customer tries it and a cut matches the preview (checked by the customer,
    marked in the PR).
 
-## Customer questions
+## Customer questions (answered by the customer 2026-12-14)
 
-**Frage ez1f (DBHOME): Where does the machine database live at run time?**
+**Frage ez1f (DBHOME): Where does the machine database live at run time? Answered C (customer, 2026-12-14).**
 - A. Vendored copy in the app only (ADR qhxy as it stands); the connector reads what the app sends it.
 - B. The connector holds the data and serves it to clients; the app asks the connector (needs a connection to pick a machine).
 - C. One database, two vendored copies at the same tag: the app (for Set up, works without a connector) and the connector
   (for settings meaning, limits and for third parties); a CI check keeps the tags equal.
 - Recommendation: **C**. The maker can pick a machine before any connector is running, and the connector is usable alone.
-- Default: A until answered.
+- Answer: C, with "connector and app can have different states; they must then be synchronised". Sync rule and home: ADR 5wxg.
 
-**Frage hp73 (REPO): Where does the open connector live?**
+**Frage hp73 (REPO): Where does the open connector live? Answered B (customer, 2026-12-14).**
 - A. Stays in this monorepo; publish the spec document and the client crate from here.
 - B. Own repository `curvyo/connector` now (core, io, server, ctl, spec, conformance suite), taken in here as a pinned
   git dependency like `vectrace` (ADR 0048).
 - C. Monorepo now, split into its own repository when the protocol has been stable for one full version (slices B to E done).
 - Recommendation: **C**. The protocol still changes with #685; a split before B to E costs two repositories of churn.
-- Default: A.
+- Answer: B; the repository https://github.com/curvyo/connector exists (public, empty). The move waits for #685 and the crate edges: ADR 72h7.
 
-**Frage 438y (LICENCE): Under which licence do we publish the protocol, the client crate and the connector?**
+**Frage 438y (LICENCE): Under which licence do we publish the protocol, the client crate and the connector? Answered A (customer, 2026-12-14).**
 - A. Protocol spec CC0, client crate and connector crates MIT or Apache-2.0 (permissive, any program may use it).
 - B. The licence this repository has today for everything (no new decision).
 - C. Spec CC0 and client crate permissive; server crates under the repository's licence.
 - Recommendation: **C**. A third-party program must link the client freely; the server is not needed by them.
-- Default: nothing is published (no tag, no crates.io, no public spec link) until answered; work continues in the repo.
+- Answer: A. Precondition: written consent of every copyright holder of the moved AGPL code (ADR 72h7 decision 3).
 
-**Frage y7ax (ORDER): Where do the laser controller kinds fit in the order of Frage 8dpk (GRBL family, LinuxCNC, Smoothie, Duet)?**
+**Frage y7ax (ORDER): Where do the laser controller kinds fit in the order of Frage 8dpk (GRBL family, LinuxCNC, Smoothie, Duet)? Answered A (customer, 2026-12-14).**
 - A. Keep 8dpk and append the lasers: ... Duet, then Ruida, xTool, Epilog.
 - B. Ruida right after the GRBL family (most CO2 lasers use it and it is what the epic is for), then LinuxCNC, Smoothie,
   Duet, then xTool and Epilog.
 - C. All lasers first: Ruida, xTool, Epilog, then LinuxCNC, Smoothie, Duet.
 - Recommendation: **B**. The customer's goal is more laser cutters; 8dpk's CNC order stays intact. Smoothie also serves
   lasers (RayForge has two Smoothie profiles), so its place stays third.
-- Default: A (nothing the customer decided changes).
+- Answer: A, "we have to go through all of them anyway".
 
-**Frage 5tsb (CLIENTS): What may a third-party client do?**
+**Frage 5tsb (CLIENTS): What may a third-party client do? Answered A (customer, 2026-12-14).**
 - A. As `curvyoctl` today: pairs by one-time code, role set by the owner, name shown (information only), safety limits in the
   connector. No new mechanism.
 - B. A plus an owner-chosen **capability limit** per client (for example read-only, or no settings write) enforced in the connector.
 - C. A plus an allow-list: only clients whose `software` name the owner approved may connect.
 - Recommendation: **A** now, **B** later if a real third party asks. `Hello.software` can be forged, so C gives
   no security.
-- Default: A.
+- Answer: A (ADR e7py decisions 3 and 6).
 
-**Frage zys6 (RAYDATA): How do we get RayForge's device knowledge into the database?**
+**Frage zys6 (RAYDATA): How do we get RayForge's device knowledge into the database? Answered A (customer, 2026-12-14).**
 - A. Never copy; re-enter facts from vendors' manuals with their source (RayForge only as a pointer).
 - B. A, and also ask the RayForge author for a CC0 release of `resources/devices/` (an e-mail; no app data leaves the machine);
   if granted, import with credit.
 - C. Import the YAML under MIT as a separate, non-CC0 data pack with its `NOTICE`.
 - Recommendation: **B**. It costs one e-mail, and A carries on whatever the answer.
-- Default: A.
+- Answer: A; RayForge's values serve as a cross-check hint; the customer contacts the RayForge author himself.
 
 Also for the customer later (not a blocking Frage): row 5 (profile `Connection` replaced by a connector reference) changes accepted
 behaviour and the profile format; it is asked in slice D's own spec before it is built.
@@ -302,7 +331,9 @@ version in the Machine pane (B), and nothing new for D and E. Settings rows keep
 Requirements: R-SYS-002 (offline), R-SYS-007 (no telemetry), R-MFG-007.
 Specs: `specs/3q0n-machine-setup-and-jog` (slices 1b, 7, 8, 10; PR #685), `0118`, `0161`, `qg91`.
 ADRs: 0035, 0071, 0070, m3wr, 0107, 0112, g7d3, 7xv5, 0048 (vectrace as the pattern for an external crate), fv64, xw54,
-qhxy (to be amended). New ADRs by the architect per slice: protocol versioning, planner location, crate layout of
-the standalone connector, controller kind extension, machine database location.
-External: https://github.com/barebaric/rayforge (MIT), https://github.com/curvyo/machine-database, https://github.com/curvyo/machine-simulations.
+qhxy (superseded in part by 5wxg), [72h7](../../docs/adr/72h7-connector-in-its-own-repository.md) (own repository,
+licence, move), [5wxg](../../docs/adr/5wxg-machine-database-in-connector-core-synchronised-by-release.md) (database home and
+sync), [e7py](../../docs/adr/e7py-open-connector-protocol.md) (open protocol). Still to come per slice: planner location
+(E), controller kind extension (H). Per-feature notes: [adrs.md](adrs.md).
+External: https://github.com/barebaric/rayforge (MIT), https://github.com/curvyo/connector, https://github.com/curvyo/machine-database, https://github.com/curvyo/machine-simulations.
 PR: none yet.

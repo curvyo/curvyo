@@ -449,3 +449,10 @@ refuse unknown keys and an older reader would otherwise misread a new meaning.
   The server gains `--hooks-dir` (command line only, refused inside the state directory).
   `admin.log` gains `hook`, `hook-failed` and `addon-skipped`. Maintenance and foreground mode run
   no hook; Reset does not touch hooks. Details: ADR gy9m, "As built / refined 2026-12-12".
+
+## Reader's note, 2026-12-14
+
+[ADR e7py](e7py-open-connector-protocol.md) (Proposed) stores each paired client's `software` and
+`version` from `Hello` and returns them in `ListClients`, as information only; roles and tokens
+still decide. [ADR 72h7](72h7-connector-in-its-own-repository.md) moves `curvyoctl` with the other
+connector crates to `curvyo/connector`.

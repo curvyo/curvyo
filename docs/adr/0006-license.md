@@ -157,3 +157,12 @@ repository. Curvyo itself stays AGPL-3.0-or-later. The decision above is unchang
 Which font licences Curvyo ships, and which fonts a maker can add, is
 [ADR 0099](0099-font-licences-for-shipped-and-added-fonts.md) (Proposed, `needs-customer`). It fills
 §5 with a rule; the decision above is unchanged.
+
+## Reader's note, 2026-12-14
+
+The connector crates (`curvyo-connector-core`, `-io`, `-server`, `-ctl`) and `curvyo-dnssd-io` are
+to become MIT OR Apache-2.0 in their own repository, and the connector protocol spec CC0-1.0, by the
+customer's decision of 2026-12-14 (spec `1n95`, Frage 438y A, Frage hp73 B):
+[ADR 72h7](72h7-connector-in-its-own-repository.md). Its precondition is the consent of every
+copyright holder of the moved code. Curvyo itself stays AGPL-3.0-or-later. The decision above is
+unchanged.
