@@ -1,6 +1,6 @@
 # Dash corners: a dashed stroke that fits its path, with a dash on every corner and no seam
 
-Status: Slice 1 Done (PR #627); slice 2 (export) Draft (Fragen 564 and 565 applied by default A)
+Status: Slice 1 Done (PR #627); slice 2 (export) Ready (2026-12-14; Fragen 564 and 565 at default A)
 Priority: Should
 Origin: Customer (2026-12-07, translated, after testing): "dashes are stretchable so that the distribution is even, that no two dash segments meet at the end, and equal corners" (his screenshot: a rounded rectangle whose corners differ and whose closed-path seam shows two dashes touching). The option is on by default.
 Related: `0007` and `0017` (Dash presets and custom pattern; extended, not replaced), `0085` stroke-to-path, `0024` svg-import-export.
@@ -46,10 +46,10 @@ As a maker who draws dashed outlines (cut guides, stitch lines, borders) I want 
 
 ### Slice 2: Export
 
-15. Given SVG export (`0024`) of a fitted dashed stroke (Frage 565 A, default), then the file keeps the look: the dashes are written as the **computed dash geometry** only where the maker chooses "Export as paths" (the stroke becomes closed filled dash shapes, as in Stroke to path); otherwise the stroke is written with the plain `stroke-dasharray` of the maker's pattern and a Curvyo attribute `curvyo:dash-fit="true"`, and the look in another program is the plain pattern.
-16. Given an SVG written by criterion 15 and read back by Curvyo, then the switch is ON again for that stroke (the attribute is read); a foreign SVG with `stroke-dasharray` reads with the switch OFF (the look in the file is what the file says).
-17. Given Frage 565 B, then the plain dasharray is written and nothing else; given C, the computed dashes are always written as paths.
-18. Given a `.curvyo` file, then the switch is a new key of the stroke style (the existing golden files read as ON, the first save writes it); any `format_version` bump is named in the PR and a damaged value reads as ON.
+15. Given SVG export (`0024`) of a fitted dashed stroke (Frage 565 A, default), then the file keeps the look: the dashes are written as the **computed dash geometry** only where the maker turns on **Strokes as paths** in Export SVG (`0024` criterion 146; the stroke becomes closed filled dash shapes, the fitted ones, as in Stroke to path); otherwise the stroke is written with the plain `stroke-dasharray` of the maker's pattern and the Curvyo attribute `curvyo:dash-fit="1"` (profile v1, `docs/svg-import.md`), and the look in another program is the plain pattern. A stroke with the switch OFF or without a pattern writes no attribute. (Amended 2026-12-14: the existing Strokes as paths switch is the "Export as paths"; the value is `1` like `curvyo:guides`, not `true`; the paths branch already draws the fitted dashes since slice 1 and gets its golden here.)
+16. Given an SVG written by criterion 15 and read back by Curvyo, then the switch is ON again for that stroke (the attribute is read when the root says `curvyo:format="1"` and the element has a `stroke-dasharray`); a foreign SVG with `stroke-dasharray`, or one whose attribute is missing or not `1`, reads with the switch OFF (the look in the file is what the file says). (Amended 2026-12-14: the foreign half is built since slice 1, pinned by `dashed_strokes.document.json`; the agreement rule added.)
+17. Given Frage 565 B, then the plain dasharray is written and nothing else; given C, the computed dashes are always written as paths. (Amended 2026-12-14: describes the other answers only; with the default A nothing is built for this criterion.)
+18. Given a `.curvyo` file, then the switch is a key of the stroke style, `stroke_dash_fit`, written only as `false`: absent (every older file) and a damaged value read ON, nothing is written on open or on the first save. (Amended 2026-12-14: done in slice 1, PR #627, as `format_version` 104, golden `dash_fit_v104.curvyo`, before ADR dqvc froze the number; "the first save writes it" dropped per `adrs.md` decision 4; slice 2 adds nothing to the project file.)
 
 ## Out of scope
 
