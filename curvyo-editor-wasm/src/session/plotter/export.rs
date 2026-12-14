@@ -120,6 +120,7 @@ impl Session {
             token: self.next_send_token(),
             shape,
             step_um,
+            plan: None,
         })
     }
 }

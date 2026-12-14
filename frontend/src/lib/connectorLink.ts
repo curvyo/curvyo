@@ -527,6 +527,8 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
         mode?: string | null;
         /** A plotter job's step in µm for the connector's cut meter (`specs/zxzg` MM14). */
         stepUm?: number | null;
+        /** The tool-change plan of a CNC job with a description (`specs/3q0n` slice 7). */
+        changePlan?: unknown;
       },
       settleSend: (accepted: boolean) => void,
       timedOut?: () => void,
@@ -555,7 +557,7 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
       try {
         answer = await host.invoke<PageSendAnswer>(
           "connector_send_page_job",
-          { profileId, address, name: job.name, start, dialect: job.dialect, mode: job.mode ?? null, stepUm: job.stepUm ?? null },
+          { profileId, address, name: job.name, start, dialect: job.dialect, mode: job.mode ?? null, stepUm: job.stepUm ?? null, changePlan: job.changePlan ?? null },
           job.bytes,
         );
       } catch {

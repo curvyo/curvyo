@@ -88,7 +88,7 @@ test("S4b-C8: Not sure offers Run again and Keep, never Faster; No acts at once"
 
 test("S4b-C9: Stop is the Set up footer's button, enabled while the run is on or the head jogs", () => {
   const tab = source("components/machinePane/SetupTab.tsx");
-  assert.match(tab, /STEPS\[step\] === "test"/);
+  assert.match(tab, /steps\[step\] === "test"/);
   assert.match(tab, /Nothing to stop/);
   assert.match(tab, /testRun\.stop\(\)/);
   const hook = source("hooks/useTestRun.ts");

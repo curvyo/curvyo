@@ -431,6 +431,15 @@ pub(super) fn edit_cnc(
         let (min, max) = text.split_once(':').ok_or("Enter two numbers.")?;
         return spindle_range(v, Some(min), Some(max));
     }
+    // The tool-change description of the Set up tab (`specs/3q0n` slice 7): the stored JSON; the
+    // session checked it against the controller's travel before it got here.
+    if key == "tool_change" {
+        v.change_setup = Some(
+            super::super::machine_pane::read_change_text(text)
+                .ok_or("The description does not read.")?,
+        );
+        return Ok(v);
+    }
     // The header and footer lines (ADR hg07): text, not a number.
     if super::program::edit_program(&mut v.program, key, text).is_some() {
         return Ok(v);

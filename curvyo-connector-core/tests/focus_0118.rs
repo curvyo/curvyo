@@ -138,6 +138,7 @@ fn status(state: State, target: Option<[f64; 2]>, requested_by: Option<&str>) ->
         tool_change: None,
         addon_failure: None,
         hook_armed: false,
+        change: None,
     }
 }
 

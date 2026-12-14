@@ -55,6 +55,8 @@ fn kind(message: &Message) -> Kind {
         | Message::MovePath { .. }
         | Message::JogKeep
         | Message::GoToPoint { .. }
+        | Message::ConfirmChangeRow { .. }
+        | Message::RetryChange
         | Message::SetZero { .. } => Kind::Motion,
         Message::WriteSettings { .. }
         | Message::ReadPoints
@@ -84,6 +86,7 @@ fn kind(message: &Message) -> Kind {
         | Message::SettingsLocks { .. }
         | Message::JogArm { .. }
         | Message::SubmitJob { .. }
+        | Message::SubmitChangePlan { .. }
         | Message::JobChunk { .. }
         | Message::Start { .. }
         | Message::Pause

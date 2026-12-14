@@ -1,0 +1,1 @@
+{"type":"SubmitChangePlan","job_id":"67e55044-10b1-426f-9247-bb680e5fe0c8","plan":{"safe_z":-5.0,"changes":[{"tool":2,"reference":false,"holds":[{"line":7,"rows":["stopped","z_safe","spindle_off","motors_held","tool_in","z_is_set","release"]}]}]}}

@@ -108,6 +108,15 @@ pub const REGISTRY: &[Feature] = &[
         since: FIRST_RELEASE,
         used: features_used::cnc_program_lines,
     },
+    // The copy's `change_setup` (`specs/3q0n` slice 7, ADR 5r7c): an older build writes the job
+    // file without the plate or sensor moves, so it must not export or send it.
+    Feature {
+        name: "cnc.tool_change",
+        v: 1,
+        level: Level::Readonly,
+        since: FIRST_RELEASE,
+        used: features_used::cnc_tool_change,
+    },
     // An embroidery operation of kind `lettering` (with `trim` in `op_settings`): a new operation
     // kind, which an older build shows as unknown and skips (ADR dqvc decision 4).
     Feature {

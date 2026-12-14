@@ -193,6 +193,11 @@ pub enum AdminEvent {
     },
     /// An owner asked whether the input hook is armed.
     JogArmStatus,
+    /// An owner confirmed a row of a tool change or released it (`specs/3q0n` S7-C20).
+    ChangeConfirm {
+        /// The change's number, its tool and the row's key.
+        detail: String,
+    },
     /// An `ApplyConfig` added the input hook `id`; its client is `client`.
     InputHookAdded {
         /// The `[[inputs]]` id.
@@ -316,6 +321,7 @@ impl AdminEvent {
             Self::JogArmed => ("jog-armed", String::new(), String::new()),
             Self::JogDisarmed { cause } => ("jog-disarmed", cause.clone(), String::new()),
             Self::JogArmStatus => ("jog-arm-status", String::new(), String::new()),
+            Self::ChangeConfirm { detail } => ("change-confirm", detail.clone(), String::new()),
             Self::InputHookAdded { id, client } => ("input-hook-added", id.clone(), client.clone()),
             Self::SettingsUnlocked { keys, local } => (
                 "settings-unlocked",

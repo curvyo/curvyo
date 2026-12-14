@@ -229,6 +229,7 @@ impl Machine {
             if let Some(held) = self.held.as_mut() {
                 held.people.started_by = Some(peer.name.clone());
             }
+            self.begin_guide(job_id, out);
             out.commands.push(ControllerCommand::Start { job_id });
             self.set(State::Running, out);
         }
@@ -291,10 +292,52 @@ impl Machine {
             return;
         };
         let job_id = held.job.job_id;
-        if !resume {
-            held.people.started_by = Some(requested_by.clone());
+        if resume {
+            // At a hold of a tool change the owner's press is the guide's Release, under its
+            // rules: the member's request never stands in for an open row (S7-C16, S7-C20).
+            self.state = State::Paused;
+            let owner = owner.cloned().unwrap_or_else(Peer::host);
+            let before = out.messages.len();
+            if self.guide_resume(&owner, out) {
+                let refused = out.messages[before..]
+                    .iter()
+                    .any(|m| matches!(m, Message::Error { .. }));
+                if !refused {
+                    self.confirm_people(job_id, requested_by, confirmed_by, resume, out);
+                }
+                return;
+            }
         }
-        held.people.confirmed_by.clone_from(&confirmed_by);
+        self.confirm_people(job_id, requested_by, confirmed_by, resume, out);
+        if resume {
+            self.control(&Message::Resume { skip_addons: false }, out);
+            if self.state == State::Paused {
+                // A confirming controller resumes on `Resumed`; until then the job is paused.
+                out.messages.push(self.status());
+            }
+        } else {
+            self.begin_guide(job_id, out);
+            out.commands.push(ControllerCommand::Start { job_id });
+            self.set(State::Running, out);
+        }
+    }
+
+    /// The held job's people and the confirmation `admin.log` records for a start or resume
+    /// that waited and now runs.
+    fn confirm_people(
+        &mut self,
+        job_id: Uuid,
+        requested_by: String,
+        confirmed_by: Option<String>,
+        resume: bool,
+        out: &mut Output,
+    ) {
+        if let Some(held) = self.held.as_mut() {
+            if !resume {
+                held.people.started_by = Some(requested_by.clone());
+            }
+            held.people.confirmed_by.clone_from(&confirmed_by);
+        }
         out.confirmed = Some(Confirmation {
             job_id: Some(job_id),
             requested_by,
@@ -305,16 +348,5 @@ impl Machine {
                 Confirms::Start
             },
         });
-        if resume {
-            self.state = State::Paused;
-            self.control(&Message::Resume { skip_addons: false }, out);
-            if self.state == State::Paused {
-                // A confirming controller resumes on `Resumed`; until then the job is paused.
-                out.messages.push(self.status());
-            }
-        } else {
-            out.commands.push(ControllerCommand::Start { job_id });
-            self.set(State::Running, out);
-        }
     }
 }

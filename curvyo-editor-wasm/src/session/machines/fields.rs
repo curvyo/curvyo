@@ -457,15 +457,42 @@ pub(super) fn cnc_fields(v: &curvyo_cnc_core::CncValues, builtin: bool) -> Vec<M
     // Change height on a manual change, the probe and its fields where the controller reads
     // GRBL's probe words (`specs/t049-cnc-controllers` ux-notes 5, criterion 19).
     let (manual, probe) = (v.output_format.manual_change(), v.output_format.probe());
+    // With a description the Set up tab owns the probe: one plain line replaces its fields
+    // (`specs/3q0n` S7-C24, UX 11.13); a dialect that ignores the description says so.
+    let described = v
+        .change_setup
+        .as_ref()
+        .filter(|_| v.output_format.uses_change_setup());
     out.extend(
         cnc_change_fields(&v.change, builtin)
             .into_iter()
             .filter(|f| match f.key {
                 "spin_up_s" => true,
                 "change_height_mm" => manual,
-                _ => probe,
+                _ => probe && described.is_none(),
             }),
     );
+    if let Some(setup) = described {
+        let text = FieldKind::Text;
+        out.push(field(
+            "tool_change",
+            "Tool change",
+            setup.scenario().label().to_owned(),
+            "",
+            text,
+            true,
+        ));
+    } else if !v.output_format.uses_change_setup() {
+        let text = FieldKind::Text;
+        out.push(field(
+            "tool_change_scenarios",
+            "Tool change scenarios",
+            "Manual only, no live link".to_owned(),
+            "",
+            text,
+            true,
+        ));
+    }
     // Send's connector sits in the Connection group (`0161` criterion 100), not among the fields.
     out
 }

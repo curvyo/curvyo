@@ -3830,3 +3830,39 @@ without its default features, so no arm64 `libudev` should be needed, but that i
 (10) **The arm ends** also for a waiting start, Home, frame or point at the machine (`AwaitingLocalStart`) and for
 any controller state word (Door, Check, Sleep, Hold), not only at a job start, Hold and Alarm; the tool change's
 hold keeps it (the app's devices jog there too).
+
+## Machine setup and jog, slice 7: tool change, manual scenarios and the guide (`specs/3q0n`)
+
+(1) **Not covered: simulator not integrated (S7-C22).** The SIM part (SIM-T1 and SIM-T3 repeating
+scenarios B to D on grblHAL) waits for the ADR `simulator-integration`; slice 7 is verified on the
+virtual GRBL alone (`curvyo-connector-io/tests/tool_change_3q0n_s7.rs`).
+(2) **Set up steps (S7-C24, S7-C25, `ux-notes.md` 11.10) built without the jog pad.** Tool change, Change position and
+Plate, Sensor or Plate on the workpiece are in the Set up tab after Test runs, written once into the machine record
+(the open pages follow through the Machines tab's update, Proposal). Not built inside the steps: the `JogPad` and the
+footer Stop (the Jog tab moves the head; the answers are kept per profile while the app runs, and Set from here takes
+the head's reported machine position), the first line "Not read yet." with its Read button, the "Home first" cause of
+Set from here, and the tool changer row of slice 9. The probe feed is 10 to 500 mm/min (the unit of `0161`), not the
+1 to 1,000 of the notes.
+(3) **Not built: the canvas markers (11.11) and the guide's facts line (11.3).** The change, plate and sensor
+positions are not drawn on the canvas. The Play bar and 3D footer tool line (S7-C18, from `tool_order::tool_line`),
+the Machines tab line, the Output check and the live regions (`ToolChangeAnnouncer.tsx`, mounted beside the guide in
+the Operations tab and not in `App.tsx`: the status is read there) are built.
+(4) **A restart into a planned job** carries the plan and needs a homed machine; it is refused with words for a job with
+a tool length sensor ("start the job over": the offset is the connector's and a restart cannot assume it) and for a
+line inside a change. S7-C6's "snap back to the first line of the change" is not built (a plan has no first line).
+The restart's own line rule already refuses every line after a `G53` ("Cannot rebuild the state before line n: G53"),
+so a restart after the first change is not offered whatever the plan.
+(6) **Probe failure unlocks at once.** On `ALARM:4`/`5` or an `error:` on a measuring line the connector parks the
+stream and sends `$X` itself (ADR bnmk decision 6 says Retry sends it), so that Jog and Home work in the failure;
+Retry sends `$X` again, then `G53 G0 Z<safe>` and the measuring lines.
+(7) **GRBL's `ok` after an alarm 4 or 5 is assumed** (`mc_probe_cycle` returns and `gc_execute_line` answers
+`ok`), and the virtual GRBL now does so; a controller that sends none leaves the failed probe line in flight and
+Retry is not taken until a reset. Not verified on a real controller.
+(8) **A probe line goes alone** (`gcode_line::is_system` also matches `G38.2`): nothing is sent behind it until its
+answer, so an alarm cannot leave lines for GRBL to answer `error:9`. The head stops before and after a probe.
+(9) **`A:` reading.** An absent `A:` counts as "off" only in a report that carries the override block (`Ov:`);
+reports without either say nothing, and You rows are offered unless a report showed the spindle on.
+(10) **The travel check** takes `$130` to `$132` from the controller's read settings (`Session::read_travel`) and GRBL's
+negative space `[-size, 0]` before a read. The homing direction (`$23`) is not used: GRBL's machine space is negative
+whichever way it homes, and no setting reports a build that forces positive space (ADR 5r7c risk); such a machine
+sees a valid description refused until that is read.

@@ -12,6 +12,7 @@ pub mod addon;
 mod admin;
 mod assembly;
 mod axis_values;
+pub mod change_guide;
 mod codec;
 mod config;
 mod count;

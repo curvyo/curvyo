@@ -86,6 +86,8 @@ pub struct VirtualGrbl {
     busy: f64,
     /// The machine Z of the probe plate's top; `None`: the probe never touches.
     probe_z: Option<f64>,
+    /// The last probe's contact point and whether it touched: what `$#` prints as `[PRB:]`.
+    last_prb: ([f64; 3], bool),
     /// An `M0` holds: no line is taken and its `ok` waits for the cycle start.
     paused: bool,
     /// The probe move that runs: its kind and where it ends; its line is answered at the end.
@@ -125,6 +127,7 @@ impl VirtualGrbl {
             reports: 0,
             busy: 0.0,
             probe_z: None,
+            last_prb: ([0.0; 3], false),
             paused: false,
             probing: None,
             spindle_stopped: None,
@@ -451,7 +454,10 @@ impl VirtualGrbl {
                 } => {
                     self.modal = *modal;
                     let Some(end) = probe(kind, self.planned, target, self.probe_z) else {
+                        // GRBL 1.1's `mc_probe_cycle` raises the alarm and bails; the line is
+                        // still answered `ok`.
                         self.probe_alarm(codes::ALARM_PROBE_FAIL_INITIAL);
+                        self.print("ok");
                         return true;
                     };
                     if let Some(b) = block(self.planned, end.at, false, feed_mm_min, &self.settings)
@@ -494,11 +500,15 @@ impl VirtualGrbl {
         };
         self.pos = end.at;
         self.planned = end.at;
+        let p = end.at;
+        self.last_prb = (p, end.contact);
         if !end.contact && kind.alarm {
+            // Alarm 5, the probe report with no contact, and the line's `ok`, in GRBL 1.1's order.
             self.probe_alarm(codes::ALARM_PROBE_FAIL_CONTACT);
+            self.print(&format!("[PRB:{:.3},{:.3},{:.3}:0]", p[0], p[1], p[2]));
+            self.print("ok");
             return;
         }
-        let p = end.at;
         let contact = u8::from(end.contact);
         self.print(&format!(
             "[PRB:{:.3},{:.3},{:.3}:{contact}]",

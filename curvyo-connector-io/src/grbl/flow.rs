@@ -60,6 +60,11 @@ impl Flow {
         self.answered
     }
 
+    /// A rewound stream counts `n` lines less as answered (a retry of the measuring lines).
+    pub fn uncount(&mut self, n: u32) {
+        self.answered = self.answered.saturating_sub(n);
+    }
+
     /// Bytes in flight.
     #[must_use]
     pub fn used(&self) -> usize {

@@ -106,6 +106,7 @@ fn m1_home_and_homing_match_their_golden_files() {
                 tool_change: None,
                 addon_failure: None,
                 hook_armed: false,
+                change: None,
             },
         ),
         (
@@ -128,6 +129,7 @@ fn m1_home_and_homing_match_their_golden_files() {
                 tool_change: None,
                 addon_failure: None,
                 hook_armed: false,
+                change: None,
             },
         ),
     ];

@@ -47,6 +47,9 @@ pub struct CncValues {
     pub connection: Connection,
     /// The header and footer lines of the job file (record format 16, ADR hg07).
     pub program: curvyo_library_core::ProgramLines,
+    /// How a tool is changed on this machine (record format 18, `specs/3q0n` slice 7); `None`
+    /// writes the job exactly as before the description existed.
+    pub change_setup: Option<crate::change_setup::ChangeSetup>,
 }
 
 impl CncValues {

@@ -3,6 +3,8 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { GLYPH, SMALL } from "@/components/workbench/machineStyles";
 import { JobList } from "@/components/panel/JobList";
+import { ToolChangeAnnouncer } from "@/components/panel/ToolChangeAnnouncer";
+import { ToolChangeGuide } from "@/components/panel/ToolChangeGuide";
 import { FrameRow } from "@/components/panel/FrameRow";
 import { Toolbar, focusToolbar } from "@/components/panel/MachineToolbar";
 import { SafetyChecklist } from "@/components/panel/SafetyChecklist";
@@ -199,6 +201,7 @@ function ControlsBody({
   // "Jogging" is not said either: each step would be read (`specs/0118` W23); nor are a go to
   // point's "Focus point" and "Pulse", one press of many (W58).
   const quiet =
+    Boolean(status?.change) ||
     ["Jogging", "Focusing", "Pulsing"].includes(status?.state.name ?? "") ||
     (status?.state.name === "Ready" && (model.entry.startStep || (startedJob !== null && startedJob === status.job?.job_id)));
   // A refused page send while a job is held reads under that job's line, said once (P17).
@@ -215,6 +218,17 @@ function ControlsBody({
         onUnlockFocus={() => (unlockHadFocus.current = true)}
         addonPaused={addonPause !== null}
       />
+      <ToolChangeAnnouncer view={status?.change ?? null} owner={model.entry.session?.role !== "Member"} />
+      {status?.change ? (
+        <ToolChangeGuide
+          view={status.change}
+          of={null}
+          owner={model.entry.session?.role !== "Member"}
+          onConfirm={model.change.confirm}
+          onRetry={model.change.retry}
+          idle={model.entry.busy === null}
+        />
+      ) : null}
       <JobList model={model} family={machine} compact={asking !== null} />
       <p role="status" className="sr-only">
         {polite}

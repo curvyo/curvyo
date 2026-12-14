@@ -17,6 +17,8 @@ mod acceptance_3q0n_s1b_tester;
 mod acceptance_3q0n_s3_tester;
 #[path = "acceptance_3q0n_s4c_tester.rs"]
 mod acceptance_3q0n_s4c_tester;
+#[path = "acceptance_3q0n_s7_tester.rs"]
+mod acceptance_3q0n_s7_tester;
 #[path = "acceptance_bn46_tester.rs"]
 mod acceptance_bn46_tester;
 #[path = "acceptance_t049_tester.rs"]
@@ -51,6 +53,8 @@ mod slice6_goldens;
 mod slice7_goldens;
 #[path = "t049_goldens.rs"]
 mod t049_goldens;
+#[path = "tool_change_3q0n_s7.rs"]
+mod tool_change_3q0n_s7;
 #[path = "tool_records.rs"]
 mod tool_records;
 

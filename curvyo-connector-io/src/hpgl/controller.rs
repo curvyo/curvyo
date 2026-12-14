@@ -225,6 +225,11 @@ impl Controller for HpglController {
             | ControllerCommand::Frame { .. }
             | ControllerCommand::Unlock
             | ControllerCommand::JogCancel
+            | ControllerCommand::ChangeRanges(_)
+            | ControllerCommand::ChangeLine(_)
+            | ControllerCommand::ChangeOffsets
+            | ControllerCommand::ChangeReplay { .. }
+            | ControllerCommand::ResumePlanned { .. }
             | ControllerCommand::SetZero { .. } => Vec::new(),
         }
     }

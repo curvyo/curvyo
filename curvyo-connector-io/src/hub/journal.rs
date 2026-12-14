@@ -163,6 +163,19 @@ impl Hub {
         }
     }
 
+    /// A tool-change row an owner confirmed, or its release: `change-confirm <change> <tool>
+    /// <row> <client>` from the guide, by the client (`specs/3q0n` S7-C20).
+    pub(super) fn log_change_confirm(&self, inner: &Inner, line: &str) {
+        let rest = line.strip_prefix("change-confirm ").unwrap_or(line);
+        let mut words = rest.splitn(4, ' ');
+        let detail: Vec<&str> = words.by_ref().take(3).collect();
+        let by = words.next().unwrap_or_default();
+        let event = AdminEvent::ChangeConfirm {
+            detail: detail.join(" "),
+        };
+        self.append_admin(inner, by, &event);
+    }
+
     /// A start, resume or home that waited ran: `admin.log` and the terminal (A14,
     /// `specs/0118` 37).
     pub(super) fn log_confirmation(&self, inner: &Inner, confirmation: &Confirmation) {

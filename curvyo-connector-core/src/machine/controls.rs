@@ -40,6 +40,8 @@ impl Machine {
                     return;
                 }
                 self.pause_pending = false;
+                // Stop ends a tool change at once, before the controller confirms it (S7-C17).
+                self.end_guide();
                 out.commands.push(ControllerCommand::Stop);
                 if self.confirm {
                     self.stop_pending = true;
@@ -89,6 +91,9 @@ impl Machine {
     pub(super) fn on_controller(&mut self, event: Event, out: &mut Output) {
         if self.state == State::NoController {
             self.on_no_controller(event, out);
+            return;
+        }
+        if self.guide_event(&event, out) {
             return;
         }
         let Some(event) = self.on_motion_event(event, out) else {
@@ -146,6 +151,9 @@ impl Machine {
                         self.disarm_hook(HookDisarmCause::State, out);
                     }
                     self.word = word;
+                    if self.busy_word_ends_change(out) {
+                        return;
+                    }
                     out.messages.push(self.status());
                     self.word_during_pulse(out);
                     self.word_during_jog(out);

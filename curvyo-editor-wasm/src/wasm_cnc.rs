@@ -19,8 +19,39 @@ fn message(result: Result<bool, String>) -> String {
     result.err().unwrap_or_default()
 }
 
+/// The guide's string table (`specs/3q0n` S7-C11): every row's label and chip, as JSON.
+#[wasm_bindgen]
+#[must_use]
+pub fn cnc_tool_change_strings_json() -> String {
+    crate::session::tool_change_strings_json()
+}
+
+/// The failure's two lines (what happened, what to do) for a `Failure` as the connector's
+/// status carries it (`{"code": "probe_no_contact", "text": ...}`), as JSON; `[]` when it
+/// does not read.
+#[wasm_bindgen]
+#[must_use]
+pub fn cnc_tool_change_failure_json(failure_json: &str) -> String {
+    crate::session::tool_change_failure_json(failure_json)
+}
+
+/// The Play bar's tool line for a guide view: `view_json` is the connector's `GuideView`.
+#[wasm_bindgen]
+#[must_use]
+pub fn cnc_tool_change_play_line(view_json: &str, of: u32, from_tool: Option<u32>) -> String {
+    crate::session::tool_change_play_line(view_json, of, from_tool)
+}
+
 #[wasm_bindgen]
 impl WasmSession {
+    /// The rows of every change of the active CNC page's job, each Waiting, for the guide
+    /// before a connector runs it and for the Play bar (`specs/3q0n` S7-C18); `[]` without a
+    /// description.
+    #[must_use]
+    pub fn cnc_change_views_json(&self) -> String {
+        self.session.cnc_change_views_json()
+    }
+
     /// The machine list of Add page with CNC.
     pub fn cnc_profiles_json(&self) -> String {
         self.session.cnc_profiles_json()

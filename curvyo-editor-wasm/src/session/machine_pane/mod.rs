@@ -3,6 +3,7 @@
 //! `curvyo-connector-core`'s (catalogue, tolerance, rows to write), the I/O is the app's.
 
 mod assistant;
+mod change_setup;
 mod devices;
 mod enabling;
 mod jog;
@@ -13,6 +14,8 @@ mod test_run_legs;
 mod test_run_view;
 mod test_run_wire;
 mod view;
+
+pub(in crate::session) use change_setup::read_text as read_change_text;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -539,6 +542,8 @@ impl Session {
 
 #[cfg(test)]
 mod assistant_tests;
+#[cfg(test)]
+mod change_setup_tests;
 #[cfg(test)]
 mod devices_tests;
 #[cfg(test)]

@@ -43,7 +43,9 @@ impl Machine {
             .map(|h| change_comment(&h.job.text, h.line))
             .unwrap_or_default();
         self.change_hold = Some(comment);
+        let answered = self.held.as_ref().map_or(0, |h| h.line);
         self.set(State::Paused, out);
+        self.guide_hold_reached(answered, out);
     }
 
     /// `SetZero`: written in the states a jog is taken in (`specs/0118` criterion 8) and during

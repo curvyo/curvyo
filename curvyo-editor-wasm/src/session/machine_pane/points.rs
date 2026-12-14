@@ -288,6 +288,34 @@ impl Session {
         (h > 0.0).then_some(h)
     }
 
+    /// The machine's travel from the controller's read `$130` to `$132` of profile `id`: GRBL's
+    /// negative space `[-size, 0]` (the homing direction does not move it unless the build forces
+    /// positive space, which no setting reports), each axis from `fallback` while its number
+    /// was not read.
+    pub(in crate::session) fn read_travel(
+        &self,
+        id: &str,
+        fallback: curvyo_cnc_core::MachineTravel,
+    ) -> curvyo_cnc_core::MachineTravel {
+        let Some(table) = self
+            .machine_pane
+            .models
+            .get(id)
+            .and_then(|m| m.read.as_ref())
+            .map(|r| &r.table)
+        else {
+            return fallback;
+        };
+        let size = |n: u16, axis: usize| {
+            table
+                .get(&SettingKey::of(n))
+                .and_then(|t| t.to_string().trim().parse::<f64>().ok())
+                .filter(|v| v.is_finite() && *v > 0.0)
+                .unwrap_or(-fallback.min[axis])
+        };
+        curvyo_cnc_core::MachineTravel::sized([size(130, 0), size(131, 1), size(132, 2)])
+    }
+
     pub(super) fn points_rates(&self, id: &str) -> ([Option<Feed>; 3], Option<TravelBox>) {
         let table: SettingsTable = self
             .machine_pane

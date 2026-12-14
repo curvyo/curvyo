@@ -39,6 +39,11 @@ pub struct Report {
     pub accessories: String,
     /// Free bytes of GRBL's receive buffer, the second number of `Bf:` (only when `$10` asks).
     pub rx_free: Option<usize>,
+    /// The report carried the override block (`Ov:`), which GRBL sends now and then: only there
+    /// does an absent `A:` mean nothing is on.
+    pub overrides: bool,
+    /// The input pins (`Pn:`); `P` is the probe.
+    pub pins: String,
 }
 
 impl Report {
@@ -46,6 +51,23 @@ impl Report {
     #[must_use]
     pub fn hold_complete(&self) -> bool {
         self.state == "Hold" && self.sub == Some(0)
+    }
+
+    /// What the report says about the spindle: `A:` shows it on or off, the override block without
+    /// `A:` shows it off, and a report with neither says nothing (S7-C13).
+    #[must_use]
+    pub fn spindle_report(&self) -> Option<bool> {
+        if self.accessories.is_empty() {
+            self.overrides.then_some(false)
+        } else {
+            Some(self.spindle_on())
+        }
+    }
+
+    /// Whether the probe pin is set (`Pn:P`); GRBL leaves `Pn:` out when no pin is.
+    #[must_use]
+    pub fn probe_closed(&self) -> bool {
+        self.pins.contains('P')
     }
 
     /// Whether the accessory field shows the spindle (the laser) on, `S` or `C`.
@@ -90,6 +112,8 @@ fn report(inner: &str) -> Option<Report> {
             "WPos" => out.wpos = axes(value),
             "WCO" => out.wco = axes(value),
             "A" => value.clone_into(&mut out.accessories),
+            "Pn" => value.clone_into(&mut out.pins),
+            "Ov" => out.overrides = true,
             "Bf" => out.rx_free = value.split(',').nth(1).and_then(|n| n.parse().ok()),
             _ => {}
         }

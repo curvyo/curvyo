@@ -76,6 +76,9 @@ mod t049_tests;
 pub(in crate::session) mod tabs;
 #[cfg(test)]
 mod tests;
+pub(in crate::session) mod tool_change;
+#[cfg(test)]
+mod tool_change_tests;
 mod tool_commands;
 mod tool_library;
 #[cfg(test)]

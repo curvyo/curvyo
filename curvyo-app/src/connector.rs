@@ -431,6 +431,15 @@ fn command_message(
         // An owner's Resume without the add-on (`specs/qg91-machine-heads` criterion 53).
         "resume_without_addons" => Message::Resume { skip_addons: true },
         "stop" => Message::Stop,
+        // The tool-change guide (`specs/3q0n` S7): an owner presses a row, or asks for the probe
+        // again after it did not touch.
+        "retry_change" => Message::RetryChange,
+        other if other.starts_with("confirm_change_") => Message::ConfirmChangeRow {
+            row: serde_json::from_value(serde_json::Value::String(
+                other["confirm_change_".len()..].to_owned(),
+            ))
+            .ok()?,
+        },
         // Leaves GRBL's alarm lock (`specs/0127` G14, Frage 239 B); only in `Alarm`.
         "unlock" => Message::Unlock,
         // The homing cycle (`specs/0118`); the connector refuses it while a job runs.
@@ -846,6 +855,7 @@ mod tests {
             tool_change: None,
             addon_failure: None,
             hook_armed: false,
+            change: None,
         }
     }
 

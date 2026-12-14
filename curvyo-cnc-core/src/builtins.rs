@@ -48,6 +48,7 @@ impl Builtin {
                 change: ToolChange::default_for(Length::from_mm(5.0), Length::from_mm(60.0)),
                 connection: Connection::default(),
                 program: curvyo_library_core::ProgramLines::default(),
+                change_setup: None,
             },
             shape: curvyo_library_core::MachineShape::default(),
             points: curvyo_library_core::ReferencePoints::default(),

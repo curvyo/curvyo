@@ -82,7 +82,9 @@ impl FakeController {
                     self.paused = false;
                 }
                 ControllerCommand::Pause => self.paused = true,
-                ControllerCommand::Resume => self.paused = false,
+                ControllerCommand::Resume | ControllerCommand::ResumePlanned { .. } => {
+                    self.paused = false;
+                }
                 ControllerCommand::Stop => self.streaming = None,
                 ControllerCommand::Unlock
                 | ControllerCommand::Home
@@ -97,6 +99,10 @@ impl FakeController {
                 | ControllerCommand::SetPoint { .. }
                 | ControllerCommand::MovePath { .. }
                 | ControllerCommand::WriteSettings { .. }
+                | ControllerCommand::ChangeRanges(_)
+                | ControllerCommand::ChangeLine(_)
+                | ControllerCommand::ChangeOffsets
+                | ControllerCommand::ChangeReplay { .. }
                 | ControllerCommand::SetZero { .. } => {}
             }
         }

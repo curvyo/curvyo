@@ -2,23 +2,26 @@
 // a few questions about what the machine looks like, and at the end the safe start values as
 // changed rows. It never writes by itself: Write is the Settings tab's Write for these rows.
 import { ArrowRight, ArrowUp, CircleCheck, CircleHelp, SlidersHorizontal, Square, Undo2, Upload } from "lucide-react";
-import { RadioGroup } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
 
 import { EntryField } from "@/components/panel/EntryField";
 import { LockGlyph, NumberValue, type RowCommands } from "@/components/machinePane/SettingRows";
+import { Cards, EDGE, type Choice, Words } from "@/components/machinePane/SetupCards";
 import { TestRunStep } from "@/components/machinePane/TestRunStep";
+import { ToolChangeStep } from "@/components/machinePane/ToolChangeSteps";
 import { Button } from "@/components/ui/button";
 import { GLYPH, iconButtonClass } from "@/components/ui/looks";
 import { AlertLine } from "@/components/ui/notice";
-import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useMachineControls } from "@/hooks/useMachineControls";
 import type { SettingsIo } from "@/hooks/useMachineSettingsIo";
 import { useTestRun } from "@/hooks/useTestRun";
+import { useToolChangeSetup } from "@/hooks/useToolChangeSetup";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
+import { jogCause } from "@/lib/machineControls";
 import { groupedValue } from "@/lib/machineSettingsView";
 import { runFooter } from "@/lib/machineTestRunView";
+import { type ChangeStepId, changeSteps, changeSummary, changeTitle, setHereCause } from "@/lib/toolChangeSetup";
 import { isTauri } from "@/platform/host";
 import {
   type AnswerField,
@@ -35,12 +38,6 @@ import {
   stepSummary,
   writeName,
 } from "@/lib/machineSetupView";
-
-interface Choice {
-  value: string;
-  label: string;
-  note?: string;
-}
 
 const SOURCES: Choice[] = [
   { value: "diode", label: "Diode" },
@@ -72,73 +69,6 @@ const LIMITS: Choice[] = [
   { value: "yes", label: "Yes" },
   { value: "no", label: "No" },
 ];
-
-const EDGE = "border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)]";
-
-/** Cards of one question: a radiogroup named by the question, each card named by label and note. */
-function Cards({
-  label,
-  choices,
-  value,
-  onPick,
-}: {
-  label: string;
-  choices: Choice[];
-  value: string | undefined;
-  onPick: (value: string) => void;
-}) {
-  return (
-    <div className="mt-2">
-      <p aria-hidden className="mb-1 text-xs text-[var(--panel-muted-fg)]">
-        {label}
-      </p>
-      <RadioGroup.Root
-        aria-label={label}
-        orientation="horizontal"
-        value={value ?? ""}
-        onValueChange={onPick}
-        className="grid grid-cols-2 gap-1 min-[440px]:grid-cols-4"
-      >
-        {choices.map((c) => (
-          <RadioGroup.Item
-            key={c.value}
-            value={c.value}
-            aria-label={c.note ? `${c.label}, ${c.note}` : c.label}
-            className={`flex min-h-12 flex-col items-center justify-center rounded-[5px] border px-1 py-1 text-center outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] ${EDGE} aria-checked:border-2 aria-checked:border-[var(--editor-accent)] aria-checked:bg-[var(--value-fill)]`}
-          >
-            <span className="text-xs text-[var(--toolbar-icon)]">{c.label}</span>
-            {c.note ? <span className="text-[11px] text-[var(--panel-muted-fg)]">{c.note}</span> : null}
-          </RadioGroup.Item>
-        ))}
-      </RadioGroup.Root>
-    </div>
-  );
-}
-
-function Words({
-  label,
-  choices,
-  value,
-  onPick,
-  onReturnFocus,
-}: {
-  label: string;
-  choices: Choice[];
-  value: string | undefined;
-  onPick: (value: string) => void;
-  onReturnFocus: () => void;
-}) {
-  return (
-    <ToggleGroup
-      label={label}
-      options={choices.map((c) => ({ value: c.value, label: c.label, tooltip: "", icon: null, text: c.label }))}
-      value={value ?? null}
-      onChange={onPick}
-      itemWidth={choices.length > 2 ? 76 : 64}
-      onReturnFocus={onReturnFocus}
-    />
-  );
-}
 
 /** One proposed row: dot, name, Was, and the proposed value as a field with its revert. */
 function ProposalRow({ row, narrow, commands }: { row: SetupRow; narrow: boolean; commands: RowCommands }) {
@@ -206,20 +136,29 @@ export function SetupTab({
   const mill = view.mill;
   const controls = useMachineControls(profileId, address, isTauri);
   const testRun = useTestRun(profileId, address, controls, io, workbenches);
+  // A mill goes on after Test runs with the tool change's steps (slice 7); a laser has none.
+  const change = useToolChangeSetup(profileId, io, mill);
+  const steps: (StepId | ChangeStepId)[] = [...STEPS, ...(change.facts === null ? [] : changeSteps(change.draft.scenario))];
+  const status = controls.entry.status;
+  const here = {
+    cause: setHereCause(!isTauri, jogCause(controls.entry, false), status?.state.name ?? null, status?.machine_position),
+    position: status?.machine_position ?? null,
+  };
   // A profile that has answers opens on its last step; a new one on the first.
   const [step, setStep] = useState(view.has_answers ? STEPS.indexOf("values") : 0);
   const [draft, setDraft] = useState<Answers>(view.answers);
   const byKey = useRef(false);
   const body = useRef<HTMLDivElement>(null);
   const write = useRef<HTMLButtonElement>(null);
+  const current = steps[step];
   useEffect(() => {
     if (!byKey.current) return;
     byKey.current = false;
-    if (STEPS[step] === "values") write.current?.focus();
+    if (current === "values") write.current?.focus();
     else body.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"], [role="radio"]')?.focus();
-  }, [step]);
+  }, [step, current]);
 
-  const id = STEPS[step];
+  const id = current;
   const pick = (field: AnswerField) => (value: string) => setDraft((d) => ({ ...d, [field]: value }));
   const commit = (answers: Answers, from: number, pressedByKey: boolean) => {
     const ok = io.send<boolean>((s) => s.machine_setup_answer(profileId, JSON.stringify(answers), Date.now()));
@@ -233,8 +172,9 @@ export function SetupTab({
   };
   const frame = draft.rigidity ?? rigidityFor(draft.kind);
   const shown: Answers = { ...draft, rigidity: frame };
-  const pressNext = (event: { detail: number }) => commit(stepAnswers(id, mill, shown, "leave"), step, event.detail === 0);
-  const pressUnknown = (event: { detail: number }) => commit(stepAnswers(id, mill, shown, "unknown"), step, event.detail === 0);
+  const base = (stepId: StepId | ChangeStepId): stepId is StepId => (STEPS as readonly string[]).includes(stepId);
+  const pressNext = (event: { detail: number }) => base(id) && commit(stepAnswers(id, mill, shown, "leave"), step, event.detail === 0);
+  const pressUnknown = (event: { detail: number }) => base(id) && commit(stepAnswers(id, mill, shown, "unknown"), step, event.detail === 0);
 
   const commands: RowCommands = {
     edit: (key, text) => {
@@ -246,7 +186,7 @@ export function SetupTab({
     onReturnFocus,
   };
 
-  const questions = (current: StepId) => {
+  const questions = (current: StepId | ChangeStepId) => {
     const words = (label: string, choices: Choice[], field: AnswerField) => (
       <div key={field} className="mt-2">
         <p className="mb-1 text-xs text-[var(--panel-muted-fg)]">{label}</p>
@@ -325,10 +265,12 @@ export function SetupTab({
         className="min-h-0 flex-1 overflow-y-auto px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--editor-accent)]"
       >
         <ol aria-label="Setup steps" className="flex flex-col gap-3">
-          {STEPS.map((stepId, i) => {
-            const title = STEP_TITLES[stepId];
+          {steps.map((stepId, i) => {
+            const title = base(stepId) ? STEP_TITLES[stepId] : changeTitle(stepId, change.draft.scenario);
             if (i < step) {
-              const summary = stepSummary(stepId, mill, draft);
+              const summary = base(stepId)
+                ? stepSummary(stepId, mill, draft)
+                : changeSummary(stepId, change.draft, change.skipped.includes(stepId));
               return (
                 <li key={stepId}>
                   <button
@@ -426,7 +368,34 @@ export function SetupTab({
                       ) : null}
                     </div>
                   ) : stepId === "test" ? (
-                    <TestRunStep run={testRun} commands={commands} narrow={narrow} onShowInSettings={onShowInSettings} onReturnFocus={onReturnFocus} />
+                    <>
+                      <TestRunStep run={testRun} commands={commands} narrow={narrow} onShowInSettings={onShowInSettings} onReturnFocus={onReturnFocus} />
+                      {steps.length > i + 1 ? (
+                        <div className="mt-3">
+                          <Button
+                            icon={ArrowRight}
+                            onClick={(event) => {
+                              byKey.current = event.detail === 0;
+                              setStep(i + 1);
+                            }}
+                          >
+                            Next
+                          </Button>
+                        </div>
+                      ) : null}
+                    </>
+                  ) : !base(stepId) ? (
+                    <ToolChangeStep
+                      step={stepId}
+                      last={i === steps.length - 1}
+                      setup={change}
+                      here={here}
+                      onReturnFocus={onReturnFocus}
+                      onDone={(pressedByKey) => {
+                        byKey.current = pressedByKey;
+                        setStep(i + 1);
+                      }}
+                    />
                   ) : (
                     <>
                       {questions(stepId)}
@@ -455,8 +424,8 @@ export function SetupTab({
         </ol>
       </div>
       <footer className={`flex h-8 shrink-0 items-center justify-between border-t px-3 text-xs text-[var(--panel-muted-fg)] ${EDGE}`}>
-        <span>{STEPS[step] === "test" ? runFooter(stepFooter(step), testRun.view) : stepFooter(step)}</span>
-        {STEPS[step] === "test" ? (
+        <span>{steps[step] === "test" ? runFooter(stepFooter(step, steps.length), testRun.view) : stepFooter(step, steps.length)}</span>
+        {steps[step] === "test" ? (
           <Button
             variant="destructive"
             size="bar"

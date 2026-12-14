@@ -63,6 +63,7 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
                 tool_change: None,
                 addon_failure: None,
                 hook_armed: false,
+                change: None,
             },
         ),
         (
@@ -85,6 +86,7 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
                 tool_change: None,
                 addon_failure: None,
                 hook_armed: false,
+                change: None,
             },
         ),
         (
@@ -107,6 +109,7 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
                 tool_change: None,
                 addon_failure: None,
                 hook_armed: false,
+                change: None,
             },
         ),
         (

@@ -70,9 +70,9 @@ export const STEP_TITLES: Record<StepId, string> = {
 /** The five steps in order: four of slice 1b, Test runs of slice 4b. */
 export const STEPS: readonly StepId[] = ["look", "drives", "limits", "values", "test"];
 
-/** "Step 2 of 4". */
-export function stepFooter(step: number): string {
-  return `Step ${step + 1} of ${STEPS.length}`;
+/** "Step 2 of 5"; a mill counts the steps of the tool change too (`count`, slice 7). */
+export function stepFooter(step: number, count: number = STEPS.length): string {
+  return `Step ${step + 1} of ${count}`;
 }
 
 /** The questions a step asks, by answer field; Safe values asks none. */

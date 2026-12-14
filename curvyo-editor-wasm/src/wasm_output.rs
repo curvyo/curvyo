@@ -50,6 +50,10 @@ pub struct WasmSentJob {
     pub mode: Option<String>,
     /// A plotter job's step in µm for the connector's cut meter; `undefined` for G-code.
     pub step_um: Option<u32>,
+    /// The tool-change plan of a CNC job with a description, as JSON (`specs/3q0n` slice 7);
+    /// `undefined` otherwise.
+    #[wasm_bindgen(getter_with_clone)]
+    pub plan_json: Option<String>,
 }
 
 #[wasm_bindgen]
@@ -273,6 +277,10 @@ impl WasmSession {
             dialect: job.shape.dialect_word().to_owned(),
             mode: job.shape.mode_word().map(str::to_owned),
             step_um: job.step_um,
+            plan_json: job
+                .plan
+                .as_ref()
+                .and_then(|p| serde_json::to_string(p).ok()),
         })
     }
 

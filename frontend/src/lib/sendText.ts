@@ -23,6 +23,8 @@ const NOT_STARTED: Record<string, string> = {
   UnknownJob: "The connector holds another job",
   ConnectionLost: "Connection lost",
   HomeRequired: "Home the machine first",
+  // A sensor change cannot store its offset on a connector without the guide (`specs/3q0n` S7-C6).
+  TooOld: "Tool length sensor needs a newer connector",
 };
 
 /** "Not started: <reason>" from the host's reason code (`0134` UX notes section 6). */

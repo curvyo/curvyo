@@ -18,6 +18,10 @@ pub const SPINDLE_STOP: u8 = 0x9E;
 /// The tolerance below which a position counts as unchanged, in millimetres.
 const SAME_POSITION_MM: f64 = 1e-6;
 
+/// GRBL's alarm when the probe is closed before the probing move.
+const PROBE_NOT_OPEN: u16 = 4;
+/// GRBL's alarm when the probe did not touch within its travel.
+const PROBE_NO_CONTACT: u16 = 5;
 /// GRBL's alarm for a reset while moving.
 const RESET_WHILE_MOVING: u16 = 3;
 
@@ -124,7 +128,16 @@ impl GrblController {
         self.state.clone_from(&report.state);
         self.update_position(report);
         self.update_word(report);
-        if report.state == "Alarm" && !self.alarmed {
+        if report.state != "Alarm" {
+            self.parked = false;
+        }
+        if self.change_planned {
+            self.events.push(Event::ChangeReport {
+                spindle_on: report.spindle_report(),
+                probe_pin: Some(report.probe_closed()),
+            });
+        }
+        if report.state == "Alarm" && !self.alarmed && !self.parked {
             self.raise_alarm();
         } else if report.state == "Idle" && self.alarmed {
             self.alarmed = false;
@@ -207,11 +220,27 @@ impl GrblController {
             && stream.all_answered()
             && report.state == "Idle"
             && stream.finished_at_report.is_some_and(|r| reports > r);
-        if complete {
-            let elapsed_ms = stream.elapsed_ms();
-            self.stream = None;
-            self.events.push(Event::JobFinished { elapsed_ms });
+        if !complete || !self.length_cleared(reports) {
+            return;
         }
+        if let Some(stream) = self.stream.take() {
+            self.events.push(Event::JobFinished {
+                elapsed_ms: stream.elapsed_ms(),
+            });
+        }
+    }
+
+    /// Whether no tool length the connector set outlives the job: when one is set, `G49` goes
+    /// out and the job ends only after its answer and a later report (S7-C6, ADR 5r7c).
+    fn length_cleared(&mut self, reports: u64) -> bool {
+        if self.tool_length {
+            self.write_g49();
+            if let Some(stream) = self.stream.as_mut() {
+                stream.finished_at_report = Some(reports);
+            }
+            return false;
+        }
+        !self.clearing_length || self.owed.is_empty()
     }
 
     /// `ok` (`code` `None`) or `error:<code>`.
@@ -227,6 +256,7 @@ impl GrblController {
                 }
                 Owed::SettingLine(_) => self.on_write_line_answer(code),
                 Owed::Points(_) => self.on_points_answer(code),
+                Owed::Offsets => self.offsets_pending = false,
                 Owed::Line(_) => {}
             }
             return;
@@ -260,6 +290,11 @@ impl GrblController {
             self.events.push(Event::Homed);
         }
         if let Some(code) = code.filter(|_| !stopping) {
+            if self.measuring_line() {
+                // A measuring line of a tool change failed: the job stays held (S7-C9).
+                self.park_probe(texts::failed_at(job_line, &texts::error_text(code)));
+                return;
+            }
             let detail = texts::failed_at(job_line, &texts::error_text(code));
             self.begin_stop(Some(detail), at);
         }
@@ -273,6 +308,12 @@ impl GrblController {
             self.home_alarmed = true;
         }
         if self.alarmed && !homing {
+            return;
+        }
+        if matches!(code, PROBE_NO_CONTACT | PROBE_NOT_OPEN) && self.measuring_line() {
+            // The probe did not touch or was closed at the start: the stream stays held at its
+            // measuring lines, GRBL is unlocked, and the guide offers Retry (S7-C9).
+            self.park_probe(texts::alarm_text(code));
             return;
         }
         self.alarm_code = Some(code);
@@ -317,6 +358,9 @@ impl GrblController {
     /// A banner: the stop's reset, the reset after an alarm, or a reset nobody here asked for.
     pub(super) fn on_banner(&mut self) {
         self.owed.clear();
+        // A reset clears GRBL's tool length offset (ADR 5r7c decision 6).
+        self.tool_length = false;
+        self.clearing_length = false;
         self.end_settings(texts::READ_RESET);
         self.end_points(texts::POINTS_RESET);
         self.locked = false;

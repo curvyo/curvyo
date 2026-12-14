@@ -82,6 +82,24 @@ export interface StatusMessage {
   addon_failure?: { id: string; cause: string } | null;
   /** The connector's jog device (an input hook) is armed and may jog (`specs/3q0n` S6-C8); absent when false. */
   hook_armed?: boolean;
+  /** The tool-change guide of the change the job stands in (`specs/3q0n` S7-C11); absent otherwise. */
+  change?: GuideView | null;
+}
+
+/** How a row of the guide stands (`RowState` in `curvyo-connector-core`). */
+export type GuideRowState = "waiting" | "done" | "confirmed" | "failed";
+
+/** The guide of one change as the connector sends it (`GuideView`, ADR bnmk decision 1). */
+export interface GuideView {
+  change: number;
+  tool: number;
+  reference?: boolean;
+  /** The hold the job stands at; absent while the measuring lines run. */
+  hold?: number | null;
+  rows: { row: string; state: GuideRowState }[];
+  offered: boolean;
+  ready: boolean;
+  failure?: { code: string; text?: string } | null;
 }
 
 /** Who this app is on the connector (`specs/0128` A26): from the login answer, not stored. */

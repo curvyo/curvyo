@@ -41,6 +41,8 @@ mod acceptance_3q0n_s4_tester;
 mod acceptance_3q0n_s4b_tester;
 #[path = "acceptance_3q0n_s4c_tester.rs"]
 mod acceptance_3q0n_s4c_tester;
+#[path = "acceptance_3q0n_s7_tester.rs"]
+mod acceptance_3q0n_s7_tester;
 #[path = "avahi_0173.rs"]
 mod avahi_0173;
 #[path = "avahi_browse_0173.rs"]
@@ -167,6 +169,8 @@ mod service_setup_0128;
 mod shutdown_0169;
 #[path = "test_run_3q0n_s4b.rs"]
 mod test_run_3q0n_s4b;
+#[path = "tool_change_3q0n_s7.rs"]
+mod tool_change_3q0n_s7;
 #[path = "trust.rs"]
 mod trust;
 #[path = "watch_service_zxzg.rs"]

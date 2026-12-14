@@ -59,6 +59,9 @@ export interface MachineControlsModel {
      * typed step and speed, which stay off until the link is renewed (`specs/3q0n` S4-C5). */
     unsupported: boolean;
   };
+  /** The tool-change guide's presses (`specs/3q0n` S7-C16): Confirm of a You row (Measure and
+   * Release are the Resume) and Retry probe; each is one command to the connector. */
+  change: { confirm: (row: string) => void; retry: () => void };
   /** A press of the Focus point mode (`specs/0118` 34): the target in job file mm and the
    * profile's pulse; resolves with whether the connector took it. */
   goToPoint: (x: number, y: number, pulse: FocusPulse | null) => Promise<boolean>;
@@ -329,9 +332,24 @@ export function useMachineControls(profileId: string, address: string, enabled: 
     return answer.kind === "done";
   };
 
+  const changeCommand = (command: string) => {
+    if (!enabled) return;
+    void invoke<CommandAnswer>("connector_command", { profileId, address, command })
+      .then(async (answer) => {
+        if (answer.kind === "failed") fail(answer.error);
+        else await refresh();
+      })
+      .catch(() => show({ text: BUSY_TEXT, failure: true }));
+  };
+  const change = {
+    confirm: (row: string) => changeCommand(`confirm_change_${row}`),
+    retry: () => changeCommand("retry_change"),
+  };
+
   return {
     entry,
     own: { sending: entry.busy === "send", failure },
+    change,
     goToPoint,
     send,
     command,

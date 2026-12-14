@@ -48,6 +48,7 @@ fn status(
         tool_change: None,
         addon_failure: None,
         hook_armed: false,
+        change: None,
     }
 }
 
@@ -265,6 +266,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 tool_change: None,
                 addon_failure: None,
                 hook_armed: false,
+                change: None,
             },
         ),
         (
@@ -287,6 +289,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 tool_change: None,
                 addon_failure: None,
                 hook_armed: false,
+                change: None,
             },
         ),
         (
@@ -346,6 +349,7 @@ fn every_error_code_is_fixed_by_the_golden_file() {
     let (service, locks) = service.split_at(1);
     let (locks, points) = locks.split_at(2);
     let (points, arm) = points.split_at(1);
+    let (arm, change) = arm.split_at(2);
     assert_eq!(
         serde_json::to_string(old).unwrap(),
         fixture("errors/codes.json")
@@ -377,6 +381,10 @@ fn every_error_code_is_fixed_by_the_golden_file() {
     assert_eq!(
         serde_json::to_string(arm).unwrap(),
         fixture("errors/codes_3q0n_s6.json")
+    );
+    assert_eq!(
+        serde_json::to_string(change).unwrap(),
+        fixture("errors/codes_3q0n_s7.json")
     );
 }
 
