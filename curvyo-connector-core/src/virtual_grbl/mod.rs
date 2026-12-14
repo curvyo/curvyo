@@ -97,6 +97,9 @@ pub struct VirtualGrbl {
     /// The scripted true steps per mm of each axis (a test double: the machine's real scale, which
     /// may differ from `$100` to `$102`); `None`: the settings are true.
     true_steps: Option<[f64; 3]>,
+    /// A scripted refusal (a test double): a line that starts with the text answers
+    /// `error:<code>` and does nothing else.
+    scripted_error: Option<(String, u16)>,
     /// Every move finished, in order.
     pub executed: Vec<Executed>,
     /// What a sender did wrong: an overflowed buffer, a real-time byte inside a line.
@@ -135,6 +138,7 @@ impl VirtualGrbl {
             probing: None,
             spindle_stopped: None,
             true_steps: None,
+            scripted_error: None,
             executed: Vec::new(),
             faults: Vec::new(),
             lines: Vec::new(),
@@ -159,6 +163,17 @@ impl VirtualGrbl {
     /// steps the controller counts at `$100` to `$102` divided by these.
     pub fn script_true_steps(&mut self, steps_per_mm: [f64; 3]) {
         self.true_steps = Some(steps_per_mm);
+    }
+
+    /// Scripts a refusal: every later line that starts with `prefix` (GRBL strips blanks first: `M5S0`) answers `error:<code>` and
+    /// is not run (a test double for an `error:` on the last line of a block).
+    pub fn script_error(&mut self, prefix: &str, code: u16) {
+        self.scripted_error = Some((prefix.to_owned(), code));
+    }
+
+    /// Raises alarm `code` at once (a test double: a hard limit or a fault during a dwell).
+    pub fn raise_alarm(&mut self, code: u16) {
+        self.alarm(code);
     }
 
     /// Where the head really stands in mm: the controller's position scaled by `$100` to `$102`
@@ -415,6 +430,13 @@ impl VirtualGrbl {
         }
         if self.alarmed() {
             self.print(&format!("error:{}", codes::GCODE_LOCK));
+            return true;
+        }
+        if let Some((prefix, code)) = &self.scripted_error
+            && line.starts_with(prefix.as_str())
+        {
+            let code = *code;
+            self.print(&format!("error:{code}"));
             return true;
         }
         let mut modal = self.modal;

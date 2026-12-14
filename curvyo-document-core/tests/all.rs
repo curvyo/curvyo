@@ -387,6 +387,8 @@ mod pattern_format;
 mod pen_modes_format;
 #[path = "placed_pages.rs"]
 mod placed_pages;
+#[path = "power_ramp_format.rs"]
+mod power_ramp_format;
 #[path = "program_lines_format.rs"]
 mod program_lines_format;
 #[path = "project_colours_0022.rs"]

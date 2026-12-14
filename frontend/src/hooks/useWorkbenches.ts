@@ -387,6 +387,15 @@ export function useWorkbenches(editor: EditorSession) {
         run((session) => session.machine_calibrate_event(id, event, ctx, Date.now())),
       /** The leg the next press of Mark sends, or why there is none. */
       calibrateLegs: (id: string, ctx: string) => getSession()?.machine_calibrate_legs_json(id, ctx),
+      /** The Set up tab's Power step of `id` (`specs/3q0n` slice 12): its view for the link `ctx`. */
+      powerView: (id: string, ctx: string) => getSession()?.machine_power_view_json(id, ctx) ?? "null",
+      /** Place a ramp (`specs/3q0n` S12-C1): the Test grid tool on the active page; the refusal, empty when armed. */
+      placeRamp: (id: string) => run((session) => session.machine_place_ramp(id)) ?? "",
+      /** Whether a power ramp lies on the active page (S12-C7). */
+      holdsRamp: () => getSession()?.active_page_holds_ramp() ?? false,
+      /** One event of the step (a tick, a reading, a press, an end): the actions to do. */
+      powerEvent: (id: string, event: string, ctx: string) =>
+        run((session) => session.machine_power_event(id, event, ctx, Date.now())),
       /** How many settings of `id` differ from the controller (the toggle's pending dot). */
       settingsChanged: (id: string) => getSession()?.machine_settings_changed(id) ?? 0,
       /** A command on the session's Settings model; the machines view follows (the profile's own

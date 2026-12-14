@@ -115,7 +115,9 @@ pub use setup_test_events::{
 };
 pub use setup_test_levels::{AxisNumbers, Level, held_above_cap, levels, levels_of};
 pub use setup_test_run::{TestRun, step};
-pub use setup_units::{AccelMmS2, DeviationMm, LengthMm, RateMmMin, StepsPerMm, TOLERANCE, Triple};
+pub use setup_units::{
+    AccelMmS2, DeviationMm, LengthMm, RateMmMin, StepsPerMm, TOLERANCE, Triple, Watts,
+};
 pub use sources::{AddRefusal, Millis, SOURCES_FILE, SourceEntry, Sources, TokenRefusal};
 pub use verify::{sha256_hex, verify};
 pub use work_areas::{

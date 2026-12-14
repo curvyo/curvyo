@@ -196,6 +196,7 @@ impl MachineProfiles {
             connection: source.connection,
             shape: source.shape,
             points: source.points,
+            power_test: source.power_test,
             fixture_sets: source.fixture_sets,
             read_from_machine: source.read_from_machine,
             entered_over_read: source.entered_over_read,
@@ -353,6 +354,26 @@ impl MachineProfiles {
         Some(write_of(profile))
     }
 
+    /// Sets what the power test found on the user profile `id` (`specs/3q0n` S12-C4, C11). `None`
+    /// for the built-in, an unknown profile, an unchanged value or numbers out of range.
+    pub fn set_power_test(
+        &mut self,
+        id: &str,
+        power_test: crate::power_curve::PowerTest,
+        modified: i64,
+    ) -> Option<LibraryWrite> {
+        if !power_test.is_valid() {
+            return None;
+        }
+        let profile = self.user_mut(id)?;
+        if profile.power_test == power_test {
+            return None;
+        }
+        profile.power_test = power_test;
+        profile.modified = modified;
+        Some(write_of(profile))
+    }
+
     /// Deletes the user profile `id`. `None` for the built-in or an unknown profile.
     pub fn delete(&mut self, id: &str) -> Option<LibraryWrite> {
         let index = self.user.iter().position(|profile| profile.id == id)?;
@@ -392,7 +413,7 @@ mod tests {
         let (name, text) = record(4, "newer");
         entries.push((
             name,
-            text.replace("\"format_version\": 11", "\"format_version\": 15"),
+            text.replace("\"format_version\": 11", "\"format_version\": 16"),
         ));
         entries.push(("notes.txt".to_owned(), "{".to_owned()));
         let library = MachineProfiles::load(&entries);

@@ -4,7 +4,7 @@
 //! arms of the `#[non_exhaustive]` enums, so the callers match with a wildcard and stay as they are.
 //! No I/O, no clock: the caller passes everything in, and nothing here is stored.
 
-use crate::setup_units::{LengthMm, StepsPerMm};
+use crate::setup_units::{LengthMm, StepsPerMm, Watts};
 
 /// A correction above this many percent needs a second, agreeing measurement (S11-C2, ADR je51).
 pub const SECOND_ENTRY_PERCENT: f64 = 5.0;
@@ -19,6 +19,8 @@ pub const FAR_RATIO: (f64, f64) = (0.5, 2.0);
 pub enum Source {
     /// The maker typed it.
     Typed,
+    /// The maker typed the readings of a power meter (slice 12).
+    Meter,
 }
 
 impl Source {
@@ -27,6 +29,7 @@ impl Source {
     pub fn words(self) -> &'static str {
         match self {
             Self::Typed => "From your measurement",
+            Self::Meter => "From the power meter readings",
         }
     }
 }
@@ -55,6 +58,15 @@ pub enum Measured {
         commanded: LengthMm,
         /// The length the maker measured.
         measured: LengthMm,
+    },
+    /// The head's optical power: the power meter read `measured` at the full `S`, where the
+    /// profile has `old` (S12-C10). A proposal of this kind has no lengths: `commanded` and
+    /// `measured` of the [`Proposal`] are 0 mm.
+    Watts {
+        /// The head's `optical_power` now.
+        old: Watts,
+        /// The meter's reading at the full `S`.
+        measured: Watts,
     },
 }
 
@@ -91,6 +103,8 @@ impl Measurement {
 pub enum Quantity {
     /// Steps per mm.
     Steps(StepsPerMm),
+    /// Optical power in watts.
+    Watts(Watts),
 }
 
 /// How far the new value is from the old.
@@ -128,8 +142,19 @@ impl Proposal {
     /// The old and the new steps per mm of a steps proposal.
     #[must_use]
     pub fn steps(&self) -> Option<(f64, f64)> {
-        let (Quantity::Steps(old), Quantity::Steps(new)) = (self.old, self.new);
-        Some((old.0, new.0))
+        match (self.old, self.new) {
+            (Quantity::Steps(old), Quantity::Steps(new)) => Some((old.0, new.0)),
+            _ => None,
+        }
+    }
+
+    /// The old and the new watts of a power-scale proposal.
+    #[must_use]
+    pub fn watts(&self) -> Option<(f64, f64)> {
+        match (self.old, self.new) {
+            (Quantity::Watts(old), Quantity::Watts(new)) => Some((old.0, new.0)),
+            _ => None,
+        }
     }
 
     /// The change in percent.
@@ -212,11 +237,14 @@ fn positive(v: f64) -> bool {
 /// [`MeasureError`] for a zero, negative or non-finite number, or a result the controller cannot
 /// store (not finite, or `0.000` after rounding).
 pub fn correct(m: &Measurement) -> Result<Outcome, MeasureError> {
-    let Measured::Steps {
-        old,
-        commanded,
-        measured,
-    } = m.what;
+    let (old, commanded, measured) = match m.what {
+        Measured::Steps {
+            old,
+            commanded,
+            measured,
+        } => (old, commanded, measured),
+        Measured::Watts { old, measured } => return correct_watts(m, old, measured),
+    };
     if !positive(measured.0) {
         return Err(MeasureError::NotPositive);
     }
@@ -253,6 +281,60 @@ pub fn correct(m: &Measurement) -> Result<Outcome, MeasureError> {
     }))
 }
 
+/// The most watts a head's power may be (a sanity bound; the profile field accepts the same).
+pub const MAX_WATTS: f64 = 1_000_000.0;
+
+/// What the profile stores of a power: one decimal.
+#[must_use]
+pub fn round1(value: f64) -> f64 {
+    (value * 10.0).round() / 10.0
+}
+
+/// The power-scale kind of [`correct`]: the meter's reading at the full `S` becomes the head's
+/// `optical_power`, rounded to a tenth of a watt. A reading that rounds to the old value gives
+/// `WithinTolerance`; a second measurement is never asked for (the maker reads the proposal and
+/// presses).
+fn correct_watts(m: &Measurement, old: Watts, measured: Watts) -> Result<Outcome, MeasureError> {
+    if !positive(measured.0) {
+        return Err(MeasureError::NotPositive);
+    }
+    if !positive(old.0) {
+        return Err(MeasureError::BadOld);
+    }
+    let new = round1(measured.0);
+    if !positive(new) || new > MAX_WATTS {
+        return Err(MeasureError::Absurd);
+    }
+    let zero = LengthMm(0.0);
+    if (new - round1(old.0)).abs() < 5e-2 {
+        return Ok(Outcome::WithinTolerance { residual: zero });
+    }
+    Ok(Outcome::Propose(Proposal {
+        old: Quantity::Watts(old),
+        new: Quantity::Watts(Watts(new)),
+        change: Change::Percent((new - old.0) / old.0 * 100.0),
+        commanded: zero,
+        measured: zero,
+        source: m.source,
+        accuracy: m.accuracy,
+        needs_second_entry: false,
+        far: false,
+    }))
+}
+
+impl Measurement {
+    /// A power-scale measurement from a power meter: `measured` watts at the full `S` where the
+    /// head has `old`.
+    #[must_use]
+    pub fn meter_watts(old: Watts, measured: Watts) -> Self {
+        Self {
+            what: Measured::Watts { old, measured },
+            source: Source::Meter,
+            accuracy: Accuracy(LengthMm(0.0)),
+        }
+    }
+}
+
 /// The proposal `first` with its second measurement `again`: the two lengths agree within the
 /// accuracy, then the press is possible (`needs_second_entry` is cleared); else nothing is
 /// proposed.
@@ -264,7 +346,10 @@ pub fn second_entry(first: &Proposal, again: &Measurement) -> Result<Proposal, S
         old,
         commanded,
         measured,
-    } = again.what;
+    } = again.what
+    else {
+        return Err(SecondError::Other);
+    };
     if !positive(measured.0) {
         return Err(MeasureError::NotPositive.into());
     }

@@ -105,6 +105,20 @@ pub(crate) fn cnc_tool_changer(document: &Document) -> bool {
         .any(|copy| copy.get("changer").is_some_and(|v| !v.is_null()))
 }
 
+/// `laser.power_ramp`: a test grid's recipe has one row, the ramp shape (`specs/3q0n` S12-C1, ADR
+/// p4a3 decision 9); older readers refuse a recipe of fewer than 2 rows.
+pub(crate) fn laser_power_ramp(document: &Document) -> bool {
+    let tree = document.loro().get_tree(crate::document::OBJECTS_TREE);
+    crate::fragment::all_nodes(&tree).into_iter().any(|node| {
+        crate::test_grid_codec::is_grid_group(&tree, node)
+            && tree.get_meta(node).is_ok_and(|meta| {
+                crate::test_grid_codec::plain(&meta, crate::test_grid_codec::KEY_TEST_GRID)
+                    .and_then(|recipe| recipe.get("rows")?.get("count")?.as_u64())
+                    == Some(1)
+            })
+    })
+}
+
 /// `laser.grblhal`: a laser page's copy names the output format `grblhal`.
 pub(crate) fn laser_grblhal(document: &Document) -> bool {
     copies(document, LASER)
@@ -216,6 +230,8 @@ mod tests {
         )
         .unwrap();
         let mut all: Vec<_> = REGISTRY.iter().map(|f| f.name.to_owned()).collect();
+        // `laser.power_ramp` is held by a test grid, which `power_ramp_format.rs` builds.
+        all.retain(|name| name != "laser.power_ramp");
         all.sort();
         assert_eq!(listed(&d), all);
     }

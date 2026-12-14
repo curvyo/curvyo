@@ -97,6 +97,8 @@ export interface TestGridBarView {
   dither: BarDither | null;
   /** The Picture segments, `null` unless the kind is Image. */
   picture: BarPicture | null;
+  /** The grid is a power ramp: Rows "None", one row (`specs/3q0n` S12-C1). */
+  ramp: boolean;
   cellMm: number;
   columns: AxisFields;
   rows: AxisFields;
@@ -221,6 +223,7 @@ export function decodeTestGridView(value: unknown): TestGridBarView | null {
     crosshatch: value.crosshatch as boolean | null,
     dither,
     picture,
+    ramp: value.ramp === true,
     cellMm: value.cell_mm,
     columns,
     rows,

@@ -53,14 +53,19 @@ function Field(props: BlockProps & { name: string; prefix: string; unit: string;
 function AxisRows({ side, axis, tool, view, onReturnFocus }: BlockProps & { side: "columns" | "rows"; axis: AxisFields }) {
   const keys = axisKeys(side);
   const caption = side === "columns" ? "Columns" : "Rows";
-  const options: ToggleOption<string>[] = axis.offered.map((param) => ({
+  // The Rows "None" choice is the power ramp: one row, no Min, Max or Count (UX 16.1).
+  const ramp = side === "rows" && view.ramp;
+  const options: ToggleOption<string>[] = [
+    ...(side === "rows" ? ["none"] : []),
+    ...axis.offered,
+  ].map((param) => ({
     value: param,
-    label: PARAM_WORD[param],
+    label: param === "none" ? "None" : PARAM_WORD[param as AxisFields["param"]],
     tooltip: "",
     icon: null,
-    text: PARAM_WORD[param],
+    text: param === "none" ? "None" : PARAM_WORD[param as AxisFields["param"]],
   }));
-  const columns = axis.offered.length > 3 ? 2 : axis.offered.length;
+  const columns = options.length > 3 ? 2 : options.length;
   const field = (part: "Min" | "Max" | "Count", key: string, value: number) => (
     <Field
       name={axisFieldName(side, part, axis)}
@@ -81,17 +86,21 @@ function AxisRows({ side, axis, tool, view, onReturnFocus }: BlockProps & { side
       <ToggleGroup<string>
         label={`${caption} parameter`}
         options={options}
-        value={axis.param}
-        onChange={(param) => tool.setAxis(side, param as AxisFields["param"])}
+        value={ramp ? "none" : axis.param}
+        onChange={(param) => tool.setAxis(side, param as AxisFields["param"] | "none")}
         itemWidth={Math.floor(244 / columns)}
         columns={columns}
         onReturnFocus={onReturnFocus}
       />
-      <div className="flex gap-1">
-        {field("Min", keys.min, axis.min)}
-        {field("Max", keys.max, axis.max)}
-      </div>
-      {field("Count", keys.count, axis.count)}
+      {ramp ? null : (
+        <>
+          <div className="flex gap-1">
+            {field("Min", keys.min, axis.min)}
+            {field("Max", keys.max, axis.max)}
+          </div>
+          {field("Count", keys.count, axis.count)}
+        </>
+      )}
     </div>
   );
 }

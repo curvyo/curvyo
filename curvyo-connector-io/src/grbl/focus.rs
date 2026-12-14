@@ -4,7 +4,10 @@
 
 use std::time::Duration;
 
-use curvyo_connector_core::{Event, Millimetres, PulseLength, PulsePower, clamp_target};
+use curvyo_connector_core::{
+    Event, FireRefusal, Millimetres, PulseLength, PulsePower, WireFacts, clamp_target, fire_lines,
+    fire_wire_refusal,
+};
 
 use crate::grbl::controller::GrblController;
 use crate::grbl::home::Owed;
@@ -15,6 +18,8 @@ use crate::grbl::texts;
 pub struct PulseRun {
     /// The sentence of a line GRBL refused before the block's end.
     failure: Option<String>,
+    /// The block is a power test's fire step (ADR p4a3 decision 10).
+    pub(super) fire: bool,
 }
 
 /// A coordinate with three decimals and never `-0.000`.
@@ -74,9 +79,9 @@ impl GrblController {
         }
     }
 
-    /// `ControllerCommand::Pulse`: the block in one write, only with laser mode on, `$30` known,
+    /// `ControllerCommand::Pulse`, once a report read after the request says `Idle`: the block in one write, only with laser mode on, `$30` known,
     /// `S` at least 1 and nothing else in GRBL's hands; otherwise `PulseSkipped`.
-    pub(super) fn pulse(&mut self, power: PulsePower, length: PulseLength) {
+    pub(super) fn pulse_now(&mut self, power: PulsePower, length: PulseLength) {
         let busy = self.stream.is_some()
             || self.stop.is_some()
             || self.home_in_flight()
@@ -89,7 +94,8 @@ impl GrblController {
         };
         let lines = pulse_block(s, length);
         let bytes: usize = lines.iter().map(String::len).sum();
-        if busy || s < 1 || self.owed_bytes() + bytes > self.rx_size {
+        let unfit = self.state != "Idle" || self.pins.contains('D') || self.report_laser_on;
+        if busy || unfit || s < 1 || self.owed_bytes() + bytes > self.rx_size {
             self.events.push(Event::PulseSkipped);
             return;
         }
@@ -103,6 +109,66 @@ impl GrblController {
         // The block ends in `M5`: the laser guarantee holds for the next motion.
         self.spindle_off = true;
         self.pulse = Some(PulseRun::default());
+    }
+
+    /// `ControllerCommand::Fire`, once a report read after the request says `Idle`: the fire block in one write, only on that `Idle` status
+    /// without the door pin, with laser mode on and `S` within `$30`, and nothing else in GRBL's
+    /// hands; otherwise nothing is written and `FireRefused` says why.
+    pub(super) fn fire_now(&mut self, s: u32, dwell_ms: u32) {
+        let busy = self.stream.is_some()
+            || self.stop.is_some()
+            || self.home_in_flight()
+            || self.alarmed
+            || self.jogging()
+            || self.pulse.is_some();
+        let facts = WireFacts {
+            status_age: Some(Duration::ZERO), // the report just read is the fresh one
+            state: &self.state,
+            pins: &self.pins,
+            laser_mode: self.settings.laser_mode(),
+            s_max: self.settings.s_max(),
+        };
+        let refusal = if busy {
+            Some(FireRefusal::NotIdle)
+        } else {
+            fire_wire_refusal(s, &facts).or(self.report_laser_on.then_some(FireRefusal::LaserOn))
+        };
+        let lines = fire_lines(s, dwell_ms);
+        let bytes: usize = lines.iter().map(String::len).sum();
+        if let Some(refusal) = refusal {
+            self.events.push(Event::FireRefused {
+                detail: refusal.to_string(),
+            });
+            return;
+        }
+        if self.owed_bytes() + bytes > self.rx_size {
+            self.events.push(Event::FireRefused {
+                detail: texts::PATH_NO_ROOM.to_owned(),
+            });
+            return;
+        }
+        for (i, line) in lines.iter().enumerate() {
+            self.out.extend_from_slice(line.as_bytes());
+            self.owed.push_back(Owed::Pulse {
+                bytes: line.len(),
+                last: i == 2,
+            });
+        }
+        // The block ends in `M5`: the laser guarantee holds for the next motion.
+        self.spindle_off = true;
+        self.pulse = Some(PulseRun {
+            fire: true,
+            ..PulseRun::default()
+        });
+    }
+
+    /// A pulse that GRBL's alarm or an unasked reset ended: a fire step is followed by `M5`, so
+    /// the beam is off whatever the controller kept (GRBL may answer `error:9` in an alarm).
+    pub(super) fn fire_ended_by_loss(&mut self) {
+        if self.pulse.take().is_some_and(|run| run.fire) {
+            self.out.extend_from_slice(b"M5\n");
+            self.owed.push_back(Owed::Line(3));
+        }
     }
 
     /// GRBL's answer to a line of the pulse block: an error before the end is named when the

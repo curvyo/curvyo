@@ -192,6 +192,12 @@ pub enum Event {
     },
     /// The controller wrote no pulse (laser mode off or unknown, `$30` unknown, or `S` below 1).
     PulseSkipped,
+    /// The controller wrote no fire step and says why (a stale status, an open door, `S` above
+    /// `$30`; ADR p4a3 decision 10).
+    FireRefused {
+        /// The sentence the app shows.
+        detail: String,
+    },
     /// The controller's fresh `$$` was read (`specs/0174` J15); the hub answers the waiting
     /// connections, the job machine changes nothing.
     SettingsRead(ControllerSettings, SettingsTable),
@@ -376,6 +382,15 @@ pub enum ControllerCommand {
     WriteSettings {
         /// The rows.
         rows: Vec<SettingWrite>,
+    },
+    /// Fire the laser in place for one step of a power test (ADR p4a3 decision 10): the pulse
+    /// block with this `S` and dwell; the step ends with `PulseEnded`, `PulseFailed`,
+    /// `FireRefused` or the stop of G12.
+    Fire {
+        /// The spindle value.
+        s: u32,
+        /// The dwell in milliseconds.
+        dwell_ms: u32,
     },
     /// Fire one low-power pulse where the head stands, the beam off again after `length`.
     Pulse {

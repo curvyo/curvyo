@@ -33,6 +33,8 @@ mod acceptance_0142_tester;
 mod acceptance_0173_tester;
 #[path = "acceptance_3q0n_s11_tester.rs"]
 mod acceptance_3q0n_s11_tester;
+#[path = "acceptance_3q0n_s12_tester.rs"]
+mod acceptance_3q0n_s12_tester;
 #[path = "acceptance_3q0n_s1_tester.rs"]
 mod acceptance_3q0n_s1_tester;
 #[path = "acceptance_3q0n_s2_tester.rs"]
@@ -57,6 +59,8 @@ mod calibrate_3q0n_s11;
 mod controller_kind_guard;
 #[path = "end_to_end.rs"]
 mod end_to_end;
+#[path = "fire_3q0n_s12.rs"]
+mod fire_3q0n_s12;
 #[path = "focus_hub.rs"]
 mod focus_hub;
 #[path = "frame_hub.rs"]

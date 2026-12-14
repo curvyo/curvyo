@@ -36,6 +36,9 @@ pub struct TestGridView {
     pub dither: Option<DitherStripView>,
     /// The Picture segments, Image only (`specs/0135` criterion 51).
     pub picture: Option<super::picture::PictureSourceView>,
+    /// The grid is a power ramp: the Rows "None" choice (`specs/3q0n` S12-C1); left out otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ramp: bool,
     /// Cell size in mm.
     pub cell_mm: f64,
     /// The Columns unit.
@@ -133,6 +136,31 @@ fn axis_view(recipe: &Recipe, side: Side, strength: bool) -> AxisFieldsView {
     }
 }
 
+/// The shared values of row 1 in bar order; a ramp's one speed is shared too (it is the rows'
+/// single value, which the bar types like any shared one).
+fn shared_values(recipe: &Recipe) -> Vec<ValueView> {
+    let mut values: Vec<ValueView> = recipe
+        .test
+        .fixed_values()
+        .into_iter()
+        .map(|v| ValueView {
+            param: v.param.as_str(),
+            value: v.number(),
+        })
+        .collect();
+    if recipe.test.is_ramp() {
+        let speed = recipe.test.axis(Side::Rows).min();
+        values.insert(
+            0,
+            ValueView {
+                param: speed.param.as_str(),
+                value: speed.number(),
+            },
+        );
+    }
+    values
+}
+
 impl Session {
     /// The bar's recipe: the selected grid's, else the tool's draft with a placeholder id.
     pub(super) fn bar_view_recipe(&self) -> Option<(Option<NodeId>, Recipe, bool)> {
@@ -182,19 +210,12 @@ impl Session {
             kind: kind.into(),
             material,
             materials,
-            shared: recipe
-                .test
-                .fixed_values()
-                .into_iter()
-                .map(|v| ValueView {
-                    param: v.param.as_str(),
-                    value: v.number(),
-                })
-                .collect(),
+            shared: shared_values(&recipe),
             crosshatch: (kind == curvyo_laser_core::settings::SetKind::Engrave)
                 .then(|| recipe.test.crosshatch()),
             dither: recipe.test.dither().filter(|_| ramp).map(dither_strip),
             picture,
+            ramp: recipe.test.is_ramp(),
             cell_mm: recipe.test.cell().as_mm(),
             columns: axis_view(&recipe, Side::Columns, strength),
             rows: axis_view(&recipe, Side::Rows, strength),

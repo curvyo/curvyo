@@ -168,6 +168,9 @@ impl FakeController {
             ControllerCommand::Pulse { length, .. } => {
                 self.pulse_until = Some(at + length.duration());
             }
+            ControllerCommand::Fire { dwell_ms, .. } => {
+                self.pulse_until = Some(at + Duration::from_millis(u64::from(*dwell_ms)));
+            }
             ControllerCommand::Home => self.homing_until = Some(at + FAKE_HOMING),
             ControllerCommand::Jog {
                 axis,

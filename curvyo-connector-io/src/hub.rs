@@ -3,6 +3,7 @@
 
 mod addons;
 mod exit;
+mod fire;
 mod jog_arm;
 mod journal;
 mod link;
@@ -44,6 +45,7 @@ pub use locks::Origin;
 use notices::Notices;
 pub use service::wall_now;
 pub use settings_read::ReadStart;
+pub use settings_read::ReadStart as FireStart;
 pub use settings_write::WriteStart;
 pub use settings_write::WriteStart as PointsStart;
 pub use setup::{ExitReason, HubMode};
@@ -182,6 +184,10 @@ pub(crate) struct Inner {
     write_waiter: Option<(Sender<Message>, String)>,
     /// Why the write in flight is made (ADR p4a3 decision 4); its `admin.log` lines name it.
     write_reason: Option<curvyo_connector_core::WriteReason>,
+    /// The connection that waits for the one fire step in flight, and where its answer goes.
+    fire_waiter: Option<(u64, Sender<Message>)>,
+    /// The `admin.log` line of the fire step in flight, written once it did not end refused.
+    fire_log: Option<(String, crate::admin_log::AdminEvent)>,
     /// Where a controller change goes: the supervisor of the controller thread.
     supervisor: Option<Sender<curvyo_connector_core::ControllerConfig>>,
     /// Who configured the connector, from which address (A7).
@@ -336,6 +342,8 @@ impl Hub {
                 read_waiters: Vec::new(),
                 write_waiter: None,
                 write_reason: None,
+                fire_waiter: None,
+                fire_log: None,
                 supervisor: None,
                 configured_by: None,
                 window_told: false,
@@ -661,6 +669,16 @@ impl Hub {
             Message::JobRejected { job_id, reason } => {
                 self.log_rejection(inner, job_id, reason);
                 direct.push(Message::JobRejected { job_id, reason });
+            }
+            Message::FireEnded { ref outcome } => {
+                // One `admin.log` line per step that fired: a refusal wrote nothing.
+                let fired = !matches!(outcome, curvyo_connector_core::FireOutcome::Refused { .. });
+                if let Some((by, event)) = inner.fire_log.take()
+                    && fired
+                {
+                    self.append_admin(inner, &by, &event);
+                }
+                direct.extend(Self::route_fire_ended(inner, message));
             }
             other => direct.push(other),
         }

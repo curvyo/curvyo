@@ -201,6 +201,8 @@ function AxisUnit({
 }) {
   const keys = axisKeys(side);
   const caption = side === "columns" ? "Columns" : "Rows";
+  // A ramp has one row: its Rows unit is the None choice alone.
+  const ramp = side === "rows" && view.ramp;
   const field = (part: "Min" | "Max" | "Count", key: string, value: number, width: number) => (
     <BarField
       name={axisFieldName(side, part, axis)}
@@ -221,20 +223,26 @@ function AxisUnit({
       <span className="flex h-9 w-14 shrink-0 items-center text-xs text-[var(--panel-muted-fg)]">{caption}</span>
       <div className="flex min-w-0 flex-wrap items-center gap-x-2">
         <div className="flex h-9 items-center">
-          <Segments
+          <Segments<Param | "none">
             label={`${caption} parameter`}
-            value={axis.param}
-            options={axis.offered.map((param) => ({ value: param, label: PARAM_WORD[param], width: param === "interval" || param === "strength" ? 64 : param === "passes" ? 60 : 52 }))}
+            value={ramp ? "none" : axis.param}
+            options={[
+              // The Rows "None" choice makes the grid a power ramp: one row, the columns Power (UX 16.1).
+              ...(side === "rows" ? [{ value: "none" as const, label: "None", width: 48 }] : []),
+              ...axis.offered.map((param) => ({ value: param, label: PARAM_WORD[param], width: param === "interval" || param === "strength" ? 64 : param === "passes" ? 60 : 52 })),
+            ]}
             onPick={(param) => tool.setAxis(side, param)}
           />
         </div>
         {/* In the smallest window even the broken unit is wider than the bar: Count then goes
             under Min rather than past the pill's edge. */}
-        <div className="flex min-w-0 flex-wrap items-center gap-x-1">
-          {field("Min", keys.min, axis.min, 128)}
-          {field("Max", keys.max, axis.max, 128)}
-          {field("Count", keys.count, axis.count, 76)}
-        </div>
+        {ramp ? null : (
+          <div className="flex min-w-0 flex-wrap items-center gap-x-1">
+            {field("Min", keys.min, axis.min, 128)}
+            {field("Max", keys.max, axis.max, 128)}
+            {field("Count", keys.count, axis.count, 76)}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ mod change;
 mod confirm;
 mod controls;
 mod event;
+mod fire;
 mod focus;
 mod frame;
 mod home;
@@ -452,6 +453,7 @@ impl Machine {
         }
         let point_waits = state == State::AwaitingLocalStart && self.waiting == Waiting::Point;
         if !matches!(state, State::Focusing | State::Pulsing) && !point_waits {
+            self.finish_fire(None, state, out);
             self.focus = None;
         }
         self.pause_pending &= state == State::Running;
@@ -587,6 +589,7 @@ impl Machine {
                 self.jog_message(&message, peer, out);
             }
             Message::MovePath { legs } => self.move_path(legs, peer, out),
+            Message::FireTest { s, dwell_ms } => self.fire_test(s, dwell_ms, peer, out),
             Message::SetZero { axes } => self.set_zero(axes, out),
             Message::GoToPoint { x, y, pulse } => self.go_to_point([x, y], pulse, peer, out),
             _ => Self::error(

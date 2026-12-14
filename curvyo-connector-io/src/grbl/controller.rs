@@ -9,6 +9,7 @@ use curvyo_connector_core::{ControllerCommand, ControllerInfo, Event, Job, Trave
 use crate::controller::{Advance, Controller};
 use crate::grbl::Timing;
 use crate::grbl::focus::PulseRun;
+use crate::grbl::fresh::Gated;
 use crate::grbl::home::Owed;
 use crate::grbl::identify::{Failure, Identify, Outcome};
 use crate::grbl::jog::Jog;
@@ -53,6 +54,10 @@ pub struct GrblController {
     /// When the last `?` went out; `None` before the first.
     pub(super) last_poll: Option<Duration>,
     pub(super) reports: u64,
+    /// A fire step or pulse that waits for a report read after it was asked for.
+    pub(super) fresh: Option<crate::grbl::fresh::Gate>,
+    /// The last report's accessory field shows the laser on.
+    pub(super) report_laser_on: bool,
     pub(super) wco: [f64; 3],
     /// A report carried the work offset since the connector identified the controller.
     pub(super) wco_seen: bool,
@@ -117,6 +122,8 @@ pub struct GrblController {
     pub(super) spindle: bool,
     /// The state word of the last status report ("Idle", "Run", ...).
     pub(super) state: String,
+    /// The input pins of the last report (`Pn:`).
+    pub(super) pins: String,
     /// The point rows locked at the connector when the last command came in.
     pub(super) locked_points: Vec<curvyo_connector_core::PointKey>,
     /// A settings read the app asked for waits for its `$$` (`specs/0174` J15).
@@ -184,6 +191,8 @@ impl GrblController {
             last_report: at,
             last_poll: None,
             reports: 0,
+            fresh: None,
+            report_laser_on: false,
             wco: [0.0; 3],
             wco_seen: false,
             position: None,
@@ -219,6 +228,7 @@ impl GrblController {
             recheck: None,
             spindle: false,
             state: String::new(),
+            pins: String::new(),
             locked_points: Vec::new(),
             read: None,
             write: None,
@@ -239,6 +249,7 @@ impl GrblController {
         self.stop = None;
         self.jog = None;
         self.pulse = None;
+        self.fresh = None;
         self.entering = None;
         self.recheck = None;
         self.end_settings(texts::READ_LOST);
@@ -384,6 +395,7 @@ impl GrblController {
             // one waits for the `$H` to end and has no limit (`specs/0133` P4).
             stream.hold = Hold::Running;
         }
+        self.fresh_time(at);
         self.jog_time(at);
         self.read_time(at);
         self.write_time(at);
@@ -540,6 +552,7 @@ impl GrblController {
         if self.stop.is_some() {
             return;
         }
+        self.fresh = None;
         if self.recheck.take().is_some() {
             // A restart that waits for its `$$` wrote nothing that moves: it ends at once.
             self.events.push(Event::Stopped);
@@ -640,7 +653,20 @@ impl Controller for GrblController {
             ControllerCommand::SetPoint { key, how } => self.set_point_command(*key, *how),
             ControllerCommand::MovePath { legs, homed } => self.move_path_command(legs, *homed, at),
             ControllerCommand::GoTo { target, feed } => self.go_to(*target, feed.0, at),
-            ControllerCommand::Pulse { power, length } => self.pulse(*power, *length),
+            ControllerCommand::Pulse { power, length } => self.gate(
+                Gated::Pulse {
+                    power: *power,
+                    length: *length,
+                },
+                at,
+            ),
+            ControllerCommand::Fire { s, dwell_ms } => self.gate(
+                Gated::Fire {
+                    s: *s,
+                    dwell_ms: *dwell_ms,
+                },
+                at,
+            ),
             ControllerCommand::ReadSettings => self.read_settings(),
             ControllerCommand::WriteSettings { rows } => self.write_settings(rows),
         }

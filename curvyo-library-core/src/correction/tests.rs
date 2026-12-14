@@ -12,8 +12,7 @@ fn proposal(old: f64, c: f64, measured: f64) -> Proposal {
 }
 
 fn new_of(p: &Proposal) -> f64 {
-    let Quantity::Steps(v) = p.new;
-    v.0
+    p.steps().unwrap().1
 }
 
 #[test]
@@ -156,4 +155,38 @@ fn a_rounded_value_equal_to_the_old_one_is_within_tolerance() {
         correct(&accurate),
         Ok(Outcome::WithinTolerance { .. })
     ));
+}
+
+fn watts(old: f64, measured: f64) -> Result<Outcome, MeasureError> {
+    correct(&Measurement::meter_watts(Watts(old), Watts(measured)))
+}
+
+#[test]
+fn s12_c10_the_power_scale_is_the_reading_rounded_to_a_tenth_with_both_values() {
+    let Outcome::Propose(p) = watts(40.0, 38.24).unwrap() else {
+        panic!("a proposal")
+    };
+    assert_eq!(p.watts(), Some((40.0, 38.2)));
+    assert_eq!(p.steps(), None);
+    assert_eq!(p.source.words(), "From the power meter readings");
+    assert!((p.percent() - -4.5).abs() < 1e-9);
+    assert!(!p.needs_second_entry);
+}
+
+#[test]
+fn s12_c10_a_reading_that_rounds_to_the_old_value_changes_nothing() {
+    assert!(matches!(
+        watts(40.0, 40.04).unwrap(),
+        Outcome::WithinTolerance { .. }
+    ));
+}
+
+#[test]
+fn s12_c10_a_reading_that_is_not_a_positive_number_gives_no_proposal() {
+    for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(watts(40.0, bad), Err(MeasureError::NotPositive), "{bad}");
+    }
+    assert_eq!(watts(0.0, 10.0), Err(MeasureError::BadOld));
+    assert_eq!(watts(f64::NAN, 10.0), Err(MeasureError::BadOld));
+    assert_eq!(watts(40.0, 2.0e6), Err(MeasureError::Absurd));
 }

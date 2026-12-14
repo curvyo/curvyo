@@ -411,6 +411,7 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
   connector_jog_release: () => notInTheBrowser("connector_jog_release"),
   connector_points: () => notInTheBrowser("connector_points"),
   connector_path_hold: () => notInTheBrowser("connector_path_hold"),
+  connector_fire_test: () => notInTheBrowser("connector_fire_test"),
   connector_list_command: () => notInTheBrowser("connector_list_command"),
   connector_service_command: () => notInTheBrowser("connector_service_command"),
   connector_watch: () => notInTheBrowser("connector_watch"),

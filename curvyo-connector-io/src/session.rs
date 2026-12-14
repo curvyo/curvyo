@@ -82,6 +82,8 @@ struct Session {
     connection: u64,
     /// The answer of a `ReadSettings` this connection waits for.
     read_wait: Option<Receiver<Message>>,
+    /// The fire step this connection asked for and waits to see end (ADR p4a3 decision 10).
+    fire_wait: Option<Receiver<Message>>,
     /// The answer of a `WriteSettings` this connection waits for.
     write_wait: Option<Receiver<Message>>,
     /// The answer of a `ReadPoints` or `SetPoint` this connection waits for.
@@ -174,6 +176,7 @@ pub fn serve(
         holding: false,
         connection: NEXT_CONNECTION.fetch_add(1, Ordering::Relaxed),
         read_wait: None,
+        fire_wait: None,
         write_wait: None,
         points_wait: None,
         service_updates: None,
@@ -192,6 +195,12 @@ pub fn serve(
         session
             .hub
             .client_disconnected(&session.submitted, Instant::now());
+    }
+    if let Some(peer) = &session.peer {
+        // A closed connection ends the fire step it started at once (ADR p4a3 decision 10).
+        session
+            .hub
+            .fire_gone(session.connection, peer, Instant::now());
     }
     if session.holding
         && session.hub.holds_jog(session.connection)
@@ -238,6 +247,7 @@ fn starts_motion_or_job(message: &Message) -> bool {
             | Message::JogBy { .. }
             | Message::JogKeep
             | Message::MovePath { .. }
+            | Message::FireTest { .. }
             | Message::GoToPoint { .. }
             | Message::SetZero { .. }
     )
@@ -333,6 +343,14 @@ impl Session {
     }
 
     fn flush_statuses(&mut self, socket: &mut Socket, now: Instant) -> bool {
+        if let Some(wait) = &self.fire_wait
+            && let Ok(answer) = wait.try_recv()
+        {
+            self.fire_wait = None;
+            if !send(socket, answer) {
+                return false;
+            }
+        }
         if let Some(wait) = &self.read_wait
             && let Ok(answer) = wait.try_recv()
         {
@@ -483,6 +501,7 @@ impl Session {
             | Message::JogKeep
             | Message::JogStop
             | Message::MovePath { .. }
+            | Message::FireTest { .. }
             | Message::SetZero { .. }
             | Message::GoToPoint { .. } => self.on_motion(socket, message, peer, now),
             Message::ReadSettings => match self.hub.read_settings(now) {

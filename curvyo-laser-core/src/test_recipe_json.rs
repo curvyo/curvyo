@@ -11,8 +11,10 @@ use crate::material::SetKind;
 use crate::operation_image_options::Dither;
 use crate::test_id::TestId;
 use crate::test_param::{Param, ParamValue};
+use crate::test_ramp::{MAX_RAMP, MIN_RAMP};
 use crate::test_recipe::{
-    Axis, MAX_CELL, MAX_COUNT, MIN_CELL, MIN_COUNT, MaterialRef, PictureSource, Recipe, TestRecipe,
+    Axis, MAX_CELL, MAX_COUNT, MIN_CELL, MIN_COUNT, MaterialRef, PictureSource, Recipe, Side,
+    TestRecipe,
 };
 
 impl Recipe {
@@ -168,11 +170,17 @@ pub(crate) fn recipe_json(recipe: &TestRecipe) -> RecipeJson {
 /// not looked at).
 pub(crate) fn read_recipe(json: &RecipeJson) -> Option<TestRecipe> {
     let kind = SetKind::parse(&json.kind)?;
-    let axis = |a: &AxisJson| {
+    // A ramp has one row, so its columns run 3 to 20 (`specs/3q0n` S12-C1); every other grid
+    // keeps 2 to 12 on both axes.
+    let ramp = json.rows.count == 1;
+    let axis = |a: &AxisJson, side: Side| {
         let param = Param::parse(&a.param).filter(|p| p.offered(kind))?;
-        let count = u8::try_from(a.count)
-            .ok()
-            .filter(|c| (MIN_COUNT..=MAX_COUNT).contains(c))?;
+        let range = match (ramp, side) {
+            (true, Side::Rows) => 1..=1,
+            (true, Side::Columns) => MIN_RAMP..=MAX_RAMP,
+            (false, _) => MIN_COUNT..=MAX_COUNT,
+        };
+        let count = u8::try_from(a.count).ok().filter(|c| range.contains(c))?;
         Some(Axis {
             param,
             min: number_steps(param, &a.min)?,
@@ -180,7 +188,10 @@ pub(crate) fn read_recipe(json: &RecipeJson) -> Option<TestRecipe> {
             count,
         })
     };
-    let (columns, rows) = (axis(&json.columns)?, axis(&json.rows)?);
+    let (columns, rows) = (
+        axis(&json.columns, Side::Columns)?,
+        axis(&json.rows, Side::Rows)?,
+    );
     if columns.param == rows.param {
         return None;
     }

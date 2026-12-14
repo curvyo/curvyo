@@ -19,6 +19,8 @@ mod acceptance_0118_2e_tester;
 mod acceptance_0132_tester;
 #[path = "acceptance_3q0n_s11_tester.rs"]
 mod acceptance_3q0n_s11_tester;
+#[path = "acceptance_3q0n_s12_tester.rs"]
+mod acceptance_3q0n_s12_tester;
 #[path = "acceptance_3q0n_s1_tester.rs"]
 mod acceptance_3q0n_s1_tester;
 #[path = "acceptance_3q0n_s4_tester.rs"]
@@ -49,6 +51,8 @@ mod changer_member_resume_3q0n_s9;
 mod chunk_assembly;
 #[path = "confirming_machine.rs"]
 mod confirming_machine;
+#[path = "fire_3q0n_s12.rs"]
+mod fire_3q0n_s12;
 #[path = "focus_0118.rs"]
 mod focus_0118;
 #[path = "frame_0118.rs"]

@@ -19,6 +19,7 @@ mod config;
 mod count;
 mod dialect;
 pub mod dns_sd;
+mod fire_test;
 mod focus;
 mod frame_text;
 pub mod gcode_line;
@@ -65,6 +66,10 @@ pub use config::{
     check_text, network_address, usb_ids,
 };
 pub use count::count;
+pub use fire_test::{
+    FireOutcome, FireRefusal, MAX_DWELL_MS, MIN_DWELL_MS, STATUS_FRESH, StateFacts, WireFacts,
+    fire_lines, fire_state_refusal, fire_wire_refusal,
+};
 pub use focus::{
     ARRIVED, MAX_TARGET, PULSE_GRACE, Pulse, PulseLength, PulsePower, arrived, clamp_target,
 };

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { EntryField } from "@/components/panel/EntryField";
 import { LockGlyph, NumberValue, type RowCommands } from "@/components/machinePane/SettingRows";
 import { CalibrateStep } from "@/components/machinePane/CalibrateStep";
+import { PowerStep } from "@/components/machinePane/PowerStep";
 import { Cards, EDGE, type Choice, Words } from "@/components/machinePane/SetupCards";
 import { TestRunStep } from "@/components/machinePane/TestRunStep";
 import { ToolChangeStep } from "@/components/machinePane/ToolChangeSteps";
@@ -15,12 +16,14 @@ import { GLYPH, iconButtonClass } from "@/components/ui/looks";
 import { AlertLine } from "@/components/ui/notice";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useCalibrate } from "@/hooks/useCalibrate";
+import { usePower } from "@/hooks/usePower";
 import { useMachineControls } from "@/hooks/useMachineControls";
 import type { SettingsIo } from "@/hooks/useMachineSettingsIo";
 import { useTestRun } from "@/hooks/useTestRun";
 import { useToolChangeSetup } from "@/hooks/useToolChangeSetup";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
 import { CALIBRATE_TITLE, type CalibrateStepId, calibrateFooter } from "@/lib/calibrateView";
+import { POWER_TITLE, type PowerStepId, powerFooter } from "@/lib/powerView";
 import { jogCause } from "@/lib/machineControls";
 import { groupedValue } from "@/lib/machineSettingsView";
 import { runFooter } from "@/lib/machineTestRunView";
@@ -140,12 +143,15 @@ export function SetupTab({
   const controls = useMachineControls(profileId, address, isTauri);
   const testRun = useTestRun(profileId, address, controls, io, workbenches);
   const calibrate = useCalibrate(profileId, address, controls, io, workbenches);
+  const power = usePower(profileId, address, controls, workbenches);
   // A mill goes on after Test runs with the tool change's steps (slice 7); a laser has none.
   const change = useToolChangeSetup(profileId, io, mill);
   // Calibrate (slice 11) follows Test runs, the tool change's steps follow Calibrate.
-  const steps: (StepId | CalibrateStepId | ChangeStepId)[] = [
+  const steps: (StepId | CalibrateStepId | PowerStepId | ChangeStepId)[] = [
     ...STEPS,
     "calibrate",
+    // A laser's Power step (slice 12) follows Calibrate; a mill has none.
+    ...(mill || power.view === null ? [] : (["power"] as const)),
     ...(change.facts === null ? [] : changeSteps(change.draft.scenario)),
   ];
   const status = controls.entry.status;
@@ -165,6 +171,16 @@ export function SetupTab({
   useEffect(() => {
     calibrateSend.current = calibrate.send;
   });
+  // Leaving the Power step clears its checklist and stops a step that fires (UX 16.4).
+  const powerSend = useRef(power.send);
+  useEffect(() => {
+    powerSend.current = power.send;
+  });
+  const wasPowering = useRef(false);
+  useEffect(() => {
+    if (wasPowering.current && current !== "power") powerSend.current({ event: "back" });
+    wasPowering.current = current === "power";
+  }, [current]);
   const wasCalibrating = useRef(false);
   useEffect(() => {
     if (wasCalibrating.current && current !== "calibrate") calibrateSend.current({ event: "back" });
@@ -191,7 +207,7 @@ export function SetupTab({
   };
   const frame = draft.rigidity ?? rigidityFor(draft.kind);
   const shown: Answers = { ...draft, rigidity: frame };
-  const base = (stepId: StepId | CalibrateStepId | ChangeStepId): stepId is StepId => (STEPS as readonly string[]).includes(stepId);
+  const base = (stepId: StepId | CalibrateStepId | PowerStepId | ChangeStepId): stepId is StepId => (STEPS as readonly string[]).includes(stepId);
   const pressNext = (event: { detail: number }) => base(id) && commit(stepAnswers(id, mill, shown, "leave"), step, event.detail === 0);
   const pressUnknown = (event: { detail: number }) => base(id) && commit(stepAnswers(id, mill, shown, "unknown"), step, event.detail === 0);
 
@@ -273,9 +289,12 @@ export function SetupTab({
   };
 
   const calibrating = steps[step] === "calibrate";
-  const stopOn = calibrating
-    ? calibrate.moving || (calibrate.view?.stop ?? false)
-    : testRun.moving || (testRun.view?.stop ?? false) || controls.entry.status?.state.name === "Jogging";
+  const powering = steps[step] === "power";
+  const stopOn = powering
+    ? (power.view?.firing ?? false)
+    : calibrating
+      ? calibrate.moving || (calibrate.view?.stop ?? false)
+      : testRun.moving || (testRun.view?.stop ?? false) || controls.entry.status?.state.name === "Jogging";
   const first = view.rows.find((r) => r.mark !== "your_value" && r.changed)?.key ?? null;
   const writeCause = view.write.cause;
   return (
@@ -292,13 +311,17 @@ export function SetupTab({
               ? STEP_TITLES[stepId]
               : stepId === "calibrate"
                 ? CALIBRATE_TITLE
-                : changeTitle(stepId, change.draft.scenario);
+                : stepId === "power"
+                  ? POWER_TITLE
+                  : changeTitle(stepId, change.draft.scenario);
             if (i < step) {
               const summary = base(stepId)
                 ? stepSummary(stepId, mill, draft)
                 : stepId === "calibrate"
                   ? (calibrate.view?.summary ?? "Not calibrated")
-                  : changeSummary(stepId, change.draft, change.skipped.includes(stepId));
+                  : stepId === "power"
+                    ? (power.view?.summary ?? "Not tested")
+                    : changeSummary(stepId, change.draft, change.skipped.includes(stepId));
               return (
                 <li key={stepId}>
                   <button
@@ -422,6 +445,15 @@ export function SetupTab({
                         setStep(i + 1);
                       }}
                     />
+                  ) : stepId === "power" ? (
+                    <PowerStep
+                      power={power}
+                      onReturnFocus={onReturnFocus}
+                      onNext={(pressedByKey) => {
+                        byKey.current = pressedByKey;
+                        setStep(i + 1);
+                      }}
+                    />
                   ) : !base(stepId) ? (
                     <ToolChangeStep
                       step={stepId}
@@ -467,9 +499,11 @@ export function SetupTab({
             ? runFooter(stepFooter(step, steps.length), testRun.view)
             : calibrating
               ? calibrateFooter(stepFooter(step, steps.length), calibrate.view)
-              : stepFooter(step, steps.length)}
+              : powering
+                ? powerFooter(stepFooter(step, steps.length), power.view)
+                : stepFooter(step, steps.length)}
         </span>
-        {steps[step] === "test" || calibrating ? (
+        {steps[step] === "test" || calibrating || powering ? (
           <Button
             variant="destructive"
             size="bar"
@@ -478,7 +512,8 @@ export function SetupTab({
             aria-description={stopOn ? undefined : "Nothing to stop"}
             onClick={() => {
               if (!stopOn) return;
-              if (calibrating) calibrate.stop();
+              if (powering) power.stop();
+              else if (calibrating) calibrate.stop();
               else testRun.stop();
             }}
           >
