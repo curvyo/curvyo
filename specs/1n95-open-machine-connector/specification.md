@@ -1,8 +1,8 @@
 # Open machine connector: machine knowledge moves into the connector, and other programs can use it
 
-Status: Draft (concept epic, 2026-12-14; not buildable as a whole. Only slice A's database repository and its first entries may start before PR #685 merges; everything in a crate, including slice A's loader, copy and sync in `connector-core`, only after it. Fragen ez1f, hp73, 438y, y7ax, 5tsb, zys6 answered by the customer 2026-12-14; ADRs 72h7, 5wxg, e7py.)
+Status: Draft (concept epic, 2026-12-14; not buildable as a whole. Only slice A's database repository and its first entries may start before PR #685 merges; everything in a crate, including slice A's loader, copy and sync in `connector-core`, only after it. Fragen ez1f, hp73, 438y, y7ax, 5tsb, zys6 answered by the customer 2026-12-14; ADRs 72h7, 5wxg, e7py. The concept was accepted by the customer on 2026-12-14 with the approval of PR #690. Slice A's database repository exists: 52 entries (19 placeholders), variants, LightBurn import and export, downloads on https://curvyo.org/machines/; tag `v1` is still open.)
 Priority: Should
-Origin: Customer (the direction, 2026-12-14); everything below the direction is **(Proposal)** until the customer accepts it
+Origin: Customer (the direction, 2026-12-14); the concept below accepted by the customer 2026-12-14 (PR #690); a slice's details stay **(Proposal)** until that slice is Ready
 
 ## Problem and goal
 
@@ -101,15 +101,22 @@ What a third-party program can and cannot do (**Proposal**, same rules as `curvy
 slice 8 from the plan text; [ADR 5wxg](../../docs/adr/5wxg-machine-database-in-connector-core-synchronised-by-release.md)
 supersedes decisions 3 to 5 of ADR qhxy, keeps 1 and 2, and moves 6 to slice F). Reused unchanged: the public repository
 `curvyo/machine-database` (CC0 1.0, Frage nzc7 A), curated from vendors' public manuals, every value with its source,
-LightBurn and Fusion files never read (Frage 7z3y A), one TOML per machine `data/machines/<id>.toml`, `schema = 1`,
+the device files that ship inside LightBurn or Fusion never read (Frage 7z3y A; a LightBurn profile the machine's vendor publishes counts as a vendor source, and `scripts/lightburn.py` imports from and exports to LightBurn, Frage w5wf A), one TOML per machine `data/machines/<id>.toml`, `schema = 1`,
 values `{ v, src, at }`, unknown key is an error, releases are tags `vN`, `scripts/check.py` as a contributor courtesy,
 S8-C1 to S8-C8 and S8-C15 to S8-C17 as the criteria for the data and the app's loading.
 
 What changes by the concept (only these, as ADR qhxy amendments):
 
-- Entries gain what the connector needs: **controller kind** (extensible: `grbl`, `grblhal`, `ruida`, `xtool`, `epilog`,
-  `linuxcnc`, `smoothie`, `duet`), maximum power and speed, laser data (wavelength, tube or diode), and an optional
-  **connection hint** (default baud, default port name, network port), never a user's own address.
+- Entries gain what the connector needs: **controller kind** (an open slug; the known names are listed in the
+  database's `SCHEMA.md`, for example `grbl`, `grblhal`, `fluidnc`, `linuxcnc`, `mach4`, `masso`, `ruida`,
+  `smoothieware`), maximum power and speed, laser data (optical power, wavelength, S value scale), and an optional
+  **connection hint** (`[connection]`: transport and baud), never a user's own address.
+- **Placeholders** (`status = "placeholder"` with a `note`): a machine known to exist but not yet described by vendor
+  documents. It is listed, never picked and never drives a machine.
+- **Variants** (`[[variants]]` with `axis`, `id`, `name` and their own values): interchangeable modules and extensions
+  in one entry. A combination is one variant per axis laid over the base; when chosen variants disagree on a key, the
+  key is unknown for that combination. The first variant of each axis is the default. `scripts/machines.py` is the
+  reference expansion; the Rust parser in `connector-core` gives the same combinations (golden test against it).
 - **One database, a copy in the app and one in the connector** (Frage ez1f C). There is one source copy with its parser,
   in `curvyo-connector-core`; the app embeds it through its connector dependency and the connector binary embeds it too.
   The two can differ in the field ("connector and app can have different states; they must then be synchronised",
@@ -159,7 +166,7 @@ A slice is one PR the customer can try end to end. Invisible parts are commits o
 
 | Slice | Delivers (demo) | Needs |
 |---|---|---|
-| **A** Machine database | Maker picks a ready-made machine in Set up and the profile fills; public CC0 repository exists; app and connector sync their releases | ADR 5wxg. The data repository and the 20 or so first entries may start **before** #685 merges (no Curvyo crate touched). The picker needs the Set up tab of #685, so the PR waits for the merge |
+| **A** Machine database | Maker picks a ready-made machine in Set up and the profile fills; public CC0 repository exists; app and connector sync their releases | ADR 5wxg. The data repository and the first entries (52 on 2026-12-14) may start **before** #685 merges (no Curvyo crate touched). The picker needs the Set up tab of #685, so the PR waits for the merge |
 | **B** Open protocol | The Machine pane shows the connector's protocol version and the paired clients by name (curvyoctl, Curvyo); an older or newer client now works; `docs/protocol/connector-protocol.md` and the conformance suite exist | After #685 merges (messages and `Hello` change there); built in `curvyo/connector` once moved (ADR 72h7, e7py) |
 | **C** Settings meaning in the connector | The Settings tab and "Read from machine" behave as before for GRBL and now come entirely from the connector's view; controller warnings appear from the connector | After #685 (fv64, xw54 are the base) and slice B |
 | **D** Standalone connector | `curvyo-connector-server` and `curvyoctl` build and run without any Curvyo family crate; one connection record; frame intent | The crate edges come first, right after #685, as the precondition of the move (ADR 72h7 decision 4); the rest after slices B, C; Frage on profile `Connection` change (row 5) |
@@ -178,7 +185,8 @@ A slice is one PR the customer can try end to end. Invisible parts are commits o
 2. Given an entry, then every value other than `schema`, `id`, `name`, `sources` is `{ v, src, at }`, `src` names a
    source, an unknown key fails the gate with file and field (as S8-C3).
 3. Given an entry with `controller` of a kind the app does not know yet, then it is listed as "not supported yet" and
-   never silently turned into GRBL.
+   never silently turned into GRBL; given a placeholder entry, then it is listed as "known, not yet described" and
+   cannot be picked.
 4. Given Set up, step 1, when the maker picks an entry, then the profile is filled, no byte is sent to a machine, and
    the vendor-recommended settings appear as changed rows that only Write sends (as S8-C7).
 5. Given the build, then no network access happens and no URL of the repository appears outside `PIN`, scripts and docs
@@ -190,6 +198,9 @@ A slice is one PR the customer can try end to end. Invisible parts are commits o
 7. Given a received release with a wrong hash, another `schema` or one entry that does not parse, then the receiving side
    keeps its own release and the Machine pane names both releases; given a pushed release, then no connector limit
    changes (ADR 5wxg decision 6).
+8. Given an entry with variants, when the maker picks it, then Set up shows one choice per axis with the first variant
+   preselected and fills the profile from the chosen combination; a value the chosen variants disagree on stays unset,
+   and a combination without a work area cannot be picked.
 
 **Slice B: open protocol**
 
@@ -336,4 +347,4 @@ licence, move), [5wxg](../../docs/adr/5wxg-machine-database-in-connector-core-sy
 sync), [e7py](../../docs/adr/e7py-open-connector-protocol.md) (open protocol). Still to come per slice: planner location
 (E), controller kind extension (H). Per-feature notes: [adrs.md](adrs.md).
 External: https://github.com/barebaric/rayforge (MIT), https://github.com/curvyo/connector, https://github.com/curvyo/machine-database, https://github.com/curvyo/machine-simulations.
-PR: none yet.
+PR: #690 (concept).
