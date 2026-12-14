@@ -11,6 +11,8 @@ mod acceptance_0138_tester;
 mod acceptance_0152_tester;
 #[path = "acceptance_0153_tester.rs"]
 mod acceptance_0153_tester;
+#[path = "acceptance_3q0n_s11_tester.rs"]
+mod acceptance_3q0n_s11_tester;
 #[path = "acceptance_3q0n_s1b_tester.rs"]
 mod acceptance_3q0n_s1b_tester;
 #[path = "acceptance_3q0n_s3_tester.rs"]

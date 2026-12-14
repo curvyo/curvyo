@@ -31,6 +31,8 @@ mod acceptance_0134_tester;
 mod acceptance_0142_tester;
 #[path = "acceptance_0173_tester.rs"]
 mod acceptance_0173_tester;
+#[path = "acceptance_3q0n_s11_tester.rs"]
+mod acceptance_3q0n_s11_tester;
 #[path = "acceptance_3q0n_s1_tester.rs"]
 mod acceptance_3q0n_s1_tester;
 #[path = "acceptance_3q0n_s2_tester.rs"]
@@ -49,6 +51,8 @@ mod acceptance_3q0n_s9_tester;
 mod avahi_0173;
 #[path = "avahi_browse_0173.rs"]
 mod avahi_browse_0173;
+#[path = "calibrate_3q0n_s11.rs"]
+mod calibrate_3q0n_s11;
 #[path = "controller_kind_guard.rs"]
 mod controller_kind_guard;
 #[path = "end_to_end.rs"]

@@ -29,6 +29,7 @@ fn write_request() -> Message {
                 base: None,
             },
         ],
+        reason: None,
     }
 }
 

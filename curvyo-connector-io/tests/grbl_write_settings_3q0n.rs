@@ -39,7 +39,7 @@ fn answer(c: &mut Connection, request: &Message) -> Message {
 }
 
 fn write(c: &mut Connection, rows: Vec<SettingWrite>) -> Message {
-    answer(c, &Message::WriteSettings { rows })
+    answer(c, &Message::WriteSettings { rows, reason: None })
 }
 
 /// The virtual GRBL starts with laser mode off; the connector writes it on, as a maker would.

@@ -14,9 +14,11 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod calibrate_axis;
 mod catalogue;
 mod catalogue_font;
 mod connection;
+mod correction;
 mod error;
 mod fold;
 mod fold_table;
@@ -46,6 +48,9 @@ mod sources;
 mod verify;
 mod work_areas;
 
+pub use calibrate_axis::{
+    CalAction, CalEvent, CalPhase, CalResult, CalibrateRun, IDLE_LIMIT, default_commanded,
+};
 pub use catalogue::{
     CATALOGUE_FILE, Catalogue, FontEntry, Licence, MAX_INDEX_BYTES, MAX_PICTURE_BYTES,
     MAX_TEMPLATE_BYTES, MAX_TEMPLATES, SUPPORTED_CATALOGUE_FORMAT, TemplateEntry,
@@ -53,6 +58,11 @@ pub use catalogue::{
 };
 pub use catalogue_font::{FontCatalogueEntry, MAX_CATALOGUE_FONT_BYTES, MAX_FONTS};
 pub use connection::{BaudRate, Connection, MAX_CONNECTION_CHARS};
+pub use correction::{
+    Accuracy, Change, FAR_RATIO, MeasureError, Measured, Measurement, Outcome,
+    Proposal as Correction, Quantity, SECOND_ENTRY_PERCENT, SecondError, Source, correct,
+    percent_text, round3, second_entry, steps_formula, steps_text,
+};
 pub use error::{
     CatalogueError, Failure, IconifyError, KeywordsError, RequestError, SourcesError, VerifyError,
 };
@@ -105,7 +115,7 @@ pub use setup_test_events::{
 };
 pub use setup_test_levels::{AxisNumbers, Level, held_above_cap, levels, levels_of};
 pub use setup_test_run::{TestRun, step};
-pub use setup_units::{AccelMmS2, DeviationMm, LengthMm, RateMmMin, TOLERANCE, Triple};
+pub use setup_units::{AccelMmS2, DeviationMm, LengthMm, RateMmMin, StepsPerMm, TOLERANCE, Triple};
 pub use sources::{AddRefusal, Millis, SOURCES_FILE, SourceEntry, Sources, TokenRefusal};
 pub use verify::{sha256_hex, verify};
 pub use work_areas::{

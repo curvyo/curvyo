@@ -3,6 +3,9 @@
 //! `curvyo-connector-core`'s (catalogue, tolerance, rows to write), the I/O is the app's.
 
 mod assistant;
+mod calibrate;
+mod calibrate_plan;
+mod calibrate_view;
 mod change_setup;
 mod devices;
 mod enabling;
@@ -85,6 +88,8 @@ pub struct MachinePane {
     points: BTreeMap<String, points::PointsModel>,
     /// The Set up tab's test run per profile (`test_run.rs`).
     runs: BTreeMap<String, test_run::TestRunModel>,
+    /// The Set up tab's Calibrate step per profile (`calibrate.rs`).
+    calibrations: BTreeMap<String, calibrate::CalibrateModel>,
     /// The keyboard's and gamepads' arm state of this window (`devices.rs`).
     devices: curvyo_connector_core::JogDevices,
 }
@@ -543,6 +548,8 @@ impl Session {
 
 #[cfg(test)]
 mod assistant_tests;
+#[cfg(test)]
+mod calibrate_tests;
 #[cfg(test)]
 mod change_setup_tests;
 #[cfg(test)]

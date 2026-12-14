@@ -9,7 +9,7 @@ use crate::error::CtlError;
 use crate::hook::HookVerb;
 use crate::jog::JogVerb;
 use crate::points::{PointsOptions, PointsVerb};
-use crate::settings::SettingsVerb;
+use crate::settings::{CalibrateOptions, SettingsVerb};
 use crate::texts::{command_help, usage_of};
 
 /// The default of `--last`.
@@ -139,7 +139,18 @@ fn shape(command: &str) -> Option<(&'static [&'static str], &'static [&'static s
         "reset" => (&["--confirm"], &[], 1),
         "login" => (&["--code"], &[], 1),
         "version" => (&[], &[], 0),
-        "settings" => (&["--connector", "-f"], &["--all"], usize::MAX),
+        "settings" => (
+            &[
+                "--connector",
+                "--machine",
+                "-f",
+                "--commanded",
+                "--measured",
+                "--again",
+            ],
+            &["--all", "--write"],
+            usize::MAX,
+        ),
         "hook" => (&["--connector", "--id", "--arg"], &[], usize::MAX),
         "jog" => (&["--connector"], &[], usize::MAX),
         "points" => (
@@ -157,7 +168,23 @@ fn settings_verb(line: &Line) -> Result<SettingsVerb, CtlError> {
         &line.positionals,
         line.value("-f").as_deref(),
         line.has("--all"),
+        &CalibrateOptions {
+            commanded: line.value("--commanded").as_deref(),
+            measured: line.value("--measured").as_deref(),
+            again: line.value("--again").as_deref(),
+            write: line.has("--write"),
+        },
     )
+}
+
+/// The `settings` command of a split line; `--machine` names the connector as `--connector` does.
+fn settings_command(line: &Line) -> Result<Command, CtlError> {
+    Ok(Command::Settings {
+        connector: line
+            .value("--connector")
+            .or_else(|| line.value("--machine")),
+        verb: settings_verb(line)?,
+    })
 }
 
 /// The `hook` or `jog` command of a split line (the jog device at the connector, ADR 2sak).
@@ -411,10 +438,7 @@ pub fn parse(words: &[String]) -> Result<Command, CtlError> {
         "logout" => Command::Logout(line.first()),
         "points" => points_command(&line)?,
         "hook" | "jog" => hook_or_jog(command, &line)?,
-        "settings" => Command::Settings {
-            connector: line.value("--connector"),
-            verb: settings_verb(&line)?,
-        },
+        "settings" => settings_command(&line)?,
         _ => Command::Whoami(line.first()),
     })
 }

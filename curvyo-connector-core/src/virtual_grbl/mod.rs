@@ -94,6 +94,9 @@ pub struct VirtualGrbl {
     probing: Option<(ProbeKind, ProbeEnd)>,
     /// The spindle as it was before Toggle Spindle Stop in a hold.
     spindle_stopped: Option<(Spindle, f64)>,
+    /// The scripted true steps per mm of each axis (a test double: the machine's real scale, which
+    /// may differ from `$100` to `$102`); `None`: the settings are true.
+    true_steps: Option<[f64; 3]>,
     /// Every move finished, in order.
     pub executed: Vec<Executed>,
     /// What a sender did wrong: an overflowed buffer, a real-time byte inside a line.
@@ -131,6 +134,7 @@ impl VirtualGrbl {
             paused: false,
             probing: None,
             spindle_stopped: None,
+            true_steps: None,
             executed: Vec::new(),
             faults: Vec::new(),
             lines: Vec::new(),
@@ -149,6 +153,37 @@ impl VirtualGrbl {
     #[must_use]
     pub fn position(&self) -> [f64; 3] {
         status::position_of(self)
+    }
+
+    /// Scripts the machine's true steps per mm (S11-C12): what the head really moves is the
+    /// steps the controller counts at `$100` to `$102` divided by these.
+    pub fn script_true_steps(&mut self, steps_per_mm: [f64; 3]) {
+        self.true_steps = Some(steps_per_mm);
+    }
+
+    /// Where the head really stands in mm: the controller's position scaled by `$100` to `$102`
+    /// over the scripted true steps per mm (the position itself when none is scripted).
+    #[must_use]
+    pub fn actual_position(&self) -> [f64; 3] {
+        let at = self.position();
+        let Some(truth) = self.true_steps else {
+            return at;
+        };
+        [100_u16, 101, 102]
+            .map(|n| n - 100)
+            .map(|i| at[usize::from(i)] * self.settings.get(100 + i) / truth[usize::from(i)])
+    }
+
+    /// A written `$100` to `$102` keeps the step count, so the position in mm follows the setting
+    /// (as GRBL's does).
+    fn rescale_steps(&mut self, n: u16, before: f64) {
+        let after = self.settings.get(n);
+        if self.true_steps.is_none() || !(100..=102).contains(&n) || after <= 0.0 {
+            return;
+        }
+        let i = usize::from(n - 100);
+        self.pos[i] *= before / after;
+        self.planned[i] = self.pos[i];
     }
 
     /// Puts the probe plate's top at machine Z `z` (`None`: no plate).
@@ -532,5 +567,7 @@ mod tests_bn46;
 mod tests_c6;
 #[cfg(test)]
 mod tests_c7;
+#[cfg(test)]
+mod tests_s11;
 #[cfg(test)]
 mod tests_s4b;

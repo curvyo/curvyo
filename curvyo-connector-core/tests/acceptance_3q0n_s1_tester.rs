@@ -245,7 +245,10 @@ fn import_rows_are_the_differing_numbers_only() {
 /// error; reading stays open to a member.
 #[test]
 fn a_member_cannot_write_settings_but_reads() {
-    let write = Message::WriteSettings { rows: Vec::new() };
+    let write = Message::WriteSettings {
+        rows: Vec::new(),
+        reason: None,
+    };
     assert_eq!(
         admit(Mode::Configured, Some(Role::Member), &write),
         Err(ErrorCode::OwnerRequired)

@@ -161,7 +161,10 @@ fn s1_c13_a_member_may_read_but_not_write() {
         base: None,
     };
     phone
-        .send(&Message::WriteSettings { rows: vec![row] })
+        .send(&Message::WriteSettings {
+            rows: vec![row],
+            reason: None,
+        })
         .unwrap();
     loop {
         match phone.recv_message(until).unwrap() {

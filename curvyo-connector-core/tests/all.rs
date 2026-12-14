@@ -17,6 +17,8 @@ mod acceptance_0118_2d_tester;
 mod acceptance_0118_2e_tester;
 #[path = "acceptance_0132_tester.rs"]
 mod acceptance_0132_tester;
+#[path = "acceptance_3q0n_s11_tester.rs"]
+mod acceptance_3q0n_s11_tester;
 #[path = "acceptance_3q0n_s1_tester.rs"]
 mod acceptance_3q0n_s1_tester;
 #[path = "acceptance_3q0n_s4_tester.rs"]
@@ -33,6 +35,8 @@ mod acceptance_3q0n_s7_tester;
 mod acceptance_3q0n_s9_tester;
 #[path = "addons_qg91.rs"]
 mod addons_qg91;
+#[path = "calibrate_3q0n_s11.rs"]
+mod calibrate_3q0n_s11;
 #[path = "change_guide_3q0n_s7.rs"]
 mod change_guide_3q0n_s7;
 #[path = "change_plans_3q0n_s7.rs"]

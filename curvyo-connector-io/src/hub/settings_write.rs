@@ -5,7 +5,9 @@
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Instant;
 
-use curvyo_connector_core::{ControllerCommand, ErrorCode, Event, Message, SettingWrite};
+use curvyo_connector_core::{
+    ControllerCommand, ErrorCode, Event, Message, SettingWrite, WriteReason,
+};
 
 use super::{Hub, Inner};
 use crate::admin_log::AdminEvent;
@@ -28,11 +30,17 @@ fn error(code: ErrorCode, text: String) -> Message {
 impl Hub {
     /// `WriteSettings` from the owner `by`: refused in a state that moves or while another write
     /// is in flight, else sent. The caller checked the rows (`check_rows`) and the role.
-    pub fn write_settings(&self, rows: Vec<SettingWrite>, by: &str, now: Instant) -> WriteStart {
+    pub fn write_settings(
+        &self,
+        rows: Vec<SettingWrite>,
+        reason: Option<WriteReason>,
+        by: &str,
+        now: Instant,
+    ) -> WriteStart {
         let mut inner = self.lock();
         let mut split = Self::split_locked(&inner, rows);
-        if !split.locked.is_empty() && split.open.is_empty() {
-            // Every row is locked: nothing goes to the controller, whatever its state.
+        if split.open.is_empty() && !(split.locked.is_empty() && split.refused.is_empty()) {
+            // Every row is locked or out of range: nothing goes to the controller, whatever its state.
             let results = split.merge(Vec::new());
             let table = inner.known.clone();
             return WriteStart::Answer(Box::new(Message::SettingsWritten { results, table }));
@@ -49,6 +57,7 @@ impl Hub {
         }
         let (sender, receiver) = channel();
         inner.write_waiter = Some((sender, by.to_owned()));
+        inner.write_reason = reason;
         let rows = std::mem::take(&mut split.open);
         inner.write_split = Some(split);
         let at = self.at(now);
@@ -87,6 +96,7 @@ impl Hub {
                     key: key.to_string(),
                     old: old.map(|o| o.to_string()).unwrap_or_default(),
                     new: new.as_str().to_owned(),
+                    reason: inner.write_reason,
                 };
                 self.append_admin(inner, &by, &event);
                 return;
@@ -105,6 +115,7 @@ impl Hub {
             }
             _ => return,
         };
+        inner.write_reason = None;
         if let Some((waiter, _)) = inner.write_waiter.take() {
             let _ = waiter.send(answer);
         }

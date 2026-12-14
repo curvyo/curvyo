@@ -4,7 +4,8 @@
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{
-    ControllerSettings, ErrorCode, Message, SettingLock, SettingResult, SettingWrite, SettingsTable,
+    ControllerSettings, ErrorCode, Message, SettingLock, SettingResult, SettingWrite,
+    SettingsTable, WriteReason,
 };
 use curvyo_connector_io::client::{
     CONNECT_TIMEOUT, ClientError, Connection, DEFAULT_PORT, open_paired_on,
@@ -151,6 +152,7 @@ pub(crate) fn connector_write_settings(
     profile_id: String,
     address: String,
     rows: Vec<SettingWrite>,
+    reason: Option<WriteReason>,
 ) -> WriteAnswer {
     let record = match load_record(&app, &open, &profile_id) {
         Ok(record) => record,
@@ -170,7 +172,7 @@ pub(crate) fn connector_write_settings(
         Ok((connection, _)) => connection,
         Err(e) => return write_failed(e),
     };
-    if let Err(e) = connection.send(&Message::WriteSettings { rows }) {
+    if let Err(e) = connection.send(&Message::WriteSettings { rows, reason }) {
         return write_failed(e);
     }
     let deadline = Instant::now() + ANSWER_LIMIT;

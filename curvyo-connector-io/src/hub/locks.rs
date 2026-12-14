@@ -2,7 +2,7 @@
 
 use curvyo_connector_core::{
     ClientKind, ConnectorConfig, ErrorCode, LockChange, LockEntry, MAX_LOCKS, Message, Peer,
-    SettingKey, SettingLock, SettingResult, SettingWrite, WriteOutcome, lock_change,
+    SettingKey, SettingLock, SettingResult, SettingWrite, WriteOutcome, lock_change, out_of_range,
 };
 use std::collections::BTreeMap;
 use time::OffsetDateTime;
@@ -83,12 +83,21 @@ impl Hub {
     pub(super) fn split_locked(inner: &Inner, rows: Vec<SettingWrite>) -> Split {
         let locks = inner.locks();
         let order: Vec<SettingKey> = rows.iter().map(|r| r.key.clone()).collect();
-        let (locked, open): (Vec<_>, Vec<_>) = rows
+        let (locked, rest): (Vec<_>, Vec<_>) = rows
             .into_iter()
             .partition(|row| locks.contains_key(&row.key));
+        let mut refused = Vec::new();
+        let mut open = Vec::new();
+        for row in rest {
+            match out_of_range(&row.key, &row.value) {
+                Some(why) => refused.push((row.key, why)),
+                None => open.push(row),
+            }
+        }
         Split {
             order,
             locked: locked.into_iter().map(|row| row.key).collect(),
+            refused,
             open,
         }
     }
@@ -265,12 +274,15 @@ pub(super) struct Split {
     pub(super) order: Vec<SettingKey>,
     /// The keys that are locked.
     pub(super) locked: Vec<SettingKey>,
+    /// The keys whose value is outside the key's range, with the range in words; never sent.
+    pub(super) refused: Vec<(SettingKey, String)>,
     /// The rows that may go to the controller.
     pub(super) open: Vec<SettingWrite>,
 }
 
 impl Split {
-    /// One result per row of the request, in its order: `Locked` for a locked key, else the
+    /// One result per row of the request, in its order: `Locked` for a locked key, `Refused` with
+    /// the range for a value outside it, else the
     /// controller's result (`NotSent` when it gave none).
     pub(super) fn merge(&self, mut results: Vec<SettingResult>) -> Vec<SettingResult> {
         self.order
@@ -280,6 +292,11 @@ impl Split {
                     SettingResult {
                         key: key.clone(),
                         outcome: WriteOutcome::Locked,
+                    }
+                } else if let Some((_, text)) = self.refused.iter().find(|(k, _)| k == key) {
+                    SettingResult {
+                        key: key.clone(),
+                        outcome: WriteOutcome::Refused { text: text.clone() },
                     }
                 } else if let Some(at) = results.iter().position(|r| &r.key == key) {
                     results.remove(at)

@@ -22,6 +22,7 @@ mod points;
 mod reset;
 mod secrets;
 mod settings;
+mod settings_calibrate;
 mod setup;
 mod texts;
 
@@ -37,7 +38,8 @@ pub use hook::HookVerb;
 pub use jog::JogVerb;
 pub use known::{KNOWN_FILE, Known};
 pub use points::{PointsOptions, PointsVerb};
-pub use settings::{LockTarget, SettingsVerb};
+pub use settings::{CalibrateOptions, LockTarget, SettingsVerb};
+pub use settings_calibrate::CalibrateArgs;
 
 use crate::args::parse;
 use crate::texts::{HELP, command_help};

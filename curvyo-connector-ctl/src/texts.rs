@@ -45,6 +45,8 @@ Controller settings (set and import: owner):
   settings lock <key>...|--all       protect settings from the app (owner)
   settings unlock <key>...|--all     lift locks (owner, on the host only)
   settings locks                     who locked what, and when
+  settings calibrate <X|Y|Z> --commanded <mm> --measured <mm> [--write]
+                                     steps per mm from a measurement
 
 Points (owner):
   points list                        work zeros, stored positions
@@ -206,7 +208,7 @@ pub const COMMANDS: [CommandHelp; 23] = [
     },
     CommandHelp {
         name: "settings",
-        usage: "Usage: curvyoctl settings [--connector <name>] get [<key>...]\n       curvyoctl settings [--connector <name>] set <key>=<value>...\n       curvyoctl settings [--connector <name>] export|import|diff -f <file>\n       curvyoctl settings [--connector <name>] lock|unlock <key>...|--all\n       curvyoctl settings [--connector <name>] locks",
+        usage: "Usage: curvyoctl settings [--connector <name>] get [<key>...]\n       curvyoctl settings [--connector <name>] set <key>=<value>...\n       curvyoctl settings [--connector <name>] export|import|diff -f <file>\n       curvyoctl settings [--connector <name>] lock|unlock <key>...|--all\n       curvyoctl settings [--connector <name>] locks\n       curvyoctl settings [--connector <name>] calibrate <X|Y|Z>\n           --commanded <mm> --measured <mm> [--again <mm>] [--write]",
         sentence: "Read, write, save, load and compare the controller's $ settings.",
         options: &[
             "get      print the table as $n=v lines, as the panel's Save writes it",
@@ -217,6 +219,7 @@ pub const COMMANDS: [CommandHelp; 23] = [
             "lock     protect settings from the app; --all locks every row (owner)",
             "unlock   lift locks, only on the connector's host; --all: all (owner)",
             "locks    list the locks with who set them and when",
+            "calibrate steps per mm from a measurement; --write sends it (owner)",
             "--connector <name>   a name from this computer's list",
         ],
     },
