@@ -96,6 +96,7 @@ impl Session {
             return;
         };
         link.revision = link.revision.wrapping_add(1);
+        link.cloud.event(&event);
         match event {
             SessionEvent::Online => {
                 link.online = true;
@@ -161,7 +162,12 @@ impl Session {
             }
             // The session holds and sends a push the relay did not store again (protocol 4); the
             // Share tab reads the use and the blocked state from the client (`sync_storage`).
-            SessionEvent::NotStored { .. } | SessionEvent::Usage { .. } => {}
+            // The `Link` answer and the grace are `link.cloud`'s (read above); a workspace room
+            // that is not the maker's own never shows the answer (ux-notes 15.2).
+            SessionEvent::NotStored { .. }
+            | SessionEvent::Usage { .. }
+            | SessionEvent::LinkDone(_)
+            | SessionEvent::Grace { .. } => {}
             SessionEvent::Deleted { requested } => self.sync_deleted(requested),
             SessionEvent::DeleteFailed => {
                 link.deleting = false;

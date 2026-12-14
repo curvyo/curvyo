@@ -335,7 +335,7 @@ impl ClientSession {
         self.event(SessionEvent::SnapshotDue { covers_seq });
     }
 
-    fn require_admin(&self) -> Result<(), SessionError> {
+    pub(super) fn require_admin(&self) -> Result<(), SessionError> {
         if self.state == State::Ended {
             return Err(SessionError::Ended);
         }

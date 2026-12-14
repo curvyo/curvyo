@@ -2,8 +2,11 @@
 
 use std::fmt;
 
+use serde::Deserialize;
+
 /// A point in time as whole seconds since 1970-01-01 00:00:00 UTC.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[serde(transparent)]
 pub struct UnixTime(pub u64);
 
 /// A span of whole seconds.
@@ -35,6 +38,17 @@ impl UnixTime {
         Self(self.0.checked_div(step.0).map_or(self.0, |n| n * step.0))
     }
 
+    /// The first 00:00:00 UTC at or after this time (saturating).
+    #[must_use]
+    pub fn ceil_day(self) -> Self {
+        let floor = self.floor(Seconds(DAY_SECONDS));
+        if floor == self {
+            floor
+        } else {
+            floor.plus(Seconds(DAY_SECONDS))
+        }
+    }
+
     /// The UTC day this time falls on.
     #[must_use]
     pub fn day(self) -> Day {
@@ -57,6 +71,12 @@ impl UnixTime {
 }
 
 impl Day {
+    /// 00:00:00 UTC of this day.
+    #[must_use]
+    pub fn start(self) -> UnixTime {
+        UnixTime(u64::from(self.0) * DAY_SECONDS)
+    }
+
     /// The day `YYYY-MM-DD`; `None` for text that is not a real date from 1970 on.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {

@@ -11,3 +11,11 @@
 2026-12-14T08:00:10Z event=signout account=00112233445566778899aabbccddeeff source=203.0.113.7
 2026-12-14T08:00:11Z event=signout-everywhere account=00112233445566778899aabbccddeeff source=203.0.113.7
 2026-12-14T08:00:12Z event=settings-set key=login
+2026-12-14T08:00:13Z event=settings-set key=grace_days
+2026-12-14T08:00:14Z event=settings-set key=grace_end
+2026-12-14T08:00:15Z event=room-linked account=00112233445566778899aabbccddeeff room=0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a kind=group
+2026-12-14T08:00:16Z event=room-linked account=00112233445566778899aabbccddeeff room=b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0 kind=room
+2026-12-14T08:00:17Z event=account-disabled account=00112233445566778899aabbccddeeff by=operator
+2026-12-14T08:00:18Z event=account-enabled account=00112233445566778899aabbccddeeff by=77777777777777777777777777777777
+2026-12-14T08:00:19Z event=account-quota account=00112233445566778899aabbccddeeff by=operator
+2026-12-14T08:00:20Z event=signin-refused provider=keycloak source=203.0.113.9 reason=disabled ref=K7QD

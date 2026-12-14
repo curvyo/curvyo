@@ -1,11 +1,14 @@
 //! The one dispatcher of the `/api` routes of sign-in (ADR k68q note 2026-12-14 decisions 5 to 7):
-//! an unknown path, a wrong method and a cloud with login off give the same 404 from here.
+//! an unknown path, a wrong method and a cloud with login off give the same 404 from here. A route
+//! that needs the accounts task answers 503 `busy` while its inbox is full.
 
 use std::net::{IpAddr, SocketAddr};
 
 use axum::body::Body;
 use axum::extract::{ConnectInfo, State};
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, HeaderName, ORIGIN, SET_COOKIE};
+use axum::http::header::{
+    CACHE_CONTROL, CONTENT_TYPE, HeaderName, ORIGIN, RETRY_AFTER, SET_COOKIE,
+};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use curvyo_account_core::{Login, Secret};
@@ -30,10 +33,14 @@ pub(crate) async fn route(
     headers: HeaderMap,
     body: Body,
 ) -> Response {
-    if state.login.borrow().login != Login::Optional {
+    if state.login.borrow().login == Login::Off {
         return not_found();
     }
     let source = source_of(&state, peer.ip(), &headers);
+    // The callback answers a full inbox with its own redirect (`incomplete`), the rest with 503.
+    if state.accounts.capacity() == 0 && uri.path() != "/api/oidc/callback" {
+        return busy();
+    }
     match (method, uri.path()) {
         (Method::POST, "/api/oidc/start") => {
             if !csrf_ok(&state, &headers) {
@@ -46,6 +53,13 @@ pub(crate) async fn route(
                 .await
         }
         (Method::GET, "/api/me") => me(&state, &headers).await,
+        (Method::GET, "/api/account") => crate::api_ticket::account(&state, &headers).await,
+        (Method::POST, "/api/ticket") => {
+            if !csrf_ok(&state, &headers) {
+                return forbidden();
+            }
+            crate::api_ticket::ticket(&state, &headers, body).await
+        }
         (Method::POST, "/api/signout") => {
             if !csrf_ok(&state, &headers) {
                 return forbidden();
@@ -75,7 +89,7 @@ fn source_of(state: &AppState, peer: IpAddr, headers: &HeaderMap) -> IpAddr {
 
 /// The CSRF rule of a state-changing request: a JSON content type and an `Origin` that is the
 /// origin of the public URL, byte for byte (ADR k68q note 2026-12-14 decision 7).
-fn csrf_ok(state: &AppState, headers: &HeaderMap) -> bool {
+pub(crate) fn csrf_ok(state: &AppState, headers: &HeaderMap) -> bool {
     let json_type = headers
         .get(CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
@@ -122,6 +136,15 @@ pub(crate) fn not_found() -> Response {
     json(StatusCode::NOT_FOUND, &json!({"error": "not-found"}))
 }
 
+/// The accounts task's inbox (or the hub's table) is full: try again in a second.
+pub(crate) fn busy() -> Response {
+    with_header(
+        json(StatusCode::SERVICE_UNAVAILABLE, &json!({"error": "busy"})),
+        RETRY_AFTER,
+        "1",
+    )
+}
+
 /// The CSRF rule failed.
 fn forbidden() -> Response {
     json(StatusCode::FORBIDDEN, &json!({"error": "forbidden"}))
@@ -132,7 +155,8 @@ pub(crate) fn invalid() -> Response {
     json(StatusCode::BAD_REQUEST, &json!({"error": "invalid"}))
 }
 
-/// Sends `message` to the accounts task and waits for its answer; `None` when the task is gone.
+/// Sends `message` to the accounts task and waits for its answer; `None` when its inbox is full
+/// or the task is gone (never waits for room: a full inbox is the caller's 503).
 pub(crate) async fn ask<T>(
     state: &AppState,
     message: impl FnOnce(oneshot::Sender<T>) -> Message,
@@ -140,7 +164,7 @@ pub(crate) async fn ask<T>(
     let (reply, answer) = oneshot::channel();
     state
         .accounts
-        .send(ToAccounts::SignIn(message(reply)))
+        .try_send(ToAccounts::SignIn(message(reply)))
         .ok()?;
     answer.await.ok()
 }
@@ -164,7 +188,7 @@ async fn me(state: &AppState, headers: &HeaderMap) -> Response {
             "display_name": info.display_name,
             "provider_id": info.provider.as_str(),
             "provider": state.oidc.config(&info.provider).map_or("", |c| c.name.as_str()),
-            "admin": info.admin,
+            "admin": info.admin.word(),
         }),
         None => json!({
             "signed_in": false,

@@ -1,8 +1,12 @@
 //! The admin command's texts: sizes, UTC times and the lines of each answer (UX notes 7.6).
 
+use std::collections::BTreeMap;
+
 use curvyo_account_core::{Bytes, Effective, InstanceSettings, SettingKey};
 
-use crate::admin_text_accounts::{account_setting_now, creation_line, login_line};
+use crate::admin_text_accounts::{
+    Change, account_setting_now, creation_line, grace_line, login_line, shown_name,
+};
 use crate::admin_wire::RoomRow;
 
 const UNITS: [(&str, u64); 4] = [
@@ -78,19 +82,25 @@ pub(crate) fn utc_minute(unix: u64) -> String {
     )
 }
 
-const HEADER: &str = "ROOM                              SIZE     RECORDS  DEVICES  LAST ACTIVITY";
+const HEADER: &str =
+    "ROOM                              SIZE     RECORDS  DEVICES  LAST ACTIVITY     ACCOUNT";
 
-/// The `rooms` table: a header and a line per room, newest activity first.
-pub(crate) fn rooms_table(rooms: &[RoomRow]) -> String {
+/// The `rooms` table: a header and a line per room, newest activity first; the ACCOUNT column is
+/// the display name `names` has for the room's account, `-` for an unlinked room.
+pub(crate) fn rooms_table(rooms: &[RoomRow], names: &BTreeMap<String, String>) -> String {
     let mut lines = vec![HEADER.to_owned()];
     for row in rooms {
+        let account = row.account.as_ref().map_or_else(
+            || "-".to_owned(),
+            |id| names.get(id).map_or_else(|| id.clone(), |n| shown_name(n)),
+        );
         let last = if row.last_activity == 0 {
             "-".to_owned()
         } else {
             utc_minute(row.last_activity)
         };
         lines.push(format!(
-            "{}  {:<7}  {:>7}  {:>7}  {last}",
+            "{}  {:<7}  {:>7}  {:>7}  {last:<16}  {account}",
             row.room,
             approximate(row.bytes),
             row.records,
@@ -100,13 +110,18 @@ pub(crate) fn rooms_table(rooms: &[RoomRow]) -> String {
     lines.join("\n")
 }
 
-/// The `settings` listing.
-pub(crate) fn settings_lines(settings: &InstanceSettings, effective: Effective) -> String {
+/// The `settings` listing at `now` (Unix seconds).
+pub(crate) fn settings_lines(
+    settings: &InstanceSettings,
+    effective: Effective,
+    now: u64,
+) -> String {
     format!(
-        "Room quota: {}\nTotal quota: {}\n{}\n{}",
+        "Room quota: {}\nTotal quota: {}\n{}\n{}\n{}",
         exact(settings.room_quota.0),
         quota_or_off(settings.total_quota),
-        login_line(settings, effective),
+        login_line(settings, effective, now),
+        grace_line(settings),
         creation_line(settings)
     )
 }
@@ -119,16 +134,17 @@ fn quota_or_off(value: Option<Bytes>) -> String {
 pub(crate) fn settings_now(
     key: SettingKey,
     settings: &InstanceSettings,
-    unreachable: &[String],
+    change: &Change,
 ) -> String {
     match key {
         SettingKey::RoomQuota => format!("Room quota is now {}.", exact(settings.room_quota.0)),
         SettingKey::TotalQuota => {
             format!("Total quota is now {}.", quota_or_off(settings.total_quota))
         }
-        SettingKey::Login | SettingKey::CreateOnFirstLogin => {
-            account_setting_now(key, settings, unreachable)
-        }
+        SettingKey::Login
+        | SettingKey::CreateOnFirstLogin
+        | SettingKey::GraceDays
+        | SettingKey::GraceEnd => account_setting_now(key, settings, change),
     }
 }
 
@@ -192,16 +208,36 @@ mod tests {
             records: 18_204,
             devices: 3,
             last_activity: 1_796_824_920,
+            account: None,
+            group: false,
         };
-        let table = rooms_table(&[row]);
+        let table = rooms_table(std::slice::from_ref(&row), &BTreeMap::new());
         let mut lines = table.lines();
         assert_eq!(lines.next(), Some(HEADER));
         assert_eq!(
             lines.next(),
-            Some("3fa9c2d1e07b4a55c0de11aa98b2f310  412 MB     18204        3  2026-12-09 14:02")
+            Some(
+                "3fa9c2d1e07b4a55c0de11aa98b2f310  412 MB     18204        3  2026-12-09 14:02  -"
+            )
         );
         assert_eq!(lines.next(), None);
-        assert_eq!(rooms_table(&[]), HEADER);
+        assert_eq!(rooms_table(&[], &BTreeMap::new()), HEADER);
+        // UX notes 15.11: the ACCOUNT column is the display name.
+        let linked = RoomRow {
+            account: Some("00112233445566778899aabbccddeeff".to_owned()),
+            ..row
+        };
+        let names = BTreeMap::from([(
+            "00112233445566778899aabbccddeeff".to_owned(),
+            "marc".to_owned(),
+        )]);
+        assert!(
+            rooms_table(&[linked], &names)
+                .lines()
+                .nth(1)
+                .unwrap()
+                .ends_with("2026-12-09 14:02  marc")
+        );
     }
 
     #[test]
@@ -209,19 +245,19 @@ mod tests {
         let settings = InstanceSettings::default();
         let effective = curvyo_account_core::effective_login(settings.login, 0, false);
         assert_eq!(
-            settings_lines(&settings, effective),
-            "Room quota: 2 GB\nTotal quota: off\nLogin: off\nAccounts at first sign-in: not created"
+            settings_lines(&settings, effective, 0),
+            "Room quota: 2 GB\nTotal quota: off\nLogin: off\nGrace period: 30 days\nAccounts at first sign-in: not created"
         );
         let raised = InstanceSettings {
             room_quota: Bytes(5_000_000_000),
             ..InstanceSettings::default()
         };
         assert_eq!(
-            settings_now(SettingKey::RoomQuota, &raised, &[]),
+            settings_now(SettingKey::RoomQuota, &raised, &Change::default()),
             "Room quota is now 5 GB."
         );
         assert_eq!(
-            settings_now(SettingKey::TotalQuota, &raised, &[]),
+            settings_now(SettingKey::TotalQuota, &raised, &Change::default()),
             "Total quota is now off."
         );
     }

@@ -9,8 +9,9 @@ use curvyo_crypto_core::keyring::{Role, decode_log, encode_log};
 use curvyo_crypto_core::{EpochKey, Identity};
 use curvyo_document_core::{Document, DocumentVersion, pack, unpack};
 use curvyo_sync_core::{
-    ClientOutput, ClientSession, ConnectionId, InviteSecret, MemoryStore, Millis, RecordKind,
-    Relay, RelayFrame, RelayOutput, RoomId, SessionConfig, SessionEvent, SessionStart,
+    ClientFrame, ClientOutput, ClientSession, ConnectionId, Gate, InviteSecret, LinkKind,
+    MemoryStore, Millis, Owner, RecordKind, Relay, RelayFrame, RelayOutput, RoomId, SessionConfig,
+    SessionEvent, SessionStart,
 };
 
 use super::{device, seed};
@@ -62,6 +63,14 @@ pub struct Client {
     pub saved: Option<SavedShare>,
     /// Imports the document refused (criterion 25 path).
     pub import_failures: usize,
+    /// The account this app is signed in to: each connection presents a fresh ticket of it.
+    pub account: Option<Owner>,
+    /// What each ticketed connection links its room as, until the relay answers.
+    pub link_goal: Option<LinkKind>,
+    /// The device group this app names when it has no account (a desktop of a linked group).
+    pub device_group: Option<RoomId>,
+    /// Presents a ticket the hub never issued (a used or expired one).
+    pub bad_ticket: bool,
     sessions_started: u64,
 }
 
@@ -85,6 +94,10 @@ impl Client {
             file: None,
             saved: None,
             import_failures: 0,
+            account: None,
+            link_goal: None,
+            bad_ticket: false,
+            device_group: None,
             sessions_started: 0,
         }
     }
@@ -134,6 +147,9 @@ pub struct Net {
     rng: u64,
     /// Upper bound of the one-way latency in milliseconds.
     pub max_latency_ms: u64,
+    /// The tickets the server's hub issued and has not redeemed, with their accounts.
+    tickets: BTreeMap<[u8; 32], Owner>,
+    tickets_issued: u64,
 }
 
 impl Net {
@@ -146,6 +162,8 @@ impl Net {
             conns: BTreeMap::new(),
             rng: seed ^ 0x9e37_79b9_7f4a_7c15,
             max_latency_ms: 20,
+            tickets: BTreeMap::new(),
+            tickets_issued: 0,
         }
     }
 
@@ -317,9 +335,14 @@ impl Net {
 
     /// The relay process restarts on its stored data; every socket closes (code 1012).
     pub fn restart_relay(&mut self) {
+        // The server's gate comes from its accounts and the links from its own file.
+        let gate = self.relay.gate().clone();
+        let links = self.relay.links().clone();
         self.relay = Relay::restore_index(self.store.indexes())
             .unwrap()
-            .with_tombstones(self.store.tombstones.iter().copied());
+            .with_tombstones(self.store.tombstones.iter().copied())
+            .with_links(links)
+            .with_gate(gate);
         self.conns.clear();
         for i in 0..self.clients.len() {
             let client = &mut self.clients[i];
@@ -382,6 +405,24 @@ impl Net {
         client.doc = Some(doc);
         client.session = Some(session);
         self.pump(i);
+    }
+
+    /// The server's accounts changed: the relay gets `gate` and closes what it refuses.
+    pub fn set_gate(&mut self, gate: Gate) {
+        let out = self.relay.set_gate(gate, self.now);
+        self.route(out);
+    }
+
+    /// A ticket of `owner` as `POST /api/ticket` issues it: 32 bytes from a counter (no draw
+    /// from the simulator's random stream, so seeds without accounts keep their schedules).
+    fn issue_ticket(&mut self, owner: Owner, valid: bool) -> [u8; 32] {
+        self.tickets_issued += 1;
+        let mut ticket = [0xee; 32];
+        ticket[..8].copy_from_slice(&self.tickets_issued.to_le_bytes());
+        if valid {
+            self.tickets.insert(ticket, owner);
+        }
+        ticket
     }
 
     /// Advances the clock by `ms`.
@@ -448,6 +489,13 @@ impl Net {
                 return;
             };
             if let Msg::Data(bytes) = msg {
+                // The hub redeems a connection's `Ticket` before the relay routes anything.
+                if let Ok(ClientFrame::Ticket { ticket }) = ClientFrame::decode(&bytes) {
+                    let owner = self.tickets.remove(&ticket.0);
+                    let out = self.relay.ticket(conn, owner, self.now);
+                    self.route(out);
+                    continue;
+                }
                 let mut nonce = [0; 32];
                 for chunk in nonce.chunks_mut(8) {
                     chunk.copy_from_slice(&self.random().to_le_bytes());
@@ -546,6 +594,19 @@ impl Net {
                     let conn = self.relay.connect();
                     self.conns.insert(conn, i);
                     self.clients[i].conn = Some(conn);
+                    if let Some(owner) = self.clients[i].account {
+                        let ticket = self.issue_ticket(owner, !self.clients[i].bad_ticket);
+                        let goal = self.clients[i].link_goal;
+                        if let Some(s) = self.clients[i].session.as_mut() {
+                            s.present_ticket(owner.0, ticket, goal);
+                        }
+                    }
+                    if let (None, Some(room)) =
+                        (self.clients[i].account, self.clients[i].device_group)
+                        && let Some(s) = self.clients[i].session.as_mut()
+                    {
+                        s.name_device_group(room);
+                    }
                     if let Some(s) = self.clients[i].session.as_mut() {
                         s.connected(now);
                     }

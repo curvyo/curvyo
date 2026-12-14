@@ -86,6 +86,36 @@ pub enum RefusalReason {
     /// connection of the room when it is deleted, and to a `Hello` for its id once the `Proof`
     /// verifies. Terminal: the room is not created again.
     Deleted,
+    /// The cloud requires a login and this connection has none: no valid ticket (a ticket the
+    /// relay does not know, used or expired ends the connection too), or past the grace no
+    /// account (protocol 4; criteria 29 and 42). Terminal; local work goes on.
+    LoginRequired,
+    /// The account this connection acts for, or owns the room it asked for, is disabled or was
+    /// deleted (protocol 4; criterion 34). Terminal; local work goes on.
+    AccountDisabled,
+}
+
+/// What an admin's `Link` asks for (protocol 4, ADR zway note 2026-12-14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LinkKind {
+    /// The room is the account's device group: at most one room per account.
+    Group,
+    /// The room is one the account's storage pays for.
+    Room,
+}
+
+/// How the relay answered a `Link`; none ends the session (a refusal would, and a bookkeeping
+/// "no" must not stop a room from syncing).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LinkOutcome {
+    /// The room is linked to the account (also: it was already).
+    Done,
+    /// The room is linked to another account.
+    LinkedRoom,
+    /// The account already links another device group room.
+    LinkedAccount,
+    /// The server could not store the link; nothing changed.
+    Store,
 }
 
 /// Why the relay did not store a pushed record (protocol 4, ADR 17n3 decision 6). The record is
@@ -114,6 +144,17 @@ pub enum PairCloseReason {
     Done,
     /// The other side's connection ended (relay only).
     Gone,
+}
+
+/// The 32 secret bytes of a login ticket; its `Debug` prints no byte, so a logged frame cannot
+/// leak a live ticket.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct TicketBytes(pub [u8; 32]);
+
+impl core::fmt::Debug for TicketBytes {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("TicketBytes(<redacted>)")
+    }
 }
 
 /// A frame a client sends to the relay.
@@ -226,6 +267,29 @@ pub enum ClientFrame {
         /// with the nonce of this connection's own `Challenge`.
         signature: [u8; 64],
     },
+    /// A login ticket from `POST /api/ticket` (protocol 4): the first frame of a connection or
+    /// nothing. The server's hub redeems it before the relay routes anything; one use.
+    Ticket {
+        /// The 32 secret bytes.
+        ticket: TicketBytes,
+    },
+    /// Names the device group room of the sending device (protocol 4): the first frame of a
+    /// connection that has no ticket, followed by `Hello`. It is not signed: the relay reads it
+    /// only after the `Proof` of the `Hello` identity verifies, and it gives an owner only when
+    /// that room has a `group` link and its keyring lists the identity.
+    DeviceGroup {
+        /// The device group's room.
+        room: RoomId,
+    },
+    /// Links the room the connection is admitted to to the account of the connection's ticket
+    /// (protocol 4). Only a ticketed connection whose identity is a current admin is obeyed.
+    Link {
+        /// What to link the room as.
+        kind: LinkKind,
+        /// The admitted identity's signature over `"curvyo-link-v1" ‖ room ‖ account ‖ kind ‖
+        /// nonce`, with the nonce of this connection's own `Challenge`.
+        signature: [u8; 64],
+    },
 }
 
 /// A frame the relay sends to a client.
@@ -332,6 +396,18 @@ pub enum RelayFrame {
         used: u64,
         /// The room's quota in bytes.
         quota: u64,
+    },
+    /// The answer to a `Link` (protocol 4); never fatal.
+    LinkDone {
+        /// What happened.
+        outcome: LinkOutcome,
+    },
+    /// The cloud requires a login and this connection has none yet: the first second the relay
+    /// refuses it is `end` (Unix seconds). Sent right after `Welcome` and again when the end
+    /// changes (protocol 4).
+    Grace {
+        /// Unix seconds.
+        end: u64,
     },
 }
 

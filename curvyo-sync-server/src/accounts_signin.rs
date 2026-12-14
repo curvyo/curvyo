@@ -13,8 +13,8 @@ use curvyo_account_core::signin::{self, Decision};
 use curvyo_account_core::throttle::{Gate, Start};
 use curvyo_account_core::transaction::Transaction;
 use curvyo_account_core::{
-    Account, AccountId, ProviderId, Reference, Secret, Session, SessionToken, Source, TokenHash,
-    TransactionId, UnixTime,
+    Account, AccountId, AccountStatus, AdminState, ProviderId, Reference, Secret, Session,
+    SessionToken, Source, TokenHash, TransactionId, UnixTime,
 };
 use tokio::sync::oneshot::Sender;
 
@@ -60,6 +60,11 @@ pub(crate) enum Message {
     Me {
         token: SessionToken,
         reply: Sender<Option<MeInfo>>,
+    },
+    /// The enabled account a live session cookie names (`POST /api/ticket`, `GET /api/account`).
+    Session {
+        token: SessionToken,
+        reply: Sender<Option<AccountId>>,
     },
     /// Sign out of one session or of all of the account's.
     SignOut {
@@ -122,7 +127,7 @@ pub(crate) enum SignInAnswer {
 pub(crate) struct MeInfo {
     pub(crate) display_name: String,
     pub(crate) provider: ProviderId,
-    pub(crate) admin: bool,
+    pub(crate) admin: AdminState,
 }
 
 fn source_of(address: IpAddr) -> Source {
@@ -165,7 +170,10 @@ impl AccountsTask {
                 let _ = reply.send(self.verified(*sign_in));
             }
             Message::Me { token, reply } => {
-                let _ = reply.send(self.me(&token));
+                let _ = reply.send(self.me(&token).map(|(info, _)| info));
+            }
+            Message::Session { token, reply } => {
+                let _ = reply.send(self.me(&token).map(|(_, account)| account));
             }
             Message::SignOut {
                 token,
@@ -179,7 +187,7 @@ impl AccountsTask {
     }
 
     /// Appends the audit line of `event`; a failure is logged and reported.
-    fn audit(&self, event: &Event) -> bool {
+    pub(crate) fn audit(&self, event: &Event) -> bool {
         let line = audit::line(clock::now(), event);
         match accounts_store::append_audit(&self.setup.data, &line) {
             Ok(()) => true,
@@ -330,6 +338,8 @@ impl AccountsTask {
             display_name: identity.display_name,
             created: now.day(),
             last_sign_in: now.day(),
+            quota: None,
+            status: AccountStatus::Enabled,
         });
         let session = Session::new(token.hash(), id, now, named);
         if self.store_sign_in(
@@ -409,6 +419,10 @@ impl AccountsTask {
         }
         self.file = file;
         self.sessions = sessions;
+        if account.is_some() {
+            // A new account may act (a ticket of it, a device group linked to it) from now on.
+            self.put_gate();
+        }
         true
     }
 
@@ -435,65 +449,5 @@ impl AccountsTask {
             reference,
         });
         SignInAnswer::Refused(reference)
-    }
-
-    fn me(&mut self, token: &SessionToken) -> Option<MeInfo> {
-        let now = clock::now();
-        let hash = token.hash();
-        let (account, admin) = {
-            let session = self.sessions.live(&hash, now)?;
-            (session.account, session.admin(now, self.started))
-        };
-        let account = self.file.accounts.get(&account)?;
-        let info = MeInfo {
-            display_name: account.display_name.clone(),
-            provider: account.provider.clone(),
-            admin,
-        };
-        let moved = self
-            .sessions
-            .get_mut(&hash)
-            .is_some_and(|session| session.touch(now));
-        if moved {
-            // The file never keeps what has ended (security document, `sessions.json`).
-            self.sessions.drop_ended(now);
-        }
-        if moved && let Err(e) = accounts_store::save_sessions(&self.setup.data, &self.sessions) {
-            self.log
-                .line(&format!("the sessions file could not be written: {e}"));
-        }
-        Some(info)
-    }
-
-    /// Ends one session, or all of its account's; `false` when it could not be recorded. A
-    /// token that names no live session ends nothing and is not an error.
-    fn sign_out(&mut self, token: &SessionToken, everywhere: bool, source: IpAddr) -> bool {
-        let now = clock::now();
-        let hash = token.hash();
-        let Some(account) = self.sessions.live(&hash, now).map(|s| s.account) else {
-            return true;
-        };
-        let event = if everywhere {
-            Event::SignoutEverywhere { account, source }
-        } else {
-            Event::Signout { account, source }
-        };
-        if !self.audit(&event) {
-            return false;
-        }
-        let mut sessions = self.sessions.clone();
-        if everywhere {
-            sessions.remove_account(&account);
-        } else {
-            sessions.remove(&hash);
-        }
-        sessions.drop_ended(now);
-        if let Err(e) = accounts_store::save_sessions(&self.setup.data, &sessions) {
-            self.log
-                .line(&format!("the sessions file could not be written: {e}"));
-            return false;
-        }
-        self.sessions = sessions;
-        true
     }
 }

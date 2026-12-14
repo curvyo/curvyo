@@ -10,7 +10,7 @@ mod support;
 use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
-use curvyo_account_core::{InstanceSettings, Login, SettingKey, SettingValue};
+use curvyo_account_core::{InstanceSettings, Login, SettingKey, SettingValue, UnixTime};
 use serde_json::json;
 use support::oidc_cloud::{Browser, Cloud, Entry, JSON, PUBLIC, http};
 use support::oidc_provider::{CLIENT_SECRET, IssParam, Provider, Who};
@@ -166,7 +166,7 @@ async fn a_named_admin_signs_in_is_shown_and_signs_out() {
     assert_eq!(
         me,
         json!({"signed_in": true, "display_name": "ada", "provider_id": "test",
-               "provider": "Test test", "admin": true})
+               "provider": "Test test", "admin": "active"})
     );
 
     let accounts = cloud.data().join("accounts");
@@ -326,9 +326,17 @@ async fn an_unnamed_identity_is_refused_with_a_reference_until_accounts_are_crea
     drop(cloud);
 
     let settings = InstanceSettings::default()
-        .set(SettingKey::Login, SettingValue::Login(Login::Optional))
+        .set(
+            SettingKey::Login,
+            SettingValue::Login(Login::Optional),
+            UnixTime(0),
+        )
         .unwrap()
-        .set(SettingKey::CreateOnFirstLogin, SettingValue::Flag(true))
+        .set(
+            SettingKey::CreateOnFirstLogin,
+            SettingValue::Flag(true),
+            UnixTime(0),
+        )
         .unwrap();
     let cloud = Cloud::start_with(&[Entry::new("test", &provider)], ADMIN, settings).await;
     let mut browser = cloud.browser();
@@ -339,7 +347,7 @@ async fn an_unnamed_identity_is_refused_with_a_reference_until_accounts_are_crea
     let me = browser.me().await;
     assert_eq!(
         (me["display_name"].clone(), me["admin"].clone()),
-        (json!("eve"), json!(false))
+        (json!("eve"), json!("none"))
     );
 }
 
@@ -392,9 +400,17 @@ async fn two_providers_with_the_same_email_give_two_accounts() {
         provider.script(|s| s.who = Who::new("same-subject", "pat"));
     }
     let settings = InstanceSettings::default()
-        .set(SettingKey::Login, SettingValue::Login(Login::Optional))
+        .set(
+            SettingKey::Login,
+            SettingValue::Login(Login::Optional),
+            UnixTime(0),
+        )
         .unwrap()
-        .set(SettingKey::CreateOnFirstLogin, SettingValue::Flag(true))
+        .set(
+            SettingKey::CreateOnFirstLogin,
+            SettingValue::Flag(true),
+            UnixTime(0),
+        )
         .unwrap();
     let entries = [Entry::new("one", &one), Entry::new("two", &two)];
     let cloud = Cloud::start_with(&entries, "", settings).await;

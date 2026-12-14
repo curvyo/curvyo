@@ -161,7 +161,8 @@ impl Store {
             StoreOp::Delete { room } => self.delete_room(*room).map(|_| ()),
             StoreOp::Backup(backup) => backup_file::write(&self.root, backup),
             StoreOp::DropBackup { id } => backup_file::delete(&self.root, *id),
-            StoreOp::Read { .. } => Ok(()),
+            // The link table's file is written by the hub, which owns it (the b2 server commit).
+            StoreOp::Links | StoreOp::Read { .. } => Ok(()),
         }
     }
 
@@ -215,6 +216,12 @@ impl Store {
         let dir = self.root.join(room_hex(room));
         let removed = remove_room_dir(&self.root, &dir);
         Ok(noted.or(removed.err()))
+    }
+
+    /// The data directory the store keeps its rooms in.
+    #[must_use]
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
     }
 
     /// When a room's files last changed, in Unix seconds; `None` for a room without files.

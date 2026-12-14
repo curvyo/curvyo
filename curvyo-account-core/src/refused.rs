@@ -23,6 +23,8 @@ pub enum Reason {
     Group,
     /// The cloud holds as many accounts as it may.
     Full,
+    /// The account of the identity is disabled (or being deleted): ask the cloud's admin.
+    Disabled,
 }
 
 impl Reason {
@@ -34,15 +36,22 @@ impl Reason {
             Self::EmailDomain => "email-domain",
             Self::Group => "group",
             Self::Full => "full",
+            Self::Disabled => "disabled",
         }
     }
 
     /// The reason of a word.
     #[must_use]
     pub fn from_word(word: &str) -> Option<Self> {
-        [Self::NoAccount, Self::EmailDomain, Self::Group, Self::Full]
-            .into_iter()
-            .find(|r| r.word() == word)
+        [
+            Self::NoAccount,
+            Self::EmailDomain,
+            Self::Group,
+            Self::Full,
+            Self::Disabled,
+        ]
+        .into_iter()
+        .find(|r| r.word() == word)
     }
 }
 

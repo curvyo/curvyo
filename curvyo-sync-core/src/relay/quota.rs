@@ -51,6 +51,13 @@ pub(super) struct Allowance {
 }
 
 impl Allowance {
+    /// The allowance cut to `cap` bytes (an owner's quota less its other rooms).
+    pub(super) fn capped(self, cap: u64) -> Self {
+        Self {
+            max: self.max.min(cap),
+        }
+    }
+
     /// Whether a room holding `used` bytes may store `len` more.
     pub(super) fn admits_push(self, used: u64, len: u64) -> bool {
         used.saturating_add(len) <= self.max

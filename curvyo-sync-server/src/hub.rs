@@ -7,13 +7,17 @@
 //! whole life; its slots live in memory only and nothing about them is logged. One whose first
 //! message is `BackupGet` or `BackupBegin` is a backup connection (ADR 0040 decision 13): one
 //! request, one answer.
+//!
+//! A `Ticket` as a connection's first message is redeemed here, before anything routes
+//! (`hub_links.rs`); the connection stays fresh and its next message routes as usual.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use curvyo_account_core::{AccountId, Secret, Tickets, TokenHash};
 use curvyo_sync_core::{
-    Backups, ClientFrame, ConnectionId, Millis, PairSlots, Quotas, Relay, RelayOutput, RoomId,
-    Source, StoreOp,
+    Backups, Bytes, ClientFrame, ConnectionId, Gate, Millis, Owner, PairSlots, Quotas, Relay,
+    RelayOutput, RoomId, RoomLink, Source, StoreOp,
 };
 
 /// The time between two `Tick`s.
@@ -21,7 +25,9 @@ pub(crate) const TICK_MS: u64 = 1_000;
 use tokio::sync::{OwnedSemaphorePermit, oneshot};
 
 use crate::admin_wire::{Reply, Request};
+use crate::admin_wire_accounts::RoomCounts;
 use crate::log::Log;
+use crate::login_gate::owner_of;
 use crate::outbox::{Outbox, OutboxError, Queue};
 use crate::store::{Store, StoreError};
 
@@ -70,6 +76,46 @@ pub(crate) enum ToHub {
         /// Answered once the relay holds them.
         done: oneshot::Sender<()>,
     },
+    /// The HTTP handler of `POST /api/ticket` holds a ticket (the SHA-256 of its 32 bytes) for an
+    /// account the accounts task vouched for; `done` says whether it is held (`false`: the table
+    /// is full).
+    Ticket {
+        /// The ticket's hash.
+        hash: TokenHash,
+        /// The account it stands for.
+        account: AccountId,
+        /// Answered once the hub holds it.
+        done: oneshot::Sender<bool>,
+    },
+    /// The accounts task changed who may act: the relay takes the gate and the per-account quotas,
+    /// closes what the gate refuses, then `done` is answered.
+    SetGate {
+        /// The login rule now in force.
+        gate: Gate,
+        /// The most each account's linked rooms store together.
+        quotas: BTreeMap<Owner, Bytes>,
+        /// Answered once the gate is in force and its closes are carried out.
+        done: oneshot::Sender<()>,
+    },
+    /// `GET /api/account`: what an account's rooms add up to.
+    AccountUsage {
+        /// The account.
+        account: AccountId,
+        /// The answer.
+        reply: oneshot::Sender<AccountUsage>,
+    },
+    /// How many rooms there are and how many have no account.
+    RoomCounts {
+        /// The answer.
+        reply: oneshot::Sender<RoomCounts>,
+    },
+    /// The rooms linked to an account, for the disable warning.
+    AccountRooms {
+        /// The account.
+        account: AccountId,
+        /// The answer.
+        reply: oneshot::Sender<Vec<RoomView>>,
+    },
     /// A second passed: pairing slots whose lifetime ended are refused as expired, and
     /// connections not admitted in time are closed.
     Tick,
@@ -95,6 +141,10 @@ pub(crate) struct Hub {
     backups: Backups,
     store: Store,
     connections: BTreeMap<ConnectionId, Outbox>,
+    /// The tickets issued and not yet used (memory only).
+    tickets: Tickets,
+    /// What `accounts/links.json` holds now.
+    written_links: BTreeMap<RoomId, RoomLink>,
     /// Connections that have sent nothing yet.
     fresh: BTreeSet<ConnectionId>,
     /// Pairing connections.
@@ -106,6 +156,10 @@ pub(crate) struct Hub {
 
 #[path = "hub_admin.rs"]
 mod admin;
+#[path = "hub_links.rs"]
+mod links;
+
+pub(crate) use links::{AccountUsage, RoomView, records};
 
 /// What a connection is, by its first message.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -118,6 +172,8 @@ enum Route {
 impl Hub {
     pub(crate) fn new(relay: Relay, backups: Backups, store: Store, log: Log) -> Self {
         Self {
+            written_links: relay.links().clone(),
+            tickets: Tickets::default(),
             relay,
             pairing: PairSlots::new(),
             backups,
@@ -184,7 +240,27 @@ impl Hub {
                 self.relay.set_quotas(quotas);
                 let _ = done.send(());
             }
+            ToHub::Ticket {
+                hash,
+                account,
+                done,
+            } => {
+                let _ = done.send(self.issue_ticket(hash, account));
+            }
+            ToHub::SetGate { gate, quotas, done } => self.set_gate(gate, quotas, done)?,
+            ToHub::AccountUsage { account, reply } => {
+                let _ = reply.send(self.account_usage(account));
+            }
+            ToHub::RoomCounts { reply } => {
+                let _ = reply.send(self.room_counts());
+            }
+            ToHub::AccountRooms { account, reply } => {
+                let _ = reply.send(self.account_rooms(account));
+            }
             ToHub::Tick => {
+                if !self.tickets.is_empty() {
+                    self.tickets.drop_expired(links::seconds());
+                }
                 let out = self.pairing.expire(now());
                 self.carry_out(out)?;
                 // Closed at the tick before the admission time runs out, so within it.
@@ -198,6 +274,17 @@ impl Hub {
     /// One message from a connection: its first decides its route; then the relay, the pairing
     /// slots or the backups handle it.
     fn message(&mut self, connection: ConnectionId, bytes: &[u8]) -> Result<(), HubError> {
+        if self.fresh.contains(&connection)
+            && let Ok(ClientFrame::Ticket { ticket }) = ClientFrame::decode(bytes)
+        {
+            // Used up by this look whatever follows; the connection stays fresh.
+            let owner = self
+                .tickets
+                .redeem(&Secret(ticket.0).hash(), links::seconds())
+                .map(owner_of);
+            let out = self.relay.ticket(connection, owner, now());
+            return self.carry_out(out);
+        }
         if self.fresh.remove(&connection) {
             // A connection the limits refused stays with the relay, which refuses it.
             let route = if self.relay.is_refusing(connection) {
@@ -224,7 +311,17 @@ impl Hub {
         let out = if self.pairs.contains(&connection) {
             self.pairing.receive(connection, bytes, now(), entropy)
         } else if self.backup_connections.contains(&connection) {
-            self.backups.receive(connection, bytes, entropy)
+            if matches!(
+                ClientFrame::decode(bytes),
+                Ok(ClientFrame::BackupBegin { .. })
+            ) && !self.relay.backup_write_allowed(connection, now())
+            {
+                // A write on a required cloud after the grace needs an owner: closed without a
+                // frame (the connection's version is not known to read a reason).
+                vec![RelayOutput::Close { connection }]
+            } else {
+                self.backups.receive(connection, bytes, entropy)
+            }
         } else {
             self.relay.receive(connection, bytes, now(), entropy)
         };
@@ -303,6 +400,9 @@ impl Hub {
     /// One store write of the relay; a deletion's last step failing is logged, the deletion
     /// stands (ADR 17n3 decision 7).
     fn apply_store(&mut self, op: &StoreOp) -> Result<(), StoreError> {
+        if matches!(op, StoreOp::Links) {
+            return self.write_links();
+        }
         if let StoreOp::Delete { room } = op {
             if let Some(error) = self.store.delete_room(*room)? {
                 self.log.line(&format!(
@@ -325,6 +425,10 @@ impl Hub {
         error: &StoreError,
     ) -> Result<Vec<RelayOutput>, HubError> {
         self.log.line(&format!("a store write failed: {error}"));
+        if matches!(op, StoreOp::Links) {
+            // The link change goes back; the requester of a `Link` is told `store`.
+            return Ok(self.relay.links_failed());
+        }
         if let Some(room) = op_room(op) {
             let on_disk = self.store.rescan(room)?;
             return Ok(self.relay.store_failed(room, on_disk));
@@ -358,7 +462,7 @@ fn op_room(op: &StoreOp) -> Option<RoomId> {
         | StoreOp::DropStagedParts { room }
         | StoreOp::Delete { room }
         | StoreOp::Read { room, .. } => Some(*room),
-        StoreOp::Backup(_) | StoreOp::DropBackup { .. } => None,
+        StoreOp::Backup(_) | StoreOp::DropBackup { .. } | StoreOp::Links => None,
     }
 }
 
@@ -382,3 +486,7 @@ fn now() -> Millis {
 #[cfg(test)]
 #[path = "hub_tests.rs"]
 pub(crate) mod hub_tests;
+
+#[cfg(test)]
+#[path = "hub_links_tests.rs"]
+mod links_tests;

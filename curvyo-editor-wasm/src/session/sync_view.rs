@@ -86,6 +86,12 @@ impl Session {
             "endedRoom": link.ended.map(|_| super::sync::hex(&ended_room(link))),
             "workspace": workspace,
             "deleted": super::sync_storage::deleted_json(link),
+            "access": link.cloud.access_json(
+                link.workspace.as_ref().map(|c| c.name.as_str()),
+                &link.server,
+                link.client.waiting(),
+            ),
+            "grace": link.cloud.grace_json(&link.server),
         })
         .to_string()
     }

@@ -18,6 +18,19 @@ pub fn account_texts_json() -> String {
         "sessionEnded": texts::SESSION_ENDED,
         "signInIncomplete": texts::SIGN_IN_INCOMPLETE,
         "signOutFailed": texts::SIGN_OUT_FAILED,
+        "linkToMyAccount": texts::LINK_TO_MY_ACCOUNT,
+        "link": texts::LINK,
+        "cancel": texts::CANCEL,
+        "linking": texts::LINKING,
+        "linkOnlyAdmin": texts::LINK_ONLY_ADMIN,
+        "linkedWord": texts::LINKED_WORD,
+        "linkedTooltip": texts::LINKED_TOOLTIP,
+        "linkRefusedOtherAccount": texts::LINK_REFUSED_OTHER_ACCOUNT,
+        "linkRefusedOtherGroup": texts::LINK_REFUSED_OTHER_GROUP,
+        "linkStoreFailed": texts::LINK_STORE_FAILED,
+        "linkTimeout": texts::LINK_TIMEOUT,
+        "sessionEndedSync": texts::SESSION_ENDED_SYNC,
+        "signInAgain": texts::SIGN_IN_AGAIN,
     })
     .to_string()
 }
@@ -50,11 +63,29 @@ pub fn account_provider_line(provider: &str, admin: bool) -> String {
     texts::provider_line(provider, admin)
 }
 
-/// "Signed in as Marc with Keycloak", ", admin" appended for an admin.
+/// "Signed in as Marc with Keycloak", ", admin" appended for an admin and ", devices linked"
+/// once the device group is the account's.
 #[wasm_bindgen]
 #[must_use]
-pub fn account_signed_in_group(name: &str, provider: &str, admin: bool) -> String {
-    texts::signed_in_group(name, provider, admin)
+pub fn account_signed_in_group(name: &str, provider: &str, admin: bool, linked: bool) -> String {
+    texts::signed_in_group(name, provider, admin, linked)
+}
+
+/// The sentence of the Link to my account confirm (criterion 30).
+#[wasm_bindgen]
+#[must_use]
+pub fn account_link_confirm(account: &str) -> String {
+    texts::link_confirm(account)
+}
+
+/// "Your devices need an account on this cloud from 13 Jan 2027." for the end the cloud named
+/// (Unix seconds).
+#[wasm_bindgen]
+#[must_use]
+pub fn account_grace_line(end: f64) -> String {
+    // The cloud's end is a whole number of seconds well inside u64.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    texts::grace_account_line(end.max(0.0) as u64)
 }
 
 /// "Signed in as Marc."

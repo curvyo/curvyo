@@ -49,7 +49,7 @@ impl AdminSocket {
     pub(crate) fn start(
         data: &Path,
         hub: mpsc::UnboundedSender<ToHub>,
-        accounts: mpsc::UnboundedSender<ToAccounts>,
+        accounts: mpsc::Sender<ToAccounts>,
         stop: watch::Receiver<bool>,
     ) -> Result<Self, StoreError> {
         let path = data.join(ADMIN_SOCKET);
@@ -96,7 +96,7 @@ pub(crate) fn peer_allowed(peer: u32, owner: u32) -> bool {
 #[derive(Clone)]
 struct Senders {
     hub: mpsc::UnboundedSender<ToHub>,
-    accounts: mpsc::UnboundedSender<ToAccounts>,
+    accounts: mpsc::Sender<ToAccounts>,
 }
 
 async fn accept(
@@ -169,9 +169,11 @@ async fn ask(senders: &Senders, request: Request) -> Option<Reply> {
     if request.for_hub() {
         senders.hub.send(ToHub::Admin { request, reply }).ok()?;
     } else {
+        // The operator waits for room: the admin socket never answers 503.
         senders
             .accounts
             .send(ToAccounts::Admin { request, reply })
+            .await
             .ok()?;
     }
     answer.await.ok()

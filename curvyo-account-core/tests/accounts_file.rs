@@ -4,14 +4,19 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use curvyo_account_core::{
-    ACCOUNTS_FORMAT, ACCOUNTS_MAX, Account, AccountId, Accounts, AccountsFile, AccountsFileError,
-    Bytes, Day, InstanceSettings, Login, ProviderId, SettingsError, decode, encode,
+    ACCOUNTS_FORMAT, ACCOUNTS_MAX, Account, AccountId, AccountStatus, Accounts, AccountsFile,
+    AccountsFileError, Bytes, Day, InstanceSettings, Login, ProviderId, SettingsError, UnixTime,
+    decode, encode,
 };
 
 /// What slice a4 wrote; read unchanged, with the defaults of the settings it lacks.
 const A4: &str = include_str!("fixtures/accounts_v1_settings.json");
 const DEFAULTS: &str = include_str!("fixtures/accounts_v1_defaults.json");
 const TWO: &str = include_str!("fixtures/accounts_v1_two_accounts.json");
+/// What slice b2 writes: every key, in the order of the ADR.
+const B2_DEFAULTS: &str = include_str!("fixtures/accounts_v1_b2_defaults.json");
+const B2_TWO: &str = include_str!("fixtures/accounts_v1_b2_two_accounts.json");
+const B2: &str = include_str!("fixtures/accounts_v1_b2.json");
 
 fn account(id: u8, subject: &str) -> Account {
     Account {
@@ -22,6 +27,8 @@ fn account(id: u8, subject: &str) -> Account {
         display_name: subject.to_owned(),
         created: Day::parse("2026-12-14").unwrap(),
         last_sign_in: Day::parse("2026-12-14").unwrap(),
+        quota: None,
+        status: AccountStatus::Enabled,
     }
 }
 
@@ -29,11 +36,16 @@ fn account(id: u8, subject: &str) -> Account {
 #[test]
 fn the_default_settings_are_the_golden_file() {
     assert_eq!(ACCOUNTS_FORMAT, 1);
-    assert_eq!(encode(&AccountsFile::default()), DEFAULTS);
-    assert_eq!(decode(DEFAULTS).unwrap(), AccountsFile::default());
+    assert_eq!(encode(&AccountsFile::default()), B2_DEFAULTS);
+    assert_eq!(decode(B2_DEFAULTS).unwrap(), AccountsFile::default());
     assert_eq!(
-        DEFAULTS,
-        "{\n  \"format\": 1,\n  \"settings\": {\n    \"room_quota\": 2000000000,\n    \"total_quota\": null,\n    \"login\": \"off\",\n    \"create_on_first_login\": false\n  },\n  \"accounts\": []\n}\n"
+        decode(DEFAULTS).unwrap(),
+        AccountsFile::default(),
+        "slice b1's file reads with the defaults of b2"
+    );
+    assert_eq!(
+        B2_DEFAULTS,
+        "{\n  \"format\": 1,\n  \"settings\": {\n    \"room_quota\": 2000000000,\n    \"total_quota\": null,\n    \"login\": \"off\",\n    \"grace_days\": 30,\n    \"grace_end\": null,\n    \"create_on_first_login\": false\n  },\n  \"accounts\": []\n}\n"
     );
 }
 
@@ -48,7 +60,13 @@ fn two_accounts_are_the_golden_file_sorted_by_id() {
     let file = decode(TWO).unwrap();
     assert_eq!(file.settings.login, Login::Optional);
     assert_eq!(file.accounts.len(), 2);
-    assert_eq!(encode(&file), TWO);
+    assert!(
+        file.accounts
+            .iter()
+            .all(|a| a.quota.is_none() && a.enabled())
+    );
+    assert_eq!(encode(&file), B2_TWO, "slice b1's file, written by b2");
+    assert_eq!(decode(B2_TWO).unwrap(), file);
     let mut accounts = Accounts::default();
     let mut ben = account(0xff, "a81f00c4e5d2");
     ben.id = AccountId::parse("ffeeddccbbaa99887766554433221100").unwrap();
@@ -69,7 +87,11 @@ fn two_accounts_are_the_golden_file_sorted_by_id() {
         },
         accounts,
     };
-    assert_eq!(encode(&built), TWO, "inserted in any order, written by id");
+    assert_eq!(
+        encode(&built),
+        B2_TWO,
+        "inserted in any order, written by id"
+    );
 }
 
 #[test]
@@ -84,6 +106,7 @@ fn set_quotas_and_strings_survive_an_encode_and_a_decode() {
             total_quota: Some(Bytes(100_000_000_000)),
             login: Login::Optional,
             create_on_first_login: true,
+            ..InstanceSettings::default()
         },
         accounts,
     };
@@ -151,10 +174,79 @@ fn a_missing_key_is_refused() {
     ));
 }
 
-/// `required` comes with slice b2: a b1 reader refuses it, so it never runs that cloud weaker.
+/// Slice b2's golden: login required with its grace end, a disabled account with a quota.
 #[test]
-fn a_login_of_required_or_another_word_is_refused() {
-    for word in ["required", "on", "Optional", "true"] {
+fn the_b2_file_is_the_golden_file_and_round_trips() {
+    let file = decode(B2).unwrap();
+    assert_eq!(file.settings.login, Login::Required);
+    assert_eq!(file.settings.grace_days, 14);
+    assert_eq!(file.settings.grace_end, Some(UnixTime(1_799_798_400)));
+    assert_eq!(UnixTime(1_799_798_400).utc_text(), "2027-01-13T00:00:00Z");
+    let ben = file
+        .accounts
+        .find(
+            "https://auth.example.org/application/o/curvyo/",
+            "a81f00c4e5d2",
+        )
+        .unwrap();
+    assert_eq!(ben.status, AccountStatus::Disabled);
+    assert_eq!(ben.quota, Some(Bytes(5_000_000_000)));
+    assert_eq!(encode(&file), B2);
+}
+
+/// The grace end is set exactly while login is `required`; a quota of an account is at least 1 MB;
+/// a status is one of three words.
+#[test]
+fn the_b2_keys_are_checked() {
+    let without_end = with(B2, "\"grace_end\": 1799798400", "\"grace_end\": null");
+    assert_eq!(
+        decode(&without_end),
+        Err(AccountsFileError::Setting(SettingsError::GraceMismatch))
+    );
+    let stray_end = with(
+        B2_DEFAULTS,
+        "\"grace_end\": null",
+        "\"grace_end\": 1799798400",
+    );
+    assert_eq!(
+        decode(&stray_end),
+        Err(AccountsFileError::Setting(SettingsError::GraceMismatch))
+    );
+    let long = with(B2, "\"grace_days\": 14", "\"grace_days\": 366");
+    assert_eq!(
+        decode(&long),
+        Err(AccountsFileError::Setting(SettingsError::GraceDaysTooLarge))
+    );
+    let small = with(B2, "\"quota\": 5000000000", "\"quota\": 999999");
+    assert_eq!(
+        decode(&small),
+        Err(AccountsFileError::Setting(SettingsError::QuotaTooSmall))
+    );
+    for text in [
+        with(B2, "\"status\": \"disabled\"", "\"status\": \"gone\""),
+        with(B2, "\"quota\": 5000000000", "\"quota\": \"5\""),
+        with(B2, "\"grace_days\": 14", "\"grace_days\": -1"),
+    ] {
+        assert!(matches!(decode(&text), Err(AccountsFileError::Damaged(_))));
+    }
+    let deleting = with(B2, "\"status\": \"disabled\"", "\"status\": \"deleting\"");
+    assert_eq!(
+        decode(&deleting)
+            .unwrap()
+            .accounts
+            .iter()
+            .filter(|a| a.status == AccountStatus::Deleting)
+            .count(),
+        1
+    );
+    // A b1 reader's world: no account key of b2 means enabled without a quota.
+    assert!(decode(TWO).unwrap().accounts.iter().all(Account::enabled));
+}
+
+/// A b1 reader refuses `required` (it never runs that cloud weaker); b2 reads it with its end.
+#[test]
+fn a_login_of_another_word_is_refused() {
+    for word in ["on", "Optional", "true", "REQUIRED"] {
         let text = with(
             DEFAULTS,
             "\"login\": \"off\"",

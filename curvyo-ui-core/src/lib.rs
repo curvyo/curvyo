@@ -31,6 +31,7 @@ mod clone_marks;
 mod clone_panel;
 mod close_path;
 mod closing_join;
+pub mod cloud_access_text;
 pub mod cloud_find_text;
 pub mod cloud_qr;
 pub mod cloud_storage_text;

@@ -288,7 +288,10 @@ impl RoomLog {
             | ClientFrame::BackupBegin { .. }
             | ClientFrame::BackupPut { .. }
             | ClientFrame::BackupDelete { .. }
-            | ClientFrame::DeleteRoom { .. } => {
+            | ClientFrame::DeleteRoom { .. }
+            | ClientFrame::Ticket { .. }
+            | ClientFrame::DeviceGroup { .. }
+            | ClientFrame::Link { .. } => {
                 return Err(RefusalReason::Protocol);
             }
         }

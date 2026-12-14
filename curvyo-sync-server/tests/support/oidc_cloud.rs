@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
-use curvyo_account_core::{InstanceSettings, Login, SettingKey, SettingValue};
+use curvyo_account_core::{InstanceSettings, Login, SettingKey, SettingValue, UnixTime};
 use curvyo_sync_server::{Config, Log, Server, save_settings};
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -128,7 +128,11 @@ impl Cloud {
     /// providers, `public_url` is [`PUBLIC`] unless `config` sets one.
     pub async fn start(entries: &[Entry<'_>], config: &str) -> Self {
         let settings = InstanceSettings::default()
-            .set(SettingKey::Login, SettingValue::Login(Login::Optional))
+            .set(
+                SettingKey::Login,
+                SettingValue::Login(Login::Optional),
+                UnixTime(0),
+            )
             .unwrap();
         Self::start_with(entries, config, settings).await
     }

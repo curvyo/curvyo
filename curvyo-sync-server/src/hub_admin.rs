@@ -5,6 +5,7 @@ use curvyo_sync_core::RoomId;
 
 use super::{Hub, HubError};
 use crate::admin_wire::{ErrorWord, Reply, Request, RoomRow};
+use crate::login_gate::account_of;
 
 impl Hub {
     /// Answers one admin request.
@@ -16,7 +17,10 @@ impl Hub {
             Request::Settings
             | Request::SettingsSet { .. }
             | Request::Accounts
-            | Request::Identities => Reply::Error(ErrorWord::UnknownCommand),
+            | Request::Identities
+            | Request::AccountDisable(_)
+            | Request::AccountEnable(_)
+            | Request::AccountQuota { .. } => Reply::Error(ErrorWord::UnknownCommand),
         })
     }
 
@@ -28,12 +32,15 @@ impl Hub {
             .into_iter()
             .filter_map(|id| {
                 let log = self.relay.room(&id)?;
+                let link = self.relay.links().get(&id);
                 Some(RoomRow {
                     room: crate::store::room_hex(id),
                     bytes: log.stored_bytes().0,
                     records: log.record_count() as u64,
                     devices: log.keyring().participants().len() as u64,
                     last_activity: self.store.last_activity(id).unwrap_or(0),
+                    account: link.map(|l| account_of(l.owner).to_string()),
+                    group: link.is_some_and(|l| l.group),
                 })
             })
             .collect();

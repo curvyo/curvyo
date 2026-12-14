@@ -2,7 +2,7 @@
 //! a tick, on a push, at the hand-over to pairing or backups.
 
 use super::{Relay, RelayOutput, Source};
-use crate::frame::{ClientFrame, ConnectionId, NackReason, RefusalReason, RoomId};
+use crate::frame::{ConnectionId, NackReason, RoomId};
 
 /// How long a connection the limits refused at connect may take to send its first frame (the
 /// `Hello` that tells its protocol) before it is closed without a frame.
@@ -31,8 +31,13 @@ impl Relay {
     /// by `ahead_ms` from `now` (the shell's next tick), are closed without a word (criterion 8).
     pub fn tick(&mut self, now: Millis, ahead_ms: u64) -> Vec<RelayOutput> {
         self.writing = None;
+        self.access.clear_linking();
         let mut out = Vec::new();
         self.usage_changes(now, &mut out);
+        self.grace_sweep(now, &mut out);
+        if self.access.owners_stale {
+            self.refresh_owners(now, true, &mut out);
+        }
         let Some(limits) = self.limits.as_mut() else {
             return out;
         };
@@ -55,28 +60,6 @@ impl Relay {
     #[must_use]
     pub fn is_refusing(&self, connection: ConnectionId) -> bool {
         self.refusing.contains_key(&connection)
-    }
-
-    /// The first frame of a connection the limits refused at connect, `bytes`: a protocol 4
-    /// `Hello` gets `Refused{reason}` and a close; anything else (a `Hello` of protocol 1 to 3,
-    /// which cannot read the reason, or another frame) a close without a frame.
-    pub(super) fn refused_at_first(
-        &mut self,
-        connection: ConnectionId,
-        reason: RefusalReason,
-        bytes: &[u8],
-        out: &mut Vec<RelayOutput>,
-    ) {
-        let protocol_4 = matches!(
-            ClientFrame::decode(bytes),
-            Ok(ClientFrame::Hello { protocol, .. }) if protocol >= 4
-        );
-        if protocol_4 {
-            self.refuse(connection, reason, out);
-        } else {
-            out.push(RelayOutput::Close { connection });
-            out.extend(self.disconnect(connection));
-        }
     }
 
     /// Whether a push of `client_id` in `room` is within the room's rate; one over it is

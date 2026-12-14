@@ -210,8 +210,50 @@ fn ending_admin_rights_and_dropping_accounts_work_on_the_whole_table() {
     sessions.insert(session(1, T, true), now);
     let other = AccountId([9; 16]);
     sessions.insert(Session::new(token(2).hash(), other, T, false), now);
-    assert_eq!(sessions.end_admin_rights(), 1);
-    assert!(sessions.iter().all(|s| s.admin_until.is_none()));
+    let started = now.plus(Seconds(1));
+    assert_eq!(sessions.end_admin_rights(started), 1);
+    assert_eq!(
+        sessions.end_admin_rights(started),
+        0,
+        "nothing changes twice"
+    );
+    assert!(
+        sessions
+            .iter()
+            .all(|s| !s.admin(now, started) && s.admin_until.is_none_or(|u| u == started))
+    );
     assert_eq!(sessions.retain_accounts(|account| *account != MARC), 1);
     assert_eq!(sessions.iter().count(), 1);
+}
+
+/// `/api/me`'s admin word: `active` now, `renew` after the window or a restart, `none` never.
+#[test]
+fn the_admin_state_is_active_renew_or_none() {
+    use curvyo_account_core::AdminState;
+    let mut sessions = Sessions::default();
+    let admin = session(1, T, true);
+    let plain = session(2, T, false);
+    let (admin_hash, plain_hash) = (admin.hash, plain.hash);
+    sessions.insert(admin, T);
+    sessions.insert(plain, T);
+    let state = |sessions: &Sessions, hash, now, started| {
+        sessions.live(&hash, now).unwrap().admin_state(now, started)
+    };
+    assert_eq!(state(&sessions, admin_hash, T, T), AdminState::Active);
+    assert_eq!(state(&sessions, plain_hash, T, T), AdminState::None);
+    let late = T.plus(ADMIN_WINDOW);
+    assert_eq!(state(&sessions, admin_hash, late, T), AdminState::Renew);
+    let restarted = T.plus(Seconds(10));
+    sessions.end_admin_rights(restarted);
+    assert_eq!(
+        state(&sessions, admin_hash, restarted, restarted),
+        AdminState::Renew
+    );
+    assert_eq!(
+        state(&sessions, plain_hash, restarted, restarted),
+        AdminState::None
+    );
+    assert_eq!(AdminState::Active.word(), "active");
+    assert_eq!(AdminState::Renew.word(), "renew");
+    assert_eq!(AdminState::None.word(), "none");
 }

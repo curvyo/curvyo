@@ -4,6 +4,7 @@
 use curvyo_crypto_core::keyring::Role;
 use curvyo_crypto_core::verify;
 
+use super::gate::RoomLink;
 use super::{Relay, RelayOutput, Stage, StoreOp};
 use crate::frame::{ConnectionId, NackReason, RefusalReason, RelayFrame, RoomId};
 
@@ -22,6 +23,8 @@ pub(crate) fn delete_room_message(room: RoomId, nonce: &[u8; 32]) -> Vec<u8> {
 /// The deletion whose store write is being carried out, which a failed write undoes.
 pub(super) struct Deleting {
     room: RoomId,
+    /// The link the room had, which a failed deletion gives back.
+    link: Option<RoomLink>,
     /// The protocol 4 requester, told `Nack{client_id: 0, store}` when the write failed.
     nack: Option<ConnectionId>,
 }
@@ -38,7 +41,8 @@ impl Relay {
     /// for an unknown room. The shell checks [`Self::tombstoned`] after carrying them out: a
     /// failed store write takes the tombstone back.
     pub fn delete_room(&mut self, room: RoomId) -> Option<(u64, Vec<RelayOutput>)> {
-        self.deleting = None;
+        self.deleting.clear();
+        self.access.clear_linking();
         let bytes = self.rooms.get(&room)?.used();
         Some((bytes, self.remove_room(room, None)))
     }
@@ -75,8 +79,15 @@ impl Relay {
             return out;
         };
         self.tombstones.insert(room);
-        self.deleting = Some(Deleting {
+        // The link goes in the same handling: its write follows the deletion's.
+        let link = self.access.links.remove(&room);
+        if link.is_some() {
+            self.access.owners_stale = true;
+            out.push(RelayOutput::Store(StoreOp::Links));
+        }
+        self.deleting.push(Deleting {
             room,
+            link,
             nack: requester.filter(|c| self.is_protocol_4(*c)),
         });
         for connection in log.connections() {
@@ -96,10 +107,15 @@ impl Relay {
 
     /// The deletion's store write failed: its tombstone goes and its requester is told.
     pub(super) fn undo_deletion(&mut self, room: RoomId, out: &mut Vec<RelayOutput>) {
-        let Some(deleting) = self.deleting.take().filter(|d| d.room == room) else {
+        let Some(at) = self.deleting.iter().position(|d| d.room == room) else {
             return;
         };
+        let deleting = self.deleting.remove(at);
         self.tombstones.remove(&room);
+        if let Some(link) = deleting.link {
+            self.access.links.insert(room, link);
+            self.access.owners_stale = true;
+        }
         if let Some(connection) = deleting.nack {
             out.push(RelayOutput::Send {
                 connection,

@@ -37,6 +37,9 @@ impl DeviceGroupGlue {
     }
 
     pub(super) fn on_event(&mut self, event: SessionEvent) {
+        if self.cloud.event(&event) {
+            self.bump();
+        }
         match event {
             SessionEvent::Online => self.went_online(),
             SessionEvent::Offline => {
@@ -90,6 +93,9 @@ impl DeviceGroupGlue {
             | SessionEvent::NotStored { .. }
             | SessionEvent::Usage { .. }
             | SessionEvent::Deleted { .. }
+            // The `Link` answer and the grace are `self.cloud`'s, read above.
+            | SessionEvent::LinkDone(_)
+            | SessionEvent::Grace { .. }
             | SessionEvent::DeleteFailed => {}
         }
     }

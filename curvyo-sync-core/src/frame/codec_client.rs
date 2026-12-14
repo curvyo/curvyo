@@ -3,11 +3,12 @@
 use curvyo_crypto_core::{BackupId, MemberId};
 
 use super::codec::{Reader, slot, tag};
-use super::{ClientFrame, FrameError, PairCloseReason, RecordKind, RoomId};
+use super::{ClientFrame, FrameError, LinkKind, PairCloseReason, RecordKind, RoomId, TicketBytes};
 
 impl ClientFrame {
     /// The message bytes.
     #[must_use]
+    #[allow(clippy::too_many_lines)] // one arm per frame: a split would hide the wire layout
     pub fn encode(&self) -> Vec<u8> {
         let mut out = Vec::new();
         match self {
@@ -105,6 +106,19 @@ impl ClientFrame {
                 out.push(tag::DELETE_ROOM);
                 out.extend_from_slice(signature);
             }
+            Self::Ticket { ticket } => {
+                out.push(tag::TICKET);
+                out.extend_from_slice(&ticket.0);
+            }
+            Self::DeviceGroup { room } => {
+                out.push(tag::DEVICE_GROUP);
+                out.extend_from_slice(&room.0);
+            }
+            Self::Link { kind, signature } => {
+                out.push(tag::LINK);
+                out.push(kind.tag());
+                out.extend_from_slice(signature);
+            }
         }
         out
     }
@@ -184,6 +198,16 @@ impl ClientFrame {
                 signature: reader.array()?,
             },
             tag::DELETE_ROOM => Self::DeleteRoom {
+                signature: reader.array()?,
+            },
+            tag::TICKET => Self::Ticket {
+                ticket: TicketBytes(reader.array()?),
+            },
+            tag::DEVICE_GROUP => Self::DeviceGroup {
+                room: RoomId(reader.array()?),
+            },
+            tag::LINK => Self::Link {
+                kind: LinkKind::from_tag(reader.u8()?)?,
                 signature: reader.array()?,
             },
             _ => return Err(FrameError::Malformed),

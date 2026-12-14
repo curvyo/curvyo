@@ -28,7 +28,8 @@ fn held_push_fits(used: u64, quota: u64, smallest_plaintext: Option<usize>) -> b
 impl ClientSession {
     /// A refusal ends the session, but a limit refusal (`Rate`, `Busy`) before admission is
     /// retried with the backoff, and a relay older than this protocol refusing the `Hello` is
-    /// asked again in protocol 3 (plan task A6).
+    /// asked again in protocol 3 (plan task A6), with no `DeviceGroup` (a protocol 3 relay knows
+    /// none and it grants nothing there); never after a `Ticket`, which no old relay may drop.
     pub(super) fn on_refused(&mut self, reason: RefusalReason, now: Millis) {
         // The relay's limits against strangers are temporary: reconnect with the backoff
         // (ADR 17n3 decision 6).
@@ -41,6 +42,7 @@ impl ClientSession {
         if reason == RefusalReason::Protocol
             && self.state == State::Handshake
             && self.protocol == PROTOCOL_VERSION
+            && self.ticketed.is_none()
         {
             self.protocol = PROTOCOL_VERSION - 1;
             self.lose(now, true);

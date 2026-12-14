@@ -6,15 +6,15 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use curvyo_account_core::{AdminNames, Effective, Login};
-use curvyo_sync_core::{Backups, Limits, Quotas, Relay, RestoreError};
+use curvyo_account_core::{AdminNames, Effective, Login, effective_login};
+use curvyo_sync_core::{Backups, Limits, Quotas, Relay, RestoreError, RoomId, RoomLink};
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
 use crate::accounts_lines;
 use crate::accounts_store::{Loaded, SettingsStoreError, load, quotas_of};
-use crate::accounts_task::{AccountsTask, Setup, ToAccounts};
+use crate::accounts_task::{ACCOUNTS_INBOX, AccountsTask, Setup, ToAccounts};
 #[cfg(unix)]
 use crate::admin_socket::AdminSocket;
 use crate::announce::{self, Announcement, Bus};
@@ -23,7 +23,9 @@ use crate::data_dir::{DATA_FORMAT, DataDir, DataDirError, Opened};
 use crate::headers::Https;
 use crate::health::Health;
 use crate::hub::{Hub, HubError, TICK_MS, ToHub};
+use crate::links_store;
 use crate::log::Log;
+use crate::login_gate::{gate_of, owner_of, owner_quotas};
 use crate::oidc_registry::Registry;
 use crate::public_url::PublicUrl;
 use crate::routes::{AppState, serve};
@@ -112,7 +114,7 @@ impl Server {
             login: Login::Off,
             off_because: None,
         });
-        let (accounts_tx, accounts_rx) = mpsc::unbounded_channel();
+        let (accounts_tx, accounts_rx) = mpsc::channel(ACCOUNTS_INBOX);
         let oidc = Registry::new(&config.oidc, config.public_url.as_ref(), log.clone());
         let login_now = login_rx.clone();
         let state = AppState::new(
@@ -142,9 +144,14 @@ impl Server {
             &log,
             config,
             data.opened,
-            (&relay, &backups, loaded.settings.login),
+            (&relay, &backups, &loaded.settings),
         );
-        let relay = relay.with_limits(Limits::new(config.limits));
+        let https = config.public_url.as_ref().is_some_and(PublicUrl::is_https);
+        let effective = effective_login(loaded.settings.login, config.oidc.len(), https);
+        let mut relay = relay
+            .with_limits(Limits::new(config.limits))
+            .with_gate(gate_of(effective, &loaded.settings, &loaded.accounts));
+        relay.set_owner_quotas(owner_quotas(&loaded.accounts));
         let hub = spawn_hub(
             Hub::new(relay, backups, store, log.clone()),
             hub_rx,
@@ -152,7 +159,7 @@ impl Server {
             &log,
         );
         let accounts = start_accounts(config, loaded, hub_tx, login_tx, accounts_rx, &oidc, &log);
-        if login_now.borrow().login == Login::Optional {
+        if login_now.borrow().login != Login::Off {
             oidc.start_discovery();
         }
         // The operator's socket, once the relay runs; a stale one of a dead process is replaced
@@ -260,7 +267,7 @@ fn log_scanned(
     log: &Log,
     config: &Config,
     opened: Opened,
-    (relay, backups, login): (&Relay, &Backups, Login),
+    (relay, backups, settings): (&Relay, &Backups, &curvyo_account_core::InstanceSettings),
 ) {
     log.line(&opened_line(opened));
     log.line(&format!(
@@ -269,7 +276,8 @@ fn log_scanned(
         backups.count(),
         quotas_text(&relay.quotas())
     ));
-    for line in accounts_lines::lines(config, login) {
+    let grace = (settings.grace_end, crate::clock::now());
+    for line in accounts_lines::lines(config, settings.login, grace) {
         log.line(&line);
     }
 }
@@ -299,7 +307,7 @@ fn start_accounts(
     loaded: Loaded,
     hub: mpsc::UnboundedSender<ToHub>,
     login: watch::Sender<Effective>,
-    inbox: mpsc::UnboundedReceiver<ToAccounts>,
+    inbox: mpsc::Receiver<ToAccounts>,
     oidc: &Arc<Registry>,
     log: &Log,
 ) -> JoinHandle<()> {
@@ -382,11 +390,36 @@ async fn scan(data: PathBuf) -> Result<(Store, Relay, Backups, Loaded), ServerEr
             Relay::restore_index(rooms)?.with_tombstones(store.tombstones().iter().copied());
         let backups = Backups::restore(crate::backup_file::load(&data)?);
         let loaded = load(&data)?;
+        relay = with_stored_links(relay, &data)?;
         relay.set_quotas(quotas_of(&loaded.settings));
         Ok((store, relay, backups, loaded))
     })
     .await
     .map_err(|_| ServerError::Panicked)?
+}
+
+/// The relay with the links of `accounts/links.json`; a link whose room is gone or tombstoned is
+/// dropped and the file rewritten without it.
+fn with_stored_links(relay: Relay, data: &std::path::Path) -> Result<Relay, ServerError> {
+    let stored = links_store::load_links(data)?;
+    let present: Vec<(RoomId, RoomLink)> = stored
+        .iter()
+        .filter(|link| relay.room(&RoomId(link.room.0)).is_some())
+        .map(|link| {
+            (
+                RoomId(link.room.0),
+                RoomLink {
+                    owner: owner_of(link.account),
+                    group: link.kind == curvyo_account_core::links_file::LinkKind::Group,
+                },
+            )
+        })
+        .collect();
+    let relay = relay.with_links(present);
+    if relay.links().len() != stored.len() {
+        links_store::save_links(data, &crate::hub::records(relay.links()))?;
+    }
+    Ok(relay)
 }
 
 /// Tells the hub every second, so pairing slots expire without traffic (ADR 0040 decision 3).

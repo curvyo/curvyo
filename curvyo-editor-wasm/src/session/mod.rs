@@ -313,6 +313,8 @@ mod style_view;
 mod svg_export;
 mod svg_import;
 mod sync;
+#[cfg(test)]
+mod sync_cloud_tests;
 mod sync_events;
 mod sync_members;
 mod sync_notices;

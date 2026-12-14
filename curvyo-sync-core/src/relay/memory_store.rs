@@ -100,7 +100,8 @@ impl MemoryStore {
                 room,
                 reads,
             } => return self.serve_reads(connection, room, reads),
-            StoreOp::Backup(_) | StoreOp::DropBackup { .. } => {}
+            // The link table is the relay's: a restart reads it back from the relay it replaces.
+            StoreOp::Links | StoreOp::Backup(_) | StoreOp::DropBackup { .. } => {}
         }
         Vec::new()
     }

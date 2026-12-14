@@ -95,7 +95,7 @@ pub fn full_alert(name: &str, quota: u64) -> String {
     )
 }
 
-fn changes_waiting(waiting: usize) -> String {
+pub(crate) fn changes_waiting(waiting: usize) -> String {
     format!(
         "{waiting} {} waiting",
         if waiting == 1 { "change" } else { "changes" }

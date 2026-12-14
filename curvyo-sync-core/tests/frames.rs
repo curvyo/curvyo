@@ -7,8 +7,9 @@ use std::path::PathBuf;
 
 use curvyo_crypto_core::{BackupId, MemberId};
 use curvyo_sync_core::{
-    ClientFrame, ConnectionId, FrameError, MAX_MESSAGE_LEN, NackReason, OLDEST_PROTOCOL_VERSION,
-    PROTOCOL_VERSION, PairCloseReason, RecordKind, RefusalReason, RelayFrame, RoomId,
+    ClientFrame, ConnectionId, FrameError, LinkKind, LinkOutcome, MAX_MESSAGE_LEN, NackReason,
+    OLDEST_PROTOCOL_VERSION, PROTOCOL_VERSION, PairCloseReason, RecordKind, RefusalReason,
+    RelayFrame, RoomId, TicketBytes,
 };
 
 fn client_frames() -> Vec<ClientFrame> {
@@ -244,7 +245,7 @@ fn truncated_extended_and_unknown_messages_are_malformed() {
         ClientFrame::decode(&[push, vec![3, 1]].concat()),
         Err(FrameError::Malformed)
     );
-    assert_eq!(RelayFrame::decode(&[0x88, 13]), Err(FrameError::Malformed));
+    assert_eq!(RelayFrame::decode(&[0x88, 15]), Err(FrameError::Malformed));
     assert_eq!(
         RelayFrame::decode(&[0x86, 0, 0, 0, 0, 0, 0, 0, 0, 2]),
         Err(FrameError::Malformed)
@@ -452,7 +453,7 @@ fn protocol_4_frames_match_their_golden_bytes() {
     for bad in [
         vec![0x90, 1, 0, 0, 0, 0, 0, 0, 0, 4],
         vec![0x90, 1, 0, 0],
-        vec![0x88, 13],
+        vec![0x88, 15],
     ] {
         assert_eq!(RelayFrame::decode(&bad), Err(FrameError::Malformed));
     }
@@ -547,4 +548,144 @@ fn delete_room_frames_match_their_golden_bytes() {
     for bad in [vec![0x11], vec![0x11; 64], vec![0x11; 66]] {
         assert_eq!(ClientFrame::decode(&bad), Err(FrameError::Malformed));
     }
+}
+
+/// Accounts (plan task B2.1, ADR zway and k68q notes 2026-12-14): the client frames `Ticket`
+/// (tag `0x12`, `ticket [32]`) and `Link` (tag `0x13`, `kind u8` 1 group 2 room, `signature
+/// [64]`), the relay frames `LinkDone` (tag `0x92`, `outcome u8` 1 to 4) and `Grace` (tag `0x93`,
+/// `end u64` little-endian Unix seconds), and the refusal reasons 13 `login-required` and 14
+/// `account-disabled`; golden in `frames_v4_accounts.bin`, in this order, each message after its
+/// length as `u32`; regenerate with `CURVYO_UPDATE_GOLDEN=1`. The protocol number stays 4.
+#[test]
+#[allow(clippy::too_many_lines)] // one golden file for six frame kinds
+fn account_frames_match_their_golden_bytes() {
+    assert_eq!(PROTOCOL_VERSION, 4);
+    let ticket_bytes: [u8; 32] = std::array::from_fn(|i| u8::try_from(i).unwrap());
+    let signature: [u8; 64] = std::array::from_fn(|i| 0x40 + u8::try_from(i).unwrap());
+    let ticket = ClientFrame::Ticket {
+        ticket: TicketBytes(ticket_bytes),
+    };
+    let group = ClientFrame::Link {
+        kind: LinkKind::Group,
+        signature,
+    };
+    let room = ClientFrame::Link {
+        kind: LinkKind::Room,
+        signature,
+    };
+    let done: Vec<RelayFrame> = [
+        LinkOutcome::Done,
+        LinkOutcome::LinkedRoom,
+        LinkOutcome::LinkedAccount,
+        LinkOutcome::Store,
+    ]
+    .into_iter()
+    .map(|outcome| RelayFrame::LinkDone { outcome })
+    .collect();
+    let grace = RelayFrame::Grace { end: 1_768_262_400 };
+    let refusals = [RefusalReason::LoginRequired, RefusalReason::AccountDisabled]
+        .map(|reason| RelayFrame::Refused { reason });
+
+    let mut expected_ticket = vec![0x12];
+    expected_ticket.extend_from_slice(&ticket_bytes);
+    assert_eq!(ticket.encode(), expected_ticket, "tag 0x12, ticket [32]");
+    let mut expected_group = vec![0x13, 1];
+    expected_group.extend_from_slice(&signature);
+    assert_eq!(
+        group.encode(),
+        expected_group,
+        "tag 0x13, kind 1, signature"
+    );
+    assert_eq!(room.encode()[..2], [0x13, 2]);
+    assert_eq!(done[3].encode(), [0x92, 4], "tag 0x92, outcome");
+    assert_eq!(
+        grace.encode(),
+        [0x93, 0x00, 0x8b, 0x65, 0x69, 0, 0, 0, 0],
+        "tag 0x93, end u64 little-endian"
+    );
+    assert_eq!(refusals[0].encode(), [0x88, 13]);
+    assert_eq!(refusals[1].encode(), [0x88, 14]);
+
+    let named = ClientFrame::DeviceGroup {
+        room: RoomId(std::array::from_fn(|i| 0x80 + u8::try_from(i).unwrap())),
+    };
+    let mut expected_named = vec![0x14];
+    expected_named.extend((0x80..0x90).collect::<Vec<u8>>());
+    assert_eq!(named.encode(), expected_named, "tag 0x14, room [16]");
+    assert_eq!(ClientFrame::decode(&expected_named).unwrap(), named);
+    for bad in [vec![0x14], vec![0x14; 16], vec![0x14; 18]] {
+        assert_eq!(ClientFrame::decode(&bad), Err(FrameError::Malformed));
+    }
+    let mut bytes = Vec::new();
+    let mut messages: Vec<Vec<u8>> = vec![ticket.encode(), group.encode(), room.encode()];
+    messages.extend(done.iter().map(RelayFrame::encode));
+    messages.push(grace.encode());
+    messages.extend(refusals.iter().map(RelayFrame::encode));
+    messages.push(named.encode());
+    for message in &messages {
+        bytes.extend_from_slice(&u32::try_from(message.len()).unwrap().to_le_bytes());
+        bytes.extend_from_slice(message);
+    }
+    for frame in [&ticket, &group, &room] {
+        assert_eq!(ClientFrame::decode(&frame.encode()).unwrap(), *frame);
+    }
+    for frame in done.iter().chain([&grace]).chain(refusals.iter()) {
+        assert_eq!(RelayFrame::decode(&frame.encode()).unwrap(), *frame);
+    }
+    let path =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/frames_v4_accounts.bin");
+    if std::env::var_os("CURVYO_UPDATE_GOLDEN").is_some() {
+        std::fs::write(&path, &bytes).unwrap();
+    }
+    assert_eq!(
+        std::fs::read(&path).unwrap(),
+        bytes,
+        "frames_v4_accounts.bin differs"
+    );
+
+    for bad in [
+        vec![0x12; 32],
+        vec![0x12; 34],
+        vec![0x13, 0],
+        vec![0x13, 3],
+        {
+            let mut wrong_kind = expected_group.clone();
+            wrong_kind[1] = 9;
+            wrong_kind
+        },
+        {
+            let mut short = expected_group.clone();
+            short.pop();
+            short
+        },
+        {
+            let mut long = expected_group;
+            long.push(0);
+            long
+        },
+    ] {
+        assert_eq!(ClientFrame::decode(&bad), Err(FrameError::Malformed));
+    }
+    for bad in [
+        vec![0x92],
+        vec![0x92, 0],
+        vec![0x92, 5],
+        vec![0x92, 1, 1],
+        vec![0x93, 1, 2, 3],
+        vec![0x93; 10],
+        vec![0x88, 15],
+    ] {
+        assert_eq!(RelayFrame::decode(&bad), Err(FrameError::Malformed));
+    }
+}
+
+/// Architect review S8: a debug print of a `Ticket` frame shows no byte of the ticket.
+#[test]
+fn a_ticket_frame_debug_print_hides_the_ticket() {
+    let frame = ClientFrame::Ticket {
+        ticket: TicketBytes([0xab; 32]),
+    };
+    let text = format!("{frame:?}");
+    assert!(!text.contains("171") && !text.contains("ab"), "{text}");
+    assert!(text.contains("redacted"));
 }

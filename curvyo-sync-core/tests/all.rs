@@ -41,6 +41,8 @@ mod probe;
 mod protocol_fallback;
 #[path = "relay_delete.rs"]
 mod relay_delete;
+#[path = "relay_gate.rs"]
+mod relay_gate;
 #[path = "relay_quota.rs"]
 mod relay_quota;
 #[path = "relay_rules.rs"]
@@ -53,6 +55,8 @@ mod sim_confirmation;
 mod sim_delete;
 #[path = "sim_editing.rs"]
 mod sim_editing;
+#[path = "sim_gate.rs"]
+mod sim_gate;
 #[path = "sim_join.rs"]
 mod sim_join;
 #[path = "sim_membership.rs"]

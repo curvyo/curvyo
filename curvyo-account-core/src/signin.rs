@@ -15,8 +15,8 @@ pub enum Decision {
     Refuse(Reason),
 }
 
-/// Decides for the identity (`issuer`, `subject`). An account that exists signs in whatever else
-/// holds; one is created when an `[[admin]]` entry names the identity (either form) or
+/// Decides for the identity (`issuer`, `subject`). An account that exists and is enabled signs in
+/// whatever else holds, a disabled one is refused `disabled`; one is created when an `[[admin]]` entry names the identity (either form) or
 /// `create_on_first_login` is on, and only below [`ACCOUNTS_MAX`]; every other identity is
 /// refused `no-account`.
 #[must_use]
@@ -28,7 +28,11 @@ pub fn decide(
     create_on_first_login: bool,
 ) -> Decision {
     if let Some(account) = accounts.find(issuer, subject) {
-        return Decision::Existing(account.id);
+        return if account.enabled() {
+            Decision::Existing(account.id)
+        } else {
+            Decision::Refuse(Reason::Disabled)
+        };
     }
     if !(named_admin || create_on_first_login) {
         return Decision::Refuse(Reason::NoAccount);
