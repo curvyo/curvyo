@@ -1,6 +1,6 @@
 # Slider wheel: every slider also answers the mouse wheel
 
-Status: Ready (built on `story/slider-wheel`; Done with its PR)
+Status: Done (PR #557)
 Priority: Should
 Origin: Customer, 2026-11-30: "all our sliders must also be operable with the mouse wheel". Everything marked **(Proposal)** is the lead's and vetoable at the demo.
 

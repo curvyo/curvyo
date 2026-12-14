@@ -1,6 +1,6 @@
 # Recent documents: a Recent list in the File tab
 
-Status: Ready
+Status: Done (PR #647)
 Priority: Should
 Origin: Customer (2026-12-08, translated: "I also want recent documents and workspaces. Workspaces, I think, already work."). Related: `0051-sidebar-and-no-menu` (Open; recent documents were out of scope there), `0095-workspace` criterion 20 (recent workspaces, unchanged), `0137-document-library`.
 

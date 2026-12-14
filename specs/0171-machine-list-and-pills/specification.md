@@ -1,6 +1,6 @@
 # Machine list and operation pill on every output page
 
-Status: Ready (2026-12-05; criteria 1 to 14, UX notes MP1 to MP9 and the architect note ML1 to ML6 with ADR 0101 in, their findings and mismatches applied; Frage 517 A answered by the customer 2026-12-05; Fragen 522 and 523 are open with defaults, see below. Slices 1 to 3 may be built before the answers: they depend only on the defaults, which are safe; small fixes, one slice each)
+Status: Done (PR #580)
 Priority: Should
 Origin: Customer, 2026-12-05, after trying PR #573 (translated): "Generic machines cannot be deleted. Add machine should offer predefined machines (W6 EU7, Cricut Maker 3, generic HPGL, generic GRBL), so the list may be empty and the generics can be deleted. Each machine in the list should be collapsible, plus a collapse-all button on top. The operation pill on the objects is missing everywhere except laser; the hover delete works on laser but not on CNC. Make the pill and its hover delete behave the same on every output page."
 Depends on: `0159` criterion 20 (Machines tab on every page kind), `0165` criterion 6 (pill remove), `0164` (pill look), `0134` (machine profiles in the library)

@@ -1,6 +1,6 @@
 # Connector network: GRBL over TCP and the connector found by mDNS
 
-Status: Ready (slices 1, 1b, 2 and 3; `adrs.md`, ADR 0112 and `ux-notes.md` exist; Fragen 534 to 539 answered 2026-12-05, 537 A, 538 A, 539 A)
+Status: Done (PR #586)
 Priority: Should
 Origin: Customer request of 2026-12-05. Translated: "(1) The connector needs network support to the machine: the only thing I can test is the Ortur Laser Master 3, and that one is reachable over Wi-Fi only. (2) The connector should announce itself with mDNS so the app finds it without typing an address; on Linux through Avahi over D-Bus with zbus, other platforms later." Decided by the customer: `zbus` on Linux (2026-12-05). Answers of 2026-12-05: Frage 534 A, Frage 535 A (advertise on by default, the customer's choice against the Proposal B), Frage 536 A.
 

@@ -1,6 +1,6 @@
 # Trace recognition: text and shapes from traced outlines
 
-Status: Part A Done (PR #234); Part B Ready
+Status: Done (Part A PR #234, Part B PRs #252, #260)
 Priority: Could
 Origin: Customer idea 2026-10-28 (the split into parts A and B and all tolerances were Proposals, now decided, see below)
 

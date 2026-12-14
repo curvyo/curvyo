@@ -1,6 +1,6 @@
 # Safety notices: a short checklist in the side panel before a machine starts, confirmed once, hidden when the maker says so
 
-Status: Slice 1 Done (PR #666); Slices 2 to 4 Done (PR #675) (2026-12-12; criteria 16 to 38; Fragen hrfc B, 0mzd A and zbq9 B answered, zbq9 by the customer 2026-12-10; Frage 9qv9 (plotter and embroidery notices) runs on its default A; architect notes `adrs.md` and UX notes `ux-notes.md` exist for slices 1 to 3 and get the plotter and embroidery lists from the architect and the ux-engineer before the build; every open Frage has a default; built in one PR with the other two specs; the laser-on Frame and Frame covers the Start wait for `0140`)
+Status: Done (PRs #666, #675)
 Priority: Should
 Origin: Customer, 2026-12-09 (translated): "Safety notices: shown smartly before starting, concisely, in the side panel; one must confirm them there, until one ticks that one does not want to see the warning any more." He supplied two German example texts (laser, CNC milling) and wrote: "The texts are only examples; they should be so clear that one can read them as a checklist and get the most important points at a glance. They must be in English as long as we have no i18n." Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 
