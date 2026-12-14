@@ -232,3 +232,35 @@ Criteria `S5-C1` to `S5-C14`. ADR w7dv. No new crate, no new dependency (no nati
 ## Validation
 
 Tests are named `s5_cNN_...` in `curvyo-connector-core/src/jog_arm.rs`, `curvyo-connector-core/src/jog_devices/tests.rs`, `curvyo-connector-core/tests/jog_devices_3q0n_s5.rs` and `S5-Cnn` in `frontend/tests/jog_devices_3q0n_s5.test.ts` (the real machine runs when `npm run build:wasm` has built the session).
+
+# Plan for slice 6: A jog device at the connector
+
+Criteria `S6-C1` to `S6-C10`. ADR 2sak. No new crate, no new dependency (`Cargo.lock` unchanged); `format_version` untouched; `connector.toml` goes to config format 7 (`[[inputs]]`).
+
+## Decisions where the brief, the ADR and the spec differ (Proposal; also in the report)
+
+1. **Both record sizes (brief) instead of "refuse any target whose record is not 24 bytes" (ADR decision 7):** `decode(Layout, &[u8])` takes `Layout::Bits64` (24 bytes) or `Layout::Bits32` (16 bytes, 32-bit ARM, where `struct timeval` is two 32-bit longs); `Layout::NATIVE` follows `target_pointer_width`. Both layouts are table-tested on any host; only the native one runs end to end.
+2. **The uinput test skips with a message** when `/dev/uinput` (or the device node) is not writable (brief), where ADR 2sak says it fails. The nightly job opens the device first, so a skip shows in its log.
+3. **The QEMU guest job is built as far as it is certain** (the aarch64 cross build and its artifacts); booting a pinned Debian image, the unit with its drop-in and the replay in the guest are not written because the image URL and SHA-256 are not known here (`docs/technical-debt.md`, slice 6).
+4. **The hook's token is minted at every start of the program**, not once: `Hub::mint_input_token` replaces the hash of the client `hook-<id>` (the role stays), so the connector stores no secret and a stolen old token is dead after the next restart. `ClientRecord` gains an optional `hook` mark (`clients.json` format 2 reads and writes it only for a hook).
+5. **A hook client's disarm on close is its own path** (`Hub::hook_gone`): the existing close rule cancels only a *held* jog; a dial step is not held, so the hook's session ending cancels any jog the hook runs and disarms.
+6. **Reader and loop meet in a rendezvous channel** (`sync_channel(0)`): an event is handed over only when the loop took the one before, so a test that fills the FIFO knows the earlier events were handled without sleeping.
+7. **The qg91 leak:** hook children left running were the `slow` fixtures of tests that ended during a call (no kill reaches them once the process is gone). `call` now kills the child's whole process group and the fixture ends when its folder is gone.
+
+## Tasks
+
+- [x] 1. Core: `ClientKind::Hook`, `ArmChange`, `arm_change` table (S6-C7, S6-C2).
+- [x] 2. Core: `ArmJog`, `DisarmJog`, `GetJogArm`, `JogArm`, `Status.hook_armed`, `ErrorCode::ArmLocalOnly` and `NotArmed`, access kind `Arm` with goldens (S6-C3, S6-C7, S6-C8).
+- [x] 3. Core: `Peer.hook`, the machine's `hook_arm` (`machine/hook_arm.rs`): zero commands without an arm, expiry with an injected clock, every disarm cause, cancel of the hook's jog (S6-C3 to S6-C6).
+- [x] 4. Core: `[[inputs]]` (`input_config.rs`), config format 7, the hook's environment, the restart back-off with an injected clock (`input_restart.rs`) (S6-C1, S6-C5).
+- [x] 5. Core: `input_event.rs`: `decode` for both layouts, `DialMap` (dial ticks, axis and step buttons, D-pad hold), `is_dial` (S6-C1, S6-C3).
+- [x] 6. IO: the client record's hook mark and `mint_hook`; the session reads the kind from the record; `Hub::jog_arm`, `hook_gone`, `admin.log` lines; `[[inputs]]` checked against the hook folders, added and removed with `ApplyConfig` (S6-C1, S6-C2, S6-C5 to S6-C7).
+- [x] 7. IO: `hooks/inputs.rs` (start with the token on stdin, restart with back-off, stop on removal and on shutdown, process group killed and reaped), `hooks/jog_input.rs` (environment, device scan, the loop), `kill_group` for timed-out add-on hooks (S6-C1, S6-C5, S6-C9).
+- [x] 8. Server: `curvyo-hook-jog-input`; `tests/input_hook.rs` over a FIFO and a recording virtual GRBL, `tests/input_hook_uinput_nightly.rs`, `scripts/uinput_replay.py` (S6-C3, S6-C5, S6-C9).
+- [x] 9. `curvyoctl hook add|remove` and `jog arm|disarm|status`, one test per verb (S6-C7, S6-C10).
+- [x] 10. Frontend: the read-only hook row and the footer segment "Armed (hook)" (S6-C8).
+- [x] 11. CI: the nightly `connector-pi` job as far as it is certain, the nightly step for `/dev/uinput`; docs: `docs/guides/connector-hooks.md`, `docs/technical-debt.md` (S6-C9).
+
+## Validation
+
+Tests are named `s6_cNN_...` in `curvyo-connector-core/src/{settings_lock,input_event,input_config,input_restart}.rs`, `curvyo-connector-core/tests/hook_arm_3q0n_s6.rs`, `curvyo-connector-io/src/{clients,hooks/jog_input}.rs`, `curvyo-connector-io/tests/hook_arm_3q0n_s6.rs`, `curvyo-connector-server/tests/input_hook.rs`, `input_hook_uinput_nightly.rs`, `curvyo-connector-ctl/src/{hook,jog}.rs`, `curvyo-connector-ctl/tests/hook_jog_3q0n_s6.rs` and `frontend/tests/jog_hook_3q0n_s6.test.ts`. No test sleeps to measure time; the clock is injected (core) and the end-to-end waits poll a recording against a deadline.
