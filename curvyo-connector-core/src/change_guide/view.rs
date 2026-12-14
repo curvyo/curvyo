@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::plan::ChangePlan;
 use super::rows::Row;
+use crate::millimetres::Millimetres;
 
 /// How a row stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,12 +30,68 @@ pub enum Failure {
         /// The controller's text.
         text: String,
     },
+    /// The changer's sensor did not touch within its travel (path 1, S9-C6).
+    SensorNotTriggered {
+        /// The controller's text.
+        text: String,
+        /// The sensor's machine X and Y.
+        at: [Millimetres; 2],
+    },
+    /// The new tool's pocket is empty (S9-C10; the controller's macro, unverified).
+    PocketEmpty {
+        /// The tool.
+        tool: u32,
+    },
+    /// The old tool did not leave the spindle (S9-C11; never retried).
+    ToolNotReleased,
+    /// The changer stopped for a reason no table entry names (S9-C20).
+    ChangerStopped {
+        /// The controller's text.
+        text: String,
+    },
     /// The probe was closed before the probe line (`Pn:P`).
     ProbeClosed,
     /// A sensor change without a measured reference tool.
     NoReference,
     /// The controller's `[TLO:]` does not equal the offset sent.
     LengthNotStored,
+}
+
+impl Failure {
+    /// One of every failure code, for the test that every code has its string (S9-C20).
+    #[must_use]
+    pub fn every_code() -> Vec<Self> {
+        let at = [Millimetres(0.0); 2];
+        vec![
+            Self::ProbeNoContact {
+                text: String::new(),
+            },
+            Self::SensorNotTriggered {
+                text: String::new(),
+                at,
+            },
+            Self::PocketEmpty { tool: 1 },
+            Self::ToolNotReleased,
+            Self::ChangerStopped {
+                text: String::new(),
+            },
+            Self::ProbeClosed,
+            Self::NoReference,
+            Self::LengthNotStored,
+        ]
+    }
+
+    /// Whether Retry is offered: for a probe, a sensor and an empty pocket, never for a tool
+    /// that did not leave the spindle (S9-C10, S9-C11).
+    #[must_use]
+    pub const fn retryable(&self) -> bool {
+        matches!(
+            self,
+            Self::ProbeNoContact { .. }
+                | Self::SensorNotTriggered { .. }
+                | Self::PocketEmpty { .. }
+        )
+    }
 }
 
 /// One row with its state.

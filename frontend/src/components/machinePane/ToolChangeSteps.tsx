@@ -3,158 +3,18 @@
 // every refusal is the session's words (S7-C4); the description is written once, at Next of the
 // last step (a Skip anywhere writes none). Not built: the jog pad inside the step (the Jog tab
 // moves the head, the answers are kept), see `docs/technical-debt.md`.
-import { ArrowDownToLine, ArrowRight, Hand, LocateFixed, Target, CircleDot, CircleHelp, SkipForward } from "lucide-react";
+import { ArrowDownToLine, ArrowRight, Cylinder, Hand, Target, CircleDot, CircleHelp, SkipForward } from "lucide-react";
 import { useState } from "react";
 
+import { ChangerBody, MagazineBody } from "@/components/machinePane/ChangerSteps";
+import { type BodyProps, type Here, Num, PairFields, SetHere, Strip, WORD, round } from "@/components/machinePane/ChangeFields";
 import { Cards } from "@/components/machinePane/SetupCards";
-import { EntryField } from "@/components/panel/EntryField";
 import { Button } from "@/components/ui/button";
 import { AlertLine } from "@/components/ui/notice";
-import { ToggleGroup } from "@/components/ui/toggle-group";
 import type { ToolChangeSetup } from "@/hooks/useToolChangeSetup";
-import {
-  type ChangeDraft,
-  type ChangeScenario,
-  type ChangeStepId,
-  type Pair,
-  SCENARIOS,
-  mmText,
-  parseMm,
-} from "@/lib/toolChangeSetup";
+import { type ChangeScenario, type ChangeStepId, SCENARIOS } from "@/lib/toolChangeSetup";
 
-const ICONS = { manual: Hand, plate: CircleDot, sensor: Target, plate_on_stock: ArrowDownToLine } as const;
-const WORD = "text-[11px] text-[var(--panel-muted-fg)]";
-
-/** What "Set from here" may take, and why it may not. */
-export interface Here {
-  cause: string | null;
-  /** The head's machine position. */
-  position: [number, number, number] | null;
-}
-
-interface FieldProps {
-  setup: ToolChangeSetup;
-  /** The session's field name a refusal must carry to show here. */
-  field: string;
-  label: string;
-  unit: string;
-  shown: number | undefined;
-  width: 112 | 152;
-  /** The draft with this field's typed number. */
-  next: (n: number) => ChangeDraft;
-  onReturnFocus: () => void;
-}
-
-/** One number: typed, checked by the session, kept on commit. */
-function Num({ setup, field, label, unit, shown, width, next, onReturnFocus }: FieldProps) {
-  const [words, setWords] = useState("");
-  return (
-    <EntryField
-      label={`${label}, ${unit}`}
-      prefix={label}
-      shown={mmText(shown)}
-      mixed={false}
-      suffix={unit}
-      width={width}
-      messages={{ e: "Not a valid number", r: words }}
-      onReturnFocus={onReturnFocus}
-      commitOnBlur
-      inputMode="decimal"
-      onSubmit={(text) => {
-        const n = parseMm(text);
-        if (n === null) return "invalid:e";
-        const draft = next(n);
-        const refused = setup.refusal(draft);
-        if (refused !== null && refused.field === field) {
-          setWords(refused.message);
-          return "invalid:r";
-        }
-        setup.change(draft);
-        return "committed";
-      }}
-    />
-  );
-}
-
-function SetHere({ name, here, onTake }: { name: string; here: Here; onTake: (p: [number, number, number]) => void }) {
-  const off = here.cause !== null || here.position === null;
-  return (
-    <Button
-      variant="secondary"
-      size="bar"
-      icon={LocateFixed}
-      aria-label={name}
-      aria-disabled={off ? true : undefined}
-      aria-description={here.cause ?? undefined}
-      tooltip={here.cause ?? name}
-      onClick={() => {
-        if (!off && here.position !== null) onTake(here.position);
-      }}
-    >
-      Set from here
-    </Button>
-  );
-}
-
-const round = (n: number) => Math.round(n * 1000) / 1000;
-
-/** X and Y of a position, each its own field, with the word "machine" or "work" after them. */
-function PairFields({
-  setup,
-  field,
-  what,
-  pair,
-  here,
-  word,
-  set,
-  onReturnFocus,
-}: {
-  setup: ToolChangeSetup;
-  field: string;
-  what: string;
-  pair: Pair | undefined;
-  here: Here | null;
-  word: "machine" | "work";
-  set: (p: Pair) => ChangeDraft;
-  onReturnFocus: () => void;
-}) {
-  const [x, y] = pair ?? [undefined, undefined];
-  return (
-    <div className="mt-1 flex flex-wrap items-center gap-1">
-      <Num setup={setup} field={field} label="X" unit="mm" shown={x} width={112} next={(n) => set([n, y])} onReturnFocus={onReturnFocus} />
-      <Num setup={setup} field={field} label="Y" unit="mm" shown={y} width={112} next={(n) => set([x, n])} onReturnFocus={onReturnFocus} />
-      <span className={WORD}>{word}</span>
-      {here !== null ? (
-        <SetHere name={`Set the ${what} from here`} here={here} onTake={(p) => setup.change(set([round(p[0]), round(p[1])]))} />
-      ) : null}
-    </div>
-  );
-}
-
-function Strip({ label, options, value, onPick, onReturnFocus }: {
-  label: string;
-  options: [string, string][];
-  value: string;
-  onPick: (value: string) => void;
-  onReturnFocus: () => void;
-}) {
-  return (
-    <ToggleGroup
-      label={label}
-      options={options.map(([v, text]) => ({ value: v, label: text, tooltip: "", icon: null, text }))}
-      value={value}
-      onChange={onPick}
-      itemWidth={112}
-      onReturnFocus={onReturnFocus}
-    />
-  );
-}
-
-interface BodyProps {
-  setup: ToolChangeSetup;
-  here: Here;
-  onReturnFocus: () => void;
-}
+const ICONS = { manual: Hand, plate: CircleDot, sensor: Target, plate_on_stock: ArrowDownToLine, changer: Cylinder } as const;
 
 function ToolBody({ setup, onReturnFocus }: BodyProps) {
   const d = setup.draft;
@@ -166,7 +26,13 @@ function ToolBody({ setup, onReturnFocus }: BodyProps) {
         label="How do you change tools?"
         choices={SCENARIOS.map((s) => ({ ...s, icon: ICONS[s.value] }))}
         value={d.scenario}
-        onPick={(v) => setup.change({ scenario: v as ChangeScenario })}
+        onPick={(v) =>
+          setup.change(
+            v === "changer"
+              ? { scenario: "changer", path: d.path ?? "written", drawbar: d.drawbar ?? "M8", dwell: d.dwell ?? 1.5, pockets: d.pockets ?? [] }
+              : { scenario: v as ChangeScenario },
+          )
+        }
       />
       {measures ? (
         <div className="mt-2 flex flex-wrap items-center gap-1">
@@ -217,7 +83,7 @@ function TargetBody({ setup, here, onReturnFocus }: BodyProps) {
   const thickness = (
     <Num setup={setup} field="thickness" label="Plate thickness" unit="mm" shown={d.thickness} width={152} next={(n) => ({ ...d, thickness: n })} onReturnFocus={onReturnFocus} />
   );
-  if (d.scenario === "sensor") {
+  if (d.scenario === "sensor" || d.scenario === "changer") {
     return (
       <>
         <p className="mt-2 text-xs text-[var(--panel-muted-fg)]">Where is the sensor?</p>
@@ -277,7 +143,9 @@ export function ToolChangeStep({
   onReturnFocus: () => void;
 }) {
   const [words, setWords] = useState("");
-  const ready = setup.answered(step);
+  // The magazine's own refusals (S9-C1) hold Next back: "Fix the pockets first".
+  const fix = step === "magazine" && setup.refusal(setup.draft)?.field === "pockets";
+  const ready = setup.answered(step) && !fix;
   const body = { setup, here, onReturnFocus };
   const press = (event: { detail: number }) => {
     if (!ready) return;
@@ -290,13 +158,23 @@ export function ToolChangeStep({
   };
   return (
     <>
-      {step === "tool" ? <ToolBody {...body} /> : step === "position" ? <PositionBody {...body} /> : <TargetBody {...body} />}
+      {step === "tool" ? (
+        <ToolBody {...body} />
+      ) : step === "position" ? (
+        <PositionBody {...body} />
+      ) : step === "changer" ? (
+        <ChangerBody {...body} />
+      ) : step === "magazine" ? (
+        <MagazineBody {...body} />
+      ) : (
+        <TargetBody {...body} />
+      )}
       <div className="mt-3 flex items-center gap-2">
         <Button
           variant="primary"
           icon={ArrowRight}
           aria-disabled={ready ? undefined : true}
-          aria-description={ready ? undefined : "Not everything answered"}
+          aria-description={ready ? undefined : fix ? "Fix the pockets first" : "Not everything answered"}
           onClick={press}
         >
           Next

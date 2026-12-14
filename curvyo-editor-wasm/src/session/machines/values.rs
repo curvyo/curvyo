@@ -440,6 +440,13 @@ pub(super) fn edit_cnc(
         );
         return Ok(v);
     }
+    // The tool changer of the Set up tab (`specs/3q0n` slice 9): the stored JSON, or `null`.
+    if key == "changer" {
+        v.changer = super::super::machine_pane::read_changer_text(text)
+            .map_err(|()| "The changer does not read.")?
+            .map(Box::new);
+        return Ok(v);
+    }
     // The header and footer lines (ADR hg07): text, not a number.
     if super::program::edit_program(&mut v.program, key, text).is_some() {
         return Ok(v);

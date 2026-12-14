@@ -182,6 +182,8 @@ pub struct Machine {
     change_plans: std::collections::BTreeMap<Uuid, crate::change_guide::ChangePlan>,
     /// The guide of the running job: one per run, from its plan.
     guide: Option<crate::change_guide::Guide>,
+    /// Where the last change ended, from the guide that ended it (S9-C19).
+    stopped_at: Option<crate::change_guide::StopRecord>,
 }
 
 /// Controller states in which no job may start (`specs/0127` G4): the door, check mode, sleep.
@@ -235,6 +237,7 @@ impl Machine {
             hook_arm: None,
             change_plans: std::collections::BTreeMap::new(),
             guide: None,
+            stopped_at: None,
         }
     }
 
@@ -358,6 +361,7 @@ impl Machine {
                 .guide
                 .as_ref()
                 .and_then(crate::change_guide::Guide::view),
+            stopped_at: self.stopped_at.clone().map(Box::new),
         }
     }
 
@@ -487,6 +491,7 @@ impl Machine {
         self.held = None;
         self.prune_plans();
         self.guide = None;
+        self.stopped_at = None;
         self.frame = None;
         self.focus = None;
         self.requester = None;

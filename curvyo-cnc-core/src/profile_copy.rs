@@ -35,6 +35,7 @@ const PROBE_DISTANCE: &str = "probe_distance_mm";
 const PROGRAM_HEADER: &str = "program_header";
 const PROGRAM_FOOTER: &str = "program_footer";
 const CHANGE_SETUP: &str = "change_setup";
+const CHANGER: &str = "changer";
 
 /// The copy a CNC page uses: the library id it came from and the copied values.
 #[derive(Debug, Clone, PartialEq)]
@@ -244,6 +245,11 @@ pub fn read_copy(stored: Option<&Map<String, Value>>) -> CopyRead {
         v.change_setup = crate::change_setup_file::read_setup(value);
         damaged += usize::from(v.change_setup.is_none());
     }
+    v.changer = None;
+    if let Some(value) = stored.get(CHANGER) {
+        v.changer = crate::changer_file::read_changer(value).map(Box::new);
+        damaged += usize::from(v.changer.is_none());
+    }
     CopyRead {
         copy: CncCopy { id, values: v },
         damaged,
@@ -301,6 +307,12 @@ pub fn write_copy(copy: &CncCopy) -> Map<String, Value> {
         map.insert(
             CHANGE_SETUP.to_owned(),
             crate::change_setup_file::write_setup(setup),
+        );
+    }
+    if let Some(changer) = &v.changer {
+        map.insert(
+            CHANGER.to_owned(),
+            crate::changer_file::write_changer(changer),
         );
     }
     map

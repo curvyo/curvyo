@@ -44,7 +44,8 @@ pub(in crate::session) fn checked<'a>(
     travel: &MachineTravel,
 ) -> Result<Option<&'a ChangeSetup>, SetupError> {
     let v = &page.copy.values;
-    let Some(setup) = v.change_setup.as_ref() else {
+    // A changer replaces the manual description (slice 9).
+    let Some(setup) = v.change_setup.as_ref().filter(|_| v.changer.is_none()) else {
         return Ok(None);
     };
     if !v.output_format.uses_change_setup() {
@@ -74,7 +75,7 @@ pub(in crate::session) fn written(
 
 /// The row a step is, `None` for a step that writes lines and no row. Exhaustive: a new step
 /// kind must say what it is here.
-fn row_of(kind: &StepKind) -> Option<Row> {
+pub(super) fn row_of_step(kind: &StepKind) -> Option<Row> {
     match kind {
         StepKind::Stopped => Some(Row::Stopped),
         StepKind::ZAtSafe => Some(Row::ZSafe),
@@ -147,7 +148,7 @@ pub(in crate::session) fn plan_of(
             rows: seq
                 .rows_of_hold(hold.index)
                 .iter()
-                .filter_map(|s| row_of(&s.kind))
+                .filter_map(|s| row_of_step(&s.kind))
                 .collect(),
         });
         if let (Some(range), Some(kind)) = (&hold.measure, kind) {
@@ -184,6 +185,10 @@ pub fn row_label(row: Row) -> &'static str {
         Row::Measure => "Measure the tool",
         Row::ClipOff => "Probe clip is off",
         Row::Release => "Release",
+        Row::AtPocketOut => "At the old tool's pocket",
+        Row::ToolOutOfHolder => "Tool is out of the holder",
+        Row::AtPocketIn => "At the new tool's pocket",
+        Row::ToolInHolder => "Tool is in the holder",
     }
 }
 
@@ -202,6 +207,26 @@ pub fn failure_text(failure: &Failure) -> [String; 2] {
         Failure::NoReference => [
             "The reference tool was not measured.".to_owned(),
             "Stop, then start the job again.".to_owned(),
+        ],
+        Failure::SensorNotTriggered { text, at } => [
+            format!(
+                "Sensor not triggered at X {:.3} Y {:.3}. Jog to check the sensor, then Retry or Stop.",
+                at[0].0, at[1].0
+            ),
+            text.clone(),
+        ],
+        Failure::PocketEmpty { tool } => [
+            format!("Pocket T{tool} is empty. Put the tool in the pocket, then Retry or Stop"),
+            String::new(),
+        ],
+        Failure::ToolNotReleased => [
+            "The old tool did not leave the spindle. Do not resume. Check the drawbar, then Stop"
+                .to_owned(),
+            String::new(),
+        ],
+        Failure::ChangerStopped { text } => [
+            "The tool changer stopped. Check the changer, then Stop.".to_owned(),
+            text.clone(),
         ],
         Failure::LengthNotStored => [
             "The length was not stored.".to_owned(),
@@ -240,7 +265,7 @@ struct RowText {
 #[must_use]
 pub fn strings_json() -> String {
     use curvyo_connector_core::change_guide::Actor;
-    const ALL: [Row; 15] = [
+    const ALL: [Row; 19] = [
         Row::Stopped,
         Row::ZSafe,
         Row::AtChangePosition,
@@ -256,6 +281,10 @@ pub fn strings_json() -> String {
         Row::LengthStored,
         Row::ClipOff,
         Row::Release,
+        Row::AtPocketOut,
+        Row::ToolOutOfHolder,
+        Row::AtPocketIn,
+        Row::ToolInHolder,
     ];
     let rows: Vec<RowText> = ALL
         .into_iter()
@@ -315,6 +344,10 @@ impl super::super::Session {
     pub fn cnc_change_refusal(&self) -> Option<String> {
         let page = self.active_cnc()?;
         let travel = self.cnc_travel(&page);
+        let job = self.cnc_job(&page, super::job::CncBuild::Cached);
+        if let Some(text) = super::changer::refusal(&page, &travel, &job.job) {
+            return Some(text);
+        }
         let error = checked(&page, &travel).err()?;
         Some(match &error {
             SetupError::Position { what, .. } => format!("{what}: {error}"),

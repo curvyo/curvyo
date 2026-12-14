@@ -5,6 +5,7 @@
 //! and one line rule for all of them.
 
 mod canned;
+mod changer_write;
 mod chords;
 mod dialects;
 mod frame;
@@ -14,11 +15,14 @@ mod rules;
 mod setup_change;
 mod text;
 
+use std::collections::BTreeMap;
+
 use curvyo_document_core::Length;
 use curvyo_library_core::{ProgramLines, fill};
 
 use crate::change_sequence::Occasion;
-use crate::change_setup::{ChangeSetup, Scenario, StockTop};
+use crate::change_setup::{ChangeSetup, MachineZ, Scenario, StockTop};
+use crate::changer_setup::{ChangerError, ChangerPath, ChangerSetup};
 
 use crate::job_moves::{CncJob, MoveKind};
 use crate::tool_change::ToolChange;
@@ -237,6 +241,10 @@ pub fn write_gcode_setup(
     }
     let mut ctx = setup_change::Ctx {
         setup,
+        changer: None,
+        raised: &NO_RAISE,
+        z_top: 0.0,
+        changes_done: 0,
         stock,
         spin_up: header.change.spin_up,
         holds: Vec::new(),
@@ -248,6 +256,95 @@ pub fn write_gcode_setup(
         holds: ctx.holds,
         move_lines: lines,
     }
+}
+
+/// The G-code of `job` written through the changer `changer` (`specs/3q0n` slice 9, ADR qyhc):
+/// path 1 writes the moves of S9-C2 for each change and the first tool's reference run on the
+/// sensor; path 2 (the controller's macro) and a format outside the GRBL family write
+/// [`write_gcode`]'s text, whose `T<n> M6` the controller runs (S9-C8).
+///
+/// # Errors
+/// [`ChangerError::NoPocket`] naming the first tool of the job that no pocket holds; nothing is
+/// written then (a position is never invented).
+pub fn write_gcode_changer(
+    job: &CncJob,
+    header: &GcodeHeader<'_>,
+    changer: &ChangerSetup,
+    stock: Option<&StockTop>,
+    format: OutputFormat,
+    rpm: Rpm,
+) -> Result<SetupWrite, ChangerError> {
+    write_gcode_changer_raised(job, header, changer, stock, &NO_RAISE, format, rpm)
+}
+
+/// No change has a raised safe Z.
+static NO_RAISE: BTreeMap<usize, MachineZ> = BTreeMap::new();
+
+/// [`write_gcode_changer`] with the safe Z of some changes raised (`raised`, by the change's index,
+/// 0 is the first change; S9-C4): that change's XY moves, pocket approach and probe start use the
+/// higher Z, and its probe may go as much further down. A raise never goes above Z 0, the top
+/// of GRBL's machine space; [`write_gcode_changer_within`] names another top.
+///
+/// # Errors
+/// As [`write_gcode_changer`].
+pub fn write_gcode_changer_raised(
+    job: &CncJob,
+    header: &GcodeHeader<'_>,
+    changer: &ChangerSetup,
+    stock: Option<&StockTop>,
+    raised: &BTreeMap<usize, MachineZ>,
+    format: OutputFormat,
+    rpm: Rpm,
+) -> Result<SetupWrite, ChangerError> {
+    write_gcode_changer_within(job, header, changer, stock, (raised, 0.0), format, rpm)
+}
+
+/// [`write_gcode_changer_raised`] with the machine's `z_top` (the Z travel's highest machine Z): a
+/// raised safe Z above it is written at `z_top` (the editor offers none, a hand-made one is
+/// clamped rather than sent to a controller that would refuse the move, S9-C4).
+///
+/// # Errors
+/// As [`write_gcode_changer`].
+pub fn write_gcode_changer_within(
+    job: &CncJob,
+    header: &GcodeHeader<'_>,
+    changer: &ChangerSetup,
+    stock: Option<&StockTop>,
+    (raised, z_top): (&BTreeMap<usize, MachineZ>, f64),
+    format: OutputFormat,
+    rpm: Rpm,
+) -> Result<SetupWrite, ChangerError> {
+    if changer.path == ChangerPath::ControllerMacro || !format.uses_change_setup() {
+        return Ok(SetupWrite {
+            text: write_gcode(job, header, format, rpm),
+            holds: Vec::new(),
+            move_lines: move_lines(job, header, format, rpm),
+        });
+    }
+    let tools: Vec<u32> = job
+        .runs
+        .iter()
+        .map(|r| u32::try_from(r.number).unwrap_or(u32::MAX))
+        .collect();
+    changer.check_tools(&tools)?;
+    let sensor = changer.as_sensor_setup();
+    let mut ctx = setup_change::Ctx {
+        setup: &sensor,
+        changer: Some(changer),
+        raised,
+        z_top,
+        changes_done: 0,
+        stock,
+        spin_up: header.change.spin_up,
+        holds: Vec::new(),
+    };
+    let mut lines = Vec::with_capacity(job.moves.len());
+    let text = write(job, header, format, rpm, Some(&mut lines), Some(&mut ctx));
+    Ok(SetupWrite {
+        text,
+        holds: ctx.holds,
+        move_lines: lines,
+    })
 }
 
 /// Per move of `job`, the line of [`write_gcode`]'s text (from 1) that writes it: a move that
@@ -318,6 +415,41 @@ fn write_start(
     i
 }
 
+/// Where a change happens: the run before it and the run it picks, the move the cut resumes with.
+#[derive(Clone, Copy)]
+struct ChangeAt<'a> {
+    header: &'a GcodeHeader<'a>,
+    previous: &'a ToolRun,
+    run: &'a ToolRun,
+    first: Option<&'a crate::job_moves::Move>,
+    safe: f64,
+}
+
+/// The lines of one tool change: through the changer's magazine, from the description's steps, or
+/// as the dialect's manual pause or `M6` says. The description's change writes its own return and
+/// spin-up.
+fn write_due_change(w: &mut Writer, setup: Option<&mut setup_change::Ctx<'_>>, at: &ChangeAt<'_>) {
+    let ChangeAt {
+        header,
+        previous,
+        run,
+        first,
+        safe,
+    } = *at;
+    if let Some(ctx) = setup {
+        if ctx.changer.is_some() {
+            changer_write::write_changer_change(w, ctx, previous, run, first, safe);
+        } else {
+            setup_change::write_change(w, ctx, Occasion::Change, run, first, safe);
+        }
+        return;
+    }
+    match w.rules.change {
+        ChangeStyle::ManualPause { .. } => manual_change::write(w, header.change, run, safe),
+        ChangeStyle::M6(offset) => m6_change::write(w, header.change, run, safe, offset),
+    }
+}
+
 fn write(
     job: &CncJob,
     header: &GcodeHeader<'_>,
@@ -368,26 +500,19 @@ fn write(
             w.line(&format!("M3 S{}", speed.get()));
         }
         if let Some(run) = due {
-            if let Some(ctx) = setup.as_deref_mut() {
-                setup_change::write_change(
-                    &mut w,
-                    ctx,
-                    Occasion::Change,
-                    run,
-                    job.moves.get(i),
-                    safe,
-                );
-                // The change wrote its own return and spin-up.
-            } else {
-                match rules.change {
-                    ChangeStyle::ManualPause { .. } => {
-                        manual_change::write(&mut w, header.change, run, safe);
-                    }
-                    ChangeStyle::M6(offset) => {
-                        m6_change::write(&mut w, header.change, run, safe, offset);
-                    }
-                }
-            }
+            let previous = &job.runs[job
+                .runs
+                .iter()
+                .position(|r| r.first_move == run.first_move)
+                .map_or(0, |n| n.saturating_sub(1))];
+            let at = ChangeAt {
+                header,
+                previous,
+                run,
+                first: job.moves.get(i),
+                safe,
+            };
+            write_due_change(&mut w, setup.as_deref_mut(), &at);
         }
         let m = &job.moves[i];
         let cycle = job.drills.get(m.operation).copied().flatten();

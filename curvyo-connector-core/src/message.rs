@@ -856,6 +856,11 @@ pub enum Message {
         /// S7-C11, ADR bnmk).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         change: Option<crate::change_guide::GuideView>,
+        /// Where the last tool change ended (Stop, a lost connection, an alarm, a door or an
+        /// e-stop), until the next job's guide begins; left out otherwise, and a status without
+        /// it reads as none (`specs/3q0n` S9-C19, ADR qyhc).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stopped_at: Option<Box<crate::change_guide::StopRecord>>,
     },
     /// A refusal that keeps the connection open, except where stated.
     Error {

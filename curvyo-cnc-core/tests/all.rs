@@ -19,6 +19,8 @@ mod acceptance_3q0n_s3_tester;
 mod acceptance_3q0n_s4c_tester;
 #[path = "acceptance_3q0n_s7_tester.rs"]
 mod acceptance_3q0n_s7_tester;
+#[path = "acceptance_3q0n_s9_tester.rs"]
+mod acceptance_3q0n_s9_tester;
 #[path = "acceptance_bn46_tester.rs"]
 mod acceptance_bn46_tester;
 #[path = "acceptance_t049_tester.rs"]
@@ -27,6 +29,8 @@ mod acceptance_t049_tester;
 mod bn46_followups;
 #[path = "bn46_operations.rs"]
 mod bn46_operations;
+#[path = "changer_3q0n_s9.rs"]
+mod changer_3q0n_s9;
 #[path = "grbl_goldens.rs"]
 mod grbl_goldens;
 #[path = "height_map_0161.rs"]

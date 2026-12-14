@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use crate::grbl::flow::Flow;
-use crate::grbl::prepare::is_system;
+use crate::grbl::prepare::{is_system, is_tool_change};
 
 /// Where the job stands with GRBL's feed hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +46,9 @@ pub struct Stream {
     pub hold: Hold,
     /// A `$` line is in flight: nothing else is sent until it is answered.
     system: bool,
+    /// A tool change (`M6`, `T<n>`) is in flight: nothing is sent behind it until GRBL answers,
+    /// so a refusal leaves no job line queued that would move with the wrong tool (S9-C8).
+    changing: bool,
     ran: Duration,
     last: Duration,
     /// The report count when the last line was answered: the next `Idle` report completes it.
@@ -82,6 +85,7 @@ impl Stream {
             flow: Flow::default(),
             hold: Hold::Running,
             system: false,
+            changing: false,
             ran: Duration::ZERO,
             last: at,
             finished_at_report: None,
@@ -186,7 +190,7 @@ impl Stream {
             return;
         }
         while let Some(line) = self.lines.get(self.next) {
-            if self.system {
+            if self.system || self.changing {
                 break;
             }
             let job_line = self.job_line(self.next);
@@ -215,7 +219,8 @@ impl Stream {
             }
             let bytes = line.len() + 1;
             let alone = is_system(line);
-            if (alone && !self.flow.is_idle()) || !self.flow.fits(bytes, other) {
+            let change = is_tool_change(line);
+            if ((alone || change) && !self.flow.is_idle()) || !self.flow.fits(bytes, other) {
                 break;
             }
             // One write per line, so no real-time byte lands inside it (addendum C4).
@@ -225,6 +230,9 @@ impl Stream {
             self.next += 1;
             if alone {
                 self.system = true;
+            }
+            if change {
+                self.changing = true;
             }
         }
     }
@@ -244,6 +252,7 @@ impl Stream {
         let line = self.flow.answer();
         if self.flow.is_idle() {
             self.system = false;
+            self.changing = false;
         }
         line
     }
@@ -329,9 +338,16 @@ impl Stream {
             .uncount(u32::try_from(self.next - index).unwrap_or(u32::MAX));
         self.next = index;
         self.system = false;
+        self.changing = false;
         self.hold = Hold::Running;
         self.finished_at_report = None;
         true
+    }
+
+    /// Whether a tool change's line is in flight, the only line GRBL holds.
+    #[must_use]
+    pub fn change_in_flight(&self) -> bool {
+        self.changing
     }
 
     /// Whether a `$` line (homing) is in flight.
@@ -400,6 +416,43 @@ mod tests {
         stream.answer();
         assert_eq!(stream.answered(), 4);
         assert!(stream.all_answered());
+    }
+
+    #[test]
+    fn a_tool_change_line_goes_alone_and_holds_what_follows_until_it_is_answered() {
+        let mut stream = Stream::new(lines(&["G0X1", "T2 M6", "G1X5", "M5"]), Duration::ZERO);
+        let mut out = Vec::new();
+        stream.fill(0, &mut out);
+        assert_eq!(
+            out, b"G0X1\n",
+            "the change waits until the line before it is answered"
+        );
+        stream.answer();
+        stream.fill(0, &mut out);
+        assert_eq!(out, b"G0X1\nT2 M6\n");
+        stream.fill(0, &mut out);
+        assert_eq!(
+            out, b"G0X1\nT2 M6\n",
+            "nothing behind it while it is in flight"
+        );
+        assert!(
+            !stream.system_in_flight(),
+            "it is no homing: a Stop holds first"
+        );
+        stream.answer();
+        stream.fill(0, &mut out);
+        assert_eq!(out, b"G0X1\nT2 M6\nG1X5\nM5\n");
+    }
+
+    #[test]
+    fn a_lone_t_line_before_the_m6_goes_alone_too() {
+        let mut stream = Stream::new(lines(&["T2", "M6", "G1X5"]), Duration::ZERO);
+        let mut out = Vec::new();
+        stream.fill(0, &mut out);
+        assert_eq!(out, b"T2\n");
+        stream.answer();
+        stream.fill(0, &mut out);
+        assert_eq!(out, b"T2\nM6\n");
     }
 
     #[test]

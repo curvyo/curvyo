@@ -30,6 +30,8 @@ Branch `story/machine-setup`. Criteria are `S1-C1` to `S1-C19` of `specification
 - [x] 6. Session `SettingsModel`: rows, edits, revert, Load, Save, write request, enabling, profile fill (S1-C3, S1-C5, S1-C8, S1-C9, S1-C10, S1-C11, S1-C12, S1-C13).
 - [x] 7. App commands and the frontend pane (S1-C1, S1-C2, S1-C10, S1-C13).
 - [x] 8. Docs: user guide for `curvyoctl settings`, `docs/technical-debt.md`.
+7. **Resume is the You row's confirmation, from an owner only.** The hold's only You row ("Tool is out of the holder") is also its Resume row, so an owner's plain Resume releases it and is logged as that row's confirmation (kept). In configured mode a member's Resume only waits for an owner (`StartRule::OwnerConfirms`, nothing is sent; `curvyo-connector-core/tests/changer_member_resume_3q0n_s9.rs` through `admit` and the machine); in foreground mode every paired client is a member and the terminal's operator is the authority, so no rule refuses there.
+8. **A tool-change line goes alone, and the writer clamps a raised safe Z.** `T<n> M6` (or a lone `T<n>`) is sent only when nothing is in flight and nothing behind it until its answer (`is_tool_change`, as `$` lines and `G38.2`); on `error:` the job ends with the controller's words and an `M5`, with no hold and no reset, so position and homing stay. `write_gcode_changer_within` writes a raised safe Z above the Z travel's top at the top (the editor passes `travel.max[2]`; `write_gcode_changer_raised` assumes GRBL's Z 0).
 
 ## Validation
 
@@ -314,3 +316,44 @@ Tests are named `s7_cNN_...` in `curvyo-cnc-core/tests/tool_change_3q0n_s7.rs`, 
 18. **The owner rule's confirmed Resume is the guide's Release** (S7-C16, S7-C20): refused while a row is open, with no `admin.log` confirmation; a Resume at a hold of a plan whose guide ended is refused.
 19. **Zero Z in a sensor's measure hold after the offset was stored** sends `G49`, the zero, `G43.1 Z0` and `$#`; the contact of this change becomes the reference (ADR bnmk note 43).
 20. **`Output.change_log` goes to `admin.log`** as `change-confirm <change> <tool> <row>` by the client.
+
+# Plan for slice 9: ATC and the visible sequence
+
+Criteria `S9-C1` to `S9-C22`. ADR qyhc. No new crate, no new dependency; `format_version` untouched; CNC record 18 to 19 (`changer`), project feature `cnc.tool_changer` v1 readonly. Path 1 (written moves) is verifiable on the virtual GRBL; path 2 (grblHAL `T<n> M6`) is built as far as it needs no controller fact. Every grblHAL ATC fact is an assumption until simulator issue #55 (SIM-T4) and the ADR `simulator-integration` exist (not covered: needs simulator issue 55).
+
+## Decisions where the brief, the ADRs and the spec differ (Proposal)
+
+1. **`changer` is a top-level record and copy key**, not a `Scenario::Changer` of `ChangeSetup`: the manual description keeps its own shape and the changer replaces it when both are there. Module `changer_setup.rs` (the ADR names `change_setup.rs`, which would pass 500 lines).
+2. **The changer's sensor change is derived** (`ChangerSetup::as_sensor_setup`): the first tool's reference run, the probe and the route reuse the scenario C writer, so the offset is `G43.1` against a measured reference.
+3. **Three holds per change** (tool out, tool in, measure). The guide's measure hold is "the last hold of the change" (was "any hold after the first"); the two tool rows resume their hold (`Row::resumes`), the "Confirm and continue" of `ux-notes.md` 13.5.
+4. **A job tool without a pocket writes nothing** and says which (`ChangerError::NoPocket`); the first tool is assumed to be in the spindle at the start.
+5. **Pick Z** must lie in the Z travel and not above the safe Z (S9-C1 does not say; writing outside it is unsafe).
+6. **The controller's macro sends no plan**; its job text is `write_gcode`'s `T<n> M6` (golden `cnc_grblhal_atc_m6.nc`), its pane steps are configured and carry the chip Controller.
+7. **`Failure` gains `SensorNotTriggered`, `PocketEmpty`, `ToolNotReleased`, `ChangerStopped`**; the sensor's failure comes from the plan (`MeasureKind::ChangerSensor`), the others from `changer_failure::classify` (assumed table). Retry for the probe, the sensor and an empty pocket, never for a tool that did not leave the spindle.
+8. **Pick Z of the tests is -30**, above the virtual plate (-40): the virtual GRBL closes the probe pin at any XY below its plate.
+
+## Tasks
+
+- [x] 1. cnc-core: `changer_setup` (types, `check`, `check_tools`), `changer_file` (record and copy keys), CNC record 19, `DrawbarDwellS` (S9-C1).
+- [x] 2. document-core: feature `cnc.tool_changer` v1 readonly, golden `cnc_tool_changer_v1.curvyo`, older-reader test (S9-C1).
+- [x] 3. cnc-core: `changer_sequence`, `gcode/changer_write` and `write_gcode_changer`, goldens `cnc_grbl_atc_route.nc`, `cnc_grbl_atc_route_3.nc`, `cnc_grblhal_atc_m6.nc` (S9-C2, S9-C8).
+- [x] 4. cnc-core: `change_route` (legs, obstacles, flags, `raised_safe_z`) and the safe-Z test over the goldens (S9-C3, S9-C4).
+- [x] 5. connector-core: rows, holds, `MeasureKind::ChangerSensor`, pocket rows by position, sensor failure, `stopped_at`, `changer_failure` (S9-C6, S9-C7, S9-C10 to S9-C12 as our parsing, S9-C15, S9-C19, S9-C20).
+- [x] 6. connector-io: three tools end to end, sensor not touched with Retry, Stop in the tool hold, `T<n> M6` on `error:20` on the virtual GRBL (S9-C5, S9-C6, S9-C8, S9-C15, S9-C19).
+- [x] 7. editor-wasm: `changer.rs` (refusal words, written job, plan), strings and failure words, `tool_change_pane.rs` view model with the fixtures' keep-outs (S9-C1, S9-C2, S9-C3, S9-C4, S9-C14, S9-C16, S9-C20).
+- [x] 8. Frontend: side pane kind `tool-change`, `ToolChangePane`, `ToolChangePlan`, `ToolChangeToggle`, live facts from the machine controls (S9-C14, S9-C16, S9-C18).
+- [x] 9. Set up steps for a changer (S9-C22): the choice "Tool changer", then the steps Tool changer, Magazine and Sensor position; Raise safe Z and its per-change override in the file and the plan (S9-C4); the Play bar drives the pane at a change (S9-C17); `Status.stopped_at` and the footer's "Stopped at leg N" (S9-C19); Escape closes the pane (UX 13.10). Slice 9 criteria S9-C9 to S9-C13 and the `$G`/`$#` read after `M6` stay not covered (need simulator issue 55). See `docs/technical-debt.md`, slice 9.
+- [x] 10. `change_guide/machine.rs` split into `machine/{events,steps,owner}.rs` (behaviour unchanged).
+
+## Decisions of the second part of slice 9 (Proposal)
+
+1. **One store, two records.** The steps write the changer (`edit_cnc` key `changer`, JSON of `changer_file`) once at the last step; a slice 7 scenario stored afterwards clears the changer (it would win otherwise); a Skip leaves both as they are. The probe's feed and distance take the "I don't know" guesses of slice 7 when unanswered.
+2. **No route editor.** S9-C22 leaves the route to 1n95 slice F; the steps keep the stored route as it is.
+3. **A pocket is typed or taken from the head** (X, Y and pick Z as three fields beside "Set pocket n from here" and "Add pocket here"); the tool number is a whole number; a pocket is sent only when whole. Refusals are `ChangerSetup::check`'s words, shown under the list with Next greyed "Fix the pockets first".
+4. **Raise safe Z** is session state (`CncState.raised`, by page and change index), offered only for a known top and only up to the Z travel's top. The writer raises that change's retracts, route legs and probe start and lets its probe go as far further down (`ChangerSetup::with_safe_z`); the plan's retry height is the highest in use. The stock is an obstacle with a known top when the work offset's Z is known (work zero is its top); fixtures keep their unknown top until slice 15.
+5. **Play drives the pane by a timer**: `cnc_play_change` names the change the Play position stands at; the pane steps through the change's steps at 0.7 s each, from the description, with no connector.
+6. **`Status.stopped_at`** is a boxed `StopRecord` kept by the machine from `Guide::end`, cleared when the next guide begins; a status without it reads as none.
+
+## Validation
+
+Tests are named `s9_cNN_...` in `curvyo-cnc-core/tests/changer_3q0n_s9.rs`, `curvyo-document-core/tests/tool_changer_format.rs`, `curvyo-connector-core/src/change_guide/changer_tests.rs`, `curvyo-connector-io/tests/tool_change_3q0n_s9.rs`, `curvyo-editor-wasm/src/session/cnc/changer_tests.rs`, `curvyo-editor-wasm/src/session/machine_pane/changer_setup_tests.rs`, `curvyo-connector-core/tests/stopped_at_3q0n_s9.rs`, `frontend/tests/tool_change_pane_3q0n_s9.test.ts` and `frontend/tests/tool_changer_setup_3q0n_s9.test.ts`.

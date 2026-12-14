@@ -153,6 +153,14 @@ mm_unit!(
     30.0
 );
 
+mm_unit!(
+    /// The dwell after a drawbar word (`M7`, `M8` or `M9`) in seconds, 0 to 10 (`specs/3q0n` S9-C1),
+    /// rounded to milliseconds.
+    DrawbarDwellS,
+    0.0,
+    10.0
+);
+
 /// A V-bit's included angle in whole degrees, 20 to 150 (criterion 48).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AngleDeg(u8);

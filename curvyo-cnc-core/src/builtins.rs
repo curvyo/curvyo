@@ -49,6 +49,7 @@ impl Builtin {
                 connection: Connection::default(),
                 program: curvyo_library_core::ProgramLines::default(),
                 change_setup: None,
+                changer: None,
             },
             shape: curvyo_library_core::MachineShape::default(),
             points: curvyo_library_core::ReferencePoints::default(),

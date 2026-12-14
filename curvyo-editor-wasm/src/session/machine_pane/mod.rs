@@ -15,6 +15,7 @@ mod test_run_view;
 mod test_run_wire;
 mod view;
 
+pub(in crate::session) use change_setup::read_changer_text;
 pub(in crate::session) use change_setup::read_text as read_change_text;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -544,6 +545,8 @@ impl Session {
 mod assistant_tests;
 #[cfg(test)]
 mod change_setup_tests;
+#[cfg(test)]
+mod changer_setup_tests;
 #[cfg(test)]
 mod devices_tests;
 #[cfg(test)]

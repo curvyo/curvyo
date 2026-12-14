@@ -14,9 +14,13 @@ mod bore;
 mod builtins;
 mod chamfer;
 mod chamfer_options;
+mod change_route;
 mod change_sequence;
 mod change_setup;
 mod change_setup_file;
+mod changer_file;
+mod changer_sequence;
+mod changer_setup;
 mod checks;
 mod clearing;
 mod cutter_checks;
@@ -72,6 +76,10 @@ pub use bore::{BoreRings, bore_item};
 pub use builtins::{BUILTINS, Builtin, DEFAULT_BUILTIN, GENERIC_GRBL_ROUTER, builtin};
 pub use chamfer::chamfer_item;
 pub use chamfer_options::width_limit;
+pub use change_route::{
+    FlagKind, Leg, LegFlag, LegKind, Obstacle, RouteCheck, TOP_CLEARANCE_MM, check as route_check,
+    legs as change_legs, raised_safe_z,
+};
 pub use change_sequence::{
     Actor, Approach, ChangeSequence, HoldKind, Occasion, ProbeLine, Step, StepKind, sequence,
 };
@@ -80,6 +88,11 @@ pub use change_setup::{
     SetupError, StockTop, WorkXy, default_travel,
 };
 pub use change_setup_file::{read_setup, scenario_key, write_setup};
+pub use changer_file::{path_key, read_changer, write_changer};
+pub use changer_sequence::{ChangerSequence, ChangerStep, changer_sequence};
+pub use changer_setup::{
+    ChangerError, ChangerPath, ChangerSetup, Drawbar, DrawbarWord, POCKET_GAP_MM, Pocket, Sensor,
+};
 pub use checks::{
     EDGE_TOLERANCE_MM, covered_paths_text, deeper_than_bit_text, gone_text, into_bed_mm,
     into_bed_text, into_edge_text, larger_holes_text, needs_ball_text, outside_page, outside_stock,
@@ -98,8 +111,8 @@ pub use face::{Raster, RasterSpan, face_item, work_area_item};
 pub use flat_options::{Area, FlatOptions, RasterAngle, Style};
 pub use gcode::{
     FRAME_FEED_MM_MIN, FrameHeader, FrameShape, GcodeHeader, MAX_LINE, OutputFormat, SetupWrite,
-    WrittenHold, frame_outline, move_lines, number, write_frame, write_gcode, write_gcode_setup,
-    written,
+    WrittenHold, frame_outline, move_lines, number, write_frame, write_gcode, write_gcode_changer,
+    write_gcode_changer_raised, write_gcode_changer_within, write_gcode_setup, written,
 };
 pub use item_form::{
     Circle, FORM_TOLERANCE_MM, MIN_POLYGON_SIDES, Rectangle, circle, rectangle, regular_polygon,
@@ -174,10 +187,10 @@ pub use tools::{
     write_tools,
 };
 pub use units::{
-    AccelMmS2, AngleDeg, ChamferWidth, CuttingLength, CuttingSpeed, Depth, EngagementPct,
-    FeedMmMin, FeedPerTooth, Flutes, LeaveMm, Peck, PlateMm, PocketOffset, ProbeFeedMmMin, Rpm,
-    SafeRange, SpacingPct, Span, SpinDownS, SpinUpS, StepDown, StepOverPct, TabCount, TabHeight,
-    TabWidth, TipMm, ToolDiameter,
+    AccelMmS2, AngleDeg, ChamferWidth, CuttingLength, CuttingSpeed, Depth, DrawbarDwellS,
+    EngagementPct, FeedMmMin, FeedPerTooth, Flutes, LeaveMm, Peck, PlateMm, PocketOffset,
+    ProbeFeedMmMin, Rpm, SafeRange, SpacingPct, Span, SpinDownS, SpinUpS, StepDown, StepOverPct,
+    TabCount, TabHeight, TabWidth, TipMm, ToolDiameter,
 };
 pub use vcarve::{CarvePath, CarvePoint, VCarve, capped_radius, vcarve};
 pub use work::{WorkPoint, page_to_work, work_to_page};

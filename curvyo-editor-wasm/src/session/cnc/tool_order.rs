@@ -181,6 +181,13 @@ pub(in crate::session) fn change_times(job: &CncJobView) -> Vec<f64> {
         .collect()
 }
 
+/// The change (0-based) whose start is `t` seconds of the planner's time, if one is.
+pub(in crate::session) fn change_at(job: &CncJobView, t: f64) -> Option<usize> {
+    change_times(job)
+        .iter()
+        .position(|start| (start - t).abs() <= SAME_TIME_S)
+}
+
 /// The play bar's second line at `t` seconds (`None`: before Play): "Load: T1 Flat 3.175 mm."
 /// before Play or at the start, "Tool change: put in T2 Drill 3 mm." at a change (", then
 /// probe." with the probe), else empty; `None` for a job without a change (criterion 77).
@@ -200,12 +207,11 @@ pub(in crate::session) fn tool_line(
     // "then probe" on a manual tool change only (`ux-notes.md` 22.3): the probe fields are GRBL's.
     let v = &page.copy.values;
     let probe = v.change.probe && v.output_format.probe();
-    let at = change_times(job)
-        .iter()
-        .position(|start| (start - t).abs() <= SAME_TIME_S);
+    let at = change_at(job, t);
     // With a tool-change description the line is the guide's: the same step names in the same
     // order as the Operations tab (`specs/3q0n` S7-C18).
-    if let (Some(i), true) = (at, page.copy.values.change_setup.is_some()) {
+    let described = page.copy.values.change_setup.is_some() || page.copy.values.changer.is_some();
+    if let (Some(i), true) = (at, described) {
         let views: Vec<GuideView> = guide().into_iter().filter(|v| !v.reference).collect();
         if let Some(view) = views.get(i) {
             return Some(super::tool_change::play_line(

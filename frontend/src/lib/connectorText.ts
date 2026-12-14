@@ -84,6 +84,20 @@ export interface StatusMessage {
   hook_armed?: boolean;
   /** The tool-change guide of the change the job stands in (`specs/3q0n` S7-C11); absent otherwise. */
   change?: GuideView | null;
+  /** Where the last tool change ended, until the next job's guide begins (`specs/3q0n` S9-C19);
+   * absent from an older connector. */
+  stopped_at?: StopRecord | null;
+}
+
+/** Where a tool change stood when it ended (`StopRecord` in `curvyo-connector-core`). */
+export interface StopRecord {
+  tool: number;
+  /** The index of the change in the plan; 0 is the reference run when the plan has one. */
+  change: number;
+  /** The first row that was not done or confirmed. */
+  row: string | null;
+  /** The last reported machine position. */
+  mpos: [number, number, number] | null;
 }
 
 /** How a row of the guide stands (`RowState` in `curvyo-connector-core`). */

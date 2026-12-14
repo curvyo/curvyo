@@ -3841,7 +3841,7 @@ Plate, Sensor or Plate on the workpiece are in the Set up tab after Test runs, w
 (the open pages follow through the Machines tab's update, Proposal). Not built inside the steps: the `JogPad` and the
 footer Stop (the Jog tab moves the head; the answers are kept per profile while the app runs, and Set from here takes
 the head's reported machine position), the first line "Not read yet." with its Read button, the "Home first" cause of
-Set from here, and the tool changer row of slice 9. The probe feed is 10 to 500 mm/min (the unit of `0161`), not the
+Set from here. The probe feed is 10 to 500 mm/min (the unit of `0161`), not the
 1 to 1,000 of the notes.
 (3) **Not built: the canvas markers (11.11) and the guide's facts line (11.3).** The change, plate and sensor
 positions are not drawn on the canvas. The Play bar and 3D footer tool line (S7-C18, from `tool_order::tool_line`),
@@ -3866,3 +3866,46 @@ reports without either say nothing, and You rows are offered unless a report sho
 negative space `[-size, 0]` before a read. The homing direction (`$23`) is not used: GRBL's machine space is negative
 whichever way it homes, and no setting reports a build that forces positive space (ADR 5r7c risk); such a machine
 sees a valid description refused until that is read.
+
+## Machine setup and jog, slice 9: ATC and the visible sequence (`specs/3q0n`, ADR qyhc)
+
+(1) **Not covered: needs simulator issue #55 (SIM-T4) and the ADR `simulator-integration`.** S9-C9
+to S9-C13 and S9-C19's SIM-A1 clause. Every grblHAL changer fact is an assumption: `$341` to `$344`,
+a plugin or `tc.macro`, the state while the macro runs, `T` in `$G`, `TLO` in `$#`, the failure
+codes and texts. They live in one place, `curvyo-connector-core/src/change_guide/changer_failure.rs`
+(ASSUMPTION header), covered only by unit tests of our own parsing. The `$G` and `$#` read after an
+`M6` line's `ok` is not built. The virtual GRBL got no ATC behaviour: GRBL 1.1 documents `M8` and
+`M9` as accepted (`M7` only in builds with `ENABLE_M7`; the virtual GRBL accepts it, and the tests use
+`M8`) and `M6` as `error:20`, and that is all the tests lean on.
+
+(2) **The controller's macro has no hold of ours.** It sends no plan, so the connector shows no
+guide for it; the Tool change pane lists its configured steps with the chip "Controller" and marks
+none of them done (S9-C16). A job that fails at an `M6` line ends there as every error does; lines
+GRBL's buffer already held may have run before the error came back (S9-C8, existing streaming).
+
+(3) **Not built, after the Set up steps, Raise safe Z, the Play bar's changer legs and "Stopped at leg N".**
+The route's waypoints have no editor: S9-C22 leaves the route and Save as machine to 1n95 slice F, so a changer
+written from the steps keeps the route it had (none for a new one). The Machines tab shows no row for a stored
+changer. "I don't know" on the macro choice is absent by design; "Needs grblHAL" is a tooltip and a refused pick, not
+a greyed option (the `ToggleGroup` has no per-item disabled state). The pane's Play is a timer of 0.7 s per step,
+started when the Toolpath view's or the 3D panel's Play stops at a change: the Play clock has no sub-steps for the
+change's legs, because the job's time holds no change moves (S9-C17). "Raise safe Z" is session state: it is kept
+by page and change index until the app closes, is not part of the project, and a job edit that moves the changes
+leaves a raise on the index it had (a higher safe Z, never an unsafe one). The stock is the one obstacle with a
+known top (work Z zero is its top, from `Status.work_offset`); with no offset Z the stock is no obstacle.
+
+(4) **Fixtures have no height until slice 15.** Every leg that crosses a fixture's grown keep-out is
+flagged "its height is not known" and no raise is offered. Leg marks between holds (waypoints, the
+sensor leg) turn done when the probe touched, not per waypoint: the connector's rows hold at holds.
+
+(5) **Only a tool-change line goes alone; other refusable setup lines do not (slice 9, fix of S9-C8).** The
+connector streams `M6`/`T<n>` alone, so a refused change moves nothing. The same is not done for the lines the
+writer emits before cuts and which a controller may refuse with `error:`: the header `G21 G90 G17 G94`
+(units and distance mode), `M3 S<rpm>` (on a grblHAL without a spindle output, or a rejected `S`), and the
+`G90` after the probe line. An `error:` on one of them today starts the stop (`!`, then reset at `Hold:0`) with
+up to 127 bytes of cuts already queued behind it, which can move in the wrong units or plunge with the spindle
+off (the exact case: `M3 S12000` refused, `G1 Z-3` queued behind it). `G43`/`G43.1` and `G54` to `G59` are
+not in a streamed job (the guide's `G43.1` is a `ChangeLine` at a hold; the writer emits no work offset
+word). The fix is the same mechanism (`is_tool_change` widened to a "refusable setup line" predicate and
+`end_refused_change` for any of them), at the cost of one pipeline stall per spindle start; it is left out
+until a controller that refuses `M3`/`G21` is a target.

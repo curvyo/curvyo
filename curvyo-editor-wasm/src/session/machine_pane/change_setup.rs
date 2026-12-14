@@ -12,6 +12,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::session::Session;
 
+mod changer;
+use changer::PocketDraft;
+pub(in crate::session) use changer::read_changer_text;
+
 /// The probe feed "I don't know" takes: slow is the safe side (UX 11.10, Proposal).
 const GUESS_FEED: f64 = 50.0;
 
@@ -33,6 +37,14 @@ pub(super) struct Draft {
     stock_at: Option<[f64; 2]>,
     feed: Option<f64>,
     max: Option<f64>,
+    /// The changer's path: `written` or `controller_macro` (slice 9).
+    path: Option<String>,
+    /// The word that opens the drawbar: `M7` or `M8`.
+    drawbar: Option<String>,
+    dwell: Option<f64>,
+    pockets: Option<Vec<PocketDraft>>,
+    /// The route's waypoints: kept as stored, never edited by these steps (1n95 slice F).
+    route: Option<Vec<[f64; 2]>>,
 }
 
 /// The field a refusal belongs to and its words.
@@ -195,12 +207,19 @@ impl Session {
             .models
             .get(id)
             .is_some_and(|m| m.read.is_some());
+        let stored = profile
+            .values
+            .changer
+            .as_deref()
+            .map(Draft::of_changer)
+            .or_else(|| profile.values.change_setup.as_ref().map(Draft::of));
         serde_json::json!({
             "available": true,
-            "stored": profile.values.change_setup.as_ref().map(Draft::of),
+            "stored": stored,
             "min": travel.min,
             "max": travel.max,
             "read": read,
+            "controller_macro": profile.values.output_format.has_controller_changer(),
         })
         .to_string()
     }
@@ -213,25 +232,22 @@ impl Session {
             return "{}".to_owned();
         };
         let travel = self.change_travel_of(id);
-        let error = draft
-            .filled(&travel)
-            .setup()
-            .ok()
-            .and_then(|s| s.check(&travel, Some(&stock_anywhere())).err())
-            .and_then(|e| {
-                let field = field_of(&e)?;
-                let answered = match field {
-                    "safe_z" => draft.safe_z.is_some(),
-                    "change_at" => draft.change_at.is_some(),
-                    "at" => draft.at.is_some(),
-                    "top" => draft.top.is_some(),
-                    _ => draft.max.is_some(),
-                };
-                answered.then(|| Refusal {
-                    field,
-                    message: e.to_string(),
+        let error = if draft.is_changer() {
+            draft.changer_refusal(&travel)
+        } else {
+            draft
+                .filled(&travel)
+                .setup()
+                .ok()
+                .and_then(|s| s.check(&travel, Some(&stock_anywhere())).err())
+                .and_then(|e| {
+                    let field = field_of(&e)?;
+                    draft.answered(field).then(|| Refusal {
+                        field,
+                        message: e.to_string(),
+                    })
                 })
-            });
+        };
         let out = Resolved {
             draft: draft.guessed(&travel),
             error,
@@ -247,6 +263,9 @@ impl Session {
             return "The answers do not read.".to_owned();
         };
         let travel = self.change_travel_of(id);
+        if draft.is_changer() {
+            return self.store_changer(id, &draft, &travel, now_ms);
+        }
         let Ok(setup) = draft.guessed(&travel).setup() else {
             return "Not everything answered.".to_owned();
         };
@@ -256,6 +275,8 @@ impl Session {
         let text = write_setup(&setup).to_string();
         match self.edit_machine_record(id, "tool_change", &text, now_ms) {
             Ok(_) => {
+                // A scenario of slice 7 replaces a changer stored before: the changer would win.
+                self.clear_changer(id, now_ms);
                 self.follow_machine();
                 String::new()
             }

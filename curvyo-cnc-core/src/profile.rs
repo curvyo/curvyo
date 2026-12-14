@@ -50,6 +50,9 @@ pub struct CncValues {
     /// How a tool is changed on this machine (record format 18, `specs/3q0n` slice 7); `None`
     /// writes the job exactly as before the description existed.
     pub change_setup: Option<crate::change_setup::ChangeSetup>,
+    /// The tool changer of this machine (record format 19, `specs/3q0n` slice 9); `None` writes
+    /// as before it existed. A changer replaces the manual description when both are there.
+    pub changer: Option<Box<crate::changer_setup::ChangerSetup>>,
 }
 
 impl CncValues {

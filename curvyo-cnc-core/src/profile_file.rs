@@ -14,7 +14,9 @@ use crate::profile::{CncProfile, CncValues};
 use crate::tool_change::ToolChange;
 use crate::units::{AccelMmS2, FeedMmMin, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
 
-/// The record format this build reads up to: 18 adds `change_setup`, the tool-change description
+/// The record format this build reads up to: 19 adds `changer`, the tool changer (`specs/3q0n`
+/// slice 9, ADR qyhc), written only when there is one (otherwise as 18 or below) and damaged below
+/// 19. 18 adds `change_setup`, the tool-change description
 /// (`specs/3q0n` slice 7, ADR 5r7c), written only when there is one (otherwise as 17 or below) and
 /// damaged below 18. 17 adds `points`, the named points of the machine
 /// in machine millimetres (`specs/3q0n` slice 4c, ADR sznq), written only when there are points
@@ -29,9 +31,10 @@ use crate::units::{AccelMmS2, FeedMmMin, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
 /// `specs/hhhm-cnc-materials` criterion 10, `adrs.md` MR9; 12 added the dialects' output formats,
 /// `specs/0161-cnc-output` criterion 93, `adrs.md` CN38; 11 added the tool change and probe
 /// values, 10 the fixture sets; ADR 0097 §4: a family's version moves on its own).
-pub const RECORD_FORMAT_VERSION: u64 = 18;
+pub const RECORD_FORMAT_VERSION: u64 = 19;
 /// The record format of the tool-change description.
 const SETUP_FORMAT: u64 = 18;
+const CHANGER_FORMAT: u64 = 19;
 /// The record format of the machine's named points.
 const POINTS_FORMAT: u64 = 17;
 /// The record format of the header and footer lines.
@@ -118,6 +121,9 @@ struct RecordJson {
     /// From format 18 on, written when there is a description (`specs/3q0n` slice 7).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     change_setup: Option<serde_json::Value>,
+    /// From format 19 on, written when there is a changer (`specs/3q0n` slice 9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    changer: Option<serde_json::Value>,
     /// From format 16 on, written when not empty (ADR hg07).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     program_header: Option<Vec<String>>,
@@ -176,6 +182,11 @@ fn values_of(json: RecordJson, version: u64) -> Option<(String, i64, CncValues)>
         Some(_) if version < SETUP_FORMAT => return None,
         Some(value) => Some(crate::change_setup_file::read_setup(&value)?),
     };
+    let changer = match json.changer {
+        None => None,
+        Some(_) if version < CHANGER_FORMAT => return None,
+        Some(value) => Some(Box::new(crate::changer_file::read_changer(&value)?)),
+    };
     let program = match (json.program_header, json.program_footer) {
         (None, None) => ProgramLines::default(),
         _ if version < PROGRAM_FORMAT => return None,
@@ -209,6 +220,7 @@ fn values_of(json: RecordJson, version: u64) -> Option<(String, i64, CncValues)>
         },
         program,
         change_setup,
+        changer,
     };
     values
         .is_valid()
@@ -280,8 +292,10 @@ pub fn read_record(
 pub fn write_record(profile: &CncProfile, write_sets: WriteSets) -> String {
     let v = &profile.values;
     pretty(&RecordJson {
-        format_version: if v.change_setup.is_some() {
+        format_version: if v.changer.is_some() {
             RECORD_FORMAT_VERSION
+        } else if v.change_setup.is_some() {
+            SETUP_FORMAT
         } else if !profile.points.is_empty() {
             POINTS_FORMAT
         } else if !v.program.is_empty() {
@@ -324,6 +338,7 @@ pub fn write_record(profile: &CncProfile, write_sets: WriteSets) -> String {
             .change_setup
             .as_ref()
             .map(crate::change_setup_file::write_setup),
+        changer: v.changer.as_deref().map(crate::changer_file::write_changer),
         program_header: (!v.program.header.is_empty()).then(|| v.program.header.clone()),
         program_footer: (!v.program.footer.is_empty()).then(|| v.program.footer.clone()),
     })
@@ -598,7 +613,7 @@ mod tests {
         assert_eq!(read_text(&name, &cutter), Err(RecordError::OtherFamily));
         let damaged = write_text(&user()).replace("\"grbl\"", "\"fanuc\"");
         assert_eq!(read_text(&name, &damaged), Err(RecordError::Damaged));
-        let newer = write_text(&user()).replace("\"format_version\": 14", "\"format_version\": 19");
+        let newer = write_text(&user()).replace("\"format_version\": 14", "\"format_version\": 20");
         assert_eq!(read_text(&name, &newer), Err(RecordError::Newer));
     }
 

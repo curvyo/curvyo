@@ -69,6 +69,7 @@ impl Machine {
     /// learns where the measuring lines are, so it keeps the job held when the probe fails.
     pub(super) fn begin_guide(&mut self, job_id: Uuid, out: &mut Output) {
         self.guide = None;
+        self.stopped_at = None;
         let Some(plan) = self.change_plans.get(&job_id).cloned() else {
             return;
         };
@@ -331,6 +332,12 @@ impl Machine {
 
     /// The job ended, was stopped or lost: the guide and its rows are gone.
     pub(super) fn end_guide(&mut self) {
-        self.guide = None;
+        if let Some(mut guide) = self.guide.take() {
+            guide.end();
+            // A change that finished leaves no record; the one that was cut off does (S9-C19).
+            if let Some(stop) = guide.stopped_at() {
+                self.stopped_at = Some(stop.clone());
+            }
+        }
     }
 }

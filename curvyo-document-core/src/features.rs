@@ -117,6 +117,15 @@ pub const REGISTRY: &[Feature] = &[
         since: FIRST_RELEASE,
         used: features_used::cnc_tool_change,
     },
+    // The copy's `changer` (`specs/3q0n` slice 9, ADR qyhc): an older build writes the job file
+    // without the magazine moves, so it must not export or send it.
+    Feature {
+        name: "cnc.tool_changer",
+        v: 1,
+        level: Level::Readonly,
+        since: FIRST_RELEASE,
+        used: features_used::cnc_tool_changer,
+    },
     // An embroidery operation of kind `lettering` (with `trim` in `op_settings`): a new operation
     // kind, which an older build shows as unknown and skips (ADR dqvc decision 4).
     Feature {

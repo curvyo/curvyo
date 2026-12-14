@@ -1816,6 +1816,7 @@ fn golden_the_three_new_messages_have_exactly_these_bytes() {
         tool_change: None,
         addon_failure: None,
         hook_armed: false,
+        stopped_at: None,
         change: None,
     };
     assert_eq!(
