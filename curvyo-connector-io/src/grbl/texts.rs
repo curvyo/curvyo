@@ -62,6 +62,11 @@ pub const LOCKED_NOT_HOMED: &str = "Locked, not homed";
 pub const LOCKED: &str = "Locked";
 /// An `ok` or `error` with no line in flight (`specs/0127` G28).
 pub const UNEXPECTED_ANSWER: &str = "Unexpected answer from the controller";
+/// A jog GRBL ended before its motion could have: a feed hold or a jog cancel from elsewhere.
+pub const JOG_STOPPED_ELSEWHERE: &str =
+    "Jog stopped by the controller (a feed hold or a cancel at the machine).";
+/// A go to point that stood before its target (a feed hold at the machine): no pulse follows.
+pub const GO_TO_SHORT: &str = "Go to point stopped before its target; no pulse.";
 
 /// What a GRBL error number means, `"error <n>"` for one GRBL 1.1 does not define.
 #[must_use]

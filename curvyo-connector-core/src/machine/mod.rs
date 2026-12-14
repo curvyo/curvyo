@@ -512,8 +512,8 @@ impl Machine {
             }
             Message::Unlock => {}
             Message::Home => self.home(peer, out),
-            Message::Jog { .. } | Message::JogKeep | Message::JogStop => {
-                self.jog_message(&message, out);
+            Message::Jog { .. } | Message::JogBy { .. } | Message::JogKeep | Message::JogStop => {
+                self.jog_message(&message, peer, out);
             }
             Message::SetZero { axes } => self.set_zero(axes, out),
             Message::GoToPoint { x, y, pulse } => self.go_to_point([x, y], pulse, peer, out),

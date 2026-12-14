@@ -409,6 +409,23 @@ pub enum Message {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         hold: bool,
     },
+    /// Moves the head by a typed distance at a typed feed, in every other way as `Jog`
+    /// (`specs/3q0n` S4-C5, ADR 3yy1); the connector clamps both again.
+    JogBy {
+        /// The machine axis.
+        axis: JogAxis,
+        /// The way along it.
+        direction: JogDirection,
+        /// The distance of one press, above 0 and at most 10,000 mm.
+        #[serde(deserialize_with = "crate::jog_entry::jog_distance")]
+        distance: Millimetres,
+        /// The feed in mm/min, above 0 and at most 100,000.
+        #[serde(deserialize_with = "crate::jog_entry::jog_feed")]
+        feed: Feed,
+        /// A held press: the head keeps moving while `JogKeep` arrives; left out when false.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        hold: bool,
+    },
     /// Keeps a held jog alive; the connector stops it when none arrives for 300 ms.
     JogKeep,
     /// Makes the head's place the work zero of `axes` (GRBL `G10 L20 P1`); an owner only, in

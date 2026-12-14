@@ -9,14 +9,17 @@ export type Corner = "top_left" | "top_right" | "bottom_left" | "bottom_right";
 /** A direction on screen. */
 export type Arrow = "up" | "down" | "left" | "right";
 
-/** A jog request as the host takes it: the machine axis, the way and the step. */
+/** A jog request as the host takes it: the machine axis, the way and either a closed step or a
+ * typed distance with its feed, both already clamped by the session (`specs/3q0n` S4-C5). */
 export interface JogRequest {
   axis: "X" | "Y" | "Z";
   direction: "Plus" | "Minus";
-  step: JogStep;
+  step?: JogStep;
+  distance?: number;
+  feed?: number;
 }
 
-/** The distance of one press in millimetres: a closed set, never a typed number (Frage 315 A). */
+/** The strip's distances of one press in millimetres; a typed step is any positive number. */
 export const STEPS = ["0.1", "1", "10", "50"] as const;
 /** A CNC page's steps (`specs/0161` criterion 96): finer, without 50 mm. */
 export const CNC_STEPS = ["0.01", "0.1", "1", "10"] as const;
@@ -138,40 +141,50 @@ export function keyPress(key: string, repeat: boolean): "space" | "enter" | null
   return key === "Enter" ? "enter" : null;
 }
 
-/** What the pad remembers on this computer: open or closed and the step (UX notes W16); not in the
+/** What the Jog tab remembers on this computer, per profile: the typed step in millimetres and the
+ * typed speed in millimetres a minute, as text (`specs/3q0n` ADR 3yy1 decision 6). Not in the
  * project, not synced. */
-export interface JogView {
-  open: boolean;
-  step: JogStep;
+export interface TypedValues {
+  step: string;
+  speed: string;
 }
 
-const VIEW_KEY = "curvyo.jogPad";
+export const DEFAULT_TYPED: TypedValues = { step: "1", speed: "1000" };
 
-/** Where `family`'s view is kept: the step is kept per family (`specs/0161` UX N44). */
-function viewKey(family: JogFamily): string {
-  return family === "cnc" ? `${VIEW_KEY}.cnc` : VIEW_KEY;
-}
+/** The feed of each strip step, the connector's own (`JogStep::feed`, `0118` criterion 16). */
+export const STEP_FEEDS: Record<JogStep, string> = { "0.01": "100", "0.1": "300", "1": "1000", "10": "3000", "50": "3000" };
 
-/** The remembered view; closed at 1 mm when nothing (readable) is stored. */
-export function readJogView(storage: Pick<Storage, "getItem"> | null, family: JogFamily = "full"): JogView {
+const JOG_KEY = "curvyo.jog";
+
+/** The key of `profileId`'s typed values in this computer's storage. */
+export const jogKey = (profileId: string) => `${JOG_KEY}.${profileId}`;
+
+/** The remembered values; 1 mm at 1,000 mm/min when nothing (readable) is stored. */
+export function readTyped(storage: Pick<Storage, "getItem"> | null, profileId: string): TypedValues {
   try {
-    const raw = storage?.getItem(viewKey(family));
+    const raw = storage?.getItem(jogKey(profileId));
     if (raw) {
-      const value = JSON.parse(raw) as { open?: unknown; step?: unknown };
-      const step = stepsOf(family).find((candidate) => candidate === value.step) ?? DEFAULT_STEP;
-      return { open: value.open === true, step };
+      const value = JSON.parse(raw) as { step?: unknown; speed?: unknown };
+      if (typeof value.step === "string" && typeof value.speed === "string") return { step: value.step, speed: value.speed };
     }
   } catch {
-    // Private windows and cleared site data: the pad starts closed.
+    // Private windows and cleared site data: the defaults.
   }
-  return { open: false, step: DEFAULT_STEP };
+  return DEFAULT_TYPED;
 }
 
-/** Remembers the view; a storage that refuses is no failure. */
-export function writeJogView(storage: Pick<Storage, "setItem"> | null, view: JogView, family: JogFamily = "full"): void {
+/** Remembers the values; a storage that refuses is no failure. */
+export function writeTyped(storage: Pick<Storage, "setItem"> | null, profileId: string, values: TypedValues): void {
   try {
-    storage?.setItem(viewKey(family), JSON.stringify(view));
+    storage?.setItem(jogKey(profileId), JSON.stringify(values));
   } catch {
     // Not remembered.
   }
+}
+
+/** The strip cell a typed step equals, `null` when it matches none (no cell is pressed). */
+export function pressedStep(family: JogFamily, text: string): JogStep | null {
+  const value = Number(text.trim());
+  if (text.trim() === "" || !Number.isFinite(value)) return null;
+  return stepsOf(family).find((step) => Number(step) === value) ?? null;
 }

@@ -68,7 +68,8 @@ impl GrblController {
             .position
             .map_or(0.0, |p| (clamped[0].0 - p[0]).hypot(clamped[1].0 - p[1]));
         let line = go_to_line(clamped, feed);
-        if !self.jog_absolute(&line, distance / (feed / 60.0), at) {
+        let seconds = distance / (feed / 60.0);
+        if !self.jog_absolute(&line, (seconds, [clamped[0].0, clamped[1].0]), at) {
             self.events.push(Event::JogEnded);
         }
     }

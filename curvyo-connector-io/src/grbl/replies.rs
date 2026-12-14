@@ -79,6 +79,10 @@ impl GrblController {
 
     fn update_position(&mut self, report: &Report) {
         self.update_machine_position(report);
+        self.sampled = report
+            .mpos
+            .or(report.wpos)
+            .map(|p| p.map(|v| self.settings.to_mm(v)));
         let work = match (report.wpos, report.mpos) {
             (Some(w), _) => Some(w.map(|v| self.settings.to_mm(v))),
             (None, Some(m)) => {
@@ -144,7 +148,8 @@ impl GrblController {
         }
         self.on_job_report(report);
         self.change_report(report);
-        self.jog_report(report);
+        self.jog_report(report, at);
+        self.pump_hold(at);
     }
 
     /// Whether `Bf:` shows more bytes in GRBL's receive buffer than the job's lines in flight

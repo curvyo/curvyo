@@ -1,24 +1,24 @@
-import { ArrowDownToLine, ArrowUpToLine, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, LocateFixed, Target } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
-import { HELD, toggleClass } from "@/components/ui/looks";
-import { ToggleGroup } from "@/components/ui/toggle-group";
+import { FocusPointButton, OFF, SetOriginHere, ZeroButton } from "@/components/machinePane/PadCells";
+import { HELD } from "@/components/ui/looks";
 import { Tooltip } from "@/components/ui/tooltip";
 import { GLYPH, ICON_BUTTON } from "@/components/workbench/machineStyles";
-import { type FocusPointToggle, type PulseGate, focusMode, useFocusPoint } from "@/hooks/useFocusPoint";
+import { type PulseGate, focusMode, useFocusPoint } from "@/hooks/useFocusPoint";
 import { type FramePage } from "@/hooks/useFramePage";
 import { type MachineControlsModel } from "@/hooks/useMachineControls";
-import { FOCUS_POINT } from "@/lib/focusPoint";
 import {
   type Arrow,
   type Corner,
   type JogFamily,
-  type JogStep,
+  type JogRequest,
   type PadKey,
   type PressEffect,
   type PressEvent,
   type PressState,
   ARROWS,
+  DEFAULT_STEP,
   HOLD_AFTER_MS,
   IDLE,
   KEEP_EVERY_MS,
@@ -27,10 +27,8 @@ import {
   padFocusAfter,
   padRequest,
   press,
-  stepsOf,
 } from "@/lib/jog";
-import { jogCause, positionReadout, setOriginCause } from "@/lib/machineControls";
-import { userOriginWords } from "@/lib/outputView";
+import { jogCause, positionReadout } from "@/lib/machineControls";
 
 const GLYPHS: Record<Arrow, ReactNode> = {
   up: <ChevronUp {...GLYPH} />,
@@ -47,22 +45,26 @@ const CELLS: Record<Arrow, string> = {
   down: "col-start-2 row-start-3",
 };
 
-const OFF = "aria-disabled:opacity-40 aria-disabled:hover:bg-transparent";
-
 interface Props {
-  /** The id the Jog toggle's `aria-controls` names. */
+  /** The id the cells' cause descriptions hang from. */
   id: string;
   model: MachineControlsModel;
   corner: Corner;
-  step: JogStep;
-  onStep: (step: JogStep) => void;
+  /** The request of a press, from the arrow's axis and way: the typed values the session
+   * clamped, or the closed step on an older connector; `null` sends nothing (UX 6.4). */
+  request: (base: JogRequest) => JogRequest | null;
   /** Set origin here: stores the work position `(x, y)` mm on the page; whether it changed. */
   onSetOrigin: (x: number, y: number) => boolean;
   /** The active page's frame and focus API: the Focus point mode maps presses with it. */
   frame: FramePage;
-  /** A CNC page's pad (`specs/0161` 96, 97): Zero X Y in the centre, the Z column, no Focus
+  /** A CNC machine's pad (`specs/0161` 96, 97): Zero X Y in the centre, the Z column, no Focus
    * point; the laser's otherwise. */
-  family?: JogFamily;
+  family: JogFamily;
+  /** The Z column is drawn: always on a CNC machine, on a laser only with a motorised Z (S4-C9). */
+  zColumn: boolean;
+  /** Why the page-bound cells (Set origin here, Focus point) are greyed: the active page is not a
+   * laser page of this machine. */
+  pageCause: string | null;
   /** Asks the maker before a pulse (the safety checklist). */
   pulseGate?: PulseGate;
 }
@@ -86,7 +88,7 @@ interface Active {
  * 300 ms is one step, a press held past it moves the head until the release, kept alive every
  * 100 ms from here; the connector stops a hold whose keep-alive is late.
  */
-export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame, family = "full", pulseGate }: Props) {
+export function JogPad({ id, model, corner, request, onSetOrigin, frame, family, zColumn, pageCause, pulseGate }: Props) {
   const cnc = family === "cnc";
   const [pressed, setPressed] = useState<PadKey | null>(null);
   // A jog of this pad keeps the Focus point mode on until the connector leaves Jogging (W56).
@@ -105,9 +107,9 @@ export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame, fa
   const cause = jogCause(model.entry, pressed !== null);
   const enabled = cause === null;
   // The latest values for the timers, which outlive a render.
-  const latest = useRef({ jog, corner, step });
+  const latest = useRef({ jog, corner, request });
   useEffect(() => {
-    latest.current = { jog, corner, step };
+    latest.current = { jog, corner, request };
   });
 
   const stop = useCallback(() => {
@@ -125,15 +127,18 @@ export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame, fa
       if (now === null) return;
       const [next, effect]: [PressState, PressEffect] = press(now.state, event);
       now.state = next;
-      const request = padRequest(latest.current.corner, now.arrow, latest.current.step);
-      if (effect === "step") latest.current.jog.step(request);
+      const asks = effect === "step" || effect === "hold";
+      const sent = asks ? latest.current.request(padRequest(latest.current.corner, now.arrow, DEFAULT_STEP)) : null;
+      // A press the session refused sends nothing: a step is dropped, a hold ends at once.
+      if (effect === "step" && sent !== null) latest.current.jog.step(sent);
+      if (effect === "hold" && sent === null) dispatch({ kind: "end" });
       if (effect === "keep") {
         void latest.current.jog.keep().then((lives) => {
           if (!lives && active.current === now) dispatch({ kind: "end" });
         });
       }
-      if (effect === "hold") {
-        void latest.current.jog.hold(request).then((took) => {
+      if (effect === "hold" && sent !== null) {
+        void latest.current.jog.hold(sent).then((took) => {
           if (active.current !== now) {
             // Released before the host answered: close what it opened.
             if (took) latest.current.jog.release();
@@ -207,7 +212,7 @@ export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame, fa
     if (!inside) dispatch({ kind: "end" });
   };
   const onKeyDown = (arrow: PadKey) => (event: KeyboardEvent<HTMLButtonElement>) => {
-    const moved = cnc ? padFocusAfter(arrow, event.key) : isArrow(arrow) ? focusAfter(arrow, event.key) : null;
+    const moved = zColumn ? padFocusAfter(arrow, event.key) : isArrow(arrow) ? focusAfter(arrow, event.key) : null;
     if (moved !== null) {
       // The arrow keys move the focus and never the head.
       event.preventDefault();
@@ -226,9 +231,10 @@ export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame, fa
     }
     event.preventDefault();
     if (key === "enter") {
-      if (enabled) {
+      const sent = enabled ? request(padRequest(corner, arrow, DEFAULT_STEP)) : null;
+      if (sent !== null) {
         setJogged(true);
-        jog.step(padRequest(corner, arrow, step));
+        jog.step(sent);
       }
     } else {
       begin(arrow, "space", event.timeStamp);
@@ -290,13 +296,13 @@ export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame, fa
   };
 
   const arrows: Arrow[] = ["up", "left", "right", "down"];
-  const readout = cnc ? positionReadout(model.entry.status) : null;
+  const readout = positionReadout(model.entry.status, zColumn);
   return (
     <div
       id={id}
       role="group"
-      aria-label="Jog"
-      className={`flex select-none [touch-action:none] ${cnc ? "flex-col gap-3" : "flex-wrap items-start gap-3"}`}
+      aria-label="Jog pad"
+      className="flex select-none flex-col gap-2 [touch-action:none]"
       onKeyDown={(event) => {
         // Escape in the pad ends the Focus point mode, one step per press (W64).
         if (event.key === "Escape" && focusMode.get()) {
@@ -311,20 +317,20 @@ export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame, fa
           {cnc ? (
             <ZeroButton id={id} axes="xy" cause={cause} onZero={() => jog.zero("xy")} />
           ) : (
-            <SetOriginHere id={id} model={model} onSetOrigin={onSetOrigin} />
+            <SetOriginHere id={id} model={model} pageCause={pageCause} onSetOrigin={onSetOrigin} />
           )}
-          {cnc ? null : <FocusPointButton id={id} focus={focus} />}
+          {cnc ? null : <FocusPointButton id={id} focus={focus} pageCause={pageCause} />}
         </div>
-        {cnc ? (
-          // The Z column, 4 px right of the cross, level with its rows (`specs/0161` UX 23.2).
+        {zColumn ? (
+          // The Z column, 4 px right of the cross, level with its rows (`specs/0161` UX 23.2);
+          // a laser's middle cell stays empty (S4-C9).
           <div className="grid grid-rows-[repeat(3,28px)] gap-1 pointer-coarse:grid-rows-[repeat(3,36px)]">
             {jogButton("zplus", "Z up", <ArrowUpToLine {...GLYPH} />, "row-start-1")}
-            <ZeroButton id={id} axes="z" cause={cause} onZero={() => jog.zero("z")} />
+            {cnc ? <ZeroButton id={id} axes="z" cause={cause} onZero={() => jog.zero("z")} /> : <div className="row-start-2" />}
             {jogButton("zminus", "Z down", <ArrowDownToLine {...GLYPH} />, "row-start-3")}
           </div>
         ) : null}
       </div>
-      <StepPick step={step} steps={stepsOf(family)} onStep={onStep} homed={model.entry.status?.homed === true} />
       {readout !== null ? <p className="text-xs tabular-nums text-[var(--toolbar-icon)]">{readout}</p> : null}
     </div>
   );
@@ -333,212 +339,4 @@ export function JogPad({ id, model, corner, step, onStep, onSetOrigin, frame, fa
 
 function isArrow(key: PadKey): key is Arrow {
   return key !== "zplus" && key !== "zminus";
-}
-
-/** Zero Z's glyph on the 16 grid: a tool meeting the surface (`specs/0161` UX 23.2). */
-function ZeroZGlyph() {
-  return (
-    <svg width={16} height={16} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" aria-hidden>
-      <path d="M2 12H14M8 3V12" />
-    </svg>
-  );
-}
-
-/**
- * Zero X Y in the cross's centre (`LocateFixed`, the slot of the laser's Set origin here) or Zero Z
- * in the Z column's middle cell (`specs/0161` criterion 97, UX 23.2): its own Tab stop, one
- * command per press, no notice; greyed with the arrows' cause. The new work position is said once.
- */
-function ZeroButton({ id, axes, cause, onZero }: { id: string; axes: "xy" | "z"; cause: string | null; onZero: () => void }) {
-  const name = axes === "xy" ? "Zero X Y" : "Zero Z";
-  const causeId = `${id}-zero-${axes}-cause`;
-  const press = () => {
-    if (cause === null) onZero();
-  };
-  return (
-    <div className={axes === "xy" ? "col-start-2 row-start-2" : "row-start-2"}>
-      <Tooltip
-        side="top"
-        content={
-          cause === null ? (
-            name
-          ) : (
-            <>
-              <div>{name}</div>
-              <div className="text-muted-foreground">{cause}</div>
-            </>
-          )
-        }
-      >
-        <button
-          type="button"
-          data-zero={axes}
-          aria-label={name}
-          aria-disabled={cause !== null}
-          aria-describedby={cause === null ? undefined : causeId}
-          className={`${ICON_BUTTON} ${OFF}`}
-          onClick={press}
-          onKeyDown={(event) => {
-            // One press on key down; a held key repeats nothing.
-            if (event.key !== "Enter" && event.key !== " ") return;
-            event.preventDefault();
-            if (!event.repeat) press();
-          }}
-        >
-          {axes === "xy" ? <LocateFixed {...GLYPH} /> : <ZeroZGlyph />}
-        </button>
-      </Tooltip>
-      {cause === null ? null : (
-        <span id={causeId} className="sr-only">
-          {cause}
-        </span>
-      )}
-    </div>
-  );
-}
-
-/**
- * Set origin here in the cross's centre cell (`specs/0118` W39 to W41, W51): its own Tab stop after
- * the arrows, outside their roving. A press stores the head's work position as the page's user
- * origin and sends nothing to the controller; the point is said once.
- */
-function SetOriginHere({ id, model, onSetOrigin }: Pick<Props, "id" | "model" | "onSetOrigin">) {
-  // `n` toggles a trailing no-break space, so the same point stored again is said again.
-  const [said, setSaid] = useState({ text: "", n: 0 });
-  const cause = setOriginCause(model.entry);
-  const causeId = `${id}-origin-cause`;
-  const press = () => {
-    const position = model.entry.status?.position;
-    if (cause !== null || position === null || position === undefined) return;
-    const [x, y] = position;
-    if (onSetOrigin(x, y)) setSaid((was) => ({ text: userOriginWords(x, y), n: was.n + 1 }));
-  };
-  return (
-    <div className="col-start-2 row-start-2">
-      <Tooltip
-        side="top"
-        content={
-          cause === null ? (
-            "Set origin here"
-          ) : (
-            <>
-              <div>Set origin here</div>
-              <div className="text-muted-foreground">{cause}</div>
-            </>
-          )
-        }
-      >
-        <button
-          type="button"
-          data-set-origin
-          aria-label="Set origin here"
-          aria-disabled={cause !== null}
-          aria-describedby={cause === null ? undefined : causeId}
-          className={`${ICON_BUTTON} ${OFF}`}
-          onClick={press}
-          onKeyDown={(event) => {
-            // One press on key down; a held key repeats nothing.
-            if (event.key !== "Enter" && event.key !== " ") return;
-            event.preventDefault();
-            if (!event.repeat) press();
-          }}
-        >
-          <LocateFixed {...GLYPH} />
-        </button>
-      </Tooltip>
-      {cause === null ? null : (
-        <span id={causeId} className="sr-only">
-          {cause}
-        </span>
-      )}
-      <span role="status" aria-atomic="true" className="sr-only">
-        {said.n % 2 === 1 ? `${said.text}\u00a0` : said.text}
-      </span>
-    </div>
-  );
-}
-
-/**
- * The Focus point toggle in the cross's top-left corner cell (`specs/0118` W53, W54, W64): its own
- * Tab stop after Set origin here; on, a press on the canvas moves the head to that point. Greyed
- * with its cause in the tooltip's second line; Enter or Space toggles on key down.
- */
-function FocusPointButton({ id, focus }: { id: string; focus: FocusPointToggle }) {
-  const causeId = `${id}-focus-cause`;
-  const { on, cause, toggle } = focus;
-  return (
-    <div className="col-start-1 row-start-1">
-      <Tooltip
-        side="top"
-        content={
-          cause === null ? (
-            FOCUS_POINT
-          ) : (
-            <>
-              <div>{FOCUS_POINT}</div>
-              <div className="text-muted-foreground">{cause}</div>
-            </>
-          )
-        }
-      >
-        <button
-          type="button"
-          data-focus-point
-          aria-label={FOCUS_POINT}
-          aria-pressed={on && cause === null}
-          aria-disabled={cause !== null}
-          aria-describedby={cause === null ? undefined : causeId}
-          className={toggleClass("icon")}
-          onClick={toggle}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" && event.key !== " ") return;
-            event.preventDefault();
-            if (!event.repeat) toggle();
-          }}
-        >
-          <Target {...GLYPH} />
-        </button>
-      </Tooltip>
-      {cause === null ? null : (
-        <span id={causeId} className="sr-only">
-          {cause}
-        </span>
-      )}
-    </div>
-  );
-}
-
-/** The step pick, the panel's segment strip named "Step" with "mm" as its unit (UX notes W17;
- * UX review 2026-12 P2 24), and the state label "Not homed". */
-function StepPick({
-  step,
-  steps,
-  onStep,
-  homed,
-}: {
-  step: JogStep;
-  steps: readonly JogStep[];
-  onStep: (step: JogStep) => void;
-  homed: boolean;
-}) {
-  // The steps name themselves: no tooltip.
-  const tooltip = "";
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-1">
-        <ToggleGroup
-          label="Step"
-          options={steps.map((value) => ({ value, label: `${value} mm`, tooltip, icon: null, text: value }))}
-          value={step}
-          onChange={onStep}
-          itemWidth={36}
-          onReturnFocus={() => {}}
-        />
-        <span aria-hidden className="text-xs text-[var(--panel-muted-fg)]">
-          mm
-        </span>
-      </div>
-      {homed ? null : <span className="text-xs text-[var(--panel-muted-fg)]">Not homed</span>}
-    </div>
-  );
 }

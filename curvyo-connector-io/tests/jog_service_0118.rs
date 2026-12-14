@@ -118,6 +118,33 @@ fn c18_a_closed_connection_ends_the_hold_it_started() {
 }
 
 #[test]
+fn s4_c07_a_closed_connection_ends_a_typed_hold_it_started() {
+    let (s, mut owner) = configured();
+    let (token, _) = s.pair(&mut owner, "Laptop", Role::Owner);
+    let mut laptop = s.login(&token);
+    laptop
+        .send(&Message::JogBy {
+            axis: JogAxis::X,
+            direction: JogDirection::Plus,
+            distance: curvyo_connector_core::Millimetres(10.0),
+            feed: curvyo_connector_core::Feed(900.0),
+            hold: true,
+        })
+        .unwrap();
+    wait_state(&mut owner, State::Jogging);
+    drop(laptop);
+    wait_for(&mut owner, |m| {
+        matches!(
+            m,
+            Message::Status {
+                state: State::Idle,
+                ..
+            }
+        )
+    });
+}
+
+#[test]
 fn c10_a_second_apps_stop_ends_a_jog_and_c19_the_owner_sees_jogging() {
     let (s, mut owner) = configured();
     let (token, _) = s.pair(&mut owner, "Laptop", Role::Owner);

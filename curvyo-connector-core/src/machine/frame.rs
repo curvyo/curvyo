@@ -265,6 +265,7 @@ impl Machine {
             Message::Start { .. }
             | Message::Home
             | Message::Jog { .. }
+            | Message::JogBy { .. }
             | Message::Pause
             | Message::Resume { .. } => {
                 Self::error(out, ErrorCode::WrongState, "Framing.");

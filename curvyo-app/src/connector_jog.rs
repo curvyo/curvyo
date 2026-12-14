@@ -6,7 +6,9 @@ use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
-use curvyo_connector_core::{JogAxis, JogDirection, JogStep, Message, State as JobState};
+use curvyo_connector_core::{
+    Feed, JogAxis, JogDirection, JogStep, Message, Millimetres, State as JobState,
+};
 use curvyo_connector_io::client::{
     CONNECT_TIMEOUT, ClientError, Connection, DEFAULT_PORT, open_paired_on,
 };
@@ -17,22 +19,39 @@ use crate::connector::{ConnectorState, job_state, load_record};
 use crate::connector_link::CommandAnswer;
 use crate::device_keys::OpenStore;
 
-/// A press on the pad: the machine axis, the way and the step (the step is a closed set).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+/// A press on the pad: the machine axis, the way and either a closed step or, typed in the
+/// Jog tab (`specs/3q0n` S4-C5), a distance and a feed that the session already clamped.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub(crate) struct JogRequest {
     pub(crate) axis: JogAxis,
     pub(crate) direction: JogDirection,
-    pub(crate) step: JogStep,
+    #[serde(default)]
+    pub(crate) step: Option<JogStep>,
+    #[serde(default)]
+    pub(crate) distance: Option<f64>,
+    #[serde(default)]
+    pub(crate) feed: Option<f64>,
 }
 
 impl JogRequest {
-    /// The message of a step press or, with `hold`, a held one.
-    pub(crate) fn message(self, hold: bool) -> Message {
-        Message::Jog {
-            axis: self.axis,
-            direction: self.direction,
-            step: self.step,
-            hold,
+    /// The message of a step press or, with `hold`, a held one; `None` for a request that is
+    /// neither a closed step nor a typed distance with its feed.
+    pub(crate) fn message(self, hold: bool) -> Option<Message> {
+        match (self.step, self.distance, self.feed) {
+            (_, Some(distance), Some(feed)) => Some(Message::JogBy {
+                axis: self.axis,
+                direction: self.direction,
+                distance: Millimetres(distance),
+                feed: Feed(feed),
+                hold,
+            }),
+            (Some(step), None, None) => Some(Message::Jog {
+                axis: self.axis,
+                direction: self.direction,
+                step,
+                hold,
+            }),
+            _ => None,
         }
     }
 }
@@ -60,7 +79,10 @@ impl Holds {
             let _ = old.send(&Message::JogStop);
             old.close();
         }
-        match connection.command(&request.message(true), state) {
+        let Some(message) = request.message(true) else {
+            return CommandAnswer::from_error(ClientError::Protocol("Malformed".to_owned()));
+        };
+        match connection.command(&message, state) {
             Ok(_) => {
                 self.map().insert(profile_id.to_owned(), connection);
                 CommandAnswer::Done
@@ -207,7 +229,9 @@ mod tests {
         JogRequest {
             axis: JogAxis::X,
             direction: JogDirection::Plus,
-            step: JogStep::Ten,
+            step: Some(JogStep::Ten),
+            distance: None,
+            feed: None,
         }
     }
 
@@ -266,5 +290,50 @@ mod tests {
         while state_now(&server, &record) == JobState::Jogging {
             assert!(Instant::now() < until, "the dropped hold ended");
         }
+    }
+}
+
+#[cfg(test)]
+mod typed_tests {
+    use super::*;
+
+    #[test]
+    fn s4_c05_an_older_connectors_unknown_type_reaches_the_app_as_unsupported() {
+        let code = format!("{:?}", curvyo_connector_core::ErrorCode::UnknownType);
+        assert!(matches!(
+            CommandAnswer::from_error(ClientError::Protocol(code)),
+            CommandAnswer::Unsupported
+        ));
+    }
+
+    #[test]
+    fn s4_c05_a_typed_request_is_a_jog_by_and_a_closed_step_stays_a_jog() {
+        let typed: JogRequest =
+            serde_json::from_str(r#"{"axis":"Z","direction":"Minus","distance":2.5,"feed":600}"#)
+                .unwrap();
+        assert_eq!(
+            typed.message(true),
+            Some(Message::JogBy {
+                axis: JogAxis::Z,
+                direction: JogDirection::Minus,
+                distance: Millimetres(2.5),
+                feed: Feed(600.0),
+                hold: true,
+            })
+        );
+        let closed: JogRequest =
+            serde_json::from_str(r#"{"axis":"X","direction":"Plus","step":"10"}"#).unwrap();
+        assert!(matches!(
+            closed.message(false),
+            Some(Message::Jog {
+                step: JogStep::Ten,
+                hold: false,
+                ..
+            })
+        ));
+        // Half a typed request, or none of either, is no jog.
+        let half: JogRequest =
+            serde_json::from_str(r#"{"axis":"X","direction":"Plus","distance":1}"#).unwrap();
+        assert_eq!(half.message(false), None);
     }
 }

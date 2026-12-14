@@ -264,6 +264,7 @@ impl Machine {
             Message::Start { .. }
             | Message::Home
             | Message::Jog { .. }
+            | Message::JogBy { .. }
             | Message::GoToPoint { .. }
             | Message::Pause
             | Message::Resume { .. } => {

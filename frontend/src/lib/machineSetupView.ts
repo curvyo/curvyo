@@ -168,16 +168,16 @@ export function writeName(count: number): string {
   return count === 1 ? "Write 1 proposed setting" : `Write ${count} proposed settings`;
 }
 
-/** The tab that opens first (UX 0.5): the remembered one the viewer can use, else Set up while
- * the profile has no answers, else Settings. */
+/** The tab that opens first (UX 0.5, S4-C2): the remembered one the viewer can use, else Set up
+ * while the profile has no answers, else Jog. A member has Settings only. */
 export function openingTab(
-  remembered: "setup" | "settings" | null,
+  remembered: "setup" | "jog" | "settings" | null,
   setupAvailable: boolean,
   hasAnswers: boolean,
-): "setup" | "settings" {
+): "setup" | "jog" | "settings" {
   if (!setupAvailable) return "settings";
   if (remembered !== null) return remembered;
-  return hasAnswers ? "settings" : "setup";
+  return hasAnswers ? "jog" : "setup";
 }
 
 /** The frame a mill's class suggests (UX 2.2: "prefilled from step 1's class"). */

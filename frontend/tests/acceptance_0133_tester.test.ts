@@ -134,7 +134,8 @@ test("H4: no aria-pressed on Pause and the toolbar names the pending description
   assert.ok(!bar.includes("aria-pressed"), "Pause is not a toggle");
   const toolbarButton = src("../src/components/workbench/SymbolButton.tsx");
   assert.ok(/aria-busy/.test(toolbarButton) && /aria-disabled/.test(toolbarButton));
-  assert.ok(!toolbarButton.includes("aria-pressed"));
+  // Only the Jog button, which opens the Machine pane on a tab, is pressed (`specs/3q0n` UX 6.1).
+  assert.ok(!/aria-pressed=\{(?!pane\?\.pressed)/.test(toolbarButton), "Pause is no toggle");
 });
 
 test("H2: no text of its own for a dropped pending pause, no hint labels", () => {

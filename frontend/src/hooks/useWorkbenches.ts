@@ -329,6 +329,13 @@ export function useWorkbenches(editor: EditorSession) {
       /** A typed Program field held to the limits (slice 3); the text and the sentence if it was cut. */
       programLimit: (text: string) => decodeProgramLimit(getSession()?.machine_program_limit_json(text) ?? "null"),
       setupView: (id: string, link: string) => getSession()?.machine_setup_view_json(id, link) ?? "null",
+      /** The Jog tab's facts of `id` (`specs/3q0n` slice 4): the tab, family, origin and Z column. */
+      jogView: (id: string, link: string) => getSession()?.machine_jog_view_json(id, link) ?? "null",
+      /** The typed step and speed of `id` judged and clamped to the last read settings. */
+      jogTyped: (id: string, step: string, speed: string) => getSession()?.machine_jog_typed_json(id, step, speed) ?? "null",
+      /** A press on `axis` with the typed values: what to send, or why nothing is sent. */
+      jogRequest: (id: string, axis: string, step: string, speed: string) =>
+        getSession()?.machine_jog_request_json(id, axis, step, speed) ?? "null",
       /** How many settings of `id` differ from the controller (the toggle's pending dot). */
       settingsChanged: (id: string) => getSession()?.machine_settings_changed(id) ?? 0,
       /** A command on the session's Settings model; the machines view follows (the profile's own

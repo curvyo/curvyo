@@ -133,6 +133,16 @@ fn all() -> Vec<(&'static str, Message)> {
                 hold: true,
             },
         ),
+        (
+            "command_jog_by",
+            Message::JogBy {
+                axis: JogAxis::Z,
+                direction: JogDirection::Minus,
+                distance: Millimetres(2.5),
+                feed: curvyo_connector_core::Feed(600.0),
+                hold: false,
+            },
+        ),
         ("command_jog_keep", Message::JogKeep),
         ("command_jog_stop", Message::JogStop),
         (
@@ -300,7 +310,7 @@ fn every_message_matches_its_golden_file_and_round_trips() {
 }
 
 #[test]
-fn the_goldens_cover_all_twenty_one_types() {
+fn the_goldens_cover_all_twenty_two_types() {
     let mut types: Vec<String> = all()
         .iter()
         .map(|(_, m)| {
@@ -310,7 +320,7 @@ fn the_goldens_cover_all_twenty_one_types() {
         .collect();
     types.sort();
     types.dedup();
-    assert_eq!(types.len(), 21);
+    assert_eq!(types.len(), 22);
 }
 
 #[test]

@@ -104,6 +104,7 @@ import { LicencesPane } from "@/components/LicencesPane";
 import { CncPreviewPane } from "@/components/cnc3d/CncPreviewPane";
 import { useCncPanel } from "@/hooks/useCncPanel";
 import { MachinePane } from "@/components/machinePane/MachinePane";
+import { useFramePage } from "@/hooks/useFramePage";
 import { useMachinePane } from "@/hooks/useMachinePane";
 import { MACHINE_PANE_MINIMUMS } from "@/lib/machinePaneStore";
 import { CNC_PANE_MINIMUMS } from "@/lib/cncPanelView";
@@ -296,6 +297,16 @@ function Editor() {
     () => project.info.fileName,
     (message, title) => setOpenError({ message, title }),
   );
+  // The Machine pane's Jog tab acts on the active laser page: Set origin here, Focus point and the
+  // head ring (`specs/3q0n` slice 4). Its pick of a frame shape is the Operations tab's own.
+  const jogFrame = useFramePage(
+    output.session.get,
+    output.session.sync,
+    workbenches.list.page.id ?? "",
+    output.view?.frame ?? { enabled: false, cause: "Nothing to frame" },
+    output.view?.start?.value === "head_position",
+  );
+  const jogPageProfile = output.view?.controls === "full" ? (output.view.send?.profileId ?? null) : null;
   // The Settings block and the Materials section (`specs/0028-material-test-library`).
   const operationSettings = useOperationSettings(editor);
   const materials = useMaterials(editor);
@@ -770,6 +781,8 @@ function Editor() {
               api={machinePane}
               workbenches={workbenches}
               layout={layout}
+              frame={jogFrame}
+              pageProfileId={jogPageProfile}
               onSwitchView={switchView}
               onReturnFocus={returnToText}
             />

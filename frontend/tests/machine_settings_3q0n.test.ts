@@ -138,7 +138,10 @@ test("the footer says the plain state, the table's own time and the count of cha
 test("S1-C1: the pane opens for one profile at a time, a press on the same toggle closes it", () => {
   closeMachinePane();
   openMachinePane("a", true);
-  assert.deepEqual(machinePaneState(), { profileId: "a", byKey: true });
+  assert.deepEqual(
+    { profileId: machinePaneState().profileId, byKey: machinePaneState().byKey, tab: machinePaneState().tab },
+    { profileId: "a", byKey: true, tab: null },
+  );
   toggleMachinePane("b", false);
   assert.equal(machinePaneState().profileId, "b", "another profile's press switches the pane");
   toggleMachinePane("b", false);
@@ -157,7 +160,9 @@ test("S1b-C1: the last tab is remembered on this computer and nothing usable is 
   assert.equal(rememberedTab(storage), "settings");
   rememberTab("setup", storage);
   assert.equal(rememberedTab(storage), "setup");
-  kept.set(MACHINE_PANE_KEY, '{"tab":"jog"}');
+  rememberTab("jog", storage);
+  assert.equal(rememberedTab(storage), "jog", "the Jog tab is remembered from slice 4 on");
+  kept.set(MACHINE_PANE_KEY, '{"tab":"sensors"}');
   assert.equal(rememberedTab(storage), null, "a tab that is not built is not remembered");
   kept.set(MACHINE_PANE_KEY, "nonsense");
   assert.equal(rememberedTab(storage), null);

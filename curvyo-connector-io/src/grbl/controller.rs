@@ -51,7 +51,7 @@ pub struct GrblController {
     closed: bool,
     pub(super) last_report: Duration,
     /// When the last `?` went out; `None` before the first.
-    last_poll: Option<Duration>,
+    pub(super) last_poll: Option<Duration>,
     pub(super) reports: u64,
     pub(super) wco: [f64; 3],
     /// A report carried the work offset since the connector identified the controller.
@@ -59,6 +59,9 @@ pub struct GrblController {
     pub(super) position: Option<[f64; 3]>,
     /// The head's machine position as the last report showed it, when the report allows it.
     pub(super) mpos: Option<[f64; 3]>,
+    /// The head's position in millimetres as the last report printed it, in the frame it used
+    /// (`MPos` or `WPos`): what a jog's motion is measured in (`specs/3q0n` S4-C7).
+    pub(super) sampled: Option<[f64; 3]>,
     /// The machine position and offset the job machine was last told.
     pub(super) told: (Option<[f64; 3]>, Option<[f64; 3]>),
     /// The travel box the job machine was last told.
@@ -166,6 +169,7 @@ impl GrblController {
             wco_seen: false,
             position: None,
             mpos: None,
+            sampled: None,
             told: (None, None),
             told_travel: None,
             word: None,
@@ -308,6 +312,10 @@ impl GrblController {
     }
 
     fn poll_period(&self) -> Duration {
+        if self.holding() {
+            // A hold writes once per report (`specs/3q0n` S4-C7).
+            return self.timing.poll_fast.min(crate::grbl::jog::HOLD_SLICE);
+        }
         if self.stream.is_some()
             || self.stop.is_some()
             || self.alarmed

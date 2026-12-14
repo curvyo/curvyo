@@ -19,6 +19,8 @@ mod acceptance_0118_2e_tester;
 mod acceptance_0132_tester;
 #[path = "acceptance_3q0n_s1_tester.rs"]
 mod acceptance_3q0n_s1_tester;
+#[path = "acceptance_3q0n_s4_tester.rs"]
+mod acceptance_3q0n_s4_tester;
 #[path = "addons_qg91.rs"]
 mod addons_qg91;
 #[path = "chunk_assembly.rs"]
@@ -53,6 +55,10 @@ mod home_0118;
 mod job_list_0132;
 #[path = "jog_0118.rs"]
 mod jog_0118;
+#[path = "jog_3q0n_s4.rs"]
+mod jog_3q0n_s4;
+#[path = "jog_3q0n_s4_c7.rs"]
+mod jog_3q0n_s4_c7;
 #[path = "locks_3q0n_s2.rs"]
 mod locks_3q0n_s2;
 #[path = "machine_controls_0161.rs"]

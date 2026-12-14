@@ -93,10 +93,10 @@ test("criterion 32, W46, W47: the marks decode, and unreadable text is no marks"
 });
 
 test("W39, W51: Set origin here sits in the centre cell, its own Tab stop outside the arrows' roving", () => {
-  const pad = readFileSync(new URL("../src/components/panel/JogPad.tsx", import.meta.url), "utf8");
+  const pad = readFileSync(new URL("../src/components/machinePane/PadCells.tsx", import.meta.url), "utf8");
   assert.match(pad, /col-start-2 row-start-2/);
   assert.match(pad, /LocateFixed/);
   assert.match(pad, /aria-label="Set origin here"/);
-  const origin = pad.slice(pad.indexOf("function SetOriginHere"), pad.indexOf("function StepPick"));
+  const origin = pad.slice(pad.indexOf("function SetOriginHere"), pad.indexOf("function FocusPointButton"));
   assert.doesNotMatch(origin, /tabIndex/, "always a Tab stop of its own");
 });

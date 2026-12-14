@@ -173,6 +173,8 @@ export type CommandAnswer =
   | { kind: "wrongState" }
   | { kind: "unknownJob" }
   | { kind: "homeRequired" }
+  /** The connector is older than the message sent (a typed jog, `specs/3q0n` S4-C5). */
+  | { kind: "unsupported" }
   | { kind: "failed"; error: LinkError };
 
 /** One line of the row: its words and how it looks. */

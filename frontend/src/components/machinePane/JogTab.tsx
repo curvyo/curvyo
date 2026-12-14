@@ -1,0 +1,235 @@
+// The Machine pane's Jog tab (`specs/3q0n-machine-setup-and-jog` slice 4, UX notes section 6): the
+// pad of `0118` / `0161` moved here from the Operations footer, with a typed step and speed, Home
+// and Unlock beside it, the state line and Stop in the footer. Owner only: a member has no tab.
+import { CircleAlert, House, LockOpen, Square } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+
+import { JogPad } from "@/components/machinePane/JogPad";
+import { StepBlock } from "@/components/machinePane/StepBlock";
+import { SafetyChecklist } from "@/components/panel/SafetyChecklist";
+import { Button } from "@/components/ui/button";
+import { SECTION_HEADING } from "@/components/ui/looks";
+import { SMALL } from "@/components/workbench/machineStyles";
+import { type PulseGate, focusMode, useFocusMode } from "@/hooks/useFocusPoint";
+import { type FramePage } from "@/hooks/useFramePage";
+import { useJogTyped } from "@/hooks/useJogTyped";
+import { useMachineControls } from "@/hooks/useMachineControls";
+import { useSafetyNotices } from "@/hooks/useSafetyNotices";
+import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
+import { confirmKind, jobButtons } from "@/lib/connectorText";
+import { type JogRequest, DEFAULT_STEP, pressedStep } from "@/lib/jog";
+import {
+  type JogView,
+  decodePress,
+  decodeTyped,
+  requestOf,
+  stateLine,
+  unlockCause,
+} from "@/lib/machineJogView";
+import { afterHoming, controlsLine, footerNotice, homeButton, jogCause, pausePending } from "@/lib/machineControls";
+import { pulseAsks } from "@/lib/safetyStart";
+import { isTauri } from "@/platform/host";
+
+/** A greyed button's tooltip: its name, then the cause. */
+function withCause(name: string, cause: string | null) {
+  return cause === null ? (
+    name
+  ) : (
+    <>
+      <div>{name}</div>
+      <div className="text-muted-foreground">{cause}</div>
+    </>
+  );
+}
+
+interface Props {
+  profileId: string;
+  address: string;
+  view: JogView;
+  workbenches: WorkbenchesApi;
+  /** The active page's frame API: Set origin here, Focus point and the head ring work on it. */
+  frame: FramePage;
+  /** The machine profile of the active page when it is a laser page, else `null`. */
+  pageProfileId: string | null;
+  narrow: boolean;
+  onReturnFocus: () => void;
+}
+
+export function JogTab(props: Props) {
+  // A new profile or address starts from empty state.
+  return <JogTabFor key={`${props.profileId}|${props.address}`} {...props} />;
+}
+
+function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId, narrow, onReturnFocus }: Props) {
+  const padId = useId();
+  const model = useMachineControls(profileId, address, isTauri);
+  const { entry } = model;
+  const status = entry.status;
+  const [values, setValues] = useJogTyped(profileId);
+  const machines = workbenches.machines;
+  const typed = decodeTyped(machines.jogTyped(profileId, values.step, values.speed));
+  const notice = footerNotice(entry, isTauri);
+  const paired = isTauri && entry.link === "paired";
+  const ownJog = status?.state.name === "Jogging";
+  const cause = notice?.text ?? jogCause(entry, ownJog);
+  // The safety checklist of a focus pulse takes the pad's place (UX 6.4).
+  const safety = useSafetyNotices();
+  const notice1 = safety.due(view.family);
+  const [asking, setAsking] = useState<(() => void) | null>(null);
+  const modeOn = useFocusMode();
+  if (asking !== null && (notice1 === null || !modeOn)) setAsking(null);
+  const pulseGate: PulseGate = (run, pulse) => {
+    if (notice1 === null || !pulseAsks(pulse, focusMode.pulseConfirmed())) return false;
+    setAsking(() => run);
+    return true;
+  };
+  const family = view.cnc ? "cnc" : "full";
+  const request = (base: JogRequest): JogRequest | null => {
+    if (base.axis === "Z" && !view.z_column) return null;
+    const answer = decodePress(machines.jogRequest(profileId, base.axis, values.step, values.speed));
+    return requestOf(base, answer, !model.jog.unsupported, pressedStep(family, values.step) ?? DEFAULT_STEP);
+  };
+  const refusal = (field: "step" | "speed", text: string) => {
+    const t = decodeTyped(machines.jogTyped(profileId, field === "step" ? text : values.step, field === "speed" ? text : values.speed));
+    return field === "step" ? t.step_error : t.speed_error;
+  };
+  const pageCause = pageProfileId === profileId ? null : pageProfileId === null ? "Not a laser page" : "The page uses another machine";
+  // The head's place from the last status is drawn on the canvas while the tab shows (S4-C11);
+  // nothing is drawn without a status. Opening the tab sends nothing but status requests.
+  const { head, clearHead } = frame;
+  const at = status?.position ?? null;
+  useEffect(() => {
+    if (pageProfileId !== profileId || at === null) clearHead();
+    else head(at[0], at[1]);
+  }, [pageProfileId, profileId, at, head, clearHead]);
+  useEffect(() => clearHead, [clearHead]);
+  // The state word after a homing is said once (W7).
+  const before = useRef(status);
+  const [spoken, setSpoken] = useState("");
+  useEffect(() => {
+    const words = afterHoming(before.current, status, entry.held);
+    before.current = status;
+    setSpoken(words ?? "");
+  }, [status, entry.held]);
+  const line = controlsLine(entry, model.own);
+  const failure = line?.failure === true ? line.text : null;
+  const home = homeButton(entry);
+  const unlock = unlockCause(entry, cause);
+  const idle = entry.busy === null;
+  const stops = jobButtons(status?.state ?? null, pausePending(status), confirmKind(status, entry.session)).stop && idle && paired;
+  const stop = () => {
+    focusMode.end();
+    setAsking(null);
+    model.command("stop");
+  };
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div role="region" aria-label="Jog" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto p-3 outline-none">
+        <section aria-labelledby="jog-move-heading" className="flex flex-col gap-2 focus-within:outline-none">
+          <div className="flex h-8 items-center gap-1">
+            <h3 id="jog-move-heading" className={SECTION_HEADING}>
+              Move
+            </h3>
+            {paired && status !== null && status.homed !== true ? (
+              <span className="ml-2 text-xs text-[var(--panel-muted-fg)]">Not homed</span>
+            ) : null}
+            <span className="flex-1" />
+            <Button
+              size="bar"
+              icon={House}
+              busy={home.busy}
+              aria-disabled={home.enabled && paired ? undefined : true}
+              aria-description={home.cause ?? undefined}
+              tooltip={withCause(home.name ?? "Home", paired ? home.cause : cause)}
+              onClick={() => {
+                if (home.enabled && paired) model.command("home");
+              }}
+            >
+              {home.name ?? "Home"}
+            </Button>
+            <Button
+              size="bar"
+              icon={LockOpen}
+              busy={entry.busy === "unlock"}
+              className="ml-1"
+              aria-disabled={unlock === null && paired && idle ? undefined : true}
+              aria-description={unlock ?? undefined}
+              tooltip={withCause("Unlock", unlock)}
+              onClick={() => {
+                if (unlock === null && paired && idle) model.command("unlock");
+              }}
+            >
+              Unlock
+            </Button>
+          </div>
+          {asking !== null && notice1 !== null ? (
+            <SafetyChecklist
+              notice={notice1}
+              action="Confirm and pulse"
+              onCancel={() => setAsking(null)}
+              onConfirm={(tick) => {
+                if (tick) safety.hide(notice1);
+                focusMode.confirmPulse();
+                const run = asking;
+                setAsking(null);
+                run();
+              }}
+            />
+          ) : (
+            <div className={`flex gap-3 ${narrow ? "flex-col" : "flex-wrap items-start"}`}>
+              <JogPad
+                id={padId}
+                model={model}
+                corner={view.origin}
+                request={request}
+                onSetOrigin={frame.setOrigin}
+                frame={frame}
+                family={family}
+                zColumn={view.z_column}
+                pageCause={pageCause}
+                pulseGate={pulseGate}
+              />
+              <StepBlock
+                family={family}
+                values={values}
+                onValues={setValues}
+                refusal={refusal}
+                lines={paired && !model.jog.unsupported ? typed.lines : []}
+                off={model.jog.unsupported}
+                onReturnFocus={onReturnFocus}
+              />
+            </div>
+          )}
+          {failure !== null ? (
+            <p data-line-failure className="flex items-start gap-1 text-xs text-[var(--destructive)] [overflow-wrap:anywhere]">
+              <CircleAlert {...SMALL} className="mt-0.5 shrink-0" />
+              <span>{failure}</span>
+            </p>
+          ) : null}
+        </section>
+      </div>
+      <p role="status" className="sr-only">
+        {spoken}
+      </p>
+      <p role="alert" className="sr-only">
+        {failure ?? ""}
+      </p>
+      <footer className="flex h-11 shrink-0 items-center justify-between gap-2 border-t border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] px-3 text-xs text-[var(--toolbar-icon)]">
+        <span data-jog-state>{notice?.text ?? stateLine(entry, cause)}</span>
+        <Button
+          variant="destructive"
+          size="bar"
+          icon={Square}
+          aria-disabled={stops ? undefined : true}
+          aria-description={stops ? undefined : "Nothing to stop"}
+          tooltip={withCause("Stop", stops ? null : "Nothing to stop")}
+          onClick={() => {
+            if (stops) stop();
+          }}
+        >
+          Stop
+        </Button>
+      </footer>
+    </div>
+  );
+}

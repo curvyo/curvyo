@@ -505,7 +505,7 @@ and the colour, never a sliding switch (I12).
 - **Behaviour:** Radix `Tooltip`, 400 ms, opens on hover and on keyboard focus, `side` left in the
   panel, bottom in the bars, right past the rail; z above the overlay row. **Deliberate
   exceptions in the panel (0164, Proposal):** tooltips open above in the dense, side-by-side
-  control groups where a left tooltip would cover the neighbouring cell: JogPad, MachineControls
+  control groups where a left tooltip would cover the neighbouring cell: JogPad (Machine pane, Jog tab), MachineControls
   (with its Frame row and Send to machine), OutputGroup, JobList, PrintAndCut, and the image
   AdjustmentsGroup (with its preset, dither and adjust-step strips); the Layers tab row (LayerRow)
   opens below so it does not hide the neighbouring rows' names.

@@ -139,13 +139,16 @@ impl JogStep {
     }
 }
 
-/// The travel of X and Y in machine coordinates.
+/// The travel of X and Y, and of Z when it is known, in machine coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TravelBox {
     /// The smallest X and Y.
     pub min: [f64; 2],
     /// The largest X and Y.
     pub max: [f64; 2],
+    /// The smallest and the largest Z (`[-$132, 0]`), `None` when `$132` is not known: a Z jog is
+    /// then bounded by the controller's own limits only (ADR 3yy1 decision 4).
+    pub z: Option<[f64; 2]>,
 }
 
 impl TravelBox {
@@ -172,25 +175,40 @@ impl TravelBox {
         Self {
             min: [x.0, y.0],
             max: [x.1, y.1],
+            z: None,
         }
+    }
+
+    /// The same box with Z bounded to `[-travel, 0]`; a travel that is not finite counts as 0.
+    #[must_use]
+    pub fn with_z(mut self, travel: f64) -> Self {
+        let size = if travel.is_finite() {
+            travel.abs()
+        } else {
+            0.0
+        };
+        self.z = Some([-size, 0.0]);
+        self
     }
 }
 
 /// The distance a jog of `delta` along `axis` may go from `from` (machine coordinates): `delta`
-/// itself, a shorter one that ends at the edge, or `None` at the edge (nothing is written). The
-/// box holds X and Y only: a Z jog is not clamped (GRBL's soft limits refuse one beyond `$132`).
+/// itself, a shorter one that ends at the edge, or `None` at the edge (nothing is written). A Z
+/// jog is bounded only when the box knows Z (`$132`); otherwise GRBL's soft limits decide.
 #[must_use]
 pub fn clamp(
-    from: [f64; 2],
+    from: [f64; 3],
     axis: JogAxis,
     delta: Millimetres,
     within: &TravelBox,
 ) -> Option<Millimetres> {
     let i = axis.index();
-    if i >= 2 {
-        return (delta.0.abs() > EDGE).then_some(delta);
-    }
-    let target = (from[i] + delta.0).clamp(within.min[i], within.max[i]);
+    let (low, high) = match (i, within.z) {
+        (0 | 1, _) => (within.min[i], within.max[i]),
+        (_, Some([low, high])) => (low, high),
+        (_, None) => return (delta.0.abs() > EDGE).then_some(delta),
+    };
+    let target = (from[i] + delta.0).clamp(low, high);
     let allowed = target - from[i];
     (allowed.abs() > EDGE && allowed * delta.0 > 0.0).then_some(Millimetres(allowed))
 }
@@ -202,9 +220,10 @@ mod tests {
     const BOX: TravelBox = TravelBox {
         min: [-400.0, -300.0],
         max: [0.0, 0.0],
+        z: None,
     };
 
-    fn go(from: [f64; 2], axis: JogAxis, delta: f64, within: &TravelBox) -> Option<f64> {
+    fn go(from: [f64; 3], axis: JogAxis, delta: f64, within: &TravelBox) -> Option<f64> {
         clamp(from, axis, Millimetres(delta), within).map(|m| m.0)
     }
 
@@ -224,38 +243,47 @@ mod tests {
     }
 
     #[test]
-    fn c96_a_z_jog_is_not_clamped_by_the_xy_box() {
-        assert_eq!(go([0.0, 0.0], JogAxis::Z, -2.0, &BOX), Some(-2.0));
-        assert_eq!(go([0.0, 0.0], JogAxis::Z, 0.001, &BOX), None);
+    fn c96_a_z_jog_is_not_clamped_while_z_is_unknown() {
+        assert_eq!(go([0.0, 0.0, 0.0], JogAxis::Z, -2.0, &BOX), Some(-2.0));
+        assert_eq!(go([0.0, 0.0, 0.0], JogAxis::Z, 0.001, &BOX), None);
         assert_eq!(JogAxis::Z.index(), 2);
         assert_eq!(JogAxis::Z.letter(), 'Z');
     }
 
     #[test]
     fn inside_the_box_a_jog_is_unchanged() {
-        assert_eq!(go([-100.0, -100.0], JogAxis::X, 10.0, &BOX), Some(10.0));
-        assert_eq!(go([-100.0, -100.0], JogAxis::Y, -50.0, &BOX), Some(-50.0));
+        assert_eq!(
+            go([-100.0, -100.0, 0.0], JogAxis::X, 10.0, &BOX),
+            Some(10.0)
+        );
+        assert_eq!(
+            go([-100.0, -100.0, 0.0], JogAxis::Y, -50.0, &BOX),
+            Some(-50.0)
+        );
     }
 
     #[test]
     fn a_jog_past_the_edge_moves_to_the_edge() {
-        assert_eq!(go([-5.0, -100.0], JogAxis::X, 50.0, &BOX), Some(5.0));
-        assert_eq!(go([-390.0, -100.0], JogAxis::X, -50.0, &BOX), Some(-10.0));
-        assert_eq!(go([-5.0, -295.0], JogAxis::Y, -50.0, &BOX), Some(-5.0));
+        assert_eq!(go([-5.0, -100.0, 0.0], JogAxis::X, 50.0, &BOX), Some(5.0));
+        assert_eq!(
+            go([-390.0, -100.0, 0.0], JogAxis::X, -50.0, &BOX),
+            Some(-10.0)
+        );
+        assert_eq!(go([-5.0, -295.0, 0.0], JogAxis::Y, -50.0, &BOX), Some(-5.0));
     }
 
     #[test]
     fn at_the_edge_nothing_is_written() {
-        assert_eq!(go([0.0, -100.0], JogAxis::X, 1.0, &BOX), None);
-        assert_eq!(go([-0.005, -100.0], JogAxis::X, 1.0, &BOX), None);
-        assert_eq!(go([-400.0, -300.0], JogAxis::Y, -0.1, &BOX), None);
+        assert_eq!(go([0.0, -100.0, 0.0], JogAxis::X, 1.0, &BOX), None);
+        assert_eq!(go([-0.005, -100.0, 0.0], JogAxis::X, 1.0, &BOX), None);
+        assert_eq!(go([-400.0, -300.0, 0.0], JogAxis::Y, -0.1, &BOX), None);
         // The way back from the edge is free.
-        assert_eq!(go([0.0, -100.0], JogAxis::X, -1.0, &BOX), Some(-1.0));
+        assert_eq!(go([0.0, -100.0, 0.0], JogAxis::X, -1.0, &BOX), Some(-1.0));
     }
 
     #[test]
     fn a_step_just_over_the_tolerance_still_moves() {
-        let moved = go([-0.1, 0.0], JogAxis::X, 1.0, &BOX);
+        let moved = go([-0.1, 0.0, 0.0], JogAxis::X, 1.0, &BOX);
         assert!(moved.is_some_and(|d| (d - 0.1).abs() < 1e-9));
     }
 
@@ -266,9 +294,35 @@ mod tests {
         let forced = TravelBox::new([400.0, 300.0], [true, false]);
         assert_eq!(forced.min, [0.0, -300.0]);
         assert_eq!(forced.max, [400.0, 0.0]);
-        assert_eq!(go([0.0, -10.0], JogAxis::X, -5.0, &forced), None);
-        assert_eq!(go([395.0, -10.0], JogAxis::X, 50.0, &forced), Some(5.0));
+        assert_eq!(go([0.0, -10.0, 0.0], JogAxis::X, -5.0, &forced), None);
+        assert_eq!(
+            go([395.0, -10.0, 0.0], JogAxis::X, 50.0, &forced),
+            Some(5.0)
+        );
         let both = TravelBox::new([400.0, 300.0], [true, true]);
-        assert_eq!(go([10.0, 295.0], JogAxis::Y, 50.0, &both), Some(5.0));
+        assert_eq!(go([10.0, 295.0, 0.0], JogAxis::Y, 50.0, &both), Some(5.0));
+    }
+}
+
+#[cfg(test)]
+mod z_tests {
+    use super::*;
+
+    fn go(from: [f64; 3], delta: f64, within: &TravelBox) -> Option<f64> {
+        clamp(from, JogAxis::Z, Millimetres(delta), within).map(|m| m.0)
+    }
+
+    #[test]
+    fn s4_c06_a_z_jog_is_clamped_to_the_z_travel_when_it_is_known() {
+        let within = TravelBox::new([400.0, 300.0], [false, false]).with_z(40.0);
+        assert_eq!(within.z, Some([-40.0, 0.0]));
+        assert_eq!(go([0.0, 0.0, -35.0], -10.0, &within), Some(-5.0));
+        assert_eq!(go([0.0, 0.0, -5.0], 10.0, &within), Some(5.0));
+        assert_eq!(go([0.0, 0.0, 0.0], 1.0, &within), None);
+        assert_eq!(go([0.0, 0.0, -40.0], -1.0, &within), None);
+        assert_eq!(go([0.0, 0.0, -20.0], -10.0, &within), Some(-10.0));
+        // A Z travel that is not a number counts as 0: the head cannot move in Z.
+        let broken = TravelBox::new([400.0, 300.0], [false, false]).with_z(f64::NAN);
+        assert_eq!(go([0.0, 0.0, 0.0], -1.0, &broken), None);
     }
 }

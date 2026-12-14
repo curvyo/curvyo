@@ -19,9 +19,9 @@ acceleration, laser mode, max power, bed size) exists for the laser profile only
 no such fields yet; (4) Read stays offered in an alarm, because GRBL answers `$$` there and the
 connector takes the read (accepted `0174` behaviour), although S1-C8 names Alarm for Read and
 Write; Write is refused there; (5) grblHAL numbers the catalogue does not name are raw rows, and
-the `$ES` enumeration of ADR fv64 (alternative D) is deferred; (6) the machine pane has the
-Settings tab only: Set up (slice 1b) and Jog (slice 4) are not built, and the footer jog pad stays
-where it is.
+the `$ES` enumeration of ADR fv64 (alternative D) is deferred; (6) the machine pane has
+Settings, Set up (slice 1b) and Jog (slice 4, the footer pad is gone); Points, the test run and
+the jog devices (slices 4c, 4b, 5, 6) are not built.
 
 ## `openidconnect` pulls `rsa` 0.9 under a `cargo deny` ignore (`yccg-cloud` slice b, ADR k68q decision 8, 2026-12-08)
 
@@ -3182,6 +3182,28 @@ position of the last report and the end of the last written line, never a live p
 
 **Resolution:** accepted; a live position loop would need GRBL's `Bf:` and `MPos` in every report and
 buys nothing the cancel does not already give.
+Since `3q0n` S4-C7 (2026-12-14) the increments are written only right after a status report, which
+a hold asks for every 100 ms, and every `$J=` line goes out right behind a `?` of its own, so a jog
+GRBL ended by itself is seen standing short of the answered motion before the line starts it again.
+
+## A feed hold whose stop stands while a jog line is on its way is missed (`3q0n` slice 4, S4-C7, 2026-12-14)
+
+GRBL 1.1 answers a `!` (console, pendant, button) during a jog with the jog cancel: it decelerates
+still reading `Jog`, flushes its planner and stands `Idle`, but keeps the `$J=` lines still in its
+receive buffer and runs them. The connector sees the cancel by position, whatever the stop takes: a
+planned block runs to its end or is flushed, so GRBL standing short of the summed `$J=` lines it
+answered `ok` by more than 0.01 mm plus one step (`curvyo-connector-core` `stopped_short`) is a stop
+from outside, and every `$J=` line is written right behind a `?`, so the report GRBL prints just
+before it meets the line shows that stand. What remains: a stop that comes to a stand after GRBL
+answered that `?` but before it parsed the line (the line's own transfer, about 2 ms of every
+100 ms increment at 115200 baud) lets the line start a new jog. That jog runs like a normal hold;
+its position and its timing differ from one only in the flushed motion that never comes, which shows
+only when the hold stands, so it goes on under its client's keep-alives until the release, Stop or
+the dead man. The virtual GRBL parses a line one to three steps after it arrives, so up to three of
+ten moments per poll period fall into the window there (`jog_3q0n_s4_c7.rs` counts them).
+**Resolution:** open; closing it needs a hold that never has a line in flight across a stop, for
+example one long `$J=` per hold that the release cancels, which gives up the quarter-second bound of
+a connector that dies (`0118` adrs J6): an architect's and the customer's call.
 
 ## "Homed since connect" is the connector's belief, not the machine's (`0118` slice 2a, J5, 2026-11-23)
 
@@ -3688,3 +3710,17 @@ record; the key store cannot keep a deleted record, so a durable mark would be a
 - **A built-in machine shows the lines read-only.** Its record cannot be edited; duplicate it to type lines.
 - **Lines the connector refuses.** A `$` command and `!`, `~`, `?` in a line are only warned about; an exported file with such a line, run through another sender, is outside the connector's owner and lock rules.
 - **Cut notice in the CNC edit.** The panel limits a paste itself (`machine_program_limit_json`); the CNC record edit does not return the "At most 50 lines." notice that a laser edit returns.
+
+## Jog tab: typed jog and the Machine pane (`3q0n` slice 4, ADR 3yy1, 2026-12-14)
+
+(1) The pad's enabling per state stays `lib/machineControls.ts` `jogCause`, which the old footer
+pad used and `0118`/`0161` test; ADR 3yy1 and S4-C12 name the editor-wasm session
+(`session/machine_pane/jog.rs`) for "the pad's enabling per role and state". The session has the
+role (a member gets no Jog tab), the Z column and the typed values; moving the state table there
+needs the tests of `0118` criteria 8 to 14 to move with it. (2) The Operations Jog button's key
+press does not put the focus on the cross's current arrow (UX 0.6, 6.1): `SymbolButton` gives its
+press no event, so the focus stays on the toolbar button. (3) Step and Speed on an older connector
+are greyed by a disabled `fieldset` with the cause as `title` and a line; the bar rule (a greyed
+field that stays a Tab stop) needs a `disabled` look on `EntryField`. (4) A typed jog is tried
+once on an older connector: the first press is answered `UnknownType` and sends nothing, then the
+two fields are greyed (the strip works as before); the connector's version is not asked first.

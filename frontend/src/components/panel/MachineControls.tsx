@@ -4,17 +4,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import { GLYPH, SMALL } from "@/components/workbench/machineStyles";
 import { JobList } from "@/components/panel/JobList";
 import { FrameRow } from "@/components/panel/FrameRow";
-import { JogPad } from "@/components/panel/JogPad";
 import { Toolbar, focusToolbar } from "@/components/panel/MachineToolbar";
 import { SafetyChecklist } from "@/components/panel/SafetyChecklist";
 import { SymbolButton } from "@/components/workbench/SymbolButton";
-import { type PulseGate, focusMode, useFocusMode } from "@/hooks/useFocusPoint";
 import { useSafetyNotices } from "@/hooks/useSafetyNotices";
 import { type FramePage } from "@/hooks/useFramePage";
 import { type MachineControlsModel, useMachineControls } from "@/hooks/useMachineControls";
-import { useJogView } from "@/hooks/useJogView";
 import { notStartedLine } from "@/lib/connectorLink";
-import { type Corner } from "@/lib/jog";
 import { senderText } from "@/lib/jobList";
 import { countUnit, formatCount, formatElapsed } from "@/lib/connectorText";
 import {
@@ -28,7 +24,7 @@ import {
   sendFailureBelow,
   toolChangeLine,
 } from "@/lib/machineControls";
-import { pulseAsks, startAsks } from "@/lib/safetyStart";
+import { startAsks } from "@/lib/safetyStart";
 import { isTauri } from "@/platform/host";
 import { controller_warnings } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { SECTION_HEADING } from "@/components/ui/looks";
@@ -50,17 +46,15 @@ interface Props {
    * job this app sent; `null` on a laser page.
    */
   cnc?: { pausedLine: (answered: number) => string | null } | null;
-  /** The control set (`specs/0161` criterion 95): `full` (all of `0118`, a laser page), `cnc` (the jog pad
-   * with Z and Zero, Frame; no Focus point or Set origin here) or `job` (Start / Resume, Pause and
-   * Stop on a plotter or embroidery page). */
+  /** The control set (`specs/0161` criterion 95): `full` (a laser page), `cnc` (Frame and the tool
+   * change's lines) or `job` (Start / Resume, Pause and Stop on a plotter or embroidery page). The
+   * jog pad is in the Machine pane's Jog tab. */
   controls?: "full" | "cnc" | "job";
 }
 
 interface ProfileValues {
   laserMode: boolean;
   maxPower: number;
-  /** The profile's origin corner: which arrow drives which machine axis (`specs/0118` W20). */
-  origin: Corner;
 }
 
 /**
@@ -96,7 +90,7 @@ function MachineControlsFor({ profileId, address, family, profile, frame, cnc = 
       ) : paired ? (
         <>
           <Warnings model={model} profile={profile} offsetTold={controls === "full"} />
-          <ControlsBody model={model} family={family} corner={profile?.origin ?? "bottom_left"} frame={frame} cnc={cnc} controls={controls} />
+          <ControlsBody model={model} profileId={profileId} family={family} frame={frame} cnc={cnc} controls={controls} />
         </>
       ) : null}
     </section>
@@ -134,23 +128,22 @@ function Warnings({
   );
 }
 
-/** What the open footer checklist will do on Confirm. */
+/** What the open footer checklist will do on Confirm: the Start it opened for. */
 interface Ask {
-  kind: "start" | "pulse";
   run: () => void;
 }
 
 function ControlsBody({
   model,
+  profileId,
   family: machine,
-  corner,
   frame,
   cnc,
   controls,
 }: {
   model: MachineControlsModel;
   family: string;
-  corner: Corner;
+  profileId: string;
   frame: FramePage;
   cnc: NonNullable<Props["cnc"]> | null;
   controls: NonNullable<Props["controls"]>;
@@ -159,25 +152,16 @@ function ControlsBody({
   // toolbar's current button instead of the page body.
   const toolbar = useRef<HTMLDivElement>(null);
   const unlockHadFocus = useRef(false);
-  const padId = useId();
-  const family = controls === "cnc" ? "cnc" : "full";
-  const [view, setView] = useJogView(family);
-  // The safety checklist above the toolbar for a start or a focus pulse (`specs/bjx3-safety-notices`
-  // ux-notes 13): while it shows, the jog pad is hidden (its mode lives on) and the Frame row is gone.
+  // The safety checklist above the toolbar for a start (`specs/bjx3-safety-notices` ux-notes 13):
+  // while it shows the Frame row is gone. A focus pulse asks in the Jog tab.
   const safety = useSafetyNotices();
   const notice = safety.due(machine);
   const [asking, setAsking] = useState<Ask | null>(null);
-  const modeOn = useFocusMode();
   const closeAsk = () => setAsking(null);
-  if (asking !== null && (notice === null || (asking.kind === "pulse" && !modeOn))) setAsking(null);
-  const pulseGate: PulseGate = (run, pulse) => {
-    if (notice === null || !pulseAsks(pulse, focusMode.pulseConfirmed())) return false;
-    setAsking({ kind: "pulse", run });
-    return true;
-  };
-  // A member's app has no pad: rights are drawn, not greyed (`specs/0118` 12, W25).
+  if (asking !== null && notice === null) setAsking(null);
+  // A member's app has no Jog button: rights are drawn, not greyed (`specs/0118` 12, W25). The pad
+  // lives in the Machine pane's Jog tab only (`specs/3q0n` S4-C1).
   const jogs = model.entry.session?.role !== "Member" && controls !== "job";
-  const padOpen = jogs && view.open;
   const status = model.entry.status;
   const inAlarm = status?.state.name === "Alarm";
   useEffect(() => {
@@ -232,21 +216,6 @@ function ControlsBody({
         addonPaused={addonPause !== null}
       />
       <JobList model={model} family={machine} compact={asking !== null} />
-      {padOpen ? (
-        <div className={asking === null ? "contents" : "hidden"}>
-        <JogPad
-          id={padId}
-          model={model}
-          corner={corner}
-          step={view.step}
-          onStep={(step) => setView({ ...view, step })}
-          onSetOrigin={frame.setOrigin}
-          frame={frame}
-          family={family}
-          pulseGate={pulseGate}
-        />
-        </div>
-      ) : null}
       <p role="status" className="sr-only">
         {polite}
       </p>
@@ -258,15 +227,14 @@ function ControlsBody({
         <SafetyChecklist
           notice={notice}
           footer
-          action={asking.kind === "pulse" ? "Confirm and pulse" : "Confirm and start"}
+          action="Confirm and start"
           onCancel={(pointer) => {
             closeAsk();
             if (!pointer) focusToolbar(toolbar);
           }}
           onConfirm={(tick, pointer) => {
-            const { kind, run } = asking;
+            const { run } = asking;
             if (tick) safety.hide(notice);
-            if (kind === "pulse") focusMode.confirmPulse();
             closeAsk();
             run();
             if (!pointer) focusToolbar(toolbar);
@@ -275,14 +243,14 @@ function ControlsBody({
       ) : null}
       <Toolbar
         model={model}
-        asking={asking?.kind === "start"}
+        asking={asking !== null}
         onCloseAsk={closeAsk}
         onStart={(name, run) => {
-          if (notice !== null && startAsks(name, model.entry.session?.role)) setAsking({ kind: "start", run });
+          if (notice !== null && startAsks(name, model.entry.session?.role)) setAsking({ run });
           else run();
         }}
         toolbarRef={toolbar}
-        jog={jogs ? { open: padOpen, controls: padId, toggle: () => setView({ ...view, open: !view.open }) } : null}
+        jog={jogs ? { profileId } : null}
         jobOnly={controls === "job"}
       />
     </>

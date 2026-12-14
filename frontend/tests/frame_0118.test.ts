@@ -151,7 +151,7 @@ test("the row is its own group above the toolbar with a radiogroup and no hint l
   assert.match(row, /role="radiogroup" aria-label="Frame shape"/);
   const controls = readFileSync(new URL("../src/components/panel/MachineControls.tsx", import.meta.url), "utf8");
   assert.ok(controls.indexOf("<FrameRow") < controls.indexOf("<Toolbar\n"), "the row sits above the toolbar");
-  assert.ok(controls.indexOf("<JogPad") < controls.indexOf("<FrameRow"), "the pad opens above the row");
+  assert.ok(!controls.includes("<JogPad"), "the pad is in the Jog tab, not above the row (`specs/3q0n` S4-C1)");
 });
 
 test("a member's frame discarded by someone else reads Not started: Frame, muted (W35)", () => {

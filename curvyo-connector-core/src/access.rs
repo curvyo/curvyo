@@ -48,6 +48,7 @@ fn kind(message: &Message) -> Kind {
         Message::ApplyConfig { .. } => Kind::ApplyConfig,
         Message::Pair { .. } | Message::Auth { .. } => Kind::Login,
         Message::Jog { .. }
+        | Message::JogBy { .. }
         | Message::JogKeep
         | Message::GoToPoint { .. }
         | Message::SetZero { .. } => Kind::Motion,
@@ -236,6 +237,16 @@ mod tests {
                     hold: false,
                 },
             ),
+            (
+                "JogBy",
+                Message::JogBy {
+                    axis: JogAxis::X,
+                    direction: JogDirection::Plus,
+                    distance: crate::millimetres::Millimetres(2.5),
+                    feed: crate::jog::Feed(600.0),
+                    hold: false,
+                },
+            ),
             ("JogKeep", Message::JogKeep),
             ("JogStop", Message::JogStop),
             (
@@ -368,6 +379,7 @@ mod tests {
             "Unlock: Maintenance Maintenance PairingRequired yes yes PairingRequired yes",
             "Home: Maintenance Maintenance PairingRequired yes yes PairingRequired yes",
             "Jog: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
+            "JogBy: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
             "JogKeep: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
             "JogStop: Maintenance Maintenance PairingRequired yes yes PairingRequired yes",
             "SetZero: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",

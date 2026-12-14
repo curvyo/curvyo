@@ -138,14 +138,14 @@ export function jogCause(entry: LinkEntry, own: boolean): string | null {
 
 /** The work position "X 10.00 Y 0.00 Z −2.00" of a CNC page's pad (`specs/0161` 97, UX 23.2),
  * from the status's work position; `null` before the machine reported one. */
-export function positionReadout(status: StatusMessage | null | undefined): string | null {
+export function positionReadout(status: StatusMessage | null | undefined, withZ = true): string | null {
   const p = status?.position ?? null;
   if (p === null) return null;
   const shown = (value: number) => {
     const text = (Math.abs(value) < 0.005 ? 0 : value).toFixed(2);
     return text.startsWith("-") ? `\u2212${text.slice(1)}` : text;
   };
-  return `X ${shown(p[0])} Y ${shown(p[1])} Z ${shown(p[2])}`;
+  return withZ ? `X ${shown(p[0])} Y ${shown(p[1])} Z ${shown(p[2])}` : `X ${shown(p[0])} Y ${shown(p[1])}`;
 }
 
 /** Why Restart from line is greyed, the first cause that applies (`specs/0118` W68); `null` when a
