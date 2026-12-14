@@ -11,6 +11,8 @@ mod acceptance_0171_tester;
 mod acceptance_0175_tester;
 #[path = "acceptance_0175_tester_nodes.rs"]
 mod acceptance_0175_tester_nodes;
+#[path = "acceptance_3q0n_s16_tester.rs"]
+mod acceptance_3q0n_s16_tester;
 #[path = "acceptance_3q0n_s1b_tester.rs"]
 mod acceptance_3q0n_s1b_tester;
 #[path = "acceptance_3q0n_s3_tester.rs"]
@@ -664,6 +666,8 @@ mod pointer_move_once;
 mod polygon_star_box_refit;
 #[path = "print_and_cut_svg_export.rs"]
 mod print_and_cut_svg_export;
+#[path = "probe_3q0n_s16.rs"]
+mod probe_3q0n_s16;
 #[path = "project_dirty_0051.rs"]
 mod project_dirty_0051;
 #[path = "qr_code_tool_session.rs"]

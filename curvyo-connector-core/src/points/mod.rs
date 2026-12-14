@@ -190,6 +190,20 @@ pub enum PointSet {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         z: Option<Millimetres>,
     },
+    /// The same values as `Values` for the system the client takes for the active one (the
+    /// probe's Apply): the connector reads `$G` first and writes nothing when another system is
+    /// active.
+    ActiveValues {
+        /// The X coordinate, when written.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        x: Option<Millimetres>,
+        /// The Y coordinate, when written.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        y: Option<Millimetres>,
+        /// The Z coordinate, when written.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        z: Option<Millimetres>,
+    },
     /// Makes a work system the active one.
     Activate,
     /// Clears the temporary offset.

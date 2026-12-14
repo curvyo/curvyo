@@ -42,6 +42,7 @@ mod millimetres;
 mod modal;
 mod move_path;
 mod points;
+mod probe;
 mod restart;
 mod send_watch;
 mod service;
@@ -118,10 +119,15 @@ pub use message::{
     Message, Progress, RejectReason, State, WriteReason,
 };
 pub use millimetres::Millimetres;
+pub use modal::distance_word;
 pub use move_path::{Leg, MAX_LEGS, PathError, check_path};
 pub use points::{
     AxesPick, GoError, GoTarget, Head, PointError, PointKey, PointSet, PointsTable, UnknownPoint,
     go_legs, line as point_line, lower_leg, lower_legs, read_points,
+};
+pub use probe::{
+    LIMIT_MARGIN_MM, MAX_FEED, MAX_TRAVEL_MM, MIN_TRAVEL_MM, ProbeRefusal, ProbeResult, ProbeSign,
+    probe_line, probe_request_refusal, probe_travel_refusal,
 };
 pub use send_watch::{Resolution, SendWatch};
 pub use service::{

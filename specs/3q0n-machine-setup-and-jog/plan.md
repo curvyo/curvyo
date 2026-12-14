@@ -529,3 +529,67 @@ recording), `curvyo-document-core/tests/power_ramp_format.rs` (C1), `curvyo-lase
 Tests are named `s15_cNN_...`: `curvyo-cnc-core/src/keep_out_tests.rs` and `tests/keep_out_3q0n_s15.rs` (C4, C5, C7 to C9,
 C11), `curvyo-document-core/tests/fixture_height_format.rs` and `features_used.rs` (C1, C3),
 `curvyo-editor-wasm/src/session/cnc/s15_tests.rs` (C1 to C3, C5 to C7, C9 to C11), `frontend/tests/workholding_3q0n_s15.test.ts` (C13).
+
+## Slice 16: Probing the workpiece (ADR 658s)
+
+### Decisions where the brief, the ADR and the code differ (Proposal)
+
+1. **`Probe` is new, not a generalisation.** `ProbeZ` of 1n95 slice F was never built (no message, no `probe.rs`); slice 7's
+   probing runs inside a tool change's job stream and stays as it is. `Probe { axis, direction, max_travel, feed }` and
+   `Probed { contact, text }` are the first leg messages (`curvyo-connector-core/src/probe.rs`, `machine/probe.rs`,
+   `curvyo-connector-io/src/grbl/probe.rs`); the new error code is `ProbeClosed` (`errors/codes_3q0n_s16.json`).
+2. **The leg runs in the pulse's state and slot** (as the fire step of slice 12): `State::Pulsing`, the `FocusRun` slot, the
+   fresh-report gate (`Gated::Probe`), the machine's own deadline (the leg's time at its feed, plus 2 s for the report and 5 s)
+   in place of a dead man, and the hub's fire waiter and `fire_gone` (a closing connection stops the leg). No new `State`.
+3. **The wire:** the `G91 G38.2 <axis><sign><travel> F<feed>` line goes out alone, after a report read after the request says
+   `Idle` with the pin open and the door closed (a closed pin ends the leg with `ProbeClosed` and zero bytes, `Closed`).
+   `G90` is written only after the contact's `ok` and never in an alarm; after `ALARM:4`, `ALARM:5`, an `error:`, a hold,
+   a door, a reset or Stop nothing further is written but the connector's own stop (`M5`, `M9`). The spindle-off guarantee
+   (`M5`, `M9`) may precede the probe line, as before any motion. Stop during a leg is `begin_stop` (hold, reset).
+4. **Touches:** a Z, edge or corner contact is two touches (fast, back 1 mm, slow at 20 % within 2 mm) that must agree within the
+   tolerance; a centre's four contacts are single touches (UX 18.5 lists them as such; **Proposal**), each followed by a 1 mm back-off.
+   The cycle is the app's: `curvyo-cnc-core/src/probe_cycle/` is pure and the session (`machine_pane/probe.rs`) joins it to
+   the connector's messages through JSON the host carries out.
+5. **Corner** probes both edges from one start with "Back to the start" between (UX 18.5); the maker stands the probe where both
+   directions meet an edge (a vice corner, a stop pin pair). A single start outside a convex corner cannot touch both faces.
+6. **Boss is not built:** it needs Z moves over the workpiece, which ADR 658s decision 2 forbids for XY cycles; the session
+   refuses it with "Boss is not built yet". A hole larger than the max travel is refused with the number (the spec's rule; UX 18.3
+   says twice the max travel, the spec binds).
+7. **Z uses the contact itself:** Plate gives the contact minus the thickness, Stock top the contact (S16-C7); the ball's radius is
+   applied on X and Y only.
+8. **Apply** reads `$G` and writes one `G10 L20` through the existing `SetPoint` (the points path of slice 4c: owner, locks, log);
+   the value is the head's fresh machine coordinate minus the probed coordinate.
+9. **The virtual GRBL's scene** (`virtual_grbl::Scene`) replaces the plate's Z: a top, axis-aligned walls and a round hole, with the
+   probe's ball radius and a ceiling; `set_probe_z` keeps its meaning.
+10. **Not built (see Tasks):** the sensor's "Probe the top" in the Set up tab (S16-C8's second half), `Pn:P` as a fact in the
+    heading (the connector's `Status` carries no pins), the canvas drawing of legs and contacts, the second-press Check again.
+
+### Tasks
+
+- [x] 1. cnc-core: `probe_cycle/` (`cycle.rs`, `geometry.rs`, `plan.rs`, `keep.rs`) with table tests, every failure at every step (S16-C4, C6, C7, C9, C10, C11).
+- [x] 2. library-core: `Measured::Offset`, `Quantity::Offset`, `Change::Difference`, `Source::Probe`, `Measurement::probed_offset` (S16-C8).
+- [x] 3. connector-core: `Probe`, `Probed`, `ProbeClosed`, `probe.rs`, `machine/probe.rs`, `Event::ProbeEnded`, `ControllerCommand::Probe` (S16-C2, C3, C5, C11, C12).
+- [x] 4. connector-core: the virtual GRBL's `Scene` (S16-C13).
+- [x] 5. connector-io: `grbl/probe.rs`, the fresh gate, the hub's waiter, byte-level tests (S16-C2 to C5, C11, C13).
+- [x] 6. editor-wasm: `machine_pane/probe.rs`, the wasm bindings, the end-to-end test on the virtual GRBL (S16-C1, C6 to C11, C13).
+- [x] 7. app + frontend: `connector_probe`, `useProbe`, `ProbeSection`, `probeView.ts`, the section in the Jog tab (S16-C1).
+- [ ] 8. **Not built:** the sensor's top probed once (S16-C8's second half), `Pn:P` in the heading, canvas legs and contacts, S16-C14 (simulator: "not covered: simulator not integrated").
+- [x] 9. Safety rework after the tester's findings (Proposal; the leg keeps safety rule 1's `G91 G38.2` form, so spec, ADR 658s
+  and the goldens stay): (a) connector-io `grbl/distance.rs`: a `G91` line written (the leg, a job's measuring lines) and no
+  `G90` answered since is noted, and `G90` goes out after an unlock's or a homing's `ok`, once a job held after a failed
+  measuring probe stands `Idle`, and before the first line of any stream; a reset clears the note (S16-C4, S7-C9);
+  (b) `SetPoint` on a work zero reads `$G` first, and the probe's Apply is the new `PointSet::ActiveValues`, refused with
+  words when `$G` names another active system (S16-C8, S4c-C16); (c) the session vets every leg it hands out, the back-offs
+  and slow seeks after an event too, against the fixtures and the connector's bounds, ignores a second press while a leg
+  runs, says `fixtures_unchecked` in the plan for the checklist row, and discards a proposal after ten minutes
+  (`IDLE_LIMIT`) (S16-C2, C10, C11, safety rule b); (d) cnc-core rounds a leg's feed down, never up (S16-C6).
+
+### Validation (slice 16)
+
+Tests are named `s16_cNN_...`: `curvyo-cnc-core/src/probe_cycle/tests.rs` (C3, C4, C6, C7, C9 to C11),
+`curvyo-library-core/src/correction/tests.rs` (C8), `curvyo-connector-core/src/probe.rs` and `tests/probe_3q0n_s16.rs` (C2, C3, C5, C11, C12),
+`curvyo-connector-io/tests/probe_3q0n_s16.rs` (C2 to C5, C11, C13 on bytes), `curvyo-editor-wasm/src/session/machine_pane/probe_tests.rs` (C1, C4, C6 to C11)
+and `tests/probe_3q0n_s16.rs` (C13 end to end), `curvyo-app/src/connector_probe.rs`, `frontend/tests/probe_3q0n_s16.test.ts` (C1, C15).
+The rework (task 9): `curvyo-connector-io/tests/probe_modal_3q0n_s16.rs` (C4 modal state, C8 `$G` first, refused, locked),
+`tests/tool_change_3q0n_s7.rs` (S7-C9 `G90` after the parked failure), `machine_pane/probe_tests.rs` (C10 later leg, plan row,
+`work_offset` semantics, the ten-minute expiry), `frontend/tests/probe_checklist_3q0n.test.ts` (C10 checklist).

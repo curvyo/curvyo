@@ -9,6 +9,7 @@ use crate::focus::{PULSE_GRACE, Pulse, arrived, clamp_target};
 use crate::jog::JogStep;
 use crate::message::{ErrorCode, Message, State};
 use crate::millimetres::Millimetres;
+use crate::probe::ProbeResult;
 
 /// The sentence of a move that ended away from its target, so no pulse fired.
 pub const MISSED: &str = "Did not reach the point";
@@ -32,6 +33,14 @@ pub(super) struct FocusRun {
     failure: Option<String>,
     /// A power test's fire step runs in this slot instead of a go to point.
     pub(super) fire: Option<FireRun>,
+    /// A probing leg runs in this slot instead (`specs/3q0n` S16-C3).
+    pub(super) probe: Option<ProbeRun>,
+}
+
+/// A probing leg in the focus slot: how it ended, once that is known.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct ProbeRun {
+    pub(super) result: Option<ProbeResult>,
 }
 
 /// A fire step in the focus slot: how it ended, once that is known.
@@ -51,6 +60,16 @@ impl FocusRun {
             deadline: Some(deadline),
             failure: None,
             fire: Some(FireRun::default()),
+            probe: None,
+        }
+    }
+
+    /// The slot of a probing leg, which ends at `deadline` at the latest.
+    pub(super) fn probe(client: String, deadline: Duration) -> Self {
+        Self {
+            fire: None,
+            probe: Some(ProbeRun::default()),
+            ..Self::fire(client, deadline)
         }
     }
 }
@@ -72,7 +91,7 @@ impl Machine {
         let shown = matches!(self.state, State::Focusing | State::Pulsing)
             || (self.state == State::AwaitingLocalStart && self.waiting == Waiting::Point);
         (self.focus.as_ref())
-            .filter(|f| shown && f.fire.is_none())
+            .filter(|f| shown && f.fire.is_none() && f.probe.is_none())
             .map(|f| f.target)
     }
 
@@ -126,6 +145,7 @@ impl Machine {
             deadline: None,
             failure: None,
             fire: None,
+            probe: None,
         });
         if self.options.start_rule == StartRule::LocalPress {
             self.waiting = Waiting::Point;
@@ -251,8 +271,15 @@ impl Machine {
                 None
             }
             Event::PulseSkipped | Event::Stopped => None,
-            Event::ControllerReset => (self.focus.as_ref().is_some_and(|f| f.fire.is_some()))
-                .then(|| "The controller was reset.".to_owned()),
+            Event::ControllerReset => (self
+                .focus
+                .as_ref()
+                .is_some_and(|f| f.fire.is_some() || f.probe.is_some()))
+            .then(|| "The controller was reset.".to_owned()),
+            Event::ProbeEnded(result) => {
+                self.mark_probe(result);
+                None
+            }
             Event::FireRefused { detail } => {
                 self.mark_fire(FireOutcome::Refused { detail });
                 None

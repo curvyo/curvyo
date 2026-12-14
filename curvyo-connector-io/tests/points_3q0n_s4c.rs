@@ -222,7 +222,11 @@ fn s4c_c04_the_work_zero_lines_are_exact() {
         bench.points.clear();
         cmd(&mut bench, &ControllerCommand::SetPoint { key, how });
         assert!(until(&mut bench, |b| !b.points.is_empty(), 600));
-        assert_eq!(lines_after(&bench, mark), [line, "$#", "$G"], "{key}");
+        // A write on a work zero reads `$G` first (S4c-C16, S16-C8); the others do not.
+        let on_zero = key.system().is_some() && how != PointSet::Activate;
+        let mut want = if on_zero { vec!["$G"] } else { Vec::new() };
+        want.extend([line, "$#", "$G"]);
+        assert_eq!(lines_after(&bench, mark), want, "{key}");
     }
     // The work zero at the head's place: G55 (P2) now reads the head at X0 Y0 in work terms.
     let table = read(&mut bench);

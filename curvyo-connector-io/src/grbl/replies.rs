@@ -133,6 +133,7 @@ impl GrblController {
         if report.state != "Alarm" {
             self.parked = false;
         }
+        self.restore_when_parked();
         if self.change_planned {
             self.events.push(Event::ChangeReport {
                 spindle_on: report.spindle_report(),
@@ -154,6 +155,7 @@ impl GrblController {
             return;
         }
         self.pulse_report(&report.state, at);
+        self.probe_report(&report.state, at);
         if self.stop.is_some() {
             return;
         }
@@ -253,6 +255,7 @@ impl GrblController {
                 Owed::Home => self.on_home_answer(code),
                 Owed::Jog(_) => self.on_jog_answer(code, at),
                 Owed::Pulse { last, .. } => self.on_pulse_answer(code, last, at),
+                Owed::Probe { g90, .. } => self.on_probe_answer(code, g90),
                 Owed::Settings => {
                     self.on_read_answer(code);
                     self.on_settings_answer(code, at);
@@ -260,6 +263,12 @@ impl GrblController {
                 Owed::SettingLine(_) => self.on_write_line_answer(code),
                 Owed::Points(_) => self.on_points_answer(code),
                 Owed::Offsets => self.offsets_pending = false,
+                Owed::Unlock => {
+                    if code.is_none() {
+                        self.restore_absolute();
+                    }
+                }
+                Owed::Absolute => self.on_absolute_answer(code),
                 Owed::Line(_) => {}
             }
             return;
@@ -278,6 +287,10 @@ impl GrblController {
             }
             return;
         };
+        if code.is_none() && stream.answered_absolute() {
+            // The job's own `G90` was taken: the relative mode a probe left is over.
+            self.relative = false;
+        }
         if code.is_none() && !stopping && stream.send_deferred_hold() {
             // The `$H` is done and GRBL idle: the pause taken while it homed holds now, before
             // `fill` can send a further line (`specs/0133` P4).
@@ -324,6 +337,7 @@ impl GrblController {
     /// `ALARM:<n>`: the first alarm's number stands, except that a homing alarm while the Home
     /// command's `$H` is in flight supersedes the power-up lock (`specs/0118` M4).
     pub(super) fn on_alarm_line(&mut self, code: u16) {
+        self.probe_alarmed(code);
         let homing = self.home_in_flight();
         if homing {
             self.home_alarmed = true;
@@ -357,6 +371,7 @@ impl GrblController {
 
     fn raise_alarm(&mut self) {
         self.alarmed = true;
+        self.probe_ended_by_alarm();
         if self.stop.is_some() {
             self.deferred_alarm = true;
             return;
@@ -379,6 +394,8 @@ impl GrblController {
     /// A banner: the stop's reset, the reset after an alarm, or a reset nobody here asked for.
     pub(super) fn on_banner(&mut self) {
         self.owed.clear();
+        // A reset puts GRBL's parser back into `G90`.
+        self.relative = false;
         // A reset clears GRBL's tool length offset (ADR 5r7c decision 6).
         self.tool_length = false;
         self.clearing_length = false;
@@ -409,6 +426,7 @@ impl GrblController {
         } else {
             // A reset nobody here asked for: the position is not trusted, a pulse is over.
             self.fire_ended_by_loss();
+            self.probe_ended_by_reset();
             self.events.push(Event::ControllerReset);
         }
     }
@@ -433,6 +451,7 @@ impl GrblController {
         };
         self.jog = None;
         self.pulse = None;
+        self.probe = None;
         self.fresh = None;
         self.spindle_off = true;
         self.out.extend_from_slice(b"M5\nM9\n");

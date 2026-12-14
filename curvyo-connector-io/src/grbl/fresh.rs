@@ -2,7 +2,11 @@
 
 use std::time::Duration;
 
-use curvyo_connector_core::{Event, FireRefusal, PulseLength, PulsePower, STATUS_FRESH};
+use curvyo_connector_core::{
+    Event, FireRefusal, ProbeResult, PulseLength, PulsePower, STATUS_FRESH,
+};
+
+use crate::grbl::probe::ProbeAsk;
 
 use crate::grbl::controller::GrblController;
 
@@ -11,6 +15,8 @@ use crate::grbl::controller::GrblController;
 pub(in crate::grbl) enum Gated {
     /// A power test's fire step.
     Fire { s: u32, dwell_ms: u32 },
+    /// One probing leg (`specs/3q0n` slice 16).
+    Probe(ProbeAsk),
     /// The focus pulse.
     Pulse {
         power: PulsePower,
@@ -53,6 +59,7 @@ impl GrblController {
         match gate.what {
             Gated::Fire { s, dwell_ms } => self.fire_now(s, dwell_ms),
             Gated::Pulse { power, length } => self.pulse_now(power, length),
+            Gated::Probe(ask) => self.probe_now(ask),
         }
     }
 
@@ -70,6 +77,9 @@ impl GrblController {
                 detail: why.to_string(),
             },
             Gated::Pulse { .. } => Event::PulseSkipped,
+            Gated::Probe(_) => Event::ProbeEnded(ProbeResult::Refused {
+                detail: why.to_string(),
+            }),
         });
     }
 }

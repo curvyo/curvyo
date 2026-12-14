@@ -241,6 +241,46 @@ impl WasmSession {
         self.session.active_page_holds_ramp()
     }
 
+    /// The legs of a probe request, with the refusal that would stop the cycle (S16-C1, C9).
+    pub fn machine_probe_plan_json(&mut self, request: &str) -> String {
+        self.session.machine_probe_plan_json(request)
+    }
+
+    /// Starts a probe cycle of profile `id`; it moves nothing.
+    pub fn machine_probe_start(&mut self, id: &str, request: &str) -> String {
+        self.session.machine_probe_start(id, request)
+    }
+
+    /// The maker pressed the current leg: the one message to send, or a refusal.
+    pub fn machine_probe_press(&mut self, id: &str) -> String {
+        self.session.machine_probe_press(id)
+    }
+
+    /// What the controller said of the running leg.
+    pub fn machine_probe_event(&mut self, id: &str, event: &str) -> String {
+        self.session.machine_probe_event(id, event)
+    }
+
+    /// The Probe section's state.
+    pub fn machine_probe_view_json(&mut self, id: &str) -> String {
+        self.session.machine_probe_view_json(id)
+    }
+
+    /// The proposal of one axis, and with `apply` the one `SetPoint` that writes it.
+    pub fn machine_probe_proposal_json(&mut self, id: &str, request: &str) -> String {
+        self.session.machine_probe_proposal_json(id, request)
+    }
+
+    /// Whether profile `id` has a Probe section, and its feed and plate.
+    pub fn machine_probe_defaults_json(&self, id: &str) -> String {
+        self.session.machine_probe_defaults_json(id)
+    }
+
+    /// Ends the cycle; nothing was applied.
+    pub fn machine_probe_end(&mut self, id: &str) {
+        self.session.machine_probe_end(id);
+    }
+
     /// One event of the Power step; `{"actions":[..]}` (`fire`, `stop`), `{}` for an event that is
     /// not one.
     pub fn machine_power_event(&mut self, id: &str, event: &str, ctx: &str, now_ms: f64) -> String {

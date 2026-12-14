@@ -13,6 +13,7 @@ mod jog;
 mod locks;
 mod points;
 mod power_test;
+mod probe;
 mod test_run;
 mod test_run_legs;
 mod test_run_view;
@@ -93,6 +94,8 @@ pub struct MachinePane {
     calibrations: BTreeMap<String, calibrate::CalibrateModel>,
     /// The Set up tab's Power step per profile (`power_test.rs`).
     powers: BTreeMap<String, power_test::PowerModel>,
+    /// The Jog tab's Probe section per profile (`probe.rs`).
+    probes: BTreeMap<String, probe::ProbeModel>,
     /// The keyboard's and gamepads' arm state of this window (`devices.rs`).
     devices: curvyo_connector_core::JogDevices,
 }
@@ -567,6 +570,8 @@ mod locks_tests;
 mod points_tests;
 #[cfg(test)]
 mod power_test_tests;
+#[cfg(test)]
+mod probe_tests;
 #[cfg(test)]
 mod program_tests;
 #[cfg(test)]

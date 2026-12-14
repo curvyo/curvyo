@@ -20,6 +20,7 @@ type PointsAnswer =
 export type SetHow =
   | { do: "here"; axes: { x: boolean; y: boolean; z: boolean } }
   | { do: "values"; x?: number; y?: number; z?: number }
+  | { do: "active_values"; x?: number; y?: number; z?: number }
   | { do: "activate" }
   | { do: "clear" };
 

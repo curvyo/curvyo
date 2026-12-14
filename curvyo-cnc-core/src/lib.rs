@@ -52,6 +52,7 @@ mod pocket;
 mod pocket_options;
 mod pocket_passes;
 mod pocket_units;
+pub mod probe_cycle;
 mod profile;
 mod profile_copy;
 mod profile_file;

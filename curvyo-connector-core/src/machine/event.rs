@@ -198,6 +198,8 @@ pub enum Event {
         /// The sentence the app shows.
         detail: String,
     },
+    /// A probing leg ended at the controller (`specs/3q0n` S16-C3, C4).
+    ProbeEnded(crate::probe::ProbeResult),
     /// The controller's fresh `$$` was read (`specs/0174` J15); the hub answers the waiting
     /// connections, the job machine changes nothing.
     SettingsRead(ControllerSettings, SettingsTable),
@@ -391,6 +393,18 @@ pub enum ControllerCommand {
         s: u32,
         /// The dwell in milliseconds.
         dwell_ms: u32,
+    },
+    /// Run one probing leg: the controller asks for a fresh status first, refuses a closed
+    /// probe, writes the `G38.2` line alone and ends with `ProbeEnded` (ADR 658s decision 1).
+    Probe {
+        /// The axis.
+        axis: JogAxis,
+        /// The direction.
+        direction: crate::probe::ProbeSign,
+        /// The travel in mm, already checked.
+        travel: Millimetres,
+        /// The feed in mm/min.
+        feed: Feed,
     },
     /// Fire one low-power pulse where the head stands, the beam off again after `length`.
     Pulse {

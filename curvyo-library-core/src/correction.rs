@@ -21,6 +21,8 @@ pub enum Source {
     Typed,
     /// The maker typed the readings of a power meter (slice 12).
     Meter,
+    /// A probe cycle read it (slice 16).
+    Probe,
 }
 
 impl Source {
@@ -30,6 +32,7 @@ impl Source {
         match self {
             Self::Typed => "From your measurement",
             Self::Meter => "From the power meter readings",
+            Self::Probe => "From the probe",
         }
     }
 }
@@ -68,6 +71,15 @@ pub enum Measured {
         /// The meter's reading at the full `S`.
         measured: Watts,
     },
+    /// A probe cycle found a work offset (S16-C8): the system's `old` value on the axis and the
+    /// `new` one that puts the work zero at the probed point. A proposal of this kind has no
+    /// lengths: `commanded` and `measured` of the [`Proposal`] are 0 mm.
+    Offset {
+        /// The work offset of the axis now.
+        old: LengthMm,
+        /// The offset that puts the zero at the probed point.
+        new: LengthMm,
+    },
 }
 
 /// One measurement with its source and accuracy.
@@ -105,6 +117,8 @@ pub enum Quantity {
     Steps(StepsPerMm),
     /// Optical power in watts.
     Watts(Watts),
+    /// A work offset of one axis in mm.
+    Offset(LengthMm),
 }
 
 /// How far the new value is from the old.
@@ -113,6 +127,8 @@ pub enum Quantity {
 pub enum Change {
     /// Percent of the old value, from the rounded new value.
     Percent(f64),
+    /// The new value minus the old one, in mm (a work offset).
+    Difference(f64),
 }
 
 /// A proposed correction (never written by this crate).
@@ -160,8 +176,28 @@ impl Proposal {
     /// The change in percent.
     #[must_use]
     pub fn percent(&self) -> f64 {
-        let Change::Percent(v) = self.change;
-        v
+        match self.change {
+            Change::Percent(v) => v,
+            Change::Difference(_) => 0.0,
+        }
+    }
+
+    /// The old and the new work offset of an offset proposal.
+    #[must_use]
+    pub fn offset(&self) -> Option<(f64, f64)> {
+        match (self.old, self.new) {
+            (Quantity::Offset(old), Quantity::Offset(new)) => Some((old.0, new.0)),
+            _ => None,
+        }
+    }
+
+    /// The difference in mm of an offset proposal.
+    #[must_use]
+    pub fn difference(&self) -> Option<f64> {
+        match self.change {
+            Change::Difference(d) => Some(d),
+            Change::Percent(_) => None,
+        }
     }
 }
 
@@ -244,6 +280,7 @@ pub fn correct(m: &Measurement) -> Result<Outcome, MeasureError> {
             measured,
         } => (old, commanded, measured),
         Measured::Watts { old, measured } => return correct_watts(m, old, measured),
+        Measured::Offset { old, new } => return Ok(correct_offset(m, old, new)),
     };
     if !positive(measured.0) {
         return Err(MeasureError::NotPositive);
@@ -322,7 +359,40 @@ fn correct_watts(m: &Measurement, old: Watts, measured: Watts) -> Result<Outcome
     }))
 }
 
+/// The work-offset kind of [`correct`]: the offset is stored with three decimals; one that
+/// rounds to the old value gives `WithinTolerance`, else the difference is the proposal.
+fn correct_offset(m: &Measurement, old: LengthMm, new: LengthMm) -> Outcome {
+    let (old3, new3) = (round3(old.0), round3(new.0));
+    let zero = LengthMm(0.0);
+    let residual = LengthMm((new3 - old3).abs());
+    if residual.0 < 5e-4 {
+        return Outcome::WithinTolerance { residual };
+    }
+    Outcome::Propose(Proposal {
+        old: Quantity::Offset(LengthMm(old3)),
+        new: Quantity::Offset(LengthMm(new3)),
+        change: Change::Difference(round3(new3 - old3)),
+        commanded: zero,
+        measured: zero,
+        source: m.source,
+        accuracy: m.accuracy,
+        needs_second_entry: false,
+        far: false,
+    })
+}
+
 impl Measurement {
+    /// A work-offset measurement of a probe cycle (S16-C8): `old` and `new` offset of one axis,
+    /// `repeatability` the probe's accuracy.
+    #[must_use]
+    pub fn probed_offset(old: LengthMm, new: LengthMm, repeatability: LengthMm) -> Self {
+        Self {
+            what: Measured::Offset { old, new },
+            source: Source::Probe,
+            accuracy: Accuracy(repeatability),
+        }
+    }
+
     /// A power-scale measurement from a power meter: `measured` watts at the full `S` where the
     /// head has `old`.
     #[must_use]

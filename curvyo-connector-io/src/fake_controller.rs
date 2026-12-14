@@ -53,6 +53,8 @@ pub struct FakeController {
     head: FakeHead,
     /// When the go to point's pulse ends; `None` while none fires.
     pulse_until: Option<Duration>,
+    /// A probing leg was asked for: the fake has no probe and refuses it at the next step.
+    probe_asked: bool,
 }
 
 impl FakeController {
@@ -67,6 +69,7 @@ impl FakeController {
             homing_until: None,
             head: FakeHead::default(),
             pulse_until: None,
+            probe_asked: false,
         }
     }
 
@@ -171,6 +174,7 @@ impl FakeController {
             ControllerCommand::Fire { dwell_ms, .. } => {
                 self.pulse_until = Some(at + Duration::from_millis(u64::from(*dwell_ms)));
             }
+            ControllerCommand::Probe { .. } => self.probe_asked = true,
             ControllerCommand::Home => self.homing_until = Some(at + FAKE_HOMING),
             ControllerCommand::Jog {
                 axis,
@@ -230,6 +234,13 @@ impl FakeController {
     /// Lets time pass and returns the events that happened: the end of a homing, progress, the
     /// end of the job, or the alarm, after which the stream stops by itself.
     pub fn run_until(&mut self, at: Duration) -> Vec<Event> {
+        if std::mem::take(&mut self.probe_asked) {
+            return vec![Event::ProbeEnded(
+                curvyo_connector_core::ProbeResult::Refused {
+                    detail: "The fake controller cannot probe.".to_owned(),
+                },
+            )];
+        }
         if self.pulse_until.is_some_and(|until| at >= until) {
             self.pulse_until = None;
             return vec![Event::PulseEnded];

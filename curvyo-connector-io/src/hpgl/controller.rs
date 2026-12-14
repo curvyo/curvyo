@@ -204,6 +204,11 @@ impl Controller for HpglController {
                 detail: "A cutter does not jog".to_owned(),
             }],
             ControllerCommand::Pulse { .. } => vec![Event::PulseSkipped],
+            ControllerCommand::Probe { .. } => vec![Event::ProbeEnded(
+                curvyo_connector_core::ProbeResult::Refused {
+                    detail: "This controller cannot probe.".to_owned(),
+                },
+            )],
             ControllerCommand::Fire { .. } => vec![Event::FireRefused {
                 detail: "This controller cannot fire a test.".to_owned(),
             }],

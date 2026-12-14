@@ -232,6 +232,7 @@ impl Machine {
                 | Event::PulseFailed { .. }
                 | Event::PulseSkipped
                 | Event::FireRefused { .. }
+                | Event::ProbeEnded(_)
                 | Event::Stopped),
             ) => self.on_pulsing(event, out),
             (

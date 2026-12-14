@@ -396,6 +396,22 @@ export function useWorkbenches(editor: EditorSession) {
       /** One event of the step (a tick, a reading, a press, an end): the actions to do. */
       powerEvent: (id: string, event: string, ctx: string) =>
         run((session) => session.machine_power_event(id, event, ctx, Date.now())),
+      /** The Jog tab's Probe section (`specs/3q0n` slice 16): whether profile `id` has one, with its feed and plate. */
+      probeDefaults: (id: string) => getSession()?.machine_probe_defaults_json(id) ?? "null",
+      /** The legs of a probe request and the refusal that would stop it; nothing starts. */
+      probePlan: (request: string) => getSession()?.machine_probe_plan_json(request) ?? "{}",
+      /** Starts the cycle; it moves nothing. */
+      probeStart: (id: string, request: string) => run((session) => session.machine_probe_start(id, request)) ?? "{}",
+      /** The press of the current leg: the one message to send, or a refusal. */
+      probePress: (id: string) => run((session) => session.machine_probe_press(id)) ?? "{}",
+      /** What the controller said of the running leg: the next message, the proposal or the failure. */
+      probeEvent: (id: string, event: string) => run((session) => session.machine_probe_event(id, event)) ?? "{}",
+      /** The section's state. */
+      probeView: (id: string) => run((session) => session.machine_probe_view_json(id)) ?? "null",
+      /** The proposal of one axis, and with `apply` the one `SetPoint` that writes it. */
+      probeProposal: (id: string, request: string) => run((session) => session.machine_probe_proposal_json(id, request)) ?? "{}",
+      /** Ends the cycle; nothing was applied. */
+      probeEnd: (id: string) => void run((session) => session.machine_probe_end(id)),
       /** How many settings of `id` differ from the controller (the toggle's pending dot). */
       settingsChanged: (id: string) => getSession()?.machine_settings_changed(id) ?? 0,
       /** A command on the session's Settings model; the machines view follows (the profile's own

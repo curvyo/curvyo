@@ -228,6 +228,26 @@ pub(crate) fn before(text: &str, line: u32) -> Result<Modal, Unrebuildable> {
     Ok(modal)
 }
 
+/// The distance mode `line` leaves GRBL's parser in once taken: `Some(true)` when its last
+/// `G90` or `G91` word is `G91`, `Some(false)` for `G90`, `None` when it has neither (a `$` line
+/// such as `$J=G91 ...` is not a G-code block, `G91.1` is the arc mode).
+#[must_use]
+pub fn distance_word(line: &str) -> Option<bool> {
+    let stripped = strip(line);
+    if stripped.starts_with('$') {
+        return None;
+    }
+    words(&stripped)?
+        .iter()
+        .rev()
+        .filter(|(letter, _)| *letter == 'G')
+        .find_map(|(_, value)| match code(value) {
+            Some(900) => Some(false),
+            Some(910) => Some(true),
+            _ => None,
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -334,5 +354,24 @@ mod tests {
     fn a_refused_word_at_or_after_the_line_does_not_matter() {
         assert!(before("G0 X1 Y1\nG28\n", 2).is_ok());
         assert!(before("G0 X1 Y1\nG1 X2\nM2\n", 3).is_ok());
+    }
+
+    #[test]
+    fn the_distance_word_of_a_line_is_its_last_g90_or_g91() {
+        assert_eq!(distance_word("G91 G38.2 Z-45 F50"), Some(true));
+        assert_eq!(distance_word("g91g38.2x5f100"), Some(true));
+        assert_eq!(distance_word("G90"), Some(false));
+        assert_eq!(distance_word("G91 G0 X1 G90"), Some(false));
+        assert_eq!(distance_word("N10 G0G91 X1"), Some(true));
+        for none in [
+            "$J=G91 G21 X1 F100",
+            "G91.1",
+            "(G91) G0 X1",
+            "G0 X1 ; G91",
+            "M5",
+            "",
+        ] {
+            assert_eq!(distance_word(none), None, "{none}");
+        }
     }
 }

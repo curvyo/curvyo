@@ -12,6 +12,8 @@ pub const RX_BUDGET: usize = 120;
 struct Entry {
     job_line: u32,
     bytes: usize,
+    /// The distance word of the line: `Some(true)` for `G91`, `Some(false)` for `G90`.
+    distance: Option<bool>,
 }
 
 /// The lines in flight, oldest first. An empty line (nothing left after preparation) takes no
@@ -22,6 +24,8 @@ pub struct Flow {
     in_flight: VecDeque<Entry>,
     used: usize,
     answered: u32,
+    /// The distance word of the line answered last.
+    last_distance: Option<bool>,
 }
 
 impl Flow {
@@ -33,12 +37,33 @@ impl Flow {
 
     /// A job line was written with `bytes` bytes (its newline included), or is empty (`0`).
     pub fn push(&mut self, job_line: u32, bytes: usize) {
+        self.push_line(job_line, bytes, None);
+    }
+
+    /// As [`Flow::push`], for a line whose distance word (`G90` or `G91`) is `distance`.
+    pub fn push_line(&mut self, job_line: u32, bytes: usize, distance: Option<bool>) {
         if bytes == 0 && self.in_flight.is_empty() {
             self.answered += 1;
         } else {
-            self.in_flight.push_back(Entry { job_line, bytes });
+            self.in_flight.push_back(Entry {
+                job_line,
+                bytes,
+                distance,
+            });
             self.used += bytes;
         }
+    }
+
+    /// The distance word of the line answered last.
+    #[must_use]
+    pub fn last_distance(&self) -> Option<bool> {
+        self.last_distance
+    }
+
+    /// Whether a line with `G91` waits for its answer.
+    #[must_use]
+    pub fn relative_in_flight(&self) -> bool {
+        self.in_flight.iter().any(|e| e.distance == Some(true))
     }
 
     /// GRBL answered (`ok` or `error`) the oldest line: its job line, or `None` when no line was
@@ -46,6 +71,7 @@ impl Flow {
     pub fn answer(&mut self) -> Option<u32> {
         let entry = self.in_flight.pop_front()?;
         self.used -= entry.bytes;
+        self.last_distance = entry.distance;
         self.answered += 1;
         while self.in_flight.front().is_some_and(|e| e.bytes == 0) {
             self.in_flight.pop_front();

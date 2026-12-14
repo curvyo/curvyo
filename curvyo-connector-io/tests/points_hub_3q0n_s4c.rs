@@ -19,8 +19,9 @@ fn ask(c: &mut Connection, message: &Message) -> Message {
     c.request(message, Instant::now() + WAIT).unwrap()
 }
 
+/// The text the connector wrote, without the realtime status poll `?` (polls come and go with the load).
 fn sent(pty: &VirtualPty) -> String {
-    String::from_utf8_lossy(&pty.received.lock().unwrap().clone()).into_owned()
+    String::from_utf8_lossy(&pty.received.lock().unwrap().clone()).replace('?', "")
 }
 
 fn lines_with(pty: &VirtualPty, word: &str) -> usize {

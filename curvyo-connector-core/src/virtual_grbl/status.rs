@@ -85,7 +85,7 @@ pub(super) fn report(g: &mut VirtualGrbl) {
     }
     // GRBL 1.1 prints `Pn:` while an input pin is active: the probe, when the tool is at or
     // below the plate's top.
-    if g.probe_z.is_some_and(|plate| p[2] <= plate + 1e-9) {
+    if g.scene.touches(p) {
         text += "|Pn:P";
     }
     // The override block comes now and then; only there is an absent `A:` an "off".

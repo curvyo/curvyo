@@ -36,7 +36,7 @@ impl GrblController {
         let busy = self.stream.is_some()
             || self.stop.is_some()
             || self.jog.is_some()
-            || self.pulse.is_some()
+            || self.pulsing()
             || self.recheck.is_some()
             || self.read.is_some()
             || self.write.is_some()

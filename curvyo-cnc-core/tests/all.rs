@@ -13,6 +13,8 @@ mod acceptance_0161_slice15_tester;
 mod acceptance_0161_tester;
 #[path = "acceptance_3q0n_s15_tester.rs"]
 mod acceptance_3q0n_s15_tester;
+#[path = "acceptance_3q0n_s16_tester.rs"]
+mod acceptance_3q0n_s16_tester;
 #[path = "acceptance_3q0n_s1b_tester.rs"]
 mod acceptance_3q0n_s1b_tester;
 #[path = "acceptance_3q0n_s3_tester.rs"]
