@@ -1,0 +1,334 @@
+//! The routes that carry a sign-in through the provider (ADR k68q note 2026-12-14 decisions 5, 6):
+//! the start answers the provider's URL as JSON, the callback ends in a redirect.
+//!
+//! The redirect's fragment holds our own words and nothing the provider sent.
+
+use std::net::IpAddr;
+use std::sync::Arc;
+
+use axum::body::Body;
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, LOCATION, RETRY_AFTER};
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{IntoResponse, Response};
+use curvyo_account_core::audit::Failure;
+use curvyo_account_core::callback::{CallbackError, Query};
+use curvyo_account_core::claims::Filters;
+use curvyo_account_core::transaction::Transaction;
+use curvyo_account_core::{ProviderId, Reference, Secret, TokenHash};
+use serde::Deserialize;
+use serde_json::json;
+
+use crate::accounts_signin::{CallbackAnswer, Message, SignIn, SignInAnswer, StartAnswer};
+use crate::api::{BODY_MAX, ask, invalid, json, session_token, with_cookies, with_header};
+use crate::clock;
+use crate::cookies;
+use crate::entropy;
+use crate::oidc::{self, ExchangeError, Ready};
+use crate::oidc_http::CALL_TIMEOUT;
+use crate::oidc_registry::Look;
+use crate::routes::AppState;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StartBody {
+    provider: String,
+}
+
+/// `POST /api/oidc/start`: the throttle, the provider's discovery, a transaction and the URL.
+pub(crate) async fn start(
+    state: &AppState,
+    source: IpAddr,
+    headers: &HeaderMap,
+    body: Body,
+) -> Response {
+    let Ok(bytes) = axum::body::to_bytes(body, BODY_MAX).await else {
+        return invalid();
+    };
+    let Some(provider) = serde_json::from_slice::<StartBody>(&bytes)
+        .ok()
+        .and_then(|b| ProviderId::new(&b.provider))
+        .filter(|id| state.oidc.config(id).is_some())
+    else {
+        return invalid();
+    };
+    match ask(state, |reply| Message::Start { source, reply }).await {
+        Some(StartAnswer::Go) => {}
+        Some(StartAnswer::Wait(wait)) => return throttled(wait),
+        None => return unavailable(),
+    }
+    let Some(ready) = state.oidc.ready(&provider, Look::Recheck).await else {
+        return unavailable();
+    };
+    let Some((id, transaction)) =
+        new_transaction(provider, session_token(headers).map(|t| t.hash()))
+    else {
+        return unavailable();
+    };
+    let location = ready.authorization_url(&transaction);
+    let id_text = id.to_text();
+    match ask(state, |reply| Message::Begin {
+        id,
+        transaction: Box::new(transaction),
+        reply,
+    })
+    .await
+    {
+        Some(true) => with_cookies(
+            json(StatusCode::OK, &json!({ "location": location })),
+            &[cookies::transaction_set(&id_text)],
+        ),
+        Some(false) => throttled(60),
+        None => unavailable(),
+    }
+}
+
+/// 429 with the wait in the body and in `Retry-After`.
+fn throttled(wait: u64) -> Response {
+    with_header(
+        json(
+            StatusCode::TOO_MANY_REQUESTS,
+            &json!({"outcome": "throttled", "wait": wait}),
+        ),
+        RETRY_AFTER,
+        &wait.to_string(),
+    )
+}
+
+/// 503: the provider cannot be reached.
+fn unavailable() -> Response {
+    json(
+        StatusCode::SERVICE_UNAVAILABLE,
+        &json!({"outcome": "unreachable"}),
+    )
+}
+
+/// A transaction under a fresh id, every secret from the server's own entropy.
+fn new_transaction(
+    provider: ProviderId,
+    replaces: Option<TokenHash>,
+) -> Option<(Secret, Transaction)> {
+    let id = Secret(entropy::bytes()?);
+    let transaction = Transaction {
+        provider,
+        state: Secret(entropy::bytes()?),
+        nonce: Secret(entropy::bytes()?),
+        verifier: Secret(entropy::bytes()?),
+        created: clock::now(),
+        replaces,
+    };
+    Some((id, transaction))
+}
+
+/// What the callback's query holds; values are percent-decoded.
+#[derive(Default)]
+struct Params {
+    code: Option<String>,
+    state: String,
+    iss: Option<String>,
+    error: Option<String>,
+}
+
+fn params(query: &str) -> Params {
+    let mut out = Params::default();
+    for (key, value) in form_urlencoded::parse(query.as_bytes()) {
+        let value = value.into_owned();
+        match key.as_ref() {
+            "code" if out.code.is_none() => out.code = Some(value),
+            "state" if out.state.is_empty() => out.state = value,
+            "iss" if out.iss.is_none() => out.iss = Some(value),
+            "error" if out.error.is_none() => out.error = Some(value),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// How a callback ended, for the fragment.
+enum Outcome {
+    Ok,
+    Refused(Reference),
+    Unreachable,
+    Throttled(u64),
+    Incomplete,
+}
+
+/// `GET /api/oidc/callback`: always a `303` to the page, the transaction cookie cleared.
+pub(crate) async fn callback(
+    state: &AppState,
+    source: IpAddr,
+    headers: &HeaderMap,
+    query: &str,
+) -> Response {
+    let id =
+        cookies::read(headers, cookies::TRANSACTION_COOKIE).and_then(|v| Secret::from_text(&v));
+    let mut cookies_out = vec![cookies::transaction_clear()];
+    let (provider, outcome) =
+        match ask(state, |reply| Message::Callback { source, id, reply }).await {
+            Some(CallbackAnswer::Taken(transaction)) => {
+                let provider = transaction.provider.clone();
+                let (outcome, session) = finish(state, source, &params(query), *transaction).await;
+                if let Some(token) = session {
+                    cookies_out.push(cookies::session_set(&token.to_text()));
+                }
+                (Some(provider), outcome)
+            }
+            Some(CallbackAnswer::Blocked(wait)) => (None, Outcome::Throttled(wait)),
+            Some(CallbackAnswer::NoTransaction) => (None, Outcome::Incomplete),
+            None => (None, Outcome::Unreachable),
+        };
+    redirect(state, provider.as_ref(), &outcome, &cookies_out)
+}
+
+/// Records the failed sign-in (counted by the throttle or not) before the answer is sent.
+async fn fail(
+    state: &AppState,
+    source: IpAddr,
+    provider: &ProviderId,
+    reason: Failure,
+    counted: bool,
+) {
+    let provider = Some(provider.clone());
+    ask(state, |reply| Message::Failed {
+        source,
+        provider,
+        reason,
+        counted,
+        reply,
+    })
+    .await;
+}
+
+/// The checks and the exchange of a callback whose transaction was found.
+async fn finish(
+    state: &AppState,
+    source: IpAddr,
+    params: &Params,
+    transaction: Transaction,
+) -> (Outcome, Option<Secret>) {
+    let provider = transaction.provider.clone();
+    let replaces = transaction.replaces;
+    let Some(ready) = state.oidc.ready(&provider, Look::Cached).await else {
+        fail(state, source, &provider, Failure::ProviderError, false).await;
+        return (Outcome::Unreachable, None);
+    };
+    let query = Query {
+        error: params.error.as_deref(),
+        state: &params.state,
+        iss: params.iss.as_deref(),
+    };
+    if let Err(error) = oidc::check_query(&query, &transaction.state, &ready) {
+        let reason = match error {
+            CallbackError::ProviderError => Failure::ProviderError,
+            CallbackError::State => Failure::State,
+            CallbackError::Issuer => Failure::Issuer,
+        };
+        fail(state, source, &provider, reason, true).await;
+        return (Outcome::Incomplete, None);
+    }
+    let Some(code) = params.code.clone() else {
+        fail(state, source, &provider, Failure::Token, true).await;
+        return (Outcome::Incomplete, None);
+    };
+    match exchange(Arc::clone(&ready), code, transaction).await {
+        Ok(claims) => sign_in(state, source, &provider, &ready, (claims, replaces)).await,
+        Err(ExchangeError::Unreachable(_)) => {
+            fail(state, source, &provider, Failure::ProviderError, false).await;
+            (Outcome::Unreachable, None)
+        }
+        Err(ExchangeError::Token) => {
+            fail(state, source, &provider, Failure::Token, true).await;
+            (Outcome::Incomplete, None)
+        }
+        Err(ExchangeError::IdToken) => {
+            fail(state, source, &provider, Failure::IdToken, true).await;
+            (Outcome::Incomplete, None)
+        }
+    }
+}
+
+/// The blocking exchange on its own thread, under the same 10 s as every call.
+async fn exchange(
+    ready: Arc<Ready>,
+    code: String,
+    transaction: Transaction,
+) -> Result<curvyo_account_core::claims::Claims, ExchangeError> {
+    let work = tokio::task::spawn_blocking(move || ready.exchange(&code, &transaction));
+    match tokio::time::timeout(CALL_TIMEOUT, work).await {
+        Ok(Ok(result)) => result,
+        Ok(Err(_)) | Err(_) => Err(ExchangeError::Unreachable(
+            crate::oidc_http::HttpError::Timeout,
+        )),
+    }
+}
+
+/// Hands verified claims to the accounts task and maps its answer.
+async fn sign_in(
+    state: &AppState,
+    source: IpAddr,
+    provider: &ProviderId,
+    ready: &Ready,
+    (claims, replaces): (curvyo_account_core::claims::Claims, Option<TokenHash>),
+) -> (Outcome, Option<Secret>) {
+    let Some(config) = state.oidc.config(provider) else {
+        return (Outcome::Incomplete, None);
+    };
+    let sign_in = SignIn {
+        provider: provider.clone(),
+        issuer: ready.issuer_text().to_owned(),
+        filters: Filters {
+            email_domain: config.email_domain.clone(),
+            allow_group: config.allow_group.clone(),
+        },
+        claims,
+        source,
+        replaces,
+    };
+    match ask(state, |reply| Message::Verified {
+        sign_in: Box::new(sign_in),
+        reply,
+    })
+    .await
+    {
+        Some(SignInAnswer::Signed(token)) => (Outcome::Ok, Some(token)),
+        Some(SignInAnswer::Refused(reference)) => (Outcome::Refused(reference), None),
+        Some(SignInAnswer::Incomplete) | None => (Outcome::Incomplete, None),
+    }
+}
+
+/// The `303` to `<public_url>/#signin=<outcome>&provider=<id>[&ref=<REF>|&wait=<s>]`: keys in
+/// that order, only our own words, a configured id, a random reference and a number.
+fn redirect(
+    state: &AppState,
+    provider: Option<&ProviderId>,
+    outcome: &Outcome,
+    cookies_out: &[String],
+) -> Response {
+    let (word, extra) = match outcome {
+        Outcome::Ok => ("ok", String::new()),
+        Outcome::Refused(reference) => ("refused", format!("&ref={reference}")),
+        Outcome::Unreachable => ("unreachable", String::new()),
+        Outcome::Throttled(wait) => ("throttled", format!("&wait={wait}")),
+        Outcome::Incomplete => ("incomplete", String::new()),
+    };
+    let base = state
+        .identity
+        .1
+        .as_ref()
+        .map_or_else(String::new, ToString::to_string);
+    let provider = provider.map_or("", ProviderId::as_str);
+    let location = format!("{base}/#signin={word}&provider={provider}{extra}");
+    let mut response = (StatusCode::SEE_OTHER, Body::empty()).into_response();
+    let headers = response.headers_mut();
+    if let Ok(value) = location.parse() {
+        headers.insert(LOCATION, value);
+    }
+    headers.insert(
+        CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-store"),
+    );
+    headers.insert(
+        CONTENT_TYPE,
+        axum::http::HeaderValue::from_static("application/json"),
+    );
+    with_cookies(response, cookies_out)
+}

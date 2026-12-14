@@ -41,6 +41,22 @@ http-body = "1"
 # decision 4); already in the workspace.
 toml.workspace = true
 tokio = { version = "1", features = ["fs", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+# ADR k68q decision 8 (note 2026-12-14): the OpenID Connect relying party, only in this crate.
+# MIT; `default-features = false` and no feature: no `reqwest`, no `curl`, no `ureq` 2 (the HTTP
+# calls go through a closure on our `ureq` 3 agent, `oidc_http.rs`). Pulls `rsa` 0.9 (RUSTSEC-2023-0071,
+# ignored in `deny.toml`, release-blocking: `scripts/check_release_blockers.py`).
+openidconnect = { version = "4.1", default-features = false }
+# The agent of those calls: blocking, rustls on the `ring` provider with the operating system's
+# roots, as `curvyo-storage-io`'s (already locked; MIT OR Apache-2.0).
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+rustls-native-certs = "0.8"
+# `set_time_fn` of the ID token verifier takes a `chrono::DateTime<Utc>`; `openidconnect` does not
+# re-export `chrono` (already locked, MIT OR Apache-2.0).
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+# The query of the callback is percent-decoded by this crate (locked through `url`; MIT OR
+# Apache-2.0); axum's own `query` feature is off.
+form_urlencoded = "1"
 
 [dev-dependencies]
 # The criterion 24 test seals the updates of a real document holding the marker text and colour;
@@ -48,6 +64,10 @@ tokio = { version = "1", features = ["fs", "macros", "net", "rt-multi-thread", "
 curvyo-document-core = { path = "../curvyo-document-core", version = "0.1.0" }
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 tempfile = "3"
+# The test provider signs ID tokens (`tests/support/oidc_provider.rs`); both locked.
+ring = "0.17"
+# The test provider encodes the JWK `n` and the token parts as base64url (locked).
+base64 = { version = "0.22", default-features = false, features = ["alloc"] }
 tokio-tungstenite = "0.30"
 
 [target.'cfg(target_os = "linux")'.dependencies]

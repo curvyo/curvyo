@@ -1,0 +1,8 @@
+{
+  "kty": "RSA",
+  "kid": "weak",
+  "use": "sig",
+  "alg": "RS256",
+  "n": "61Sf_pGFopIwSAi8b8ATUztLcYNFB8jNZoWCBW28Dp_px3TPK-h_TO_qYs-lHYcqQg82dmOV661YOmzbAX8eTxwjN9AJdD1BAqf832WMiFA5AMZyuenrDTkG4L48o-yKQQRkyH0SwDaA1qI5j3XckiXJc5Nku8UQP9eRlC1Iops",
+  "e": "AQAB"
+}

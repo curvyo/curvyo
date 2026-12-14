@@ -343,6 +343,7 @@ jobs:
         run: |
           python3 -I scripts/test_check_docs.py
           python3 -I scripts/check_docs.py
+          python3 -I scripts/test_check_release_blockers.py
 
       # One `cargo fmt` per package: `--all` hands every source file of the
       # workspace to a single rustfmt call, which exceeds the Windows command
@@ -418,6 +419,16 @@ jobs:
               echo "$crate: [$got]"
             fi
           done
+          # ADR k68q decision 8: `openidconnect` is a direct normal dependency of curvyo-sync-server
+          # and of no other member.
+          holders=$(echo "$meta" | jq -r '[.packages[] | select(any(.dependencies[];
+            .name == "openidconnect" and (.kind == null or .kind == "build"))) | .name] | sort | join(",")')
+          if [ "$holders" != "curvyo-sync-server" ]; then
+            echo "::error::openidconnect is a dependency of [$holders], allowed is [curvyo-sync-server] (ADR k68q decision 8)"
+            status=1
+          else
+            echo "openidconnect: [$holders]"
+          fi
           exit $status
 
   # ADR 0075 decision 1 (`specs/0135` criterion 50): the job never needs a model. The model
@@ -555,6 +566,14 @@ jobs:
           if [ "$crate" = curvyo-crypto-core ] || [ "$crate" = curvyo-sync-core ] || [ "$crate" = curvyo-account-core ]; then
             if echo "$tree_output" | grep -E '^(getrandom|rand_core) v'; then
               echo "::error::$crate pulls a randomness source into its wasm32-unknown-unknown tree (see the match above)"
+              exit 1
+            fi
+          fi
+          # ADR k68q decision 8: the OpenID library and what it pulls (a clock, `rsa`, a second
+          # randomness stack) live in curvyo-sync-server only, never in the pure account crate.
+          if [ "$crate" = curvyo-account-core ]; then
+            if echo "$tree_output" | grep -E '^(openidconnect|oauth2|rsa|chrono) v'; then
+              echo "::error::$crate pulls the OpenID stack into its wasm32-unknown-unknown tree (see the match above)"
               exit 1
             fi
           fi

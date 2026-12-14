@@ -15,6 +15,10 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+pub mod oidc_cloud;
+pub mod oidc_provider;
+pub mod oidc_tokens;
+
 use curvyo_crypto_core::IdentityKeys;
 use curvyo_document_core::{Document, DocumentVersion, pack, unpack};
 use curvyo_sync_core::{

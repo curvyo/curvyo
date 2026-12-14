@@ -16,9 +16,12 @@ path = "tests/all.rs"
 [lints]
 workspace = true
 
-# ADR 1zr0 note 2026-12-13 decision 1: serde, serde_json and thiserror only (`sha2` and `base64`
-# join at their first use in slice b). No `getrandom`: the caller passes in every byte of entropy.
+# ADR 1zr0 note 2026-12-13 decision 1 and note 2026-12-14: serde, serde_json and thiserror, and
+# from slice b `sha2` (token digests, locked) and `base64` (base64url cookies, locked). No
+# `getrandom`: the caller passes in every byte of entropy.
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+sha2.workspace = true
+base64 = { version = "0.22", default-features = false, features = ["alloc"] }

@@ -4,7 +4,6 @@
 use curvyo_sync_core::RoomId;
 
 use super::{Hub, HubError};
-use crate::accounts_store::{quotas_of, save_settings};
 use crate::admin_wire::{ErrorWord, Reply, Request, RoomRow};
 
 impl Hub {
@@ -13,8 +12,11 @@ impl Hub {
         Ok(match request {
             Request::Rooms => Reply::Rooms(self.room_rows()),
             Request::DeleteRoom(room) => self.admin_delete(room)?,
-            Request::Settings => Reply::Settings(self.settings),
-            Request::SettingsSet { key, value } => self.admin_set(key, value),
+            // The accounts task answers the rest (`admin_socket.rs` routes by `Request::for_hub`).
+            Request::Settings
+            | Request::SettingsSet { .. }
+            | Request::Accounts
+            | Request::Identities => Reply::Error(ErrorWord::UnknownCommand),
         })
     }
 
@@ -55,26 +57,5 @@ impl Hub {
         } else {
             Reply::Error(ErrorWord::Store)
         })
-    }
-
-    /// A settings change: validated, written first, then given to the relay (ADR 1zr0 note
-    /// 2026-12-13 decision 4); a failed write changes nothing.
-    fn admin_set(
-        &mut self,
-        key: curvyo_account_core::SettingKey,
-        value: Option<curvyo_account_core::Bytes>,
-    ) -> Reply {
-        let Ok(next) = self.settings.with(key, value) else {
-            return Reply::Error(ErrorWord::Invalid);
-        };
-        if let Err(error) = save_settings(&self.data, &next) {
-            self.log.line(&format!(
-                "the instance settings could not be written: {error}"
-            ));
-            return Reply::Error(ErrorWord::Store);
-        }
-        self.settings = next;
-        self.relay.set_quotas(quotas_of(&next));
-        Reply::Settings(next)
     }
 }

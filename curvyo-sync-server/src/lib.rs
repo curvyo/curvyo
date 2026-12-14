@@ -10,24 +10,38 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod accounts_lines;
+mod accounts_signin;
 mod accounts_store;
+mod accounts_task;
 #[cfg(unix)]
 mod admin_command;
 #[cfg(unix)]
 mod admin_socket;
 mod admin_text;
+mod admin_text_accounts;
 mod admin_wire;
+mod admin_wire_accounts;
 mod announce;
+mod api;
+mod api_oidc;
 mod backup_file;
+mod clock;
 mod config;
+mod config_accounts;
 mod config_file;
+mod cookies;
 mod data_dir;
+mod entropy;
 mod forwarded;
 mod headers;
 mod health;
 mod healthcheck;
 mod hub;
 mod log;
+mod oidc;
+mod oidc_http;
+mod oidc_registry;
 mod outbox;
 mod public_url;
 mod room_files;
@@ -42,7 +56,8 @@ mod web_response;
 mod well_known;
 
 pub use accounts_store::{
-    ACCOUNTS_DIR, ACCOUNTS_FILE, SettingsStoreError, load_settings, quotas_of, save_settings,
+    ACCOUNTS_DIR, ACCOUNTS_FILE, AUDIT_FILE, SESSIONS_FILE, SettingsStoreError, load_settings,
+    quotas_of, save_settings,
 };
 #[cfg(unix)]
 pub use admin_command::{ADMIN_USAGE, run as admin};
@@ -52,6 +67,7 @@ pub use announce::Bus;
 pub use config::{
     CONFIG_VARIABLE, Config, ConfigError, DEFAULT_DATA, DEFAULT_LISTEN, USAGE, variable,
 };
+pub use config_accounts::{ClientSecret, OidcProvider};
 pub use data_dir::{DATA_FORMAT, DataDir, DataDirError, LOCK, MARKER, Opened};
 pub use forwarded::{BadProxy, TrustedProxy, client_address};
 pub use healthcheck::healthcheck;

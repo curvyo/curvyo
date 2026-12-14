@@ -1,7 +1,7 @@
 //! Deleting a room over real sockets and a real data directory (plan task Q3, criterion 12, ADR
 //! 17n3 decision 7, ADR rz9m decision 1): an admin's `DeleteRoom` leaves a tombstone and an empty
 //! directory, a stranger cannot create the id again, a crash between the tombstone and the removal
-//! is finished at the start, a format 1 directory migrates by its marker alone and format 3 is
+//! is finished at the start, a format 1 directory migrates by its marker alone and format 4 is
 //! refused.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]

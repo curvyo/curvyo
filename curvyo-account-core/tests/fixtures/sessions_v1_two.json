@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "sessions": [
+    {
+      "hash": "630dcd2966c4336691125448bbb25b4ff412a49c732db2c8abc1b8581bd710dd",
+      "account": "00112233445566778899aabbccddeeff",
+      "kind": "browser",
+      "created": 1797235200,
+      "last_use": 1797235200,
+      "admin_until": 1797278400
+    },
+    {
+      "hash": "72dbb7336c76780023f83da4c355f2eeea85733b13d3477697917790c1229084",
+      "account": "ffeeddccbbaa99887766554433221100",
+      "kind": "browser",
+      "created": 1797231600,
+      "last_use": 1797235200,
+      "admin_until": null
+    }
+  ]
+}

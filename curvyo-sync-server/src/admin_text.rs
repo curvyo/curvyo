@@ -1,7 +1,8 @@
 //! The admin command's texts: sizes, UTC times and the lines of each answer (UX notes 7.6).
 
-use curvyo_account_core::{Bytes, InstanceSettings, SettingKey};
+use curvyo_account_core::{Bytes, Effective, InstanceSettings, SettingKey};
 
+use crate::admin_text_accounts::{account_setting_now, creation_line, login_line};
 use crate::admin_wire::RoomRow;
 
 const UNITS: [(&str, u64); 4] = [
@@ -100,11 +101,13 @@ pub(crate) fn rooms_table(rooms: &[RoomRow]) -> String {
 }
 
 /// The `settings` listing.
-pub(crate) fn settings_lines(settings: &InstanceSettings) -> String {
+pub(crate) fn settings_lines(settings: &InstanceSettings, effective: Effective) -> String {
     format!(
-        "Room quota: {}\nTotal quota: {}",
+        "Room quota: {}\nTotal quota: {}\n{}\n{}",
         exact(settings.room_quota.0),
-        quota_or_off(settings.total_quota)
+        quota_or_off(settings.total_quota),
+        login_line(settings, effective),
+        creation_line(settings)
     )
 }
 
@@ -113,11 +116,18 @@ fn quota_or_off(value: Option<Bytes>) -> String {
 }
 
 /// The answer to `settings set`: "Room quota is now 5 GB."
-pub(crate) fn settings_now(key: SettingKey, settings: &InstanceSettings) -> String {
+pub(crate) fn settings_now(
+    key: SettingKey,
+    settings: &InstanceSettings,
+    unreachable: &[String],
+) -> String {
     match key {
         SettingKey::RoomQuota => format!("Room quota is now {}.", exact(settings.room_quota.0)),
         SettingKey::TotalQuota => {
             format!("Total quota is now {}.", quota_or_off(settings.total_quota))
+        }
+        SettingKey::Login | SettingKey::CreateOnFirstLogin => {
+            account_setting_now(key, settings, unreachable)
         }
     }
 }
@@ -197,20 +207,21 @@ mod tests {
     #[test]
     fn settings_read_as_the_note_says() {
         let settings = InstanceSettings::default();
+        let effective = curvyo_account_core::effective_login(settings.login, 0, false);
         assert_eq!(
-            settings_lines(&settings),
-            "Room quota: 2 GB\nTotal quota: off"
+            settings_lines(&settings, effective),
+            "Room quota: 2 GB\nTotal quota: off\nLogin: off\nAccounts at first sign-in: not created"
         );
         let raised = InstanceSettings {
             room_quota: Bytes(5_000_000_000),
-            total_quota: None,
+            ..InstanceSettings::default()
         };
         assert_eq!(
-            settings_now(SettingKey::RoomQuota, &raised),
+            settings_now(SettingKey::RoomQuota, &raised, &[]),
             "Room quota is now 5 GB."
         );
         assert_eq!(
-            settings_now(SettingKey::TotalQuota, &raised),
+            settings_now(SettingKey::TotalQuota, &raised, &[]),
             "Total quota is now off."
         );
     }

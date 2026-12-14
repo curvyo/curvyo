@@ -6,8 +6,10 @@ use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
+use curvyo_account_core::AdminName;
 use curvyo_sync_core::LimitConfig;
 
+use crate::config_accounts::{self, OidcProvider};
 use crate::config_file;
 use crate::forwarded::TrustedProxy;
 use crate::public_url::PublicUrl;
@@ -72,6 +74,10 @@ pub struct Config {
     pub discovery: bool,
     /// The limits against strangers.
     pub limits: LimitConfig,
+    /// The `OpenID` providers (`[[oidc]]`, file only, ADR k68q note 2026-12-14 decision 2).
+    pub oidc: Vec<OidcProvider>,
+    /// Who is an admin (`[[admin]]`, file only).
+    pub admins: Vec<AdminName>,
 }
 
 /// Why the settings are not a configuration.
@@ -97,6 +103,10 @@ pub enum ConfigError {
     /// The settings file names a key the server does not know.
     #[error("unknown setting `{0}`")]
     UnknownKey(String),
+    /// An `[[oidc]]` or `[[admin]]` entry is not valid; the text names the key and the provider id,
+    /// never a secret.
+    #[error("{0}")]
+    Accounts(String),
     /// A setting's value is not of its kind.
     #[error("setting `{key}` {reason}")]
     BadValue {
@@ -117,15 +127,37 @@ impl Config {
         args: impl IntoIterator<Item = String>,
         env: impl Fn(&str) -> Option<String>,
     ) -> Result<Self, ConfigError> {
+        Self::build(args, env, true)
+    }
+
+    /// As [`Config::from_args_and_env`] without reading the providers' client secret files: the
+    /// operator's command needs the data directory only and may run as another user than the
+    /// server.
+    ///
+    /// # Errors
+    /// See [`ConfigError`].
+    pub fn for_command(
+        args: impl IntoIterator<Item = String>,
+        env: impl Fn(&str) -> Option<String>,
+    ) -> Result<Self, ConfigError> {
+        Self::build(args, env, false)
+    }
+
+    fn build(
+        args: impl IntoIterator<Item = String>,
+        env: impl Fn(&str) -> Option<String>,
+        read_secrets: bool,
+    ) -> Result<Self, ConfigError> {
         let flags = flags(args)?;
-        let file = match flags
+        let (file, tables) = match flags
             .get("config")
             .cloned()
             .or_else(|| env(CONFIG_VARIABLE))
         {
             Some(path) => config_file::read(&PathBuf::from(path))?,
-            None => BTreeMap::new(),
+            None => Default::default(),
         };
+        let accounts = config_accounts::check(&tables, read_secrets)?;
         let value = |key: &str| {
             flags
                 .get(key)
@@ -143,6 +175,8 @@ impl Config {
             name: name(value("name"))?,
             discovery: switch(value("discovery").as_deref(), "discovery", true)?,
             limits: limits(&value)?,
+            oidc: accounts.providers,
+            admins: accounts.admins,
         })
     }
 

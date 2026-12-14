@@ -1,0 +1,8 @@
+{
+  "kty": "EC",
+  "kid": "p-384",
+  "use": "sig",
+  "crv": "P-384",
+  "x": "ZVoR5qNNMimftMojZqmBT6KJKEtVlgc8fML0hfm98_iDRciGD2ITK6DCR7-WaMxr",
+  "y": "1D1fw13BYeaD-hVGhsvdQYhi22XIlH_YfPItg6g-xg0tS6vmkJ6sr5BQb2doYbr8"
+}

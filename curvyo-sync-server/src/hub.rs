@@ -9,14 +9,11 @@
 //! request, one answer.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use curvyo_account_core::InstanceSettings;
-
 use curvyo_sync_core::{
-    Backups, ClientFrame, ConnectionId, Millis, PairSlots, Relay, RelayOutput, RoomId, Source,
-    StoreOp,
+    Backups, ClientFrame, ConnectionId, Millis, PairSlots, Quotas, Relay, RelayOutput, RoomId,
+    Source, StoreOp,
 };
 
 /// The time between two `Tick`s.
@@ -65,6 +62,14 @@ pub(crate) enum ToHub {
         /// Where the answer goes.
         reply: oneshot::Sender<Reply>,
     },
+    /// The accounts task wrote a changed quota: the relay takes it, then `done` is answered, so
+    /// the admin's answer says the quota is in force.
+    SetQuotas {
+        /// The quotas now in force.
+        quotas: Quotas,
+        /// Answered once the relay holds them.
+        done: oneshot::Sender<()>,
+    },
     /// A second passed: pairing slots whose lifetime ended are refused as expired, and
     /// connections not admitted in time are closed.
     Tick,
@@ -97,9 +102,6 @@ pub(crate) struct Hub {
     /// Backup connections.
     backup_connections: BTreeSet<ConnectionId>,
     log: Log,
-    /// The data directory and the instance settings, for the admin socket's settings changes.
-    data: PathBuf,
-    settings: InstanceSettings,
 }
 
 #[path = "hub_admin.rs"]
@@ -125,16 +127,7 @@ impl Hub {
             pairs: BTreeSet::new(),
             backup_connections: BTreeSet::new(),
             log,
-            data: PathBuf::new(),
-            settings: InstanceSettings::default(),
         }
-    }
-
-    /// The hub with the data directory and the instance settings it read at the start.
-    pub(crate) fn with_settings(mut self, data: PathBuf, settings: InstanceSettings) -> Self {
-        self.data = data;
-        self.settings = settings;
-        self
     }
 
     /// Handles messages until every sender is gone (all sockets closed and the server stopped),
@@ -186,6 +179,10 @@ impl Hub {
             ToHub::Admin { request, reply } => {
                 // A closed reply channel is a command that gave up; the change stands.
                 let _ = reply.send(self.admin(request)?);
+            }
+            ToHub::SetQuotas { quotas, done } => {
+                self.relay.set_quotas(quotas);
+                let _ = done.send(());
             }
             ToHub::Tick => {
                 let out = self.pairing.expire(now());
