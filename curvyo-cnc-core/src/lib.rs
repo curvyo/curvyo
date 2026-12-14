@@ -14,6 +14,9 @@ mod bore;
 mod builtins;
 mod chamfer;
 mod chamfer_options;
+mod change_sequence;
+mod change_setup;
+mod change_setup_file;
 mod checks;
 mod clearing;
 mod cutter_checks;
@@ -69,6 +72,14 @@ pub use bore::{BoreRings, bore_item};
 pub use builtins::{BUILTINS, Builtin, DEFAULT_BUILTIN, GENERIC_GRBL_ROUTER, builtin};
 pub use chamfer::chamfer_item;
 pub use chamfer_options::width_limit;
+pub use change_sequence::{
+    Actor, Approach, ChangeSequence, HoldKind, Occasion, ProbeLine, Step, StepKind, sequence,
+};
+pub use change_setup::{
+    ChangeSetup, DEFAULT_SPIN_DOWN_S, MachineTravel, MachineXy, MachineZ, Measure, Scenario,
+    SetupError, StockTop, WorkXy, default_travel,
+};
+pub use change_setup_file::{read_setup, scenario_key, write_setup};
 pub use checks::{
     EDGE_TOLERANCE_MM, covered_paths_text, deeper_than_bit_text, gone_text, into_bed_mm,
     into_bed_text, into_edge_text, larger_holes_text, needs_ball_text, outside_page, outside_stock,
@@ -86,8 +97,9 @@ pub use entry::{Entry, HalfTurn, RampAngle, helix, helix_turns, ramp_legs};
 pub use face::{Raster, RasterSpan, face_item, work_area_item};
 pub use flat_options::{Area, FlatOptions, RasterAngle, Style};
 pub use gcode::{
-    FRAME_FEED_MM_MIN, FrameHeader, FrameShape, GcodeHeader, MAX_LINE, OutputFormat, frame_outline,
-    move_lines, number, write_frame, write_gcode, written,
+    FRAME_FEED_MM_MIN, FrameHeader, FrameShape, GcodeHeader, MAX_LINE, OutputFormat, SetupWrite,
+    WrittenHold, frame_outline, move_lines, number, write_frame, write_gcode, write_gcode_setup,
+    written,
 };
 pub use item_form::{
     Circle, FORM_TOLERANCE_MM, MIN_POLYGON_SIDES, Rectangle, circle, rectangle, regular_polygon,
@@ -164,8 +176,8 @@ pub use tools::{
 pub use units::{
     AccelMmS2, AngleDeg, ChamferWidth, CuttingLength, CuttingSpeed, Depth, EngagementPct,
     FeedMmMin, FeedPerTooth, Flutes, LeaveMm, Peck, PlateMm, PocketOffset, ProbeFeedMmMin, Rpm,
-    SafeRange, SpacingPct, Span, SpinUpS, StepDown, StepOverPct, TabCount, TabHeight, TabWidth,
-    TipMm, ToolDiameter,
+    SafeRange, SpacingPct, Span, SpinDownS, SpinUpS, StepDown, StepOverPct, TabCount, TabHeight,
+    TabWidth, TipMm, ToolDiameter,
 };
 pub use vcarve::{CarvePath, CarvePoint, VCarve, capped_radius, vcarve};
 pub use work::{WorkPoint, page_to_work, work_to_page};

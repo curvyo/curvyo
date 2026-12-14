@@ -91,6 +91,13 @@ pub(crate) fn cnc_program_lines(document: &Document) -> bool {
     copies(document, CNC).iter().any(holds_program_lines)
 }
 
+/// `cnc.tool_change`: a CNC page's copy holds a tool-change description (ADR 5r7c).
+pub(crate) fn cnc_tool_change(document: &Document) -> bool {
+    copies(document, CNC)
+        .iter()
+        .any(|copy| copy.get("change_setup").is_some_and(|v| !v.is_null()))
+}
+
 /// `laser.grblhal`: a laser page's copy names the output format `grblhal`.
 pub(crate) fn laser_grblhal(document: &Document) -> bool {
     copies(document, LASER)
@@ -176,6 +183,11 @@ mod tests {
         every["program_footer"] = json!(["M9"]);
         let laser_all = page(&d, LASER, &every);
         page(&d, "curvyo.cnc", &json!({ "program_header": ["G54"] }));
+        page(
+            &d,
+            "curvyo.cnc",
+            &json!({ "change_setup": { "scenario": "manual" } }),
+        );
         operation(
             &d,
             laser,

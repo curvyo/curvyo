@@ -195,6 +195,7 @@ fn c57_the_addon_messages_match_their_goldens() {
                 tool_change: None,
                 addon_failure: Some(failure),
                 hook_armed: false,
+                change: None,
             },
         ),
     ];

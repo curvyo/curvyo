@@ -93,6 +93,12 @@ impl Stream {
         }
     }
 
+    /// Whether a line of the job sets a tool length offset (`G43`, `G43.1`).
+    #[must_use]
+    pub fn sets_tool_length(&self) -> bool {
+        self.lines.iter().any(|l| l.contains("G43"))
+    }
+
     /// Holds the stream for add-on hooks: the job waits for `start`, and each marker of `markers`
     /// (job line, add-on, value) waits for its `set`. Without markers nothing changes.
     pub fn hold_for_addons(&mut self, markers: BTreeMap<u32, (String, u8)>) {
@@ -297,6 +303,35 @@ impl Stream {
         self.flow.push(job_line, 0);
         self.next += 1;
         self.hold = Hold::Running;
+    }
+
+    /// Whether the line last written is a measuring line of `ranges` (inclusive job lines).
+    #[must_use]
+    pub fn in_measure(&self, ranges: &[(u32, u32)]) -> bool {
+        let last = self.job_line(self.next.saturating_sub(1));
+        self.next > self.entry && ranges.iter().any(|(a, b)| (*a..=*b).contains(&last))
+    }
+
+    /// Writes the measuring lines again from job line `first`, after every line written was
+    /// answered: the counts go back with the stream. False when a line is still in flight.
+    pub fn rewind(&mut self, first: u32) -> bool {
+        let Some(back) = first
+            .checked_sub(self.first_line)
+            .and_then(|n| usize::try_from(n).ok())
+        else {
+            return false;
+        };
+        let index = self.entry + back;
+        if !self.flow.is_idle() || index > self.next {
+            return false;
+        }
+        self.flow
+            .uncount(u32::try_from(self.next - index).unwrap_or(u32::MAX));
+        self.next = index;
+        self.system = false;
+        self.hold = Hold::Running;
+        self.finished_at_report = None;
+        true
     }
 
     /// Whether a `$` line (homing) is in flight.

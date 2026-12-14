@@ -325,6 +325,7 @@ pub use session::{
     TraceCreateOutcome, TracePickMode, TraceSelection, TraceSource, TraceView, TracedText,
 };
 pub use session::{align_command_from_code, distribute_from_code};
+pub use session::{tool_change_failure_json, tool_change_play_line, tool_change_strings_json};
 pub use stitch_font_glue::{stitch_folder_zip, stitch_font_check};
 pub use trace_analysis_glue::analysis_json as trace_analysis_json;
 pub use trace_fit_glue::{FitTextRead, FitWorker, read_fit_result};

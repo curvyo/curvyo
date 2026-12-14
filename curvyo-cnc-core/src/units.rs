@@ -139,6 +139,13 @@ mm_unit!(
     500.0
 );
 mm_unit!(
+    /// The spindle's spin-down dwell after `M5` before the head moves in seconds, 0 to 30
+    /// (`specs/3q0n` S7-C2), rounded to milliseconds.
+    SpinDownS,
+    0.0,
+    30.0
+);
+mm_unit!(
     /// The spindle's spin-up dwell after a tool change in seconds, 0 to 30 (criterion 75),
     /// rounded to milliseconds.
     SpinUpS,

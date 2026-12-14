@@ -1,6 +1,7 @@
 //! The job state machine of one connector: events in, new state and messages out, no clock.
 
 mod arrival;
+mod change;
 mod confirm;
 mod controls;
 mod event;
@@ -63,6 +64,8 @@ pub struct Output {
     pub follow_up: Option<Event>,
     /// The input hook was disarmed by this event, and why (`admin.log`).
     pub disarmed: Option<HookDisarmCause>,
+    /// Lines for `admin.log`: a tool-change row an owner confirmed (`specs/3q0n` S7-C20).
+    pub change_log: Vec<String>,
 }
 
 /// What `AwaitingLocalStart` waits to start.
@@ -174,6 +177,11 @@ pub struct Machine {
     change_hold: Option<String>,
     /// The input hook's arm (ADR 2sak): who armed it and its idle clock; never persisted.
     hook_arm: Option<hook_arm::HookArm>,
+    /// The tool-change plans by job id: of the held job, of jobs waiting in the list and of
+    /// interrupted ones (`specs/3q0n` S7, ADR bnmk); a plan goes with its job.
+    change_plans: std::collections::BTreeMap<Uuid, crate::change_guide::ChangePlan>,
+    /// The guide of the running job: one per run, from its plan.
+    guide: Option<crate::change_guide::Guide>,
 }
 
 /// Controller states in which no job may start (`specs/0127` G4): the door, check mode, sleep.
@@ -225,6 +233,8 @@ impl Machine {
             unbroken: Vec::new(),
             change_hold: None,
             hook_arm: None,
+            change_plans: std::collections::BTreeMap::new(),
+            guide: None,
         }
     }
 
@@ -256,7 +266,7 @@ impl Machine {
     /// Refuses with `HomeRequired` when the configuration asks for a homed machine and the
     /// controller has not been homed since it was identified; true when it refused.
     fn refuses_unhomed(&self, out: &mut Output) -> bool {
-        let refuse = self.require_home && !self.homed;
+        let refuse = (self.require_home || self.plan_needs_home()) && !self.homed;
         if refuse {
             Self::error(out, ErrorCode::HomeRequired, "Home the machine first");
         }
@@ -344,6 +354,10 @@ impl Machine {
             tool_change: self.shown_tool_change(),
             addon_failure: None,
             hook_armed: self.hook_arm.is_some(),
+            change: self
+                .guide
+                .as_ref()
+                .and_then(crate::change_guide::Guide::view),
         }
     }
 
@@ -355,7 +369,10 @@ impl Machine {
             return out;
         }
         match event {
-            Event::Message(message, peer) => self.on_message(message, &peer, &mut out),
+            Event::Message(message, peer) => {
+                self.on_message(message, &peer, &mut out);
+                self.note_motion(&mut out);
+            }
             Event::ClientDisconnected => {
                 if self.state == State::Receiving {
                     self.discard();
@@ -434,7 +451,19 @@ impl Machine {
             self.focus = None;
         }
         self.pause_pending &= state == State::Running;
+        if matches!(
+            state,
+            State::Idle
+                | State::Ready
+                | State::Receiving
+                | State::Alarm
+                | State::NoController
+                | State::Done { .. }
+        ) {
+            self.end_guide();
+        }
         self.state = state;
+        self.prune_plans();
         out.messages.push(self.status());
     }
 
@@ -456,6 +485,8 @@ impl Machine {
     fn discard(&mut self) {
         self.assembly = None;
         self.held = None;
+        self.prune_plans();
+        self.guide = None;
         self.frame = None;
         self.focus = None;
         self.requester = None;
@@ -529,10 +560,17 @@ impl Machine {
                 index,
                 text,
             } => self.chunk(job_id, index, &text, out),
+            Message::SubmitChangePlan { job_id, plan } => self.submit_plan(job_id, plan, out),
+            Message::ConfirmChangeRow { row } => self.confirm_row(row, peer, out),
+            Message::RetryChange => self.retry_change(out),
             Message::Start { job_id } => self.start(job_id, peer, out),
             Message::RestartFromLine { job_id, line } => {
                 self.restart_from_line(job_id, line, peer, out);
             }
+            Message::Resume { .. }
+                if self.state == State::Paused
+                    && !self.stop_pending
+                    && self.guide_resume(peer, out) => {}
             Message::Pause | Message::Resume { .. } | Message::Stop => self.control(&message, out),
             // Outside `Alarm` nothing is written; the caller answers with the status (G33).
             Message::Unlock if self.state == State::Alarm => {

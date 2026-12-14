@@ -10,6 +10,34 @@ fn error(g: &mut VirtualGrbl, code: u16) {
     g.print(&format!("error:{code}"));
 }
 
+/// `$#`: the work offsets, the tool length offset and the last probe.
+fn print_offsets(g: &mut VirtualGrbl) {
+    let c = g.modal.coords;
+    let rows = [
+        ("G54", c.systems[0]),
+        ("G55", c.systems[1]),
+        ("G56", c.systems[2]),
+        ("G57", c.systems[3]),
+        ("G58", c.systems[4]),
+        ("G59", c.systems[5]),
+        ("G28", c.g28),
+        ("G30", c.g30),
+        ("G92", c.g92),
+    ];
+    for (name, [x, y, z]) in rows {
+        g.print(&format!("[{name}:{x:.3},{y:.3},{z:.3}]"));
+    }
+    g.print(&format!("[TLO:{:.3}]", c.tool_length));
+    let (at, hit) = g.last_prb;
+    g.print(&format!(
+        "[PRB:{:.3},{:.3},{:.3}:{}]",
+        at[0],
+        at[1],
+        at[2],
+        u8::from(hit)
+    ));
+}
+
 /// Answers the `$` line `line` (stripped, upper case); `false` when it must wait.
 pub(super) fn run(g: &mut VirtualGrbl, line: &str) -> bool {
     match line {
@@ -44,25 +72,7 @@ pub(super) fn run(g: &mut VirtualGrbl, line: &str) -> bool {
             );
             g.print(&text);
         }
-        "$#" => {
-            let c = g.modal.coords;
-            let rows = [
-                ("G54", c.systems[0]),
-                ("G55", c.systems[1]),
-                ("G56", c.systems[2]),
-                ("G57", c.systems[3]),
-                ("G58", c.systems[4]),
-                ("G59", c.systems[5]),
-                ("G28", c.g28),
-                ("G30", c.g30),
-                ("G92", c.g92),
-            ];
-            for (name, [x, y, z]) in rows {
-                g.print(&format!("[{name}:{x:.3},{y:.3},{z:.3}]"));
-            }
-            g.print(&format!("[TLO:{:.3}]", c.tool_length));
-            g.print("[PRB:0.000,0.000,0.000:0]");
-        }
+        "$#" => print_offsets(g),
         "$C" | "$N" | "$SLP" => {}
         "$X" => {
             if g.critical {

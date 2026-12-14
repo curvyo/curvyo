@@ -28,6 +28,7 @@ mod connector_jog;
 mod connector_link;
 mod connector_local;
 mod connector_local_run;
+mod connector_plan;
 mod connector_point;
 mod connector_points;
 mod connector_restart;

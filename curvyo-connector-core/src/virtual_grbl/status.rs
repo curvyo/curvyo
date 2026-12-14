@@ -83,6 +83,15 @@ pub(super) fn report(g: &mut VirtualGrbl) {
     if g.reports.is_multiple_of(10) {
         let _ = write!(text, "|WCO:{}", axes(wco));
     }
+    // GRBL 1.1 prints `Pn:` while an input pin is active: the probe, when the tool is at or
+    // below the plate's top.
+    if g.probe_z.is_some_and(|plate| p[2] <= plate + 1e-9) {
+        text += "|Pn:P";
+    }
+    // The override block comes now and then; only there is an absent `A:` an "off".
+    if g.reports % 10 == 5 {
+        text += "|Ov:100,100,100";
+    }
     match g.spindle.0 {
         Spindle::Cw => text += "|A:S",
         Spindle::Ccw => text += "|A:C",

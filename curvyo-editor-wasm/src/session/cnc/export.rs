@@ -10,7 +10,7 @@ use super::super::Session;
 use super::super::output::{SendShape, SentJobFile};
 
 /// A CNC job file for the save dialog.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CncExport {
     /// The file's bytes.
     pub bytes: Vec<u8>,
@@ -20,6 +20,9 @@ pub struct CncExport {
     pub file_type: String,
     /// The extension without its dot ("nc").
     pub extension: &'static str,
+    /// The tool-change plan the connector's guide runs from, when the page's profile has a
+    /// description and its dialect writes it (`specs/3q0n` slice 7).
+    pub plan: Option<curvyo_connector_core::change_guide::ChangePlan>,
 }
 
 impl Session {
@@ -29,7 +32,9 @@ impl Session {
     pub fn cnc_export(&self) -> Option<CncExport> {
         let page = self.active_cnc()?;
         let job = self.cnc_job(&page, super::job::CncBuild::Export);
-        if job.blocked() {
+        // A description that fails its check writes no job file (S7-C4).
+        let travel = self.cnc_travel(&page);
+        if job.blocked() || super::tool_change::checked(&page, &travel).is_err() {
             return None;
         }
         let format: OutputFormat = page.copy.values.output_format;
@@ -46,11 +51,17 @@ impl Session {
             change: &page.copy.values.change,
             program: &page.copy.values.program,
         };
+        let described = super::tool_change::written(&page, &travel, &job.job, &header, format, rpm);
+        let (text, plan) = match described {
+            Some(w) => (w.text, Some(w.plan)),
+            None => (write_gcode(&job.job, &header, format, rpm), None),
+        };
         Some(CncExport {
-            bytes: write_gcode(&job.job, &header, format, rpm).into_bytes(),
+            bytes: text.into_bytes(),
             page: page.page.name.clone(),
             file_type: file_type_line(format),
             extension: format.extension(),
+            plan,
         })
     }
 
@@ -90,6 +101,7 @@ impl Session {
             token,
             shape: SendShape::SPINDLE,
             step_um: None,
+            plan: export.plan,
         })
     }
 }

@@ -12,6 +12,7 @@ use super::embroidery::EmbroideryPage;
 use super::plotter::PlotterPage;
 
 /// The active output page of a family with its own view, as read.
+#[allow(clippy::large_enum_variant)] // one value per active page, never stored in bulk
 pub(in crate::session) enum FamilyPage {
     /// A plotter page.
     Plotter(PlotterPage),

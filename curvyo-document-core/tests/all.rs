@@ -467,6 +467,8 @@ mod tiling_commands;
 mod tiling_format;
 #[path = "tiling_source_scale.rs"]
 mod tiling_source_scale;
+#[path = "tool_change_format.rs"]
+mod tool_change_format;
 #[path = "trace_mask_format.rs"]
 mod trace_mask_format;
 #[path = "transform_objects.rs"]

@@ -75,6 +75,11 @@ impl Session {
             .collect();
         let tools = self.cnc_tool_rows(&page);
         let mut checks = checks(&page, &job);
+        // `specs/3q0n` S7-C4, S7-C7: a description that is refused writes no job file; its words.
+        let refusal = self.cnc_change_refusal();
+        if let Some(text) = &refusal {
+            checks.push(json!({"severity": "warn", "text": text, "items": [], "operation": null}));
+        }
         // Criterion 110: the map's warnings, once it is built.
         checks.extend(self.cnc_material_checks(&page, &job));
         let material = self.cnc_material_on(&page);
@@ -124,11 +129,11 @@ impl Session {
             "machineLine": format!("{} · {}", v.name, format.label()),
             // Criterion 140 (UX 28.2): a plain line per Plunge Pocket under the machine line.
             "notes": notes,
-            "exportAllowed": !job.blocked(),
+            "exportAllowed": !job.blocked() && refusal.is_none(),
             "fileType": format.file_type(),
             "toolpath": self.toolpath_view_pressed(page.id),
             "play": play_readout(&job, self.manufacturing.cnc.play),
-            "toolLine": super::tool_order::tool_line(&page, &job, self.manufacturing.cnc.play),
+            "toolLine": super::tool_order::tool_line(&page, &job, self.manufacturing.cnc.play, || self.cnc_change_views()),
             // Criteria 106, 109: the Material toggle, its busy look and the removed volume.
             "material": {
                 "on": material,
@@ -140,7 +145,7 @@ impl Session {
             "send": self.cnc_connector().map(|(id, address)| {
                 // `0161` criterion 101: greyed with the connector's mode as its cause.
                 let cause = self.send_shape_cause(crate::session::output::SendShape::SPINDLE);
-                json!({"profileId": id, "address": address, "enabled": !job.blocked() && cause.is_none(), "cause": cause})
+                json!({"profileId": id, "address": address, "enabled": !job.blocked() && refusal.is_none() && cause.is_none(), "cause": cause})
             }),
             // Criterion 20: damaged values read as their defaults, with a notice.
             "notice": match page.damaged + job.damaged {

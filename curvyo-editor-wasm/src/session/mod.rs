@@ -68,6 +68,9 @@ mod smart_preview;
 pub use clipboard::SharedClipboard;
 #[cfg_attr(not(target_arch = "wasm32"), allow(unused_imports))]
 pub use cnc::panel_frame::{Frame3d, LineVertex, WallVertex};
+pub use cnc::tool_change::{
+    tool_change_failure_json, tool_change_play_line, tool_change_strings_json,
+};
 #[cfg(test)]
 mod boolean_groups_tests;
 #[cfg(test)]

@@ -32,9 +32,17 @@ pub struct VirtualPty {
 
 impl VirtualPty {
     pub fn plug(link: &std::path::Path) -> Self {
+        Self::plug_with(link, &[])
+    }
+
+    /// [`plug`](Self::plug) with more settings, such as `$22=1` for a machine that homes.
+    pub fn plug_with(link: &std::path::Path, extra: &[(u16, &str)]) -> Self {
         let mut settings = GrblSettings::default();
         for (n, v) in [(30, "12000"), (130, "300"), (131, "300"), (132, "60")] {
             settings.set(n, v).unwrap();
+        }
+        for (n, v) in extra {
+            settings.set(*n, v).unwrap();
         }
         let grbl = Arc::new(Mutex::new(VirtualGrbl::new(settings)));
         let (mut master, slave) = TTYPort::pair().unwrap();
@@ -117,9 +125,18 @@ pub fn connected_with<T>(
     spindle: bool,
     run: impl FnOnce(&mut Connection, &VirtualPty, &Path) -> T,
 ) -> T {
+    connected_with_settings(spindle, &[], run)
+}
+
+/// [`connected_with`] on a machine with `extra` settings.
+pub fn connected_with_settings<T>(
+    spindle: bool,
+    extra: &[(u16, &str)],
+    run: impl FnOnce(&mut Connection, &VirtualPty, &Path) -> T,
+) -> T {
     let dir = tempfile::tempdir().unwrap();
     let link = dir.path().join("ttyVGRBL");
-    let pty = VirtualPty::plug(&link);
+    let pty = VirtualPty::plug_with(&link, extra);
     let server = server(&link, dir.path(), spindle);
     let address = server.addr().to_string();
     let record = connect(&address, PinMode::Capture, CONNECT_TIMEOUT)
@@ -132,7 +149,15 @@ pub fn connected_with<T>(
         .unwrap();
     let (mut c, first) =
         open_paired(&address, record.spki, &record.token, CONNECT_TIMEOUT).unwrap();
-    if state_of(&first) != State::Idle {
+    let state = state_of(&first);
+    if !extra.is_empty() && state != State::Idle {
+        // A machine that homes powers up locked (`$22=1`): the maker unlocks it first.
+        if state != State::Alarm {
+            wait_state(&mut c, State::Alarm);
+        }
+        c.send(&curvyo_connector_core::Message::Unlock).unwrap();
+        wait_state(&mut c, State::Idle);
+    } else if state != State::Idle {
         wait_state(&mut c, State::Idle);
     }
     let answer = run(&mut c, &pty, &dir.path().join("state"));

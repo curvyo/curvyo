@@ -11,10 +11,14 @@ mod frame;
 mod m6_change;
 mod manual_change;
 mod rules;
+mod setup_change;
 mod text;
 
 use curvyo_document_core::Length;
 use curvyo_library_core::{ProgramLines, fill};
+
+use crate::change_sequence::Occasion;
+use crate::change_setup::{ChangeSetup, Scenario, StockTop};
 
 use crate::job_moves::{CncJob, MoveKind};
 use crate::tool_change::ToolChange;
@@ -26,6 +30,7 @@ use crate::work::WorkPoint;
 pub use dialects::OutputFormat;
 pub use frame::{FRAME_FEED_MM_MIN, FrameHeader, FrameShape, frame_outline, write_frame};
 use rules::{ArcWords, ChangeStyle, DrillStyle, DwellUnit, Rules, rules};
+pub use setup_change::{SetupWrite, WrittenHold};
 pub use text::{MAX_LINE, number, written};
 
 /// What the header names.
@@ -60,7 +65,13 @@ fn tool_text(tool: &Tool) -> String {
     }
 }
 
-fn header_lines(h: &GcodeHeader<'_>, runs: &[ToolRun], rules: &Rules, out: &mut String) {
+fn header_lines(
+    h: &GcodeHeader<'_>,
+    runs: &[ToolRun],
+    rules: &Rules,
+    planned: bool,
+    out: &mut String,
+) {
     let mut lines = vec![format!("Curvyo CNC job: {}", h.page)];
     if runs.len() > 1 {
         // One line per tool in run order (CN27).
@@ -76,6 +87,9 @@ fn header_lines(h: &GcodeHeader<'_>, runs: &[ToolRun], rules: &Rules, out: &mut 
     }
     lines.push("Work zero: front left corner of the page, Z 0 on top of the material".to_owned());
     lines.extend(rules.note.map(str::to_owned));
+    if planned {
+        lines.push(setup_change::HOMED_NOTE.to_owned());
+    }
     for line in lines {
         out.push_str(&text::comment(rules.comment, &line));
         out.push('\n');
@@ -197,7 +211,43 @@ pub fn write_gcode(
     format: OutputFormat,
     rpm: Rpm,
 ) -> String {
-    write(job, header, format, rpm, None)
+    write(job, header, format, rpm, None, None)
+}
+
+/// The G-code of `job` written with the tool-change description `setup` (`specs/3q0n` slice 7,
+/// ADR 5r7c): the change of each tool and, for a sensor, the reference run of the first tool, as
+/// [`crate::sequence`] says. A format outside the GRBL family ignores the description and writes
+/// [`write_gcode`]'s text (S7-C21). `stock` gives scenario D its touch point. The holds name the
+/// `M0` lines for the guide's plan.
+#[must_use]
+pub fn write_gcode_setup(
+    job: &CncJob,
+    header: &GcodeHeader<'_>,
+    setup: &ChangeSetup,
+    stock: Option<&StockTop>,
+    format: OutputFormat,
+    rpm: Rpm,
+) -> SetupWrite {
+    if !format.uses_change_setup() {
+        return SetupWrite {
+            text: write_gcode(job, header, format, rpm),
+            holds: Vec::new(),
+            move_lines: move_lines(job, header, format, rpm),
+        };
+    }
+    let mut ctx = setup_change::Ctx {
+        setup,
+        stock,
+        spin_up: header.change.spin_up,
+        holds: Vec::new(),
+    };
+    let mut lines = Vec::with_capacity(job.moves.len());
+    let text = write(job, header, format, rpm, Some(&mut lines), Some(&mut ctx));
+    SetupWrite {
+        text,
+        holds: ctx.holds,
+        move_lines: lines,
+    }
 }
 
 /// Per move of `job`, the line of [`write_gcode`]'s text (from 1) that writes it: a move that
@@ -211,25 +261,26 @@ pub fn move_lines(
     rpm: Rpm,
 ) -> Vec<usize> {
     let mut lines = Vec::with_capacity(job.moves.len());
-    let _ = write(job, header, format, rpm, Some(&mut lines));
+    let _ = write(job, header, format, rpm, Some(&mut lines), None);
     lines
 }
 
-fn write(
+/// The file's start: the header comment, the dialect's preamble, the program header lines, the
+/// first tool's load and, for a sensor, the reference run before the spindle starts (ADR 5r7c
+/// decision 6). The index of the first move the loop writes.
+fn write_start(
+    w: &mut Writer,
     job: &CncJob,
     header: &GcodeHeader<'_>,
-    format: OutputFormat,
     rpm: Rpm,
-    mut lines: Option<&mut Vec<usize>>,
-) -> String {
-    let rules = rules(format);
-    let mut w = Writer {
-        out: String::new(),
-        at: [Some(0); 3],
-        feed: None,
-        rules,
-    };
-    header_lines(header, &job.runs, &rules, &mut w.out);
+    setup: Option<&mut setup_change::Ctx<'_>>,
+    planned: bool,
+) -> usize {
+    let rules = w.rules;
+    let reference = setup
+        .as_deref()
+        .is_some_and(|c| c.setup.scenario() == Scenario::Sensor);
+    header_lines(header, &job.runs, &rules, planned, &mut w.out);
     for line in rules.preamble {
         w.line(line);
     }
@@ -243,17 +294,62 @@ fn write(
     for line in &header.program.header {
         w.line(&fill(line, &values));
     }
-    if let ChangeStyle::M6(offset) = rules.change {
+    if setup.is_none()
+        && let ChangeStyle::M6(offset) = rules.change
+    {
         let first = job.runs.first().map_or(1, |run| run.number);
-        m6_change::load(&mut w, first, offset);
+        m6_change::load(w, first, offset);
+    }
+    let safe = header.safe.as_mm();
+    // Scenario C: a stale offset is cleared, and the first tool is the reference, probed before
+    // the spindle starts.
+    let mut i = 0;
+    if let Some(ctx) = setup.filter(|_| reference)
+        && let Some(run) = job.runs.first()
+    {
+        w.line("G49");
+        let first = job.moves.get(1);
+        setup_change::write_change(w, ctx, Occasion::Reference, run, first, safe);
+        if first.is_some() {
+            i = 1;
+        }
     }
     w.line(&format!("M3 S{}", rpm.get()));
+    i
+}
+
+fn write(
+    job: &CncJob,
+    header: &GcodeHeader<'_>,
+    format: OutputFormat,
+    rpm: Rpm,
+    mut lines: Option<&mut Vec<usize>>,
+    mut setup: Option<&mut setup_change::Ctx<'_>>,
+) -> String {
+    let rules = rules(format);
+    let reference = setup
+        .as_deref()
+        .is_some_and(|c| c.setup.scenario() == Scenario::Sensor);
+    let planned = setup.is_some() && (job.changes() > 0 || reference);
+    let mut w = Writer {
+        out: String::new(),
+        at: [Some(0); 3],
+        feed: None,
+        rules,
+    };
     let safe = header.safe.as_mm();
+    let mut i = write_start(&mut w, job, header, rpm, setup.as_deref_mut(), planned);
+    let values = [
+        (
+            "tool",
+            job.runs.first().map_or(1, |run| run.number).to_string(),
+        ),
+        ("rpm", rpm.get().to_string()),
+    ];
     let mut changes = job.runs.iter().skip(1).peekable();
     // The speed the spindle runs at and the operation the last move belonged to (`adrs.md` MR7).
     let mut running = rpm;
     let mut last_operation = None;
-    let mut i = 0;
     let (mut counted, mut line_count) = (0, 0);
     while i < job.moves.len() {
         let new_operation = last_operation != Some(job.moves[i].operation);
@@ -272,12 +368,24 @@ fn write(
             w.line(&format!("M3 S{}", speed.get()));
         }
         if let Some(run) = due {
-            match rules.change {
-                ChangeStyle::ManualPause { .. } => {
-                    manual_change::write(&mut w, header.change, run, safe);
-                }
-                ChangeStyle::M6(offset) => {
-                    m6_change::write(&mut w, header.change, run, safe, offset);
+            if let Some(ctx) = setup.as_deref_mut() {
+                setup_change::write_change(
+                    &mut w,
+                    ctx,
+                    Occasion::Change,
+                    run,
+                    job.moves.get(i),
+                    safe,
+                );
+                // The change wrote its own return and spin-up.
+            } else {
+                match rules.change {
+                    ChangeStyle::ManualPause { .. } => {
+                        manual_change::write(&mut w, header.change, run, safe);
+                    }
+                    ChangeStyle::M6(offset) => {
+                        m6_change::write(&mut w, header.change, run, safe, offset);
+                    }
                 }
             }
         }

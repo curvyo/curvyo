@@ -107,11 +107,12 @@ pub fn prepare(text: &str) -> Result<Vec<String>, Refused> {
     Ok(lines)
 }
 
-/// Whether a prepared line is a `$` command, which GRBL runs alone: nothing else is sent while
-/// it is in flight (homing takes minutes, `specs/0127` G9).
+/// Whether a prepared line is a `$` command or a probing move, which GRBL runs alone: nothing else
+/// is sent while it is in flight (homing takes minutes, `specs/0127` G9; a probe that does not
+/// touch raises an alarm that must not leave lines behind it, `specs/3q0n` S7-C9).
 #[must_use]
 pub fn is_system(line: &str) -> bool {
-    line.starts_with('$')
+    line.starts_with('$') || line.to_ascii_uppercase().contains("G38.2")
 }
 
 /// The Z of the last `G0` before the line at `index` of the prepared `lines`, in work

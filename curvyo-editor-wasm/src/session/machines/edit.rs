@@ -54,7 +54,7 @@ impl Session {
     ///
     /// # Errors
     /// The field message; empty for a built-in, an unknown id or an unknown field.
-    pub(super) fn edit_machine_record(
+    pub(in crate::session) fn edit_machine_record(
         &mut self,
         id: &str,
         key: &str,

@@ -39,7 +39,7 @@ pub struct GrblController {
     network: bool,
     pub(super) timing: Timing,
     lines: Lines,
-    identify: Option<Identify>,
+    pub(super) identify: Option<Identify>,
     pub(super) info: Option<ControllerInfo>,
     pub(super) settings: Settings,
     /// GRBL's receive buffer as `Bf:` reported it at identify (empty then), else 128.
@@ -75,6 +75,21 @@ pub struct GrblController {
     /// An alarm came while the Home command's `$H` was in flight: its `ok` ends nothing.
     pub(super) home_alarmed: bool,
     pub(super) stream: Option<Stream>,
+    /// The job has a tool-change plan (`ChangeRanges`): its measuring lines, and whether the
+    /// guide reads the reports.
+    pub(super) change_planned: bool,
+    pub(super) change_ranges: Vec<(u32, u32)>,
+    /// What `ChangeRanges` said, taken by the next stream.
+    pub(super) next_ranges: Option<Vec<(u32, u32)>>,
+    /// A probe alarm was parked: GRBL's `Alarm` reports until the unlock are not a new alarm.
+    pub(super) parked: bool,
+    /// The guide's `$#` waits for its `ok`: `[TLO:]` lines belong to it.
+    pub(super) offsets_pending: bool,
+    /// A `G43` went out and neither `G49` nor a reset followed: the controller may hold a tool
+    /// length offset the next job must not inherit (`specs/3q0n` S7-C6).
+    pub(super) tool_length: bool,
+    /// The `G49` of a job's end waits for its answer before the job counts as finished.
+    pub(super) clearing_length: bool,
     /// The add-ons the connector drives by hooks (ADR gy9m R5); empty: markers pass as comments.
     addon_ids: Vec<String>,
     pub(super) stop: Option<Stop>,
@@ -183,6 +198,13 @@ impl GrblController {
             owed: VecDeque::new(),
             home_alarmed: false,
             stream: None,
+            change_planned: false,
+            change_ranges: Vec::new(),
+            next_ranges: None,
+            parked: false,
+            offsets_pending: false,
+            tool_length: false,
+            clearing_length: false,
             addon_ids: Vec::new(),
             stop: None,
             deferred_alarm: false,
@@ -316,7 +338,10 @@ impl GrblController {
                 }
             }
             Reply::Message(text) if text.contains("to unlock") => self.locked = true,
-            Reply::Other(text) => self.on_points_line(&text),
+            Reply::Other(text) => {
+                self.on_change_line(&text);
+                self.on_points_line(&text);
+            }
             Reply::Message(_) => {}
         }
     }
@@ -482,6 +507,20 @@ impl GrblController {
     /// Streams `stream`: a job's, a frame's or a restart's.
     pub(super) fn begin(&mut self, mut stream: Stream) {
         self.spindle_off = false;
+        self.clearing_length = false;
+        if self.tool_length {
+            // A tool length the connector set was not cleared yet: before the first motion.
+            self.write_g49();
+            self.clearing_length = false;
+        }
+        // A job that sets its own offset gets the same `G49` at its clean end.
+        self.tool_length = stream.sets_tool_length();
+        // The plan the job machine announced belongs to this one stream; a frame or a job
+        // without a plan clears it.
+        self.change_planned = self.next_ranges.is_some();
+        self.change_ranges = self.next_ranges.take().unwrap_or_default();
+        self.parked = false;
+        self.offsets_pending = false;
         stream.fill(self.owed_bytes(), &mut self.out);
         if stream.drained() {
             stream.finished_at_report = Some(self.reports);
@@ -578,6 +617,17 @@ impl Controller for GrblController {
             }
             ControllerCommand::Pause => self.pause(at),
             ControllerCommand::Resume => self.resume(),
+            ControllerCommand::ResumePlanned { to_safe_z } => {
+                if !self.resume_planned(*to_safe_z) {
+                    self.resume();
+                }
+            }
+            ControllerCommand::ChangeRanges(ranges) => self.change_ranges(ranges),
+            ControllerCommand::ChangeLine(line) => self.change_line(line),
+            ControllerCommand::ChangeOffsets => self.change_offsets(),
+            ControllerCommand::ChangeReplay { first, safe_z, .. } => {
+                let _ = self.change_replay(*first, *safe_z);
+            }
             ControllerCommand::Stop => self.begin_stop(None, at),
             ControllerCommand::Unlock => self.unlock(),
             ControllerCommand::Home => self.home(),

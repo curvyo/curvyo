@@ -28,6 +28,8 @@ pub enum Owed {
     Settings,
     /// A settings write's `$<n>=<v>` line, with its bytes (ADR fv64).
     SettingLine(usize),
+    /// The guide's `$#` read, whose `[TLO:]` is reported to the job machine.
+    Offsets,
     /// A line of a points operation (`$#`, `$G` or the point line), with its bytes.
     Points(usize),
 }
@@ -43,6 +45,7 @@ impl Owed {
             | Self::SettingLine(bytes)
             | Self::Points(bytes) => bytes,
             Self::Home => HOME_LINE.len(),
+            Self::Offsets => 3,
             Self::Settings => crate::grbl::restart::SETTINGS_LINE.len(),
         }
     }

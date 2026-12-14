@@ -211,4 +211,23 @@ impl WasmSession {
     pub fn machine_setup_write_request(&self, id: &str) -> String {
         self.session.machine_setup_write_request(id)
     }
+
+    /// The Set up steps of the tool change for profile `id` as JSON: `{"available","stored",
+    /// "min","max","read"}` (`specs/3q0n` S7-C24).
+    pub fn machine_change_view_json(&self, id: &str) -> String {
+        self.session.machine_change_view_json(id)
+    }
+
+    /// The typed answers `draft_json` with the "I don't know" guesses taken and the first
+    /// refusal of an answered field, as JSON.
+    pub fn machine_change_resolve_json(&self, id: &str, draft_json: &str) -> String {
+        self.session.machine_change_resolve_json(id, draft_json)
+    }
+
+    /// Writes the description of `draft_json` into the machine record once; the words of what
+    /// is missing or refused, empty when it was stored.
+    pub fn machine_change_store(&mut self, id: &str, draft_json: &str, now_ms: f64) -> String {
+        self.session
+            .machine_change_store(id, draft_json, millis(now_ms))
+    }
 }

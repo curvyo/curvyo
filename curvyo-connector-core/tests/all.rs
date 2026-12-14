@@ -27,8 +27,16 @@ mod acceptance_3q0n_s4c_tester;
 mod acceptance_3q0n_s5_tester;
 #[path = "acceptance_3q0n_s6_tester.rs"]
 mod acceptance_3q0n_s6_tester;
+#[path = "acceptance_3q0n_s7_tester.rs"]
+mod acceptance_3q0n_s7_tester;
 #[path = "addons_qg91.rs"]
 mod addons_qg91;
+#[path = "change_guide_3q0n_s7.rs"]
+mod change_guide_3q0n_s7;
+#[path = "change_plans_3q0n_s7.rs"]
+mod change_plans_3q0n_s7;
+#[path = "change_safety_3q0n_s7.rs"]
+mod change_safety_3q0n_s7;
 #[path = "chunk_assembly.rs"]
 mod chunk_assembly;
 #[path = "confirming_machine.rs"]

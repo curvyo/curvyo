@@ -113,9 +113,15 @@ impl Machine {
 
     /// The first cause that refuses a restart of `item` now; `None` when it would run.
     fn restart_cause(&self, plan: &Plan, item: &Item) -> Option<String> {
+        let changes = || {
+            self.change_plans
+                .get(&item.entry.job_id)
+                .and_then(|p| p.restart_refusal(plan.line))
+                .map(str::to_owned)
+        };
         match &plan.modal {
             Err(cause) => Some(cause.clone()),
-            Ok(_) => self.machine_cause(item),
+            Ok(_) => changes().or_else(|| self.machine_cause(item)),
         }
     }
 
@@ -162,6 +168,10 @@ impl Machine {
         };
         if self.refuses_unhomed(out) {
             return;
+        }
+        // Every position of a plan is a machine position: a planned job restarts homed only.
+        if !self.homed && self.change_plans.contains_key(&job_id) {
+            return Self::error(out, ErrorCode::HomeRequired, "Home the machine first");
         }
         if let Some(cause) = self.restart_cause(plan, item) {
             return Self::error(out, ErrorCode::WrongState, &cause);
@@ -221,7 +231,7 @@ impl Machine {
             .zip(self.wco)
             .map(|(machine, offset)| machine[2].0 - offset[2].0);
         let [x, y, _] = modal.position;
-        out.commands.push(ControllerCommand::StartAt {
+        let start = ControllerCommand::StartAt {
             job_id,
             from_line: line,
             entry: restart::entry(modal, z_now),
@@ -230,7 +240,10 @@ impl Machine {
                 Millimetres(y.unwrap_or_default()),
             ],
             homed: self.homed,
-        });
+        };
+        // The plan survives the restart: the guide runs the changes after the restart line.
+        self.begin_guide(job_id, out);
+        out.commands.push(start);
         self.entering = true;
         self.set(State::Running, out);
     }

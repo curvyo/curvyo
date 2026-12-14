@@ -264,3 +264,53 @@ Criteria `S6-C1` to `S6-C10`. ADR 2sak. No new crate, no new dependency (`Cargo.
 ## Validation
 
 Tests are named `s6_cNN_...` in `curvyo-connector-core/src/{settings_lock,input_event,input_config,input_restart}.rs`, `curvyo-connector-core/tests/hook_arm_3q0n_s6.rs`, `curvyo-connector-io/src/{clients,hooks/jog_input}.rs`, `curvyo-connector-io/tests/hook_arm_3q0n_s6.rs`, `curvyo-connector-server/tests/input_hook.rs`, `input_hook_uinput_nightly.rs`, `curvyo-connector-ctl/src/{hook,jog}.rs`, `curvyo-connector-ctl/tests/hook_jog_3q0n_s6.rs` and `frontend/tests/jog_hook_3q0n_s6.test.ts`. No test sleeps to measure time; the clock is injected (core) and the end-to-end waits poll a recording against a deadline.
+
+# Plan for slice 7: Tool change, manual scenarios and the guide
+
+Criteria `S7-C1` to `S7-C26`. ADRs 5r7c and bnmk. No new crate, no new dependency; `format_version` untouched; CNC record 17 to 18 (`change_setup`), project feature `cnc.tool_change` v1 readonly. Built in the order A, B, C, D, layer by layer (core first); each layer green before the next.
+
+## Decisions where the brief, the ADRs and the spec differ (Proposal; also in the report)
+
+1. **`ChangeSetup` stores `measure` only; `scenario()` is derived from it** (the ADR lists both): the two cannot disagree, and the record keys are `scenario` plus the matching values.
+2. **The writer is a second entry point** `write_gcode_setup(job, header, setup, stock, format, rpm) -> SetupWrite { text, holds, .. }`, not a new field of `GcodeHeader` (about 25 call sites). Every existing caller and golden is byte-identical by construction; one test also compares them (S7-C2 guard).
+3. **The return after a change** writes `G0 X Y` of the run's first move while the head is still at the machine safe Z, then `G0 Z<work safe>` (S7-C3).
+4. **Scenario C's reference run** probes the first tool before `M3 S` at the start of the job, with one hold (Release is its Resume).
+
+## Tasks
+
+- [x] 1. cnc-core: `change_setup` (types, `check`, `default_travel`, record and copy keys), `change_sequence`, `gcode/setup_change`; goldens A to D for GRBL and grblHAL; guard test (S7-C1 to S7-C8, S7-C21).
+- [x] 2. document-core: feature `cnc.tool_change` v1 readonly, golden `cnc_tool_change_v1.curvyo`, older-reader test (S7-C1).
+- [x] 3. connector-core: `change_guide` (plan, rows, machine, view) with table tests (S7-C9 to S7-C17, S7-C19).
+- [x] 4. connector-core: messages `SubmitChangePlan`, `ConfirmChangeRow`, `Status.change`, `ErrorCode::ChangeNotConfirmed`, access, Start refusal unhomed, Resume gate, `admin.log` (S7-C16, C20, C23, C26).
+- [x] 5. virtual GRBL: `[PRB:..:1]`, real `TLO` and `PRB` in `$#`, scriptable contact, `G43.1`/`G49`, `A:` (S7-C22).
+- [x] 6. connector-io: `[PRB:]`, `[TLO:]`, `A:` parsing; `tool_hold` feeds the guide, `G43.1`, retry, resume at `G53 G0 Z<safe>`; byte tests on the virtual GRBL (S7-C6, C9, C10, C12 to C14, C17, C22).
+- [x] 7. editor-wasm: `session/cnc/tool_change.rs` plan mapping, string table, offline views JSON; app `connector_plan.rs` `SubmitChangePlan` after `JobAccepted` (S7-C11, C15, C18, C26).
+- [~] 8. Frontend: `ToolChangeGuide` in the Operations tab is built (S7-C11, C15, C16, C19, C20); the Set up steps (S7-C24, C25), the Play bar line, the announcer and the canvas markers are not (`docs/technical-debt.md`, slice 7).
+- [x] 9. Docs: `docs/technical-debt.md` (SIM part of S7-C22: not covered, simulator not integrated).
+
+## Validation
+
+Tests are named `s7_cNN_...` in `curvyo-cnc-core/tests/tool_change_3q0n_s7.rs`, `curvyo-document-core/tests/tool_change_format.rs`, `curvyo-connector-core/src/change_guide/` and `tests/change_guide_3q0n_s7.rs`, `curvyo-connector-io/tests/tool_change_3q0n_s7.rs`, `frontend/tests/tool_change_3q0n_s7.test.ts`, `frontend/tests/tool_change_setup_3q0n_s7.test.ts`, `curvyo-editor-wasm/src/session/machine_pane/change_setup_tests.rs`, `curvyo-connector-core/tests/change_plans_3q0n_s7.rs` and `curvyo-app/src/connector_plan.rs`. The simulator part of S7-C22 (SIM-T1, SIM-T3) is not covered: simulator not integrated.
+
+## Decisions made while building (Proposal)
+
+11. **Set up writes the machine record and the open pages follow** (`follow_machine` after the write): a description matters on the pages that use the machine, and the offer of the Machines tab would not be seen from Set up.
+12. **The steps' answers are checked per field by the session** (`machine_change_resolve_json`: the first refusal of an answered field, the guesses of "I don't know"), and written once (`machine_change_store`) through the Machines tab's record edit (key `tool_change`).
+13. **Restart carries the plan, but a tool length sensor job starts over:** the offset lives in the controller and a restart cannot assume it (S7-C6 asks for a snap back; a plan has no first line of a change, so the safe option is the refusal with words).
+14. **The plan of a waiting job** is taken as the held job's is (`SubmitChangePlan` for a listed job) and kept by job id until the job leaves.
+
+5. **A probe that fails parks the stream and unlocks at once** (`$X`, so Jog and Home work); Retry rewinds the stream to the measuring lines (`Stream::rewind`, counts go back) and sends `$X`, `G53 G0 Z<safe>`.
+6. **A probe line goes alone** (`is_system` matches `G38.2`), so an alarm leaves no lines behind it to answer `error:9`.
+7. **`ResumePlanned`, `ChangeLine`, `ChangeOffsets`, `ChangeReplay`, `ChangeRanges`** are the machine's new commands; `ChangeProbe`, `ChangeProbeFailed`, `ChangeTlo`, `ChangeReport` its new events; `Output.change_log` carries the `admin.log` lines.
+8. **The virtual GRBL answers `ok` after alarm 4 and 5** and prints `[PRB:..:0]` after alarm 5, as `mc_probe_cycle` does; `$#` prints the last probe; `Pn:P` shows while the tool is at or below the plate; `Ov:` comes every tenth report.
+9. **The test rig homes with `$22=1`:** `connected_with_settings` unlocks the power-up lock first.
+10. **Older tests with a "newer" format literal move by one** (CNC record 18 to 19, `RECORD_FORMAT_VERSION` assertions 17 to 18), and every `Status` literal gets `change: None`.
+
+**Safety rework after the tester's run (commit 3fadb6297), Proposal:**
+
+15. **GRBL-M3 and GRBL-STM write the description too.** S7-C21 names GRBL and grblHAL; the two twins are the GRBL family (same words, same `M0`), so they keep it, and their goldens `cnc_grblm3_toolchange_{a,b,c,d}.nc` and `cnc_grblstm_toolchange_{a,b,c,d}.nc` pin the bytes (equal to GRBL's today).
+16. **No tool length outlives a job, by the connector, not the preamble.** GRBL's preamble has no `G49`, and adding one would change every `cnc_grbl_*` golden of a profile without a description (S7-C2 keeps them byte-identical). `GrblController` records a `G43.1` it wrote or a `G43` in the job's own lines; at the clean end of the job it writes `G49` and reports the end only after its answer; before a job's first line it writes `G49` while the record stands. A reset (Stop, a failed job, an alarm, the reset at connect and after a lost link) clears GRBL's offset (5r7c decision 6) and the record.
+17. **A door, check mode or sleep during a change ends it, also during a jog or Home of its hold, and stops the job** as Stop does (S7-C17); a hold from outside is not an end (the rows stay, nothing resumes by itself); a Stop ends the guide when it is taken, not when the controller confirms it, and `GrblController` passes no hold, guide line or replay while its stop runs.
+18. **The owner rule's confirmed Resume is the guide's Release** (S7-C16, S7-C20): refused while a row is open, with no `admin.log` confirmation; a Resume at a hold of a plan whose guide ended is refused.
+19. **Zero Z in a sensor's measure hold after the offset was stored** sends `G49`, the zero, `G43.1 Z0` and `$#`; the contact of this change becomes the reference (ADR bnmk note 43).
+20. **`Output.change_log` goes to `admin.log`** as `change-confirm <change> <tool> <row>` by the client.

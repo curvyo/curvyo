@@ -14,7 +14,9 @@ use crate::profile::{CncProfile, CncValues};
 use crate::tool_change::ToolChange;
 use crate::units::{AccelMmS2, FeedMmMin, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
 
-/// The record format this build reads up to: 17 adds `points`, the named points of the machine
+/// The record format this build reads up to: 18 adds `change_setup`, the tool-change description
+/// (`specs/3q0n` slice 7, ADR 5r7c), written only when there is one (otherwise as 17 or below) and
+/// damaged below 18. 17 adds `points`, the named points of the machine
 /// in machine millimetres (`specs/3q0n` slice 4c, ADR sznq), written only when there are points
 /// (otherwise the record is written as 16, 15 or 14 as before) and damaged below 17. 16 adds `program_header` and `program_footer`, the
 /// free header and footer lines of the job file (ADR hg07), each written only when not empty; a
@@ -27,7 +29,9 @@ use crate::units::{AccelMmS2, FeedMmMin, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
 /// `specs/hhhm-cnc-materials` criterion 10, `adrs.md` MR9; 12 added the dialects' output formats,
 /// `specs/0161-cnc-output` criterion 93, `adrs.md` CN38; 11 added the tool change and probe
 /// values, 10 the fixture sets; ADR 0097 §4: a family's version moves on its own).
-pub const RECORD_FORMAT_VERSION: u64 = 17;
+pub const RECORD_FORMAT_VERSION: u64 = 18;
+/// The record format of the tool-change description.
+const SETUP_FORMAT: u64 = 18;
 /// The record format of the machine's named points.
 const POINTS_FORMAT: u64 = 17;
 /// The record format of the header and footer lines.
@@ -111,6 +115,9 @@ struct RecordJson {
     /// From format 17 on, written when not empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     points: Option<Vec<curvyo_library_core::ReferencePoint>>,
+    /// From format 18 on, written when there is a description (`specs/3q0n` slice 7).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    change_setup: Option<serde_json::Value>,
     /// From format 16 on, written when not empty (ADR hg07).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     program_header: Option<Vec<String>>,
@@ -164,6 +171,11 @@ struct ConnectionJson {
 
 fn values_of(json: RecordJson, version: u64) -> Option<(String, i64, CncValues)> {
     let change = json.change(version)?;
+    let change_setup = match json.change_setup {
+        None => None,
+        Some(_) if version < SETUP_FORMAT => return None,
+        Some(value) => Some(crate::change_setup_file::read_setup(&value)?),
+    };
     let program = match (json.program_header, json.program_footer) {
         (None, None) => ProgramLines::default(),
         _ if version < PROGRAM_FORMAT => return None,
@@ -196,6 +208,7 @@ fn values_of(json: RecordJson, version: u64) -> Option<(String, i64, CncValues)>
             baud_rate: json.connection.baud_rate,
         },
         program,
+        change_setup,
     };
     values
         .is_valid()
@@ -267,8 +280,10 @@ pub fn read_record(
 pub fn write_record(profile: &CncProfile, write_sets: WriteSets) -> String {
     let v = &profile.values;
     pretty(&RecordJson {
-        format_version: if !profile.points.is_empty() {
+        format_version: if v.change_setup.is_some() {
             RECORD_FORMAT_VERSION
+        } else if !profile.points.is_empty() {
+            POINTS_FORMAT
         } else if !v.program.is_empty() {
             PROGRAM_FORMAT
         } else if profile.shape.is_empty() {
@@ -305,6 +320,10 @@ pub fn write_record(profile: &CncProfile, write_sets: WriteSets) -> String {
         probe_distance_mm: Some(v.change.probe_distance.as_mm()),
         shape: (!profile.shape.is_empty()).then_some(profile.shape),
         points: (!profile.points.is_empty()).then(|| profile.points.all().to_vec()),
+        change_setup: v
+            .change_setup
+            .as_ref()
+            .map(crate::change_setup_file::write_setup),
         program_header: (!v.program.header.is_empty()).then(|| v.program.header.clone()),
         program_footer: (!v.program.footer.is_empty()).then(|| v.program.footer.clone()),
     })
@@ -579,7 +598,7 @@ mod tests {
         assert_eq!(read_text(&name, &cutter), Err(RecordError::OtherFamily));
         let damaged = write_text(&user()).replace("\"grbl\"", "\"fanuc\"");
         assert_eq!(read_text(&name, &damaged), Err(RecordError::Damaged));
-        let newer = write_text(&user()).replace("\"format_version\": 14", "\"format_version\": 18");
+        let newer = write_text(&user()).replace("\"format_version\": 14", "\"format_version\": 19");
         assert_eq!(read_text(&name, &newer), Err(RecordError::Newer));
     }
 

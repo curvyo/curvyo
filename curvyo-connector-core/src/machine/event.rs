@@ -134,6 +134,23 @@ pub enum Event {
         /// The sentence the app shows ("Jog beyond the travel (error 15)").
         detail: String,
     },
+    /// `[PRB:x,y,z:1]`: the probe touched at this machine position; `None` for `:0` (S7-C6, S7-C9).
+    ChangeProbe(Option<[Millimetres; 3]>),
+    /// The probe of a measuring line failed: `ALARM:4`, `ALARM:5` or an `error:` on a line of it;
+    /// the controller side keeps the job held (S7-C9).
+    ChangeProbeFailed {
+        /// The controller's text.
+        text: String,
+    },
+    /// `[TLO:z]` of the guide's `$#` read.
+    ChangeTlo(f64),
+    /// The parts of a status report the guide reads: `A:` (the spindle or coolant on) and `Pn:P`.
+    ChangeReport {
+        /// What `A:` said; `None` when the report has none.
+        spindle_on: Option<bool>,
+        /// Whether the probe pin is set; `None` when the report has no `Pn:`.
+        probe_pin: Option<bool>,
+    },
     /// The controller restarted without being asked (a banner outside a stream): the position
     /// is not trusted any more, and a jog ends.
     ControllerReset,
@@ -264,6 +281,27 @@ pub enum ControllerCommand {
     Stop,
     /// Leave the controller's alarm lock.
     Unlock,
+    /// The job has a tool-change plan: these inclusive line ranges are measuring lines, on whose
+    /// probe failure the stream stays held (`specs/3q0n` S7-C9).
+    ChangeRanges(Vec<(u32, u32)>),
+    /// Write this line while the job stands at a hold (the guide's `G49`, `G43.1`).
+    ChangeLine(String),
+    /// Read `$#` for the guide and report its `[TLO:]` as `ChangeTlo`.
+    ChangeOffsets,
+    /// `$X`, `G53 G0 Z<safe_z>`, then lines `first` to `last` of the job again.
+    ChangeReplay {
+        /// The first line, 1-based.
+        first: u32,
+        /// The last line, inclusive.
+        last: u32,
+        /// The safe Z in machine mm.
+        safe_z: f64,
+    },
+    /// Resume from a planned hold; with `to_safe_z` the head first goes to `G53 G0 Z<value>`.
+    ResumePlanned {
+        /// The safe Z when a jog or Home moved the head.
+        to_safe_z: Option<f64>,
+    },
     /// Run the controller's homing cycle.
     Home,
     /// Trace the frame of `frame_job()` with the laser off; `homed` lets the controller check it

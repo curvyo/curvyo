@@ -268,11 +268,14 @@ pub enum ErrorCode {
     /// An input hook sent a move while it is not armed; nothing reached the controller
     /// (`specs/3q0n` S6-C3).
     NotArmed,
+    /// `Resume` or a row's press at a planned tool-change hold while a row before it stands open,
+    /// or while the change stands for a failure (`specs/3q0n` S7-C16, ADR bnmk).
+    ChangeNotConfirmed,
 }
 
 impl ErrorCode {
     /// Every code, in the order of the golden files `errors/codes*.json`.
-    pub const ALL: [ErrorCode; 23] = [
+    pub const ALL: [ErrorCode; 24] = [
         ErrorCode::UnsupportedProtocol,
         ErrorCode::Malformed,
         ErrorCode::UnknownType,
@@ -296,6 +299,7 @@ impl ErrorCode {
         ErrorCode::OutsideTravel,
         ErrorCode::ArmLocalOnly,
         ErrorCode::NotArmed,
+        ErrorCode::ChangeNotConfirmed,
     ];
 }
 
@@ -381,6 +385,23 @@ pub enum Message {
     DisarmJog,
     /// Asks whether it is armed, any owner's; answered `JogArm`.
     GetJogArm,
+    /// The tool-change plan of the held job (`specs/3q0n` S7, ADR bnmk); sent after the job is
+    /// ready and before `Start`. An older connector answers `UnknownType`.
+    SubmitChangePlan {
+        /// The held job.
+        job_id: Uuid,
+        /// The plan.
+        plan: crate::change_guide::ChangePlan,
+    },
+    /// An owner confirms a You row of the guide; Measure and Release are the Resume of their
+    /// hold. Logged in `admin.log`.
+    ConfirmChangeRow {
+        /// The row.
+        row: crate::change_guide::Row,
+    },
+    /// An owner asks for the probe again after it did not touch: `$X`, the safe Z, the
+    /// measuring lines.
+    RetryChange,
     /// Announces a job; `JobChunk`s follow.
     SubmitJob {
         /// The job.
@@ -831,6 +852,10 @@ pub enum Message {
         /// left out when false.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         hook_armed: bool,
+        /// The tool-change guide of the change the job stands in; left out otherwise (`specs/3q0n`
+        /// S7-C11, ADR bnmk).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        change: Option<crate::change_guide::GuideView>,
     },
     /// A refusal that keeps the connection open, except where stated.
     Error {

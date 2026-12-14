@@ -239,7 +239,7 @@ impl Session {
             "playing": state.is_some_and(|s| s.playing.is_some()),
             "enabled": enabled,
             "readout": if enabled { play_readout(&view, t)["text"].clone() } else { Value::Null },
-            "toolLine": tool_line(&page, &view, t),
+            "toolLine": tool_line(&page, &view, t, || self.cnc_change_views()),
             "removed": removed,
             "building": self.cnc_material_building(),
             "label": label.as_ref().map(|(text, x, y)| json!({"text": text, "x": x, "y": y})),

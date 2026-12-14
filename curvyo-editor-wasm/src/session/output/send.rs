@@ -35,7 +35,7 @@ pub struct SendView {
 }
 
 /// A job handed to the host for the connector.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SentJobFile {
     /// The job text's bytes: the file Export would write.
     pub bytes: Vec<u8>,
@@ -52,6 +52,9 @@ pub struct SentJobFile {
     /// A plotter job's step in µm for the connector's cut meter (`specs/zxzg` MM14); `None` for
     /// G-code.
     pub step_um: Option<u32>,
+    /// The tool-change plan of a CNC job with a description (`specs/3q0n` slice 7); `None`
+    /// otherwise.
+    pub plan: Option<curvyo_connector_core::change_guide::ChangePlan>,
 }
 
 /// The one send in flight, the next token and the link to the connector.
@@ -234,6 +237,7 @@ impl Session {
             token,
             shape: SendShape::LASER,
             step_um: None,
+            plan: None,
         })
     }
 

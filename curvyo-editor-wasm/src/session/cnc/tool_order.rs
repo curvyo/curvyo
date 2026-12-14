@@ -6,6 +6,7 @@ use curvyo_cnc_core::{
     CncJob, GROUP_BY_TOOL_FIELD, PROCESS_ID, TOOL_ORDER_FIELD, change_text, stick_out_text,
     tool_order,
 };
+use curvyo_connector_core::change_guide::GuideView;
 use curvyo_document_core::ManufacturingSnapshot;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -187,6 +188,7 @@ pub(in crate::session) fn tool_line(
     page: &CncPage,
     job: &CncJobView,
     t: Option<f64>,
+    guide: impl FnOnce() -> Vec<GuideView>,
 ) -> Option<String> {
     let first = job.job.runs.first()?;
     if job.job.changes() == 0 {
@@ -201,6 +203,18 @@ pub(in crate::session) fn tool_line(
     let at = change_times(job)
         .iter()
         .position(|start| (start - t).abs() <= SAME_TIME_S);
+    // With a tool-change description the line is the guide's: the same step names in the same
+    // order as the Operations tab (`specs/3q0n` S7-C18).
+    if let (Some(i), true) = (at, page.copy.values.change_setup.is_some()) {
+        let views: Vec<GuideView> = guide().into_iter().filter(|v| !v.reference).collect();
+        if let Some(view) = views.get(i) {
+            return Some(super::tool_change::play_line(
+                view,
+                views.len(),
+                u32::try_from(job.job.runs[i].number).ok(),
+            ));
+        }
+    }
     Some(at.map_or_else(String::new, |i| {
         let run = &job.job.runs[i + 1];
         let text = change_text(run.number, &run.tool, false);

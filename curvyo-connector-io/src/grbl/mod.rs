@@ -1,6 +1,7 @@
 //! GRBL 1.1 over serial (`specs/0127-connector-grbl-serial`; addendum C3): the pure parts of the
 //! streamer. Nothing here touches a port, a clock or a thread; `serial_link` does the I/O.
 
+mod change;
 pub mod controller;
 pub mod flow;
 pub mod focus;

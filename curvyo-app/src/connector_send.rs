@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
+use curvyo_connector_core::change_guide::ChangePlan;
 use curvyo_connector_core::{
     Dialect, JobKind, JobMode, JobShape, Message, RejectReason, Resolution, SendWatch,
 };
@@ -23,6 +24,7 @@ use tauri::{AppHandle, Emitter, State};
 
 use crate::connector::{ConnectorState, load_record};
 use crate::connector_link::{LinkError, reject_name};
+use crate::connector_plan::{refusal_of, submit_plan};
 use crate::connector_start::{StartView, start_own_job, starts_after_send};
 use crate::device_keys::OpenStore;
 use crate::raw_ipc::call_args;
@@ -178,6 +180,7 @@ pub(crate) fn report_resolution(
 /// The send itself, without a window: opens fresh connections to `address`, sends `text` and
 /// follows the job of `held`. With `start`, and when the send's own first status says the machine
 /// is free (`0134` UX P4), `Start` for this job id follows `JobAccepted` on the same connection.
+#[cfg(test)]
 fn run_send(
     address: &str,
     default_port: u16,
@@ -185,6 +188,20 @@ fn run_send(
     held: &Pending,
     job: ((JobShape, Option<u32>), &str, &str),
     start: bool,
+) -> PageSendAnswer {
+    run_send_planned(address, default_port, record, held, job, (start, None))
+}
+
+/// `run_send` with the tool-change plan of the job: it goes to the connector on the connection
+/// that got `JobAccepted`, before any `Start`. An older connector that does not know it runs a
+/// manual or plate change as a plain hold; a sensor change is not started.
+fn run_send_planned(
+    address: &str,
+    default_port: u16,
+    record: &PairingRecord,
+    held: &Pending,
+    job: ((JobShape, Option<u32>), &str, &str),
+    (start, plan): (bool, Option<&ChangePlan>),
 ) -> PageSendAnswer {
     let (shaped, name, text) = job;
     let job_id = watched_job(&held.watch);
@@ -220,8 +237,18 @@ fn run_send(
         Ok(tracked) => tracked,
     };
     let started = match (accepted_on, job_id) {
-        (Some(mut connection), Some(id)) if starts_after_send(start, first.as_ref()) => {
-            Some(start_own_job(&mut connection, id))
+        (Some(mut connection), Some(id)) => {
+            let answer = plan.map(|p| (p, submit_plan(&mut connection, id, p)));
+            match answer {
+                // Without the guide a tool length sensor cannot store its offset: not started.
+                Some((p, a)) if let Some(reason) = refusal_of(p, a) => {
+                    Some(StartView::NotStarted { reason })
+                }
+                _ if starts_after_send(start, first.as_ref()) => {
+                    Some(start_own_job(&mut connection, id))
+                }
+                _ => None,
+            }
         }
         _ => None,
     };
@@ -258,6 +285,10 @@ struct SendArgs {
     /// the others and from an older page.
     #[serde(default)]
     step_um: Option<u32>,
+    /// The tool-change plan of a CNC job with a description (`specs/3q0n` slice 7); absent for
+    /// the others and from an older page.
+    #[serde(default)]
+    change_plan: Option<ChangePlan>,
 }
 
 impl SendArgs {
@@ -325,13 +356,13 @@ pub(crate) fn connector_send_page_job(
             bytes: text.len() as u64,
         },
     );
-    let answer = run_send(
+    let answer = run_send_planned(
         &args.address,
         DEFAULT_PORT,
         &record,
         &held,
         ((args.shape(), args.step_um), &args.name, &text),
-        args.start,
+        (args.start, args.change_plan.as_ref()),
     );
     if !matches!(answer, PageSendAnswer::Unresolved { .. }) {
         state
@@ -525,6 +556,7 @@ mod tests {
             tool_change: None,
             addon_failure: None,
             hook_armed: false,
+            change: None,
         };
         assert!(send_pending(&map, "p"));
         assert_eq!(

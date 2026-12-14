@@ -154,6 +154,11 @@ impl FakeController {
             ControllerCommand::Unlock
             | ControllerCommand::Frame { .. }
             | ControllerCommand::GoTo { .. }
+            | ControllerCommand::ChangeRanges(_)
+            | ControllerCommand::ChangeLine(_)
+            | ControllerCommand::ChangeOffsets
+            | ControllerCommand::ChangeReplay { .. }
+            | ControllerCommand::ResumePlanned { .. }
             | ControllerCommand::SetZero { .. }
             | ControllerCommand::ReadSettings
             | ControllerCommand::ReadPoints

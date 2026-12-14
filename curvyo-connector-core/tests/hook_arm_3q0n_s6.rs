@@ -79,6 +79,7 @@ fn s6_c03_the_arm_messages_match_their_goldens() {
         tool_change: None,
         addon_failure: None,
         hook_armed,
+        change: None,
     };
     let cases = [
         ("arm_jog", Message::ArmJog),
