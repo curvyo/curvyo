@@ -35,15 +35,15 @@ const RADIUS: f64 = 4.0;
 const RUNS: usize = 5;
 
 /// The budgets per selection, thread CPU ms: drop, undo, redo. The drops of 500 and 124 objects
-/// are criteria 8 and 9 (measured about 10 and 5). The others are the measured cost with headroom,
-/// above the spec's numbers, which this slice does not reach (`docs/guides/editor-performance.md`,
-/// "Moving with one placement per path"): a drop of one object pays the read after every commit
-/// (about 3.7 against 2); an undo or redo checks the document out to the step's two versions and
-/// reads every touched node whole (500 objects: about 276 and 212 against 50 each).
+/// are criteria 8 and 9 (measured about 12 and 6), the undo and redo criterion 10 (about 11 each
+/// for 500), held for the smaller selections too. The drop of one object is its measured cost with
+/// headroom, above the spec's 2 ms, which is not reached (`docs/guides/editor-performance.md`,
+/// "Moving with one placement per path"): it pays the whole-document read after every commit
+/// (about 3 of its 4.3 ms), which only an incremental read removes.
 const BUDGETS_MS: [(Case, [f64; 3]); 3] = [
-    (Case::All, [50.0, 400.0, 320.0]),
-    (Case::Some, [15.0, 170.0, 85.0]),
-    (Case::One, [6.0, 95.0, 6.0]),
+    (Case::All, [50.0, 50.0, 50.0]),
+    (Case::Some, [15.0, 50.0, 50.0]),
+    (Case::One, [6.0, 50.0, 50.0]),
 ];
 
 static NOW: AtomicU64 = AtomicU64::new(1_760_000_000);
@@ -107,6 +107,9 @@ fn opened(bytes: &[u8]) -> Session {
     s.set_tool(Tool::Select);
     s.resize_viewport(1600.0, 1000.0);
     let _ = s.frame_draw_list();
+    // The app reads the history in idle after the first paint (`useEditorSession.ts`), so a
+    // maker's first undo does not build the container index and the checkout cache.
+    s.warm_history();
     s
 }
 
