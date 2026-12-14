@@ -1,6 +1,6 @@
 # ADR qhxy: The machine database, vendored from a pinned release, and the assistant's tool-change steps
 
-**Status:** Proposed 2026-12-14 (architect). This covers the ADRs `machine-database` and
+**Status:** Superseded in part by ADR 5wxg (decisions 3 to 5); decision 6 in 1n95 slice F. Was: Proposed 2026-12-14 (architect). This covers the ADRs `machine-database` and
 `machine-database-publication` of
 [`specs/3q0n-machine-setup-and-jog`](../../specs/3q0n-machine-setup-and-jog/specification.md)
 slice 8 (S8-C1 to S8-C17). It rests on the customer's answers:
