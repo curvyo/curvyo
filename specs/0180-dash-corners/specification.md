@@ -1,6 +1,6 @@
 # Dash corners: a dashed stroke that fits its path, with a dash on every corner and no seam
 
-Status: Slice 1 Done (PR #627); slice 2 (export) Ready (2026-12-14; Fragen 564 and 565 at default A)
+Status: Slice 1 Done (PR #627); slice 2 (export) Done (PR #698; Fragen 564 and 565 at default A)
 Priority: Should
 Origin: Customer (2026-12-07, translated, after testing): "dashes are stretchable so that the distribution is even, that no two dash segments meet at the end, and equal corners" (his screenshot: a rounded rectangle whose corners differ and whose closed-path seam shows two dashes touching). The option is on by default.
 Related: `0007` and `0017` (Dash presets and custom pattern; extended, not replaced), `0085` stroke-to-path, `0024` svg-import-export.

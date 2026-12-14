@@ -64,3 +64,29 @@ Slice 2 (criteria 15 to 17, SVG export) is not in this plan.
   `curvyo-render-core` (`dash_fitted.rs`); 1 and 14 in `curvyo-editor-wasm`
   session tests (`session/dash_fit_tests.rs`); 13 in the nightly `budget` binary
   (`dash_fit_drag_budget.rs`); 18 in `curvyo-document-core/src/dash_fit_format_tests.rs`.
+
+# Plan: dash corners, slice 2 (criteria 15 to 18, SVG export)
+
+Branch `story/dash-fit-export`. No new crate, dependency or ADR; architect notes in `adrs.md`
+"Slice 2". Criterion 17 builds nothing with the default Frage 565 A; 18 was done in slice 1.
+
+## Tasks
+
+1. [x] Goldens first (criteria 15, 16): `curvyo-svg-core/tests/fixtures/export/export_dash_fit.*`
+   (plain dasharray plus attribute on the ON element only) and `export_dash_fit_paths.*`
+   (`strokes_as_paths`: fitted dash shapes, no attribute); regenerate `curvyo_all.svg` (intended diff:
+   `path1` gains `curvyo:dash-fit="1"`).
+2. [x] Unit tests first (criterion 16): `shadow.rs` (`1` reads; `true`, `0`, empty, absent read false;
+   not read without the profile), `svg_import_shadow.rs` (agreement rule: no dasharray, stroke off),
+   `svg_round_trip.rs` `style_text` compares `dash_fit`.
+3. [x] `Shadow::dash_fit`, writer order after `curvyo:dash`, reader reads only `1` (criteria 15, 16).
+4. [x] `curvyo-ui-core`: `export_stroke` sets it for fit ON with a pattern; Primitive arm copies it;
+   `split()` keeps it off the fill part; `apply_shadow_style` turns ON only with stroke and dasharray
+   (criteria 15, 16).
+5. [x] `docs/svg-import.md` profile row and the v1 sentence (criterion 16); spec Status
+   "Slice 2 Done (PR pending)".
+
+## Validation
+
+`cargo nextest run --workspace -E 'package(<crate>)'` for `curvyo-svg-core`, `curvyo-ui-core`,
+`curvyo-editor-wasm`; full gate of `CLAUDE.md` §7 once at the end. The fit is never set OFF to hide a diff.
