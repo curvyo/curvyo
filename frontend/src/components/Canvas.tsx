@@ -27,6 +27,7 @@ import { PickSetBadge } from "@/components/PickSetBadge";
 import { NudgeReadout } from "@/components/NudgeReadout";
 import { liveReadoutVisible } from "@/lib/operationRows";
 import { NodeContextMenu } from "@/components/NodeToolbar";
+import { MAC } from "@/hooks/useHistory";
 import { MoveEntryChip } from "@/components/MoveEntryChip";
 import { OffsetEntryChip } from "@/components/OffsetEntryChip";
 import { PenEntryChip } from "@/components/PenEntryChip";
@@ -271,6 +272,17 @@ export function Canvas({
           // No menu under a preview (`0172` criterion 98, UX notes D12).
           operationBarOpen({ simplify: editor.simplify.view.open, smartSimplify: editor.smartSimplify.view.open, smallPaths: editor.smallPaths.view.open, roundCorners: editor.roundCorners.view.open })
         }
+        edit={{
+          input: {
+            mac: MAC,
+            tool: editor.tool === "node" ? "node" : "select",
+            objectsSelected: editor.selectionCount > 0,
+            nodesSelected: editor.nodeToolbarState.selectedNodes > 0,
+            barOpen: false, // the menu does not open while a bar is open (`0172` criterion 98)
+          },
+          readHeld: editor.clipboardHeld,
+          press: editor.pressEditItem,
+        }}
         select={{
           shown: editor.tool === "select",
           centreLinesEnabled: editor.selectBar.centreLinesEnabled,

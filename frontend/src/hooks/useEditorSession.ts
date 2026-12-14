@@ -87,6 +87,7 @@ import type { ClosePathResult } from "@/lib/penText";
 import { type LineCode, type SideCode, type TextPathEntry, parseTextPathEntry } from "@/lib/textPathText";
 import { readSelectionKinds } from "@/lib/selectBarGroups";
 import { handwriting, subscribeHandwriting } from "@/lib/handwriting";
+import { type EditAct, type HeldCopy } from "@/lib/editMenu";
 import { clipboardChord, newCopyMarker, writeCopyMarker } from "@/lib/clipboardCopy";
 import { NOTHING_SELECTED_HINT, REFUSAL_NOTICE_MS, STATUS_NOTICE_MS, parseClipboardNotice } from "@/lib/clipboardText";
 import { writeImageCopy } from "@/lib/imageCopyWrite";
@@ -1060,6 +1061,10 @@ export interface EditorSession {
   onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void;
   /** After the page pasted the held copy (`0175`): shows its notice, re-reads the session. */
   afterClipboardPaste: () => void;
+  /** What the window's clipboard holds, for the canvas menu (`0178`). */
+  clipboardHeld: () => HeldCopy;
+  /** An item of the canvas menu's Edit group, the act of its key (`0178`). */
+  pressEditItem: (act: EditAct) => void;
   onKeyUp: (event: React.KeyboardEvent<HTMLDivElement>) => void;
   /** New and Close: swaps in a brand-new, empty session. Resolves once it is attached. */
   newProject: () => Promise<void>;
@@ -3395,6 +3400,69 @@ export function useEditorSession(
     }
   }, [showClipboardNotice, syncFromSession]);
 
+  /** After a copy, paste or duplicate key reached the session, from the key or from the canvas menu:
+   * the system clipboard write (the marker or the `0087` picture), then the notice and the reader. */
+  const finishClipboardKey = useCallback(
+    (session: WasmSession, outcome: string) => {
+      const notify = (text: string, alert = false) =>
+        history.showNotice(text, alert ? REFUSAL_NOTICE_MS : STATUS_NOTICE_MS, "canvas", alert ? "alert" : "status");
+      if (outcome === "copied-marker") {
+        writeCopyMarker(session, navigator.clipboard?.writeText?.bind(navigator.clipboard), (text) =>
+          notify(text, true),
+        );
+      } else if (outcome === "copied-image") {
+        writeImageCopy(session, notify, () => history.showNotice("", 1));
+      }
+      showClipboardNotice(session);
+    },
+    [history, showClipboardNotice],
+  );
+
+  /** What the window's clipboard holds, read when the canvas menu opens (`0178` criteria 4, 5). */
+  const clipboardHeld = useCallback((): HeldCopy => {
+    const session = sessionRef.current;
+    if (!session || session.clipboard_marker() === "") {
+      return "none";
+    }
+    return session.clipboard_holds_nodes() ? "nodes" : "objects";
+  }, []);
+
+  /** An item of the canvas menu's Edit group: the same session act as its key, with the same gate,
+   * notices and history step (`0178` criteria 3 to 7). Paste takes the held copy only and never
+   * reads the system clipboard. */
+  const pressEditItem = useCallback(
+    (act: EditAct) => {
+      const session = sessionRef.current;
+      if (!session || sketchWorkbenchRef.current) {
+        return;
+      }
+      const letter = act === "copy" ? "c" : act === "duplicate" ? "d" : "v";
+      if (act === "copy") {
+        session.set_copy_marker(newCopyMarker());
+      }
+      const outcome = session.key_down(
+        letter,
+        act === "paste-as-new",
+        true,
+        false,
+        false,
+        document.documentElement.hasAttribute("aria-busy"),
+        MAC,
+        performance.now(),
+      );
+      if (outcome === "paste-armed") {
+        // The key would leave the `paste` event to the browser; the menu pastes the held copy itself.
+        session.paste_held();
+        showClipboardNotice(session);
+      } else if (outcome !== "ignored") {
+        finishClipboardKey(session, outcome);
+      }
+      setCursorHint(session.cursor_hint());
+      syncFromSession();
+    },
+    [finishClipboardKey, showClipboardNotice, syncFromSession],
+  );
+
   /** A key pressed on the canvas. Every rule (the gate of criterion 55, the
    * key table of criterion 54, the Escape cascade of criterion 42) is
    * `Session::key_down`'s: this forwards the key, the modifiers, the key
@@ -3526,17 +3594,7 @@ export function useEditorSession(
       handleCloneOutcome(outcome);
       handleFlipOutcome(outcome);
       if (chord !== null && outcome !== "ignored") {
-        // Copy, paste and duplicate (`0175`): the system clipboard write, the notice, the reader.
-        const notify = (text: string, alert = false) =>
-          history.showNotice(text, alert ? REFUSAL_NOTICE_MS : STATUS_NOTICE_MS, "canvas", alert ? "alert" : "status");
-        if (outcome === "copied-marker") {
-          writeCopyMarker(session, navigator.clipboard?.writeText?.bind(navigator.clipboard), (text) =>
-            notify(text, true),
-          );
-        } else if (outcome === "copied-image") {
-          writeImageCopy(session, notify, () => history.showNotice("", 1));
-        }
-        showClipboardNotice(session);
+        finishClipboardKey(session, outcome);
       }
       if (outcome === "focus-position") {
         nodePosition.requestFocus();
@@ -3573,7 +3631,7 @@ export function useEditorSession(
       history,
       handleCloneOutcome,
       handleFlipOutcome,
-      showClipboardNotice,
+      finishClipboardKey,
       isSpaceHeld,
       syncFromSession,
       onNudge,
@@ -3900,6 +3958,8 @@ export function useEditorSession(
     onPointerCancel,
     onKeyDown,
     afterClipboardPaste,
+    clipboardHeld,
+    pressEditItem,
     onKeyUp,
     newProject,
     openProject,

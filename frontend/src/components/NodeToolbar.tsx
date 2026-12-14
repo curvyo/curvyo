@@ -18,10 +18,14 @@ import {
   Minus as MakeLineIcon,
   SquareRoundCorner,
   Cuboid,
+  ClipboardPaste,
+  ClipboardPlus,
+  Copy,
+  CopyPlus,
 } from "lucide-react";
 import { GLYPH, PRESSED, glyphButtonClass } from "@/components/ui/looks";
 import { ContextMenu } from "radix-ui";
-import { Fragment, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { NodeToolbarState } from "@/hooks/useEditorSession";
 import { ClosePathGroup } from "@/components/ClosePathGroup";
@@ -30,6 +34,7 @@ import type { NodePositionApi } from "@/hooks/useNodePosition";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useActionNotice } from "@/hooks/useActionNotice";
 import { CENTRE_LINES_LABEL, focusCentreLinesBar } from "@/lib/centreLinesText";
+import { type EditAct, type EditMenuInput, type HeldCopy, editMenuItems } from "@/lib/editMenu";
 import { stockMenuLabel, type StockState } from "@/lib/stockText";
 import { CLONE_NODES_TEXT, GENERATED_NODES_TEXT } from "@/lib/cloneText";
 import { joinNoticeText, joinReasonLines, splitNoticeText } from "@/lib/nodeText";
@@ -681,6 +686,50 @@ export interface SelectMenuItems {
   stock?: { state: StockState; onToggle: () => void };
 }
 
+/** What the menu's Edit group needs: the model's input without the held copy, which is read when
+ * the menu opens, and the act of an item. */
+export interface EditGroup {
+  input: Omit<EditMenuInput, "held">;
+  readHeld: () => HeldCopy;
+  press: (act: EditAct) => void;
+}
+
+const EDIT_GLYPHS: Record<EditAct, typeof Copy> = {
+  copy: Copy,
+  paste: ClipboardPaste,
+  "paste-as-new": ClipboardPlus,
+  duplicate: CopyPlus,
+};
+
+/** The Edit group's items and the separator after them. A dimmed item keeps `aria-disabled` so the
+ * arrow keys still reach it, and its press does nothing (`0178` UX notes section 2). */
+function EditItems({ group, held }: { group: EditGroup; held: HeldCopy }) {
+  return (
+    <>
+      {editMenuItems({ ...group.input, held }).map((item) => {
+        const Glyph = EDIT_GLYPHS[item.act];
+        return (
+          <ContextMenu.Item
+            key={item.act}
+            aria-disabled={item.enabled ? undefined : true}
+            aria-keyshortcuts={item.ariaKeyShortcuts}
+            onSelect={() => {
+              if (item.enabled) group.press(item.act);
+            }}
+            className={`flex items-center gap-2 rounded-[5px] px-2 py-1.5 text-sm outline-none data-highlighted:bg-muted ${item.enabled ? "" : "opacity-40"}`}
+          >
+            <Glyph className="size-4" strokeWidth={1.5} aria-hidden />
+            {item.label}
+            <span className="ml-auto pl-6 text-xs tabular-nums text-[var(--panel-muted-fg)]">{item.keyText}</span>
+          </ContextMenu.Item>
+        );
+      })}
+      {/* Both tools have items after the group (Find centre lines or the node items). */}
+      <ContextMenu.Separator className="my-1 h-px bg-border" />
+    </>
+  );
+}
+
 interface NodeContextMenuProps {
   state: NodeToolbarState;
   actions: NodeActions;
@@ -688,6 +737,8 @@ interface NodeContextMenuProps {
   /** The Node tool's last item, Find centre lines (`specs/0117` UX notes §1); none while its
    * bar is open. */
   centreLines?: { shown: boolean; enabled: boolean; onPress: () => void };
+  /** The Edit group at the top (`specs/0178-canvas-context-menu`); absent: no group. */
+  edit?: EditGroup;
   children: ReactNode;
   /** The node tool isn't active — the trigger stays mounted (so the
    * canvas it wraps never remounts and loses its attached `wgpu`
@@ -711,12 +762,14 @@ interface NodeContextMenuProps {
  * stable wrapper, toggling only `disabled`, is what keeps the canvas
  * itself unmounted exactly once, for the component's whole lifetime.
  */
-export function NodeContextMenu({ state, actions, select, centreLines, children, disabled }: NodeContextMenuProps) {
+export function NodeContextMenu({ state, actions, select, centreLines, edit, children, disabled }: NodeContextMenuProps) {
   // Set by the Find centre lines item: the menu closes after the bar mounted, and the focus goes
   // to the bar, not back to the canvas.
   const barRequested = useRef(false);
+  // What the window's clipboard holds, read each time the menu opens.
+  const [held, setHeld] = useState<HeldCopy>("none");
   return (
-    <ContextMenu.Root>
+    <ContextMenu.Root onOpenChange={(open) => (open && edit ? setHeld(edit.readHeld()) : undefined)}>
       <ContextMenu.Trigger asChild disabled={disabled}>
         {children}
       </ContextMenu.Trigger>
@@ -736,6 +789,7 @@ export function NodeContextMenu({ state, actions, select, centreLines, children,
             }
           }}
         >
+          {edit ? <EditItems group={edit} held={held} /> : null}
           {select?.shown ? (
             <ContextMenu.Item
               aria-disabled={select.centreLinesEnabled ? undefined : true}
