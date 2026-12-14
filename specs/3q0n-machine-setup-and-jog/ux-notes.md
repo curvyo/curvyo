@@ -1,8 +1,8 @@
 # UX notes: Machine setup and jog (`3q0n`)
 
-Status: **Final for slices 1, 1b, 2 and 3** (ux-engineer, 2026-12-13, after the customer accepted the screen spikes). The appendix (Jog, points, devices, tool change, ATC, test runs, calibration) is **not final**: it keeps the spike decisions until those slices get their own notes. Everything marked **(Proposal)** is vetoable at the demo.
+Status: **Final for slices 1, 1b, 2 and 3** (built; ux-engineer, 2026-12-13) **and for slices 4, 4c, 4b, 5 and 6** (sections 6 to 10; ux-engineer, 2026-12-14, from the accepted spikes `03a` to `04b` and `07d` and the binding criteria S4-C, S4c-C, S4b-C, S5-C, S6-C). The appendix (tool change, ATC, the assistant's later steps, calibration) is **not final**: it keeps the spike decisions until those slices get their own notes. Everything marked **(Proposal)** is vetoable at the demo.
 
-The spikes in `spikes/` are throwaway static mock screens (HTML plus a 1440 x 900 PNG each), not product code. These notes replace them for slices 1 to 3: an implementer builds from this file, not from the spikes.
+The spikes in `spikes/` are throwaway static mock screens (HTML plus a 1440 x 900 PNG each), not product code. These notes replace them for slices 1 to 6: an implementer builds from this file, not from the spikes.
 
 **Light only.** The app has no dark theme (`docs/design-system.md` line 11).
 
@@ -25,6 +25,18 @@ The lead reconciles `specification.md` with these (the spec is not edited here).
 | D9 | Program group and roles | Profile data, saved like a Machines tab field; locks do not apply. A member sees the Program group read-only like every other row (Frage qytx B, S3-C8); only an owner edits it. | Slice 3 "What changes in the demo" and S3-C8 (agree) |
 | D10 | `$11`, `$12` | In Motion (motion planning), not in "Directions and inputs" as the spike drew them (Proposal). | Slice 1, second bullet: lists the settings, no groups for them |
 | D11 | Switch rows read "On" / "Off" | The accepted spike's look: the visible word is the value. A deviation from `docs/ui-elements.md` §6 ("the label … does not change with the state"), accepted for table rows only, where the row already shows the name. Named by `aria-labelledby` = row name + value word, so the visible word is in the name. | none (`ui-elements.md` §6) |
+| D12 | Names of `G28` and `G30` | **Park position** `G28` and **Second position** `G30`, fixed words, not renamable (Proposal). "Home position" would sit in the same tab as **Home** (the homing cycle) and read as the same thing. No storage for maker-given names exists, so the spike's "Park" / "Change position" as maker names are not built. | Slice 4c item 1: "`G28` ("Home position") and `G30` ("Second position")" |
+| D13 | Points groups | **Work zeros**, **Controller positions**, **Own points** (the lead's words, 2026-12-14). The spike's "Machine positions" and "My points" are not used. | spikes `03a` to `04b` |
+| D14 | Work zero names on a laser | "Work zero 1" to "Work zero 6" on every machine. The spike's "User origin `G54`" is not used: "User origin" is the page's point of `0118` criteria 29 to 33, which writes nothing to the controller, and a `G54` row does write. | spike `03b` |
+| D15 | Homing time | "Not homed" in the Move heading only while not homed (`0118` W18); no "Homed 14:02" (the status carries `homed` as a flag, no time). | spikes `03a` to `04b` |
+| D16 | Unlock in the Move heading | Always there, greyed outside Alarm with "Not in Alarm", because the heading is a bar and keeps its shape (Proposal). The Operations footer's Unlock keeps its own rule (it leaves the tree when the alarm clears). | spike agrees; `0118` footer differs |
+| D17 | Which focus makes keys jog | Only focus on the jog cross, its centre and corner cells or the Z column (section 9.7), never anywhere in the Jog tab: the step strip, fields, the points list and the tab strip use the arrow keys themselves. | S5-C5: "while the pad (the Jog tab) has focus" |
+| D18 | Arm toggle reads "Arm" / "Armed" | The accepted spike's look. A deviation from `ui-elements.md` §6 like D11: named by `aria-labelledby` = state word + device name ("Armed Keyboard"), with `aria-pressed`. | `ui-elements.md` §6 |
+| D19 | Footer "Disarmed" | Not shown. The footer says **Armed** only while a device is armed; a disarm shows in the device's own state line with its cause (section 9.8). | spike `04a` ("Disarmed · Idle") |
+| D20 | Test run pattern and labels | The spec's pattern (back and forth, diagonal, square, three rounds, 50 x 50 mm), with rate and acceleration stepping together. On a mill an **Axes** pick "X Y" \| "Z" replaces the spike's X / Y / Z pick; a laser has no pick. The press is **Run level n**, not "Run test", and the spike's "Back and forth 300 mm × 3" is not built. | S4b-C2, S4b-C3; spike `07d` |
+| D21 | Keyboard mapping row | None. The keys are fixed (section 9.7) and listed in `docs/design-system.md` "Keyboard shortcuts established so far"; the spike's read-only "Mapping arrows, Page Up/Down" row would be a hint label. | spike `04a` |
+| D22 | Connector jog device in the app | One row, shown only while the connector reports it armed, with no Arm toggle (arming is local at the host, S6-C7). It draws no outline on Move, because the outline marks the app's own devices. | S6-C8 (agrees, look not specified) |
+| D23 | Cause in the browser build | "Not available in the browser" throughout the pane, the Jog tab included (as Settings 1.2). The Operations footer keeps its own "Needs the desktop app". | `0118` footer notice |
 
 ## 0. The Machine pane (all slices)
 
@@ -67,19 +79,23 @@ A copy of `CncPreviewPane`'s header: 44 px (`h-11`), `--panel-bg`, 8 px padding,
 | 4 and later | Set up \| Jog \| Settings | Settings (no strip) |
 
 - **No strip:** with a single tab the strip is not drawn; its place holds the tab's name as plain text, 14 px semibold `--toolbar-icon` ("Settings"), so the subject line keeps its place.
+- **Jog** is in the strip exactly when **Set up** is (the same owner test, `decodeSetupView` not null): absent for a member (S4-C3), present for an owner also while not connected. `MachineTab` (`lib/machinePaneStore.ts`) gains `"jog"`, and `rememberedTab` accepts it. `ToggleGroup` `itemWidth` stays 76 (three cells, 230 px).
 
 ### 0.5 Which tab opens
 
 - The pane remembers the last tab on this computer (`curvyo.machine-pane`, field `tab`), one value for every profile.
 - **First open** (nothing stored): **Set up** while the profile has no assistant answers (slice 1b), else **Settings**; from slice 4, **Jog** instead of Settings.
 - A remembered tab the viewer cannot use (a member, a tab not built) opens **Settings**.
+- **Opened by the Operations Jog button** (section 6.1): always **Jog**, remembered like a strip choice.
 
 ### 0.6 Focus and Escape
 
 - **Opened by a key** on the toggle: the focus goes to the strip's pressed cell (or, with no strip, to the tab's first control: Read on Settings).
 - **Opened by a mouse press:** the focus stays where the toggle returns it.
 - **Tab order:** divider, strip, Full view, Close, then the tab's body (Settings: section 1.8).
-- **Escape:** in a field, reverts the field's edit (`EntryField`'s rule) and keeps the focus there. Anywhere else in the pane, closes the pane (the font preview's rule); changed rows are kept (1.6).
+- **Opened on Jog by a key:** on the toggle, the strip's Jog cell (as above); on the Operations Jog button, the jog cross's current arrow (Proposal: that button is pressed to jog).
+- **Escape:** in a field, reverts the field's edit (`EntryField`'s rule) and keeps the focus there. Anywhere else in the pane, closes the pane (the font preview's rule); changed rows are kept (1.6). In the Jog tab and the Test runs step the first of these applies, one per press: end a held jog (the pad's rule), end the Focus point mode (`0118` W64), disarm an armed trash, cancel a rename or an open inline line (7.6, 7.7); only then close the pane. Escape never sends Stop (`0118`).
+- **Mouse presses keep the focus in the Jog tab and the Test runs step (slices 4 to 6).** Their controls do not hand the focus back to the canvas (no `onReturnFocus`), because the pane losing the focus disarms every device (S5-C7) and ends a test run (S4b-C9). The Jog tab's body is a focusable scroll region (`tabIndex 0`, as Settings 1.8), so a press on empty space focuses the body and not the page. The strip keeps its handback: a mouse press on another tab gives the focus to the canvas, which disarms and ends a run, as intended.
 - **Closed with the focus inside:** the focus goes to the toggle when the Machines tab shows it, else to the canvas (`CncPreviewPane`'s `close`).
 
 ### 0.7 Full view and narrow
@@ -340,60 +356,443 @@ A member sees the same flag lines under the read-only text (they describe what t
 
 **Decided (Frage qytx, answered B by the customer 2026-12-13, in his own word "a member can never change anything on the machine"):** the whole pane is read-only for a member, the **Program group included**. A member sees the Program fields as plain text exactly as 1.7 shows the settings (no frame, not a Tab stop, header and footer lines as read-only text); sections 4.1 and 4.4 read accordingly. For an owner the Program group stays profile data: not part of Write or of the Load/Save file, never locked (D9). This replaces the open question and its default A.
 
-Answered, kept from round 2: Frage 8kv9 (one I don't know per step, default A), 41gw (Calibrate has one entry, default no), 4v2s (B), p712, hcyd, a9kf, 5ap8, 5y7j (appendix).
+Answered, kept from round 2: Frage 8kv9 (one I don't know per step, A), 41gw (Calibrate has one entry, default no), 4v2s (B), p712, hcyd (the pad lives only in the pane, section 6), a9kf (B: armed per device, section 9), 5ap8 (appendix A6).
+
+**Decided 2026-12-14 (Frage 5y7j, A, the customer's answer on the lead's brief):** a test level is written on the maker's press, and Stop, a Hold or Alarm, or the pane losing the focus restores the previous values unless the maker pressed Keep (section 8.8, S4b-C9). The earlier default B is void.
+
+Slices 4 to 6 leave no question open; the own choices are marked **(Proposal)** in sections 6 to 10 and D12 to D23.
+
+## 6. Slice 4: Jog tab, Move and Stop
+
+Owner only (a member has no Jog tab, S4-C3). The pad is the built `JogPad` of `0118` (W16 to W27, W39 to W64) and `0161` (UX 23.2): it is moved, not rebuilt, and every rule not named here stays as built (S4-C10).
+
+### 6.1 What leaves the Operations tab
+
+- **`components/panel/MachineControls.tsx`, `ControlsBody`:** the `JogPad` block, `padOpen`, `padId` and the pad's `pulseGate` go. The job block, Warnings, the job list, the Start checklist, the **Frame row** (laser and CNC) and the toolbar stay. The footer gets shorter by the pad; the toolbar never moves (`0118` W2).
+- **`components/panel/MachineToolbar.tsx`:** `JogToggle` becomes the pane button. It keeps its place (after Home, 4 px), the glyph `Move` and the name and tooltip **Jog**. It drops `aria-expanded` and gets `aria-pressed` (true while the Machine pane is open for this page's profile and shows Jog) and `aria-controls={MACHINE_PANE_ID}`. Pressed look `--toolbar-icon-active-bg` / `--toolbar-icon-active-fg`. It is never greyed (opening moves nothing, `0118` criterion 20). As today it is absent for a member and on `job` controls.
+- **Press:** if the pane is closed, open for another profile or on another tab, it opens the pane for the page's profile on **Jog** (`openMachinePane(profileId, byKey)`, then the tab, remembered, 0.5). Pressed again, it closes the pane (the 0.1 toggle's rule). A key press puts the focus on the cross's current arrow (0.6); a mouse press returns the focus as the toolbar does.
+- **Files:** `components/panel/JogPad.tsx` moves (git move, ADR 3yy1 decision 1) into `components/machinePane/`. ADR 3yy1 names the target `JogTab.tsx`; these notes keep the pad as its own module `JogPad.tsx` beside the new `JogTab.tsx` (Proposal), because the pad alone is 544 lines and Points and Devices join the tab (`CLAUDE.md` §5). `hooks/useJogView.ts` keeps the step and gains the typed step and speed (6.4). Its `open` field is dropped and ignored when read, and the dead code goes in the same PR. `lib/jog.ts`, `lib/machineControls.ts` (`jogCause`, `homeButton`, `positionReadout`) and `hooks/useMachineControls.ts` (`useMachineControls(profileId, address, enabled)`, now called by the Jog tab with the pane's profile) are reused.
+- **No profile loses its jog:** the pane exists for every profile that is not built-in and has a connection (`MachineBody.tsx`, line 61), and a built-in profile never has a connection (`session/machines/mod.rs`: `connection` is `None` for a built-in), so it never had the Operations pad either.
+
+### 6.2 Component tree
+
+```
+MachinePane (0.2)
+└─ JogTab                          components/machinePane/JogTab.tsx (new)
+   ├─ body (scroll)                role="region", aria-labelledby the strip's Jog cell, tabIndex 0
+   │  ├─ MoveSection               <section aria-labelledby="jog-move-heading">, 2 px outline slot (9.4)
+   │  │  ├─ heading row            h3 "Move" · "Not homed" · Home · Unlock
+   │  │  ├─ JogPad                 role="group" aria-label="Jog pad" (was "Jog")
+   │  │  │  ├─ cross 3 x 3         arrows; centre Zero X Y or Set origin here; corner Focus point (laser)
+   │  │  │  ├─ Z column            CNC always; laser only with motorised_z
+   │  │  │  ├─ step block          ToggleGroup "Step" · Step field · Speed field · clamp lines
+   │  │  │  └─ readout
+   │  │  ├─ SafetyChecklist slot   focus pulse (laser), in the pad's place
+   │  │  └─ failure line slot      AlertLine, role="alert"
+   │  ├─ PointsSection             slice 4c (section 7)
+   │  └─ DevicesSection            slices 5, 6 (sections 9, 10)
+   ├─ live regions                 sr-only role="status" and role="alert" (6.5)
+   └─ footer                       state line · Stop
+```
+
+Sections are separated as Settings groups are (1.3): 12 px body padding, a 1 px `--toolbar-icon` at 25 % rule above every section but the first, 8 px above each heading. Nothing collapses, and the Move section is always fully visible at 900 px (the body scrolls under it only when Points is long).
+
+### 6.3 Move heading
+
+One 32 px row, left to right:
+
+| Control | Look | Name |
+|---|---|---|
+| **Move** | `h3` `SECTION_HEADING`, id `jog-move-heading` | none |
+| **Not homed** | 12 px `--panel-muted-fg`, 8 px after the heading, only while connected and not homed since connect (D15; was the step pick's label, W18), not live | none |
+| flex space | | |
+| **Home** | secondary bar button, `House` 16 px + "Home" | from `homeButton(entry)`, as the toolbar's ("Home", or "Confirm home" while a member's Home waits) |
+| **Unlock** | secondary bar button, `LockOpen` 16 px + "Unlock", 4 px after Home | "Unlock" |
+
+- Home sends `model.command("home")`, Unlock `model.command("unlock")`: the same commands as the Operations toolbar and job block, one implementation each.
+- **Greyed** (bar rule: `aria-disabled`, 40 %, Tab stop and tooltip kept, cause as tooltip line 2 and description): Home with `homeButton`'s cause; Unlock with "Not in Alarm" outside Alarm (D16), and with the connection causes. **Busy:** the glyph becomes `LoaderCircle` (`motion-safe:animate-spin`), `aria-busy`.
+- The row fits at 360 px. It needs no second row.
+
+### 6.4 Pad
+
+- **Layout, pane 440 px and wider:** the cross (3 x 28 px cells, 4 px gaps, 92 x 92 px), then the Z column 4 px right of it, then 16 px, then the step block. Under all of it, 8 px down, the readout. **Under 440 px:** the step block wraps under the cross and Z column, 12 px below. **Coarse pointer:** 36 px cells as built.
+- **Cross and cells:** as built. CNC: arrows, **Zero X Y** in the centre (`LocateFixed`); Z column **Z up** (`ArrowUpToLine`), **Zero Z** (the tool-on-surface glyph), **Z down** (`ArrowDownToLine`). Laser: arrows, **Set origin here** in the centre (`LocateFixed`), **Focus point** in the top-left corner (`Target`); Z column only with `motorised_z` (S4-C9): Z up, an empty middle cell, Z down. Arrow names by origin corner ("X+", "Y−", `lib/jog.ts` `ARROWS`). Bytes unchanged (S4-C10).
+- **Page-bound cells (laser):** Set origin here and Focus point edit or use a **page**, while the pane belongs to a **profile**. They act on the active page (`useFramePage` of the active page) when it is a laser page whose machine profile is the pane's profile. Otherwise they are greyed with "The page uses another machine" (another profile) or "Not a laser page". Zero X Y, Zero Z and the arrows depend on no page.
+- **Focus pulse checklist (`bjx3`):** when a Focus point pulse asks, `SafetyChecklist` (`components/panel/SafetyChecklist.tsx`, without `footer`) shows in the pad's place inside the Move section. The pad is hidden while it shows (its mode lives on, as in the footer today). Cancel and **Confirm and pulse** put the focus back on Focus point.
+- **Step block:**
+
+| Control | Look | Name |
+|---|---|---|
+| Step strip | `ToggleGroup` "Step" as built, items 36 px: CNC 0.01 · 0.1 · 1 · 10, laser 0.1 · 1 · 10 · 50, then "mm" 12 px muted `aria-hidden` | radios "1 mm" |
+| **Step** field | `EntryField` 112 px, label "Step" inside at the left (`FIELD_FRAME_LABEL`), unit "mm", 3 decimals | "Jog step" |
+| **Speed** field | `EntryField` 152 px, 4 px right of Step, label "Speed", unit "mm/min" | "Jog speed" |
+| clamp lines | 12 px `--panel-muted-fg`, one line per clamp, under the fields, only while a clamp applies; not live; the fields' description | none |
+
+- **Strip and fields** (S4-C5, Proposal for the pairing): a strip press sets Step to that value and Speed to that step's feed as sent today (connector `JogStep::feed`: 0.01 → 100, 0.1 → 300, 1 → 1,000, 10 and 50 → 3,000 mm/min). A typed Step keeps Speed; a typed Speed keeps Step. A typed Step equal to a strip value presses that cell; any other value leaves no cell pressed (`ToggleGroup` `value={null}`; it already supports it). Both are stored on this computer per profile (`curvyo.jog.<profileId>`, ADR 3yy1 decision 6, S4-C12); default 1 mm and 1,000 mm/min.
+- **Older connector** (ADR 3yy1: `JogBy` answered `UnknownType`): Step and Speed are greyed with "Needs a newer connector", the strip and its closed steps work as before (`Jog`), and no clamp line shows.
+- **Refused input:** zero, a negative number or text is refused in the field (`EntryField`'s refusal, "A positive number"), the previous value stays, nothing is sent.
+- **Clamp lines** (S4-C5 words; values from the last Settings read, none before a read; the connector still clamps): "Speed clamped to $110 = 5,000 mm/min" (the X and Y rate that clamps: `$110` or `$111`, the lower one); "Z speed clamped to $112 = 1,000 mm/min" (Z column present); "Step clamped to $130 = 300 mm" (the travel of the axis that clamps). The value sent is the clamped one.
+- **Readout:** `positionReadout` as built, now for both families: "X 120.00 Y 85.50 Z −2.00", 12 px `--toolbar-icon` tabular; a laser without motorised Z drops Z. Absent while there is no status (S4-C11).
+- **Keys inside the pad:** as built (`0118` W24): one roving Tab stop over the arrows (and the Z column on a CNC), arrow keys move the focus and never the head, Enter is one step, Space held is a hold, the centre and corner cells are their own Tab stops. Slice 5 changes the arrow keys only while the keyboard is armed (9.7).
+
+### 6.5 Footer and Stop
+
+The footer of Settings and Set up (32 px, `border-t` `--toolbar-icon` at 25 %, 12 px side padding).
+
+- **Left, the state line:** 12 px `--toolbar-icon`, not live. The state in words ("Idle", "Jogging", "Homing", "Alarm" with `TriangleAlert` 12 px, "Hold", "Running", "Paused", "Ready", "Done", or the connection cause "Connection lost", "Not paired"), then the segments that apply, each after " · ": "Going to Sensor · Z up" (7.9), "Armed" (9.4), "Armed (hook)" (10).
+- **Right, Stop:** `Button` `variant="destructive"` `size="bar"`, glyph `Square`, label and name **Stop**. It is the Operations Stop (`model.command("stop")`), so a held jog gets its `0x85` and nothing stays queued (S4-C8); it also ends the Focus point mode, a Go to and Lower Z (7.9). It never asks and is never armed. **Enabled** whenever the Operations Stop is, and also in Jogging, Homing, Focusing, Pulsing and during a Go to. **Greyed** otherwise with "Nothing to stop".
+- **Live regions** (the `ControlsBody` pattern): one sr-only polite region says a state change once (Homing and the state after it, W7; "Going to Sensor" and the state after it, W32; never "Jogging", W23), and one sr-only alert says failures in the controller's words.
+
+### 6.6 States
+
+| State | Pad (arrows, Zero, Set origin, Focus point) | Home | Unlock | Stop | Footer |
+|---|---|---|---|---|---|
+| Not paired, connection lost, no controller | greyed with the cause (`jogCause`); readout absent | greyed, same cause | greyed, same cause | greyed "Nothing to stop" | the cause |
+| Browser build | greyed "Not available in the browser" (D23) | greyed | greyed | greyed | "Not available in the browser" |
+| Idle, Ready, Done | enabled | enabled | greyed "Not in Alarm" | greyed | "Idle" |
+| Alarm (also GRBL with `$22=1` before homing) | greyed "The machine is in Alarm" | enabled | enabled | greyed | "Alarm" + glyph; the controller's words in the failure line |
+| Homing | greyed "Homing" | busy | greyed | enabled | "Homing" |
+| Jogging (this pad) | the held arrow pressed; other presses ignored | greyed "Jogging" | greyed | enabled | "Jogging" |
+| A job runs (Running, Paused, Hold of a job) | greyed "A job is running" (S4-C4) | greyed | greyed | enabled | the state |
+| Tool-change hold (`0161` criterion 99) | arrows, Zero and Home enabled, as built | enabled | greyed | enabled | "Paused" |
+| Older connector without `JogBy` | strip and arrows as built; Step and Speed greyed "Needs a newer connector" | | | | |
+| `error:15` or an alarm after a jog (S4-C6) | as the state that follows | | | | failure line with the controller's words, e.g. "error:15, jog target exceeds machine travel." |
+| Member | no Jog tab | | | | |
+
+### 6.7 Canvas
+
+While the Jog tab shows and the last status carries a position, the head ring of `0029` section 5 (as Frame draws it, `0118` W33) is drawn on the active page when its profile is the pane's profile, mapped by the origin corner, jumping to each status push. Nothing is drawn without a status. Opening the tab, switching tabs or reconnecting sends nothing but status requests (S4-C11).
+
+### 6.8 Keyboard, focus and names
+
+- **Tab order in the Jog tab:** the body region, Home, Unlock, the pad (in its built order), the step strip (one stop), Step, Speed, then Points (7.12), then Devices (9.9), then the footer's Stop.
+- Mouse presses keep the focus (0.6). No new shortcut; no global chord; Escape as 0.6.
+- **Names:** body region named by the strip's Jog cell ("Jog"); Move section by its heading; the pad group "Jog pad" (renamed from "Jog", so it does not repeat the region's name; tests that query it follow).
+
+## 7. Slice 4c: Points
+
+The second section of the Jog tab, below Move. Controller rows are GRBL family only.
+
+### 7.1 Component tree
+
+```
+PointsSection                      components/machinePane/PointsSection.tsx (new)
+├─ heading row                     h3 "Points" · "Read at 14:05" · Read · Add point
+├─ state line slot                 "Homing is off: …"
+├─ failure line slot               AlertLine, role="alert"
+└─ list                            role="grid" aria-label="Points"
+   ├─ rowgroup "Work zeros"        caption · G54 … G59 rows (unset folded) · G92 row while non-zero · axis line (7.6)
+   ├─ rowgroup "Controller positions"  caption · G28 · G30
+   └─ rowgroup "Own points"        caption · own rows · add line (7.7)
+```
+
+Reused: `EntryField`, `RenameField` (`components/ui/rename-field.tsx`), `useDeleteArm` (inline delete), `AlertLine`, `iconButtonClass("plain", 24)`, `SECTION_HEADING`, `Tooltip`. New: the grid rows and the axis line.
+
+### 7.2 Heading row
+
+32 px: `h3` **Points**; 6 px; "Read at 14:05" 11 px `--panel-muted-fg` ("Not read" before a read); flex; **Read**, a 28 px icon button `Download` named "Read points from the machine" (greyed with the Settings causes, 1.2; busy `LoaderCircle`); 4 px; **Add point**, a secondary bar button `Plus` + "Add point" (greyed "Adding a point" while the add line is open). There is no success notice: the timestamp is the table's.
+
+**Read triggers (S4c-C2):** opening the Jog tab while connected and no job runs, the end of a Set, Make active or Clear, and the Read press. Never polled, never while a job runs. While reading, the rows stay as they are.
+
+### 7.3 Groups and captions
+
+- Caption row per group, 24 px, 11 px `--panel-muted-fg`, not focusable (`role="row"` with one `columnheader`, skipped by the arrow keys): "Work zeros · offsets in machine coordinates", "Controller positions · machine coordinates", "Own points · machine coordinates".
+- **Never read** (this session) or disconnected before a read: the Work zeros and Controller positions groups show their caption and one line "Not read yet." 12 px muted. Own points are app data and always show.
+- A row the controller did not answer shows "—" for its coordinates, and its Go to is greyed "Not read" (S4c-C1).
+
+### 7.4 Rows
+
+32 px (under 440 px of pane width: 44 px, the coordinates on a second line under the name). Left to right: a 20 px lead cell (16 px glyph or radio); the name 14 px `--toolbar-icon`, 6 px, the code 11 px `--panel-muted-fg`; flex; the coordinates 12 px `--panel-muted-fg` tabular, 3 decimals, minus as U+2212, Z only on a mill or with `motorised_z` ("X 40.000 Y 60.000 Z −42.150"); 8 px; three 24 px action cells, 4 px apart, in fixed columns so actions align from row to row: **Go to**, **Set**, **third** (trash, Clear, lock or empty).
+
+| Kind | Lead | Name and code | Go to | Set | Third |
+|---|---|---|---|---|---|
+| Work zero | radio (16 px ring; active: filled `--editor-accent` dot) | "Work zero 1" … "Work zero 6", `G54` … `G59` (D14); the active row's name semibold and "active" 11 px `--toolbar-icon` after the coordinates | yes | Set work zero here (opens 7.6) | lock while locked |
+| Fold of unset systems | `ChevronRight` / `ChevronDown` 16 px | "G56 to G59" + " · not set" muted; non-adjacent: "G55, G57 to G59 · not set" | | | |
+| Temporary offset (only while non-zero, S4c-C4) | `CircleDashed` | "Temporary offset", `G92` | none | Set here (opens 7.6) | **Clear** `Eraser` |
+| Controller position | `Anchor` | "Park position" `G28`, "Second position" `G30` (D12) | yes | Set from here (sends at once) | lock while locked |
+| Own point | `MapPin` | the maker's name | yes | Set from here (sends nothing, stores the head's position) | trash |
+
+- **Fold:** the work zeros that are zero on every axis and not active fold into one row, collapsed by default per session; a press expands them in place as ordinary rows (their Go to goes to machine zero, S4c-C10).
+- **Moving look** (7.9): the row's ground is `--value-fill`, the Go to cell is held (`HELD`), `aria-busy` on the row.
+
+### 7.5 Actions, glyphs and names
+
+| Action | Glyph | Name and tooltip | Sends |
+|---|---|---|---|
+| Make active | the radio | "Make Work zero 2 G55 active" | `G55` (S4c-C4) |
+| Go to | `Navigation` | "Go to Work zero 2" | Curvyo's moves as one `MovePath` (ADR sznq), 7.9 |
+| Lower Z | `ArrowDownToLine` | "Lower Z to −5.000 mm" | one Z move (`MovePath`, S4c-C8) |
+| Set work zero here | `LocateFixed` (the pad's Zero glyph) | "Set Work zero 2 here" | opens the axis line |
+| Set from here, `G28` / `G30` | `LocateFixed` | "Set Park position here" | `G28.1` / `G30.1` only (S4c-C3) |
+| Set from here, own point | `LocateFixed` | "Set Sensor here" | nothing; stores the head's machine position |
+| Set here, `G92` | `LocateFixed` | "Set the temporary offset here" | opens the axis line |
+| Clear, `G92` | `Eraser` | "Clear the temporary offset" | `G92.1`, at once, no confirm (Proposal: a controller reset clears it too) |
+| Delete own point | `Trash2` | "Delete Sensor"; armed: "Press again to delete Sensor" | nothing to the controller (S4c-C13) |
+
+### 7.6 The axis line (Set work zero here, Set here on `G92`)
+
+A press opens one 32 px line in place under its row (it pushes the rows below; nothing else opens, and only on a press). `role="group"` named "Set Work zero 2 here". Left to right, indented 20 px: per axis (X, Y, and Z on a mill or with motorised Z) a 32 px axis cell (`aria-pressed`, the Settings mask cell look, 1.3) and 4 px later an `EntryField` 88 px, unit "mm", default "0.000", named "X work coordinate"; then a 24 px `Check` button "Set Work zero 2" and a 24 px `X` button "Cancel".
+
+- **Opens with every axis pressed** ("All"); pressing a cell drops or adds that axis (S4c-C4: X, Y, Z or All). With no axis pressed, the tick is greyed "No axis picked".
+- The typed value is the work coordinate the head's place becomes (`G10 L20 P2 X0 Y0 Z0` with the pressed axes only; `G92 X… Y…` for the temporary offset). Enter in a field or the tick sends; Escape or the cross closes without sending.
+- **Focus:** on open, the first axis cell; after sending or cancelling, the row's Set cell. Under 440 px the line wraps after the axes (two lines).
+- The pad's Zero X Y and Zero Z are this action on the active system with X Y or Z and 0 (S4c-C5): one implementation.
+
+### 7.7 Add point
+
+**Add point** opens an inline line at the end of Own points (32 px; under 440 px two lines): `MapPin`; a name field (the `RenameField` look, 24 px, 1 px `--editor-accent` border, 140 px, prefilled "Point 4" and selected); X and Y (and Z on a mill) `EntryField`s of 88 px, prefilled with the head's machine position from the last status (empty without a status), Z empty means a point without Z (S4c-C8); a 24 px `Check` "Add point" and a 24 px `X` "Cancel".
+
+- Enter in any field or the tick keeps it; the tick is greyed with "Needs a name" or "Needs X and Y". Escape or the cross drops it. Duplicate names are allowed (Proposal). Names take 1 to 64 characters (the field stops at 64); with 100 own points (ADR sznq decision 6) Add point is greyed with "100 points at most".
+- On keep, the row joins the list in place and the focus goes to its name cell. Nothing is sent to the controller.
+
+### 7.8 Rename and delete (own points)
+
+- **Rename:** F2 on the row, or a double-click on the name, puts `RenameField` in place of the name (Enter writes, Escape cancels, blur commits a valid name; an empty name gets the invalid look and the refusal "Needs a name").
+- **Delete:** the inline delete confirm (`useDeleteArm`): the first press arms (row `--destructive-soft`, trash a filled `--destructive` square with a white glyph), the second press removes; 400 ms guard, 4 s, Escape, a press elsewhere, focus leaving the row disarm. After removal the focus goes to the next row, else the previous one.
+- Own points are the machine profile's reference points of `0140`, synced with the profile; locks and roles do not apply (S4c-C13).
+
+### 7.9 Go to and Lower Z
+
+- **Press Go to:** the row takes the moving look; its coordinates are replaced by "Going to · Z up" while Z rises (mill; ADR sznq skips the raise when the head is already higher) and "Going to" while X and Y move (laser: "Going to" only), 12 px `--toolbar-icon`; the footer reads "Going to Sensor · Z up", then "Going to Sensor". The polite region says "Going to Sensor" once. Every other Go to, Set, Make active, Clear, the pad and Home are greyed with "Going to Sensor"; Stop is enabled. A second press on the moving Go to does nothing (S4c-C11).
+- **Arrival on a mill at a point with Z:** the coordinates return, and the row's Go to cell becomes **Lower Z** in the same place. It ignores presses for 400 ms after it appears (the delete-arm guard, so a double press never plunges). It stays until any other motion, Stop, a state change or the next Read; then it is Go to again. Its press reads "Lowering Z" in the row and "Lowering Z at Sensor" in the footer. A point without Z, and every point on a laser, never offers Lower Z (S4c-C8, S4c-C9).
+- **Stop, Hold, a lost connection:** the motion ends (S4c-C11), the row returns to its plain look, and nothing is queued.
+- **Failure** at the press or during the move: the failure line under the heading, "Go to Sensor stopped: <the connector's or controller's words>."
+
+### 7.10 Greyed causes
+
+Go to, Set, Make active, Clear and Read are greyed (bar rule) with the first cause that applies: the connection causes and "Not available in the browser"; "A job is running" (also during the tool-change hold, Proposal); "The machine is in Alarm"; "Homing"; "Jogging"; "Going to <name>"; then per action:
+
+- **Go to:** "Home first" (`$22=1` and not homed, S4c-C12); "Set a Change height first" (a mill whose profile has no Change height, S4c-C7); "Outside the travel" (the target from the read offsets lies outside the travel of the last Settings read, S4c-C10; without a read the connector decides and its refusal goes to the failure line); "Not read".
+- **Set from here** (`G28`, `G30`, own points): "Home first" as above. **Set work zero here, Make active, Clear and a typed own point need no homing** (S4c-C12).
+- A lock does not grey: it replaces the cell (7.11).
+
+### 7.11 Locks (owner), homing off
+
+- **Locked rows** (keys `G28`, `G30`, `G54` to `G59`, `G92`, "active system", slice 2): the Set cell (and Clear on `G92`) holds `Lock` 14 px `--panel-muted-fg`, `role="img"`, with the lock sentence of 3.1 as name and tooltip; it is not a cell the arrows stop on. **Go to stays** (S4c-C6).
+- **Active system locked:** the radios are static glyphs, not cells and not Tab stops, and the Work zeros caption ends with a 12 px `Lock` named "Active work zero locked at the connector by Marc on 13 Dec 2026".
+- A lock that arrives between the read and the press: nothing is sent, and the failure line reads "G55 locked, not written." (S4c-C6).
+- **Homing off** (`$22=0` in the last Settings read): the state line under the heading, `Info` 12 px + "Homing is off: points are measured from where the machine was switched on" (S4c-C12 words), 12 px muted, not live. Without a read, no line.
+
+### 7.12 Keyboard and names
+
+The list is **one Tab stop** with the row and cell keys of the shared workspace tree (`docs/design-system.md` "Properties panel: shared workspace", row Keys):
+
+- Up and Down move between rows (captions and "Not read yet." skipped); Home and End go to the first and last row. Left and Right move across the row's cells: lead (radio or fold), name, Go to, Set, third. The focus lands on the name cell when entering a row.
+- Enter or Space presses the focused cell. On the radio cell, Enter or Space makes that system active (**manual activation**: moving the focus never sends `G54` to `G59`). On the fold row, Enter, Space or Right expands and Left collapses.
+- On an own point: F2 renames; Delete arms the trash, and Delete or Enter on the armed row removes (inline delete keys).
+- The arrow keys in this list never jog, even with the keyboard armed (D17).
+- `role="grid"` named "Points"; `rowgroup`s named by the group; rows `role="row"`, cells `gridcell`; the radio cell `role="radio"` with `aria-checked`; the fold `aria-expanded`; the moving row `aria-busy`. The coordinates are read as shown.
+
+### 7.13 Canvas markers (Proposal, from the accepted spike)
+
+While the Jog tab shows, on the active page when its profile is the pane's: every point with coordinates is drawn with its name, in the WebGL draw list (screen-constant, never exported). Work zeros as the user-origin cross of `0118` W46 without the square; controller positions as an 8 px diamond; own points as a 6 px dot; 1 px `--toolbar-icon` over the `--selection-casing` casing, names 11 px. The marker of the focused or hovered row, or the moving one, turns `--editor-accent`. During a Go to, a 1 px dashed `--editor-accent` line (4 on 4) runs from the head ring (6.7) to the target.
+
+## 8. Slice 4b: Test runs (Set up tab, step 5)
+
+Owner only (no Set up tab for a member, S4b-C5). Laser and mill.
+
+### 8.1 Where
+
+- The step list of 2.2 grows to five: step 5 **Test runs**, after Safe values; the footer reads "Step 5 of 5".
+- **Safe values gets Next** (secondary, after Show in Settings; Proposal): it moves to Test runs without writing. Level 1 is written by Run level 1 itself (S4b-C6).
+- Done summary (2.3): "Kept level 3 · 4,700 mm/min", "Kept level 2 after a lost step", or "Not tested" (after I don't know).
+
+### 8.2 Component tree
+
+```
+SetupStep "Test runs"              components/machinePane/TestRunStep.tsx (new), inside SetupTab
+├─ Directions block                Check X · question · Check Y · question · $3 proposal row
+├─ Pattern block                   Axes (mill) · Size
+├─ Checklist block                 four confirm lines (five while the position is unknown)
+├─ Level block                     level line · speed and acceleration · measure · Run level n · ladder
+├─ Answer block                    Return check · Faster / Keep / Slower, or Run again / Keep
+├─ failure line slot               AlertLine, role="alert"
+└─ actions                         Restore previous values · I don't know
+SetupTab footer                    "Step 5 of 5" · Stop (only while step 5 is current)
+```
+
+Reused: `ToggleGroup`, `EntryField`, `MaskRow` and its changed-row dot and revert (1.3, 1.6), the checklist line look of `SafetyChecklist` (`bjx3`), `buttonClass`, `AlertLine`, the footer Stop of 6.5.
+
+### 8.3 Directions (S4b-C11)
+
+- Line "Directions" 12 px semibold. **Check X**, a secondary bar button with the `Move` glyph: a press jogs +X by 5 mm (inside the travel, with the 6.4 clamps). Then "Did the tool move to the right?" ("head" on a laser) as a `ToggleGroup` **Yes** \| **No** (choosing moves nothing).
+- **Check Y** then appears, jogging +Y by 5 mm, with "Did the tool move away from you?" Yes \| No.
+- **A No:** under the questions, the `$3` row of Settings ("Direction invert `$3`", the mask cells) with that axis's bit flipped as a changed row (dot, revert), and **Show in Settings**. It is never written here (S4b-C11). The Check buttons are greyed with the motion causes (8.9).
+- Checking directions does not gate Run level 1 (Proposal; the criteria do not ask for it).
+
+### 8.4 Pattern
+
+- **Axes** (mill only, D20; maps to ADR k08s `PatternAxes`, whose variants the architect fixes to these two): `ToggleGroup` "Axes" with **X Y** \| **Z**, 64 px items, default X Y. X Y runs the spec pattern in the plane (back and forth per axis, the diagonal, a square with sharp corners, three rounds); its level steps `$110`, `$111`, `$120` and `$121` together. Z runs back and forth along Z, stepping `$112` and `$122`. A laser has no Axes pick (X Y).
+- **Size:** `EntryField` 112 px, label "Size", unit "mm", the square's side for X Y (default 50) and the length for Z (default 20, Proposal), clamped to the travel when it is known, with the clamp line "Size clamped to the travel: 120 mm".
+- **Canvas:** while the step is current and the position is known, on the active page when its profile is the pane's, the pattern's square is drawn at the head's place: 1 px dashed `--editor-accent` (4 on 4) with "50 × 50 mm" 11 px. During a run the head ring moves (6.7).
+
+### 8.5 Checklist (S4b-C4)
+
+Line "Before the run" 12 px semibold, then one checkbox line each (`checkboxClass`, text 14 px, the `bjx3` checklist line look). These are statements the maker confirms (content, not hints):
+
+1. "Nothing is in the pattern's area: no workpiece, no clamp."
+2. Mill only: "The spindle is off and Z is at the top."
+3. "My hand is on the emergency stop."
+4. "The start point is marked on the machine."
+5. Only while the position is unknown: "The 50 × 50 mm pattern fits from where the head stands."
+
+The boxes clear when a run ends, so each run is confirmed anew.
+
+### 8.6 Level block
+
+- Line 1: "Level 2 of 5" 12 px `--panel-muted-fg` (the levels up to the cap, S4b-C1).
+- Line 2: the rate 20 px semibold tabular "3,750 mm/min", then 14 px " · 400 mm/s²". When X and Y differ (each capped on its own, S4b-C2): "X 3,750 · Y 3,000 mm/min".
+- Line 3, 12 px muted: the human measure, one side of the pattern at this level, "50 mm in 0.8 s".
+- **Run level 1:** a primary bar button with `Play`, named "Run level 1", described "Writes $110, $111, $120, $121 and runs the pattern". A press writes the level's rows (the Write of S1-C6) and runs. Later levels run from the answer block (Faster, Run again); the spec's "Run level n" is this button for the level the run starts at, which is always level 1. While it runs, the glyph is `LoaderCircle`, `aria-busy`, and the footer reads "Step 5 of 5 · Running level 2".
+- **Ladder:** `<table aria-label="Levels tried">`, 24 px rows, 12 px; columns Level, Speed, Acceleration, Returned. A done level has a `Check` 12 px and its answer ("Yes", "No: lost step", "Not sure", "Stopped"); the current level has a 6 px `--editor-accent` dot. Not focusable.
+
+### 8.7 Answer block (after each level, once the machine is Idle)
+
+1. "Did the head come back to your mark?" (the tool on a mill), three secondary bar buttons **Yes**, **No**, **Not sure**. They are buttons, not radios, because No acts on its press (S4b-C8).
+2. After **Yes:** "Do you feel safe going faster?" **Faster** (secondary, `ArrowUp`; writes and runs the next level), **Keep** (primary, `Check`, label "Keep 3,750"; ends the run, nothing restored, the rows stay as changed rows, S4b-C7), **Slower** (secondary, `ArrowDown`; writes the previous level, or the values from before the run at level 1, and ends).
+3. **No:** acts as Slower for this level at once; the ladder says "No: lost step".
+4. **Not sure:** **Run again** (secondary, `RotateCcw`; reruns this level with no write) and **Keep**. Never Faster (S4b-C8).
+
+- **At the cap:** Faster is greyed with "That is the highest the assistant goes", that sentence shows as a 12 px line under the buttons, and **Show in Settings** joins them (S4b-C1). A value the maker already holds above the cap: Faster greyed with "Already above the assistant's highest value".
+- **Locked row** (S4b-C6): the line "$110 locked, not changed." and Faster greyed with "Locked at the connector".
+- **Keep, Slower and No** end the run, and the step becomes done with its summary (8.1). With the focus in the block, it goes to the summary button.
+
+### 8.8 Stop and restore (Frage 5y7j A, S4b-C9, S4b-C10)
+
+- **Stop** sits in the Set up footer (the 6.5 button) while step 5 is current. It follows the 6.5 rule: enabled whenever anything moves (a Check X or Check Y jog, Jogging, Homing, a level's pattern, a restore write in flight) and, beyond that, from the first Run press until the run ends (between levels too); otherwise greyed with "Nothing to stop".
+- Stop, a state change to Hold or Alarm, or the pane losing the focus (Escape closes the pane, 0.6, so it counts) ends the run at once with a jog cancel. Unless Keep was pressed, it restores the values from before the run with one write of the rows the run changed. The ladder marks the level "Stopped"; the step stays current with Run level 1 offered for a new run. No notice is shown.
+- **Restore previous values** (secondary, `Undo2`) shows while the controller holds a level written by this run that Stop or Keep has not settled: during the run, after a failed restore and after a lost connection. Its press is the restore write. It stays after a reconnect; nothing is written by itself (S4b-C10).
+- **Failure lines** (one `AlertLine`, the controller's words first): "Connection lost at level 3. The controller keeps level 3."; "Restore failed: <words>. The controller keeps level 3."; a refusal of a write: "Level 3 not written: <words>."
+- **I don't know** (secondary) shows only before the first level runs: the step is done as "Not tested", and nothing is written.
+
+### 8.9 States and causes
+
+Run level n, Faster, Slower, Run again, Check X and Check Y are greyed with the first cause that applies: the Settings causes (1.2: connection, "Not available in the browser", "A job is running", "The machine is in Alarm", "The machine is on hold"), "Homing", "Jogging", then "Not everything confirmed" (Run only, until the checklist is complete). A member has no Set up tab.
+
+### 8.10 Keyboard and names
+
+- **Tab order in step 5:** Check X, its answer (one radiogroup stop), Check Y, its answer, the `$3` row's cells and revert, Show in Settings, Axes (one stop), Size, the checklist boxes, Run level n, the answer buttons, Restore previous values, I don't know; then the footer's Stop.
+- After a key press on Run, the focus stays on the busy button. When the answers appear, a key-started run moves the focus to **Yes**. After Faster by key, the focus stays on Faster.
+- Mouse presses keep the focus (0.6), so no press inside the step ends the run. Enter and Space press; no shortcut.
+
+## 9. Slice 5: Devices (keyboard and gamepad)
+
+The third section of the Jog tab. Owner only (a member has no Jog tab, so nothing to arm, S5-C12).
+
+### 9.1 Component tree
+
+```
+DevicesSection                     components/machinePane/DevicesSection.tsx (new)
+├─ heading row                     h3 "Devices"
+├─ failure line slot               AlertLine, role="alert" (a lost device)
+├─ "No gamepad support in this window"   12 px muted, only without the Gamepad API
+├─ DeviceRow "Keyboard"            always first
+├─ DeviceRow × n                   each gamepad or dial seen in this window, in order seen
+│  └─ MappingRow                   gamepads only: disclosure + MappingBody
+└─ HookRow                         slice 6 (section 10)
+```
+
+New: `hooks/useJogDevices.ts` (arm state per device, the idle clocks, the disarm causes; the clock injected for tests, S5-C14), `lib/gamepadMap.ts` (pure mapping from Gamepad state to jog requests).
+
+### 9.2 Device row
+
+40 px. Left to right: glyph 16 px (`Keyboard`, `Gamepad2`); a two-line block, the name 14 px `--toolbar-icon` and the state line 12 px `--panel-muted-fg`; flex; the **Arm** toggle.
+
+- **Arm:** 76 x 28, `toggleClass("panel")`, glyph (the device's) + word. Unpressed it reads "Arm"; pressed it reads "Armed" on `--armed-accent` with white text and glyph (the "Armed action" fill). `aria-pressed`; named by `aria-labelledby` = word + device name, "Armed Xbox Wireless Controller" (D18). Greyed (bar rule) with the first cause that applies: the connection causes, "Not available in the browser", "A job is running" (S5-C11; it is enabled during the tool-change hold), "The machine is in Alarm", "Not found".
+- **Device name:** the Gamepad's `id` up to its first " (" (Proposal: "Xbox Wireless Controller"). A second device of the same name gets " 2".
+- **A device not found** (seen in this window, now gone): the name and glyph in `--panel-muted-fg`, state "not found", Arm greyed "Not found". Rows exist only for devices seen in this window, so nothing needs deleting.
+
+**State line words:**
+
+| Device state | Keyboard | Gamepad |
+|---|---|---|
+| Not armed, nothing happened yet | (empty; the name centres in the row) | "connected" |
+| Armed, waiting for neutral (S5-C3) | "Armed · release the keys first" | "Armed · release the stick first" |
+| Armed | "Armed · pad focused" or "Armed · pad not focused" | "Armed" |
+| Last idle minute (S5-C10) | "Armed · disarms in 0:48" | "Armed · disarms in 0:48" |
+| Disarmed by a cause (9.8) | the cause, until the next arm | the cause, until the next arm |
+| Gone | | "not found" |
+
+### 9.3 Arming (S5-C2, S5-C3)
+
+- A press arms that device only. Arming moves nothing. Every input that is already deflected or held at the moment of arming is ignored until all of that device's axes and buttons have been at neutral once (the "release … first" state line).
+- A second press disarms that device only. **Stop** (footer) disarms every device (9.8).
+- The armed state is per device, per window and per session, never stored (S5-C13).
+
+### 9.4 Armed look (S5-C14)
+
+- **Move section outline:** the section always carries a 2 px transparent border with 6 px radius and 6 px padding, so nothing moves. While any app device is armed, the border takes `--armed-accent`.
+- **Footer:** the segment **Armed**, 12 px semibold `--toolbar-icon` after an 8 px `--armed-accent` disc. It is not accent text, because `--editor-accent` on `--panel-bg` is under 4.5:1 for 12 px.
+
+### 9.5 Gamepad jog (S5-C4, S5-C6)
+
+- **X and Y:** the left stick or the D-pad (mapping); **Z:** the triggers or the right stick (mapping), absent on a laser without `motorised_z`. Arrows follow the pad's corner mapping (screen direction, `ARROWS`).
+- **Stick:** a deflection past the deadzone is a hold along the **dominant axis** (Proposal; one axis at a time, as the pad), at the typed Speed with the 6.4 clamps. Back inside the deadzone counts as a release: exactly one `0x85`.
+- **D-pad and triggers:** the pad's reducer. A press released within 300 ms is one step of the typed Step; a longer press holds until release.
+- **Step button** (mapping): each press moves to the next strip step, wrapping. The strip and fields update, and the clamp lines follow.
+- **No device button stops** (ADR w7dv decision 2: no Stop mapping). The on-screen Stop and the machine's emergency stop are the guaranteed stops. Start and Back never start, pause or stop a job (S5-C4).
+- **One held jog at a time** over all devices; a second device's input waits until the first releases (ADR w7dv).
+- While a device holds a jog, the pad's matching arrow shows the held look, so the screen shows what moves (Proposal).
+
+### 9.6 Mapping row (gamepads only)
+
+- A 28 px disclosure row under the device, indented 28 px: a `ChevronRight` / `ChevronDown` button "Mapping" (`aria-expanded`, `aria-controls`), then the summary 12 px muted, "deadzone 12 % · left stick X Y · triggers Z" (a readout of the values, not a hint). Closed by default; open or closed per window session. It opens only on a press.
+- **Open**, rows of `PANEL_ROW` with a 96 px label:
+
+| Label | Control | Default |
+|---|---|---|
+| X Y from | `ToggleGroup` **Left stick** \| **D-pad** | Left stick |
+| Z from | `ToggleGroup` **Triggers** \| **Right stick** (not on a laser without motorised Z) | Triggers |
+| Deadzone | `EntryField` 88 px, unit "%", 5 to 50 (ADR w7dv: 0.05 to 0.5) | 12 |
+| Step button | `ToggleGroup` **A** \| **B** \| **X** \| **Y** (standard layout) | A |
+
+- Stored on this computer per device name (`curvyo.jog-devices`, S5-C13), not in the project.
+
+### 9.7 Keyboard jog (S5-C5, D17)
+
+- **Keys jog only when** the Keyboard is armed **and** the focus is on a cell of the pad's cross (arrows, centre, Focus point corner) or the Z column. Then: the **arrow keys** jog by screen direction (the arrows' corner mapping), **Page Up** jogs Z+ and **Page Down** Z− (only with a Z column). A key released within 300 ms is one step; held, it is a hold until key-up, which sends exactly one `0x85`. Key repeat is ignored. An arrow with Ctrl, Alt, Meta or Shift does nothing.
+- While the Keyboard is armed, the arrow keys no longer move the focus inside the pad; any focused cell of the set jogs in every direction, so the roving focus needs no arrow moves (Tab leaves the cross as built). Disarmed, the keys are as built (6.4).
+- **Two separate focus signals** (to be reflected in ADR w7dv, whose decision 2 lets "the pad losing focus" disarm every device): focus **on the cross or Z column** only gates whether keyboard keys emit (`PadFocus`, the "pad focused" state line); focus **leaving the pane** disarms every device (9.8, S5-C7). Focus on Arm, the strip or the points list is inside the pane and disarms nothing; otherwise pressing Arm could never arm.
+- **Typing in a field never jogs:** Step, Speed, Size, every `EntryField`, the rename and add fields, the axis line; nor do the step strip, the tab strip, any radiogroup, the points list or the Devices controls. Their keys keep their own meaning.
+- The keyboard's state line says "pad focused" exactly while the focus is in that set of cells.
+- These keys join `docs/design-system.md` "Keyboard shortcuts established so far" as rows of the Jog tab (D21).
+
+### 9.8 Disarm causes (S5-C7 to S5-C10)
+
+| Event | Disarms | State line of each disarmed device |
+|---|---|---|
+| The window loses focus or is hidden | every device | "Disarmed: the window lost focus" |
+| The focus leaves the pane (incl. closing it or switching tab) | every device | "Disarmed: the pane lost focus" |
+| Stop (footer or Operations) | every device | "Disarmed: Stop" |
+| A job starts | every device | "Disarmed: a job started" |
+| Hold or Alarm | every device | "Disarmed: Hold" / "Disarmed: Alarm" |
+| Connection lost | every device | "Disarmed: connection lost" |
+| The pane switches to another profile | every device | "Disarmed: other machine" |
+| 10 minutes without jog input of that device | that device | "Disarmed after 10 minutes without jog" |
+| The device disappears | that device | "not found", plus the failure line "Xbox Wireless Controller lost at 14:21. Jog stopped and disarmed." (S5-C8) |
+
+- A running jog is cancelled at once (`0x85`). Nothing re-arms by itself.
+- **Announcements (polite, once per event):** "Keyboard and Xbox Wireless Controller disarmed: Stop". When the last minute starts: "Xbox Wireless Controller disarms in 1 minute". The countdown text itself is not live.
+- The failure line stays until that device is armed again or the tab is left.
+
+### 9.9 Keyboard order and names
+
+Per device in order: Arm; for a gamepad, the Mapping disclosure, then its controls while open. The Devices heading and the state lines are not Tab stops. The section is `<section aria-labelledby>` its heading.
+
+## 10. Slice 6: The connector's jog device in the Jog tab
+
+The input hook is configured and armed only with `curvyoctl` (S6-C1, S6-C7). The app shows it and changes nothing.
+
+- **Hook row** (D22): the last row of Devices, shown only while the connector's status reports "Armed (hook)" (S6-C8). 40 px: glyph `Server` 16 px; name "Jog device at the connector" 14 px; state line 12 px muted "Armed (hook) at workshop-pi" (the connector's name from identify); no Arm toggle and no button.
+- **Footer:** the segment **Armed (hook)** with the 8 px `--armed-accent` disc (9.4 look). The Move section's outline is not drawn for it (D22).
+- **Announcements (polite, once):** "The connector's jog device is armed" when the row appears, "… is disarmed" when it goes.
+- Nothing in the pane changes otherwise: the pad, the points and the app's own devices work as before, under the connector's rules (S6-C2). A member has no Jog tab, so a member's app shows nothing.
 
 ---
 
 # Appendix: later slices (not final)
 
-Kept from round 2 (spikes `03` to `08`) so the decisions are not lost. Each slice gets final notes like sections 1 to 4 before it is Ready. Where this appendix and sections 0 to 4 disagree, sections 0 to 4 win (for example: the Jog tab is absent until slice 4; tab memory is per computer).
-
-## A3. Jog tab (`03a-jog-cnc`, `03b-jog-laser`, `03c-jog-points-edit`)
-
-- **Sections:** Move, Points, Devices, all open.
-  - The pad stays fully visible at 900 px.
-  - The Points list scrolls inside the tab when it is long.
-- **Move:** the full pad.
-  - Home, Unlock and "Homed 14:02" sit at the right of the section heading **(Proposal; this saves a row)**.
-  - Cross and Z column. On a CNC, Zero XY and Zero Z; on a laser, Set origin here and Focus point.
-  - Step strip with typed Step and Speed. A typed step clears the strip's selection.
-  - Clamp state line: "Speed clamped to $110 = 5,000 mm/min".
-  - Position readout.
-- **Laser Z column:** only with `motorised_z`.
-- **Stop:** always in the Jog tab's footer **(Proposal, as on Set up)**.
-- **Points (customer, 2026-12-13):** one list with three kinds of rows. Each group has a small caption that names the coordinate frame once **(Proposal)**:
-  - **Work zeros** `G54` to `G59`: a radio at the row start shows and switches the active one, whose row is semibold and says "active". Unset ones fold into one row, "G56 to G59 · not set", which opens only on a press.
-  - **Machine positions** `G28`, `G30`: the controller's stored positions, named by the maker ("Park", "Change position").
-  - **My points:** own named find-again points, stored with the machine profile.
-- **Row:** glyph (radio, anchor or pin), name with the G code as secondary text, coordinates in 11 px, **Go to** (`Navigation`), **Set from here** (`Crosshair`, the pad's own Zero glyph) and, on own points only, the inline-delete trash.
-  - The trash follows the usual pattern: the row turns soft red and a second press removes it.
-  - Rename is the rename field on a double-click on the name **(Proposal)**.
-- **Locked row:** a point locked at the connector (screen 2's model) shows the lock glyph in place of Set from here. Go to stays.
-- **Add point:** at the section heading. It adds a row at the end of My points with the current position and an inline name field. Enter or the tick keeps it; Escape or the cross drops it. Add point is greyed while a row is being added.
-- **Going to a point:**
-  - On a mill, Go to raises Z to safe height first. The row shows this as a state that replaces its coordinates: "Going to · Z up", then "Going to".
-  - The row has the moving look, Go to is held, and the pane footer repeats the state.
-  - On a laser, Go to moves X and Y only.
-  - Stop cancels it.
-- **Canvas:**
-  - Every point is drawn with its name: work zeros as a crosshair, machine positions as a diamond, own points as a dot.
-  - The hovered or moving row's marker turns accent.
-  - The head is the accent crosshair. A move shows a dashed line from the head to the target.
-- **Frage hcyd (decided by the customer, 2026-12-13): the pad lives only in the pane.**
-  - The Operations tab's Machine controls draw no pad. Their toolbar keeps the **Jog** button (`Move`), which opens the machine pane on the Jog tab and has the pressed look while the pane shows that tab.
-  - The laser keeps its Frame row.
-- **Open:** should own points be per machine profile (as drawn), or per project (fixture positions)?
-
-## A4. Gamepad and keyboard on the Jog tab (`04a-jog-device-disarmed`, `04b-jog-device-armed`)
-
-- **Frage a9kf (decided by the customer, 2026-12-13: B): one Arm toggle per device**, at the end of that device's 40 px row.
-  - The row shows an icon, the name and a state line: "connected", "not found", "pad focused".
-  - Pressed, the toggle reads "Armed".
-  - A device that is not found keeps its row muted, with its Arm greyed.
-- **Armed outline:** whenever **any** device is armed, the Move section gets a 2 px `--armed-accent` outline, and the pane footer says "Armed".
-- **Idle disarm, per device:** each device counts its own 10 idle minutes. In the last minute its state line reads "Armed · disarms in 0:48".
-- **Device lost:** a failure line names the device: "Xbox Wireless Controller lost at 14:21. Jog stopped and disarmed." Only that device disarms.
-- **Mapping:** a closed disclosure row under each device (deadzone, sticks, buttons), kept on this computer.
+Kept from round 2 (spikes `05` to `08`) so the decisions are not lost. Each slice gets final notes like sections 1 to 10 before it is Ready. Where this appendix and sections 0 to 10 disagree, sections 0 to 10 win. The Jog tab, points, devices and test runs (former A3, A4 and the test-run parts of A7) are final in sections 6 to 10 and were removed here.
 
 ## A5. Tool-change guide (`05-tool-change-guide`, unchanged)
 
@@ -416,58 +815,22 @@ Kept from round 2 (spikes `03` to `08`) so the decisions are not lost. Each slic
   - B: a Plan mode of the 3D preview.
   - Recommendation and default: A.
 
-## A7. Set up tab: the assistant (`07a` to `07f`)
+## A7. Set up tab: the assistant's later steps (`07a`, `07e`, `07f`)
 
-Slice 1b's steps (What it looks like, Drives and frame, Limit switches, Safe values) are final in section 2; what follows applies to the later steps (database, calibrate, test runs, tool change, sensor position) only.
+Steps 1 to 5 (What it looks like, Drives and frame, Limit switches, Safe values, Test runs) are final in sections 2 and 8. What follows applies to the later steps only (database, calibrate, tool change, sensor position, save as machine); each gets its number in the step list and in the footer ("Step n of m") when its slice lands, after Test runs.
 
-The assistant is for people who rarely add a CNC and do not know the values. Curvyo guesses safe values from the build, and the maker fine-tunes them by feel.
-
-- **Step list:**
-  1. What it looks like
-  2. Drives and frame
-  3. Safe values
-  4. Calibrate axes
-  5. Test runs
-  6. Tool change
-  7. Sensor position
-  8. Save as machine
-- **Step behaviour:**
-  - Only the current step is open. A done step collapses to a one-line summary and reopens on a press.
-  - Every step has **I don't know** next to its primary action. It moves on and keeps the conservative guess.
-- **Footer:** "Step n of 8". While the step can move the machine (calibrate, test runs, sensor position), the footer also carries a **Stop** button **(Proposal)**, so Stop is always in reach without leaving the tab.
-- **`07a` What it looks like:**
-  - "What does your machine look like?" with a search over the machine database. The spike shows the customer's example as "Volksfräse-style DIY mill"; the names are placeholders until the database exists.
-  - "Or by its build": three picture cards, Moving gantry, Moving bed and CoreXY, each a small line drawing with motion arrows.
-- **`07b` Drives and frame:**
-  - "How is each axis driven?" is a grid of X, Y and Z against Belt, Lead screw, Ball screw and Rack, each cell a small drawing of the drive.
-  - "How stiff is the frame?" offers Light (aluminium profiles), Medium (aluminium plate) and Heavy (steel or cast), each with a cross-section picture.
-- **`07c` Safe values:**
-  - A short list with Was and Proposed: max rates and accelerations. Each proposed value is an editable field with a dot and a revert.
-  - The step's primary action is **Write 6**. The values are ordinary changed rows; the Settings tab shows the same state.
-- **`07d` Test runs:**
-  - Axis X/Y/Z, then "Back and forth 300 mm × 3".
-  - The current speed is shown large in mm/min **and** as a human measure: "300 mm in 3.8 s".
-  - **Run test** starts the run (accent look). The path is drawn on the canvas.
-  - A ladder lists the speeds already tried with their times.
-  - "Do you feel safe going faster?" offers **Faster**, **Keep 4,700** and **Slower**. Faster steps up 25 % **(Proposal)**. Keep makes the value a changed row to write.
-  - Acceleration gets the same treatment after speed **(Proposal, not drawn)**.
+- **Step behaviour:** as section 2.3 (one current step, done steps as summaries, one **I don't know** per step).
+- **Stop:** every step that can move the machine (calibrate, sensor position) carries the footer **Stop** of section 8.8 while it is current.
+- **`07a` database (slice 8):** "What does your machine look like?" with a search over the machine database above step 1's cards. The spike shows the customer's example as "Volksfräse-style DIY mill"; the names are placeholders until the database exists.
 - **`07e` Tool change:** five scenarios, when the tool is measured, probe feed and max distance.
 - **`07f` Sensor position:**
-  - Sensor X, Y and Safe Z, each with Set from here.
+  - Sensor X, Y and Safe Z, each with Set from here (the `LocateFixed` action of section 7.5).
   - Route waypoints with an inline-delete trash: the armed row turns soft red.
-  - Add waypoint here, the jog pad, and the route drawn on the canvas.
-- **Frage 5y7j (follows from r89n A, 2026-12-13; Proposal, not a question):** the test writes the trial value on the maker's press; Stop restores the previous value unless the maker presses Keep. A test faster than the written max rate needs a higher `$110` first (GRBL clamps the feed).
-  - A: the test writes the trial value, and Stop or leaving the step restores the old one unless the maker presses Keep.
-  - B: the maker first writes a higher max rate on purpose, and the test never writes.
-  - Recommendation: A, logged and owner-only like any write. Default: B, which is the safe one.
-- **Frage 8kv9 (Proposal with its default, not asked):** "I don't know".
-  - A: one per step (as drawn).
-  - B: one per question, so a maker can answer drives but not the frame.
-  - Recommendation and default: A.
+  - Add waypoint here, the jog pad (section 6, one component), and the route drawn on the canvas.
 
 ## A8. Calibrate axes (`08-calibrate-axis`): on the Set up tab
 
-- **Decision (Proposal):** step 4 of Set up, not a Settings group.
+- **Decision (Proposal):** a step of Set up after Test runs, not a Settings group.
   - It is a guided procedure (mark, measure, type) that needs the machine to move, which is exactly what the Set up tab is for.
   - The Settings tab stays a plain table.
   - Its result is an ordinary changed `$100` row that both tabs show, so nothing is hidden.
