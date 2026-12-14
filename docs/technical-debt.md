@@ -2720,6 +2720,12 @@ proxy, ADR 7xv5, ADR 49wc); strangers are held by the limits of ADR 17n3 decisio
 connection and proof limits, a per-room record rate); quotas come in PR a4, login for room
 creation in slice b2. The title was "The relay has no TLS and lets anyone create a room".
 
+Note 2026-12-14 (`yccg-cloud` PR b2a): the second half narrows to clouds whose login is not required.
+With `admin settings set login required` a new room needs an account (a ticket, or a device of a
+linked device group), also during the grace period, and every connection needs one after it; a cloud
+with login `off` or `optional` still lets anyone who reaches it create a room, held by the limits and
+the quotas.
+
 Note 2026-12-08: under Frage eypw A TLS stays out of the binary by design (ADR 49wc); the TLS
 half of this entry becomes "The cloud's proxy-to-server hop is plain HTTP", and quotas, limits and
 room deletion come with `yccg-cloud` slice a (ADR 17n3).
@@ -3523,14 +3529,35 @@ tester makes the test wait for the state it asserts (or drives it deterministica
 latencies.
 
 
-## The accounts task's inbox is unbounded (`yccg-cloud` PR b1, architect review S5, 2026-12-14)
 
-Every sign-in route, every `/api/me` and the admin socket send to the one accounts task over an
-unbounded channel (`server.rs` `start_on`, `accounts_tx`). A failed callback appends an audit line
-and calls `sync_data` on that one thread, so many sources, each within its throttle, can queue
-fsyncs and hold memory until they run. The throttle (30 starts a minute and 50 failed callbacks a
-minute per source, at most 65,536 sources) and the 10,000 transactions bound what one source can do,
-not what many do together. A bounded channel (503 `unreachable` when it is full) would cap the
-memory; it touches `api.rs` `ask`, the admin socket and the hub's senders, so it was not done in
-b1. **Resolution:** a bounded inbox for the sign-in messages with a measured size, in the first
-slice-b PR that measures sign-in load (b2 or later).
+## b2a: controls that make a room are not greyed after the cloud refused one
+
+`specs/yccg-cloud/ux-notes.md` 15.3 asks that, after the first `login-required` refusal of a new room (Share, Sync to my devices
+for a new workspace, Add a device without a group), those controls grey with the reason "This cloud requires a login." until the
+device is linked. PR b2a shows the refusal itself (the alert `This cloud requires a login to add rooms. ...` under the Share and
+the switch, the state word and line of My devices), and the Rust text `REQUIRES_LOGIN_REASON` is built, but no control greys. A
+press after the refusal asks the cloud again and is refused again, harmlessly. Fix: remember the refusal per server address in
+memory (`useWorkspaceSync` and `useDevices`) and grey the three controls through the reason pattern of the Invite person button.
+
+## b2a: `/api` has no per-source rate limit
+
+`GET /api/me` and `POST /api/ticket` with any cookie reach the accounts task, whose inbox holds 1,024 messages; a flood from one
+source keeps it full, so sign-ins and ticket requests answer 503 `busy` while it lasts (the relay and the devices of a linked group
+do not wait on it). Today the operator rate-limits `/api` at the reverse proxy (`docs/guides/sync-server.md`, "Busy cloud"). Fix: a
+per-source budget in `curvyo-sync-server` for the routes that reach the task, like the relay's limits against strangers.
+
+## b2a: a key backup write carries no login ticket
+
+`frontend/src/lib/keyBackup.ts` opens its own socket and sends no `Ticket`. On a cloud that requires a login a backup write is
+admitted only for a connection with a ticket owner after the grace (a backup connection proves no identity); a backup read never
+needs one. Until the restore slice (b4) makes the write path part of its own flow, a passkey backup made after the grace on a
+required cloud is closed without a frame. Fix: `relayCredentials.prepare(address)` before `runExchange` and a `ticket_frame` bridge in
+`curvyo-editor-wasm` that sends the frame first.
+
+## Sign out everywhere does not close the account's ticketed relay connections
+
+A relay connection keeps the account of the ticket it was opened with until it closes. Sign out and Sign out everywhere end the session
+and close no relay connection, so a `Link` sent on such a connection is still accepted, and a device of an unlinked group keeps syncing
+until its next reconnection (UX review of b2a, S3 and N6). Only `admin disable` and an account deletion close them (`put_gate`).
+Resolution: the accounts task tells the hub to close the account's ticketed connections when its sessions end (as `put_gate` does for a
+disable), and the page asks `/api/me` again.

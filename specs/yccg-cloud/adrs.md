@@ -276,3 +276,42 @@ decision 7) and exception X2 (discovery in clear, confirmed, decision 8).
   crates (no `serdect`). `.github/workflows/audit.yml` already ignores RUSTSEC-2023-0071 and
   RUSTSEC-2026-0387 with a comment pointing at a `.cargo/audit.toml` that does not exist; B1.3
   rewrites it and the release-blocker script reads both files. No customer question.
+- 2026-12-14, PR b2 pre-build pass (architect): protocol stays 4; `Ticket` (`0x12`), `Link` (`0x13`, signed with
+  label `curvyo-link-v1` over room, account, kind and the connection's nonce), `LinkDone` (`0x92`, outcomes `done`,
+  `linked-room`, `linked-account`, `store`: not a `Refused` reason, which would end the session), `Grace` (`0x93`),
+  refusals 13 `login-required`, 14 `account-disabled` (ADR zway note). Admission is a pure `Gate` handed to the
+  relay; links live in `accounts/links.json` owned by the hub (not in `accounts.json`: the hub must never wait on
+  the accounts task); tickets are held by the hub; the accounts inbox is bounded (1,024); `accounts.json` gains
+  `grace_days`, `grace_end`, per-account `quota` and `status`; data format stays 3 (never released; rz9m note);
+  `/api/ticket`, `/api/account`, `/api/admin/*`, the admin view at `/#admin` (switches only `optional` and
+  `required`), deletion order with a `deleting` status that the start finishes, `auth_time` within 300 s (k68q
+  note); per-account quota and link removal with a room (17n3 note); admission and room creation (0031 note).
+  Default reading of zway decision 3 until the customer answers: during the grace every existing room admits
+  without a login (a browser's `Link` never cuts a desktop off), a genesis always needs one, after the grace every
+  room connection needs one, an unlinked room then still admits a signed-in member so its admin's app can link it;
+  pairing needs no login, a backup write does after the grace **(Proposals)**. Specification wording: criterion 30's
+  "relay reason `linked`" is the `LinkDone` outcomes; criterion 34's "deleted" half holds where a login is
+  required (a deleted account's group room is gone, so with login `optional` its devices stay members of other
+  accounts' rooms until those rooms' admins remove them); the other rewordings of 2026-12-14 stay within the
+  decided meaning. Plan open point 1 is closed by the reworded criterion 34.
+- 2026-12-14, the proposed customer question CLOUD-DESKTOP-LOGIN (ux-notes 15.16; the lead gives it its id):
+  must each device on a login-required cloud sign in itself? Architect's assessment of option A ("a device of a
+  linked device group acts for its account"): it admits by the Ed25519 proof the relay already checks on every
+  connection instead of a 60 s bearer derived from a 30-day cookie session; a disable is more complete than under
+  B (the identity rule of ADR zway note reaches devices that hold no ticket, still within 1 s); a stolen device
+  key also syncs, writes and creates rooms charged to the account until "Remove device" (the relay closes it and
+  `reconcile` removes it from every workspace) or a disable, where under B it is useless after the grace without a
+  session, but the thief already holds that device's decrypted copies and keys, and a stolen browser holds key and
+  cookie together. Recommendation A; default B as read above (not "linking cuts desktops off": it does not during
+  the grace); C (b2 and b3 as one PR) only if "required" must never be shown with desktops that cannot sign in.
+  The code differs in one rule (who owns a connection at `Proof`).
+- 2026-12-14, Frage n3zg (CLOUD-DESKTOP-LOGIN) answered **A** by the customer: a device of a device group linked
+  to an account acts for that account and does not sign in itself. Written in ADR zway note "Frage n3zg answered
+  A" (with notes in ADR k68q decision 10 and ADR 0031), replacing the default B reading above. One deviation from
+  the pre-build pass, a Proposal: the device names its group in a new first frame `DeviceGroup{room}` (`0x14`)
+  instead of the relay taking any linked group room whose keyring lists it, because an admin can add any public
+  key to his own group without its consent (ADR 0010 §3) and so could redirect or block another maker's devices;
+  the keyring identity rule of criterion 34 becomes "a connection whose owner is not enabled". Tickets remain for
+  `Link`, for connections outside a linked group on a required cloud (genesis; any room after the grace) and for
+  backup writes after the grace. No second customer decision. The admin view's "also used by" and "members
+  without an account" stay keyring counts (informational, criterion 34).

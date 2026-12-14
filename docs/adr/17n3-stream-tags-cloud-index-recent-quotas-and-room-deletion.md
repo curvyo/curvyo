@@ -235,3 +235,16 @@ versus local only (the spec wants it on every device).
   refused `full` or rate-limited is still held (`full_hold`, `retry_nacked`); the UI shows the state
   from the first refusal. The full alert names the quota of the latest `Usage`, which the relay sends
   at most once a minute; after an operator lowered the quota the alert can name the old one until then.
+
+## Notes 2026-12-14 (`yccg-cloud` PR b2, architect pre-build pass)
+
+- Decision 6, the per-account quota: `Quotas` gains `per_owner` (account → bytes, set by the accounts task with the
+  other quotas). A push, a `Snapshot` or the `last` `SnapshotPart` of a room linked to an account must also keep
+  the sum of that account's linked rooms within its quota, by the same rules as the room quota (`Nack{full}`,
+  compaction always admitted). `Usage.quota` stays the room's own quota: an account quota left would tell a
+  room's members how much the owner's other rooms store. Unlinked rooms count only against the room quota and the
+  total. Linking never fails on a quota.
+- Decision 6, failed tickets count with failed proofs per source (`Limits::failed_proof`).
+- Decision 7, an account deletion deletes each linked room through the relay's own deletion (each tombstone is
+  that room's commit point), and every room deletion removes the room's link in the same handling (ADR k68q note
+  2026-12-14 (b2) for the order across the two tasks).

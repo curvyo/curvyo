@@ -163,7 +163,8 @@ A label that names a control or a state stays.
   few elements that are not a `Button` (a Radix trigger, an armed confirm). Replaces I7.
 - **Built:** 0164 S1 (Add page Add, Save of the File tab check, Tiling and Centre lines Apply,
   Trace and Recognise finish, Analyse, the Share tab's Join, Pair, Connect, the library Add and
-  Save, New material Add, Crop, Take photo).
+  Save, New material Add, Crop, Take photo; `yccg` b2a: Link in the Link to my account confirm,
+  the start variant of the Inline confirm).
 
 ## 2. Secondary button
 
@@ -181,7 +182,9 @@ A label that names a control or a state stays.
   the library CSS rules (I6) and `sketchButton` (I22).
 - **Built:** 0164 S1. The bar commands (Object to path, Linked clone, Remove rounding, Stroke to
   path, Box from path, Recognise text, Bridge, Curve to Bézier, Trace, Pen probe…) are secondary
-  bar buttons; the panel, Library, Share, Sketch and workbench copies use `Button` or
+  bar buttons; `yccg` b2a: Link to my account (outline, `Link2`, `aria-disabled` with its reason
+  for a member who is no admin), Sign in again (`CircleUserRound`) and the Cancel of the Link
+  confirm; the panel, Library, Share, Sketch and workbench copies use `Button` or
   `buttonClass`; the `index.css` library button rules are gone. A fixed width of a shared row is
   a minimum width, so a label with its symbol never overflows. `sketchButton` stays for the
   Sketch panel's list rows and pressed toggles (S2, S6).

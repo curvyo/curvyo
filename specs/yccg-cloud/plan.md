@@ -1170,35 +1170,230 @@ routes, dependency and test provider, 4 Account block, 5 docs and acceptance).**
   the `admin settings` text). New: `accounts_socket.rs`, unit tests for config, wire, texts, store.
 
 **b2 Require a login, link your devices**
-- B2.1 Protocol 4: `Ticket{bytes}`, `Link`, reasons `login-required`, `account-disabled`, `linked`,
-  `deleted` in `curvyo-sync-core`; admission policy as an input to the relay core (pure, account
-  logic stays out): login-required admits a ticketed enabled account, or an unlinked room during the
-  grace; a room linked to a disabled account answers `account-disabled`; the hub closes an
-  account's ticketed connections and its rooms' connections within 1 s; a protocol 3 `Hello` to a
-  login-required cloud gets `Refused{protocol}`; goldens. Tests first in the simulator with a fake
-  policy, then sockets. Criteria 21, 29, 34, 41.
-- B2.2 `POST /api/ticket` (cookie or bearer), tickets single use, 60 s, SHA-256 in memory, issued
-  only through an https `public_url`. Criteria 29, 37.
-- B2.3 Instance settings (login required, grace end, create on first login, quotas) in the Q2 store,
-  admin socket `settings` and `/api/admin/*`: users list (provider name, created, last sign-in,
-  rooms, bytes), quota per account, enable, disable, delete (typed name), "Allow" of a refused
-  sign-in, counts of unlinked groups and rooms before the switch, "configure an OpenID provider
-  first" refusal; providers and admins shown read only. Tests first: the 404 rule, no admin
-  function for a regular user. Criteria 21, 28, 29, 35, 37, 110.
-- B2.4 Link: client sends `Link` on the device-group room once "Link to my account" is chosen and
-  then on every room where the device is admin; a second account is refused `linked`. Criterion 30.
-- B2.5 Deletion: admin deletion and self-deletion delete the account's linked rooms (tombstones from
-  Q3), sessions and backup links; self-deletion needs a fresh provider sign-in (`prompt=login`,
-  `max_age=0`, `auth_time` within 300 s; the `auth_time` verifier, k68q decision 8 item 6, is built
-  here with its only caller, architect pass 2026-12-14). The disable warning names, per affected shared room,
-  its id, size and member count; **the server cannot name makers or workspaces** (they are sealed;
-  criterion 34's wording, open point 1). Criteria 21, 34, 35, 36.
-- B2.6 (B-UI) Admin view, the switch with counts and grace, "Link to my account" and its sentence,
-  "Sign in again" when a session ends while syncing (workspaces keep working locally), the refusal
-  texts including "this cloud requires a newer Curvyo". Criteria 28 to 30, 34 to 36, 41, 42.
-- B2.7 Docs and acceptance: the 0096 regression with login off (28), the login-required scenario,
-  ADR zway, ADR 0031 notes (admission, room creation), debt "anyone creates a room" closes for
-  login-required clouds; security document links, tickets, §6. Criterion 43 (part).
+**b2 detailed pass (architect, 2026-12-14; the ADR zway, k68q (b2), 0031, 17n3 and rz9m notes of that day
+and the `adrs.md` dated notes are binding). Frage n3zg (CLOUD-DESKTOP-LOGIN) answered A on 2026-12-14
+(ADR zway note "Frage n3zg answered A", binding over the earlier default B reading): the owner of a
+connection is its ticket's account, else the account of the linked device group it names in
+`DeviceGroup{room}` while that group's keyring lists the proven identity. Recommended as two PRs: b2a (B2.1, B2.2, B2.4, the operator's switch, disable and enable on the
+socket, the device texts of B2.6, docs) and b2b (B2.3's `/api/admin/*`, B2.5, the admin view); the lead
+decides.**
+- [x] B2.1 `curvyo-sync-core`, protocol stays 4. Frames: client `Ticket` `0x12` (`ticket [32]`, first frame
+  only), `DeviceGroup` `0x14` (`room [16]`, first frame only, only followed by `Hello`, never with
+  `Ticket`; appended at the end of the golden), `Link` `0x13` (`kind u8` 1 group, 2 room ‖ `signature [64]` over `"curvyo-link-v1" ‖ room ‖
+  account ‖ kind ‖ nonce`); relay `LinkDone` `0x92` (`outcome u8` 1 `done`, 2 `linked-room`, 3
+  `linked-account`, 4 `store`; non-fatal), `Grace` `0x93` (`end u64`, Unix s); refusals 13
+  `login-required`, 14 `account-disabled`; golden `tests/fixtures/frames_v4_accounts.bin`. New
+  `relay/gate.rs`: `Owner([u8;16])`, `Login::{Open, Required{grace_end}}`, `Gate{login, enabled}`,
+  `RoomLink{owner, group}`; `Relay::with_gate`, `with_links`, `set_gate` (closes what the new gate
+  refuses), `ticket`, `links`, `owner_rooms`, `delete_owner`, `room_view`; no trait. Checks in this
+  order: a bad ticket `login-required` (counts as a failed proof), a ticket of an owner not enabled
+  `account-disabled`; at `Hello` a required cloud refuses protocol 1 to 3 `protocol` (also during the
+  grace); at `Proof` the owner is decided (ticket's account, else the named room's `group` link account if
+  its keyring lists the proven identity as a current member, else none; never the keyring of a group the
+  connection did not name), then tombstone `deleted`, room linked to an owner not enabled
+  `account-disabled`, the connection's owner not enabled `account-disabled` (replaces the keyring identity
+  rule), required and past the grace without an owner `login-required`; a genesis on a required cloud
+  needs an owner (also in the grace) and every owned genesis is linked to that owner; `Link` from a
+  ticketed admin only (else `forbidden`; an owner by group is not enough); pairing free, a backup write
+  needs a ticket owner after the grace (close without a frame). The owner is re-derived and the
+  connection re-checked when the named room's keyring gains an entry, its link changes or the gate
+  changes ("Remove device" ends the removed device's other connections at once after the grace). The
+  first tick at or after the grace end and every `set_gate` re-check open connections (disable closes
+  within 1 s). `Grace{end}` after `Welcome` to an unowned protocol 4 connection while the grace runs;
+  `Grace{end: 0}` when re-derivation gives an open one an owner in the grace, `Grace{end}` when it takes
+  it away. `Quotas.per_owner` (`Nack{full}`
+  by the owner's linked rooms' sum; `Usage.quota` unchanged). A deleted room loses its link. Client:
+  optional ticket per connect sent before `Hello`, else `DeviceGroup{its group room}` when it has one
+  (every login mode), no protocol 3 fallback after either, `Link` after the catch-up `Pong` on ticketed
+  connections only until `done`, events for the new reasons, `LinkDone` and `Grace` (`end` 0 clears the
+  grace). Tests first in the simulator with a hand-built `Gate`, including: a co-maker's group that
+  lists a victim's key (no owner, no refusal, no link to his account), a group device admitted and
+  creating rooms after the grace without a ticket, Remove device closing its other rooms after the
+  grace, `Grace{0}` on a `Link{group}`; then one socket test. Criteria 21, 29, 30, 34, 41.
+- [x] B2.2 `curvyo-account-core/src/ticket.rs` (`TICKET_LIFETIME` 60 s, `TICKETS_MAX` 65,536,
+  `TICKETS_PER_ACCOUNT_MAX` 64, single use, SHA-256 of the 32 bytes) held by the hub;
+  `POST /api/ticket` (cookie, CSRF rule, body `{}`; the accounts task vouches for the session, the
+  handler draws the bytes and registers the hash with the hub, then 200
+  `{"ticket","account","expires_in":60}`, 401 `signed-out`, 503 `busy`); the accounts inbox bounded
+  (`ACCOUNTS_INBOX` 1,024, `try_send`, 503 when full; the hub never waits on the accounts task; debt S5
+  closes). The ticket travels only in the first frame of the `wss://` socket. Under answer A a ticket is
+  needed only for `Link`, for a connection outside a linked group on a required cloud (genesis; any
+  room after the grace) and a backup write after the grace; the browser fetches one before each socket
+  while it holds a session, and a 401 connects with `DeviceGroup` instead of showing Sign in again
+  (only a relay `login-required` to a browser that had a session shows it). Tests first: single use,
+  expiry, caps, a disabled account's ticket refused at redemption, 401 after sign-out, the grep for
+  tickets in logs and files. Criteria 29, 37.
+- [ ] B2.3 (b2a part built in commit 2: settings, `links.json`, the socket's commands, `/api/me`, `/api/account`; `/api/admin/*` is b2b) Settings and admin. `accounts.json` gains `grace_days`, `grace_end`, account `quota` and `status`
+  (`enabled|disabled|deleting`), `login` `required` (golden `accounts_v1_b2.json`); `accounts/links.json`
+  written by the hub (`links_file.rs`, golden `links_v1_two.json`); data format stays 3. Audit events and
+  keys of the k68q note (b2). Admin socket: `account-disable`, `-enable`, `-delete`, `-quota`, `allow`,
+  `settings-set login required`, `grace_days`, `grace_end`, room counts. Routes: `GET /api/me` with
+  `admin` `active|renew|none`, `GET /api/account`, `GET /api/admin/{overview,accounts,rooms,identities}`,
+  `POST /api/admin/{settings,account,allow}` with the shapes of the k68q note (b2); every `/api/admin`
+  path answers the 404 of an unknown path without admin rights at that request; the view switches only
+  `optional` and `required`; counts are rooms. Tests first: the 404 rule for a regular user, an admin
+  past 12 h and a restart; each action's audit line before its change. Criteria 21, 28, 29, 35, 37, 110.
+- [x] B2.4 Link: the client sends `Link{group}` on the group room after "Link to my account" and `Link{room}`
+  on every ticketed connection where the device is admin, until `LinkDone{done}` is stored for that room
+  (a device acting by its group never sends `Link`; the browser's `Link{room}` links the rooms its
+  desktops created before the group was linked); `Link{group}` makes every device naming the group act
+  for the account at once (re-derived, `Grace{0}`, no reconnect);
+  a second account answers `linked-room`, a second group of one account `linked-account`; no unlink.
+  Criterion 30.
+- [ ] B2.5 (b2b) Deletion (admin, self, operator) in the order of the k68q note (b2): audit, `deleting` and the
+  sessions, gate, the hub deletes each linked room (tombstones of Q3) and writes `links.json`, then the
+  account goes; a crash leaves `deleting`, which the start finishes. Self-deletion: `POST
+  /api/account/delete` with `prompt=login`, `max_age=0`, `auth_time` within 300 s (`AUTH_TIME_MAX_AGE`,
+  k68q decision 8 item 6, built here with its only caller) and the same identity; outcome in
+  `#delete=<outcome>`. Disable and enable close and reopen within 1 s. The disable warning is
+  `GET /api/admin/rooms` (short id, bytes, last write day, members, online, "also used by", members
+  without an account; criterion 34 as reworded). Tests first: each crash point, `auth_time` missing,
+  301 s old, 61 s ahead, another subject. Criteria 21, 34, 35, 36.
+- [ ] B2.6 (b2a part built in commit 3: Link, the states, the grace line, Sign in again; Delete my account and the admin view are b2b) (B-UI, ux-notes 15) Link to my account, the device states and refusal texts (Login required,
+  Account disabled, Needs a newer Curvyo), the grace line from `Grace` (hidden on `Grace{0}`; a device of
+  a linked group never shows it and creates rooms after the grace; no "[every device]" variant), Sign in
+  again only on a relay `login-required` after a session, Delete my account,
+  the admin view at `/#admin` (accounts, disable warning, typed-name delete, Allow, the switch with the
+  room counts and the grace). Criteria 28 to 30, 34 to 36, 41, 42.
+- [ ] B2.7 (guide, security document and design system written in commit 4; acceptance is the tester's) Docs and acceptance: the 0096 regression with login off (28), the login-required scenario with a
+  browser and a desktop (during and after the grace), the guide ("link before the grace ends", the
+  operator moves `grace_end` to rescue a desktop-only group, desktop sign-in arrives with b3), the
+  security document's Planned (b2) lines to Built and Appendix A rows for every new constant, debt
+  "anyone creates a room" narrows to clouds without a required login. Criterion 43 (part).
+
+**b2 build notes (implementer, commit 1 `feat(curvyo-sync-core)`, 2026-12-14; deviations from the pass)**
+- Frage n3zg answered A is built per section 10 of the pass: `DeviceGroup` `0x14`; `Relay::owner_at_proof`
+  (`relay/gate.rs`, doc comment "Frage n3zg: A") is the ticket's account, else the named group's `group` link
+  account if that room's keyring lists the identity, else none; `proof_refusal` has no keyring-identity rule,
+  an owner not enabled is `account-disabled`. `refresh_owners` derives again after a group's keyring entry, a
+  link change, a linked room's deletion and `set_gate` (silently there; `regrace` tells the grace). (Proposal)
+  A named room that is not linked or does not list the identity is no owner and no refusal. (Proposal)
+  `Grace{end: 0}` is sent only to admitted protocol 4 connections; an owner re-derived by a claim (admission of
+  a new member) is set without a frame, since the connection was admitted after it. Not built: the hub's
+  intercept of `DeviceGroup` (the relay reads it itself in `receive`, so the hub needs no change), the
+  client-side "Remove device closes other connections" is the relay's `refresh_owners`.
+- (Proposal) `Link` needs the connection's ticket account, not a derived owner: linking stays the signed-in app's
+  consent. `Relay` keeps `tickets` beside `owners`.
+- `Quotas` is unchanged (it is `Copy` and built by literal in many tests); the owner quota is
+  `Relay::set_owner_quotas(BTreeMap<Owner, Bytes>)`, folded into the room's `Allowance`.
+- `StoreOp::Links` is a unit op: the shell writes `Relay::links()` whole; a failed write is told to
+  `Relay::links_failed()` (undoes the change, `LinkDone{store}` to the requester). The server arm is a no-op
+  until commit 2.
+- `Deleting` became a list (a deletion of several rooms can fail per room); a deleted room's link goes with
+  it (`StoreOp::Links` after `StoreOp::Delete`) and comes back if the deletion fails.
+- Not in this commit (commit 2 / b2b): `Relay::delete_owner`, `Relay::room_view` (B2.5).
+- Client: `ClientSession::present_ticket(account, ticket, link)` before each `connected`, `link_to_account`,
+  events `LinkDone(outcome)` and `Grace{end}`; a `Refused` of login-required or account-disabled is the
+  existing terminal event. The two editor-wasm event matches ignore the new events until the UI commit.
+- Reason 13 is now defined: two old tests that used it as the "unknown reason" use 15.
+- The sim hub redeems tickets in `support/sim.rs` with a counter, no draw from its random stream (old seeds
+  keep their schedules; the full sync-core suite passes unchanged).
+
+**b2 build notes (implementer, commit 2 `feat(curvyo-sync-server)` with `curvyo-account-core`, 2026-12-14; b2a part, deviations
+from the pass)**
+- Built: `ticket.rs`, `links_file.rs`, the b2 keys of `accounts.json` (goldens `accounts_v1_b2_defaults.json`,
+  `accounts_v1_b2_two_accounts.json`, `accounts_v1_b2.json`, `links_v1_two.json`; the b1 goldens are read fixtures), hub tickets
+  (`ToHub::Ticket`, redeemed before routing), `ToHub::SetGate`, `accounts/links.json` owned by the hub (audit line `room-linked`,
+  then temporary file, `fsync`, rename; `StoreOp::Links` arm; `links_failed` on a failed write), the bounded accounts inbox
+  (`ACCOUNTS_INBOX` 1,024, debt entry removed), `POST /api/ticket`, `GET /api/account`, `/api/me` `admin` as
+  `active|renew|none`, the admin socket (`settings-set login required|grace_days|grace_end`, `account-disable|enable|quota`) and the
+  texts of ux-notes 15.11 (b2a rows, plus `admin quota` which the dispatch asked for). Data format stays 3.
+- (Proposal) `grace_end` is set exactly while `login` is `required`; a file that breaks that is damaged (a reader never guesses a
+  grace). `grace_days` 0 sets the end to now. A stored `required` that is forced off (no provider, no https) gives an open gate.
+- (Proposal) The disable table (`admin disable`) is built by the hub from the relay's public API (`RoomLog::online`, keyring
+  participants, the group links): `hub_links.rs` `RoomView`; there is no `Relay::room_view` in `curvyo-sync-core` (b2b may add one
+  if the browser's table needs more). ALSO USED BY is the display names of the other accounts whose device group room shares a
+  member identity with the room.
+- A sign-in that creates an account puts the gate in force at once (`store_sign_in` calls `put_gate`): without it a new account's
+  ticket was `account-disabled` until the next settings change (found by the scenario test).
+- The hub answers `ToHub::AccountUsage`, `RoomCounts` and `AccountRooms` from its own state; the accounts task waits on the hub, the
+  hub never on the task (module rule in `accounts_task.rs` and `hub_links.rs`). Every `settings` reply carries `rooms{total,
+  unlinked, unlinked_bytes}`; a settings reply is told apart from a rooms reply by its `settings` key.
+- Inbox: `api::route` answers 503 `busy` + `Retry-After: 1` for every route but the callback while `capacity() == 0`, and `ask`
+  uses `try_send`; the callback and a gone task redirect `#signin=incomplete` (was `unreachable` for a gone task). The 10 s test
+  is `acceptance_yccg_b2a_slow` (nightly list in `.config/nextest.toml`).
+- `admin settings set login optional|off` asks `settings` first to know whether login was required (CLI side, no wire field), to
+  say "Rooms without an account sync again." only then. Account arguments are resolved by the CLI through `accounts` (an id or a
+  prefix of 8 or more hex digits).
+- A disabled (or deleting) identity's sign-in is refused `disabled` (`Reason::Disabled`, listed in `admin identities` as "disabled
+  account"). `end_admin_rights(started)` sets `admin_until` to the start time, so `renew` survives a restart.
+- Tests of earlier slices changed because the wire changed (assertions only): `admin` of `/api/me` (`true`/`false` became
+  `"active"`/`"none"`/`"renew"`) in `acceptance_yccg_b1_signin.rs` and `acceptance_yccg_b1_tester.rs` (the restart case now
+  expects `renew`), the settings reply and the golden `accounts.json` text in `admin_socket.rs`, `accounts_socket.rs`,
+  the `rooms` row keys in `admin_socket.rs`, `InstanceSettings::set` got the time (`oidc_cloud.rs`, `acceptance_yccg_b1_signin.rs`).
+  `acceptance_yccg_a4_tester.rs` and `acceptance_yccg_b1_turn_on.rs` run unchanged.
+- Not in this commit: `/api/admin/*`, Allow, deletion (so `deleting` is only read), `auth_time`, the admin view, the UI. The guide
+  and the security document describe "Link to my account" as the web app's, which commit 3 builds. The 60 s expiry is tested in
+  `curvyo-account-core` (`ticket.rs`); the hub reads the real clock, so no server test waits for it.
+
+**b2 build notes (implementer, commits 3 `feat(frontend)` and 4 docs, 2026-12-14; b2a UI, deviations from ux-notes 15)**
+- One choke point for every connection: `SyncTransport` has an optional `beforeOpen` (`lib/syncTransport.ts`) that runs before each
+  socket opens; `lib/relayCredentialState.ts` `prepareSession` (open workspace, every background runner) and `prepareGroup` (the
+  device group) fetch a ticket (`POST /api/ticket`, `{}`, JSON) for a browser with a session, then hand the wasm session
+  `sync_prepare(group room, who, account, ticket, link)`. The desktop app takes the same path (`isTauri`: `who` `desktop`, no ticket,
+  `DeviceGroup` named). A cloud that cannot hand a ticket out (503, no answer) is a failed attempt tried again with the session's
+  backoff; a 401 connects without one and the page reads `/api/me` again. Pairing has no `beforeOpen` (pairing needs no login). A
+  connection waits (`READY_MS`, 12 s at most) until the page knows its place, its session and its device group, so a group that is
+  linked is named from the first connection on. The key backup exchange (`lib/keyBackup.ts`) sends no `Ticket` in this commit: a backup
+  write after the grace on a required cloud needs one (B4's restore path builds it with its first user); recorded in the debt file.
+- `curvyo-editor-wasm/src/cloud_access.rs` `CloudAccess` (one per `SyncLink` and one in `DeviceGroupGlue`): who the device is, what the
+  cloud refused (`login-required`, `account-disabled`, and `Refused{protocol}` read as `needs-newer`), the grace end, the `Link`
+  answer. A refused link keeps its `SyncEnd::Refused`; the views add `access` and `grace`, `blocked_state` gives the state word to the
+  File tab header, the pill and the state line, the group's own row and detail lines show it. The device group names its own room in
+  `DeviceGroupGlue::start` and `retry`; a room session names the group by `sync_prepare`.
+- (Proposal) A refused session cannot be asked again (the client session ended). A refused device group is built again from its saved
+  files (`useDevices` `reviveGroup`, `resumeFrom`), the open workspace link is dropped and resumed from its marker
+  (`useWorkspaceSync`), a background runner waits `ACCESS_RETRY_MS` (10 minutes, `endedStep` `retry-slow`); all three also at window
+  focus. No tight loop: the window focus and the ten minutes are the only triggers.
+- (Proposal) The `Link{room}` goal is not stored per room: while this browser's group is the account's, every ticketed connection of a
+  room session carries `link: room` and the relay answers an unchanged link `done` without a write. The cascade after a press also
+  calls `link_room_to_account` on the open session and every background runner. The group's `Link` rides every connection until its
+  answer (`wantGroupLink`), so a press made on an unticketed connection is sent at the next ticketed one (the 30 s timeout line then
+  says so).
+- (Proposal) `/api/me` `admin` is a word since commit 2: `active` and `renew` both read as the Admin of the provider line.
+- (Proposal) A Share the cloud refuses for want of a login says `This cloud requires a login to add rooms. Link your devices in the web
+  app at cloud.lan. Your work stays on this device.` at once (no 15 s wait), under the pressed control through the existing failure line.
+- Not built, recorded in `docs/technical-debt.md`: the greying of the controls that make a new room after the first such refusal (ux-notes
+  15.3 "from then on those controls are greyed with the reason"); `Add a device` with no group yet: the pairing now ends with the room-creation sentence as a notice (b2a UX fixes), the line under the control is still the group's own state; a key backup write carries no ticket.
+- The sync-core client never falls back to protocol 3 once it sent a `DeviceGroup` (A6 rule of commit 1), and a device in a group sends
+  one in every login mode: a cloud older than protocol 4 is therefore not reached by a current app in a device group (open point for
+  the architect, see the report).
+
+**b2a UX fixes (implementer, after the browser reviews `b2/ux/review.md`: M1, M2, S1 to S4; second pass `b2/ux2/review.md`: M3, M4, S5 to S7)**
+- M1 (cause): the start effect of `useDevices` resumed the saved group (`WasmDeviceGroup.resume`) as soon as the browser store and the
+  keys answered, which is long before the wasm module is loaded (15 to 19 s here); the call threw `__wbindgen_malloc` of undefined, the
+  group was never attached and `relayCredentials.setGroup` never ran, so every room connection waited the whole `READY_MS`
+  and named no group. Fix: `lib/groupStart.ts` `startGroup` (tested in `tests/group_start.test.ts`) reads the saved group, waits for
+  `wasmReady()`, resumes inside a try/catch and always answers "group" or "none"; the effect then attaches or calls `setGroup("")`.
+  `reviveGroup` also waits and catches, and `prepareSession` / `prepareGroup` wait for `wasmReady()` before comparing addresses (a wasm
+  call) and `sync_prepare`. `READY_MS` stays as the backstop only: with every path answering the group, no connection waits for it.
+  The resume call is older than b2a: `main` has the same race (the page then simply had no group, a silent "Only this device" after a reload).
+- M2: `LinkRow` focuses the Link button after `linking` -> `idle` with an alert. S1: the row is `items-start`, the button sized to its label.
+  S2: the Link row keeps one polite `status` mounted empty (text only while linking); the grace line has an empty polite span that takes its
+  text after the first paint. S3: `open` and `confirm` call `account.check()`, a row that goes away drops a stale confirm. S4:
+  `account_disable` lists the rooms (ONLINE) before `put_gate` closes the connections; test `b2a_s4_disable_counts_online_before_it_closes_the_connections`.
+- Known deviation fixed: a group started without an owner on a required cloud ends the pairing on both sides (`refuse_add`) and shows
+  "This cloud requires a login to add rooms. ..." as an alert notice; the group's own access alert stays in My devices.
+- Second pass. M3 (cause): the first account check timed out while wasm loaded and `setSession(false)` marked the page signed out; the
+  group connected without a ticket before `/api/me` answered and nothing reconnected it when the page turned signed in. Fix: a failed or
+  timed-out read of `/api/me` or the well-known file leaves the session unknown (only a 200 with `signed_in:false`, or `login: off`, is
+  "out"); `RelayCredentials.onSessionChange` / `sessionFor` and `SyncTransport` (`SessionWatch`, `sessionChanged`) reconnect a connection
+  opened under the other state once (drop, `sync_disconnected`, `sync_network_back`), for the group, the open room and the background
+  rooms; Link reconnects first when needed. Pure step `lib/sessionReconnect.ts` (`tests/session_reconnect.test.ts`). M4: the focus goes to
+  Sign out on the edge "linked and settled" (either order of the account check and `done`). S7: a sign-in that ended under an open Link
+  confirm puts the focus on the first provider button. S5: the opener of a pairing refused by a login-requiring cloud gets one alert, the
+  add-rooms sentence in its panel (no canvas notice, the group's access alert is shown but not announced then), and no "New code"
+  **(Proposal)**; the joiner keeps "Pairing was stopped on X. Nothing was shared." because the protocol does not tell it the reason (a
+  frame would be needed, not done). S6: the device row's state line keeps its node when its text changes (key by role, not text);
+  not confirmed in a browser.
+- Third pass (`b2/ux3/review.md`: S5a, S5b, S6), verified by tests only, not in a browser (`tests/pairing_end.test.ts`). S5a: the group's
+  access alert decided "quiet" once, when it mounted, before the pairing was marked refused; it is now quiet while this page's pairing
+  block is open (`accessAlertQuiet`, decided at render). S5b: the refusal reason was read from the live access state, which clears on the
+  re-check; `stampRefusal` stores `reason: "login-required"` in the opener's view when the pairing ends and keeps it, so the panel keeps
+  the add-rooms sentence and no "New code" until it is closed. S6: the own row's state line is always rendered (`DeviceStateLine`, a
+  polite status, empty without a word) and `keepLastWord` keeps the last word for 5 s after a re-check of a refused group, so the
+  node is neither removed nor announced again on each focus. Open: a state word that really clears within those 5 s shows until the next view.
+- Documented, not changed: a ticketed connection keeps its account after Sign out (security document tickets row, ADR zway note, debt entry).
 
 **b3 Sign in from the desktop app**
 - B3.1 Server `/api/oidc/start?app=<port>&challenge=<S256>` and the one-time code redeemed with the
@@ -1661,10 +1856,9 @@ open points 6 (criterion 14 versus a rewrite: a1 writes a marker only) and 7 (`/
 
 ## Open points for the lead, architect and product owner
 
-1. **Criterion 34's warning cannot name makers or workspaces.** B2.5 builds what the dated note of
-   2026-12-09 in `adrs.md` lists (short room id, stored size, last write day, member count, connections
-   online, "also used by" names, "n members without an account"); the spec's wording ("names those
-   workspaces and the makers affected") should be checked against it. PO's call.
+1. **(Closed 2026-12-14, architect.)** Criterion 34's warning cannot name makers or workspaces: the
+   product owner reworded criterion 34 to the dated note of 2026-12-09 in `adrs.md`; B2.5 builds it as
+   `GET /api/admin/rooms` (ADR k68q note 2026-12-14, b2).
 2. **Criterion 118 lists "credentials rotation" as refused during a job; ADR m3wr J12 and criterion 114
    allow it.** The tests follow 114 and J12; if the spec keeps the word after the PO's pass, stop and
    report.
@@ -1735,3 +1929,68 @@ resync re-reads the same records, `usage` is kept, so the next resync needs grow
 before a snapshot, as the app has no document to apply it to). The ADR 17n3 bullet and the security
 document now say "no snapshot yet". Frontend: Cancel of the Join field also leaves a refused join
 (`cancelLeavesSession` in `lib/joinPhase.ts`), so a deleted room's "This link is not valid." closes.
+
+**b2a review fixes (implementer, 2026-12-14; architect review R1, R2, S1 to S9; deviations in (Proposal))**
+- R1 `Access::linking` is cleared in `delete_room`, `set_gate`, `ticket` and `tick` as well as `receive`
+  (`relay_gate.rs` `a_failed_links_write_after_a_deletion_does_not_undo_an_earlier_genesis_link`). R2 reworded in the security
+  document (stolen-key row), criterion 34 (a residual sentence, no scope change) and the guide.
+- S1 `RelayCredentials.setGroup(room, server)` and `prepare(address)`: the group is named only when the connection's normalized
+  address equals the group's server (`WasmDeviceGroup.server()`, `DeviceGroupGlue::server`; a group whose server is unknown is named
+  to nobody). S2 (a) the protocol 3 fallback now also follows a `DeviceGroup` (no group is sent on the retry), never a `Ticket`
+  (`sim_gate.rs` `a_device_group_naming_session_retries_in_protocol_3_without_naming_it`); one line in the ADR 0031 note; the debt
+  entry about relays older than 4 is closed. S3 `beforeOpen(session, address)`; a ticket only when `address` is the origin's own
+  relay address (`setPlace(onCloud, address)`), the CSP named as the second guard in the P3 row.
+- S4 a genesis records its connection; a failed links write removes the link and closes that connection, which reconnects. S5
+  `undo_deletion` marks owners stale. S6 leaving `required` during the grace sends `Grace{end: 0}` to the unowned. S8 the ticket
+  frame holds a `TicketBytes` newtype whose `Debug` prints no byte (the field type of `ClientFrame::Ticket` changed; tests adjusted
+  mechanically, no assertion bent). S7 `TICKETS_PER_ACCOUNT_MAX` 64 (ADR k68q, security document, this plan updated); the
+  per-source `/api` budget is not built: known gap in the security document and guide, debt entry, proxy rate limit by the operator.
+- S9 `relay/mod.rs` 548 to 511 lines (`refusal.rs`: `refuse`, `refused_at_first`, `close_removed`), `gate.rs` 496 to 440
+  (`owner.rs`: the owner derivation); clippy asked for no `allow` on the codec fns.
+- The two cases the tester could not build exist as build tests: a removed device is refused after the grace and its other
+  connections close (`sim_gate.rs` `a_removed_device_is_not_admitted_without_a_ticket`,
+  `removing_a_device_closes_its_other_connections_after_the_grace`); a device another maker added to his own linked group is not
+  owned by that maker's account (`relay_gate.rs` `answer_a_a_foreign_key_in_a_comakers_group_is_not_his_accounts_device`).
+- Tester observation: the relay answers `login-required` for a used, an expired and an unknown ticket alike, on every cloud
+  (the hub's table answers an account or none). The security document, the guide and the pass now say so; no code change.
+
+## b2a tester notes
+
+Tester, 2026-12-14, on `story/cloud-b2`. Tests: `curvyo-sync-server/tests/acceptance_yccg_b2a_tester.rs`
+(written from the specification before the production code was read; 29 tests in the normal run, all pass;
+`b2a_c37_a_ticket_dies_after_sixty_seconds` is `#[ignore]` (61 s) and passed once with `--run-ignored only`).
+
+| Criterion | Tests | Result |
+|---|---|---|
+| 28 | `b2a_c28_login_off_pairs_and_syncs_with_no_account_asked`, `b2a_c28_account_and_ticket_routes_answer_404_with_login_off` | PASS |
+| 29 | `b2a_c29_during_the_grace_*` (2), `b2a_c29_after_the_grace_an_unowned_member_is_refused_login_required`, `b2a_c29_turning_the_setting_off_restores_today_at_once` | PASS |
+| 30 | `b2a_c30_linking_records_*`, `b2a_c30_a_second_account_*` (LinkedRoom, connection goes on), `b2a_c30_a_second_device_group_*` (LinkedAccount, connection goes on), `b2a_c30_after_the_grace_a_linked_group_*`, `b2a_c30_after_the_grace_an_unlinked_device_*` | PASS |
+| 41 | `b2a_c41_a_protocol_3_hello_against_a_required_cloud_is_refused_at_once` | PASS |
+| 42 | `b2a_c42_a_linked_group_keeps_syncing_when_the_session_ends` (relay half only) | PASS, partial |
+| 21, 34 (disable half) | `b2a_c21_c34_disable_closes_*` (within 1.5 s; the link survives enable), `b2a_c21_a_ticket_of_a_disabled_account_*` | PASS, partial |
+| 37 | `b2a_c37_account_route_*`, `b2a_c37_a_ticket_is_single_use`, `b2a_c37_a_ticket_dies_after_sixty_seconds` (ignored, passed once) | PASS |
+| 110 | `b2a_c110_login_required_is_refused_without_a_provider` | PASS |
+| restart | `b2a_c29_c30_a_restart_keeps_links_gate_and_grace_end` | PASS, partial (no device reconnects over the restart) |
+| secrets | `b2a_no_secret_in_data_log_or_audit_log` | PASS |
+
+Not built here (gaps, not failures): a removed device is refused (needs a member-removal flow in
+the device harness); a device another maker added to his linked group without consent is not owned by
+that maker (needs a member-start helper, `SessionStart::Member`, in `support::Device`); the 42 "Sign in
+again" text is UI.
+
+Observations (not failures of a stated criterion):
+- A reused ticket on a cloud with login optional is refused with `login-required`, not `used`. The
+  specification only says "single use"; the test asserts a refusal.
+- Enable: a joiner waits for an online admin, so re-admission after enable was tested through the
+  link surviving, not through a join.
+
+Gate on this branch (tester, 2026-12-14): `cargo fmt --all --check` clean; clippy `--workspace
+--all-targets -D warnings` clean; `cargo nextest run --workspace --no-fail-fast --test-threads 3`
+23633 passed, 311 skipped (one earlier run failed `curvyo-editor-wasm` `acceptance_0004::pan_and_zoom_are_absent_from_the_packed_bytes_themselves`
+once and passed on the rerun: flaky, not touched by this branch); `cargo deny check` ok;
+`python3 -I scripts/check_docs.py` 0 findings; frontend `build:wasm`, `tsc -b --noEmit`, `npm test`,
+`oxlint` exit 0 (one react-immutability warning in `frontend/src/hooks/useCuttableChecks.ts:88`); `cargo doc
+-D warnings --no-deps` for the four crates clean.
+
+The b1 test edits (`acceptance_yccg_b1_tester.rs`) are the wire change of ADR k68q (`admin` is
+`active|renew|none`): five edits, each follows from it; none bends an assertion.

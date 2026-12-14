@@ -322,3 +322,25 @@ document are uploaded sealed as asset records.
   the single-replica file store.
 - `sync-core` is one more crate and a second core dependency of the server. Its invariant
   (only `crypto-core`) is asserted in CI the same way as 0011 §4.
+
+## Note 2026-12-14 (`yccg-cloud` PR b2, architect pre-build pass; amends decisions 5 and 11)
+
+- Decision 5, admission: the keyring rule is unchanged and always applies. On top, the relay takes a login rule
+  as data from the server (`curvyo-sync-core/src/relay/gate.rs`, ADR zway note 2026-12-14): an optional `Ticket`
+  frame before `Hello` names the connection's account; a cloud that requires a login refuses a protocol 1 to 3
+  `Hello` with `protocol`, an unowned connection after the grace with `login-required` (at `Proof`, after the
+  tombstone check) and a room or device of a disabled account with `account-disabled`. Refusal reasons 13 and 14
+  join the list of decision 5.
+- Decision 11, "Any client may create a room": on a cloud whose login is `required` a genesis needs a connection
+  with an owner (a ticket of an enabled account), and the room is linked to that account; with login `off` or
+  `optional` anyone who can reach the relay still creates rooms (the debt entry narrows to those clouds).
+- Note 2026-12-14, Frage n3zg answered A (ADR zway note of that name): the optional first frame is `Ticket` or
+  `DeviceGroup{room}` (client tag `0x14`), never both. The owner of a connection is its ticket's account, else the
+  account of the named room's `group` link when that room's keyring lists the proven identity as a current member;
+  "an owner" in decisions 5 and 11 above means either. A device of a linked group therefore creates rooms and is
+  admitted after the grace without a ticket; a connection whose owner is not enabled is refused
+  `account-disabled`.
+- Review fixes 2026-12-14 (b2a): a device names its group (`DeviceGroup`) only to the relay the group lives on
+  (the normalized server addresses are equal), never to a LAN relay or another cloud. The protocol 3 fallback of
+  decision 5 stays after a `DeviceGroup` (the retry names none, it grants nothing) and never follows a `Ticket`; so
+  a relay older than 4 still serves a current app, and no "relays older than 4 are unsupported" rule is needed.

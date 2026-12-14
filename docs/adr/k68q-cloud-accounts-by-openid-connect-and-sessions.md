@@ -473,3 +473,92 @@ verifier; recorded as the resolution of the debt entry of decision 6.
   does not have. It moves to the first slice-b PR that is built where such an address exists. G-SEC b1
   is otherwise done by the architect's review of this date (the nine items of decision 8 and the rest,
   `specs/yccg-cloud/plan.md`).
+
+## Note 2026-12-14 (`yccg-cloud` PR b2, architect pre-build pass)
+
+- Decision 10, tickets exactly. `POST /api/ticket`: effective login `optional` or `required`, the CSRF rule of
+  decision 7, body exactly `{}`; cookie session only (the bearer is b3's). The accounts task vouches for the
+  session (live, account `enabled`, `last_use` touched by its hourly step) and returns the account id; the handler
+  draws 32 bytes from `getrandom`, hands SHA-256 of the 32 raw bytes and the account to the hub
+  (`ToHub::Ticket`, awaited) and answers 200 `{"ticket":"<43 base64url>","account":"<32 hex>","expires_in":60}`,
+  401 `{"error":"signed-out"}` or 503 `{"error":"busy"}` with `Retry-After: 1`. The table is
+  `curvyo-account-core/src/ticket.rs` held by the hub: `TICKET_LIFETIME = Seconds(60)`, `TICKETS_MAX = 65_536`,
+  `TICKETS_PER_ACCOUNT_MAX = 64` (the account's oldest goes), expired entries dropped at each issue, removed at
+  the first lookup whatever follows, tickets of accounts no longer enabled dropped at every gate change; memory
+  only. Bound to the account, not to a room, an address or the session. No audit line per ticket. A stolen ticket
+  gives one relay connection as that account if used first within 60 s (a genesis charged to it, a backup write, a
+  `Link` of a room where the thief's own identity is admin); never a room's content, an `/api` call or a session.
+- Decision 10, note 2026-12-14 after Frage n3zg answered A: a ticket is no longer what every connection on a
+  required cloud needs. A connection that names its device group (`DeviceGroup{room}`) and is a current member of
+  that linked group acts for the group's account without one (ADR zway note "Frage n3zg answered A"). A ticket is
+  needed only for `Link` (every mode); on a required cloud, for a connection without such a group, for a genesis
+  (also during the grace) and every room connection after the grace; and for a backup write after the grace. A
+  ticket wins over a named group. The browser fetches a ticket before each socket while it holds a session; a 401
+  does not by itself show "Sign in again": the browser connects naming its group, and only a relay refusal
+  `login-required` of a browser that had a session shows it (criterion 42).
+- Decision 1, `accounts.json` of PR b2 (`format` 1; data format 3 unchanged: never released; absent keys read with
+  their defaults; the encoder writes every key in this order; golden `accounts_v1_b2.json`, the b1 goldens stay
+  read fixtures): settings `room_quota`, `total_quota`, `login` (`"off"` | `"optional"` | `"required"`),
+  `grace_days` (0 to 365, default 30), `grace_end` (Unix seconds or `null`), `create_on_first_login`; account
+  `id`, `provider`, `issuer`, `subject`, `display_name`, `created`, `last_sign_in`, `quota` (bytes, at least
+  1,000,000, or `null`), `status` (`"enabled"` | `"disabled"` | `"deleting"`). Switching to `required` sets
+  `grace_end` to now when `grace_days` is 0, else to the first 00:00:00 UTC at or after now plus `grace_days` ×
+  86,400 s; leaving `required` sets `null`; `grace_end` can be set to a day (today or later, 00:00:00 UTC) only
+  while `required`.
+- Decision 1, `accounts/links.json` (new, mode `0600`, written by the hub through the same temp, fsync, rename and
+  directory fsync helper, created at the first link; codec and golden `links_v1_two.json` in
+  `curvyo-account-core/src/links_file.rs`): `{"format": 1, "links": [{"room": "<32 hex>", "account": "<32 hex>",
+  "kind": "group" | "room"}]}`, pretty-printed as the other files, sorted by room, at most one `group` per account;
+  at load, links of tombstoned or absent rooms are dropped and the file rewritten. Holds only room ids, account
+  ids and the group flag (criterion 30's "account to room ids").
+- Decision 1, audit of PR b2. New keys after b1's, in this order: `room=<32 hex>`, `kind=group|room`,
+  `by=<32 hex>|operator`. Events: `room-linked` (account, room, kind; appended by the hub before `links.json` is
+  written), `account-disabled`, `account-enabled`, `account-quota`, `account-deleted` (account, by),
+  `account-allowed` (account, provider, ref, by), `account-delete-refused` (account, provider, source, reason
+  `not-fresh` | `other-account`), `signin-refused` reason `disabled`, `settings-set` keys `grace_days`,
+  `grace_end`. Appends of the accounts task and the hub are serialised by one mutex in `accounts_store.rs`.
+- Decisions 3 and 7, routes of PR b2 (JSON, `no-store`, the 404 of b1 with login off; POST under decision 7, body
+  at most 1 KiB, unknown keys 400). `GET /api/me` answers `"admin": "active" | "renew" | "none"` instead of the
+  boolean (`renew`: the sign-in was named admin and the 12-hour window or a restart ended it; the load at start
+  therefore sets `admin_until` to the start time instead of `null`); `GET /api/account` →
+  `{"rooms":n,"bytes":n,"linked_group":"<32 hex>"|null}` (401 signed out); `POST /api/oidc/start` takes an
+  optional `"return":"admin"`, which ends the 303's fragment with `&view=admin`. `/api/admin/*` answers the same
+  404 as an unknown path to every session without admin rights at that request (criterion 37): `GET
+  /api/admin/overview` (settings, effective login, `rooms{total, unlinked, unlinked_bytes}`, providers read only
+  with `id`, `name`, `issuer`, `email_domain`, `allow_group`, the `[[admin]]` entries), `GET /api/admin/accounts`
+  (rows: `account`, `name`, `provider`, `created`, `last_sign_in`, `rooms`, `bytes`, `quota`, `status`,
+  `sessions`), `GET /api/admin/rooms?account=<32 hex>` (the disable warning of criterion 34: per linked room `room`
+  as its first 8 hex digits, `bytes`, `last_write` day, `members`, `online`, `also_used_by` names,
+  `members_without_account`), `GET /api/admin/identities`, `POST /api/admin/settings` (`login` only `optional` or
+  `required`: `off` is the operator's command, so the view cannot lock its own user out), `POST
+  /api/admin/account` (`action` `disable`, `enable`, `quota`, `delete` with `name` byte-equal to the display name),
+  `POST /api/admin/allow` (`{"ref"}`, case-insensitive; only a `no-account` entry; creates the account from the
+  entry and removes it). Counts are rooms: the server cannot tell a device group's room from a workspace's. The
+  admin view is the fragment `/#admin` of the one web app (no new server path, CSP unchanged).
+- Decision 4, admin socket of PR b2: `account-disable`, `account-enable`, `account-delete`, `account-quota`
+  (`{"command":..,"account":"<32 hex>"[,"quota":n|null]}`), `allow` (`{"command":"allow","ref":"<REF>"}`);
+  `settings-set` key `login` accepts `required`, new keys `grace_days`, `grace_end`; `accounts` rows gain `rooms`,
+  `bytes`, `quota`, `status`; `rooms` rows gain `account` and `group`; `settings` gains `grace_days`,
+  `grace_end` and the room counts.
+- Decision 5, disable, enable, delete exactly. Disable: audit, `accounts.json` (`disabled`), `sessions.json`
+  without the account's sessions, then the gate change to the hub (awaited), which closes the account's ticketed
+  connections, its rooms' connections and its device group's identities' connections within 1 s. Enable: audit,
+  write, gate. Delete (admin, the person, or the operator): (1) audit `account-deleted`; (2) `status` `deleting`
+  and the sessions removed; (3) the gate without the account; (4) the hub deletes every linked room in the order of
+  ADR 17n3 note 2026-12-13 (each tombstone is that room's commit point) and writes `links.json` once; (5) with no
+  room failed, `accounts.json` without the account. A crash after (2), (3) or (4) leaves `deleting`, which the
+  start finishes once the hub runs (start line `account <32 hex>: deletion finished`); a failed room leaves the
+  account `deleting` and listed, and Delete retries. The start's gate never counts a `deleting` account. A session
+  that ends by sign out or expiry closes no relay connection (criterion 42).
+- Decision 8 item 6, built in PR b2 with its caller. `POST /api/account/delete` (`{"name":"<typed display name>"}`,
+  a session) answers the authorization URL like a start, with `prompt=login` and `max_age=0` set through the
+  crate's request builder; the transaction carries `Delete{account}`. The callback runs every b1 check, then
+  requires `auth_time` with `now − 300 s ≤ auth_time ≤ now + 60 s` (`AUTH_TIME_MAX_AGE = Seconds(300)`,
+  `IAT_FUTURE`; `callback::auth_time_ok` given to the crate's `set_auth_time_verifier_fn`) and the identity (issuer,
+  subject) of the transaction's account, then deletes as above. 303 to
+  `<public_url>/#delete=<outcome>&provider=<id>`, outcome `deleted` | `other-account` | `not-fresh` |
+  `unreachable` | `incomplete` | `failed` | `throttled`; `deleted` also clears the session cookie. `not-fresh` and
+  `other-account` are policy refusals: audited, not counted by the throttle.
+- Decision 1, ownership: the accounts inbox is bounded (`ACCOUNTS_INBOX = 1_024`, `accounts_task.rs`): HTTP
+  handlers `try_send` and answer 503 `{"error":"busy"}` (the callback `#signin=incomplete`) when it is full; the
+  admin socket waits. The hub never waits on the accounts task. This closes the debt entry of the b1 review (S5).

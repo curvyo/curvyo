@@ -284,7 +284,8 @@ ends the sessions of its accounts at the next restart (the accounts stay on disk
 while a browser holds a session replaces that session.
 
 **The admin forgot who they are, or the provider is gone.** Nothing locks you out of the cloud: rooms,
-pairing and sync never need a sign-in. To stop offering sign-in, on the server's computer run
+pairing and sync never need a sign-in unless you required one (next section), and then
+`admin settings set login optional` lifts the requirement at once. To stop offering sign-in, on the server's computer run
 `curvyo-sync-server admin settings set login off --data /srv/curvyo`. Every account route then answers 404 and the
 Account block leaves the web app at its next check; accounts and sessions stay on disk for when you
 turn it on again. If the provider is gone for good, also remove its `[[oidc]]` entry. To name another
@@ -294,6 +295,136 @@ admin, let that person try to sign in, read `admin identities` and follow the fi
 (`mv accounts/audit.log accounts/audit.log.1`): every event opens the file anew, so the next event
 starts a fresh file with mode `0600` and nothing is written to the renamed one. No test renames it;
 the rule follows from how each line is appended (`accounts_store::append_audit`).
+
+### Requiring a login, the grace period and linking your devices
+
+By default signing in is optional and a cloud without a login stays open to everyone who can reach
+it (a room is created by any device). To close it, the operator requires a login:
+
+```text
+curvyo-sync-server admin settings set login required --data /srv/curvyo
+```
+
+The answer says what that does to the rooms that exist: `Login is now required. 12 of 40 rooms have
+no account; they keep syncing until 2027-01-13 (30 days), then they are refused until an account
+links them. Their data stays.` (or `Every room has an account.`). The end of that **grace period** is
+the first 00:00 UTC at or after now plus `grace_days` (default 30; `admin settings set grace_days
+14`, 0 to 365; a running grace is not moved by it). `admin settings set grace_end 2027-02-01` moves
+the end to a day (today or later) while login is required: use it to rescue rooms that are not
+linked yet. `admin settings set login optional` ends the requirement at once (`Rooms without an
+account sync again.`). Login only turns on with a provider and an `https` `public_url`, as `optional`
+does. `admin settings` shows `Login: required (rooms without an account sync until 2027-01-13)`
+and `Grace period: 30 days`; the start line says the same.
+
+What a required login means, for the three kinds of device:
+
+- **A browser that is signed in** asks the cloud for a *ticket* (`POST /api/ticket`) before it opens
+  the relay socket, and the relay admits it as that account. A ticket is 32 random bytes, valid
+  60 seconds and for one connection; the cloud keeps only its SHA-256, in memory, never in a log or
+  file, and a restart forgets every ticket (the page asks for a new one). An account holds at most 64
+  tickets at once (its oldest goes). A ticket that is used, expired or unknown is refused `login-required`,
+  whatever the login mode. The page asks only for its own cloud's relay, never for another one.
+- **A device group that is linked to an account.** In the web app, "Link to my account" links the
+  signed-in account's device group; from then on every device of that group, desktop or browser,
+  acts for that account on its own: it syncs, pairs and **creates rooms (charged to the account)
+  with no sign-in, before, during and after the grace period.** Rooms it creates are linked to the
+  account at once. A room that is linked is refused to everyone while its account is disabled.
+- **A device that is not linked** (a desktop whose device group nobody linked yet, an old app)
+  keeps syncing the rooms it already has until the grace ends, cannot create a room, and shows the
+  end of the grace; afterwards it is refused ("Login required"), its data stays on the device and in
+  the room. **Link before the grace ends**: pair a browser with the desktop, sign in there, press
+  "Link to my account". A desktop-only maker who missed it asks the operator for
+  `admin settings set grace_end <later day>`. An app from before the relay's protocol 4 is refused
+  at once on a required cloud, also during the grace (`Needs a newer Curvyo`). The desktop app
+  cannot sign in itself yet (that is a later step); until then a linked group is how it acts.
+
+Linking is one-way in this step (a link ends when its room or its account is deleted) and one
+account links at most one device group; a room that belongs to another account answers "linked to
+another account" and a second group "this account already links a device group". A backup written
+by a device needs its account (a ticket or a linked group is not enough: a backup connection proves
+no identity) after the grace; reading one never does.
+
+**Linking from the app's side.** Open the web app at the cloud's address, sign in (Share tab, Account
+block) and press **Link to my account**. It is there only in a browser that is a device of a device
+group and only while that group is not the account's: a desktop never shows it (it cannot sign in
+yet), and a member who is not an admin of the group sees it greyed ("Only an admin device can link My
+devices."). The confirm says what the cloud learns (which rooms are yours and their sizes, not what is
+in them) and that a device group belongs to one account; Cancel is focused and Link ignores presses
+for the first 400 ms. The answer comes in a few seconds and never stops the sync:
+
+- **Done**: the provider line reads `Keycloak · Linked`, the row goes. The app then links every room
+  its devices administer too, now and at each later connection (a workspace that another account made
+  stays theirs; that answer is silent).
+- `Not linked: these devices belong to another account on this cloud. Sign in with that account.`
+  The group was linked by someone else.
+- `Not linked: this account already has other devices on this cloud. Ask your cloud admin.` One
+  account links one device group.
+- `Could not link: the cloud could not save it. Try again.` or, after 30 seconds without an answer,
+  `Could not link: the server did not answer in time.` (both with Try again).
+
+Every connection of a device names its device group room first, in the browser and in the desktop app;
+a browser with a session also fetches a fresh ticket for each socket and presents it instead. A
+device that is signed out, or never signed in, connects with the group's name alone. Nothing about
+the device group, a ticket or a session is written to a log by the app.
+
+**What a device shows when the cloud refuses it.** Local work never stops: documents open, edit and
+save on the device, and what changed waits and is sent when the cloud admits the device again.
+
+| The cloud says | State word (rows, File tab, pill) | Line in My devices (and the workspace) |
+|---|---|---|
+| a login is required, a browser never signed in | Login required | "This cloud requires a login. Sign in to keep syncing." |
+| the same, the browser's session ended | Sign in again | "Your sign-in has ended. Changes wait on this device until you sign in again." and the button **Sign in again** (the provider of the ended session; none known: the focus goes to the Account block) |
+| the same, the desktop app | Login required | "This cloud requires a login. Add a browser at cloud.lan as a device and choose Link to my account there." |
+| the account was disabled | Account disabled | "The cloud admin disabled the account your devices belong to." (a shared workspace of another account: "<name> is closed on this cloud: the account it belongs to is disabled.") |
+| the cloud speaks a newer protocol | Needs a newer Curvyo | "This cloud requires a newer Curvyo. Update this app." |
+
+While a **grace period** runs, a device with no owner syncs the rooms it has and shows the day it
+ends: a desktop in My devices ("Your devices need an account on this cloud from 13 Jan 2027. Link
+them in the web app at cloud.lan."), a signed-out browser above the provider buttons; from seven days
+before the end the line becomes an alert. A device that is linked or signed in never sees it, and it
+leaves at the next connection after a link. A refused device asks again when the app starts, when the
+window gets the focus and every ten minutes (a link or an Enable elsewhere is found without a press),
+never in a loop; a workspace the cloud refused asks again at the same times.
+
+**The way out after the grace.** On the desktop: *Add a device* shows a code; in a browser at the
+cloud's address: *Join with a device code*, sign in, **Link to my account**. The group is the
+account's from the next connection of the desktop on; the state and the line leave by themselves. A
+desktop that has no device group yet cannot start one on a required cloud (making a room needs an
+owner): it joins a browser's group the same way. Sharing a workspace on a required cloud before that
+says `This cloud requires a login to add rooms. Link your devices in the web app at cloud.lan. Your
+work stays on this device.`
+
+**Disabling an account** (the operator, on the server's computer):
+
+```text
+curvyo-sync-server admin disable <account> --data /srv/curvyo
+curvyo-sync-server admin enable <account> --data /srv/curvyo
+curvyo-sync-server admin quota <account> 5GB      # or: none
+```
+
+`<account>` is the 32-digit id from `admin accounts` or its first 8 or more digits. `admin
+disable` ends the account's sessions and its tickets, closes every connection of the account **within
+a second** (browsers by ticket, devices of its linked group, and everybody in its rooms), and answers
+`Disabled marc (9c2e41d0). Their sessions ended; these rooms are refused now:` followed by a table of the
+rooms (short id, size, last write, members, connections now, and the other accounts whose device
+group shares a member with that room). Nothing is deleted: `admin enable` opens the rooms again at
+once (sessions do not come back; the person signs in again). A disabled person's sign-in is refused
+with a reference and listed as `disabled account` by `admin identities`. `admin quota` limits what
+all rooms linked to one account store together (at least 1 MB); a push that would pass it is told
+the room is full, nothing is deleted. `admin accounts` shows the STATE of each account; `admin rooms`
+shows the account of each room. The audit log has a line for every link, disable, enable and quota change.
+
+A disable ends a stolen device key's open connections and its owner within a second, but it does not stop a
+key holder who leaves out the name of the device group: that connection has no owner and still enters the
+rooms not linked to the disabled account wherever connections without an owner are admitted (login `off` or
+`optional`, or a `required` cloud during the grace period). Only "Remove device" in the group ends that.
+
+**Busy cloud.** The part of the cloud that decides sign-ins has a bounded queue (1,024 requests); in a
+flood the next requests are answered `503 busy` with `Retry-After: 1` and the page tries again.
+The cloud has **no per-source rate limit on `/api`** (known gap, `docs/technical-debt.md`): a stranger who sends
+`GET /api/me` or `POST /api/ticket` in a flood can keep that queue full, so sign-ins and tickets answer 503 for as long
+as it lasts, while the relay and the devices of a linked group keep syncing. Rate-limit `/api` per source at your
+reverse proxy (for example nginx `limit_req` on `location /api/`).
 
 ## Finding the cloud
 
@@ -588,13 +719,21 @@ curvyo-sync-server admin delete-room <room id> --confirm <room id>
 curvyo-sync-server admin settings
 curvyo-sync-server admin settings set room_quota 5GB
 curvyo-sync-server admin settings set total_quota off
+curvyo-sync-server admin settings set login <off|optional|required>
+curvyo-sync-server admin settings set grace_days <days>
+curvyo-sync-server admin settings set grace_end <YYYY-MM-DD>
+curvyo-sync-server admin accounts
+curvyo-sync-server admin disable <account>
+curvyo-sync-server admin enable <account>
+curvyo-sync-server admin quota <account> <size|none>
 ```
 
 Add `--data <directory>` (or `--config <file>`) after the words of the command when the server's data
 directory is not the default `/data` (`admin rooms --data /srv/curvyo`; before `admin` it is refused); in a container: `docker exec <container> curvyo-sync-server admin rooms`.
 
 - `admin rooms` prints a header and one line per room, newest activity first: the room id, its size,
-  record count, device count and last activity (UTC, `2026-12-09 14:02`).
+  record count, device count, last activity (UTC, `2026-12-09 14:02`) and the display name of the
+  account it is linked to (`-` for a room without an account).
 - `admin delete-room <id> --confirm <id>` deletes a room as an admin of it would (see
   [Deleting a room](#deleting-a-room)): the confirmation has to be the room id again, a mismatch is
   refused by the command itself with exit code 2 and nothing is sent. Done: `Deleted room <id> (412
