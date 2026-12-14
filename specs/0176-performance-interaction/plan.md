@@ -68,3 +68,54 @@ Built as ADR `docs/adr/s5nn-a-move-writes-one-placement-per-path.md` decides; Fr
 `cargo nextest run --workspace -E 'package(curvyo-document-core) | package(curvyo-ui-core) |
 package(curvyo-editor-wasm)'`; the budgets with `--release --profile nightly` and the
 `budget` binary; the full gate of CLAUDE.md §7.
+
+# Budgets after slice 3 (2026-12-14)
+
+The two budgets slice 3 left open: the 1-object drop of criterion 9 (2 ms) and the undo and redo
+of criterion 10 on 500 objects (50 ms each). Measured with timing probes in a release build of
+`move_placement_cpu_time` (wall time of the probes, thread CPU time of the test; probes not kept).
+
+## Cause
+
+Undo of the move of 500 objects (286 ms) and redo (226 ms), by part:
+
+| Part | Undo | Redo |
+|---|---|---|
+| `touched_of` (first: the container index reads the whole log) | 35 | 0.3 |
+| checkout to the step's start (first: Loro builds its checkout cache) | 29 | 0.9 |
+| read of every touched node whole at both versions (`read_map`, 100 anchors each) | 116 | 115 |
+| apply (one register per path) | 8 | 8 |
+| `restore_selection` (`Document::object` decodes every selected path) | 39 | 40 |
+| the off-screen check of the notice (decodes them all again) | 39 | 39 |
+
+- The first two rows are a cold history: the 1-object undo is the same 35 + 31 ms. The app
+  reads the history in idle after the first paint (`warm_history`, `useEditorSession.ts`), so a
+  maker's undo never pays them; the test opened a fresh session per run and never warmed it.
+- The reads at both versions are whole although a step changes only some keys of a node's meta
+  map: a move writes one placement register, and the 100 anchors are equal at both versions.
+- `Document::object` returns a decoded path only while the document is at the last read's
+  version; after the undo's commit it is not, so the selection is decoded twice.
+
+Drop of 1 object (4.2 ms): the move's commit 1.2 ms, the read after the commit
+(`DocumentRead::of`, the walk of 500 nodes) 2.9 ms. Below 2 ms needs an incremental read (the
+debt "Every editing step in a very large document pays for the whole-document read", an
+architect story); deferring the read to the next frame would only move it out of the measure.
+
+## Tasks
+
+- [x] The test warms the history after opening, as the app does (criterion 10); the cold
+      numbers stay in the findings.
+- [x] A node only changed by a step is read at both versions with only the meta keys the step's
+      operations wrote (a map operation on the meta map, or a container under that key); a
+      created, deleted or moved node, an unresolvable container and the version apply stay
+      whole (criterion 10; ADR 0014 engine, no format change).
+- [x] After an undo or redo that wrote, the session reads the document once before restoring the
+      selection, so the selection and the off-screen check reuse the decoded paths (criterion 10).
+- [x] Budgets asserted at 50 ms for undo and redo (criterion 10); the 1-object drop stays at its
+      measured cost with the cause named; guide and spec findings. Measured: undo 500 / 124 / 1
+      objects 10.5 / 4.8 / 5.5 ms, redo 11.3 / 5.1 / 5.2 ms; the 1-object drop 4.3 ms (open).
+
+## Validation
+
+`cargo nextest run --workspace -E 'package(curvyo-document-core) | package(curvyo-editor-wasm)'`;
+the budgets with `cargo test --release -p curvyo-editor-wasm --test budget move_placement`.
