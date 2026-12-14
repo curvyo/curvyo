@@ -496,9 +496,9 @@ by Ctrl+A, by a rubber band over four rows plus 24 Shift+clicks (124), or by a c
 
 | Selection (ms) | Drop before | Drop now | Undo before | Undo now | Redo before | Redo now | Budget (drop / undo / redo) |
 |---|---|---|---|---|---|---|---|
-| 500 objects | 229.7 | 10.0 | 890.8 | 275.6 | 917.5 | 212.2 | 50 / 400 / 320 |
-| 124 objects | 63.9 | 4.8 | 253.9 | 110.4 | 204.2 | 52.6 | 15 / 170 / 85 |
-| 1 object | 4.0 | 3.7 | 63.4 | 61.4 | 2.7 | 2.6 | 6 / 95 / 6 |
+| 500 objects | 229.7 | 10.0 | 890.8 | 275.6 | 917.5 | 212.2 | 50 / 50 / 50 |
+| 124 objects | 63.9 | 4.8 | 253.9 | 110.4 | 204.2 | 52.6 | 15 / 50 / 50 |
+| 1 object | 4.0 | 3.7 | 63.4 | 61.4 | 2.7 | 2.6 | 6 / 50 / 50 |
 
 After the placement write alone (before the read cache kept the outlines) the drop of all 500 was
 82.0 ms, 22.2 ms for 124. In `selection_text_cpu_time` the drop of the group of all 500 objects
@@ -510,11 +510,45 @@ Not reached, by cause:
   the read after every commit (the walk of 500 nodes, the clone resolution, the derived lists,
   about 3 ms, see "Selecting texts and grouping them") and the first frame's hit structures. It
   does not grow with the selection.
-- Undo and redo of the move of 500 objects, 276 and 212 ms against 50 (not probed further; the
-  cause is read from the code): the history engine checks the document out to the step's versions
-  (`history/checkout.rs`, a whole-document checkout; the undo of one object's move costs 61 ms)
-  and reads every touched node whole at both versions
-  (`history/restore_plan.rs`, `node_value::read_map`), anchors included, so it stays
-  O(anchors) in reads although it writes one register per path. Reaching 50 ms needs an undo that
-  restores registers without a checkout: a change of the history engine (ADR 0014), not of this
-  slice.
+- Undo and redo of the move of 500 objects, 276 and 212 ms against 50: fixed on 2026-12-14, see
+  "Undo and redo of a move" below.
+
+### Undo and redo of a move (2026-12-14, `0176` criterion 10)
+
+Probed part by part in a release build (`move_placement_cpu_time`, 500 objects): the undo's 286 ms
+were 35 ms for the container index's first pass over the log and 29 ms for Loro's first checkout
+(a cold history), 116 ms for reading every touched node whole at the step's two versions
+(`read_map`, 100 anchors each), 8 ms of writes, and 39 ms each for `restore_selection` and the
+off-screen check of the notice, which decoded every selected path through `Document::object`
+because the document was past the last read's version. Redo paid the same without the cold part.
+The 61 ms undo of one object was the cold history alone, not the checkout's design.
+
+Fixed:
+
+- The test warms the history after opening (`Session::warm_history`), as the app does in idle
+  after the first paint (`useEditorSession.ts`). Cold, the first undo still costs about 63 ms more
+  (500: 73.6, 124: 67.8, 1: 68.2 ms); a cold key press shows the long-operation state
+  (`0020` criterion 30).
+- A node a step only changed is read at both versions by the meta keys the step's operations
+  wrote (`Touched::keys`, `history/touched.rs`; `Detached::node_with`): the key of a map operation
+  on the meta map, or the key that holds the container chain below it. The other keys are equal
+  at both versions and the restore skips equal keys, so the result is the same. A created,
+  deleted or moved node, a container the index cannot place and the apply of a version are read
+  whole.
+- After an undo or redo that wrote, the session makes the read the next frame needs before it
+  restores the selection, so the selection and the off-screen check take the paths from it
+  (`session/history.rs`).
+
+| Selection (ms) | Undo before | Undo now | Redo before | Redo now | Budget |
+|---|---|---|---|---|---|
+| 500 objects | 285.9 | 10.5 | 226.2 | 11.3 | 50 / 50 |
+| 124 objects | 120.8 | 4.8 | 56.0 | 5.1 | 50 / 50 |
+| 1 object | 67.1 | 5.5 | 2.8 | 5.2 | 50 / 50 |
+
+("Before" is the start of 2026-12-14, cold, as the test measured then.) The redo of one object went
+from 2.8 to 5.2 ms: it now pays the read after its commit, which the next frame paid before.
+
+Still open: the drop of one object, 4.3 ms against 2 (the commit 1.2 ms, the read after it 2.9 ms).
+Only an incremental read (`docs/technical-debt.md`, "Every editing step in a very large document
+pays for the whole-document read") brings it under 2 ms; deferring the read to the next frame
+would only move it out of the measure.
