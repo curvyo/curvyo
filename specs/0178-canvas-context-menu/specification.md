@@ -1,6 +1,6 @@
 # Canvas context menu: Copy, Paste, Paste as new object, Duplicate
 
-Status: Ready (2026-12-14; `0175` is merged, PR #615; UX notes M1 to M3 applied to the criteria, no open Frage; one read-only wasm export, `adrs.md`)
+Status: Done (PR pending); built 2026-12-14, browser check open.
 Priority: Could (polish)
 Origin: Customer (2026-12-06, translated): "I have seen a right-click menu somewhere before ... I think it would be cool, but it is polish. Leave the right-click menu out of `0175`. Only shortcuts there."
 Depends on: `0175-editing-basics` (the actions, the clipboard, ADR 0113), `0172-node-edit-overhaul` (the Node tool's menu items, the open-bar rule), `0117-centre-lines` (the Select tool's menu item).
