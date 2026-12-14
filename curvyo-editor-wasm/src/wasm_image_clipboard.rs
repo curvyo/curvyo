@@ -68,6 +68,13 @@ impl WasmSession {
         self.session.clipboard_marker()
     }
 
+    /// Whether the window's clipboard holds copied nodes; read-only. The canvas menu shows
+    /// Paste as new object only then (`specs/0178-canvas-context-menu` criterion 5).
+    #[must_use]
+    pub fn clipboard_holds_nodes(&self) -> bool {
+        self.session.clipboard_holds_nodes()
+    }
+
     /// Forgets the held copy if it is still the one with `marker`: its system clipboard write was
     /// rejected (ADR 0113 decision 4).
     pub fn clipboard_forget(&mut self, marker: &str) {

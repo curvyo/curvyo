@@ -43,6 +43,12 @@ impl Session {
         self.clip.shared.held_marker().unwrap_or_default()
     }
 
+    /// Whether the window's clipboard holds copied nodes (not objects, not nothing); read-only.
+    #[must_use]
+    pub fn clipboard_holds_nodes(&self) -> bool {
+        self.clip.shared.nodes().is_some()
+    }
+
     /// Forgets the held copy if it is still the one with `marker` (a rejected marker write).
     pub fn clipboard_forget(&mut self, marker: &str) {
         self.clip.shared.forget(marker);

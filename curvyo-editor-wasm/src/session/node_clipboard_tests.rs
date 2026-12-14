@@ -441,3 +441,18 @@ fn shift_v_into_a_locked_layer_is_refused() {
     );
     assert_eq!(s.document.version(), version);
 }
+
+#[test]
+fn the_clipboard_says_whether_it_holds_nodes() {
+    // The canvas menu shows Paste as new object only while nodes are held (`0178` criterion 5).
+    let d = Document::new(1);
+    let path = square(&d, 1, 0.0);
+    let mut s = node_session(&d, path);
+    assert!(!s.clipboard_holds_nodes(), "empty");
+    select(&mut s, path, 1, &[0, 1]);
+    assert_eq!(chord(&mut s, "c"), KeyOutcome::CopiedMarker);
+    assert!(s.clipboard_holds_nodes(), "nodes held");
+    s.node.select_nodes(Vec::new());
+    assert_eq!(chord(&mut s, "c"), KeyOutcome::CopiedMarker);
+    assert!(!s.clipboard_holds_nodes(), "the object copy replaced it");
+}
