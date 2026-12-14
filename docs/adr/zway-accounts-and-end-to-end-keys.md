@@ -131,3 +131,162 @@ removed one at a time, and criterion 31 asks for a new device with its own keys.
 - The server's knowledge grows from "which devices belong together" to "which account owns which
   rooms"; the Sync block's sentence and the guide state it.
 - Protocol 4 must be on the server before apps use tickets (upgrade the server first, as ADR 0040).
+
+## Note 2026-12-14 (`yccg-cloud` PR b2, architect pre-build pass)
+
+- Decision 1, wire (protocol stays 4: no release since PR a1). Client `Ticket` tag `0x12`, `ticket [32]`, only as
+  a connection's first frame (anywhere else `Refused{protocol}`); client `Link` tag `0x13`, `kind u8` (1 device
+  group, 2 room) ‖ `signature [64]`; relay `LinkDone` tag `0x92`, `outcome u8` (1 `done`, 2 `linked-room`, 3
+  `linked-account`, 4 `store`); relay `Grace` tag `0x93`, `end u64` (Unix seconds, the first second refused);
+  refusal reasons 13 `login-required`, 14 `account-disabled` (12 `deleted` exists). Golden
+  `curvyo-sync-core/tests/fixtures/frames_v4_accounts.bin`. **`linked` is not a `Refused` reason**: a refusal ends
+  the client's session (ADR 0031 decision 5), which would stop the device group room over a bookkeeping answer; it
+  is the non-fatal `LinkDone` outcome, split so the person knows the next step (`linked-room`: the room belongs to
+  another account; `linked-account`: this account already links another device group room).
+- Decision 2, the `Link` proof: Ed25519 signature of the connection's admitted identity over
+  `"curvyo-link-v1" ‖ room [16] ‖ account [16] ‖ kind u8 ‖ nonce [32]`, nonce = the connection's own `Challenge`
+  nonce, account = the account of the connection's ticket (the client learns its id from `POST /api/ticket`).
+  Accepted only from a ticketed connection whose identity is a current admin (`Keyring::role == Some(Admin)`);
+  otherwise `Refused{forbidden}` (the `DeleteRoom` rule). A room linked to the same account answers `done` without
+  a write; a `room` link of the same account may become `group` when the account has none; a `group` link never
+  goes back. Linking is never refused by a quota. No unlink in PR b2 **(Proposal)**: a link ends with its room or
+  its account. A genesis on a ticketed connection links `{owner, group: false}` in every login mode.
+- Decision 2, storage: the links are **not** in `accounts.json` but in `accounts/links.json`, written by the hub
+  (the relay's owner) in the same handling as the admission decision that needs them. The accounts task already
+  waits on the hub (`SetQuotas`), so the hub must never wait on the accounts task. Exact file in ADR k68q note
+  2026-12-14 (b2).
+- Decision 3, admission, made consistent (the reading of the default until the customer answers the question
+  CLOUD-DESKTOP-LOGIN the lead asks, `specs/yccg-cloud/adrs.md` dated note): the relay gets a pure `Gate`
+  (`curvyo-sync-core/src/relay/gate.rs`: `Login::{Open, Required{grace_end}}`, the enabled owners as 16 opaque
+  bytes, and its own link table; no trait, no session or OpenID notion). The **owner** of a connection is the
+  account of its ticket. On a required cloud: during the grace every existing room admits a connection without an
+  owner, linked or not (so a browser's `Link` never cuts a device off); a genesis always needs an owner; after the
+  grace every room connection needs one, and an unlinked room still admits an owned member, whose app links it if
+  it is an admin (the rescue). **Pairing needs no login** (it stores nothing, the a1 limits bound it, and a joined
+  device enters rooms only through a member's `AddMember`); a backup write needs an owner after the grace, a
+  backup read never **(Proposal; deviation from "every pairing and backup connection needs a ticket")**. Any mode:
+  a room linked to an owner that is not enabled, and an identity that is a current member of a device group room
+  linked to such an owner, are refused `account-disabled` (criterion 34). A protocol 1 to 3 `Hello` to a required
+  cloud is refused `protocol` at once, also during the grace (criterion 41: an old app can never link). Where each
+  check sits: ticket at the first frame (a bad ticket counts as a failed proof, ADR 17n3 decision 6); protocol at
+  `Hello`; tombstone, disabled room, disabled identity, then the login rule at `Proof`; the owner rule again at a
+  genesis. `Relay::set_gate` re-checks every open connection, and the first tick at or after the grace end does
+  the same once, so a disable closes within 1 s and unowned connections end at the grace end. `Grace{end}` follows
+  `Welcome` on a protocol 4 connection admitted without an owner while the grace runs.
+- If the customer chooses "a device of a linked group acts for its account" (option A of CLOUD-DESKTOP-LOGIN): at
+  `Proof` the owner is the ticket's account, else the enabled owner of a device group link whose room's keyring
+  lists the proven identity as a current member; nothing else changes. Security assessment in `adrs.md`.
+  **Superseded:** the customer answered A (Frage n3zg, 2026-12-14); the owner rule, the identity rule of criterion
+  34 and the ticket rule are those of the note "Frage n3zg answered A" below, which replaces this bullet and the
+  sentence "The owner of a connection is the account of its ticket" above.
+- Decision 6: an account deletion runs in the order of ADR k68q note 2026-12-14 (b2); a session that ends (sign
+  out, expiry) does not close open relay connections (criterion 42: the app learns at its next call or
+  reconnection); a disable and a deletion close the account's connections within 1 s.
+
+## Note 2026-12-14, Frage n3zg (CLOUD-DESKTOP-LOGIN) answered A
+
+Customer, 2026-12-14: on a cloud that requires a login, a device of a device group that is linked to an account
+acts for that account; it does not sign in itself. This note replaces, in the note above, the sentence "The
+**owner** of a connection is the account of its ticket", the rule that refuses `account-disabled` an identity
+that is a current member of a device group room linked to an owner that is not enabled, and the "If the customer
+chooses" bullet. Everything else in that note stands.
+
+- **Owner of a connection, decided at `Proof`.** (1) The account of the connection's ticket, if its first frame
+  was `Ticket`. (2) Else, if its first frame was `DeviceGroup{room}` (new client frame, tag `0x14`, `room [16]`,
+  protocol 4, only as a connection's first frame and only followed by `Hello`, anything else `Refused{protocol}`;
+  a connection sends `Ticket` or `DeviceGroup`, never both): the account of that room's `group` link in the
+  relay's link table (`accounts/links.json`), provided the room's keyring, as the relay replays it, lists as a
+  current member (any role) the identity whose `Proof` just verified (Ed25519 by the device's identity key over
+  `"curvyo-relay-v1" ‖ room ‖ nonce`, security document §2.1). (3) Else none. A named room that has no `group`
+  link, or whose keyring does not list the identity, gives no owner and is not itself a refusal. The relay
+  re-derives the owner and re-checks the connection whenever the named room's keyring gains an entry, its link
+  changes (a `Link{group}`, the room's deletion, an account deletion) or the gate changes. So a device acts for
+  the account exactly while it is a current member of the linked device group it names, and a ticket wins.
+- **Why the device names its group (deviation from the pre-build pass, which read "any linked group room listing
+  the identity"; Proposal).** An admin writes `AddMember` for any public key without that key's consent (ADR 0010
+  §3; with DEV-ROLE A of ADR 0040 every group device is an admin), and member keys are visible to every
+  co-member of a shared workspace. With a keyring-only rule a co-maker who has a linked group could add another
+  maker's device key to it and so (a) have that device's new rooms linked to his own account (and deleted with
+  it), (b) give the device two accounts and so none (refused after the grace), or (c) by having his own account
+  disabled, get that device refused `account-disabled` everywhere. With the named group only the group the
+  device's own app names counts, and that group's admin consented by `AddMember`.
+- **Criterion 34, disable "all its devices"** (replaces the keyring identity rule): a connection whose owner is
+  an account that is not enabled is refused `account-disabled` at `Proof` and at every gate change; under (2)
+  that is every device naming a group linked to that account. A room linked to such an account is refused
+  `account-disabled` to every connection, as before. An altered app that names no group has no owner: on a
+  required cloud it is refused `login-required` after the grace, and it never enters the disabled account's
+  rooms.
+- **When a ticket is still needed** (a signed-in browser, `POST /api/ticket`, ADR k68q decision 10), and only
+  then: (a) `Link`, `group` or `room`, in every login mode (the admin's consent bound to one account; a device
+  acting by its group never links); (b) on a required cloud, for a connection without an owner by (2), that is a
+  browser not yet paired, any device of an unlinked group, a device whose group is linked but that is not a
+  current member of it: a genesis (also during the grace) and every room connection after the grace. This is
+  also the rescue after the grace: a browser already in an unlinked group signs in, its ticket admits it to the
+  group room (an unlinked room admits a connection with an owner) and it sends `Link{group}`; (c) on a required
+  cloud after the grace, a backup write (`BackupBegin`): a backup connection proves no device identity, so (2)
+  cannot apply. Never: pairing, a backup read, `DeleteRoom` (the keyring's admin rule only), or any connection
+  of a current member of a linked device group, in any mode, during or after the grace.
+- **The grace** now concerns only connections without an owner (devices of unlinked groups, browsers outside a
+  linked group without a ticket, other makers' devices outside a linked group): they are admitted to existing
+  rooms until `grace_end` and told it by `Grace{end}` after `Welcome`; a genesis needs an owner during the grace
+  too. A current member of a linked group has an owner, never receives `Grace`, and `grace_end` does not affect
+  it. When re-derivation gives an open protocol 4 connection an owner while the grace runs (its group was just
+  linked, or it was just added to a linked group), the relay sends `Grace{end: 0}` (0: no grace applies to this
+  connection; the app removes the grace line); when it takes the owner away while the grace runs, `Grace{end}`;
+  after the grace, losing the owner is `Refused{login-required}` at once (Proposal; the frame layout is
+  unchanged).
+- **Disable, enable, delete, "Remove device", for devices without a ticket.** Disable: the gate without the
+  account; in the same hub handling (within 1 s) every connection whose owner is the account, by ticket or by
+  its named group, and every connection to a room linked to it gets `Refused{account-disabled}` and is closed;
+  the account's tickets are dropped. Enable: the gate with the account; nothing reopens by itself (the refusal
+  ended those sessions); each device is admitted at its next connection (the app's retry rule, ux-notes 15).
+  Delete: as disable, then the account's linked rooms are deleted (ADR k68q note 2026-12-14 (b2)), its group
+  room among them, so its devices lose their owner: on a required cloud after the grace they are refused
+  `login-required`; otherwise they stay members of other accounts' rooms until those rooms' admins remove them
+  (criterion 34 as reworded). "Remove device" (`RemoveMember` and `NewEpoch` in the group room): the relay closes
+  the removed device's group room connection (keyring rule, ADR 0031 decision 6a); that keyring change
+  re-derives the owner of the device's other connections naming the group to none, so on a required cloud after
+  the grace they are refused `login-required` in the same handling (within 1 s), and otherwise they last until
+  `reconcile` removes the device from each room (`removed`), as on a cloud without a login. A removed device
+  cannot create a room on a required cloud.
+- **A stolen device key** (the identity key of E8 or E9, with the device's group room id): until it ends, the
+  thief acts for the account: syncs every room the device is a member of (whose keys it already holds), writes,
+  creates rooms linked to and charged to the account (up to the account's quota), pairs further devices and, as
+  an admin of the group (DEV-ROLE A), adds identities of his own, which act for the account too. It cannot send
+  `Link`, call `/api`, obtain a session or a ticket, administer, delete the account, or read what is sealed to an
+  epoch after its removal. It ends with "Remove device" (as above; every identity the thief added is shown in My
+  devices and removed the same way), or with a disable or deletion of the account (within 1 s); in a frozen group
+  (ADR 0040 decision 8, Frage 146), where a removal does not take effect, only with a disable or deletion.
+  Compared with reading B, the key alone (without a session cookie) now reaches the account's storage and room
+  creation; what it can read is unchanged (the device's own keys open it either way).
+- **A stolen ticket**: unchanged (ADR k68q note 2026-12-14 (b2)): one relay connection as that account if used
+  first within 60 s; beyond what a device of a linked group has, it adds only `Link` of a room where the thief's
+  own identity is admin.
+- **A ticketed connection after a sign-out (Proposal, lead, UX review of b2a)**: A relay connection keeps the account of the ticket it was opened with until it closes: Sign out and Sign out everywhere end the session and close no relay connection, so a `Link` sent on such a connection is still accepted. The accounts task will tell the hub to close the account's
+  ticketed connections (debt entry "Sign out everywhere does not close the account's ticketed relay connections").
+- **What the server learns in addition**: per open connection, the group room it names and whether it acts for
+  an account by ticket or by group, in memory only (never stored, logged or audited). Both follow already from
+  the public keyrings and the link table (ADR 0040 decision 10, criterion 30). No new file, field or audit line.
+- **Pairing and backup connections**: pairing needs no login in any mode (it stores nothing; a joined device
+  enters rooms only through a member's `AddMember`); a device joined to a linked group acts for the account from
+  its first connection naming the group. The opener must be admitted to its group room to write `AddMember`, so
+  a device of an unlinked group cannot pair after the grace. A backup read never needs a login; a backup write on
+  a required cloud after the grace needs a ticket ((c) above). The restore of PR b4 connects as the recovery
+  identity, a current member of the group, naming the group: on a linked group the relay asks no ticket; the app
+  still asks for the sign-in where the UX notes say so, and the code is the credential (decision 4: a code holder
+  is an admin device of the group).
+- **A desktop-only maker before PR b3** (desktop sign-in): during the grace he pairs a browser with the desktop
+  (no login), signs in there and presses "Link to my account"; the browser, an admin of the group room (DEV-ROLE
+  A), sends `Link{group}` with its ticket. From that handling every desktop naming the group acts for the account
+  (re-derived on its open connections, `Grace{end: 0}`, no reconnect): it keeps syncing after the grace, creates
+  rooms (linked to the account) and pairs. The browser then sends `Link{room}` on each room where it is admin,
+  which links the rooms the desktop created before. After the grace a desktop of an unlinked group is refused
+  `login-required` on every room (its session ends; the app asks again by the rule of ux-notes 15.3), cannot
+  create a room or pair, and keeps working locally. The rescue: a browser already in the group signs in and links
+  ((b) above); else the cloud admin moves `grace_end` to a later day or sets login `optional`, and the maker
+  pairs and links as above. From PR b3 a desktop may sign in itself; its ticket then wins over the named group.
+- **No second customer decision.** Everything here is the answer's one line or a reversible protocol choice
+  inside the accepted story (`DeviceGroup`, `Grace{end: 0}`, the re-derivation, the ticket list; protocol stays
+  4, nothing released). Two consequences to say at the demo: a stolen device key alone reaches the account's
+  storage until "Remove device" or a disable, and on a linked group the relay does not itself require a login
+  for a restore (the app asks for it).

@@ -199,3 +199,11 @@ local address is one setting.
   is replaced by a `0600` file, at the first write of a b1 binary. Every JSON file is written through
   a temporary file created with mode `0600` (a leftover temporary file is removed first, never
   reused) and renamed; a crash leaves the old file or the new one, and a leftover is removed at load.
+
+## Note 2026-12-14 (`yccg-cloud` PR b2, architect pre-build pass)
+
+- Decision 1: data format 3 also declares `accounts/links.json` (mode `0600`, created at the first room link,
+  written by the hub; ADR k68q note 2026-12-14 (b2)), and `accounts.json` gains settings and account keys that read
+  with defaults when absent. The number stays 3 and nothing is migrated: format 3 was never released (the release
+  block of ADR k68q decision 8), so its declaration is fixed at the first release that ships it. A b1 build refuses
+  a b2 `accounts.json` as damaged (`required`, unknown keys), which no release can meet.

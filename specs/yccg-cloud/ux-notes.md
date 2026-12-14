@@ -1,8 +1,8 @@
 # yccg Curvyo cloud: UX notes
 
 Status: Draft for Ready. Owner: ux-engineer, 2026-12-09. **Slice a (PRs a0 to a4) in full; sub-slice
-b1 in full (section 14, 2026-12-13); b2 to e as an outline only (section 12): each gets its full
-notes when it starts.**
+b1 in full (section 14, 2026-12-13); sub-slice b2 in full (section 15, 2026-12-14); b3 to e as an
+outline only (section 12): each gets its full notes when it starts.**
 
 Authority: `specification.md` (slice a criteria 1 to 17, 109, 125 to 131), ADR 7xv5 (the transport
 rule, its two fixed texts), ADR 49wc (public URL, discovery), `plan.md` tasks R4, R5, W3, N3, N4, Q5.
@@ -534,7 +534,8 @@ device (one block, OK in either place); operator commands; keyboard-only run of 
 ## 12. Slices b to e: outline (full notes when each slice starts)
 
 - **b Accounts and login.** **b1 (sign-in, sign out, the refusals, the operator texts) is written
-  in full in section 14.** For b2 to b4, in the Account block of 14.1: **Link to my account** with
+  in full in section 14; b2 (login required, link, admin view, deletion, the refusals) in section
+  15; the b2 items of this outline are superseded by it.** For b2 to b4, in the Account block of 14.1: **Link to my account** with
   its one-sentence fact (30). The unlock step after sign-in in a fresh browser: **Restore my devices**
   with recovery code or passkey (31), the honest text and "Start over with an empty cloud space"
   behind a destructive confirm (32). "This cloud requires a login" (29), "this cloud requires a
@@ -907,6 +908,658 @@ each; 800 x 600; coarse targets; both themes.
 - **CLOUD-SIGNIN-NAME:** "Name shown to others" stays its own setting (b1) / prefilled from the
   account's display name. Default: its own setting; the name a maker shows to collaborators is his
   choice, and b2 decides what the relay `Welcome` carries.
+
+No question for the customer: every choice above is inside the accepted slice and reversible in one
+PR.
+
+## 15. b2: require a login, link your devices
+
+Authority: `specification.md` criteria 21, 28 to 30, 34 to 37, 41, 42, 110 (as reworded by the
+product owner on 2026-12-14) and Frage n3zg; ADR zway decisions 1 to 3, 6, 7 and its note of
+2026-12-14; ADR k68q decisions 1, 3 to 5, 8 item 6, 10, 11; ADR m3wr decision 3 (owner name in
+`Welcome`); `adrs.md` dated notes of 2026-12-09 (criterion 34) and 2026-12-14 (b2 pre-build pass);
+`plan.md` B2.1 to B2.7. House rules of the head of these notes and of 14: labels name a control or a
+state, operation goes into tooltips, counts go into tooltips or the confirm that needs them (a table
+of accounts or rooms on the admin page is content, not a hint), no notice after a success, every text
+formatted in Rust with a stable name (15.12), destructive acts use the Inline confirm (destructive
+variant), the Armed action or the new **typed-name variant** (15.8), never a dialog. **(Proposal)**
+marks a reversible choice of these notes.
+
+**Frage n3zg (CLOUD-DESKTOP-LOGIN): A (2026-12-14).** On a cloud that requires a login, a device of a
+device group that is linked to an account acts for that account and does not sign in itself.
+(Rejected: B, every device signs in itself; C, b2 and b3 as one PR.)
+
+**Two PRs.** Every subsection and every row below is marked **b2a** or **b2b**; the implementer of
+b2a builds only what is marked b2a and leaves the rest of the section alone.
+
+| PR | What | Subsections |
+|---|---|---|
+| **b2a** | tickets, Link to my account, "login required" switched by the operator's command, disable and enable on the admin socket, the device texts (states, refusals, grace line, Sign in again) | 15.0 to 15.5, the b2a rows of 15.1, 15.11, 15.12, 15.13, 15.14 |
+| **b2b** | the admin view at `/#admin`, deletion (admin, self, operator), Allow, per-account quotas, the room and byte numbers | 15.6 to 15.10, the b2b rows of 15.1, 15.11 to 15.14 |
+
+b2 ships before b3: **the desktop app cannot sign in** (criterion 40 is b3's). It does not need to
+on a linked group (15.0); b3 adds nothing to the desktop texts below except a sign-in for a desktop
+whose group is not linked.
+
+### 15.0 What admits a device (Frage n3zg: A; b2a)
+
+On a cloud whose login is required a connection has an **owner** or none. A browser with a ticket is
+owned by its account. A device (a desktop, or a browser that is signed out) whose identity is in the
+keyring of a device group that is linked to an account is owned by that account, with no sign-in of
+its own. A device with neither has no owner (ADR zway note 2026-12-14). What each device sees:
+
+| Device | Grace running | Grace ended |
+|---|---|---|
+| Owned (a ticket, or a linked group) | syncs and creates rooms; no grace line; **nothing is new on screen** | the same |
+| Not owned | syncs the rooms it already has; cannot create a room; shows the grace line (15.3, 15.4) | refused `login-required` (15.4) |
+| Owned by a disabled account | refused `account-disabled` (15.4), within a minute | the same |
+
+So turning "login required" on cuts nobody off who has linked: the maker's own desktop of a linked
+group keeps working before, during and after the grace. Criterion 42 is read as the product owner
+reworded it (15.15 item 1): a signed-in browser whose session ends keeps syncing when its group is
+linked; syncing pauses only for a device without an owner after the grace.
+
+### 15.1 Where things live
+
+| Surface | Shows | PR |
+|---|---|---|
+| Browser on the cloud's origin, Account block (14.1), signed in | the state word "Linked" in the provider line (15.2); **Link to my account** while this browser's group is not the account's linked group; **Open cloud admin** (text link, only when `/api/me` says `active` or `renew`, 15.7); **Delete my account** (15.6) | Linked and Link b2a; the other two b2b |
+| The same, signed out | b1's block; above the provider buttons "Your sign-in has ended." (14.3) when a session ended, and the grace line when the relay sent `Grace` (15.4) | b2a |
+| Share tab, My devices block, any build | one access `AlertLine` for the device group's room (15.4), the grace line on the desktop (15.3), the sync-state words of 15.4 on rows and detail lines | b2a |
+| Share tab, Workspace block | the access `AlertLine` of the open workspace's room (15.4) | b2a |
+| File tab Workspace header line, collaboration pill | the short state words of 15.4 ("Login required", "Account disabled", "Sign in again", "Needs a newer Curvyo") | b2a |
+| `/#admin` on the cloud's origin, the admin view of the same web app (a fragment, no route) | 15.7 to 15.10; only for a session whose `/api/me` says `active` or `renew` | b2b |
+| Desktop app | no Account block, no Link, no sign-in control (b3); only the states and lines of 15.3 and 15.4 | b2a |
+| Server console, `admin` command | 15.11 | b2a and b2b |
+
+### 15.2 Link to my account (criterion 30; b2a)
+
+**Where**: the Account block, signed in, in a browser that is a device of a device group on this
+cloud and whose group room is not the account's linked group (`GET /api/account` returns the linked
+group's room id; the browser compares it with its own, 15.15 item 4). A row under the provider
+line, above Sign out: outline `Button` **Link to my account** (`Link2` 16px, sized to its label).
+Not shown: on the desktop (it has no ticket and so no Link), in a browser that is in no device group
+(nothing to link), once its group is the account's linked group.
+
+**Who**: the relay admits `Link` only from a ticketed admin of the room (ADR zway decision 2). A
+browser that is a member but not an admin of its group sees the button greyed (`aria-disabled`, Tab
+stop kept) with the reason "Only an admin device can link My devices." as tooltip and
+`aria-description` (the Invite person pattern).
+
+**Confirm** (Inline confirm, **start variant**, accent look, because it changes what the cloud knows
+and the app has no Unlink; Cancel focused, the action ignores presses for 400 ms). The sentence, in
+Rust, carries criterion 30's one sentence:
+
+> Link your devices to marc? The cloud then knows which rooms are yours and their sizes, not what
+> is in them. A device group belongs to one account.
+
+Buttons **Cancel** (76px) and **Link** (accent, `Link2`). No sentence about the desktop: linking
+cuts no device off (15.0).
+
+**Busy**: "Linking..." (hidden `role="status"`), `aria-busy` on the block. The app sends `Link` on
+the group room, then on every room where this device is an admin (B2.4). The answer is a `LinkDone`
+frame: it is **not a refusal**, the connection and the sync go on, so no state word and no change of
+the sync state follows from any outcome below.
+
+**Done** (`LinkDone` `done`): the row leaves, the provider line reads "Keycloak · Linked" (" · Admin ·
+Linked" for an admin); the word "Linked" has the criterion 30 sentence as its tooltip ("The cloud
+knows which rooms are yours and their sizes, not what is in them."); focus on Sign out; no notice.
+The signed-in group's accessible name gains ", devices linked".
+
+**The other outcomes of the group room** (`AlertLine` under the row, the confirm closes, focus back
+on the button; the alert stays until the next press of Link or a reload):
+
+| `LinkDone` / event | Text |
+|---|---|
+| `linked-room`: the group room already belongs to another account | "Not linked: these devices belong to another account on this cloud. Sign in with that account." |
+| `linked-account`: this account already has another device group | "Not linked: this account already has other devices on this cloud. Ask your cloud admin." |
+| `store`: the server could not save the link | "Could not link: the cloud could not save it. Try again." with Try again |
+| no ticket (session ended meanwhile) | the Sign in again state of 15.5 |
+| not connected, no answer in 30 s | "Not connected. Try again when connected." / "Could not link: the server did not answer in time." with Try again |
+
+The two `linked` texts are the two words of the answer; the app never has to guess which applies.
+**On any other room** (a workspace this browser administers) every outcome, `linked-room` and
+`store` included, is silent: a workspace someone else created stays theirs, and a `store` is tried
+again at the next connection (B2.4).
+
+**Every other device of the group**: nothing changes on screen except the provider line of a
+signed-in browser of the same account. A desktop of the group needs nothing: it was admitted
+before (during the grace) and is owned by the account from its next connection on (15.3).
+
+### 15.3 The desktop app in b2 (b2a)
+
+The desktop cannot sign in, so it never shows a sign-in, Link or account control: no dead control.
+What it sees, by the cloud's effective login:
+
+| Cloud, and the desktop's device group | The desktop sees and can do |
+|---|---|
+| login `off` or `optional` (criterion 28) | exactly slice a and `0096`: pair, sync, share, invite, delete from server. A browser of the group may link it; the desktop shows nothing about it |
+| `required`, **group linked** (also after the grace) | **nothing changes**: it syncs, creates rooms (linked to the account at once), pairs and invites as before; no grace line, no state word, no alert |
+| `required`, grace running, **group not linked** | syncs every room it has. My devices shows the **grace line** (status, 12px muted, `role="status"`, under the device list): "Your devices need an account on this cloud from 13 Jan 2027. Link them in the web app at cloud.lan." (from the `Grace` frame, 15.4). Pairing works. Every control that makes a **new room** (switch Sync to my devices on for a new workspace, Share, Add a device when there is no device group yet) is refused by the relay: the first refusal shows its `AlertLine` "This cloud requires a login to add rooms. Link your devices in the web app at cloud.lan. Your work stays on this device." under the pressed control, and from then on (per server address, in memory) those controls are greyed with the reason "This cloud requires a login." Join with a device code and Add a device on an existing group stay enabled: they are the way out |
+| `required`, grace ended, **group not linked** | refused `login-required`: state "Login required" on the own row, detail lines, File tab header and pill; one `AlertLine` in My devices: "This cloud requires a login. Add a browser at cloud.lan as a device and choose Link to my account there. Your work stays on this device." No retry spinner; the app asks again at start, on window focus and every 10 minutes **(Proposal)**, so a link or the switch turned off is found without a press |
+| `required`, the account of its group disabled | 15.4 "Account disabled" |
+| a newer cloud | 15.4 "Needs a newer Curvyo" |
+
+**The way out** of the last two states: on the desktop, Add a device; in a browser at the cloud's
+address, Join with a device code, sign in, **Link to my account** (15.2). The group is then linked;
+the desktop is owned by the account from its next connection (the grace line and the state leave
+without a press, no notice). A device group that does not exist yet cannot be created on a required
+cloud without an owner: that desktop joins a browser's group the same way (15.15 item 6).
+
+Local work never stops: documents open, edit and save to the local workspace folders; changes
+wait and are sent when the cloud admits the device again. The desktop never reads `/api` and never
+shows a provider name.
+
+### 15.4 States and refusals on a syncing device (criteria 21, 29, 34, 41, 42; b2a)
+
+One rule for all: the relay's refusal becomes a **state word** in the short slots (own device row
+line 3 by the worst-state rule, detail lines, File tab header, pill text and accessible name, with
+", n changes waiting" as in 7.2) and **one `AlertLine`** per room kind: in My devices for the group
+room (it covers "every synced workspace" because they all share the cause, a device with an owner
+is not refused for one room alone), in the Workspace block for the open workspace. No canvas notice,
+no repeated alert per retry; the alert announces once (assertive) when the state first appears in a
+session. Every sentence ends with what stays ("Your work stays on this device."). Nothing is deleted
+locally by any of them.
+
+| Cause (relay) | State word | `AlertLine`, group room | `AlertLine`, a workspace room (Box job) |
+|---|---|---|---|
+| `login-required`, browser, group not linked, signed out or never signed in | Login required | "This cloud requires a login. Sign in to keep syncing. Your work stays on this device." | "This cloud requires a login. Sign in to keep syncing Box job. Your work stays on this device." |
+| `login-required`, browser, group not linked, whose session ended (criterion 42) | Sign in again | 15.5 | 15.5 |
+| `login-required`, desktop, group not linked, grace ended | Login required | "This cloud requires a login. Add a browser at cloud.lan as a device and choose Link to my account there. Your work stays on this device." | "This cloud requires a login to keep syncing Box job. Your work stays on this device." (the way out is in My devices) |
+| `account-disabled` | Account disabled | "The cloud admin disabled the account your devices belong to. Your work stays on this device. Ask your cloud admin." | "Box job is closed on this cloud: the account it belongs to is disabled. Your copy stays here." (the device cannot tell whose account; it never guesses a name) |
+| `deleted` (an account deletion deleted the room) | Deleted on the server | 7.5 with "Your devices' list" (exists) | 7.5 (exists) |
+| `Refused{protocol}` (criterion 41) | Needs a newer Curvyo | "This cloud requires a newer Curvyo. Update this app. Your work stays on this device." | the same sentence once, in My devices only |
+
+A device of a **linked group** is never in the `login-required` rows (15.0): it is owned. A room
+that belongs to another account (Ben's workspace, linked to Ben) admits a member whose own group is
+linked, so no state names another maker; the device that is refused has no owner at all, which is
+why the workspace line for it carries no name. The former lines "Ask Ben to link his devices" and
+"the desktop app cannot sign in to a cloud" do not exist.
+
+**Grace running** (required, the device has no owner; the relay sends `Grace{end}` after `Welcome`
+to such a connection, so a device that is owned never learns of the grace): no state word (sync
+works); the grace line of 15.3 on the desktop, and in the browser's Account block, above the
+provider buttons of a **signed-out** browser: "Your devices need an account on this cloud from 13
+Jan 2027." (status, polite once). A signed-in browser has a ticket and an owner, shows no line and
+has the Link row. The day is the day of `end`, in UTC, the day the operator's `grace_end` names
+**(Proposal)**. From 7 days before the end the line is an `AlertLine` instead **(Proposal, 15.16
+CLOUD-GRACE-ALERT)**. **Grace ended**: the rows above. **Login turned off again, or the group
+linked**: the line and the states leave at the next connection, which is admitted; no notice.
+
+**Old app** (criterion 41): an app before protocol 4 shows its own text for `Refused{protocol}`
+("Could not sync Box job: the server refused the connection." today); nothing in b2 can change it.
+
+### 15.5 Sign in again (criterion 42; b2a)
+
+When the browser's session ends while it syncs (expiry, Sign out in another tab, Sign out
+everywhere elsewhere, a disable) the app learns it at its next `/api` call or reconnection (a ticket
+request answered "signed out"):
+
+- **Workspaces keep working locally** and, **when this browser's group is linked, keep syncing**:
+  the browser is owned by the account through its group (15.0), no word, no alert, no pause. Only
+  the actions that need a ticket (Link, Delete my account, the admin view) are greyed with the
+  reason "Your sign-in has ended." (tooltip and `aria-description`; "Sign in again" is only the refusal's state word and button below); the Account block shows 14.3's "Your sign-in has ended." and the provider
+  buttons.
+- **When the group is not linked and the grace has ended** the relay refuses `login-required`: the
+  sync **pauses**; open documents edit and save to the browser's store; changes are counted as
+  waiting. **State word** "Sign in again" (", 3 changes waiting") on the own row, detail lines, File
+  tab header and pill.
+- **My devices**, one `AlertLine` (only in that second case): "Your sign-in has ended. Changes wait
+  on this device until you sign in again." followed by the outline `Button` **Sign in again**
+  (`CircleUserRound`, sized to its label). A press runs the b1 sign-in with the provider of the ended
+  session (its id is kept in the per-browser flag of 14.3, never a name; **Proposal**), including the
+  unsaved-changes check; with no provider known it moves the focus to the Account heading. After the
+  return, sync resumes and the waiting changes go; no notice.
+- **During the grace** a browser without a linked group keeps syncing whatever its session does: the
+  Account block shows "Your sign-in has ended." and the grace line, nothing else.
+
+### 15.6 Delete my account (criterion 36; b2b)
+
+**Where**: the Account block, signed in, last control: destructive `Button` **Delete my account**
+(`Trash2`), full width, 16px above it (separated from Sign out). Desktop: none (b3).
+
+**Confirm** (typed-name variant of 15.8, in place of the button, `role="group"` named by its first
+sentence): sentence in Rust from `GET /api/account` (rooms and bytes of the linked group, 15.15 item 4):
+
+> Delete your account marc and its 4 rooms (1.2 GB) from this cloud? They are deleted for your
+> devices and for everyone you share them with. Your key backups on this cloud are deleted too.
+> Every device keeps its copy as local files. This cannot be undone.
+
+(no rooms: "Delete your account marc from this cloud? This cannot be undone."). Then the field
+"Type marc to confirm" (label above, text field §11, `autocomplete="off"`, `spellcheck="false"`,
+autofocus), **Cancel** and **Sign in and delete** (destructive, `aria-disabled` until the field
+equals the display name exactly, after trimming spaces at both ends; reason "Type marc to
+confirm."). Escape and Cancel close it, focus back on Delete my account.
+
+**Fresh sign-in**: the press runs the unsaved-changes check and the b1 start with the deletion
+intent (`prompt=login`, `max_age=0`; ADR k68q decision 8 item 6), "Opening Keycloak..."; the person
+signs in again at the provider; the server deletes only when that sign-in is the same account and
+its `auth_time` is within 300 s.
+
+**Return** (the fragment `#delete=<outcome>`, B2.5; read once, then removed like b1's); focus on the
+Account heading:
+
+| Outcome | The Account block shows |
+|---|---|
+| deleted | the signed-out state (provider buttons) with, above them, the status line **"Your account was deleted. Every device keeps its copy as local files."** until the tab is hidden (criterion 36's "told the local copies stay"; a state after the act, not a success notice). The devices of the deleted group then show 7.5's "Deleted on the server" per room |
+| another account signed in at the provider | `AlertLine` under Delete my account: "You signed in as another account. Nothing was deleted." The session is the old one |
+| the provider did not ask again (`auth_time` too old) | "Keycloak did not ask for your sign-in again. Nothing was deleted." |
+| provider unreachable | "Cannot reach Keycloak. Nothing was deleted." |
+| did not complete | "Sign-in did not complete. Nothing was deleted." |
+| the deletion failed after the sign-in (store) | "Could not delete your account. Try again." |
+
+
+### 15.7 The admin view: where and who (criteria 25, 35, 37, 111; b2b)
+
+**Where** (decided by the architect, 2026-12-14; formerly CLOUD-ADMIN-PLACE): the admin view lives at
+`/#admin` on the cloud's origin, full window, a view of the same web app opened from the Account
+block's text link **Open cloud admin** (§4 Text link, `ShieldCheck` 14px, opens a new browser tab,
+`rel="noopener"`). The link is shown only while `GET /api/me` answers `admin` `active` or `renew`
+(`none`: no link). The 244px panel cannot hold an account table, and the editor must not be left
+with unsaved work to manage accounts. **(Proposal)** The tab at `/#admin` does not start the editor,
+the wasm or any sync connection: the entry reads the fragment and `/api/me` first, so the admin tab
+holds no device identity and cannot disturb the other tab's sync.
+
+**Who sees it**: a session whose `/api/me` says `active` or `renew`. Everybody else sees **no
+trace**: no link, no greyed button, no word; a person who types `/#admin` gets the editor, and the
+page removes the fragment (`history.replaceState`) before it renders anything, because every
+`/api/admin` answer to them is the same 404 (criterion 37). The admin code is a lazily loaded chunk
+requested only after `/api/me` answered `active` or `renew`, so a non-admin's browser never requests
+it. A signed-out visitor is a non-admin.
+
+**Admin rights older than 12 hours** (`admin` `renew`, ADR k68q decision 3): the page shows only its
+header and "Admin functions need a sign-in from the last 12 hours." with one outline button per
+provider ("Sign in with Keycloak"); before leaving, the app keeps "admin" in `sessionStorage`, and
+after the sign-in outcome is read (b1's fragment) it sets the fragment back to `#admin` (the app's
+own intent, no server field, 15.15 item 4). The same view when an action is
+answered 404 while the page is open (rights ended): the action's line says "Your admin rights
+ended. Sign in again." and the page switches to this view.
+
+**Layout**: `--panel-bg` page, content column max 1040px, 16px gutter, 24px between sections; a
+header row: "Curvyo cloud admin" (16px semibold) and the cloud's name (12px muted), at the right the
+admin's display name and **Back to Curvyo** (text link to `/`, same tab). Sections in this order,
+each a `section` with an `h2` (14px semibold): **Accounts** (15.8), **Sign-in requests** (15.9),
+**Login and quotas** (15.10), **Providers and admins** (15.10). Tables are real `table`s with
+`th scope="col"`, 32px rows (40 coarse), 12px text, numbers right-aligned; under 720px a table
+scrolls sideways inside its own frame (the page never does). Nothing on the page shows a document,
+workspace, device or maker name (the server has none).
+
+### 15.8 Accounts (criteria 21, 34, 35; b2b)
+
+**List**: a filter field "Find account" (search field §11, filters by display name, case-insensitive,
+as typed) over the table; rows sorted by last sign-in, newest first; virtualised (up to 10,000).
+The count of accounts is the section heading's tooltip ("12 accounts"), not a line.
+
+| Column | Content |
+|---|---|
+| Name | display name (`shown_name`, `dir="auto"`, ellipsis at 200px, full in tooltip); a disclosure button on it opens the row's details (`aria-expanded`) |
+| Provider | the provider's `name` |
+| Created, Last sign-in | "13 Dec 2026" |
+| Rooms | linked rooms, a number (rooms: the server cannot tell a device group's room from a workspace's) |
+| Stored | bytes of the linked rooms ("1.2 GB", 7.1's units) |
+| Quota | "5 GB" or "None" |
+| State | "Disabled" in `--destructive` text, "Admin" (from the `[[admin]]` subject form or a live admin session), or empty |
+
+**Row details** (one open at a time, under the row, the inline form frame): **Quota** (number field
+§10, unit GB, empty = none; commit on Enter or blur; refusals under it: "Enter a size in GB.", "Must
+be at least 0.001 GB." (the 1,000,000-byte floor of the a4 note), "Not connected. Try again when
+connected."); **Disable** (destructive outline, `UserX`) or **Enable** (outline, `UserCheck`, one
+press, no confirm: it lets people back in); **Delete** (destructive, `Trash2`). Escape closes the
+details, focus back on the name.
+
+**Disable** opens the Inline confirm, **destructive variant**, in the details (Cancel focused, 400
+ms): the sentence, then the **room table**:
+
+> Disable marc? Their sessions end and these 3 rooms close within a minute, for marc's devices and
+> for everyone else in them. Nothing is deleted; Enable opens them again.
+
+**Room table** (criterion 34, `adrs.md` note 2026-12-09, plan open point 1), one row per room linked
+to the account; a `table` named "Rooms of marc":
+
+| Room | Size | Last write | Members | Online | Also used by |
+|---|---|---|---|---|---|
+| 3fa9c2d1 | 412 MB | 9 Dec 2026 | 3 | 2 | ben, 1 member without an account |
+
+Room = the first 8 hex digits (mono; the full id in the tooltip); Members from the public keyring;
+Online = connections now; Also used by = display names of other accounts whose linked device group
+shares a member identity with the room's keyring, at most three then "and 4 more", plus "n members
+without an account"; empty when only the account's own devices are members ("-"). More than 10 rooms:
+the 10 largest, then one row "and 14 more rooms, 3.1 GB" **(Proposal)**. No room: the sentence alone
+("Disable marc? Their sessions end within a minute."). The view never says workspace, machine or
+device: it cannot tell them apart.
+
+Confirmed: busy "Disabling..." (status); then the row's State reads "Disabled", the details show
+Enable, focus on Enable; no notice. Refused: "Could not disable marc: the server did not answer in
+time." with Try again.
+
+**Delete** opens the **typed-name variant** (new, enter into `docs/ui-elements.md` §3 and the
+design-system "Inline confirm" row when built): the destructive Inline confirm plus, between the
+sentence and the buttons, a text field labelled "Type <name> to delete" (autofocus instead of Cancel,
+because typing is the first act); the action is `aria-disabled` until the trimmed field equals the
+display name exactly (reason as tooltip: "Type marc to delete."); Enter in the field acts only then;
+the 400 ms guard counts from the moment it becomes enabled; Escape and Cancel close it. Sentence and
+room table:
+
+> Delete marc and their 3 rooms (1.4 GB) from this cloud? The rooms are deleted for marc's devices
+> and for everyone else in them; marc's key backups on this cloud go too. Every device keeps its copy
+> as local files. This cannot be undone.
+
+Confirmed: "Deleting..." then the row leaves the table; focus on the filter field; no notice.
+Two accounts with the same display name: the typed name confirms the row it was opened from (the
+account id is what is sent). A named admin deleted here gets a new, empty account at their next
+sign-in (ADR k68q decision 3); the view says nothing about it.
+
+### 15.9 Sign-in requests: Allow (ADR k68q decision 4, criterion 24; b2b)
+
+The refused sign-ins of the last 24 hours (the in-memory list of 14.7, at most 20), newest first:
+
+| Time | Provider | Reference | Name | Reason | |
+|---|---|---|---|---|---|
+| 13 Dec 14:32 | Keycloak | K7QD | marc | No account | **Allow** |
+
+Reference mono semibold (the person reads it to the admin, 14.3); Reason one of "No account",
+"E-mail domain", "Group", "Disabled", "Account limit". **Allow** (outline, `UserPlus`, 28px, one press:
+it creates an account, which the admin can disable or delete): busy, then the cell reads "Allowed"
+(state word) and the row stays until the list is read again. Allow is absent on "Disabled" (Enable is
+in Accounts) and greyed on "Account limit" ("The cloud holds 10,000 accounts. Delete one first.").
+The person then signs in again; the view tells nobody. No subject in the view (the operator's
+`admin identities` has it). Empty list: the table is replaced by "No refused sign-ins in the last 24
+hours." (the state of an empty list, as "No clouds found."). Read when the page opens and when the
+window gets the focus.
+
+### 15.10 Login and quotas; providers and admins (criteria 29, 110; b2b)
+
+**Login required** (Toggle button §6, row-wide 320px, `ShieldCheck`, label "Login required",
+pressed while required). The view switches only `optional` and `required` (decided by the architect,
+2026-12-14; formerly CLOUD-ADMIN-OFF); **off** stays the operator's command, because turning sign-in
+off from a page that needs a sign-in locks the admin out of it. The operator can switch
+`required` on from the console in b2a already (15.11); this toggle is the same setting. Its tooltip is the effective setting in words ("Rooms without
+an account need one from 13 Jan 2027.").
+
+- **Turning it on** opens the Inline confirm, **start variant** (accent), under the button, with the
+  numbers read from the server when it opens (`role="status"` "Counting rooms..." meanwhile):
+
+  > Require a login on this cloud? 12 of 40 rooms have no account. They keep syncing for the grace
+  > period, then this cloud refuses them until an account links them; their data stays. From now on
+  > only a signed-in account and the devices linked to it can create a room.
+
+  Nothing is said about the desktop app: devices of a linked group are not affected (15.0), and
+  the rooms of a group that is not linked are in the count. No unlinked room: "Require a login on
+  this cloud? Every room has an account. From now on only a signed-in account and the devices
+  linked to it can create a room." Then the field **Grace period** (number field, "days", 0 to 365,
+  default 30, the setting `grace_days`; 0 reads in the sentence as "this cloud refuses them at
+  once"), **Cancel** and **Require login**. Done: the button is pressed, the grace row appears; no
+  notice.
+- **Grace row** (only while required): label "Grace period ends", a text field with the date (the
+  setting `grace_end`, `2027-01-13`, ISO as typed, committed on Enter or blur; refusals "Enter a date as 2027-01-13.",
+  "Must be today or later."); its `aria-description` and tooltip "12 rooms without an account". After
+  the end the label reads "Grace period ended" and the field stays editable (a later date lets them
+  in again).
+- **Turning it off** (pressing the pressed button): one press, no confirm, because it only lets
+  rooms in; the grace row leaves.
+- **Refusals** under the button: "Configure an OpenID provider first." (criterion 110; `no-provider`,
+  only reachable when the configuration changed under a running page), "Sign-in needs an https
+  public_url." (`no-https`), "Not connected. Try again when connected."
+
+**Create accounts at first sign-in** (Toggle button, `UserPlus`): pressed = `create_on_first_login`;
+tooltip "The e-mail domain and group filters of each provider still apply." One press, no confirm.
+
+**Quotas**: **Room quota** (number field, GB, at least 0.001, default 2) and **Total quota** (GB,
+empty = none), committed on Enter or blur, the refusals of the account quota.
+
+**Providers and admins** (read only; criterion 22; the section heading's tooltip "Set in the
+configuration file on the server."): table Providers (Name, Id, Issuer mono middle-cut, Filters:
+"e-mail domain example.org", "group curvyo-users" or "-", State "Ready" or "Cannot be reached");
+table Admins (Provider, "Subject 3f1c9e2a-..." mono middle-cut or "Group curvyo-admins"). Plain text,
+no control, no edit look.
+
+### 15.11 Operator texts (admin command; style of 14.7; b2a unless marked)
+
+One fact per line, the next step in every refusal, no name of a document, workspace or device;
+display names cut at 24 characters with control characters printed as `?`. Accounts are named by
+their 32-hex id or a unique prefix of at least 8 hex digits (display names are not unique).
+
+`admin accounts` gains STATE (`disabled`, `-`) in **b2a**, and ROOMS, SIZE, QUOTA in **b2b** (after
+SESSIONS):
+
+```
+ACCOUNT                           PROVIDER  NAME  CREATED     LAST SIGN-IN  ADMIN  SESSIONS  STATE     ROOMS  SIZE    QUOTA
+9c2e41d07b4a55c0de11aa98b2f310aa  keycloak  marc  2026-12-13  2026-12-13    yes           2  -             4  1.2 GB  none
+```
+
+`admin rooms` gains ACCOUNT (the display name, or `-` for an unlinked room) in **b2a**.
+
+| Command | Answer | PR |
+|---|---|---|
+| `admin settings set login required` | "Login is now required. 12 of 40 rooms have no account; they keep syncing until 2027-01-13 (30 days), then they are refused until an account links them. Their data stays." / with none unlinked: "Login is now required. Every room has an account." Refused as in 14.7: "Login stays off: configure an OpenID provider first." / "... sign-in needs an https public_url." | b2a |
+| `admin settings set login optional` (from required) | "Login is now optional. Rooms without an account sync again." | b2a |
+| `admin settings set grace_days 14` | "The grace period is now 14 days. It starts when login becomes required." | b2a |
+| `admin settings set grace_end 2027-02-01` | "Rooms without an account sync until 2027-02-01." / not required: "Login is not required; set grace_days instead." / past: "The date must be today or later." | b2a |
+| `admin settings` | adds "Login: required (rooms without an account sync until 2027-01-13)" or "(... are refused since 2027-01-13)", "Grace period: 30 days" | b2a |
+| `admin disable <account>` | "Disabled marc (9c2e41d0). Their sessions ended; these rooms are refused now:" then the room table of 15.8 with columns ROOM, SIZE, LAST WRITE, MEMBERS, ONLINE, ALSO USED BY; "Already disabled." | b2a |
+| `admin enable <account>` | "Enabled marc (9c2e41d0). Their rooms are open again." / "Not disabled." | b2a |
+| `admin delete-account <account>` without `--confirm` | the room table, then "Nothing was deleted. To delete marc and these 3 rooms (1.4 GB), run: admin delete-account 9c2e41d0 --confirm 9c2e41d07b4a55c0de11aa98b2f310aa" (exit 2) | b2b |
+| `admin delete-account <account> --confirm <id>` | "Deleted marc (9c2e41d0) and 3 rooms (1.4 GB). Their devices are told when they connect." / mismatch: "The confirmation does not match the account id. Nothing was deleted." (exit 2) | b2b |
+| `admin quota <account> 5GB` / `none` | "Quota of marc is now 5 GB." / "marc has no quota now." | b2b |
+| `admin allow <REF>` | "Allowed K7QD: an account for marc (keycloak) was created. They sign in again." / "No refused sign-in K7QD in the last 24 hours." / "K7QD was refused for a disabled account: run admin enable." / "The cloud holds 10,000 accounts, the most it keeps; delete one first." | b2b |
+| any account argument | unknown: "No account 9c2e41d0 on this cloud." / ambiguous prefix: "9c2e matches 2 accounts; give at least 8 hex digits." | b2a |
+
+The `admin disable` table is the operator's own; the browser's (15.8) is b2b. Start lines (after the
+login line of 14.7, **b2a**): `login required; sign-in with keycloak; rooms without an account sync
+until 2027-01-13` / `... are refused since 2027-01-13`. The account-limit footnote of 14.7 ends
+"delete an account to let somebody new sign in." from **b2b** on (the deletion exists then).
+
+### 15.12 Text names
+
+App, `curvyo-ui-core` (names and numbers passed in, sizes and dates formatted there). PR column: the
+PR that builds the name; a name not listed here is unchanged.
+
+| Module | Name | Text | PR |
+|---|---|---|---|
+| `account_text` | `LINK_TO_MY_ACCOUNT`, `LINK` | Link to my account / Link | b2a |
+| | `link_confirm(account)` | Link your devices to marc? The cloud then knows ... (15.2; no desktop sentence) | b2a |
+| | `LINKED_WORD`, `LINKED_TOOLTIP` | Linked / The cloud knows which rooms are yours and their sizes, not what is in them. | b2a |
+| | `LINKING`, `LINK_ONLY_ADMIN` | Linking... / Only an admin device can link My devices. | b2a |
+| | `LINK_REFUSED_OTHER_ACCOUNT` (`linked-room`), `LINK_REFUSED_OTHER_GROUP` (`linked-account`) | Not linked: these devices belong to another account on this cloud. Sign in with that account. / Not linked: this account already has other devices on this cloud. Ask your cloud admin. | b2a |
+| | `LINK_STORE_FAILED` (`store`), `LINK_TIMEOUT` | Could not link: the cloud could not save it. Try again. / Could not link: the server did not answer in time. | b2a |
+| | `grace_account_line(day)` | Your devices need an account on this cloud from 13 Jan 2027. | b2a |
+| | `SESSION_ENDED_SYNC`, `SIGN_IN_AGAIN` | Your sign-in has ended. Changes wait on this device until you sign in again. / Sign in again | b2a |
+| | `OPEN_CLOUD_ADMIN` | Open cloud admin | b2b |
+| | `DELETE_MY_ACCOUNT`, `SIGN_IN_AND_DELETE` | Delete my account / Sign in and delete | b2b |
+| | `delete_account_confirm(name, rooms, bytes)` | 15.6's sentence (rooms 0: the short form) | b2b |
+| | `type_to_confirm(name)` | Type marc to confirm | b2b |
+| | `ACCOUNT_DELETED`, `DELETE_OTHER_ACCOUNT`, `delete_not_fresh(provider)`, `delete_unreachable(provider)`, `DELETE_INCOMPLETE`, `DELETE_FAILED` | the outcomes of 15.6 | b2b |
+| `cloud_access_text` (new: the words of a cloud refusing a device) | `LOGIN_REQUIRED_WORD`, `ACCOUNT_DISABLED_WORD`, `SIGN_IN_AGAIN_WORD`, `NEEDS_NEWER_WORD` | Login required / Account disabled / Sign in again / Needs a newer Curvyo | b2a |
+| | `login_required_browser(room)`, `login_required_desktop(room, cloud)` | the `login-required` lines of 15.4 (`room` `None` = the group); the desktop group line carries the way out ("Add a browser at cloud.lan as a device and choose Link to my account there.") | b2a |
+| | `account_disabled(room)` | the `account-disabled` lines | b2a |
+| | `NEEDS_NEWER_CURVYO` | This cloud requires a newer Curvyo. Update this app. Your work stays on this device. | b2a |
+| | `grace_devices_line(day, cloud)` | Your devices need an account on this cloud from 13 Jan 2027. Link them in the web app at cloud.lan. | b2a |
+| | `REQUIRES_LOGIN_TO_ADD`, `REQUIRES_LOGIN_REASON` | This cloud requires a login to add rooms. Link your devices in the web app at cloud.lan. Your work stays on this device. / This cloud requires a login. | b2a |
+| `cloud_admin_text` (new: the words of the admin page) | headings and labels | Curvyo cloud admin, Back to Curvyo, Accounts, Find account, Sign-in requests, Login and quotas, Providers and admins, column names of 15.8 to 15.10, Login required, Grace period, Grace period ends / ended, Create accounts at first sign-in, Room quota, Total quota, Disable, Enable, Delete, Allow, Allowed | b2b |
+| | `accounts_tooltip(n)`, `disable_confirm(name, rooms)`, `delete_confirm(name, rooms, bytes)`, `type_to_delete(name)`, `room_short(id)`, `also_used_by(names, more, anonymous)`, `more_rooms(n, bytes)` | 15.8 | b2b |
+| | `require_login_confirm(unlinked, total)`, `grace_tooltip(n)`, `login_tooltip(setting, day)` | 15.10 | b2b |
+| | `ADMIN_FRESH_SIGN_IN`, `ADMIN_RIGHTS_ENDED`, `NO_REFUSED_SIGN_INS`, `ACCOUNT_LIMIT_REASON`, `PROVIDERS_TOOLTIP` | 15.7, 15.9, 15.10 | b2b |
+| | refusals | Enter a size in GB. / Must be at least 0.001 GB. / Enter a date as 2027-01-13. / Must be today or later. / Configure an OpenID provider first. / Sign-in needs an https public_url. / Could not disable marc: the server did not answer in time. | b2b |
+| reused | `devices_text::NOT_CONNECTED`, 7.5's deleted texts, 14.8's sign-in texts | | |
+
+**Dropped** from the earlier draft of these notes (they existed only for the other reading of Frage
+n3zg): `link_stops_devices(names, more)`, `login_required_unlinked_room(room, admins)`,
+`login_required_no_desktop_sign_in(room, cloud)`, `desktop_cannot_sign_in(reading)`, `LINK_REFUSED`
+(the combined `linked` text; the answer now says which). **Changed text, same name:**
+`login_required_desktop` (now carries the way out), `REQUIRES_LOGIN_TO_ADD` (no "the desktop app
+cannot sign in"), `require_login_confirm` (no desktop sentence). **New:** `LINK_STORE_FAILED`.
+
+Server, `curvyo-sync-server` `admin_text` (and the start lines): **b2a** `accounts_table` (STATE
+column), `rooms_table` (ACCOUNT), `login_required_now(unlinked, total, end, days)`,
+`LOGIN_OPTIONAL_AGAIN`, `grace_days_now(days)`, `grace_end_now(day)`, `GRACE_END_NOT_REQUIRED`,
+`GRACE_END_PAST`, `disabled_text(name, id, rooms)`, `ALREADY_DISABLED`, `enabled_text(name, id)`,
+`NOT_DISABLED`, `no_account(arg)`, `ambiguous_account(arg, n)`, `impact_table(rooms)`,
+`login_required_start_line(end, ended)`; **b2b** `accounts_table` (ROOMS, SIZE, QUOTA),
+`delete_account_dry_run(name, id, rooms, bytes)`, `account_deleted_text(name, id, rooms, bytes)`,
+`ACCOUNT_CONFIRM_MISMATCH`, `quota_now(name, quota)`, `allowed_text(ref, name, provider)`,
+`no_refused_ref(ref)`, `ALLOW_DISABLED`, `ALLOW_FULL`.
+
+**One-line meaning of each new operation:**
+- **Link to my account** (b2a): tells this cloud that this device group, and every room its admin
+  devices hold, belongs to the signed-in account; from then on the devices of that group act for the
+  account without signing in; nothing about content, names or keys changes.
+- **Login required** (on; b2a by command, b2b in the view): from now on only a signed-in account, and
+  the devices linked to it, create a room, and a room that belongs to no account is refused after the
+  grace period; nothing is deleted. (Off: today's rule.)
+- **Grace period ends** (b2a): the day until which rooms without an account keep syncing.
+- **Create accounts at first sign-in** (b2b): whether a person who passes the provider's filters gets
+  an account by signing in.
+- **Quota** (per account, room, total; b2b): the most bytes the cloud stores for it; nothing stored is
+  dropped when it is lowered.
+- **Disable** (b2a command, b2b view): ends the account's sessions and closes its rooms for everyone,
+  devices of its linked group included, keeping all data; Enable undoes it.
+- **Delete** (admin; b2b): deletes the account, its rooms and its key backups from the server; every
+  device keeps its copies.
+- **Delete my account** (b2b): the same for the signed-in person's own account, after a fresh sign-in.
+- **Allow** (b2b): creates an account for a person whose sign-in was refused, so their next sign-in
+  works.
+- **Sign in again** (b2a): signs this browser in to this cloud again so waiting changes sync.
+- **`admin disable`, `enable`, `settings set login required`, `grace_days`, `grace_end`** (b2a) and
+  **`delete-account`, `quota`, `allow`** (b2b): the operator's forms of the acts above.
+
+### 15.13 Keyboard, focus, screen reader; components
+
+| Control | Keys | Name, role, announcement | PR |
+|---|---|---|---|
+| Link to my account | Enter or Space opens the confirm | confirm `role="group"` named by its first sentence; Cancel focused; after Link, focus on Sign out; refusal assertive once | b2a |
+| Sign in again | Enter or Space | button "Sign in again"; its `AlertLine` assertive once per session | b2a |
+| State words, access lines, grace line | not stops | state words in the pill name and rows; `AlertLine` assertive once, grace line polite once, not again on a tab switch | b2a |
+| Delete my account | Enter or Space opens the typed confirm; focus in the field; Enter acts only when it matches; Escape closes, focus back on the button | field labelled "Type marc to confirm"; the action's disabled reason as `aria-description` | b2b |
+| Open cloud admin | Enter | link; its accessible name says "opens in a new tab" | b2b |
+| Admin view | Tab order: Back to Curvyo, Accounts (filter, table), Sign-in requests, Login and quotas, Providers and admins; F6 is not used (one page, no panes) | landmark `main` named "Curvyo cloud admin"; each section `h2`; on load focus on the `h1` (`tabindex="-1"`) | b2b |
+| Account row | Tab reaches the name's disclosure button; Enter or Space opens the details, focus on Quota; Escape closes them, focus back | the button named "marc, details", `aria-expanded`, `aria-controls` the details | b2b |
+| Disable / Delete confirm | as Inline confirm (Cancel focused) / typed variant (field focused); Escape closes, focus on the button | the room table is a `table` with a caption "Rooms of marc", read before the buttons | b2b |
+| Allow | Enter or Space; focus stays on the cell ("Allowed") | button "Allow marc, reference K7QD" | b2b |
+| Login required | Enter or Space; on opens the confirm (Cancel focused); off acts at once | toggle `aria-pressed`; the tooltip text as `aria-description` | b2b |
+
+Hit targets 28px (36 coarse); nothing colour-only ("Disabled" is a word); `LoaderCircle` static
+under reduced motion; the admin view works at 800 x 600 (tables scroll inside their frame) and in
+both themes with the app's tokens; the Share tab additions fit the 244px panel (buttons sized to
+their labels, rows wrap).
+
+Reused: Account block (14.9), `Button` (outline, destructive, Busy look), the Inline confirm
+(destructive and start variants), `AlertLine`, the status line, the Toggle button, number and text
+fields, the search field, Text link, the 7.5 deleted alert, the greyed button with a reason, the
+unsaved-changes check, `Tooltip`. New, **b2a**: **`LinkRow`**, **`AccessAlert`** (one per room kind,
+15.4), the grace line. New, **b2b**: the **typed-name variant** of the Inline confirm (15.8),
+**`DeleteAccountForm`**, the **`AdminView`** with **`AccountsTable`**, **`RoomImpactTable`** (used by
+Disable and Delete), **`SignInRequests`**, **`LoginSettings`**, **`ProvidersAdmins`**. No new token.
+Icons **(Proposal)**: `Link2` (b2a), `ShieldCheck`, `UserX`, `UserCheck`, `UserPlus` (b2b). Into
+`docs/design-system.md` when built: **b2a** rows "Link to my account (b2)" and "Cloud access states
+(b2)" (the state words join the `0096` 5.1 table); **b2b** rows "Delete my account (b2)", "Cloud admin
+view (b2)", and the typed-name variant in "Inline confirm".
+
+### 15.14 Review checklist (b2)
+
+**b2a.** Login off and optional with no account anywhere: `0096` pairing and sync unchanged
+(criterion 28), no new control on desktop or browser. Browser: Link as admin and as member (greyed),
+the confirm, `done`, `linked-room`, `linked-account` and `store` (each its own text, the sync keeps
+running, no state word), the cascade silent on another maker's workspace, "Linked" and its tooltip,
+the Link row gone once the group is the account's. Operator switches `required`: devices during the
+grace (grace line on a desktop and a signed-out browser, none on a signed-in browser or a linked
+group, the 7-day alert), after the grace (a desktop whose group is not linked: state, alert, way out
+by pairing a browser and Link; a desktop whose group is linked: **nothing changes**), the refused
+create controls (first refusal, then greyed; Join with a device code and Add a device on an existing
+group stay enabled), the grace line and the state leaving at the next connection after the link,
+`grace_end` moved. Session ended while syncing: linked group keeps syncing and only Link, Delete
+my account and the admin view are greyed with "Your sign-in has ended."; unlinked group after the grace pauses, edits
+continue, changes wait, Sign in again with one and two providers, the waiting changes go after the
+return. Disable and enable by command: own devices, a linked desktop ("Account disabled" within a
+minute), another maker's shared workspace ("closed on this cloud"), Enable brings them back without
+a press. A protocol 3 app on a required cloud (its own text), a current app getting
+`Refused{protocol}`. Operator commands of 15.11 marked b2a. Keyboard-only run of every flow,
+announcements once, 244px panel, coarse targets, both themes.
+
+**b2b.** Admin view: no trace for a non-admin and a signed-out visitor (`/#admin` becomes `/`, no
+chunk request, the editor starts), the 12-hour view and its return to `#admin`, no editor or sync
+connection in the admin tab, 10,000 accounts (filter, scroll), room table with more than 10 rooms,
+Allow (each reason), quotas and their refusals, providers and admins read only, the Login required
+toggle (counts with and without unlinked rooms, grace 0 and 30, the grace row and a changed end, off
+only by the command). Admin delete and self-delete: typed names (match, near miss, spaces, two
+accounts of one name), fresh sign-in outcomes, the deleted alerts on the other devices, local copies
+untouched. Operator commands of 15.11 marked b2b including the dry run of delete-account. 800 x
+600, both themes.
+
+### 15.15 Cannot be designed as written (for the architect and the product owner)
+
+1. **Closed by Frage n3zg: A (2026-12-14).** Plan B2.1's "every room connection needs a ticket" and
+   criterion 42's "syncing pauses" are read through 15.0: a device of a linked group is owned by
+   its account, so it neither stops nor pauses. Criterion 42 becomes (product owner): "the open
+   workspaces keep working locally; an action that needs the login (link, delete the account, the
+   admin view) asks to sign in; syncing pauses with 'Sign in again' only when the relay refuses
+   `login-required`, for a browser whose group is not linked, after the grace". The specification carries it.
+2. **Criterion 41's text in an old app.** An app before protocol 4 shows its own words for
+   `Refused{protocol}`; the PO's rewording already says so. Architect: `Refused{protocol}` also
+   means a malformed frame, so a current app reads every `protocol` refusal as "needs a newer
+   Curvyo"; acceptable only if a current app's own frames are never malformed by design. Also:
+   an app of slice a or b1 (protocol 4 without `Ticket`) meets the new refusals and `LinkDone` and
+   `Grace` as unknown bytes; no release was cut, so possibly nothing to do.
+3. **Closed by the architect (2026-12-14):** `linked` is not a refusal but the non-fatal `LinkDone`
+   answer with the words `linked-room` and `linked-account` (and `store`); 15.2 gives each its text.
+4. **Routes, closed by the architect, and what 15.2 and 15.6 need from them.** `GET /api/me` returns
+   `admin` as `active|renew|none`. `GET /api/account` returns the account's rooms, bytes and **its
+   linked device group (room id)**. The Link row, the word "Linked" and the criterion 30 tooltip
+   need only that linked-group field, and they are b2a; if `GET /api/account` is built in b2b, b2a
+   needs the field through `/api/me` instead (lead to decide). The rooms and bytes are b2b (15.6).
+   The deletion outcomes (`deleted`, `other-account`, `not-fresh`, `unreachable`, `incomplete`,
+   `failed`) come in `#delete=<outcome>`. The admin's return goes to `#admin` by the app's own
+   `sessionStorage` intent (15.7), so no `return` field exists.
+5. **Closed by the architect:** the grace end reaches a device in a `Grace` frame, sent to a
+   connection without an owner while the grace runs. Open point for the architect: a device that is
+   linked later learns it only at its next connection (15.3); the relay may close an owned-by-now
+   connection once after a `Link` so the line leaves at once; otherwise the 10 minute asking of 15.3
+   covers it.
+6. **A desktop that has no device group on a required cloud.** Creating the group room is a room
+   creation, which needs an owner; so that desktop cannot start its own group. Pairing needs no login
+   (architect, 2026-12-14), so it joins a browser's group with a device code (15.3, the way out).
+   Said in the guide (B2.7), not on screen. If the customer wants a desktop-only maker to start a
+   group on a required cloud before b3, that is a new question; it is not asked here.
+7. **Closed by the architect:** the settings are `grace_days` and `grace_end` (15.10, 15.11).
+8. **"Sync block"** (criterion 30) and **"Settings"** (criterion 36): neither exists (11.5, 14.10 item
+   1); the sentence is the Link confirm's and the "Linked" tooltip; self-deletion is in the Account
+   block (product owner, wording).
+9. **Criterion 29's "how many device groups"**: the server cannot tell a device group's room from a
+   workspace's; the confirm counts rooms only (the PO's rewording and the architect, 2026-12-14).
+10. **Closed by the architect:** turning login off from the admin view does not exist; the view
+    switches only `optional` and `required`.
+11. **Disable and a running machine job** (ADR m3wr decision 7): no machine rooms exist before slice
+    d; the disable sentence gains "A machine job that is running completes." in d.
+12. **A room created before linking, that only desktop devices administer.** `Link{room}` needs a
+    ticket, which a desktop has not. Such a room keeps syncing (its members are owned through the
+    group) but stays "without an account" in the counts of 15.10 and `admin rooms` until a browser of
+    the group that is an admin of it links it, or b3 gives the desktop a ticket. Architect to confirm
+    this is the intended outcome; nothing on screen depends on it.
+13. **The state of a linked desktop after a disable** is delivered by the identity rule of the ADR
+    zway note within a minute (the `account-disabled` row of 15.4); the browser of the same account
+    shows the same word. Said here because the text "the account your devices belong to" is true only
+    because of that rule.
+
+### 15.16 Open UX questions (each with a default)
+
+**Decided since the first draft:** Frage n3zg (CLOUD-DESKTOP-LOGIN): A (2026-12-14); the admin view at
+`/#admin` (formerly CLOUD-ADMIN-PLACE) and its switch to `optional` and `required` only (formerly
+CLOUD-ADMIN-OFF), by the architect. The proposed customer question is withdrawn: no question is open
+for the customer.
+
+- **CLOUD-LINK-CONFIRM:** Link asks with the start-variant confirm carrying criterion 30's sentence
+  (15.2) / one press with the sentence as a standing line. Default: the confirm, because the app has
+  no Unlink. (b2a)
+- **CLOUD-GRACE-ALERT:** the grace line turns into an `AlertLine` 7 days before the end (15.4) / it
+  stays a status line. Default: the alert. (b2a)
+- **CLOUD-RETRY:** a device refused `login-required` asks again at start, on focus and every 10
+  minutes (15.3) / only at start and on focus. Default: every 10 minutes too, so an Enable or a link
+  elsewhere is found. (b2a)
+- **CLOUD-SIGNIN-AGAIN-PROVIDER:** Sign in again goes straight to the last provider (15.5) / it moves
+  the focus to the Account block. Default: straight, one press. (b2a)
+- **CLOUD-ADMIN-TAB:** the tab at `/#admin` does not start the editor or any sync connection (15.7) /
+  it starts the editor behind the admin view. Default: it does not. (b2b)
+- **CLOUD-ROOMS-CAP:** the room table lists the 10 largest rooms and a summary row (15.8) / every
+  room. Default: 10 and the summary. (b2b)
 
 No question for the customer: every choice above is inside the accepted slice and reversible in one
 PR.
