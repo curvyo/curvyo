@@ -42,6 +42,9 @@ pub enum Status {
     NotReady(String),
 }
 
+/// What a controller without stored positions answers a points command.
+const NO_POINTS: &str = "This controller has no stored points.";
+
 impl Status {
     /// The status of a reply without its ETX.
     #[must_use]
@@ -290,6 +293,17 @@ impl Controller for GpglController {
             ControllerCommand::WriteSettings { .. } => vec![Event::SettingsWriteFailed {
                 code: ErrorCode::NotAvailable,
                 text: "This controller has no settings to write.".to_owned(),
+            }],
+            ControllerCommand::ReadPoints => vec![Event::PointsNotRead(NO_POINTS.to_owned())],
+            ControllerCommand::SetPoint { .. } => vec![Event::PointsDone {
+                outcome: curvyo_connector_core::WriteOutcome::Refused {
+                    text: NO_POINTS.to_owned(),
+                },
+                line: String::new(),
+                points: curvyo_connector_core::PointsTable::default(),
+            }],
+            ControllerCommand::MovePath { .. } => vec![Event::JogFailed {
+                detail: NO_POINTS.to_owned(),
             }],
             ControllerCommand::StartAt { .. }
             | ControllerCommand::Frame { .. }

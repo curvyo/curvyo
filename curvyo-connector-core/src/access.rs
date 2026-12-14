@@ -49,10 +49,13 @@ fn kind(message: &Message) -> Kind {
         Message::Pair { .. } | Message::Auth { .. } => Kind::Login,
         Message::Jog { .. }
         | Message::JogBy { .. }
+        | Message::MovePath { .. }
         | Message::JogKeep
         | Message::GoToPoint { .. }
         | Message::SetZero { .. } => Kind::Motion,
         Message::WriteSettings { .. }
+        | Message::ReadPoints
+        | Message::SetPoint { .. }
         | Message::LockSettings { .. }
         | Message::UnlockSettings { .. } => Kind::Setting,
         Message::MoveJob { .. }
@@ -102,6 +105,8 @@ fn kind(message: &Message) -> Kind {
         | Message::Paired { .. }
         | Message::SettingsRead { .. }
         | Message::SettingsWritten { .. }
+        | Message::PointsRead { .. }
+        | Message::PointsWritten { .. }
         | Message::JobAccepted { .. }
         | Message::JobList { .. }
         | Message::ServiceTasks { .. }

@@ -19,7 +19,10 @@ use crate::machine_profile_sets::{SetJson, read_sets, write_sets};
 use crate::material::PowerPercent;
 use crate::record_envelope::{EnvelopeError, open, pretty, record_id};
 
-/// The record format this build reads up to: 13 adds `program_header` and `program_footer`, the
+/// The record format this build reads up to: 14 adds `points`, the named points of the machine
+/// in machine millimetres (`specs/3q0n` slice 4c, ADR sznq), written only when there are points
+/// (otherwise the record is written as 13, 12 or 11 as before) and damaged in an older record.
+/// 13 adds `program_header` and `program_footer`, the
 /// free header and footer lines of the job file (ADR hg07), each written only when not empty; a
 /// record is written as 13 only when it has lines (otherwise as 12 or 11 by its answers), and
 /// either key in an older record is damaged. 12 adds `shape`, the setup assistant's answers
@@ -44,7 +47,9 @@ use crate::record_envelope::{EnvelopeError, open, pretty, record_id};
 /// home of a set: every set, fixture and job carries its record `id`, sets and fixtures carry
 /// `locked`, and a set has no `active`. Formats 5 to 7 are still read (the missing values at their
 /// defaults) and not rewritten on read; formats 1 to 4 are older and skipped (ADR 0060 §3).
-pub const RECORD_FORMAT_VERSION: u64 = 13;
+pub const RECORD_FORMAT_VERSION: u64 = 14;
+/// The record format of the machine's named points.
+const RECORD_FORMAT_POINTS: u64 = 14;
 /// The record format of the header and footer lines.
 const RECORD_FORMAT_PROGRAM: u64 = 13;
 /// The record format of a record without program lines: the last one before them.
@@ -155,6 +160,8 @@ struct RecordJson {
     /// Format 12 on, written when not empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     shape: Option<MachineShape>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    points: Option<Vec<curvyo_library_core::ReferencePoint>>,
     /// Format 13 on, written when not empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     program_header: Option<Vec<String>>,
@@ -229,6 +236,13 @@ pub fn read_record(file_name: &str, text: &str) -> Result<MachineProfile, Record
         Some(_) if version < RECORD_FORMAT_SHAPE => return Err(RecordError::Damaged),
         shape => shape.unwrap_or_default(),
     };
+    let points = match record.points.take() {
+        None => curvyo_library_core::ReferencePoints::default(),
+        Some(_) if version < RECORD_FORMAT_POINTS => return Err(RecordError::Damaged),
+        Some(list) => {
+            curvyo_library_core::ReferencePoints::read(list).ok_or(RecordError::Damaged)?
+        }
+    };
     let program = match (record.program_header.take(), record.program_footer.take()) {
         (None, None) => ProgramLines::default(),
         _ if version < RECORD_FORMAT_PROGRAM => return Err(RecordError::Damaged),
@@ -277,6 +291,7 @@ pub fn read_record(file_name: &str, text: &str) -> Result<MachineProfile, Record
             baud_rate: record.connection.baud_rate,
         },
         shape,
+        points,
         fixture_sets,
         read_from_machine,
         entered_over_read,
@@ -417,8 +432,10 @@ fn names(marks: &BTreeSet<ReadField>) -> Option<Vec<String>> {
 #[must_use]
 pub fn write_record(profile: &MachineProfile) -> String {
     let record = RecordJson {
-        format_version: if !profile.values.program.is_empty() {
+        format_version: if !profile.points.is_empty() {
             RECORD_FORMAT_VERSION
+        } else if !profile.values.program.is_empty() {
+            RECORD_FORMAT_PROGRAM
         } else if profile.shape.is_empty() {
             RECORD_FORMAT_NO_SHAPE
         } else {
@@ -453,6 +470,7 @@ pub fn write_record(profile: &MachineProfile) -> String {
         heads: Some(write_heads(&profile.values.heads)),
         addons: (!profile.values.addons.is_empty()).then(|| write_addons(&profile.values.addons)),
         shape: (!profile.shape.is_empty()).then_some(profile.shape),
+        points: (!profile.points.is_empty()).then(|| profile.points.all().to_vec()),
         program_header: (!profile.values.program.header.is_empty())
             .then(|| profile.values.program.header.clone()),
         program_footer: (!profile.values.program.footer.is_empty())
@@ -526,7 +544,7 @@ mod tests {
             );
             assert_eq!(read_record(&name, &older), Err(RecordError::Older));
         }
-        let newer = text.replacen("\"format_version\": 11", "\"format_version\": 14", 1);
+        let newer = text.replacen("\"format_version\": 11", "\"format_version\": 15", 1);
         assert_eq!(read_record(&name, &newer), Err(RecordError::Newer));
         let zero = text.replacen("\"format_version\": 11", "\"format_version\": 0", 1);
         assert_eq!(read_record(&name, &zero), Err(RecordError::Damaged));
@@ -661,6 +679,35 @@ mod tests {
         assert_eq!(read_record(&name, &eleven), Err(RecordError::Damaged));
         let bad = text.replacen("\"belt\"", "\"magic\"", 1);
         assert_eq!(read_record(&name, &bad), Err(RecordError::Damaged));
+    }
+
+    #[test]
+    fn s4c_c13_points_make_a_format_14_record_written_only_with_points_and_round_trip() {
+        use curvyo_library_core::{MachineMm, ReferencePoint};
+        let mut profile = MachineProfile::generic_laser();
+        ID.clone_into(&mut profile.id);
+        let name = record_file_name(ID);
+        let plain = write_record(&profile);
+        assert!(plain.starts_with("{\n  \"format_version\": 11,") && !plain.contains("points"));
+        profile
+            .points
+            .add(ReferencePoint {
+                name: "Corner".to_owned(),
+                x: MachineMm(-10.0),
+                y: MachineMm(-20.0),
+                z: None,
+            })
+            .unwrap();
+        let text = write_record(&profile);
+        assert!(text.starts_with("{\n  \"format_version\": 14,"), "{text}");
+        assert!(text.contains("\"points\": ["));
+        assert!(!text.contains("\"z\""), "a point without Z writes no Z");
+        let read = read_record(&name, &text).unwrap();
+        assert_eq!(read, profile);
+        assert_eq!(write_record(&read), text, "read, write is the identity");
+        let thirteen = text.replacen("\"format_version\": 14", "\"format_version\": 13", 1);
+        assert_eq!(read_record(&name, &thirteen), Err(RecordError::Damaged));
+        assert!(read_record(&name, &plain).unwrap().points.is_empty());
     }
 
     #[test]

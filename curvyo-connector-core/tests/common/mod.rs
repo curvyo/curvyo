@@ -93,6 +93,9 @@ impl FakeController {
                 | ControllerCommand::GoTo { .. }
                 | ControllerCommand::Pulse { .. }
                 | ControllerCommand::ReadSettings
+                | ControllerCommand::ReadPoints
+                | ControllerCommand::SetPoint { .. }
+                | ControllerCommand::MovePath { .. }
                 | ControllerCommand::WriteSettings { .. }
                 | ControllerCommand::SetZero { .. } => {}
             }

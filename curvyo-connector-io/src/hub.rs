@@ -10,6 +10,7 @@ mod motion;
 mod notices;
 mod owner;
 mod pairing;
+mod points;
 mod service;
 mod settings_read;
 mod settings_write;
@@ -23,8 +24,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{
-    ControllerCommand, ControllerInfo, Event, LogLevel, Machine, Message, Options, Peer, StartRule,
-    State,
+    ControllerCommand, ControllerInfo, Event, LogLevel, Machine, Message, Options, Peer, PointKey,
+    StartRule, State,
 };
 use uuid::Uuid;
 
@@ -43,6 +44,7 @@ use notices::Notices;
 pub use service::wall_now;
 pub use settings_read::ReadStart;
 pub use settings_write::WriteStart;
+pub use settings_write::WriteStart as PointsStart;
 pub use setup::{ExitReason, HubMode};
 
 /// Settings of the fake controller.
@@ -198,6 +200,11 @@ pub(crate) struct Inner {
     known: curvyo_connector_core::SettingsTable,
     /// The write in flight, split by the locks (ADR xw54).
     write_split: Option<locks::Split>,
+    /// The connection that waits for the one points operation in flight (`specs/3q0n` 4c), and
+    /// who asked.
+    points_waiter: Option<(Sender<Message>, String)>,
+    /// The points of the last read or write.
+    points_known: curvyo_connector_core::PointsTable,
 }
 
 /// One turn of the serial thread: the bytes to write and whether to close the port.
@@ -333,6 +340,8 @@ impl Hub {
                 foreground_locks: std::collections::BTreeMap::new(),
                 known: curvyo_connector_core::SettingsTable::default(),
                 write_split: None,
+                points_waiter: None,
+                points_known: curvyo_connector_core::PointsTable::default(),
             }),
             started,
             clients: Clients::new(&settings.state_dir),
@@ -514,25 +523,9 @@ impl Hub {
         let at = self.at(now);
         let mut queue = VecDeque::from([event]);
         while let Some(event) = queue.pop_front() {
-            if matches!(
-                event,
-                Event::SettingsWritten { .. }
-                    | Event::SettingLogged { .. }
-                    | Event::SettingsWriteFailed { .. }
-            ) {
-                self.finish_write(inner, event);
+            let Some(event) = self.finish_operation(inner, event) else {
                 continue;
-            }
-            if matches!(
-                event,
-                Event::SettingsRead(..)
-                    | Event::SettingsNotRead(_)
-                    | Event::SettingsNotAvailable
-                    | Event::SettingsRefused(_)
-            ) {
-                Self::finish_read(inner, event);
-                continue;
-            }
+            };
             if let Event::LineAdded { line } = &event {
                 // The one line the connector adds to a job (`specs/0161` 99, adrs CN41).
                 let name = inner.job_name.clone();
@@ -588,7 +581,13 @@ impl Hub {
                 } else {
                     inner.machine.held_job()
                 };
+                let locked_points: Vec<PointKey> = inner
+                    .locks()
+                    .keys()
+                    .filter_map(|k| k.as_str().parse().ok())
+                    .collect();
                 if let Some(controller) = inner.controller.as_mut() {
+                    controller.set_locked_points(locked_points);
                     // Its bytes go out with the next turn of the serial thread.
                     queue.extend(controller.command(command, job, at));
                 }
@@ -609,6 +608,26 @@ impl Hub {
             }
             inner.sync_store(at, false);
         }
+    }
+
+    /// The end of a settings write or read or of a points operation goes to the connection that
+    /// waits for it and the job machine never sees it; any other event comes back.
+    fn finish_operation(&self, inner: &mut Inner, event: Event) -> Option<Event> {
+        match event {
+            Event::SettingsWritten { .. }
+            | Event::SettingLogged { .. }
+            | Event::SettingsWriteFailed { .. } => self.finish_write(inner, event),
+            Event::SettingsRead(..)
+            | Event::SettingsNotRead(_)
+            | Event::SettingsNotAvailable
+            | Event::SettingsRefused(_) => Self::finish_read(inner, event),
+            Event::PointsRead(_)
+            | Event::PointsNotRead(_)
+            | Event::PointsRefused(_)
+            | Event::PointsDone { .. } => self.finish_points(inner, event),
+            other => return Some(other),
+        }
+        None
     }
 
     fn route(&self, inner: &mut Inner, message: Message, direct: &mut Vec<Message>) {

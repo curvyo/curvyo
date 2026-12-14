@@ -70,7 +70,11 @@ impl Hub {
         }
         let jog = matches!(
             message,
-            Message::Jog { .. } | Message::JogBy { .. } | Message::JogKeep | Message::JogStop
+            Message::Jog { .. }
+                | Message::JogBy { .. }
+                | Message::MovePath { .. }
+                | Message::JogKeep
+                | Message::JogStop
         );
         if jog && holder.is_some_and(|h| h != connection) {
             return vec![Message::Error {
@@ -80,11 +84,16 @@ impl Hub {
         }
         let held_press = matches!(
             message,
-            Message::Jog { hold: true, .. } | Message::JogBy { hold: true, .. }
+            Message::Jog { hold: true, .. }
+                | Message::JogBy { hold: true, .. }
+                | Message::MovePath { .. }
         );
         let answers_status = matches!(
             message,
-            Message::Jog { .. } | Message::JogBy { .. } | Message::SetZero { .. }
+            Message::Jog { .. }
+                | Message::JogBy { .. }
+                | Message::MovePath { .. }
+                | Message::SetZero { .. }
         );
         let mut direct = Vec::new();
         let event = Event::Message(message, peer.clone());

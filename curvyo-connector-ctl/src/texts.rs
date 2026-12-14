@@ -46,6 +46,14 @@ Controller settings (set and import: owner):
   settings unlock <key>...|--all     lift locks (owner, on the host only)
   settings locks                     who locked what, and when
 
+Points (owner):
+  points list                        work zeros, stored positions
+  points set <row> --here|--x --y --z
+                                     set a row from the head's place
+  points active <G54..G59>           make a work zero active
+  points go <row> [--raise <mm>]     move the head to a row
+  points clear G92                   clear the temporary offset
+
 Offline:
   analyse <file> [--accel <x>,<y>] [--rapid <mm/min>]
                                      report on a G-code file
@@ -72,7 +80,7 @@ pub struct CommandHelp {
 }
 
 /// Every command's own help.
-pub const COMMANDS: [CommandHelp; 20] = [
+pub const COMMANDS: [CommandHelp; 21] = [
     CommandHelp {
         name: "analyse",
         usage: "Usage: curvyoctl analyse <file> [--accel <x>,<y>] [--rapid <mm/min>]",
@@ -204,6 +212,21 @@ pub const COMMANDS: [CommandHelp; 20] = [
             "lock     protect settings from the app; --all locks every row (owner)",
             "unlock   lift locks, only on the connector's host; --all: all (owner)",
             "locks    list the locks with who set them and when",
+            "--connector <name>   a name from this computer's list",
+        ],
+    },
+    CommandHelp {
+        name: "points",
+        usage: "Usage: curvyoctl points [--connector <name>] list\n       curvyoctl points set <row> --here [--axes X,Y,Z]\n       curvyoctl points set <G54..G59> --x <mm> --y <mm> --z <mm>\n       curvyoctl points active <G54..G59>\n       curvyoctl points go <row> [--raise <mm>] [--lower]\n       curvyoctl points clear G92",
+        sentence: "Read and set stored positions and work zeros, and go to one.",
+        options: &[
+            "list     the work zeros, G92, G28 and G30, the active one marked",
+            "set      the head's place becomes the row's value (owner)",
+            "active   make a work zero the active one (owner)",
+            "go       move the head there, laser off, Z up first on a mill (owner)",
+            "clear    clear the temporary offset G92 (owner)",
+            "--raise <mm>   the Change height; needed unless in laser mode",
+            "--lower        the second step of go: lower Z to the row's Z",
             "--connector <name>   a name from this computer's list",
         ],
     },

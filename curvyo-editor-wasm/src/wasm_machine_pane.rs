@@ -104,6 +104,60 @@ impl WasmSession {
         self.session.machine_jog_request_json(id, axis, step, speed)
     }
 
+    /// Takes the app's points answer (`{"kind":"read"|"written","points","locks"}`) of profile
+    /// `id`. False when it is not one.
+    pub fn machine_points_take(&mut self, id: &str, answer: &str, now_ms: f64) -> bool {
+        self.session.machine_points_take(id, answer, millis(now_ms))
+    }
+
+    /// The points list of profile `id` as JSON (rows, own points, the homing words); `link` is as
+    /// the Settings tab's and `homed` is the last status's.
+    pub fn machine_points_view_json(&self, id: &str, link: &str, homed: bool) -> String {
+        self.session.machine_points_view_json(id, link, homed)
+    }
+
+    /// The legs of Go to or Lower Z: `{"legs","z_up"}` or `{"error"}`; `request` is
+    /// `{"row"|"own","lower"}` and `head` `{"at":[x,y,z],"homed"}`.
+    pub fn machine_points_go_json(&self, id: &str, request: &str, head: &str) -> String {
+        self.session.machine_points_go_json(id, request, head)
+    }
+
+    /// Adds an own point `{"name","x","y","z"}`: `{}` or `{"error"}`.
+    pub fn machine_points_own_add(&mut self, id: &str, point: &str, now_ms: f64) -> String {
+        self.session
+            .machine_points_own_add(id, point, millis(now_ms))
+    }
+
+    /// Renames own point `index`: `{}` or `{"error"}`.
+    pub fn machine_points_own_rename(
+        &mut self,
+        id: &str,
+        index: u32,
+        name: &str,
+        now_ms: f64,
+    ) -> String {
+        self.session
+            .machine_points_own_rename(id, index as usize, name, millis(now_ms))
+    }
+
+    /// Moves own point `index` to `{"x","y","z"}` (Set from here): `{}` or `{"error"}`.
+    pub fn machine_points_own_move(
+        &mut self,
+        id: &str,
+        index: u32,
+        at: &str,
+        now_ms: f64,
+    ) -> String {
+        self.session
+            .machine_points_own_move(id, index as usize, at, millis(now_ms))
+    }
+
+    /// Deletes own point `index`: `{}` or `{"error"}`.
+    pub fn machine_points_own_delete(&mut self, id: &str, index: u32, now_ms: f64) -> String {
+        self.session
+            .machine_points_own_delete(id, index as usize, millis(now_ms))
+    }
+
     /// The Set up tab of profile `id` as JSON; `link` is as the Settings tab's. A member gets
     /// `{"available":false}`.
     pub fn machine_setup_view_json(&self, id: &str, link: &str) -> String {

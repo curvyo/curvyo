@@ -21,6 +21,8 @@ mod acceptance_0132_tester;
 mod acceptance_3q0n_s1_tester;
 #[path = "acceptance_3q0n_s4_tester.rs"]
 mod acceptance_3q0n_s4_tester;
+#[path = "acceptance_3q0n_s4c_tester.rs"]
+mod acceptance_3q0n_s4c_tester;
 #[path = "addons_qg91.rs"]
 mod addons_qg91;
 #[path = "chunk_assembly.rs"]
@@ -67,6 +69,8 @@ mod machine_controls_0161;
 mod owner_rule_0128;
 #[path = "pause_pending_0133.rs"]
 mod pause_pending_0133;
+#[path = "points_3q0n_s4c.rs"]
+mod points_3q0n_s4c;
 #[path = "require_home_0169.rs"]
 mod require_home_0169;
 #[path = "restart_0118.rs"]

@@ -13,9 +13,9 @@ use crate::settings_table::SettingKey;
 /// up to it. 2 since `specs/0159` slice 9 (the kinds `hpgl-serial` and `gpgl-usb`,
 /// `flow_control`; adrs PL30), 3 since `specs/0173` (the kind `grbl-tcp`, the key `advertise`), 4
 /// since `specs/qg91-machine-heads` slice 4 (`[[addons]]`, ADR gy9m R1), 5 since `specs/3q0n` slice 2
-/// (`[locks]`, ADR xw54).
+/// (`[locks]`, ADR xw54), 6 since `specs/3q0n` slice 4c (a point lock key, ADR sznq).
 /// A writer sets a file's format with [`ConnectorConfig::with_needed_format`], not to this.
-pub const CONFIG_FORMAT: u32 = 5;
+pub const CONFIG_FORMAT: u32 = 6;
 /// The longest host name or address of a `grbl-tcp` controller, in bytes (RFC 1035).
 pub const MAX_HOST_BYTES: usize = 253;
 /// The longest connector name and owner label, in characters (A16).
@@ -356,7 +356,13 @@ impl ConnectorConfig {
         };
         let by_keys = if self.advertise { 1 } else { 3 };
         let by_addons = if self.addons.is_empty() { 1 } else { 4 };
-        let by_locks = if self.locks.is_empty() { 1 } else { 5 };
+        let by_locks = if self.locks.keys().any(SettingKey::is_point) {
+            6
+        } else if self.locks.is_empty() {
+            1
+        } else {
+            5
+        };
         by_controller.max(by_keys).max(by_addons).max(by_locks)
     }
 
@@ -762,10 +768,10 @@ mod tests {
         assert_eq!(usb_ids("0b4d:1137"), Some((0x0b4d, 0x1137)));
         assert_eq!(usb_ids("0b4d-1137"), None);
         let mut newer = config;
-        newer.format = 6;
+        newer.format = 7;
         assert_eq!(
             newer.validate().unwrap_err().to_string(),
-            "format: 6 was written by a newer version (this one reads 1 to 5)"
+            "format: 7 was written by a newer version (this one reads 1 to 6)"
         );
     }
 

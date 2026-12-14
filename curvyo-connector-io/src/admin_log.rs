@@ -172,6 +172,11 @@ pub enum AdminEvent {
         /// The value after.
         new: String,
     },
+    /// The controller took a point line from an owner (`specs/3q0n` slice 4c, ADR sznq).
+    PointSet {
+        /// The line written, `G10 L20 P1 X0 Y0`.
+        line: String,
+    },
     /// An owner locked settings with `curvyoctl` (ADR xw54).
     SettingsLocked {
         /// The keys, `$110 $111`, or `all, 74 keys`.
@@ -286,6 +291,7 @@ impl AdminEvent {
                 let old = if old.is_empty() { "(not listed)" } else { old };
                 ("setting-written", key.clone(), format!("{old} -> {new}"))
             }
+            Self::PointSet { line } => ("point-set", line.clone(), String::new()),
             Self::SettingsLocked { keys, local } => (
                 "settings-locked",
                 keys.clone(),

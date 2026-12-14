@@ -127,6 +127,13 @@ impl Machine {
             Event::LaserModeOff(off) => self.laser_off = off,
             Event::LaserModeUnknown(unknown) => self.laser_unknown = unknown,
             Event::Travel(travel) => self.travel = travel,
+            Event::HomingEnabled(on) => self.homing_on = on,
+            Event::ZeroRefused(detail) => {
+                if matches!(self.state, State::Idle | State::Ready | State::Done { .. }) {
+                    let state = self.state;
+                    self.set_with(state, detail, false, out);
+                }
+            }
             Event::ControllerWord(word) => {
                 if word != self.word {
                     self.word = word;
@@ -234,6 +241,7 @@ impl Machine {
             Event::LaserModeOff(off) => self.laser_off = off,
             Event::LaserModeUnknown(unknown) => self.laser_unknown = unknown,
             Event::Travel(travel) => self.travel = travel,
+            Event::HomingEnabled(on) => self.homing_on = on,
             Event::NoControllerDetail { detail }
                 if !self.sticky && self.detail.as_deref() != Some(detail.as_str()) =>
             {

@@ -31,6 +31,8 @@ mod machine;
 mod message;
 mod millimetres;
 mod modal;
+mod move_path;
+mod points;
 mod restart;
 mod send_watch;
 mod service;
@@ -87,6 +89,11 @@ pub use message::{
     Message, Progress, RejectReason, State,
 };
 pub use millimetres::Millimetres;
+pub use move_path::{Leg, MAX_LEGS, PathError, check_path};
+pub use points::{
+    AxesPick, GoError, GoTarget, Head, PointError, PointKey, PointSet, PointsTable, UnknownPoint,
+    go_legs, line as point_line, lower_leg, lower_legs, read_points,
+};
 pub use send_watch::{Resolution, SendWatch};
 pub use service::{
     CutMeter, CutMm, CutRun, DayCount, Done, DoneEntry, HISTORY_LEN, HPGL_STEP_UM, IntervalCall,

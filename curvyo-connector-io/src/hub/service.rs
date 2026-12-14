@@ -149,6 +149,9 @@ impl Inner {
             | ControllerCommand::GoTo { .. }
             | ControllerCommand::SetZero { .. }
             | ControllerCommand::ReadSettings
+            | ControllerCommand::ReadPoints
+            | ControllerCommand::SetPoint { .. }
+            | ControllerCommand::MovePath { .. }
             | ControllerCommand::WriteSettings { .. }
             | ControllerCommand::Pulse { .. }
             | ControllerCommand::Home

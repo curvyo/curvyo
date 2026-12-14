@@ -46,10 +46,10 @@ impl GrblSim {
         if self.config.mpos_reports {
             text += &format!("|MPos:{}", fmt(self.pos));
             if self.reports.is_multiple_of(10) {
-                text += &format!("|WCO:{}", fmt(self.config.wco));
+                text += &format!("|WCO:{}", fmt(self.offset()));
             }
         } else {
-            let w = self.config.wco;
+            let w = self.offset();
             text += &format!(
                 "|WPos:{}",
                 fmt([self.pos[0] - w[0], self.pos[1] - w[1], self.pos[2] - w[2]])

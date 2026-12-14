@@ -195,9 +195,27 @@ pub struct GrblSim {
     /// `$J=` lines that reached the receive buffer before a feed hold's jog cancel stood and
     /// started a new jog after it (GRBL keeps its receive buffer through the cancel).
     pub restarts_across_hold: u32,
+    /// `G54` to `G59` as `G10 L20` and `G10 L2` set them; the active one lives in `config.wco`
+    /// while it is active (GRBL 1.1's EEPROM keeps these).
+    pub systems: [[f64; 3]; 6],
+    /// The active system's index (`G54` is 0).
+    pub active: usize,
+    /// The `G28.1` and `G30.1` positions, machine mm.
+    pub g28: [f64; 3],
+    pub g30: [f64; 3],
+    /// The `G92` offset (volatile: a reset drops it).
+    pub g92: [f64; 3],
+    /// `$G` answers `ok` without its `[GC:...]` line (a controller that did not tell).
+    pub no_gcode_state: bool,
 }
 
 impl GrblSim {
+    /// The work offset the reports show: the active system and `G92`.
+    pub(crate) fn offset(&self) -> [f64; 3] {
+        let w = self.config.wco;
+        [0, 1, 2].map(|i| w[i] + self.g92[i])
+    }
+
     /// A machine just powered up.
     #[must_use]
     pub fn new(config: SimConfig) -> Self {
@@ -258,6 +276,12 @@ impl GrblSim {
             clock: 0,
             last_report: None,
             motion_g1: false,
+            systems: [[0.0; 3]; 6],
+            active: 0,
+            g28: [0.0; 3],
+            g30: [0.0; 3],
+            g92: [0.0; 3],
+            no_gcode_state: false,
             dwell: None,
             dwells: Vec::new(),
             lit_steps: 0,

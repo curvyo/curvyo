@@ -10,6 +10,7 @@ mod home;
 mod interrupt;
 mod jog;
 mod list;
+mod move_path;
 mod restart;
 mod settings_read;
 mod settings_write;
@@ -139,6 +140,8 @@ pub struct Machine {
     wco: Option<[Millimetres; 3]>,
     /// The box the controller's travel allows, as the controller named it.
     travel: Option<TravelBox>,
+    /// `$22` as the controller last said, when it did.
+    homing_on: Option<bool>,
     /// Who pressed the start or resume that waits in `AwaitingLocalStart`.
     requester: Option<String>,
     /// Who sent the job being received.
@@ -201,6 +204,7 @@ impl Machine {
             mpos: None,
             wco: None,
             travel: None,
+            homing_on: None,
             requester: None,
             sender: String::new(),
             list: JobList::default(),
@@ -515,6 +519,7 @@ impl Machine {
             Message::Jog { .. } | Message::JogBy { .. } | Message::JogKeep | Message::JogStop => {
                 self.jog_message(&message, peer, out);
             }
+            Message::MovePath { legs } => self.move_path(legs, peer, out),
             Message::SetZero { axes } => self.set_zero(axes, out),
             Message::GoToPoint { x, y, pulse } => self.go_to_point([x, y], pulse, peer, out),
             _ => Self::error(

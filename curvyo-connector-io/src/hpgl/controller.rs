@@ -47,6 +47,9 @@ struct Run {
     written: bool,
 }
 
+/// What a controller without stored positions answers a points command.
+const NO_POINTS: &str = "This controller has no stored points.";
+
 impl Run {
     /// Whether the written part ends at a command end (`;` or a line end).
     fn at_command_end(&self) -> bool {
@@ -205,6 +208,17 @@ impl Controller for HpglController {
             ControllerCommand::WriteSettings { .. } => vec![Event::SettingsWriteFailed {
                 code: ErrorCode::NotAvailable,
                 text: "This controller has no settings to write.".to_owned(),
+            }],
+            ControllerCommand::ReadPoints => vec![Event::PointsNotRead(NO_POINTS.to_owned())],
+            ControllerCommand::SetPoint { .. } => vec![Event::PointsDone {
+                outcome: curvyo_connector_core::WriteOutcome::Refused {
+                    text: NO_POINTS.to_owned(),
+                },
+                line: String::new(),
+                points: curvyo_connector_core::PointsTable::default(),
+            }],
+            ControllerCommand::MovePath { .. } => vec![Event::JogFailed {
+                detail: NO_POINTS.to_owned(),
             }],
             // Refused before they reach a cutter (frames are G-code) or nothing to do.
             ControllerCommand::StartAt { .. }

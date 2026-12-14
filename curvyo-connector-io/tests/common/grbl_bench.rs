@@ -45,6 +45,8 @@ pub struct Bench {
     pub last_write: Vec<u8>,
     /// False once the cable is pulled: nothing goes either way.
     pub plugged: bool,
+    /// The points events the controller gave, which the hub (not the machine) takes.
+    pub points: Vec<Event>,
     last_report: Option<Duration>,
     job: u128,
 }
@@ -83,6 +85,7 @@ impl Bench {
             closed: None,
             last_write: Vec::new(),
             plugged: true,
+            points: Vec::new(),
             last_report: None,
             job: 0,
         }
@@ -93,6 +96,17 @@ impl Bench {
         let mut bench = Self::new(config);
         assert!(bench.run_until(|b| b.state() != State::NoController, 1_000));
         bench
+    }
+
+    /// Whether the machine has the head's machine position (a path needs it).
+    pub fn machine_knows_position(&self) -> bool {
+        matches!(
+            self.machine.status(),
+            Message::Status {
+                machine_position: Some(_),
+                ..
+            }
+        )
     }
 
     pub fn state(&self) -> State {
@@ -139,6 +153,16 @@ impl Bench {
 
     /// Applies `event` and the controller's answers to its commands.
     pub fn apply(&mut self, event: Event) {
+        if matches!(
+            event,
+            Event::PointsRead(_)
+                | Event::PointsNotRead(_)
+                | Event::PointsRefused(_)
+                | Event::PointsDone { .. }
+        ) {
+            self.points.push(event);
+            return;
+        }
         let out = self.machine.handle(event);
         self.record(out.messages);
         for command in out.commands {

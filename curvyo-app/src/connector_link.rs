@@ -251,6 +251,8 @@ pub(crate) enum CommandAnswer {
     HomeRequired,
     /// The connector is older than the message (`UnknownType`): a typed jog is not offered.
     Unsupported,
+    /// A path's target lies outside the travel; nothing was sent (`specs/3q0n` S4c-C10).
+    OutsideTravel,
     /// The connection failed.
     Failed { error: LinkError },
 }
@@ -262,6 +264,7 @@ impl CommandAnswer {
             ClientError::Protocol(text) if text == "UnknownJob" => Self::UnknownJob,
             ClientError::Protocol(text) if text == "HomeRequired" => Self::HomeRequired,
             ClientError::Protocol(text) if text == "UnknownType" => Self::Unsupported,
+            ClientError::Protocol(text) if text == "OutsideTravel" => Self::OutsideTravel,
             ClientError::Protocol(text) if text == "OwnerRequired" => Self::Failed {
                 error: LinkError::MemberOnly,
             },

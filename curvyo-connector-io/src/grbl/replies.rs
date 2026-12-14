@@ -225,6 +225,7 @@ impl GrblController {
                     self.on_settings_answer(code, at);
                 }
                 Owed::SettingLine(_) => self.on_write_line_answer(code),
+                Owed::Points(_) => self.on_points_answer(code),
                 Owed::Line(_) => {}
             }
             return;
@@ -275,6 +276,7 @@ impl GrblController {
         }
         self.alarm_code = Some(code);
         self.end_settings(texts::READ_ALARM);
+        self.end_points(texts::POINTS_ALARM);
         if code == RESET_WHILE_MOVING
             && self.stop.is_none()
             && let Some(stream) = self.stream.take()
@@ -312,6 +314,7 @@ impl GrblController {
     pub(super) fn on_banner(&mut self) {
         self.owed.clear();
         self.end_settings(texts::READ_RESET);
+        self.end_points(texts::POINTS_RESET);
         self.locked = false;
         if self.stop.is_some() {
             // The stop's reset, or any reset while a stop waits (even in its hold step): the

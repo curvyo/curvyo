@@ -3724,3 +3724,33 @@ are greyed by a disabled `fieldset` with the cause as `title` and a line; the ba
 field that stays a Tab stop) needs a `disabled` look on `EntryField`. (4) A typed jog is tried
 once on an older connector: the first press is answered `UnknownType` and sends nothing, then the
 two fields are greyed (the strip works as before); the connector's version is not asked first.
+
+## Points on the Jog tab (`3q0n` slice 4c, ADR sznq, 2026-12-14)
+
+(1) **Lock keys are `SettingKey`s, not a `LockKey` type** (ADR sznq decision 3): `SettingKey` parses
+`G28`, `G30`, `G54` to `G59`, `G92` and `active-system` too, and `check_rows` refuses a point key in a
+`WriteSettings`; a second key type would have touched every lock call site for no new rule. (2) **Zero
+X Y and Zero Z do not look at locks:** the connector writes the active system after its own `$G`
+read, so a lock on `G54` blocks Set work zero here but not the pad's Zero; the spec leaves this open.
+(3) **The legs are `$J=G90 G53 G21 ...`**, not the spec's `$J=G53 ...`: `G90` keeps a machine that
+was left in `G91` from reading the absolute target as relative. (4) **The grid is not one Tab stop with
+arrow keys** (UX 7.12): every action cell is a Tab stop; Up, Down, Left, Right, Home, End, F2 on a
+row and the Enter on an armed row are not built (double-click renames). The typed numbers are plain
+fields, not `EntryField`. (5) **"Outside the travel" greys nothing:** the session refuses the press
+with the words in the failure line, since the travel of the last Settings read may be older than the
+move. (6) **The Settings read, not `$#`, supplies the rates and the travel** the legs use; with no
+Settings read the legs go at 3,000 mm/min (the controller caps them) and the travel is not checked
+by the session (the connector checks it homed). (7) **Own points are not synced by the record's own
+merge:** they are a key of the machine profile record (format 14 laser, 17 CNC) and travel with
+it, so two machines that changed them offline keep the newer record whole. (8) **A path needs the
+head's machine position**: without a status that carries `MPos` or a seen `WCO` the connector answers
+"The head's position is not known yet" and sends nothing. (9) `curvyoctl points go` computes with the
+rates of `$110` to `$112` and no top of the Z travel (`top: None`), so a Change height above Z = 0
+reaches the connector's check instead of being capped by `curvyoctl`.
+(10) **Point locks are listed with the `$` locks but not counted:** `curvyoctl settings locks` prints a
+line per lock, point keys included, and "n of m locked" counts the `$` keys only; the Settings tab's
+"n locked at the connector" does the same. (11) **Modules over 500 lines grew:** `message.rs` (773 to
+811), `hub.rs` (644 to 657) and `grbl/jog.rs` (526 to 538) were over the limit before slice 4c; the
+points code itself is in new files. (12) **`Zero refused` words are a status detail:** a Zero X Y or
+Zero Z without a `$G` answer says "Active system not known." in the status (until the next state
+change) and on the terminal; the pad shows it through the state line only.

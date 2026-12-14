@@ -102,10 +102,14 @@ pub struct GrblController {
     pub(super) spindle: bool,
     /// The state word of the last status report ("Idle", "Run", ...).
     pub(super) state: String,
+    /// The point rows locked at the connector when the last command came in.
+    pub(super) locked_points: Vec<curvyo_connector_core::PointKey>,
     /// A settings read the app asked for waits for its `$$` (`specs/0174` J15).
     pub(super) read: Option<crate::grbl::settings_read::Read>,
     /// A settings write waits for its lines (ADR fv64).
     pub(super) write: Option<crate::grbl::settings_write::Write>,
+    /// A points read or write waits for its lines (`specs/3q0n` slice 4c).
+    pub(super) points: Option<crate::grbl::points::Points>,
     /// The time of the last step or command, for the limits of what is sent from deep inside.
     pub(super) now: Duration,
 }
@@ -193,8 +197,10 @@ impl GrblController {
             recheck: None,
             spindle: false,
             state: String::new(),
+            locked_points: Vec::new(),
             read: None,
             write: None,
+            points: None,
             now: at,
         }
     }
@@ -214,6 +220,7 @@ impl GrblController {
         self.entering = None;
         self.recheck = None;
         self.end_settings(texts::READ_LOST);
+        self.end_points(texts::POINTS_LOST);
     }
 
     fn on_identify(&mut self, outcome: Outcome, at: Duration) {
@@ -241,6 +248,8 @@ impl GrblController {
             Outcome::Done(found) => {
                 self.identify = None;
                 self.settings = found.settings;
+                self.events
+                    .push(Event::HomingEnabled(self.settings.homing_enabled()));
                 if let Some(free) = found.report.rx_free {
                     self.rx_size = free;
                 }
@@ -307,7 +316,8 @@ impl GrblController {
                 }
             }
             Reply::Message(text) if text.contains("to unlock") => self.locked = true,
-            _ => {}
+            Reply::Other(text) => self.on_points_line(&text),
+            Reply::Message(_) => {}
         }
     }
 
@@ -352,6 +362,7 @@ impl GrblController {
         self.jog_time(at);
         self.read_time(at);
         self.write_time(at);
+        self.points_time(at);
         if self
             .last_poll
             .is_none_or(|last| at >= last + self.poll_period())
@@ -574,7 +585,10 @@ impl Controller for GrblController {
             ControllerCommand::Jog { .. }
             | ControllerCommand::JogHold { .. }
             | ControllerCommand::JogCancel => self.jog_command(command, at),
-            ControllerCommand::SetZero { axes } => self.set_zero(*axes),
+            ControllerCommand::SetZero { axes } => self.zero_command(*axes),
+            ControllerCommand::ReadPoints => self.read_points_command(),
+            ControllerCommand::SetPoint { key, how } => self.set_point_command(*key, *how),
+            ControllerCommand::MovePath { legs, homed } => self.move_path_command(legs, *homed, at),
             ControllerCommand::GoTo { target, feed } => self.go_to(*target, feed.0, at),
             ControllerCommand::Pulse { power, length } => self.pulse(*power, *length),
             ControllerCommand::ReadSettings => self.read_settings(),
@@ -637,6 +651,10 @@ impl Controller for GrblController {
             self.note_arrival();
         }
         self.take()
+    }
+
+    fn set_locked_points(&mut self, keys: Vec<curvyo_connector_core::PointKey>) {
+        self.locked_points = keys;
     }
 
     fn set_addons(&mut self, ids: Vec<String>) {

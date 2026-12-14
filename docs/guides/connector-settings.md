@@ -76,7 +76,43 @@ the board, or holds an owner token and runs `curvyoctl` (or any program that gre
 which the connector only knows by its own word) gets past it, and a tunnel or reverse proxy on the
 host makes a remote peer look like the loopback. Nothing in the app calls a lock "secure".
 
+## Points: `curvyoctl points` and the Jog tab
+
+The controller's stored positions and work zeros (`3q0n` slice 4c, ADR sznq). Owner only, GRBL family.
+
+- **`curvyoctl points list`** reads `$#` and `$G` and prints one line per row: the work zeros
+  `G54` to `G59` ("Work zero 1" to "Work zero 6", the active one marked), the temporary offset `G92`,
+  the stored positions `G28` ("Park position") and `G30` ("Second position"), in machine millimetres;
+  a row the controller did not print says "not read", never a guess.
+- **`points set <row> --here [--axes X,Y,Z]`** writes the head's place into the row: `G28.1`/`G30.1`
+  for the two stored positions (only `--here`), `G10 L20 P<n>` with `0` on the picked axes for a work
+  zero, `G92` with `0` on them for the temporary offset. **`points set <G54..G59> --x <mm> --y <mm>
+  --z <mm>`** makes the head's place read those work coordinates (`G10 L20 P<n>` with the typed axes
+  only). **`points active <G54..G59>`** sends the system's own word. **`points clear G92`** sends `G92.1`.
+  Every write is one result line; a locked row is "not sent, locked at the connector".
+- **`points go <row> [--raise <mm>] [--lower]`** moves the head to the row's machine position with the
+  laser or spindle off, as `$J=G90 G53 G21 ...` jog lines (never `G28`/`G30` as a move), so `0x85`
+  cancels them without losing the position and the 300 ms dead man applies; `curvyoctl` sends
+  keep-alives until the head stands. On a mill (the controller's `$32` is not laser mode) `--raise` is
+  the profile's Change height, a work Z, and is required: Z is raised to it (left out when the head is
+  already higher), then X and Y, and the move stops there. **`--lower`** is the second step, one Z leg
+  to the row's Z, only when the head stands at the row's X and Y. On a laser it is one X Y line and Z
+  stays; `--lower` is refused there. A target outside the travel is refused (`Outside the travel`), never clamped, when the
+  machine is homed; with `$22=1` and not homed it is `Home first`; with `$22=0` nothing in Curvyo checks
+  the travel and the controller's soft limits decide.
+- **Zero X Y and Zero Z** of the CNC pad read `$G` right before and write `G10 L20 P<n>` of the active
+  system (`P1` while `G54` is active, so the bytes equal the earlier ones then); with no `$G` answer
+  nothing is written.
+- **Locks.** `curvyoctl settings lock G54 active-system` locks a point row by name (`G28`, `G30`,
+  `G54` to `G59`, `G92`, `active-system`); a locked row is skipped by Set, Make active and Clear and
+  Go to still works. A lock on a work zero's key also blocks Zero X Y and Zero Z of the pad while that
+  system is the active one (nothing is written, the pane says "locked, not changed"). `lock --all`
+  keeps its meaning: the `$` keys of the table read last, so "Lock everything" locks no point. A point lock key makes `connector.toml` format 6.
+- **Own points** (named points of the machine profile) live in the profile record and the app, not at
+  the connector; `curvyoctl points` does not see them.
+- Every point write is one `admin.log` line `point-set` with the line written.
+
 ## Known gaps
 
 See `docs/technical-debt.md`: no `--machine` (waits for `specs/0177`), locks are per connector and
-not yet per machine.
+not yet per machine, and the points list's gaps (slice 4c).
