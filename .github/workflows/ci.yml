@@ -363,6 +363,18 @@ jobs:
         shell: bash
         run: cargo clippy --workspace ${{ matrix.os != 'ubuntu-latest' && '--exclude curvyo-sync-server' || '' }} --all-targets --message-format=short -- -D warnings
 
+      # The nightly input-device test of the connector's jog hook (`specs/3q0n` slice 6, ADR 2sak)
+      # makes a virtual dial through /dev/uinput. It skips itself with a message when the device is
+      # not writable, so a runner image without it shows the skip in the log, not a red job.
+      - name: Open /dev/uinput and the input nodes to the runner user (nightly)
+        if: matrix.os == 'ubuntu-latest' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        continue-on-error: true
+        run: |
+          sudo modprobe uinput
+          sudo chmod 666 /dev/uinput
+          echo 'KERNEL=="event*", SUBSYSTEM=="input", MODE="0666"' | sudo tee /etc/udev/rules.d/99-curvyo-input.rules
+          sudo udevadm control --reload
+
       - name: cargo nextest
         shell: bash
         # Pull requests and pushes run the default profile; the nightly run adds the slow tests
@@ -772,3 +784,43 @@ jobs:
       - env:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc -q --workspace --no-deps
+
+  # The connector as the Raspberry Pi runs it (`specs/3q0n` slice 6, S6-C9, ADR 2sak decision 9):
+  # nightly only. What is certain is built here: the aarch64 binaries. Booting a pinned Debian arm64
+  # image under `qemu-system-aarch64 -M virt`, installing the unit with its drop-in and replaying the
+  # input script inside the guest need an image URL and a SHA-256 that nobody has verified yet; they
+  # are listed in docs/technical-debt.md ("Jog device at the connector: the QEMU guest"), not guessed here.
+  connector-pi:
+    name: connector-pi (nightly)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned Rust toolchain and the aarch64 target
+        run: |
+          rustup show
+          rustup target add aarch64-unknown-linux-gnu
+
+      # CI tools, not workspace dependencies (`Cargo.lock` stays as it is).
+      - name: Install the aarch64 linker
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build the connector and its hooks for aarch64
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+        run: cargo build --release --target aarch64-unknown-linux-gnu -p curvyo-connector-server
+
+      - name: Keep the binaries for the guest run
+        uses: actions/upload-artifact@v4
+        with:
+          name: connector-aarch64
+          path: |
+            target/aarch64-unknown-linux-gnu/release/curvyo-connector-server
+            target/aarch64-unknown-linux-gnu/release/curvyo-hook-jog-input
+            target/aarch64-unknown-linux-gnu/release/curvyo-hook-pwm-sysfs

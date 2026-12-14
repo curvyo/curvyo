@@ -49,6 +49,7 @@ fn config(port: u16, lines_per_second: u32) -> ConnectorConfig {
         },
         addons: Vec::new(),
         locks: std::collections::BTreeMap::new(),
+        inputs: Vec::new(),
     }
 }
 

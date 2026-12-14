@@ -54,6 +54,11 @@ Points (owner):
   points go <row> [--raise <mm>]     move the head to a row
   points clear G92                   clear the temporary offset
 
+Jog device at the connector (owner):
+  hook add <name> [--arg <n>]...     enable an installed input hook by name
+  hook remove <id>                   remove it; its token stops working
+  jog arm|disarm|status              let it jog (arm: at the connector only)
+
 Offline:
   analyse <file> [--accel <x>,<y>] [--rapid <mm/min>]
                                      report on a G-code file
@@ -80,7 +85,7 @@ pub struct CommandHelp {
 }
 
 /// Every command's own help.
-pub const COMMANDS: [CommandHelp; 21] = [
+pub const COMMANDS: [CommandHelp; 23] = [
     CommandHelp {
         name: "analyse",
         usage: "Usage: curvyoctl analyse <file> [--accel <x>,<y>] [--rapid <mm/min>]",
@@ -212,6 +217,29 @@ pub const COMMANDS: [CommandHelp; 21] = [
             "lock     protect settings from the app; --all locks every row (owner)",
             "unlock   lift locks, only on the connector's host; --all: all (owner)",
             "locks    list the locks with who set them and when",
+            "--connector <name>   a name from this computer's list",
+        ],
+    },
+    CommandHelp {
+        name: "hook",
+        usage: "Usage: curvyoctl hook [--connector <name>] add <name> [--id <id>] [--arg <n>]...\n       curvyoctl hook [--connector <name>] remove <id>",
+        sentence: "Enable the connector's input hook, a jog dial or D-pad on its computer.",
+        options: &[
+            "add      enable an installed hook by name; at most one per machine (owner)",
+            "remove   remove it; its client is revoked (owner)",
+            "--id <id>    the entry's id, default the hook's name",
+            "--arg <n>    up to four whole numbers (jog-input: the first step, 0 to 4)",
+            "--connector <name>   a name from this computer's list",
+        ],
+    },
+    CommandHelp {
+        name: "jog",
+        usage: "Usage: curvyoctl jog [--connector <name>] arm|disarm|status",
+        sentence: "Arm, disarm or ask about the connector's jog device.",
+        options: &[
+            "arm      allow jogging until 10 minutes pass without one; at the connector only",
+            "disarm   stop it moving the machine (owner)",
+            "status   armed or not, and how long it stays armed (owner)",
             "--connector <name>   a name from this computer's list",
         ],
     },

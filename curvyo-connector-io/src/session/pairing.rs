@@ -86,7 +86,7 @@ impl Session {
                     token: token.to_hex().to_string(),
                 },
             )
-            && self.become_authenticated(socket, name, role)
+            && self.become_authenticated(socket, name, role, false)
             && self.send_list_and_status(socket)
     }
 }

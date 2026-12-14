@@ -19,6 +19,7 @@ not (
   (kind(test) & binary(=budget))
   | (binary_id(=curvyo-codes-core::all) & (test(=decoder::every_version_to_ten_at_every_level_reads_back_in_every_module_style)))
   | (binary_id(=curvyo-cnc-core::all) & (test(=slice13_clearing::c137_adaptive_clears_as_rings_do_within_its_engagement) | test(=slice13_clearing::c142_the_adaptive_golden_reads_back_and_writes_no_cycle) | test(=slice13_clearing::c142_generic_writes_the_adaptive_without_arcs_within_the_chord_tolerance)))
+  | (binary_id(=curvyo-connector-server::all) & (test(=input_hook_uinput_nightly::s6_c09_nightly_a_virtual_dial_on_uinput_jogs_and_unplugging_cancels)))
   | (binary_id(=curvyo-connector-io::all) & (test(=acceptance_0118_tester::c3_connector_never_homes_on_its_own)))
   | (binary_id(=curvyo-connector-io::all) & (test(=grbl_virtual_cnc::bn46_goldens_pass_the_line_check_and_complete_on_the_virtual_grbl)))
   | (binary_id(=curvyo-connector-io::all) & (test(=acceptance_0127_tester::g10_g11_pause_only_after_hold0_with_laser_off_then_resume) | test(=acceptance_0127_tester::g15_port_closed_mid_job_fails_never_resumes_never_running_stale) | test(=acceptance_0127_tester::g18_require_local_start_writes_no_job_byte_before_enter) | test(=acceptance_0127_tester::g2_silent_port_and_garbage_port_are_no_controller_and_it_retries_to_success) | test(=acceptance_0127_tester::g6_every_golden_job_streams_without_overflow_in_order) | test(=acceptance_0127_tester::g8_progress_counts_acknowledged_lines_and_completes_after_idle)))

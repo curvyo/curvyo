@@ -4,6 +4,7 @@
 mod addons;
 #[cfg(test)]
 mod gate_tests;
+mod jog_arm;
 #[cfg(test)]
 mod lock_tests;
 mod motion;
@@ -18,8 +19,8 @@ use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{
-    ClientKind, ErrorCode, Handshake, Message, Mode, Outcome, PROTOCOL_VERSION, Peer, Role, admit,
-    is_host_local, refusal,
+    ArmChange, ClientKind, ErrorCode, Handshake, Message, Mode, Outcome, PROTOCOL_VERSION, Peer,
+    Role, admit, is_host_local, refusal,
 };
 use rustls::{ServerConfig, ServerConnection, StreamOwned};
 use tungstenite::handshake::server::{ErrorResponse, Request, Response};
@@ -200,6 +201,9 @@ pub fn serve(
         let _ = session
             .hub
             .jog_on(session.connection, Message::JogStop, peer, Instant::now());
+    }
+    if session.peer.as_ref().is_some_and(|p| p.hook) {
+        session.hub.hook_gone(Instant::now());
     }
     if session.pairing.take().is_some() {
         session.hub.pair_failed();
@@ -522,6 +526,9 @@ impl Session {
                 self.hub.unlock_settings(keys, all, peer, self.origin),
             ),
             Message::GetSettingsLocks => send(socket, self.hub.settings_locks()),
+            Message::ArmJog => self.on_arm(socket, ArmChange::Arm, peer),
+            Message::DisarmJog => self.on_arm(socket, ArmChange::Disarm, peer),
+            Message::GetJogArm => self.on_arm(socket, ArmChange::Status, peer),
             Message::GetServiceTasks { .. }
             | Message::AddServiceTask { .. }
             | Message::EditServiceTask { .. }
@@ -556,14 +563,18 @@ impl Session {
     }
 
     fn on_auth(&mut self, socket: &mut Socket, token: &str) -> bool {
-        let Some((name, role)) = self.hub.login(token) else {
+        let Some((name, role, hook)) = self.hub.login(token) else {
             return send(
                 socket,
                 error(ErrorCode::PairingRequired, "This token is not paired."),
             );
         };
         self.limiter.answered(Instant::now());
-        self.become_authenticated(socket, name, role) && self.send_list_and_status(socket)
+        if hook {
+            // The kind comes from the client's record, whatever its `Hello` said (ADR 2sak).
+            self.origin.kind = ClientKind::Hook;
+        }
+        self.become_authenticated(socket, name, role, hook) && self.send_list_and_status(socket)
     }
 
     /// The job list, then the current status: a connection starts with both (`specs/0132` L3).
@@ -572,13 +583,23 @@ impl Session {
     }
 
     /// The connection is now `name` with `role`: it gets the statuses and is told who it is.
-    fn become_authenticated(&mut self, socket: &mut Socket, name: String, role: Role) -> bool {
+    fn become_authenticated(
+        &mut self,
+        socket: &mut Socket,
+        name: String,
+        role: Role,
+        hook: bool,
+    ) -> bool {
         if self.updates.is_none() {
             self.updates = Some(self.hub.subscribe());
         }
         self.close = Some(self.hub.register_session(&name));
         self.maintenance_epoch = None;
-        self.peer = Some(Peer::new(name.clone(), role));
+        self.peer = Some(if hook {
+            Peer::input_hook(name.clone(), role)
+        } else {
+            Peer::new(name.clone(), role)
+        });
         send(
             socket,
             Message::Authenticated {

@@ -184,6 +184,22 @@ pub enum AdminEvent {
         /// The call came from the connector's own host.
         local: bool,
     },
+    /// `curvyoctl jog arm` was taken: the connector's input hook may jog (ADR 2sak).
+    JogArmed,
+    /// The input hook was disarmed, by `command`, `expired`, `state` or `device-gone`.
+    JogDisarmed {
+        /// The cause's word.
+        cause: String,
+    },
+    /// An owner asked whether the input hook is armed.
+    JogArmStatus,
+    /// An `ApplyConfig` added the input hook `id`; its client is `client`.
+    InputHookAdded {
+        /// The `[[inputs]]` id.
+        id: String,
+        /// The client the connector minted.
+        client: String,
+    },
     /// An owner lifted locks with `curvyoctl` on the host (ADR xw54).
     SettingsUnlocked {
         /// The keys, or `all, n keys`.
@@ -297,6 +313,10 @@ impl AdminEvent {
                 keys.clone(),
                 origin_word(*local).to_owned(),
             ),
+            Self::JogArmed => ("jog-armed", String::new(), String::new()),
+            Self::JogDisarmed { cause } => ("jog-disarmed", cause.clone(), String::new()),
+            Self::JogArmStatus => ("jog-arm-status", String::new(), String::new()),
+            Self::InputHookAdded { id, client } => ("input-hook-added", id.clone(), client.clone()),
             Self::SettingsUnlocked { keys, local } => (
                 "settings-unlocked",
                 keys.clone(),

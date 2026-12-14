@@ -1,6 +1,8 @@
 //! How the job machine takes the job controls and the events of the controller side.
 
-use super::{ControllerCommand, Event, Machine, Output, StartRule, Waiting, count};
+use super::{
+    ControllerCommand, Event, HookDisarmCause, Machine, Output, StartRule, Waiting, count,
+};
 use crate::job_list::End;
 use crate::message::{ErrorCode, JobResult, Message, State};
 
@@ -103,6 +105,10 @@ impl Machine {
                 if in_flight {
                     self.interrupt(false);
                 }
+                // A jog a hook or the app holds is cancelled at the controller too: harmless on a
+                // hard-stopped GRBL (whose driver has sent its own, so none is written twice),
+                // and what a soft alarm needs.
+                self.cancel_jog_for_alarm(out);
                 self.discard();
                 if self.state != State::Alarm || self.alarm.is_none() {
                     // The first alarm's text stands until the alarm clears (`specs/0127` G13).
@@ -136,6 +142,9 @@ impl Machine {
             }
             Event::ControllerWord(word) => {
                 if word != self.word {
+                    if word.is_some() {
+                        self.disarm_hook(HookDisarmCause::State, out);
+                    }
                     self.word = word;
                     out.messages.push(self.status());
                     self.word_during_pulse(out);
@@ -168,6 +177,7 @@ impl Machine {
                 // A reset outside a motion: the position is not trusted any more.
                 let was_homed = std::mem::replace(&mut self.homed, false);
                 self.breaks = self.breaks.wrapping_add(1);
+                self.disarm_hook(HookDisarmCause::Reset, out);
                 if was_homed {
                     // Only `homed` changes; a stop whose reset came before `Hold:0` sends this
                     // right after its `Stopped`, which must not read as a second end.
@@ -194,6 +204,7 @@ impl Machine {
                     State::Focusing => self.on_focusing(Event::ControllerReset, out),
                     _ => self.on_pulsing(Event::ControllerReset, out),
                 }
+                self.disarm_hook(HookDisarmCause::Reset, out);
             }
             (
                 State::Jogging,

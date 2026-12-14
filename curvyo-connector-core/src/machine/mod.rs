@@ -7,6 +7,7 @@ mod event;
 mod focus;
 mod frame;
 mod home;
+mod hook_arm;
 mod interrupt;
 mod jog;
 mod list;
@@ -19,6 +20,7 @@ mod zero;
 
 pub use confirm::{Confirmation, Confirms, Peer, People, StartRule};
 pub use event::{ControllerCommand, Event};
+pub use hook_arm::HookDisarmCause;
 pub use list::ListLog;
 
 use std::time::Duration;
@@ -59,6 +61,8 @@ pub struct Output {
     pub list_log: Vec<ListLog>,
     /// An event the caller applies next, with the same rules as any other (the chain).
     pub follow_up: Option<Event>,
+    /// The input hook was disarmed by this event, and why (`admin.log`).
+    pub disarmed: Option<HookDisarmCause>,
 }
 
 /// What `AwaitingLocalStart` waits to start.
@@ -168,6 +172,8 @@ pub struct Machine {
     unbroken: Vec<(Uuid, u64)>,
     /// The job holds at a tool change's `M0`: its comment (`specs/0161` 99, adrs CN41).
     change_hold: Option<String>,
+    /// The input hook's arm (ADR 2sak): who armed it and its idle clock; never persisted.
+    hook_arm: Option<hook_arm::HookArm>,
 }
 
 /// Controller states in which no job may start (`specs/0127` G4): the door, check mode, sleep.
@@ -218,6 +224,7 @@ impl Machine {
             breaks: 0,
             unbroken: Vec::new(),
             change_hold: None,
+            hook_arm: None,
         }
     }
 
@@ -336,6 +343,7 @@ impl Machine {
             target: self.shown_target(),
             tool_change: self.shown_tool_change(),
             addon_failure: None,
+            hook_armed: self.hook_arm.is_some(),
         }
     }
 
@@ -355,6 +363,8 @@ impl Machine {
                 }
             }
             Event::Clock(now) => self.on_clock(now, &mut out),
+            Event::HookArm { by } => self.arm_hook(by, &mut out),
+            Event::HookDisarm(cause) => self.disarm_hook(cause, &mut out),
             Event::TransferAbandoned { job_id } => self.abandon(job_id, &mut out),
             Event::RunNext { job_id } => self.run_next(job_id, &mut out),
             Event::Planner { blocks } => {
@@ -402,6 +412,17 @@ impl Machine {
         }
         if state != State::Jogging {
             self.jog = None;
+        }
+        // A job that runs, a Hold, an alarm, a lost controller or a start that waits at the machine
+        // end the arm; the jog's own states do not, and neither does the tool change's hold, where
+        // the app's devices jog too (`change_hold` is set before the state is).
+        let ends_arm = match state {
+            State::Running | State::Alarm | State::NoController | State::AwaitingLocalStart => true,
+            State::Paused => self.change_hold.is_none(),
+            _ => false,
+        };
+        if ends_arm {
+            self.disarm_hook(HookDisarmCause::State, out);
         }
         // A jog or Home of a tool change's hold keeps it; any other state ends it (CN41).
         let home_waits = state == State::AwaitingLocalStart && self.waiting == Waiting::Home;
@@ -455,6 +476,9 @@ impl Machine {
     }
 
     fn on_message(&mut self, message: Message, peer: &Peer, out: &mut Output) {
+        if self.hook_refused(&message, peer, out) {
+            return;
+        }
         if self.takes_as_request(&message, peer, out)
             || self.frame_refuses(&message, out)
             || self.focus_refuses(&message, out)

@@ -107,6 +107,8 @@ mod grbl_virtual_cnc;
 mod grbl_write_settings_3q0n;
 #[path = "home_fake.rs"]
 mod home_fake;
+#[path = "hook_arm_3q0n_s6.rs"]
+mod hook_arm_3q0n_s6;
 #[path = "hooks_qg91.rs"]
 mod hooks_qg91;
 #[path = "hpgl_pty_0159.rs"]

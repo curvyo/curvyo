@@ -55,6 +55,7 @@ pub fn with_failure(
             frame_id,
             target,
             tool_change,
+            hook_armed,
             ..
         } => crate::message::Message::Status {
             state,
@@ -73,6 +74,7 @@ pub fn with_failure(
             target,
             tool_change,
             addon_failure: failure,
+            hook_armed,
         },
         other => other,
     }

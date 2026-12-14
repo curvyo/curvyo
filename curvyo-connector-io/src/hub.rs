@@ -3,6 +3,7 @@
 
 mod addons;
 mod exit;
+mod jog_arm;
 mod journal;
 mod link;
 mod locks;
@@ -24,8 +25,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{
-    ControllerCommand, ControllerInfo, Event, LogLevel, Machine, Message, Options, Peer, PointKey,
-    StartRule, State,
+    ControllerCommand, ControllerInfo, Event, HookDisarmCause, LogLevel, Machine, Message, Options,
+    Peer, PointKey, StartRule, State,
 };
 use uuid::Uuid;
 
@@ -597,6 +598,13 @@ impl Hub {
             }
             for log in &output.list_log {
                 self.log_list_change(inner, log);
+            }
+            // A disarm the connector took by itself; the caller of `jog_arm` writes its own.
+            if let Some(cause) = output.disarmed.filter(|c| *c != HookDisarmCause::Command) {
+                let event = AdminEvent::JogDisarmed {
+                    cause: cause.word().to_owned(),
+                };
+                self.append_admin(inner, "connector", &event);
             }
             for message in output.messages {
                 self.route(inner, message, direct);

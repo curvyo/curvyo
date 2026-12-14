@@ -285,6 +285,7 @@ mod tests {
             target: None,
             tool_change: None,
             addon_failure: None,
+            hook_armed: false,
         };
         assert!(starts_after_send(true, Some(&done)));
     }

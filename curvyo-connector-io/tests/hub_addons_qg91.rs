@@ -59,7 +59,13 @@ fn rig(hook: &str) -> Rig {
         let to = hooks.path().join(name);
         let from = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/hooks")
-            .join(name);
+            // `slow` is the fixture that ends with its folder: nothing is left behind by a test
+            // that ends during the call.
+            .join(if name == "slow" {
+                "slow_ends_with_folder"
+            } else {
+                name
+            });
         std::fs::copy(from, &to).unwrap();
         std::fs::set_permissions(&to, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
@@ -103,6 +109,7 @@ fn rig(hook: &str) -> Rig {
             args: vec![0, 0, 40_000],
         }],
         locks: std::collections::BTreeMap::new(),
+        inputs: Vec::new(),
     };
     hub.set_mode(HubMode::Configured(Box::new(config)));
     hub.set_hooks(HookFolders::only(hooks.path(), dir.path()).unwrap(), LIMIT);

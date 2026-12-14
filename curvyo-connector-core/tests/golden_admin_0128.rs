@@ -27,6 +27,7 @@ fn grbl() -> ConnectorConfig {
         },
         addons: Vec::new(),
         locks: std::collections::BTreeMap::new(),
+        inputs: Vec::new(),
     }
 }
 
@@ -45,6 +46,7 @@ fn fake() -> ConnectorConfig {
         },
         addons: Vec::new(),
         locks: std::collections::BTreeMap::new(),
+        inputs: Vec::new(),
     }
 }
 
@@ -204,6 +206,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 target: None,
                 tool_change: None,
                 addon_failure: None,
+                hook_armed: false,
             },
         ),
     ]

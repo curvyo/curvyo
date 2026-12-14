@@ -15,12 +15,16 @@ mod acceptance_3q0n_s1_tester;
 mod acceptance_3q0n_s2_tester;
 #[path = "acceptance_3q0n_s4c_tester.rs"]
 mod acceptance_3q0n_s4c_tester;
+#[path = "acceptance_3q0n_s6_tester.rs"]
+mod acceptance_3q0n_s6_tester;
 #[path = "analyse_0174.rs"]
 mod analyse_0174;
 #[path = "ctl_owner_0128.rs"]
 mod ctl_owner_0128;
 #[path = "ctl_setup_0128.rs"]
 mod ctl_setup_0128;
+#[path = "hook_jog_3q0n_s6.rs"]
+mod hook_jog_3q0n_s6;
 #[path = "locks_3q0n_s2.rs"]
 mod locks_3q0n_s2;
 #[path = "points_3q0n_s4c.rs"]

@@ -1815,6 +1815,7 @@ fn golden_the_three_new_messages_have_exactly_these_bytes() {
         target: None,
         tool_change: None,
         addon_failure: None,
+        hook_armed: false,
     };
     assert_eq!(
         read("status_homing.json").trim_end(),

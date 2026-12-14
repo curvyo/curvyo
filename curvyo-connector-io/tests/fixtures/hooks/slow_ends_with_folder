@@ -1,0 +1,5 @@
+#!/bin/sh
+# Like `slow`, and it ends when its folder is gone, so a test that ends while the call runs leaves
+# nothing behind. Copied to a folder as `slow`.
+dir=$(dirname "$0")
+while [ -d "$dir" ] && [ ! -e "$dir/go" ]; do sleep 0.02; done

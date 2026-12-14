@@ -13,9 +13,10 @@ use crate::settings_table::SettingKey;
 /// up to it. 2 since `specs/0159` slice 9 (the kinds `hpgl-serial` and `gpgl-usb`,
 /// `flow_control`; adrs PL30), 3 since `specs/0173` (the kind `grbl-tcp`, the key `advertise`), 4
 /// since `specs/qg91-machine-heads` slice 4 (`[[addons]]`, ADR gy9m R1), 5 since `specs/3q0n` slice 2
-/// (`[locks]`, ADR xw54), 6 since `specs/3q0n` slice 4c (a point lock key, ADR sznq).
+/// (`[locks]`, ADR xw54), 6 since `specs/3q0n` slice 4c (a point lock key, ADR sznq), 7 since
+/// `specs/3q0n` slice 6 (`[[inputs]]`, ADR 2sak).
 /// A writer sets a file's format with [`ConnectorConfig::with_needed_format`], not to this.
-pub const CONFIG_FORMAT: u32 = 6;
+pub const CONFIG_FORMAT: u32 = 7;
 /// The longest host name or address of a `grbl-tcp` controller, in bytes (RFC 1035).
 pub const MAX_HOST_BYTES: usize = 253;
 /// The longest connector name and owner label, in characters (A16).
@@ -103,6 +104,10 @@ pub struct ConnectorConfig {
     /// `curvyoctl settings lock` and by hand; an app never changes them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub locks: BTreeMap<SettingKey, LockEntry>,
+    /// The input hook that jogs the machine (ADR 2sak), at most one; left out when none. Written
+    /// by `curvyoctl hook add`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inputs: Vec<crate::input_config::InputConfig>,
 }
 
 fn yes() -> bool {
@@ -341,11 +346,12 @@ impl ConnectorConfig {
         }
         self.controller.validate()?;
         crate::addon::check_addons(&self.addons)?;
+        crate::input_config::check_inputs(&self.inputs)?;
         check_locks(&self.locks)
     }
 
     /// The lowest format that holds every key and kind this configuration uses (`specs/0173`
-    /// adrs NT4): 5 for `[locks]`, 4 for `[[addons]]`, 3 for `grbl-tcp` or `advertise = false`, 2 for the cutter kinds, else 1. An older connector refuses a newer key anyway; the format makes its
+    /// adrs NT4): 7 for `[[inputs]]`, 5 for `[locks]`, 4 for `[[addons]]`, 3 for `grbl-tcp` or `advertise = false`, 2 for the cutter kinds, else 1. An older connector refuses a newer key anyway; the format makes its
     /// refusal read "written by a newer version".
     #[must_use]
     pub fn needed_format(&self) -> u32 {
@@ -363,7 +369,12 @@ impl ConnectorConfig {
         } else {
             5
         };
-        by_controller.max(by_keys).max(by_addons).max(by_locks)
+        let by_inputs = if self.inputs.is_empty() { 1 } else { 7 };
+        by_controller
+            .max(by_keys)
+            .max(by_addons)
+            .max(by_locks)
+            .max(by_inputs)
     }
 
     /// This configuration with its `format` raised to [`Self::needed_format`], never lowered:
@@ -592,6 +603,7 @@ mod tests {
             },
             addons: Vec::new(),
             locks: std::collections::BTreeMap::new(),
+            inputs: Vec::new(),
         }
     }
 
@@ -768,10 +780,10 @@ mod tests {
         assert_eq!(usb_ids("0b4d:1137"), Some((0x0b4d, 0x1137)));
         assert_eq!(usb_ids("0b4d-1137"), None);
         let mut newer = config;
-        newer.format = 7;
+        newer.format = 8;
         assert_eq!(
             newer.validate().unwrap_err().to_string(),
-            "format: 7 was written by a newer version (this one reads 1 to 6)"
+            "format: 8 was written by a newer version (this one reads 1 to 7)"
         );
     }
 

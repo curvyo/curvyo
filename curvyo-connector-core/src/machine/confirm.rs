@@ -28,6 +28,9 @@ pub struct Peer {
     pub name: String,
     /// Its role.
     pub role: Role,
+    /// The client is the connector's input hook (ADR 2sak): its motion waits for an arm.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hook: bool,
 }
 
 impl Peer {
@@ -37,6 +40,16 @@ impl Peer {
         Self {
             name: name.into(),
             role,
+            hook: false,
+        }
+    }
+
+    /// The connector's input hook, a client whose record says so.
+    #[must_use]
+    pub fn input_hook(name: impl Into<String>, role: Role) -> Self {
+        Self {
+            hook: true,
+            ..Self::new(name, role)
         }
     }
 

@@ -56,6 +56,10 @@ pub struct ClientRecord {
     pub token_sha256: String,
     /// When it paired, RFC 3339 UTC.
     pub paired_at: String,
+    /// The id of the `[[inputs]]` entry this client is the input hook of (ADR 2sak): the
+    /// connector reads the client's kind from here, never from what it greets with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hook: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -73,6 +77,8 @@ struct ReadRecord {
     role: Option<FileRole>,
     token_sha256: String,
     paired_at: String,
+    #[serde(default)]
+    hook: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -160,6 +166,7 @@ impl Clients {
                     role,
                     token_sha256: r.token_sha256,
                     paired_at: r.paired_at,
+                    hook: r.hook,
                 })
             })
             .collect()
@@ -202,6 +209,35 @@ impl Clients {
             role: role.into(),
             token_sha256: token_sha256.to_owned(),
             paired_at: paired_at.format(&Rfc3339).unwrap_or_default(),
+            hook: None,
+        });
+        self.save(clients)
+    }
+
+    /// Records the input hook `id` under `name` with a new token; the role of the hook's earlier
+    /// record stays (an owner changed it to member to refuse its jogs), a first one is an owner.
+    ///
+    /// # Errors
+    /// [`ClientsError`].
+    pub fn mint_hook(
+        &self,
+        id: &str,
+        name: &str,
+        token_sha256: &str,
+        paired_at: OffsetDateTime,
+    ) -> Result<(), ClientsError> {
+        let mut clients = self.list()?;
+        let role = clients
+            .iter()
+            .find(|c| c.name == name && c.hook.as_deref() == Some(id))
+            .map_or(FileRole::Owner, |c| c.role);
+        clients.retain(|c| c.name != name);
+        clients.push(ClientRecord {
+            name: name.to_owned(),
+            role,
+            token_sha256: token_sha256.to_owned(),
+            paired_at: paired_at.format(&Rfc3339).unwrap_or_default(),
+            hook: Some(id.to_owned()),
         });
         self.save(clients)
     }
@@ -324,6 +360,42 @@ mod tests {
         let text = fs::read_to_string(dir.path().join(CLIENTS_FILE)).unwrap();
         assert!(!text.contains(token.to_hex().as_str()));
         assert!(text.contains(&token.sha256_hex()));
+    }
+
+    /// S6-C1: a hook's record keeps its role through a new token, is marked in the file, and
+    /// an ordinary record has no mark.
+    #[test]
+    fn s6_c01_a_minted_hook_keeps_its_role_and_is_marked() {
+        let dir = tempfile::tempdir().unwrap();
+        let clients = Clients::new(dir.path());
+        clients
+            .mint_hook("dial", "hook-dial", &"aa".repeat(32), time(1))
+            .unwrap();
+        let first = clients.list().unwrap();
+        assert_eq!(first[0].role, FileRole::Owner);
+        assert_eq!(first[0].hook.as_deref(), Some("dial"));
+        // The owner demotes it by hand; the next start's token keeps the role.
+        let text = std::fs::read_to_string(dir.path().join(CLIENTS_FILE)).unwrap();
+        std::fs::write(
+            dir.path().join(CLIENTS_FILE),
+            text.replace("\"owner\"", "\"member\""),
+        )
+        .unwrap();
+        clients
+            .mint_hook("dial", "hook-dial", &"bb".repeat(32), time(2))
+            .unwrap();
+        let again = clients.list().unwrap();
+        assert_eq!((again.len(), again[0].role), (1, FileRole::Member));
+        assert_eq!(again[0].token_sha256, "bb".repeat(32));
+        clients
+            .add("Laptop", Role::Owner, &"cc".repeat(32), time(3))
+            .unwrap();
+        let listed = clients.list().unwrap();
+        assert_eq!(
+            listed.iter().find(|c| c.name == "Laptop").unwrap().hook,
+            None
+        );
+        assert!(clients.remove("hook-dial").unwrap());
     }
 
     #[test]

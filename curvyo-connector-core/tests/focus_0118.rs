@@ -137,6 +137,7 @@ fn status(state: State, target: Option<[f64; 2]>, requested_by: Option<&str>) ->
         target: target.map(|t| t.map(Millimetres)),
         tool_change: None,
         addon_failure: None,
+        hook_armed: false,
     }
 }
 

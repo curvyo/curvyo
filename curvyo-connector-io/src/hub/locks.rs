@@ -74,7 +74,7 @@ fn subject(keys: &[SettingKey], all: bool) -> String {
 
 impl Hub {
     /// Whether the access table's role step applies: foreground mode has no roles.
-    fn role_of(inner: &Inner, peer: &Peer) -> Option<curvyo_connector_core::Role> {
+    pub(super) fn role_of(inner: &Inner, peer: &Peer) -> Option<curvyo_connector_core::Role> {
         (!matches!(inner.mode, HubMode::Foreground)).then_some(peer.role)
     }
 

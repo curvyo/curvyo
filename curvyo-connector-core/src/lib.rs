@@ -22,6 +22,9 @@ mod frame_text;
 pub mod gcode_line;
 mod gcode_words;
 mod handshake;
+mod input_config;
+mod input_event;
+mod input_restart;
 mod job_list;
 mod jog;
 mod jog_arm;
@@ -66,6 +69,12 @@ pub use frame_text::{
     FrameMoves, NotAFrame, check as check_frame, check_in as check_frame_in, check_spindle,
 };
 pub use handshake::{Handshake, Outcome, PROTOCOL_VERSION};
+pub use input_config::{InputConfig, MAX_INPUTS, check_inputs, input_environment};
+pub use input_event::{
+    ABS_HAT0X, ABS_HAT0Y, AXES, DialMap, EV_ABS, EV_KEY, EV_REL, InputEvent, JogIntent, Layout,
+    REL_DIAL, REL_WHEEL, STEPS, decode as decode_input_event, is_dial,
+};
+pub use input_restart::{MAX_BACKOFF, Restarts, STABLE};
 pub use job_list::{
     Chain, Dropped, End, Entry, Item, JobList, MAX_BYTES, MAX_ENTRIES, Restored, StopPoint,
     StoredCurrent, StoredList, next as chain_next, restore,
@@ -91,6 +100,7 @@ pub use launch::{
     SettingsIssue, StartStep, WAIT_SECONDS, decide, decide_start, file_name_for, local_address,
     sidecar_args,
 };
+pub use machine::HookDisarmCause;
 pub use machine::{
     Confirmation, Confirms, ControllerCommand, Event, ListLog, Machine, Options, Output, Peer,
     People, StartRule,
@@ -115,8 +125,8 @@ pub use service::{
 };
 pub use settings_catalogue::{CATALOGUE, CatalogueEntry, Editor, Group, Unit, entry_of, grouped};
 pub use settings_lock::{
-    APP_SOFTWARE, CTL_SOFTWARE, ClientKind, LockChange, LockEntry, MAX_LOCK_AT, MAX_LOCK_BY,
-    MAX_LOCKS, SettingLock, is_host_local, lock_change,
+    APP_SOFTWARE, ArmChange, CTL_SOFTWARE, ClientKind, HOOK_SOFTWARE, LockChange, LockEntry,
+    MAX_LOCK_AT, MAX_LOCK_BY, MAX_LOCKS, SettingLock, arm_change, is_host_local, lock_change,
 };
 pub use settings_table::{
     MAX_WRITE_ROWS, SETTING_TOLERANCE, SettingError, SettingKey, SettingResult, SettingText,

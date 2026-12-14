@@ -255,7 +255,7 @@ fn s2_c09_locks_in_the_configuration_raise_the_format_to_five() {
     // A format 4 file with a lock is the one an older version cannot read; this version names
     // nothing newer than 5.
     let mut newer = locked.clone();
-    newer.format = 7;
+    newer.format = 8;
     assert!(
         newer
             .validate()

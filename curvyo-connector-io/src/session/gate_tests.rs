@@ -184,6 +184,7 @@ fn a5_the_window_closes_by_the_injected_clock_and_nothing_reopens_it() {
         },
         addons: Vec::new(),
         locks: std::collections::BTreeMap::new(),
+        inputs: Vec::new(),
     };
     let peer: IpAddr = "192.168.1.30".parse().unwrap();
     let late = opened + Duration::from_secs(1800);

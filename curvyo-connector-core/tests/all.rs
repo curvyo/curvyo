@@ -25,6 +25,8 @@ mod acceptance_3q0n_s4_tester;
 mod acceptance_3q0n_s4c_tester;
 #[path = "acceptance_3q0n_s5_tester.rs"]
 mod acceptance_3q0n_s5_tester;
+#[path = "acceptance_3q0n_s6_tester.rs"]
+mod acceptance_3q0n_s6_tester;
 #[path = "addons_qg91.rs"]
 mod addons_qg91;
 #[path = "chunk_assembly.rs"]
@@ -55,6 +57,8 @@ mod golden_service_zxzg;
 mod handshake;
 #[path = "home_0118.rs"]
 mod home_0118;
+#[path = "hook_arm_3q0n_s6.rs"]
+mod hook_arm_3q0n_s6;
 #[path = "job_list_0132.rs"]
 mod job_list_0132;
 #[path = "jog_0118.rs"]

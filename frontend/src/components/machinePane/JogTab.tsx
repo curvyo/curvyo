@@ -22,6 +22,7 @@ import { useSafetyNotices } from "@/hooks/useSafetyNotices";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
 import { confirmKind, jobButtons } from "@/lib/connectorText";
 import { type JogRequest, DEFAULT_STEP, STEP_FEEDS, pressedStep, stepsOf } from "@/lib/jog";
+import { HOOK_FOOTER, hookArmed } from "@/lib/jogHook";
 import {
   type JogView,
   decodePress,
@@ -77,6 +78,8 @@ function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId
   const paired = isTauri && entry.link === "paired";
   const ownJog = status?.state.name === "Jogging";
   const cause = notice?.text ?? jogCause(entry, ownJog);
+  // The connector's own jog device, read only (slice 6): its name while it is armed.
+  const hook = hookArmed(status, paired) ? (entry.paired?.connectorName ?? "") : null;
   // The safety checklist of a focus pulse takes the pad's place (UX 6.4).
   const safety = useSafetyNotices();
   const notice1 = safety.due(view.family);
@@ -245,7 +248,7 @@ function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId
           ) : null}
         </section>
         <PointsSection points={points} model={model} />
-        <DevicesSection devices={devices} cause={armCause} zColumn={view.z_column} onReturnFocus={onReturnFocus} />
+        <DevicesSection devices={devices} hook={hook} cause={armCause} zColumn={view.z_column} onReturnFocus={onReturnFocus} />
       </div>
       <p role="status" className="sr-only">
         {spoken}
@@ -255,10 +258,20 @@ function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId
       </p>
       <footer className="flex h-11 shrink-0 items-center justify-between gap-2 border-t border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] px-3 text-xs text-[var(--toolbar-icon)]">
         <span data-jog-state>{notice?.text ?? stateLine(entry, cause)}</span>
-        {devices.anyArmed ? (
-          <span data-armed-footer className="flex flex-1 items-center gap-2 font-semibold">
-            <span aria-hidden className="size-2 rounded-full bg-[var(--armed-accent)]" />
-            Armed
+        {devices.anyArmed || hook !== null ? (
+          <span className="flex flex-1 items-center gap-3 font-semibold">
+            {devices.anyArmed ? (
+              <span data-armed-footer className="flex items-center gap-2">
+                <span aria-hidden className="size-2 rounded-full bg-[var(--armed-accent)]" />
+                Armed
+              </span>
+            ) : null}
+            {hook !== null ? (
+              <span data-armed-hook-footer className="flex items-center gap-2">
+                <span aria-hidden className="size-2 rounded-full bg-[var(--armed-accent)]" />
+                {HOOK_FOOTER}
+              </span>
+            ) : null}
           </span>
         ) : (
           <span className="flex-1" />

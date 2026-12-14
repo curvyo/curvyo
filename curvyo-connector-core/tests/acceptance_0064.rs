@@ -123,6 +123,7 @@ fn all_messages() -> Vec<Message> {
             target: None,
             tool_change: None,
             addon_failure: None,
+            hook_armed: false,
         },
         Message::Error {
             code: ErrorCode::Malformed,
@@ -441,6 +442,7 @@ fn p3_status_nulls_are_present() {
         target: None,
         tool_change: None,
         addon_failure: None,
+        hook_armed: false,
     })
     .unwrap();
     let v: Value = serde_json::from_str(&text).unwrap();
@@ -477,6 +479,7 @@ fn p3_status_with_job_and_position_round_trips() {
         target: None,
         tool_change: None,
         addon_failure: None,
+        hook_armed: false,
     };
     let text = encode(&msg).unwrap();
     assert_eq!(decode(&text).unwrap(), msg);

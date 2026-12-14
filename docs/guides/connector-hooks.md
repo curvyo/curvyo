@@ -122,3 +122,63 @@ On a grblHAL board with an analog output the laser writes `M67 E<output> Q<flow>
 Output "grblHAL", Air pump Drive "Controller (analog)"); the flow is the whole percent 0 to 100,
 which fits a PWM output set up for a 0 to 100 input range. **The scale on a real board is not
 verified in CI**; check it at the first run.
+
+## A jog device at the connector: the input hook `jog-input`
+
+A jog dial, a button box or a gamepad's D-pad plugged into the connector's computer jogs the machine
+with the app closed (`specs/3q0n-machine-setup-and-jog` slice 6, [ADR 2sak](../adr/2sak-connector-input-hooks-jog-device-at-the-connector.md)).
+Unlike an add-on hook it runs as long as the connector does and sends jogs as a client.
+
+1. **Install.** `jog-input` ships with the connector package as `/usr/lib/curvyo-connector/hooks/jog-input`
+   (the program `curvyo-hook-jog-input`, root, 0755). A hook of your own goes into
+   `/etc/curvyo-connector/hooks/`. The folder rules above apply.
+2. **Enable by name, on the connector's computer or from any owner's:**
+
+   ```text
+   curvyoctl hook add jog-input [--id dial] [--arg 2]
+   curvyoctl hook remove dial
+   ```
+
+   This edits `[[inputs]]` of `connector.toml` (configuration format 7; at most one per machine):
+
+   ```toml
+   [[inputs]]
+   id = "dial"           # [a-z0-9-]{1,32}; the hook's client is called hook-dial
+   hook = "jog-input"    # an installed hook's name
+   args = [2]            # the first jog step: 0 = 0.01 mm, 1 = 0.1, 2 = 1, 3 = 10, 4 = 50
+   ```
+
+   The connector makes the client `hook-<id>` (an owner) and starts the program after each start of
+   its own, with a new token on the first line of the program's stdin, never in its environment. The
+   program is started again after an exit, 1, 2, 4 ... 60 seconds later. `curvyoctl hook remove`
+   revokes the client at once. To refuse everything the hook sends, change the client's role in
+   `clients.json` to `member`: it gets `OwnerRequired`, as a member's app does.
+3. **Arm it, at the connector.** The hook moves nothing until it is armed:
+
+   ```text
+   curvyoctl jog arm       # only from curvyoctl on the connector's own computer
+   curvyoctl jog status
+   curvyoctl jog disarm
+   ```
+
+   From another computer, from the app, or from the hook itself `arm` is refused with `ArmLocalOnly`.
+   The arm ends after 10 minutes without a jog (any jog renews it), at a job start, a Hold, an alarm or
+   a door, when the controller is lost, when the device is unplugged or the program ends (a running jog
+   is cancelled with `0x85`), and when the connector restarts. Each call is a line in `admin.log`
+   (`jog-armed`, `jog-disarmed` with the cause, `jog-arm-status`). The app's Jog tab shows the armed
+   state read-only ("Armed (hook)").
+4. **What it reads.** A gamepad under `/dev/input/by-id/*-event-joystick`, else a dial (an input device
+   with `REL_DIAL` and no `REL_X`). Plain reads of the `input_event` records (24 bytes on 64-bit, 16 on
+   32-bit ARM), no grab, no `ioctl`. A dial tick is one step on the selected axis (X, Y); button
+   `BTN_SOUTH` or `BTN_0` changes the axis, `BTN_EAST` or `BTN_1` the step; the D-pad holds a jog while
+   pressed. Analog sticks and keyboards are not read (each needs an `ioctl`). With no device the program
+   exits (4) and is started again later.
+5. **On the Raspberry Pi's unit** the unit's `DevicePolicy=closed` needs a drop-in, as the PWM hook's:
+
+   ```ini
+   [Service]
+   DeviceAllow=char-input r
+   SupplementaryGroups=input
+   ```
+
+   Not verified on a real Pi (`docs/technical-debt.md`).
