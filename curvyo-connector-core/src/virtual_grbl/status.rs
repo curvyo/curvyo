@@ -29,6 +29,12 @@ pub(super) fn state_word(g: &VirtualGrbl) -> &'static str {
         "Home"
     } else if g.alarmed() {
         "Alarm"
+    } else if g.door {
+        if g.hold.is_some_and(|left| left > 0.0) {
+            "Door:2"
+        } else {
+            "Door:1"
+        }
     } else if let Some(left) = g.hold {
         if left <= 0.0 { "Hold:0" } else { "Hold:1" }
     } else if g.running.is_some_and(|r| r.jog) {
@@ -45,8 +51,8 @@ fn axes(p: [f64; 3]) -> String {
 }
 
 /// Prints the status report: state, `MPos` (or `WPos`, machine less the offsets, when `$10` bit 0
-/// is off), `Bf` when bit 1 is on, `FS`, `WCO` now and then with `MPos`, and `A` while the
-/// spindle turns.
+/// is off), `Bf` when bit 1 is on, `FS`, `WCO` now and then in either frame (GRBL 1.1
+/// `report.c`), and `A` while the spindle turns.
 pub(super) fn report(g: &mut VirtualGrbl) {
     let mask = g.settings.report_mask();
     let p = position_of(g);
@@ -74,7 +80,7 @@ pub(super) fn report(g: &mut VirtualGrbl) {
         g.spindle.1
     };
     let _ = write!(text, "|FS:{feed:.0},{rpm:.0}");
-    if mask & 1 == 1 && g.reports.is_multiple_of(10) {
+    if g.reports.is_multiple_of(10) {
         let _ = write!(text, "|WCO:{}", axes(wco));
     }
     match g.spindle.0 {

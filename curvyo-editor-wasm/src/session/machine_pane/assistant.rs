@@ -19,7 +19,7 @@ use crate::session::Session;
 const AXES: [Axis; 3] = [Axis::X, Axis::Y, Axis::Z];
 
 /// The `$` number of `target` (ADR s0nm decision 4: the GRBL family).
-fn key_of(target: Target) -> SettingKey {
+pub(super) fn key_of(target: Target) -> SettingKey {
     let index = |a: Axis| match a {
         Axis::X => 0,
         Axis::Y => 1,
@@ -35,7 +35,7 @@ fn key_of(target: Target) -> SettingKey {
     })
 }
 
-fn all_targets() -> Vec<Target> {
+pub(super) fn all_targets() -> Vec<Target> {
     let mut all = Vec::new();
     for a in AXES {
         all.push(Target::MaxRate(a));
@@ -127,7 +127,7 @@ struct SetupView {
 }
 
 impl Session {
-    fn shape_of(&self, id: &str) -> Option<(Kind, MachineShape)> {
+    pub(super) fn shape_of(&self, id: &str) -> Option<(Kind, MachineShape)> {
         if let Some(record) = self.manufacturing.cnc.find(id) {
             return Some((Kind::Mill, record.shape));
         }
@@ -170,7 +170,7 @@ impl Session {
         let proposed = propose(kind, shape, &model.current());
         for p in proposed.proposals {
             let key = key_of(p.target);
-            if p.mark == Mark::YourValue || model.hand.contains(&key) {
+            if p.mark == Mark::YourValue || model.hand.contains(&key) || model.ran.contains(&key) {
                 continue;
             }
             if model.locks.contains_key(&key) {
@@ -206,6 +206,9 @@ impl Session {
             return false;
         }
         self.store_shape(id, shape, now_ms);
+        let model = self.pane_model(id);
+        model.ran.clear();
+        model.baseline.clear();
         self.apply_proposals(id);
         true
     }

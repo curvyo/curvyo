@@ -60,6 +60,7 @@ pub struct Executed {
 
 /// The virtual GRBL 1.1.
 #[derive(Debug, Clone)]
+#[allow(clippy::struct_excessive_bools)] // GRBL's own independent flags (lock, alarm, pause, door).
 pub struct VirtualGrbl {
     settings: GrblSettings,
     rx: Vec<u8>,
@@ -77,6 +78,8 @@ pub struct VirtualGrbl {
     critical: bool,
     /// Seconds left until a feed hold is complete.
     hold: Option<f64>,
+    /// The safety door (`0x84`) was opened: GRBL stands in `Door` until the cycle start.
+    door: bool,
     homing: Option<f64>,
     dwell: Option<f64>,
     reports: u32,
@@ -116,6 +119,7 @@ impl VirtualGrbl {
             spindle: (Spindle::Off, 0.0),
             critical: false,
             hold: None,
+            door: false,
             homing: None,
             dwell: None,
             reports: 0,
@@ -214,6 +218,7 @@ impl VirtualGrbl {
                 b'!' => self.feed_hold(),
                 b'~' => self.cycle_start(),
                 0x18 => self.reset(),
+                0x84 => self.safety_door(),
                 0x85 => self.jog_cancel(),
                 0x9E => self.toggle_spindle_stop(),
                 0x80..=0xFF => {}
@@ -226,7 +231,8 @@ impl VirtualGrbl {
     }
 
     /// `!`: holds a running job; a running jog is cancelled instead and GRBL goes back to Idle
-    /// (GRBL 1.1 `protocol.c`: a hold never makes a jog `Hold`, the receive buffer stays).
+    /// (GRBL 1.1 `protocol.c`: a hold never makes a jog `Hold`, the receive buffer stays). In
+    /// `Idle` the hold is complete at once (`Hold:0`) and a `$J=` line is refused until `~`.
     fn feed_hold(&mut self) {
         if self.running.is_some_and(|r| r.jog) {
             self.jog_cancel();
@@ -235,12 +241,37 @@ impl VirtualGrbl {
         if self.hold.is_none() && self.homing.is_none() && self.moving() {
             let accel = self.running.map_or(1.0, |r| r.block.accel);
             self.hold = Some(self.speed_now() / accel);
+        } else if self.hold.is_none() && self.homing.is_none() && !self.alarmed() {
+            self.hold = Some(0.0);
         }
+    }
+
+    /// `0x84`, the safety door: a running jog is cancelled (its planned blocks flushed) and GRBL
+    /// stands in `Door`; a job decelerates as in a hold. The virtual door has no switch: the
+    /// cycle start (`~`) closes it and resumes (GRBL 1.1 `protocol.c`, `EXEC_SAFETY_DOOR`).
+    fn safety_door(&mut self) {
+        if self.homing.is_some() || self.alarmed() {
+            return;
+        }
+        if self.running.is_some_and(|r| r.jog) {
+            self.jog_cancel();
+        }
+        if self.hold.is_none() {
+            let accel = self.running.map_or(1.0, |r| r.block.accel);
+            self.hold = Some(self.speed_now() / accel);
+        }
+        self.door = true;
+    }
+
+    /// Whether a hold or the door keeps GRBL out of `Idle`: a `$J=` line is refused (`error:8`).
+    pub(super) fn suspended(&self) -> bool {
+        self.hold.is_some() || self.door
     }
 
     fn cycle_start(&mut self) {
         if self.hold.is_some_and(|left| left <= 0.0) {
             self.hold = None;
+            self.door = false;
             if let Some(spindle) = self.spindle_stopped.take() {
                 self.spindle = spindle;
             }
@@ -290,6 +321,7 @@ impl VirtualGrbl {
         self.planned = self.pos;
         self.speed_sq = 0.0;
         self.hold = None;
+        self.door = false;
         self.homing = None;
         self.dwell = None;
         self.paused = false;
@@ -490,3 +522,5 @@ mod tests_bn46;
 mod tests_c6;
 #[cfg(test)]
 mod tests_c7;
+#[cfg(test)]
+mod tests_s4b;

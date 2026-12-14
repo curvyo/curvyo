@@ -8,6 +8,7 @@ use curvyo_connector_core::{Event, Millimetres};
 use crate::grbl::controller::GrblController;
 use crate::grbl::home::Owed;
 use crate::grbl::identify::RESET;
+use crate::grbl::jog::JOG_CANCEL;
 use crate::grbl::reply::Report;
 use crate::grbl::stream::Hold;
 use crate::grbl::texts;
@@ -298,7 +299,10 @@ impl GrblController {
             self.deferred_alarm = true;
             return;
         }
-        self.jog = None;
+        if self.jog.take().is_some() {
+            // GRBL takes no `$J=` in an alarm; the cancel is for a line it may still hold.
+            self.out.push(JOG_CANCEL);
+        }
         self.pulse = None;
         let _waiting = self.recheck.take();
         if self.stream.take().is_some() {
@@ -320,7 +324,10 @@ impl GrblController {
             // The stop's reset, or any reset while a stop waits (even in its hold step): the
             // controller restarted, so the stop is done.
             self.finish_stop();
-        } else if self.expect_banner {
+            return;
+        }
+        self.end_jog_on_reset();
+        if self.expect_banner {
             self.expect_banner = false;
         } else if let Some(recheck) = self.recheck.take() {
             // Reset while the restart waited for its `$$`: nothing of it went out.
@@ -335,10 +342,23 @@ impl GrblController {
                 detail,
             });
         } else {
-            // A reset nobody here asked for: the position is not trusted, a jog or pulse is over.
-            self.jog = None;
+            // A reset nobody here asked for: the position is not trusted, a pulse is over.
             self.pulse = None;
             self.events.push(Event::ControllerReset);
+        }
+    }
+
+    /// A reset the stop did not send ends a jog or path at once: the cancel for good measure,
+    /// no further line, and the job machine is told why (`specs/3q0n` S4b-C9).
+    fn end_jog_on_reset(&mut self) {
+        let Some(run) = self.jog.take() else {
+            return;
+        };
+        self.out.push(JOG_CANCEL);
+        if !run.told() {
+            self.events.push(Event::JogFailed {
+                detail: texts::JOG_RESET.to_owned(),
+            });
         }
     }
 

@@ -7,6 +7,10 @@ mod enabling;
 mod jog;
 mod locks;
 mod points;
+mod test_run;
+mod test_run_legs;
+mod test_run_view;
+mod test_run_wire;
 mod view;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -61,6 +65,11 @@ pub struct SettingsModel {
     /// Locked rows a Load or the assistant would have changed: "locked, not changed" until the
     /// next read or load.
     not_changed: BTreeSet<SettingKey>,
+    /// The rows a test run wrote: the assistant leaves them as the run left them (slice 4b).
+    ran: BTreeSet<SettingKey>,
+    /// The values the kept rows of the last run had before it: the rows draw their dots against
+    /// them until the next run, a Stop or a revert (S4b-C7).
+    baseline: BTreeMap<SettingKey, SettingText>,
 }
 
 /// The models of every profile the pane was opened for.
@@ -69,6 +78,8 @@ pub struct MachinePane {
     models: BTreeMap<String, SettingsModel>,
     /// The Jog tab's points per profile (`points.rs`).
     points: BTreeMap<String, points::PointsModel>,
+    /// The Set up tab's test run per profile (`test_run.rs`).
+    runs: BTreeMap<String, test_run::TestRunModel>,
 }
 
 /// What a read answer carries (the app's `ReadAnswer::Read` without its tag).
@@ -264,6 +275,9 @@ impl Session {
                 model.set_edit(key, text);
             }
         }
+        if !old {
+            self.test_run_read_taken(id);
+        }
         self.pane_model(id).forget_ended();
         self.apply_proposals(id);
         self.read_machine_of(id, &fill_json(&answer.settings), now_ms);
@@ -311,6 +325,7 @@ impl Session {
         self.pane_model(id).forget_ended();
         self.apply_proposals(id);
         if fresh {
+            self.test_run_read_taken(id);
             self.read_machine_of(id, &fill_json(&settings), now_ms);
         }
         true
@@ -388,7 +403,17 @@ impl Session {
             model.refused = None;
         }
         model.touched(&key);
-        model.edits.remove(&key).is_some()
+        if model.edits.remove(&key).is_some() {
+            return true;
+        }
+        // A row a test run kept: reverting wants the value from before the run back.
+        match model.baseline.remove(&key) {
+            Some(before) => {
+                model.set_edit(key, before);
+                true
+            }
+            None => false,
+        }
     }
 
     /// Load: the rows of the file become edits (nothing is written). `{"error"}` when the file
@@ -519,5 +544,9 @@ mod locks_tests;
 mod points_tests;
 #[cfg(test)]
 mod program_tests;
+#[cfg(test)]
+mod test_run_gate_tests;
+#[cfg(test)]
+mod test_run_tests;
 #[cfg(test)]
 mod tests;

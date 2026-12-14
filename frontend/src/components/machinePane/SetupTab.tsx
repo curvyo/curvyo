@@ -1,19 +1,25 @@
 // The Machine pane's Set up tab (`specs/3q0n-machine-setup-and-jog` slice 1b, UX notes section 2):
 // a few questions about what the machine looks like, and at the end the safe start values as
 // changed rows. It never writes by itself: Write is the Settings tab's Write for these rows.
-import { ArrowRight, ArrowUp, CircleCheck, CircleHelp, SlidersHorizontal, Undo2, Upload } from "lucide-react";
+import { ArrowRight, ArrowUp, CircleCheck, CircleHelp, SlidersHorizontal, Square, Undo2, Upload } from "lucide-react";
 import { RadioGroup } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
 
 import { EntryField } from "@/components/panel/EntryField";
 import { LockGlyph, NumberValue, type RowCommands } from "@/components/machinePane/SettingRows";
+import { TestRunStep } from "@/components/machinePane/TestRunStep";
 import { Button } from "@/components/ui/button";
 import { GLYPH, iconButtonClass } from "@/components/ui/looks";
 import { AlertLine } from "@/components/ui/notice";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Tooltip } from "@/components/ui/tooltip";
+import { useMachineControls } from "@/hooks/useMachineControls";
 import type { SettingsIo } from "@/hooks/useMachineSettingsIo";
+import { useTestRun } from "@/hooks/useTestRun";
+import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
 import { groupedValue } from "@/lib/machineSettingsView";
+import { runFooter } from "@/lib/machineTestRunView";
+import { isTauri } from "@/platform/host";
 import {
   type AnswerField,
   type Answers,
@@ -179,6 +185,8 @@ function ProposalRow({ row, narrow, commands }: { row: SetupRow; narrow: boolean
 
 export function SetupTab({
   profileId,
+  address,
+  workbenches,
   view,
   io,
   narrow,
@@ -186,6 +194,8 @@ export function SetupTab({
   onReturnFocus,
 }: {
   profileId: string;
+  address: string;
+  workbenches: WorkbenchesApi;
   view: SetupView;
   io: SettingsIo;
   narrow: boolean;
@@ -194,8 +204,10 @@ export function SetupTab({
   onReturnFocus: () => void;
 }) {
   const mill = view.mill;
+  const controls = useMachineControls(profileId, address, isTauri);
+  const testRun = useTestRun(profileId, address, controls, io, workbenches);
   // A profile that has answers opens on its last step; a new one on the first.
-  const [step, setStep] = useState(view.has_answers ? STEPS.length - 1 : 0);
+  const [step, setStep] = useState(view.has_answers ? STEPS.indexOf("values") : 0);
   const [draft, setDraft] = useState<Answers>(view.answers);
   const byKey = useRef(false);
   const body = useRef<HTMLDivElement>(null);
@@ -301,6 +313,7 @@ export function SetupTab({
     return null;
   };
 
+  const stopOn = testRun.moving || (testRun.view?.stop ?? false) || controls.entry.status?.state.name === "Jogging";
   const first = view.rows.find((r) => r.mark !== "your_value" && r.changed)?.key ?? null;
   const writeCause = view.write.cause;
   return (
@@ -396,6 +409,15 @@ export function SetupTab({
                         >
                           Show in Settings
                         </Button>
+                        <Button
+                          icon={ArrowRight}
+                          onClick={(event) => {
+                            byKey.current = event.detail === 0;
+                            setStep(step + 1);
+                          }}
+                        >
+                          Next
+                        </Button>
                       </div>
                       {view.failure ? (
                         <div className="mt-2">
@@ -403,6 +425,8 @@ export function SetupTab({
                         </div>
                       ) : null}
                     </div>
+                  ) : stepId === "test" ? (
+                    <TestRunStep run={testRun} commands={commands} narrow={narrow} onShowInSettings={onShowInSettings} onReturnFocus={onReturnFocus} />
                   ) : (
                     <>
                       {questions(stepId)}
@@ -430,7 +454,23 @@ export function SetupTab({
           })}
         </ol>
       </div>
-      <footer className={`flex h-8 shrink-0 items-center border-t px-3 text-xs text-[var(--panel-muted-fg)] ${EDGE}`}>{stepFooter(step)}</footer>
+      <footer className={`flex h-8 shrink-0 items-center justify-between border-t px-3 text-xs text-[var(--panel-muted-fg)] ${EDGE}`}>
+        <span>{STEPS[step] === "test" ? runFooter(stepFooter(step), testRun.view) : stepFooter(step)}</span>
+        {STEPS[step] === "test" ? (
+          <Button
+            variant="destructive"
+            size="bar"
+            icon={Square}
+            aria-disabled={stopOn ? undefined : true}
+            aria-description={stopOn ? undefined : "Nothing to stop"}
+            onClick={() => {
+              if (stopOn) testRun.stop();
+            }}
+          >
+            Stop
+          </Button>
+        ) : null}
+      </footer>
     </div>
   );
 }

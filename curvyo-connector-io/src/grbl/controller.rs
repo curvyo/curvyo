@@ -322,8 +322,8 @@ impl GrblController {
     }
 
     fn poll_period(&self) -> Duration {
-        if self.holding() {
-            // A hold writes once per report (`specs/3q0n` S4-C7).
+        if self.holding() || self.pathing() {
+            // A hold writes once per report (`specs/3q0n` S4-C7), a path one leg (S4b-C9).
             return self.timing.poll_fast.min(crate::grbl::jog::HOLD_SLICE);
         }
         if self.stream.is_some()

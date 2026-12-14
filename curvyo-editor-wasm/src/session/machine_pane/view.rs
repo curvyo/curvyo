@@ -135,7 +135,13 @@ pub(super) fn row_of(model: &SettingsModel, key: &SettingKey, owner: bool, axes:
     let edit = model.edits.get(key);
     let lock = model.locks.get(key);
     let shown = model.shown(key);
-    let changed = edit.is_some_and(|e| read.is_none_or(|r| !same(r, e)));
+    let edited = edit.is_some_and(|e| read.is_none_or(|r| !same(r, e)));
+    // A row a test run kept differs from the value before the run (S4b-C7).
+    let drift = model
+        .baseline
+        .get(key)
+        .filter(|b| edit.is_none() && read.is_some_and(|r| !same(r, b)));
+    let changed = edited || drift.is_some();
     let numeric = shown.is_none_or(|s| s.number().is_some());
     let kind = match (entry.map(|e| e.editor), numeric) {
         (_, false) => "text",
@@ -152,7 +158,7 @@ pub(super) fn row_of(model: &SettingsModel, key: &SettingKey, owner: bool, axes:
         value: shown.map(ToString::to_string).unwrap_or_default(),
         unit: entry.map_or("", |e| e.unit.label()),
         was: if changed && lock.is_none() {
-            read.map(ToString::to_string)
+            drift.or(read).map(ToString::to_string)
         } else {
             None
         },

@@ -288,7 +288,7 @@ impl Session {
         (h > 0.0).then_some(h)
     }
 
-    fn points_rates(&self, id: &str) -> ([Option<Feed>; 3], Option<TravelBox>) {
+    pub(super) fn points_rates(&self, id: &str) -> ([Option<Feed>; 3], Option<TravelBox>) {
         let table: SettingsTable = self
             .machine_pane
             .models

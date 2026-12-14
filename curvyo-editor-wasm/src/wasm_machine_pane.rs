@@ -158,6 +158,36 @@ impl WasmSession {
             .machine_points_own_delete(id, index as usize, millis(now_ms))
     }
 
+    /// The Test runs step of profile `id` as JSON (UX 8); `ctx` is the link JSON plus the head's
+    /// `at`, `homed` and `hold`. A member gets `{"available":false}`.
+    pub fn machine_test_run_view_json(&self, id: &str, ctx: &str) -> String {
+        self.session.machine_test_run_view_json(id, ctx)
+    }
+
+    /// A change of state or link told to the run of `id`: the actions it asks for as
+    /// `{"actions":[..]}`.
+    pub fn machine_test_run_sync(&mut self, id: &str, ctx: &str) -> String {
+        self.session.machine_test_run_sync(id, ctx)
+    }
+
+    /// One event of the Test runs step; the actions to do as `{"actions":[..]}`, `{}` for an
+    /// event that is not one.
+    pub fn machine_test_run_event(
+        &mut self,
+        id: &str,
+        event: &str,
+        ctx: &str,
+        now_ms: f64,
+    ) -> String {
+        self.session
+            .machine_test_run_event(id, event, ctx, millis(now_ms))
+    }
+
+    /// The legs of the run's pattern from the head: `{"legs":[..]}` or `{"error"}`.
+    pub fn machine_test_run_legs_json(&self, id: &str, ctx: &str) -> String {
+        self.session.machine_test_run_legs_json(id, ctx)
+    }
+
     /// The Set up tab of profile `id` as JSON; `link` is as the Settings tab's. A member gets
     /// `{"available":false}`.
     pub fn machine_setup_view_json(&self, id: &str, link: &str) -> String {
