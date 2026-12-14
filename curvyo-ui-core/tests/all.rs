@@ -137,6 +137,8 @@ mod acceptance_0149;
 mod acceptance_0152_rework_tester;
 #[path = "acceptance_0152_tester.rs"]
 mod acceptance_0152_tester;
+#[path = "acceptance_0180_export_tester.rs"]
+mod acceptance_0180_export_tester;
 #[path = "acceptance_advanced_selection_tester.rs"]
 mod acceptance_advanced_selection_tester;
 #[path = "acceptance_corner_radii_part2_tester.rs"]
