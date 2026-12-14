@@ -541,7 +541,12 @@ pub(super) fn read_versions_between(
 
 /// The touched objects at the version `guard` holds.
 fn read_snapshot(guard: &Detached<'_>, touched: &Touched) -> Snapshot {
-    let nodes: BTreeMap<TreeID, NodeAt> = touched.nodes().map(|id| (id, guard.node(id))).collect();
+    // A node the step only changed is read by the keys it wrote: the others are equal at both
+    // versions, and the restore skips equal keys anyway.
+    let nodes: BTreeMap<TreeID, NodeAt> = touched
+        .nodes()
+        .map(|id| (id, guard.node_with(id, touched.keys.get(&id))))
+        .collect();
     // The children of the parents of created, deleted and moved objects, in z-order: where a
     // returning object finds its neighbours. Each node is read once, for both.
     let mut siblings = BTreeMap::new();
