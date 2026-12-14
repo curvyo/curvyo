@@ -37,3 +37,7 @@ Tab order: Dash presets, Dashes field, **Fit dashes to corners**, Join. Enter an
 - **D2** Symbol `SquareDashed`.
 - **D3** State and press cover the dashed strokes of the selection only.
 - **D4** Changing the pattern keeps the switch's value.
+
+## 6. Slice 2
+
+Architect, 2026-12-14: no new UI. Criterion 15's "Export as paths" is the existing **Strokes as paths** switch of Export SVG (`0024` criterion 146); nothing changes in the dialog or the Style tab.

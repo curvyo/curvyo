@@ -28,4 +28,33 @@ Status: Proposed (architect, 2026-12-07), slice 1 (criteria 1 to 14) with the de
 - `curvyo-geometry-core`: unit tests per criterion 2 to 9 on `fitted_dash_spans`; criterion 7's rounded rectangle compares the corner spans mirrored within 0.01 mm.
 - Criterion 12: one test builds the canvas dashes (render-core) and the job's Stroke burn for the same outline and compares the span ends within 0.01 mm.
 - Criterion 13: a CPU-time test in `curvyo-editor-wasm/tests/cpu_time/` (1,000-node path, node drag frame, at most 16 ms).
-- Slice 2 (SVG `curvyo:dash-fit`, export as paths) gets its notes when it is scheduled.
+- Slice 2 (SVG `curvyo:dash-fit`, export as paths): see "Slice 2 (2026-12-14)" below.
+
+## Slice 2 (2026-12-14)
+
+Criteria 15 to 18 with Frage 565 A and 564 A (defaults). No new ADR, no new crate, no new dependency, no new wasm surface or option: the existing Strokes as paths switch of Export SVG (`SvgExportOptions::strokes_as_paths`, `0024` criterion 146) is the "Export as paths" of criterion 15. Builds on `specs/0024-svg-import-export` (profile v1 of `docs/svg-import.md`, the shadow agreement rule) and decisions 4 to 6 above.
+
+### Already true on main (slice 1, PR #627)
+
+- **Criterion 15, paths branch.** Strokes as paths goes `svg_export_parts.rs` → `stroke_to_path_plan::stroke_outline_anchors` → `stroke_area.rs`, which builds `StrokeShape { dash_fit: stroke.dash_fit, .. }` → `fitted_dash_pieces`. So the closed dash shapes are already the fitted ones (decision 6). Not covered by any test: the only golden, `export_strokes_paths`, imports a foreign `stroke-dasharray` and pins `dash_fit: false` (unfitted dashes).
+- **Criterion 16, foreign half.** `svg_import_style.rs` sets `dash_fit: style.dash.is_empty()`: any `stroke-dasharray` reads OFF, a solid stroke keeps the default. Pinned by `curvyo-ui-core/tests/fixtures/svg/dashed_strokes.document.json` (`"dash_fit": false`).
+- **Criterion 18.** Landed as `format_version` 104 (`document.rs` doc block, golden `curvyo-document-core/tests/fixtures/dash_fit_v104.curvyo`, `dash_fit_format_tests.rs`) before ADR dqvc froze the number at 110; it is not a `features.rs` entry and needs none (ADR dqvc applies to content added after the freeze). Slice 2 adds nothing to the `.curvyo` file.
+
+### Decisions
+
+S1. **Attribute `curvyo:dash-fit="1"`** **(Proposal)**: value `1`, as the profile's only boolean `curvyo:guides="1"`, not the spec's earlier `"true"`. Written only for ON on an element whose stroke is on and has a pattern; OFF and solid write nothing. Same namespace handling as every `curvyo:` attribute: written with the `curvyo:` prefix (the root always declares `xmlns:curvyo="urn:curvyo:svg:1"`, `write.rs`), read by namespace URI through `shadow::curvyo(node, "dash-fit")`, and only when the root says `curvyo:format="1"` (`shadow::profile_on`).
+S2. **Profile stays `curvyo:format="1"`** **(Proposal)**: a new row, not a change of an existing row. A v1 reader that does not know it ignores it and reads the plain dasharray OFF, which is the look the file draws everywhere: no damage (the reasoning of ADR dqvc's `Optional`). `docs/svg-import.md` "Profile v1 reference" gets the row and one sentence: a row that an older reader may ignore without damage is added to v1; a changed row is still format 2.
+S3. **Where it is written.** `curvyo-svg-core/src/export.rs`: `Shadow` gains `pub dash_fit: bool` (doc "`curvyo:dash-fit`: the stroke's pattern is fitted to the corners (`0180`)", `Default` false). `write_leaf.rs` `shadow()`: emitted after `curvyo:dash`, before `curvyo:markers` (fixed order). Filled in `curvyo-ui-core/src/svg_export_leaf.rs` `export_stroke`: `shadow.dash_fit = s.dash_fit && !s.dash.is_solid()`. Two places copy or strip shadow fields one by one and must name the new field:
+   - `svg_export.rs` `shape_leaf`, the `ObjectSnapshot::Primitive` arm (~line 587): copies `stroke_width`, `dash`, `markers` from `stroke_shadow`; add `shadow.dash_fit = stroke_shadow.dash_fit`, or the customer's rounded rectangle loses the attribute.
+   - `svg_export_parts.rs` `split()`: `fill_shadow` strips the stroke attributes from the fill part; add `dash_fit: false`. The stroke-outline part already gets `Shadow::default()`, so under Strokes as paths no `curvyo:dash-fit` is written (there is no dasharray to fit).
+   - Text keeps writing no shadow (`svg_export_text.rs` takes `export_style(..).0`); dashes along text are out of scope.
+S4. **Where it is read.** `curvyo-svg-core/src/shadow.rs` `read_shadow`: `dash_fit: curvyo(node, "dash-fit").map(str::trim) == Some("1")`; any other value reads false. `curvyo-ui-core/src/svg_import_shadow.rs` `apply_shadow_style` (runs after `svg_import_style.rs` set OFF): `dash_fit` is set ON only when the shadow says so, the leaf's stroke is on and `leaf.style.dash` is not empty (the agreement rule: the attribute fits a pattern the file has). So a foreign dasharray reads OFF, a Curvyo one reads ON, and a stray attribute on a solid stroke changes nothing.
+
+### Golden files and tests (CLAUDE.md §5)
+
+- New export document in `curvyo-svg-core/tests/fixtures/export/` (found by `curvyo-editor-wasm/tests/svg_export_golden.rs` `ac153_…` by name): `export_dash_fit.source.svg`, hand-written with `curvyo:format="1"`: a rounded rectangle 60 x 40 r 8 at width 1 with `stroke-dasharray="6 4"` and `curvyo:dash-fit="1"` (ON), a closed path with a pattern and no attribute (OFF), a solid stroke with a stray `curvyo:dash-fit="1"` (stays solid). Its `.document.json` pins ON, OFF, default; its `.exported.svg` pins the plain dasharray plus the attribute on the ON element only (criteria 15, 16).
+- The same content as `export_dash_fit_paths.source.svg` with `export_dash_fit_paths.options` = `strokes_as_paths`: `.exported.svg` pins the fitted dash shapes (criterion 15, paths branch, criterion 3/7 look).
+- `curvyo-svg-core/tests/fixtures/export/curvyo_all.svg` changes: `path1` (default style, dasharray `0.3 0.6 0.15`) gains `curvyo:dash-fit="1"`; regenerate with `CURVYO_UPDATE_GOLDEN=1` and name the diff in the PR. Existing import-based goldens (`export_strokes_paths`, `dashed_strokes`, `fixtures/export/real/`) stay byte-identical: their dasharrays are foreign and read OFF.
+- `curvyo-ui-core/tests/svg_round_trip.rs` `style_text` adds `s.stroke.dash_fit` for a stroke with a pattern. Today it leaves it out, which is why ON round-trips to OFF unnoticed; with it, `ac62_ac63_…` and the property test cover criterion 16 (both halves through the generated styles, `Style::default()` ON).
+- Unit tests: `curvyo-svg-core/src/shadow.rs` (`"1"` reads, `"true"`, `"0"`, empty and absent read false, without the profile not read); `svg_import_shadow.rs` (the agreement rule: no dasharray, stroke off).
+- Existing tests that export a dashed `Style::default()` stroke and compare exact text may gain the attribute; update the expectation, do not set the fit OFF to hide it.
