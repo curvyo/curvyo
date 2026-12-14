@@ -52,6 +52,19 @@ impl PublicUrl {
             .unwrap_or(if self.https { 443 } else { 80 })
     }
 
+    /// The origin a browser sends in `Origin`: lower-case scheme and host, the port only when it
+    /// is not the scheme's default (ADR k68q note 2026-12-14 decision 7).
+    #[must_use]
+    pub fn origin(&self) -> String {
+        let scheme = if self.https { "https" } else { "http" };
+        let default = if self.https { 443 } else { 80 };
+        let host = self.host().to_ascii_lowercase();
+        match self.port() {
+            port if port == default => format!("{scheme}://{host}"),
+            port => format!("{scheme}://{host}:{port}"),
+        }
+    }
+
     /// Whether the host is this computer (`localhost`, `127.0.0.0/8`, `::1`): no other computer
     /// can reach what is announced there.
     #[must_use]
@@ -118,6 +131,22 @@ impl FromStr for PublicUrl {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The origin of a browser's `Origin` header: lower case, default port left out.
+    #[test]
+    fn the_origin_is_lower_case_without_the_default_port() {
+        for (text, origin) in [
+            ("https://Cloud.Example.com/", "https://cloud.example.com"),
+            ("https://cloud.example.com:443", "https://cloud.example.com"),
+            ("HTTPS://cloud.lan:8443", "https://cloud.lan:8443"),
+            ("http://localhost:8787", "http://localhost:8787"),
+            ("http://127.0.0.1:80", "http://127.0.0.1"),
+            ("https://[2001:db8::1]", "https://[2001:db8::1]"),
+        ] {
+            let url: PublicUrl = text.parse().unwrap();
+            assert_eq!(url.origin(), origin, "{text}");
+        }
+    }
 
     #[test]
     fn hosts_and_ports_are_public_urls() {

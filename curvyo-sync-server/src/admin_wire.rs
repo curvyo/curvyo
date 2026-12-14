@@ -1,10 +1,15 @@
 //! The admin socket's messages: one JSON line each way (ADR 1zr0 note 2026-12-13 decision 5).
 
-use curvyo_account_core::{Bytes, InstanceSettings, SettingKey};
+use curvyo_account_core::{Effective, InstanceSettings, Login, SettingKey, SettingValue};
 use curvyo_sync_core::RoomId;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+pub(crate) use crate::admin_wire_accounts::{AccountRow, IdentityRow};
+use crate::admin_wire_accounts::{
+    effective_json, parse_effective, parse_key, parse_settings, parse_value, settings_json,
+    value_json,
+};
 use crate::store::{room_from_hex, room_hex};
 
 /// The most bytes of a request line; a longer one is `invalid`.
@@ -19,8 +24,12 @@ pub(crate) enum ErrorWord {
     Invalid,
     /// The server could not write what the request changes; nothing was changed.
     Store,
-    /// The command is not one of the four.
+    /// The command is not one the server knows.
     UnknownCommand,
+    /// Login cannot be turned on: no `[[oidc]]` provider is configured.
+    NoProvider,
+    /// Login cannot be turned on: `public_url` is missing or not `https`.
+    NoHttps,
 }
 
 impl ErrorWord {
@@ -30,6 +39,8 @@ impl ErrorWord {
             Self::Invalid => "invalid",
             Self::Store => "store",
             Self::UnknownCommand => "unknown-command",
+            Self::NoProvider => "no-provider",
+            Self::NoHttps => "no-https",
         }
     }
 
@@ -39,13 +50,15 @@ impl ErrorWord {
             Self::Invalid,
             Self::Store,
             Self::UnknownCommand,
+            Self::NoProvider,
+            Self::NoHttps,
         ]
         .into_iter()
         .find(|e| e.word() == word)
     }
 }
 
-/// One request: `rooms`, `delete-room`, `settings` or `settings-set`.
+/// One request: `rooms`, `delete-room`, `settings`, `settings-set`, `accounts` or `identities`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Request {
     /// List the rooms.
@@ -54,11 +67,22 @@ pub(crate) enum Request {
     DeleteRoom(RoomId),
     /// Read the instance settings.
     Settings,
-    /// Set (or, with `None`, unset) one setting.
+    /// Set one setting.
     SettingsSet {
         key: SettingKey,
-        value: Option<Bytes>,
+        value: SettingValue,
     },
+    /// List the accounts.
+    Accounts,
+    /// List the refused sign-ins of the last 24 hours.
+    Identities,
+}
+
+impl Request {
+    /// Whether the hub (the relay's owner) answers it; the accounts task answers the rest.
+    pub(crate) fn for_hub(self) -> bool {
+        matches!(self, Self::Rooms | Self::DeleteRoom(_))
+    }
 }
 
 /// The request's object when it holds only `allowed` keys.
@@ -89,6 +113,8 @@ impl Request {
         match command {
             "rooms" => only(object, &["command"]).map(|_| Self::Rooms),
             "settings" => only(object, &["command"]).map(|_| Self::Settings),
+            "accounts" => only(object, &["command"]).map(|_| Self::Accounts),
+            "identities" => only(object, &["command"]).map(|_| Self::Identities),
             "delete-room" => {
                 let object = only(object, &["command", "room"])?;
                 let room = object.get("room").and_then(Value::as_str);
@@ -98,16 +124,8 @@ impl Request {
             }
             "settings-set" => {
                 let object = only(object, &["command", "key", "value"])?;
-                let key = match object.get("key").and_then(Value::as_str) {
-                    Some("room_quota") => SettingKey::RoomQuota,
-                    Some("total_quota") => SettingKey::TotalQuota,
-                    _ => return Err(ErrorWord::Invalid),
-                };
-                let value = match object.get("value") {
-                    Some(Value::Null) => None,
-                    Some(number) => Some(Bytes(number.as_u64().ok_or(ErrorWord::Invalid)?)),
-                    None => return Err(ErrorWord::Invalid),
-                };
+                let key = parse_key(object.get("key").and_then(Value::as_str))?;
+                let value = parse_value(key, object.get("value"))?;
                 Ok(Self::SettingsSet { key, value })
             }
             _ => Err(ErrorWord::UnknownCommand),
@@ -119,13 +137,11 @@ impl Request {
         match self {
             Self::Rooms => json!({"command": "rooms"}),
             Self::Settings => json!({"command": "settings"}),
+            Self::Accounts => json!({"command": "accounts"}),
+            Self::Identities => json!({"command": "identities"}),
             Self::DeleteRoom(room) => json!({"command": "delete-room", "room": room_hex(room)}),
             Self::SettingsSet { key, value } => {
-                let key = match key {
-                    SettingKey::RoomQuota => "room_quota",
-                    SettingKey::TotalQuota => "total_quota",
-                };
-                json!({"command": "settings-set", "key": key, "value": value.map(|b| b.0)})
+                json!({"command": "settings-set", "key": key.word(), "value": value_json(value)})
             }
         }
         .to_string()
@@ -156,33 +172,54 @@ pub(crate) enum Reply {
     Deleted {
         bytes: u64,
     },
-    Settings(InstanceSettings),
+    /// The settings and the login in force; `unreachable` names the providers that could not be
+    /// read when login was turned on (`None` for every other answer).
+    Settings {
+        settings: InstanceSettings,
+        effective: Effective,
+        unreachable: Option<Vec<String>>,
+    },
+    Accounts(Vec<AccountRow>),
+    Identities {
+        /// The login in force.
+        login: Login,
+        /// When the server started, Unix seconds.
+        started: u64,
+        rows: Vec<IdentityRow>,
+    },
     Error(ErrorWord),
-}
-
-/// `{"room_quota":n,"total_quota":n|null}`, in this order.
-fn settings_json(settings: &InstanceSettings) -> String {
-    let total = settings
-        .total_quota
-        .map_or_else(|| "null".to_owned(), |b| b.0.to_string());
-    format!(
-        r#"{{"room_quota":{},"total_quota":{total}}}"#,
-        settings.room_quota.0
-    )
 }
 
 impl Reply {
     /// The reply as its one line, its keys in the order of the ADR.
     pub(crate) fn to_line(&self) -> String {
         match self {
-            Self::Rooms(rooms) => format!(
-                r#"{{"ok":true,"rooms":{}}}"#,
-                serde_json::to_string(rooms).unwrap_or_else(|_| "[]".to_owned())
-            ),
+            Self::Rooms(rooms) => format!(r#"{{"ok":true,"rooms":{}}}"#, list(rooms)),
             Self::Deleted { bytes } => format!(r#"{{"ok":true,"bytes":{bytes}}}"#),
-            Self::Settings(settings) => {
-                format!(r#"{{"ok":true,"settings":{}}}"#, settings_json(settings))
+            Self::Settings {
+                settings,
+                effective,
+                unreachable,
+            } => {
+                let unreachable = unreachable.as_ref().map_or_else(String::new, |ids| {
+                    format!(r#","unreachable":{}"#, list(ids))
+                });
+                format!(
+                    r#"{{"ok":true,"settings":{},"effective_login":{}{unreachable}}}"#,
+                    settings_json(settings),
+                    effective_json(*effective)
+                )
             }
+            Self::Accounts(rows) => format!(r#"{{"ok":true,"accounts":{}}}"#, list(rows)),
+            Self::Identities {
+                login,
+                started,
+                rows,
+            } => format!(
+                r#"{{"ok":true,"login":"{}","started":{started},"identities":{}}}"#,
+                login.word(),
+                list(rows)
+            ),
             Self::Error(word) => format!(r#"{{"ok":false,"error":"{}"}}"#, word.word()),
         }
     }
@@ -191,148 +228,49 @@ impl Reply {
     pub(crate) fn parse(line: &str) -> Option<Self> {
         let value: Value = serde_json::from_str(line).ok()?;
         let object = value.as_object()?;
-        if object.get("ok")?.as_bool()? {
-            if let Some(rooms) = object.get("rooms") {
-                return serde_json::from_value(rooms.clone()).ok().map(Self::Rooms);
-            }
-            if let Some(bytes) = object.get("bytes") {
-                return Some(Self::Deleted {
-                    bytes: bytes.as_u64()?,
-                });
-            }
-            let settings = object.get("settings")?.as_object()?;
-            let total = settings.get("total_quota")?;
-            return Some(Self::Settings(InstanceSettings {
-                room_quota: Bytes(settings.get("room_quota")?.as_u64()?),
-                total_quota: match total {
-                    Value::Null => None,
-                    other => Some(Bytes(other.as_u64()?)),
-                },
-            }));
+        if !object.get("ok")?.as_bool()? {
+            return ErrorWord::from_word(object.get("error")?.as_str()?).map(Self::Error);
         }
-        ErrorWord::from_word(object.get("error")?.as_str()?).map(Self::Error)
+        let rows = |key: &str| object.get(key).cloned();
+        if let Some(rooms) = rows("rooms") {
+            return serde_json::from_value(rooms).ok().map(Self::Rooms);
+        }
+        if let Some(accounts) = rows("accounts") {
+            return serde_json::from_value(accounts).ok().map(Self::Accounts);
+        }
+        if let Some(identities) = rows("identities") {
+            let login = match object.get("login")?.as_str()? {
+                "off" => Login::Off,
+                "optional" => Login::Optional,
+                _ => return None,
+            };
+            return Some(Self::Identities {
+                login,
+                started: object.get("started")?.as_u64()?,
+                rows: serde_json::from_value(identities).ok()?,
+            });
+        }
+        if let Some(bytes) = object.get("bytes") {
+            return Some(Self::Deleted {
+                bytes: bytes.as_u64()?,
+            });
+        }
+        Some(Self::Settings {
+            settings: parse_settings(object)?,
+            effective: parse_effective(object)?,
+            unreachable: match object.get("unreachable") {
+                None => None,
+                Some(ids) => Some(serde_json::from_value(ids.clone()).ok()?),
+            },
+        })
     }
+}
+
+/// A list as its JSON text (a list of rows or ids cannot fail to serialize).
+fn list<T: Serialize>(items: &T) -> String {
+    serde_json::to_string(items).unwrap_or_else(|_| "[]".to_owned())
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const ROOM: RoomId = RoomId([0xab; 16]);
-    const HEX: &str = "abababababababababababababababab";
-
-    /// The wire of ADR 1zr0's note, line by line.
-    #[test]
-    fn requests_parse_as_the_adr_spells_them() {
-        assert_eq!(Request::parse(r#"{"command":"rooms"}"#), Ok(Request::Rooms));
-        assert_eq!(
-            Request::parse(r#"{"command":"settings"}"#),
-            Ok(Request::Settings)
-        );
-        assert_eq!(
-            Request::parse(&format!(r#"{{"command":"delete-room","room":"{HEX}"}}"#)),
-            Ok(Request::DeleteRoom(ROOM))
-        );
-        assert_eq!(
-            Request::parse(r#"{"command":"settings-set","key":"room_quota","value":5000000000}"#),
-            Ok(Request::SettingsSet {
-                key: SettingKey::RoomQuota,
-                value: Some(Bytes(5_000_000_000))
-            })
-        );
-        assert_eq!(
-            Request::parse(r#"{"command":"settings-set","key":"total_quota","value":null}"#),
-            Ok(Request::SettingsSet {
-                key: SettingKey::TotalQuota,
-                value: None
-            })
-        );
-    }
-
-    #[test]
-    fn anything_else_is_invalid_or_an_unknown_command() {
-        for bad in [
-            "",
-            "not json",
-            "[]",
-            "{}",
-            r#"{"command":5}"#,
-            r#"{"command":"rooms","x":1}"#,
-            r#"{"command":"delete-room"}"#,
-            r#"{"command":"delete-room","room":"AB"}"#,
-            r#"{"command":"delete-room","room":"ABABABABABABABABABABABABABABABAB"}"#,
-            r#"{"command":"settings-set","key":"room_quota"}"#,
-            r#"{"command":"settings-set","key":"login","value":1}"#,
-            r#"{"command":"settings-set","key":"room_quota","value":-1}"#,
-            r#"{"command":"settings-set","key":"room_quota","value":"5GB"}"#,
-        ] {
-            assert_eq!(Request::parse(bad), Err(ErrorWord::Invalid), "{bad}");
-        }
-        assert_eq!(
-            Request::parse(r#"{"command":"identities"}"#),
-            Err(ErrorWord::UnknownCommand)
-        );
-    }
-
-    #[test]
-    fn requests_survive_their_own_line() {
-        for request in [
-            Request::Rooms,
-            Request::Settings,
-            Request::DeleteRoom(ROOM),
-            Request::SettingsSet {
-                key: SettingKey::TotalQuota,
-                value: Some(Bytes(9)),
-            },
-            Request::SettingsSet {
-                key: SettingKey::TotalQuota,
-                value: None,
-            },
-        ] {
-            assert_eq!(Request::parse(&request.to_line()), Ok(request));
-        }
-    }
-
-    /// The exact reply lines, with their field names and order.
-    #[test]
-    fn replies_are_the_adrs_lines() {
-        let row = RoomRow {
-            room: HEX.to_owned(),
-            bytes: 7,
-            records: 3,
-            devices: 2,
-            last_activity: 1_800_000_000,
-        };
-        let rooms = Reply::Rooms(vec![row]);
-        assert_eq!(
-            rooms.to_line(),
-            format!(
-                r#"{{"ok":true,"rooms":[{{"room":"{HEX}","bytes":7,"records":3,"devices":2,"last_activity":1800000000}}]}}"#
-            )
-        );
-        assert_eq!(
-            Reply::Deleted { bytes: 9 }.to_line(),
-            r#"{"ok":true,"bytes":9}"#
-        );
-        assert_eq!(
-            Reply::Settings(InstanceSettings::default()).to_line(),
-            r#"{"ok":true,"settings":{"room_quota":2000000000,"total_quota":null}}"#
-        );
-        assert_eq!(
-            Reply::Error(ErrorWord::UnknownRoom).to_line(),
-            r#"{"ok":false,"error":"unknown-room"}"#
-        );
-        for reply in [
-            rooms,
-            Reply::Deleted { bytes: 9 },
-            Reply::Settings(InstanceSettings {
-                room_quota: Bytes(4_000_000),
-                total_quota: Some(Bytes(8_000_000)),
-            }),
-            Reply::Error(ErrorWord::Store),
-        ] {
-            assert_eq!(Reply::parse(&reply.to_line()), Some(reply));
-        }
-        assert_eq!(Reply::parse("{"), None);
-    }
-}
+#[path = "admin_wire_tests.rs"]
+mod tests;

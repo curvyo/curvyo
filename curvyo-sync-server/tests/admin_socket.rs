@@ -176,7 +176,7 @@ async fn bad_requests_get_their_words_and_a_stale_socket_is_replaced() {
     let reply = line(data.path(), r#"{"command":"settings"}"#).await;
     assert_eq!(
         reply,
-        r#"{"ok":true,"settings":{"room_quota":2000000000,"total_quota":null}}"#
+        r#"{"ok":true,"settings":{"room_quota":2000000000,"total_quota":null,"login":"off","create_on_first_login":false},"effective_login":{"login":"off","off_because":null}}"#
     );
     let unknown = format!(
         r#"{{"command":"delete-room","room":"{}"}}"#,
@@ -186,7 +186,7 @@ async fn bad_requests_get_their_words_and_a_stale_socket_is_replaced() {
         (unknown.as_str(), "unknown-room"),
         ("not json", "invalid"),
         (r#"{"command":"delete-room","room":"nope"}"#, "invalid"),
-        (r#"{"command":"identities"}"#, "unknown-command"),
+        (r#"{"command":"reset-password"}"#, "unknown-command"),
         (
             r#"{"command":"settings-set","key":"room_quota","value":999999}"#,
             "invalid",
@@ -344,10 +344,13 @@ async fn a_raised_quota_is_in_force_at_once_and_survives_a_restart() {
     let (code, out, _) = command(data.path(), "settings").await;
     assert_eq!(
         (code, out.as_str()),
-        (0, "Room quota: 5 MB\nTotal quota: 100 MB\n")
+        (
+            0,
+            "Room quota: 5 MB\nTotal quota: 100 MB\nLogin: off\nAccounts at first sign-in: not created\n"
+        )
     );
 
-    let golden = "{\n  \"format\": 1,\n  \"settings\": {\n    \"room_quota\": 5000000,\n    \"total_quota\": 100000000\n  },\n  \"accounts\": []\n}\n";
+    let golden = "{\n  \"format\": 1,\n  \"settings\": {\n    \"room_quota\": 5000000,\n    \"total_quota\": 100000000,\n    \"login\": \"off\",\n    \"create_on_first_login\": false\n  },\n  \"accounts\": []\n}\n";
     let file = data.path().join("accounts").join("accounts.json");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), golden);
     let (code, out, _) = command(data.path(), "settings set total_quota off").await;

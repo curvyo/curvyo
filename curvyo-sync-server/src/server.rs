@@ -6,13 +6,15 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use curvyo_account_core::InstanceSettings;
+use curvyo_account_core::{AdminNames, Effective, Login};
 use curvyo_sync_core::{Backups, Limits, Quotas, Relay, RestoreError};
 use tokio::net::TcpListener;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 
-use crate::accounts_store::{SettingsStoreError, load_settings, quotas_of};
+use crate::accounts_lines;
+use crate::accounts_store::{Loaded, SettingsStoreError, load, quotas_of};
+use crate::accounts_task::{AccountsTask, Setup, ToAccounts};
 #[cfg(unix)]
 use crate::admin_socket::AdminSocket;
 use crate::announce::{self, Announcement, Bus};
@@ -22,6 +24,7 @@ use crate::headers::Https;
 use crate::health::Health;
 use crate::hub::{Hub, HubError, TICK_MS, ToHub};
 use crate::log::Log;
+use crate::oidc_registry::Registry;
 use crate::public_url::PublicUrl;
 use crate::routes::{AppState, serve};
 use crate::store::{Store, StoreError};
@@ -71,6 +74,8 @@ pub struct Server {
     stop: watch::Sender<bool>,
     serve: JoinHandle<io::Result<()>>,
     hub: JoinHandle<Result<(), HubError>>,
+    /// The accounts task, which ends when its last sender is gone.
+    accounts: JoinHandle<()>,
     log: Log,
     /// The announcement on the local network, while there is one.
     announcement: Option<Announcement>,
@@ -97,35 +102,35 @@ impl Server {
     /// # Errors
     /// See [`ServerError`].
     pub async fn start_on(config: &Config, log: Log, bus: Bus) -> Result<Self, ServerError> {
-        // A locked directory or a newer format is refused before anything listens (criterion
-        // 14); nothing is written in a refused directory.
-        let data_path = config.data.clone();
-        let data = tokio::task::spawn_blocking(move || DataDir::open(&data_path))
-            .await
-            .map_err(|_| ServerError::Panicked)??;
-        let web_dir = config.web.clone().unwrap_or_else(beside_executable);
-        let opened = web_dir.clone();
-        let (web, found) = tokio::task::spawn_blocking(move || WebApp::open(&opened, VERSION))
-            .await
-            .map_err(|_| ServerError::Panicked)?;
-        let listener = TcpListener::bind(config.listen)
-            .await
-            .map_err(|e| ServerError::Bind(config.listen, e))?;
-        let addr = listener
-            .local_addr()
-            .map_err(|e| ServerError::Bind(config.listen, e))?;
+        let (data, web, web_text) = open_files(config).await?;
+        let (listener, addr) = bind(config.listen).await?;
         let (stop, stop_rx) = watch::channel(false);
         let (hub_tx, hub_rx) = mpsc::unbounded_channel();
         let health = Arc::new(Health::new(config.data.clone()));
         let admin_hub = hub_tx.clone();
-        let state = AppState::new(config, hub_tx, Arc::clone(&health), stop_rx.clone(), web);
+        let (login_tx, login_rx) = watch::channel(Effective {
+            login: Login::Off,
+            off_because: None,
+        });
+        let (accounts_tx, accounts_rx) = mpsc::unbounded_channel();
+        let oidc = Registry::new(&config.oidc, config.public_url.as_ref(), log.clone());
+        let login_now = login_rx.clone();
+        let state = AppState::new(
+            config,
+            hub_tx.clone(),
+            Arc::clone(&health),
+            stop_rx.clone(),
+            web,
+            login_rx,
+            (accounts_tx.clone(), Arc::clone(&oidc)),
+        );
         let https = Https(config.public_url.as_ref().is_some_and(PublicUrl::is_https));
         tokio::spawn(tick(state.hub.clone(), stop_rx.clone()));
         let serve = tokio::spawn(serve(listener, state, https, stop_rx));
         let plan = announce::plan(config);
-        log_start(&log, config, addr, &web_line(&web_dir, &found), &plan);
+        log_start(&log, config, addr, &web_text, &plan);
 
-        let (store, relay, backups, settings) = match scan(config.data.clone()).await {
+        let (store, relay, backups, loaded) = match scan(config.data.clone()).await {
             Ok(found) => found,
             Err(e) => {
                 let _ = stop.send(true);
@@ -133,35 +138,34 @@ impl Server {
                 return Err(e);
             }
         };
-        log.line(&opened_line(data.opened));
-        log.line(&format!(
-            "startup scan done: {} rooms, {} backups, {}",
-            relay.room_ids().len(),
-            backups.count(),
-            quotas_text(&relay.quotas())
-        ));
+        log_scanned(
+            &log,
+            config,
+            data.opened,
+            (&relay, &backups, loaded.settings.login),
+        );
         let relay = relay.with_limits(Limits::new(config.limits));
-        let hub = Hub::new(relay, backups, store, log.clone())
-            .with_settings(config.data.clone(), settings);
-        let failed = stop.clone();
-        let hub_log = log.clone();
-        let hub = tokio::task::spawn_blocking(move || {
-            let result = hub.run(hub_rx);
-            if let Err(e) = &result {
-                hub_log.line(&format!("stopping: {e}"));
-                let _ = failed.send(true);
-            }
-            result
-        });
+        let hub = spawn_hub(
+            Hub::new(relay, backups, store, log.clone()),
+            hub_rx,
+            &stop,
+            &log,
+        );
+        let accounts = start_accounts(config, loaded, hub_tx, login_tx, accounts_rx, &oidc, &log);
+        if login_now.borrow().login == Login::Optional {
+            oidc.start_discovery();
+        }
         // The operator's socket, once the relay runs; a stale one of a dead process is replaced
         // (this process holds the directory's lock).
         #[cfg(unix)]
-        let admin = match AdminSocket::start(&config.data, admin_hub, stop.subscribe()) {
+        let admin = match AdminSocket::start(&config.data, admin_hub, accounts_tx, stop.subscribe())
+        {
             Ok(socket) => Some(Box::new(socket)),
             Err(e) => {
                 // Nothing listens on a half-started server: stop what runs and wait for it.
                 let _ = stop.send(true);
                 let _ = serve.await;
+                let _ = accounts.await;
                 let _ = hub.await;
                 return Err(ServerError::Store(e));
             }
@@ -174,6 +178,7 @@ impl Server {
             stop,
             serve,
             hub,
+            accounts,
             log,
             announcement,
             #[cfg(unix)]
@@ -213,12 +218,101 @@ impl Server {
             admin.stop().await;
         }
         let served = self.serve.await.map_err(|_| ServerError::Panicked)?;
+        // The accounts task holds a sender to the hub, so it ends first.
+        self.accounts.await.map_err(|_| ServerError::Panicked)?;
         let hub = self.hub.await.map_err(|_| ServerError::Panicked)?;
         hub?;
         served.map_err(ServerError::Serve)?;
         self.log.line("stopped");
         Ok(())
     }
+}
+
+/// Opens the data directory and the web app; the web app's line for the log. A locked directory or
+/// a newer format is refused before anything listens (criterion 14); nothing is written in a
+/// refused directory.
+async fn open_files(config: &Config) -> Result<(DataDir, WebApp, String), ServerError> {
+    let data_path = config.data.clone();
+    let data = tokio::task::spawn_blocking(move || DataDir::open(&data_path))
+        .await
+        .map_err(|_| ServerError::Panicked)??;
+    let web_dir = config.web.clone().unwrap_or_else(beside_executable);
+    let opened = web_dir.clone();
+    let (web, found) = tokio::task::spawn_blocking(move || WebApp::open(&opened, VERSION))
+        .await
+        .map_err(|_| ServerError::Panicked)?;
+    Ok((data, web, web_line(&web_dir, &found)))
+}
+
+/// Binds `listen`; the address it got (the port when asked for port 0).
+async fn bind(listen: SocketAddr) -> Result<(TcpListener, SocketAddr), ServerError> {
+    let listener = TcpListener::bind(listen)
+        .await
+        .map_err(|e| ServerError::Bind(listen, e))?;
+    let addr = listener
+        .local_addr()
+        .map_err(|e| ServerError::Bind(listen, e))?;
+    Ok((listener, addr))
+}
+
+/// The lines after the startup scan: how the directory was opened, what was found, the accounts.
+fn log_scanned(
+    log: &Log,
+    config: &Config,
+    opened: Opened,
+    (relay, backups, login): (&Relay, &Backups, Login),
+) {
+    log.line(&opened_line(opened));
+    log.line(&format!(
+        "startup scan done: {} rooms, {} backups, {}",
+        relay.room_ids().len(),
+        backups.count(),
+        quotas_text(&relay.quotas())
+    ));
+    for line in accounts_lines::lines(config, login) {
+        log.line(&line);
+    }
+}
+
+/// Runs the hub on a blocking thread; an error of it stops the server and is the hub's result.
+fn spawn_hub(
+    hub: Hub,
+    inbox: mpsc::UnboundedReceiver<ToHub>,
+    stop: &watch::Sender<bool>,
+    log: &Log,
+) -> JoinHandle<Result<(), HubError>> {
+    let failed = stop.clone();
+    let log = log.clone();
+    tokio::task::spawn_blocking(move || {
+        let result = hub.run(inbox);
+        if let Err(e) = &result {
+            log.line(&format!("stopping: {e}"));
+            let _ = failed.send(true);
+        }
+        result
+    })
+}
+
+/// Starts the accounts task over what the files held; its handle.
+fn start_accounts(
+    config: &Config,
+    loaded: Loaded,
+    hub: mpsc::UnboundedSender<ToHub>,
+    login: watch::Sender<Effective>,
+    inbox: mpsc::UnboundedReceiver<ToAccounts>,
+    oidc: &Arc<Registry>,
+    log: &Log,
+) -> JoinHandle<()> {
+    let setup = Setup {
+        data: config.data.clone(),
+        providers: config.oidc.iter().map(|p| p.id.clone()).collect(),
+        admins: AdminNames(config.admins.clone()),
+        https: config.public_url.as_ref().is_some_and(PublicUrl::is_https),
+        registry: Arc::clone(oidc),
+        runtime: tokio::runtime::Handle::current(),
+    };
+    let task = AccountsTask::new(setup, loaded, hub, login, log.clone());
+    tokio::task::spawn_blocking(move || task.run(inbox))
 }
 
 /// What the start prints once it listens: the address, the version, the settings, the web app
@@ -272,24 +366,24 @@ fn opened_line(opened: Opened) -> String {
     match opened {
         Opened::New => format!("new data directory, format {DATA_FORMAT}"),
         Opened::AsIs => format!("data directory opened as is, format {DATA_FORMAT}"),
-        Opened::Migrated => format!(
-            "data directory migrated from format 1 to format {DATA_FORMAT}: only its marker was \
-             rewritten"
+        Opened::Migrated { from } => format!(
+            "data directory migrated from format {from} to format {DATA_FORMAT}: only its marker \
+             was rewritten"
         ),
         Opened::Current => format!("data directory format {DATA_FORMAT}"),
     }
 }
 
 /// The startup scan, off the async threads.
-async fn scan(data: PathBuf) -> Result<(Store, Relay, Backups, InstanceSettings), ServerError> {
+async fn scan(data: PathBuf) -> Result<(Store, Relay, Backups, Loaded), ServerError> {
     tokio::task::spawn_blocking(move || {
         let (store, rooms) = Store::open(&data)?;
         let mut relay =
             Relay::restore_index(rooms)?.with_tombstones(store.tombstones().iter().copied());
         let backups = Backups::restore(crate::backup_file::load(&data)?);
-        let settings = load_settings(&data)?;
-        relay.set_quotas(quotas_of(&settings));
-        Ok((store, relay, backups, settings))
+        let loaded = load(&data)?;
+        relay.set_quotas(quotas_of(&loaded.settings));
+        Ok((store, relay, backups, loaded))
     })
     .await
     .map_err(|_| ServerError::Panicked)?

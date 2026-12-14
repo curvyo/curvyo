@@ -7,10 +7,11 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::Duration;
 
-use curvyo_account_core::{Bytes, SettingKey};
+use curvyo_account_core::{Bytes, Login, SettingKey, SettingValue};
 
 use crate::admin_socket::ADMIN_SOCKET;
 use crate::admin_text::{approximate, parse_size, rooms_table, settings_lines, settings_now};
+use crate::admin_text_accounts::{accounts_table, identities_text};
 use crate::admin_wire::{ErrorWord, REQUEST_MAX, Reply, Request};
 use crate::config::{Config, USAGE as SERVER_USAGE};
 use crate::store::{room_from_hex, room_hex};
@@ -19,7 +20,11 @@ use crate::store::{room_from_hex, room_hex};
 pub const ADMIN_USAGE: &str = "usage: curvyo-sync-server admin rooms\n       \
      curvyo-sync-server admin delete-room <room id> --confirm <room id>\n       \
      curvyo-sync-server admin settings\n       \
-     curvyo-sync-server admin settings set <room_quota|total_quota> <size|off>\n\
+     curvyo-sync-server admin settings set <room_quota|total_quota> <size|off>\n       \
+     curvyo-sync-server admin settings set login <off|optional>\n       \
+     curvyo-sync-server admin settings set create_on_first_login <on|off>\n       \
+     curvyo-sync-server admin accounts\n       \
+     curvyo-sync-server admin identities\n\
      a size is a whole number with kB, MB, GB or TB (for example 5GB), or bytes; \
      add --data <directory> (or --config <file>) when the server's data directory is not the default";
 
@@ -37,8 +42,10 @@ enum Command {
     Settings,
     SettingsSet {
         key: SettingKey,
-        value: Option<Bytes>,
+        value: SettingValue,
     },
+    Accounts,
+    Identities,
 }
 
 /// The words of the command line apart from the flags `--data`, `--config` and `--confirm`.
@@ -72,6 +79,8 @@ fn parse(args: &[String]) -> Result<Parsed, String> {
     let command = match (words.as_slice(), confirm) {
         (["rooms"], None) => Command::Rooms,
         (["settings"], None) => Command::Settings,
+        (["accounts"], None) => Command::Accounts,
+        (["identities"], None) => Command::Identities,
         (["delete-room", id], Some(confirm)) => Command::DeleteRoom {
             id: (*id).to_owned(),
             confirm,
@@ -89,22 +98,38 @@ fn settings_set(key: &str, value: &str) -> Result<Command, String> {
     let key = match key {
         "room_quota" => SettingKey::RoomQuota,
         "total_quota" => SettingKey::TotalQuota,
+        "login" => SettingKey::Login,
+        "create_on_first_login" => SettingKey::CreateOnFirstLogin,
         other => {
             return Err(format!(
-                "{other} is not a setting (room_quota or total_quota)"
+                "{other} is not a setting (room_quota, total_quota, login or create_on_first_login)"
             ));
         }
     };
-    if value == "off" {
-        return Ok(Command::SettingsSet { key, value: None });
-    }
-    let bytes = parse_size(value).ok_or_else(|| {
-        format!("{value} is not a size: use a whole number with kB, MB, GB or TB, for example 5GB")
-    })?;
-    Ok(Command::SettingsSet {
-        key,
-        value: Some(Bytes(bytes)),
-    })
+    let value = match key {
+        SettingKey::Login => match value {
+            "off" => SettingValue::Login(Login::Off),
+            "optional" => SettingValue::Login(Login::Optional),
+            other => return Err(format!("{other} is not a login: use off or optional")),
+        },
+        SettingKey::CreateOnFirstLogin => match value {
+            "on" => SettingValue::Flag(true),
+            "off" => SettingValue::Flag(false),
+            other => return Err(format!("{other} is not on or off")),
+        },
+        SettingKey::RoomQuota | SettingKey::TotalQuota if value == "off" => {
+            SettingValue::Quota(None)
+        }
+        SettingKey::RoomQuota | SettingKey::TotalQuota => {
+            let bytes = parse_size(value).ok_or_else(|| {
+                format!(
+                    "{value} is not a size: use a whole number with kB, MB, GB or TB, for example 5GB"
+                )
+            })?;
+            SettingValue::Quota(Some(Bytes(bytes)))
+        }
+    };
+    Ok(Command::SettingsSet { key, value })
 }
 
 /// Runs the command line after `admin`; the exit code. `lookup` reads the environment.
@@ -122,7 +147,7 @@ pub fn run(
         Ok(parsed) => parsed,
         Err(why) => return usage(err, &why),
     };
-    let config = match Config::from_args_and_env(parsed.config, lookup) {
+    let config = match Config::for_command(parsed.config, lookup) {
         Ok(config) => config,
         Err(e) => {
             let _ = writeln!(err, "curvyo-sync-server: {e}\n{SERVER_USAGE}");
@@ -163,6 +188,8 @@ fn prepare(command: &Command) -> Result<(Request, Shown), String> {
     Ok(match command {
         Command::Rooms => (Request::Rooms, Shown::Rooms),
         Command::Settings => (Request::Settings, Shown::Settings),
+        Command::Accounts => (Request::Accounts, Shown::Accounts),
+        Command::Identities => (Request::Identities, Shown::Identities),
         Command::SettingsSet { key, value } => (
             Request::SettingsSet {
                 key: *key,
@@ -190,43 +217,16 @@ enum Shown {
     Rooms,
     Settings,
     SettingsSet(SettingKey),
+    Accounts,
+    Identities,
     Deleted(String),
 }
 
 /// Prints the reply; the exit code.
 fn show(shown: &Shown, reply: Reply, out: &mut impl Write, err: &mut impl Write) -> i32 {
-    let (text, code) = match (shown, reply) {
-        (Shown::Rooms, Reply::Rooms(rooms)) => (rooms_table(&rooms), 0),
-        (Shown::Settings, Reply::Settings(settings)) => (settings_lines(&settings), 0),
-        (Shown::SettingsSet(key), Reply::Settings(settings)) => (settings_now(*key, &settings), 0),
-        (Shown::Deleted(id), Reply::Deleted { bytes }) => (
-            format!(
-                "Deleted room {id} ({}). Its devices are told when they connect.",
-                approximate(bytes)
-            ),
-            0,
-        ),
-        (Shown::Deleted(id), Reply::Error(ErrorWord::UnknownRoom)) => {
-            (format!("No room {id} on this server."), 1)
-        }
-        (Shown::Deleted(id), Reply::Error(ErrorWord::Store)) => (
-            format!("The server cannot store, so room {id} was not deleted. Nothing was deleted."),
-            1,
-        ),
-        (Shown::SettingsSet(_), Reply::Error(ErrorWord::Invalid)) => (
-            "A quota is at least 1 MB and the room quota cannot be off. Nothing was changed."
-                .to_owned(),
-            2,
-        ),
-        (_, Reply::Error(ErrorWord::Store)) => (
-            "The server cannot store, so nothing was changed.".to_owned(),
-            1,
-        ),
-        _ => (
-            "The server did not understand the request. Is it the same version as this command?"
-                .to_owned(),
-            1,
-        ),
+    let (text, code) = match reply {
+        Reply::Error(word) => error_text(shown, word),
+        reply => answer_text(shown, reply),
     };
     let _ = if code == 0 {
         writeln!(out, "{text}")
@@ -234,6 +234,91 @@ fn show(shown: &Shown, reply: Reply, out: &mut impl Write, err: &mut impl Write)
         writeln!(err, "{text}")
     };
     code
+}
+
+/// The text and exit code of an answer that is not an error word.
+fn answer_text(shown: &Shown, reply: Reply) -> (String, i32) {
+    match (shown, reply) {
+        (Shown::Rooms, Reply::Rooms(rooms)) => (rooms_table(&rooms), 0),
+        (
+            Shown::Settings,
+            Reply::Settings {
+                settings,
+                effective,
+                ..
+            },
+        ) => (settings_lines(&settings, effective), 0),
+        (
+            Shown::SettingsSet(key),
+            Reply::Settings {
+                settings,
+                unreachable,
+                ..
+            },
+        ) => (
+            settings_now(*key, &settings, &unreachable.unwrap_or_default()),
+            0,
+        ),
+        (Shown::Accounts, Reply::Accounts(rows)) => (accounts_table(&rows), 0),
+        (
+            Shown::Identities,
+            Reply::Identities {
+                login,
+                started,
+                rows,
+            },
+        ) => (identities_text(login, started, &rows, now_seconds()), 0),
+        (Shown::Deleted(id), Reply::Deleted { bytes }) => (
+            format!(
+                "Deleted room {id} ({}). Its devices are told when they connect.",
+                approximate(bytes)
+            ),
+            0,
+        ),
+        _ => (not_understood(), 1),
+    }
+}
+
+/// The text and exit code of an error word, by what was asked.
+fn error_text(shown: &Shown, word: ErrorWord) -> (String, i32) {
+    match (shown, word) {
+        (Shown::SettingsSet(SettingKey::Login), ErrorWord::NoProvider) => (
+            "Login stays off: configure an OpenID provider first.".to_owned(),
+            1,
+        ),
+        (Shown::SettingsSet(SettingKey::Login), ErrorWord::NoHttps) => (
+            "Login stays off: sign-in needs an https public_url.".to_owned(),
+            1,
+        ),
+        (Shown::Deleted(id), ErrorWord::UnknownRoom) => {
+            (format!("No room {id} on this server."), 1)
+        }
+        (Shown::Deleted(id), ErrorWord::Store) => (
+            format!("The server cannot store, so room {id} was not deleted. Nothing was deleted."),
+            1,
+        ),
+        (Shown::SettingsSet(_), ErrorWord::Invalid) => (
+            "A quota is at least 1 MB and the room quota cannot be off. Nothing was changed."
+                .to_owned(),
+            2,
+        ),
+        (_, ErrorWord::Store) => (
+            "The server cannot store, so nothing was changed.".to_owned(),
+            1,
+        ),
+        _ => (not_understood(), 1),
+    }
+}
+
+fn not_understood() -> String {
+    "The server did not understand the request. Is it the same version as this command?".to_owned()
+}
+
+/// The command's clock, in Unix seconds.
+fn now_seconds() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 /// Why no answer came.
@@ -294,16 +379,46 @@ mod tests {
             command("settings set room_quota 5GB"),
             Ok(Command::SettingsSet {
                 key: SettingKey::RoomQuota,
-                value: Some(Bytes(5_000_000_000))
+                value: SettingValue::Quota(Some(Bytes(5_000_000_000)))
             })
         );
         assert_eq!(
             command("settings set total_quota off"),
             Ok(Command::SettingsSet {
                 key: SettingKey::TotalQuota,
-                value: None
+                value: SettingValue::Quota(None)
             })
         );
+        for (line, key, value) in [
+            (
+                "settings set login optional",
+                SettingKey::Login,
+                SettingValue::Login(Login::Optional),
+            ),
+            (
+                "settings set login off",
+                SettingKey::Login,
+                SettingValue::Login(Login::Off),
+            ),
+            (
+                "settings set create_on_first_login on",
+                SettingKey::CreateOnFirstLogin,
+                SettingValue::Flag(true),
+            ),
+            (
+                "settings set create_on_first_login off",
+                SettingKey::CreateOnFirstLogin,
+                SettingValue::Flag(false),
+            ),
+        ] {
+            assert_eq!(
+                command(line),
+                Ok(Command::SettingsSet { key, value }),
+                "{line}"
+            );
+        }
+        assert_eq!(command("accounts"), Ok(Command::Accounts));
+        assert_eq!(command("identities"), Ok(Command::Identities));
         let with_data = parse(&words("rooms --data /srv/curvyo")).unwrap();
         assert_eq!(with_data.config, words("--data /srv/curvyo"));
         for bad in [
@@ -313,6 +428,11 @@ mod tests {
             &format!("delete-room {ID}"),
             "settings set room_quota",
             "settings set room_quota 5 GB",
+            "settings set login required",
+            "settings set login on",
+            "settings set create_on_first_login optional",
+            "settings set create_on_first_login true",
+            "accounts extra",
             "settings set login on",
             "settings set room_quota five",
             "rooms --nope",

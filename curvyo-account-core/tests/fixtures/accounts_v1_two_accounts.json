@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "settings": {
+    "room_quota": 2000000000,
+    "total_quota": null,
+    "login": "optional",
+    "create_on_first_login": false
+  },
+  "accounts": [
+    {
+      "id": "00112233445566778899aabbccddeeff",
+      "provider": "keycloak",
+      "issuer": "https://id.example.org/realms/main",
+      "subject": "f81d4fae-7dec-11d0-a765-00a0c91e6bf6",
+      "display_name": "marc",
+      "created": "2026-12-14",
+      "last_sign_in": "2026-12-14"
+    },
+    {
+      "id": "ffeeddccbbaa99887766554433221100",
+      "provider": "authentik",
+      "issuer": "https://auth.example.org/application/o/curvyo/",
+      "subject": "a81f00c4e5d2",
+      "display_name": "ben",
+      "created": "2026-12-14",
+      "last_sign_in": "2026-12-14"
+    }
+  ]
+}

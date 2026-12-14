@@ -5,13 +5,15 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::config::{ConfigError, KEYS, LIMIT_KEYS};
+use crate::config_accounts::RawTables;
 
 /// The file's settings by flat key (`listen`, `limits.record_burst`), each as the text the
-/// environment variable would hold (a list joined by commas).
+/// environment variable would hold (a list joined by commas), and its `[[oidc]]` and `[[admin]]`
+/// tables, which only the file can hold.
 ///
 /// # Errors
 /// An unreadable file, TOML that does not parse, an unknown key or a value of the wrong kind.
-pub(crate) fn read(path: &Path) -> Result<BTreeMap<String, String>, ConfigError> {
+pub(crate) fn read(path: &Path) -> Result<(BTreeMap<String, String>, RawTables), ConfigError> {
     let file = |reason: String| ConfigError::File {
         path: path.to_owned(),
         reason,
@@ -21,7 +23,17 @@ pub(crate) fn read(path: &Path) -> Result<BTreeMap<String, String>, ConfigError>
         .parse()
         .map_err(|e: toml::de::Error| file(e.message().to_owned()))?;
     let mut flat = BTreeMap::new();
+    let mut tables = RawTables::default();
     for (key, value) in table {
+        if key == "oidc" || key == "admin" {
+            let entries = array_of_tables(&key, value)?;
+            if key == "oidc" {
+                tables.oidc = entries;
+            } else {
+                tables.admin = entries;
+            }
+            continue;
+        }
         if key == "limits" {
             let toml::Value::Table(limits) = value else {
                 return Err(bad_kind("limits", "a table"));
@@ -49,7 +61,21 @@ pub(crate) fn read(path: &Path) -> Result<BTreeMap<String, String>, ConfigError>
         };
         flat.insert(key, text);
     }
-    Ok(flat)
+    Ok((flat, tables))
+}
+
+/// A `[[name]]` array of tables.
+fn array_of_tables(key: &str, value: toml::Value) -> Result<Vec<toml::Table>, ConfigError> {
+    let toml::Value::Array(items) = value else {
+        return Err(bad_kind(key, "a list of [[tables]]"));
+    };
+    items
+        .into_iter()
+        .map(|item| match item {
+            toml::Value::Table(table) => Ok(table),
+            _ => Err(bad_kind(key, "a list of [[tables]]")),
+        })
+        .collect()
 }
 
 /// A text, integer or boolean as its text.
@@ -77,7 +103,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("cloud.toml");
         std::fs::write(&path, text).unwrap();
-        read(&path)
+        read(&path).map(|(flat, _)| flat)
     }
 
     #[test]

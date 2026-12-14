@@ -13,6 +13,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
 use crate::StoreError;
+use crate::accounts_task::ToAccounts;
 use crate::admin_wire::{ErrorWord, REQUEST_MAX, Reply, Request};
 use crate::hub::ToHub;
 use crate::store::io_err;
@@ -48,6 +49,7 @@ impl AdminSocket {
     pub(crate) fn start(
         data: &Path,
         hub: mpsc::UnboundedSender<ToHub>,
+        accounts: mpsc::UnboundedSender<ToAccounts>,
         stop: watch::Receiver<bool>,
     ) -> Result<Self, StoreError> {
         let path = data.join(ADMIN_SOCKET);
@@ -73,7 +75,7 @@ impl AdminSocket {
         fs::rename(&temp, &path).map_err(io_err("rename", &temp))?;
         fs::remove_dir(&private).map_err(io_err("remove", &private))?;
         let owner = fs::metadata(&path).map_err(io_err("stat", &path))?.uid();
-        let task = tokio::spawn(accept(listener, owner, hub, stop));
+        let task = tokio::spawn(accept(listener, owner, Senders { hub, accounts }, stop));
         Ok(Self { path, task })
     }
 
@@ -90,10 +92,17 @@ pub(crate) fn peer_allowed(peer: u32, owner: u32) -> bool {
     peer == owner || peer == 0
 }
 
+/// Where a request goes: the relay's hub or the accounts task.
+#[derive(Clone)]
+struct Senders {
+    hub: mpsc::UnboundedSender<ToHub>,
+    accounts: mpsc::UnboundedSender<ToAccounts>,
+}
+
 async fn accept(
     listener: UnixListener,
     owner: u32,
-    hub: mpsc::UnboundedSender<ToHub>,
+    senders: Senders,
     mut stop: watch::Receiver<bool>,
 ) {
     loop {
@@ -105,7 +114,7 @@ async fn accept(
                     .peer_cred()
                     .is_ok_and(|cred| peer_allowed(cred.uid(), owner));
                 if allowed {
-                    tokio::spawn(serve_one(stream, hub.clone()));
+                    tokio::spawn(serve_one(stream, senders.clone()));
                 }
                 // Anyone else is closed without a byte.
             }
@@ -114,12 +123,12 @@ async fn accept(
 }
 
 /// One request: read a line, ask the hub, write the answer, close.
-async fn serve_one(stream: UnixStream, hub: mpsc::UnboundedSender<ToHub>) {
+async fn serve_one(stream: UnixStream, senders: Senders) {
     let (mut read, mut write) = stream.into_split();
     let request = tokio::time::timeout(REQUEST_WAIT, read_line(&mut read)).await;
     let (reply, rude) = match request {
         Ok(Some(line)) => match Request::parse(&line) {
-            Ok(request) => (ask(&hub, request).await, false),
+            Ok(request) => (ask(&senders, request).await, false),
             Err(word) => (Some(Reply::Error(word)), false),
         },
         // No complete line in time, or too long a line.
@@ -155,9 +164,16 @@ async fn read_line(read: &mut tokio::net::unix::OwnedReadHalf) -> Option<String>
     String::from_utf8(line).ok()
 }
 
-async fn ask(hub: &mpsc::UnboundedSender<ToHub>, request: Request) -> Option<Reply> {
+async fn ask(senders: &Senders, request: Request) -> Option<Reply> {
     let (reply, answer) = oneshot::channel();
-    hub.send(ToHub::Admin { request, reply }).ok()?;
+    if request.for_hub() {
+        senders.hub.send(ToHub::Admin { request, reply }).ok()?;
+    } else {
+        senders
+            .accounts
+            .send(ToAccounts::Admin { request, reply })
+            .ok()?;
+    }
     answer.await.ok()
 }
 

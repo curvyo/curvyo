@@ -1,0 +1,13 @@
+2026-12-14T08:00:00Z event=signin account=00112233445566778899aabbccddeeff provider=keycloak source=203.0.113.7
+2026-12-14T08:00:01Z event=account-created account=ffeeddccbbaa99887766554433221100 provider=authentik source=2001:db8::1
+2026-12-14T08:00:02Z event=signin-refused provider=keycloak source=203.0.113.7 reason=no-account ref=K7QD
+2026-12-14T08:00:03Z event=signin-refused provider=authentik source=203.0.113.8 reason=email-domain ref=R2XW
+2026-12-14T08:00:04Z event=signin-refused provider=keycloak source=203.0.113.9 reason=group ref=0123
+2026-12-14T08:00:05Z event=signin-refused provider=keycloak source=203.0.113.9 reason=full ref=ZZZZ
+2026-12-14T08:00:06Z event=signin-failed provider=keycloak source=203.0.113.7 reason=state
+2026-12-14T08:00:07Z event=signin-failed provider=- source=203.0.113.7 reason=no-transaction
+2026-12-14T08:00:08Z event=signin-throttled source=203.0.113.7 reason=starts
+2026-12-14T08:00:09Z event=signin-throttled source=203.0.113.7 reason=callbacks
+2026-12-14T08:00:10Z event=signout account=00112233445566778899aabbccddeeff source=203.0.113.7
+2026-12-14T08:00:11Z event=signout-everywhere account=00112233445566778899aabbccddeeff source=203.0.113.7
+2026-12-14T08:00:12Z event=settings-set key=login

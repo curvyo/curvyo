@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "settings": {
+    "room_quota": 2000000000,
+    "total_quota": null,
+    "login": "off",
+    "create_on_first_login": false
+  },
+  "accounts": []
+}

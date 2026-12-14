@@ -29,6 +29,20 @@ mod acceptance_yccg_a2_tester_relay;
 mod acceptance_yccg_a3_tester;
 #[path = "acceptance_yccg_a4_tester.rs"]
 mod acceptance_yccg_a4_tester;
+#[path = "acceptance_yccg_b1_provider_down.rs"]
+mod acceptance_yccg_b1_provider_down;
+#[path = "acceptance_yccg_b1_signin.rs"]
+mod acceptance_yccg_b1_signin;
+#[path = "acceptance_yccg_b1_slow.rs"]
+mod acceptance_yccg_b1_slow;
+#[path = "acceptance_yccg_b1_tester.rs"]
+mod acceptance_yccg_b1_tester;
+#[path = "acceptance_yccg_b1_tokens.rs"]
+mod acceptance_yccg_b1_tokens;
+#[path = "acceptance_yccg_b1_turn_on.rs"]
+mod acceptance_yccg_b1_turn_on;
+#[path = "accounts_socket.rs"]
+mod accounts_socket;
 #[path = "admin_socket.rs"]
 mod admin_socket;
 #[path = "announce_socket.rs"]

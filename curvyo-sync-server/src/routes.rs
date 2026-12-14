@@ -13,15 +13,20 @@ use axum::extract::{ConnectInfo, State};
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, UPGRADE};
 use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{any, get};
 use tokio::net::TcpListener;
 use tokio::sync::{Semaphore, mpsc, watch};
 
+use curvyo_account_core::Effective;
+
+use crate::accounts_task::ToAccounts;
 use crate::config::Config;
 use crate::forwarded::TrustedProxy;
 use crate::headers::Https;
 use crate::health::Health;
 use crate::hub::ToHub;
+use crate::oidc_registry::Registry;
+use crate::public_url::PublicUrl;
 use crate::server::{INBOUND_BUDGET, VERSION};
 use crate::web::WebApp;
 use crate::well_known::{WELL_KNOWN_PATH, cloud_name};
@@ -35,8 +40,14 @@ pub(crate) struct AppState {
     pub(crate) inbound: Arc<Semaphore>,
     pub(crate) trusted: Arc<Vec<TrustedProxy>>,
     pub(crate) web: Arc<WebApp>,
-    /// The body of `/.well-known/curvyo-cloud`, fixed at start.
-    pub(crate) well_known: Arc<str>,
+    /// The cloud's name and public URL for `/.well-known/curvyo-cloud`, fixed at start.
+    pub(crate) identity: Arc<(String, Option<PublicUrl>)>,
+    /// The login in force, which the well-known document shows (the accounts task publishes it).
+    pub(crate) login: watch::Receiver<Effective>,
+    /// The accounts task, which every sign-in route asks.
+    pub(crate) accounts: mpsc::UnboundedSender<ToAccounts>,
+    /// The configured `OpenID` providers.
+    pub(crate) oidc: Arc<Registry>,
 }
 
 impl AppState {
@@ -46,6 +57,8 @@ impl AppState {
         health: Arc<Health>,
         stop: watch::Receiver<bool>,
         web: WebApp,
+        login: watch::Receiver<Effective>,
+        (accounts, oidc): (mpsc::UnboundedSender<ToAccounts>, Arc<Registry>),
     ) -> Self {
         Self {
             hub,
@@ -54,11 +67,13 @@ impl AppState {
             inbound: Arc::new(Semaphore::new(INBOUND_BUDGET)),
             trusted: Arc::new(config.trusted_proxies.clone()),
             web: Arc::new(web),
-            well_known: crate::well_known::body(
-                &cloud_name(config.name.as_deref(), config.public_url.as_ref()),
-                config.public_url.as_ref(),
-            )
-            .into(),
+            identity: Arc::new((
+                cloud_name(config.name.as_deref(), config.public_url.as_ref()),
+                config.public_url.clone(),
+            )),
+            login,
+            accounts,
+            oidc,
         }
     }
 }
@@ -74,6 +89,8 @@ pub(crate) async fn serve(
         .route("/", get(root))
         .route("/healthz", get(healthz))
         .route(WELL_KNOWN_PATH, get(well_known))
+        .route("/api", any(crate::api::route))
+        .route("/api/{*rest}", any(crate::api::route))
         .fallback(get(web_page))
         .layer(axum::middleware::map_response_with_state(
             https,
@@ -104,12 +121,14 @@ async fn healthz(State(state): State<AppState>) -> (StatusCode, &'static str) {
 
 /// `/.well-known/curvyo-cloud` (ADR 1zr0 decision 2).
 async fn well_known(State(state): State<AppState>) -> Response {
+    let (name, url) = state.identity.as_ref();
+    let login = state.login.borrow().login;
     (
         [
             (CONTENT_TYPE, "application/json"),
             (CACHE_CONTROL, crate::web::CACHE_OTHER),
         ],
-        state.well_known.to_string(),
+        crate::well_known::body(name, url.as_ref(), login),
     )
         .into_response()
 }

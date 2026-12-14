@@ -3,6 +3,7 @@
 
 use std::fmt::Write as _;
 
+use curvyo_account_core::Login;
 use curvyo_sync_core::{OLDEST_PROTOCOL_VERSION, PROTOCOL_VERSION};
 
 use crate::public_url::PublicUrl;
@@ -12,12 +13,14 @@ pub(crate) const WELL_KNOWN_PATH: &str = "/.well-known/curvyo-cloud";
 /// The name when neither the setting nor a public URL gives one.
 pub(crate) const FALLBACK_NAME: &str = "Curvyo cloud";
 
-/// The JSON document, fields in a fixed order. Login is `off` in slice a (accounts come in b1).
+/// The JSON document, fields in a fixed order; `login` is the login in force (ADR 1zr0 note
+/// 2026-12-14 decision 2).
 #[must_use]
-pub(crate) fn body(name: &str, public_url: Option<&PublicUrl>) -> String {
+pub(crate) fn body(name: &str, public_url: Option<&PublicUrl>, login: Login) -> String {
     let mut json = format!(
-        "{{\"name\":{},\"protocols\":[{OLDEST_PROTOCOL_VERSION},{PROTOCOL_VERSION}],\"login\":\"off\"",
-        json_string(name)
+        "{{\"name\":{},\"protocols\":[{OLDEST_PROTOCOL_VERSION},{PROTOCOL_VERSION}],\"login\":\"{}\"",
+        json_string(name),
+        login.word()
     );
     if let Some(url) = public_url {
         json.push_str(",\"public_url\":");
@@ -65,21 +68,30 @@ mod tests {
     #[test]
     fn the_body_is_the_golden_document() {
         assert_eq!(
-            body("Workshop", None),
+            body("Workshop", None, Login::Off),
             "{\"name\":\"Workshop\",\"protocols\":[1,4],\"login\":\"off\"}"
         );
         let url: PublicUrl = "https://cloud.lan".parse().unwrap();
         assert_eq!(
-            body("Workshop", Some(&url)),
+            body("Workshop", Some(&url), Login::Off),
             "{\"name\":\"Workshop\",\"protocols\":[1,4],\"login\":\"off\",\
              \"public_url\":\"https://cloud.lan\"}"
+        );
+    }
+
+    /// The login follows the login in force.
+    #[test]
+    fn the_login_is_the_one_in_force() {
+        assert_eq!(
+            body("Workshop", None, Login::Optional),
+            "{\"name\":\"Workshop\",\"protocols\":[1,4],\"login\":\"optional\"}"
         );
     }
 
     #[test]
     fn a_name_is_escaped() {
         assert_eq!(
-            body("a\"b\\c\u{1}", None),
+            body("a\"b\\c\u{1}", None, Login::Off),
             "{\"name\":\"a\\\"b\\\\c\\u0001\",\"protocols\":[1,4],\"login\":\"off\"}"
         );
     }
