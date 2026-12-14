@@ -312,6 +312,9 @@ pub struct ProfileValues {
     pub heads: Vec<crate::machine_profile_heads::Head>,
     /// The add-ons, at most one Air pump (record format 11, adrs H13); empty is today's behaviour.
     pub addons: Vec<crate::machine_profile_addons::Addon>,
+    /// The header and footer lines of the job file (record format 13, ADR hg07); empty is
+    /// today's output.
+    pub program: curvyo_library_core::ProgramLines,
 }
 
 impl ProfileValues {
@@ -359,6 +362,7 @@ impl Default for ProfileValues {
             acceleration_y: None,
             heads: Vec::new(),
             addons: Vec::new(),
+            program: curvyo_library_core::ProgramLines::default(),
         }
     }
 }

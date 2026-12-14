@@ -2,7 +2,7 @@
 //! the shared record envelope (ADR 0055 §7).
 
 use curvyo_document_core::DocumentSize;
-use curvyo_library_core::MachineShape;
+use curvyo_library_core::{MachineShape, ProgramLines, limited};
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
@@ -19,7 +19,10 @@ use crate::machine_profile_sets::{SetJson, read_sets, write_sets};
 use crate::material::PowerPercent;
 use crate::record_envelope::{EnvelopeError, open, pretty, record_id};
 
-/// The record format this build reads up to: 12 adds `shape`, the setup assistant's answers
+/// The record format this build reads up to: 13 adds `program_header` and `program_footer`, the
+/// free header and footer lines of the job file (ADR hg07), each written only when not empty; a
+/// record is written as 13 only when it has lines (otherwise as 12 or 11 by its answers), and
+/// either key in an older record is damaged. 12 adds `shape`, the setup assistant's answers
 /// (`specs/3q0n-machine-setup-and-jog`, ADR s0nm), after `addons`; a record is written as 12 only
 /// when it has answers (otherwise as 11, so an older build keeps reading what the assistant never
 /// touched), and a `shape` key in a format 11 record is damaged. 11 lets a head carry `spot_mm` after its max feed, written
@@ -41,7 +44,11 @@ use crate::record_envelope::{EnvelopeError, open, pretty, record_id};
 /// home of a set: every set, fixture and job carries its record `id`, sets and fixtures carry
 /// `locked`, and a set has no `active`. Formats 5 to 7 are still read (the missing values at their
 /// defaults) and not rewritten on read; formats 1 to 4 are older and skipped (ADR 0060 §3).
-pub const RECORD_FORMAT_VERSION: u64 = 12;
+pub const RECORD_FORMAT_VERSION: u64 = 13;
+/// The record format of the header and footer lines.
+const RECORD_FORMAT_PROGRAM: u64 = 13;
+/// The record format of a record without program lines: the last one before them.
+const RECORD_FORMAT_NO_PROGRAM: u64 = 12;
 /// The record format of the setup assistant's answers.
 const RECORD_FORMAT_SHAPE: u64 = 12;
 /// The record format of a record without answers: the last one before `shape`.
@@ -148,6 +155,12 @@ struct RecordJson {
     /// Format 12 on, written when not empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     shape: Option<MachineShape>,
+    /// Format 13 on, written when not empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    program_header: Option<Vec<String>>,
+    /// Format 13 on, written when not empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    program_footer: Option<Vec<String>>,
     connection: ConnectionJson,
     fixture_sets: Vec<SetJson>,
 }
@@ -216,6 +229,14 @@ pub fn read_record(file_name: &str, text: &str) -> Result<MachineProfile, Record
         Some(_) if version < RECORD_FORMAT_SHAPE => return Err(RecordError::Damaged),
         shape => shape.unwrap_or_default(),
     };
+    let program = match (record.program_header.take(), record.program_footer.take()) {
+        (None, None) => ProgramLines::default(),
+        _ if version < RECORD_FORMAT_PROGRAM => return Err(RecordError::Damaged),
+        (header, footer) => ProgramLines {
+            header: limited(header.unwrap_or_default()),
+            footer: limited(footer.unwrap_or_default()),
+        },
+    };
     let fixture_sets = read_sets(record.fixture_sets).ok_or(RecordError::Damaged)?;
     let valid = record_id(file_name) == Some(record.id.as_str())
         && record.kind == KIND_LASER
@@ -247,6 +268,7 @@ pub fn read_record(file_name: &str, text: &str) -> Result<MachineProfile, Record
             acceleration_y: record.acceleration_y_mm_s2,
             heads,
             addons,
+            program,
         },
         work_area: DocumentSize::from_mm(record.work_area_mm.width, record.work_area_mm.height),
         connection: Connection {
@@ -395,10 +417,12 @@ fn names(marks: &BTreeSet<ReadField>) -> Option<Vec<String>> {
 #[must_use]
 pub fn write_record(profile: &MachineProfile) -> String {
     let record = RecordJson {
-        format_version: if profile.shape.is_empty() {
+        format_version: if !profile.values.program.is_empty() {
+            RECORD_FORMAT_VERSION
+        } else if profile.shape.is_empty() {
             RECORD_FORMAT_NO_SHAPE
         } else {
-            RECORD_FORMAT_VERSION
+            RECORD_FORMAT_NO_PROGRAM
         },
         id: profile.id.clone(),
         kind: KIND_LASER.to_owned(),
@@ -429,6 +453,10 @@ pub fn write_record(profile: &MachineProfile) -> String {
         heads: Some(write_heads(&profile.values.heads)),
         addons: (!profile.values.addons.is_empty()).then(|| write_addons(&profile.values.addons)),
         shape: (!profile.shape.is_empty()).then_some(profile.shape),
+        program_header: (!profile.values.program.header.is_empty())
+            .then(|| profile.values.program.header.clone()),
+        program_footer: (!profile.values.program.footer.is_empty())
+            .then(|| profile.values.program.footer.clone()),
         connection: ConnectionJson {
             connector_address: profile.connection.connector_address.clone(),
             controller_port: profile.connection.controller_port.clone(),
@@ -498,7 +526,7 @@ mod tests {
             );
             assert_eq!(read_record(&name, &older), Err(RecordError::Older));
         }
-        let newer = text.replacen("\"format_version\": 11", "\"format_version\": 13", 1);
+        let newer = text.replacen("\"format_version\": 11", "\"format_version\": 14", 1);
         assert_eq!(read_record(&name, &newer), Err(RecordError::Newer));
         let zero = text.replacen("\"format_version\": 11", "\"format_version\": 0", 1);
         assert_eq!(read_record(&name, &zero), Err(RecordError::Damaged));

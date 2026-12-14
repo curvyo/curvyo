@@ -13,6 +13,8 @@ mod acceptance_0152_tester;
 mod acceptance_0153_tester;
 #[path = "acceptance_3q0n_s1b_tester.rs"]
 mod acceptance_3q0n_s1b_tester;
+#[path = "acceptance_3q0n_s3_tester.rs"]
+mod acceptance_3q0n_s3_tester;
 #[path = "golden.rs"]
 mod golden;
 #[path = "keywords_generator.rs"]

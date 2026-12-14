@@ -40,6 +40,53 @@ export interface SettingsControl {
   busy: boolean;
 }
 
+/** The Program group of a laser or CNC machine (slice 3, UX 4): the header and footer lines, one
+ * per line break, with the warning sentences of each field. Profile data, not a setting. */
+export interface ProgramView {
+  header: string;
+  footer: string;
+  header_flags: string[];
+  footer_flags: string[];
+  /** An owner on a machine of their own edits; a member and a built-in only read. */
+  editable: boolean;
+}
+
+/** A typed Program field held to the limits (50 lines, 255 characters per line). */
+export interface ProgramLimit {
+  text: string;
+  /** The sentence under the field when something was cut off. */
+  cut: string | null;
+  max_lines: number;
+  max_chars: number;
+}
+
+/** The two fields' key, label and the sentence of the empty read-only value (UX 4.2, 4.4). */
+export const PROGRAM_FIELDS = [
+  { key: "program_header", label: "Header lines" },
+  { key: "program_footer", label: "Footer lines" },
+] as const;
+
+/** The count after the group's heading: the word marks that these live in Curvyo, not in the
+ * controller (UX 4.1). */
+export function programCount(): string {
+  return `Curvyo · ${PROGRAM_FIELDS.length}`;
+}
+
+/** The text area's height in lines: 2 lines, grows to 8, then scrolls (UX 4.2). */
+export function programRows(text: string): number {
+  return Math.min(8, Math.max(2, text.split("\n").length));
+}
+
+/** The session's answer to a typed field; `null` for anything else. */
+export function decodeProgramLimit(text: string): ProgramLimit | null {
+  try {
+    const parsed = JSON.parse(text) as ProgramLimit | null;
+    return parsed !== null && typeof parsed === "object" && typeof parsed.text === "string" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface SettingsView {
   not_read: boolean;
   member: boolean;
@@ -49,6 +96,8 @@ export interface SettingsView {
   failure: string | null;
   /** The lock line under the bar, an owner's, `null` when nothing is locked. */
   lock_line: string | null;
+  /** The Program group; `null` for a machine of another family. */
+  program: ProgramView | null;
 }
 
 /** The host's answer to `connector_write_settings`. */

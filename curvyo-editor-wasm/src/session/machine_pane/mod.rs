@@ -16,6 +16,10 @@ use curvyo_connector_core::{
 use serde::Deserialize;
 
 use super::Session;
+use super::machines::Family;
+use super::machines::program::{
+    CNC_NAMES, LASER_NAMES, ProgramView, limit_field_json, program_view,
+};
 
 use enabling::Link;
 use locks::LockInfo;
@@ -464,7 +468,40 @@ impl Session {
         let link: Link = serde_json::from_str(link).unwrap_or_default();
         let empty = SettingsModel::default();
         let model = self.machine_pane.models.get(id).unwrap_or(&empty);
-        serde_json::to_string(&view::build(model, &link)).unwrap_or_else(|_| "null".to_owned())
+        let mut pane = view::build(model, &link);
+        pane.program = self.program_group(id, link.owner);
+        serde_json::to_string(&pane).unwrap_or_else(|_| "null".to_owned())
+    }
+
+    /// A typed Program field held to the limits: `{"text","cut","max_lines","max_chars"}`.
+    #[must_use]
+    pub fn machine_program_limit_json(text: &str) -> String {
+        limit_field_json(text)
+    }
+
+    /// The Program group of the laser or CNC machine `id` (ADR hg07); an owner edits it on a
+    /// machine of their own, a built-in and a member only read it.
+    fn program_group(&self, id: &str, owner: bool) -> Option<ProgramView> {
+        match self.family_of_record(id)? {
+            Family::Laser => {
+                let p = self.manufacturing.machine.profiles.find(id)?;
+                Some(program_view(
+                    &p.values.program,
+                    LASER_NAMES,
+                    owner && !p.is_builtin(),
+                ))
+            }
+            Family::Cnc => {
+                let p = self.cnc_profile(id)?;
+                let builtin = curvyo_cnc_core::builtin(id).is_some();
+                Some(program_view(
+                    &p.values.program,
+                    CNC_NAMES,
+                    owner && !builtin,
+                ))
+            }
+            Family::Plotter | Family::Embroidery => None,
+        }
     }
 }
 
@@ -472,5 +509,7 @@ impl Session {
 mod assistant_tests;
 #[cfg(test)]
 mod locks_tests;
+#[cfg(test)]
+mod program_tests;
 #[cfg(test)]
 mod tests;

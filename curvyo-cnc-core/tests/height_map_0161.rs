@@ -480,6 +480,7 @@ fn c110_each_move_names_the_line_that_writes_it() {
         tool: &ops[0].tool,
         safe,
         change: &change,
+        program: &curvyo_library_core::ProgramLines::default(),
     };
     for format in [OutputFormat::Grbl, OutputFormat::LinuxCnc] {
         let text = write_gcode(&job, &header, format, ops[0].tool.rpm);

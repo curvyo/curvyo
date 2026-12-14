@@ -13,6 +13,8 @@ mod acceptance_0161_slice15_tester;
 mod acceptance_0161_tester;
 #[path = "acceptance_3q0n_s1b_tester.rs"]
 mod acceptance_3q0n_s1b_tester;
+#[path = "acceptance_3q0n_s3_tester.rs"]
+mod acceptance_3q0n_s3_tester;
 #[path = "acceptance_bn46_tester.rs"]
 mod acceptance_bn46_tester;
 #[path = "acceptance_t049_tester.rs"]
@@ -29,6 +31,8 @@ mod height_map_0161;
 mod material_goldens;
 #[path = "material_records.rs"]
 mod material_records;
+#[path = "program_lines_3q0n.rs"]
+mod program_lines_3q0n;
 #[path = "slice13_clearing.rs"]
 mod slice13_clearing;
 #[path = "slice15_passes.rs"]

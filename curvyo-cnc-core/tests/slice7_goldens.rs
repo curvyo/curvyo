@@ -155,6 +155,7 @@ pub(crate) fn write(ops: &[JobOperation], format: OutputFormat) -> (CncJob, Stri
         tool: &ops[0].tool,
         safe,
         change: &change,
+        program: &curvyo_library_core::ProgramLines::default(),
     };
     let text = write_gcode(&job, &header, format, job.runs[0].tool.rpm);
     (job, text)

@@ -3678,3 +3678,13 @@ record; the key store cannot keep a deleted record, so a durable mark would be a
 - **Lock a row the table does not list:** `lock <key>` accepts any `$` key, even one the controller never printed; `locks` shows it, "n of m" counts it in n only.
 - **An older app** cannot read `GetConfig` from a connector that has locks (`deny_unknown_fields`, format 5), as with format 4's add-ons.
 **Resolution:** `specs/0177` (per machine), slices 4b and 11 (their writers).
+
+## Program lines have gaps in their first version (`3q0n` slice 3)
+
+- **Header and footer only.** Decimal digits, arc accuracy and a separate start-up line stay the fixed rules of each dialect (ADR hg07 decision 5); a start-up line is the first header line. Added when the customer asks.
+- **The lines follow the page's copy.** A page keeps the lines it was made with until its "Update machine" offer is taken, as with every other machine field.
+- **No analysis of what the lines do.** A typed `G91`, `G20` or a motion in a header can spoil a job; the field only warns (modal words, line length, ASCII, unknown `{name}`), and the output check does not read the lines.
+- **Names are a closed list.** Laser `{s_max}`; CNC `{tool}` and `{rpm}` of the first run (the start speed). Per-run or per-operation values in a footer need a later story.
+- **A built-in machine shows the lines read-only.** Its record cannot be edited; duplicate it to type lines.
+- **Lines the connector refuses.** A `$` command and `!`, `~`, `?` in a line are only warned about; an exported file with such a line, run through another sender, is outside the connector's owner and lock rules.
+- **Cut notice in the CNC edit.** The panel limits a paste itself (`machine_program_limit_json`); the CNC record edit does not return the "At most 50 lines." notice that a laser edit returns.

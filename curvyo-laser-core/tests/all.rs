@@ -63,6 +63,8 @@ mod acceptance_0174_tester_s3;
 mod acceptance_0179_lbrn2_tester;
 #[path = "acceptance_3q0n_s1b_tester.rs"]
 mod acceptance_3q0n_s1b_tester;
+#[path = "acceptance_3q0n_s3_tester.rs"]
+mod acceptance_3q0n_s3_tester;
 #[path = "acceptance_qg91_tester.rs"]
 mod acceptance_qg91_tester;
 #[path = "adjust_ai_job.rs"]
@@ -133,6 +135,8 @@ mod path_options_goldens;
 mod picture_dither_job;
 #[path = "preset_quality.rs"]
 mod preset_quality;
+#[path = "program_lines_3q0n.rs"]
+mod program_lines_3q0n;
 #[path = "raster_engraving_goldens.rs"]
 mod raster_engraving_goldens;
 #[path = "raster_goldens.rs"]

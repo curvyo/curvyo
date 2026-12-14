@@ -37,22 +37,26 @@ fn work_side(area: DocumentSize, side: &str, text: &str) -> Result<DocumentSize,
     })
 }
 
-/// The head, add-on and Output edits of a laser's values (`specs/qg91-machine-heads`; Output is
-/// GRBL or grblHAL, adrs H14); `None` for another key.
+/// The head, add-on, Output and Program edits of a laser's values (`specs/qg91-machine-heads`;
+/// Output is GRBL or grblHAL, adrs H14; the lines, ADR hg07) and the notice of a cut; `None` for
+/// another key.
 fn edit_equipment(
     v: &mut curvyo_laser_core::ProfileValues,
     key: &str,
     text: &str,
-) -> Option<Result<(), String>> {
+) -> Option<Result<Option<String>, String>> {
+    if let Some(edit) = super::program::edit_program(&mut v.program, key, text) {
+        return Some(Ok(edit.notice));
+    }
     if let Some(edit) = super::heads::edit_heads(&mut v.heads, key, text) {
-        return Some(edit);
+        return Some(edit.map(|()| None));
     }
     if let Some(edit) = super::addons::edit_addons(&mut v.addons, key, text) {
-        return Some(edit);
+        return Some(edit.map(|()| None));
     }
     (key == "output").then(|| {
         v.output_format = curvyo_laser_core::OutputFormat::parse(text).ok_or_else(String::new)?;
-        Ok(())
+        Ok(None)
     })
 }
 
@@ -63,8 +67,7 @@ pub(super) fn edit_laser(
     text: &str,
 ) -> Result<(MachineProfile, Option<String>), String> {
     if let Some(edit) = edit_equipment(&mut p.values, key, text) {
-        edit?;
-        return Ok((p, None));
+        return Ok((p, edit?));
     }
     let v = &mut p.values;
     let notice = match key {
@@ -427,6 +430,10 @@ pub(super) fn edit_cnc(
     if key == "spindle_range_rpm" {
         let (min, max) = text.split_once(':').ok_or("Enter two numbers.")?;
         return spindle_range(v, Some(min), Some(max));
+    }
+    // The header and footer lines (ADR hg07): text, not a number.
+    if super::program::edit_program(&mut v.program, key, text).is_some() {
+        return Ok(v);
     }
     let n = if matches!(key, "connector" | "probe") {
         0.0

@@ -45,6 +45,8 @@ mod pass_view;
 pub(in crate::session) mod plan;
 mod pocket_view;
 #[cfg(test)]
+mod program_lines_tests;
+#[cfg(test)]
 mod slice10_tests;
 #[cfg(test)]
 mod slice13_tests;

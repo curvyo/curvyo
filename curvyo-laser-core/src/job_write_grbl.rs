@@ -4,6 +4,8 @@
 
 use std::fmt::Write as _;
 
+use curvyo_library_core::fill;
+
 use crate::job_input::PointUm;
 use crate::job_moves::{Block, Job, Move, MoveKind};
 use crate::job_raster_rows::run_power;
@@ -47,6 +49,7 @@ pub fn write_grbl_air(job: &Job, air: Option<&AirOut>) -> Vec<u8> {
     if let Some(last) = last {
         out.travel(last.to);
     }
+    out.program(false);
     out.text.into_bytes()
 }
 
@@ -99,6 +102,22 @@ impl<'a> Writer<'a> {
         self.text.push('\n');
     }
 
+    /// The profile's header lines (after the modal lines, before the first laser word) or footer
+    /// lines (after the last move), as typed, `{s_max}` filled (ADR hg07, S3-C1, S3-C6).
+    fn program(&mut self, header: bool) {
+        let program = &self.job.machine.program;
+        let lines = if header {
+            &program.header
+        } else {
+            &program.footer
+        };
+        let values = [("s_max", self.job.machine.max_power.get().to_string())];
+        for line in lines {
+            self.text.push_str(&fill(line, &values));
+            self.text.push('\n');
+        }
+    }
+
     fn comment(&mut self, text: &str) {
         let ascii: String = text
             .chars()
@@ -128,6 +147,7 @@ impl<'a> Writer<'a> {
         self.line("G21");
         self.line(if self.relative { "G91" } else { "G90" });
         self.line("G17");
+        self.program(true);
         self.line("M5");
         if self.m3 {
             self.line("M3 S0");

@@ -4,8 +4,8 @@
 
 use curvyo_document_core::{DocumentSize, FixtureSetRecord, Length};
 use curvyo_library_core::{
-    BaudRate, Connection, EnvelopeError, Family, MachineShape, MergeReason, RecordMerge,
-    merge_record, open_family, pretty, record_file_name, record_id,
+    BaudRate, Connection, EnvelopeError, Family, MachineShape, MergeReason, ProgramLines,
+    RecordMerge, limited, merge_record, open_family, pretty, record_file_name, record_id,
 };
 use serde::{Deserialize, Serialize};
 
@@ -14,7 +14,10 @@ use crate::profile::{CncProfile, CncValues};
 use crate::tool_change::ToolChange;
 use crate::units::{AccelMmS2, FeedMmMin, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
 
-/// The record format this build reads up to: 15 adds `shape`, the setup assistant's answers (ADR
+/// The record format this build reads up to: 16 adds `program_header` and `program_footer`, the
+/// free header and footer lines of the job file (ADR hg07), each written only when not empty; a
+/// record is written as 16 only when it has lines (otherwise as 15 or 14 by its answers), and
+/// either key below 16 is damaged. 15 adds `shape`, the setup assistant's answers (ADR
 /// s0nm), written only when there are answers (otherwise the record is written as 14, so an older
 /// build keeps reading what the assistant never touched); a `shape` key below 15 is damaged. 14, with the seven controllers' output formats
 /// (`specs/t049-cnc-controllers` criteria 5, 14, 24, 29, `adrs.md` CC4; always written as 12 and 13
@@ -22,7 +25,11 @@ use crate::units::{AccelMmS2, FeedMmMin, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
 /// `specs/hhhm-cnc-materials` criterion 10, `adrs.md` MR9; 12 added the dialects' output formats,
 /// `specs/0161-cnc-output` criterion 93, `adrs.md` CN38; 11 added the tool change and probe
 /// values, 10 the fixture sets; ADR 0097 §4: a family's version moves on its own).
-pub const RECORD_FORMAT_VERSION: u64 = 15;
+pub const RECORD_FORMAT_VERSION: u64 = 16;
+/// The record format of the header and footer lines.
+const PROGRAM_FORMAT: u64 = 16;
+/// The record format written when there are no lines: the last one before them (15 with answers).
+const NO_PROGRAM_FORMAT: u64 = 15;
 /// The first record format with the setup assistant's answers.
 const SHAPE_FORMAT: u64 = 15;
 /// The record format written when there are no answers: the last one before `shape`.
@@ -97,6 +104,12 @@ struct RecordJson {
     /// From format 15 on, written when not empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     shape: Option<MachineShape>,
+    /// From format 16 on, written when not empty (ADR hg07).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    program_header: Option<Vec<String>>,
+    /// From format 16 on, written when not empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    program_footer: Option<Vec<String>>,
 }
 
 impl RecordJson {
@@ -144,6 +157,14 @@ struct ConnectionJson {
 
 fn values_of(json: RecordJson, version: u64) -> Option<(String, i64, CncValues)> {
     let change = json.change(version)?;
+    let program = match (json.program_header, json.program_footer) {
+        (None, None) => ProgramLines::default(),
+        _ if version < PROGRAM_FORMAT => return None,
+        (header, footer) => ProgramLines {
+            header: limited(header.unwrap_or_default()),
+            footer: limited(footer.unwrap_or_default()),
+        },
+    };
     let spindle_min = match (version >= SPINDLE_MIN_FORMAT, json.spindle_min_rpm) {
         (true, Some(rpm)) => Rpm::new(rpm)?,
         (false, None) => Rpm::new(0)?,
@@ -167,6 +188,7 @@ fn values_of(json: RecordJson, version: u64) -> Option<(String, i64, CncValues)>
             controller_port: json.connection.controller_port,
             baud_rate: json.connection.baud_rate,
         },
+        program,
     };
     values
         .is_valid()
@@ -230,10 +252,12 @@ pub fn read_record(
 pub fn write_record(profile: &CncProfile, write_sets: WriteSets) -> String {
     let v = &profile.values;
     pretty(&RecordJson {
-        format_version: if profile.shape.is_empty() {
+        format_version: if !v.program.is_empty() {
+            RECORD_FORMAT_VERSION
+        } else if profile.shape.is_empty() {
             NO_SHAPE_FORMAT
         } else {
-            RECORD_FORMAT_VERSION
+            NO_PROGRAM_FORMAT
         },
         id: profile.id.clone(),
         kind: Family::Cnc.key().to_owned(),
@@ -263,6 +287,8 @@ pub fn write_record(profile: &CncProfile, write_sets: WriteSets) -> String {
         probe_feed_mm_min: Some(v.change.probe_feed.get()),
         probe_distance_mm: Some(v.change.probe_distance.as_mm()),
         shape: (!profile.shape.is_empty()).then_some(profile.shape),
+        program_header: (!v.program.header.is_empty()).then(|| v.program.header.clone()),
+        program_footer: (!v.program.footer.is_empty()).then(|| v.program.footer.clone()),
     })
 }
 
@@ -505,7 +531,7 @@ mod tests {
         assert_eq!(read_text(&name, &cutter), Err(RecordError::OtherFamily));
         let damaged = write_text(&user()).replace("\"grbl\"", "\"fanuc\"");
         assert_eq!(read_text(&name, &damaged), Err(RecordError::Damaged));
-        let newer = write_text(&user()).replace("\"format_version\": 14", "\"format_version\": 16");
+        let newer = write_text(&user()).replace("\"format_version\": 14", "\"format_version\": 17");
         assert_eq!(read_text(&name, &newer), Err(RecordError::Newer));
     }
 

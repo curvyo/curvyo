@@ -156,6 +156,7 @@ fn text(j: &CncJob, format: OutputFormat, tool: &Tool) -> String {
         tool,
         safe,
         change: &change,
+        program: &curvyo_library_core::ProgramLines::default(),
     };
     write_gcode(j, &header, format, tool.rpm)
 }

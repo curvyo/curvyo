@@ -27,6 +27,7 @@ mod iconify_listing;
 mod iconify_tile;
 mod keywords;
 mod machine_shape;
+mod program_lines;
 mod record_envelope;
 mod record_kind;
 mod record_merge;
@@ -67,6 +68,10 @@ pub use iconify_tile::{Rgb8, has_fixed_colour, icon_tile_svg};
 pub use keywords::{IconWords, KeywordSource, Keywords, MAX_KEYWORDS_BYTES, MAX_RELATED};
 pub use machine_shape::{
     Answer, Axis, Drive, Kinematics, MachineKind, MachineShape, MillClass, Rigidity, ShapeJson,
+};
+pub use program_lines::{
+    Cut, LINE_LENGTH, LineFlag, MAX_CHARS, MAX_LINES, ProgramLines, field_flags, fill, flags,
+    limited, lines_of, text_of,
 };
 pub use record_envelope::{
     EnvelopeError, LibraryWrite, MAX_RECORD_BYTES, RECORD_SUFFIX, is_record_id, new_record_id,

@@ -389,6 +389,7 @@ fn edge_the_same_adaptive_job_is_byte_identical_in_one_process() {
             tool: &op.tool,
             safe,
             change: &change,
+            program: &curvyo_library_core::ProgramLines::default(),
         };
         write_gcode(&job(&op), &header, OutputFormat::Grbl, op.tool.rpm)
     };

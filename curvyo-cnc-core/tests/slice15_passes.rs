@@ -277,6 +277,7 @@ fn c155_the_rounded_pocket_golden_reads_back_with_its_tool_change() {
         tool: &ops[0].tool,
         safe,
         change: &change,
+        program: &curvyo_library_core::ProgramLines::default(),
     };
     let text = write_gcode(&j, &header, OutputFormat::Grbl, ops[0].tool.rpm);
     let path = format!(

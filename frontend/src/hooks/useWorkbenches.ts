@@ -7,6 +7,7 @@ import { flushCncToolWrites } from "@/lib/cncToolsFile";
 import { flushMachineWrites } from "@/lib/machineProfilesFile";
 import { flushMaterialWrites } from "@/lib/materialsFile";
 import type { CncView } from "@/lib/cncView";
+import { decodeProgramLimit } from "@/lib/machineSettingsView";
 import { decodeMachinesView, decodePredefined, type MachinePicker, type MachinesView } from "@/lib/machinesView";
 import { NO_WORKBENCHES, type WorkbenchList } from "@/workbenches/registry";
 
@@ -325,6 +326,8 @@ export function useWorkbenches(editor: EditorSession) {
         },
       /** The Machine pane's Settings tab of `id` as JSON, for the link `link` (`specs/3q0n`). */
       settingsView: (id: string, link: string) => getSession()?.machine_settings_view_json(id, link) ?? "null",
+      /** A typed Program field held to the limits (slice 3); the text and the sentence if it was cut. */
+      programLimit: (text: string) => decodeProgramLimit(getSession()?.machine_program_limit_json(text) ?? "null"),
       setupView: (id: string, link: string) => getSession()?.machine_setup_view_json(id, link) ?? "null",
       /** How many settings of `id` differ from the controller (the toggle's pending dot). */
       settingsChanged: (id: string) => getSession()?.machine_settings_changed(id) ?? 0,

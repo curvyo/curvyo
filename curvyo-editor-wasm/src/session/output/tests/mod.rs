@@ -17,6 +17,7 @@ mod heads_watts_tests;
 mod image_kind_tests;
 mod part_tests;
 mod play_tests;
+mod program_lines_tests;
 mod raster_tests;
 mod send_tests;
 mod toolpath_tests;

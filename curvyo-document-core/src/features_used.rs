@@ -9,6 +9,7 @@ use crate::manufacturing::FixtureParams;
 
 const LASER: &str = "curvyo.laser";
 const EMBROIDERY: &str = "curvyo.embroidery";
+const CNC: &str = "curvyo.cnc";
 
 /// The profile copies of the pages of `process`.
 fn copies(document: &Document, process: &str) -> Vec<FixtureParams> {
@@ -70,6 +71,24 @@ pub(crate) fn laser_air_pump(document: &Document) -> bool {
         copy.get("addons")
             .is_some_and(|addons| addons.as_array().is_none_or(|list| !list.is_empty()))
     }) || settings_hold(document, "air_flow_pct")
+}
+
+/// Whether a page copy holds `program_header` or `program_footer` that is not an empty list.
+fn holds_program_lines(copy: &FixtureParams) -> bool {
+    ["program_header", "program_footer"].iter().any(|key| {
+        copy.get(*key)
+            .is_some_and(|lines| lines.as_array().is_none_or(|list| !list.is_empty()))
+    })
+}
+
+/// `laser.program_lines`: a laser page's copy holds header or footer lines (ADR hg07).
+pub(crate) fn laser_program_lines(document: &Document) -> bool {
+    copies(document, LASER).iter().any(holds_program_lines)
+}
+
+/// `cnc.program_lines`: a CNC page's copy holds header or footer lines (ADR hg07).
+pub(crate) fn cnc_program_lines(document: &Document) -> bool {
+    copies(document, CNC).iter().any(holds_program_lines)
 }
 
 /// `laser.grblhal`: a laser page's copy names the output format `grblhal`.
@@ -144,10 +163,19 @@ mod tests {
             "lettering",
             &json!({ "set_for_w": 10.0, "air_flow_pct": 5 }),
         );
-        let laser = page(&d, LASER, &json!({ "output_format": "grbl", "addons": [] }));
+        let laser = page(
+            &d,
+            LASER,
+            &json!({ "output_format": "grbl", "addons": [], "program_header": [] }),
+        );
+        // Lines on a page of another process belong to no feature of the laser or the CNC.
+        let embroidery = page(&d, EMBROIDERY, &json!({ "program_header": ["G54"] }));
         assert!(listed(&d).is_empty(), "{:?}", listed(&d));
 
-        let laser_all = page(&d, LASER, &elsewhere);
+        let mut every = elsewhere.clone();
+        every["program_footer"] = json!(["M9"]);
+        let laser_all = page(&d, LASER, &every);
+        page(&d, "curvyo.cnc", &json!({ "program_header": ["G54"] }));
         operation(
             &d,
             laser,
@@ -155,7 +183,6 @@ mod tests {
             &json!({ "set_for_w": 10.0, "air_flow_pct": 5 }),
         );
         operation(&d, laser_all, "cut", &json!({}));
-        let embroidery = page(&d, EMBROIDERY, &json!({}));
         operation(&d, embroidery, "lettering", &json!({ "trim": "never" }));
         d.set_process_register(
             cnc,

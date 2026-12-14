@@ -7,6 +7,7 @@ use curvyo_document_core::{
     DocumentSize, FixtureRecord, FixtureSetRecord, PRESET_MATCH_TOLERANCE, SlotRecord,
 };
 use curvyo_extension_core::StoredParams;
+use curvyo_library_core::{ProgramLines, limited};
 use serde_json::Value;
 
 use crate::machine_profile::{
@@ -38,6 +39,8 @@ const ACCELERATION_Y: &str = "acceleration_y_mm_s2";
 const HEADS: &str = "heads";
 const ADDONS: &str = "addons";
 const ACTIVE_HEAD: &str = "active_head";
+const PROGRAM_HEADER: &str = "program_header";
+const PROGRAM_FOOTER: &str = "program_footer";
 
 /// The notice of a copy whose stored name was damaged (criterion 12).
 pub const DAMAGED_NAME_NOTICE: &str = "Name was damaged, showing Generic laser";
@@ -112,6 +115,8 @@ pub struct CopyRead {
     pub heads_damaged: usize,
     /// How many add-on entries are unreadable and skipped (`specs/qg91-machine-heads` H13).
     pub addons_damaged: usize,
+    /// How many header or footer lines are no text and are skipped (ADR hg07).
+    pub program_damaged: usize,
 }
 
 impl CopyRead {
@@ -125,6 +130,7 @@ impl CopyRead {
             + self.focus_pulse_damaged
             + self.heads_damaged
             + self.addons_damaged
+            + self.program_damaged
     }
 }
 
@@ -149,6 +155,7 @@ pub fn read_copy(stored: Option<&StoredParams>, legacy_name: Option<&str>) -> Co
             focus_pulse_damaged: 0,
             heads_damaged: 0,
             addons_damaged: 0,
+            program_damaged: 0,
         };
     };
     let defaults = ProfileValues::default();
@@ -165,26 +172,12 @@ pub fn read_copy(stored: Option<&StoredParams>, legacy_name: Option<&str>) -> Co
     let (addons, addons_damaged) = stored
         .get(ADDONS)
         .map_or((Vec::new(), 0), read_addons_lenient);
+    let (program, program_damaged) = read_program(stored);
     let name = stored
         .get(NAME)
         .and_then(Value::as_str)
         .filter(|name| is_valid_name(name));
-    let max_feed = whole(stored.get(MAX_FEED))
-        .and_then(FeedRate::new)
-        .unwrap_or(defaults.max_feed);
-    // Each field of the pair on its own: missing or unreadable reads the built-in value, then the
-    // speed is limited to the copy's max feed (`specs/0150` adrs.md decision 1).
-    let pair = DefaultNumbers {
-        power: stored
-            .get(DEFAULT_POWER)
-            .and_then(Value::as_f64)
-            .and_then(PowerPercent::from_percent)
-            .unwrap_or(defaults.defaults.power),
-        speed: whole(stored.get(DEFAULT_SPEED))
-            .and_then(FeedRate::new)
-            .unwrap_or(defaults.defaults.speed),
-    }
-    .limited_to(max_feed);
+    let (max_feed, pair) = read_feed_and_defaults(stored, &defaults);
     let values = ProfileValues {
         name: name.map_or(defaults.name, str::to_owned),
         origin: stored
@@ -216,6 +209,7 @@ pub fn read_copy(stored: Option<&StoredParams>, legacy_name: Option<&str>) -> Co
         acceleration_y: whole(stored.get(ACCELERATION_Y)).and_then(Acceleration::new),
         heads,
         addons,
+        program,
     };
     let active = stored.get(ACTIVE_HEAD);
     let active_head = active
@@ -236,7 +230,59 @@ pub fn read_copy(stored: Option<&StoredParams>, legacy_name: Option<&str>) -> Co
         focus_pulse_damaged,
         heads_damaged: heads_damaged + usize::from(pick_damaged),
         addons_damaged,
+        program_damaged,
     }
+}
+
+/// The lines of a stored header or footer: the texts of a list within the limits, and how many
+/// entries were no text (a value that is no list reads empty, counted once).
+fn read_lines(stored: Option<&Value>) -> (Vec<String>, usize) {
+    let Some(stored) = stored else {
+        return (Vec::new(), 0);
+    };
+    let Some(list) = stored.as_array() else {
+        return (Vec::new(), 1);
+    };
+    let lines: Vec<String> = list
+        .iter()
+        .filter_map(|line| line.as_str().map(str::to_owned))
+        .collect();
+    let damaged = list.len() - lines.len();
+    (limited(lines), damaged)
+}
+
+/// The max feed of a stored copy and its default pair. Each field of the pair on its own: missing
+/// or unreadable reads the built-in value, then the speed is limited to the copy's max feed
+/// (`specs/0150` adrs.md decision 1).
+fn read_feed_and_defaults(
+    stored: &StoredParams,
+    defaults: &ProfileValues,
+) -> (FeedRate, DefaultNumbers) {
+    let max_feed = whole(stored.get(MAX_FEED))
+        .and_then(FeedRate::new)
+        .unwrap_or(defaults.max_feed);
+    let pair = DefaultNumbers {
+        power: stored
+            .get(DEFAULT_POWER)
+            .and_then(Value::as_f64)
+            .and_then(PowerPercent::from_percent)
+            .unwrap_or(defaults.defaults.power),
+        speed: whole(stored.get(DEFAULT_SPEED))
+            .and_then(FeedRate::new)
+            .unwrap_or(defaults.defaults.speed),
+    }
+    .limited_to(max_feed);
+    (max_feed, pair)
+}
+
+/// The header and footer lines of a stored copy and how many entries were no text.
+fn read_program(stored: &StoredParams) -> (ProgramLines, usize) {
+    let (header, header_damaged) = read_lines(stored.get(PROGRAM_HEADER));
+    let (footer, footer_damaged) = read_lines(stored.get(PROGRAM_FOOTER));
+    (
+        ProgramLines { header, footer },
+        header_damaged + footer_damaged,
+    )
 }
 
 /// The focus pulse of a stored copy and how many of its keys were damaged: an absent key reads
@@ -333,6 +379,16 @@ pub fn write_copy(copy: &ProfileCopy) -> StoredParams {
     // Written only with an add-on, as `heads` (criterion 37).
     if !v.addons.is_empty() {
         map.insert(ADDONS.to_owned(), addons_value(&v.addons));
+    }
+    // Written only when not empty, so a page without lines stores what it stored before (ADR hg07,
+    // feature `laser.program_lines`).
+    for (key, lines) in [
+        (PROGRAM_HEADER, &v.program.header),
+        (PROGRAM_FOOTER, &v.program.footer),
+    ] {
+        if !lines.is_empty() {
+            map.insert(key.to_owned(), Value::from(lines.clone()));
+        }
     }
     map
 }

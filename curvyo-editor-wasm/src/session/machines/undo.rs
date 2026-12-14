@@ -118,6 +118,7 @@ impl Session {
         }
         let label = super::heads::step_name(key)
             .or_else(|| super::addons::step_name(key))
+            .or_else(|| super::program::step_name(key))
             .map(str::to_owned)
             .or_else(|| {
                 self.family_of_record(id)
