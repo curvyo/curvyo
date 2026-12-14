@@ -75,6 +75,16 @@ pub(crate) fn read_map(map: &LoroMap) -> BTreeMap<String, Node> {
         .collect()
 }
 
+/// Reads the keys `keys` of a map container; a key the map does not hold is left out.
+pub(crate) fn read_keys(
+    map: &LoroMap,
+    keys: &std::collections::BTreeSet<String>,
+) -> BTreeMap<String, Node> {
+    keys.iter()
+        .filter_map(|key| Some((key.clone(), Node::read(&map.get(key)?))))
+        .collect()
+}
+
 /// Reads a movable list container.
 pub(crate) fn read_list(list: &LoroMovableList) -> Vec<Node> {
     (0..list.len())

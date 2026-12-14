@@ -5,12 +5,12 @@
 //! out reads only, as plain data. Nothing that holds a [`Detached`] may read
 //! [`crate::Document::version`] or a cache keyed by it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use loro::{FractionalIndex, Frontiers, LoroDoc, TreeID, TreeParentId};
 
 use super::error::HistoryError;
-use super::node_value::{Node, read_map};
+use super::node_value::{Node, read_keys, read_map};
 use crate::document::{OBJECTS_TREE, ROOT_MAP};
 use crate::document_background::{DocumentBackground, background_of_root};
 use crate::path_model::NodeId;
@@ -54,6 +54,11 @@ impl<'a> Detached<'a> {
 
     /// The node `id` at this version.
     pub(crate) fn node(&self, id: TreeID) -> NodeAt {
+        self.node_with(id, None)
+    }
+
+    /// The node `id` at this version with only the meta keys `keys`, or every key with `None`.
+    pub(crate) fn node_with(&self, id: TreeID, keys: Option<&BTreeSet<String>>) -> NodeAt {
         let tree = self.doc.get_tree(OBJECTS_TREE);
         let alive = tree.contains(id) && matches!(tree.is_node_deleted(&id), Ok(false));
         if !alive {
@@ -66,7 +71,10 @@ impl<'a> Detached<'a> {
         NodeAt {
             meta: tree
                 .get_meta(id)
-                .map(|meta| read_map(&meta))
+                .map(|meta| match keys {
+                    None => read_map(&meta),
+                    Some(keys) => read_keys(&meta, keys),
+                })
                 .unwrap_or_default(),
             index: tree
                 .fractional_index(id)

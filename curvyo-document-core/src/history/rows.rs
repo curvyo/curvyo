@@ -511,6 +511,7 @@ mod tests {
             moved: if moved { vec![id] } else { vec![] },
             changed: if changed { vec![id] } else { vec![] },
             root: false,
+            keys: std::collections::BTreeMap::new(),
         };
         assert_eq!(
             kind_of_touched(&with(true, false, false, false)),
