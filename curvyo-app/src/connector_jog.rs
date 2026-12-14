@@ -70,19 +70,30 @@ impl Holds {
     pub(crate) fn start(
         &self,
         profile_id: &str,
-        mut connection: Connection,
+        connection: Connection,
         state: JobState,
         request: JogRequest,
+    ) -> CommandAnswer {
+        let Some(message) = request.message(true) else {
+            return CommandAnswer::from_error(ClientError::Protocol("Malformed".to_owned()));
+        };
+        self.start_message(profile_id, connection, state, &message)
+    }
+
+    /// Starts a hold with `message` (a held jog or a path of legs) on `connection`.
+    pub(crate) fn start_message(
+        &self,
+        profile_id: &str,
+        mut connection: Connection,
+        state: JobState,
+        message: &Message,
     ) -> CommandAnswer {
         // A hold of this profile that was never released ends with its connection.
         if let Some(mut old) = self.map().remove(profile_id) {
             let _ = old.send(&Message::JogStop);
             old.close();
         }
-        let Some(message) = request.message(true) else {
-            return CommandAnswer::from_error(ClientError::Protocol("Malformed".to_owned()));
-        };
-        match connection.command(&message, state) {
+        match connection.command(message, state) {
             Ok(_) => {
                 self.map().insert(profile_id.to_owned(), connection);
                 CommandAnswer::Done

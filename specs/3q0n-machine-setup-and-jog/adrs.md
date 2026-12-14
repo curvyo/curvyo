@@ -269,7 +269,7 @@ ArmJog | DisarmJog | GetJogArm -> JogArm { armed: bool, remaining_s: Option<u32>
 15. **Unhomed with homing off** (`$22=0`), nothing checks Go to or a jog against the travel; the
     controller's soft limits, if any, do (S4c-C12, permit over refuse).
 16. **Lock "everything"** (`settings lock --all`) keeps slice 2's meaning, the `$` keys only;
-    point keys are locked by name, so "Lock everything" never blocks Zero XY or Zero Z. Locking
+    point keys are locked by name, so "Lock everything" never blocks Zero XY or Zero Z. A lock on a work zero's own key does block Zero XY and Zero Z while that system is active (lead, 2026-12-14, after the tester's finding). Locking
     them with `--all` would change accepted slice 2 behaviour and is the customer's call.
 17. **Test run on a lost connection:** the previous values live in the editor session only; after
     an app restart, Restore previous values is gone and Settings shows the level as read (S4b-C10

@@ -9,8 +9,10 @@ use crate::config::ConnectorConfig;
 use crate::focus::{Pulse, within_reach};
 use crate::jog::{Feed, JogAxis, JogDirection, JogStep, ZeroAxes};
 use crate::millimetres::Millimetres;
+use crate::move_path::Leg;
+use crate::points::{PointKey, PointSet, PointsTable};
 use crate::settings_lock::SettingLock;
-use crate::settings_table::{SettingKey, SettingResult, SettingWrite, SettingsTable};
+use crate::settings_table::{SettingKey, SettingResult, SettingWrite, SettingsTable, WriteOutcome};
 
 pub use crate::dialect::Dialect;
 
@@ -258,11 +260,13 @@ pub enum ErrorCode {
     LockedAtConnector,
     /// A lock is lifted only on the connector's host, with `curvyoctl` (ADR xw54).
     UnlockLocalOnly,
+    /// A `MovePath` target lies outside the travel; nothing is sent (`specs/3q0n` S4c-C10).
+    OutsideTravel,
 }
 
 impl ErrorCode {
     /// Every code, in the order of the golden files `errors/codes*.json`.
-    pub const ALL: [ErrorCode; 20] = [
+    pub const ALL: [ErrorCode; 21] = [
         ErrorCode::UnsupportedProtocol,
         ErrorCode::Malformed,
         ErrorCode::UnknownType,
@@ -283,6 +287,7 @@ impl ErrorCode {
         ErrorCode::UnknownTask,
         ErrorCode::LockedAtConnector,
         ErrorCode::UnlockLocalOnly,
+        ErrorCode::OutsideTravel,
     ];
 }
 
@@ -316,6 +321,24 @@ pub enum Message {
     /// Asks the controller for its settings with a fresh `$$`; answered `SettingsRead` or an
     /// `Error` (`specs/0174` J13).
     ReadSettings,
+    /// Asks the controller for its stored points with a fresh `$#` and `$G`, an owner's only;
+    /// answered `PointsRead` or an `Error` (`specs/3q0n` S4c-C2).
+    ReadPoints,
+    /// Writes one point row of the controller (a stored position, a work zero, the active
+    /// system or the temporary offset), an owner's only; answered `PointsWritten` or an `Error`
+    /// (ADR sznq decision 2).
+    SetPoint {
+        /// The row.
+        key: PointKey,
+        /// What is done to it.
+        how: PointSet,
+    },
+    /// Moves the head, laser off, along legs in machine coordinates, `$J=G53` line by line; it
+    /// lives on `JogKeep` like a held jog and ends on `JogStop` or Stop (ADR sznq decision 4).
+    MovePath {
+        /// One to 64 legs.
+        legs: Vec<Leg>,
+    },
     /// Writes settings, one `$<n>=<v>` per row, an owner's only (ADR fv64); answered
     /// `SettingsWritten` or an `Error`.
     WriteSettings {
@@ -658,6 +681,21 @@ pub enum Message {
         /// The settings locked at the connector; left out when none.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         locks: Vec<SettingLock>,
+    },
+    /// Answer to `ReadPoints`, to the asking connection alone.
+    PointsRead {
+        /// What `$#` and `$G` printed.
+        points: PointsTable,
+        /// The locks held at the connector; left out when none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        locks: Vec<SettingLock>,
+    },
+    /// Answer to `SetPoint`, to the asking connection alone.
+    PointsWritten {
+        /// What became of the write.
+        outcome: WriteOutcome,
+        /// The points read after it.
+        points: PointsTable,
     },
     /// Answer to `WriteSettings`, to the asking connection alone.
     SettingsWritten {

@@ -31,6 +31,7 @@ mod program_lines;
 mod record_envelope;
 mod record_kind;
 mod record_merge;
+mod reference_points;
 mod request;
 mod safety_notice;
 mod search;
@@ -79,6 +80,10 @@ pub use record_envelope::{
 };
 pub use record_kind::{Family, KindRead, record_kind};
 pub use record_merge::{CONFLICT_SUFFIX, MergeReason, RecordMerge, conflict_id, merge_record};
+pub use reference_points::{
+    MAX_NAME_CHARS as MAX_POINT_NAME_CHARS, MAX_POINTS, MachineMm,
+    PointError as ReferencePointError, ReferencePoint, ReferencePoints,
+};
 pub use request::{
     READY_ADDRESS, READY_HOST, READY_STITCH_FONTS_ADDRESS, Request, SourceKind, base_address,
     host_of, is_ready, is_ready_stitch_fonts,

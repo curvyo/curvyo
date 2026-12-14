@@ -156,6 +156,9 @@ impl FakeController {
             | ControllerCommand::GoTo { .. }
             | ControllerCommand::SetZero { .. }
             | ControllerCommand::ReadSettings
+            | ControllerCommand::ReadPoints
+            | ControllerCommand::SetPoint { .. }
+            | ControllerCommand::MovePath { .. }
             | ControllerCommand::WriteSettings { .. } => {}
             ControllerCommand::Pulse { length, .. } => {
                 self.pulse_until = Some(at + length.duration());
@@ -289,6 +292,25 @@ impl Controller for FakeController {
         }
         if matches!(command, ControllerCommand::ReadSettings) {
             return vec![Event::SettingsNotAvailable];
+        }
+        if matches!(command, ControllerCommand::SetPoint { .. }) {
+            return vec![Event::PointsDone {
+                outcome: curvyo_connector_core::WriteOutcome::Refused {
+                    text: "This controller has no stored points.".to_owned(),
+                },
+                line: String::new(),
+                points: curvyo_connector_core::PointsTable::default(),
+            }];
+        }
+        if matches!(command, ControllerCommand::ReadPoints) {
+            return vec![Event::PointsNotRead(
+                "This controller has no stored points.".to_owned(),
+            )];
+        }
+        if matches!(command, ControllerCommand::MovePath { .. }) {
+            return vec![Event::JogFailed {
+                detail: "This controller has no stored points.".to_owned(),
+            }];
         }
         if matches!(command, ControllerCommand::WriteSettings { .. }) {
             return vec![Event::SettingsWriteFailed {

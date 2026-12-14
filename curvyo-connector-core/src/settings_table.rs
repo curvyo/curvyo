@@ -41,6 +41,9 @@ pub enum SettingError {
     Request(String),
 }
 
+/// The lock key of the active work system (`Make active` on a locked system).
+const ACTIVE_SYSTEM: &str = "active-system";
+
 /// A setting's key, `$110`: GRBL family settings are `$` and a number from 0 to 65535. A string,
 /// so a later controller can key `G28` or `G54` in the same table.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -52,6 +55,24 @@ impl SettingKey {
     #[must_use]
     pub fn of(number: u16) -> Self {
         Self(format!("${number}"))
+    }
+
+    /// The lock key of a point row (`G28`, `G54`, ...), a name and not a number (ADR sznq 3).
+    #[must_use]
+    pub fn of_point(key: crate::points::PointKey) -> Self {
+        Self(key.name().to_owned())
+    }
+
+    /// The lock key of the active work system.
+    #[must_use]
+    pub fn active_system() -> Self {
+        Self(ACTIVE_SYSTEM.to_owned())
+    }
+
+    /// Whether this is a point lock key and not a `$<n>` setting.
+    #[must_use]
+    pub fn is_point(&self) -> bool {
+        self.number().is_none()
     }
 
     /// The number of a `$<n>` key.
@@ -71,6 +92,13 @@ impl FromStr for SettingKey {
     type Err = SettingError;
 
     fn from_str(text: &str) -> Result<Self, SettingError> {
+        let name = text.trim();
+        if name == ACTIVE_SYSTEM {
+            return Ok(Self::active_system());
+        }
+        if let Ok(point) = name.parse::<crate::points::PointKey>() {
+            return Ok(Self::of_point(point));
+        }
         let digits = text.trim().strip_prefix('$').unwrap_or_else(|| text.trim());
         if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
             return Err(SettingError::Key(text.to_owned()));
@@ -337,6 +365,12 @@ pub fn check_rows(rows: &[SettingWrite]) -> Result<(), SettingError> {
     }
     let mut seen = std::collections::BTreeSet::new();
     for row in rows {
+        if row.key.is_point() {
+            return Err(SettingError::Request(format!(
+                "{} is a point, not a setting",
+                row.key
+            )));
+        }
         if !seen.insert(&row.key) {
             return Err(SettingError::Request(format!(
                 "{} is in the write twice",

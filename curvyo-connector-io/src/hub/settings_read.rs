@@ -76,6 +76,7 @@ impl Hub {
 
     /// The controller goes away: a read in flight cannot finish.
     pub(super) fn fail_read(inner: &mut Inner) {
+        Self::fail_points(inner);
         Self::fail_write(inner);
         Self::finish_read(
             inner,

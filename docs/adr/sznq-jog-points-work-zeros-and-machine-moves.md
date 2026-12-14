@@ -73,7 +73,9 @@ The move form for Go to:
    `"$<n>"` | `"G28"` | `"G30"` | `"G54"`..`"G59"` | `"G92"` | `"active-system"`
    (`Activate` checks `active-system`). `curvyoctl settings lock|unlock` accept them by name;
    `--all` keeps slice 2's meaning (the `$` keys of the cached table only), so "Lock everything"
-   never blocks Zero XY or Zero Z. A file with a point key needs config **format 6**, so a
+   never locks a point. A lock on a work zero's key still blocks Zero XY and Zero Z while that
+   system is the active one (after the `$G` read no `G10` goes out; the pane says "locked, not
+   changed"). A file with a point key needs config **format 6**, so a
    format-5 connector refuses it as "written by a newer version".
 4. **`MovePath`, one move form for Go to and the test run.** Access kind `Motion`:
    ```rust

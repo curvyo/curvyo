@@ -6,7 +6,7 @@ use crate::message::{ErrorCode, Message};
 pub const MAX_FRAME_BYTES: usize = 1024 * 1024;
 
 /// Every `type` of protocol version 0, to tell "unknown type" from "malformed".
-const KNOWN_TYPES: [&str; 55] = [
+const KNOWN_TYPES: [&str; 60] = [
     "Hello",
     "Pair",
     "Auth",
@@ -24,6 +24,11 @@ const KNOWN_TYPES: [&str; 55] = [
     "JogKeep",
     "JogStop",
     "GoToPoint",
+    "ReadPoints",
+    "SetPoint",
+    "MovePath",
+    "PointsRead",
+    "PointsWritten",
     "ListPorts",
     "ApplyConfig",
     "GetConfig",

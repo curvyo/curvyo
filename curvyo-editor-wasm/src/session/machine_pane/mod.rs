@@ -6,6 +6,7 @@ mod assistant;
 mod enabling;
 mod jog;
 mod locks;
+mod points;
 mod view;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -66,6 +67,8 @@ pub struct SettingsModel {
 #[derive(Debug, Default)]
 pub struct MachinePane {
     models: BTreeMap<String, SettingsModel>,
+    /// The Jog tab's points per profile (`points.rs`).
+    points: BTreeMap<String, points::PointsModel>,
 }
 
 /// What a read answer carries (the app's `ReadAnswer::Read` without its tag).
@@ -512,6 +515,8 @@ mod assistant_tests;
 mod jog_tests;
 #[cfg(test)]
 mod locks_tests;
+#[cfg(test)]
+mod points_tests;
 #[cfg(test)]
 mod program_tests;
 #[cfg(test)]

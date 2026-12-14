@@ -341,6 +341,7 @@ fn every_error_code_is_fixed_by_the_golden_file() {
     let (later, newest) = later.split_at(1);
     let (newest, service) = newest.split_at(2);
     let (service, locks) = service.split_at(1);
+    let (locks, points) = locks.split_at(2);
     assert_eq!(
         serde_json::to_string(old).unwrap(),
         fixture("errors/codes.json")
@@ -364,6 +365,10 @@ fn every_error_code_is_fixed_by_the_golden_file() {
     assert_eq!(
         serde_json::to_string(locks).unwrap(),
         fixture("errors/codes_3q0n_s2.json")
+    );
+    assert_eq!(
+        serde_json::to_string(points).unwrap(),
+        fixture("errors/codes_3q0n_s4c.json")
     );
 }
 

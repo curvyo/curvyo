@@ -81,6 +81,9 @@ pub struct CncProfile {
     /// What the maker told the setup assistant (record format 15): on the record only, never
     /// copied to a page (ADR s0nm).
     pub shape: curvyo_library_core::MachineShape,
+    /// The named points of the machine (record format 17): on the record only, never copied to a
+    /// page (`specs/3q0n` slice 4c).
+    pub points: curvyo_library_core::ReferencePoints,
     /// The named fixture sets, as a laser profile holds them (`specs/0161-cnc-output` criterion
     /// 22, ADR 0060); never on a built-in.
     pub fixture_sets: Vec<curvyo_document_core::FixtureSetRecord>,

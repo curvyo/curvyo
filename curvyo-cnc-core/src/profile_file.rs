@@ -14,7 +14,9 @@ use crate::profile::{CncProfile, CncValues};
 use crate::tool_change::ToolChange;
 use crate::units::{AccelMmS2, FeedMmMin, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
 
-/// The record format this build reads up to: 16 adds `program_header` and `program_footer`, the
+/// The record format this build reads up to: 17 adds `points`, the named points of the machine
+/// in machine millimetres (`specs/3q0n` slice 4c, ADR sznq), written only when there are points
+/// (otherwise the record is written as 16, 15 or 14 as before) and damaged below 17. 16 adds `program_header` and `program_footer`, the
 /// free header and footer lines of the job file (ADR hg07), each written only when not empty; a
 /// record is written as 16 only when it has lines (otherwise as 15 or 14 by its answers), and
 /// either key below 16 is damaged. 15 adds `shape`, the setup assistant's answers (ADR
@@ -25,7 +27,9 @@ use crate::units::{AccelMmS2, FeedMmMin, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
 /// `specs/hhhm-cnc-materials` criterion 10, `adrs.md` MR9; 12 added the dialects' output formats,
 /// `specs/0161-cnc-output` criterion 93, `adrs.md` CN38; 11 added the tool change and probe
 /// values, 10 the fixture sets; ADR 0097 §4: a family's version moves on its own).
-pub const RECORD_FORMAT_VERSION: u64 = 16;
+pub const RECORD_FORMAT_VERSION: u64 = 17;
+/// The record format of the machine's named points.
+const POINTS_FORMAT: u64 = 17;
 /// The record format of the header and footer lines.
 const PROGRAM_FORMAT: u64 = 16;
 /// The record format written when there are no lines: the last one before them (15 with answers).
@@ -104,6 +108,9 @@ struct RecordJson {
     /// From format 15 on, written when not empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     shape: Option<MachineShape>,
+    /// From format 17 on, written when not empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    points: Option<Vec<curvyo_library_core::ReferencePoint>>,
     /// From format 16 on, written when not empty (ADR hg07).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     program_header: Option<Vec<String>>,
@@ -236,12 +243,20 @@ pub fn read_record(
         Some(_) if version < SHAPE_FORMAT => return Err(RecordError::Damaged),
         shape => shape.unwrap_or_default(),
     };
+    let points = match json.points.take() {
+        None => curvyo_library_core::ReferencePoints::default(),
+        Some(_) if version < POINTS_FORMAT => return Err(RecordError::Damaged),
+        Some(list) => {
+            curvyo_library_core::ReferencePoints::read(list).ok_or(RecordError::Damaged)?
+        }
+    };
     let (id, modified, values) = values_of(json, version).ok_or(RecordError::Damaged)?;
     Ok(CncProfile {
         id,
         modified,
         values,
         shape,
+        points,
         fixture_sets,
     })
 }
@@ -252,8 +267,10 @@ pub fn read_record(
 pub fn write_record(profile: &CncProfile, write_sets: WriteSets) -> String {
     let v = &profile.values;
     pretty(&RecordJson {
-        format_version: if !v.program.is_empty() {
+        format_version: if !profile.points.is_empty() {
             RECORD_FORMAT_VERSION
+        } else if !v.program.is_empty() {
+            PROGRAM_FORMAT
         } else if profile.shape.is_empty() {
             NO_SHAPE_FORMAT
         } else {
@@ -287,6 +304,7 @@ pub fn write_record(profile: &CncProfile, write_sets: WriteSets) -> String {
         probe_feed_mm_min: Some(v.change.probe_feed.get()),
         probe_distance_mm: Some(v.change.probe_distance.as_mm()),
         shape: (!profile.shape.is_empty()).then_some(profile.shape),
+        points: (!profile.points.is_empty()).then(|| profile.points.all().to_vec()),
         program_header: (!v.program.header.is_empty()).then(|| v.program.header.clone()),
         program_footer: (!v.program.footer.is_empty()).then(|| v.program.footer.clone()),
     })
@@ -525,13 +543,43 @@ mod tests {
     }
 
     #[test]
+    fn s4c_c13_points_make_a_format_17_record_written_only_with_points_and_round_trip() {
+        use curvyo_library_core::{MachineMm, ReferencePoint};
+        let mut profile = user();
+        let name = record_file_name(ID);
+        let plain = write_text(&profile);
+        assert!(plain.contains("\"format_version\": 14") && !plain.contains("points"));
+        profile
+            .points
+            .add(ReferencePoint {
+                name: "Sensor".to_owned(),
+                x: MachineMm(-12.5),
+                y: MachineMm(-30.0),
+                z: Some(MachineMm(-5.0)),
+            })
+            .unwrap();
+        let text = write_text(&profile);
+        assert!(text.contains("\"format_version\": 17"), "{text}");
+        assert!(text.contains("\"points\": ["));
+        let read = read_text(&name, &text).unwrap();
+        assert_eq!(read, profile);
+        assert_eq!(write_text(&read), text);
+        let sixteen = text.replace("\"format_version\": 17", "\"format_version\": 16");
+        assert_eq!(read_text(&name, &sixteen), Err(RecordError::Damaged));
+        // An older record opens unchanged, with no points.
+        assert!(read_text(&name, &plain).unwrap().points.is_empty());
+        let bad = text.replace("\"Sensor\"", "\"\"");
+        assert_eq!(read_text(&name, &bad), Err(RecordError::Damaged));
+    }
+
+    #[test]
     fn another_family_a_damaged_and_a_newer_record_are_skipped() {
         let name = record_file_name(ID);
         let cutter = format!(r#"{{"format_version": 10, "id": "{ID}", "kind": "cutter"}}"#);
         assert_eq!(read_text(&name, &cutter), Err(RecordError::OtherFamily));
         let damaged = write_text(&user()).replace("\"grbl\"", "\"fanuc\"");
         assert_eq!(read_text(&name, &damaged), Err(RecordError::Damaged));
-        let newer = write_text(&user()).replace("\"format_version\": 14", "\"format_version\": 17");
+        let newer = write_text(&user()).replace("\"format_version\": 14", "\"format_version\": 18");
         assert_eq!(read_text(&name, &newer), Err(RecordError::Newer));
     }
 

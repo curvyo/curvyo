@@ -44,9 +44,9 @@ struct Held {
 pub struct Jog {
     hold: Option<Held>,
     /// Where the last written line ends, machine X, Y and Z, when the position is known.
-    planned: Option<[f64; 3]>,
+    pub(super) planned: Option<[f64; 3]>,
     /// When the motion written so far ends, by the nominal feed.
-    busy_until: Duration,
+    pub(super) busy_until: Duration,
     /// When the cancel went out.
     cancelling: Option<Duration>,
     /// The stop of G12 was started because the cancel did not settle.
@@ -58,7 +58,7 @@ pub struct Jog {
     /// The controller has been homed since it was identified, as the machine said.
     homed: bool,
     /// The motion per axis of each written line GRBL has not answered yet, in order.
-    unanswered: VecDeque<[f64; 3]>,
+    pub(super) unanswered: VecDeque<[f64; 3]>,
     /// Where the reports put the head when the jog began, in their frame.
     start: Option<[f64; 3]>,
     /// The summed motion per axis of the lines GRBL answered `ok`, as written.
@@ -73,10 +73,17 @@ pub struct Jog {
     /// The go to point's target in work coordinates: an end away from it is a failure, so no
     /// pulse fires where the head stopped (S4-C7).
     target: Option<[f64; 2]>,
+    /// The legs of a path that are not written yet, in order (`specs/3q0n` slice 4c).
+    pub(super) legs: VecDeque<curvyo_connector_core::Leg>,
 }
 
 impl Jog {
-    fn new(homed: bool, start: Option<[f64; 3]>) -> Self {
+    /// Whether no cancel has been given.
+    pub(super) fn cancelling_is_none(&self) -> bool {
+        self.cancelling.is_none()
+    }
+
+    pub(super) fn new(homed: bool, start: Option<[f64; 3]>) -> Self {
         Self {
             hold: None,
             planned: None,
@@ -93,6 +100,7 @@ impl Jog {
             told: false,
             asked_before_cancel: 0,
             target: None,
+            legs: VecDeque::new(),
         }
     }
 }
@@ -120,7 +128,7 @@ impl GrblController {
     }
 
     /// Whether another motion or a stop owns the link, so no jog may be written.
-    fn jog_blocked(&self) -> bool {
+    pub(super) fn jog_blocked(&self) -> bool {
         self.stream_owns_link()
             || self.stop.is_some()
             || self.home_in_flight()
@@ -129,7 +137,7 @@ impl GrblController {
             || self.write.is_some()
     }
 
-    fn capped(&self, axis: JogAxis, feed: f64) -> f64 {
+    pub(super) fn capped(&self, axis: JogAxis, feed: f64) -> f64 {
         let cap = self.settings.max_rate(axis).unwrap_or(f64::INFINITY);
         feed.min(cap).round().max(1.0)
     }
@@ -209,6 +217,7 @@ impl GrblController {
             return;
         };
         run.hold = None;
+        run.legs.clear();
         if run.cancelling.is_none() {
             run.cancelling = Some(at);
             run.asked_before_cancel = asked;
@@ -244,7 +253,7 @@ impl GrblController {
 
     /// The laser guarantee: `M5` and `M9` go out before the first motion line unless they were
     /// the last spindle words the connector wrote (`specs/0118` criterion 9).
-    fn laser_off_first(&mut self) {
+    pub(super) fn laser_off_first(&mut self) {
         if !self.spindle_off {
             self.out.extend_from_slice(LASER_OFF);
             self.owed.extend([Owed::Line(3), Owed::Line(3)]);
@@ -365,6 +374,7 @@ impl GrblController {
             return;
         };
         let stands = report.state == "Idle" && !owed;
+        let has_legs = !run.legs.is_empty();
         let (cancelling, holding, answered) = (
             run.cancelling.is_some(),
             run.hold.is_some(),
@@ -378,7 +388,7 @@ impl GrblController {
             } else if stands && later {
                 self.finish_jog();
             }
-        } else if stands && later && !holding && answered {
+        } else if stands && later && !holding && answered && !has_legs {
             self.finish_jog();
         }
     }
@@ -485,6 +495,8 @@ impl GrblController {
         if let Some(code) = code {
             run.failure.get_or_insert_with(|| texts::error_text(code));
             self.start_cancel(at);
+        } else {
+            self.pump_path(at);
         }
     }
 

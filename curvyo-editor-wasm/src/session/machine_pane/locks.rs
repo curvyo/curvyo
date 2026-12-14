@@ -16,6 +16,8 @@ pub(super) struct LockInfo {
 pub(super) fn from_read(locks: Vec<SettingLock>) -> BTreeMap<SettingKey, LockInfo> {
     locks
         .into_iter()
+        // The point rows' locks are the Jog tab's (`points.rs`), not the Settings tab's count.
+        .filter(|l| !l.key.is_point())
         .map(|l| (l.key, LockInfo { by: l.by, at: l.at }))
         .collect()
 }

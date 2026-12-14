@@ -31,6 +31,12 @@ impl Settings {
         self.values.get(&n)?.trim().parse().ok()
     }
 
+    /// Whether homing is enabled, `$22`, when the controller printed it.
+    #[must_use]
+    pub fn homing_enabled(&self) -> Option<bool> {
+        self.number(22).map(|v| v != 0.0)
+    }
+
     /// Laser mode, `$32`.
     #[must_use]
     pub fn laser_mode(&self) -> Option<bool> {

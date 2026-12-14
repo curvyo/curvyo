@@ -9,8 +9,10 @@ use crate::focus::{PulseLength, PulsePower};
 use crate::jog::{Feed, JogAxis, JogDirection, TravelBox, ZeroAxes};
 use crate::message::{ControllerSettings, ErrorCode, Message};
 use crate::millimetres::Millimetres;
+use crate::move_path::Leg;
+use crate::points::{PointKey, PointSet, PointsTable};
 use crate::settings_table::{
-    SettingKey, SettingResult, SettingText, SettingWrite, SettingsTable, WriteValue,
+    SettingKey, SettingResult, SettingText, SettingWrite, SettingsTable, WriteOutcome, WriteValue,
 };
 
 /// Something that happened: a message from the app or an event from the controller side.
@@ -181,6 +183,29 @@ pub enum Event {
         /// The table after the writes.
         table: SettingsTable,
     },
+    /// The controller's `$#` and `$G` were read (`specs/3q0n` S4c-C2); the hub answers the
+    /// waiting connection, the job machine changes nothing.
+    PointsRead(PointsTable),
+    /// The points could not be read, for the sentence's reason (`NotRead`).
+    PointsNotRead(String),
+    /// The controller took no points operation now, for the sentence's reason (`WrongState`).
+    PointsRefused(String),
+    /// A write on a point row ended: what became of it, the line written (empty when none) and
+    /// the points read after it.
+    PointsDone {
+        /// What became of the line.
+        outcome: WriteOutcome,
+        /// The line that went out, for `admin.log`.
+        line: String,
+        /// The table read after it.
+        points: PointsTable,
+    },
+    /// A Zero X Y or Zero Z was refused before any line went out (no `$G` answer, "Active
+    /// system not known"): the status carries the sentence (`specs/3q0n` S4c-C16).
+    ZeroRefused(String),
+    /// Whether the controller has homing enabled (`$22`), when it is known: a path is refused
+    /// unhomed only then.
+    HomingEnabled(Option<bool>),
     /// The controller took `key` from `old` to `new`; the hub logs it.
     SettingLogged {
         /// The setting.
@@ -284,6 +309,23 @@ pub enum ControllerCommand {
     /// Send `$$` and report what the controller answers (`specs/0174` J15); the job machine
     /// is not involved, so it never gives this command itself.
     ReadSettings,
+    /// Send `$#` then `$G` and report what the controller answers (`specs/3q0n` S4c-C2).
+    ReadPoints,
+    /// Write one point row, then read the points again (ADR sznq decision 2).
+    SetPoint {
+        /// The row.
+        key: PointKey,
+        /// What is done to it.
+        how: PointSet,
+    },
+    /// Move the head, laser off, along `legs` in machine coordinates, one `$J=G53` line each, in
+    /// order; the move ends with `JogEnded` or `JogFailed` (ADR sznq decision 4).
+    MovePath {
+        /// The legs, already checked.
+        legs: Vec<Leg>,
+        /// The controller has been homed since it was identified.
+        homed: bool,
+    },
     /// Write these settings (ADR fv64): a fresh `$$`, one line per row that changes, a final `$$`.
     WriteSettings {
         /// The rows.

@@ -146,6 +146,13 @@ function randomBytes(): Uint8Array {
 }
 
 /** The page kinds read and the laser page commands; each command syncs the editor. */
+/** A change of the own points of a machine profile (slice 4c). */
+export type OwnChange =
+  | { kind: "add"; point: { name: string; x: number; y: number; z?: number } }
+  | { kind: "rename"; index: number; name: string }
+  | { kind: "move"; index: number; at: { x: number; y: number; z?: number } }
+  | { kind: "delete"; index: number };
+
 export function useWorkbenches(editor: EditorSession) {
   const { getSession, sync, syncRevision } = editor;
   const list = useMemo<WorkbenchList>(() => {
@@ -336,6 +343,30 @@ export function useWorkbenches(editor: EditorSession) {
       /** A press on `axis` with the typed values: what to send, or why nothing is sent. */
       jogRequest: (id: string, axis: string, step: string, speed: string) =>
         getSession()?.machine_jog_request_json(id, axis, step, speed) ?? "null",
+      /** The Jog tab's points list of `id` (`specs/3q0n` slice 4c): rows, own points, the homing words. */
+      pointsView: (id: string, link: string, homed: boolean) =>
+        getSession()?.machine_points_view_json(id, link, homed) ?? "null",
+      /** Takes the host's read or write answer of the points. */
+      pointsTake: (id: string, answer: string) => getSession()?.machine_points_take(id, answer, Date.now()) ?? false,
+      /** The legs of Go to or Lower Z, or why there are none. */
+      pointsGo: (id: string, request: string, head: string) =>
+        getSession()?.machine_points_go_json(id, request, head) ?? "null",
+      /** An own point: add, rename, move (Set from here) and delete; `{}` or `{ error }`. */
+      pointsOwn: (id: string, change: OwnChange) => {
+        const now = Date.now();
+        const run2 = (call: (session: NonNullable<ReturnType<typeof getSession>>) => string): { error?: string } =>
+          JSON.parse(run((session) => call(session)) ?? "{}") as { error?: string };
+        switch (change.kind) {
+          case "add":
+            return run2((s2) => s2.machine_points_own_add(id, JSON.stringify(change.point), now));
+          case "rename":
+            return run2((s2) => s2.machine_points_own_rename(id, change.index, change.name, now));
+          case "move":
+            return run2((s2) => s2.machine_points_own_move(id, change.index, JSON.stringify(change.at), now));
+          case "delete":
+            return run2((s2) => s2.machine_points_own_delete(id, change.index, now));
+        }
+      },
       /** How many settings of `id` differ from the controller (the toggle's pending dot). */
       settingsChanged: (id: string) => getSession()?.machine_settings_changed(id) ?? 0,
       /** A command on the session's Settings model; the machines view follows (the profile's own

@@ -56,7 +56,37 @@ impl GrblSim {
                 }
                 return; // `ok` when homing ends
             }
-            "$#" | "$G" | "$C" => {}
+            "$#" => {
+                let mut systems = self.systems;
+                systems[self.active] = self.config.wco;
+                let rows = [
+                    ("G54", systems[0]),
+                    ("G55", systems[1]),
+                    ("G56", systems[2]),
+                    ("G57", systems[3]),
+                    ("G58", systems[4]),
+                    ("G59", systems[5]),
+                    ("G28", self.g28),
+                    ("G30", self.g30),
+                    ("G92", self.g92),
+                ];
+                for (name, [x, y, z]) in rows {
+                    self.print(&format!("[{name}:{x:.3},{y:.3},{z:.3}]"));
+                }
+                self.print("[TLO:0.000]");
+                self.print("[PRB:0.000,0.000,0.000:0]");
+            }
+            "$G" if self.no_gcode_state => {}
+            "$G" => {
+                let text = format!(
+                    "[GC:{} G{} G17 G21 {} G94 M5 M9 T0 F0 S0]",
+                    if self.motion_g1 { "G1" } else { "G0" },
+                    54 + self.active,
+                    if self.relative { "G91" } else { "G90" }
+                );
+                self.print(&text);
+            }
+            "$C" => {}
             other => {
                 let set = other
                     .strip_prefix('$')
@@ -81,10 +111,12 @@ impl GrblSim {
         let mut delta = [0.0; 3];
         let mut absolute = [None; 3];
         let mut g90 = false;
+        let mut g53 = false;
         let mut feed = None;
         for (letter, value) in words(text) {
             match letter {
                 'G' if value == 90.0 => g90 = true,
+                'G' if value == 53.0 => g53 = true,
                 'X' | 'Y' | 'Z' => {
                     let axis = usize::from(letter as u8 - b'X');
                     delta[axis] = value;
@@ -97,7 +129,7 @@ impl GrblSim {
         if g90 {
             for axis in 0..3 {
                 delta[axis] = absolute[axis].map_or(0.0, |work| {
-                    work + self.config.wco[axis] - self.planned[axis]
+                    work + if g53 { 0.0 } else { self.offset()[axis] } - self.planned[axis]
                 });
             }
         }
@@ -136,6 +168,85 @@ impl GrblSim {
             left: total,
         });
         self.print("ok");
+    }
+
+    /// `G10 L20`/`L2`, `G28.1`, `G30.1`, `G54` to `G59`, `G92` and `G92.1` as GRBL 1.1 takes them
+    /// (`specs/3q0n` SIM-P1); false for any other line.
+    fn offsets_line(&mut self, upper: &str) -> bool {
+        let w = words(upper);
+        let first = w.first().copied();
+        let axes: Vec<(usize, f64)> = w
+            .iter()
+            .filter(|(l, _)| matches!(l, 'X' | 'Y' | 'Z'))
+            .map(|(l, v)| (usize::from(*l as u8 - b'X'), *v))
+            .collect();
+        match first {
+            Some(('G', 10.0)) => {
+                let value = |letter: char| w.iter().find(|(l, _)| *l == letter).map(|(_, v)| *v);
+                let (Some(l), Some(p)) = (value('L'), value('P')) else {
+                    self.print("error:28");
+                    return true;
+                };
+                if !(1.0..=6.0).contains(&p) {
+                    self.print("error:29");
+                    return true;
+                }
+                // invariant: p is 1 to 6.
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let index = p as usize - 1;
+                if index == self.active {
+                    self.systems[index] = self.config.wco;
+                }
+                let mut offset = self.systems[index];
+                for (axis, v) in axes {
+                    // L2 sets the offset itself, L20 makes the head's place read `v`.
+                    offset[axis] = if l == 20.0 {
+                        self.planned[axis] - self.g92[axis] - v
+                    } else {
+                        v
+                    };
+                }
+                self.systems[index] = offset;
+                if index == self.active {
+                    self.config.wco = offset;
+                }
+                self.print("ok");
+                true
+            }
+            Some(('G', 28.1)) => {
+                self.g28 = self.planned;
+                self.print("ok");
+                true
+            }
+            Some(('G', 30.1)) => {
+                self.g30 = self.planned;
+                self.print("ok");
+                true
+            }
+            Some(('G', 92.1)) => {
+                self.g92 = [0.0; 3];
+                self.print("ok");
+                true
+            }
+            Some(('G', 92.0)) => {
+                for (axis, value) in axes {
+                    self.g92[axis] = self.planned[axis] - self.config.wco[axis] - value;
+                }
+                self.print("ok");
+                true
+            }
+            Some(('G', v)) if (54.0..=59.0).contains(&v) && w.len() == 1 => {
+                self.systems[self.active] = self.config.wco;
+                // invariant: v is 54 to 59.
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let index = v as usize - 54;
+                self.active = index;
+                self.config.wco = self.systems[index];
+                self.print("ok");
+                true
+            }
+            _ => false,
+        }
     }
 
     fn gcode(&mut self, line: &str) {
@@ -214,7 +325,7 @@ impl GrblSim {
             self.system(&upper);
         } else if self.alarm {
             self.print("error:9");
-        } else {
+        } else if !self.offsets_line(&upper) {
             self.gcode(&upper);
         }
     }

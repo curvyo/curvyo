@@ -83,6 +83,8 @@ struct Session {
     read_wait: Option<Receiver<Message>>,
     /// The answer of a `WriteSettings` this connection waits for.
     write_wait: Option<Receiver<Message>>,
+    /// The answer of a `ReadPoints` or `SetPoint` this connection waits for.
+    points_wait: Option<Receiver<Message>>,
     /// The tasks this connection follows once it asked for them.
     service_updates: Option<Receiver<Message>>,
     /// The client asked for the units form of the maintenance tasks (MM11).
@@ -172,6 +174,7 @@ pub fn serve(
         connection: NEXT_CONNECTION.fetch_add(1, Ordering::Relaxed),
         read_wait: None,
         write_wait: None,
+        points_wait: None,
         service_updates: None,
         service_units: false,
         addon_updates: None,
@@ -230,6 +233,7 @@ fn starts_motion_or_job(message: &Message) -> bool {
             | Message::Jog { .. }
             | Message::JogBy { .. }
             | Message::JogKeep
+            | Message::MovePath { .. }
             | Message::GoToPoint { .. }
             | Message::SetZero { .. }
     )
@@ -337,6 +341,14 @@ impl Session {
             && let Ok(answer) = wait.try_recv()
         {
             self.write_wait = None;
+            if !send(socket, answer) {
+                return false;
+            }
+        }
+        if let Some(wait) = &self.points_wait
+            && let Ok(answer) = wait.try_recv()
+        {
+            self.points_wait = None;
             if !send(socket, answer) {
                 return false;
             }
@@ -466,12 +478,27 @@ impl Session {
             | Message::JogBy { .. }
             | Message::JogKeep
             | Message::JogStop
+            | Message::MovePath { .. }
             | Message::SetZero { .. }
             | Message::GoToPoint { .. } => self.on_motion(socket, message, peer, now),
             Message::ReadSettings => match self.hub.read_settings(now) {
                 crate::hub::ReadStart::Answer(answer) => send(socket, *answer),
                 crate::hub::ReadStart::Wait(receiver) => {
                     self.read_wait = Some(receiver);
+                    true
+                }
+            },
+            Message::ReadPoints => match self.hub.read_points(now) {
+                crate::hub::PointsStart::Answer(answer) => send(socket, *answer),
+                crate::hub::PointsStart::Wait(receiver) => {
+                    self.points_wait = Some(receiver);
+                    true
+                }
+            },
+            Message::SetPoint { key, how } => match self.hub.set_point(key, how, &peer.name, now) {
+                crate::hub::PointsStart::Answer(answer) => send(socket, *answer),
+                crate::hub::PointsStart::Wait(receiver) => {
+                    self.points_wait = Some(receiver);
                     true
                 }
             },

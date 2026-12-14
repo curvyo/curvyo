@@ -85,8 +85,9 @@ pub enum JogStep {
     Fifty,
 }
 
-/// What Zero X Y and Zero Z set: the head's place becomes the work zero of these axes
-/// (`specs/0161` criterion 97, adrs CN40).
+/// What Zero X Y and Zero Z set: the head's place becomes the work zero of these axes on the
+/// active system (`specs/0161` criterion 97, adrs CN40; `specs/3q0n` S4c-C16: the line is
+/// `point_line` of the system `$G` names).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ZeroAxes {
@@ -94,17 +95,6 @@ pub enum ZeroAxes {
     Xy,
     /// Z.
     Z,
-}
-
-impl ZeroAxes {
-    /// The G-code line that sets it in GRBL's first work system (`G54`).
-    #[must_use]
-    pub const fn line(self) -> &'static str {
-        match self {
-            Self::Xy => "G10 L20 P1 X0 Y0",
-            Self::Z => "G10 L20 P1 Z0",
-        }
-    }
 }
 
 /// A feed rate in millimetres per minute; on the wire a plain JSON number.

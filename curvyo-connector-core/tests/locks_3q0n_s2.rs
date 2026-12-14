@@ -101,7 +101,7 @@ fn s2_c01_the_lock_messages_and_the_locked_result_match_their_goldens() {
         assert_eq!(decode(&golden).unwrap(), message, "decoding of {name}");
     }
     assert_eq!(
-        ErrorCode::ALL[18..],
+        ErrorCode::ALL[18..20],
         [ErrorCode::LockedAtConnector, ErrorCode::UnlockLocalOnly]
     );
 }
@@ -255,7 +255,7 @@ fn s2_c09_locks_in_the_configuration_raise_the_format_to_five() {
     // A format 4 file with a lock is the one an older version cannot read; this version names
     // nothing newer than 5.
     let mut newer = locked.clone();
-    newer.format = 6;
+    newer.format = 7;
     assert!(
         newer
             .validate()

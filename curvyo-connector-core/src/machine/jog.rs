@@ -22,6 +22,18 @@ pub(super) struct JogRun {
     cancelling: bool,
 }
 
+impl JogRun {
+    /// A path run held by `peer`: it lives on keep-alives like a held jog.
+    pub(super) fn held_by(peer: &Peer, now: Duration) -> Self {
+        Self {
+            hold: Some(peer.clone()),
+            deadline: Some(now + JOG_DEAD_MAN),
+            steps: 1,
+            cancelling: false,
+        }
+    }
+}
+
 impl Machine {
     /// `Jog`, `JogKeep` or `JogStop` from the client `peer`. While a hold runs, only its own
     /// client's messages count; another client's are refused and change nothing (S4-C7).
@@ -74,7 +86,7 @@ impl Machine {
         })
     }
 
-    fn refusal(&self) -> Option<String> {
+    pub(super) fn refusal(&self) -> Option<String> {
         let busy_word = self
             .word
             .as_deref()

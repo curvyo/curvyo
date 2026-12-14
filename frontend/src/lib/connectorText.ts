@@ -175,6 +175,8 @@ export type CommandAnswer =
   | { kind: "homeRequired" }
   /** The connector is older than the message sent (a typed jog, `specs/3q0n` S4-C5). */
   | { kind: "unsupported" }
+  /** A path's target lies outside the travel; nothing was sent (`specs/3q0n` S4c-C10). */
+  | { kind: "outsideTravel" }
   | { kind: "failed"; error: LinkError };
 
 /** One line of the row: its words and how it looks. */

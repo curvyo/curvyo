@@ -179,6 +179,8 @@ impl GrblController {
             self.guarded_laser_mode(&fresh),
         );
         self.settings = fresh;
+        self.events
+            .push(Event::HomingEnabled(self.settings.homing_enabled()));
         if let Some(info) = self.info.as_mut() {
             info.settings = Some(self.settings.to_wire());
         }

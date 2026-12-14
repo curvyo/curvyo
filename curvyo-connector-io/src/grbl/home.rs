@@ -28,6 +28,8 @@ pub enum Owed {
     Settings,
     /// A settings write's `$<n>=<v>` line, with its bytes (ADR fv64).
     SettingLine(usize),
+    /// A line of a points operation (`$#`, `$G` or the point line), with its bytes.
+    Points(usize),
 }
 
 impl Owed {
@@ -38,7 +40,8 @@ impl Owed {
             Self::Line(bytes)
             | Self::Jog(bytes)
             | Self::Pulse { bytes, .. }
-            | Self::SettingLine(bytes) => bytes,
+            | Self::SettingLine(bytes)
+            | Self::Points(bytes) => bytes,
             Self::Home => HOME_LINE.len(),
             Self::Settings => crate::grbl::restart::SETTINGS_LINE.len(),
         }
@@ -84,6 +87,9 @@ impl GrblController {
         }
         match code {
             None => {
+                // GRBL answers `ok` once it stands Idle and homed: the last report's word is
+                // older than that and must not refuse the next points or settings write.
+                "Idle".clone_into(&mut self.state);
                 self.alarmed = false;
                 self.alarm_code = None;
                 self.locked = false;

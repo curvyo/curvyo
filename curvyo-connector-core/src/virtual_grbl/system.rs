@@ -45,12 +45,22 @@ pub(super) fn run(g: &mut VirtualGrbl, line: &str) -> bool {
             g.print(&text);
         }
         "$#" => {
-            for name in [
-                "G54", "G55", "G56", "G57", "G58", "G59", "G28", "G30", "G92",
-            ] {
-                g.print(&format!("[{name}:0.000,0.000,0.000]"));
+            let c = g.modal.coords;
+            let rows = [
+                ("G54", c.systems[0]),
+                ("G55", c.systems[1]),
+                ("G56", c.systems[2]),
+                ("G57", c.systems[3]),
+                ("G58", c.systems[4]),
+                ("G59", c.systems[5]),
+                ("G28", c.g28),
+                ("G30", c.g30),
+                ("G92", c.g92),
+            ];
+            for (name, [x, y, z]) in rows {
+                g.print(&format!("[{name}:{x:.3},{y:.3},{z:.3}]"));
             }
-            g.print("[TLO:0.000]");
+            g.print(&format!("[TLO:{:.3}]", c.tool_length));
             g.print("[PRB:0.000,0.000,0.000:0]");
         }
         "$C" | "$N" | "$SLP" => {}

@@ -10,6 +10,8 @@ pub mod home;
 mod homing;
 pub mod identify;
 pub mod jog;
+mod path;
+mod points;
 pub mod prepare;
 mod replies;
 pub mod reply;
@@ -21,7 +23,6 @@ pub mod stop;
 pub mod stream;
 pub mod texts;
 mod tool_hold;
-mod zero;
 
 use std::time::Duration;
 

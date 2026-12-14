@@ -29,6 +29,7 @@ mod connector_link;
 mod connector_local;
 mod connector_local_run;
 mod connector_point;
+mod connector_points;
 mod connector_restart;
 mod connector_send;
 mod connector_service;
@@ -256,6 +257,8 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         connector_jog::connector_jog_hold,
         connector_jog::connector_jog_keep,
         connector_jog::connector_jog_release,
+        connector_points::connector_points,
+        connector_points::connector_path_hold,
         connector::connector_list_command,
         connector_service::connector_service_command,
         connector::connector_watch,

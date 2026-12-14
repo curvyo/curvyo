@@ -36,6 +36,9 @@ pub trait Controller: Send {
     /// The add-ons whose markers the next job's stream holds for (ADR gy9m R5); only a GRBL
     /// link sees markers, every other controller ignores them.
     fn set_addons(&mut self, _ids: Vec<String>) {}
+    /// The point rows locked at the connector, handed over before a Zero XY or Zero Z so the
+    /// write of the active system can be refused (ADR sznq decision 3); only GRBL has points.
+    fn set_locked_points(&mut self, _keys: Vec<curvyo_connector_core::PointKey>) {}
     /// What the running stream waits for from the hooks.
     fn addon_wait(&self) -> Option<crate::grbl::stream::AddonWait> {
         None

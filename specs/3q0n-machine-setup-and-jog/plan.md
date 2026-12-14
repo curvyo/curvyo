@@ -140,3 +140,35 @@ Criteria `S4-C1` to `S4-C12`. ADR 3yy1. No new crate, no new dependency; `format
 ## Validation
 
 Tests are named `s4_cNN_...`: `curvyo-connector-core/src/jog_entry.rs` and `tests/jog_3q0n_s4.rs`, `curvyo-connector-io/tests/jog_3q0n_s4.rs`, `curvyo-editor-wasm/src/session/machine_pane/jog_tests.rs`, `curvyo-app/src/connector_jog.rs`, `frontend/tests/jog_3q0n_s4.test.ts`. The tests of `0118` criteria 8 to 14 and `0161` criteria 95 to 105 run unchanged except where they read the moved file.
+
+# Plan for slice 4c: Points on the Jog tab
+
+Criteria `S4c-C1` to `S4c-C16` and `S4-C10` (the moved part). ADR sznq. No new crate, no new dependency; `format_version` untouched. `connector.toml` format 6 (a point lock key), laser and CNC record formats +1 (own points, written only when points exist).
+
+## Decisions where the spec, ADRs and UX notes need a choice (Proposal)
+
+1. **Lock keys stay `SettingKey`s:** `SettingKey` (a string on the wire) also parses `G28`, `G30`, `G54` to `G59`, `G92` and `active-system`; no `LockKey` type, so locks, `SettingLock`, `curvyoctl settings lock` and the pane's lock view carry them unchanged. `check_rows` refuses a point key in a `WriteSettings`. `--all` still means the cached `$` table; `needed_format()` is 6 when a lock key is not `$<n>`.
+2. **`WriteOutcome` is the ADR's "fv64 Outcome":** `PointsWritten { outcome: WriteOutcome, points }`; a locked key is `Locked` with zero bytes.
+3. **One points operation at a time** (read, set, zero): a second is refused `WrongState`, never queued. Zero XY and Zero Z keep answering with the status; their `$G` read is part of the controller's own step.
+4. **`MovePath` rides the jog machinery:** the run is `State::Jogging` held by `JogKeep` (300 ms dead man), ended by `JogStop`, Stop or a closed connection; each leg is one line `$J=G90 G53 G21 ... F<feed>` (the `G90` so a machine left in `G91` never reads the target as relative; the criteria's `$J=G53 ...` otherwise), written in order as the controller's buffer has room; a second path is refused, never queued.
+5. **The virtual GRBL of the io tests (`tests/common/grbl_sim`) is extended** with `$#`, `$G`, `G10 L20`, `G28.1`, `G30.1`, `G54` to `G59`, `G92`, `G92.1` and absolute `$J=G53` legs; the core `virtual_grbl` prints real values in `$#`.
+6. **`ZeroAxes::line` is gone:** Zero X Y and Zero Z are `point_line(active, Here { XY | Z })`, written after the connector's own `$G` read; a lock on `G54` blocks Set work zero here, not the pad's Zero (technical debt).
+7. **Older tests with a "newer" format literal** move by one: laser 14 to 15, CNC 17 to 18, `connector.toml` 6 to 7, `RECORD_FORMAT_VERSION` assertions 16 to 17.
+8. **App:** one `connector_points` command (read or set), `connector_path_hold` (the path on the profile's hold connection, kept alive and released by the jog's own commands); the editor session keeps the points table per profile and computes the legs (`go_legs`, `check_path`).
+
+## Tasks
+
+- [x] 1. Core: `points/` (`PointKey`, `PointsTable`, `read_points` golden, `line`, `go_legs`, `lower_leg`), `move_path` (`Leg`, `check_path`) (S4c-C1, C3, C4, C7 to C10, C12).
+- [x] 2. Core: messages `ReadPoints`, `PointsRead`, `SetPoint`, `PointsWritten`, `MovePath`, `ErrorCode::OutsideTravel`, access, codec, goldens, point lock keys, config format 6 (S4c-C6).
+- [x] 3. Core machine: commands, events, states for read, set, zero and path (S4c-C2, C6, C10, C11).
+- [x] 4. io: GRBL points read, set, zero (`$G` first), path legs; hub and session routing; admin log (S4c-C1 to C6, C11, C12, C16, S4-C10).
+- [x] 5. Test simulator: `$#`, `$G`, `G10`, `G28.1`, `G30.1`, `G54` to `G59`, `G92`, `G53` legs; tests `s4c_cNN_` and `s4_c10_` (S4c-C15).
+- [x] 6. `curvyoctl points list|set|active|go|clear` (S4c-C14).
+- [x] 7. library-core `reference_points`; laser and CNC records +1 (S4c-C13).
+- [x] 8. App commands and editor session `machine_pane/points.rs` with the wasm bindings (S4c-C2, C7, C8, C12, C13).
+- [x] 9. Frontend `PointsSection` (S4c-C15).
+- [x] 10. Docs: `docs/guides/connector-settings.md`, `docs/technical-debt.md`.
+
+## Validation
+
+Tests are named `s4c_cNN_...` and `s4_c10_...` in `curvyo-connector-core/src/points/`, `curvyo-connector-core/tests/points_3q0n_s4c.rs`, `curvyo-connector-io/tests/points_3q0n_s4c.rs`, `curvyo-connector-ctl/tests/points_3q0n_s4c.rs`, `curvyo-library-core`, `curvyo-editor-wasm/src/session/machine_pane/points_tests.rs` and `frontend/tests/points_3q0n_s4c.test.ts`.

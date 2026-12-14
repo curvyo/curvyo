@@ -5,6 +5,7 @@ import { CircleAlert, House, LockOpen, Square } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { JogPad } from "@/components/machinePane/JogPad";
+import { PointsSection } from "@/components/machinePane/PointsSection";
 import { StepBlock } from "@/components/machinePane/StepBlock";
 import { SafetyChecklist } from "@/components/panel/SafetyChecklist";
 import { Button } from "@/components/ui/button";
@@ -13,6 +14,7 @@ import { SMALL } from "@/components/workbench/machineStyles";
 import { type PulseGate, focusMode, useFocusMode } from "@/hooks/useFocusPoint";
 import { type FramePage } from "@/hooks/useFramePage";
 import { useJogTyped } from "@/hooks/useJogTyped";
+import { useMachinePoints } from "@/hooks/useMachinePoints";
 import { useMachineControls } from "@/hooks/useMachineControls";
 import { useSafetyNotices } from "@/hooks/useSafetyNotices";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
@@ -68,6 +70,7 @@ function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId
   const [values, setValues] = useJogTyped(profileId);
   const machines = workbenches.machines;
   const typed = decodeTyped(machines.jogTyped(profileId, values.step, values.speed));
+  const points = useMachinePoints(profileId, address, model, workbenches, isTauri && entry.link === "paired");
   const notice = footerNotice(entry, isTauri);
   const paired = isTauri && entry.link === "paired";
   const ownJog = status?.state.name === "Jogging";
@@ -207,6 +210,7 @@ function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId
             </p>
           ) : null}
         </section>
+        <PointsSection points={points} model={model} />
       </div>
       <p role="status" className="sr-only">
         {spoken}

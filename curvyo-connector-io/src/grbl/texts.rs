@@ -186,6 +186,17 @@ pub fn write_error(code: u16) -> String {
     }
 }
 
+/// A path none of whose lines fit the controller's buffer.
+pub const PATH_NO_ROOM: &str = "The controller's buffer is full.";
+/// A points read or write that got no answer in time.
+pub const POINTS_TIMEOUT: &str = "The controller did not answer the points within 5 s.";
+/// A points read or write that a reset ended.
+pub const POINTS_RESET: &str = "The controller was reset while its points were read.";
+/// A points read or write that an alarm ended.
+pub const POINTS_ALARM: &str = "The controller raised an alarm while its points were read.";
+/// A points read or write that the lost link ended.
+pub const POINTS_LOST: &str = "The controller was lost while its points were read.";
+
 /// A settings read that GRBL answered with `error:<n>`.
 #[must_use]
 pub fn read_error(code: u16) -> String {

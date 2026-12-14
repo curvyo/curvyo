@@ -50,6 +50,7 @@ impl Builtin {
                 program: curvyo_library_core::ProgramLines::default(),
             },
             shape: curvyo_library_core::MachineShape::default(),
+            points: curvyo_library_core::ReferencePoints::default(),
             fixture_sets: Vec::new(),
         }
     }

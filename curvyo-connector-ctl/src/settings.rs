@@ -135,7 +135,8 @@ fn locks_text(locks: &[SettingLock], known: u32) -> String {
         let at = lock.at.as_deref().unwrap_or("");
         let _ = writeln!(text, "{}  {name}  {by}  {at}", lock.key);
     }
-    let n = locks.len();
+    // The count is of `$` settings, "n of m" with m the table; point locks are listed above it.
+    let n = locks.iter().filter(|l| !l.key.is_point()).count();
     if known == 0 {
         let _ = writeln!(text, "{n} locked");
     } else {

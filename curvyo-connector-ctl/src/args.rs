@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use curvyo_connector_io::pairing_code::normalise;
 
 use crate::error::CtlError;
+use crate::points::{PointsOptions, PointsVerb};
 use crate::settings::SettingsVerb;
 use crate::texts::{command_help, usage_of};
 
@@ -22,7 +23,7 @@ pub enum Target {
 }
 
 /// One parsed command.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Command {
     /// `--help`, or `<command> --help` with that command's name.
     Help(Option<&'static str>),
@@ -90,6 +91,13 @@ pub enum Command {
     Logout(Option<String>),
     /// `whoami`.
     Whoami(Option<String>),
+    /// `points`: the controller's stored positions and work zeros.
+    Points {
+        /// `--connector`.
+        connector: Option<String>,
+        /// The sub-verb.
+        verb: PointsVerb,
+    },
     /// `settings`: the controller's `$` settings.
     Settings {
         /// `--connector`.
@@ -116,6 +124,11 @@ fn shape(command: &str) -> Option<(&'static [&'static str], &'static [&'static s
         "login" => (&["--code"], &[], 1),
         "version" => (&[], &[], 0),
         "settings" => (&["--connector", "-f"], &["--all"], usize::MAX),
+        "points" => (
+            &["--connector", "--x", "--y", "--z", "--axes", "--raise"],
+            &["--here", "--lower"],
+            usize::MAX,
+        ),
         _ => return None,
     })
 }
@@ -127,6 +140,23 @@ fn settings_verb(line: &Line) -> Result<SettingsVerb, CtlError> {
         line.value("-f").as_deref(),
         line.has("--all"),
     )
+}
+
+/// The `points` command of a split line.
+fn points_command(line: &Line) -> Result<Command, CtlError> {
+    Ok(Command::Points {
+        connector: line.value("--connector"),
+        verb: PointsVerb::parse(
+            &line.positionals,
+            &PointsOptions {
+                here: line.has("--here"),
+                lower: line.has("--lower"),
+                xyz: [line.value("--x"), line.value("--y"), line.value("--z")],
+                axes: line.value("--axes"),
+                raise: line.value("--raise"),
+            },
+        )?,
+    })
 }
 
 struct Line {
@@ -336,6 +366,7 @@ pub fn parse(words: &[String]) -> Result<Command, CtlError> {
             Command::Login { address, code }
         }
         "logout" => Command::Logout(line.first()),
+        "points" => points_command(&line)?,
         "settings" => Command::Settings {
             connector: line.value("--connector"),
             verb: settings_verb(&line)?,
