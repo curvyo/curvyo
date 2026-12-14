@@ -2,10 +2,11 @@
 //! maker's edits, and what the panel is told. Session state only, never saved; the rules are
 //! `curvyo-connector-core`'s (catalogue, tolerance, rows to write), the I/O is the app's.
 
+mod assistant;
 mod enabling;
 mod view;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use curvyo_connector_core::{
     ControllerSettings, SettingKey, SettingResult, SettingText, SettingsTable, WriteOutcome,
@@ -41,6 +42,11 @@ pub struct SettingsModel {
     /// The row the controller refused, drawn invalid until the next edit or read.
     refused: Option<SettingKey>,
     busy: Option<Busy>,
+    /// The rows the setup assistant made (they are in `edits`); a row the maker typed, reverted or
+    /// loaded is never in it.
+    assisted: BTreeSet<SettingKey>,
+    /// The rows the maker touched: the assistant leaves them alone (UX 2.3).
+    hand: BTreeSet<SettingKey>,
 }
 
 /// The models of every profile the pane was opened for.
@@ -203,6 +209,8 @@ impl Session {
                 model.set_edit(key, text);
             }
         }
+        self.pane_model(id).forget_ended();
+        self.apply_proposals(id);
         self.read_machine_of(id, &fill_json(&answer.settings), now_ms);
         true
     }
@@ -227,6 +235,8 @@ impl Session {
         for (key, text) in kept {
             model.set_edit(key, text);
         }
+        self.pane_model(id).forget_ended();
+        self.apply_proposals(id);
         self.read_machine_of(id, &fill_json(&settings), now_ms);
         true
     }
@@ -250,6 +260,7 @@ impl Session {
                 if model.refused.as_ref() == Some(&key) {
                     model.refused = None;
                 }
+                model.touched(&key);
                 model.set_edit(key, value);
                 "{}".to_owned()
             }
@@ -281,6 +292,7 @@ impl Session {
             return false;
         };
         model.refused = None;
+        model.touched(&key);
         model.set_edit(key, text);
         true
     }
@@ -294,6 +306,7 @@ impl Session {
         if model.refused.as_ref() == Some(&key) {
             model.refused = None;
         }
+        model.touched(&key);
         model.edits.remove(&key).is_some()
     }
 
@@ -319,6 +332,7 @@ impl Session {
             format!("Skipped lines that are not $n=v: {}.", lines.join(", "))
         });
         for (key, text) in read.table.iter() {
+            model.touched(key);
             model.set_edit(key.clone(), text.clone());
         }
         serde_json::json!({ "skipped": read.skipped_lines }).to_string()
@@ -372,5 +386,7 @@ impl Session {
     }
 }
 
+#[cfg(test)]
+mod assistant_tests;
 #[cfg(test)]
 mod tests;

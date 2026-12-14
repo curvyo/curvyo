@@ -2,6 +2,7 @@
 //! the shared record envelope (ADR 0055 §7).
 
 use curvyo_document_core::DocumentSize;
+use curvyo_library_core::MachineShape;
 use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
@@ -18,7 +19,10 @@ use crate::machine_profile_sets::{SetJson, read_sets, write_sets};
 use crate::material::PowerPercent;
 use crate::record_envelope::{EnvelopeError, open, pretty, record_id};
 
-/// The record format this build writes: 11 lets a head carry `spot_mm` after its max feed, written
+/// The record format this build reads up to: 12 adds `shape`, the setup assistant's answers
+/// (`specs/3q0n-machine-setup-and-jog`, ADR s0nm), after `addons`; a record is written as 12 only
+/// when it has answers (otherwise as 11, so an older build keeps reading what the assistant never
+/// touched), and a `shape` key in a format 11 record is damaged. 11 lets a head carry `spot_mm` after its max feed, written
 /// only when set (`specs/qg91-machine-heads` adrs H9, H12), and adds `addons` after `heads` and
 /// the output format `grblhal` (adrs H13, H14; `addons` written only when not empty, so a record
 /// without add-ons keeps its text); a format 10 record with any of them is damaged.
@@ -37,7 +41,11 @@ use crate::record_envelope::{EnvelopeError, open, pretty, record_id};
 /// home of a set: every set, fixture and job carries its record `id`, sets and fixtures carry
 /// `locked`, and a set has no `active`. Formats 5 to 7 are still read (the missing values at their
 /// defaults) and not rewritten on read; formats 1 to 4 are older and skipped (ADR 0060 §3).
-pub const RECORD_FORMAT_VERSION: u64 = 11;
+pub const RECORD_FORMAT_VERSION: u64 = 12;
+/// The record format of the setup assistant's answers.
+const RECORD_FORMAT_SHAPE: u64 = 12;
+/// The record format of a record without answers: the last one before `shape`.
+const RECORD_FORMAT_NO_SHAPE: u64 = 11;
 /// The record format of a head's spot size.
 const RECORD_FORMAT_SPOT: u64 = 11;
 /// The record format of the add-ons and `grblhal`.
@@ -137,6 +145,9 @@ struct RecordJson {
     /// Format 11 on, written when not empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     addons: Option<Vec<AddonJson>>,
+    /// Format 12 on, written when not empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    shape: Option<MachineShape>,
     connection: ConnectionJson,
     fixture_sets: Vec<SetJson>,
 }
@@ -201,6 +212,10 @@ pub fn read_record(file_name: &str, text: &str) -> Result<MachineProfile, Record
     let (read_from_machine, entered_over_read) = read_marks(version, &record)?;
     let heads = head_values(version, record.heads.take())?;
     let addons = addon_values(version, record.addons.as_deref())?;
+    let shape = match record.shape {
+        Some(_) if version < RECORD_FORMAT_SHAPE => return Err(RecordError::Damaged),
+        shape => shape.unwrap_or_default(),
+    };
     let fixture_sets = read_sets(record.fixture_sets).ok_or(RecordError::Damaged)?;
     let valid = record_id(file_name) == Some(record.id.as_str())
         && record.kind == KIND_LASER
@@ -239,6 +254,7 @@ pub fn read_record(file_name: &str, text: &str) -> Result<MachineProfile, Record
             controller_port: record.connection.controller_port,
             baud_rate: record.connection.baud_rate,
         },
+        shape,
         fixture_sets,
         read_from_machine,
         entered_over_read,
@@ -371,7 +387,7 @@ fn names(marks: &BTreeSet<ReadField>) -> Option<Vec<String>> {
     (!marks.is_empty()).then(|| marks.iter().map(|f| f.name().to_owned()).collect())
 }
 
-/// The canonical text of a record, always format 11 with `heads` after the read marks and `air_assist`, `output_format`,
+/// The canonical text of a record, format 11 (12 with answers) with `heads` after the read marks and `air_assist`, `output_format`,
 /// `default_power_pct`, `default_speed_mm_min` and the three focus pulse keys after `motorised_z`
 /// and its `fixture_sets` after `connection` (ADR 0060 §1, §4; ADR 0065 §3; `specs/0150`;
 /// `specs/0118` adrs P7): fixed key order, two-space indent, trailing newline, so read, write,
@@ -379,7 +395,11 @@ fn names(marks: &BTreeSet<ReadField>) -> Option<Vec<String>> {
 #[must_use]
 pub fn write_record(profile: &MachineProfile) -> String {
     let record = RecordJson {
-        format_version: RECORD_FORMAT_VERSION,
+        format_version: if profile.shape.is_empty() {
+            RECORD_FORMAT_NO_SHAPE
+        } else {
+            RECORD_FORMAT_VERSION
+        },
         id: profile.id.clone(),
         kind: KIND_LASER.to_owned(),
         modified: profile.modified,
@@ -408,6 +428,7 @@ pub fn write_record(profile: &MachineProfile) -> String {
         entered_over_read: names(&profile.entered_over_read),
         heads: Some(write_heads(&profile.values.heads)),
         addons: (!profile.values.addons.is_empty()).then(|| write_addons(&profile.values.addons)),
+        shape: (!profile.shape.is_empty()).then_some(profile.shape),
         connection: ConnectionJson {
             connector_address: profile.connection.connector_address.clone(),
             controller_port: profile.connection.controller_port.clone(),
@@ -477,7 +498,7 @@ mod tests {
             );
             assert_eq!(read_record(&name, &older), Err(RecordError::Older));
         }
-        let newer = text.replacen("\"format_version\": 11", "\"format_version\": 12", 1);
+        let newer = text.replacen("\"format_version\": 11", "\"format_version\": 13", 1);
         assert_eq!(read_record(&name, &newer), Err(RecordError::Newer));
         let zero = text.replacen("\"format_version\": 11", "\"format_version\": 0", 1);
         assert_eq!(read_record(&name, &zero), Err(RecordError::Damaged));
@@ -590,6 +611,28 @@ mod tests {
             let bad = text.replacen(from, to, 1);
             assert_eq!(read_record(&name, &bad), Err(RecordError::Damaged), "{to}");
         }
+    }
+
+    #[test]
+    fn s1b_c13_the_answers_make_a_format_12_record_and_round_trip() {
+        use curvyo_library_core::{Answer, Drive};
+        let mut profile = MachineProfile::generic_laser();
+        ID.clone_into(&mut profile.id);
+        let name = record_file_name(ID);
+        assert!(write_record(&profile).starts_with("{\n  \"format_version\": 11,"));
+        assert!(!write_record(&profile).contains("shape"));
+        assert!(profile.shape.set("drive_x", "belt") && profile.shape.set("kinematics", "unknown"));
+        let text = write_record(&profile);
+        assert!(text.starts_with("{\n  \"format_version\": 12,"));
+        assert!(text.contains("\"shape\": {\n    \"drive_x\": \"belt\","));
+        let read = read_record(&name, &text).unwrap();
+        assert_eq!(read, profile);
+        assert_eq!(read.shape.drive_x, Some(Answer::Known(Drive::Belt)));
+        assert_eq!(write_record(&read), text, "read, write is the identity");
+        let eleven = text.replacen("\"format_version\": 12", "\"format_version\": 11", 1);
+        assert_eq!(read_record(&name, &eleven), Err(RecordError::Damaged));
+        let bad = text.replacen("\"belt\"", "\"magic\"", 1);
+        assert_eq!(read_record(&name, &bad), Err(RecordError::Damaged));
     }
 
     #[test]

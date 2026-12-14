@@ -102,7 +102,7 @@ pub struct PaneView {
 }
 
 /// The highest axis count a read shows: X, Y, Z, and A, B, C where grblHAL answered them.
-fn axes_of(model: &SettingsModel) -> u8 {
+pub(super) fn axes_of(model: &SettingsModel) -> u8 {
     let Some(read) = &model.read else { return 3 };
     let has = |base: u16| {
         (0..6)
@@ -113,7 +113,7 @@ fn axes_of(model: &SettingsModel) -> u8 {
     top.map_or(3, |i| u8::try_from(i + 1).unwrap_or(6).max(3))
 }
 
-fn row_of(model: &SettingsModel, key: &SettingKey, owner: bool, axes: u8) -> RowView {
+pub(super) fn row_of(model: &SettingsModel, key: &SettingKey, owner: bool, axes: u8) -> RowView {
     let entry = entry_of(key);
     let read = model.read.as_ref().and_then(|r| r.table.get(key));
     let edit = model.edits.get(key);

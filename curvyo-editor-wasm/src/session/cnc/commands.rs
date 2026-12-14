@@ -112,6 +112,7 @@ impl Session {
             id: new_record_id(random),
             modified: now_ms,
             values: active.copy.values.clone(),
+            shape: curvyo_library_core::MachineShape::default(),
             fixture_sets: Vec::new(),
         };
         let id = profile.id.clone();

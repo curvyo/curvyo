@@ -26,6 +26,7 @@ mod iconify;
 mod iconify_listing;
 mod iconify_tile;
 mod keywords;
+mod machine_shape;
 mod record_envelope;
 mod record_kind;
 mod record_merge;
@@ -33,6 +34,9 @@ mod request;
 mod safety_notice;
 mod search;
 mod search_related;
+mod setup_assistant;
+mod setup_classes;
+mod setup_units;
 mod sources;
 mod verify;
 mod work_areas;
@@ -61,6 +65,9 @@ pub use iconify::{
 pub use iconify_listing::{SetListing, parse_set_listing};
 pub use iconify_tile::{Rgb8, has_fixed_colour, icon_tile_svg};
 pub use keywords::{IconWords, KeywordSource, Keywords, MAX_KEYWORDS_BYTES, MAX_RELATED};
+pub use machine_shape::{
+    Answer, Axis, Drive, Kinematics, MachineKind, MachineShape, MillClass, Rigidity, ShapeJson,
+};
 pub use record_envelope::{
     EnvelopeError, LibraryWrite, MAX_RECORD_BYTES, RECORD_SUFFIX, is_record_id, new_record_id,
     open, open_family, pretty, record_file_name, record_id,
@@ -76,6 +83,11 @@ pub use search::{
     MAX_QUERY_CHARS, Scratch, SearchIndex, WEIGHT_ALIAS, WEIGHT_CATEGORY, WEIGHT_KEYWORD,
     WEIGHT_NAME, WEIGHT_RELATED, WEIGHT_SOURCE, WEIGHT_TAG, Weight, Why,
 };
+pub use setup_assistant::{
+    COREXY_NOTE, CurrentValues, HomingFeed, Kind, Mark, Proposal, Proposed, Target, propose,
+};
+pub use setup_classes::{CLASSES, Class, ClassRow, HOMING, Homing, JUNCTION, JUNCTION_WHY, row};
+pub use setup_units::{AccelMmS2, DeviationMm, LengthMm, RateMmMin, TOLERANCE, Triple};
 pub use sources::{AddRefusal, Millis, SOURCES_FILE, SourceEntry, Sources, TokenRefusal};
 pub use verify::{sha256_hex, verify};
 pub use work_areas::{

@@ -1,17 +1,23 @@
 // The Machine pane (`specs/3q0n-machine-setup-and-jog` UX notes 0.2 to 0.7): the canvas area's side
-// pane for one machine profile, with the font preview's header frame. Slice 1 has the Settings tab
-// only, so no tab strip is drawn and the tab's name stands in its place.
+// pane for one machine profile, with the font preview's header frame. An owner has Set up and
+// Settings, a member Settings only; with one tab no strip is drawn and the tab's name stands in
+// its place.
 import { Maximize2, Minimize2, X } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { SettingsTab } from "@/components/machinePane/SettingsTab";
+import { SetupTab } from "@/components/machinePane/SetupTab";
 import { GLYPH, iconButtonClass } from "@/components/ui/looks";
+import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { MachinePaneApi } from "@/hooks/useMachinePane";
 import { useLinkEntry } from "@/hooks/useLinkEntry";
+import { useMachineSettingsIo } from "@/hooks/useMachineSettingsIo";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
 import type { PaneLayout } from "@/lib/fontPreviewLayout";
-import { MACHINE_PANE_ID, machineToggleId, rememberTab } from "@/lib/machinePaneStore";
+import { linkJson } from "@/lib/machineSettingsView";
+import { decodeSetupView, openingTab } from "@/lib/machineSetupView";
+import { MACHINE_PANE_ID, type MachineTab, machineToggleId, rememberTab, rememberedTab } from "@/lib/machinePaneStore";
 import type { MachineRow } from "@/lib/machinesView";
 import { isTauri } from "@/platform/host";
 
@@ -38,7 +44,22 @@ export function MachinePane({
   const row = rowOf(workbenches, id);
   const address = row?.connection?.connector_address.trim() ?? "";
   const entry = useLinkEntry(id, address, isTauri && address !== "", false);
-  useEffect(() => rememberTab("settings"), []);
+  // The Set up tab is the owner's; its view says so (a member's is "not available").
+  const setup = decodeSetupView(workbenches.machines.setupView(id, linkJson(entry, isTauri)));
+  // The opening tab is decided once per profile: answering makes `has_answers` true, which must
+  // not move the pane to Settings in the middle of the assistant.
+  const [open, setOpen] = useState<{ id: string; tab: MachineTab }>(() => ({
+    id,
+    tab: openingTab(rememberedTab(), setup !== null, setup?.has_answers ?? false),
+  }));
+  if (open.id !== id) setOpen({ id, tab: openingTab(rememberedTab(), setup !== null, setup?.has_answers ?? false) });
+  const shown: MachineTab = setup === null ? "settings" : open.tab;
+  const [focus, setFocus] = useState<{ key: string | null; byKey: boolean }>({ key: null, byKey: false });
+  const choose = (next: MachineTab) => {
+    setOpen({ id, tab: next });
+    rememberTab(next);
+  };
+  const io = useMachineSettingsIo(id, row?.name ?? "", address, workbenches);
   // A deleted profile closes the pane (UX 0.2).
   const gone = row === undefined;
   const { close: closePane } = api;
@@ -72,7 +93,21 @@ export function MachinePane({
       }}
     >
       <header className="flex h-11 shrink-0 items-center gap-1 border-b border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] bg-[var(--panel-bg)] p-2">
-        <h2 className="shrink-0 text-sm font-semibold text-[var(--toolbar-icon)]">Settings</h2>
+        {setup === null ? (
+          <h2 className="shrink-0 text-sm font-semibold text-[var(--toolbar-icon)]">Settings</h2>
+        ) : (
+          <ToggleGroup
+            label="Machine view"
+            options={[
+              { value: "setup", label: "Set up", tooltip: "", icon: null, text: "Set up" },
+              { value: "settings", label: "Settings", tooltip: "", icon: null, text: "Settings" },
+            ]}
+            value={shown}
+            onChange={(next: MachineTab) => choose(next)}
+            itemWidth={76}
+            onReturnFocus={onReturnFocus}
+          />
+        )}
         <span className="ml-3 min-w-0 flex-1 truncate text-xs text-[var(--panel-muted-fg)]">{`${row.name} · ${firmware}`}</span>
         {layout.canSplit ? (
           <Tooltip side="bottom" content={layout.full ? "Split view" : "Full view"}>
@@ -93,14 +128,31 @@ export function MachinePane({
         </Tooltip>
       </header>
       <div className={`flex min-h-0 flex-1 flex-col ${layout.full ? "max-w-[640px]" : ""}`}>
-        <SettingsTab
-          key={row.id}
-          row={row}
-          workbenches={workbenches}
-          narrow={narrow}
-          byKey={api.byKey}
-          onReturnFocus={onReturnFocus}
-        />
+        {shown === "setup" && setup !== null ? (
+          <SetupTab
+            key={row.id}
+            profileId={row.id}
+            view={setup}
+            io={io}
+            narrow={narrow}
+            onShowInSettings={(key, byKey) => {
+              setFocus({ key, byKey });
+              choose("settings");
+            }}
+            onReturnFocus={onReturnFocus}
+          />
+        ) : (
+          <SettingsTab
+            key={row.id}
+            row={row}
+            workbenches={workbenches}
+            narrow={narrow}
+            byKey={api.byKey && focus.key === null}
+            focusKey={focus.key}
+            focusByKey={focus.byKey}
+            onReturnFocus={onReturnFocus}
+          />
+        )}
       </div>
     </section>
   );

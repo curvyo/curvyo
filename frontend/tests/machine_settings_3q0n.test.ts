@@ -142,19 +142,22 @@ test("S1-C1: the pane opens for one profile at a time, a press on the same toggl
   assert.equal(machinePaneState().profileId, null);
 });
 
-test("S1-C1: the last tab is remembered on this computer and a bad value falls back to Settings", () => {
+test("S1b-C1: the last tab is remembered on this computer and nothing usable is null", () => {
   const kept = new Map<string, string>();
   const storage = {
     getItem: (key: string) => kept.get(key) ?? null,
     setItem: (key: string, value: string) => void kept.set(key, value),
   };
-  assert.equal(rememberedTab(storage), "settings");
+  assert.equal(rememberedTab(storage), null);
   rememberTab("settings", storage);
   assert.equal(kept.get(MACHINE_PANE_KEY), '{"tab":"settings"}');
-  kept.set(MACHINE_PANE_KEY, '{"tab":"jog"}');
-  assert.equal(rememberedTab(storage), "settings", "a tab that is not built opens Settings");
-  kept.set(MACHINE_PANE_KEY, "nonsense");
   assert.equal(rememberedTab(storage), "settings");
+  rememberTab("setup", storage);
+  assert.equal(rememberedTab(storage), "setup");
+  kept.set(MACHINE_PANE_KEY, '{"tab":"jog"}');
+  assert.equal(rememberedTab(storage), null, "a tab that is not built is not remembered");
+  kept.set(MACHINE_PANE_KEY, "nonsense");
+  assert.equal(rememberedTab(storage), null);
   const refusing = {
     getItem: () => {
       throw new Error("blocked");
@@ -163,6 +166,6 @@ test("S1-C1: the last tab is remembered on this computer and a bad value falls b
       throw new Error("blocked");
     },
   };
-  assert.equal(rememberedTab(refusing), "settings");
+  assert.equal(rememberedTab(refusing), null);
   rememberTab("settings", refusing);
 });

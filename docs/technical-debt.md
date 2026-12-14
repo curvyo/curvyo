@@ -3658,3 +3658,12 @@ record; the key store cannot keep a deleted record, so a durable mark would be a
 - **A signed-in desktop can see the group's sign-in alert for about 0.4 s** (UX fourth pass, one run of three): when a dial without a ticket is refused before the Server row turns Connected, the session answer ends the hiding while the group still holds the refusal, until the ticket dial is admitted; a screen reader announces the alert once. Fix: keep the alert hidden while the desktop is signed in and the group is `login-required`, until the next dial result.
 - **The ticket dial after a late session answer waits for the group's own reconnect delay** (UX fourth pass: 2.2 s and 5 s after `/api/me`): when the session turns signed in and the group was not refused, nothing dials at once.
 - **When a voluntary Sign out returns an unlinked desktop group to "Login required" is not fixed**: seen 0.4 s and 1.6 s after Sign out (second and third UX pass) and not within 15 s (fourth pass); `ux-notes.md` 16.6 says so. Decide with "Sign out everywhere does not close the account's ticketed relay connections".
+## The setup assistant has gaps in its first version (`3q0n` slice 1b)
+
+- **Homing numbers are not in the reviewed table.** `$24`, `$25` and `$27` (250 / 500 / 1000 mm/min seek, 10 / 25 / 100 feed, 1 / 2 / 5 mm pull-off) are the architect's cautious **(Proposal)** around GRBL's defaults, one set for every class; the customer reviews them with the table (S5) before slice 1b is accepted.
+- **Rows the table lacks** (laser rack and ball screw, a moving bed on a mill, an unknown kinematics on a laser) take the nearest lower class; see `specs/3q0n-machine-setup-and-jog/plan.md`, decision 2.
+- **Locked rows** ("locked, not changed", S1b-C11) arrive with slice 2, which builds locks.
+- **CoreXY firmware** cannot be told from plain GRBL (the connector reports `GRBL` for both), so the CoreXY note is shown for every CoreXY answer.
+- **No Read in the Set up tab.** The summary compares with the last read of the Settings tab; before a read it shows "—" and Write says "Not read yet".
+- **Picture cards** of UX 2.2 are text cards without the line drawings.
+**Resolution:** slice 2 (locks), a controller identify that names grblHAL, and the customer's review of the numbers.

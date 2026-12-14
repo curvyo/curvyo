@@ -325,6 +325,7 @@ export function useWorkbenches(editor: EditorSession) {
         },
       /** The Machine pane's Settings tab of `id` as JSON, for the link `link` (`specs/3q0n`). */
       settingsView: (id: string, link: string) => getSession()?.machine_settings_view_json(id, link) ?? "null",
+      setupView: (id: string, link: string) => getSession()?.machine_setup_view_json(id, link) ?? "null",
       /** How many settings of `id` differ from the controller (the toggle's pending dot). */
       settingsChanged: (id: string) => getSession()?.machine_settings_changed(id) ?? 0,
       /** A command on the session's Settings model; the machines view follows (the profile's own
