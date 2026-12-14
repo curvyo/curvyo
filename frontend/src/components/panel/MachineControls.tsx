@@ -32,6 +32,7 @@ import { controller_warnings } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { SECTION_HEADING } from "@/components/ui/looks";
 import { Button } from "@/components/ui/button";
 import { pauseText } from "@/lib/addonsView";
+import { publishToolChangeLive } from "@/lib/toolChangePane";
 import { Tooltip } from "@/components/ui/tooltip";
 
 interface Props {
@@ -173,6 +174,35 @@ function ControlsBody({
       toolbar.current?.querySelector<HTMLButtonElement>('[tabindex="0"]')?.focus();
     }
   }, [inAlarm]);
+  // The Tool change pane's live facts while a change runs (`specs/3q0n` S9-C14, S9-C18).
+  const change = status?.change ?? null;
+  const position = status?.machine_position ?? null;
+  const workOffset = status?.work_offset ?? null;
+  const stopped = status?.stopped_at ?? null;
+  const paired = status !== null;
+  const owner = model.entry.session?.role !== "Member";
+  const idleNow = model.entry.busy === null;
+  const { confirm: confirmRow, retry: retryRow } = model.change;
+  const command = model.command;
+  useEffect(() => {
+    // The pane reads the machine while it is paired: the work offset places the fixtures for the
+    // route check before a job runs, and it says where a change stopped once its guide is gone
+    // (S9-C4, S9-C19).
+    if (!paired) return undefined;
+    publishToolChangeLive({
+      view: change,
+      position,
+      offset: workOffset ? [workOffset[0], workOffset[1], workOffset[2]] : null,
+      stopped,
+      owner,
+      stoppable: idleNow,
+      idle: idleNow,
+      stop: () => command("stop"),
+      confirm: confirmRow,
+      retry: retryRow,
+    });
+    return () => publishToolChangeLive(null);
+  }, [paired, change, stopped, position, workOffset, owner, idleNow, confirmRow, retryRow, command]);
   // The state word after a homing is said once (W7).
   const before = useRef(status);
   const [spoken, setSpoken] = useState("");

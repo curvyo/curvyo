@@ -336,3 +336,28 @@ impl Session {
         self.fixtures.coarse = coarse;
     }
 }
+
+impl Session {
+    /// The fixtures of the active CNC page as boxes in page-local mm (Y down from the page's
+    /// top-left corner), name first: what the Tool change view places on the machine and the route
+    /// check keeps the changer's legs out of (`specs/3q0n` S9-C3).
+    pub(in crate::session) fn active_fixture_boxes(
+        &self,
+    ) -> Vec<(String, [curvyo_document_core::Point; 4])> {
+        let Some(fixtures) = self.active_fixtures() else {
+            return Vec::new();
+        };
+        let origin = fixtures.page.origin;
+        fixtures
+            .fixtures
+            .iter()
+            .filter(|f| f.shown())
+            .map(|f| {
+                let corners = f
+                    .corners(&fixtures.page)
+                    .map(|p| curvyo_document_core::Point::new(p.x - origin.x, p.y - origin.y));
+                (f.name.clone(), corners)
+            })
+            .collect()
+    }
+}

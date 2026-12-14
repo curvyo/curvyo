@@ -49,17 +49,26 @@ pub struct SetupWrite {
 /// The description and what the writer collects while it runs.
 pub(super) struct Ctx<'a> {
     pub setup: &'a ChangeSetup,
+    /// The changer whose moves replace the manual change (path 1, slice 9); `setup` is then its
+    /// sensor change, which writes the reference run of the first tool.
+    pub changer: Option<&'a crate::changer_setup::ChangerSetup>,
+    /// The safe Z the maker raised for a change of the changer, by the change's index (S9-C4).
+    pub raised: &'a std::collections::BTreeMap<usize, crate::change_setup::MachineZ>,
+    /// The highest machine Z a raised safe Z may take (the top of the Z travel).
+    pub z_top: f64,
+    /// How many changes of the changer are written so far.
+    pub changes_done: usize,
     pub stock: Option<&'a StockTop>,
     pub spin_up: SpinUpS,
     pub holds: Vec<WrittenHold>,
 }
 
-fn next_line(w: &Writer) -> u32 {
+pub(super) fn next_line(w: &Writer) -> u32 {
     // invariant: a job file has far fewer than 2^32 lines
     u32::try_from(w.out.matches('\n').count() + 1).unwrap_or(u32::MAX)
 }
 
-fn g53(w: &mut Writer, x: Option<(f64, f64)>, z: Option<f64>) {
+pub(super) fn g53(w: &mut Writer, x: Option<(f64, f64)>, z: Option<f64>) {
     let mut line = String::from("G53 G0");
     if let Some((x, y)) = x {
         let _ = write!(line, " X{} Y{}", number(x), number(y));
@@ -100,7 +109,9 @@ pub(super) fn write_change(
                         SET_Z_AGAIN.to_owned()
                     }
                     HoldKind::Measure => REMOVE_CLIP.to_owned(),
-                    HoldKind::Reference => SET_Z_AGAIN.to_owned(),
+                    HoldKind::Reference | HoldKind::ToolOut | HoldKind::ToolIn => {
+                        SET_Z_AGAIN.to_owned()
+                    }
                 };
                 let measuring = *kind != HoldKind::Change || occasion == Occasion::Reference;
                 let end = next_line(w).saturating_sub(1);
@@ -161,7 +172,7 @@ pub(super) fn write_change(
 
 /// XY of the first cut point at the machine safe Z the head is at, then Z down to the work safe
 /// height (S7-C3).
-fn return_to_cut(w: &mut Writer, x: f64, y: f64, safe: f64) {
+pub(super) fn return_to_cut(w: &mut Writer, x: f64, y: f64, safe: f64) {
     w.at = [None; 3];
     w.motion(true, [Some(x), Some(y), None], None);
     w.motion(true, [None, None, Some(safe)], None);

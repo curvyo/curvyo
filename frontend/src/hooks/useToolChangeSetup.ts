@@ -14,6 +14,8 @@ interface Facts {
   max: [number, number, number];
   /** The travel is the controller's read `$130` to `$132`. */
   read: boolean;
+  /** The dialect runs `T<n> M6` as its own changer (grblHAL): the macro may be picked. */
+  controller_macro: boolean;
 }
 
 /** A refusal of an answered field: the field's name and the session's words (S7-C4). */

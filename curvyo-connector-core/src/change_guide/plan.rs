@@ -18,11 +18,29 @@ pub enum MeasureKind {
     },
     /// The fixed tool length sensor (scenario C).
     Sensor,
+    /// The fixed sensor of a changer on the written moves (slice 9): the same measuring as
+    /// [`Self::Sensor`], with the pockets and the sensor the head stands at.
+    ChangerSensor {
+        /// The old tool's pocket, in machine X and Y.
+        out: [Millimetres; 2],
+        /// The new tool's pocket.
+        into: [Millimetres; 2],
+        /// The sensor.
+        sensor: [Millimetres; 2],
+    },
     /// A plate on the stock (scenario D).
     OnStock {
         /// The thickness in mm.
         thickness_mm: Millimetres,
     },
+}
+
+impl MeasureKind {
+    /// Whether the length comes from the fixed sensor (a manual one or a changer's).
+    #[must_use]
+    pub const fn is_sensor(self) -> bool {
+        matches!(self, Self::Sensor | Self::ChangerSensor { .. })
+    }
 }
 
 /// The lines of the measuring, which a retry writes again.
@@ -102,11 +120,8 @@ impl ChangePlan {
     /// its first hold or measuring line and its last.
     #[must_use]
     pub fn restart_refusal(&self, line: u32) -> Option<&'static str> {
-        let sensor = |c: &PlannedChange| {
-            c.reference
-                || c.measure
-                    .is_some_and(|m| matches!(m.kind, MeasureKind::Sensor))
-        };
+        let sensor =
+            |c: &PlannedChange| c.reference || c.measure.is_some_and(|m| m.kind.is_sensor());
         if self.changes.iter().any(sensor) {
             return Some("The tool length is measured again at the change: start the job over");
         }

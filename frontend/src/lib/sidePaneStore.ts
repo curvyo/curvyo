@@ -10,6 +10,7 @@ export type PaneKind =
   | "before-after"
   | "licences"
   | "cnc-3d"
+  | "tool-change"
   | "machine-settings";
 
 let open: PaneKind | null = null;

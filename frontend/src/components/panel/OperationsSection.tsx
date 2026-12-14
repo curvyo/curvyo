@@ -31,6 +31,7 @@ import { bodyOpen, pressUnfolds, rowHeight, unfoldedViewport } from "@/lib/opera
 import { visibleRange } from "@/lib/operationWindow";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import { PreviewToggle } from "@/components/cnc3d/PreviewToggle";
+import { ToolChangeToggle } from "@/components/toolChange/ToolChangeToggle";
 import { setCncPanelHighlight } from "@/lib/cncPanelStore";
 
 /** The list's scroll area: 300 px high; the rows outside it (and the overscan) are not drawn. */
@@ -434,7 +435,10 @@ export function OperationsSection({ api, selectionCount, onReturnFocus, fixtureJ
         />
         </div>
       )}
-      <PreviewToggle />
+      <div className="ml-auto flex gap-1">
+        <ToolChangeToggle />
+        <PreviewToggle />
+      </div>
       </div>
       {view.cutsLast === null ? null : (
         <ToggleButton icon={ArrowDownToLine}

@@ -235,7 +235,7 @@ fn s7_c21_a_dialect_outside_the_grbl_family_ignores_the_description() {
 #[test]
 fn s7_c15_no_row_says_motors_locked_spindle_off_or_drives_held_as_a_fact() {
     let table: Vec<serde_json::Value> = serde_json::from_str(&strings_json()).unwrap();
-    assert_eq!(table.len(), 15);
+    assert_eq!(table.len(), 19);
     let forbidden = ["motors locked", "spindle off", "drives held"];
     for entry in &table {
         let label = entry["label"].as_str().unwrap().to_lowercase();

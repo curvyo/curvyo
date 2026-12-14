@@ -43,6 +43,8 @@ mod acceptance_3q0n_s4b_tester;
 mod acceptance_3q0n_s4c_tester;
 #[path = "acceptance_3q0n_s7_tester.rs"]
 mod acceptance_3q0n_s7_tester;
+#[path = "acceptance_3q0n_s9_tester.rs"]
+mod acceptance_3q0n_s9_tester;
 #[path = "avahi_0173.rs"]
 mod avahi_0173;
 #[path = "avahi_browse_0173.rs"]
@@ -87,6 +89,8 @@ mod grbl_pty_focus_exit;
 mod grbl_pty_homing_cap;
 #[path = "grbl_pty_pause_homing.rs"]
 mod grbl_pty_pause_homing;
+#[path = "grbl_pty_refused_m6_3q0n.rs"]
+mod grbl_pty_refused_m6_3q0n;
 #[path = "grbl_read_settings_0174.rs"]
 mod grbl_read_settings_0174;
 #[path = "grbl_replies.rs"]
@@ -171,6 +175,8 @@ mod shutdown_0169;
 mod test_run_3q0n_s4b;
 #[path = "tool_change_3q0n_s7.rs"]
 mod tool_change_3q0n_s7;
+#[path = "tool_change_3q0n_s9.rs"]
+mod tool_change_3q0n_s9;
 #[path = "trust.rs"]
 mod trust;
 #[path = "watch_service_zxzg.rs"]

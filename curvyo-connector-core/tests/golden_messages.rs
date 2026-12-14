@@ -48,6 +48,7 @@ fn status(
         tool_change: None,
         addon_failure: None,
         hook_armed: false,
+        stopped_at: None,
         change: None,
     }
 }
@@ -266,6 +267,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 tool_change: None,
                 addon_failure: None,
                 hook_armed: false,
+                stopped_at: None,
                 change: None,
             },
         ),
@@ -289,6 +291,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 tool_change: None,
                 addon_failure: None,
                 hook_armed: false,
+                stopped_at: None,
                 change: None,
             },
         ),

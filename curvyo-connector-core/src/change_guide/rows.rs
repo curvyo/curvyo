@@ -46,6 +46,15 @@ pub enum Row {
     ClipOff,
     /// You: Release, the Resume of the last hold.
     Release,
+    /// Automatic: the head is at the old tool's pocket (the changer, slice 9).
+    AtPocketOut,
+    /// You: the tool is out of the holder; Curvyo cannot see it (S9-C7). The Resume of the
+    /// changer's first hold.
+    ToolOutOfHolder,
+    /// Automatic: the head is at the new tool's pocket.
+    AtPocketIn,
+    /// You: the tool is in the holder. The Resume of the changer's second hold.
+    ToolInHolder,
 }
 
 impl Row {
@@ -58,7 +67,9 @@ impl Row {
             | Self::AtChangePosition
             | Self::ProbeTouched
             | Self::ZSet
-            | Self::LengthStored => Actor::Automatic,
+            | Self::LengthStored
+            | Self::AtPocketOut
+            | Self::AtPocketIn => Actor::Automatic,
             Self::SpindleOff
             | Self::MotorsHeld
             | Self::ToolIn
@@ -67,14 +78,19 @@ impl Row {
             | Self::ZIsSet
             | Self::Measure
             | Self::ClipOff
-            | Self::Release => Actor::You,
+            | Self::Release
+            | Self::ToolOutOfHolder
+            | Self::ToolInHolder => Actor::You,
         }
     }
 
-    /// Whether the row is the Resume of its hold (Measure or Release).
+    /// Whether the row is the Resume of its hold (Measure, Release, or a changer's tool row).
     #[must_use]
     pub const fn resumes(self) -> bool {
-        matches!(self, Self::Measure | Self::Release)
+        matches!(
+            self,
+            Self::Measure | Self::Release | Self::ToolOutOfHolder | Self::ToolInHolder
+        )
     }
 
     /// The row's name in `admin.log` and in the app's string table.
@@ -96,6 +112,10 @@ impl Row {
             Self::Measure => "measure",
             Self::ClipOff => "clip_off",
             Self::Release => "release",
+            Self::AtPocketOut => "at_pocket_out",
+            Self::ToolOutOfHolder => "tool_out_of_holder",
+            Self::AtPocketIn => "at_pocket_in",
+            Self::ToolInHolder => "tool_in_holder",
         }
     }
 }

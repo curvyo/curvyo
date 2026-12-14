@@ -98,6 +98,13 @@ pub(crate) fn cnc_tool_change(document: &Document) -> bool {
         .any(|copy| copy.get("change_setup").is_some_and(|v| !v.is_null()))
 }
 
+/// `cnc.tool_changer`: a CNC page's copy holds a tool changer (ADR qyhc).
+pub(crate) fn cnc_tool_changer(document: &Document) -> bool {
+    copies(document, CNC)
+        .iter()
+        .any(|copy| copy.get("changer").is_some_and(|v| !v.is_null()))
+}
+
 /// `laser.grblhal`: a laser page's copy names the output format `grblhal`.
 pub(crate) fn laser_grblhal(document: &Document) -> bool {
     copies(document, LASER)
@@ -187,6 +194,11 @@ mod tests {
             &d,
             "curvyo.cnc",
             &json!({ "change_setup": { "scenario": "manual" } }),
+        );
+        page(
+            &d,
+            "curvyo.cnc",
+            &json!({ "changer": { "path": "written" } }),
         );
         operation(
             &d,

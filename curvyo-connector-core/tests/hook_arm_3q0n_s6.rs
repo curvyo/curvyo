@@ -53,6 +53,7 @@ fn armed(rig: &Rig) -> bool {
         rig.machine.status(),
         Message::Status {
             hook_armed: true,
+            stopped_at: None,
             ..
         }
     )
@@ -80,6 +81,7 @@ fn s6_c03_the_arm_messages_match_their_goldens() {
         addon_failure: None,
         hook_armed,
         change: None,
+        stopped_at: None,
     };
     let cases = [
         ("arm_jog", Message::ArmJog),

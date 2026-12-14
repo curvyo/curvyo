@@ -42,6 +42,13 @@ pub fn cnc_tool_change_play_line(view_json: &str, of: u32, from_tool: Option<u32
     crate::session::tool_change_play_line(view_json, of, from_tool)
 }
 
+/// The work offset as the session takes it: X and Y, and Z when there is one.
+fn offset_vec(x: Option<f64>, y: Option<f64>, z: Option<f64>) -> Option<Vec<f64>> {
+    let mut out = vec![x?, y?];
+    out.extend(z);
+    Some(out)
+}
+
 #[wasm_bindgen]
 impl WasmSession {
     /// The rows of every change of the active CNC page's job, each Waiting, for the guide
@@ -50,6 +57,41 @@ impl WasmSession {
     #[must_use]
     pub fn cnc_change_views_json(&self) -> String {
         self.session.cnc_change_views_json()
+    }
+
+    /// The Tool change view of the change `change` (0-based) of the active CNC page as JSON
+    /// (`specs/3q0n` slice 9, `ux-notes.md` 13); `null` without a usable changer or change.
+    /// `offset_x` and `offset_y` are the controller's work offset, when it reported one.
+    #[must_use]
+    pub fn cnc_tool_change_view_json(
+        &self,
+        change: u32,
+        offset_x: Option<f64>,
+        offset_y: Option<f64>,
+        offset_z: Option<f64>,
+    ) -> String {
+        self.session
+            .cnc_tool_change_view_json(change, offset_vec(offset_x, offset_y, offset_z))
+    }
+
+    /// The change (0-based) the Play bar stands at, when the page has a changer; the Tool change
+    /// view plays it (`specs/3q0n` S9-C17).
+    #[must_use]
+    pub fn cnc_play_change(&self) -> Option<u32> {
+        self.session.cnc_play_change()
+    }
+
+    /// "Raise safe Z" of the Tool change view for change `change` (S9-C4): whether the safe Z of
+    /// that change in the files written from now on was raised.
+    pub fn cnc_raise_safe_z(
+        &mut self,
+        change: u32,
+        offset_x: Option<f64>,
+        offset_y: Option<f64>,
+        offset_z: Option<f64>,
+    ) -> bool {
+        self.session
+            .cnc_raise_safe_z(change, offset_vec(offset_x, offset_y, offset_z))
     }
 
     /// The machine list of Add page with CNC.

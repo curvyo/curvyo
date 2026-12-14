@@ -168,6 +168,13 @@ impl OutputFormat {
         )
     }
 
+    /// Whether the controller runs `T<n> M6` as its own changer (grblHAL's ATC, `specs/3q0n` slice
+    /// 9, path 2). An assumption until the machine simulator shows it (issue #55).
+    #[must_use]
+    pub const fn has_controller_changer(self) -> bool {
+        matches!(self, Self::GrblHal)
+    }
+
     /// Whether the manual change offers the probe: the controller reads GRBL's probe words
     /// (criterion 19). The stick-out line and the probe fields follow it.
     #[must_use]

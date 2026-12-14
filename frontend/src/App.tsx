@@ -102,6 +102,8 @@ import { PresenceOverlay } from "@/components/PresenceOverlay";
 import { RULER_THICKNESS_PX } from "@/lib/rulerDraw";
 import { LicencesPane } from "@/components/LicencesPane";
 import { CncPreviewPane } from "@/components/cnc3d/CncPreviewPane";
+import { ToolChangePane } from "@/components/toolChange/ToolChangePane";
+import { useToolChangePane } from "@/hooks/useToolChangePane";
 import { useCncPanel } from "@/hooks/useCncPanel";
 import { MachinePane } from "@/components/machinePane/MachinePane";
 import { useFramePage } from "@/hooks/useFramePage";
@@ -203,6 +205,7 @@ function Editor() {
   // The Library's page preview: the canvas area's one side pane with the font preview (`0137`).
   const libraryPane = useLibraryPane(preview.store.open);
   const licences = useLicencesPane();
+  const toolChange = useToolChangePane(editor.getSession);
   // The CNC 3D preview (`specs/aavx-cnc-3d-preview-panel`): the sixth kind of the one side pane.
   const cnc3d = useCncPanel(editor.getSession);
   // The Machine pane (`specs/3q0n-machine-setup-and-jog`): the seventh kind of the one side pane.
@@ -692,13 +695,15 @@ function Editor() {
         <CanvasArea
           keepViewOrigin={keepViewOrigin}
           coverDrawing={editor.coverCanvasRight}
-          open={preview.store.open || beforeAfter.open || libraryPane.open || libraryBrowser.open || licences.open || cnc3d.open || machinePane.open}
+          open={preview.store.open || beforeAfter.open || libraryPane.open || libraryBrowser.open || licences.open || cnc3d.open || toolChange.open || machinePane.open}
           minimums={machinePane.open ? MACHINE_PANE_MINIMUMS : cnc3d.open ? CNC_PANE_MINIMUMS : undefined}
           wantFull={
             machinePane.open
               ? machinePane.full
               : cnc3d.open
               ? cnc3d.full
+              : toolChange.open
+              ? toolChange.full
               : licences.open
               ? licences.full
               : beforeAfter.open
@@ -710,7 +715,7 @@ function Editor() {
                   : preview.wantFull
           }
           size={
-            beforeAfter.open || libraryPane.open || licences.open || machinePane.open
+            beforeAfter.open || libraryPane.open || licences.open || toolChange.open || machinePane.open
               ? SIZE_RANGE.min
               : libraryBrowser.open
                 ? paneLayoutSize(libraryBrowser.prefs.size)
@@ -721,6 +726,8 @@ function Editor() {
               ? machinePane.toggleFull
               : cnc3d.open
               ? cnc3d.toggleFull
+              : toolChange.open
+              ? toolChange.toggleFull
               : licences.open
               ? licences.toggleFull
               : beforeAfter.open
@@ -736,6 +743,8 @@ function Editor() {
               ? machinePane.split
               : cnc3d.open
               ? cnc3d.split
+              : toolChange.open
+              ? toolChange.split
               : licences.open
               ? licences.split
               : beforeAfter.open
@@ -751,6 +760,8 @@ function Editor() {
               ? machinePane.setSplit
               : cnc3d.open
               ? cnc3d.setSplit
+              : toolChange.open
+              ? toolChange.setSplit
               : licences.open
               ? licences.setSplit
               : beforeAfter.open
@@ -766,6 +777,8 @@ function Editor() {
               ? "Machine settings width"
               : cnc3d.open
               ? "3D preview width"
+              : toolChange.open
+              ? "Tool change view width"
               : licences.open
               ? "Licences width"
               : beforeAfter.open
@@ -788,6 +801,8 @@ function Editor() {
             />
           ) : cnc3d.open ? (
             <CncPreviewPane api={cnc3d} layout={layout} onSwitchView={switchView} onReturnFocus={returnToText} />
+          ) : toolChange.open ? (
+            <ToolChangePane view={toolChange.view} playing={toolChange.playing} onRaise={toolChange.raise} layout={layout} onSwitchView={switchView} onReturnFocus={returnToText} />
           ) : licences.open ? (
             <LicencesPane layout={layout} onSwitchView={switchView} onReturnFocus={returnToText} />
           ) : beforeAfter.open ? (

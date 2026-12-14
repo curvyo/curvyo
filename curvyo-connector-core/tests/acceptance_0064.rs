@@ -124,6 +124,7 @@ fn all_messages() -> Vec<Message> {
             tool_change: None,
             addon_failure: None,
             hook_armed: false,
+            stopped_at: None,
             change: None,
         },
         Message::Error {
@@ -444,6 +445,7 @@ fn p3_status_nulls_are_present() {
         tool_change: None,
         addon_failure: None,
         hook_armed: false,
+        stopped_at: None,
         change: None,
     })
     .unwrap();
@@ -482,6 +484,7 @@ fn p3_status_with_job_and_position_round_trips() {
         tool_change: None,
         addon_failure: None,
         hook_armed: false,
+        stopped_at: None,
         change: None,
     };
     let text = encode(&msg).unwrap();

@@ -6,6 +6,9 @@
 mod arcs;
 #[cfg(test)]
 mod bn46_tests;
+pub(in crate::session) mod changer;
+#[cfg(test)]
+mod changer_tests;
 mod commands;
 mod cut_helpers;
 mod cut_plan;
@@ -77,6 +80,7 @@ pub(in crate::session) mod tabs;
 #[cfg(test)]
 mod tests;
 pub(in crate::session) mod tool_change;
+mod tool_change_pane;
 #[cfg(test)]
 mod tool_change_tests;
 mod tool_commands;
@@ -152,6 +156,12 @@ pub(in crate::session) struct CncState {
     pub(in crate::session) panels: panel::Panels,
     /// The CNC pages' stocks, read once per document version (`specs/5mrn-cnc-stock-on-canvas`).
     pub(in crate::session) stock_boards: stock::StockBoards,
+    /// The safe Z the maker raised for a change of a page's changer, by page and change index
+    /// ("Raise safe Z", `specs/3q0n` S9-C4): session state, the next export writes it.
+    pub(in crate::session) raised: std::collections::HashMap<
+        NodeId,
+        std::collections::BTreeMap<usize, curvyo_cnc_core::MachineZ>,
+    >,
 }
 
 impl CncState {

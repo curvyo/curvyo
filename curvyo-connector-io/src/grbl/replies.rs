@@ -267,6 +267,7 @@ impl GrblController {
             return;
         };
         let was_homing = stream.homing();
+        let was_change = stream.change_in_flight();
         let Some(job_line) = stream.answer() else {
             if !stopping {
                 // A foreign answer would let the count overflow GRBL's buffer (G28).
@@ -296,8 +297,25 @@ impl GrblController {
                 return;
             }
             let detail = texts::failed_at(job_line, &texts::error_text(code));
+            if was_change {
+                self.end_refused_change(detail);
+                return;
+            }
             self.begin_stop(Some(detail), at);
         }
+    }
+
+    /// The controller refused a tool change's line (`error:20` without a changer): it was the
+    /// only line in flight, so nothing moved with the wrong tool and no hold or reset is
+    /// needed, which keeps the position and the homing. The spindle is commanded off and the
+    /// job ends with the controller's words (S9-C8).
+    fn end_refused_change(&mut self, detail: String) {
+        self.spindle_off = true;
+        self.out.extend_from_slice(b"M5\n");
+        self.owed.push_back(Owed::Line(3));
+        let elapsed_ms = self.stream.take().map_or(0, |s| s.elapsed_ms());
+        self.events
+            .push(Event::JobFailedWith { elapsed_ms, detail });
     }
 
     /// `ALARM:<n>`: the first alarm's number stands, except that a homing alarm while the Home

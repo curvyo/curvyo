@@ -12,7 +12,8 @@ export interface RowText {
 }
 
 /** The button the current row carries (`ux-notes.md` 11.6). */
-export type RowButton = "confirm" | "measure" | "release" | null;
+/** `continue` is the changer's tool row: it confirms and resumes its hold in one press (13.5). */
+export type RowButton = "confirm" | "measure" | "release" | "continue" | null;
 
 /** A row as the guide draws it. */
 export interface GuideRow {
@@ -26,6 +27,7 @@ export interface GuideRow {
 }
 
 const RESUMES = ["measure", "release"];
+const CONTINUES = ["tool_out_of_holder", "tool_in_holder"];
 
 /** The rows of `view` with their texts; the current one carries its button for an owner. */
 export function guideRows(view: GuideView, strings: RowText[], owner: boolean): GuideRow[] {
@@ -41,15 +43,21 @@ export function guideRows(view: GuideView, strings: RowText[], owner: boolean): 
       current && you && owner && view.offered && r.state === "waiting"
         ? RESUMES.includes(r.row)
           ? (r.row as "measure" | "release")
-          : "confirm"
+          : CONTINUES.includes(r.row)
+            ? "continue"
+            : "confirm"
         : null;
     return { row: r.row, label: t?.label ?? r.row, chip: t?.chip ?? "Automatic", state: r.state, current, button };
   });
 }
 
-/** Whether the guide shows a failure that Retry probe answers. */
+/** The failures a Retry answers: the probe, the changer's sensor and an empty pocket; never a tool
+ * that did not leave the spindle (S9-C10, S9-C11). */
+const RETRY_CODES = ["probe_no_contact", "sensor_not_triggered", "pocket_empty"];
+
+/** Whether the guide shows a failure that Retry answers. */
 export function retryable(view: GuideView): boolean {
-  return view.failure?.code === "probe_no_contact";
+  return RETRY_CODES.includes(view.failure?.code ?? "");
 }
 
 /** The sentence a screen reader hears when a You row becomes current ("Waiting for you: ...");

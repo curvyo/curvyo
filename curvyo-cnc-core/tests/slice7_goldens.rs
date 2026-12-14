@@ -28,7 +28,7 @@ pub(crate) fn dialects() -> impl Iterator<Item = (OutputFormat, &'static str)> {
         .map(|f| (f, f.key()))
 }
 
-fn rect(x: f64, y: f64, w: f64, h: f64) -> ItemOutline {
+pub(crate) fn rect(x: f64, y: f64, w: f64, h: f64) -> ItemOutline {
     let p = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
     ItemOutline {
         anchors: p
@@ -73,7 +73,7 @@ fn rounded_rect(x: f64, y: f64, w: f64, h: f64, r: f64) -> ItemOutline {
     }
 }
 
-fn op(kind: OpKind, tool: Tool, items: Vec<Vec<ItemOutline>>) -> JobOperation {
+pub(crate) fn op(kind: OpKind, tool: Tool, items: Vec<Vec<ItemOutline>>) -> JobOperation {
     let mut settings = OperationSettings::new(kind, &tool, 60.0);
     settings.tool.clone_from(&tool.id);
     JobOperation {

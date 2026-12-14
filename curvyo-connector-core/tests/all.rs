@@ -29,6 +29,8 @@ mod acceptance_3q0n_s5_tester;
 mod acceptance_3q0n_s6_tester;
 #[path = "acceptance_3q0n_s7_tester.rs"]
 mod acceptance_3q0n_s7_tester;
+#[path = "acceptance_3q0n_s9_tester.rs"]
+mod acceptance_3q0n_s9_tester;
 #[path = "addons_qg91.rs"]
 mod addons_qg91;
 #[path = "change_guide_3q0n_s7.rs"]
@@ -37,6 +39,8 @@ mod change_guide_3q0n_s7;
 mod change_plans_3q0n_s7;
 #[path = "change_safety_3q0n_s7.rs"]
 mod change_safety_3q0n_s7;
+#[path = "changer_member_resume_3q0n_s9.rs"]
+mod changer_member_resume_3q0n_s9;
 #[path = "chunk_assembly.rs"]
 mod chunk_assembly;
 #[path = "confirming_machine.rs"]
@@ -95,6 +99,8 @@ mod restart_0118;
 mod settings_fv64;
 #[path = "state_machine.rs"]
 mod state_machine;
+#[path = "stopped_at_3q0n_s9.rs"]
+mod stopped_at_3q0n_s9;
 
 /// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
 /// or as a `[[test]]` of `Cargo.toml`.

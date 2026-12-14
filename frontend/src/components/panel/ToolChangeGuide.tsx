@@ -6,6 +6,7 @@
 import { Check, Circle, LoaderCircle, Play, RotateCcw, TriangleAlert, ArrowDownToLine } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
+import { ToolChangeToggle } from "@/components/toolChange/ToolChangeToggle";
 import { SECTION_HEADING } from "@/components/ui/looks";
 import { Button } from "@/components/ui/button";
 import { SMALL } from "@/components/workbench/machineStyles";
@@ -66,6 +67,7 @@ const BUTTONS = {
   confirm: { icon: Check, text: "Confirm" },
   measure: { icon: ArrowDownToLine, text: "Measure" },
   release: { icon: Play, text: "Release" },
+  continue: { icon: Play, text: "Confirm and continue" },
 } as const;
 
 /** A press goes out only once the button has been in the tree for `CONFIRM_GUARD_MS`, so a double
@@ -111,6 +113,7 @@ export function ToolChangeGuide({ view, of, owner, onConfirm, onRetry, idle }: P
           {title}
         </h4>
         <span className="text-xs text-[var(--panel-muted-fg)]">{tool}</span>
+        <ToolChangeToggle className="ml-auto" />
       </div>
       <ol ref={list} tabIndex={-1} aria-label={`${title} steps`} className="flex flex-col gap-1">
         {rows.map((row) => (

@@ -34,7 +34,10 @@ impl Session {
         let job = self.cnc_job(&page, super::job::CncBuild::Export);
         // A description that fails its check writes no job file (S7-C4).
         let travel = self.cnc_travel(&page);
-        if job.blocked() || super::tool_change::checked(&page, &travel).is_err() {
+        if job.blocked()
+            || super::tool_change::checked(&page, &travel).is_err()
+            || super::changer::refusal(&page, &travel, &job.job).is_some()
+        {
             return None;
         }
         let format: OutputFormat = page.copy.values.output_format;
@@ -51,7 +54,18 @@ impl Session {
             change: &page.copy.values.change,
             program: &page.copy.values.program,
         };
-        let described = super::tool_change::written(&page, &travel, &job.job, &header, format, rpm);
+        let raised = self
+            .manufacturing
+            .cnc
+            .raised
+            .get(&page.id)
+            .cloned()
+            .unwrap_or_default();
+        let described =
+            super::changer::written(&page, &travel, &job.job, &header, &raised, format, rpm)
+                .or_else(|| {
+                    super::tool_change::written(&page, &travel, &job.job, &header, format, rpm)
+                });
         let (text, plan) = match described {
             Some(w) => (w.text, Some(w.plan)),
             None => (write_gcode(&job.job, &header, format, rpm), None),

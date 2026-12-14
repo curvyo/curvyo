@@ -192,6 +192,7 @@ fn a_dead_connector_after_the_cut_leaves_the_send_unresolved_for_the_watcher() {
         tool_change: None,
         addon_failure: None,
         hook_armed: false,
+        stopped_at: None,
         change: None,
     };
     assert_eq!(

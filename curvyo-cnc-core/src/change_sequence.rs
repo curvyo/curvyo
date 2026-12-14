@@ -25,6 +25,10 @@ pub enum HoldKind {
     Measure,
     /// The hold after the reference run of scenario C: its Resume is Release.
     Reference,
+    /// The changer's first hold: the old tool is out of the holder (slice 9).
+    ToolOut,
+    /// The changer's second hold: the new tool is in the holder (slice 9).
+    ToolIn,
 }
 
 /// Whether the sequence is the change of a tool or the reference run before the first cut.

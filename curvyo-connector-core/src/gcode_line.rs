@@ -115,6 +115,21 @@ pub fn is_system(line: &str) -> bool {
     line.starts_with('$') || line.to_ascii_uppercase().contains("G38.2")
 }
 
+/// Whether a prepared line is a tool change (`M6`, `M06`, or a `T<n>` word, with or without the
+/// other): GRBL runs it alone, so a controller that refuses it (`error:20` on grblHAL without a
+/// changer) has no job line behind it that would move with the wrong tool (`specs/3q0n` S9-C8).
+#[must_use]
+pub fn is_tool_change(line: &str) -> bool {
+    let stripped = crate::gcode_words::strip(line);
+    crate::gcode_words::words(&stripped).is_some_and(|words| {
+        words.iter().any(|(letter, value)| {
+            *letter == 'T'
+                || (*letter == 'M'
+                    && crate::gcode_words::number(value).is_some_and(|m| (m - 6.0).abs() < 1e-9))
+        })
+    })
+}
+
 /// The Z of the last `G0` before the line at `index` of the prepared `lines`, in work
 /// millimetres (`specs/0161` criterion 99, adrs CN41): a tool change's change height, which the
 /// connector rapids back to on a resume after the head moved in the hold. Read backwards from
@@ -247,6 +262,24 @@ mod tests {
         assert!(prepare("$H\n$$\n$#\n$G\n$I\n$J=G91X1F100\n").is_ok());
         assert!(is_system("$H"));
         assert!(!is_system("G0X0"));
+    }
+
+    #[test]
+    fn a_tool_change_is_an_m6_or_a_t_word() {
+        for line in ["M6", "m06", "T2 M6", "T2M6 (cut)", "T3", "M6 T1"] {
+            assert!(is_tool_change(line), "{line}");
+        }
+        for line in [
+            "M5",
+            "G1 X5 F300",
+            "M3 S12000",
+            "G0 Z5",
+            "M60",
+            "(T2 M6)",
+            "",
+        ] {
+            assert!(!is_tool_change(line), "{line}");
+        }
     }
 
     #[test]

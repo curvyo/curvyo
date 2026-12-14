@@ -57,6 +57,7 @@ pub fn with_failure(
             tool_change,
             hook_armed,
             change,
+            stopped_at,
             ..
         } => crate::message::Message::Status {
             state,
@@ -77,6 +78,7 @@ pub fn with_failure(
             addon_failure: failure,
             hook_armed,
             change,
+            stopped_at,
         },
         other => other,
     }
