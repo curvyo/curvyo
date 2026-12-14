@@ -1,9 +1,9 @@
-# ADRs for machine setup and jog (slices 1, 1b, 2, 3, 4, 4c, 4b, 5, 6, 7, 8, 9)
+# ADRs for machine setup and jog (slices 1 to 9, 10a to 10c, 11, 12, 14, 15, 16)
 
 Architect, 2026-12-13; slices 4, 4c, 4b, 5 and 6 added 2026-12-14, slices 7, 8 and 9 later the same
-day. Everything here is a **(Proposal)** unless it quotes an ADR, a criterion or a customer answer.
-Slices 10 to 16 get their ADRs when their criteria are written; the spec's list "ADRs the
-architect will need" stays the plan for them.
+day, slices 10a to 10c, 11, 12, 14, 15, 16 and the simulator integration last that day (section
+"Later slices"). Everything here is a **(Proposal)** unless it quotes an ADR, a criterion or a
+customer answer. Slice 13 (camera) has no ADR: it is blocked on `0120`.
 
 ## New ADRs
 
@@ -21,8 +21,15 @@ architect will need" stays the plan for them.
 | [2sak](../../docs/adr/2sak-connector-input-hooks-jog-device-at-the-connector.md) | `connector-input-hooks`: long-running input hook with a minted token, connector-side arm, `curvyoctl hook` and `jog`; std-only evdev; FIFO, uinput and QEMU tests | 6 |
 | [5r7c](../../docs/adr/5r7c-tool-change-description-sequence-and-tool-length.md) | `ChangeSetup` (scenarios A to D) in the CNC record and copy, feature `cnc.tool_change` readonly; one pure `ChangeSequence` for writer, guide and Play bar; all moves and holds in the file; scenario C's `G43.1` value inserted by the connector; no description = today's bytes | 7 |
 | [bnmk](../../docs/adr/bnmk-tool-change-guide-state-at-the-connector.md) | The guide runs at the connector from a `SubmitChangePlan`; Automatic rows only from reports; owner `ConfirmChangeRow`, logged; `ChangeNotConfirmed` gates Resume; probe failure keeps the job paused with Retry; offline rows for the Play bar | 7 (and 9) |
-| [qhxy](../../docs/adr/qhxy-machine-database-vendored-from-a-pinned-release.md) | `curvyo/machine-database` (CC0, TOML, `{ v, src, at }`); a vendored copy with `PIN` in `library-core`, script and CI pin check, no git dependency; bad entry fails the gate; assistant tool-change steps in `cnc-core`; `ProbeZ` | 8 |
+| [qhxy](../../docs/adr/qhxy-machine-database-vendored-from-a-pinned-release.md) | `curvyo/machine-database` (CC0, TOML, `{ v, src, at }`); a vendored copy with `PIN` in `library-core`, script and CI pin check, no git dependency; bad entry fails the gate; assistant tool-change steps in `cnc-core`; `ProbeZ` | 8 (moved to `1n95`, 2026-12-14; superseded in part by 5wxg) |
 | [qyhc](../../docs/adr/qyhc-atc-sequence-and-tool-change-pane.md) | `ChangerSetup` with path Written (moves, drawbar `M7`/`M8`, You rows) or ControllerMacro (grblHAL `T<n> M6`, actor Controller); route check with unknown fixture tops flagged; `SidePane` `toolChange` | 9 |
+| [rgmg](../../docs/adr/rgmg-linuxcnc-live-controller-and-file-settings-sources.md) | LinuxCNC kind over `linuxcncrsh` (Stop only); the enum `SettingsSource` and `KeyKind`; byte-preserving INI, diff before Confirm, hash check, verified backup, atomic rename | 10a |
+| [xc9v](../../docs/adr/xc9v-smoothie-and-duet-settings-sources.md) | Smoothie per-key `config-set` with read-back; Duet `config.g` parameters with the file flow; two more enum arms | 10b, 10c |
+| [p4a3](../../docs/adr/p4a3-axis-calibration-and-laser-power-tests.md) | Calibrate step, Mark legs and ticks, Write with `base` and `reason`, `curvyoctl settings calibrate`; ramp as a one-row recipe, `FireTest` with the connector's `M5`, records in the laser profile | 11, 12 |
+| [je51](../../docs/adr/je51-measure-and-correct-one-proposal-function.md) | One pure `correct` for steps, watts and offsets; tolerance, second entry, drift | 14 (used by 11, 12, 16) |
+| [eaet](../../docs/adr/eaet-workholding-keep-out-in-route-and-toolpath.md) | Fixture height feature, one `crossings` for toolpath, route and probe legs, Raise over fixtures on rapids only | 15 |
+| [658s](../../docs/adr/658s-workpiece-probing-cycles.md) | `Probe` leg message, pure cycles in `cnc-core`, two contacts, Apply through `SetPoint` | 16 |
+| [g98j](../../docs/adr/g98j-simulator-integration-nightly-process-tests.md) | `curvyo/machine-simulations` as a pinned nightly process; skip locally, fail when required | all `[sim #n]` |
 
 ## ADRs this feature depends on
 
@@ -354,37 +361,14 @@ pub fn step(&mut self /* Guide */, ev: GuideEvent) -> Vec<GuideAction>;
 pub fn offline(plan: &ChangePlan) -> Vec<GuideView>;
 ```
 
-### Slice 8 (ADR qhxy)
+### Slice 8 (ADR qhxy): moved to `specs/1n95-open-machine-connector` (customer, 2026-12-14)
 
-- Repository `curvyo/machine-database`: `LICENSE` (CC0 1.0), `README.md`,
-  `data/machines/*.toml`, `scripts/check.py` (stdlib), tag `v1`.
-- `curvyo-library-core`:
-  - `machine-database/` (the vendored copy, with `PIN`);
-  - `src/machine_db/{entry,similar,write,entries}.rs`, where `entries.rs` is generated;
-  - `tests/fixtures/machine_db_bad/`.
-- `curvyo-cnc-core`:
-  - `profile_from_entry`;
-  - `change_assistant.rs`: `ChangeAssistant`, `AssistStep`, `step`.
-- `curvyo-laser-core`: `profile_from_entry`.
-- `curvyo-connector-core`:
-  - `ProbeZ` → `Probed`, access `Motion`, from Idle only;
-  - `curvyo-connector-io` `grbl/probe.rs`.
-- `curvyo-editor-wasm`:
-  - `session/machine_pane/change_assistant.rs`;
-  - the database pick in the Machines tab, offered as changed rows of the Settings tab.
-- Scripts and CI:
-  - `scripts/update_machine_database.py`;
-  - the CI job `machine-database-pin`, on PRs and nightly;
-  - a Renovate `customManagers` entry on `PIN`;
-  - `scripts/check_docs.py` checks for the repository URL and for `.lbdev`.
-
-```rust
-pub struct Sourced<T> { pub v: T, pub src: String, pub at: String }
-pub fn parse(file: &str, text: &str) -> Result<Entry, EntryError>;   // EntryError { file, field, why }
-pub fn similar<'a>(shape: &MachineShape, entries: &'a [Entry]) -> Option<&'a Entry>;
-pub fn write_entry(entry: &Entry) -> String;
-ProbeZ { max_travel: Millimetres, feed: Feed } -> Probed { contact: Option<[Millimetres; 3]>, text: Option<String> }
-```
+Moved out of this feature by ADR 5wxg (supersedes decisions 3 to 5 of qhxy; decisions 1 and 2 stay;
+decision 6 is in 1n95 slice F). **This feature adds no `curvyo-library-core/src/machine_db`, no
+`curvyo-library-core/machine-database/`, no `profile_from_entry`, no `ProbeZ`, no
+`machine-database-pin` CI job and no `scripts/update_machine_database.py`.** The assistant's
+`change_assistant.rs` and the Probe message of slice 16 are built where 1n95 and slice 16 say. Notes 34
+to 36 below are historic.
 
 ### Slice 9 (ADR qyhc)
 
@@ -489,3 +473,209 @@ ProbeZ { max_travel: Millimetres, feed: Feed } -> Probed { contact: Option<[Mill
     next buffered line starts, so the connector could not end the path. The next leg goes out only
     after a report shows the head Idle at the previous leg's end (`jog_end::leg_check`); the head
     therefore stops at every corner.
+
+## Later slices: module layout and API sketch (2026-12-14)
+
+No new crate and no new external dependency; `Cargo.lock` and `deny.toml` stay unchanged. One
+direct internal edge `curvyo-connector-ctl → curvyo-library-core` (je51; it exists already
+transitively through `laser-core`). `cnc-core` still never
+depends on `connector-core` (0097 §8); the editor session joins them. The simulator is a process
+(g98j), never a Cargo dependency.
+
+### Slice 11 (ADRs p4a3, je51)
+
+- `curvyo-library-core`: `calibrate_axis.rs` (`CalibrateRun`, `CalEvent`, `CalAction`, `step`).
+- `curvyo-connector-core`: `calibrate_mark.rs` (`mill_legs`); `message.rs` `WriteSettings.reason`
+  (`WriteReason::Calibration`); `virtual_grbl/` a scripted true steps per mm and
+  `actual_position()`.
+- `curvyo-laser-core`: `calibration_ticks.rs`; golden `laser_calibration_ticks.nc`.
+- `curvyo-connector-io`: `admin_log.rs` writes the reason.
+- `curvyo-connector-ctl`: `settings_calibrate.rs`.
+- `curvyo-editor-wasm`: `session/machine_pane/calibrate.rs`. `frontend`: the Calibrate step of
+  the Set up tab and the button on the `$100..$102` rows.
+
+```rust
+pub fn mill_legs(start: [f64; 3], axis: Axis, length: Millimetres, travel: Option<&TravelBox>,
+    z_top: Option<Millimetres>) -> Result<Vec<Leg>, MarkError>;
+WriteSettings { rows: Vec<SettingWrite>, reason: Option<WriteReason>, file_base: Option<FileHash> }
+```
+
+### Slice 12 (ADR p4a3)
+
+- `curvyo-laser-core`: `test_ramp.rs` (`ramp_recipe`), `power_curve.rs` (`linearity`), the
+  record fields `power_floor`, `power_saturation`, `power_curve` (laser record +1, no page copy,
+  no feature); the recipe's ramp shape (1 row, 3 to 20 columns) in `test_recipe.rs` and
+  `test_recipe_json.rs`; goldens `laser_power_ramp.nc`, `laser_power_ramp_v1.curvyo`.
+- `curvyo-document-core`: `features.rs` gains `laser.power_ramp` v1, readonly.
+- `curvyo-connector-core`: `fire_test.rs` (`fire_refusal`, the three lines); `message.rs`
+  `FireTest`, `FireEnded`; `access.rs` `FireTest` is `Motion`.
+- `curvyo-connector-io`: `grbl/fire_test.rs` (the connector's own `M5` on every end).
+- `curvyo-editor-wasm`: `session/machine_pane/power_test.rs`.
+
+```rust
+FireTest { s: u32, dwell_ms: u32 } -> FireEnded { outcome: FireOutcome }
+pub fn linearity(readings: &[Option<Watts>; 10]) -> Linearity;
+```
+
+### Slice 14 (ADR je51)
+
+- `curvyo-library-core`: `correction.rs` (`Measured`, `Measurement`, `Outcome`, `Proposal`,
+  `correct`, `second_entry`, `drift`); one call-site test.
+- Callers: `calibrate_axis.rs` (11), `power_test.rs` session (12), `probe.rs` session (16),
+  `settings_calibrate.rs` (`curvyoctl`).
+
+```rust
+pub fn correct(m: &Measurement) -> Result<Outcome, MeasureError>;
+```
+
+### Slice 15 (ADR eaet)
+
+- `curvyo-document-core`: the fixture key `x.curvyo.cnc.fixture_height`, the page key
+  `x.curvyo.cnc.raise_over_fixtures`, feature `cnc.fixture_height` v1 readonly; golden
+  `cnc_fixture_height_v1.curvyo`.
+- `curvyo-cnc-core`: `keep_out.rs` (`KeepOut`, `Top`, `Clearance`, `crossings`), **created in
+  slice 9** with every top `Unknown` and called by qyhc's `change_route.rs`; slice 15 adds the
+  heights and `default_height`; `gcode/raise_over.rs`.
+- `curvyo-editor-wasm`: the CNC session builds `KeepOut`s with the work offset; red segments
+  and the count. `frontend`: the Height field in the Fixtures block, the Output option.
+
+```rust
+pub fn crossings(legs: &[PathLeg], keep: &[KeepOut], clearance: Clearance, tol: Tolerance)
+    -> Vec<Crossing>;
+```
+
+### Slice 16 (ADR 658s)
+
+- `curvyo-connector-core`: `probe.rs` (lines, refusals); `message.rs` `Probe`, `Probed` (shared
+  with `ProbeZ`), `ErrorCode::ProbeClosed`; `virtual_grbl/` a probe scene (edges, top, hole).
+- `curvyo-connector-io`: `grbl/probe.rs` (from slice 8) takes any axis and sign.
+- `curvyo-cnc-core`: `probe_cycle/{cycle,edge,z_touch,corner,centre,top}.rs`.
+- `curvyo-editor-wasm`: `session/machine_pane/probe.rs` (legs to `Probe`, retracts to
+  `MovePath`, `crossings` per leg, Apply to `SetPoint`). `frontend`: the Probe group.
+
+```rust
+Probe { axis: ProbeAxis, direction: Sign, max_travel: Millimetres, feed: Feed }
+    -> Probed { contact: Option<[Millimetres; 3]>, text: Option<String> }
+pub fn step(cycle: &mut Cycle, event: CycleEvent) -> Vec<CycleAction>;
+```
+
+### Slices 10a to 10c (ADRs rgmg, xc9v)
+
+- `curvyo-connector-core`: `settings_source.rs` (`SettingsSource`); `settings_table.rs`
+  `KeyKind`, `SettingKey::kind`, `of_ini`, `is_point` by kind; `ini/` (`parse`, `IniDoc`,
+  `apply`, `unified_diff`); `settings_catalogue_ini.rs`; `facts.rs` (one column per kind);
+  `config.rs` `ControllerConfig::LinuxcncRsh` and `needed_format()` 8; `message.rs`
+  `SettingsRead.source`, `.file`, `WriteSettings.file_base`, `ErrorCode::NotForController`.
+  10b and 10c add `smoothie_config.rs`, `duet_config_g.rs`, two enum arms and format 9.
+- `curvyo-connector-io`: `linuxcnc/{mod,rsh,status}.rs` implementing the existing `Controller`
+  trait; `settings_file.rs` (hash check, backup with the injected clock, verify, temp file and
+  rename; shared by 10a and 10c); one arm in `controllers.rs`; the hub routes `ReadSettings` and
+  `WriteSettings` of a file source to `settings_file.rs`. Later `smoothie/`, `duet/`.
+- `curvyo-connector-ctl`: `settings.rs` prints INI rows, the diff, and `set --yes`.
+- `curvyo-editor-wasm` and `frontend`: the diff view before Confirm.
+
+```rust
+pub enum SettingsSource { Grbl, LinuxcncIni }       // + SmoothieConfig, DuetConfigG (xc9v)
+pub enum KeyKind { Dollar(u16), Point(PointKey), ActiveSystem, Ini { section: String, name: String } }
+// keys: "$110", "G54", "active-system", "ini:AXIS_X.MAX_VELOCITY"; later "smoothie:<key>", "duet:M92.X"
+pub fn apply(text: &str, rows: &[SettingWrite]) -> Result<String, IniError>;
+pub fn unified_diff(old: &str, new: &str, path: &str) -> String;
+```
+
+### Simulator (ADR g98j)
+
+- `scripts/machsim/PIN`, `scripts/machsim/install.sh`; a Renovate entry on `PIN`.
+- `curvyo-connector-io/tests/support/machsim.rs`, `tests/fixtures/machsim/`, test files
+  `tests/sim_3q0n_*.rs` (listed in `tests/all.rs`).
+- `.config/nextest.toml`: `test(/^sim_/)` out of the default filter; test group `machsim`
+  (one thread). `ci.yml`: job `simulator (nightly)`; the nightly `test` leg excludes `sim_`.
+
+### Config and record numbers, later slices
+
+| What | Before | After |
+|---|---|---|
+| `connector.toml` format | 7 | 8 with a `linuxcnc-rsh` kind or an INI lock key (10a), 9 with Smoothie or Duet (10b, 10c) |
+| Laser record format | 14 (after slices 1b, 3 and 4c) | +1 with `power_floor`, `power_saturation`, `power_curve` (12) |
+| CNC record format | 19 after slice 9 | unchanged |
+| Project features | + `cnc.tool_change`, `cnc.tool_changer` | + `laser.power_ramp` v1 (12), + `cnc.fixture_height` v1 (15), both readonly |
+| `format_version` | unchanged | unchanged |
+
+## Notes for the lead and the product owner, later slices (deviations and conflicts)
+
+The previous list ends with a second "25." after 44; it is read as 45, so this list starts at 46.
+
+46. **S11-C10 against S1-C5:** "no path other than Calibrate or a typed value produces a
+    `$100..$102` row" would forbid Load and import of a saved `$$` file, which S1-C5 accepts.
+    This reads Load and import as the maker's own values; the test covers the assistant, the
+    test run, the database pick and the power test (p4a3 decision 5). The product owner rewords
+    S11-C10.
+47. **S11-C8 "calibration" in `admin.log`** needs `WriteSettings.reason`, a small additive field;
+    the stale-proposal refusal is fv64's existing `base` and `Changed`, not new.
+48. **S11-C5 Mark on a laser is a job** (two ticks, job rules and Stop); on a mill it is one-leg
+    `MovePath`s, one press each (p4a3 decisions 2, 3).
+49. **S12-C10 "the head's power scale":** no such field exists; the measured scale is the active
+    head's `optical_power` in watts (p4a3 decision 12). The product owner rewords it.
+50. **S12-C4 is record-only:** the floor, saturation and curve go into the laser profile record,
+    not the page copy, so no project feature (nothing in a job reads them yet).
+51. **S12-C5 and C6 add new safety surface:** an owner message `FireTest` that lights the laser
+    without motion, with the connector's own `M5` on every end. GRBL's laser mode may keep the
+    beam off while nothing moves, so S12-C5's lines `M3 S`, `G4`, `M5` may fire nothing; a spike
+    on the virtual GRBL and the simulator picks between those lines in laser mode and a logged
+    `$32=0` write with a restore on every end (p4a3 decision 10). S12-C5 may change after it.
+52. **S15-C2 defaults:** there is one Clamp kind, not toe and strap clamps; defaults are clamp 20,
+    screw 8, pin 0, stop 10 mm, none for holder and grid, and a default is **treated as unknown**
+    until the maker types or accepts it (the cautious reading). Raise over fixtures then lifts to
+    the top of the Z travel over untouched fixtures.
+53. **S15-C1 feature scope:** `cnc.fixture_height` v1 also carries the page's Raise over
+    fixtures switch (one feature, two keys).
+54. **S15-C11 "the same function":** slice 9 creates `cnc-core::keep_out` (every top unknown)
+    and qyhc's route check calls its `crossings`; slice 15 adds the heights. The slice 9
+    implementer builds it that way (an amendment of qyhc's module list).
+55. **S16-C3:** besides `Probe`/`Probed`, a new error code `ProbeClosed` (S16-C5) is added.
+    `ProbeZ` stays and shares the lines, but keeps its own refusal when not homed even with
+    `$22=0` (5r7c decision 10, note 42); `Probe` follows S16-C2 (`$22=0` runs with the note).
+56. **S16 Apply** writes `G10 L20` on the active system through `SetPoint` with values computed
+    from the head's fresh position (the head is retracted, not at the contact). Under note 14 the
+    connector reads `$G` right before the `G10` line, so S16-C8's "one line after Apply" is
+    "one `G10` line, preceded by the `$G` read"; the product owner rewords S16-C8.
+57. **10a's seam:** the controller connection is the **existing** `Controller` trait (fake,
+    GRBL, HPGL, GP-GL, now LinuxCNC; ADR g7d3), not a new abstraction. What is new is the enum
+    `SettingsSource { Grbl, LinuxcncIni }` with `KeyKind`; its two implementations are the `$`
+    table and the INI file. `SettingKey::is_point()` today means "not a `$` number" and would take
+    an INI key for a point lock; it must change to the key kind in the same PR. File-source keys
+    carry a prefix (`ini:`, `smoothie:`, `duet:`) so their kinds never collide (`duet:M92.X`
+    would otherwise read as an INI section `M92`); hand-written `[locks]` entries quote them.
+58. **10a scope:** jog, `MovePath`, points, Zero, jobs, the tool hold, add-ons, the assistant's
+    `$` mapping, test run, calibration, power tests and probing stay GRBL-only and answer
+    `NotForController` ("Not for LinuxCNC yet") on LinuxCNC. Curvyo also never sends `set machine
+    on` or `set estop off` in 10a.
+59. **S10a-C7 "the Curvyo adapter"** is the ordinary connector running on the LinuxCNC host with
+    `ini` set; there is no separate adapter program. Without `ini` the tab shows no rows and the
+    cause.
+60. **Only numeric mapped INI keys are writable** (`WriteValue` stays decimal-only); text keys
+    such as `KINEMATICS` are read-only rows.
+61. **S10b-C2's diff is key, old, new**, not a file diff: Smoothie is written per key with
+    `config-set`; the backup is the whole file read back first.
+62. **needs-customer flags kept:** rgmg (and xc9v) and 658s carry the spec's needs-customer flag;
+    the brief records Frage 8dpk and py0y as deciding them, so nothing was asked. The lead closes
+    the flags at the demo or asks.
+63. **Simulator, skip or fail:** a `sim_` test skips with a `SKIPPED <criterion>` line locally
+    and **fails** under `CURVYO_MACHSIM_REQUIRED=1`, which only the simulator job sets. ADR 2sak
+    said "fail" for its uinput test, which skips today; the lead may move it to the same rule
+    (`CURVYO_UINPUT_REQUIRED=1`).
+64. **Simulator facts not verified:** nothing was cloned, built or run. The rows "Probably" in
+    g98j's table (S11-C12 and S14-C7 through a `$100` that differs from the simulator's machine
+    file) rest on the simulator's documentation only. No Smoothie or Duet simulator exists, so
+    every `[sim #58]` criterion has no target; #56 and #59 are open, so S12-C13, S15-C12, S16-C14
+    and S14-C8 wait.
+65. **The simulator has no release or tag:** g98j pins a commit SHA; the lead asks upstream
+    (issue #10) for tags or a release artefact, after which `install.sh` downloads instead of
+    building, and (issue #57) for an `--ini <file>` flag: today the LinuxCNC run uses the cloned
+    tree's own INI, which the S10a test edits under a guard that restores it.
+66. **S12-C1 needs project content:** a recipe holds 2 to 12 per axis and older readers refuse
+    anything else, so the ramp (1 row, 3 to 20 columns) is a new feature `laser.power_ramp` v1,
+    readonly (p4a3 decision 9). `format_version` unchanged.
+67. **Amendments to earlier ADRs** (recorded in the index rows, their texts not edited): fv64
+    (`WriteSettings.reason`, `.file_base`, `SettingsRead.source`, `.file`), xw54 (key kinds,
+    prefixed file keys, `is_point` by kind), qhxy (`ProbeZ` shares 658s's code), qyhc
+    (`keep_out.rs` from slice 9). Note 40 is answered by g98j.
