@@ -82,6 +82,28 @@ impl WasmSession {
         self.session.machine_settings_write_request(id)
     }
 
+    /// The Jog tab of profile `id` as JSON: whether it exists, the family, the origin corner
+    /// and whether the pad draws a Z column.
+    pub fn machine_jog_view_json(&self, id: &str, link: &str) -> String {
+        self.session.machine_jog_view_json(id, link)
+    }
+
+    /// The typed step and speed of profile `id`: `{"step_error","speed_error","lines"}`.
+    pub fn machine_jog_typed_json(&self, id: &str, step: &str, speed: &str) -> String {
+        self.session.machine_jog_typed_json(id, step, speed)
+    }
+
+    /// A press with the typed values: `{"ok":{"distance","feed","clamps"}}` or `{"error"}`.
+    pub fn machine_jog_request_json(
+        &self,
+        id: &str,
+        axis: &str,
+        step: &str,
+        speed: &str,
+    ) -> String {
+        self.session.machine_jog_request_json(id, axis, step, speed)
+    }
+
     /// The Set up tab of profile `id` as JSON; `link` is as the Settings tab's. A member gets
     /// `{"available":false}`.
     pub fn machine_setup_view_json(&self, id: &str, link: &str) -> String {

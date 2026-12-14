@@ -1,5 +1,5 @@
 import { Scan } from "lucide-react";
-import { type KeyboardEvent, useEffect, useRef } from "react";
+import { type KeyboardEvent, useEffect, useRef, useSyncExternalStore } from "react";
 
 import { GLYPH } from "@/components/workbench/machineStyles";
 import { SymbolButton } from "@/components/workbench/SymbolButton";
@@ -7,6 +7,7 @@ import { useFocusMode } from "@/hooks/useFocusPoint";
 import { type MachineControlsModel } from "@/hooks/useMachineControls";
 import { type FramePage } from "@/hooks/useFramePage";
 import { FRAME_SHAPES, frameSlot, headPlace, nextShape } from "@/lib/frameControls";
+import { machinePaneState, subscribeMachinePane } from "@/lib/machinePaneStore";
 
 /**
  * The Frame row of the Machine controls footer (`specs/0118` slice 2b, UX notes W28 to W38): the
@@ -28,14 +29,19 @@ export function FrameRow({ model, frame }: { model: MachineControlsModel; frame:
   const { head, clearHead, relative } = frame;
   // While the Focus point mode is on, the ring shows the head at its work position (W59).
   const focusing = useFocusMode();
+  // The Jog tab draws the head while it shows (`specs/3q0n` S4-C11): the ring is not cleared here.
+  const jogShown = useSyncExternalStore(subscribeMachinePane, machinePaneState, machinePaneState).shown === "jog";
   useEffect(() => {
     if (!framing) first.current = null;
     else if (first.current === null && status?.position) first.current = [status.position[0], status.position[1]];
     const at = status?.position ?? null;
     const place = framing && sent ? headPlace(status, relative, first.current) : focusing && at !== null ? { x: at[0], y: at[1] } : null;
-    if (place === null) clearHead();
-    else head(place.x, place.y);
-  }, [status, framing, sent, relative, head, clearHead, focusing]);
+    if (place === null) {
+      if (!jogShown) clearHead();
+    } else {
+      head(place.x, place.y);
+    }
+  }, [status, framing, sent, relative, head, clearHead, focusing, jogShown]);
   useEffect(() => clearHead, [clearHead]);
   const move = (event: KeyboardEvent, at: number) => {
     const to = FRAME_SHAPES.findIndex((s) => s.value === nextShape(shape, event.key));

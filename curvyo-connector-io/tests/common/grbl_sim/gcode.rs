@@ -127,8 +127,10 @@ impl GrblSim {
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let total = total as u32;
         self.planned = target;
+        self.note_jog_start();
+        // The block starts where the one before it ends.
         self.push_block(Block::Jog {
-            from: self.pos,
+            from,
             target,
             total,
             left: total,

@@ -24,6 +24,8 @@ mod gcode_words;
 mod handshake;
 mod job_list;
 mod jog;
+mod jog_end;
+mod jog_entry;
 mod launch;
 mod machine;
 mod message;
@@ -64,6 +66,11 @@ pub use job_list::{
 };
 pub use jog::{
     EDGE, Feed, JOG_DEAD_MAN, JogAxis, JogDirection, JogStep, TravelBox, ZeroAxes, clamp,
+};
+pub use jog_end::{JOG_END_DRIFT_PER_LINE, JOG_END_TOLERANCE, JogTally, stopped_short};
+pub use jog_entry::{
+    EntryError, JogClamp, MAX_JOG_DISTANCE, MAX_JOG_FEED, TypedJog, parse_speed, parse_step,
+    typed_jog,
 };
 pub use launch::{
     APPLIES_AT_NEXT_START, Child, DEFAULT_LISTEN_PORT, FALLBACK_NAME, Failure, LocalSettings,

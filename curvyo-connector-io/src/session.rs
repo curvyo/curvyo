@@ -13,7 +13,7 @@ mod service;
 
 use std::net::{IpAddr, TcpStream};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
@@ -40,6 +40,8 @@ const PAIRING_IDLE: Duration = Duration::from_secs(10);
 const UNAUTHENTICATED_IDLE: Duration = Duration::from_secs(10);
 /// The read timeout: how often the loop looks at the status channel.
 const POLL: Duration = Duration::from_millis(50);
+/// The number of the next connection; `0` is the host's own (`Hub::jog`).
+static NEXT_CONNECTION: AtomicU64 = AtomicU64::new(1);
 /// The longest `client_name`.
 const MAX_NAME: usize = 64;
 
@@ -75,6 +77,8 @@ struct Session {
     maintenance_epoch: Option<u64>,
     /// This connection started a held jog and has not released it: closing ends it (J4).
     holding: bool,
+    /// This connection's number, unique in the process: a hold belongs to one connection.
+    connection: u64,
     /// The answer of a `ReadSettings` this connection waits for.
     read_wait: Option<Receiver<Message>>,
     /// The answer of a `WriteSettings` this connection waits for.
@@ -165,6 +169,7 @@ pub fn serve(
         close: None,
         maintenance_epoch: None,
         holding: false,
+        connection: NEXT_CONNECTION.fetch_add(1, Ordering::Relaxed),
         read_wait: None,
         write_wait: None,
         service_updates: None,
@@ -185,10 +190,13 @@ pub fn serve(
             .client_disconnected(&session.submitted, Instant::now());
     }
     if session.holding
+        && session.hub.holds_jog(session.connection)
         && let Some(peer) = &session.peer
     {
         // A closed connection ends the hold it started at once (`specs/0118` criterion 18).
-        let _ = session.hub.jog(Message::JogStop, peer, Instant::now());
+        let _ = session
+            .hub
+            .jog_on(session.connection, Message::JogStop, peer, Instant::now());
     }
     if session.pairing.take().is_some() {
         session.hub.pair_failed();
@@ -220,6 +228,7 @@ fn starts_motion_or_job(message: &Message) -> bool {
             | Message::RestartFromLine { .. }
             | Message::Home
             | Message::Jog { .. }
+            | Message::JogBy { .. }
             | Message::JogKeep
             | Message::GoToPoint { .. }
             | Message::SetZero { .. }
@@ -454,6 +463,7 @@ impl Session {
         match message {
             Message::Home
             | Message::Jog { .. }
+            | Message::JogBy { .. }
             | Message::JogKeep
             | Message::JogStop
             | Message::SetZero { .. }

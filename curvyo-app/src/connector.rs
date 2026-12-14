@@ -436,7 +436,7 @@ fn command_message(
         // The homing cycle (`specs/0118`); the connector refuses it while a job runs.
         "home" => Message::Home,
         // One step of the jog pad (`specs/0118` 16); a held press has its own commands.
-        "jog" => jog?.message(false),
+        "jog" => jog?.message(false)?,
         // Zero X Y and Zero Z of a CNC page's jog pad (`specs/0161` criterion 97).
         "zero_xy" => Message::SetZero {
             axes: curvyo_connector_core::ZeroAxes::Xy,
@@ -875,7 +875,9 @@ mod tests {
         let request = JogRequest {
             axis: JogAxis::Y,
             direction: JogDirection::Minus,
-            step: JogStep::Tenth,
+            step: Some(JogStep::Tenth),
+            distance: None,
+            feed: None,
         };
         let idle = status(JobState::Idle, None);
         assert_eq!(
@@ -891,7 +893,7 @@ mod tests {
         // The request's words are the wire's: closed sets, never a number.
         let parsed: JogRequest =
             serde_json::from_str(r#"{"axis":"X","direction":"Plus","step":"0.1"}"#).unwrap();
-        assert_eq!(parsed.step, JogStep::Tenth);
+        assert_eq!(parsed.step, Some(JogStep::Tenth));
         assert!(
             serde_json::from_str::<JogRequest>(r#"{"axis":"X","direction":"Plus","step":"7"}"#)
                 .is_err()
@@ -915,7 +917,10 @@ mod tests {
         );
         let parsed: JogRequest =
             serde_json::from_str(r#"{"axis":"Z","direction":"Minus","step":"0.01"}"#).unwrap();
-        assert_eq!((parsed.axis, parsed.step), (JogAxis::Z, JogStep::Hundredth));
+        assert_eq!(
+            (parsed.axis, parsed.step),
+            (JogAxis::Z, Some(JogStep::Hundredth))
+        );
     }
 
     #[test]

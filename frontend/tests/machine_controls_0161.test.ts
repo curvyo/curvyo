@@ -12,9 +12,8 @@ import {
   STEPS,
   padFocusAfter,
   padRequest,
-  readJogView,
+  pressedStep,
   stepsOf,
-  writeJogView,
 } from "../src/lib/jog.ts";
 import { homeButton, inToolChange, jogCause, positionReadout, toolChangeLine } from "../src/lib/machineControls.ts";
 import { decodeOutputGroup } from "../src/lib/outputView.ts";
@@ -35,14 +34,11 @@ const job = (line: number) => ({ job_id: JOB, line, lines: 148, elapsed_ms: 1000
 test("c96 the CNC pad steps 0.01 to 10 mm and keeps its step apart from the laser's", () => {
   assert.deepEqual([...CNC_STEPS], ["0.01", "0.1", "1", "10"]);
   assert.deepEqual(stepsOf("full"), STEPS);
-  const kept = new Map<string, string>();
-  const storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
-  writeJogView(storage, { open: true, step: "0.01" }, "cnc");
-  assert.deepEqual(readJogView(storage, "cnc"), { open: true, step: "0.01" });
-  assert.deepEqual(readJogView(storage, "full"), { open: false, step: "1" }, "the laser's step does not change");
-  writeJogView(storage, { open: true, step: "50" }, "full");
-  kept.set("curvyo.jogPad.cnc", JSON.stringify({ open: true, step: "50" }));
-  assert.equal(readJogView(storage, "cnc").step, "1", "50 mm is no CNC step");
+  // The Jog tab keeps one typed step and speed per profile (`specs/3q0n` S4-C12), so a laser's and
+  // a mill's values never meet; the strip of each family is its own.
+  assert.equal(pressedStep("cnc", "0.01"), "0.01");
+  assert.equal(pressedStep("full", "0.01"), null, "0.01 mm is no laser step");
+  assert.equal(pressedStep("cnc", "50"), null, "50 mm is no CNC step");
 });
 
 test("c96 Z+ and Z- jog the Z axis and join the arrows' roving", () => {

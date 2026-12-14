@@ -55,6 +55,9 @@ export interface MachineControlsModel {
     release: () => void;
     /** Zero X Y or Zero Z of a CNC page's pad (`specs/0161` 97): one command, no notice. */
     zero: (axes: "xy" | "z") => void;
+    /** The connector answered a typed jog with `UnknownType`: it is older than the Jog tab's
+     * typed step and speed, which stay off until the link is renewed (`specs/3q0n` S4-C5). */
+    unsupported: boolean;
   };
   /** A press of the Focus point mode (`specs/0118` 34): the target in job file mm and the
    * profile's pulse; resolves with whether the connector took it. */
@@ -92,6 +95,7 @@ function settle(profileId: string, done: (s: StatusMessage | null) => boolean, m
 export function useMachineControls(profileId: string, address: string, enabled: boolean): MachineControlsModel {
   const [failure, setFailure] = useState<Line | null>(null);
   const [sentFrame, setSentFrame] = useState(false);
+  const [typedOff, setTypedOff] = useState(false);
   // The list the line "The list changed" was shown against: a newer push ends it.
   const [changedAt, setChangedAt] = useState<JobListMessage | null | undefined>(undefined);
   const entry = useLinkEntry(profileId, address, enabled, true);
@@ -270,7 +274,9 @@ export function useMachineControls(profileId: string, address: string, enabled: 
     });
 
   const jogFailed = (answer: CommandAnswer): boolean => {
-    if (answer.kind === "failed") {
+    if (answer.kind === "unsupported") {
+      setTypedOff(true);
+    } else if (answer.kind === "failed") {
       fail(answer.error);
     } else if (answer.kind === "wrongState") {
       // The state moved on (a job started, an alarm): the fresh status names the cause.
@@ -307,6 +313,7 @@ export function useMachineControls(profileId: string, address: string, enabled: 
         .catch(lostAnswer)
         .then(jogFailed);
     },
+    unsupported: typedOff,
   };
 
   const goToPoint = async (x: number, y: number, pulse: FocusPulse | null) => {

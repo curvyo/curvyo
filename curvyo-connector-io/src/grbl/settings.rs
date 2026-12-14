@@ -56,6 +56,13 @@ impl Settings {
         Some([size(130)?, size(131)?])
     }
 
+    /// The travel of Z in millimetres, `$132`; a value that is not finite or not above 0 is no
+    /// value.
+    #[must_use]
+    pub fn travel_z(&self) -> Option<f64> {
+        self.number(132).filter(|v| v.is_finite() && *v > 0.0)
+    }
+
     /// The homing direction mask, `$23`: bit 0 for X, bit 1 for Y.
     #[must_use]
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // clamped just before
@@ -76,6 +83,16 @@ impl Settings {
             JogAxis::Z => 112,
         };
         self.number(number).filter(|v| v.is_finite() && *v > 0.0)
+    }
+
+    /// The length of one motor step of X, Y and Z (`1 / $100` to `$102`), when it is known.
+    #[must_use]
+    pub fn step_length(&self) -> [Option<f64>; 3] {
+        [100, 101, 102].map(|n| {
+            self.number(n)
+                .filter(|v| v.is_finite() && *v > 0.0)
+                .map(|steps| 1.0 / steps)
+        })
     }
 
     /// Whether status reports are in inches, `$13`.

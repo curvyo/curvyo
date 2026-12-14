@@ -32,9 +32,9 @@ import {
   focusAfter,
   keyPress,
   press,
-  readJogView,
+  readTyped,
   requestOf,
-  writeJogView,
+  writeTyped,
 } from "../src/lib/jog.ts";
 import { controlsLine, homeButton, jogCause, workOffsetNotice } from "../src/lib/machineControls.ts";
 
@@ -122,17 +122,19 @@ test("W24: Space can hold, Enter is one step, a key repeat is ignored, arrow key
   assert.equal(focusAfter("up", "Home"), null, "Home and End are not used");
 });
 
-test("W16: the pad's view is remembered per app, closed at 1 mm by default, and a blocked storage is no failure", () => {
-  assert.deepEqual(readJogView(null), { open: false, step: "1" });
-  assert.deepEqual(readJogView({ getItem: () => null }), { open: false, step: "1" });
-  assert.deepEqual(readJogView({ getItem: () => '{"open":true,"step":"10"}' }), { open: true, step: "10" });
-  assert.deepEqual(readJogView({ getItem: () => '{"open":true,"step":"7"}' }), { open: true, step: "1" }, "never a typed step");
-  assert.deepEqual(readJogView({ getItem: () => "not json" }), { open: false, step: "1" });
-  assert.deepEqual(readJogView({ getItem: () => { throw new Error("blocked"); } }), { open: false, step: "1" });
-  const kept: string[] = [];
-  writeJogView({ setItem: (_k, v) => void kept.push(v) }, { open: true, step: "50" });
-  assert.deepEqual(JSON.parse(kept[0]), { open: true, step: "50" });
-  assert.doesNotThrow(() => writeJogView({ setItem: () => { throw new Error("full"); } }, { open: false, step: "1" }));
+test("W16 (slice 4): the typed step and speed are remembered per profile, 1 mm at 1,000 mm/min by default, and a blocked storage is no failure", () => {
+  const fresh = { step: "1", speed: "1000" };
+  assert.deepEqual(readTyped(null, "p"), fresh);
+  assert.deepEqual(readTyped({ getItem: () => null }, "p"), fresh);
+  assert.deepEqual(readTyped({ getItem: () => '{"step":"2.5","speed":"600"}' }, "p"), { step: "2.5", speed: "600" });
+  // The old view's `open` is ignored and a stored number that is no text is not trusted.
+  assert.deepEqual(readTyped({ getItem: () => '{"open":true,"step":7,"speed":600}' }, "p"), fresh);
+  assert.deepEqual(readTyped({ getItem: () => "not json" }, "p"), fresh);
+  assert.deepEqual(readTyped({ getItem: () => { throw new Error("blocked"); } }, "p"), fresh);
+  const kept = new Map<string, string>();
+  writeTyped({ setItem: (k, v) => void kept.set(k, v) }, "p", { step: "10", speed: "3000" });
+  assert.deepEqual(JSON.parse(kept.get("curvyo.jog.p") ?? "null"), { step: "10", speed: "3000" });
+  assert.doesNotThrow(() => writeTyped({ setItem: () => { throw new Error("full"); } }, "p", fresh));
 });
 
 test("criterion 19: Jogging is a state of its own: the line reads it, only Stop applies, it counts as active", () => {
@@ -231,16 +233,18 @@ test("W25: a Home that was thrown away reads 'Not started: Home' for the member 
 test("criteria 12, 15: a member's app has no pad and the toggle is never greyed; presses go to the host's jog commands", () => {
   const controls = source("components/panel/MachineControls.tsx") + source("components/panel/MachineToolbar.tsx");
   assert.match(controls, /session\?\.role !== "Member"/);
-  assert.match(controls, /enabled: true,\s*busy: false,\s*toggle:/);
+  assert.match(controls, /enabled: true,\s*busy: false,\s*pane:/);
   const hook = source("hooks/useMachineControls.ts");
   for (const command of ["connector_jog_hold", "connector_jog_keep", "connector_jog_release"]) {
     assert.ok(hook.includes(`"${command}"`), command);
   }
   assert.match(hook, /command: "jog"/);
-  const pad = source("components/panel/JogPad.tsx");
-  assert.match(pad, /aria-label="Jog"/);
+  // The pad is in the Machine pane's Jog tab (`specs/3q0n` S4-C1, UX 6.8: renamed "Jog pad").
+  const pad = source("components/machinePane/JogPad.tsx");
+  assert.match(pad, /aria-label="Jog pad"/);
   // The step pick is a radio group: the shared ToggleGroup since the UX review 2026-12 P2 24.
-  assert.match(pad, /<ToggleGroup\s+label="Step"/);
+  const block = source("components/machinePane/StepBlock.tsx");
+  assert.match(block, /<ToggleGroup\s+label="Step"/);
   // No hint or tip text in the pad: only names of controls and states.
-  assert.doesNotMatch(pad, /[Tt]ip:|[Hh]int|Hold to|Press and hold/);
+  assert.doesNotMatch(pad + block, /[Tt]ip:|[Hh]int|Hold to|Press and hold/);
 });

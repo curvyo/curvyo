@@ -112,3 +112,31 @@ Criteria `S3-C1` to `S3-C4` and `S3-C6` to `S3-C8` (`S3-C5` is deleted). ADR hg0
 ## Validation
 
 Goldens: `curvyo-laser-core/tests/fixtures/output/program_lines/`, `curvyo-cnc-core/tests/fixtures/cnc_<dialect>_program_lines.*` (one per dialect), the two record goldens and `curvyo-document-core/tests/fixtures/{laser,cnc}_program_lines_v1.curvyo`. With empty lines the existing goldens stay byte for byte (S3-C4: they run unchanged). Tests are named `s3_cNN_...`.
+
+# Plan for slice 4: Comfortable jog on screen (Jog tab)
+
+Criteria `S4-C1` to `S4-C12`. ADR 3yy1. No new crate, no new dependency; `format_version` untouched (session state, plus the typed step and speed in `localStorage` per computer and profile). Slices 4c (points), 4b (test run) and 5, 6 (devices) are not built; the tab leaves its sections free (UX 6.2).
+
+## Decisions where the spec, ADRs and UX notes need a choice (Proposal)
+
+1. **`JogBy` carries `hold`** as `Jog` does, so a held typed jog keeps its typed feed; its distance is unused by a hold (the increments are the hold's own). Range checks are in the decoder (`distance` above 0 and at most 10,000 mm, `feed` above 0 and at most 100,000): a request outside it is `Malformed`, never clamped silently.
+2. **Clamp of an unhomed move:** only the size of the move is held to the axis' travel (`$130` to `$132`), as ADR 3yy1 decision 4 says; homed, the box including Z (`[-$132, 0]`) clamps the target. Z with `$132` unknown is bounded by GRBL's own limits (`error:15`), as before.
+3. **Session API:** `machine_jog_view_json` (owner only, family, origin, Z column), `machine_jog_typed_json` (per field refusal and the clamp lines, one speed line for X and Y by the lower rate, Z's own), `machine_jog_request_json` (the clamped values or the cause; the laser-Z refusal). The pad's enabling per state stays `jogCause` (technical debt 1).
+4. **App:** `JogRequest` carries either `step` or `distance` with `feed`; `CommandAnswer::Unsupported` for `UnknownType` greys the typed fields; the closed step keeps sending `Jog` (S4-C10).
+5. **Page-bound cells** (Set origin here, Focus point) and the head ring act on the active page through a second `useFramePage` in `App`, greyed with "The page uses another machine" or "Not a laser page" when the active page is not a laser page of the pane's profile.
+6. **Old tests:** the footer pad's tests that read `JogPad.tsx` follow the file; the view memory test (`curvyo.jogPad`) is replaced by the per-profile typed values (the `open` field is gone); the `openingTab` row "answers exist" is now `jog` (S4-C2); `SymbolButton` has `aria-pressed` for the pane button only.
+
+## Tasks
+
+- [x] 1. Core: `jog_entry` (`typed_jog`, `parse_step`, `parse_speed`, `JogClamp::words`, golden table), `TravelBox` Z, `clamp` over `[x, y, z]` (S4-C5, S4-C6).
+- [x] 2. Core: `Message::JogBy`, access kind `Motion`, codec type list, golden `command_jog_by.json`, the machine takes `(distance, feed)` for both messages (S4-C3, S4-C4, S4-C5).
+- [x] 3. io: Z clamp when homed, the size clamp when not, `JogBy` routed like `Jog` (S4-C6, S4-C9).
+- [x] 4. io tests on the virtual GRBL with its recording: `$J=` lines, `0x85` on release, on keep-alive loss and on Stop, zero bytes for a refused jog, `error:15` backstop, status requests only (S4-C4 to S4-C9, S4-C11).
+- [x] 5. App: typed `JogRequest`, `CommandAnswer::Unsupported` (S4-C5, S4-C10).
+- [x] 6. Editor session: `machine_pane/jog.rs` and the wasm bindings (S4-C3, S4-C5, S4-C9).
+- [x] 7. Frontend: `JogPad` moved to `machinePane/`, `PadCells`, `StepBlock`, `JogTab`, the strip with Jog, the toolbar's Jog button as a pane button, the footer pad and `useJogView` deleted, the head ring (S4-C1, S4-C2, S4-C5, S4-C8, S4-C9, S4-C11, S4-C12).
+- [x] 8. Docs: `docs/design-system.md`, `docs/ui-elements.md`, `docs/technical-debt.md`.
+
+## Validation
+
+Tests are named `s4_cNN_...`: `curvyo-connector-core/src/jog_entry.rs` and `tests/jog_3q0n_s4.rs`, `curvyo-connector-io/tests/jog_3q0n_s4.rs`, `curvyo-editor-wasm/src/session/machine_pane/jog_tests.rs`, `curvyo-app/src/connector_jog.rs`, `frontend/tests/jog_3q0n_s4.test.ts`. The tests of `0118` criteria 8 to 14 and `0161` criteria 95 to 105 run unchanged except where they read the moved file.

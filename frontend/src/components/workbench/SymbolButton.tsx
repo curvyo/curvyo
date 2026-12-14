@@ -20,6 +20,9 @@ interface SymbolButtonProps {
   buttonRef?: (node: HTMLButtonElement | null) => void;
   /** A toggle that opens a region: `aria-expanded`, `aria-controls` and the pressed look. */
   toggle?: { expanded: boolean; controls: string };
+  /** A button that opens a pane: `aria-pressed` while the pane shows what it opens, with
+   * `aria-controls` always (the Operations toolbar's Jog, `specs/3q0n` UX 6.1). */
+  pane?: { pressed: boolean; controls: string };
   onFocus?: () => void;
   onKeyDown?: (event: KeyboardEvent) => void;
   onPress: () => void;
@@ -39,6 +42,7 @@ export function SymbolButton({
   tabIndex,
   buttonRef,
   toggle,
+  pane,
   onFocus,
   onKeyDown,
   onPress,
@@ -64,10 +68,11 @@ export function SymbolButton({
           aria-disabled={!enabled}
           aria-busy={busy || undefined}
           aria-expanded={toggle?.expanded}
-          aria-controls={toggle?.expanded ? toggle.controls : undefined}
+          aria-pressed={pane?.pressed}
+          aria-controls={pane ? pane.controls : toggle?.expanded ? toggle.controls : undefined}
           aria-describedby={cause === null ? describedBy : causeId}
           tabIndex={tabIndex}
-          className={`${ICON_BUTTON} ${OFF} ${toggle?.expanded ? ACTIVE : ""}`}
+          className={`${ICON_BUTTON} ${OFF} ${toggle?.expanded || pane?.pressed ? ACTIVE : ""}`}
           onFocus={onFocus}
           onKeyDown={onKeyDown}
           onClick={() => {

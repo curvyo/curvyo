@@ -63,6 +63,8 @@ pub struct SimConfig {
     /// Drops the `ALARM:3` of a reset while moving from its output (a line lost on the wire), so
     /// only the connector's own rule (no `Hold:0` before the reset) distrusts the position.
     pub quiet_reset_alarm: bool,
+    /// Steps a jog that a feed hold cancels decelerates before it stands; 0 stops it at once.
+    pub jog_stop_steps: u32,
 }
 
 impl Default for SimConfig {
@@ -85,6 +87,7 @@ impl Default for SimConfig {
             travel: [400.0, 300.0],
             soft_limits: false,
             quiet_reset_alarm: false,
+            jog_stop_steps: JOG_DECEL_STEPS,
         }
     }
 }
@@ -120,6 +123,10 @@ struct Hold {
     decel: u32,
 }
 
+/// Steps a jog that a feed hold cancels decelerates by default: 100 ms, a jog at 50 mm/s that
+/// stops at 500 mm/s².
+const JOG_DECEL_STEPS: u32 = 10;
+
 /// The simulator.
 #[derive(Debug, Clone)]
 pub struct GrblSim {
@@ -149,6 +156,8 @@ pub struct GrblSim {
     /// A `?` came during a quiet homing cycle.
     report_owed: bool,
     hold: Option<Hold>,
+    /// Steps left of a jog that a feed hold cancels.
+    jog_decel: Option<u32>,
     reports: u32,
     /// Answers nothing and takes nothing (a dead controller on a live port).
     pub silent: bool,
@@ -160,6 +169,9 @@ pub struct GrblSim {
     pub door: bool,
     /// Ignores the jog cancel `0x85` (a controller that does not stop its jog).
     pub no_jog_cancel: bool,
+    /// The state word every report shows while set, whatever runs (a build or a pendant that
+    /// reports `Hold` during a jog).
+    pub forced_state: Option<&'static str>,
     /// Steps since the start.
     pub clock: u64,
     /// The clock at the last status report.
@@ -172,6 +184,17 @@ pub struct GrblSim {
     pub dwells: Vec<f64>,
     /// Steps in which the beam was lit.
     pub lit_steps: u32,
+    /// Newlines received so far: the number of each line in the receive buffer.
+    newlines: u64,
+    /// The newline number of each line still in the receive buffer, in order.
+    rx_seqs: VecDeque<u64>,
+    /// The newline number of the line being parsed.
+    parsing_seq: Option<u64>,
+    /// The newline count when the last jog a feed hold cancelled came to a stand.
+    hold_stop_seq: Option<u64>,
+    /// `$J=` lines that reached the receive buffer before a feed hold's jog cancel stood and
+    /// started a new jog after it (GRBL keeps its receive buffer through the cancel).
+    pub restarts_across_hold: u32,
 }
 
 impl GrblSim {
@@ -224,18 +247,25 @@ impl GrblSim {
             homing: None,
             report_owed: false,
             hold: None,
+            jog_decel: None,
             reports: 0,
             silent: false,
             garbage: false,
             silent_on_hold: false,
             door: false,
             no_jog_cancel: false,
+            forced_state: None,
             clock: 0,
             last_report: None,
             motion_g1: false,
             dwell: None,
             dwells: Vec::new(),
             lit_steps: 0,
+            newlines: 0,
+            rx_seqs: VecDeque::new(),
+            parsing_seq: None,
+            hold_stop_seq: None,
+            restarts_across_hold: 0,
         }
     }
 
@@ -258,6 +288,13 @@ impl GrblSim {
 
     pub(crate) fn in_hold(&self) -> bool {
         self.hold.is_some()
+    }
+
+    /// The planner holds spindle and coolant switches only, no motion.
+    pub(crate) fn only_switches_planned(&self) -> bool {
+        self.planner
+            .iter()
+            .all(|b| matches!(b, Block::Spindle(..) | Block::Air(_)))
     }
 
     pub(crate) fn moving(&self) -> bool {
@@ -301,13 +338,32 @@ impl GrblSim {
                         self.log.len()
                     ));
                 }
-                _ => self.rx.push(b),
+                _ => {
+                    self.rx.push(b);
+                    if b == b'\n' {
+                        self.newlines += 1;
+                        self.rx_seqs.push_back(self.newlines);
+                    }
+                }
             }
         }
     }
 
+    /// `!`: holds a running job. A running jog is cancelled instead (GRBL 1.1 `protocol.c`: a
+    /// hold never makes a jog `Hold`): it decelerates still reading `Jog`, every block planned
+    /// meanwhile is flushed with it, then GRBL stands `Idle`; its receive buffer stays.
     fn feed_hold(&mut self) {
-        if self.homing.is_some() || self.alarm || self.hold.is_some() {
+        if self.homing.is_some() || self.alarm || self.hold.is_some() || self.jog_decel.is_some() {
+            return;
+        }
+        if self.jogging() && !self.no_jog_cancel {
+            if self.config.jog_stop_steps == 0 {
+                self.planner.clear();
+                self.planned = self.pos;
+                self.hold_stop_seq = Some(self.newlines);
+            } else {
+                self.jog_decel = Some(self.config.jog_stop_steps);
+            }
             return;
         }
         let moving = !self.planner.is_empty();
@@ -334,9 +390,11 @@ impl GrblSim {
             None
         };
         self.rx.clear();
+        self.rx_seqs.clear();
         self.planner.clear();
         self.planned = self.pos;
         self.hold = None;
+        self.jog_decel = None;
         self.homing = None;
         self.report_owed = false;
         self.spindle = Spindle::Off;
@@ -372,7 +430,9 @@ impl GrblSim {
         self.planner.clear();
         self.planned = self.pos;
         self.rx.clear();
+        self.rx_seqs.clear();
         self.hold = None;
+        self.jog_decel = None;
         self.spindle = Spindle::Off;
         self.air = false;
         self.alarm = true;
@@ -455,6 +515,7 @@ impl GrblSim {
                     self.print(&format!("ALARM:{code}"));
                     self.print("ok");
                     self.rx.clear();
+                    self.rx_seqs.clear();
                     let banner = format!("Grbl {} ['$' for help]", self.config.version);
                     self.print("");
                     self.print(&banner);
@@ -465,6 +526,16 @@ impl GrblSim {
                 self.pos = [0.0; 3];
                 self.planned = self.pos;
                 self.print("ok");
+            }
+            return;
+        }
+        if let Some(left) = self.jog_decel.as_mut() {
+            *left -= 1;
+            if *left == 0 {
+                self.jog_decel = None;
+                self.planner.clear();
+                self.planned = self.pos;
+                self.hold_stop_seq = Some(self.newlines);
             }
             return;
         }
@@ -528,6 +599,7 @@ impl GrblSim {
             return;
         };
         let line: Vec<u8> = self.rx.drain(..=end).collect();
+        self.parsing_seq = self.rx_seqs.pop_front();
         let line = String::from_utf8_lossy(&line[..end])
             .trim_end_matches('\r')
             .to_owned();
@@ -543,7 +615,7 @@ impl GrblSim {
 
     /// Whether a jog is the motion GRBL runs now: its state word is `Jog`.
     pub(crate) fn jogging(&self) -> bool {
-        matches!(self.planner.front(), Some(Block::Jog { .. }))
+        self.jog_decel.is_some() || matches!(self.planner.front(), Some(Block::Jog { .. }))
     }
 
     /// `0x85`: ends a running jog and flushes the planner; GRBL ignores it outside a jog.
@@ -551,6 +623,18 @@ impl GrblSim {
         if self.jogging() {
             self.planner.clear();
             self.planned = self.pos;
+        }
+    }
+
+    /// Counts a jog line that starts a new jog after a feed hold's cancel although it reached
+    /// the receive buffer before that cancel stood.
+    pub(crate) fn note_jog_start(&mut self) {
+        let across = self
+            .hold_stop_seq
+            .zip(self.parsing_seq)
+            .is_some_and(|(stop, line)| line <= stop);
+        if across && !self.jogging() {
+            self.restarts_across_hold += 1;
         }
     }
 

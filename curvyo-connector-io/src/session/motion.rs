@@ -8,7 +8,7 @@ use super::{Session, Socket, send};
 
 impl Session {
     /// `Home`, `Jog`, `JogKeep`, `JogStop` or `GoToPoint` from the logged-in `peer`. A connection that started
-    /// a hold remembers it, so closing it ends the hold at once (criterion 18).
+    /// a hold the connector took remembers it, so closing it ends the hold at once (criterion 18).
     pub(super) fn on_motion(
         &mut self,
         socket: &mut Socket,
@@ -21,12 +21,9 @@ impl Session {
             Message::Home => self.hub.home(peer, now),
             point @ Message::GoToPoint { .. } => self.hub.go_to_point(point, peer, now),
             other => {
-                match other {
-                    Message::Jog { hold, .. } => self.holding |= hold,
-                    Message::JogStop => self.holding = false,
-                    _ => {}
-                }
-                self.hub.jog(other, peer, now)
+                let answers = self.hub.jog_on(self.connection, other, peer, now);
+                self.holding = self.hub.holds_jog(self.connection);
+                answers
             }
         };
         if is_home || answers.iter().any(|m| matches!(m, Message::Status { .. })) {

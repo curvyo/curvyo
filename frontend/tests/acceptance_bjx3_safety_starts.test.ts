@@ -117,11 +117,13 @@ test("22: Restart from line is one block: the question above the checklist, a na
   assert.match(jobList, /confirmRestart\(confirmRow\)/, "the block's Confirm is the one Restart press");
 });
 
-test("16, 21, 28, 33: the footer wires Start, hides the pad and Frame row, keeps Stop", () => {
+test("16, 21, 28, 33: the footer wires Start, hides the Frame row, keeps Stop; the pulse's checklist replaces the pad in the Jog tab", () => {
   const controls = source("components/panel/MachineControls.tsx") + source("components/panel/MachineToolbar.tsx");
   assert.match(controls, /startAsks\(name, model\.entry\.session\?\.role\)/);
   assert.match(controls, /controls !== "job" && asking === null \? <FrameRow/, "the Frame row is gone while it shows");
-  assert.match(controls, /asking === null \? "contents" : "hidden"/, "the pad is hidden, its mode lives on");
+  const tab = source("components/machinePane/JogTab.tsx");
+  assert.match(tab, /asking !== null && notice1 !== null \? \(\s*<SafetyChecklist/, "the pad is replaced, its mode lives on");
+  assert.doesNotMatch(controls, /<JogPad/, "S4-C1: the footer draws no pad");
   assert.match(controls, /<JobList model=\{model\} family=\{machine\} compact=\{asking !== null\}/);
   const stop = controls.slice(controls.indexOf('key: "stop"'));
   assert.match(stop.slice(0, 400), /onCloseAsk\(\);\s+model\.command\("stop"\)/, "21: Stop closes the checklist and stops");

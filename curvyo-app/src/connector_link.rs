@@ -249,6 +249,8 @@ pub(crate) enum CommandAnswer {
     UnknownJob,
     /// `require_home` is set and the machine has not been homed (`specs/0169` criterion 19).
     HomeRequired,
+    /// The connector is older than the message (`UnknownType`): a typed jog is not offered.
+    Unsupported,
     /// The connection failed.
     Failed { error: LinkError },
 }
@@ -259,6 +261,7 @@ impl CommandAnswer {
             ClientError::Protocol(text) if text == "WrongState" => Self::WrongState,
             ClientError::Protocol(text) if text == "UnknownJob" => Self::UnknownJob,
             ClientError::Protocol(text) if text == "HomeRequired" => Self::HomeRequired,
+            ClientError::Protocol(text) if text == "UnknownType" => Self::Unsupported,
             ClientError::Protocol(text) if text == "OwnerRequired" => Self::Failed {
                 error: LinkError::MemberOnly,
             },

@@ -4,6 +4,7 @@
 
 mod assistant;
 mod enabling;
+mod jog;
 mod locks;
 mod view;
 
@@ -507,6 +508,8 @@ impl Session {
 
 #[cfg(test)]
 mod assistant_tests;
+#[cfg(test)]
+mod jog_tests;
 #[cfg(test)]
 mod locks_tests;
 #[cfg(test)]

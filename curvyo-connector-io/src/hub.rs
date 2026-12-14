@@ -218,6 +218,9 @@ pub struct Hub {
     admin_log: AdminLog,
     /// The client whose jogs the last `jobs.log` line named; any other line clears it.
     jog_run: Mutex<Option<String>>,
+    /// The connection whose held jog runs: only its keep-alives and release count (`specs/3q0n`
+    /// S4-C7).
+    jog_holder: Mutex<Option<u64>>,
     settings: HubSettings,
     exit: Mutex<Option<Sender<ExitReason>>>,
 }
@@ -336,6 +339,7 @@ impl Hub {
             job_log: JobLog::new(&settings.state_dir),
             admin_log: AdminLog::new(&settings.state_dir),
             jog_run: Mutex::new(None),
+            jog_holder: Mutex::new(None),
             settings,
             exit: Mutex::new(None),
         };

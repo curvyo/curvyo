@@ -53,6 +53,6 @@ test("S1b-C14: a member has no Set up tab and opens Settings; an owner opens Set
   assert.equal(openingTab(null, false, false), "settings", "a member");
   assert.equal(openingTab("setup", false, false), "settings", "a remembered tab the viewer cannot use");
   assert.equal(openingTab(null, true, false), "setup", "first open, no answers");
-  assert.equal(openingTab(null, true, true), "settings", "first open, answers exist");
+  assert.equal(openingTab(null, true, true), "jog", "first open, answers exist (S4-C2)");
   assert.equal(openingTab("settings", true, false), "settings", "the remembered tab wins");
 });

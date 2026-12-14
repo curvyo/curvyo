@@ -972,7 +972,6 @@ export function PropertiesPanel({
                 ? {
                     laserMode: manufacturing.machine.copy.laser_mode,
                     maxPower: manufacturing.machine.copy.max_power,
-                    origin: manufacturing.machine.copy.origin,
                   }
                 : null
             }

@@ -225,7 +225,13 @@ impl VirtualGrbl {
         }
     }
 
+    /// `!`: holds a running job; a running jog is cancelled instead and GRBL goes back to Idle
+    /// (GRBL 1.1 `protocol.c`: a hold never makes a jog `Hold`, the receive buffer stays).
     fn feed_hold(&mut self) {
+        if self.running.is_some_and(|r| r.jog) {
+            self.jog_cancel();
+            return;
+        }
         if self.hold.is_none() && self.homing.is_none() && self.moving() {
             let accel = self.running.map_or(1.0, |r| r.block.accel);
             self.hold = Some(self.speed_now() / accel);

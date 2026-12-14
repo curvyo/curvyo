@@ -20,7 +20,9 @@ impl GrblSim {
     }
 
     pub(crate) fn state_word(&self) -> &'static str {
-        if self.homing.is_some() {
+        if let Some(word) = self.forced_state {
+            word
+        } else if self.homing.is_some() {
             "Home"
         } else if self.door {
             "Door:0"
@@ -28,7 +30,8 @@ impl GrblSim {
             "Alarm"
         } else if let Some(h) = self.hold {
             if h.complete { "Hold:0" } else { "Hold:1" }
-        } else if self.planner.is_empty() {
+        } else if self.planner.is_empty() || self.only_switches_planned() {
+            // GRBL runs `M5`, `M9` and the like at once when nothing moves: no cycle starts.
             "Idle"
         } else if self.jogging() {
             "Jog"

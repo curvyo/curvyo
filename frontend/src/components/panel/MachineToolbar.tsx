@@ -1,5 +1,5 @@
 import { House, FileUp, Move, Pause, Play, Square } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, type RefObject, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject, useRef, useState, useSyncExternalStore } from "react";
 
 import { GLYPH } from "@/components/workbench/machineStyles";
 import { SymbolButton } from "@/components/workbench/SymbolButton";
@@ -8,9 +8,18 @@ import type { MachineControlsModel } from "@/hooks/useMachineControls";
 import { confirmKind, jobButtons } from "@/lib/connectorText";
 import { firstWaiting, listFull, startName } from "@/lib/jobList";
 import { homeButton, pauseButton, pausePending } from "@/lib/machineControls";
+import {
+  MACHINE_PANE_ID,
+  closeMachinePane,
+  machinePaneState,
+  openMachinePane,
+  showsTab,
+  subscribeMachinePane,
+} from "@/lib/machinePaneStore";
 
 // The toolbar of the Machine controls footer (`specs/0118-machine-control` UX notes sections 3 to 8):
-// Home | Jog | Send job..., Start / Resume, Pause, Stop, one roving Tab stop.
+// Home | Jog | Send job..., Start / Resume, Pause, Stop, one roving Tab stop. Jog opens the Machine
+// pane on its Jog tab (`specs/3q0n` slice 4): the pad lives there only.
 
 interface Item {
   key: string;
@@ -19,16 +28,15 @@ interface Item {
   busy: boolean;
   cause?: string | null;
   describedBy?: string;
-  /** A toggle that opens the jog pad. */
-  toggle?: { expanded: boolean; controls: string };
+  /** The button that opens the Machine pane on a tab. */
+  pane?: { pressed: boolean; controls: string };
   icon: ReactNode;
   press: () => void;
 }
 
+/** The Jog button: it opens the Machine pane of `profileId` on its Jog tab. */
 export interface JogToggle {
-  open: boolean;
-  controls: string;
-  toggle: () => void;
+  profileId: string;
 }
 
 /** Puts the keyboard back on the toolbar's current button once the checklist is gone. */
@@ -57,6 +65,8 @@ export function Toolbar({
   jobOnly: boolean;
 }) {
   const { entry } = model;
+  const paneNow = useSyncExternalStore(subscribeMachinePane, machinePaneState, machinePaneState);
+  const jogShown = jog !== null && showsTab(jog.profileId, "jog", paneNow);
   const confirm = confirmKind(entry.status, entry.session);
   const buttons = jobButtons(entry.status?.state ?? null, pausePending(entry.status), confirm);
   const idle = entry.busy === null;
@@ -75,7 +85,8 @@ export function Toolbar({
   if (asking && (!startEnabled || startLabel !== askedFor)) onCloseAsk();
   const all: Item[] = [
     { key: "home", name: home.name ?? "Home", enabled: home.enabled, busy: home.busy, cause: home.cause, describedBy: home.name === "Confirm home" ? "machine-controls-state" : undefined, icon: <House {...GLYPH} />, press: () => model.command("home") },
-    // Opening moves nothing, so the toggle is never greyed while paired (`specs/0118` 15, 20).
+    // Opening moves nothing, so the button is never greyed while paired (`specs/0118` 15, 20);
+    // pressed again it closes the pane (UX 6.1).
     ...(jog === null
       ? []
       : [
@@ -84,9 +95,12 @@ export function Toolbar({
             name: "Jog",
             enabled: true,
             busy: false,
-            toggle: { expanded: jog.open, controls: jog.controls },
+            pane: { pressed: jogShown, controls: MACHINE_PANE_ID },
             icon: <Move {...GLYPH} />,
-            press: jog.toggle,
+            press: () => {
+              if (jogShown) closeMachinePane();
+              else openMachinePane(jog.profileId, false, "jog");
+            },
           } satisfies Item,
         ]),
     { key: "send", name: "Send job...", enabled: buttons.send && idle && !full, busy: entry.busy === "send", cause: full ? "List full" : null, icon: <FileUp {...GLYPH} />, press: model.send },
@@ -137,7 +151,7 @@ export function Toolbar({
             busy={item.busy}
             cause={item.cause}
             describedBy={item.describedBy}
-            toggle={item.toggle}
+            pane={item.pane}
             side="top"
             tabIndex={rover === at ? 0 : -1}
             buttonRef={(node) => {

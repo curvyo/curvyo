@@ -35,6 +35,8 @@ mod acceptance_0173_tester;
 mod acceptance_3q0n_s1_tester;
 #[path = "acceptance_3q0n_s2_tester.rs"]
 mod acceptance_3q0n_s2_tester;
+#[path = "acceptance_3q0n_s4_tester.rs"]
+mod acceptance_3q0n_s4_tester;
 #[path = "avahi_0173.rs"]
 mod avahi_0173;
 #[path = "avahi_browse_0173.rs"]
@@ -113,6 +115,10 @@ mod hub_addons_qg91;
 mod job_flow;
 #[path = "job_list_0132.rs"]
 mod job_list_0132;
+#[path = "jog_3q0n_s4.rs"]
+mod jog_3q0n_s4;
+#[path = "jog_3q0n_s4_c7.rs"]
+mod jog_3q0n_s4_c7;
 #[path = "jog_hub.rs"]
 mod jog_hub;
 #[path = "jog_service_0118.rs"]

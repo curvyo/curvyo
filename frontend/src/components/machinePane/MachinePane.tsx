@@ -1,23 +1,35 @@
 // The Machine pane (`specs/3q0n-machine-setup-and-jog` UX notes 0.2 to 0.7): the canvas area's side
-// pane for one machine profile, with the font preview's header frame. An owner has Set up and
-// Settings, a member Settings only; with one tab no strip is drawn and the tab's name stands in
-// its place.
+// pane for one machine profile, with the font preview's header frame. An owner has Set up, Jog
+// and Settings, a member Settings only; with one tab no strip is drawn and the tab's name stands
+// in its place.
 import { Maximize2, Minimize2, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
+import { JogTab } from "@/components/machinePane/JogTab";
 import { SettingsTab } from "@/components/machinePane/SettingsTab";
 import { SetupTab } from "@/components/machinePane/SetupTab";
 import { GLYPH, iconButtonClass } from "@/components/ui/looks";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Tooltip } from "@/components/ui/tooltip";
+import type { FramePage } from "@/hooks/useFramePage";
 import type { MachinePaneApi } from "@/hooks/useMachinePane";
 import { useLinkEntry } from "@/hooks/useLinkEntry";
 import { useMachineSettingsIo } from "@/hooks/useMachineSettingsIo";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
 import type { PaneLayout } from "@/lib/fontPreviewLayout";
+import { decodeJogView } from "@/lib/machineJogView";
 import { linkJson } from "@/lib/machineSettingsView";
 import { decodeSetupView, openingTab } from "@/lib/machineSetupView";
-import { MACHINE_PANE_ID, type MachineTab, machineToggleId, rememberTab, rememberedTab } from "@/lib/machinePaneStore";
+import {
+  MACHINE_PANE_ID,
+  type MachineTab,
+  machineToggleId,
+  machinePaneState,
+  rememberTab,
+  rememberedTab,
+  reportShownTab,
+  subscribeMachinePane,
+} from "@/lib/machinePaneStore";
 import type { MachineRow } from "@/lib/machinesView";
 import { isTauri } from "@/platform/host";
 
@@ -30,12 +42,18 @@ export function MachinePane({
   api,
   workbenches,
   layout,
+  frame,
+  pageProfileId,
   onSwitchView,
   onReturnFocus,
 }: {
   api: MachinePaneApi;
   workbenches: WorkbenchesApi;
   layout: PaneLayout;
+  /** The active page's frame API and its laser machine profile (`null` on another page): the Jog
+   * tab's Set origin here, Focus point and head ring work on it. */
+  frame: FramePage;
+  pageProfileId: string | null;
   onSwitchView: () => void;
   /** The canvas takes the focus (the toggle is not shown). */
   onReturnFocus: () => void;
@@ -44,8 +62,10 @@ export function MachinePane({
   const row = rowOf(workbenches, id);
   const address = row?.connection?.connector_address.trim() ?? "";
   const entry = useLinkEntry(id, address, isTauri && address !== "", false);
-  // The Set up tab is the owner's; its view says so (a member's is "not available").
-  const setup = decodeSetupView(workbenches.machines.setupView(id, linkJson(entry, isTauri)));
+  // The Set up and Jog tabs are the owner's; their views say so (a member's is "not available").
+  const link = linkJson(entry, isTauri);
+  const setup = decodeSetupView(workbenches.machines.setupView(id, link));
+  const jog = decodeJogView(workbenches.machines.jogView(id, link));
   // The opening tab is decided once per profile: answering makes `has_answers` true, which must
   // not move the pane to Settings in the middle of the assistant.
   const [open, setOpen] = useState<{ id: string; tab: MachineTab }>(() => ({
@@ -53,7 +73,18 @@ export function MachinePane({
     tab: openingTab(rememberedTab(), setup !== null, setup?.has_answers ?? false),
   }));
   if (open.id !== id) setOpen({ id, tab: openingTab(rememberedTab(), setup !== null, setup?.has_answers ?? false) });
-  const shown: MachineTab = setup === null ? "settings" : open.tab;
+  // An opener that asked for a tab (the Operations toolbar's Jog) moves an open pane there too.
+  const asked = useSyncExternalStore(subscribeMachinePane, machinePaneState, machinePaneState);
+  const [seen, setSeen] = useState(asked.asked);
+  if (seen !== asked.asked) {
+    setSeen(asked.asked);
+    if (asked.tab !== null) setOpen({ id, tab: asked.tab });
+  }
+  const shown: MachineTab = setup === null ? "settings" : jog === null && open.tab === "jog" ? "settings" : open.tab;
+  useEffect(() => {
+    reportShownTab(shown);
+    return () => reportShownTab(null);
+  }, [shown]);
   const [focus, setFocus] = useState<{ key: string | null; byKey: boolean }>({ key: null, byKey: false });
   const choose = (next: MachineTab) => {
     setOpen({ id, tab: next });
@@ -100,6 +131,7 @@ export function MachinePane({
             label="Machine view"
             options={[
               { value: "setup", label: "Set up", tooltip: "", icon: null, text: "Set up" },
+              ...(jog === null ? [] : [{ value: "jog" as const, label: "Jog", tooltip: "", icon: null, text: "Jog" }]),
               { value: "settings", label: "Settings", tooltip: "", icon: null, text: "Settings" },
             ]}
             value={shown}
@@ -139,6 +171,18 @@ export function MachinePane({
               setFocus({ key, byKey });
               choose("settings");
             }}
+            onReturnFocus={onReturnFocus}
+          />
+        ) : shown === "jog" && jog !== null ? (
+          <JogTab
+            key={row.id}
+            profileId={row.id}
+            address={address}
+            view={jog}
+            workbenches={workbenches}
+            frame={frame}
+            pageProfileId={pageProfileId}
+            narrow={narrow}
             onReturnFocus={onReturnFocus}
           />
         ) : (

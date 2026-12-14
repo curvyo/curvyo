@@ -132,6 +132,7 @@ impl Machine {
                     self.word = word;
                     out.messages.push(self.status());
                     self.word_during_pulse(out);
+                    self.word_during_jog(out);
                 }
             }
             Event::LocalStartPressed if self.options.start_rule != StartRule::LocalPress => {}
