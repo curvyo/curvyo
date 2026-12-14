@@ -12,6 +12,7 @@ import type { ScannedEntryData, WorkspaceApi } from "@/hooks/useWorkspace";
 import { useSharedTree } from "@/hooks/useSharedTree";
 import { useWorkspaceWriter } from "@/hooks/useWorkspaceWriter";
 import { claimOpenRoom, endedBySwitchOff, openRoomNow, releaseOpenRoom } from "@/lib/backgroundWorkspace";
+import { accessAskDue } from "@/lib/cloudAccess";
 import { parseEnded } from "@/lib/endedRecord";
 import { STALL_MS } from "@/lib/stallWatch";
 import { adoptOpenDocument, commitShare, prepareShare } from "@/lib/workspaceShare";
@@ -21,7 +22,9 @@ import {
   invite_link_server,
   invite_link_workspace,
   join_folder_refusal_text,
+  cloud_requires_login_to_add,
   normalize_server_address,
+  server_shown,
   workspace_removed_text,
   devices_no_longer_synced_notice,
   devices_text,
@@ -34,6 +37,8 @@ const MARKER_MS = 2000;
 const PUMP_MS = 250;
 /** How long Share waits for the server's first answer (ms). */
 const SHARE_WAIT_MS = 15_000;
+/** The failure word of a Share the cloud refused for want of a login. */
+const LOGIN_REQUIRED = "login-required";
 
 /** Where Share workspace stands. */
 export type SharePhase =
@@ -209,6 +214,36 @@ export function useWorkspaceSync(
     return undefined;
   }, [opened, resume, stopWriter]);
 
+  // A workspace link the cloud refused (login required, account disabled) asks again at window
+  // focus and every ten minutes: the ended link is dropped and the marker resumes it
+  // (`specs/yccg-cloud` ux-notes 15.3). Never in a loop, and local work never waits for it.
+  const accessSince = useRef<number | null>(null);
+  const focused = useRef(false);
+  useEffect(() => {
+    const onFocus = () => {
+      focused.current = true;
+    };
+    window.addEventListener("focus", onFocus);
+    const timer = window.setInterval(() => {
+      const session = getSession();
+      const now = Date.now();
+      if (session === null || !session.has_workspace_link() || session.cloud_access_kind() === "") {
+        accessSince.current = null;
+      } else if (accessSince.current === null) {
+        accessSince.current = now;
+      } else if (accessAskDue(accessSince.current, now, focused.current)) {
+        accessSince.current = now;
+        session.drop_ended_link();
+        void resumeRef.current();
+      }
+      focused.current = false;
+    }, 1000);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      window.clearInterval(timer);
+    };
+  }, [getSession]);
+
   /** The join's folders and documents, written in order (criterion 28). */
   const writeJoined = useCallback(
     (writes: { kind: string; path: string[]; document: string; bytes: Uint8Array }[]) => {
@@ -353,6 +388,10 @@ export function useWorkspaceSync(
           } else if (state === "connected") {
             window.clearInterval(timer);
             resolve("");
+          } else if (session?.cloud_access_kind() === "login-required") {
+            // The cloud asks for a login before it makes a room: no waiting for a connection.
+            window.clearInterval(timer);
+            resolve(LOGIN_REQUIRED);
           } else if (state === "not-connected" || Date.now() - started > SHARE_WAIT_MS) {
             window.clearInterval(timer);
             session?.leave_sync();
@@ -432,7 +471,12 @@ export function useWorkspaceSync(
         }
         if (failure) {
           abandon(session);
-          setShare({ kind: "failed", text: `Could not share: ${failure}` });
+          // A cloud that requires a login says what to do, and that the work stays here.
+          const text =
+            failure === LOGIN_REQUIRED
+              ? cloud_requires_login_to_add(server_shown(server))
+              : `Could not share: ${failure}`;
+          setShare({ kind: "failed", text });
           return;
         }
         // The open document takes its record first, so any Save from now on writes it.

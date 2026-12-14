@@ -7,6 +7,7 @@ import { BackgroundWriterLink, type WriterItem, type WriterResponse, sendLocal }
 import { answerBytes } from "@/lib/binaryArgs";
 import { mintPeerId, wasmReady } from "@/lib/editorSession";
 import { type DiskStep, type DocumentPlace, type SharedScan, parseDiskPlan, parsePlace } from "@/lib/sharedTree";
+import { prepareSession, sessionWatch } from "@/lib/relayCredentialState";
 import { relaySocketFor } from "@/lib/relaySocket";
 import { SyncTransport } from "@/lib/syncTransport";
 import { invoke } from "@/platform/host";
@@ -226,7 +227,7 @@ export class BackgroundWorkspace {
     this.session = session;
     this.host = host;
     this.joining = joining;
-    this.transport = new SyncTransport(relaySocketFor, undefined, () => !this.stopped);
+    this.transport = new SyncTransport(relaySocketFor, undefined, () => !this.stopped, prepareSession, sessionWatch);
     this.transport.attach(session);
     this.transport.drain();
   }
@@ -247,12 +248,16 @@ export class BackgroundWorkspace {
 
   /** The connection state as [`state`], and why the link ended (`refused`, `removed`), "" while
    * it lives. */
-  get connection(): { state: string; ended: string } {
+  get connection(): { state: string; ended: string; access: string } {
     try {
-      const view = JSON.parse(this.session.share_view_json()) as { state?: string; ended?: string | null };
-      return { state: view.state ?? "", ended: view.ended ?? "" };
+      const view = JSON.parse(this.session.share_view_json()) as {
+        state?: string;
+        ended?: string | null;
+        access?: { kind?: string } | null;
+      };
+      return { state: view.state ?? "", ended: view.ended ?? "", access: view.access?.kind ?? "" };
     } catch {
-      return { state: "", ended: "" };
+      return { state: "", ended: "", access: "" };
     }
   }
 
@@ -329,6 +334,7 @@ export class BackgroundWorkspace {
     this.session.leave_sync();
     this.transport.drain();
     this.transport.attach(null);
+    this.transport.dispose();
     this.writer?.stop();
     this.writer = null;
     this.session.free();

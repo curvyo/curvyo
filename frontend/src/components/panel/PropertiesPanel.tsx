@@ -69,6 +69,7 @@ import { TraceInfoPage } from "@/components/panel/TraceInfoPage";
 import { AccountStatus } from "@/components/panel/AccountBlock";
 import { ShareTab } from "@/components/panel/ShareTab";
 import { useAccount } from "@/hooks/useAccount";
+import { useLinkAccount } from "@/hooks/useLinkAccount";
 import type { MembershipApi } from "@/hooks/useMembership";
 import type { CollaborationApi } from "@/hooks/useCollaboration";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -213,6 +214,9 @@ export function PropertiesPanel({
     return open && shareTab;
   }, [open, setOpen, shareTab, doc]);
   const account = useAccount(collab.cloud, project.replaceThen, revealShare);
+  // Link to my account in the Account block (`specs/yccg-cloud` b2): the group's answer is the
+  // devices hook's, the cascade reaches every room session.
+  const link = useLinkAccount(account, devices, editor.getSession);
   const viewOnly = useViewOnly();
   /** The "Fixture jobs" check: each press expands that section and focuses its pick (`specs/0029` P15). */
   const [fixturePickRequest, setFixturePickRequest] = useState(0);
@@ -232,6 +236,7 @@ export function PropertiesPanel({
   // dismisses both, and the workspace's own removed block with them (0096 ux-notes 7.2).
   const devicesForTabs: DevicesApi = {
     ...devices,
+    signInAgain: account.signInAgain,
     dismissRemoved: () => {
       devices.dismissRemoved();
       workspace.dismissRemoved();
@@ -686,6 +691,7 @@ export function PropertiesPanel({
             ) : doc.view.content === "share" ? (
               <ShareTab
                 account={account}
+                link={link}
                 collab={collab}
                 desktop={isTauri}
                 makeWorkspace={makeWorkspace}

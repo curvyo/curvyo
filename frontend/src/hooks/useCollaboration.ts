@@ -12,6 +12,8 @@ import { type CloudPlace, holdsSockets } from "@/lib/cloudOrigin";
 import type { EditorSession } from "@/hooks/useEditorSession";
 import { plainAddressView } from "@/lib/plainAddressView";
 import { addressRefusal, holdRelaySockets, normalizedAddress, relaySocketFor, openChecked, viewRefusal } from "@/lib/relaySocket";
+import type { AccessView } from "@/lib/cloudAccess";
+import { prepareSession, sessionWatch } from "@/lib/relayCredentialState";
 import { SyncTransport } from "@/lib/syncTransport";
 import { onWorkspaceLinkMoved } from "@/lib/workspaceLink";
 import { invoke } from "@/platform/host";
@@ -66,6 +68,8 @@ export interface ShareView {
   /** The server deleted the room (`specs/yccg-cloud` criterion 12): whether this device asked
    * for it, and the alert's words; `null` while the room exists. */
   deleted?: { requested: boolean; alert: string } | null;
+  /** What the cloud refused this link (`specs/yccg-cloud` ux-notes 15.4), or `null`. */
+  access?: AccessView | null;
 }
 
 /** One person of the people view: its line and its devices' member ids. */
@@ -270,6 +274,8 @@ export function useCollaboration(editor: EditorSession): CollaborationApi {
     relaySocketFor,
     undefined,
     (session) => (session as unknown) === getSession(),
+    prepareSession,
+    sessionWatch,
   );
 
   /** This device's identity and the epoch keys of `room`, or `null` while a passphrase is

@@ -11,6 +11,9 @@ export type Login = "off" | "optional" | "required";
 export const ME_TIMEOUT_MS = 5000;
 /** The per-browser flag that tells a page it was signed in (ux-notes 14.3); no name is in it. */
 export const SIGNED_IN_FLAG = "curvyo.cloud-signed-in";
+/** The provider id the session that ended was made with, for Sign in again (ux-notes 15.5); an
+ * id, never a name, and no token. */
+export const PROVIDER_FLAG = "curvyo.cloud-signed-in-provider";
 /** The paths of the cloud's account routes (ADR k68q note 2026-12-14). */
 export const ME_PATH = "/api/me";
 export const START_PATH = "/api/oidc/start";
@@ -59,7 +62,9 @@ export function readMe(text: string): Me | null {
         name: me.display_name,
         providerId: me.provider_id,
         provider: me.provider,
-        admin: me.admin === true,
+        // The cloud says `active`, `renew` or `none` since b2; a `true` is the b1 answer. An admin
+        // whose rights ended (`renew`) is still the cloud's admin.
+        admin: me.admin === true || me.admin === "active" || me.admin === "renew",
       };
     }
     if (me.signed_in === false && Array.isArray(me.providers)) {
@@ -294,6 +299,34 @@ export function writeFlag(storage: () => FlagStorage, on: boolean): void {
   } catch {
     // without storage the "ended" line never shows
   }
+}
+
+/** The provider id kept for Sign in again; `""` when none is kept or storage fails. A kept id is
+ * used only when the cloud still lists that provider. */
+export function readProviderFlag(storage: () => FlagStorage): string {
+  try {
+    const kept = storage().getItem(PROVIDER_FLAG) ?? "";
+    return PROVIDER_ID.test(kept) ? kept : "";
+  } catch {
+    return "";
+  }
+}
+
+/** Keeps the provider id of a signed-in session. Storage that throws changes nothing. */
+export function writeProviderFlag(storage: () => FlagStorage, provider: string): void {
+  try {
+    if (PROVIDER_ID.test(provider)) {
+      storage().setItem(PROVIDER_FLAG, provider);
+    }
+  } catch {
+    // without storage Sign in again moves the focus to the Account block
+  }
+}
+
+/** What Sign in again does: sign in with the provider of the ended session when the cloud still
+ * lists it, else move the focus to the Account heading (ux-notes 15.5, CLOUD-SIGNIN-AGAIN-PROVIDER). */
+export function signInAgainStep(kept: string, providers: readonly Provider[]): { act: "sign-in"; provider: string } | { act: "heading" } {
+  return kept !== "" && providers.some((p) => p.id === kept) ? { act: "sign-in", provider: kept } : { act: "heading" };
 }
 
 /** The body of the JSON `POST`s: the CSRF rule wants `application/json` (ADR k68q decision 7). */

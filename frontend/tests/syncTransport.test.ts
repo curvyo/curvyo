@@ -189,3 +189,107 @@ test("attaching another session than the one handed to closes the socket", () =>
   transport.attach(new FakeSession());
   assert.equal(sockets[0].closed, true);
 });
+
+/** A transport whose connections wait for `beforeOpen`, as the page's credentials do. */
+function preparedRig(beforeOpen: (session: SyncSessionPort, address: string) => Promise<boolean>) {
+  const sockets: FakeSocket[] = [];
+  const transport = new SyncTransport(
+    (address) => {
+      const socket = new FakeSocket(address);
+      sockets.push(socket);
+      return socket;
+    },
+    () => 1000,
+    () => true,
+    beforeOpen,
+  );
+  const session = new FakeSession();
+  transport.attach(session);
+  return { transport, session, sockets };
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test("the socket opens only after the connection was prepared", async () => {
+  let release: (go: boolean) => void = () => undefined;
+  const { transport, session, sockets } = preparedRig(
+    () =>
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+  );
+  session.actions.push(action("connect", "wss://cloud.lan/"));
+  transport.drain();
+  assert.equal(sockets.length, 0, "waiting for the ticket");
+  release(true);
+  await settle();
+  assert.equal(sockets.length, 1);
+  assert.equal(sockets[0].address, "wss://cloud.lan/");
+  sockets[0].onopen?.({});
+  assert.deepEqual(session.told, ["connected@1000"]);
+});
+
+test("the preparation is told the address the socket is about to dial", async () => {
+  const seen: string[] = [];
+  const { transport, session } = preparedRig(async (_session, address) => {
+    seen.push(address);
+    return true;
+  });
+  session.actions.push(action("connect", "wss://cloud.lan/"));
+  transport.drain();
+  await settle();
+  assert.deepEqual(seen, ["wss://cloud.lan/"]);
+});
+
+test("a connection that could not be prepared is a failed attempt the session retries itself", async () => {
+  const { transport, session, sockets } = preparedRig(async () => false);
+  session.actions.push(action("connect", "wss://cloud.lan/"));
+  transport.drain();
+  await settle();
+  assert.equal(sockets.length, 0);
+  assert.deepEqual(session.told, ["disconnected@1000"]);
+});
+
+test("a preparation that throws is a failed attempt too", async () => {
+  const { transport, session, sockets } = preparedRig(async () => {
+    throw new Error("no network");
+  });
+  session.actions.push(action("connect", "wss://cloud.lan/"));
+  transport.drain();
+  await settle();
+  assert.equal(sockets.length, 0);
+  assert.deepEqual(session.told, ["disconnected@1000"]);
+});
+
+test("a close while the ticket is on its way ends that connection before it opens", async () => {
+  let release: (go: boolean) => void = () => undefined;
+  const { transport, session, sockets } = preparedRig(
+    () =>
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+  );
+  session.actions.push(action("connect", "wss://cloud.lan/"), action("close"));
+  transport.drain();
+  release(true);
+  await settle();
+  assert.equal(sockets.length, 0);
+  assert.deepEqual(session.told, []);
+});
+
+test("a second connect while the first waits opens one socket, the second's", async () => {
+  const releases: ((go: boolean) => void)[] = [];
+  const { transport, session, sockets } = preparedRig(
+    () =>
+      new Promise((resolve) => {
+        releases.push(resolve);
+      }),
+  );
+  session.actions.push(action("connect", "wss://a.lan/"), action("connect", "wss://b.lan/"));
+  transport.drain();
+  releases[0](true);
+  releases[1](true);
+  await settle();
+  assert.equal(sockets.length, 1);
+  assert.equal(sockets[0].address, "wss://b.lan/");
+});

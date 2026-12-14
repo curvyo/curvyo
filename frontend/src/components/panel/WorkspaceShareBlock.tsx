@@ -1,4 +1,5 @@
 import { Plus, RefreshCw, UserPlus, X } from "lucide-react";
+import { AccessAlert } from "@/components/panel/CloudAccessLines";
 import { DeletedAlert, ServerDeleteControl, ServerStorageLines } from "@/components/panel/ServerDelete";
 import type { ServerDeleteApi } from "@/hooks/useServerDelete";
 import { askedHere } from "@/lib/serverDelete";
@@ -182,7 +183,8 @@ export function WorkspaceShareBlock({
   const switching = sharing || (devices !== undefined && devices.switching !== "");
   const deletedAlert = view.deleted != null && !askedHere(view.deleted, serverDelete.state.phase) ? view.deleted.alert : "";
   // Before OK the Share tab says what the File tab says: "Deleted on the server".
-  const state = deletedAlert ? view.stateLine : sharing ? devices_text("sharing-header") : sharing_workspace_state(synced, othersIn);
+  // The state word of a cloud that refused this device ("Login required") takes the place too.
+  const state = deletedAlert ? view.stateLine : view.access ? view.access.word : sharing ? devices_text("sharing-header") : sharing_workspace_state(synced, othersIn);
   // Invite person in a Local workspace: the invite is written once the workspace syncs, once.
   const inviteNow = inviteAfterSync && linked && view.admin === true;
   const invited = useRef(false);
@@ -270,6 +272,7 @@ export function WorkspaceShareBlock({
         )}
       </div>
       {deletedAlert ? <DeletedAlert alert={deletedAlert} onOk={serverDelete.ok} /> : null}
+      <AccessAlert access={view.access} scope="workspace" />
       {!synced && ended ? ended : null}
       {devices ? (
         <div {...arm.zone} className="flex flex-col gap-1" aria-busy={switching}>

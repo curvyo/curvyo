@@ -14,6 +14,7 @@ import { InviteBlock, JoinEntry } from "@/components/panel/ShareInviteJoin";
 import { SettingField } from "@/components/panel/ShareSettingField";
 import { InvitePersonButton, TryAgain, WorkspaceShareBlock, inviteBlocker } from "@/components/panel/WorkspaceShareBlock";
 import type { AccountApi } from "@/hooks/useAccount";
+import type { LinkApi } from "@/hooks/useLinkAccount";
 import { addressTexts } from "@/hooks/useAddressChange";
 import type { CollaborationApi } from "@/hooks/useCollaboration";
 import type { DevicesApi } from "@/hooks/useDevices";
@@ -22,10 +23,12 @@ import type { MembershipApi } from "@/hooks/useMembership";
 import { useServerDelete } from "@/hooks/useServerDelete";
 import type { WorkspaceSyncApi } from "@/hooks/useWorkspaceSync";
 import { myDeviceIds } from "@/lib/devicesApi";
+import type { GraceView } from "@/lib/cloudAccess";
 import { cloudLineOf } from "@/lib/cloudLine";
 import { frozenWarning } from "@/lib/frozenWarning";
 import { normalizedAddress, viewShown } from "@/lib/relaySocket";
 import {
+  account_grace_line,
   membership_you_left_line,
   sharing_make_workspace_confirm,
   sharing_word,
@@ -43,9 +46,18 @@ export interface ShareTabWorkspace {
   sync: WorkspaceSyncApi;
 }
 
+/** The grace of a signed-out browser: its end and the Account block's sentence (the desktop's own
+ * line is in My devices). `null` while no grace runs or this is the desktop. */
+function browserGrace(devices: DevicesApi | undefined): { view: GraceView; text: string } | null {
+  const grace = devices?.view?.grace ?? null;
+  return grace && grace.line === "" ? { view: grace, text: account_grace_line(grace.end) } : null;
+}
+
 interface ShareTabProps {
   /** The Account block (`specs/yccg-cloud` b1): nothing off a cloud whose login is off. */
   account?: AccountApi;
+  /** Link to my account in that block (`specs/yccg-cloud` b2). */
+  link?: LinkApi;
   collab: CollaborationApi;
   onReturnFocus: () => void;
   /** The open workspace's sharing; absent while none is open and in the browser without one. */
@@ -109,7 +121,7 @@ function MakeWorkspaceBlock({ make }: { make: MakeWorkspaceApi }) {
  * workspace with its Sync switch, Invite person and people, Make a workspace for a file outside
  * one, My devices, and the one Join entry. Nothing here shares a single document.
  */
-export function ShareTab({ account, collab, onReturnFocus, workspace, desktop, makeWorkspace, visible, devices, membership }: ShareTabProps) {
+export function ShareTab({ account, link, collab, onReturnFocus, workspace, desktop, makeWorkspace, visible, devices, membership }: ShareTabProps) {
   const { view } = collab;
   const workspaceView = view.workspace ?? null;
   // A render body: the module may not be loaded yet.
@@ -243,7 +255,7 @@ export function ShareTab({ account, collab, onReturnFocus, workspace, desktop, m
             serverField
           )
         )}
-        {account ? <AccountBlock account={account} /> : null}
+        {account ? <AccountBlock account={account} link={link} grace={browserGrace(devices)} /> : null}
         <SettingField
           key={collab.name}
           label="Name shown to others"

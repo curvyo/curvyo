@@ -60,7 +60,7 @@ const PROVIDERS = [
   { id: "authentik", name: "Authentik" },
 ];
 
-async function render(view: Record<string, unknown>) {
+async function render(view: Record<string, unknown>, extra: Record<string, unknown> = {}) {
   const loaded = await server.ssrLoadModule("/src/components/panel/AccountBlock.tsx");
   const element = react.createElement(
     tooltip.TooltipProvider as never,
@@ -70,6 +70,7 @@ async function render(view: Record<string, unknown>) {
       onSignIn: noop,
       onSignOut: noop,
       onSignOutEverywhere: noop,
+      ...extra,
     } as never),
   );
   return dom.renderToString(element as never).replaceAll("&#x27;", "'");
@@ -203,4 +204,87 @@ test("every provider button names its provider for the focus rules (S1)", async 
   assert.ok(html.includes('data-account-provider="keycloak"'));
   assert.ok(html.includes('data-account-provider="authentik"'));
   assert.equal((html.match(/data-account-first/g) ?? []).length, 1);
+});
+
+const LINK = {
+  shown: true,
+  linked: false,
+  admin: true,
+  state: { phase: "idle", alert: null, asked: null, settled: false },
+  open: noop,
+  cancel: noop,
+  confirm: noop,
+};
+
+test("signed in, not linked: Link to my account sits between the provider line and Sign out", async () => {
+  const html = await render(signedIn(), { link: LINK });
+  assert.ok(html.indexOf("Keycloak") < html.indexOf("Link to my account"));
+  assert.ok(html.indexOf("Link to my account") < html.indexOf("Sign out"));
+  assert.ok(!html.includes("Linked"), "no state word before the link");
+  assert.match(html, /<section[^>]*aria-label="Account"/);
+  assert.match(html, /aria-label="Signed in as Marc with Keycloak"/);
+  assert.equal((html.match(/aria-disabled="true"/g) ?? []).length, 0);
+});
+
+test("a member who is no admin sees the button greyed with its reason as description", async () => {
+  const html = await render(signedIn(), { link: { ...LINK, admin: false } });
+  const button = (html.match(/<button[^>]*data-account-link[^>]*>/) ?? [""])[0];
+  assert.match(button, /aria-disabled="true"/);
+  assert.match(button, /aria-description="Only an admin device can link My devices\."/);
+});
+
+test("the confirm carries criterion 30's sentence with Cancel and Link and no desktop sentence", async () => {
+  const html = await render(signedIn(), { link: { ...LINK, state: { ...LINK.state, phase: "confirm" } } });
+  assert.ok(
+    html.includes(
+      "Link your devices to Marc? The cloud then knows which rooms are yours and their sizes, not what is in them. A device group belongs to one account.",
+    ),
+  );
+  assert.match(html, /role="group"[^>]*aria-label="Link your devices to Marc\?/);
+  assert.ok(html.indexOf(">Cancel<") < html.indexOf(">Link<"));
+  assert.ok(!html.includes("desktop"));
+  assert.ok(!html.includes("Link to my account"), "the confirm takes the button's place");
+});
+
+test("linking is a hidden status and the block is busy", async () => {
+  const html = await render(signedIn(), { link: { ...LINK, state: { ...LINK.state, phase: "linking" } } });
+  assert.ok(html.includes("Linking..."));
+  assert.match(html, /<section[^>]*aria-busy="true"/);
+  assert.match(html, /role="status"[^>]*class="sr-only"/);
+});
+
+test("the cloud's own noes and the failures each have their text, Try again only where it may pass", async () => {
+  const cases: [string, string, boolean][] = [
+    ["linked-room", "Not linked: these devices belong to another account on this cloud. Sign in with that account.", false],
+    ["linked-account", "Not linked: this account already has other devices on this cloud. Ask your cloud admin.", false],
+    ["store", "Could not link: the cloud could not save it. Try again.", true],
+    ["timeout", "Could not link: the server did not answer in time.", true],
+    ["not-connected", "Not connected. Try again when connected.", true],
+  ];
+  for (const [alert, text, retry] of cases) {
+    const html = await render(signedIn(), { link: { ...LINK, state: { ...LINK.state, alert } } });
+    assert.ok(html.includes(text), text);
+    assert.equal((html.match(/role="alert"/g) ?? []).length, 1, text);
+    assert.equal(html.includes('aria-label="Try again"'), retry, text);
+    assert.ok(html.indexOf("Link to my account") < html.indexOf(text));
+  }
+});
+
+test("linked: the row is gone, the provider line says Linked and the group's name says so", async () => {
+  const html = (await render(signedIn(), { link: { ...LINK, shown: false, linked: true } })).replaceAll("<!-- -->", "");
+  assert.ok(!html.includes("Link to my account"));
+  assert.match(html, /Keycloak \u00b7 <span[^>]*>Linked<\/span>/);
+  assert.match(html, /aria-label="Signed in as Marc with Keycloak, devices linked"/);
+  const admin = (await render(signedIn({}, true), { link: { ...LINK, shown: false, linked: true } })).replaceAll("<!-- -->", "");
+  assert.match(admin, /Keycloak \u00b7 Admin \u00b7 <span[^>]*>Linked<\/span>/);
+  assert.match(admin, /aria-label="Signed in as Marc with Keycloak, admin, devices linked"/);
+});
+
+test("signed out during a grace: the line above the provider buttons, once polite", async () => {
+  const grace = { view: { end: 1799798400, line: "" }, text: "Your devices need an account on this cloud from 13 Jan 2027." };
+  const html = await render(out(), { grace });
+  assert.ok(html.includes(grace.text));
+  assert.ok(html.indexOf(grace.text) < html.indexOf("Sign in with Keycloak"));
+  const none = await render(signedIn(), { grace });
+  assert.ok(!none.includes(grace.text), "a signed-in browser has an owner and no grace");
 });

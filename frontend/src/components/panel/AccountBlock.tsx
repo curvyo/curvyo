@@ -10,7 +10,11 @@ import { Button } from "@/components/ui/button";
 import { GLYPH, BUTTON_BASE, buttonClass } from "@/components/ui/looks";
 import { AlertLine } from "@/components/ui/notice";
 import { Tooltip } from "@/components/ui/tooltip";
+import { GraceLine } from "@/components/panel/CloudAccessLines";
+import { LinkRow, LinkedWord } from "@/components/panel/LinkRow";
 import type { AccountApi, AccountView } from "@/hooks/useAccount";
+import type { LinkApi } from "@/hooks/useLinkAccount";
+import type { GraceView } from "@/lib/cloudAccess";
 import { useDeleteArm } from "@/hooks/useDeleteArm";
 import { alertHome, buttonSelector, focusStep } from "@/lib/account";
 import { accountTexts, alertText } from "@/lib/accountText";
@@ -32,6 +36,10 @@ interface ViewProps {
   onSignIn: (provider: string) => void;
   onSignOut: () => void;
   onSignOutEverywhere: () => void;
+  /** Link to my account: the row, the word "Linked" and the group's name (ux-notes 15.2). */
+  link?: LinkApi;
+  /** The cloud's grace for a signed-out browser (ux-notes 15.4): its end and Rust's sentence. */
+  grace?: { view: GraceView; text: string } | null;
 }
 
 /** One provider's button with its outcome line under it. */
@@ -109,16 +117,18 @@ function SignOutEverywhere({ onAct, busy }: { onAct: () => void; busy: boolean }
 }
 
 /** The block as drawn from its view (the hook's, or a test's). */
-export function AccountBlockView({ view, headingRef, rootRef, onSignIn, onSignOut, onSignOutEverywhere }: ViewProps) {
+export function AccountBlockView({ view, headingRef, rootRef, onSignIn, onSignOut, onSignOutEverywhere, link, grace }: ViewProps) {
   const text = accountTexts();
   const me = view.me;
   const signedIn = me.signedIn;
   const rowAlert = view.alert && alertHome(view.alert, view.providers) === null ? view.alert : null;
-  const group = me.signedIn ? account_signed_in_group(view.name, me.provider, me.admin) : undefined;
+  const linked = link?.linked === true;
+  const group = me.signedIn ? account_signed_in_group(view.name, me.provider, me.admin, linked) : undefined;
   return (
     <section
       ref={rootRef}
       aria-label={text.account}
+      aria-busy={link?.state.phase === "linking" || undefined}
       className="mt-2 flex flex-col gap-2 border-b border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] pb-3"
     >
       <h3 ref={headingRef} tabIndex={-1} className="text-xs font-semibold text-[var(--toolbar-icon)] outline-none">
@@ -130,16 +140,21 @@ export function AccountBlockView({ view, headingRef, rootRef, onSignIn, onSignOu
       {!me.signedIn && view.still !== "" ? (
         <p className={MUTED}>{view.still}</p>
       ) : null}
+      {!me.signedIn && grace ? <GraceLine grace={grace.view} text={grace.text} /> : null}
       {signedIn && me.signedIn ? (
         <div role="group" aria-label={group} className="flex flex-col gap-2">
           <div className="flex flex-col gap-0.5">
             <p className="truncate text-sm text-[var(--toolbar-icon)]" dir="auto" title={view.name}>
               {view.name}
             </p>
-            <p className={MUTED}>{account_provider_line(me.provider, me.admin)}</p>
+            <p className={MUTED}>
+              {account_provider_line(me.provider, me.admin)}
+              {linked ? <LinkedWord /> : null}
+            </p>
           </div>
+          {link?.shown ? <LinkRow link={link} name={view.name} /> : null}
           <div className="flex flex-wrap gap-2">
-            <Button icon={LogOut} busy={view.signingOut} aria-disabled={view.signingOut || undefined} onClick={onSignOut}>
+            <Button icon={LogOut} data-account-sign-out="" busy={view.signingOut} aria-disabled={view.signingOut || undefined} onClick={onSignOut}>
               {text.signOut}
             </Button>
             <SignOutEverywhere onAct={onSignOutEverywhere} busy={view.signingOut} />
@@ -174,7 +189,15 @@ export function AccountStatus({ text }: { text: string }) {
 /** The block with its focus rules: after a return the heading, after a sign-out or a cancelled
  * check a provider button. Each wish is met once, when its element is on the page, and then used
  * up, so a tab that mounts later never takes the focus. Nothing while the cloud offers no login. */
-export function AccountBlock({ account }: { account: AccountApi }) {
+export function AccountBlock({
+  account,
+  link,
+  grace,
+}: {
+  account: AccountApi;
+  link?: LinkApi;
+  grace?: ViewProps["grace"];
+}) {
   const heading = useRef<HTMLHeadingElement>(null);
   const root = useRef<HTMLElement>(null);
   const { wish, settleWish } = account;
@@ -196,11 +219,34 @@ export function AccountBlock({ account }: { account: AccountApi }) {
       settleWish(step.wish);
     }
   }, [shown, wish, settleWish, providerCount, signedIn]);
+  // A link that finished: the focus goes to Sign out (ux-notes 15.2), once. The group may show
+  // linked (the account check) before `done` arrives or after it, so the edge is both together.
+  const linkDone = link?.linked === true && link.state.settled === true;
+  const wasDone = useRef(linkDone);
+  useEffect(() => {
+    // Only a link this page just made: a group found linked at load never has `settled`.
+    if (linkDone && !wasDone.current) {
+      root.current?.querySelector<HTMLElement>("[data-account-sign-out]")?.focus();
+    }
+    wasDone.current = linkDone;
+  }, [linkDone]);
+  // A sign-in that ended under an open Link confirm (the check of Link): the confirm and the
+  // focus it held are gone, so the first provider button takes it (S7).
+  const askingLink = link !== undefined && link.state.phase !== "idle";
+  const was = useRef({ signedIn, askingLink });
+  useEffect(() => {
+    if (was.current.signedIn && !signedIn && was.current.askingLink) {
+      settleWish({ ...wish, button: "" });
+    }
+    was.current = { signedIn, askingLink };
+  }, [signedIn, askingLink, wish, settleWish]);
   if (account.view === null) {
     return null;
   }
   return (
     <AccountBlockView
+      link={link}
+      grace={grace}
       view={account.view}
       headingRef={heading}
       rootRef={root}

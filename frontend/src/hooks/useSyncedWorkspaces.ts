@@ -17,6 +17,7 @@ import {
   resumeBackground,
 } from "@/lib/backgroundWorkspace";
 import { mintPeerId, wasmReady } from "@/lib/editorSession";
+import { ACCESS_RETRY_MS } from "@/lib/cloudAccess";
 import { endedStep } from "@/lib/endedRunner";
 import { RETRY_MS, type SwitchOnResult, UnreachableWorkspaces } from "@/lib/unreachableWorkspaces";
 import { commitShare, prepareShare, toHex, type ShareEntry } from "@/lib/workspaceShare";
@@ -432,7 +433,8 @@ export function useSyncedWorkspaces(deps: SyncedWorkspacesDeps): SyncedWorkspace
       }
       if (runner) {
         if (!runner.live) {
-          const step = endedStep(runner.connection.ended, group.is_online());
+          const { ended, access } = runner.connection;
+          const step = endedStep(ended, group.is_online(), access);
           if (step === "wait") {
             // The server deleted the room and the list cannot be written now: no dialling.
             continue;
@@ -445,8 +447,9 @@ export function useSyncedWorkspaces(deps: SyncedWorkspacesDeps): SyncedWorkspace
             void runner.stop();
             continue;
           }
-          // Refused (not admitted yet) or ended: stop, and try again later.
-          retryAtRef.current.set(workspace.id, now + RETRY_MS);
+          // Refused (not admitted yet) or ended: stop, and try again later. A cloud that refused
+          // the device for a login or a disabled account is asked again after ten minutes.
+          retryAtRef.current.set(workspace.id, now + (step === "retry-slow" ? ACCESS_RETRY_MS : RETRY_MS));
           void runner.stop();
           continue;
         }
