@@ -3,9 +3,9 @@
 
 use serde::Deserialize;
 
-use crate::account::{ACCOUNTS_MAX, Account, Accounts};
+use crate::account::{ACCOUNTS_MAX, Account, AccountStatus, Accounts};
 use crate::ids::{AccountId, ProviderId};
-use crate::settings::{InstanceSettings, SettingsError};
+use crate::settings::{Bytes, InstanceSettings, QUOTA_MIN, SettingsError};
 use crate::time::Day;
 
 /// The file's `format` number; it stays 1 when slice b adds accounts and settings, each read with
@@ -46,6 +46,10 @@ struct Record {
     display_name: String,
     created: String,
     last_sign_in: String,
+    #[serde(default)]
+    quota: Option<Bytes>,
+    #[serde(default)]
+    status: Option<String>,
 }
 
 /// The file as stored.
@@ -64,26 +68,33 @@ fn json(text: &str) -> String {
 }
 
 /// The file's text: pretty JSON, two-space indent, final newline, the accounts sorted by id,
-/// written by hand so that every byte is in this function.
+/// written by hand so that every byte is in this function. Every key is written, in the order of
+/// ADR k68q note 2026-12-14 (b2).
 #[must_use]
 pub fn encode(file: &AccountsFile) -> String {
     let settings = &file.settings;
     let total = settings
         .total_quota
         .map_or_else(|| "null".to_owned(), |total| total.0.to_string());
+    let grace_end = settings
+        .grace_end
+        .map_or_else(|| "null".to_owned(), |end| end.0.to_string());
     let records: Vec<String> = file
         .accounts
         .iter()
         .map(|a| {
             format!(
-                "    {{\n      \"id\": \"{}\",\n      \"provider\": {},\n      \"issuer\": {},\n      \"subject\": {},\n      \"display_name\": {},\n      \"created\": \"{}\",\n      \"last_sign_in\": \"{}\"\n    }}",
+                "    {{\n      \"id\": \"{}\",\n      \"provider\": {},\n      \"issuer\": {},\n      \"subject\": {},\n      \"display_name\": {},\n      \"created\": \"{}\",\n      \"last_sign_in\": \"{}\",\n      \"quota\": {},\n      \"status\": \"{}\"\n    }}",
                 a.id,
                 json(a.provider.as_str()),
                 json(&a.issuer),
                 json(&a.subject),
                 json(&a.display_name),
                 a.created,
-                a.last_sign_in
+                a.last_sign_in,
+                a.quota
+                    .map_or_else(|| "null".to_owned(), |quota| quota.0.to_string()),
+                a.status.word()
             )
         })
         .collect();
@@ -93,9 +104,10 @@ pub fn encode(file: &AccountsFile) -> String {
         format!("[\n{}\n  ]", records.join(",\n"))
     };
     format!(
-        "{{\n  \"format\": {ACCOUNTS_FORMAT},\n  \"settings\": {{\n    \"room_quota\": {},\n    \"total_quota\": {total},\n    \"login\": \"{}\",\n    \"create_on_first_login\": {}\n  }},\n  \"accounts\": {list}\n}}\n",
+        "{{\n  \"format\": {ACCOUNTS_FORMAT},\n  \"settings\": {{\n    \"room_quota\": {},\n    \"total_quota\": {total},\n    \"login\": \"{}\",\n    \"grace_days\": {},\n    \"grace_end\": {grace_end},\n    \"create_on_first_login\": {}\n  }},\n  \"accounts\": {list}\n}}\n",
         settings.room_quota.0,
         settings.login.word(),
+        settings.grace_days,
         settings.create_on_first_login
     )
 }
@@ -103,9 +115,10 @@ pub fn encode(file: &AccountsFile) -> String {
 /// The settings and accounts in a file's text.
 ///
 /// # Errors
-/// See [`AccountsFileError`]: an unknown or missing key, a `login` of `required` (slice b2's), a
-/// `format` other than [`ACCOUNTS_FORMAT`], a quota below the minimum, an account record that is
-/// not valid, twice the same id or identity, or more than [`ACCOUNTS_MAX`] accounts.
+/// See [`AccountsFileError`]: an unknown or missing key, a grace end that is set while login is
+/// not `required` or missing while it is, a `format` other than [`ACCOUNTS_FORMAT`], a quota below
+/// the minimum (an account's too), an account record that is not valid, twice the same id or
+/// identity, or more than [`ACCOUNTS_MAX`] accounts.
 pub fn decode(text: &str) -> Result<AccountsFile, AccountsFileError> {
     let file: File =
         serde_json::from_str(text).map_err(|e| AccountsFileError::Damaged(e.to_string()))?;
@@ -125,7 +138,15 @@ pub fn decode(text: &str) -> Result<AccountsFile, AccountsFileError> {
             created: Day::parse(&record.created).ok_or_else(|| damaged("created day"))?,
             last_sign_in: Day::parse(&record.last_sign_in)
                 .ok_or_else(|| damaged("last sign-in day"))?,
+            quota: record.quota,
+            status: match record.status {
+                None => AccountStatus::Enabled,
+                Some(word) => AccountStatus::from_word(&word).ok_or_else(|| damaged("status"))?,
+            },
         };
+        if account.quota.is_some_and(|quota| quota < QUOTA_MIN) {
+            return Err(SettingsError::QuotaTooSmall.into());
+        }
         accounts
             .insert(account)
             .map_err(|e| AccountsFileError::Damaged(e.to_string()))?;

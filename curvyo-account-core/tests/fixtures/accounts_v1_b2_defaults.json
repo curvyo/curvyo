@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "settings": {
+    "room_quota": 2000000000,
+    "total_quota": null,
+    "login": "off",
+    "grace_days": 30,
+    "grace_end": null,
+    "create_on_first_login": false
+  },
+  "accounts": []
+}

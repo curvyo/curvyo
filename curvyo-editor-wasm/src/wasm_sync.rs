@@ -43,6 +43,43 @@ impl WasmSession {
         self.session.sync_connected(millis(now));
     }
 
+    /// What the next connection presents to the cloud: the device group room (hex, empty:
+    /// none) it names, `who` (`desktop`, `ended`, `browser`), the login ticket of a browser with
+    /// a session (`account` 16 bytes, `ticket` 32 bytes, both empty without one) and `link`
+    /// (`room` or empty) to link as. Called before the socket opens.
+    pub fn sync_prepare(
+        &mut self,
+        group_room: &str,
+        who: &str,
+        account: &[u8],
+        ticket: &[u8],
+        link: &str,
+    ) {
+        let (who, ticket, link) = crate::wasm_devices::cloud_arguments(who, account, ticket, link);
+        self.session.untracked_mut().sync_prepare(
+            crate::session::unhex::<16>(group_room),
+            who,
+            ticket,
+            link,
+        );
+    }
+
+    /// Links the open link's room to the account of its ticket: `""` when asked or when it waits
+    /// for a ticketed connection, `not-admin` or `ended` otherwise. Silent for every outcome.
+    pub fn link_room_to_account(&mut self) -> String {
+        self.session
+            .untracked_mut()
+            .link_room_to_account()
+            .to_owned()
+    }
+
+    /// What the cloud refused this link: `login-required`, `account-disabled`, `needs-newer`, or
+    /// empty. A link that ended on such a refusal is dropped and started again by the page.
+    #[must_use]
+    pub fn cloud_access_kind(&self) -> String {
+        self.session.cloud_access_kind().to_owned()
+    }
+
     /// The socket closed or could not open.
     pub fn sync_disconnected(&mut self, now: f64) {
         self.session.sync_disconnected(millis(now));

@@ -167,6 +167,8 @@ pub(super) struct SyncLink {
     pub(super) leaving: bool,
     /// The own keyring acts the relay had not confirmed at the last pump (ADR 0041 decision 11).
     pub(super) pending: Vec<curvyo_sync_core::PendingAct>,
+    /// What this link knows of the cloud's login rule (`specs/yccg-cloud` b2).
+    pub(super) cloud: crate::cloud_access::CloudAccess,
     /// The participants this device added back whose add the relay has not confirmed yet: their
     /// "was added back" notice waits for it.
     pub(super) adding_back: BTreeSet<MemberId>,
@@ -222,6 +224,7 @@ impl SyncLink {
             workspace_ended: None,
             leave_after_snapshot: false,
             leaving,
+            cloud: crate::cloud_access::CloudAccess::default(),
             pending: Vec::new(),
             adding_back: BTreeSet::new(),
             deleting: false,
@@ -269,6 +272,11 @@ impl Session {
         self.document.set_live_share(true);
         if let Some(old) = self.sync.as_ref() {
             link.revision = old.revision.wrapping_add(link.revision).max(1);
+            // The device group and who the device is carry over to the next link.
+            link.cloud = old.cloud.successor();
+            if let Some(room) = link.cloud.group() {
+                link.client.name_device_group(room);
+            }
         }
         self.sync = Some(link);
     }
@@ -300,6 +308,55 @@ impl Session {
             link.client.connected(now);
         }
         self.sync_pump();
+    }
+
+    /// What the next connection presents to the cloud (ux-notes 15.0): the device group room it
+    /// names, who the device is, and a login `ticket` for `account` with what to link as. Called
+    /// by the transport before the socket opens; without a link it is nothing.
+    pub fn sync_prepare(
+        &mut self,
+        group: Option<[u8; 16]>,
+        who: curvyo_ui_core::cloud_access_text::Who,
+        ticket: Option<([u8; 16], [u8; 32])>,
+        link: Option<curvyo_sync_core::LinkKind>,
+    ) {
+        if let Some(l) = self.sync.as_mut() {
+            l.cloud.prepare(
+                &mut l.client,
+                group.map(curvyo_sync_core::RoomId),
+                who,
+                ticket,
+                link,
+            );
+        }
+    }
+
+    /// Links this link's room to the account of its connection's ticket (the cascade after
+    /// "Link to my account", ux-notes 15.2): sent now, or at the next ticketed connection where
+    /// this device is an admin. `""` when asked, else why not. The answer is silent.
+    pub fn link_room_to_account(&mut self) -> &'static str {
+        let Some(link) = self.sync.as_mut().filter(|l| l.ended.is_none()) else {
+            return "ended";
+        };
+        match link
+            .client
+            .link_to_account(curvyo_sync_core::LinkKind::Room)
+        {
+            Ok(()) => {}
+            Err(SessionError::NotAdmin | SessionError::NotAMember) => return "not-admin",
+            Err(_) => return "ended",
+        }
+        self.sync_pump();
+        ""
+    }
+
+    /// What the cloud refused this link, as the host reads it; empty when nothing.
+    #[must_use]
+    pub fn cloud_access_kind(&self) -> &'static str {
+        self.sync
+            .as_ref()
+            .and_then(|l| l.cloud.access())
+            .map_or("", curvyo_ui_core::cloud_access_text::Access::name)
     }
 
     /// The transport's socket closed or could not open.

@@ -41,6 +41,14 @@ mod acceptance_yccg_b1_tester;
 mod acceptance_yccg_b1_tokens;
 #[path = "acceptance_yccg_b1_turn_on.rs"]
 mod acceptance_yccg_b1_turn_on;
+#[path = "acceptance_yccg_b2a_routes.rs"]
+mod acceptance_yccg_b2a_routes;
+#[path = "acceptance_yccg_b2a_scenario.rs"]
+mod acceptance_yccg_b2a_scenario;
+#[path = "acceptance_yccg_b2a_slow.rs"]
+mod acceptance_yccg_b2a_slow;
+#[path = "acceptance_yccg_b2a_tester.rs"]
+mod acceptance_yccg_b2a_tester;
 #[path = "accounts_socket.rs"]
 mod accounts_socket;
 #[path = "admin_socket.rs"]

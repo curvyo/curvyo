@@ -47,6 +47,36 @@ fn action(action: TransportAction) -> SyncAction {
     }
 }
 
+/// What a connection presents to the cloud, as the host hands it over: who the device is, the
+/// ticket with its account and what to link as.
+pub(crate) type CloudArguments = (
+    curvyo_ui_core::cloud_access_text::Who,
+    Option<([u8; 16], [u8; 32])>,
+    Option<curvyo_sync_core::LinkKind>,
+);
+
+/// Reads the host's words for [`CloudArguments`]; an empty `account` or `ticket` is none.
+pub(crate) fn cloud_arguments(
+    who: &str,
+    account: &[u8],
+    ticket: &[u8],
+    link: &str,
+) -> CloudArguments {
+    let ticket = <[u8; 16]>::try_from(account)
+        .ok()
+        .zip(<[u8; 32]>::try_from(ticket).ok());
+    let link = match link {
+        "group" => Some(curvyo_sync_core::LinkKind::Group),
+        "room" => Some(curvyo_sync_core::LinkKind::Room),
+        _ => None,
+    };
+    (
+        curvyo_ui_core::cloud_access_text::Who::from_word(who),
+        ticket,
+        link,
+    )
+}
+
 /// One pairing attempt.
 #[wasm_bindgen]
 pub struct WasmPairing {
@@ -282,10 +312,48 @@ impl WasmDeviceGroup {
         self.glue.set_server(server, millis(now))
     }
 
+    /// The relay address the group lives on (normal form).
+    #[must_use]
+    pub fn server(&self) -> String {
+        self.glue.server().to_owned()
+    }
+
     /// The group room as hex.
     #[must_use]
     pub fn room(&self) -> String {
         hex(&self.glue.room())
+    }
+
+    /// What the next connection presents to the cloud: `who` (`desktop`, `ended`, `browser`), the
+    /// login ticket of a browser with a session (`account` 16 bytes, `ticket` 32 bytes, both
+    /// empty without one) and `link` (`group` or empty) to link as. Called before the socket opens.
+    pub fn sync_prepare(&mut self, who: &str, account: &[u8], ticket: &[u8], link: &str) {
+        let (who, ticket, link) = cloud_arguments(who, account, ticket, link);
+        self.glue.prepare(who, ticket, link);
+    }
+
+    /// "Link to my account": `""` when asked (the answer is `take_link_outcome`), else
+    /// `not-admin`, `not-member` or `ended`.
+    pub fn link_to_account(&mut self) -> String {
+        match self.glue.link_to_account() {
+            Ok(()) => String::new(),
+            Err(curvyo_sync_core::SessionError::NotAdmin) => "not-admin".to_owned(),
+            Err(curvyo_sync_core::SessionError::NotAMember) => "not-member".to_owned(),
+            Err(_) => "ended".to_owned(),
+        }
+    }
+
+    /// The relay's answer to the last link, taken: `done`, `linked-room`, `linked-account`,
+    /// `store`, or empty when none came.
+    pub fn take_link_outcome(&mut self) -> String {
+        self.glue.take_link_outcome().to_owned()
+    }
+
+    /// What the cloud refused this group: `login-required`, `account-disabled`, `needs-newer`,
+    /// or empty.
+    #[must_use]
+    pub fn access_kind(&self) -> String {
+        self.glue.access_kind().to_owned()
     }
 
     /// The next transport action.

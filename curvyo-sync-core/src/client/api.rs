@@ -4,7 +4,7 @@
 use curvyo_crypto_core::keyring::Entry;
 use curvyo_crypto_core::{CryptoError, EpochKey, IdentityKeys, MemberId};
 
-use crate::frame::{ConnectionId, NackReason, RecordKind, RefusalReason, RoomId};
+use crate::frame::{ConnectionId, LinkOutcome, NackReason, RecordKind, RefusalReason, RoomId};
 
 /// What an invite link carries after `#` (ADR 0031 decision 8): the room and the one-time seed.
 #[derive(Clone, PartialEq, Eq)]
@@ -162,6 +162,16 @@ pub enum SessionEvent {
         client_id: u64,
         /// Why.
         reason: NackReason,
+    },
+    /// The relay's answer to this device's `Link` (protocol 4): the room is linked to the
+    /// account, or why not. The session keeps going; `Store` is tried again on the next
+    /// connection.
+    LinkDone(LinkOutcome),
+    /// The cloud requires a login and this connection has none: the relay refuses it from
+    /// `end` (Unix seconds) on. Local work always continues.
+    Grace {
+        /// The first second the relay refuses it.
+        end: u64,
     },
 }
 

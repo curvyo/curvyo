@@ -4,6 +4,7 @@
 use std::net::IpAddr;
 
 use crate::ids::{AccountId, ProviderId, Reference};
+use crate::links_file::{LinkKind, RoomRef};
 use crate::refused::Reason;
 use crate::settings::SettingKey;
 use crate::time::UnixTime;
@@ -50,6 +51,24 @@ pub enum Limit {
     Starts,
     /// Too many failed callbacks.
     Callbacks,
+}
+
+/// Who did something that is not a sign-in: the operator at the admin socket, or an account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Actor {
+    /// The operator, over the admin socket.
+    Operator,
+    /// An account (b2b: an admin in the browser).
+    Account(AccountId),
+}
+
+impl std::fmt::Display for Actor {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Operator => f.write_str("operator"),
+            Self::Account(id) => write!(f, "{id}"),
+        }
+    }
 }
 
 /// One event of the audit log.
@@ -119,6 +138,36 @@ pub enum Event {
         /// Which.
         key: SettingKey,
     },
+    /// A room was linked to an account (or a room link became the group link).
+    RoomLinked {
+        /// The account.
+        account: AccountId,
+        /// The room.
+        room: RoomRef,
+        /// What kind of link.
+        kind: LinkKind,
+    },
+    /// An account was disabled.
+    AccountDisabled {
+        /// The account.
+        account: AccountId,
+        /// Who did it.
+        by: Actor,
+    },
+    /// An account was enabled again.
+    AccountEnabled {
+        /// The account.
+        account: AccountId,
+        /// Who did it.
+        by: Actor,
+    },
+    /// An account's quota changed.
+    AccountQuota {
+        /// The account.
+        account: AccountId,
+        /// Who did it.
+        by: Actor,
+    },
 }
 
 /// The line of `event` at `time`, with its final newline.
@@ -166,6 +215,23 @@ pub fn line(time: UnixTime, event: &Event) -> String {
             format!("signout-everywhere account={account} source={source}")
         }
         Event::SettingsSet { key } => format!("settings-set key={}", key.word()),
+        Event::RoomLinked {
+            account,
+            room,
+            kind,
+        } => format!(
+            "room-linked account={account} room={room} kind={}",
+            kind.word()
+        ),
+        Event::AccountDisabled { account, by } => {
+            format!("account-disabled account={account} by={by}")
+        }
+        Event::AccountEnabled { account, by } => {
+            format!("account-enabled account={account} by={by}")
+        }
+        Event::AccountQuota { account, by } => {
+            format!("account-quota account={account} by={by}")
+        }
     };
     format!("{head}{tail}\n")
 }

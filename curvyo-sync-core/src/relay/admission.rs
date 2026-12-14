@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use curvyo_crypto_core::keyring::{Entry, Keyring, Payload};
 use curvyo_crypto_core::{MemberId, verify, verify_claim_proof};
 
+use super::gate::Access;
 use super::{RelayOutput, RoomLog, Stage};
 use crate::frame::{
     ClientFrame, ConnectionId, OLDEST_PROTOCOL_VERSION, PROTOCOL_VERSION, RefusalReason,
@@ -36,6 +37,13 @@ pub(super) struct Claimant {
     pub(super) nonce: [u8; 32],
 }
 
+/// What the login rule and the clock add to a decision at `Proof` or at a genesis.
+pub(super) struct Rules<'a> {
+    pub(super) access: &'a mut Access,
+    pub(super) tombstones: &'a BTreeSet<RoomId>,
+    pub(super) now: Millis,
+}
+
 type Verdict = Result<Option<Stage>, RefusalReason>;
 
 /// `Hello` opens the handshake with a `Challenge`.
@@ -43,6 +51,7 @@ pub(super) fn hello(
     frame: &ClientFrame,
     nonce: [u8; 32],
     connection: ConnectionId,
+    access: &Access,
     out: &mut Vec<RelayOutput>,
 ) -> Verdict {
     let ClientFrame::Hello {
@@ -57,6 +66,15 @@ pub(super) fn hello(
     if !(OLDEST_PROTOCOL_VERSION..=PROTOCOL_VERSION).contains(&protocol) {
         return Err(RefusalReason::Protocol);
     }
+    // A cloud that requires a login refuses protocol 1 to 3 at once, also during the grace
+    // (criterion 41), and so is a `Hello` under 4 after a `Ticket`: no old app can link.
+    if protocol < PROTOCOL_VERSION
+        && (access.requires_login()
+            || access.tickets.contains_key(&connection)
+            || access.groups.contains_key(&connection))
+    {
+        return Err(RefusalReason::Protocol);
+    }
     out.push(RelayOutput::Send {
         connection,
         frame: RelayFrame::Challenge { nonce },
@@ -69,15 +87,8 @@ pub(super) fn hello(
     }))
 }
 
-/// `Proof` admits a current member at once; anyone else must offer a genesis or a claim next.
-pub(super) fn proof(
-    frame: &ClientFrame,
-    claimant: &Claimant,
-    rooms: &mut BTreeMap<RoomId, RoomLog>,
-    tombstones: &BTreeSet<RoomId>,
-    connection: ConnectionId,
-    out: &mut Vec<RelayOutput>,
-) -> Verdict {
+/// The signature of a `Proof` over `"curvyo-relay-v1" ‖ room ‖ nonce`.
+pub(super) fn verify_proof(frame: &ClientFrame, claimant: &Claimant) -> Result<(), RefusalReason> {
     let ClientFrame::Proof { signature } = frame else {
         return Err(RefusalReason::Protocol);
     };
@@ -86,13 +97,29 @@ pub(super) fn proof(
         &relay_proof_message(claimant.room, &claimant.nonce),
         signature,
     )
-    .map_err(|_| RefusalReason::NotAMember)?;
+    .map_err(|_| RefusalReason::NotAMember)
+}
+
+/// A verified `Proof` admits a current member at once; anyone else must offer a genesis or a
+/// claim next. Before membership: a deleted id, then the login rule (a room linked to an account
+/// that may not act, a device of such an account's group, no owner past the grace).
+pub(super) fn proof(
+    claimant: &Claimant,
+    rules: &Rules<'_>,
+    rooms: &mut BTreeMap<RoomId, RoomLog>,
+    connection: ConnectionId,
+    out: &mut Vec<RelayOutput>,
+) -> Verdict {
     // A deleted id is refused where membership is decided, once the proof verifies: nothing
     // about the room reaches an unproven connection and no genesis is ever read (ADR 17n3
     // decision 7).
-    if tombstones.contains(&claimant.room) {
+    if rules.tombstones.contains(&claimant.room) {
         return Err(RefusalReason::Deleted);
     }
+    let owner = rules.access.owners.get(&connection).copied();
+    rules
+        .access
+        .proof_refusal(claimant.room, owner, rules.now)?;
     let proven = Stage::Proven {
         room: claimant.room,
         member: claimant.member,
@@ -125,12 +152,16 @@ pub(super) fn proof(
 pub(super) fn genesis_or_claim(
     frame: &ClientFrame,
     claimant: &Claimant,
-    now: Millis,
+    rules: Rules<'_>,
     rooms: &mut BTreeMap<RoomId, RoomLog>,
-    tombstones: &BTreeSet<RoomId>,
     connection: ConnectionId,
     out: &mut Vec<RelayOutput>,
 ) -> Verdict {
+    let Rules {
+        access,
+        tombstones,
+        now,
+    } = rules;
     // A connection proven before the deletion must not create the id again: no entry is decoded.
     if tombstones.contains(&claimant.room) {
         return Err(RefusalReason::Deleted);
@@ -156,10 +187,16 @@ pub(super) fn genesis_or_claim(
     }));
     let Some(log) = rooms.get_mut(&claimant.room) else {
         let mut log = genesis(&entry, bytes, claimant.room)?;
+        // A required cloud creates no room without an owner, also during the grace; an owner
+        // links the room, its write following the keyring's.
+        let linked = access.link_genesis(connection, claimant.room)?;
         out.push(RelayOutput::Store(super::StoreOp::Keyring {
             room: claimant.room,
             entry: bytes.clone(),
         }));
+        if linked {
+            out.push(RelayOutput::Store(super::StoreOp::Links));
+        }
         log.admit(connection, claimant.member, claimant.since_seq, out);
         rooms.insert(claimant.room, log);
         return admitted;

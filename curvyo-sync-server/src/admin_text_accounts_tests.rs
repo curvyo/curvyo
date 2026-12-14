@@ -1,6 +1,6 @@
 //! The texts of the account commands, line by line (plan task B1.5, UX notes 14.7).
 
-use curvyo_account_core::{InstanceSettings, effective_login};
+use curvyo_account_core::{InstanceSettings, UnixTime, effective_login};
 
 use super::*;
 
@@ -13,6 +13,8 @@ fn account(name: &str, admin: bool, sessions: u64) -> AccountRow {
         last_sign_in: "2026-12-13".to_owned(),
         admin,
         sessions,
+        status: "enabled".to_owned(),
+        quota: None,
     }
 }
 
@@ -35,19 +37,19 @@ fn the_accounts_table_is_the_ux_table() {
     assert_eq!(
         lines.next(),
         Some(
-            "ACCOUNT                           PROVIDER  NAME  CREATED     LAST SIGN-IN  ADMIN  SESSIONS"
+            "ACCOUNT                           PROVIDER  NAME  CREATED     LAST SIGN-IN  ADMIN  SESSIONS  STATE"
         )
     );
     assert_eq!(
         lines.next(),
         Some(
-            "9c2e41d07b4a55c0de11aa98b2f310aa  keycloak  marc  2026-12-13  2026-12-13    yes           2"
+            "9c2e41d07b4a55c0de11aa98b2f310aa  keycloak  marc  2026-12-13  2026-12-13    yes           2  -"
         )
     );
     assert_eq!(
         lines.next(),
         Some(
-            "9c2e41d07b4a55c0de11aa98b2f310aa  keycloak  ben   2026-12-13  2026-12-13    -             0"
+            "9c2e41d07b4a55c0de11aa98b2f310aa  keycloak  ben   2026-12-13  2026-12-13    -             0  -"
         )
     );
     assert_eq!(accounts_table(&[]), "No accounts yet.");
@@ -128,8 +130,13 @@ fn settings_show_the_login_and_the_login_in_force_when_they_differ() {
         login: Login::Optional,
         ..InstanceSettings::default()
     };
-    let line =
-        |providers, https| login_line(&settings, effective_login(settings.login, providers, https));
+    let line = |providers, https| {
+        login_line(
+            &settings,
+            effective_login(settings.login, providers, https),
+            0,
+        )
+    };
     assert_eq!(line(1, true), "Login: optional");
     assert_eq!(
         line(1, false),
@@ -158,7 +165,11 @@ fn the_setting_answers_are_sentences() {
     };
     let now = |settings: &InstanceSettings, key, unreachable: &[&str]| {
         let unreachable: Vec<String> = unreachable.iter().map(|s| (*s).to_owned()).collect();
-        account_setting_now(key, settings, &unreachable)
+        let change = Change {
+            unreachable,
+            ..Change::default()
+        };
+        account_setting_now(key, settings, &change)
     };
     assert_eq!(
         now(&settings, SettingKey::Login, &[]),
@@ -183,4 +194,121 @@ fn the_setting_answers_are_sentences() {
         now(&settings, SettingKey::CreateOnFirstLogin, &[])
             .starts_with("New accounts are now created")
     );
+}
+
+/// UX notes 15.11 (b2a): the settings answers about required, the grace and the rooms.
+#[test]
+fn the_required_answers_say_what_happens_to_rooms_without_an_account() {
+    let required = InstanceSettings {
+        login: Login::Required,
+        grace_end: Some(UnixTime(1_799_798_400)),
+        ..InstanceSettings::default()
+    };
+    let change = |unlinked, now| Change {
+        rooms: Some(RoomCounts {
+            total: 40,
+            unlinked,
+            unlinked_bytes: 1_000,
+        }),
+        now,
+        ..Change::default()
+    };
+    assert_eq!(
+        account_setting_now(SettingKey::Login, &required, &change(12, 1_797_235_200)),
+        "Login is now required. 12 of 40 rooms have no account; they keep syncing until 2027-01-13 (30 days), then they are refused until an account links them. Their data stays."
+    );
+    assert_eq!(
+        account_setting_now(SettingKey::Login, &required, &change(0, 1_797_235_200)),
+        "Login is now required. Every room has an account."
+    );
+    assert_eq!(
+        account_setting_now(SettingKey::Login, &required, &change(3, 1_799_798_400)),
+        "Login is now required. 3 of 40 rooms have no account; they are refused now, until an account links them. Their data stays."
+    );
+    let optional = InstanceSettings {
+        login: Login::Optional,
+        ..InstanceSettings::default()
+    };
+    let back = Change {
+        was_required: true,
+        ..Change::default()
+    };
+    assert_eq!(
+        account_setting_now(SettingKey::Login, &optional, &back),
+        "Login is now optional. Rooms without an account sync again."
+    );
+    assert_eq!(
+        account_setting_now(SettingKey::GraceDays, &required, &Change::default()),
+        "The grace period is now 30 days. It starts when login becomes required."
+    );
+    let one = InstanceSettings {
+        grace_days: 1,
+        ..required
+    };
+    assert_eq!(
+        account_setting_now(SettingKey::GraceDays, &one, &Change::default()),
+        "The grace period is now 1 day. It starts when login becomes required."
+    );
+    assert_eq!(
+        account_setting_now(SettingKey::GraceEnd, &required, &Change::default()),
+        "Rooms without an account sync until 2027-01-13."
+    );
+    let effective = effective_login(Login::Required, 1, true);
+    assert_eq!(
+        login_line(&required, effective, 1_797_235_200),
+        "Login: required (rooms without an account sync until 2027-01-13)"
+    );
+    assert_eq!(
+        login_line(&required, effective, 1_799_798_400),
+        "Login: required (rooms without an account are refused since 2027-01-13)"
+    );
+    assert_eq!(grace_line(&required), "Grace period: 30 days");
+}
+
+/// UX notes 15.11 (b2a): disable lists the rooms it refuses, enable and quota are one line.
+#[test]
+fn the_account_commands_answer_in_the_note_s_words() {
+    let room = LinkedRoom {
+        room: "3fa9c2d1e07b4a55c0de11aa98b2f310".to_owned(),
+        bytes: 412_000_000,
+        last_write: 1_796_824_920,
+        members: 3,
+        online: 1,
+        also_used_by: vec!["ben".to_owned()],
+    };
+    let text = disabled_text(
+        true,
+        "9c2e41d07b4a55c0de11aa98b2f310aa",
+        "marc",
+        std::slice::from_ref(&room),
+    );
+    let mut lines = text.lines();
+    assert_eq!(
+        lines.next(),
+        Some("Disabled marc (9c2e41d0). Their sessions ended; these rooms are refused now:")
+    );
+    assert_eq!(
+        lines.next(),
+        Some("ROOM      SIZE     LAST WRITE  MEMBERS  ONLINE  ALSO USED BY")
+    );
+    assert_eq!(
+        lines.next(),
+        Some("3fa9c2d1  412 MB   2026-12-09        3       1  ben")
+    );
+    assert_eq!(lines.next(), None);
+    assert_eq!(disabled_text(false, "x", "marc", &[]), "Already disabled.");
+    assert_eq!(
+        disabled_text(true, "9c2e41d07b4a55c0de11aa98b2f310aa", "marc", &[]),
+        "Disabled marc (9c2e41d0). Their sessions ended. No room is linked to this account."
+    );
+    assert_eq!(
+        enabled_text(true, "9c2e41d07b4a55c0de11aa98b2f310aa", "marc"),
+        "Enabled marc (9c2e41d0). Their rooms are open again."
+    );
+    assert_eq!(enabled_text(false, "x", "marc"), "Not disabled.");
+    assert_eq!(
+        quota_text("marc", Some(5_000_000_000)),
+        "Quota of marc is now 5 GB."
+    );
+    assert_eq!(quota_text("marc", None), "marc has no quota now.");
 }

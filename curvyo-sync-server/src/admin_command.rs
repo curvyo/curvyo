@@ -2,30 +2,43 @@
 //! 7.6). It prints ids, sizes, counts and times, never a name or a content, and exits 0, 1 (the
 //! server said no or is not there) or 2 (the command line is wrong).
 
+use std::collections::BTreeMap;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::Duration;
 
-use curvyo_account_core::{Bytes, Login, SettingKey, SettingValue};
+use curvyo_account_core::{AccountId, Bytes, Login, QUOTA_MIN, SettingKey, SettingValue};
 
 use crate::admin_socket::ADMIN_SOCKET;
-use crate::admin_text::{approximate, parse_size, rooms_table, settings_lines, settings_now};
-use crate::admin_text_accounts::{accounts_table, identities_text};
-use crate::admin_wire::{ErrorWord, REQUEST_MAX, Reply, Request};
+use crate::admin_text::{approximate, rooms_table, settings_lines, settings_now};
+use crate::admin_text_accounts::{
+    Change, accounts_table, disabled_text, enabled_text, identities_text, quota_text,
+};
+use crate::admin_wire::{AccountRow, ErrorWord, REQUEST_MAX, Reply, Request};
 use crate::config::{Config, USAGE as SERVER_USAGE};
 use crate::store::{room_from_hex, room_hex};
+
+#[path = "admin_command_parse.rs"]
+mod values;
+use values::{quota_of, settings_set};
 
 /// The usage text of the `admin` command.
 pub const ADMIN_USAGE: &str = "usage: curvyo-sync-server admin rooms\n       \
      curvyo-sync-server admin delete-room <room id> --confirm <room id>\n       \
      curvyo-sync-server admin settings\n       \
      curvyo-sync-server admin settings set <room_quota|total_quota> <size|off>\n       \
-     curvyo-sync-server admin settings set login <off|optional>\n       \
+     curvyo-sync-server admin settings set login <off|optional|required>\n       \
+     curvyo-sync-server admin settings set grace_days <days>\n       \
+     curvyo-sync-server admin settings set grace_end <YYYY-MM-DD>\n       \
      curvyo-sync-server admin settings set create_on_first_login <on|off>\n       \
      curvyo-sync-server admin accounts\n       \
+     curvyo-sync-server admin disable <account>\n       \
+     curvyo-sync-server admin enable <account>\n       \
+     curvyo-sync-server admin quota <account> <size|none>\n       \
      curvyo-sync-server admin identities\n\
-     a size is a whole number with kB, MB, GB or TB (for example 5GB), or bytes; \
+     a size is a whole number with kB, MB, GB or TB (for example 5GB), or bytes; an account is its \
+     id or the first 8 or more hex digits of it; \
      add --data <directory> (or --config <file>) when the server's data directory is not the default";
 
 /// How long the command waits for the server's answer.
@@ -46,6 +59,12 @@ enum Command {
     },
     Accounts,
     Identities,
+    Disable(String),
+    Enable(String),
+    Quota {
+        account: String,
+        quota: Option<Bytes>,
+    },
 }
 
 /// The words of the command line apart from the flags `--data`, `--config` and `--confirm`.
@@ -81,6 +100,12 @@ fn parse(args: &[String]) -> Result<Parsed, String> {
         (["settings"], None) => Command::Settings,
         (["accounts"], None) => Command::Accounts,
         (["identities"], None) => Command::Identities,
+        (["disable", account], None) => Command::Disable((*account).to_owned()),
+        (["enable", account], None) => Command::Enable((*account).to_owned()),
+        (["quota", account, size], None) => Command::Quota {
+            account: (*account).to_owned(),
+            quota: quota_of(size)?,
+        },
         (["delete-room", id], Some(confirm)) => Command::DeleteRoom {
             id: (*id).to_owned(),
             confirm,
@@ -92,44 +117,6 @@ fn parse(args: &[String]) -> Result<Parsed, String> {
         _ => return Err("not a command".to_owned()),
     };
     Ok(Parsed { command, config })
-}
-
-fn settings_set(key: &str, value: &str) -> Result<Command, String> {
-    let key = match key {
-        "room_quota" => SettingKey::RoomQuota,
-        "total_quota" => SettingKey::TotalQuota,
-        "login" => SettingKey::Login,
-        "create_on_first_login" => SettingKey::CreateOnFirstLogin,
-        other => {
-            return Err(format!(
-                "{other} is not a setting (room_quota, total_quota, login or create_on_first_login)"
-            ));
-        }
-    };
-    let value = match key {
-        SettingKey::Login => match value {
-            "off" => SettingValue::Login(Login::Off),
-            "optional" => SettingValue::Login(Login::Optional),
-            other => return Err(format!("{other} is not a login: use off or optional")),
-        },
-        SettingKey::CreateOnFirstLogin => match value {
-            "on" => SettingValue::Flag(true),
-            "off" => SettingValue::Flag(false),
-            other => return Err(format!("{other} is not on or off")),
-        },
-        SettingKey::RoomQuota | SettingKey::TotalQuota if value == "off" => {
-            SettingValue::Quota(None)
-        }
-        SettingKey::RoomQuota | SettingKey::TotalQuota => {
-            let bytes = parse_size(value).ok_or_else(|| {
-                format!(
-                    "{value} is not a size: use a whole number with kB, MB, GB or TB, for example 5GB"
-                )
-            })?;
-            SettingValue::Quota(Some(Bytes(bytes)))
-        }
-    };
-    Ok(Command::SettingsSet { key, value })
 }
 
 /// Runs the command line after `admin`; the exit code. `lookup` reads the environment.
@@ -154,79 +141,162 @@ pub fn run(
             return 2;
         }
     };
-    let (request, shown) = match prepare(&parsed.command) {
+    let (request, shown) = match prepare(&parsed.command, &config.data) {
         Ok(prepared) => prepared,
-        Err(message) => {
+        Err((message, code)) => {
             let _ = writeln!(err, "{message}");
-            return 2;
+            return code;
         }
     };
     let reply = match exchange(&config.data, request) {
         Ok(reply) => reply,
-        Err(Failure::NoServer) => {
-            let _ = writeln!(
-                err,
-                "No Curvyo cloud is running on {}.",
-                config.data.display()
-            );
-            return 1;
-        }
-        Err(Failure::Broken) => {
-            let _ = writeln!(
-                err,
-                "The server did not answer as expected. Nothing was changed that it did not report."
-            );
+        Err(failure) => {
+            let _ = writeln!(err, "{}", failure.text(&config.data));
             return 1;
         }
     };
-    show(&shown, reply, out, err)
+    let names = if matches!(shown, Shown::Rooms) {
+        account_names(&config.data)
+    } else {
+        BTreeMap::new()
+    };
+    show(&shown, reply, &names, out, err)
 }
 
-/// The request to send and what it is about, or the refusal that needs no server: a room id that
-/// is none, or a confirmation that does not match.
-fn prepare(command: &Command) -> Result<(Request, Shown), String> {
+/// The request to send and what it is about, or the refusal that needs no change on the server:
+/// a room id that is none, a confirmation that does not match, an account that is not found.
+/// A refusal is its text and exit code.
+fn prepare(command: &Command, data: &Path) -> Result<(Request, Shown), (String, i32)> {
     Ok(match command {
         Command::Rooms => (Request::Rooms, Shown::Rooms),
         Command::Settings => (Request::Settings, Shown::Settings),
         Command::Accounts => (Request::Accounts, Shown::Accounts),
         Command::Identities => (Request::Identities, Shown::Identities),
-        Command::SettingsSet { key, value } => (
-            Request::SettingsSet {
-                key: *key,
-                value: *value,
-            },
-            Shown::SettingsSet(*key),
+        Command::SettingsSet { key, value } => {
+            // What the answer says about rooms depends on what the login was.
+            let was_required = *key == SettingKey::Login
+                && matches!(
+                    exchange(data, Request::Settings),
+                    Ok(Reply::Settings { settings, .. }) if settings.login == Login::Required
+                );
+            (
+                Request::SettingsSet {
+                    key: *key,
+                    value: *value,
+                },
+                Shown::SettingsSet(*key, was_required),
+            )
+        }
+        Command::Disable(arg) => (
+            Request::AccountDisable(resolve(data, arg)?),
+            Shown::Account(arg.clone()),
         ),
+        Command::Enable(arg) => (
+            Request::AccountEnable(resolve(data, arg)?),
+            Shown::Account(arg.clone()),
+        ),
+        Command::Quota { account, quota } => {
+            if quota.is_some_and(|q| q < QUOTA_MIN) {
+                return Err((
+                    "A quota is at least 1 MB. Nothing was changed.".to_owned(),
+                    2,
+                ));
+            }
+            (
+                Request::AccountQuota {
+                    account: resolve(data, account)?,
+                    quota: *quota,
+                },
+                Shown::Account(account.clone()),
+            )
+        }
         Command::DeleteRoom { id, confirm } => {
             let (id, confirm) = (id.to_ascii_lowercase(), confirm.to_ascii_lowercase());
             let room = room_from_hex(&id).ok_or_else(|| {
-                format!("{id} is not a room id (32 hex digits). Nothing was deleted.")
+                (
+                    format!("{id} is not a room id (32 hex digits). Nothing was deleted."),
+                    2,
+                )
             })?;
             if id != confirm {
-                return Err(
+                return Err((
                     "The confirmation does not match the room id. Nothing was deleted.".to_owned(),
-                );
+                    2,
+                ));
             }
             (Request::DeleteRoom(room), Shown::Deleted(room_hex(room)))
         }
     })
 }
 
+/// The account `text` names: its 32 hex digits or a unique prefix of at least 8 (display names
+/// are not unique), looked up in the server's `accounts`.
+fn resolve(data: &Path, text: &str) -> Result<AccountId, (String, i32)> {
+    let typed = text.to_ascii_lowercase();
+    let rows = match exchange(data, Request::Accounts) {
+        Ok(Reply::Accounts(rows)) => rows,
+        Ok(_) => return Err((not_understood(), 1)),
+        Err(failure) => return Err((failure.text(data), 1)),
+    };
+    let found: Vec<&AccountRow> =
+        if !typed.is_empty() && typed.bytes().all(|b| b.is_ascii_hexdigit()) {
+            rows.iter()
+                .filter(|r| r.account.starts_with(&typed))
+                .collect()
+        } else {
+            Vec::new()
+        };
+    match found.as_slice() {
+        [] => Err((format!("No account {text} on this cloud."), 1)),
+        [one] if typed.len() >= 8 => {
+            AccountId::parse(&one.account).ok_or_else(|| (not_understood(), 1))
+        }
+        [_] => Err((
+            format!("{text} is too short; give at least 8 hex digits."),
+            2,
+        )),
+        many => Err((
+            format!(
+                "{text} matches {} accounts; give at least 8 hex digits.",
+                many.len()
+            ),
+            2,
+        )),
+    }
+}
+
+/// The display name of each account, by its 32 hex digits; empty when the server does not say.
+fn account_names(data: &Path) -> BTreeMap<String, String> {
+    match exchange(data, Request::Accounts) {
+        Ok(Reply::Accounts(rows)) => rows.into_iter().map(|r| (r.account, r.name)).collect(),
+        _ => BTreeMap::new(),
+    }
+}
+
 /// What an answer is shown as.
 enum Shown {
     Rooms,
     Settings,
-    SettingsSet(SettingKey),
+    /// A setting changed, and whether login was required before.
+    SettingsSet(SettingKey, bool),
     Accounts,
     Identities,
     Deleted(String),
+    /// An account command; what the operator typed for the account.
+    Account(String),
 }
 
 /// Prints the reply; the exit code.
-fn show(shown: &Shown, reply: Reply, out: &mut impl Write, err: &mut impl Write) -> i32 {
+fn show(
+    shown: &Shown,
+    reply: Reply,
+    names: &BTreeMap<String, String>,
+    out: &mut impl Write,
+    err: &mut impl Write,
+) -> i32 {
     let (text, code) = match reply {
         Reply::Error(word) => error_text(shown, word),
-        reply => answer_text(shown, reply),
+        reply => answer_text(shown, reply, names),
     };
     let _ = if code == 0 {
         writeln!(out, "{text}")
@@ -237,9 +307,9 @@ fn show(shown: &Shown, reply: Reply, out: &mut impl Write, err: &mut impl Write)
 }
 
 /// The text and exit code of an answer that is not an error word.
-fn answer_text(shown: &Shown, reply: Reply) -> (String, i32) {
+fn answer_text(shown: &Shown, reply: Reply, names: &BTreeMap<String, String>) -> (String, i32) {
     match (shown, reply) {
-        (Shown::Rooms, Reply::Rooms(rooms)) => (rooms_table(&rooms), 0),
+        (Shown::Rooms, Reply::Rooms(rooms)) => (rooms_table(&rooms, names), 0),
         (
             Shown::Settings,
             Reply::Settings {
@@ -247,18 +317,24 @@ fn answer_text(shown: &Shown, reply: Reply) -> (String, i32) {
                 effective,
                 ..
             },
-        ) => (settings_lines(&settings, effective), 0),
+        ) => (settings_lines(&settings, effective, now_seconds()), 0),
         (
-            Shown::SettingsSet(key),
+            Shown::SettingsSet(key, was_required),
             Reply::Settings {
                 settings,
                 unreachable,
+                rooms,
                 ..
             },
-        ) => (
-            settings_now(*key, &settings, &unreachable.unwrap_or_default()),
-            0,
-        ),
+        ) => {
+            let change = Change {
+                unreachable: unreachable.unwrap_or_default(),
+                rooms,
+                was_required: *was_required,
+                now: now_seconds(),
+            };
+            (settings_now(*key, &settings, &change), 0)
+        }
         (Shown::Accounts, Reply::Accounts(rows)) => (accounts_table(&rows), 0),
         (
             Shown::Identities,
@@ -275,6 +351,24 @@ fn answer_text(shown: &Shown, reply: Reply) -> (String, i32) {
             ),
             0,
         ),
+        (
+            Shown::Account(_),
+            Reply::Disabled {
+                changed,
+                account,
+                name,
+                rooms,
+            },
+        ) => (disabled_text(changed, &account, &name, &rooms), 0),
+        (
+            Shown::Account(_),
+            Reply::Enabled {
+                changed,
+                account,
+                name,
+            },
+        ) => (enabled_text(changed, &account, &name), 0),
+        (Shown::Account(_), Reply::Quota { name, quota, .. }) => (quota_text(&name, quota), 0),
         _ => (not_understood(), 1),
     }
 }
@@ -282,13 +376,24 @@ fn answer_text(shown: &Shown, reply: Reply) -> (String, i32) {
 /// The text and exit code of an error word, by what was asked.
 fn error_text(shown: &Shown, word: ErrorWord) -> (String, i32) {
     match (shown, word) {
-        (Shown::SettingsSet(SettingKey::Login), ErrorWord::NoProvider) => (
+        (Shown::SettingsSet(SettingKey::Login, _), ErrorWord::NoProvider) => (
             "Login stays off: configure an OpenID provider first.".to_owned(),
             1,
         ),
-        (Shown::SettingsSet(SettingKey::Login), ErrorWord::NoHttps) => (
+        (Shown::SettingsSet(SettingKey::Login, _), ErrorWord::NoHttps) => (
             "Login stays off: sign-in needs an https public_url.".to_owned(),
             1,
+        ),
+        (Shown::SettingsSet(SettingKey::GraceEnd, _), ErrorWord::NotRequired) => (
+            "Login is not required; set grace_days instead.".to_owned(),
+            1,
+        ),
+        (Shown::SettingsSet(SettingKey::GraceEnd, _), ErrorWord::DayInThePast) => {
+            ("The date must be today or later.".to_owned(), 1)
+        }
+        (Shown::SettingsSet(SettingKey::GraceDays, _), ErrorWord::Invalid) => (
+            "The grace period is at most 365 days. Nothing was changed.".to_owned(),
+            2,
         ),
         (Shown::Deleted(id), ErrorWord::UnknownRoom) => {
             (format!("No room {id} on this server."), 1)
@@ -297,7 +402,14 @@ fn error_text(shown: &Shown, word: ErrorWord) -> (String, i32) {
             format!("The server cannot store, so room {id} was not deleted. Nothing was deleted."),
             1,
         ),
-        (Shown::SettingsSet(_), ErrorWord::Invalid) => (
+        (Shown::Account(arg), ErrorWord::UnknownAccount) => {
+            (format!("No account {arg} on this cloud."), 1)
+        }
+        (Shown::Account(_), ErrorWord::Invalid) => (
+            "A quota is at least 1 MB. Nothing was changed.".to_owned(),
+            2,
+        ),
+        (Shown::SettingsSet(..), ErrorWord::Invalid) => (
             "A quota is at least 1 MB and the room quota cannot be off. Nothing was changed."
                 .to_owned(),
             2,
@@ -329,6 +441,19 @@ enum Failure {
     Broken,
 }
 
+impl Failure {
+    /// What the operator reads.
+    fn text(&self, data: &Path) -> String {
+        match self {
+            Self::NoServer => format!("No Curvyo cloud is running on {}.", data.display()),
+            Self::Broken => {
+                "The server did not answer as expected. Nothing was changed that it did not report."
+                    .to_owned()
+            }
+        }
+    }
+}
+
 /// One request over the socket of `data`.
 fn exchange(data: &Path, request: Request) -> Result<Reply, Failure> {
     let mut stream = UnixStream::connect(data.join(ADMIN_SOCKET)).map_err(|_| Failure::NoServer)?;
@@ -344,149 +469,5 @@ fn exchange(data: &Path, request: Request) -> Result<Reply, Failure> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const ID: &str = "3fa9c2d1e07b4a55c0de11aa98b2f310";
-
-    fn words(line: &str) -> Vec<String> {
-        line.split_whitespace().map(str::to_owned).collect()
-    }
-
-    fn run_line(line: &str) -> (i32, String, String) {
-        let (mut out, mut err) = (Vec::new(), Vec::new());
-        let code = run(&words(line), |_| None, &mut out, &mut err);
-        (
-            code,
-            String::from_utf8(out).unwrap(),
-            String::from_utf8(err).unwrap(),
-        )
-    }
-
-    #[test]
-    fn the_command_lines_parse() {
-        let command = |line: &str| parse(&words(line)).map(|p| p.command);
-        assert_eq!(command("rooms"), Ok(Command::Rooms));
-        assert_eq!(command("settings"), Ok(Command::Settings));
-        assert_eq!(
-            command(&format!("delete-room {ID} --confirm {ID}")),
-            Ok(Command::DeleteRoom {
-                id: ID.to_owned(),
-                confirm: ID.to_owned()
-            })
-        );
-        assert_eq!(
-            command("settings set room_quota 5GB"),
-            Ok(Command::SettingsSet {
-                key: SettingKey::RoomQuota,
-                value: SettingValue::Quota(Some(Bytes(5_000_000_000)))
-            })
-        );
-        assert_eq!(
-            command("settings set total_quota off"),
-            Ok(Command::SettingsSet {
-                key: SettingKey::TotalQuota,
-                value: SettingValue::Quota(None)
-            })
-        );
-        for (line, key, value) in [
-            (
-                "settings set login optional",
-                SettingKey::Login,
-                SettingValue::Login(Login::Optional),
-            ),
-            (
-                "settings set login off",
-                SettingKey::Login,
-                SettingValue::Login(Login::Off),
-            ),
-            (
-                "settings set create_on_first_login on",
-                SettingKey::CreateOnFirstLogin,
-                SettingValue::Flag(true),
-            ),
-            (
-                "settings set create_on_first_login off",
-                SettingKey::CreateOnFirstLogin,
-                SettingValue::Flag(false),
-            ),
-        ] {
-            assert_eq!(
-                command(line),
-                Ok(Command::SettingsSet { key, value }),
-                "{line}"
-            );
-        }
-        assert_eq!(command("accounts"), Ok(Command::Accounts));
-        assert_eq!(command("identities"), Ok(Command::Identities));
-        let with_data = parse(&words("rooms --data /srv/curvyo")).unwrap();
-        assert_eq!(with_data.config, words("--data /srv/curvyo"));
-        for bad in [
-            "",
-            "rooms extra",
-            "delete-room",
-            &format!("delete-room {ID}"),
-            "settings set room_quota",
-            "settings set room_quota 5 GB",
-            "settings set login required",
-            "settings set login on",
-            "settings set create_on_first_login optional",
-            "settings set create_on_first_login true",
-            "accounts extra",
-            "settings set login on",
-            "settings set room_quota five",
-            "rooms --nope",
-            "rooms --data",
-            &format!("rooms --confirm {ID}"),
-        ] {
-            assert!(command(bad).is_err(), "{bad}");
-        }
-    }
-
-    /// UX notes 7.6: a confirmation that does not match is refused with exit 2 before anything is
-    /// sent; there is no server here, and the answer is not "no cloud is running" (exit 1).
-    #[test]
-    fn a_confirmation_that_does_not_match_sends_nothing() {
-        let data = tempfile::tempdir().unwrap();
-        let other = "0".repeat(32);
-        let line = format!(
-            "delete-room {ID} --confirm {other} --data {}",
-            data.path().display()
-        );
-        let (code, out, err) = run_line(&line);
-        assert_eq!(code, 2);
-        assert_eq!(out, "");
-        assert_eq!(
-            err,
-            "The confirmation does not match the room id. Nothing was deleted.\n"
-        );
-        let (code, _, err) = run_line(&format!(
-            "delete-room abc --confirm abc --data {}",
-            data.path().display()
-        ));
-        assert_eq!(code, 2);
-        assert!(err.starts_with("abc is not a room id"), "{err}");
-    }
-
-    #[test]
-    fn without_a_socket_no_cloud_is_running_and_the_exit_is_1() {
-        let data = tempfile::tempdir().unwrap();
-        let (code, out, err) = run_line(&format!("rooms --data {}", data.path().display()));
-        assert_eq!((code, out.as_str()), (1, ""));
-        assert_eq!(
-            err,
-            format!("No Curvyo cloud is running on {}.\n", data.path().display())
-        );
-    }
-
-    #[test]
-    fn a_wrong_command_line_prints_the_usage_and_exits_2() {
-        let (code, out, err) = run_line("frobnicate");
-        assert_eq!(code, 2);
-        assert_eq!(out, "");
-        assert!(
-            err.contains("usage: curvyo-sync-server admin rooms"),
-            "{err}"
-        );
-    }
-}
+#[path = "admin_command_tests.rs"]
+mod tests;

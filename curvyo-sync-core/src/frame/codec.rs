@@ -1,6 +1,9 @@
 //! What both directions of the frame codec share: tag bytes, reason tags and a field reader.
 
-use super::{FrameError, MAX_MESSAGE_LEN, NackReason, PairCloseReason, RecordKind, RefusalReason};
+use super::{
+    FrameError, LinkKind, LinkOutcome, MAX_MESSAGE_LEN, NackReason, PairCloseReason, RecordKind,
+    RefusalReason,
+};
 
 /// The number of pairing slots, `2^15`: a slot is below it.
 const SLOT_COUNT: u16 = 1 << 15;
@@ -23,6 +26,9 @@ pub(in crate::frame) mod tag {
     pub(in crate::frame) const BACKUP_PUT: u8 = 0x0f;
     pub(in crate::frame) const BACKUP_DELETE: u8 = 0x10;
     pub(in crate::frame) const DELETE_ROOM: u8 = 0x11;
+    pub(in crate::frame) const TICKET: u8 = 0x12;
+    pub(in crate::frame) const LINK: u8 = 0x13;
+    pub(in crate::frame) const DEVICE_GROUP: u8 = 0x14;
     pub(in crate::frame) const CHALLENGE: u8 = 0x81;
     pub(in crate::frame) const WELCOME: u8 = 0x82;
     pub(in crate::frame) const RELAY_KEYRING: u8 = 0x83;
@@ -40,6 +46,8 @@ pub(in crate::frame) mod tag {
     pub(in crate::frame) const BACKUP_DONE: u8 = 0x8f;
     pub(in crate::frame) const NACK: u8 = 0x90;
     pub(in crate::frame) const USAGE: u8 = 0x91;
+    pub(in crate::frame) const LINK_DONE: u8 = 0x92;
+    pub(in crate::frame) const GRACE: u8 = 0x93;
 }
 
 impl RecordKind {
@@ -76,6 +84,8 @@ impl RefusalReason {
             Self::Forbidden => 10,
             Self::Rate => 11,
             Self::Deleted => 12,
+            Self::LoginRequired => 13,
+            Self::AccountDisabled => 14,
         }
     }
 
@@ -93,6 +103,51 @@ impl RefusalReason {
             10 => Ok(Self::Forbidden),
             11 => Ok(Self::Rate),
             12 => Ok(Self::Deleted),
+            13 => Ok(Self::LoginRequired),
+            14 => Ok(Self::AccountDisabled),
+            _ => Err(FrameError::Malformed),
+        }
+    }
+}
+
+impl LinkKind {
+    pub(in crate::frame) fn tag(self) -> u8 {
+        match self {
+            Self::Group => 1,
+            Self::Room => 2,
+        }
+    }
+
+    pub(in crate::frame) fn from_tag(tag: u8) -> Result<Self, FrameError> {
+        match tag {
+            1 => Ok(Self::Group),
+            2 => Ok(Self::Room),
+            _ => Err(FrameError::Malformed),
+        }
+    }
+
+    /// The byte a `Link` signature covers: the wire tag.
+    pub(crate) fn signed_byte(self) -> u8 {
+        self.tag()
+    }
+}
+
+impl LinkOutcome {
+    pub(in crate::frame) fn tag(self) -> u8 {
+        match self {
+            Self::Done => 1,
+            Self::LinkedRoom => 2,
+            Self::LinkedAccount => 3,
+            Self::Store => 4,
+        }
+    }
+
+    pub(in crate::frame) fn from_tag(tag: u8) -> Result<Self, FrameError> {
+        match tag {
+            1 => Ok(Self::Done),
+            2 => Ok(Self::LinkedRoom),
+            3 => Ok(Self::LinkedAccount),
+            4 => Ok(Self::Store),
             _ => Err(FrameError::Malformed),
         }
     }

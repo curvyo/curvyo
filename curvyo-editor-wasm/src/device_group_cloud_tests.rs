@@ -1,0 +1,267 @@
+//! Tests of the device group against a cloud that requires a login (`specs/yccg-cloud` b2, Frage
+//! n3zg: A): a ticket, "Link to my account", the grace and the refusals the group shows.
+use std::collections::BTreeMap;
+
+use curvyo_sync_core::{
+    ClientFrame, ConnectionId, Gate, Login, MemoryStore, Owner, Relay, RelayOutput,
+};
+use curvyo_ui_core::cloud_access_text::Who;
+
+use super::*;
+
+const SERVER: &str = "wss://cloud.lan:443";
+const ROOM: [u8; 16] = [0x6e; 16];
+const ACCOUNT: [u8; 16] = [0xa1; 16];
+const START: u64 = 1_800_000_000_000;
+
+fn seeds(n: u8) -> SyncSeeds {
+    SyncSeeds {
+        identity: [n; 64],
+        nonce: [n.wrapping_add(100); 32],
+        entropy: [n.wrapping_add(200); 32],
+    }
+}
+
+fn gate(grace_end_ms: Option<u64>) -> Gate {
+    Gate {
+        login: grace_end_ms.map_or(Login::Open, |end| Login::Required {
+            grace_end: Millis(end),
+        }),
+        enabled: [Owner(ACCOUNT)].into_iter().collect(),
+    }
+}
+
+/// One device and a relay with the hub's ticket redemption.
+struct Cloud {
+    relay: Relay,
+    store: MemoryStore,
+    device: DeviceGroupGlue,
+    connection: Option<ConnectionId>,
+    tickets: BTreeMap<[u8; 32], Owner>,
+    now: u64,
+}
+
+impl Cloud {
+    fn new(grace_end_ms: Option<u64>, device: DeviceGroupGlue) -> Self {
+        Self {
+            relay: Relay::new().with_gate(gate(grace_end_ms)),
+            store: MemoryStore::new(),
+            device,
+            connection: None,
+            tickets: BTreeMap::new(),
+            now: START,
+        }
+    }
+
+    /// A ticket for the account, as `POST /api/ticket` hands it out.
+    fn ticket(&mut self, n: u8) -> ([u8; 16], [u8; 32]) {
+        self.tickets.insert([n; 32], Owner(ACCOUNT));
+        (ACCOUNT, [n; 32])
+    }
+
+    fn route(&mut self, out: Vec<RelayOutput>) {
+        let out = self.store.settle(out);
+        let now = Millis(self.now);
+        for output in out {
+            match output {
+                RelayOutput::Send { connection, frame } if Some(connection) == self.connection => {
+                    self.device.received(&frame.encode(), now);
+                }
+                RelayOutput::Close { connection } if Some(connection) == self.connection => {
+                    self.connection = None;
+                    self.device.disconnected(now);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn step(&mut self) -> bool {
+        let now = Millis(self.now);
+        let mut moved = false;
+        while let Some(action) = self.device.next_action() {
+            moved = true;
+            match action {
+                TransportAction::Connect(_) => {
+                    self.connection = Some(self.relay.connect());
+                    self.device.connected(now);
+                }
+                TransportAction::Send(bytes) => {
+                    let Some(connection) = self.connection else {
+                        continue;
+                    };
+                    if let Ok(ClientFrame::Ticket { ticket }) = ClientFrame::decode(&bytes) {
+                        let owner = self.tickets.remove(&ticket.0);
+                        let out = self.relay.ticket(connection, owner, now);
+                        self.route(out);
+                        continue;
+                    }
+                    let out = self.relay.receive(connection, &bytes, now, [9; 32]);
+                    self.route(out);
+                }
+                TransportAction::Close => {
+                    if let Some(connection) = self.connection.take() {
+                        let out = self.relay.disconnect(connection);
+                        self.route(out);
+                    }
+                }
+            }
+        }
+        moved
+    }
+
+    fn run(&mut self, ms: u64) {
+        let end = self.now + ms;
+        while self.now < end {
+            self.now += 50;
+            let out = self.relay.tick(Millis(self.now), 50);
+            self.route(out);
+            self.device.tick(Millis(self.now));
+            while self.step() {}
+        }
+    }
+
+    fn view(&self) -> serde_json::Value {
+        serde_json::from_str(&self.device.view_json(0, &[])).unwrap()
+    }
+
+    /// The gate changes under the connected devices, as the operator's switch does.
+    fn set_gate(&mut self, grace_end_ms: Option<u64>) {
+        let out = self.relay.set_gate(gate(grace_end_ms), Millis(self.now));
+        self.route(out);
+    }
+}
+
+fn group(n: u8) -> DeviceGroupGlue {
+    DeviceGroupGlue::create(SERVER, ROOM, "Desktop", &seeds(n), 11, Millis(START)).unwrap()
+}
+
+/// The device creates its group room on a cloud that does not ask for a login yet.
+fn made(grace_end_ms: Option<u64>) -> Cloud {
+    let mut cloud = Cloud::new(None, group(1));
+    cloud.run(500);
+    assert!(cloud.device.is_online());
+    cloud.set_gate(grace_end_ms);
+    cloud
+}
+
+#[test]
+fn a_browser_with_a_ticket_links_its_group_and_the_answer_is_taken_once() {
+    let mut cloud = Cloud::new(Some(START + 3_600_000), group(1));
+    let ticket = cloud.ticket(1);
+    cloud.device.prepare(Who::Browser, Some(ticket), None);
+    cloud.run(500);
+    assert!(cloud.device.is_online());
+    assert!(cloud.view()["access"].is_null());
+    assert_eq!(cloud.view()["admin"], true);
+
+    cloud.device.link_to_account().unwrap();
+    cloud.run(200);
+    assert_eq!(cloud.device.take_link_outcome(), "done");
+    assert_eq!(cloud.device.take_link_outcome(), "");
+    assert!(cloud.device.is_online(), "the answer is no refusal");
+    assert!(cloud.view()["access"].is_null());
+}
+
+#[test]
+fn a_linked_group_acts_for_the_account_without_a_ticket_after_the_grace() {
+    let mut cloud = Cloud::new(Some(START + 3_600_000), group(1));
+    let ticket = cloud.ticket(1);
+    cloud.device.prepare(Who::Browser, Some(ticket), None);
+    cloud.run(500);
+    cloud.device.link_to_account().unwrap();
+    cloud.run(200);
+    assert_eq!(cloud.device.take_link_outcome(), "done");
+
+    // The grace ends and the connection is dropped: the next one carries no ticket, only the
+    // group's name, and is admitted.
+    cloud.now = START + 3_700_000;
+    cloud.set_gate(Some(START + 3_600_000));
+    cloud.device.disconnected(Millis(cloud.now));
+    cloud.connection = None;
+    cloud.device.prepare(Who::Desktop, None, None);
+    cloud.run(3_000);
+    assert!(cloud.device.is_online());
+    assert_eq!(cloud.device.access_kind(), "");
+    assert!(cloud.view()["access"].is_null());
+    assert!(cloud.view()["grace"].is_null());
+}
+
+#[test]
+fn an_unlinked_desktop_sees_the_grace_line_then_the_refusal() {
+    let grace_end = START + 60_000;
+    let mut cloud = made(Some(grace_end));
+    cloud.device.prepare(Who::Desktop, None, None);
+    // The connection that was open when the gate changed is told its grace.
+    cloud.run(500);
+    let grace = cloud.view()["grace"].clone();
+    assert_eq!(grace["end"], grace_end / 1000);
+    assert!(
+        grace["line"]
+            .as_str()
+            .unwrap()
+            .starts_with("Your devices need an account on this cloud from ")
+    );
+    assert!(
+        grace["line"]
+            .as_str()
+            .unwrap()
+            .ends_with("web app at cloud.lan.")
+    );
+    assert!(
+        cloud.device.is_online(),
+        "local work and sync go on in the grace"
+    );
+
+    cloud.run(70_000);
+    assert_eq!(cloud.device.access_kind(), "login-required");
+    assert!(!cloud.device.is_online());
+    let view = cloud.view();
+    assert!(view["grace"].is_null());
+    assert_eq!(view["access"]["word"], "Login required");
+    assert_eq!(view["rows"][0]["seen"], "Login required");
+    assert!(
+        view["access"]["line"]
+            .as_str()
+            .unwrap()
+            .contains("Add a browser at cloud.lan as a device")
+    );
+}
+
+#[test]
+fn a_browser_whose_session_ended_says_sign_in_again_with_its_button() {
+    let mut cloud = made(Some(START + 1));
+    cloud.device.prepare(Who::SessionEnded, None, None);
+    cloud.now = START + 10_000;
+    cloud.device.disconnected(Millis(cloud.now));
+    cloud.connection = None;
+    cloud.run(3_000);
+    let view = cloud.view();
+    assert_eq!(view["access"]["word"], "Sign in again");
+    assert_eq!(view["access"]["signInAgain"], true);
+    assert_eq!(view["rows"][0]["seen"], "Sign in again");
+}
+
+#[test]
+fn a_disabled_account_closes_the_linked_group_at_once() {
+    let mut cloud = Cloud::new(Some(START + 3_600_000), group(1));
+    let ticket = cloud.ticket(1);
+    cloud.device.prepare(Who::Desktop, Some(ticket), None);
+    cloud.run(500);
+    cloud.device.link_to_account().unwrap();
+    cloud.run(200);
+    assert_eq!(cloud.device.take_link_outcome(), "done");
+
+    let mut disabled = gate(Some(START + 3_600_000));
+    disabled.enabled.clear();
+    let out = cloud.relay.set_gate(disabled, Millis(cloud.now));
+    cloud.route(out);
+    assert_eq!(cloud.device.access_kind(), "account-disabled");
+    assert_eq!(cloud.view()["access"]["word"], "Account disabled");
+    assert!(
+        cloud.view()["access"]["line"]
+            .as_str()
+            .unwrap()
+            .starts_with("The cloud admin disabled the account your devices belong to.")
+    );
+}

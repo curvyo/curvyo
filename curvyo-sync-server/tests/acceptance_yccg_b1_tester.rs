@@ -356,7 +356,7 @@ async fn b1_c22_admin_session_cannot_add_a_provider_or_an_admin() {
     let cloud = Cloud::start(&[Entry::new(KEY, &p)], ADMIN_ADMIN_1).await;
     let mut admin_browser = cloud.browser();
     assert_eq!(outcome_of(&admin_browser.signin(KEY).await), "ok");
-    assert_eq!(admin_browser.me().await["admin"], true);
+    assert_eq!(admin_browser.me().await["admin"], "active");
     let body =
         json!({"id": "evil", "issuer": "https://evil.example", "client_id": "x"}).to_string();
     for path in ["/api/admin/providers", "/api/admin/admins"] {
@@ -819,7 +819,7 @@ async fn b1_c111_nobody_named_means_nobody_is_admin() {
     create_accounts_on(&cloud);
     let mut b = cloud.browser();
     assert_eq!(outcome_of(&b.signin(KEY).await), "ok");
-    assert_eq!(b.me().await["admin"], false);
+    assert_eq!(b.me().await["admin"], "none");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
@@ -829,7 +829,7 @@ async fn b1_c111_a_named_subject_is_admin_at_sign_in() {
     let cloud = Cloud::start(&[Entry::new(KEY, &p)], ADMIN_ADMIN_1).await;
     let mut b = cloud.browser();
     assert_eq!(outcome_of(&b.signin(KEY).await), "ok");
-    assert_eq!(b.me().await["admin"], true);
+    assert_eq!(b.me().await["admin"], "active");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
@@ -862,7 +862,7 @@ async fn b1_c111_the_operator_learns_a_subject_and_a_removed_name_loses_admin_at
     cloud.boot().await;
     let mut admin_browser = cloud.browser();
     assert_eq!(outcome_of(&admin_browser.signin(KEY).await), "ok");
-    assert_eq!(admin_browser.me().await["admin"], true);
+    assert_eq!(admin_browser.me().await["admin"], "active");
     let value = session_of(&admin_browser);
     // Remove the name, restart: the session stays, the admin right goes.
     let text = config_text(&cloud, &p, "");
@@ -871,7 +871,7 @@ async fn b1_c111_the_operator_learns_a_subject_and_a_removed_name_loses_admin_at
     cloud.boot().await;
     let me = me_with_cookie(&cloud, &value).await;
     assert!(signed_in(&me), "the restart dropped the session: {me}");
-    assert_eq!(me["admin"], false, "a removed name kept admin: {me}");
+    assert_eq!(me["admin"], "renew", "a removed name kept admin: {me}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]

@@ -19,6 +19,38 @@ pub const SIGN_IN_INCOMPLETE: &str = "Sign-in did not complete. Try again.";
 /// A sign-out the cloud answered with a failure.
 pub const SIGN_OUT_FAILED: &str = "Could not sign out. Try again.";
 
+/// The outline button that links this browser's device group to the account (criterion 30).
+pub const LINK_TO_MY_ACCOUNT: &str = "Link to my account";
+/// The confirm's action button.
+pub const LINK: &str = "Link";
+/// The confirm's other button.
+pub const CANCEL: &str = "Cancel";
+/// The hidden status while a link runs.
+pub const LINKING: &str = "Linking...";
+/// The reason of the greyed Link button of a member who is no admin.
+pub const LINK_ONLY_ADMIN: &str = "Only an admin device can link My devices.";
+/// The state word of a linked device group, in the provider line.
+pub const LINKED_WORD: &str = "Linked";
+/// The tooltip of [`LINKED_WORD`]: criterion 30's sentence.
+pub const LINKED_TOOLTIP: &str =
+    "The cloud knows which rooms are yours and their sizes, not what is in them.";
+/// `linked-room`: the group room belongs to another account.
+pub const LINK_REFUSED_OTHER_ACCOUNT: &str =
+    "Not linked: these devices belong to another account on this cloud. Sign in with that account.";
+/// `linked-account`: this account has another device group.
+pub const LINK_REFUSED_OTHER_GROUP: &str =
+    "Not linked: this account already has other devices on this cloud. Ask your cloud admin.";
+/// `store`: the server could not save the link.
+pub const LINK_STORE_FAILED: &str = "Could not link: the cloud could not save it. Try again.";
+/// No answer to a link within 30 s.
+pub const LINK_TIMEOUT: &str = "Could not link: the server did not answer in time.";
+/// The accessible-name suffix of a signed-in group whose devices are linked.
+pub const DEVICES_LINKED_SUFFIX: &str = ", devices linked";
+/// The line of My devices when the sign-in ended and the sync pauses (criterion 42).
+pub const SESSION_ENDED_SYNC: &str =
+    "Your sign-in has ended. Changes wait on this device until you sign in again.";
+/// The outline button after [`SESSION_ENDED_SYNC`].
+pub const SIGN_IN_AGAIN: &str = "Sign in again";
 /// The longest wait the throttle text names, in minutes.
 const THROTTLE_MINUTES_MAX: u64 = 15;
 
@@ -52,11 +84,30 @@ pub fn provider_line(provider: &str, admin: bool) -> String {
 }
 
 /// The name of the signed-in group: "Signed in as Marc with Keycloak", ", admin" appended for an
-/// admin.
+/// admin and ", devices linked" once the device group is the account's.
 #[must_use]
-pub fn signed_in_group(name: &str, provider: &str, admin: bool) -> String {
-    let suffix = if admin { ", admin" } else { "" };
-    format!("Signed in as {name} with {provider}{suffix}")
+pub fn signed_in_group(name: &str, provider: &str, admin: bool, linked: bool) -> String {
+    let admin = if admin { ", admin" } else { "" };
+    let linked = if linked { DEVICES_LINKED_SUFFIX } else { "" };
+    format!("Signed in as {name} with {provider}{admin}{linked}")
+}
+
+/// The confirm of Link to my account (ux-notes 15.2): criterion 30's sentence with the account.
+#[must_use]
+pub fn link_confirm(account: &str) -> String {
+    format!(
+        "Link your devices to {account}? The cloud then knows which rooms are yours and their sizes, not what is in them. A device group belongs to one account."
+    )
+}
+
+/// The line of a signed-out browser while a grace runs (ux-notes 15.4): `end` is the first
+/// second the cloud refuses a device without an account, shown as its UTC day.
+#[must_use]
+pub fn grace_account_line(end: u64) -> String {
+    format!(
+        "Your devices need an account on this cloud from {}.",
+        crate::cloud_access_text::day_text(end)
+    )
 }
 
 /// "Signed in as Marc.": the hidden status after a return.
@@ -170,14 +221,87 @@ mod tests {
     #[test]
     fn the_signed_in_group_and_status_name_the_person() {
         assert_eq!(
-            signed_in_group("Marc", "Keycloak", false),
+            signed_in_group("Marc", "Keycloak", false, false),
             "Signed in as Marc with Keycloak"
         );
         assert_eq!(
-            signed_in_group("Marc", "Keycloak", true),
+            signed_in_group("Marc", "Keycloak", true, false),
             "Signed in as Marc with Keycloak, admin"
         );
         assert_eq!(signed_in_status("Marc"), "Signed in as Marc.");
+    }
+
+    #[test]
+    fn a_linked_group_says_so_in_its_name() {
+        assert_eq!(
+            signed_in_group("Marc", "Keycloak", false, true),
+            "Signed in as Marc with Keycloak, devices linked"
+        );
+        assert_eq!(
+            signed_in_group("Marc", "Keycloak", true, true),
+            "Signed in as Marc with Keycloak, admin, devices linked"
+        );
+    }
+
+    #[test]
+    fn the_link_texts_are_the_ux_notes_words() {
+        assert_eq!(LINK_TO_MY_ACCOUNT, "Link to my account");
+        assert_eq!(LINK, "Link");
+        assert_eq!(CANCEL, "Cancel");
+        assert_eq!(LINKING, "Linking...");
+        assert_eq!(LINK_ONLY_ADMIN, "Only an admin device can link My devices.");
+        assert_eq!(LINKED_WORD, "Linked");
+        assert_eq!(
+            LINKED_TOOLTIP,
+            "The cloud knows which rooms are yours and their sizes, not what is in them."
+        );
+        assert_eq!(DEVICES_LINKED_SUFFIX, ", devices linked");
+    }
+
+    #[test]
+    fn each_link_answer_has_its_own_text() {
+        assert_eq!(
+            LINK_REFUSED_OTHER_ACCOUNT,
+            "Not linked: these devices belong to another account on this cloud. Sign in with that account."
+        );
+        assert_eq!(
+            LINK_REFUSED_OTHER_GROUP,
+            "Not linked: this account already has other devices on this cloud. Ask your cloud admin."
+        );
+        assert_eq!(
+            LINK_STORE_FAILED,
+            "Could not link: the cloud could not save it. Try again."
+        );
+        assert_eq!(
+            LINK_TIMEOUT,
+            "Could not link: the server did not answer in time."
+        );
+    }
+
+    #[test]
+    fn the_link_confirm_carries_criterion_30s_sentence() {
+        assert_eq!(
+            link_confirm("marc"),
+            "Link your devices to marc? The cloud then knows which rooms are yours and their sizes, not what is in them. A device group belongs to one account."
+        );
+    }
+
+    #[test]
+    fn the_sign_in_again_texts_are_the_ux_notes_words() {
+        assert_eq!(
+            SESSION_ENDED_SYNC,
+            "Your sign-in has ended. Changes wait on this device until you sign in again."
+        );
+        assert_eq!(SIGN_IN_AGAIN, "Sign in again");
+    }
+
+    #[test]
+    fn the_grace_line_names_the_utc_day() {
+        // 2027-01-13 00:00:00 UTC.
+        assert_eq!(
+            grace_account_line(1_799_798_400),
+            "Your devices need an account on this cloud from 13 Jan 2027."
+        );
     }
 
     #[test]

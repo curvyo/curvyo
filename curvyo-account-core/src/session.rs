@@ -25,6 +25,30 @@ pub enum SessionKind {
     Browser,
 }
 
+/// What a session's admin rights are (`/api/me`'s `admin` word).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdminState {
+    /// It holds admin rights now.
+    Active,
+    /// It had them and they ended (the window, a restart, a removed name): signing in again
+    /// renews them.
+    Renew,
+    /// It never had them.
+    None,
+}
+
+impl AdminState {
+    /// The word of `/api/me`.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Active => "active",
+            Self::Renew => "renew",
+            Self::None => "none",
+        }
+    }
+}
+
 /// One session: stored by the SHA-256 of its token, never the token.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Session {
@@ -70,6 +94,18 @@ impl Session {
             self.last_use = rounded;
         }
         moved
+    }
+
+    /// The admin rights of the session at `now` in a process that started at `started`.
+    #[must_use]
+    pub fn admin_state(&self, now: UnixTime, started: UnixTime) -> AdminState {
+        if self.admin(now, started) {
+            AdminState::Active
+        } else if self.admin_until.is_some() {
+            AdminState::Renew
+        } else {
+            AdminState::None
+        }
     }
 
     /// Whether it holds admin rights at `now` in a process that started at `started`: the window
@@ -157,12 +193,15 @@ impl Sessions {
         before - self.by_hash.len()
     }
 
-    /// Ends the admin rights of every session; how many held one. A server calls it at start,
-    /// so a restart drops every right whatever the clock says.
-    pub fn end_admin_rights(&mut self) -> usize {
+    /// Ends the admin rights of every session that held them, as of `started`: their end becomes
+    /// the start time, so none is active (a right needs a sign-in after the start) and `/api/me`
+    /// still says `renew`. How many changed. A server calls it at start, so a restart drops every
+    /// right whatever the clock says.
+    pub fn end_admin_rights(&mut self, started: UnixTime) -> usize {
         let mut ended = 0;
         for session in self.by_hash.values_mut() {
-            if session.admin_until.take().is_some() {
+            if session.admin_until.is_some_and(|until| until != started) {
+                session.admin_until = Some(started);
                 ended += 1;
             }
         }

@@ -3,11 +3,44 @@
 use std::collections::BTreeMap;
 
 use crate::ids::{AccountId, ProviderId};
+use crate::settings::Bytes;
 use crate::time::Day;
 
 /// The most accounts one cloud holds (ADR k68q note 2026-12-14 decision 4); one more is refused
 /// with the reason `full`.
 pub const ACCOUNTS_MAX: usize = 10_000;
+
+/// Whether an account may act (ADR k68q note 2026-12-14 (b2)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AccountStatus {
+    /// It signs in and its devices sync.
+    #[default]
+    Enabled,
+    /// The admin disabled it: no sign-in, no ticket, its devices and rooms are refused.
+    Disabled,
+    /// Its deletion began and is not finished (slice b2b writes it); it never counts as enabled.
+    Deleting,
+}
+
+impl AccountStatus {
+    /// The word of the file.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Enabled => "enabled",
+            Self::Disabled => "disabled",
+            Self::Deleting => "deleting",
+        }
+    }
+
+    /// The status of a file's word.
+    #[must_use]
+    pub fn from_word(word: &str) -> Option<Self> {
+        [Self::Enabled, Self::Disabled, Self::Deleting]
+            .into_iter()
+            .find(|s| s.word() == word)
+    }
+}
 
 /// One account: nothing but what the sign-in needs (no e-mail, group, picture or provider token).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +59,18 @@ pub struct Account {
     pub created: Day,
     /// The day of the latest sign-in.
     pub last_sign_in: Day,
+    /// The most its linked rooms store together; none is unlimited (at least `QUOTA_MIN`).
+    pub quota: Option<Bytes>,
+    /// Whether it may act.
+    pub status: AccountStatus,
+}
+
+impl Account {
+    /// Whether the account may sign in and its devices may act.
+    #[must_use]
+    pub fn enabled(&self) -> bool {
+        self.status == AccountStatus::Enabled
+    }
 }
 
 /// Why an account is not added to the table.
@@ -91,6 +136,11 @@ impl Accounts {
             .by_identity
             .get(&(issuer.to_owned(), subject.to_owned()))?;
         self.by_id.get(id)
+    }
+
+    /// The account with `id`, to change its status or quota (its identity stays).
+    pub fn get_mut(&mut self, id: &AccountId) -> Option<&mut Account> {
+        self.by_id.get_mut(id)
     }
 
     /// Sets the latest sign-in day of `id`; `false` when there is no such account.

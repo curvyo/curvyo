@@ -6,8 +6,9 @@ use std::net::IpAddr;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use curvyo_account_core::audit::{Event, Failure, Limit, line};
+use curvyo_account_core::audit::{Actor, Event, Failure, Limit, line};
 use curvyo_account_core::jwks::{JWKS_REFRESH_MIN, JwksRefresh, jwk_allowed};
+use curvyo_account_core::links_file::{LinkKind, RoomRef};
 use curvyo_account_core::refused::{REFUSED_KEPT, REFUSED_WINDOW, Reason, RefusedList};
 use curvyo_account_core::{AccountId, ProviderId, Reference, Seconds, SettingKey, UnixTime};
 use serde_json::json;
@@ -153,11 +154,12 @@ fn a_reason_has_its_word() {
         (Reason::EmailDomain, "email-domain"),
         (Reason::Group, "group"),
         (Reason::Full, "full"),
+        (Reason::Disabled, "disabled"),
     ] {
         assert_eq!(reason.word(), word);
         assert_eq!(Reason::from_word(word), Some(reason));
     }
-    assert_eq!(Reason::from_word("disabled"), None);
+    assert_eq!(Reason::from_word("gone"), None);
 }
 
 /// Every event once, in the order of the golden file.
@@ -235,12 +237,57 @@ fn events() -> Vec<Event> {
     ]
 }
 
+/// The events of slice b2, in the order of the golden file after the first twelve.
+fn b2_events() -> Vec<Event> {
+    let marc = AccountId::parse("00112233445566778899aabbccddeeff").unwrap();
+    let kc = || ProviderId::new("keycloak").unwrap();
+    let v4 = |last: u8| -> IpAddr { format!("203.0.113.{last}").parse().unwrap() };
+    let reference = |text: &str| Reference::parse(text).unwrap();
+    vec![
+        Event::SettingsSet {
+            key: SettingKey::GraceDays,
+        },
+        Event::SettingsSet {
+            key: SettingKey::GraceEnd,
+        },
+        Event::RoomLinked {
+            account: marc,
+            room: RoomRef([0x0a; 16]),
+            kind: LinkKind::Group,
+        },
+        Event::RoomLinked {
+            account: marc,
+            room: RoomRef([0xb0; 16]),
+            kind: LinkKind::Room,
+        },
+        Event::AccountDisabled {
+            account: marc,
+            by: Actor::Operator,
+        },
+        Event::AccountEnabled {
+            account: marc,
+            by: Actor::Account(AccountId([0x77; 16])),
+        },
+        Event::AccountQuota {
+            account: marc,
+            by: Actor::Operator,
+        },
+        Event::SigninRefused {
+            provider: kc(),
+            source: v4(9),
+            reason: Reason::Disabled,
+            reference: reference("k7qd"),
+        },
+    ]
+}
+
 /// Criterion 39: the exact lines, keys in order, each ended by `\n`, nothing but fixed words,
 /// hex, addresses and configured ids.
 #[test]
 fn the_audit_lines_are_the_golden_file() {
     let golden = include_str!("fixtures/audit_v1_lines.txt");
-    let lines: String = events()
+    let lines: String = [events(), b2_events()]
+        .concat()
         .iter()
         .enumerate()
         .map(|(n, e)| line(T.plus(Seconds(n as u64)), e))
@@ -267,6 +314,8 @@ fn every_failure_reason_and_setting_key_has_its_word() {
         (SettingKey::TotalQuota, "total_quota"),
         (SettingKey::Login, "login"),
         (SettingKey::CreateOnFirstLogin, "create_on_first_login"),
+        (SettingKey::GraceDays, "grace_days"),
+        (SettingKey::GraceEnd, "grace_end"),
     ] {
         let text = line(T, &Event::SettingsSet { key });
         assert_eq!(

@@ -45,7 +45,7 @@ pub(crate) struct AppState {
     /// The login in force, which the well-known document shows (the accounts task publishes it).
     pub(crate) login: watch::Receiver<Effective>,
     /// The accounts task, which every sign-in route asks.
-    pub(crate) accounts: mpsc::UnboundedSender<ToAccounts>,
+    pub(crate) accounts: mpsc::Sender<ToAccounts>,
     /// The configured `OpenID` providers.
     pub(crate) oidc: Arc<Registry>,
 }
@@ -58,7 +58,7 @@ impl AppState {
         stop: watch::Receiver<bool>,
         web: WebApp,
         login: watch::Receiver<Effective>,
-        (accounts, oidc): (mpsc::UnboundedSender<ToAccounts>, Arc<Registry>),
+        (accounts, oidc): (mpsc::Sender<ToAccounts>, Arc<Registry>),
     ) -> Self {
         Self {
             hub,

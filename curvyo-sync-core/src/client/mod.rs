@@ -5,6 +5,7 @@
 //! [`ClientOutput::Close`]), feeds received messages and the time in, sends the bytes that come
 //! out, and applies the [`SessionEvent`]s to its document. No document type appears here.
 
+mod account;
 mod answers;
 mod api;
 mod confirm;
@@ -21,7 +22,9 @@ use curvyo_crypto_core::keyring::{Entry, Keyring};
 use curvyo_crypto_core::{EpochKey, InviteKey, MemberId};
 
 use crate::entropy::Entropy;
-use crate::frame::{ClientFrame, ConnectionId, NackReason, PROTOCOL_VERSION, RecordKind, RoomId};
+use crate::frame::{
+    ClientFrame, ConnectionId, LinkKind, NackReason, PROTOCOL_VERSION, RecordKind, RoomId,
+};
 use crate::time::Millis;
 pub use api::{
     ClientOutput, InviteSecret, SessionConfig, SessionError, SessionEvent, SessionStart,
@@ -138,6 +141,17 @@ pub struct ClientSession {
     /// The `Challenge` nonce of the open connection, which a `DeleteRoom` signs.
     nonce: Option<[u8; 32]>,
     deletion: Deletion,
+    /// The login ticket the next connection sends first, and the account it stands for.
+    ticket: Option<[u8; 32]>,
+    account: Option<[u8; 16]>,
+    /// The account of the ticket the open connection sent, if it sent one.
+    ticketed: Option<[u8; 16]>,
+    /// The device group room named in the first frame of the open connection, and the one the
+    /// next connection names.
+    grouped: Option<RoomId>,
+    device_group: Option<RoomId>,
+    /// What to link this room to the account as, until the relay answers.
+    link_goal: Option<LinkKind>,
     out: Vec<ClientOutput>,
 }
 
@@ -216,6 +230,12 @@ impl ClientSession {
             usage: None,
             nonce: None,
             deletion: Deletion::None,
+            ticket: None,
+            account: None,
+            ticketed: None,
+            grouped: None,
+            device_group: None,
+            link_goal: None,
             out: vec![ClientOutput::Connect],
         })
     }
@@ -329,6 +349,7 @@ impl ClientSession {
         self.link.heard(now);
         self.state = State::Handshake;
         self.reset_pings();
+        self.send_ticket();
         self.send(&ClientFrame::Hello {
             protocol: self.protocol,
             room: self.room,
@@ -422,6 +443,8 @@ impl ClientSession {
         }
         self.peers.clear();
         self.nonce = None;
+        self.ticketed = None;
+        self.grouped = None;
         for connection in self.presence.forget_all() {
             self.event(SessionEvent::PresenceGone { connection });
         }

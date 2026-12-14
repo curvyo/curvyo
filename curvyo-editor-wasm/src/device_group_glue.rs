@@ -15,6 +15,7 @@ use curvyo_sync_core::{
     SessionError, SessionStart, SnapshotAssembler, Target, reconcile,
 };
 
+use crate::cloud_access::CloudAccess;
 use crate::session::{SyncSeeds, TransportAction};
 
 use self::fonts::FontSync;
@@ -146,6 +147,8 @@ pub struct DeviceGroupGlue {
     /// The same for a library update (ADR 0040 decision 11 for `library.loro`).
     newer_library: bool,
     notices: VecDeque<String>,
+    /// What this connection knows of the cloud's login rule (`specs/yccg-cloud` b2).
+    cloud: CloudAccess,
     now: Millis,
     revision: u32,
 }
@@ -251,6 +254,9 @@ impl DeviceGroupGlue {
         };
         let mut client = new_client(room, start, since_seq, saved, peer, now)?;
         client.use_workspace_snapshots();
+        // The group room names itself: a device of a linked group acts for its account (Frage
+        // n3zg: A), also before it holds a ticket.
+        client.name_device_group(RoomId(room));
         let list = DevicesList::new(peer);
         let library = LibraryList::new(peer);
         let mut glue = Self {
@@ -292,6 +298,7 @@ impl DeviceGroupGlue {
             newer_list: false,
             newer_library: false,
             notices: VecDeque::new(),
+            cloud: CloudAccess::default(),
             now,
             revision: 1,
         };
@@ -315,6 +322,12 @@ impl DeviceGroupGlue {
         self.client.network_back(now);
         self.pump();
         true
+    }
+
+    /// The relay address the group lives on: the only relay that is told the group's room.
+    #[must_use]
+    pub fn server(&self) -> &str {
+        &self.server
     }
 
     /// The group room.
@@ -362,6 +375,48 @@ impl DeviceGroupGlue {
     /// The next transport action.
     pub fn next_action(&mut self) -> Option<TransportAction> {
         self.actions.pop_front()
+    }
+
+    /// What the next connection presents to the cloud (ux-notes 15.0): who this device is to it
+    /// and a login `ticket` for `account` with what to link as. The group names its own room
+    /// itself. Called by the transport before the socket opens.
+    pub fn prepare(
+        &mut self,
+        who: curvyo_ui_core::cloud_access_text::Who,
+        ticket: Option<([u8; 16], [u8; 32])>,
+        link: Option<curvyo_sync_core::LinkKind>,
+    ) {
+        let room = self.room;
+        self.cloud
+            .prepare(&mut self.client, Some(room), who, ticket, link);
+        self.bump();
+    }
+
+    /// Links the group room to the account of this connection's ticket ("Link to my account").
+    /// The answer is `link_outcome` once the relay has sent it.
+    ///
+    /// # Errors
+    /// `NotAdmin` or `NotAMember` as [`ClientSession::link_to_account`]; `Ended` after a refusal.
+    pub fn link_to_account(&mut self) -> Result<(), SessionError> {
+        self.client
+            .link_to_account(curvyo_sync_core::LinkKind::Group)?;
+        self.pump();
+        Ok(())
+    }
+
+    /// The relay's answer to the last `Link` of this group, taken: `done`, `linked-room`,
+    /// `linked-account`, `store`, or empty when none came.
+    pub fn take_link_outcome(&mut self) -> &'static str {
+        self.cloud.take_link_outcome()
+    }
+
+    /// What the cloud refused this group connection, if it did (`login-required`,
+    /// `account-disabled`, `needs-newer`); empty otherwise.
+    #[must_use]
+    pub fn access_kind(&self) -> &'static str {
+        self.cloud
+            .access()
+            .map_or("", curvyo_ui_core::cloud_access_text::Access::name)
     }
 
     /// The socket opened.
@@ -569,7 +624,8 @@ impl DeviceGroupGlue {
             epoch_keys: Vec::new(),
         };
         // The session that is replaced never held a key, so it sealed nothing under its seeds.
-        if let Ok(client) = new_client(self.room.0, start, 0, self.seeds, self.peer, now) {
+        if let Ok(mut client) = new_client(self.room.0, start, 0, self.seeds, self.peer, now) {
+            client.name_device_group(self.room);
             self.client = client;
             self.retries = Some((left.saturating_sub(1), None));
         }
@@ -724,6 +780,10 @@ mod view;
 #[cfg(test)]
 #[path = "device_group_glue_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "device_group_cloud_tests.rs"]
+mod cloud_tests;
 
 #[cfg(test)]
 #[path = "device_group_library_tests.rs"]

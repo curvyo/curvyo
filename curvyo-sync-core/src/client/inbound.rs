@@ -61,6 +61,8 @@ impl ClientSession {
             RelayFrame::Nack { client_id, reason } => self.on_nack(client_id, reason, now),
             RelayFrame::Pong => self.on_pong(now),
             RelayFrame::Usage { used, quota } => self.on_usage(used, quota),
+            RelayFrame::LinkDone { outcome } => self.on_link_done(outcome),
+            RelayFrame::Grace { end } => self.event(SessionEvent::Grace { end }),
             // Pairing and backup frames belong to their own connections, never to a room
             // session.
             RelayFrame::PairSlot { .. }
@@ -265,6 +267,7 @@ impl ClientSession {
             self.event(SessionEvent::WaitingForMember);
         }
         self.presence.resend();
+        self.link_if_wanted();
         self.after_keyring_change(now);
         if let Start::Share { uploaded, .. } = &mut self.start {
             // Criterion 1 (b): sharing uploads the sealed state as the first snapshot.

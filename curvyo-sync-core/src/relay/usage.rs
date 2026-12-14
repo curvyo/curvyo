@@ -37,7 +37,7 @@ impl Relay {
                 .sum(),
             None => 0,
         };
-        self.quotas.allowance(others)
+        self.owner_allowance(room, self.quotas.allowance(others))
     }
 
     /// Whether `room` may store a record of `len` more bytes.

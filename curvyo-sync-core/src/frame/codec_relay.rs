@@ -4,12 +4,14 @@ use curvyo_crypto_core::MemberId;
 
 use super::codec::{Reader, slot, tag};
 use super::{
-    ConnectionId, FrameError, NackReason, PairCloseReason, RecordKind, RefusalReason, RelayFrame,
+    ConnectionId, FrameError, LinkOutcome, NackReason, PairCloseReason, RecordKind, RefusalReason,
+    RelayFrame,
 };
 
 impl RelayFrame {
     /// The message bytes.
     #[must_use]
+    #[allow(clippy::too_many_lines)] // one arm per frame: a split would hide the wire layout
     pub fn encode(&self) -> Vec<u8> {
         let mut out = Vec::new();
         match self {
@@ -105,6 +107,14 @@ impl RelayFrame {
                 out.extend_from_slice(&used.to_le_bytes());
                 out.extend_from_slice(&quota.to_le_bytes());
             }
+            Self::LinkDone { outcome } => {
+                out.push(tag::LINK_DONE);
+                out.push(outcome.tag());
+            }
+            Self::Grace { end } => {
+                out.push(tag::GRACE);
+                out.extend_from_slice(&end.to_le_bytes());
+            }
         }
         out
     }
@@ -181,6 +191,10 @@ impl RelayFrame {
                 used: reader.u64()?,
                 quota: reader.u64()?,
             },
+            tag::LINK_DONE => Self::LinkDone {
+                outcome: LinkOutcome::from_tag(reader.u8()?)?,
+            },
+            tag::GRACE => Self::Grace { end: reader.u64()? },
             _ => return Err(FrameError::Malformed),
         };
         reader.finish()?;

@@ -3,6 +3,7 @@
 //! use, the full and cannot-store states, "Delete from server" and "Deleted on the server".
 
 use curvyo_sync_core::{NackReason, SessionError};
+use curvyo_ui_core::cloud_access_text as access_texts;
 use curvyo_ui_core::cloud_storage_text as texts;
 use curvyo_ui_core::share_text::JoinRefusal;
 use curvyo_ui_core::sharing_text::{PersonDevice, UNNAMED_DEVICE, group_people};
@@ -25,6 +26,14 @@ pub(super) fn blocked_state(link: &SyncLink) -> Option<Blocked> {
         return Some(Blocked {
             state: texts::DELETED_STATE.to_owned(),
             word: texts::DELETED_STATE.to_owned(),
+        });
+    }
+    if let Some(access) = link.cloud.access() {
+        // The cloud refused this device (ux-notes 15.4): its state word takes the place.
+        let who = link.cloud.who();
+        return Some(Blocked {
+            state: access_texts::state_text(access, who, link.client.waiting()),
+            word: access.word(who).to_owned(),
         });
     }
     if link.ended.is_some() || !link.online {

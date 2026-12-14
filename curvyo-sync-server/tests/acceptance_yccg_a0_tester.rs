@@ -317,6 +317,9 @@ async fn c128_probe_of_an_empty_server_sends_only_hello_proof_ping_and_leaves_by
 /// The data directory's marker and lock (plan task A4), written by every start; not room data.
 fn server_owned(path: &std::path::Path) -> bool {
     path.file_name().is_some_and(|n| {
-        n == curvyo_sync_server::MARKER || n == curvyo_sync_server::LOCK || n == "admin.sock"
+        n == curvyo_sync_server::MARKER
+            || n == curvyo_sync_server::LOCK
+            || n == "admin.sock"
+            || n == "admin.sock.d"
     })
 }

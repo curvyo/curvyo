@@ -6,12 +6,16 @@ mod admission;
 mod backups;
 mod bodies;
 mod delete;
+mod gate;
 mod guard;
 mod limits;
+mod link;
 mod memory_store;
+mod owner;
 mod pair_slots;
 mod quota;
 mod records;
+mod refusal;
 mod room;
 mod room_snapshot;
 mod snapshot;
@@ -26,6 +30,7 @@ pub use backups::{BACKUP_RECORD_MAX, Backups, StoredBackup};
 pub use bodies::{
     IndexEntry, RoomIndex, SnapshotIndex, StoredRead, StoredRecord, StoredRoom, StreamTag,
 };
+pub use gate::{Gate, Login, Owner, RoomLink};
 pub use guard::REFUSED_HELLO_WAIT_MS;
 pub use limits::{
     ADMISSION_MS, FAILED_PROOF_WINDOW_MS, FAILED_PROOFS, LimitConfig, Limits, RECORD_BURST,
@@ -43,6 +48,7 @@ use crate::frame::{
     ClientFrame, ConnectionId, FrameError, NackReason, RefusalReason, RelayFrame, RoomId,
 };
 use crate::time::Millis;
+use gate::Access;
 use quota::UsageSent;
 use room::Handled;
 
@@ -120,6 +126,10 @@ pub enum StoreOp {
         /// The room.
         room: RoomId,
     },
+    /// The room links changed (a `Link`, a genesis of an owned room, a deleted linked room): the
+    /// server writes [`Relay::links`] whole. A failed write is told to
+    /// [`Relay::links_failed`].
+    Links,
     /// Delete the room (ADR 17n3 decision 7): the server writes the tombstone, then removes the
     /// room's directory. A failure before the tombstone is a store failure (the room comes
     /// back); one after it is the server's to log, the deletion stands.
@@ -202,8 +212,10 @@ pub struct Relay {
     usage: BTreeMap<ConnectionId, UsageSent>,
     /// The ids of deleted rooms: never created again (ADR 17n3 decision 7).
     tombstones: BTreeSet<RoomId>,
-    /// The deletion whose store write is being carried out, for a failure to undo.
-    deleting: Option<delete::Deleting>,
+    /// The deletions whose store writes are being carried out, for a failure to undo.
+    deleting: Vec<delete::Deleting>,
+    /// The login rule, the room links and the owner of each connection.
+    access: Access,
 }
 
 impl Relay {
@@ -233,6 +245,10 @@ impl Relay {
     #[must_use]
     pub fn with_tombstones(mut self, tombstones: impl IntoIterator<Item = RoomId>) -> Self {
         self.tombstones.extend(tombstones);
+        let tombstones = &self.tombstones;
+        self.access
+            .links
+            .retain(|room, _| !tombstones.contains(room));
         self
     }
 
@@ -269,6 +285,9 @@ impl Relay {
         self.usage.remove(&connection);
         self.connections.remove(&connection);
         self.protocols.remove(&connection);
+        self.access.owners.remove(&connection);
+        self.access.tickets.remove(&connection);
+        self.access.groups.remove(&connection);
         if let Some(limits) = self.limits.as_mut() {
             limits.closed(connection);
         }
@@ -299,7 +318,8 @@ impl Relay {
     ) -> Vec<RelayOutput> {
         let mut out = Vec::new();
         self.writing = None;
-        self.deleting = None;
+        self.deleting.clear();
+        self.access.clear_linking();
         if let Some((reason, _)) = self.refusing.remove(&connection) {
             self.refused_at_first(connection, reason, bytes, &mut out);
             return out;
@@ -327,8 +347,13 @@ impl Relay {
                 if let (Stage::Admitted { .. }, Some(limits)) = (next, self.limits.as_mut()) {
                     limits.admitted(connection);
                 }
+                // A claim makes the identity a member only now: its group, if any, gives its owner.
+                if let (Stage::Proven { member, .. }, Stage::Admitted { .. }) = (stage, next) {
+                    self.settle_owner(connection, &member);
+                }
                 if let Stage::Admitted { room, .. } = next {
                     self.usage_after_welcome(connection, room, now, &mut out);
+                    self.grace_after_welcome(connection, now, &mut out);
                 }
                 self.connections.insert(connection, next);
             }
@@ -342,6 +367,9 @@ impl Relay {
                 }
                 self.refuse(connection, reason, &mut out);
             }
+        }
+        if self.access.owners_stale {
+            self.refresh_owners(now, true, &mut out);
         }
         self.close_removed(&mut out);
         out
@@ -357,45 +385,70 @@ impl Relay {
         nonce: [u8; 32],
         out: &mut Vec<RelayOutput>,
     ) -> Result<Option<Stage>, RefusalReason> {
+        // A `Ticket` is the hub's, before anything routes: here it is out of place. A
+        // `DeviceGroup` is the first frame of a connection without a ticket, at most once.
+        if let ClientFrame::DeviceGroup { room } = frame {
+            let first = stage_is_fresh(stage)
+                && !self.access.tickets.contains_key(&connection)
+                && !self.access.groups.contains_key(&connection);
+            if !first {
+                return Err(RefusalReason::Protocol);
+            }
+            self.access.groups.insert(connection, room);
+            return Ok(None);
+        }
+        if matches!(frame, ClientFrame::Ticket { .. }) {
+            return Err(RefusalReason::Protocol);
+        }
         match stage {
-            Stage::Fresh => admission::hello(&frame, nonce, connection, out),
+            Stage::Fresh => admission::hello(&frame, nonce, connection, &self.access, out),
             Stage::Challenged {
                 room,
                 member,
                 since_seq,
                 nonce,
-            } => admission::proof(
-                &frame,
-                &admission::Claimant {
+            } => {
+                let claimant = admission::Claimant {
                     room,
                     member,
                     since_seq,
                     nonce,
-                },
-                &mut self.rooms,
-                &self.tombstones,
-                connection,
-                out,
-            ),
+                };
+                admission::verify_proof(&frame, &claimant)?;
+                self.settle_owner(connection, &member);
+                let rules = admission::Rules {
+                    access: &mut self.access,
+                    tombstones: &self.tombstones,
+                    now,
+                };
+                admission::proof(&claimant, &rules, &mut self.rooms, connection, out)
+            }
             Stage::Proven {
                 room,
                 member,
                 since_seq,
                 nonce,
-            } => admission::genesis_or_claim(
-                &frame,
-                &admission::Claimant {
+            } => {
+                let claimant = admission::Claimant {
                     room,
                     member,
                     since_seq,
                     nonce,
-                },
-                now,
-                &mut self.rooms,
-                &self.tombstones,
-                connection,
-                out,
-            ),
+                };
+                let rules = admission::Rules {
+                    access: &mut self.access,
+                    tombstones: &self.tombstones,
+                    now,
+                };
+                admission::genesis_or_claim(
+                    &frame,
+                    &claimant,
+                    rules,
+                    &mut self.rooms,
+                    connection,
+                    out,
+                )
+            }
             Stage::Admitted { room, nonce } => {
                 self.admitted_frame(room, nonce, frame, connection, now, out)
             }
@@ -414,6 +467,14 @@ impl Relay {
     ) -> Result<Option<Stage>, RefusalReason> {
         if let ClientFrame::DeleteRoom { signature } = &frame {
             return self.on_delete_room(room, connection, &nonce, signature, out);
+        }
+        if matches!(frame, ClientFrame::Keyring { .. })
+            && self.access.links.get(&room).is_some_and(|link| link.group)
+        {
+            self.access.owners_stale = true;
+        }
+        if let ClientFrame::Link { kind, signature } = &frame {
+            return self.on_link(room, connection, &nonce, (*kind, signature), out);
         }
         if let ClientFrame::Push {
             client_id,
@@ -439,36 +500,12 @@ impl Relay {
         }
         Ok(None)
     }
-
-    /// Sends `Refused`, closes and forgets the connection.
-    fn refuse(
-        &mut self,
-        connection: ConnectionId,
-        reason: RefusalReason,
-        out: &mut Vec<RelayOutput>,
-    ) {
-        out.push(RelayOutput::Send {
-            connection,
-            frame: RelayFrame::Refused { reason },
-        });
-        out.push(RelayOutput::Close { connection });
-        out.extend(self.disconnect(connection));
-    }
-
-    /// Forgets connections a room closed (removed members, ADR 0031 decision 6a).
-    fn close_removed(&mut self, out: &mut [RelayOutput]) {
-        let closed: Vec<ConnectionId> = out
-            .iter()
-            .filter_map(|output| match output {
-                RelayOutput::Close { connection } => Some(*connection),
-                _ => None,
-            })
-            .collect();
-        for connection in closed {
-            self.forget(connection);
-        }
-    }
 }
 
 pub(crate) use admission::relay_proof_message;
 pub(crate) use delete::delete_room_message;
+pub(crate) use link::link_message;
+
+fn stage_is_fresh(stage: Stage) -> bool {
+    matches!(stage, Stage::Fresh)
+}

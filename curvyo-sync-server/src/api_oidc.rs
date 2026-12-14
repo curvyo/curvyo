@@ -173,8 +173,9 @@ pub(crate) async fn callback(
                 (Some(provider), outcome)
             }
             Some(CallbackAnswer::Blocked(wait)) => (None, Outcome::Throttled(wait)),
-            Some(CallbackAnswer::NoTransaction) => (None, Outcome::Incomplete),
-            None => (None, Outcome::Unreachable),
+            // Or the inbox is full or the task is gone: nothing was decided, the person tries
+            // again.
+            Some(CallbackAnswer::NoTransaction) | None => (None, Outcome::Incomplete),
         };
     redirect(state, provider.as_ref(), &outcome, &cookies_out)
 }

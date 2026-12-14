@@ -1,14 +1,16 @@
 //! The admin socket's messages: one JSON line each way (ADR 1zr0 note 2026-12-13 decision 5).
 
-use curvyo_account_core::{Effective, InstanceSettings, Login, SettingKey, SettingValue};
+use curvyo_account_core::{
+    AccountId, Bytes, Effective, InstanceSettings, Login, SettingKey, SettingValue,
+};
 use curvyo_sync_core::RoomId;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-pub(crate) use crate::admin_wire_accounts::{AccountRow, IdentityRow};
+pub(crate) use crate::admin_wire_accounts::{AccountRow, IdentityRow, LinkedRoom, RoomCounts};
 use crate::admin_wire_accounts::{
-    effective_json, parse_effective, parse_key, parse_settings, parse_value, settings_json,
-    value_json,
+    effective_json, login_from_word, parse_effective, parse_key, parse_settings, parse_value,
+    settings_json, value_json,
 };
 use crate::store::{room_from_hex, room_hex};
 
@@ -30,6 +32,12 @@ pub(crate) enum ErrorWord {
     NoProvider,
     /// Login cannot be turned on: `public_url` is missing or not `https`.
     NoHttps,
+    /// No account has that id.
+    UnknownAccount,
+    /// A grace end was set while login is not required.
+    NotRequired,
+    /// A grace end before today.
+    DayInThePast,
 }
 
 impl ErrorWord {
@@ -41,6 +49,9 @@ impl ErrorWord {
             Self::UnknownCommand => "unknown-command",
             Self::NoProvider => "no-provider",
             Self::NoHttps => "no-https",
+            Self::UnknownAccount => "unknown-account",
+            Self::NotRequired => "not-required",
+            Self::DayInThePast => "day-in-the-past",
         }
     }
 
@@ -52,13 +63,17 @@ impl ErrorWord {
             Self::UnknownCommand,
             Self::NoProvider,
             Self::NoHttps,
+            Self::UnknownAccount,
+            Self::NotRequired,
+            Self::DayInThePast,
         ]
         .into_iter()
         .find(|e| e.word() == word)
     }
 }
 
-/// One request: `rooms`, `delete-room`, `settings`, `settings-set`, `accounts` or `identities`.
+/// One request: `rooms`, `delete-room`, `settings`, `settings-set`, `accounts`, `identities`,
+/// `account-disable`, `account-enable` or `account-quota`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Request {
     /// List the rooms.
@@ -76,6 +91,15 @@ pub(crate) enum Request {
     Accounts,
     /// List the refused sign-ins of the last 24 hours.
     Identities,
+    /// Disable an account.
+    AccountDisable(AccountId),
+    /// Enable an account again.
+    AccountEnable(AccountId),
+    /// Set or clear an account's quota.
+    AccountQuota {
+        account: AccountId,
+        quota: Option<Bytes>,
+    },
 }
 
 impl Request {
@@ -122,6 +146,24 @@ impl Request {
                     .map(Self::DeleteRoom)
                     .ok_or(ErrorWord::Invalid)
             }
+            "account-disable" | "account-enable" => {
+                let object = only(object, &["command", "account"])?;
+                let account = account_of(object.get("account"))?;
+                Ok(if command == "account-disable" {
+                    Self::AccountDisable(account)
+                } else {
+                    Self::AccountEnable(account)
+                })
+            }
+            "account-quota" => {
+                let object = only(object, &["command", "account", "quota"])?;
+                let account = account_of(object.get("account"))?;
+                let quota = match object.get("quota").ok_or(ErrorWord::Invalid)? {
+                    Value::Null => None,
+                    number => Some(Bytes(number.as_u64().ok_or(ErrorWord::Invalid)?)),
+                };
+                Ok(Self::AccountQuota { account, quota })
+            }
             "settings-set" => {
                 let object = only(object, &["command", "key", "value"])?;
                 let key = parse_key(object.get("key").and_then(Value::as_str))?;
@@ -143,6 +185,17 @@ impl Request {
             Self::SettingsSet { key, value } => {
                 json!({"command": "settings-set", "key": key.word(), "value": value_json(value)})
             }
+            Self::AccountDisable(account) => {
+                json!({"command": "account-disable", "account": account.to_string()})
+            }
+            Self::AccountEnable(account) => {
+                json!({"command": "account-enable", "account": account.to_string()})
+            }
+            Self::AccountQuota { account, quota } => json!({
+                "command": "account-quota",
+                "account": account.to_string(),
+                "quota": quota.map(|q| q.0)
+            }),
         }
         .to_string()
     }
@@ -162,6 +215,12 @@ pub(crate) struct RoomRow {
     pub(crate) devices: u64,
     /// The newest modification time of the room's files, Unix seconds; 0 when unknown.
     pub(crate) last_activity: u64,
+    /// The account the room is linked to, 32 hex digits; none for an unlinked room.
+    #[serde(default)]
+    pub(crate) account: Option<String>,
+    /// Whether the room is that account's device group.
+    #[serde(default)]
+    pub(crate) group: bool,
 }
 
 /// What the server answers.
@@ -178,6 +237,27 @@ pub(crate) enum Reply {
         settings: InstanceSettings,
         effective: Effective,
         unreachable: Option<Vec<String>>,
+        /// The room counts, for `settings` and for `settings-set login`.
+        rooms: Option<RoomCounts>,
+    },
+    /// An account was disabled (or was already); the rooms it now refuses.
+    Disabled {
+        changed: bool,
+        account: String,
+        name: String,
+        rooms: Vec<LinkedRoom>,
+    },
+    /// An account was enabled (or was not disabled).
+    Enabled {
+        changed: bool,
+        account: String,
+        name: String,
+    },
+    /// An account's quota is now this.
+    Quota {
+        account: String,
+        name: String,
+        quota: Option<u64>,
     },
     Accounts(Vec<AccountRow>),
     Identities {
@@ -200,16 +280,42 @@ impl Reply {
                 settings,
                 effective,
                 unreachable,
+                rooms,
             } => {
                 let unreachable = unreachable.as_ref().map_or_else(String::new, |ids| {
                     format!(r#","unreachable":{}"#, list(ids))
                 });
+                let rooms = rooms
+                    .as_ref()
+                    .map_or_else(String::new, |rooms| format!(r#","rooms":{}"#, list(rooms)));
                 format!(
-                    r#"{{"ok":true,"settings":{},"effective_login":{}{unreachable}}}"#,
+                    r#"{{"ok":true,"settings":{},"effective_login":{}{unreachable}{rooms}}}"#,
                     settings_json(settings),
                     effective_json(*effective)
                 )
             }
+            Self::Disabled {
+                changed,
+                account,
+                name,
+                rooms,
+            } => json!({"ok": true, "result": "disabled", "changed": changed, "account": account,
+                "name": name, "rooms": rooms})
+            .to_string(),
+            Self::Enabled {
+                changed,
+                account,
+                name,
+            } => json!({"ok": true, "result": "enabled", "changed": changed, "account": account,
+                "name": name})
+            .to_string(),
+            Self::Quota {
+                account,
+                name,
+                quota,
+            } => json!({"ok": true, "result": "quota", "account": account, "name": name,
+                "quota": quota})
+            .to_string(),
             Self::Accounts(rows) => format!(r#"{{"ok":true,"accounts":{}}}"#, list(rows)),
             Self::Identities {
                 login,
@@ -231,6 +337,13 @@ impl Reply {
         if !object.get("ok")?.as_bool()? {
             return ErrorWord::from_word(object.get("error")?.as_str()?).map(Self::Error);
         }
+        if let Some(result) = object.get("result").and_then(Value::as_str) {
+            return parse_result(result, object);
+        }
+        // A settings reply has a `rooms` of its own (the counts), so it is told apart first.
+        if object.contains_key("settings") {
+            return parse_settings_reply(object);
+        }
         let rows = |key: &str| object.get(key).cloned();
         if let Some(rooms) = rows("rooms") {
             return serde_json::from_value(rooms).ok().map(Self::Rooms);
@@ -239,11 +352,7 @@ impl Reply {
             return serde_json::from_value(accounts).ok().map(Self::Accounts);
         }
         if let Some(identities) = rows("identities") {
-            let login = match object.get("login")?.as_str()? {
-                "off" => Login::Off,
-                "optional" => Login::Optional,
-                _ => return None,
-            };
+            let login = login_from_word(object.get("login")?.as_str()?)?;
             return Some(Self::Identities {
                 login,
                 started: object.get("started")?.as_u64()?,
@@ -255,14 +364,59 @@ impl Reply {
                 bytes: bytes.as_u64()?,
             });
         }
-        Some(Self::Settings {
-            settings: parse_settings(object)?,
-            effective: parse_effective(object)?,
-            unreachable: match object.get("unreachable") {
-                None => None,
-                Some(ids) => Some(serde_json::from_value(ids.clone()).ok()?),
+        None
+    }
+}
+
+/// A settings reply's fields.
+fn parse_settings_reply(object: &Map<String, Value>) -> Option<Reply> {
+    Some(Reply::Settings {
+        settings: parse_settings(object)?,
+        effective: parse_effective(object)?,
+        unreachable: match object.get("unreachable") {
+            None => None,
+            Some(ids) => Some(serde_json::from_value(ids.clone()).ok()?),
+        },
+        rooms: match object.get("rooms") {
+            None => None,
+            Some(rooms) => Some(serde_json::from_value(rooms.clone()).ok()?),
+        },
+    })
+}
+
+/// The account of a request's `account` value: 32 lower-case hex digits.
+fn account_of(value: Option<&Value>) -> Result<AccountId, ErrorWord> {
+    value
+        .and_then(Value::as_str)
+        .and_then(AccountId::parse)
+        .ok_or(ErrorWord::Invalid)
+}
+
+/// The replies that name their kind in `result`.
+fn parse_result(result: &str, object: &Map<String, Value>) -> Option<Reply> {
+    let text = |key: &str| Some(object.get(key)?.as_str()?.to_owned());
+    let (account, name) = (text("account")?, text("name")?);
+    match result {
+        "disabled" => Some(Reply::Disabled {
+            changed: object.get("changed")?.as_bool()?,
+            account,
+            name,
+            rooms: serde_json::from_value(object.get("rooms")?.clone()).ok()?,
+        }),
+        "enabled" => Some(Reply::Enabled {
+            changed: object.get("changed")?.as_bool()?,
+            account,
+            name,
+        }),
+        "quota" => Some(Reply::Quota {
+            account,
+            name,
+            quota: match object.get("quota")? {
+                Value::Null => None,
+                other => Some(other.as_u64()?),
             },
-        })
+        }),
+        _ => None,
     }
 }
 

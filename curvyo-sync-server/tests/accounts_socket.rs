@@ -148,12 +148,12 @@ async fn login_is_refused_without_an_https_public_url() {
     }
 }
 
-/// `required` is slice b2's; the socket refuses it and the file never holds it.
+/// Other words than `off`, `optional` and `required` are invalid, and the file is never written.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn required_and_other_words_are_invalid() {
+async fn other_login_words_are_invalid() {
     let cloud = Cloud::new(&format!("{HTTPS}{PROVIDER}"));
     let server = cloud.start(&Captured::default()).await;
-    for value in ["\"required\"", "\"on\"", "true", "1"] {
+    for value in ["\"Required\"", "\"on\"", "true", "1"] {
         let reply = cloud
             .line(&format!(
                 r#"{{"command":"settings-set","key":"login","value":{value}}}"#
@@ -192,7 +192,9 @@ async fn login_turns_on_and_off_and_the_well_known_document_follows() {
     assert!(body.contains("\"login\":\"optional\""), "{body}");
     let reply = cloud.line(r#"{"command":"settings"}"#).await;
     assert!(
-        reply.contains(r#""login":"optional","create_on_first_login":false}"#),
+        reply.contains(
+            r#""login":"optional","grace_days":30,"grace_end":null,"create_on_first_login":false}"#
+        ),
         "{reply}"
     );
     assert!(
@@ -202,10 +204,7 @@ async fn login_turns_on_and_off_and_the_well_known_document_follows() {
     let reply = cloud
         .line(r#"{"command":"settings-set","key":"login","value":"optional"}"#)
         .await;
-    assert!(
-        reply.ends_with(r#","unreachable":["keycloak"]}"#),
-        "{reply}"
-    );
+    assert!(reply.contains(r#","unreachable":["keycloak"]"#), "{reply}");
     let (_, out, _) = cloud.command("settings").await;
     assert!(out.contains("Login: optional\n"), "{out}");
     server.shutdown().await.unwrap();
@@ -466,13 +465,13 @@ async fn the_accounts_and_identities_commands_print_the_store() {
         "{marc}"
     );
     assert!(marc.contains("  2026-12-14  2026-12-14    yes  "), "{marc}");
-    assert!(marc.ends_with("         0"), "{marc}");
+    assert!(marc.ends_with("         0  -"), "{marc}");
     assert!(
         ben_line.contains("  -      "),
         "no admin right from before the start: {ben_line}"
     );
     assert!(
-        ben_line.ends_with("         1"),
+        ben_line.ends_with("         1  -"),
         "the ended session is gone: {ben_line}"
     );
     let sessions = std::fs::read_to_string(cloud.data().join("accounts/sessions.json")).unwrap();

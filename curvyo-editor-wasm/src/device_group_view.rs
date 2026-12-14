@@ -4,6 +4,7 @@
 
 use curvyo_crypto_core::MemberId;
 use curvyo_crypto_core::keyring::Keyring;
+use curvyo_ui_core::cloud_access_text as access_texts;
 use curvyo_ui_core::devices_text as texts;
 
 use super::DeviceGroupGlue;
@@ -45,7 +46,7 @@ impl DeviceGroupGlue {
                 browser,
             );
             let (line, details) = if own {
-                own_lines(facts)
+                self.refused_lines().unwrap_or_else(|| own_lines(facts))
             } else {
                 (seen.clone(), other_details(facts, &hex(&member.0), &seen))
             };
@@ -85,6 +86,10 @@ impl DeviceGroupGlue {
             .map(|w| serde_json::json!({"id": hex(&w.id), "name": w.name, "on": w.on, "left": w.left}))
             .collect();
         let devices = participants.len().max(1);
+        let is_admin = self
+            .client
+            .keyring()
+            .is_some_and(|k| k.role(&me) == Some(curvyo_crypto_core::keyring::Role::Admin));
         let renewals = facts.iter().filter(|f| f.rotate_pending).count();
         serde_json::json!({
             "room": hex(&self.room.0),
@@ -95,8 +100,29 @@ impl DeviceGroupGlue {
             "workspaces": workspaces,
             "renewal": if renewals > 0 { texts::key_renewal_pending_text(renewals) } else { String::new() },
             "alerts": alerts,
+            "admin": is_admin,
+            "access": self.cloud.access_json(None, &self.server, self.client.waiting()),
+            "grace": self.cloud.grace_json(&self.server),
         })
         .to_string()
+    }
+
+    /// Line 3 of the own row and its detail lines while the cloud refuses this device: the
+    /// state word with the changes that wait, and the same word on every synced workspace
+    /// (ux-notes 15.4); `None` while the cloud admits it.
+    fn refused_lines(&self) -> Option<(String, Vec<serde_json::Value>)> {
+        let access = self.cloud.access()?;
+        let who = self.cloud.who();
+        let line = access_texts::state_text(access, who, self.client.waiting());
+        let word = access.word(who);
+        let details = self
+            .list
+            .workspaces()
+            .into_iter()
+            .filter(|w| w.on && !w.left)
+            .map(|w| serde_json::json!({"name": w.name, "state": word}))
+            .collect();
+        Some((line, details))
     }
 
     /// Devices removed from or gone from the group that a synced workspace still lists

@@ -10,7 +10,9 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod accounts_admin;
 mod accounts_lines;
+mod accounts_session;
 mod accounts_signin;
 mod accounts_store;
 mod accounts_task;
@@ -25,6 +27,7 @@ mod admin_wire_accounts;
 mod announce;
 mod api;
 mod api_oidc;
+mod api_ticket;
 mod backup_file;
 mod clock;
 mod config;
@@ -38,7 +41,9 @@ mod headers;
 mod health;
 mod healthcheck;
 mod hub;
+mod links_store;
 mod log;
+mod login_gate;
 mod oidc;
 mod oidc_http;
 mod oidc_registry;

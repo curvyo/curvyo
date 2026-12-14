@@ -1,5 +1,5 @@
 //! The account files on disk: `accounts/accounts.json`, `accounts/sessions.json` and
-//! `accounts/audit.log` under the data directory (ADR 1zr0 note 2026-12-13 decision 4, ADR k68q
+//! `accounts/audit.log` under the data directory (`accounts/links.json` is `links_store.rs`'s) (ADR 1zr0 note 2026-12-13 decision 4, ADR k68q
 //! notes 2026-12-13 and 2026-12-14, data format 3).
 //!
 //! The files' text is `curvyo-account-core`'s. Each file is created at its first write, never at
@@ -10,6 +10,7 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use curvyo_account_core::{
     Accounts, AccountsFile, AccountsFileError, InstanceSettings, Sessions, SessionsFileError,
@@ -57,6 +58,14 @@ pub enum SettingsStoreError {
         /// What is wrong with it.
         source: SessionsFileError,
     },
+    /// The links file exists and is not valid.
+    #[error("{path} is not valid: {source}")]
+    InvalidLinks {
+        /// The file.
+        path: PathBuf,
+        /// What is wrong with it.
+        source: curvyo_account_core::links_file::LinksFileError,
+    },
     /// The settings to write are out of range; nothing was written.
     #[error(transparent)]
     Setting(#[from] SettingsError),
@@ -73,12 +82,16 @@ pub struct Loaded {
     pub sessions: Sessions,
 }
 
-fn dir_of(root: &Path) -> PathBuf {
+/// Serialises the audit appends of the hub and the accounts task: one line is one write, and two
+/// lines never interleave.
+static AUDIT_APPEND: Mutex<()> = Mutex::new(());
+
+pub(crate) fn dir_of(root: &Path) -> PathBuf {
     root.join(ACCOUNTS_DIR)
 }
 
 /// Removes the leftover temporary file of a crashed write.
-fn remove_leftover(dir: &Path, name: &str) -> Result<(), StoreError> {
+pub(crate) fn remove_leftover(dir: &Path, name: &str) -> Result<(), StoreError> {
     let temp = dir.join(format!("{name}{TEMP_SUFFIX}"));
     match fs::remove_file(&temp) {
         Ok(()) => Ok(()),
@@ -88,7 +101,7 @@ fn remove_leftover(dir: &Path, name: &str) -> Result<(), StoreError> {
 }
 
 /// The text of `name` under `dir`, `None` when there is no such file.
-fn read_text(dir: &Path, name: &str) -> Result<Option<(PathBuf, String)>, StoreError> {
+pub(crate) fn read_text(dir: &Path, name: &str) -> Result<Option<(PathBuf, String)>, StoreError> {
     let path = dir.join(name);
     match fs::read_to_string(&path) {
         Ok(text) => Ok(Some((path, text))),
@@ -171,6 +184,10 @@ pub fn save_sessions(root: &Path, sessions: &Sessions) -> Result<(), StoreError>
 /// # Errors
 /// `Store` for a failing open, write or sync; nothing is changed by the caller then.
 pub fn append_audit(root: &Path, line: &str) -> Result<(), StoreError> {
+    // invariant: the guard protects no data, so a panic elsewhere leaves nothing to poison.
+    let _one_at_a_time = AUDIT_APPEND
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let dir = ensure_dir(root)?;
     let path = dir.join(AUDIT_FILE);
     let existed = path.exists();
@@ -206,7 +223,7 @@ fn tail_is_torn(file: &mut File) -> io::Result<bool> {
 
 /// `accounts/`, created with mode `0700` at the first write (and its creation synced); an
 /// existing one gets that mode.
-fn ensure_dir(root: &Path) -> Result<PathBuf, StoreError> {
+pub(crate) fn ensure_dir(root: &Path) -> Result<PathBuf, StoreError> {
     let dir = dir_of(root);
     if dir.is_dir() {
         #[cfg(unix)]
@@ -234,7 +251,7 @@ fn ensure_dir(root: &Path) -> Result<PathBuf, StoreError> {
 /// Replaces `dir/name` by `bytes` through a new temporary file of mode `0600`: a leftover
 /// temporary file is removed first, so a wider old one is never reused; synced, renamed, the
 /// directory synced.
-fn replace_private(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), StoreError> {
+pub(crate) fn replace_private(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), StoreError> {
     remove_leftover(dir, name)?;
     let temp = dir.join(format!("{name}{TEMP_SUFFIX}"));
     let target = dir.join(name);
@@ -286,7 +303,7 @@ mod tests {
         save_settings(root.path(), &InstanceSettings::default()).unwrap();
         let path = root.path().join(ACCOUNTS_DIR).join(ACCOUNTS_FILE);
         let golden = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../curvyo-account-core/tests/fixtures/accounts_v1_defaults.json");
+            .join("../curvyo-account-core/tests/fixtures/accounts_v1_b2_defaults.json");
         assert_eq!(fs::read(&path).unwrap(), fs::read(golden).unwrap());
         let next = InstanceSettings::default()
             .with(SettingKey::TotalQuota, Some(Amount(9_000_000_000)))
@@ -354,7 +371,7 @@ mod tests {
         let root = dir();
         let golden =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../curvyo-account-core/tests/fixtures");
-        let accounts = fs::read_to_string(golden.join("accounts_v1_two_accounts.json")).unwrap();
+        let accounts = fs::read_to_string(golden.join("accounts_v1_b2_two_accounts.json")).unwrap();
         let file = decode(&accounts).unwrap();
         save_file(root.path(), &file).unwrap();
         let dir_path = root.path().join(ACCOUNTS_DIR);
@@ -379,7 +396,7 @@ mod tests {
     fn saving_settings_keeps_the_accounts() {
         let root = dir();
         let golden = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../curvyo-account-core/tests/fixtures/accounts_v1_two_accounts.json");
+            .join("../curvyo-account-core/tests/fixtures/accounts_v1_b2_two_accounts.json");
         let file = decode(&fs::read_to_string(golden).unwrap()).unwrap();
         save_file(root.path(), &file).unwrap();
         let next = InstanceSettings::default()

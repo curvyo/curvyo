@@ -2,7 +2,7 @@
 //! the settings of the login and the effective login (ADR 1zr0 note 2026-12-14 decision 5).
 
 use curvyo_account_core::{
-    Bytes, Effective, InstanceSettings, Login, LoginOff, SettingKey, SettingValue,
+    Bytes, Day, Effective, InstanceSettings, Login, LoginOff, SettingKey, SettingValue, UnixTime,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -26,6 +26,41 @@ pub(crate) struct AccountRow {
     pub(crate) admin: bool,
     /// The live sessions.
     pub(crate) sessions: u64,
+    /// `enabled`, `disabled` or `deleting`.
+    #[serde(default)]
+    pub(crate) status: String,
+    /// The account's quota in bytes; none is unlimited.
+    #[serde(default)]
+    pub(crate) quota: Option<u64>,
+}
+
+/// How many rooms there are and how many have no account (`settings`, `settings-set login`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct RoomCounts {
+    /// Every room.
+    pub(crate) total: u64,
+    /// The rooms linked to no account.
+    pub(crate) unlinked: u64,
+    /// The bytes those store.
+    pub(crate) unlinked_bytes: u64,
+}
+
+/// One room of an account that is disabled, as the operator's warning lists it: ids, sizes and
+/// counts only, no name of a document or a device (none exists on the server).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct LinkedRoom {
+    /// The 32 lowercase hex digits of the id.
+    pub(crate) room: String,
+    /// The bytes it stores.
+    pub(crate) bytes: u64,
+    /// The newest modification time of its files, Unix seconds; 0 when unknown.
+    pub(crate) last_write: u64,
+    /// The members of its keyring.
+    pub(crate) members: u64,
+    /// The connections admitted to it now.
+    pub(crate) online: u64,
+    /// The display names of the other accounts whose device group shares a member with it.
+    pub(crate) also_used_by: Vec<String>,
 }
 
 /// One line of `identities`: a refused sign-in of the last 24 hours.
@@ -46,8 +81,15 @@ pub(crate) struct IdentityRow {
     pub(crate) subject: String,
 }
 
-/// The value of a `settings-set` request for `key`; `None` for a value that is none of its kind
-/// (`required` is one: it comes with slice b2).
+/// The login of a word.
+pub(crate) fn login_from_word(word: &str) -> Option<Login> {
+    [Login::Off, Login::Optional, Login::Required]
+        .into_iter()
+        .find(|login| login.word() == word)
+}
+
+/// The value of a `settings-set` request for `key`; `Invalid` for a value that is none of its
+/// kind.
 pub(crate) fn parse_value(
     key: SettingKey,
     value: Option<&Value>,
@@ -60,11 +102,21 @@ pub(crate) fn parse_value(
                 number.as_u64().ok_or(ErrorWord::Invalid)?,
             )))),
         },
-        SettingKey::Login => match value.as_str() {
-            Some("off") => Ok(SettingValue::Login(Login::Off)),
-            Some("optional") => Ok(SettingValue::Login(Login::Optional)),
-            _ => Err(ErrorWord::Invalid),
-        },
+        SettingKey::Login => value
+            .as_str()
+            .and_then(login_from_word)
+            .map(SettingValue::Login)
+            .ok_or(ErrorWord::Invalid),
+        SettingKey::GraceDays => value
+            .as_u64()
+            .and_then(|days| u16::try_from(days).ok())
+            .map(SettingValue::Days)
+            .ok_or(ErrorWord::Invalid),
+        SettingKey::GraceEnd => value
+            .as_str()
+            .and_then(Day::parse)
+            .map(SettingValue::Day)
+            .ok_or(ErrorWord::Invalid),
         SettingKey::CreateOnFirstLogin => value
             .as_bool()
             .map(SettingValue::Flag)
@@ -79,6 +131,8 @@ pub(crate) fn parse_key(word: Option<&str>) -> Result<SettingKey, ErrorWord> {
         SettingKey::TotalQuota,
         SettingKey::Login,
         SettingKey::CreateOnFirstLogin,
+        SettingKey::GraceDays,
+        SettingKey::GraceEnd,
     ]
     .into_iter()
     .find(|key| Some(key.word()) == word)
@@ -91,19 +145,25 @@ pub(crate) fn value_json(value: SettingValue) -> Value {
         SettingValue::Quota(quota) => quota.map_or(Value::Null, |b| Value::from(b.0)),
         SettingValue::Login(login) => Value::from(login.word()),
         SettingValue::Flag(flag) => Value::from(flag),
+        SettingValue::Days(days) => Value::from(days),
+        SettingValue::Day(day) => Value::from(day.to_string()),
     }
 }
 
-/// `{"room_quota":n,"total_quota":n|null,"login":"..","create_on_first_login":bool}`, in this
-/// order.
+/// `{"room_quota":n,"total_quota":n|null,"login":"..","grace_days":n,"grace_end":n|null,
+/// "create_on_first_login":bool}`, in this order (`grace_end` in Unix seconds).
 pub(crate) fn settings_json(settings: &InstanceSettings) -> String {
     let total = settings
         .total_quota
         .map_or_else(|| "null".to_owned(), |b| b.0.to_string());
+    let end = settings
+        .grace_end
+        .map_or_else(|| "null".to_owned(), |t| t.0.to_string());
     format!(
-        r#"{{"room_quota":{},"total_quota":{total},"login":"{}","create_on_first_login":{}}}"#,
+        r#"{{"room_quota":{},"total_quota":{total},"login":"{}","grace_days":{},"grace_end":{end},"create_on_first_login":{}}}"#,
         settings.room_quota.0,
         settings.login.word(),
+        settings.grace_days,
         settings.create_on_first_login
     )
 }
@@ -122,11 +182,7 @@ pub(crate) fn effective_json(effective: Effective) -> String {
 /// The settings of a reply line.
 pub(crate) fn parse_settings(object: &serde_json::Map<String, Value>) -> Option<InstanceSettings> {
     let settings = object.get("settings")?.as_object()?;
-    let login = match settings.get("login")?.as_str()? {
-        "off" => Login::Off,
-        "optional" => Login::Optional,
-        _ => return None,
-    };
+    let login = login_from_word(settings.get("login")?.as_str()?)?;
     Some(InstanceSettings {
         room_quota: Bytes(settings.get("room_quota")?.as_u64()?),
         total_quota: match settings.get("total_quota")? {
@@ -134,6 +190,11 @@ pub(crate) fn parse_settings(object: &serde_json::Map<String, Value>) -> Option<
             other => Some(Bytes(other.as_u64()?)),
         },
         login,
+        grace_days: u16::try_from(settings.get("grace_days")?.as_u64()?).ok()?,
+        grace_end: match settings.get("grace_end")? {
+            Value::Null => None,
+            other => Some(UnixTime(other.as_u64()?)),
+        },
         create_on_first_login: settings.get("create_on_first_login")?.as_bool()?,
     })
 }
@@ -141,11 +202,7 @@ pub(crate) fn parse_settings(object: &serde_json::Map<String, Value>) -> Option<
 /// The effective login of a reply line.
 pub(crate) fn parse_effective(object: &serde_json::Map<String, Value>) -> Option<Effective> {
     let effective = object.get("effective_login")?.as_object()?;
-    let login = match effective.get("login")?.as_str()? {
-        "off" => Login::Off,
-        "optional" => Login::Optional,
-        _ => return None,
-    };
+    let login = login_from_word(effective.get("login")?.as_str()?)?;
     let off_because = match effective.get("off_because")? {
         Value::Null => None,
         Value::String(word) if word == "no-provider" => Some(LoginOff::NoProvider),

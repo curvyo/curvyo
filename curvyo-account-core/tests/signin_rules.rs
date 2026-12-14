@@ -13,8 +13,8 @@ use curvyo_account_core::transaction::{
     TRANSACTION_LIFETIME, TRANSACTIONS_MAX, Transaction, Transactions,
 };
 use curvyo_account_core::{
-    ACCOUNTS_MAX, Account, AccountId, Accounts, AdminName, AdminNames, ProviderId, Seconds, Secret,
-    UnixTime,
+    ACCOUNTS_MAX, Account, AccountId, AccountStatus, Accounts, AdminName, AdminNames, ProviderId,
+    Seconds, Secret, UnixTime,
 };
 
 const T: UnixTime = UnixTime(1_797_235_200);
@@ -340,6 +340,8 @@ fn account(n: u8, issuer: &str, subject: &str) -> Account {
         display_name: "n".to_owned(),
         created: day,
         last_sign_in: day,
+        quota: None,
+        status: AccountStatus::Enabled,
     }
 }
 
@@ -399,4 +401,23 @@ fn a_new_account_beyond_the_limit_is_refused_full_but_an_existing_one_signs_in()
         decide(&accounts, ISSUER, "s5", false, false),
         Decision::Existing(_)
     ));
+}
+
+/// A disabled or deleting account's identity is refused `disabled`, whatever else holds.
+#[test]
+fn a_disabled_account_is_refused_not_signed_in_and_not_created_again() {
+    let mut accounts = Accounts::default();
+    let mut disabled = account(1, ISSUER, "s1");
+    disabled.status = AccountStatus::Disabled;
+    let mut deleting = account(2, ISSUER, "s2");
+    deleting.status = AccountStatus::Deleting;
+    accounts.insert(disabled).unwrap();
+    accounts.insert(deleting).unwrap();
+    for subject in ["s1", "s2"] {
+        assert_eq!(
+            decide(&accounts, ISSUER, subject, true, true),
+            Decision::Refuse(Reason::Disabled),
+            "{subject}"
+        );
+    }
 }
