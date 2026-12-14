@@ -23,6 +23,8 @@ mod acceptance_3q0n_s1_tester;
 mod acceptance_3q0n_s4_tester;
 #[path = "acceptance_3q0n_s4c_tester.rs"]
 mod acceptance_3q0n_s4c_tester;
+#[path = "acceptance_3q0n_s5_tester.rs"]
+mod acceptance_3q0n_s5_tester;
 #[path = "addons_qg91.rs"]
 mod addons_qg91;
 #[path = "chunk_assembly.rs"]
@@ -61,6 +63,8 @@ mod jog_0118;
 mod jog_3q0n_s4;
 #[path = "jog_3q0n_s4_c7.rs"]
 mod jog_3q0n_s4_c7;
+#[path = "jog_devices_3q0n_s5.rs"]
+mod jog_devices_3q0n_s5;
 #[path = "locks_3q0n_s2.rs"]
 mod locks_3q0n_s2;
 #[path = "machine_controls_0161.rs"]

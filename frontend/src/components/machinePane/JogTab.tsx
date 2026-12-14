@@ -4,6 +4,7 @@
 import { CircleAlert, House, LockOpen, Square } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { DevicesSection } from "@/components/machinePane/DevicesSection";
 import { JogPad } from "@/components/machinePane/JogPad";
 import { PointsSection } from "@/components/machinePane/PointsSection";
 import { StepBlock } from "@/components/machinePane/StepBlock";
@@ -13,13 +14,14 @@ import { SECTION_HEADING } from "@/components/ui/looks";
 import { SMALL } from "@/components/workbench/machineStyles";
 import { type PulseGate, focusMode, useFocusMode } from "@/hooks/useFocusPoint";
 import { type FramePage } from "@/hooks/useFramePage";
+import { useJogDevices } from "@/hooks/useJogDevices";
 import { useJogTyped } from "@/hooks/useJogTyped";
 import { useMachinePoints } from "@/hooks/useMachinePoints";
 import { useMachineControls } from "@/hooks/useMachineControls";
 import { useSafetyNotices } from "@/hooks/useSafetyNotices";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
 import { confirmKind, jobButtons } from "@/lib/connectorText";
-import { type JogRequest, DEFAULT_STEP, pressedStep } from "@/lib/jog";
+import { type JogRequest, DEFAULT_STEP, STEP_FEEDS, pressedStep, stepsOf } from "@/lib/jog";
 import {
   type JogView,
   decodePress,
@@ -87,6 +89,20 @@ function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId
     return true;
   };
   const family = view.cnc ? "cnc" : "full";
+  // Keyboard and gamepads (slice 5): armed per device in the session; the pad takes their presses.
+  const armCause = !isTauri ? "Not available in the browser" : (cause ?? (paired ? null : "Not connected"));
+  const devices = useJogDevices({
+    send: machines.devices,
+    stateName: status?.state.name ?? null,
+    linkLost: entry.lost === true,
+    blocked: armCause !== null,
+    onStepNext: () => {
+      const steps = stepsOf(family);
+      const at = pressedStep(family, values.step);
+      const step = steps[((at === null ? -1 : steps.indexOf(at)) + 1) % steps.length];
+      if (step !== undefined) setValues({ step, speed: STEP_FEEDS[step] });
+    },
+  });
   const request = (base: JogRequest): JogRequest | null => {
     if (base.axis === "Z" && !view.z_column) return null;
     const answer = decodePress(machines.jogRequest(profileId, base.axis, values.step, values.speed));
@@ -121,14 +137,31 @@ function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId
   const idle = entry.busy === null;
   const stops = jobButtons(status?.state ?? null, pausePending(status), confirmKind(status, entry.session)).stop && idle && paired;
   const stop = () => {
+    devices.fact("stop");
     focusMode.end();
     setAsking(null);
     model.command("stop");
   };
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div
+      tabIndex={-1}
+      className="flex min-h-0 flex-1 flex-col outline-none"
+      onBlur={(event) => {
+        // The focus leaving the pane disarms every device (S5-C7); a press on a part of the pane
+        // that takes no focus lands on this element, so it stays inside.
+        const root = event.currentTarget;
+        if (root.contains(event.relatedTarget as Node | null)) return;
+        setTimeout(() => {
+          if (!root.contains(document.activeElement)) devices.paneBlur();
+        }, 0);
+      }}
+    >
       <div role="region" aria-label="Jog" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto p-3 outline-none">
-        <section aria-labelledby="jog-move-heading" className="flex flex-col gap-2 focus-within:outline-none">
+        <section
+          aria-labelledby="jog-move-heading"
+          data-armed={devices.anyArmed || undefined}
+          className={`flex flex-col gap-2 rounded-[6px] border-2 p-1.5 focus-within:outline-none ${devices.anyArmed ? "border-[var(--armed-accent)]" : "border-transparent"}`}
+        >
           <div className="flex h-8 items-center gap-1">
             <h3 id="jog-move-heading" className={SECTION_HEADING}>
               Move
@@ -191,6 +224,7 @@ function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId
                 zColumn={view.z_column}
                 pageCause={pageCause}
                 pulseGate={pulseGate}
+                devices={devices}
               />
               <StepBlock
                 family={family}
@@ -211,6 +245,7 @@ function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId
           ) : null}
         </section>
         <PointsSection points={points} model={model} />
+        <DevicesSection devices={devices} cause={armCause} zColumn={view.z_column} onReturnFocus={onReturnFocus} />
       </div>
       <p role="status" className="sr-only">
         {spoken}
@@ -220,6 +255,14 @@ function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId
       </p>
       <footer className="flex h-11 shrink-0 items-center justify-between gap-2 border-t border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] px-3 text-xs text-[var(--toolbar-icon)]">
         <span data-jog-state>{notice?.text ?? stateLine(entry, cause)}</span>
+        {devices.anyArmed ? (
+          <span data-armed-footer className="flex flex-1 items-center gap-2 font-semibold">
+            <span aria-hidden className="size-2 rounded-full bg-[var(--armed-accent)]" />
+            Armed
+          </span>
+        ) : (
+          <span className="flex-1" />
+        )}
         <Button
           variant="destructive"
           size="bar"

@@ -98,3 +98,9 @@ Options for where devices are read:
 
 `specs/0118` criteria 11, 18 and Out of scope (amended by rva5); ADR 3yy1 (pad, typed values);
 ADR 2sak (connector arm); ADR me2y (session state).
+
+## Built differently (slice 5, 2026-12-14, implementer)
+
+- **`JogOut` is `Press { key }`, `Release`, `StepNext`, `Disarmed`**, not `Hold`, `Keep` and `Release`: the page feeds a device press into the pad's own press reducer (a step within 300 ms, a hold past it, keep-alives, one `0x85`), so no second hold implementation exists. The key is a screen key (`PadKey`); the page maps it to an axis with the origin corner. `Input` gained `Seen`, `Blocked` and `SetMapping`, and `WindowBlur` has the sibling `PaneBlur`.
+- The reading of a snapshot is its own module, `jog_gamepad.rs`.
+- **The spike is open:** the Gamepad API was not verified in the desktop web view (no gamepad on the build machine); see `docs/technical-debt.md`.

@@ -104,6 +104,12 @@ impl WasmSession {
         self.session.machine_jog_request_json(id, axis, step, speed)
     }
 
+    /// Takes one jog-device input (`Input` as JSON) at the page's monotonic `now_ms`:
+    /// `{"outs":[..],"view":[..]}` (pad presses and releases, disarm causes, the devices' state).
+    pub fn machine_devices_json(&mut self, input: &str, now_ms: f64) -> String {
+        self.session.machine_devices_json(input, now_ms)
+    }
+
     /// Takes the app's points answer (`{"kind":"read"|"written","points","locks"}`) of profile
     /// `id`. False when it is not one.
     pub fn machine_points_take(&mut self, id: &str, answer: &str, now_ms: f64) -> bool {

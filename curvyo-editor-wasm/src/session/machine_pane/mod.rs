@@ -3,6 +3,7 @@
 //! `curvyo-connector-core`'s (catalogue, tolerance, rows to write), the I/O is the app's.
 
 mod assistant;
+mod devices;
 mod enabling;
 mod jog;
 mod locks;
@@ -80,6 +81,8 @@ pub struct MachinePane {
     points: BTreeMap<String, points::PointsModel>,
     /// The Set up tab's test run per profile (`test_run.rs`).
     runs: BTreeMap<String, test_run::TestRunModel>,
+    /// The keyboard's and gamepads' arm state of this window (`devices.rs`).
+    devices: curvyo_connector_core::JogDevices,
 }
 
 /// What a read answer carries (the app's `ReadAnswer::Read` without its tag).
@@ -536,6 +539,8 @@ impl Session {
 
 #[cfg(test)]
 mod assistant_tests;
+#[cfg(test)]
+mod devices_tests;
 #[cfg(test)]
 mod jog_tests;
 #[cfg(test)]

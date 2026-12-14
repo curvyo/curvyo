@@ -24,8 +24,11 @@ mod gcode_words;
 mod handshake;
 mod job_list;
 mod jog;
+mod jog_arm;
+mod jog_devices;
 mod jog_end;
 mod jog_entry;
+mod jog_gamepad;
 mod launch;
 mod machine;
 mod message;
@@ -70,6 +73,10 @@ pub use job_list::{
 pub use jog::{
     EDGE, Feed, JOG_DEAD_MAN, JogAxis, JogDirection, JogStep, TravelBox, ZeroAxes, clamp,
 };
+pub use jog_arm::{ARM_IDLE, ARM_WARNING, ArmClock};
+pub use jog_devices::{
+    DeviceId, DeviceView, DisarmCause, Input, JogDevices, JogOut, MachineFact, PadKey,
+};
 pub use jog_end::{
     JOG_END_DRIFT_PER_LINE, JOG_END_TOLERANCE, JogTally, LegCheck, leg_check, stopped_short,
 };
@@ -77,6 +84,7 @@ pub use jog_entry::{
     EntryError, JogClamp, MAX_JOG_DISTANCE, MAX_JOG_FEED, TypedJog, parse_speed, parse_step,
     typed_jog,
 };
+pub use jog_gamepad::{DEADZONE_RANGE, DEFAULT_DEADZONE, Mapping, StepButton, XyFrom, ZFrom};
 pub use launch::{
     APPLIES_AT_NEXT_START, Child, DEFAULT_LISTEN_PORT, FALLBACK_NAME, Failure, LocalSettings,
     LocalStatus, Look, NOT_RUNNING, NetworkMachine, Observed, Probe, STARTING, STOPPING,
