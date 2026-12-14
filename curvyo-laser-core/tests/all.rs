@@ -61,6 +61,8 @@ mod acceptance_0174_tester;
 mod acceptance_0174_tester_s3;
 #[path = "acceptance_0179_lbrn2_tester.rs"]
 mod acceptance_0179_lbrn2_tester;
+#[path = "acceptance_3q0n_s11_tester.rs"]
+mod acceptance_3q0n_s11_tester;
 #[path = "acceptance_3q0n_s1b_tester.rs"]
 mod acceptance_3q0n_s1b_tester;
 #[path = "acceptance_3q0n_s3_tester.rs"]

@@ -216,10 +216,28 @@ fn ac15_the_extension_crates_have_no_io_network_or_gcode() {
                 "{krate} depends on {name}"
             );
         }
-        for entry in std::fs::read_dir(root.join(krate).join("src")).unwrap() {
-            let path = entry.unwrap().path();
+        // Every source file, also in a module folder (`job_write_ticks/` since `specs/3q0n` slice 11).
+        let mut paths = Vec::new();
+        let mut folders = vec![root.join(krate).join("src")];
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    folders.push(path);
+                } else {
+                    paths.push(path);
+                }
+            }
+        }
+        for path in paths {
             let text = std::fs::read_to_string(&path).unwrap();
-            let file = path.file_name().unwrap().to_str().unwrap().to_owned();
+            // The file's path below `src`, so a writer's module folder counts as the writer.
+            let file = path
+                .strip_prefix(root.join(krate).join("src"))
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .to_owned();
             for banned in [
                 "std::net",
                 "std::fs",

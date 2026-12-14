@@ -1143,6 +1143,7 @@ dependencies = [
  "curvyo-connector-core",
  "curvyo-connector-io",
  "curvyo-laser-core",
+ "curvyo-library-core",
  "curvyo-storage-io",
  "dirs",
  "rustix",

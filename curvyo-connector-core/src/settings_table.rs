@@ -322,7 +322,9 @@ pub enum WriteOutcome {
     Written,
     /// The controller already held this value; nothing was sent.
     Unchanged,
-    /// The controller refused, in its words (`error:3`); nothing after this row was sent.
+    /// The controller refused, in its words (`error:3`), and nothing after this row was sent; or
+    /// the connector refused a value outside the key's range, in words ("Between 0 and 65,535"),
+    /// before any byte, and the other rows were still written.
     Refused {
         /// The controller's words.
         text: String,

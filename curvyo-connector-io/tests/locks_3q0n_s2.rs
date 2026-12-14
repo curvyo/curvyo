@@ -77,6 +77,7 @@ fn s2_c01_a_locked_row_sends_zero_bytes() {
             app,
             &Message::WriteSettings {
                 rows: vec![row(110, "5000"), row(111, "4000")],
+                reason: None,
             },
         );
         assert_eq!(
@@ -104,6 +105,7 @@ fn s2_c02_a_mixed_write_sends_exactly_the_unlocked_rows() {
             app,
             &Message::WriteSettings {
                 rows: vec![row(110, "5000"), row(111, "4000"), row(112, "300")],
+                reason: None,
             },
         );
         assert_eq!(
@@ -118,6 +120,74 @@ fn s2_c02_a_mixed_write_sends_exactly_the_unlocked_rows() {
         let lines: Vec<&str> = bytes.lines().filter(|l| l.contains('=')).collect();
         assert_eq!(lines, ["$110=5000", "$112=300"]);
         assert!(!bytes.contains("$111="));
+    });
+}
+
+/// The connector is the last gate for every writer: a value outside the key's range is `Refused`
+/// with the range in words before any byte, the other rows are still written, and an unknown key
+/// (a grblHAL extra) is not judged here. The app, `curvyoctl` and a calibration write take the same
+/// path.
+#[test]
+fn s2_every_writer_meets_the_one_range_check() {
+    use curvyo_connector_core::WriteReason;
+    connected_with_ctl(|app, ctl, pty, _| {
+        let refused = |text: &str| WriteOutcome::Refused {
+            text: text.to_owned(),
+        };
+        for step in 0..3 {
+            let (writer, reason): (&mut Connection, Option<WriteReason>) = match step {
+                0 => (&mut *app, None),
+                1 => (&mut *ctl, None),
+                _ => (&mut *ctl, Some(WriteReason::Calibration)),
+            };
+            let mark = sent(pty).len();
+            let answer = ask(
+                writer,
+                &Message::WriteSettings {
+                    rows: vec![
+                        row(100, "0"),
+                        row(101, "-250"),
+                        row(130, &(555 + step).to_string()),
+                        row(102, "0.000"),
+                    ],
+                    reason,
+                },
+            );
+            assert_eq!(
+                results(answer),
+                [
+                    ("$100".to_owned(), refused("More than 0 and up to 100,000")),
+                    ("$101".to_owned(), refused("More than 0 and up to 100,000")),
+                    ("$130".to_owned(), WriteOutcome::Written),
+                    ("$102".to_owned(), refused("More than 0 and up to 100,000")),
+                ]
+            );
+            let bytes = String::from_utf8(sent(pty)[mark..].to_vec()).unwrap();
+            let lines: Vec<&str> = bytes.lines().filter(|l| l.contains('=')).collect();
+            assert!(
+                !lines.iter().any(|l| l.starts_with("$100=")
+                    || l.starts_with("$101=")
+                    || l.starts_with("$102=")),
+                "{lines:?}"
+            );
+        }
+        // Every row refused: not one byte.
+        let before = sent(pty);
+        let answer = ask(
+            app,
+            &Message::WriteSettings {
+                rows: vec![row(110, "0")],
+                reason: None,
+            },
+        );
+        assert_eq!(
+            results(answer),
+            [(
+                "$110".to_owned(),
+                refused("More than 0 and up to 1,000,000")
+            )]
+        );
+        assert_eq!(sent(pty), before);
     });
 }
 

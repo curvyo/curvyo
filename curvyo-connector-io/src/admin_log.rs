@@ -171,6 +171,8 @@ pub enum AdminEvent {
         old: String,
         /// The value after.
         new: String,
+        /// Why it was written, when more than a table edit: `calibration` ends the detail.
+        reason: Option<curvyo_connector_core::WriteReason>,
     },
     /// The controller took a point line from an owner (`specs/3q0n` slice 4c, ADR sznq).
     PointSet {
@@ -231,6 +233,18 @@ fn clean(text: &str) -> String {
     text.chars()
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect()
+}
+
+/// "800.000 -> 811.359 (calibration)": the old value (or "(not listed)"), the new one and, when
+/// the write had one, its reason.
+fn written_words(
+    old: &str,
+    new: &str,
+    reason: Option<curvyo_connector_core::WriteReason>,
+) -> String {
+    let old = if old.is_empty() { "(not listed)" } else { old };
+    let why = reason.map_or_else(String::new, |r| format!(" ({})", r.word()));
+    format!("{old} -> {new}{why}")
 }
 
 impl AdminEvent {
@@ -308,10 +322,16 @@ impl AdminEvent {
             Self::Hook { id, detail } => ("hook", id.clone(), detail.clone()),
             Self::HookFailed { id, detail } => ("hook-failed", id.clone(), detail.clone()),
             Self::AddonSkipped { id } => ("addon-skipped", id.clone(), String::new()),
-            Self::SettingWritten { key, old, new } => {
-                let old = if old.is_empty() { "(not listed)" } else { old };
-                ("setting-written", key.clone(), format!("{old} -> {new}"))
-            }
+            Self::SettingWritten {
+                key,
+                old,
+                new,
+                reason,
+            } => (
+                "setting-written",
+                key.clone(),
+                written_words(old, new, *reason),
+            ),
             Self::PointSet { line } => ("point-set", line.clone(), String::new()),
             Self::SettingsLocked { keys, local } => (
                 "settings-locked",

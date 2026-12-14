@@ -6,16 +6,17 @@ use std::path::{Path, PathBuf};
 
 use curvyo_connector_core::{
     ErrorCode, Message, SettingKey, SettingLock, SettingWrite, SettingsTable, WriteOutcome,
-    WriteValue, diff, entry_of, read_text, write_rows, write_text,
+    WriteReason, WriteValue, diff, entry_of, read_text, write_rows, write_text,
 };
 
 use crate::connect::{self, Owner, refusal};
 use crate::context::Context;
 use crate::error::CtlError;
+use crate::settings_calibrate::{self, CalibrateArgs};
 use crate::texts::usage_of;
 
 /// What `settings` does (ADR fv64 decision 10).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum SettingsVerb {
     /// `get [<key>...]`: the `$$` shape, restricted to the keys.
     Get(Vec<SettingKey>),
@@ -31,6 +32,8 @@ pub enum SettingsVerb {
     Lock(LockTarget),
     /// `unlock <key>...` or `unlock --all`.
     Unlock(LockTarget),
+    /// `calibrate <axis> --commanded <mm> --measured <mm> [--again <mm>] [--write]` (S11-C11).
+    Calibrate(CalibrateArgs),
     /// `locks`.
     Locks,
 }
@@ -64,7 +67,7 @@ fn ask(owner: &mut Owner, message: &Message) -> Result<Message, CtlError> {
 }
 
 /// The table the controller prints now.
-fn read(owner: &mut Owner) -> Result<SettingsTable, CtlError> {
+pub(crate) fn read(owner: &mut Owner) -> Result<SettingsTable, CtlError> {
     match ask(owner, &Message::ReadSettings)? {
         Message::SettingsRead { table, .. } if !table.is_empty() => Ok(table),
         Message::SettingsRead { .. } => Err(CtlError::refused(format!(
@@ -94,10 +97,11 @@ fn outcome_words(outcome: &WriteOutcome) -> String {
 }
 
 /// Sends `rows`, prints a result per key; exit 1 unless every row is written or unchanged.
-fn send(
+pub(crate) fn send(
     owner: &mut Owner,
     rows: Vec<SettingWrite>,
     skipped: &[SettingKey],
+    reason: Option<WriteReason>,
 ) -> Result<(String, Option<CtlError>), CtlError> {
     let mut text = String::new();
     for key in skipped {
@@ -106,7 +110,8 @@ fn send(
     if rows.is_empty() {
         return Ok((text, skipped_refusal(skipped)));
     }
-    let Message::SettingsWritten { results, .. } = ask(owner, &Message::WriteSettings { rows })?
+    let Message::SettingsWritten { results, .. } =
+        ask(owner, &Message::WriteSettings { rows, reason })?
     else {
         return Err(CtlError::refused("unexpected answer"));
     };
@@ -190,7 +195,7 @@ pub fn settings(
                     base: None,
                 })
                 .collect();
-            send(&mut owner, rows, &[])
+            send(&mut owner, rows, &[], None)
         }
         SettingsVerb::Export(file) => {
             let table = read(&mut owner)?;
@@ -202,7 +207,7 @@ pub fn settings(
             let wanted = read_file(file)?;
             let table = read(&mut owner)?;
             let out = write_rows(&table, &wanted);
-            send(&mut owner, out.rows, &out.skipped)
+            send(&mut owner, out.rows, &out.skipped, None)
         }
         SettingsVerb::Lock(target) => {
             let (keys, all) = match target {
@@ -225,6 +230,7 @@ pub fn settings(
             locks_listing(&mut owner)
         }
         SettingsVerb::Locks => locks_listing(&mut owner),
+        SettingsVerb::Calibrate(args) => settings_calibrate::run(&mut owner, args),
         SettingsVerb::Diff(file) => {
             let wanted = read_file(file)?;
             let table = read(&mut owner)?;
@@ -241,6 +247,48 @@ pub fn settings(
     }
 }
 
+/// The options of `settings calibrate`, as the command line gave them.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct CalibrateOptions<'a> {
+    /// `--commanded <mm>`.
+    pub commanded: Option<&'a str>,
+    /// `--measured <mm>`.
+    pub measured: Option<&'a str>,
+    /// `--again <mm>`.
+    pub again: Option<&'a str>,
+    /// `--write`.
+    pub write: bool,
+}
+
+impl CalibrateOptions<'_> {
+    fn parse(&self, rest: &[String]) -> Result<CalibrateArgs, String> {
+        let axis = match rest {
+            [one] => match one.to_ascii_uppercase().as_str() {
+                "X" => 'X',
+                "Y" => 'Y',
+                "Z" => 'Z',
+                other => return Err(format!("{other} is not an axis (X, Y or Z)")),
+            },
+            [] => return Err("settings calibrate needs an axis: X, Y or Z".to_owned()),
+            [_, extra, ..] => return Err(format!("unexpected argument {extra}")),
+        };
+        let length = |name: &str, text: Option<&str>| -> Result<f64, String> {
+            let text = text.ok_or_else(|| format!("settings calibrate needs {name} <mm>"))?;
+            text.parse::<f64>()
+                .ok()
+                .filter(|v| v.is_finite())
+                .ok_or_else(|| format!("{text} is not a number"))
+        };
+        Ok(CalibrateArgs {
+            axis,
+            commanded: length("--commanded", self.commanded)?,
+            measured: length("--measured", self.measured)?,
+            again: self.again.map(|t| length("--again", Some(t))).transpose()?,
+            write: self.write,
+        })
+    }
+}
+
 impl SettingsVerb {
     /// The sub-verb and its arguments of a `settings` command line: `positionals` after the
     /// command word and the `-f` option's value.
@@ -251,6 +299,7 @@ impl SettingsVerb {
         positionals: &[String],
         file_option: Option<&str>,
         all: bool,
+        calibrate: &CalibrateOptions<'_>,
     ) -> Result<Self, CtlError> {
         let usage = |text: String| CtlError::Usage {
             text,
@@ -317,6 +366,7 @@ impl SettingsVerb {
                 })
             }
             "locks" => no_arguments().map(|()| Self::Locks),
+            "calibrate" => calibrate.parse(rest).map(Self::Calibrate).map_err(usage),
             other => Err(usage(format!("unknown settings command {other}"))),
         }
     }

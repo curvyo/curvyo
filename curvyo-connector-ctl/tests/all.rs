@@ -9,6 +9,8 @@
 mod acceptance_0128_tester;
 #[path = "acceptance_0174_tester.rs"]
 mod acceptance_0174_tester;
+#[path = "acceptance_3q0n_s11_tester.rs"]
+mod acceptance_3q0n_s11_tester;
 #[path = "acceptance_3q0n_s1_tester.rs"]
 mod acceptance_3q0n_s1_tester;
 #[path = "acceptance_3q0n_s2_tester.rs"]
@@ -19,6 +21,8 @@ mod acceptance_3q0n_s4c_tester;
 mod acceptance_3q0n_s6_tester;
 #[path = "analyse_0174.rs"]
 mod analyse_0174;
+#[path = "calibrate_3q0n_s11.rs"]
+mod calibrate_3q0n_s11;
 #[path = "ctl_owner_0128.rs"]
 mod ctl_owner_0128;
 #[path = "ctl_setup_0128.rs"]

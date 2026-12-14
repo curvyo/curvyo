@@ -488,7 +488,7 @@ depends on `connector-core` (0097 §8); the editor session joins them. The simul
 - `curvyo-connector-core`: `calibrate_mark.rs` (`mill_legs`); `message.rs` `WriteSettings.reason`
   (`WriteReason::Calibration`); `virtual_grbl/` a scripted true steps per mm and
   `actual_position()`.
-- `curvyo-laser-core`: `calibration_ticks.rs`; golden `laser_calibration_ticks.nc`.
+- `curvyo-laser-core`: `job_write_ticks.rs` (a job writer, so it may name G-code: `0093` criterion 15); golden `laser_calibration_ticks.nc`.
 - `curvyo-connector-io`: `admin_log.rs` writes the reason.
 - `curvyo-connector-ctl`: `settings_calibrate.rs`.
 - `curvyo-editor-wasm`: `session/machine_pane/calibrate.rs`. `frontend`: the Calibrate step of

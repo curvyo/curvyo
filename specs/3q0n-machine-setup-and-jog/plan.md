@@ -357,3 +357,36 @@ Criteria `S9-C1` to `S9-C22`. ADR qyhc. No new crate, no new dependency; `format
 ## Validation
 
 Tests are named `s9_cNN_...` in `curvyo-cnc-core/tests/changer_3q0n_s9.rs`, `curvyo-document-core/tests/tool_changer_format.rs`, `curvyo-connector-core/src/change_guide/changer_tests.rs`, `curvyo-connector-io/tests/tool_change_3q0n_s9.rs`, `curvyo-editor-wasm/src/session/cnc/changer_tests.rs`, `curvyo-editor-wasm/src/session/machine_pane/changer_setup_tests.rs`, `curvyo-connector-core/tests/stopped_at_3q0n_s9.rs`, `frontend/tests/tool_change_pane_3q0n_s9.test.ts` and `frontend/tests/tool_changer_setup_3q0n_s9.test.ts`.
+
+# Plan for slice 11: Axis calibration (a step of the Set up tab)
+
+Criteria `S11-C1` to `S11-C14`; the `[sim #n]` parts (the second Mark within 0.05 mm of C12 on the real simulator) are **not covered: simulator not integrated**; the virtual GRBL's scripted scale covers C12's `[repo]` half.
+
+## Decisions where the spec, the ADRs and the UX notes differ (Proposal)
+
+1. **Spec wins over ADR p4a3 decision 4 and the adrs.md "Later slices" list** (Frage 41gw, UX D37, D38): there is **no** Calibrate button on the `$100` to `$102` rows and a measured correction is **never** a changed row of the Settings tab, so Settings' Write n never batches it. The correction step has its own press per row and sends `WriteSettings` for that key alone with `base` and `reason: Calibration`.
+2. **`correct` is built with the steps kind only.** `Measured` and `Quantity` are `#[non_exhaustive]`, so slices 12, 14 and 16 add an arm without touching the callers (each caller matches with a wildcard). Types reuse `setup_units` (`LengthMm`, new `StepsPerMm`); no second `Millimetres`.
+3. **`correct` on an exact match** (`m = c`) gives `WithinTolerance`, never a row; the raw formula is `steps_formula` and has the golden table of S11-C1. A result that is not finite, not positive or rounds to `0.000` is a `MeasureError`, never a proposal; the percentage is computed from the rounded value that is written.
+4. **Mark legs on a mill** are `connector-core::calibrate_mark::mill_legs` (ADR p4a3 decision 2), one press per leg, each leg its own `MovePath`; the laser's ticks are `laser-core::calibration_ticks` text (golden `laser_calibration_ticks.nc`).
+5. **`WriteSettings.reason`** is `Option<WriteReason>`, skipped when `None` so every other write is byte-identical; the `admin.log` detail gets ` (calibration)` appended only then (`500.000 -> 5000` stays as it is).
+6. **S11-C10:** the database pick (`profile_from_entry`, qhxy) and the power test (slice 12) do not exist yet; the test covers the assistant (`Target` has no steps variant, every proposal row) and the test run's levels, and says so for the other two.
+7. **The laser Mark job** (`laser-core::calibration::calibration_ticks`, golden `laser_calibration_ticks.nc`) is checked in the session (the four checklist lines, the typed power and speed, `$30`, laser mode on, the room inside a known travel along and across the axis) and sent by the app through the existing `connector_send_page_job` (job text as the raw body, `start: true`, dialect `gcode`, mode `laser`): no new host command. It is an ordinary job, so the job rules and Stop of `0118` apply; the step ends when the connector was busy and is idle again.
+8. **Frontend deviations:** the mill's legs are plain rows (not `ToolChangeRows`); the canvas markers of UX 15.6 are not drawn; the Set up step list gets "Calibrate" by the tab (`STEPS` of slice 1b/4b is unchanged, so its tests stay).
+9. **Not covered:** S11-C12's `[sim #59]` half (the simulator is not integrated); S11-C10's database pick (`profile_from_entry`, qhxy) and power test (slice 12) do not exist yet.
+10. **`curvyoctl`:** `--machine` is accepted as an alias of `--connector`; a correction above 5 % needs `--again <mm>` to be written (the CLI's second entry).
+
+## Tasks
+
+- [x] 1. library-core: `correction.rs` (`correct`, `second_entry`, table tests incl. rounding and degenerate measurements) (S11-C1, S11-C2).
+- [x] 2. library-core: `calibrate_axis.rs`, the step's state machine (discard rules, 10 minutes, second entry, defaults) (S11-C2, S11-C3, S11-C9, S11-C14).
+- [x] 3. connector-core: `WriteReason` and `WriteSettings.reason`; `calibrate_mark::mill_legs` (S11-C4, S11-C6, S11-C8).
+- [x] 4. connector-core virtual GRBL: scripted true steps per mm, `actual_position()` (S11-C12).
+- [x] 5. connector-io: reason to `admin.log`; byte-level tests on the virtual GRBL (C4, C6 Stop, C7 zero bytes, C8, C12) (S11-C4, C6, C7, C8, C12).
+- [x] 6. laser-core: `calibration_ticks` and golden (S11-C5, S11-C6).
+- [x] 7. ctl: `settings calibrate` (S11-C11).
+- [x] 8. editor-wasm: `machine_pane/calibrate.rs`, wasm bindings; S11-C10 test (S11-C3, C7, C9, C10).
+- [x] 9. app + frontend: `reason` on `connector_write_settings`, `CalibrateStep`, `CorrectionStep`, `correctionView.ts`, `useCalibrate` (S11-C3, C4, C5, C7, C9).
+
+## Validation (slice 11)
+
+Tests are named `s11_cNN_...`: `curvyo-library-core/src/{correction,calibrate_axis}/tests.rs` (C1, C2, C3, C9), `curvyo-connector-core/src/calibrate_mark.rs`, `src/virtual_grbl/tests_s11.rs` and `tests/calibrate_3q0n_s11.rs` (C4, C6, C8, C12 double), `curvyo-laser-core/src/calibration_ticks/tests.rs` (C5, C6 golden), `curvyo-connector-io/tests/calibrate_3q0n_s11.rs` (C4, C6, C7, C8, C12 on the virtual GRBL), `curvyo-connector-ctl/tests/calibrate_3q0n_s11.rs` (C11), `curvyo-editor-wasm/src/session/machine_pane/calibrate_tests.rs` (C1 to C4, C6 to C10), `frontend/tests/calibrate_3q0n_s11.test.ts`.

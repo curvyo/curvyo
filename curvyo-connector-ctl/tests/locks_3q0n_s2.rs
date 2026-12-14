@@ -37,7 +37,7 @@ fn app_write(app: &mut Connection, rows: &[(u16, &str)]) -> Vec<(String, WriteOu
         .collect();
     let answer = app
         .request(
-            &Message::WriteSettings { rows },
+            &Message::WriteSettings { rows, reason: None },
             std::time::Instant::now() + common::WAIT,
         )
         .unwrap();

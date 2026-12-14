@@ -506,11 +506,11 @@ impl Session {
                     true
                 }
             },
-            Message::WriteSettings { rows } => {
+            Message::WriteSettings { rows, reason } => {
                 if let Err(e) = curvyo_connector_core::check_rows(&rows) {
                     return send(socket, error(ErrorCode::Malformed, &e.to_string()));
                 }
-                match self.hub.write_settings(rows, &peer.name, now) {
+                match self.hub.write_settings(rows, reason, &peer.name, now) {
                     crate::hub::WriteStart::Answer(answer) => send(socket, *answer),
                     crate::hub::WriteStart::Wait(receiver) => {
                         self.write_wait = Some(receiver);

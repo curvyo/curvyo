@@ -1,0 +1,4 @@
+$100 X steps per mm
+old     250.000
+new     253.550
+change  +1.42 %

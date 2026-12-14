@@ -180,6 +180,8 @@ pub(crate) struct Inner {
     read_waiters: Vec<Sender<Message>>,
     /// The connection that waits for the one settings write in flight (ADR fv64), and its name.
     write_waiter: Option<(Sender<Message>, String)>,
+    /// Why the write in flight is made (ADR p4a3 decision 4); its `admin.log` lines name it.
+    write_reason: Option<curvyo_connector_core::WriteReason>,
     /// Where a controller change goes: the supervisor of the controller thread.
     supervisor: Option<Sender<curvyo_connector_core::ControllerConfig>>,
     /// Who configured the connector, from which address (A7).
@@ -333,6 +335,7 @@ impl Hub {
                 sessions: Vec::new(),
                 read_waiters: Vec::new(),
                 write_waiter: None,
+                write_reason: None,
                 supervisor: None,
                 configured_by: None,
                 window_told: false,

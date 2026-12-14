@@ -378,6 +378,15 @@ export function useWorkbenches(editor: EditorSession) {
         run((session) => session.machine_test_run_event(id, event, ctx, Date.now())),
       /** The legs of the run's pattern from the head, or why there are none. */
       testRunLegs: (id: string, ctx: string) => getSession()?.machine_test_run_legs_json(id, ctx),
+      /** The Set up tab's Calibrate step of `id` (`specs/3q0n` slice 11): its view for the link and head `ctx`. */
+      calibrateView: (id: string, ctx: string) => getSession()?.machine_calibrate_view_json(id, ctx) ?? "null",
+      /** A change of state, link or the clock told to the step: the actions it asks for. */
+      calibrateSync: (id: string, ctx: string) => run((session) => session.machine_calibrate_sync(id, ctx, Date.now())),
+      /** One event of the step (a press, a number typed, a write answered): the actions to do. */
+      calibrateEvent: (id: string, event: string, ctx: string) =>
+        run((session) => session.machine_calibrate_event(id, event, ctx, Date.now())),
+      /** The leg the next press of Mark sends, or why there is none. */
+      calibrateLegs: (id: string, ctx: string) => getSession()?.machine_calibrate_legs_json(id, ctx),
       /** How many settings of `id` differ from the controller (the toggle's pending dot). */
       settingsChanged: (id: string) => getSession()?.machine_settings_changed(id) ?? 0,
       /** A command on the session's Settings model; the machines view follows (the profile's own

@@ -12,6 +12,7 @@ pub mod addon;
 mod admin;
 mod assembly;
 mod axis_values;
+mod calibrate_mark;
 pub mod change_guide;
 mod codec;
 mod config;
@@ -55,6 +56,7 @@ pub use access::{Mode, admit, refusal};
 pub use admin::{ClientEntry, ConnectorMode, LogName, Role, Secret};
 pub use assembly::{Job, JobShape, MAX_CHUNK_BYTES, MAX_JOB_BYTES};
 pub use axis_values::{Acceleration, AxisValues};
+pub use calibrate_mark::{MarkAxis, MarkError, mill_legs};
 pub use codec::{CodecError, MAX_FRAME_BYTES, decode, encode};
 pub use config::{
     CONFIG_FORMAT, ConfigError, ConnectorConfig, ControllerConfig, DEFAULT_BAUD,
@@ -108,7 +110,7 @@ pub use machine::{
 };
 pub use message::{
     ControllerInfo, ControllerSettings, Dialect, ErrorCode, JobKind, JobMode, JobResult, ListEntry,
-    Message, Progress, RejectReason, State,
+    Message, Progress, RejectReason, State, WriteReason,
 };
 pub use millimetres::Millimetres;
 pub use move_path::{Leg, MAX_LEGS, PathError, check_path};
@@ -124,7 +126,9 @@ pub use service::{
     ServiceError, ServiceInterval, ServiceList, ServiceTask, ServiceUnit, SpindleClock,
     StoredService, UnitEntry, check_name as check_service_name, days_since, legacy_form,
 };
-pub use settings_catalogue::{CATALOGUE, CatalogueEntry, Editor, Group, Unit, entry_of, grouped};
+pub use settings_catalogue::{
+    CATALOGUE, CatalogueEntry, Editor, Group, Unit, entry_of, grouped, out_of_range,
+};
 pub use settings_lock::{
     APP_SOFTWARE, ArmChange, CTL_SOFTWARE, ClientKind, HOOK_SOFTWARE, LockChange, LockEntry,
     MAX_LOCK_AT, MAX_LOCK_BY, MAX_LOCKS, SettingLock, arm_change, is_host_local, lock_change,

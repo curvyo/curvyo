@@ -53,7 +53,7 @@ fn read(c: &mut Connection) -> SettingsTable {
 }
 
 fn write(c: &mut Connection, rows: Vec<SettingWrite>) -> Message {
-    answer(c, &Message::WriteSettings { rows })
+    answer(c, &Message::WriteSettings { rows, reason: None })
 }
 
 fn written(m: Message) -> (Vec<(String, WriteOutcome)>, SettingsTable) {
@@ -198,11 +198,12 @@ fn s1_c7_the_first_refusal_stops_the_write() {
 #[test]
 fn s1_c7_a_refusal_in_the_first_row_leaves_the_rest_unsent() {
     connected_with(false, |c, pty, _| {
-        // GRBL answers error:4 to a negative value.
+        // GRBL answers error:3 to a setting it does not have (a negative value of a known key
+        // never gets this far: the connector refuses it first, slice 11 hardening).
         let (results, _) = written(write(
             c,
             vec![
-                row(110, "-5", None),
+                row(9999, "1", None),
                 row(111, "800", None),
                 row(112, "9", None),
             ],
@@ -213,7 +214,7 @@ fn s1_c7_a_refusal_in_the_first_row_leaves_the_rest_unsent() {
         );
         assert_eq!(results[1].1, WriteOutcome::NotSent);
         assert_eq!(results[2].1, WriteOutcome::NotSent);
-        assert_eq!(writes(&pty.received), ["$110=-5"]);
+        assert_eq!(writes(&pty.received), ["$9999=1"]);
     });
 }
 

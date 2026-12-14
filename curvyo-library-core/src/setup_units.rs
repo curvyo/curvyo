@@ -35,6 +35,10 @@ unit!(
     /// A length in mm.
     LengthMm
 );
+unit!(
+    /// Steps per mm of one axis (`$100` to `$102` on GRBL).
+    StepsPerMm
+);
 
 /// Start, typical and cap of one setting in one class (S1): the assistant proposes `start`, a
 /// test run may raise a value up to `cap`, never above it.
@@ -74,4 +78,4 @@ macro_rules! number {
         }
     )*};
 }
-number!(RateMmMin, AccelMmS2, DeviationMm, LengthMm);
+number!(RateMmMin, AccelMmS2, DeviationMm, LengthMm, StepsPerMm);

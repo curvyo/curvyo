@@ -1,0 +1,13 @@
+; Curvyo calibration ticks: X 100.000 mm at 10 % and 1500 mm/min
+G21
+G91
+M5
+M4 S0
+G1 Y5.000 F1500 S100
+G0 Y-5.000
+G0 X100.000
+G1 Y5.000 S100
+G0 Y-5.000
+M5
+S0
+G90

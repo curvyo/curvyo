@@ -115,7 +115,10 @@ fn s2_c03_a_member_may_not_write_or_lock_but_does_everything_else_as_before() {
     let owner = Some(Role::Owner);
     let id = uuid::Uuid::nil();
     for message in [
-        Message::WriteSettings { rows: Vec::new() },
+        Message::WriteSettings {
+            rows: Vec::new(),
+            reason: None,
+        },
         Message::LockSettings {
             keys: Vec::new(),
             all: true,

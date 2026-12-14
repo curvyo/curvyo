@@ -194,6 +194,35 @@ impl WasmSession {
         self.session.machine_test_run_legs_json(id, ctx)
     }
 
+    /// The Calibrate step of profile `id` as JSON (UX 15); `ctx` is the link JSON plus the head's
+    /// `at`, `homed` and `hold`. A member gets `{"available":false}`.
+    pub fn machine_calibrate_view_json(&self, id: &str, ctx: &str) -> String {
+        self.session.machine_calibrate_view_json(id, ctx)
+    }
+
+    /// A change of state, link or the clock told to the Calibrate step: `{"actions":[..]}`.
+    pub fn machine_calibrate_sync(&mut self, id: &str, ctx: &str, now_ms: f64) -> String {
+        self.session.machine_calibrate_sync(id, ctx, millis(now_ms))
+    }
+
+    /// One event of the Calibrate step; the actions to do as `{"actions":[..]}`, `{}` for an
+    /// event that is not one.
+    pub fn machine_calibrate_event(
+        &mut self,
+        id: &str,
+        event: &str,
+        ctx: &str,
+        now_ms: f64,
+    ) -> String {
+        self.session
+            .machine_calibrate_event(id, event, ctx, millis(now_ms))
+    }
+
+    /// The leg the next press of Mark sends: `{"legs":[..]}` or `{"error"}`.
+    pub fn machine_calibrate_legs_json(&self, id: &str, ctx: &str) -> String {
+        self.session.machine_calibrate_legs_json(id, ctx)
+    }
+
     /// The Set up tab of profile `id` as JSON; `link` is as the Settings tab's. A member gets
     /// `{"available":false}`.
     pub fn machine_setup_view_json(&self, id: &str, link: &str) -> String {

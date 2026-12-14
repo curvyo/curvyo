@@ -1,0 +1,302 @@
+//! The one pure function that turns a measurement into a proposed correction (ADR je51).
+//!
+//! Slice 11 builds the steps-per-mm kind; the power and offset kinds of slices 12 and 16 are new
+//! arms of the `#[non_exhaustive]` enums, so the callers match with a wildcard and stay as they are.
+//! No I/O, no clock: the caller passes everything in, and nothing here is stored.
+
+use crate::setup_units::{LengthMm, StepsPerMm};
+
+/// A correction above this many percent needs a second, agreeing measurement (S11-C2, ADR je51).
+pub const SECOND_ENTRY_PERCENT: f64 = 5.0;
+/// The largest steps per mm a proposal may be (no real axis comes near; it keeps absurd ratios out).
+pub const MAX_STEPS_PER_MM: f64 = 1_000_000.0;
+/// A measured length outside this share of the commanded one is flagged "far" (S11-C2).
+pub const FAR_RATIO: (f64, f64) = (0.5, 2.0);
+
+/// Where a measured value came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Source {
+    /// The maker typed it.
+    Typed,
+}
+
+impl Source {
+    /// The words of the proposal's second line.
+    #[must_use]
+    pub fn words(self) -> &'static str {
+        match self {
+            Self::Typed => "From your measurement",
+        }
+    }
+}
+
+/// How exactly a measurement is known, in mm (a typed length: 0.05 mm, a **Proposal** of ADR je51).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Accuracy(pub LengthMm);
+
+impl Accuracy {
+    /// The default of a typed length.
+    #[must_use]
+    pub fn typed_length() -> Self {
+        Self(LengthMm(0.05))
+    }
+}
+
+/// What was measured.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum Measured {
+    /// An axis moved `commanded` and the maker found `measured`; `old` is the controller's value.
+    Steps {
+        /// The controller's last read of the key.
+        old: StepsPerMm,
+        /// The length the head was told to move.
+        commanded: LengthMm,
+        /// The length the maker measured.
+        measured: LengthMm,
+    },
+}
+
+/// One measurement with its source and accuracy.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Measurement {
+    /// The numbers.
+    pub what: Measured,
+    /// Where they came from.
+    pub source: Source,
+    /// How exact they are.
+    pub accuracy: Accuracy,
+}
+
+impl Measurement {
+    /// A steps-per-mm measurement the maker typed.
+    #[must_use]
+    pub fn typed_steps(old: StepsPerMm, commanded: LengthMm, measured: LengthMm) -> Self {
+        Self {
+            what: Measured::Steps {
+                old,
+                commanded,
+                measured,
+            },
+            source: Source::Typed,
+            accuracy: Accuracy::typed_length(),
+        }
+    }
+}
+
+/// A value in the unit of its kind.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum Quantity {
+    /// Steps per mm.
+    Steps(StepsPerMm),
+}
+
+/// How far the new value is from the old.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum Change {
+    /// Percent of the old value, from the rounded new value.
+    Percent(f64),
+}
+
+/// A proposed correction (never written by this crate).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Proposal {
+    /// The controller's value now.
+    pub old: Quantity,
+    /// What is proposed, rounded to what the controller stores.
+    pub new: Quantity,
+    /// The change from `old` to `new`.
+    pub change: Change,
+    /// The commanded length of the measurement.
+    pub commanded: LengthMm,
+    /// The measured length.
+    pub measured: LengthMm,
+    /// Where the measurement came from.
+    pub source: Source,
+    /// How exact it is.
+    pub accuracy: Accuracy,
+    /// Above 5 %: the maker measures a second time before the press is possible.
+    pub needs_second_entry: bool,
+    /// The measured length is outside 50 % to 200 % of the commanded one: flagged, not refused.
+    pub far: bool,
+}
+
+impl Proposal {
+    /// The old and the new steps per mm of a steps proposal.
+    #[must_use]
+    pub fn steps(&self) -> Option<(f64, f64)> {
+        let (Quantity::Steps(old), Quantity::Steps(new)) = (self.old, self.new);
+        Some((old.0, new.0))
+    }
+
+    /// The change in percent.
+    #[must_use]
+    pub fn percent(&self) -> f64 {
+        let Change::Percent(v) = self.change;
+        v
+    }
+}
+
+/// What a measurement came to.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Outcome {
+    /// The machine is as exact as the measurement: no change is proposed.
+    WithinTolerance {
+        /// How far the measured length was from the commanded one.
+        residual: LengthMm,
+    },
+    /// A correction.
+    Propose(Proposal),
+}
+
+/// Why a measurement gives no proposal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum MeasureError {
+    /// The measured length is zero, negative or not a number.
+    #[error("A positive number")]
+    NotPositive,
+    /// The commanded length is zero, negative or not a number.
+    #[error("The commanded length must be a positive number")]
+    BadCommanded,
+    /// The controller's value is zero, negative or not a number.
+    #[error("The controller's value is not a positive number")]
+    BadOld,
+    /// The corrected value is not a number the controller can store.
+    #[error("The measurement gives a value the controller cannot store")]
+    Absurd,
+}
+
+/// The two measurements of one correction do not agree.
+#[derive(Debug, Clone, Copy, PartialEq, thiserror::Error)]
+pub enum SecondError {
+    /// The second measurement is not one.
+    #[error(transparent)]
+    Measure(#[from] MeasureError),
+    /// The two lengths differ by more than the accuracy; nothing is proposed.
+    #[error("The two measurements differ by {:.3} mm", difference.0)]
+    Disagree {
+        /// The difference of the two measured lengths.
+        difference: LengthMm,
+    },
+    /// The second measurement is not of the same commanded length and value as the first.
+    #[error("The second measurement is of another move")]
+    Other,
+}
+
+/// What the controller stores: three decimals.
+#[must_use]
+pub fn round3(value: f64) -> f64 {
+    (value * 1000.0).round() / 1000.0
+}
+
+/// The raw formula of S11-C1: `old * commanded / measured`, rounded to three decimals.
+#[must_use]
+pub fn steps_formula(old: f64, commanded: f64, measured: f64) -> f64 {
+    round3(old * commanded / measured)
+}
+
+/// The smallest steps per mm the controller's value may have for a correction to be sane: below
+/// it (or subnormal) the percentage of a change is meaningless.
+pub const MIN_OLD_STEPS_PER_MM: f64 = 0.001;
+
+fn positive(v: f64) -> bool {
+    v.is_finite() && v > 0.0
+}
+
+/// The proposal of one measurement.
+///
+/// # Errors
+/// [`MeasureError`] for a zero, negative or non-finite number, or a result the controller cannot
+/// store (not finite, or `0.000` after rounding).
+pub fn correct(m: &Measurement) -> Result<Outcome, MeasureError> {
+    let Measured::Steps {
+        old,
+        commanded,
+        measured,
+    } = m.what;
+    if !positive(measured.0) {
+        return Err(MeasureError::NotPositive);
+    }
+    if !positive(commanded.0) {
+        return Err(MeasureError::BadCommanded);
+    }
+    if !positive(old.0) || old.0 < MIN_OLD_STEPS_PER_MM {
+        return Err(MeasureError::BadOld);
+    }
+    let residual = LengthMm((measured.0 - commanded.0).abs());
+    if residual.0 < m.accuracy.0.0 {
+        return Ok(Outcome::WithinTolerance { residual });
+    }
+    let new = steps_formula(old.0, commanded.0, measured.0);
+    if !positive(new) || new > MAX_STEPS_PER_MM {
+        return Err(MeasureError::Absurd);
+    }
+    if (new - round3(old.0)).abs() < 5e-4 {
+        // The rounded value is the old one: the residual is below what the controller stores.
+        return Ok(Outcome::WithinTolerance { residual });
+    }
+    let percent = (new - old.0) / old.0 * 100.0;
+    let ratio = measured.0 / commanded.0;
+    Ok(Outcome::Propose(Proposal {
+        old: Quantity::Steps(old),
+        new: Quantity::Steps(StepsPerMm(new)),
+        change: Change::Percent(percent),
+        commanded,
+        measured,
+        source: m.source,
+        accuracy: m.accuracy,
+        needs_second_entry: percent.abs() > SECOND_ENTRY_PERCENT,
+        far: ratio < FAR_RATIO.0 || ratio > FAR_RATIO.1,
+    }))
+}
+
+/// The proposal `first` with its second measurement `again`: the two lengths agree within the
+/// accuracy, then the press is possible (`needs_second_entry` is cleared); else nothing is
+/// proposed.
+///
+/// # Errors
+/// [`SecondError`].
+pub fn second_entry(first: &Proposal, again: &Measurement) -> Result<Proposal, SecondError> {
+    let Measured::Steps {
+        old,
+        commanded,
+        measured,
+    } = again.what;
+    if !positive(measured.0) {
+        return Err(MeasureError::NotPositive.into());
+    }
+    if first.old != Quantity::Steps(old) || first.commanded != commanded {
+        return Err(SecondError::Other);
+    }
+    let difference = LengthMm((measured.0 - first.measured.0).abs());
+    if difference.0 > first.accuracy.0.0 {
+        return Err(SecondError::Disagree { difference });
+    }
+    Ok(Proposal {
+        needs_second_entry: false,
+        ..*first
+    })
+}
+
+/// "811.359": a value as the controller prints it, three decimals.
+#[must_use]
+pub fn steps_text(value: f64) -> String {
+    format!("{value:.3}")
+}
+
+/// "+1.42 %" or "−4.50 %" (a true minus sign).
+#[must_use]
+pub fn percent_text(percent: f64) -> String {
+    let rounded = (percent * 100.0).round() / 100.0;
+    if rounded < 0.0 {
+        format!("\u{2212}{:.2} %", -rounded)
+    } else {
+        format!("+{rounded:.2} %")
+    }
+}
+
+#[cfg(test)]
+mod tests;

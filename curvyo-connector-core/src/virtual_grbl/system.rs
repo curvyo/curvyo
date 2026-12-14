@@ -109,10 +109,12 @@ pub(super) fn run(g: &mut VirtualGrbl, line: &str) -> bool {
                 error(g, codes::NOT_IDLE);
                 return true;
             }
+            let before = g.settings.get(n);
             if let Err(code) = g.settings.set(n, &value) {
                 error(g, code);
                 return true;
             }
+            g.rescale_steps(n, before);
         }
     }
     g.print("ok");

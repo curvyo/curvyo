@@ -267,6 +267,13 @@ impl CatalogueEntry {
         }
     }
 
+    /// Zero is no value of this key: steps per mm (`$100`-`$105`), max rates (`$110`-`$115`) and
+    /// accelerations (`$120`-`$125`) divide or scale every move, so 0 stalls or ruins the machine.
+    #[must_use]
+    pub fn above_zero(&self) -> bool {
+        matches!(self.number, 100..=105 | 110..=115 | 120..=125)
+    }
+
     /// The value `text` the maker typed, as a value a write carries.
     ///
     /// # Errors
@@ -276,7 +283,11 @@ impl CatalogueEntry {
         let value = WriteValue::new(text).map_err(|_| "Not a number".to_owned())?;
         let number: f64 = text.parse().map_err(|_| "Not a number".to_owned())?;
         let (min, max) = self.range();
-        if !(min..=max).contains(&number) {
+        if self.above_zero() {
+            if !(number > 0.0 && number <= max) {
+                return Err(format!("More than 0 and up to {}", grouped(max)));
+            }
+        } else if !(min..=max).contains(&number) {
             return Err(format!("Between {} and {}", grouped(min), grouped(max)));
         }
         let whole = !matches!(self.editor, Editor::Number { .. });
@@ -305,6 +316,14 @@ impl CatalogueEntry {
             (_, Unit::None) => SettingValue::Plain(v),
         })
     }
+}
+
+/// Why the connector refuses to send `value` for `key`, in the editor's words ("Between 0 and
+/// 65,535"), or `None` when it may go. A key outside the catalogue (a grblHAL extra) is never
+/// refused here: the controller judges it.
+#[must_use]
+pub fn out_of_range(key: &SettingKey, value: &WriteValue) -> Option<String> {
+    entry_of(key)?.check(value.as_str()).err()
 }
 
 /// A whole number with thousands commas, "65,535".
@@ -338,11 +357,36 @@ mod tests {
     fn the_editor_refuses_with_its_range_and_takes_a_number_in_range() {
         let rate = entry_of(&SettingKey::of(110)).unwrap();
         assert_eq!(rate.check("500").unwrap().as_str(), "500");
-        assert_eq!(rate.check("-1").unwrap_err(), "Between 0 and 1,000,000");
+        assert_eq!(
+            rate.check("-1").unwrap_err(),
+            "More than 0 and up to 1,000,000"
+        );
+        let travel = entry_of(&SettingKey::of(130)).unwrap();
+        assert_eq!(travel.check("-1").unwrap_err(), "Between 0 and 100,000");
         assert_eq!(rate.check("abc").unwrap_err(), "Not a number");
         let switch = entry_of(&SettingKey::of(32)).unwrap();
         assert_eq!(switch.check("2").unwrap_err(), "Between 0 and 1");
         assert_eq!(switch.check("0.5").unwrap_err(), "Whole numbers only");
+    }
+
+    /// Every known key: below its lowest, its lowest, its highest, above its highest.
+    #[test]
+    fn every_catalogue_row_takes_its_range_edges_and_refuses_one_beyond() {
+        for e in CATALOGUE {
+            let (min, max) = e.range();
+            let step = if matches!(e.editor, Editor::Number { .. }) {
+                0.001
+            } else {
+                1.0
+            };
+            let text = |v: f64| format!("{v:.3}");
+            let lowest = if e.above_zero() { step } else { min };
+            assert!(e.check(&text(lowest)).is_ok(), "${} lowest", e.number);
+            assert!(e.check(&text(max)).is_ok(), "${} highest", e.number);
+            let below = if e.above_zero() { 0.0 } else { min - step };
+            assert!(e.check(&text(below)).is_err(), "${} below", e.number);
+            assert!(e.check(&text(max + step)).is_err(), "${} above", e.number);
+        }
     }
 
     #[test]

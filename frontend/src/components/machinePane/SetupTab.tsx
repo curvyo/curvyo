@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { EntryField } from "@/components/panel/EntryField";
 import { LockGlyph, NumberValue, type RowCommands } from "@/components/machinePane/SettingRows";
+import { CalibrateStep } from "@/components/machinePane/CalibrateStep";
 import { Cards, EDGE, type Choice, Words } from "@/components/machinePane/SetupCards";
 import { TestRunStep } from "@/components/machinePane/TestRunStep";
 import { ToolChangeStep } from "@/components/machinePane/ToolChangeSteps";
@@ -13,11 +14,13 @@ import { Button } from "@/components/ui/button";
 import { GLYPH, iconButtonClass } from "@/components/ui/looks";
 import { AlertLine } from "@/components/ui/notice";
 import { Tooltip } from "@/components/ui/tooltip";
+import { useCalibrate } from "@/hooks/useCalibrate";
 import { useMachineControls } from "@/hooks/useMachineControls";
 import type { SettingsIo } from "@/hooks/useMachineSettingsIo";
 import { useTestRun } from "@/hooks/useTestRun";
 import { useToolChangeSetup } from "@/hooks/useToolChangeSetup";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
+import { CALIBRATE_TITLE, type CalibrateStepId, calibrateFooter } from "@/lib/calibrateView";
 import { jogCause } from "@/lib/machineControls";
 import { groupedValue } from "@/lib/machineSettingsView";
 import { runFooter } from "@/lib/machineTestRunView";
@@ -136,9 +139,15 @@ export function SetupTab({
   const mill = view.mill;
   const controls = useMachineControls(profileId, address, isTauri);
   const testRun = useTestRun(profileId, address, controls, io, workbenches);
+  const calibrate = useCalibrate(profileId, address, controls, io, workbenches);
   // A mill goes on after Test runs with the tool change's steps (slice 7); a laser has none.
   const change = useToolChangeSetup(profileId, io, mill);
-  const steps: (StepId | ChangeStepId)[] = [...STEPS, ...(change.facts === null ? [] : changeSteps(change.draft.scenario))];
+  // Calibrate (slice 11) follows Test runs, the tool change's steps follow Calibrate.
+  const steps: (StepId | CalibrateStepId | ChangeStepId)[] = [
+    ...STEPS,
+    "calibrate",
+    ...(change.facts === null ? [] : changeSteps(change.draft.scenario)),
+  ];
   const status = controls.entry.status;
   const here = {
     cause: setHereCause(!isTauri, jogCause(controls.entry, false), status?.state.name ?? null, status?.machine_position),
@@ -151,6 +160,16 @@ export function SetupTab({
   const body = useRef<HTMLDivElement>(null);
   const write = useRef<HTMLButtonElement>(null);
   const current = steps[step];
+  // Leaving the step (Back to another one, Next) discards a proposal and stops a Mark (S11-C9).
+  const calibrateSend = useRef(calibrate.send);
+  useEffect(() => {
+    calibrateSend.current = calibrate.send;
+  });
+  const wasCalibrating = useRef(false);
+  useEffect(() => {
+    if (wasCalibrating.current && current !== "calibrate") calibrateSend.current({ event: "back" });
+    wasCalibrating.current = current === "calibrate";
+  }, [current]);
   useEffect(() => {
     if (!byKey.current) return;
     byKey.current = false;
@@ -172,7 +191,7 @@ export function SetupTab({
   };
   const frame = draft.rigidity ?? rigidityFor(draft.kind);
   const shown: Answers = { ...draft, rigidity: frame };
-  const base = (stepId: StepId | ChangeStepId): stepId is StepId => (STEPS as readonly string[]).includes(stepId);
+  const base = (stepId: StepId | CalibrateStepId | ChangeStepId): stepId is StepId => (STEPS as readonly string[]).includes(stepId);
   const pressNext = (event: { detail: number }) => base(id) && commit(stepAnswers(id, mill, shown, "leave"), step, event.detail === 0);
   const pressUnknown = (event: { detail: number }) => base(id) && commit(stepAnswers(id, mill, shown, "unknown"), step, event.detail === 0);
 
@@ -253,7 +272,10 @@ export function SetupTab({
     return null;
   };
 
-  const stopOn = testRun.moving || (testRun.view?.stop ?? false) || controls.entry.status?.state.name === "Jogging";
+  const calibrating = steps[step] === "calibrate";
+  const stopOn = calibrating
+    ? calibrate.moving || (calibrate.view?.stop ?? false)
+    : testRun.moving || (testRun.view?.stop ?? false) || controls.entry.status?.state.name === "Jogging";
   const first = view.rows.find((r) => r.mark !== "your_value" && r.changed)?.key ?? null;
   const writeCause = view.write.cause;
   return (
@@ -266,11 +288,17 @@ export function SetupTab({
       >
         <ol aria-label="Setup steps" className="flex flex-col gap-3">
           {steps.map((stepId, i) => {
-            const title = base(stepId) ? STEP_TITLES[stepId] : changeTitle(stepId, change.draft.scenario);
+            const title = base(stepId)
+              ? STEP_TITLES[stepId]
+              : stepId === "calibrate"
+                ? CALIBRATE_TITLE
+                : changeTitle(stepId, change.draft.scenario);
             if (i < step) {
               const summary = base(stepId)
                 ? stepSummary(stepId, mill, draft)
-                : changeSummary(stepId, change.draft, change.skipped.includes(stepId));
+                : stepId === "calibrate"
+                  ? (calibrate.view?.summary ?? "Not calibrated")
+                  : changeSummary(stepId, change.draft, change.skipped.includes(stepId));
               return (
                 <li key={stepId}>
                   <button
@@ -384,6 +412,16 @@ export function SetupTab({
                         </div>
                       ) : null}
                     </>
+                  ) : stepId === "calibrate" ? (
+                    <CalibrateStep
+                      calibrate={calibrate}
+                      onRead={() => void io.read()}
+                      onReturnFocus={onReturnFocus}
+                      onNext={(pressedByKey) => {
+                        byKey.current = pressedByKey;
+                        setStep(i + 1);
+                      }}
+                    />
                   ) : !base(stepId) ? (
                     <ToolChangeStep
                       step={stepId}
@@ -424,8 +462,14 @@ export function SetupTab({
         </ol>
       </div>
       <footer className={`flex h-8 shrink-0 items-center justify-between border-t px-3 text-xs text-[var(--panel-muted-fg)] ${EDGE}`}>
-        <span>{steps[step] === "test" ? runFooter(stepFooter(step, steps.length), testRun.view) : stepFooter(step, steps.length)}</span>
-        {steps[step] === "test" ? (
+        <span>
+          {steps[step] === "test"
+            ? runFooter(stepFooter(step, steps.length), testRun.view)
+            : calibrating
+              ? calibrateFooter(stepFooter(step, steps.length), calibrate.view)
+              : stepFooter(step, steps.length)}
+        </span>
+        {steps[step] === "test" || calibrating ? (
           <Button
             variant="destructive"
             size="bar"
@@ -433,7 +477,9 @@ export function SetupTab({
             aria-disabled={stopOn ? undefined : true}
             aria-description={stopOn ? undefined : "Nothing to stop"}
             onClick={() => {
-              if (stopOn) testRun.stop();
+              if (!stopOn) return;
+              if (calibrating) calibrate.stop();
+              else testRun.stop();
             }}
           >
             Stop

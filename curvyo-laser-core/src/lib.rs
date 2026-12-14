@@ -81,6 +81,7 @@ mod job_write;
 mod job_write_addon;
 mod job_write_frame;
 mod job_write_grbl;
+mod job_write_ticks;
 pub mod lbrn2;
 mod library_merge;
 mod machine_profile;
@@ -304,6 +305,11 @@ pub mod settings {
         RunSettings, SettingsState, StoredReason, main_set, refresh, reset_to_material, resolve,
         use_material, use_own_numbers, use_pick,
     };
+}
+
+/// The two ticks of the laser's Calibrate Mark (`specs/3q0n` slice 11).
+pub mod calibration {
+    pub use crate::job_write_ticks::{TICK_MM, TickAxis, TickError, calibration_ticks};
 }
 
 /// The test grid object of `specs/0112-test-grid-and-materials`: test ids, the recipe, its layout

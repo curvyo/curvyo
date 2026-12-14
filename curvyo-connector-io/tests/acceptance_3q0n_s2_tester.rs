@@ -42,7 +42,7 @@ fn ask(c: &mut Connection, message: &Message) -> Message {
 }
 
 fn write(c: &mut Connection, rows: Vec<SettingWrite>) -> Message {
-    ask(c, &Message::WriteSettings { rows })
+    ask(c, &Message::WriteSettings { rows, reason: None })
 }
 
 fn read(c: &mut Connection) -> SettingsTable {
@@ -669,7 +669,9 @@ fn s2_a_lock_set_during_a_write_is_consistent_with_its_answer() {
             row(121, "56"),
             row(122, "57"),
         ];
-        r.app.send(&Message::WriteSettings { rows }).unwrap();
+        r.app
+            .send(&Message::WriteSettings { rows, reason: None })
+            .unwrap();
         let locked = lock(&mut r.ctl, &[122]);
         assert_eq!(locks(&locked), ["$122"]);
         let deadline = Instant::now() + WAIT;

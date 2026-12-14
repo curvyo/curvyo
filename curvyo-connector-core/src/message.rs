@@ -16,6 +16,24 @@ use crate::settings_table::{SettingKey, SettingResult, SettingWrite, SettingsTab
 
 pub use crate::dialect::Dialect;
 
+/// Why settings are written when the table is not the reason (additive, `specs/3q0n` S11-C8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WriteReason {
+    /// The maker's own measurement of an axis (slice 11).
+    Calibration,
+}
+
+impl WriteReason {
+    /// The word `admin.log` carries.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Calibration => "calibration",
+        }
+    }
+}
+
 /// What a job is: the work itself or its outline traced with the laser off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum JobKind {
@@ -356,6 +374,10 @@ pub enum Message {
     WriteSettings {
         /// The rows, at most 200, every key once.
         rows: Vec<SettingWrite>,
+        /// Why the owner writes, when it is more than the table: the one `admin.log` line names
+        /// it (ADR p4a3 decision 4). Left out by every other write.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<WriteReason>,
     },
     /// Locks settings at the connector, an owner's with `curvyoctl` only; answered
     /// `SettingsLocks` (ADR xw54). `all` locks every key of the table the connector read last.
