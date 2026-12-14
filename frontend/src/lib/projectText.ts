@@ -20,7 +20,9 @@ export type ReplacingKind =
   // Share workspace closes the open document while it prepares every file (criterion 25).
   | "share-workspace"
   // `specs/0136-autosave-and-restore`: Restore of a recovery copy replaces the open project.
-  | "restore";
+  | "restore"
+  // `specs/yccg-cloud` b1: Sign in leaves the page for the provider's own (ux-notes 14.2).
+  | "sign-in";
 
 /** The file name of a path, either separator, without the folders. */
 export function baseName(path: string): string {
@@ -72,6 +74,7 @@ const ENDS: Record<ReplacingKind, string> = {
   "delete-open": "delete it",
   "share-workspace": "share the workspace",
   restore: "restore it",
+  "sign-in": "sign in",
 };
 
 /** The sentence of the inline check: what is at stake, what each answer does and that discarding

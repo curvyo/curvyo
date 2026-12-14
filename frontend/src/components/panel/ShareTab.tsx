@@ -2,6 +2,7 @@ import { FolderPlus, Plus, X } from "lucide-react";
 import { useEffect } from "react";
 
 import { MUTED } from "@/components/panel/devicesUi";
+import { AccountBlock } from "@/components/panel/AccountBlock";
 import { EndedBlock } from "@/components/panel/EndedBlock";
 import { CloudAddressRow } from "@/components/panel/CloudOriginParts";
 import { CloudFinder } from "@/components/panel/CloudFinder";
@@ -12,6 +13,7 @@ import { ParticipantList } from "@/components/panel/ParticipantList";
 import { InviteBlock, JoinEntry } from "@/components/panel/ShareInviteJoin";
 import { SettingField } from "@/components/panel/ShareSettingField";
 import { InvitePersonButton, TryAgain, WorkspaceShareBlock, inviteBlocker } from "@/components/panel/WorkspaceShareBlock";
+import type { AccountApi } from "@/hooks/useAccount";
 import { addressTexts } from "@/hooks/useAddressChange";
 import type { CollaborationApi } from "@/hooks/useCollaboration";
 import type { DevicesApi } from "@/hooks/useDevices";
@@ -42,6 +44,8 @@ export interface ShareTabWorkspace {
 }
 
 interface ShareTabProps {
+  /** The Account block (`specs/yccg-cloud` b1): nothing off a cloud whose login is off. */
+  account?: AccountApi;
   collab: CollaborationApi;
   onReturnFocus: () => void;
   /** The open workspace's sharing; absent while none is open and in the browser without one. */
@@ -105,7 +109,7 @@ function MakeWorkspaceBlock({ make }: { make: MakeWorkspaceApi }) {
  * workspace with its Sync switch, Invite person and people, Make a workspace for a file outside
  * one, My devices, and the one Join entry. Nothing here shares a single document.
  */
-export function ShareTab({ collab, onReturnFocus, workspace, desktop, makeWorkspace, visible, devices, membership }: ShareTabProps) {
+export function ShareTab({ account, collab, onReturnFocus, workspace, desktop, makeWorkspace, visible, devices, membership }: ShareTabProps) {
   const { view } = collab;
   const workspaceView = view.workspace ?? null;
   // A render body: the module may not be loaded yet.
@@ -124,6 +128,14 @@ export function ShareTab({ collab, onReturnFocus, workspace, desktop, makeWorksp
     const timer = window.setInterval(checkServer, REACH_POLL_MS);
     return () => window.clearInterval(timer);
   }, [visible, server, linked, checkServer]);
+
+  // The tab shown re-reads who is signed in (ux-notes 14.3); the window focus does the same.
+  const checkAccount = account?.check;
+  useEffect(() => {
+    if (visible) {
+      checkAccount?.();
+    }
+  }, [visible, checkAccount]);
 
   const serverDelete = useServerDelete(collab, workspace?.open ? workspace.name : "", devices?.stopSyncing);
   const serverReason =
@@ -231,6 +243,7 @@ export function ShareTab({ collab, onReturnFocus, workspace, desktop, makeWorksp
             serverField
           )
         )}
+        {account ? <AccountBlock account={account} /> : null}
         <SettingField
           key={collab.name}
           label="Name shown to others"

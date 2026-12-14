@@ -48,6 +48,7 @@ test("the status line (criterion 16)", () => {
 test("the check names what the workspace actions do (specs/0095-workspace criteria 9, 17, 21)", () => {
   assert.match(checkSentence("Poster.curvyo", "switch"), /before you open another document\?/);
   assert.match(checkSentence("Poster.curvyo", "open-workspace"), /before you open another workspace\?/);
+  assert.match(checkSentence("Poster.curvyo", "sign-in"), /before you sign in\?/);
   assert.match(checkSentence("Poster.curvyo", "close-workspace"), /before you close the workspace\?/);
   assert.match(checkSentence("Poster.curvyo", "delete-open"), /before you delete it\?/);
 });
