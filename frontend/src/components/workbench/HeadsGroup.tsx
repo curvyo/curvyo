@@ -162,6 +162,10 @@ export function HeadsGroup({
               workbenches={workbenches}
               onReturnFocus={onReturnFocus}
             />
+            {/* A readout of the power test's stored results, shown to everyone; absent when none are stored. */}
+            {index === 0 && heads.results !== undefined ? (
+              <p className="text-xs text-[var(--panel-muted-fg)]">{heads.results}</p>
+            ) : null}
             <HeadField
               row={row}
               fieldKey={`head.${index}.feed`}

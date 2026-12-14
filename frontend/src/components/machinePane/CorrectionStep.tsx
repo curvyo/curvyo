@@ -18,6 +18,7 @@ export function CorrectionStep({
   onAgain,
   onPress,
   onReturnFocus,
+  pressLabel = "Write",
 }: {
   result: CorrectionResult;
   /** The second measurement's field when the core asks for one. */
@@ -25,6 +26,8 @@ export function CorrectionStep({
   onAgain: (text: string) => void;
   onPress: () => void;
   onReturnFocus: () => void;
+  /** The press's word: Write for a controller setting, Use for a value of the profile (UX 16.7). */
+  pressLabel?: string;
 }) {
   const row = result.row;
   // A press just after the row appeared is ignored (UX 14.3).
@@ -96,7 +99,7 @@ export function CorrectionStep({
                   onPress();
                 }}
               >
-                Write
+                {pressLabel}
               </Button>
             )}
             <span className={`basis-full pl-5 ${MUTED}`}>{row.locked !== null ? `${row.source} · locked, not changed` : row.source}</span>

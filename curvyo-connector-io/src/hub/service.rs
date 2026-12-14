@@ -159,6 +159,7 @@ impl Inner {
             | ControllerCommand::MovePath { .. }
             | ControllerCommand::WriteSettings { .. }
             | ControllerCommand::Pulse { .. }
+            | ControllerCommand::Fire { .. }
             | ControllerCommand::Home
             | ControllerCommand::Jog { .. }
             | ControllerCommand::JogHold { .. }

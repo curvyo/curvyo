@@ -11,6 +11,9 @@ mod picture;
 mod picture_tests;
 mod place;
 mod prepared;
+mod ramp;
+#[cfg(test)]
+mod ramp_tests;
 #[cfg(test)]
 mod review_tests;
 #[cfg(test)]
@@ -28,6 +31,7 @@ use curvyo_laser_core::grids::{Recipe, TestId, TestRecipe, read_test_grid_choice
 
 use super::Session;
 
+pub(in crate::session) use ramp::{ramp_line, ramp_squares};
 pub use view_json::TestGridView;
 
 /// A typed value the grid did not take: kept in its field with the cause (criterion 5).
@@ -82,6 +86,8 @@ pub(in crate::session) struct PlacedGrid {
     pub(in crate::session) id: TestId,
     pub(in crate::session) page_id: String,
     pub(in crate::session) page_name: String,
+    /// The laser profile the page's copy names.
+    pub(in crate::session) profile: Option<String>,
 }
 
 impl Session {
@@ -207,6 +213,12 @@ impl Session {
                         id: grid.recipe.id,
                         page_id: page.id.clone(),
                         page_name: page.name.clone(),
+                        profile: curvyo_laser_core::read_copy(
+                            manufacturing.profile.as_ref(),
+                            manufacturing.legacy_machine_name.as_deref(),
+                        )
+                        .copy
+                        .id,
                     });
                 }
             }

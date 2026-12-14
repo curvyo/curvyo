@@ -114,6 +114,7 @@ impl Machine {
                 // hard-stopped GRBL (whose driver has sent its own, so none is written twice),
                 // and what a soft alarm needs.
                 self.cancel_jog_for_alarm(out);
+                self.finish_fire(None, State::Alarm, out);
                 self.discard();
                 if self.state != State::Alarm || self.alarm.is_none() {
                     // The first alarm's text stands until the alarm clears (`specs/0127` G13).
@@ -230,6 +231,7 @@ impl Machine {
                 event @ (Event::PulseEnded
                 | Event::PulseFailed { .. }
                 | Event::PulseSkipped
+                | Event::FireRefused { .. }
                 | Event::Stopped),
             ) => self.on_pulsing(event, out),
             (
@@ -284,6 +286,7 @@ impl Machine {
         if in_flight {
             self.interrupt(false);
         }
+        self.finish_fire(None, State::NoController, out);
         self.mpos = None;
         self.wco = None;
         let line = self.held.as_ref().map_or(0, |h| h.line);

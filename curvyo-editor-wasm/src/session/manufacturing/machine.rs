@@ -488,6 +488,7 @@ impl Session {
             connection: Connection::default(),
             shape: curvyo_library_core::MachineShape::default(),
             points: curvyo_library_core::ReferencePoints::default(),
+            power_test: curvyo_laser_core::PowerTest::default(),
             fixture_sets: Vec::new(),
             read_from_machine: std::collections::BTreeSet::new(),
             entered_over_read: std::collections::BTreeSet::new(),

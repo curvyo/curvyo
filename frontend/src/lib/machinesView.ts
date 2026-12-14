@@ -66,6 +66,8 @@ export interface MachineHeads {
   /** The machine's max feed, what an empty head feed stands for. */
   machine_feed: string;
   rows: MachineHead[];
+  /** What a power test stored on the machine, read-only; absent when nothing is stored. */
+  results?: string;
 }
 
 /** The Air pump of a laser machine (`specs/qg91-machine-heads` criterion 35): the numbers as the
@@ -265,7 +267,9 @@ function asHeads(value: unknown): MachineHeads | undefined {
       (h.spot === undefined || typeof h.spot === "string"),
   );
   if (rows.length !== value.rows.length) return undefined;
+  if (value.results !== undefined && typeof value.results !== "string") return undefined;
   return {
+    ...(typeof value.results === "string" ? { results: value.results } : {}),
     machine_feed: value.machine_feed,
     rows: rows.map(({ id, name, power, max_feed, spot }) => ({ id, name, power, max_feed, spot: spot ?? "" })),
   };

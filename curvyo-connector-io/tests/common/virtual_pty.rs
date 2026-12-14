@@ -27,6 +27,8 @@ pub struct VirtualPty {
     /// Every byte the connector sent to the machine, in order (the recording controller).
     pub received: Arc<Mutex<Vec<u8>>>,
     stop: Arc<AtomicBool>,
+    /// While set, the machine's clock stands still: a dwell never ends by itself.
+    pub frozen: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -50,7 +52,9 @@ impl VirtualPty {
         drop(slave);
         let stop = Arc::new(AtomicBool::new(false));
         let received = Arc::new(Mutex::new(Vec::new()));
+        let frozen = Arc::new(AtomicBool::new(false));
         let (g, s, rec) = (Arc::clone(&grbl), Arc::clone(&stop), Arc::clone(&received));
+        let fz = Arc::clone(&frozen);
         let thread = std::thread::spawn(move || {
             master.set_timeout(Duration::from_millis(5)).unwrap();
             let mut buf = [0_u8; 512];
@@ -61,7 +65,7 @@ impl VirtualPty {
                     let mut g = g.lock().unwrap();
                     g.receive(&buf[..n]);
                     // Arcs run as many short chords, slower on the machine clock than lines.
-                    g.advance(0.2)
+                    g.advance(if fz.load(Ordering::Relaxed) { 0.0 } else { 0.2 })
                 };
                 if !out.is_empty() {
                     let _ = master.write_all(&out);
@@ -72,6 +76,7 @@ impl VirtualPty {
             grbl,
             received,
             stop,
+            frozen,
             thread: Some(thread),
         }
     }

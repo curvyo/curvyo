@@ -30,7 +30,8 @@ export interface TestGridToolApi {
   /** Types `typed` into field `key`; the cause, empty when taken. */
   setField: (key: string, typed: string) => string;
   setKind: (kind: SetKind) => string;
-  setAxis: (side: "columns" | "rows", param: Param) => string;
+  /** `none` on the rows makes the grid a power ramp (UX 16.1). */
+  setAxis: (side: "columns" | "rows", param: Param | "none") => string;
   setCrosshatch: (on: boolean) => string;
   /** A segment of the Dither strip of an Image grid. */
   setDither: (mode: string) => string;
@@ -115,7 +116,7 @@ export function useTestGridTool(
 
   const setField = useCallback((key: string, typed: string) => run((s) => s.set_test_grid_field(key, typed)), [run]);
   const setKind = useCallback((kind: SetKind) => run((s) => s.set_test_grid_kind(kind)), [run]);
-  const setAxis = useCallback((side: "columns" | "rows", param: Param) => run((s) => s.set_test_grid_axis(side, param)), [run]);
+  const setAxis = useCallback((side: "columns" | "rows", param: Param | "none") => run((s) => s.set_test_grid_axis(side, param)), [run]);
   const setCrosshatch = useCallback((on: boolean) => run((s) => s.set_test_grid_crosshatch(on)), [run]);
   const setDither = useCallback((mode: string) => run((s) => s.set_test_grid_dither(mode)), [run]);
   const setPicture = useCallback((source: string) => run((s) => s.set_test_grid_picture(source)), [run]);

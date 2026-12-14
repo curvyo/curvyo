@@ -35,8 +35,10 @@ export const CELL_STEP = 1;
 /** The dropdown shows a Filter field above this many materials (4.4). */
 export const MATERIAL_FILTER_ABOVE = 8;
 
-/** The toolbar's accessible name: "Test grid K7Q2M", "Test grid" before a grid exists. */
+/** The toolbar's accessible name: "Test grid K7Q2M", "Test grid" before a grid exists, and
+ * "Test grid options, power ramp" for a ramp (UX 16.1). */
 export function barName(view: TestGridBarView): string {
+  if (view.ramp) return "Test grid options, power ramp";
   return view.id === null ? "Test grid" : `Test grid ${view.id}`;
 }
 

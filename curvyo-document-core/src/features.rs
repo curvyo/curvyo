@@ -126,6 +126,15 @@ pub const REGISTRY: &[Feature] = &[
         since: FIRST_RELEASE,
         used: features_used::cnc_tool_changer,
     },
+    // A test grid with one row, the power ramp (`specs/3q0n` S12-C1, ADR p4a3 decision 9): an
+    // older build refuses a recipe of fewer than 2 rows per axis and would lose it.
+    Feature {
+        name: "laser.power_ramp",
+        v: 1,
+        level: Level::Readonly,
+        since: FIRST_RELEASE,
+        used: features_used::laser_power_ramp,
+    },
     // An embroidery operation of kind `lettering` (with `trim` in `op_settings`): a new operation
     // kind, which an older build shows as unknown and skips (ADR dqvc decision 4).
     Feature {

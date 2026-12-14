@@ -47,7 +47,11 @@ use crate::record_envelope::{EnvelopeError, open, pretty, record_id};
 /// home of a set: every set, fixture and job carries its record `id`, sets and fixtures carry
 /// `locked`, and a set has no `active`. Formats 5 to 7 are still read (the missing values at their
 /// defaults) and not rewritten on read; formats 1 to 4 are older and skipped (ADR 0060 §3).
-pub const RECORD_FORMAT_VERSION: u64 = 14;
+pub const RECORD_FORMAT_VERSION: u64 = 15;
+/// The record format of the power test results.
+const RECORD_FORMAT_POWER_TEST: u64 = 15;
+/// The record format of the named points: the last one before the power test.
+const RECORD_FORMAT_NO_POWER_TEST: u64 = 14;
 /// The record format of the machine's named points.
 const RECORD_FORMAT_POINTS: u64 = 14;
 /// The record format of the header and footer lines.
@@ -162,6 +166,15 @@ struct RecordJson {
     shape: Option<MachineShape>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     points: Option<Vec<curvyo_library_core::ReferencePoint>>,
+    /// Format 15 on, written when set: the lowest marking power in percent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    power_floor: Option<f64>,
+    /// Format 15 on, written when set: the first power that gets no darker in percent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    power_saturation: Option<f64>,
+    /// Format 15 on, written when any reading exists: ten readings in watts, `null` for a gap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    power_curve: Option<Vec<Option<f64>>>,
     /// Format 13 on, written when not empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     program_header: Option<Vec<String>>,
@@ -243,6 +256,7 @@ pub fn read_record(file_name: &str, text: &str) -> Result<MachineProfile, Record
             curvyo_library_core::ReferencePoints::read(list).ok_or(RecordError::Damaged)?
         }
     };
+    let power_test = power_test_values(version, &record)?;
     let program = match (record.program_header.take(), record.program_footer.take()) {
         (None, None) => ProgramLines::default(),
         _ if version < RECORD_FORMAT_PROGRAM => return Err(RecordError::Damaged),
@@ -292,6 +306,7 @@ pub fn read_record(file_name: &str, text: &str) -> Result<MachineProfile, Record
         },
         shape,
         points,
+        power_test,
         fixture_sets,
         read_from_machine,
         entered_over_read,
@@ -424,6 +439,37 @@ fn names(marks: &BTreeSet<ReadField>) -> Option<Vec<String>> {
     (!marks.is_empty()).then(|| marks.iter().map(|f| f.name().to_owned()).collect())
 }
 
+/// The power test results of `record`: a key of them in a record older than 15, a curve that is
+/// not ten entries, or a number out of range is damaged.
+fn power_test_values(
+    version: u64,
+    record: &RecordJson,
+) -> Result<crate::power_curve::PowerTest, RecordError> {
+    let present = record.power_floor.is_some()
+        || record.power_saturation.is_some()
+        || record.power_curve.is_some();
+    if present && version < RECORD_FORMAT_POWER_TEST {
+        return Err(RecordError::Damaged);
+    }
+    let mut curve = [None; crate::power_curve::CURVE_STEPS];
+    if let Some(list) = &record.power_curve {
+        if list.len() != curve.len() {
+            return Err(RecordError::Damaged);
+        }
+        curve.copy_from_slice(list);
+    }
+    let test = crate::power_curve::PowerTest {
+        floor: record.power_floor,
+        saturation: record.power_saturation,
+        curve,
+    };
+    if test.is_valid() {
+        Ok(test)
+    } else {
+        Err(RecordError::Damaged)
+    }
+}
+
 /// The canonical text of a record, format 11 (12 with answers) with `heads` after the read marks and `air_assist`, `output_format`,
 /// `default_power_pct`, `default_speed_mm_min` and the three focus pulse keys after `motorised_z`
 /// and its `fixture_sets` after `connection` (ADR 0060 §1, §4; ADR 0065 §3; `specs/0150`;
@@ -432,8 +478,10 @@ fn names(marks: &BTreeSet<ReadField>) -> Option<Vec<String>> {
 #[must_use]
 pub fn write_record(profile: &MachineProfile) -> String {
     let record = RecordJson {
-        format_version: if !profile.points.is_empty() {
+        format_version: if !profile.power_test.is_empty() {
             RECORD_FORMAT_VERSION
+        } else if !profile.points.is_empty() {
+            RECORD_FORMAT_NO_POWER_TEST
         } else if !profile.values.program.is_empty() {
             RECORD_FORMAT_PROGRAM
         } else if profile.shape.is_empty() {
@@ -471,6 +519,14 @@ pub fn write_record(profile: &MachineProfile) -> String {
         addons: (!profile.values.addons.is_empty()).then(|| write_addons(&profile.values.addons)),
         shape: (!profile.shape.is_empty()).then_some(profile.shape),
         points: (!profile.points.is_empty()).then(|| profile.points.all().to_vec()),
+        power_floor: profile.power_test.floor,
+        power_saturation: profile.power_test.saturation,
+        power_curve: profile
+            .power_test
+            .curve
+            .iter()
+            .any(Option::is_some)
+            .then(|| profile.power_test.curve.to_vec()),
         program_header: (!profile.values.program.header.is_empty())
             .then(|| profile.values.program.header.clone()),
         program_footer: (!profile.values.program.footer.is_empty())
@@ -544,7 +600,7 @@ mod tests {
             );
             assert_eq!(read_record(&name, &older), Err(RecordError::Older));
         }
-        let newer = text.replacen("\"format_version\": 11", "\"format_version\": 15", 1);
+        let newer = text.replacen("\"format_version\": 11", "\"format_version\": 16", 1);
         assert_eq!(read_record(&name, &newer), Err(RecordError::Newer));
         let zero = text.replacen("\"format_version\": 11", "\"format_version\": 0", 1);
         assert_eq!(read_record(&name, &zero), Err(RecordError::Damaged));

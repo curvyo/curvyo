@@ -98,6 +98,7 @@ impl FakeController {
                 | ControllerCommand::ReadPoints
                 | ControllerCommand::SetPoint { .. }
                 | ControllerCommand::MovePath { .. }
+                | ControllerCommand::Fire { .. }
                 | ControllerCommand::WriteSettings { .. }
                 | ControllerCommand::ChangeRanges(_)
                 | ControllerCommand::ChangeLine(_)

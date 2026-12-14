@@ -390,3 +390,87 @@ Criteria `S11-C1` to `S11-C14`; the `[sim #n]` parts (the second Mark within 0.0
 ## Validation (slice 11)
 
 Tests are named `s11_cNN_...`: `curvyo-library-core/src/{correction,calibrate_axis}/tests.rs` (C1, C2, C3, C9), `curvyo-connector-core/src/calibrate_mark.rs`, `src/virtual_grbl/tests_s11.rs` and `tests/calibrate_3q0n_s11.rs` (C4, C6, C8, C12 double), `curvyo-laser-core/src/calibration_ticks/tests.rs` (C5, C6 golden), `curvyo-connector-io/tests/calibrate_3q0n_s11.rs` (C4, C6, C7, C8, C12 on the virtual GRBL), `curvyo-connector-ctl/tests/calibrate_3q0n_s11.rs` (C11), `curvyo-editor-wasm/src/session/machine_pane/calibrate_tests.rs` (C1 to C4, C6 to C10), `frontend/tests/calibrate_3q0n_s11.test.ts`.
+
+
+# Plan for slice 12: Laser power tests (a step of the Set up tab and a connector fire step)
+
+Criteria `S12-C1` to `S12-C14`; `[sim #56]` S12-C13 is **not covered: simulator not integrated**.
+
+## Spike: does the fire step fire in GRBL laser mode (S12-C5, ADR p4a3 decision 10)
+
+Decided from GRBL 1.1's documented behaviour; **not verified on hardware** (S12-C5 stays "not verified on hardware").
+
+- Source: the GRBL 1.1 wiki page "Laser Mode" (https://github.com/gnea/grbl/wiki/Grbl-v1.1-Laser-Mode), read 2026-12-14:
+  "Constant laser power mode simply keeps the laser power as programmed" (`M3`); `M3` "can be used to keep
+  the laser on for focusing"; "When not in motion, `M4` dynamic mode turns off the laser"; "a `G0` rapid
+  motion mode or `G38.x` probe cycle will never turn on and always disable the laser", and `G0` is the default
+  motion mode after power-up or reset. The page says nothing about `G4`.
+- Reading: `M3 S<n>` keeps the beam on at standstill, `M4` does not; under the default `G0` the beam is
+  disabled, so a bare `G1` must come first. `G4 P<s>` neither disables nor is documented to keep it, so the
+  dwell firing is the one open point.
+- Chosen (the variant that is **safe either way**): the lines of the already accepted pulse block of `0118`
+  2d (`adrs.md` P5, same source and reasoning there): `G1 M3 S<s>`, `G4 P<seconds>`, `M5 S0`, in one write.
+  If the dwell fires nothing, nothing burns (the safe failure); if it fires, the block ends itself. Variant (b)
+  (a logged `$32=0` write with a restore) is **not built**: it would add a settings write on every end, which is
+  the unsafe direction. Refused when `$32` is not read as 1 (the same refusal as the pulse).
+- Safe rule in both readings: the block carries its own `M5 S0`; Stop, a hold or door, a late block (dwell +
+  1 s), `error:` on the last line, the holder's connection closing, a lost link and an alarm or an unasked
+  reset each end with `M5` written by the connector (`finish_stop`, `SAFETY`, `fire_ended_by_loss`).
+
+## Decisions where the brief, the ADRs and the spec differ (Proposal)
+
+1. **The ramp is a recipe shape, not a new resolver** (S12-C1): `TestRecipe` with one row (`rows.count == 1`,
+   Speed fixed, Power on the columns, 3 to 20 columns); `ramp_recipe` builds it, the grid's resolver, layout
+   and ops are unchanged. `laser.power_ramp` v1 (readonly) is `used` when any test grid's recipe has one row;
+   golden `laser_power_ramp_v1.curvyo` in `curvyo-document-core`.
+2. **S12-C3's golden is the pattern writer** `curvyo-laser-core/src/job_write_ramp.rs` (one outline per
+   square at its own `S`, laser mode, final `M5`, `S0`), not the document's full job path: the squares a
+   placed ramp resolves to go through the ordinary job pipeline, which this slice did not change.
+3. **`FireTest` reuses the pulse's state** (`Pulsing`, the focus slot, the deadline and the stop of G12) with its
+   own command `Fire`, its own refusals (`fire_test.rs`: request bounds in the machine, a fresh status within 2 s,
+   `Door`/`Pn:D`, laser mode, `S` within `$30` at the controller) and the answer `FireEnded` to the asking
+   connection only; a second asking connection is refused. Every refusal at the controller answers
+   `FireEnded { refused }` with nothing written.
+4. **The scale is `correct`'s `Measured::Watts`** (`Source::Meter`): a proposal has no lengths (`commanded` and
+   `measured` are 0 mm); the callers of the steps kind are unchanged (`Proposal::steps()` is `None` for it).
+   The proposal is the meter's reading at the full `S` (step 10) with at least two readings; nothing is
+   extrapolated. It reaches the head through `set_machine_value("head.<i>.power")` on the maker's press,
+   never the controller.
+5. **The Power step uses the correction step's row with the press word "Use"** (`pressLabel`).
+6. **"Laser state not confirmed" is app side**: the connector's `Status` carries no `A:`, so any Idle status
+   after an end confirms (UX 16.6 "where the controller sends `A:`").
+7. **Record format 15** carries `power_floor`, `power_saturation`, `power_curve`, written only when set; an
+   older record opens unchanged and keeps its format when nothing is set. Tests that used 15 as "the next,
+   newer format" now use 16.
+
+## Tasks
+
+- [x] 1. connector-core: `fire_test.rs` (bounds, `fire_state_refusal`, `fire_wire_refusal`, `fire_lines`), `FireTest` and `FireEnded`, `Motion` access, the machine's `fire.rs` and its end paths (S12-C5 to C8, C12, C14).
+- [x] 2. connector-io: `Fire` command at GRBL (fresh status, door pin, laser mode, `$30`), `M5` after an alarm or an unasked reset, the hub's `fire_test` and `fire_gone`, the session's wait (S12-C5 to C8).
+- [x] 3. connector-io: byte-level tests on the virtual GRBL (a frozen machine clock keeps a step in flight): block bytes, refusals write nothing, Stop, door, the holder's connection closing, a second step refused.
+- [x] 4. document-core: `laser.power_ramp` v1 and golden (S12-C1).
+- [x] 5. laser-core: `test_ramp.rs`, the ramp shape of the recipe and its JSON, `job_write_ramp.rs` and `laser_power_ramp.nc` (S12-C1 to C3).
+- [x] 6. laser-core: `power_curve.rs` (`linearity`, `reading`, `PowerTest`), record format 15 and golden `format15_power_test.json` (S12-C4, C9, C11).
+- [x] 7. library-core: `correct` with `Measured::Watts` (S12-C10).
+- [x] 8. laser-core: `power_run.rs`, the fire sequence's state machine (S12-C5 to C8, C14).
+- [x] 9. editor-wasm: `machine_pane/power_test.rs`, wasm bindings (S12-C4 to C12).
+- [x] 10. app + frontend: `connector_fire_test`, `usePower`, `PowerStep`, `PowerCurveChart`, `powerView.ts`, the step in the Set up tab.
+- [x] 11. The ramp block of the Power step (`RampBlock.tsx`: ramp line, Place a ramp, the two picks; session `test_grid/ramp.rs` and the `ramp` key of the step's view), the Test grid tool's Rows **None** choice (`TestRecipe::with_ramp` / `without_ramp` / `with_ramp_field`, `clamp_ramp`; the bar and the Style tab's block hide Min, Max and Count; the clamp line is the bar's own notice), the stored results' line under the first head's Power field (`PowerTest::results_line`, `HeadsView.results`), the ramp half of S12-C7 (`rampStartRefusal` in the Start press of a page that holds a ramp), the `admin.log` line `fire-test` (client, `S`, dwell; one per step that fires) and the byte-level tests (an `error:` on `M5 S0`, an alarm during the dwell, a member's `FireTest`). Decisions 8 to 10 below.
+- [ ] 12. **Still not built:** S12-C5 and S12-C13 on real hardware or the simulator; a ramp's squares in the camera snapshot (slice 13, blocked on `0120`).
+
+## Decisions of the second pass (Proposal)
+
+8. **The step's gate takes only what the status carries (item 4 of the brief).** `Status` has no `Pn:`, `$32` or age, and ADR p4a3 lists the new protocol surface (`FireTest`, `FireEnded`, `WriteSettings.reason`) without a `Status` field, so none is added (and an older connector would not send it). The ctx the app gives the session is `door` (the `Door` word) and `no_status`; `GateFacts` lost `laser_mode_off`, and `status_stale` became `no_status`. The connector's `fire_wire_refusal` is the only gate for a status older than 2 s, `Pn:D`, laser mode and `$30`; its sentence reaches the failure line ("Fire stopped at step 1: Laser mode is off.") and a refusal leaves Fire open (`s12_c07_what_the_connector_answered...`). Consequence: Fire is not greyed for those three causes before the press; the press is answered at once with nothing written.
+9. **A ramp's Start** (S12-C7, UX 16.6): the Operations Start press of a page that holds a ramp (`active_page_holds_ramp`) is refused in the app on no status, a `Door` word or an `Alarm`, with the failure line "Not started: ...". It is a line of the footer's failure slot, not the `notStarted` store (no job was sent by it). It is the app's gate only, see technical debt (2).
+10. **The clamp has one limit today:** a head has no power cap (`qg91` heads limit feed), so a ramp is clamped to the profile's 100 % with "Last power clamped to 100 %, the profile's maximum."; `clamp_ramp` takes the limit as a parameter for the day a head gets one.
+11. **Fresh report first, laser mode for the ramp:** `FireTest` and the focus pulse (`grbl/fresh.rs`) write nothing until a status report read after the request says `Idle`, without `Pn:D` and without the laser on in `A:`; the jogs of Go to, the calibration marks and the test pattern are `$J=` lines, which GRBL refuses outside Idle and Jog, so they stay as they are. The ramp job keeps `M4` on across its `G0` travels, which only stays dark in laser mode, so `ramp_job_on` and the connector's `SubmitJob` (`LaserModeOff`, `LaserModeUnknown`) refuse it before any byte unless `$32` is read as 1.
+
+## Validation (slice 12)
+
+Tests are named `s12_cNN_...`: `curvyo-connector-core/src/fire_test/tests.rs` and `tests/fire_3q0n_s12.rs`
+(C5 to C8, C12), `curvyo-connector-io/tests/fire_3q0n_s12.rs` (C5 to C8 on the virtual GRBL's byte
+recording), `curvyo-document-core/tests/power_ramp_format.rs` (C1), `curvyo-laser-core/src/test_ramp_tests.rs`,
+`job_write_ramp_tests.rs`, `power_curve_tests.rs`, `power_run_tests.rs`, `tests/power_ramp_3q0n_s12.rs`,
+`tests/power_test_record_3q0n_s12.rs` (C1 to C4, C9, C11), `curvyo-library-core/src/correction/tests.rs` (C10),
+`curvyo-editor-wasm/src/session/machine_pane/power_test_tests.rs` and `src/session/test_grid/ramp_tests.rs` (C1, C2, C4 to C12), `curvyo-app/src/connector_fire.rs`,
+`frontend/tests/power_3q0n_s12.test.ts`.

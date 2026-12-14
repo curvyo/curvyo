@@ -30,12 +30,17 @@ pub struct HeadsView {
     pub machine_feed: String,
     /// The heads in order, the first the default.
     pub rows: Vec<HeadView>,
+    /// What a power test stored on the machine, a readout under the first head's Power field
+    /// (`specs/3q0n` S12-C12, UX 16.8); left out when nothing is stored.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub results: Option<String>,
 }
 
 /// The Heads section of a laser machine with `heads` and the machine's `max_feed`.
-pub(super) fn heads_view(heads: &[Head], max_feed: u32) -> HeadsView {
+pub(super) fn heads_view(heads: &[Head], max_feed: u32, results: Option<String>) -> HeadsView {
     HeadsView {
         machine_feed: max_feed.to_string(),
+        results,
         rows: heads
             .iter()
             .map(|head| HeadView {

@@ -386,6 +386,9 @@ pub struct MachineProfile {
     /// The named points of the machine (record format 14): on the record only, never copied to a
     /// page (`specs/3q0n` slice 4c).
     pub points: curvyo_library_core::ReferencePoints,
+    /// What the power test found (record format 15): on the record only, never copied to a page
+    /// and not a project feature, since nothing in a job reads it (`specs/3q0n` S12-C4, C11).
+    pub power_test: crate::power_curve::PowerTest,
     /// The named fixture sets (record format 5, ADR 0060): the sets a pick or a reset copies
     /// into the page, in order; empty for the built-in.
     pub fixture_sets: Vec<curvyo_document_core::FixtureSetRecord>,
@@ -409,6 +412,7 @@ impl MachineProfile {
             connection: Connection::default(),
             shape: curvyo_library_core::MachineShape::default(),
             points: curvyo_library_core::ReferencePoints::default(),
+            power_test: crate::power_curve::PowerTest::default(),
             fixture_sets: Vec::new(),
             read_from_machine: std::collections::BTreeSet::new(),
             entered_over_read: std::collections::BTreeSet::new(),

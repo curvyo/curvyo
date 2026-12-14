@@ -207,6 +207,14 @@ pub enum AdminEvent {
         /// The client the connector minted.
         client: String,
     },
+    /// A fire step of a laser power test started (`specs/3q0n` S12-C5, ADR p4a3 decision 10):
+    /// the power `S` and the dwell in milliseconds; the client is `by`.
+    FireTest {
+        /// The `S` value written.
+        s: u32,
+        /// The dwell in milliseconds.
+        dwell_ms: u32,
+    },
     /// An owner lifted locks with `curvyoctl` on the host (ADR xw54).
     SettingsUnlocked {
         /// The keys, or `all, n keys`.
@@ -248,6 +256,8 @@ fn written_words(
 }
 
 impl AdminEvent {
+    // One arm per event: the table of the log's words, which reads as a table or not at all.
+    #[allow(clippy::too_many_lines)]
     fn fields(&self) -> (&'static str, String, String) {
         match self {
             Self::Configured { peer } => ("configured", String::new(), peer.to_string()),
@@ -343,6 +353,9 @@ impl AdminEvent {
             Self::JogArmStatus => ("jog-arm-status", String::new(), String::new()),
             Self::ChangeConfirm { detail } => ("change-confirm", detail.clone(), String::new()),
             Self::InputHookAdded { id, client } => ("input-hook-added", id.clone(), client.clone()),
+            Self::FireTest { s, dwell_ms } => {
+                ("fire-test", format!("S{s}"), format!("{dwell_ms} ms"))
+            }
             Self::SettingsUnlocked { keys, local } => (
                 "settings-unlocked",
                 keys.clone(),

@@ -491,7 +491,13 @@ fn laser_row(p: &curvyo_laser_core::MachineProfile) -> MachineRowView {
         }),
         work_areas: None,
         tools: None,
-        heads: (!builtin).then(|| heads::heads_view(&p.values.heads, p.values.max_feed.get())),
+        heads: (!builtin).then(|| {
+            heads::heads_view(
+                &p.values.heads,
+                p.values.max_feed.get(),
+                p.power_test.results_line(),
+            )
+        }),
         addons: (!builtin).then(|| addons::addons_view(&p.values.addons)),
         motion: Some(fields::motion_view(p, builtin)),
     }

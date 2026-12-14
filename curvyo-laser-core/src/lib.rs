@@ -81,6 +81,7 @@ mod job_write;
 mod job_write_addon;
 mod job_write_frame;
 mod job_write_grbl;
+mod job_write_ramp;
 mod job_write_ticks;
 pub mod lbrn2;
 mod library_merge;
@@ -124,6 +125,8 @@ mod operation_settings_rule;
 mod operation_summary;
 mod output_settings;
 mod overhang;
+mod power_curve;
+mod power_run;
 #[path = "print_and_cut.rs"]
 mod print_and_cut_reading;
 #[path = "print_and_cut_text.rs"]
@@ -136,6 +139,7 @@ mod test_grid_fit;
 mod test_grid_ops;
 mod test_id;
 mod test_param;
+mod test_ramp;
 mod test_recipe;
 mod test_recipe_json;
 mod test_recipe_layout;
@@ -307,6 +311,18 @@ pub mod settings {
     };
 }
 
+/// The power ramp as a job (`specs/3q0n` slice 12).
+pub mod power_ramp {
+    pub use crate::job_write_ramp::{RampJobError, ramp_job, ramp_job_on};
+    pub use crate::power_curve::{
+        CURVE_STEPS, Linearity, MAX_READING_W, PowerTest, ReadingError, full_power_reading,
+        linearity, reading, step_percent,
+    };
+    pub use crate::power_run::{
+        CHECKS, DEFAULT_DURATION, Ended, FireOrder, GateFacts, MAX_DURATION_MS, Phase, PowerRun,
+    };
+}
+
 /// The two ticks of the laser's Calibrate Mark (`specs/3q0n` slice 11).
 pub mod calibration {
     pub use crate::job_write_ticks::{TICK_MM, TickAxis, TickError, calibration_ticks};
@@ -326,6 +342,9 @@ pub mod grids {
     pub use crate::test_grid_ops::{DerivedOperation, GridPart, LabelSet, derived_operations};
     pub use crate::test_id::{TEST_ID_CHARS, TestId};
     pub use crate::test_param::{Param, ParamValue};
+    pub use crate::test_ramp::{
+        MAX_RAMP, MIN_RAMP, Ramp, RampError, RampRequest, clamp_ramp, ramp_recipe,
+    };
     pub use crate::test_recipe::{
         Axis, MAX_CELL, MAX_COUNT, MIN_CELL, MIN_COUNT, MaterialRef, PictureSource, Recipe,
         RecipeDefaults, RecipeField, Side, TestRecipe,
@@ -420,6 +439,7 @@ pub use machine_profile_sets::{
 pub use machine_profiles::{MAX_RECORDS, MachineProfiles};
 pub use manifest::{ENGRAVED_GRID, PROCESS_ID, manifest};
 pub use overhang::{OVERHANG_NOTICE, OVERHANG_TOLERANCE, overhang_text};
+pub use power_curve::PowerTest;
 pub use record_envelope::{
     LibraryWrite, RECORD_SUFFIX, is_record_id, new_record_id, record_file_name, record_id,
 };

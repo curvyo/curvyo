@@ -17,6 +17,7 @@ use super::super::Session;
 use super::super::materials::MaterialWrite;
 use super::super::materials::now_ms;
 use super::prepared::{FONT_LOADING_NOTICE, PreparedGrid, Target};
+use super::ramp::RAMP_LIMIT_PCT;
 use super::{GridObject, Invalid};
 
 /// The bar's field of its name.
@@ -243,9 +244,18 @@ impl Session {
     /// The cause, at most 70 characters.
     pub fn set_test_grid_field(&mut self, field: &str, typed: &str) -> Result<bool, String> {
         let max_feed = self.active_max_feed();
-        self.bar_commit(
+        let mut clamped = None;
+        let result = self.bar_commit(
             |_, current| {
                 let f = recipe_field(field).ok_or_else(|| "Enter a number.".to_owned())?;
+                if current.test.is_ramp() {
+                    // A ramp clamps a power above the limit with its reason (S12-C2).
+                    let ramp = current
+                        .test
+                        .with_ramp_field(f, typed, max_feed, RAMP_LIMIT_PCT)?;
+                    clamped = ramp.clamped;
+                    return Ok((ramp.recipe, current.material.clone()));
+                }
                 Ok((
                     current.test.with_field(f, typed, max_feed)?,
                     current.material.clone(),
@@ -254,7 +264,11 @@ impl Session {
             field,
             typed,
             EDIT_TEST_GRID_COMMIT_LABEL,
-        )
+        );
+        if result.is_ok() {
+            self.test_grid.notice = clamped;
+        }
+        result
     }
 
     /// A parameter switch of an axis (criterion 4, G6): `side` is `columns` or `rows`; the other
@@ -263,6 +277,19 @@ impl Session {
     /// # Errors
     /// The bed cause.
     pub fn set_test_grid_axis(&mut self, side: &str, param: &str) -> Result<bool, String> {
+        // The Rows "None" choice: one row, the columns Power at a fixed speed (S12-C1).
+        if side == "rows" && param == "none" {
+            return self.bar_commit(
+                |this, current| {
+                    let defaults =
+                        this.recipe_defaults(current.material.as_ref(), current.test.kind());
+                    Ok((current.test.with_ramp(&defaults), current.material.clone()))
+                },
+                "axis",
+                param,
+                EDIT_TEST_GRID_COMMIT_LABEL,
+            );
+        }
         let (Some(side), Some(param)) = (side_of(side), Param::parse(param)) else {
             return Ok(false);
         };

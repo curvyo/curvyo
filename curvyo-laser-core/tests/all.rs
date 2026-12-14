@@ -63,6 +63,8 @@ mod acceptance_0174_tester_s3;
 mod acceptance_0179_lbrn2_tester;
 #[path = "acceptance_3q0n_s11_tester.rs"]
 mod acceptance_3q0n_s11_tester;
+#[path = "acceptance_3q0n_s12_tester.rs"]
+mod acceptance_3q0n_s12_tester;
 #[path = "acceptance_3q0n_s1b_tester.rs"]
 mod acceptance_3q0n_s1b_tester;
 #[path = "acceptance_3q0n_s3_tester.rs"]
@@ -135,6 +137,8 @@ mod path_options_document_goldens;
 mod path_options_goldens;
 #[path = "picture_dither_job.rs"]
 mod picture_dither_job;
+#[path = "power_test_record_3q0n_s12.rs"]
+mod power_test_record_3q0n_s12;
 #[path = "preset_quality.rs"]
 mod preset_quality;
 #[path = "program_lines_3q0n.rs"]

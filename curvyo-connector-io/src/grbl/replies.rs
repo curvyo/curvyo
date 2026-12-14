@@ -126,6 +126,8 @@ impl GrblController {
         self.last_report = at;
         self.reports += 1;
         self.state.clone_from(&report.state);
+        self.pins.clone_from(&report.pins);
+        self.report_laser_on = report.spindle_report() == Some(true);
         self.update_position(report);
         self.update_word(report);
         if report.state != "Alarm" {
@@ -146,6 +148,7 @@ impl GrblController {
             self.events.push(Event::AlarmCleared);
             self.notices.push("Alarm cleared".to_owned());
         }
+        self.fresh_report(at);
         if let Some(stop) = self.stop.as_mut() {
             stop.on_report(report, at, &mut self.out);
             return;
@@ -362,7 +365,7 @@ impl GrblController {
             // GRBL takes no `$J=` in an alarm; the cancel is for a line it may still hold.
             self.out.push(JOG_CANCEL);
         }
-        self.pulse = None;
+        self.fire_ended_by_loss();
         let _waiting = self.recheck.take();
         if self.stream.take().is_some() {
             // Every unsent line is discarded; the reset switches the spindle off (G13).
@@ -405,7 +408,7 @@ impl GrblController {
             });
         } else {
             // A reset nobody here asked for: the position is not trusted, a pulse is over.
-            self.pulse = None;
+            self.fire_ended_by_loss();
             self.events.push(Event::ControllerReset);
         }
     }
@@ -430,6 +433,7 @@ impl GrblController {
         };
         self.jog = None;
         self.pulse = None;
+        self.fresh = None;
         self.spindle_off = true;
         self.out.extend_from_slice(b"M5\nM9\n");
         self.owed.extend([Owed::Line(3), Owed::Line(3)]);

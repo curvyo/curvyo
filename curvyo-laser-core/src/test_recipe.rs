@@ -86,7 +86,7 @@ impl Axis {
         ParamValue::new(self.param, (min + offset) as u32)
     }
 
-    fn defaulted(param: Param, count: u8, defaults: &RecipeDefaults) -> Self {
+    pub(crate) fn defaulted(param: Param, count: u8, defaults: &RecipeDefaults) -> Self {
         let (min, max) = match (param, defaults.spot) {
             (Param::Interval, Some(spot)) => grid_interval_range(spot),
             _ => param.axis_default(defaults.max_feed),
@@ -169,6 +169,12 @@ impl TestRecipe {
         };
         recipe.fill_fixed(defaults);
         recipe
+    }
+
+    /// Whether the grid is a power ramp: one row of 3 to 20 columns (`specs/3q0n` S12-C1).
+    #[must_use]
+    pub const fn is_ramp(&self) -> bool {
+        self.rows.count == 1
     }
 
     /// What the cells run as.
@@ -316,6 +322,12 @@ impl TestRecipe {
     /// changes nothing.
     #[must_use]
     pub fn with_axis_param(&self, side: Side, param: Param, defaults: &RecipeDefaults) -> Self {
+        // A ramp's columns stay Power; any other pick leaves the ramp first (`specs/3q0n` S12-C1).
+        if self.is_ramp() && !(side == Side::Columns && param == Param::Power) {
+            return self
+                .without_ramp(defaults)
+                .with_axis_param(side, param, defaults);
+        }
         let mut next = self.clone();
         let strength_free = param != Param::Strength || self.picture == PictureSource::Selected;
         if !param.offered(self.kind) || !strength_free || self.axis(side).param == param {
@@ -420,7 +432,7 @@ impl TestRecipe {
     }
 
     /// Keeps exactly the kind's off-axis parameters shared, a new one with its default.
-    fn fill_fixed(&mut self, defaults: &RecipeDefaults) {
+    pub(crate) fn fill_fixed(&mut self, defaults: &RecipeDefaults) {
         let axes = [self.columns.param, self.rows.param];
         let kind = self.kind;
         self.fixed
@@ -454,7 +466,7 @@ pub struct Recipe {
     pub material: Option<MaterialRef>,
 }
 
-fn typed_number(typed: &str) -> Result<f64, String> {
+pub(crate) fn typed_number(typed: &str) -> Result<f64, String> {
     typed
         .trim()
         .parse::<f64>()
@@ -463,7 +475,7 @@ fn typed_number(typed: &str) -> Result<f64, String> {
         .ok_or_else(|| "Enter a number.".to_owned())
 }
 
-fn typed_whole(typed: &str) -> Result<i64, String> {
+pub(crate) fn typed_whole(typed: &str) -> Result<i64, String> {
     let number = typed
         .trim()
         .parse::<f64>()
@@ -477,7 +489,7 @@ fn typed_whole(typed: &str) -> Result<i64, String> {
 
 /// The steps of a typed value of `param`: whole parameters refuse fractions, the others round
 /// to their step; a value out of range is refused before rounding (`specs/0111` criterion 24).
-fn typed_steps(param: Param, typed: &str, max_feed: FeedRate) -> Result<u32, String> {
+pub(crate) fn typed_steps(param: Param, typed: &str, max_feed: FeedRate) -> Result<u32, String> {
     let (lo, hi) = param.steps_up_to(max_feed);
     let steps = if param.whole() {
         typed_whole(typed)?

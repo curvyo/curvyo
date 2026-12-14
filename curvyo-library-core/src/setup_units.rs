@@ -20,6 +20,10 @@ macro_rules! unit {
 }
 
 unit!(
+    /// An optical power in watts.
+    Watts
+);
+unit!(
     /// A rate in mm/min.
     RateMmMin
 );

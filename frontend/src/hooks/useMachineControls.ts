@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { linkStore, useLinkEntry } from "@/hooks/useLinkEntry";
 import { type Busy, type LinkEntry } from "@/lib/connectorLink";
+import { rampStartRefusal } from "@/lib/connectorText";
 import {
   type CommandAnswer,
   type Line,
@@ -95,7 +96,13 @@ function settle(profileId: string, done: (s: StatusMessage | null) => boolean, m
 /** The footer's model for one saved profile with a connector address; `enabled` is false in the
  * browser build. This reader bootstraps the entry (pairing and one status), because the Machine
  * block need not be mounted. The caller keys the component on the profile and address. */
-export function useMachineControls(profileId: string, address: string, enabled: boolean): MachineControlsModel {
+export function useMachineControls(
+  profileId: string,
+  address: string,
+  enabled: boolean,
+  /** Whether the page's job holds a power ramp: its Start is refused on a door, an alarm or no status (S12-C7). */
+  holdsRamp: () => boolean = () => false,
+): MachineControlsModel {
   const [failure, setFailure] = useState<Line | null>(null);
   const [sentFrame, setSentFrame] = useState(false);
   const [typedOff, setTypedOff] = useState(false);
@@ -211,6 +218,12 @@ export function useMachineControls(profileId: string, address: string, enabled: 
       show(null);
       // A Start of the footer ends the page's "Not started" line (`0134` UX notes section 6).
       if (kind === "start") linkStore.patch(profileId, { notStarted: null });
+      // A power ramp fires: it never starts on a door, an alarm or without a status (S12-C7).
+      const refusal = kind === "start" && holdsRamp() ? rampStartRefusal(linkStore.get(profileId).status) : null;
+      if (refusal !== null) {
+        show({ text: refusal, failure: true });
+        return;
+      }
       const answer = await invoke<CommandAnswer>("connector_command", { profileId, address, command: kind }).catch(
         (): CommandAnswer => ({ kind: "failed", error: { kind: "other", message: "Connector error" } }),
       );

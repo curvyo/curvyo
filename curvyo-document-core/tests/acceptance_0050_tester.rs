@@ -750,6 +750,7 @@ fn ac46_files_of_earlier_builds_open_without_layers_or_flags() {
             // `0137-document-library` (format 58) is a later build: its goldens hold an imported
             // group with a name.
             || name.starts_with("came_from_")
+            || name.starts_with("laser_power_ramp_")
             // `0067-clipping` (format 101) is a later build: its golden holds a layer as residue.
             || name.starts_with("clip_group_")
             || name.contains("damaged")

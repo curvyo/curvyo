@@ -611,6 +611,18 @@ export function controllerWord(status: StatusMessage | null): string | null {
   return status?.detail?.startsWith(prefix) ? status.detail.slice(prefix.length) : null;
 }
 
+/**
+ * Why a job that holds a power ramp is not started now (`specs/3q0n` S12-C7, UX 16.6), `null` when
+ * it may be. The app sees the state word and whether a status arrived; a status older than 2 s,
+ * the door pin and laser mode are the connector's to refuse at the wire.
+ */
+export function rampStartRefusal(status: StatusMessage | null): string | null {
+  if (status === null) return "Not started: no recent status from the controller.";
+  if (controllerWord(status) === "Door") return "Not started: the door is open.";
+  if (status.state.name === "Alarm") return "Not started: the machine is in Alarm.";
+  return null;
+}
+
 /** One decimal, never "-0.0" for a value that rounds to zero. */
 function tenths(value: number): string {
   const rounded = Math.round(value * 10) / 10;

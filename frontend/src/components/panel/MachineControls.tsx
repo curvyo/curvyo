@@ -53,6 +53,8 @@ interface Props {
    * change's lines) or `job` (Start / Resume, Pause and Stop on a plotter or embroidery page). The
    * jog pad is in the Machine pane's Jog tab. */
   controls?: "full" | "cnc" | "job";
+  /** Whether the page's job holds a power ramp (`specs/3q0n` S12-C7). */
+  holdsRamp?: () => boolean;
 }
 
 interface ProfileValues {
@@ -71,9 +73,9 @@ export function MachineControls(props: Props) {
   return <MachineControlsFor key={`${props.profileId}|${props.address}`} {...props} />;
 }
 
-function MachineControlsFor({ profileId, address, family, profile, frame, cnc = null, controls = "full" }: Props) {
+function MachineControlsFor({ profileId, address, family, profile, frame, cnc = null, controls = "full", holdsRamp }: Props) {
   const heading = useId();
-  const model = useMachineControls(profileId, address, isTauri);
+  const model = useMachineControls(profileId, address, isTauri, holdsRamp);
   const notice = footerNotice(model.entry, isTauri);
   const paired = isTauri && model.entry.link === "paired";
   return (

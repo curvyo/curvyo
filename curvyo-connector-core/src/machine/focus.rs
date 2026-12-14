@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use super::{BUSY_WORDS, ControllerCommand, Event, Machine, Output, Peer, StartRule, Waiting};
+use crate::fire_test::FireOutcome;
 use crate::focus::{PULSE_GRACE, Pulse, arrived, clamp_target};
 use crate::jog::JogStep;
 use crate::message::{ErrorCode, Message, State};
@@ -29,6 +30,29 @@ pub(super) struct FocusRun {
     deadline: Option<Duration>,
     /// The sentence the go to point ends with after its stop.
     failure: Option<String>,
+    /// A power test's fire step runs in this slot instead of a go to point.
+    pub(super) fire: Option<FireRun>,
+}
+
+/// A fire step in the focus slot: how it ended, once that is known.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct FireRun {
+    pub(super) outcome: Option<FireOutcome>,
+}
+
+impl FocusRun {
+    /// The slot of a power test's fire step, which ends at `deadline` at the latest.
+    pub(super) fn fire(client: String, deadline: Duration) -> Self {
+        Self {
+            target: [Millimetres(0.0); 2],
+            pulse: None,
+            client,
+            cancelling: false,
+            deadline: Some(deadline),
+            failure: None,
+            fire: Some(FireRun::default()),
+        }
+    }
 }
 
 impl Machine {
@@ -47,7 +71,9 @@ impl Machine {
     pub(super) fn shown_target(&self) -> Option<[Millimetres; 2]> {
         let shown = matches!(self.state, State::Focusing | State::Pulsing)
             || (self.state == State::AwaitingLocalStart && self.waiting == Waiting::Point);
-        self.focus.as_ref().filter(|_| shown).map(|f| f.target)
+        (self.focus.as_ref())
+            .filter(|f| shown && f.fire.is_none())
+            .map(|f| f.target)
     }
 
     fn point_refusal(&self) -> Option<String> {
@@ -99,6 +125,7 @@ impl Machine {
             cancelling: false,
             deadline: None,
             failure: None,
+            fire: None,
         });
         if self.options.start_rule == StartRule::LocalPress {
             self.waiting = Waiting::Point;
@@ -124,6 +151,7 @@ impl Machine {
     /// Back to the state the go to point started from (`Idle`, `Ready` with the kept job, or
     /// `Done`), with `detail` when it ended short.
     pub(super) fn end_focus(&mut self, detail: Option<String>, out: &mut Output) {
+        self.finish_fire(detail.clone(), State::Idle, out);
         self.focus = None;
         let back = match self.motion_from {
             State::Ready | State::Done { .. } if self.held.is_none() => State::Idle,
@@ -218,7 +246,15 @@ impl Machine {
     /// The controller's events while `Pulsing`.
     pub(super) fn on_pulsing(&mut self, event: Event, out: &mut Output) {
         let detail = match event {
-            Event::PulseEnded | Event::PulseSkipped | Event::Stopped | Event::ControllerReset => {
+            Event::PulseEnded => {
+                self.mark_fire(FireOutcome::Done);
+                None
+            }
+            Event::PulseSkipped | Event::Stopped => None,
+            Event::ControllerReset => (self.focus.as_ref().is_some_and(|f| f.fire.is_some()))
+                .then(|| "The controller was reset.".to_owned()),
+            Event::FireRefused { detail } => {
+                self.mark_fire(FireOutcome::Refused { detail });
                 None
             }
             Event::PulseFailed { detail } => Some(detail),

@@ -53,6 +53,7 @@ fn kind(message: &Message) -> Kind {
         Message::Jog { .. }
         | Message::JogBy { .. }
         | Message::MovePath { .. }
+        | Message::FireTest { .. }
         | Message::JogKeep
         | Message::GoToPoint { .. }
         | Message::ConfirmChangeRow { .. }
@@ -84,6 +85,7 @@ fn kind(message: &Message) -> Kind {
         | Message::ReadSettings
         | Message::GetSettingsLocks
         | Message::SettingsLocks { .. }
+        | Message::FireEnded { .. }
         | Message::JogArm { .. }
         | Message::SubmitJob { .. }
         | Message::SubmitChangePlan { .. }

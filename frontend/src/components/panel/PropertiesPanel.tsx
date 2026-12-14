@@ -983,6 +983,7 @@ export function PropertiesPanel({
                 : null
             }
             controls={output.view.controls}
+            holdsRamp={() => output.session.get()?.active_page_holds_ramp() ?? false}
           />
         ) : null}
       </aside>

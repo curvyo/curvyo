@@ -369,6 +369,20 @@ pub enum Message {
         /// One to 64 legs.
         legs: Vec<Leg>,
     },
+    /// Fires the laser in place for one step of a power test, an owner's only: `S` and the dwell
+    /// in milliseconds, each within the bounds of `fire_test`; answered `FireEnded` when the
+    /// laser is off again (ADR p4a3 decision 10). An older connector answers `UnknownType`.
+    FireTest {
+        /// The spindle value, at most the controller's `$30`.
+        s: u32,
+        /// The dwell in milliseconds, 50 to 3,000.
+        dwell_ms: u32,
+    },
+    /// How a fire step ended; the laser is off after every outcome.
+    FireEnded {
+        /// The outcome.
+        outcome: crate::fire_test::FireOutcome,
+    },
     /// Writes settings, one `$<n>=<v>` per row, an owner's only (ADR fv64); answered
     /// `SettingsWritten` or an `Error`.
     WriteSettings {

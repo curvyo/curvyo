@@ -23,6 +23,7 @@ mod cloud_signin_listener;
 mod cmyk_profile;
 mod connector;
 mod connector_discover;
+mod connector_fire;
 mod connector_frame;
 mod connector_jog;
 mod connector_link;
@@ -260,6 +261,7 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         connector_jog::connector_jog_release,
         connector_points::connector_points,
         connector_points::connector_path_hold,
+        connector_fire::connector_fire_test,
         connector::connector_list_command,
         connector_service::connector_service_command,
         connector::connector_watch,

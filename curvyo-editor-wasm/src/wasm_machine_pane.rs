@@ -223,6 +223,31 @@ impl WasmSession {
         self.session.machine_calibrate_legs_json(id, ctx)
     }
 
+    /// The Power step of profile `id` as JSON (UX 16); `ctx` is the link JSON plus `door` and
+    /// `no_status`. A member gets `{"available":false}`.
+    pub fn machine_power_view_json(&mut self, id: &str, ctx: &str) -> String {
+        self.session.machine_power_view_json(id, ctx)
+    }
+
+    /// Place a ramp (UX 16.3): arms the Test grid tool with Rows None and Columns Power on the
+    /// active page; the refusal, empty when armed.
+    pub fn machine_place_ramp(&mut self, id: &str) -> String {
+        self.session.machine_place_ramp(id)
+    }
+
+    /// Whether a power ramp lies on the active page (S12-C7).
+    #[must_use]
+    pub fn active_page_holds_ramp(&self) -> bool {
+        self.session.active_page_holds_ramp()
+    }
+
+    /// One event of the Power step; `{"actions":[..]}` (`fire`, `stop`), `{}` for an event that is
+    /// not one.
+    pub fn machine_power_event(&mut self, id: &str, event: &str, ctx: &str, now_ms: f64) -> String {
+        self.session
+            .machine_power_event(id, event, ctx, millis(now_ms))
+    }
+
     /// The Set up tab of profile `id` as JSON; `link` is as the Settings tab's. A member gets
     /// `{"available":false}`.
     pub fn machine_setup_view_json(&self, id: &str, link: &str) -> String {

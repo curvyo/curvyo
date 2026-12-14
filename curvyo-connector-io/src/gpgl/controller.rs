@@ -289,6 +289,9 @@ impl Controller for GpglController {
                 detail: "A cutter does not jog".to_owned(),
             }],
             ControllerCommand::Pulse { .. } => vec![Event::PulseSkipped],
+            ControllerCommand::Fire { .. } => vec![Event::FireRefused {
+                detail: "This controller cannot fire a test.".to_owned(),
+            }],
             ControllerCommand::ReadSettings => vec![Event::SettingsNotAvailable],
             ControllerCommand::WriteSettings { .. } => vec![Event::SettingsWriteFailed {
                 code: ErrorCode::NotAvailable,

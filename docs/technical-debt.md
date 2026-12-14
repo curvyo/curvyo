@@ -3909,3 +3909,32 @@ not in a streamed job (the guide's `G43.1` is a `ChangeLine` at a hold; the writ
 word). The fix is the same mechanism (`is_tool_change` widened to a "refusable setup line" predicate and
 `end_refused_change` for any of them), at the cost of one pipeline stall per spindle start; it is left out
 until a controller that refuses `M3`/`G21` is a target.
+
+## Machine setup and jog, slice 12: laser power tests (`specs/3q0n`, ADR p4a3)
+
+(1) **The fire step is not verified on hardware or the simulator.** The lines are `G1 M3 S<n>`, `G4 P<s>`,
+`M5 S0` (GRBL 1.1's documented laser mode, plan.md "Spike"); whether a dwell keeps the beam on is open, and
+if it does not, nothing burns (the safe failure). S12-C5 stays "not verified on hardware"; S12-C13 (`[sim #56]`,
+the simulator's scripted curve and meter) is not covered because the simulator is not integrated.
+
+(2) **The app cannot see the status's age, the door pin or `$32`.** `Status` carries no `Pn:`, no `$32` and no
+age, and the ADR does not allow a new field for it, so the Power step's gate takes only what the status does
+carry (the state, the `Door` word, whether a status arrived). The connector refuses the rest at the wire
+(`fire_wire_refusal`: no status within 2 s, `Pn:D`, laser mode off, `S` above `$30`) and the step shows the
+connector's sentence in its failure line. A ramp's Start in the Operations tab is gated the same way
+(`rampStartRefusal`: no status, `Door`, `Alarm`); a ramp started from another client, or the
+`curvyoctl`, is an ordinary job to the connector, which does not know it holds a ramp.
+
+(3) **A head has no power limit.** UX 16.1 clamps a ramp to "the profile's maximum power or the head's limit
+(qg91)", but a head holds a feed limit and watts only, so the clamp is the profile's 100 % (`RAMP_LIMIT_PCT`).
+The "head's limit" sentence exists in `clamp_ramp` and is reachable when a head gains a power cap.
+
+(4) **The two picks cannot be told "not asked" from "None".** `power_floor` and `power_saturation` are optional
+numbers in the record, so a profile with no pick shows "None" and "All darker" as chosen. A ramp's squares
+and the picks are stored on the press only; a ramp edited after the picks does not clear them.
+
+(5) **"Newest ramp" is the last in document order.** A placed test grid has a test record only with a material,
+so the ramp line names the last ramp grid on a page of the profile, not the one with the latest date.
+
+(6) **Place a ramp changes the tool's remembered recipe.** The Test grid tool keeps the last recipe per machine
+(`test-grid-choice.json`), so the next ordinary grid starts as that ramp until Rows is set to a parameter.
