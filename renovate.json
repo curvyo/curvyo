@@ -3,6 +3,7 @@
     "extends": [
         "config:recommended"
     ],
+    "gitAuthor": "renovate[bot] <renovate@users.noreply.github.com>",
     "dependencyDashboard": true,
     "prConcurrentLimit": 5,
     "prHourlyLimit": 5,
