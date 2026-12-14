@@ -343,6 +343,8 @@ export function useWorkbenches(editor: EditorSession) {
       /** A press on `axis` with the typed values: what to send, or why nothing is sent. */
       jogRequest: (id: string, axis: string, step: string, speed: string) =>
         getSession()?.machine_jog_request_json(id, axis, step, speed) ?? "null",
+      /** One jog-device input (`specs/3q0n` slice 5) at the page's monotonic time: the arm machine's answer. */
+      devices: (input: string, nowMs: number) => getSession()?.machine_devices_json(input, nowMs) ?? "null",
       /** The Jog tab's points list of `id` (`specs/3q0n` slice 4c): rows, own points, the homing words. */
       pointsView: (id: string, link: string, homed: boolean) =>
         getSession()?.machine_points_view_json(id, link, homed) ?? "null",

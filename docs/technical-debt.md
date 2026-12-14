@@ -3778,3 +3778,14 @@ controller still holds a level the run wrote (Restore previous values first).
 check ("Jog stopped by the controller") because the controller had not sampled the new place yet; the
 helper now waits for a report at the head's place first. In the app the head never moves without a
 report, so this is a test artefact, not a controller fault.
+
+## Slice 5 of `3q0n`: the gamepad path is unverified (2026-12-14)
+
+The keyboard part of the Devices group is complete. The gamepad part (`frontend/src/lib/jogDeviceDriver.ts`,
+`curvyo-connector-core` `jog_gamepad`) is built against the standard `navigator.getGamepads()` snapshot and
+tested only with injected snapshots. It has **not** been run with a real gamepad, and the spike that ADR w7dv and
+the spec require (does the Gamepad API work in the Tauri web view, WebKitGTK on Linux with `libmanette`?) has
+**not** been done: no gamepad was attached. Until a spike shows it, "gamepad works on Linux" is a claim without a
+check. If the API is missing, the Devices row says "No gamepad support in this window" and slice 6 is the route.
+Also open: the idle and blur disarm of a gamepad were only tested with the injected clock and events, never with a
+frame loop in a real window; `StepNext` cycles the strip without a visible cue other than the strip itself.

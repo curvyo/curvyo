@@ -7,6 +7,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { GLYPH, ICON_BUTTON } from "@/components/workbench/machineStyles";
 import { type PulseGate, focusMode, useFocusPoint } from "@/hooks/useFocusPoint";
 import { type FramePage } from "@/hooks/useFramePage";
+import { type JogDevices } from "@/hooks/useJogDevices";
 import { type MachineControlsModel } from "@/hooks/useMachineControls";
 import {
   type Arrow,
@@ -28,6 +29,7 @@ import {
   padRequest,
   press,
 } from "@/lib/jog";
+import { padKeyOf, wireKeyOf, wireKeyUpOf } from "@/lib/jogDevices";
 import { jogCause, positionReadout } from "@/lib/machineControls";
 
 const GLYPHS: Record<Arrow, ReactNode> = {
@@ -67,13 +69,15 @@ interface Props {
   pageCause: string | null;
   /** Asks the maker before a pulse (the safety checklist). */
   pulseGate?: PulseGate;
+  /** The armed keyboard and gamepads (`specs/3q0n` slice 5): their presses are this pad's presses. */
+  devices: JogDevices;
 }
 
 /** One arrow press at a time: which arrow, its reducer state, and what started it. */
 interface Active {
   arrow: PadKey;
   state: PressState;
-  source: "pointer" | "space";
+  source: "pointer" | "space" | "device";
   /** The pointer of a pointer press: the ends of other pointers are not this press's end. */
   pointerId: number | null;
   /** The host took the hold; its keep-alives run. */
@@ -88,7 +92,7 @@ interface Active {
  * 300 ms is one step, a press held past it moves the head until the release, kept alive every
  * 100 ms from here; the connector stops a hold whose keep-alive is late.
  */
-export function JogPad({ id, model, corner, request, onSetOrigin, frame, family, zColumn, pageCause, pulseGate }: Props) {
+export function JogPad({ id, model, corner, request, onSetOrigin, frame, family, zColumn, pageCause, pulseGate, devices }: Props) {
   const cnc = family === "cnc";
   const [pressed, setPressed] = useState<PadKey | null>(null);
   // A jog of this pad keeps the Focus point mode on until the connector leaves Jogging (W56).
@@ -161,7 +165,7 @@ export function JogPad({ id, model, corner, request, onSetOrigin, frame, family,
   );
 
   const begin = useCallback(
-    (arrow: PadKey, source: "pointer" | "space", at: number, pointerId: number | null = null) => {
+    (arrow: PadKey, source: "pointer" | "space" | "device", at: number, pointerId: number | null = null) => {
       // Only the first press counts; other pointers on the pad are ignored while one holds.
       if (active.current !== null || !enabled) return false;
       const now: Active = { arrow, state: IDLE, source, pointerId, holding: false, timeout: undefined, interval: undefined };
@@ -190,6 +194,23 @@ export function JogPad({ id, model, corner, request, onSetOrigin, frame, family,
       end();
     };
   }, [dispatch]);
+  // The armed devices press and release this pad's keys: one press at a time, the pad's reducer
+  // (a step within 300 ms, a hold past it, one cancel on the release).
+  const presses = useRef({ begin, dispatch });
+  useEffect(() => {
+    presses.current = { begin, dispatch };
+  });
+  const { subscribe } = devices;
+  useEffect(
+    () =>
+      subscribe((outs) => {
+        for (const out of outs) {
+          if (out.kind === "press") presses.current.begin(padKeyOf(out.key), "device", performance.now());
+          if (out.kind === "release" && active.current?.source === "device") presses.current.dispatch({ kind: "end" });
+        }
+      }),
+    [subscribe],
+  );
   useEffect(() => {
     if (!enabled && active.current === null) return;
     if (!enabled && model.entry.status?.state.name !== "Jogging") dispatch({ kind: "end" });
@@ -212,6 +233,8 @@ export function JogPad({ id, model, corner, request, onSetOrigin, frame, family,
     if (!inside) dispatch({ kind: "end" });
   };
   const onKeyDown = (arrow: PadKey) => (event: KeyboardEvent<HTMLButtonElement>) => {
+    // An armed keyboard jogs with these keys instead of moving the focus (UX 9.7): the pad's group handles them.
+    if (devices.keyboardArmed && isDeviceKey(event.key)) return;
     const moved = zColumn ? padFocusAfter(arrow, event.key) : isArrow(arrow) ? focusAfter(arrow, event.key) : null;
     if (moved !== null) {
       // The arrow keys move the focus and never the head.
@@ -303,12 +326,25 @@ export function JogPad({ id, model, corner, request, onSetOrigin, frame, family,
       role="group"
       aria-label="Jog pad"
       className="flex select-none flex-col gap-2 [touch-action:none]"
+      onFocus={() => devices.padFocus(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) devices.padFocus(false);
+      }}
       onKeyDown={(event) => {
         // Escape in the pad ends the Focus point mode, one step per press (W64).
         if (event.key === "Escape" && focusMode.get()) {
           event.stopPropagation();
           focusMode.end();
         }
+        // The keyboard's keys: arrows and Page Up and Down, key repeat ignored, a modifier does nothing.
+        if (devices.keyboardArmed && isDeviceKey(event.key)) event.preventDefault();
+        const wire = wireKeyOf(event.nativeEvent);
+        if (wire !== null && !event.repeat && (zColumn || (wire !== "z_plus" && wire !== "z_minus"))) devices.key(wire, true);
+      }}
+      onKeyUp={(event) => {
+        // A release counts whatever modifier is held: a dropped key-up would leave the jog running.
+        const wire = wireKeyUpOf(event.key);
+        if (wire !== null) devices.key(wire, false);
       }}
     >
       <div className="flex items-start gap-1">
@@ -336,6 +372,11 @@ export function JogPad({ id, model, corner, request, onSetOrigin, frame, family,
   );
 }
 
+
+/** The keys an armed keyboard takes (UX 9.7). */
+function isDeviceKey(key: string): boolean {
+  return key.startsWith("Arrow") || key === "PageUp" || key === "PageDown";
+}
 
 function isArrow(key: PadKey): key is Arrow {
   return key !== "zplus" && key !== "zminus";

@@ -205,3 +205,30 @@ Criteria `S4b-C1` to `S4b-C13`. ADR k08s. No new crate, no new dependency; `form
 ## Validation
 
 Tests are named `s4b_cNN_...` in `curvyo-library-core/src/setup_test_run.rs`, `curvyo-connector-core/src/test_pattern.rs`, `curvyo-connector-io/tests/test_run_3q0n_s4b.rs`, `curvyo-connector-io/tests/path_legs_3q0n_s4b.rs`, `curvyo-editor-wasm/src/session/machine_pane/test_run_tests.rs`, `test_run_gate_tests.rs` and `frontend/tests/test_run_3q0n_s4b.test.ts`.
+
+# Plan for slice 5: Gamepad and keyboard at the desktop app
+
+Criteria `S5-C1` to `S5-C14`. ADR w7dv. No new crate, no new dependency (no native gamepad library); `format_version` untouched (armed state is session state, the mapping is in local storage).
+
+## Decisions where the spec, ADRs and UX notes need a choice (Proposal)
+
+1. **The machine answers with pad presses, not holds:** `JogOut::Press { key }` / `Release` instead of the ADR's `Hold` / `Keep` / `Release`. The page already has the pad's press reducer (a step if released within 300 ms, a hold past it, keep-alives every 100 ms, one `0x85` on the end), so a device press is that reducer's `down`, and every clamp, dead man and `0x85` rule of the pad holds for devices without a second implementation. The key is a screen key (`PadKey`: Up, Down, Left, Right, Z up, Z down); the page turns it into a machine axis with the origin corner, as for a click.
+2. **A device that begins while another holds waits for its own neutral** (the spec says "a member is refused" for access and "one held jog at a time"; it is silent on what a waiting device does): it never takes over by itself when the first lets go.
+3. **Arming is gated by one `Blocked` flag** that the tab computes from the pad's own cause (no connection, job, Alarm, not the desktop app); Hold, Alarm, job start, Stop, loss and another machine are disarm facts. The tool-change hold lifts the flag, so only a device armed after the hold began can jog in it (S5-C11).
+4. **The pane losing focus** is a `focusout` of the Jog tab whose focus did not stay inside it (a press on a part that takes no focus lands on the tab root, `tabIndex=-1`); unmounting the tab (other tab, closed pane, other profile) disarms with the same cause "the pane lost focus" (the "other machine" words are in the machine but the page cannot tell the two apart on unmount).
+5. **Key-ups of a pad that lost focus never arrive**, so the machine forgets held keys when the pad focus ends.
+6. **The Gamepad API is unverified on a real device and in the Tauri web view (WebKitGTK).** No gamepad is attached here and no spike could be run; the whole gamepad path is built against the standard `navigator.getGamepads()` shape and tested with injected snapshots. If `navigator.getGamepads` is missing the Devices row says "No gamepad support in this window" and nothing falls back. The ADR's spike is open (`docs/technical-debt.md`).
+
+## Tasks
+
+- [x] 1. Core: `jog_arm` (`ArmClock`, `ARM_IDLE`), table tests with an injected clock (S5-C10).
+- [x] 2. Core: `jog_gamepad` (`Mapping`, `read`: dominant stick axis, D-pad, triggers, right stick, deadzone, step button) and `jog_devices` (`JogDevices`, `Input`, `JogOut`, `DeviceView`) with table tests `s5_c02_` to `s5_c11_` and a property-style test that a disarmed machine never emits (S5-C2 to S5-C11, S5-C14).
+- [x] 3. Core integration: the page's side wired to the job machine; zero controller bytes for every disarmed case, one `0x85` per release, a member refused (S5-C2, S5-C6, S5-C7, S5-C12, S5-C14).
+- [x] 4. Editor session: `machine_pane/devices.rs` (one `JogDevices` per window, `machine_devices_json`) and the wasm binding (S5-C13).
+- [x] 5. Frontend: `lib/jogDevices.ts` (words, keys, mapping in local storage), `lib/jogDeviceDriver.ts` (the `getGamepads()` reader), `hooks/useJogDevices.ts`, `DevicesSection`, the pad's device presses and key handling, the armed outline and footer (S5-C1, S5-C5, S5-C13, S5-C14).
+- [x] 6. Frontend tests `s5` with the real session machine, injected gamepads, keys and clock (S5-C1 to S5-C14).
+- [x] 7. Docs: `docs/technical-debt.md`, `docs/design-system.md` shortcuts, ADR w7dv note.
+
+## Validation
+
+Tests are named `s5_cNN_...` in `curvyo-connector-core/src/jog_arm.rs`, `curvyo-connector-core/src/jog_devices/tests.rs`, `curvyo-connector-core/tests/jog_devices_3q0n_s5.rs` and `S5-Cnn` in `frontend/tests/jog_devices_3q0n_s5.test.ts` (the real machine runs when `npm run build:wasm` has built the session).
