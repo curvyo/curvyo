@@ -444,19 +444,7 @@ impl Session {
                 Direction::Undo => &target.before,
                 Direction::Redo => &target.after,
             };
-            self.restore_selection(snapshot);
-            if direction == Direction::Undo {
-                self.handwriting_after_undo(&target.label);
-            }
-            self.command_refusal = None;
-            // A page the step removed or brought back hands the tools over (`specs/0098`).
-            let workbench = self.sketch.workbench;
-            self.sync_workbench();
-            if self.sketch.workbench != workbench && self.sketch.workbench == Workbench::Sketch {
-                // A sketch page the step brought back opens with nothing selected
-                // (`specs/0099` criterion 15).
-                self.selection.clear();
-            }
+            self.after_written_step(direction, snapshot, &target.label);
         }
         let touched: Vec<_> = report.objects.iter().map(|o| (o.shape, o.role)).collect();
         let shapes = summary_shapes(&target.label, &touched);
@@ -478,6 +466,33 @@ impl Session {
         HistoryResult {
             notice,
             changed: report.wrote,
+        }
+    }
+
+    /// What follows an undo or redo that wrote: the selection `snapshot` held comes back, the
+    /// handwriting and the workbench follow the document.
+    fn after_written_step(
+        &mut self,
+        direction: Direction,
+        snapshot: &SelectionSnapshot,
+        label: &str,
+    ) {
+        // The read the next frame needs anyway, made now: it decodes only what the step wrote,
+        // and the selection and the off-screen check of the notice take their paths from it
+        // (`specs/0176-performance-interaction` criterion 10).
+        let _ = self.document_read();
+        self.restore_selection(snapshot);
+        if direction == Direction::Undo {
+            self.handwriting_after_undo(label);
+        }
+        self.command_refusal = None;
+        // A page the step removed or brought back hands the tools over (`specs/0098`).
+        let workbench = self.sketch.workbench;
+        self.sync_workbench();
+        if self.sketch.workbench != workbench && self.sketch.workbench == Workbench::Sketch {
+            // A sketch page the step brought back opens with nothing selected
+            // (`specs/0099` criterion 15).
+            self.selection.clear();
         }
     }
 
