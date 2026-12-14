@@ -172,6 +172,45 @@ impl Session {
         self.write_fixture_params(id, &params, label)
     }
 
+    /// Sets the Height above the stock's top of the fixture `id` of a CNC page to `mm` (S15-C1),
+    /// the maker's own value from then on: one step "Change fixture". Between 0 and 500 mm; a
+    /// value outside is refused with the notice, a locked fixture keeps its values.
+    pub fn set_fixture_height(&mut self, id: NodeId, mm: f64) -> bool {
+        let Some((fixtures, fixture)) = self.editable(id) else {
+            return false;
+        };
+        let on_cnc = self
+            .document
+            .manufacturing(fixtures.manufacturing)
+            .is_some_and(|m| m.process == curvyo_cnc_core::PROCESS_ID);
+        if !on_cnc || fixture.locked() || fixture.read_only {
+            return false;
+        }
+        if !(0.0..=curvyo_cnc_core::MAX_HEIGHT_MM).contains(&mm) {
+            self.fixtures.notice = Some("Between 0 and 500 mm".to_owned());
+            return false;
+        }
+        let mut params = self.stored_params(id);
+        params.insert(
+            curvyo_document_core::CNC_FIXTURE_HEIGHT_KEY.to_owned(),
+            crate::session::cnc::workholding::typed_value(mm),
+        );
+        self.write_fixture_params(id, &params, "set_fixture_params")
+    }
+
+    /// "Use" on a default height (S15-C2): the default of the kind becomes the maker's own typed
+    /// value. `false` for a height that is typed or a kind that has no default.
+    pub fn use_fixture_height(&mut self, id: NodeId) -> bool {
+        use crate::session::cnc::workholding::{Height, height_of};
+        let Some(stored) = self.document.fixture(id) else {
+            return false;
+        };
+        match height_of(&stored.kind, &stored.params) {
+            Height::Default(mm) => self.set_fixture_height(id, mm),
+            Height::Typed(_) | Height::Unset => false,
+        }
+    }
+
     /// Sets the grid's Major every (criterion 15): a whole count of 2 to 20 lines.
     pub fn set_grid_major_every(&mut self, id: NodeId, count: f64) -> bool {
         if !self.is_grid(id) {

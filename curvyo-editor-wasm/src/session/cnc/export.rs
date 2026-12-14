@@ -40,6 +40,12 @@ impl Session {
         {
             return None;
         }
+        // S15-C7: the rapids over the page's fixtures are lifted over them; a page without a
+        // fixture, or none that a rapid crosses, writes what it always did (S15-C9).
+        let lifted = self
+            .cnc_workholding(&page, &job.job)
+            .map(|wh| wh.written(&job.job, page.copy.values.safe_height.as_mm()));
+        let job_moves = lifted.as_ref().unwrap_or(&job.job);
         let format: OutputFormat = page.copy.values.output_format;
         // The job's first tool: the first running operation's; a job of several tools names
         // each run's (criterion 72).
@@ -62,13 +68,13 @@ impl Session {
             .cloned()
             .unwrap_or_default();
         let described =
-            super::changer::written(&page, &travel, &job.job, &header, &raised, format, rpm)
+            super::changer::written(&page, &travel, job_moves, &header, &raised, format, rpm)
                 .or_else(|| {
-                    super::tool_change::written(&page, &travel, &job.job, &header, format, rpm)
+                    super::tool_change::written(&page, &travel, job_moves, &header, format, rpm)
                 });
         let (text, plan) = match described {
             Some(w) => (w.text, Some(w.plan)),
-            None => (write_gcode(&job.job, &header, format, rpm), None),
+            None => (write_gcode(job_moves, &header, format, rpm), None),
         };
         Some(CncExport {
             bytes: text.into_bytes(),

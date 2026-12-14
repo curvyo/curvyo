@@ -267,6 +267,7 @@ impl Session {
             cnc_held(&job, &at, r, view, head.is_some())
         });
         kept.append_to(head.map(|h| h.index), list);
+        self.cnc_workholding_overlay(&page, &job.job, list, 1.0 / view.scale());
         let Some(head) = head else {
             return true;
         };

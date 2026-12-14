@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 
+import { FixtureHeightField } from "@/components/workbench/FixtureHeightField";
 import { SlotGlyph } from "@/components/workbench/FixtureGlyphs";
 import { NumberField, TextField } from "@/components/workbench/FixtureFields";
 import { PinScrewBody } from "@/components/workbench/PinScrewBody";
@@ -18,7 +19,28 @@ import { Tooltip } from "@/components/ui/tooltip";
  * The unfolded body of a fixture row, by kind: a grid's fields, a holder's slots, a pin's or
  * screw's fields and Jobs toggles. A clamp and a stop have none: their handles size them.
  */
-export function FixtureBody({
+export function FixtureBody(props: {
+  row: FixtureRow;
+  selectedSlot: string | null;
+  api: FixturesApi;
+  arm: DeleteArm;
+  readOnly?: boolean;
+}) {
+  // A CNC page's fixture has its Height as the body's first line (`specs/3q0n` S15-C1); a
+  // set that is read only here keeps its values.
+  const { row, api, readOnly = false } = props;
+  const locked = row.locked || row.lockedBySet;
+  const kindBody = <KindBody {...props} />;
+  if (row.height === null || readOnly) return kindBody;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <FixtureHeightField row={row} api={api} locked={locked} />
+      {kindBody}
+    </div>
+  );
+}
+
+function KindBody({
   row,
   selectedSlot,
   api,

@@ -42,6 +42,10 @@ export interface FixturesApi extends FixtureSetCommands {
   /** A length field of the grid in mm: `spacing_mm`, `origin_x_mm`, `origin_y_mm`, `padding_top_mm`, `padding_right_mm`, `padding_bottom_mm`, `padding_left_mm`. */
   setLength: (id: string, key: string, mm: number) => boolean;
   setMajorEvery: (id: string, count: number) => boolean;
+  /** The Height above the stock's top of a CNC page's fixture in mm (0 to 500; S15-C1). */
+  setHeight: (id: string, mm: number) => boolean;
+  /** "Use" on a default height: the default becomes the maker's own (S15-C2). */
+  useHeight: (id: string) => boolean;
   /** A grid tape switch: `bottom`, `left`, `top` or `right`. */
   setTape: (id: string, edge: string, on: boolean) => boolean;
   /** The Fixtures snap switch: one undo step. */
@@ -138,6 +142,8 @@ export function useFixtures(editor: FixturesEditor): FixturesApi {
     (id: string, key: string, mm: number) => run(false, (s) => s.set_fixture_length(id, key, mm)),
     [run],
   );
+  const setHeight = useCallback((id: string, mm: number) => run(false, (s) => s.set_fixture_height(id, mm)), [run]);
+  const useHeight = useCallback((id: string) => run(false, (s) => s.use_fixture_height(id)), [run]);
   const setMajorEvery = useCallback(
     (id: string, count: number) => run(false, (s) => s.set_grid_major_every(id, count)),
     [run],
@@ -176,6 +182,8 @@ export function useFixtures(editor: FixturesEditor): FixturesApi {
     setVisible,
     setLength,
     setMajorEvery,
+    setHeight,
+    useHeight,
     setTape,
     setSnapping,
     fitCue,

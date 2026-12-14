@@ -751,6 +751,8 @@ fn ac46_files_of_earlier_builds_open_without_layers_or_flags() {
             // group with a name.
             || name.starts_with("came_from_")
             || name.starts_with("laser_power_ramp_")
+            // `3q0n` slice 15: its golden holds a fixture with its eye and name.
+            || name.starts_with("cnc_fixture_height_")
             // `0067-clipping` (format 101) is a later build: its golden holds a layer as residue.
             || name.starts_with("clip_group_")
             || name.contains("damaged")

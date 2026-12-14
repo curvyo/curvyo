@@ -105,6 +105,23 @@ pub(crate) fn cnc_tool_changer(document: &Document) -> bool {
         .any(|copy| copy.get("changer").is_some_and(|v| !v.is_null()))
 }
 
+/// `cnc.fixture_height`: a CNC page's fixture holds a height or the page holds the Raise over
+/// fixtures register (`specs/3q0n` S15-C1, ADR eaet).
+pub(crate) fn cnc_fixture_height(document: &Document) -> bool {
+    document
+        .manufacturings()
+        .iter()
+        .filter(|m| m.process == CNC)
+        .any(|m| {
+            m.process_values
+                .contains_key(crate::features::CNC_RAISE_OVER_FIXTURES_KEY)
+                || m.fixtures.iter().any(|f| {
+                    f.params
+                        .contains_key(crate::features::CNC_FIXTURE_HEIGHT_KEY)
+                })
+        })
+}
+
 /// `laser.power_ramp`: a test grid's recipe has one row, the ramp shape (`specs/3q0n` S12-C1, ADR
 /// p4a3 decision 9); older readers refuse a recipe of fewer than 2 rows.
 pub(crate) fn laser_power_ramp(document: &Document) -> bool {
@@ -227,6 +244,13 @@ mod tests {
             "stock_object",
             Some(&json!({ "node": "1@1" })),
             "Stock",
+        )
+        .unwrap();
+        d.set_process_register(
+            cnc,
+            "raise_over_fixtures",
+            Some(&json!(false)),
+            "Raise over fixtures",
         )
         .unwrap();
         let mut all: Vec<_> = REGISTRY.iter().map(|f| f.name.to_owned()).collect();

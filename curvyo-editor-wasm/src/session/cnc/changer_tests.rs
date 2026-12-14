@@ -14,7 +14,7 @@ use super::tool_change::{failure_text, row_label};
 
 const CNC: &str = "curvyo.cnc";
 
-fn two_tool_page() -> Session {
+pub(super) fn two_tool_page() -> Session {
     let mut s = Session::new(3_700_002);
     s.resize_viewport(1200.0, 800.0);
     s.add_page_of_kind(CNC, None).unwrap();
@@ -41,7 +41,7 @@ fn xy(x: f64, y: f64) -> MachineXy {
     MachineXy::new(x, y).unwrap()
 }
 
-fn changer(pockets: u32) -> ChangerSetup {
+pub(super) fn changer(pockets: u32) -> ChangerSetup {
     ChangerSetup {
         path: ChangerPath::Written,
         pockets: (1..=pockets)
@@ -67,7 +67,11 @@ fn changer(pockets: u32) -> ChangerSetup {
     }
 }
 
-fn describe(s: &mut Session, changer: Option<ChangerSetup>, format: Option<OutputFormat>) {
+pub(super) fn describe(
+    s: &mut Session,
+    changer: Option<ChangerSetup>,
+    format: Option<OutputFormat>,
+) {
     let active = s.active_cnc().unwrap();
     let mut copy: CncCopy = active.copy.clone();
     copy.values.changer = changer.map(Box::new);

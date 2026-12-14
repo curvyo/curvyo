@@ -45,6 +45,7 @@ function row(patch: Partial<FixtureRow>): FixtureRow {
     round: null,
     slots: [],
     canAddSlot: true,
+    height: null,
     ...patch,
   };
 }

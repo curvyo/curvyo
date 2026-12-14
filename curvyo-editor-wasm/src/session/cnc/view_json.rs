@@ -82,6 +82,8 @@ impl Session {
         }
         // Criterion 110: the map's warnings, once it is built.
         checks.extend(self.cnc_material_checks(&page, &job));
+        // `specs/3q0n` S15-C5, S15-C10: the moves that enter a fixture's keep-out.
+        checks.extend(self.cnc_workholding_checks(&page, &job.job));
         let material = self.cnc_material_on(&page);
         let (cut, rapid) = job.lengths();
         let passes: u32 = job
@@ -141,6 +143,8 @@ impl Session {
                 "removed": if material { self.cnc_removed_text(&job) } else { None },
             },
             "toolOrder": super::tool_order::tool_order_view(&page, &job),
+            // `specs/3q0n` slice 15: Raise over fixtures, the Play bar's tail and the Start rows.
+            "workholding": self.cnc_workholding_view(&page, &job.job),
             // Criterion 92: absent on Mach3, Mach4 and LinuxCNC pages (`cnc_connector`).
             "send": self.cnc_connector().map(|(id, address)| {
                 // `0161` criterion 101: greyed with the connector's mode as its cause.

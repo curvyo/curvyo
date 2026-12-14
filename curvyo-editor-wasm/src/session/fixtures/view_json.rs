@@ -124,6 +124,18 @@ pub struct FixtureRow {
     pub slots: Vec<SlotRow>,
     /// Whether Add slot shows: a holder under 50 slots (criterion 19).
     pub can_add_slot: bool,
+    /// The Height above the stock's top (`specs/3q0n` S15-C1); absent on a laser page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<HeightView>,
+}
+
+/// A fixture's height on a CNC page (S15-C1, S15-C2; UX 17.1).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct HeightView {
+    /// The value in mm; `None` for a fixture that has none ("Not set").
+    pub mm: Option<f64>,
+    /// `typed` (the maker's own), `default` (the kind's, counted as unknown) or `none`.
+    pub origin: &'static str,
 }
 
 /// The unfolded body of a pin or a screw (criteria 18 to 20, 25; UX notes 6.1).
@@ -262,6 +274,7 @@ fn row(fixture: &PlacedFixture) -> FixtureRow {
         round: None,
         slots: Vec::new(),
         can_add_slot: false,
+        height: None,
     };
     match &fixture.shape {
         Shape::Grid(spec) => {
@@ -482,6 +495,46 @@ pub(super) fn view_of(
 }
 
 impl Session {
+    /// `view` with the Height of each fixture row when the page is a CNC page (S15-C1).
+    fn with_heights(&self, mut view: FixturesView, page: NodeId) -> FixturesView {
+        use crate::session::cnc::workholding::{Height, height_of};
+        let Some(manufacturing) = self
+            .document
+            .manufacturing(page)
+            .filter(|m| m.process == curvyo_cnc_core::PROCESS_ID)
+        else {
+            return view;
+        };
+        let rows = view
+            .job_fixtures
+            .iter_mut()
+            .chain(view.sets.iter_mut().flat_map(|set| set.fixtures.iter_mut()));
+        for row in rows {
+            let Some(stored) = manufacturing
+                .fixtures
+                .iter()
+                .find(|f| f.id.full_id() == row.id)
+            else {
+                continue;
+            };
+            row.height = Some(match height_of(&stored.kind, &stored.params) {
+                Height::Typed(mm) => HeightView {
+                    mm: Some(mm),
+                    origin: "typed",
+                },
+                Height::Default(mm) => HeightView {
+                    mm: Some(mm),
+                    origin: "default",
+                },
+                Height::Unset => HeightView {
+                    mm: None,
+                    origin: "none",
+                },
+            });
+        }
+        view
+    }
+
     /// The Fixtures tab of the active laser or CNC page; `None` on any other page.
     #[must_use]
     pub fn fixtures_view(&self) -> Option<FixturesView> {
@@ -498,7 +551,7 @@ impl Session {
             apply_picked: self.apply_preview_source().map(NodeId::full_id),
         };
         let view = view_of(&fixtures, |id| self.fixtures.sets.is_unfolded(id), state);
-        Some(self.with_filled_holders(view))
+        Some(self.with_heights(self.with_filled_holders(view), fixtures.manufacturing))
     }
 
     /// [`Session::fixtures_view`] as JSON text, `null` off a laser page.

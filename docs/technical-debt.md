@@ -3938,3 +3938,12 @@ so the ramp line names the last ramp grid on a page of the profile, not the one 
 
 (6) **Place a ramp changes the tool's remembered recipe.** The Test grid tool keeps the last recipe per machine
 (`test-grid-choice.json`), so the next ordinary grid starts as that ramp until Rows is set to a parameter.
+
+### Raise over fixtures: a diagonal rapid that climbs to the hop height (3q0n slice 15)
+
+`raise_over::hop_height` only hops when the hop is above both ends of a rapid. A diagonal rapid that
+starts low inside a fixture's footprint and ends at the retract height is therefore not raised (tester's
+ignored test `s15_c7_a_diagonal_rapid_climbing_to_the_retract_is_raised_over_the_clamp_first`). The jobs
+`build_job` writes retract vertically first, so no written job has this shape today; it matters as soon as
+a writer emits such a rapid.
+

@@ -337,13 +337,24 @@ impl Session {
     }
 }
 
+/// A fixture of the active CNC page as the keep-out check reads it.
+pub(in crate::session) struct FixtureBox {
+    /// Its node.
+    pub id: NodeId,
+    /// Its name.
+    pub name: String,
+    /// Its kind.
+    pub kind: FixtureKind,
+    /// The corners of its box in page-local mm (Y down from the page's top-left corner), the
+    /// rotated rectangle when the fixture is turned.
+    pub corners: [curvyo_document_core::Point; 4],
+}
+
 impl Session {
-    /// The fixtures of the active CNC page as boxes in page-local mm (Y down from the page's
-    /// top-left corner), name first: what the Tool change view places on the machine and the route
-    /// check keeps the changer's legs out of (`specs/3q0n` S9-C3).
-    pub(in crate::session) fn active_fixture_boxes(
-        &self,
-    ) -> Vec<(String, [curvyo_document_core::Point; 4])> {
+    /// The fixtures of the active CNC page that lie on the bed and are shown, as boxes in
+    /// page-local mm: what the Tool change view places on the machine, the route check keeps the
+    /// changer's legs out of and the toolpath check reads (`specs/3q0n` S9-C3, S15-C4).
+    pub(in crate::session) fn active_fixture_boxes(&self) -> Vec<FixtureBox> {
         let Some(fixtures) = self.active_fixtures() else {
             return Vec::new();
         };
@@ -352,11 +363,13 @@ impl Session {
             .fixtures
             .iter()
             .filter(|f| f.shown())
-            .map(|f| {
-                let corners = f
+            .map(|f| FixtureBox {
+                id: f.id,
+                name: f.name.clone(),
+                kind: f.kind,
+                corners: f
                     .corners(&fixtures.page)
-                    .map(|p| curvyo_document_core::Point::new(p.x - origin.x, p.y - origin.y));
-                (f.name.clone(), corners)
+                    .map(|p| curvyo_document_core::Point::new(p.x - origin.x, p.y - origin.y)),
             })
             .collect()
     }

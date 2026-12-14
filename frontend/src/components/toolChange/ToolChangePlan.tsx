@@ -48,15 +48,21 @@ export function ToolChangePlan({ view, legState, head }: Props) {
           />
         ) : null}
         {view.fixtures.map((f) => (
-          <polygon
-            key={f.name}
-            data-fixture={f.name}
-            points={f.outline.map(([px, py]) => `${x(px)},${y(py)}`).join(" ")}
-            fill="none"
-            stroke={MUTED}
-            strokeDasharray="3 2"
-            vectorEffect="non-scaling-stroke"
-          />
+          <g key={f.name} data-fixture={f.name}>
+            <polygon
+              points={f.outline.map(([px, py]) => `${x(px)},${y(py)}`).join(" ")}
+              fill="none"
+              stroke={MUTED}
+              strokeDasharray="3 2"
+              vectorEffect="non-scaling-stroke"
+            />
+            {f.label && f.outline.length > 0 ? (
+              // `specs/3q0n` UX 17.2: "Clamp 1 · 20", " default" after a default.
+              <text data-fixture-label x={x(f.outline[0][0])} y={y(f.outline[0][1]) - 3 * k} fill={MUTED} style={text(11)}>
+                {f.label}
+              </text>
+            ) : null}
+          </g>
         ))}
         {view.legs.map((leg) => {
           if (!leg.from) return null;

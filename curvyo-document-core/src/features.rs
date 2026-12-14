@@ -39,6 +39,14 @@ pub struct Feature {
 /// `adrs.md` ST1, ST3). Opaque here; `curvyo-cnc-core` reads it.
 pub const CNC_STOCK_OBJECT_KEY: &str = "x.curvyo.cnc.stock_object";
 
+/// The key a CNC page's fixture holds its height under, in its parameter values
+/// (`specs/3q0n` S15-C1, ADR eaet decision 1): `{ "mm": 20.0, "origin": "typed" }`.
+pub const CNC_FIXTURE_HEIGHT_KEY: &str = "x.curvyo.cnc.fixture_height";
+
+/// The CNC page register of the Raise over fixtures switch (S15-C1), written only when the
+/// maker changed it.
+pub const CNC_RAISE_OVER_FIXTURES_KEY: &str = "x.curvyo.cnc.raise_over_fixtures";
+
 /// The release named by the features built before the first release (Proposal: the workspace
 /// version the first release will carry).
 const FIRST_RELEASE: &str = "0.1.0";
@@ -125,6 +133,16 @@ pub const REGISTRY: &[Feature] = &[
         level: Level::Readonly,
         since: FIRST_RELEASE,
         used: features_used::cnc_tool_changer,
+    },
+    // A CNC page's fixture height and its Raise over fixtures switch (`specs/3q0n` slice 15, ADR
+    // eaet): an older build writes the job file without the hops over the fixtures and would
+    // drop the heights on an edit, so it must not export or send it.
+    Feature {
+        name: "cnc.fixture_height",
+        v: 1,
+        level: Level::Readonly,
+        since: FIRST_RELEASE,
+        used: features_used::cnc_fixture_height,
     },
     // A test grid with one row, the power ramp (`specs/3q0n` S12-C1, ADR p4a3 decision 9): an
     // older build refuses a recipe of fewer than 2 rows per axis and would lose it.

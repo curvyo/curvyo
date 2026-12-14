@@ -1,4 +1,4 @@
-import { Crosshair, Download, Shirt } from "lucide-react";
+import { ChevronsUp, Crosshair, Download, Shirt } from "lucide-react";
 import { GLYPH, SECTION_HEADING } from "@/components/ui/looks";
 import { useEffect, useRef, useState } from "react";
 
@@ -8,6 +8,7 @@ import { OutputChecks } from "@/components/panel/OutputChecks";
 import { OutputPick } from "@/components/panel/OutputPick";
 import { SettingsValueField } from "@/components/panel/SettingsNumberFields";
 import { ToolOrderList } from "@/components/panel/ToolOrderList";
+import { ToggleButton } from "@/components/ui/toggle-button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useLinkEntry } from "@/hooks/useLinkEntry";
 import type { OutputApi } from "@/hooks/useOutput";
@@ -125,6 +126,16 @@ export function OutputGroup({
           tools={view.tools}
           onGroup={(on) => api.setGroupByTool(on)}
           onMove={(id, to) => api.moveTool(id, to)}
+          onReturnFocus={onReturnFocus}
+        />
+      )}
+      {view.raiseOver === null ? null : (
+        // `specs/3q0n` `ux-notes.md` 17.3: only while the page has a fixture; it only lifts rapids.
+        <ToggleButton
+          icon={ChevronsUp}
+          label="Raise over fixtures"
+          pressed={view.raiseOver}
+          onPressedChange={(on) => api.setRaiseOver(on)}
           onReturnFocus={onReturnFocus}
         />
       )}

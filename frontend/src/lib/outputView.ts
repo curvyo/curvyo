@@ -186,6 +186,10 @@ export interface OutputGroup {
   fabric: string | null;
   /** A CNC job's tools while it uses two or more (`specs/0161` criteria 73, 74, 76). */
   tools: ToolOrder | null;
+  /** A CNC page's Raise over fixtures switch (`specs/3q0n` S15-C7); `null` without a fixture. */
+  raiseOver: boolean | null;
+  /** The You rows the workholding adds before the machine's own rows at Start (S15-C6, S15-C10). */
+  youRows: string[];
   /** An embroidery page's Trim over in mm (`specs/0160` criterion 111); `null` elsewhere. */
   trimOver: number | null;
   /** Plain lines under the machine line (`specs/0161` criterion 140); not checks. */
@@ -519,6 +523,8 @@ export function decodeOutputGroup(value: unknown): OutputGroup | null {
     controls,
     fabric: typeof value.fabric === "string" ? value.fabric : null,
     tools: asToolOrder(value.tools),
+    raiseOver: typeof value.raiseOver === "boolean" ? value.raiseOver : null,
+    youRows: Array.isArray(value.youRows) ? value.youRows.filter((r): r is string => typeof r === "string") : [],
     trimOver: typeof value.trim_over === "number" ? value.trim_over : null,
     notes: Array.isArray(value.notes) ? value.notes.filter((n): n is string => typeof n === "string") : [],
   };

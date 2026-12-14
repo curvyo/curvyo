@@ -16,7 +16,10 @@ import {
 
 const POLL_MS = 400;
 
-export function useToolChangePane(getSession: () => WasmSession | null): {
+export function useToolChangePane(
+  getSession: () => WasmSession | null,
+  sync?: () => void,
+): {
   open: boolean;
   full: boolean;
   toggleFull: () => void;
@@ -43,6 +46,12 @@ export function useToolChangePane(getSession: () => WasmSession | null): {
   const offsetX = live?.offset?.[0];
   const offsetY = live?.offset?.[1];
   const offsetZ = live?.offset?.[2];
+  // The fixtures' check reads the work offset (`specs/3q0n` S15-C10): when it changes the views
+  // that carry the check are read again.
+  useEffect(() => {
+    getSession()?.set_cnc_work_offset(offsetX, offsetY, offsetZ);
+    sync?.();
+  }, [getSession, sync, offsetX, offsetY, offsetZ]);
   useEffect(() => {
     let previous = "";
     const read = () => {

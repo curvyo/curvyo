@@ -979,7 +979,11 @@ export function PropertiesPanel({
             // and share the footer of Start / Resume, Pause and Stop.
             cnc={
               output.view.start === null
-                ? { pausedLine: (answered) => output.session.get()?.cnc_paused_line(answered) ?? null }
+                ? {
+                    pausedLine: (answered) => output.session.get()?.cnc_paused_line(answered) ?? null,
+                    // `specs/3q0n` S15-C6, S15-C10: the You rows the fixtures add to Start.
+                    youRows: output.view.youRows,
+                  }
                 : null
             }
             controls={output.view.controls}

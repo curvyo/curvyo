@@ -205,7 +205,7 @@ function Editor() {
   // The Library's page preview: the canvas area's one side pane with the font preview (`0137`).
   const libraryPane = useLibraryPane(preview.store.open);
   const licences = useLicencesPane();
-  const toolChange = useToolChangePane(editor.getSession);
+  const toolChange = useToolChangePane(editor.getSession, editor.sync);
   // The CNC 3D preview (`specs/aavx-cnc-3d-preview-panel`): the sixth kind of the one side pane.
   const cnc3d = useCncPanel(editor.getSession);
   // The Machine pane (`specs/3q0n-machine-setup-and-jog`): the seventh kind of the one side pane.

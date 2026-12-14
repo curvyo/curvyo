@@ -11,6 +11,8 @@ mod acceptance_0161_slice13_tester;
 mod acceptance_0161_slice15_tester;
 #[path = "acceptance_0161_tester.rs"]
 mod acceptance_0161_tester;
+#[path = "acceptance_3q0n_s15_tester.rs"]
+mod acceptance_3q0n_s15_tester;
 #[path = "acceptance_3q0n_s1b_tester.rs"]
 mod acceptance_3q0n_s1b_tester;
 #[path = "acceptance_3q0n_s3_tester.rs"]
@@ -35,6 +37,8 @@ mod changer_3q0n_s9;
 mod grbl_goldens;
 #[path = "height_map_0161.rs"]
 mod height_map_0161;
+#[path = "keep_out_3q0n_s15.rs"]
+mod keep_out_3q0n_s15;
 #[path = "material_goldens.rs"]
 mod material_goldens;
 #[path = "material_records.rs"]
