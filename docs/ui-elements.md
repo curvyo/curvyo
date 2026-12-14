@@ -105,6 +105,7 @@ the font info view (a sample, not UI text).
 | Import ... | `FileInput` | Export ... | `FileOutput` |
 | Download | `Download` | Try again | `RefreshCw` |
 | Join, Connect, Pair | `LogIn`, `Plug`, `KeyRound` | Link, Unlink | `Link2`, `Unlink` |
+| Sign in with <provider> (cloud account, `yccg` b1) | `CircleUserRound` | Sign out, Sign out everywhere | `LogOut` |
 | Inspect, Show ... | `Eye` | Search | `Search` |
 | Convert to paths, Object to path | `Spline` | Open outside the app | `ExternalLink` |
 

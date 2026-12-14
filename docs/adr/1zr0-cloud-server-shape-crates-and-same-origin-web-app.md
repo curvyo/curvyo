@@ -215,3 +215,31 @@ grows by the wasm module (about 20 MB).
   or 2 as the server. New edges `serde` and `serde_json` (locked, MIT OR Apache-2.0; `serde_json` is
   already listed for the server in the spec's `adrs.md`); `tokio`'s `net` feature already has
   `UnixListener`. `cfg(unix)` only.
+
+## Notes 2026-12-14 (`yccg-cloud` PR b1, architect pre-build pass)
+
+- Decision 1, `curvyo-account-core` modules (each one responsibility, no trait, no generic): `time`
+  (`UnixTime`, `Seconds`, `Day`), `ids` (account, provider, token, transaction, source and reference
+  newtypes), `settings` (adds `login`, `create_on_first_login`, the effective login), `account`,
+  `accounts_file`, `session`, `sessions_file`, `transaction`, `callback`, `claims`, `admin_rule`,
+  `signin`, `throttle`, `jwks`, `refused`, `audit`. Time and entropy are arguments. New edges `sha2`
+  (workspace, 0.11; the "0.10" above is stale) and `base64` 0.22, both locked; no `subtle` (equal
+  secrets are compared by their SHA-256 digests). The CI ban list of the crate's wasm tree gains
+  `openidconnect`, `oauth2`, `rsa` and `chrono`.
+- Decision 1, server modules of PR b1: `config_accounts` (the `[[oidc]]` and `[[admin]]` tables),
+  `accounts_task` (the one task that owns the account state), `accounts_store` (the files of
+  `accounts/`), `oidc` (discovery, authorization URL, exchange and verification), `oidc_http` (the
+  `ureq` closure), `api` (the `/api` routes), `cookies` (cookie names and texts). The `[[oidc]]` and
+  `[[admin]]` tables are read from the file only, with no `CURVYO_SYNC_` variable.
+- Decision 2: the `login` field of `/.well-known/curvyo-cloud` follows the effective login while the
+  server runs (a `watch` published by the accounts task), not a value fixed at start.
+- Decision 5, admin socket additions (one JSON line each way): `{"command":"accounts"}` →
+  `{"ok":true,"accounts":[{"account":"<32 hex>","provider":"<id>","name":"<s>","created":"YYYY-MM-DD",
+  "last_sign_in":"YYYY-MM-DD","admin":bool,"sessions":n}]}`; `{"command":"identities"}` →
+  `{"ok":true,"login":"off"|"optional","started":<Unix s>,"identities":[{"time":<Unix s>,
+  "provider":"<id>","ref":"<4>","reason":"no-account"|"email-domain"|"group"|"full","name":"<s>",
+  "subject":"<s>"}]}`; `settings` adds `"login"` and `"create_on_first_login"` after the quotas and a
+  top-level `"effective_login":{"login":..,"off_because":null|"no-provider"|"no-https"}`;
+  `settings-set` takes keys `login` (`"off"|"optional"`) and `create_on_first_login` (`true|false`) and
+  answers `"unreachable":[ids]` after turning login on; new error words `no-provider`, `no-https`. The
+  socket sends `rooms` and `delete-room` to the hub and the rest to the accounts task.

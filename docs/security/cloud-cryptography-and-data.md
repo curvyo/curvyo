@@ -50,7 +50,7 @@ code that carries each fact. Where the code and an ADR disagree, the disagreemen
 | C13 | TLS 1.3 server | `rustls` 0.23 with the `ring` provider, TLS 1.3 only (explicit version list), no client authentication; certificate self-signed ECDSA P-256 with SHA-256; the app checks only that the presented key's SPKI SHA-256 equals the pin (no name, chain or date check) | `rustls`, `rcgen`, `ring` | connector LAN listener | Built | `curvyo-connector-io/src/server_tls.rs` `server_config`; `identity.rs` `create`; `pin_verifier.rs` |
 | C14 | ECDSA P-256 / SHA-256 | the connector's certificate key | `rcgen` (`PKCS_ECDSA_P256_SHA256`) | connector TLS identity | Built | `curvyo-connector-io/src/identity.rs` `create` |
 | C15 | Noise `KK` | `Noise_KK_25519_ChaChaPoly_SHA256`, static keys = the two identities' X25519 keys from the machine room keyring, prologue `"curvyo-connector-channel-v1" ‖ machine room id [16] ‖ relay URL text`; transport messages at most 65,535 bytes | hand-written on C1, C2, `sha2`, `hkdf` | app-to-connector channel through the relay (ADR 0070, ADR m3wr) | **Planned** | ADR 0070 "End to end"; no code |
-| C16 | OpenID Connect relying party | authorization code flow with PKCE `S256`; ID token signature RS256 (RSASSA-PKCS1-v1_5, SHA-256, RSA modulus at least 2,048 bits) or ES256 (P-256, SHA-256) only, by `set_allowed_algs`; every HMAC, PSS, EdDSA, ES384, ES512 and `none` refused | `openidconnect` 4.1 without default features (RustCrypto `rsa` 0.9 and `p256` 0.14 inside; Frage qe0w B), HTTP through a closure on `ureq` 3 | sign-in to a cloud | **Planned** | ADR k68q decision 8 |
+| C16 | OpenID Connect relying party | authorization code flow with PKCE `S256`; ID token signature RS256 (RSASSA-PKCS1-v1_5, SHA-256, RSA modulus at least 2,048 bits) or ES256 (P-256, SHA-256) only, by `set_allowed_algs`; every HMAC, PSS, EdDSA, ES384, ES512 and `none` refused | `openidconnect` 4.1 without default features (RustCrypto `rsa` 0.9 and `p256` 0.14 inside; Frage qe0w B), HTTP through a closure on `ureq` 3 | sign-in to a cloud | **Built (PR b1)** | ADR k68q decision 8; `curvyo-sync-server/src/oidc.rs` (`Ready::authorization_url`, `exchange`, `verifier`), `oidc_http.rs`; a refusal case per check in `tests/acceptance_yccg_b1_tokens.rs` (`the_signature_algorithms`: none, bad RS256 and ES256 signatures, HS256 with the client secret, RS384, PS256, ES384) |
 | C17 | TLS between browser or app and the cloud | not in the server; done by the operator's reverse proxy or ingress; the hop to the server on loopback by default; where the operator binds another address, the hop's encryption is the operator's responsibility (§12.3 X5) | operator's proxy | cloud transport | **Built (a2)**: the server has no TLS code (`curvyo-sync-server/tests/web_socket.rs` `a_tls_handshake_gets_no_tls_answer`); the examples (`docs/guides/proxy-examples/`: nginx, traefik, Caddy, each also in the server's network namespace, and Kubernetes with the TLS sidecar of §12.5) set `ssl_protocols TLSv1.2 TLSv1.3` where the proxy has the setting and keep the hop on loopback; they are linted in the gate (`tests/proxy_examples.rs`) and run against the real proxies only in the nightly workflow `.github/workflows/proxy-examples.yml` (Frage eypw A, answered 2026-12-09; the hop: Frage 4vp1, answered 2026-12-09) | ADR 49wc, ADR 7xv5 |
 
 Entropy sources (Built): desktop and server `getrandom::fill` (`curvyo-storage-io/src/credentials.rs`
@@ -217,6 +217,18 @@ keeps the code. Rotation: "New recovery code" removes the old recovery identity 
 Browser: cookie `__Host-curvyo-session` (`HttpOnly; Secure; SameSite=Strict; Path=/`). Desktop
 app: bearer token in the app's credential store, sent only by the Rust host in `Authorization`.
 Server stores SHA-256 of it in `accounts/sessions.json`. Idle 7 days, absolute 30 days.
+Built (PR b1, ADR k68q note 2026-12-14; `curvyo-account-core/src/ids.rs` `Secret`, `session.rs`,
+`curvyo-sync-server/src/cookies.rs`, `accounts_signin.rs`): the 32 bytes come from `getrandom` in the
+server; the hash is SHA-256 over the 32 raw bytes, stored as 64 lower-case hex (the cookie value is
+never stored); the cookie is exactly `__Host-curvyo-session=<43>; Path=/; Max-Age=2592000; Secure;
+HttpOnly; SameSite=Strict`, cleared by an empty value and `Max-Age=0` with the same attributes;
+`last_use` is rounded down to the hour, so the file is rewritten at most once an hour per active
+session; at most 100 live sessions per account (the oldest goes); a sign-in started with a session
+cookie ends that session when the new one is stored; admin rights (`admin_until`, now plus 12 hours
+at a sign-in an `[[admin]]` entry names) hold only within the process run that granted them: when
+the sessions are loaded at the start every `admin_until` is cleared (and the file rewritten), so a
+restart ends every right, also within the second of the sign-in, and a session holds them while
+`now < admin_until`.
 
 **P3 Relay ticket** (ADR k68q decision 10). 32 random bytes, single use, valid 60 seconds, bound to
 one account; held in server memory as SHA-256 of the ticket.
@@ -225,9 +237,22 @@ one account; held in server memory as SHA-256 of the ticket.
 `code_verifier`: 32 random bytes each, base64url (43 characters); `code_challenge` =
 base64url(SHA-256(verifier)). A 32-byte transaction id in the cookie `__Host-curvyo-oidc`
 (`HttpOnly; Secure; SameSite=Lax; Path=/`, 10 minutes) names an in-memory record. Single use.
+Built (PR b1, ADR k68q note 2026-12-14; `curvyo-account-core/src/transaction.rs`, `callback.rs`,
+`curvyo-sync-server/src/api_oidc.rs`, `oidc.rs`): the record is `{provider, state, nonce, verifier,
+created}` (no `return`; the browser always comes back to `/`), at most 10,000 (`TRANSACTIONS_MAX`),
+filed under the SHA-256 of the cookie's 32 bytes, removed at its first lookup whatever follows
+(`Transactions::take`), and gone after 600 seconds (`TRANSACTION_LIFETIME`); `state` and the nonce
+are compared by their SHA-256 digests (`Secret::matches_text`); the cookie is exactly
+`__Host-curvyo-oidc=<43>; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax`, cleared by the
+callback's answer. `state`, `nonce`, verifier and transaction id are 32 bytes each from the server's
+`getrandom` (the library's own random helpers are not used); the challenge is S256 only.
 
 **P5 OpenID client secret.** Read from the file named by `client_secret_file` in the server's
 config file at start; held in memory; never written to the data directory, a log or a backup.
+Built (PR b1, `curvyo-sync-server/src/config_accounts.rs`): one trailing `\n` or `\r\n` removed, 1 to
+4,096 bytes, UTF-8, held in `ClientSecret`, whose `Debug` prints `[secret]`; a config error exits 2 and
+names the key, the provider id and the file, never its content (`cannot read client_secret_file <path>
+(permission denied)`). The operator's `admin` command does not read the file.
 
 **P6 Connector machine-room identity and Noise keys** (ADR 0070, ADR m3wr decision 6). A K1-format
 identity of the connector in its machine room, in a `0600` file of the state directory (file name
@@ -512,8 +537,11 @@ extended.
 | `<room hex>/snapshot.part/<index, 8 decimal digits>` | one staged envelope per file; removed by the startup scan |
 | `backups/<id hex>` | `version u8 (1) ‖ write key [32] ‖ record (E6)`; replaced by temp file and rename |
 | `.healthz` | probe file written and removed by each readiness check |
-| `curvyo-data.toml` | `format = <n>` and a newline (TOML), `n` = `DATA_FORMAT` (2 since PR a4 task Q3); written at the first start when absent (rooms or `backups/` present: "opened as is", only the marker and `lock` written; otherwise "new"); marked 1: migrated to 2, only the marker rewritten (§5.1); a larger `n` is refused before anything is written, the lock file included, and before the server listens; a leftover `curvyo-data.toml.tmp` is removed (ADR rz9m decision 1; `data_dir.rs`, Built in PR a1) |
+| `curvyo-data.toml` | `format = <n>` and a newline (TOML), `n` = `DATA_FORMAT` (3 since PR b1 task B1.0); written at the first start when absent (rooms or `backups/` present: "opened as is", only the marker and `lock` written; otherwise "new"); marked 1 or 2: migrated to 3, only the marker rewritten (§5.1); a larger `n` is refused before anything is written, the lock file included, and before the server listens; a leftover `curvyo-data.toml.tmp` is removed (ADR rz9m decision 1; `data_dir.rs`, Built in PR a1) |
 | `lock` | empty; an exclusive advisory lock (`File::try_lock`, `flock` on Linux) held while the server runs; a second process on the directory is refused (ADR 1zr0 decision 7; `data_dir.rs`, Built in PR a1) |
+| `accounts/accounts.json` | JSON, `format` 1: instance settings (quotas, `login`, `create_on_first_login`) and the accounts (id, provider, issuer, subject, display name, created, last sign-in); exact layout, modes and goldens in §5.1 |
+| `accounts/sessions.json` | JSON, `format` 1: `hash` (SHA-256 of the session token, 64 hex), `account`, `kind`, `created`, `last_use` (Unix seconds rounded down to the hour), `admin_until`; §5.1 |
+| `accounts/audit.log` | UTF-8 lines `<time> event=<word>` with fixed keys, appended and `sync_data`ed before the change they record; §5.1 |
 
 ### E8 Desktop key file (Built; ADR 0031 decision 12; `curvyo-storage-io/src/credentials.rs`)
 
@@ -560,11 +588,11 @@ data = UTF-8 `name`. A record that does not open is reported as unreadable and n
 | `backups/<id hex>` | passkey backup records | sealed (E6) | that a backup exists, write key, size, times | until a signed delete | `BackupDelete` |
 | `.healthz` | empty probe | none | nothing | removed at once | itself |
 | standard output | log lines | clear | lifecycle events and counts, the public URL, and on a failed store write the file's path (which holds the room id) and the error; never a client address or a message body (`curvyo-sync-server/src/log.rs`, `hub.rs` `write_failed`) | the operator's log system | the operator's |
-| `curvyo-data.toml` (Built in PR a1; format 2 Built in PR a4 task Q3) | `format = <n>\n`: 1 in PR a1 to a3 (marker only); **2 from PR a4** (declares `tombstones/` and `accounts/accounts.json` with instance settings only, each created at its first write; ADR rz9m note 2026-12-13): a directory marked 1 is migrated at the start, under the lock, by rewriting the marker (temp file, `fsync`, rename, directory `fsync`) and nothing else (no file rewritten, copied or added), the number written last, and the start prints `data directory migrated from format 1 to format 2: only its marker was rewritten`; a directory without a marker that holds rooms or `backups/` is the pre-marker layout, opened as is and marked 2 (`data directory opened as is, format 2`); a marker above 2 is refused before anything is written (`this data directory was written by a newer Curvyo cloud (format <n>)`); Planned: 3 from slice b (accounts in that file, `sessions.json`, `audit.log`), 4 from slice c (tags) | clear | the format | permanent | none (ADR rz9m decision 1) |
+| `curvyo-data.toml` (Built in PR a1; format 2 Built in PR a4 task Q3; format 3 Built in PR b1 task B1.0) | `format = <n>\n`: 1 in PR a1 to a3 (marker only); 2 in PR a4 (declares `tombstones/` and `accounts/accounts.json` with instance settings only, each created at its first write; ADR rz9m note 2026-12-13); **3 from PR b1** (declares, beside format 2, the accounts inside `accounts/accounts.json`, `accounts/sessions.json` and `accounts/audit.log`, the directory `accounts/` with mode `0700` and the three files with mode `0600`, each created at its first write; ADR rz9m note 2026-12-14): a directory marked 1 or 2 is migrated at the start, under the lock, by rewriting the marker (temp file, `fsync`, rename, directory `fsync`) and nothing else (no file rewritten, copied or added, no mode changed; 1 to 3 is that one write because the steps between write nothing else), and the start prints `data directory migrated from format <n> to format 3: only its marker was rewritten`; a directory without a marker that holds rooms or `backups/` is the pre-marker layout, opened as is and marked 3 (`data directory opened as is, format 3`); a marker above 3 is refused before anything is written (`this data directory was written by a newer Curvyo cloud (format <n>)`); Planned: 4 from slice c (tags) | clear | the format | permanent | none (ADR rz9m decision 1) |
 | `lock` (Built in PR a1) | empty file, locked while the server runs | clear | that a server ran here | permanent | none |
-| `accounts/accounts.json` (Built in PR a4 task Q2, `curvyo-account-core` `encode`/`decode`, `curvyo-sync-server/src/accounts_store.rs`; declared by data format 2, Built in task Q3; slice b, format 3: accounts) | Q2 text, pretty JSON, two-space indent, final newline: `{"format": 1, "settings": {"room_quota": 2000000000, "total_quota": null}, "accounts": []}` (golden `curvyo-account-core/tests/fixtures/accounts_v1_settings.json`); `room_quota` always set, default `ROOM_QUOTA_DEFAULT` = 2,000,000,000, at least `QUOTA_MIN` = 1,000,000 bytes (Proposal), `total_quota` `null` is unset; read at start (a missing file is the defaults, an unknown key, a `format` other than 1, a non-empty `accounts` list or an invalid value stops the start), written by a synced temporary file, rename and directory sync at the first settings change (task Q4); per account (slice b): id, provider id, issuer, subject, display name, created day, last sign-in day, quota, disabled flag, room links, backup links | clear | who has an account, which rooms and backups are an account's | until account deletion | account deletion (ADR k68q decision 1) |
-| Planned `accounts/sessions.json` | per session: SHA-256 of the token, account id, kind, admin until, created, last use (hour) | clear (hashes only) | session count and times per account | until sign-out, idle 7 d, absolute 30 d | sign-out, disable, deletion |
-| Planned `accounts/audit.log` | time, actor account id, event, subject, source address | clear | sign-ins, failures, admin actions, links, quota changes, addresses | operator's rotation (Planned guide rule) | operator's |
+| `accounts/accounts.json` (Built in PR a4 task Q2, extended in PR b1; `curvyo-account-core` `encode`/`decode`, `curvyo-sync-server/src/accounts_store.rs`; declared by data format 2, accounts and mode by format 3) | pretty JSON, two-space indent, final newline, written by hand, every string through `serde_json::to_string`; `format` 1; `settings` `room_quota` (always set, default `ROOM_QUOTA_DEFAULT` = 2,000,000,000, at least `QUOTA_MIN` = 1,000,000 bytes), `total_quota` (`null` is unset), `login` (`"off"` default or `"optional"`; `"required"` is refused as damaged by this build), `create_on_first_login` (`false` default); `accounts` sorted by id, each `id` (32 lower-case hex), `provider`, `issuer`, `subject`, `display_name`, `created`, `last_sign_in` (`YYYY-MM-DD`); an a4 file without `login` and `create_on_first_login` reads with the defaults; goldens `curvyo-account-core/tests/fixtures/accounts_v1_defaults.json` and `accounts_v1_two_accounts.json` (a4 read fixture `accounts_v1_settings.json`); an unknown or missing key, another `format`, a duplicate id or (issuer, subject), more than 10,000 accounts or an invalid value stops the start; mode `0600` in `accounts/` mode `0700`, both created or set at the first write of a format 3 binary; written through a new temporary file created with mode `0600` (a leftover one is removed first, never reused), `fsync`, rename, directory `fsync` | clear | who has an account (provider, issuer, subject, display name, first and last sign-in day), the login switch | until account deletion | account deletion (ADR k68q decision 1) |
+| `accounts/sessions.json` (Built in PR b1 as a reader and writer; first written by the first sign-in; mode `0600`; `curvyo-account-core` `encode_sessions`/`decode_sessions`) | pretty JSON as above; `format` 1; `sessions` sorted by `hash`: `hash` (64 lower-case hex: SHA-256 of the token's 32 raw bytes), `account`, `kind` (`"browser"` only), `created`, `last_use` (Unix seconds, rounded down to the hour), `admin_until` (Unix seconds or `null`); goldens `sessions_v1_empty.json`, `sessions_v1_two.json`; ended sessions are dropped at load and at every write (a write of the hourly `last_use` step included); at load also the sessions of an account whose provider is no longer an `[[oidc]]` entry are dropped and every `admin_until` is cleared (the file is rewritten when anything changed); a sign-in started with a session cookie removes that session when it stores the new one; at most 100 live sessions per account (the oldest goes, Proposal); same temporary-file rule | clear (hashes only) | session count and times per account | until sign-out, idle 7 d, absolute 30 d | sign-out, disable, deletion |
+| `accounts/audit.log` (Built in PR b1, `accounts_store::append_audit`, `curvyo-account-core::audit`; first written by the first audited event; mode `0600`) | UTF-8, one `\n`-ended line per event: `<YYYY-MM-DDTHH:MM:SSZ> event=<word>` then only that event's keys in the order `account=<32 hex>`, `provider=<id>`, `source=<IpAddr>`, `reason=<word>`, `ref=<REF>`, `key=<setting>`; built events: `settings-set key=<setting>` (the admin socket changed a setting, quotas included), the sign-in events join with the sign-in itself (golden `audit_v1_lines.txt`); every value is hex, an address, a configured id or a fixed word, so nothing is escaped; each append opens the file (read and append, `O_CREAT`, mode `0600`; it reads the last byte for the torn-tail check), writes the line in one call, `sync_data`, closes, so a renamed file is never written again and the operator rotates by rename; a tail without a final `\n` gets one first; for a setting change, a sign-in (account, session) and a sign-out the line is appended before the change it records, and a failed append changes nothing; three things in memory do not wait for the append and stand when it fails (the failure is logged): the entry of the list of refused sign-ins (the answer is still `refused`), the count of a failed callback toward the throttle, and a throttle's block (only its `signin-throttled` line is then missing) | clear | sign-ins, failures, admin actions, quota changes, addresses | operator's rotation | operator's |
 | `tombstones/<room hex>` (Built, format 2, PR a4 task Q3; `curvyo-sync-server/src/store.rs` `TOMBSTONES`, `Store::delete_room`) | a zero-length file named by the room id's 32 lowercase hex digits; the directory `tombstones/` (default mode, created by the server) exists only after the first deletion; the server never removes a tombstone | clear | that a room id was deleted | permanent | none |
 | Planned room `blobs/`, per-stream snapshot directories | sealed thumbnails and per-stream snapshots | sealed; stream tag clear | which records form one document (Frage bk1e A), sizes, times | until replaced or room deletion | room deletion |
 | `admin.sock` (Built, PR a4 task Q4; `curvyo-sync-server/src/admin_socket.rs`) | a Unix stream socket file, mode `0600` (`SOCKET_MODE`), owned by the user the server runs as; exists while the server runs (removed at shutdown, a stale one is removed at the next start under the lock); `admin.sock.d/` (mode `0700`) exists only for the moment between binding and the rename | clear (the socket never leaves the machine and carries no key) | nothing a connection to it does not show: room ids, sizes, counts, times (see below) | while the server runs | the server, at shutdown |
@@ -588,13 +616,15 @@ close. Requests and replies (keys in this order; `<hex>` is 32 lowercase hex dig
 |---|---|
 | `{"command":"rooms"}` | `{"ok":true,"rooms":[{"room":"<hex>","bytes":n,"records":n,"devices":n,"last_activity":<Unix s>}]}`, newest `last_activity` first; `bytes` = `RoomLog::stored_bytes`, `records` = live records, `devices` = current members of the keyring, `last_activity` = newest modification time of `keyring.log`, `log`, `snapshot` (0 when none) |
 | `{"command":"delete-room","room":"<hex>"}` | `{"ok":true,"bytes":n}` after the same deletion as an admin's `DeleteRoom` (tombstone first), `bytes` as listed |
-| `{"command":"settings"}` | `{"ok":true,"settings":{"room_quota":n,"total_quota":n|null}}` |
-| `{"command":"settings-set","key":"room_quota"|"total_quota","value":n|null}` | the same as `settings` after the change; the new settings are written to `accounts/accounts.json` (temp file, `fsync`, rename, directory `fsync`) before the relay uses them (`Relay::set_quotas`) |
-| anything else | `{"ok":false,"error":"<word>"}`, `unknown-room`, `invalid` (also a malformed request or an out-of-range value: a quota below 1,000,000 bytes, the room quota `null`), `store` (the write failed; nothing changed), `unknown-command` |
+| `{"command":"settings"}` | `{"ok":true,"settings":{"room_quota":n,"total_quota":n|null,"login":"off"|"optional","create_on_first_login":bool},"effective_login":{"login":"off"|"optional","off_because":null|"no-provider"|"no-https"}}` |
+| `{"command":"settings-set","key":"room_quota"|"total_quota","value":n|null}`, `{"command":"settings-set","key":"login","value":"off"|"optional"}`, `{"command":"settings-set","key":"create_on_first_login","value":true|false}` | the same as `settings` after the change, plus `,"unreachable":[<provider ids>]` after turning login on (empty until sign-in discovery exists); the audit line `settings-set key=<key>` is appended first, then the new settings are written to `accounts/accounts.json` (new temporary file, `fsync`, rename, directory `fsync`), then a changed quota goes to the relay (`ToHub::SetQuotas`, answered once `Relay::set_quotas` ran); turning login on is refused `no-provider` without an `[[oidc]]` entry and `no-https` without an https `public_url` (nothing is written); `"required"` is `invalid` |
+| `{"command":"accounts"}` | `{"ok":true,"accounts":[{"account":"<hex>","provider":"<id>","name":"<s>","created":"YYYY-MM-DD","last_sign_in":"YYYY-MM-DD","admin":bool,"sessions":n}]}`, by `created` then id; no e-mail, group or token exists to print |
+| `{"command":"identities"}` | `{"ok":true,"login":"off"|"optional","started":<Unix s>,"identities":[{"time":<Unix s>,"provider":"<id>","ref":"<REF>","reason":"no-account"|"email-domain"|"group"|"full","name":"<s>","subject":"<s>"}]}`, newest first, at most 20 of the last 24 hours, from memory (lost at a restart); the command prints control characters as `?` |
+| anything else | `{"ok":false,"error":"<word>"}`, `unknown-room`, `invalid` (also a malformed request or an out-of-range value: a quota below 1,000,000 bytes, the room quota `null`), `store` (the write failed; nothing changed), `unknown-command`, `no-provider`, `no-https` |
 
 Nothing in a reply is a document name, a device name, a record's content or a key: the fields are
 ids, byte counts, counts and times, and `devices` is a number. The command line
-`curvyo-sync-server admin rooms | delete-room <id> --confirm <id> | settings [set <key> <size|off>]`
+`curvyo-sync-server admin rooms | delete-room <id> --confirm <id> | settings [set <key> <value>] | accounts | identities`
 prints the same facts as text and exits 0, 1 (the server said no, or no server is there) or 2 (a
 wrong command line, a `--confirm` that is not the room id, which is refused before anything is sent).
 
@@ -606,6 +636,7 @@ wrong command line, a `--confirm` that is not the room id, which is refused befo
 | IndexedDB `curvyo-keys`, `wrap` | `aes-gcm-256` | K3 | non-extractable |
 | IndexedDB `curvyo-workspaces`, `files` | `<id>|e|<path>`, `<id>|m|<name>`, `<id>|d|<document>`, `<id>|i`, `w|<id>`, `group` | synced workspaces' documents, share files, index, names; the device group record | **cleartext** at rest, as local files on a desktop (ADR 0008 §7) |
 | localStorage | `curvyo.share-server`, `curvyo.share-name`, `curvyo.share-labels` | server address (on a cloud's origin the origin's own relay address, a2), device name, other participants' labels | cleartext |
+| localStorage | `curvyo.cloud-signed-in` | the text `1`, set while this browser was signed in to the cloud of its origin; read to say "Your sign-in has ended." after a session ended; no name, no token (`frontend/src/lib/account.ts` `SIGNED_IN_FLAG`; Built in PR b1) | cleartext |
 
 Clearing the origin's site data deletes all of it (`technical-debt.md` "A passkey backup is tied to
 one web origin and one server address").
@@ -632,7 +663,8 @@ to an owner.
 | Party | Sees | Does not see |
 |---|---|---|
 | Relay / server operator (Built) | room ids; member public keys and the whole keyring (roles, membership changes, invite ids and expiries); envelope headers (E1: kind, epoch, key id, sender peer id, signer); record sizes and times; connection times, counts and source addresses (the TCP peer, or behind a proxy listed in `trusted_proxies` the right-most `X-Forwarded-For` entry not itself listed, the left-most when every entry is listed, `curvyo-sync-server/src/forwarded.rs`, Built in PR a1; an `http://` `public_url` is accepted only for a loopback host, `public_url.rs`; held in memory for the limits of ADR 17n3 decision 6 only, never logged or stored); pairing slot numbers and times; backup ids, write keys, sizes | plaintext of records, snapshots, presence, names of documents, devices or workspaces, the pairing code, any key |
-| Same, Planned additions | accounts (issuer, subject, display name), account ↔ room and backup links, login times and addresses (audit log); with stream tags which records form one document, documents per workspace, each one's size, edit and open times, thumbnail sizes (ADR 17n3 decision 9); channel open times and sizes to connectors | document content, names, thumbnails, Recent, G-code, job names |
+| Same, Built in PR b1 | accounts (provider, issuer, subject, display name, first and last sign-in day), session hashes with the hour of last use, sign-in, sign-out, refusal and failure times with the browser's address (`audit.log`); the refused sign-ins of the last 24 hours with their subjects and display names, in memory only | e-mail address, groups, the provider's tokens, the session token itself, document content |
+| Same, Planned additions | account ↔ room and backup links; with stream tags which records form one document, documents per workspace, each one's size, edit and open times, thumbnail sizes (ADR 17n3 decision 9); channel open times and sizes to connectors | document content, names, thumbnails, Recent, G-code, job names |
 | Reverse proxy / ingress (ADR 49wc; the server reads only its `X-Forwarded-For`, and only when the proxy is listed, Built in PR a1) | everything the server sees, plus every request's headers, the session cookie, bearer tokens and relay tickets in transit, the OpenID authorization code in the callback | content (sealed end to end), keys |
 | Network observer between browser or app and the proxy (TLS) | addresses, server name (SNI), sizes, timing | anything inside TLS |
 | Network observer on a plain HTTP hop (Built today: a relay on a LAN address over `ws://`; Planned: only on a hop to a server the operator bound to a non-loopback address without encrypting that hop, see §12.3 X5) | everything the server sees, plus cookies, tokens, tickets and codes in transit | content (sealed), keys, the pairing code (CPace) |
@@ -641,30 +673,57 @@ to an owner.
 | Observer on the machine's network with a `grbl-tcp` controller (Built; documented exception X4, Frage xznn answered 2026-12-09) | the whole job text, the controller's status and settings, in clear; and, like any peer there, it can command the controller directly | documents, keys, tokens |
 | Observer on the local network (multicast) | DNS-SD announcements: service type, name, port, TXT `txtvers`, `proto`, `name` (cloud: `url`), and Avahi's host name and addresses (§12.3 X2, confirmed by the customer on 2026-12-09) | anything else |
 | `models.curvyo.org`, the AI model host (Built; ADR 0076, Frage fhad A answered 2026-12-12 for a cloud's origin) | when the maker runs Remove background, Upscale or Denoise in Adjust and the model is not stored yet: one `GET` per model file (and `Range` resumes) with the client's IP address, the time, which model and version (the path), and the user agent (and the TLS server name) | document data, the picture, any cookie (`credentials: "omit"`), any referrer (`referrerPolicy: "no-referrer"`, and the cloud's own `Referrer-Policy: no-referrer`), the cloud's address |
-| OpenID provider (Planned) | that a person signs in to this cloud and when | anything stored or synced |
+| OpenID provider (Built in PR b1) | that a person signs in to this cloud and when; the cloud's address, as the redirect address; the server's own address and the user agent `Curvyo` on every call the server makes to it (the discovery document, the key set and the token endpoint; one discovery read at every sign-in start); nothing when the person signs out of the cloud only | anything stored or synced, the cloud's sessions, the person's rooms and documents |
 | Connector host (Built) | job texts, names and the senders' client names | documents |
-| Anyone who reaches the cloud's port or public URL (Built in a2) | `/.well-known/curvyo-cloud`: the setting `name` (default the host of `public_url`, else "Curvyo cloud"; the machine's host name is never read or sent, `well_known.rs` `cloud_name`), the relay protocols (oldest, newest), `login` (`off` in slice a) and the `public_url`; `/healthz` readiness; the web app's files and so the server's version (`version.txt`) | rooms, keyrings, anything stored (the relay asks for its proofs first, criterion 8) |
+| Anyone who reaches the cloud's port or public URL (Built in a2) | `/.well-known/curvyo-cloud`: the setting `name` (default the host of `public_url`, else "Curvyo cloud"; the machine's host name is never read or sent, `well_known.rs` `cloud_name`), the relay protocols (oldest, newest), `login` (`off` or `optional`, the login in force: `off` in slice a and whenever no provider or no `https` `public_url`) and the `public_url`; `/healthz` readiness; the web app's files and so the server's version (`version.txt`) | rooms, keyrings, anything stored (the relay asks for its proofs first, criterion 8) |
 
-## 7. OpenID Connect data flow (Planned; ADR k68q)
+## 7. OpenID Connect data flow (Built for the browser in PR b1; the desktop app is Planned; ADR k68q)
 
-1. Browser `GET /api/oidc/start?provider=<id>` → server makes P4, stores `{verifier, nonce,
-   provider, return}` in memory, sets `__Host-curvyo-oidc`, redirects to the provider's
-   authorization endpoint with `response_type=code`, `client_id`, `redirect_uri =
-   <public URL>/api/oidc/callback`, `scope` (configured; `openid` always), `state`, `nonce`,
-   `code_challenge`, `code_challenge_method=S256`.
-2. Provider → browser → `GET /api/oidc/callback?code&state[&iss]`: server checks the transaction
-   cookie, `state` (constant time), `iss` when the provider announces RFC 9207; then calls the
-   token endpoint over TLS (native roots) with `grant_type=authorization_code`, `code`,
-   `redirect_uri`, `code_verifier`, client authentication `client_secret_basic` (or `_post` when it
-   is the only one announced).
-3. Server verifies the ID token (ADR k68q decision 8: the crate checks `alg`, signature, `iss`,
-   `aud`, `azp`, `exp`, `nonce`; the server checks `iat`, `auth_time` and `sub`) and reads `iss`, `sub`, `aud`, `azp`,
-   `exp`, `iat`, `nonce`, `auth_time`, `preferred_username`, and only for configured filters
-   `email`, `email_verified` and the group claim.
+Every address the server calls (discovery document, key set, token endpoint) and the
+`authorization_endpoint` the browser is sent to must be `https`, or `http` to a loopback host when
+the configured issuer itself is a loopback `http` issuer (`oidc_http.rs` `address_ok`); a discovery
+document that names another address makes the provider unusable (the start line says why). Every
+call: `ureq` 3 on `rustls` with the `ring` provider and the operating system's roots, 10 seconds
+from connect to the last byte, no redirect followed, no proxy, the answer read up to 1 MiB; one
+`spawn_blocking` per discovery and per callback exchange, awaited under 10 seconds.
+
+1. Browser `POST /api/oidc/start` with `{"provider":"<id>"}`, `Content-Type: application/json` and
+   an `Origin` byte-equal to the origin of `public_url` (else 403) → server makes P4, keeps the
+   record in memory, sets `__Host-curvyo-oidc` and answers `{"location":"<authorization URL>"}`
+   (429 `{"outcome":"throttled","wait":<s>}` with `Retry-After`, 503 `{"outcome":"unreachable"}`).
+   Before it answers, the start reads the provider's discovery document and key set again (one
+   such read at a time per provider, shared by every start that arrives meanwhile, under 10
+   seconds), so a provider that is down is answered 503 at once instead of sending the person to its
+   dead page; a callback uses the discovery it has and, when the last read failed, tries again at
+   most every 10 seconds. The read runs in a task of its own, so a browser that disconnects
+   meanwhile does not leave the provider marked as being read. A new read keeps the time of the
+   last key-set fetch for an unknown `kid`, so the 5-minute rule of step 3 holds across starts.
+   The page navigates to the URL: `response_type=code`, `client_id`, `redirect_uri` exactly
+   `<public URL>/api/oidc/callback` (never taken from a request), `scope` (configured; `openid`
+   always), `state`, `nonce`, `code_challenge`, `code_challenge_method=S256`.
+2. Provider → browser → `GET /api/oidc/callback?code&state[&iss][&error]`: server checks the
+   throttle, the transaction cookie, the `error` parameter, `state` (by digest), and `iss` (RFC 9207:
+   equal to the issuer when present, required when the provider announces it); then calls the token
+   endpoint with `grant_type=authorization_code`, `code`, `redirect_uri`, `code_verifier`, client
+   authentication `client_secret_basic` (`_post` when it is the only method announced).
+3. Server verifies the ID token (the crate checks `alg` (RS256 and ES256 only), signature with the
+   key chosen by `kid`, `iss`, `aud` (no other audience is trusted), `exp` against the server's clock
+   and `nonce` by digest; the server checks `iat` (not later than now plus 60 seconds, not earlier
+   than now minus 10 minutes), `sub` (1 to 255 characters, no control character) and `azp` (when
+   present it is the client id, which the crate leaves unchecked); the key set it uses is filtered
+   first (RSA moduli below 2,048 bits and EC keys other than P-256 are dropped) and fetched again
+   for an unknown `kid` at most once per 300 seconds) and reads `sub`, `preferred_username`, and
+   only for configured filters `email`, `email_verified` and the group claim; a string
+   `email_verified` fails the sign-in. `auth_time` is PR b2's.
 4. Server stores: issuer, subject, display name (from `preferred_username`, else the subject, at
    most 64 characters, set once at account creation), created day, last sign-in day. It stores no
    e-mail, group, profile, picture, access token, refresh token or ID token.
-5. Server sets P2 and answers a same-origin page that navigates to the app.
+5. Server sets P2 and answers `303 See Other` to `<public_url>/#signin=<outcome>&provider=<id>`
+   plus `&ref=<4 characters>` (refused) or `&wait=<s>` (throttled), outcome one of `ok`, `refused`,
+   `unreachable`, `throttled`, `incomplete`, `Cache-Control: no-store`, the transaction cookie
+   cleared. The fragment holds only these words, the configured provider id (empty when no
+   transaction was found), a random reference and a number: no token, code, state, claim or name,
+   and a fragment is never sent to a server or proxy.
 Desktop app: the system browser runs steps 1 to 4 with `app=<loopback port>` and an app PKCE
 challenge; the server then redirects to `http://127.0.0.1:<port>/` with a one-time code that the
 app's host redeems with its verifier for an app session (RFC 8252 §7.3).
@@ -896,7 +955,7 @@ network or not Curvyo's traffic).
 | 3 | Device pairing (CPace) | `curvyo-sync-core/src/pairing/`, `curvyo-crypto-core/src/pair_channel.rs`, over the relay socket | relay, other device | the relay socket of 1 (messages sealed by K10) | **complies (Built, a0)**: `PairOpener::new` and `PairJoiner::new` refuse before any frame (`pairing/opener.rs:68`, `pairing/joiner.rs:62`) | as 1 |
 | 4 | Passkey backup, recovery restore | `frontend/src/lib/keyBackup.ts` | relay | its own relay socket | **complies (Built, a0)**: `lib/keyBackup.ts` `runExchange` opens through the rule; a plain address is never written into a record (`curvyo-editor-wasm/src/wasm_backup.rs`); a record that names a plain address makes the restore ask for the `wss://` address in "Change address..." (`hooks/useKeyBackup.ts`), the proof being a read of the same backup record at the typed server (it holds no keyring yet, so the room probe cannot apply; a read creates nothing) | `frontend/tests/plainAddressUi.test.ts`, `lib/plainRestore.ts` |
 | 5 | Invite links | `curvyo-sync-core/src/invite_link.rs` | (carries an address) | may name `ws://<LAN>` | **complies (Built, a0)**: refused on parse with "Ask for a new invite." (`invite_link.rs:91`) | none |
-| 6 | Cloud web app, `/.well-known`, `/api` | `curvyo-sync-server/src/web.rs`, `web_response.rs`, `well_known.rs`, `headers.rs` (Built in a2); Planned `api` (ADR 1zr0) | browser, app | plain HTTP on the server's port (loopback by default, 7); `https://` at the proxy | **complies (Built, a2)**: the server has no TLS and answers a TLS handshake with no TLS record (`tests/web_socket.rs` `a_tls_handshake_gets_no_tls_answer`); every answer carries the CSP with `connect-src 'self' blob: https://models.curvyo.org` and HSTS behind an `https` `public_url` (headers below) | **Built (a2)**: the page asks its own origin for `/.well-known/curvyo-cloud` by a relative path, and only when `check_encrypted` accepts the origin's relay address (`https`, or `http` on loopback) and the page is a secure context (`frontend/src/lib/cloudOrigin.ts` `originAddress`, `asksWellKnown`; `hooks/useCloudOrigin.ts`); a `public_url` the rule refuses is never followed; every other-origin URL in the built `dist/` is on a reviewed list (`frontend/scripts/distOrigins.ts`, a CI step after the build) |
+| 6 | Cloud web app, `/.well-known`, `/api` | `curvyo-sync-server/src/web.rs`, `web_response.rs`, `well_known.rs`, `headers.rs` (Built in a2); `api.rs`, `api_oidc.rs`, `cookies.rs` (Built in b1, ADR 1zr0 decision 2, ADR k68q note 2026-12-14) | browser, app | plain HTTP on the server's port (loopback by default, 7); `https://` at the proxy | **complies (Built, a2)**: the server has no TLS and answers a TLS handshake with no TLS record (`tests/web_socket.rs` `a_tls_handshake_gets_no_tls_answer`); every answer carries the CSP with `connect-src 'self' blob: https://models.curvyo.org` and HSTS behind an `https` `public_url` (headers below) | **Built (a2)**: the page asks its own origin for `/.well-known/curvyo-cloud` by a relative path, and only when `check_encrypted` accepts the origin's relay address (`https`, or `http` on loopback) and the page is a secure context (`frontend/src/lib/cloudOrigin.ts` `originAddress`, `asksWellKnown`; `hooks/useCloudOrigin.ts`); a `public_url` the rule refuses is never followed; every other-origin URL in the built `dist/` is on a reviewed list (`frontend/scripts/distOrigins.ts`, a CI step after the build) |
 | 7 | Relay and HTTP listener | `curvyo-sync-server/src/config.rs` `DEFAULT_LISTEN` | anyone | plain HTTP and WebSocket on `127.0.0.1:8787` by default (`config.rs:10`) | **complies (Built, a0)**; an address the operator sets on purpose is used, the hop is then X5 | none (ADR 7xv5 decision 5) |
 | 8 | Proxy or ingress to server | operator's proxy (ADR 49wc decision 6); examples `docs/guides/proxy-examples/` (Built in a2) | proxy | plain HTTP | complies on loopback (X1): every example sets `listen = "127.0.0.1:8787"` and puts the proxy on the same host, in the server's network namespace (`network_mode: "service:cloud"`) or in its pod; beyond a non-loopback bind the hop's encryption is outside Curvyo's control and the operator's responsibility (X5) | none in code; guide states it; the examples are linted in the gate (`curvyo-sync-server/tests/proxy_examples.rs`) and run nightly (`proxy-examples.yml`, harness `tests/proxy_harness.rs`) |
 | 9 | Metrics | Planned `metrics.listen` (ADR rz9m decision 5) | Prometheus | plain HTTP | as 7 | same rule; scrape through the sidecar or the mesh |
@@ -917,7 +976,7 @@ network or not Curvyo's traffic).
 | 24 | Model download | `frontend/src/lib/modelDownload.ts`, URL from `curvyo-imageai-core` manifest (ADR 0076) | `https://models.curvyo.org` | https | complies; on a cloud's origin the server's CSP allows exactly this host in `connect-src` (Frage fhad A, answered 2026-12-12), so the download works in the web app there too; it starts only when the maker runs Remove background, Upscale or Denoise in Adjust, is a `GET` with `credentials: "omit"` and `referrerPolicy: "no-referrer"`, and sends no document data (`tests/modelDownload.test.ts`) | none |
 | 25 | Online library, Git catalogues, Iconify | `curvyo-storage-io/src/http.rs` (`https_only`, redirects to https only, bearer to its origin only), `online_fetch.rs`; `curvyo-library-core` refuses `http` (`RequestError::NotHttps`) | catalogue hosts | https, OS roots | complies | none (its tests use `http://127.0.0.1`, X1) |
 | 26 | Fonts, wasm and app files | `frontend` `fetch` of `BASE_URL` (`useText.ts`, `fontFaceLoader.ts`, `traceJobs.ts`, ...) | the app's own origin | desktop: Tauri asset protocol, no network; browser: the page's origin | complies (follows 6 for a cloud origin) | none |
-| 27 | OpenID provider calls | Planned `curvyo-sync-server` `oidc` on `ureq` 3 (ADR k68q decision 8) | provider | https, OS roots; `http` issuer only on loopback | complies | none |
+| 27 | OpenID provider calls | **Built (PR b1)** `curvyo-sync-server/src/oidc_http.rs` (`ureq` 3), `oidc.rs`, `oidc_registry.rs` (ADR k68q decision 8) | provider | https, OS roots; `http` issuer only on loopback | complies | none |
 | 28 | OpenID redirect to the desktop app | Planned app host listener (ADR k68q decision 5) | system browser | `http://127.0.0.1:<port>/` | exception X1 | none |
 | 29 | Tauri dev server | `curvyo-app/tauri.conf.json` `devUrl`; `frontend/vite.config.ts` (no `server.host`) | webview | `http://localhost:1420`, development only | exception X1 | guide: never `--host` |
 | 30 | Performance probe | `frontend/src/lib/perfProbe.ts` (`VITE_CURVYO_PERF`) | local probe | `ws://127.0.0.1` by convention, checked | **X1 (Built, a0)**: `lib/perfProbe.ts` opens its socket through `openChecked`, so the rule runs | none |
@@ -1194,7 +1253,7 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `curvyo-sync-core/src/relay/limits.rs` | `RECORDS_PER_SECOND` | `100` |
 | `curvyo-sync-core/src/relay/limits.rs` | `RECORD_BURST` | `1_000` |
 | `curvyo-sync-server/src/data_dir.rs` | `MARKER` | `"curvyo-data.toml"` |
-| `curvyo-sync-server/src/data_dir.rs` | `DATA_FORMAT` | `2` |
+| `curvyo-sync-server/src/data_dir.rs` | `DATA_FORMAT` | `3` |
 | `curvyo-sync-server/src/store.rs` | `TOMBSTONES` | `"tombstones"` |
 | `curvyo-sync-server/src/admin_socket.rs` | `ADMIN_SOCKET` | `"admin.sock"` |
 | `curvyo-sync-server/src/admin_socket.rs` | `SOCKET_MODE` | `0o600` |
@@ -1274,3 +1333,58 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `frontend/src/lib/cloudOrigin.ts` | `WELL_KNOWN_PATH` | `"/.well-known/curvyo-cloud"` |
 | `curvyo-ui-core/src/cloud_text.rs` | `PROXY_GUIDE_URL` | `"https://github.com/curvyo/curvyo/blob/main/docs/guides/sync-server.md#behind-a-proxy"` |
 | `curvyo-app/src/main.rs` | `LOOPBACK_SOURCES` | `["ws://localhost:*", "ws://127.0.0.1:*", "ws://[::1]:*"]` |
+| `curvyo-account-core/src/account.rs` | `ACCOUNTS_MAX` | `10_000` |
+| `curvyo-account-core/src/accounts_file.rs` | `ACCOUNTS_FORMAT` | `1` |
+| `curvyo-account-core/src/sessions_file.rs` | `SESSIONS_FORMAT` | `1` |
+| `curvyo-account-core/src/settings.rs` | `ROOM_QUOTA_DEFAULT` | `Bytes(2_000_000_000)` |
+| `curvyo-account-core/src/settings.rs` | `QUOTA_MIN` | `Bytes(1_000_000)` |
+| `curvyo-account-core/src/ids.rs` | `REFERENCE_ALPHABET` | `b"0123456789ABCDEFGHJKMNPQRSTVWXYZ"` |
+| `curvyo-account-core/src/ids.rs` | `PROVIDER_ID_MAX` | `32` |
+| `curvyo-account-core/src/time.rs` | `DAY_SECONDS` | `86_400` |
+| `curvyo-account-core/src/session.rs` | `SESSION_IDLE` | `Seconds(604_800)` |
+| `curvyo-account-core/src/session.rs` | `SESSION_ABSOLUTE` | `Seconds(2_592_000)` |
+| `curvyo-account-core/src/session.rs` | `LAST_USE_STEP` | `Seconds(3_600)` |
+| `curvyo-account-core/src/session.rs` | `ADMIN_WINDOW` | `Seconds(43_200)` |
+| `curvyo-account-core/src/session.rs` | `SESSIONS_PER_ACCOUNT_MAX` | `100` |
+| `curvyo-account-core/src/transaction.rs` | `TRANSACTION_LIFETIME` | `Seconds(600)` |
+| `curvyo-account-core/src/transaction.rs` | `TRANSACTIONS_MAX` | `10_000` |
+| `curvyo-account-core/src/callback.rs` | `IAT_FUTURE` | `Seconds(60)` |
+| `curvyo-account-core/src/callback.rs` | `IAT_PAST` | `Seconds(600)` |
+| `curvyo-account-core/src/callback.rs` | `SUBJECT_MAX` | `255` |
+| `curvyo-account-core/src/claims.rs` | `NAME_CHARS_MAX` | `64` |
+| `curvyo-account-core/src/claims.rs` | `NAME_BYTES_MAX` | `255` |
+| `curvyo-account-core/src/jwks.rs` | `JWKS_REFRESH_MIN` | `Seconds(300)` |
+| `curvyo-account-core/src/jwks.rs` | `RSA_BITS_MIN` | `2048` |
+| `curvyo-account-core/src/refused.rs` | `REFUSED_KEPT` | `20` |
+| `curvyo-account-core/src/refused.rs` | `REFUSED_WINDOW` | `Seconds(86_400)` |
+| `curvyo-account-core/src/refused.rs` | `DRAWS_MAX` | `64` |
+| `curvyo-account-core/src/throttle.rs` | `STARTS_MAX` | `30` |
+| `curvyo-account-core/src/throttle.rs` | `STARTS_WINDOW` | `Seconds(60)` |
+| `curvyo-account-core/src/throttle.rs` | `CALLBACK_WINDOW` | `Seconds(60)` |
+| `curvyo-account-core/src/throttle.rs` | `CALLBACK_FREE` | `50` |
+| `curvyo-account-core/src/throttle.rs` | `BLOCK_MAX` | `Seconds(900)` |
+| `curvyo-account-core/src/throttle.rs` | `CALLBACK_QUIET` | `Seconds(1_800)` |
+| `curvyo-account-core/src/throttle.rs` | `SOURCES_MAX` | `65_536` |
+| `curvyo-sync-server/src/cookies.rs` | `TRANSACTION_COOKIE` | `"__Host-curvyo-oidc"` |
+| `curvyo-sync-server/src/cookies.rs` | `SESSION_COOKIE` | `"__Host-curvyo-session"` |
+| `curvyo-sync-server/src/api.rs` | `BODY_MAX` | `1024` |
+| `curvyo-sync-server/src/oidc_http.rs` | `CALL_TIMEOUT` | `Duration::from_secs(10)` |
+| `curvyo-sync-server/src/oidc_http.rs` | `BODY_MAX` | `1024 * 1024` |
+| `curvyo-sync-server/src/oidc_registry.rs` | `RETRY_AFTER` | `Duration::from_secs(10)` |
+| `curvyo-sync-server/src/config_accounts.rs` | `PROVIDERS_MAX` | `16` |
+| `curvyo-sync-server/src/config_accounts.rs` | `ADMINS_MAX` | `64` |
+| `curvyo-sync-server/src/config_accounts.rs` | `ISSUER_MAX` | `512` |
+| `curvyo-sync-server/src/config_accounts.rs` | `SECRET_MAX` | `4096` |
+| `curvyo-sync-server/src/accounts_store.rs` | `ACCOUNTS_DIR` | `"accounts"` |
+| `curvyo-sync-server/src/accounts_store.rs` | `ACCOUNTS_FILE` | `"accounts.json"` |
+| `curvyo-sync-server/src/accounts_store.rs` | `SESSIONS_FILE` | `"sessions.json"` |
+| `curvyo-sync-server/src/accounts_store.rs` | `AUDIT_FILE` | `"audit.log"` |
+| `curvyo-sync-server/src/accounts_store.rs` | `DIR_MODE` | `0o700` |
+| `curvyo-sync-server/src/accounts_store.rs` | `FILE_MODE` | `0o600` |
+| `curvyo-sync-server/src/admin_text_accounts.rs` | `NAME_SHOWN` | `24` |
+| `frontend/src/lib/account.ts` | `ME_TIMEOUT_MS` | `5000` |
+| `frontend/src/lib/account.ts` | `SIGNED_IN_FLAG` | `"curvyo.cloud-signed-in"` |
+| `frontend/src/lib/account.ts` | `ME_PATH` | `"/api/me"` |
+| `frontend/src/lib/account.ts` | `START_PATH` | `"/api/oidc/start"` |
+| `frontend/src/lib/account.ts` | `SIGN_OUT_PATH` | `"/api/signout"` |
+| `frontend/src/lib/account.ts` | `SIGN_OUT_EVERYWHERE_PATH` | `"/api/signout-everywhere"` |

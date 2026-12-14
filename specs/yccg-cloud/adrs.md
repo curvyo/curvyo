@@ -265,3 +265,14 @@ decision 7) and exception X2 (discovery in clear, confirmed, decision 8).
   `curvyo-sync-server` with one JSON line each way (1zr0 note). No customer question. The plan's Q5
   placed "Delete from server" in `MyDevicesBlock.tsx` and the usage as a Sync-block line; criterion
   12 and ux-notes 7.1 and 7.4 place both in the Workspace block, and the plan now says so.
+- 2026-12-14, PR b1 pre-build pass (architect): data format 3 (`accounts/` `0700`, three `0600` files,
+  marker-only migration from 1 or 2; rz9m note); the exact texts of `accounts.json`, `sessions.json`
+  and `audit.log`, the routes, cookies, the 303 with the outcome in the URL fragment, the JSON `POST`
+  start under the CSRF rule, `/api/me` always 200, the 4-character refusal reference, the throttle
+  rule, admin rights dropped at every restart, the `login` (`off`/`optional`, `required` in b2) and
+  `create_on_first_login` switches on the admin socket, the transport rule for every provider URL
+  (k68q note); `curvyo-account-core` and server module layout, admin socket `accounts` and
+  `identities` (1zr0 notes). `auth_time` (k68q item 6) moves to B2.5. Re-resolved dependency: 32 new
+  crates (no `serdect`). `.github/workflows/audit.yml` already ignores RUSTSEC-2023-0071 and
+  RUSTSEC-2026-0387 with a comment pointing at a `.cargo/audit.toml` that does not exist; B1.3
+  rewrites it and the release-blocker script reads both files. No customer question.

@@ -295,3 +295,181 @@ verifier; recorded as the resolution of the debt entry of decision 6.
   the settings `login`, grace end, create on first login and the per-account quota, each read with
   its default when absent, so an a4 file reads unchanged and `format` stays 1 (a slice-b file never
   reaches an a4 binary: data format 3).
+
+## Note 2026-12-14 (`yccg-cloud` PR b1, architect pre-build pass)
+
+- Decision 1, the files of data format 3 (ADR rz9m note 2026-12-14). `accounts/` mode `0700`; the three
+  files mode `0600`, each created at its first write. `accounts.json` keeps `format` 1 and gains the
+  settings `login` (`"off"` | `"optional"`, default `"off"`; `"required"` comes with PR b2 and the b1
+  reader refuses it as damaged, so a b1 binary never runs a required cloud weaker) and
+  `create_on_first_login` (default `false`), and the account records. Written by hand, fixed key order,
+  every string through `serde_json::to_string`, accounts sorted by id; an a4 file (no `login`, no
+  `create_on_first_login`) reads with the defaults. Golden `accounts_v1_two_accounts.json`:
+
+  ```json
+  {
+    "format": 1,
+    "settings": {
+      "room_quota": 2000000000,
+      "total_quota": null,
+      "login": "optional",
+      "create_on_first_login": false
+    },
+    "accounts": [
+      {
+        "id": "00112233445566778899aabbccddeeff",
+        "provider": "keycloak",
+        "issuer": "https://id.example.org/realms/main",
+        "subject": "f81d4fae-7dec-11d0-a765-00a0c91e6bf6",
+        "display_name": "marc",
+        "created": "2026-12-14",
+        "last_sign_in": "2026-12-14"
+      },
+      {
+        "id": "ffeeddccbbaa99887766554433221100",
+        "provider": "authentik",
+        "issuer": "https://auth.example.org/application/o/curvyo/",
+        "subject": "a81f00c4e5d2",
+        "display_name": "ben",
+        "created": "2026-12-14",
+        "last_sign_in": "2026-12-14"
+      }
+    ]
+  }
+  ```
+
+  The per-account quota, the disabled flag (b2), room links (b2) and backup links (b4) join later, each
+  read with its default when absent; between b1 and b4 no release is cut (the release block of decision
+  8), so data format 3 is fixed at the release that first ships it. `sessions.json` (golden
+  `sessions_v1_two.json`; empty: `{"format": 1, "sessions": []}` pretty-printed the same way):
+
+  ```json
+  {
+    "format": 1,
+    "sessions": [
+      {
+        "hash": "<64 lower-case hex: SHA-256 of the 32 token bytes>",
+        "account": "00112233445566778899aabbccddeeff",
+        "kind": "browser",
+        "created": 1765699200,
+        "last_use": 1765699200,
+        "admin_until": 1765742400
+      }
+    ]
+  }
+  ```
+
+  Times are Unix seconds (UTC); `last_use` is rounded down to the hour, so the file is rewritten at
+  most once an hour per active session; `admin_until` is `null` without admin rights; sorted by
+  `hash`; at most 100 live sessions per account (the oldest goes, **Proposal**); ended sessions are
+  dropped at load and at every write. `kind` is only `browser` until b3 adds `app`.
+- Decision 1, `audit.log`: one UTF-8 line per event, `\n`-ended, `<YYYY-MM-DDTHH:MM:SSZ> event=<word>`
+  followed by that event's keys only, in the order `account=<32 hex>`, `provider=<id>`,
+  `source=<client address of ADR 49wc decision 3>`, `reason=<word>`, `ref=<reference>`, `key=<setting>`.
+  b1 events: `signin`, `account-created` (account, provider, source); `signin-refused` (provider,
+  source, reason `no-account` | `email-domain` | `group` | `full`, ref); `signin-failed` (provider or
+  `-`, source, reason `no-transaction` | `state` | `issuer` | `provider-error` | `token` | `id-token` |
+  `store`); `signin-throttled` (source, reason `starts` | `callbacks`, once per block); `signout`,
+  `signout-everywhere` (account, source); `settings-set` (key; the admin socket, no account or source).
+  Every value is hex, an address, a configured id or a fixed word, so nothing is escaped and no claim
+  value, subject, token, code, state or nonce can appear (criterion 39). Each append opens the file
+  (`O_APPEND | O_CREAT`, `0600`), writes the line in one call, `sync_data`, closes (a renamed file
+  is never written again, so the operator rotates by rename); a tail without `\n` gets one first.
+  The line is appended **before** the change it records; a failed append changes nothing.
+- Decision 1, ownership: one task owns settings, accounts, sessions, transactions, throttle and the
+  refused list (`curvyo-sync-server/src/accounts_task.rs`); the hub keeps the quotas only and gets
+  them from that task after the file is written.
+- Decision 3, admin rights, exactly: a sign-in that the `[[admin]]` names match stores `admin_until =
+  now + 12 h`; a session holds admin rights only while `now < admin_until` **and** `admin_until − 12 h`
+  is not before the process's start, so every restart drops the admin rights of existing sessions (the
+  file is read only at start). Both forms create the account at the first sign-in, also with
+  `create_on_first_login` off (**Proposal** for the group form).
+- Decision 3, the refused list: entries `{time, provider, reference, reason, display name, subject}`,
+  at most 20 of the last 24 hours, memory only. The reference: 4 characters of
+  `0123456789ABCDEFGHJKMNPQRSTVWXYZ` from 20 bits of the server's `getrandom`, redrawn on a clash with
+  a listed one, never derived from a claim; the person sees it, the operator finds it in `admin
+  identities`, b2's "Allow" names it (case-insensitive).
+- Decision 4: 10,000 accounts is enforced: one more is refused with reason `full`. Display name: control
+  and bidirectional formatting characters dropped, then cut to 64 characters and 255 UTF-8 bytes; empty
+  → the subject, cut the same way. `sub` with a control character is refused like a missing one.
+- Decision 5, routes of PR b1 (browser only; `/api/oidc/start?app=` and the bearer are b3):
+  `POST /api/oidc/start` (`{"provider":"<id>"}`; 200 `{"location":"<authorization URL>"}` and the
+  transaction cookie, 429 `{"outcome":"throttled","wait":<s>}` with `Retry-After`, 503
+  `{"outcome":"unreachable"}`); `GET /api/oidc/callback`; `GET /api/me` (always 200:
+  `{"signed_in":false,"providers":[{"id":..,"name":..}]}` or `{"signed_in":true,"display_name":..,
+  "provider_id":..,"provider":..,"admin":bool}`); `POST /api/signout`; `POST
+  /api/signout-everywhere` (200 `{"ok":true}` and the cleared cookie, also without a session). Every
+  `/api` answer is JSON with `Cache-Control: no-store`; with the effective login off every `/api` path
+  and method, and with it on an unknown path or method, answers the same 404
+  `{"error":"not-found"}`. Cookies, exactly: `__Host-curvyo-oidc=<43>; Path=/; Max-Age=600; Secure;
+  HttpOnly; SameSite=Lax` and `__Host-curvyo-session=<43>; Path=/; Max-Age=2592000; Secure; HttpOnly;
+  SameSite=Strict`; cleared by an empty value with `Max-Age=0` and the same attributes. The session
+  token is 32 `getrandom` bytes, base64url without padding; only its SHA-256 (of the 32 bytes) is
+  stored.
+- Decision 6, the end of a sign-in (ux-notes 14.10 item 2): the callback answers `303 See Other` to
+  `<public_url>/#signin=<outcome>&provider=<id>` plus `&ref=<reference>` (refused) or `&wait=<s>`
+  (throttled), outcome `ok` | `refused` | `unreachable` | `throttled` | `incomplete`, and clears the
+  transaction cookie. The fragment never reaches a server or proxy and holds no token, code, state,
+  claim or name. It replaces "a same-origin page that navigates" (security document §7 step 5): the
+  `Strict` cookie is not sent on the redirected navigation itself, but the page's same-origin
+  `/api/me` carries it. The transaction's `return` is dropped (always `/` in b1).
+- Decision 7: the start is a `POST` under the CSRF rule. `Origin` is compared byte for byte with the
+  origin of `public_url` (lower-case scheme and host, the port only when not the default). Failure: 403
+  `{"error":"forbidden"}`. The bearer alternative comes with app sessions (b3).
+- Decision 8, transport (ADR 7xv5): every request of the HTTP closure (discovery, JWKS, token) and the
+  discovery document's `authorization_endpoint` must be `https`, or `http` to a loopback host only when
+  the configured issuer itself is a loopback `http` issuer; otherwise the provider is not usable and
+  the start line says why. Agent: `ureq` 3 on `rustls` with the `ring` provider and the OS roots,
+  10 s overall per call, no redirect, no proxy, answers read up to 1 MiB. The claims' group value is
+  read through an `AdditionalClaims` type, RFC 9207 support through an `AdditionalProviderMetadata`
+  type with `authorization_response_iss_parameter_supported`; weak keys are dropped by inspecting each
+  key's JSON (`kty`, `n`, `crv`), because the crate has no getters; everything that verifies stays the
+  crate's. A callback's `iss` parameter, when present, must equal the issuer; when the provider
+  announces RFC 9207 it must be present. Item 6 (`auth_time`) is built in PR b2 with its only caller
+  (deletion, criterion 36).
+- Decision 8, dependency: re-resolved offline on 2026-12-14 for `x86_64-unknown-linux-gnu`: 32 new
+  crates (the list above without `serdect`, no longer reached) and the same three second majors; the
+  local advisory database of 2026-12-11 reports only RUSTSEC-2023-0071 among them. The server's new
+  direct edges are `openidconnect`, `ureq`, `rustls`, `rustls-native-certs` and `chrono` (the
+  `set_time_fn` type), all locked except `openidconnect` (the architect's review of 2026-12-14 found
+  `base64` and `sha2` unused in the server's code: `base64` is a dev-dependency of its test provider,
+  `sha2` is not an edge of the server).
+- Decision 9, throttling exactly: starts, at most 30 in any 60 s per client source (`source_bytes`);
+  callbacks, the failures of the last 60 s; the 50th in the window, and each failure after it, raises
+  `strikes` and blocks the source for `min(2^strikes, 900)` s (so the 51st callback is the first one
+  refused; the first wording of this decision let the 51st failure itself through, the tester's
+  finding F2 of 2026-12-13, fixed 2026-12-14); a callback while blocked is refused with
+  the wait, not counted; `strikes` resets after 1,800 s without a failure. Counted: no or a used or
+  expired transaction, a wrong `state` or `iss`, an `error` parameter, a token endpoint 4xx, a failed ID
+  token check. Not counted: provider unreachable or 5xx, a policy refusal, a store failure. At most
+  65,536 sources, the least recent dropped.
+- Decision 11: the `login` switch of PR b1 is the admin socket's `settings-set` with key `login`
+  (`off` | `optional`): turning it on is refused `no-provider` without an `[[oidc]]` entry ("configure
+  an OpenID provider first", criterion 110) and `no-https` without an https `public_url`; otherwise
+  every provider not yet read is discovered once before the answer, which names those that cannot be
+  reached. `create_on_first_login` is the key of the same name (`true` | `false`).
+- Decision 2, the config tables exactly (file only, no `CURVYO_SYNC_` variable; every error exits with
+  code 2 and names the key and provider id, never the secret): `[[oidc]]` at most 16, keys `id`
+  (`[a-z0-9-]`, 1 to 32, unique), `name` (1 to 64 characters, no control character), `issuer` (`https`,
+  or `http` when `is_loopback_host` accepts its host; no query or fragment; at most 512 bytes; kept as
+  written and compared exactly), `client_id` (1 to 255 printable ASCII), `client_secret_file` (read at
+  start; one trailing `\n` or `\r\n` removed; 1 to 4,096 bytes; held as a type whose `Debug` prints
+  `[secret]`), `scopes` (RFC 6749 scope tokens; `openid` put first when missing; `email` added with
+  `email_domain`), `email_domain` (ASCII, compared without case with the part after the last `@` of a
+  verified e-mail), `group_claim` (a top-level claim, a string or an array of strings), `allow_group`
+  (needs `group_claim`); unknown keys refused. `[[admin]]` at most 64, keys `provider` (an `[[oidc]]`
+  id) and exactly one of `subject` (1 to 255 characters, no control character) or `group` (needs that
+  provider's `group_claim`).
+- Note 2026-12-14, review fixes of b1 (architect's review and tester's findings): a sign-in start reads the
+  provider's discovery document and key set again (one read at a time per provider, shared by the
+  starts that arrive meanwhile) so that a provider that is down is answered `unreachable` at once
+  (criterion 25, finding F1); the read runs in a task of its own so that a dropped request cannot leave
+  the provider stuck (review R1); the new read keeps the time of the last unknown-`kid` fetch, so the
+  5-minute rule of decision 8 item 7 holds. At load the accounts task ends every admin right and drops
+  the sessions of accounts whose provider is no longer configured (criterion 111, finding F3: the
+  stored time alone could not tell a restart within the second of the sign-in).
+- Note 2026-12-14, the OpenID Foundation Basic RP plan: decision 8 had b1 run it once. It was not run in
+  b1: the suite needs a callback address reachable from it over public https, which the build machine
+  does not have. It moves to the first slice-b PR that is built where such an address exists. G-SEC b1
+  is otherwise done by the architect's review of this date (the nine items of decision 8 and the rest,
+  `specs/yccg-cloud/plan.md`).

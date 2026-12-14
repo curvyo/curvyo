@@ -185,3 +185,17 @@ local address is one setting.
   rewriting step in a migration that otherwise rewrites nothing); writing `accounts/` under format 2
   without declaring it here (no binary writes what its format does not declare). An a1 to a3 binary
   refuses format 2, so it never ignores a quota or a tombstone.
+
+## Note 2026-12-14 (`yccg-cloud` PR b1, architect pre-build pass)
+
+- Decision 1, format 3 exactly: `DATA_FORMAT` becomes 3. It declares, beside format 2, accounts inside
+  `accounts/accounts.json`, `accounts/sessions.json`, `accounts/audit.log` (texts in ADR k68q note
+  2026-12-14), the directory `accounts/` with mode `0700` and those three files with mode `0600`, each
+  created at its first write. A marker of 1 or 2 is migrated at the start, under the lock, by rewriting
+  the marker alone (temp file, `fsync`, rename, directory `fsync`); 1 to 3 is that one write, because
+  the steps between write nothing else. The start prints `data directory migrated from format <n> to
+  format 3: only its marker was rewritten`. A marker above 3 is refused before anything is written. The
+  migration changes no mode: an a4 `accounts/` (umask mode) is set to `0700`, and an a4 `accounts.json`
+  is replaced by a `0600` file, at the first write of a b1 binary. Every JSON file is written through
+  a temporary file created with mode `0600` (a leftover temporary file is removed first, never
+  reused) and renamed; a crash leaves the old file or the new one, and a leftover is removed at load.

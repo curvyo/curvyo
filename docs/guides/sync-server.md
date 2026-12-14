@@ -71,7 +71,7 @@ curvyo-sync-server: listening on 127.0.0.1:8787
 curvyo-sync-server: version 0.1.0
 curvyo-sync-server: No public URL set: login and discovery are off.
 curvyo-sync-server: web app /usr/share/curvyo-cloud/web
-curvyo-sync-server: new data directory, format 2
+curvyo-sync-server: new data directory, format 3
 curvyo-sync-server: startup scan done: 0 rooms, 0 backups, room quota 2000000000 bytes, total quota off
 ```
 
@@ -79,25 +79,28 @@ With `public_url` set the third line is `public URL https://cloud.example.org`, 
 discovery follows the web app line (see [Finding the cloud](#finding-the-cloud)). Without a web app
 of the server's own version the fourth line reads `no web app of version 0.1.0 in <directory>:
 browsers get a notice, devices keep syncing` (see [The web app](#the-web-app)). A data directory
-of an older relay (rooms but no `curvyo-data.toml`) prints `data directory opened as is, format 2`:
+of an older relay (rooms but no `curvyo-data.toml`) prints `data directory opened as is, format 3`:
 the server adds only the marker file and the lock file and changes nothing else. A directory
 written by a newer Curvyo cloud is refused ("this data directory was written by a newer Curvyo
 cloud (format n)") before the server listens, and nothing in it is written.
 
-### Upgrading the data directory (format 1 to 2)
+### Upgrading the data directory (format 1 or 2 to 3)
 
-This version writes data directory format 2, which declares two things that are created only when
-they are first needed: the directory `tombstones/` (at the first room deletion, see
-[Deleting a room](#deleting-a-room)) and the file `accounts/accounts.json` (at the first change of
-the instance settings). A directory marked `format = 1`, as the earlier cloud versions left it,
-is migrated at the start, under the lock: the server rewrites the marker `curvyo-data.toml` to
-`format = 2` and nothing else (no room file is rewritten, copied or added) and prints
-`data directory migrated from format 1 to format 2: only its marker was rewritten`. There is no
-copy to take first and nothing to run. **The step is one way:** a server of an earlier version
-refuses a format 2 directory ("written by a newer Curvyo cloud (format 2)") rather than ignore
-a tombstone or a quota it does not know, so to go back to an earlier version restore a copy of the
-directory taken before the upgrade. A directory of a format above 2 is refused by this version in
-the same way.
+This version writes data directory format 3. It declares, beside what format 2 declared (the
+directory `tombstones/` and the file `accounts/accounts.json` with the instance settings), the
+accounts inside `accounts/accounts.json`, the file `accounts/sessions.json` and the file
+`accounts/audit.log`, the directory `accounts/` with mode `0700` and those three files with mode
+`0600`. Each is created at its first write; nothing is created at the start. A directory marked
+`format = 1` or `format = 2`, as the earlier cloud versions left it, is migrated at the start,
+under the lock: the server rewrites the marker `curvyo-data.toml` to `format = 3` and nothing else
+(no room file, tombstone or settings file is rewritten, copied or added; no mode is changed) and
+prints `data directory migrated from format 1 to format 3: only its marker was rewritten` (or
+`from format 2`). There is no copy to take first and nothing to run. An `accounts/` directory and
+an `accounts.json` of format 2 get their modes (`0700`, `0600`) when this version first writes
+them. **The step is one way:** a server of an earlier version refuses a format 3 directory
+("written by a newer Curvyo cloud (format 3)") rather than ignore an account or a login setting it
+does not know, so to go back to an earlier version restore a copy of the directory taken before
+the upgrade. A directory of a format above 3 is refused by this version in the same way.
 
 ## Settings
 
@@ -106,7 +109,8 @@ as an environment variable `CURVYO_SYNC_<KEY>` (`limits.record_burst` is
 `CURVYO_SYNC_LIMITS_RECORD_BURST`); `--listen`, `--data` and `--discovery` are also flags. A flag wins over the
 environment, the environment over the file, the file over the default. An unknown key in the
 file is refused at start; the keys of later slices (`log_level`) are not known yet.
-The file holds process settings only; nothing in it is a secret.
+The file holds process settings only; nothing in it is a secret (a provider's client secret is a
+file the file names, see [OpenID providers and admins](#openid-providers-and-admins)).
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -138,6 +142,158 @@ data = "/srv/curvyo"
 public_url = "https://cloud.example.org"
 trusted_proxies = ["127.0.0.1/32"]
 ```
+
+### OpenID providers and admins
+
+Two tables of the settings file, read from the file only (no environment variable, no flag), name the
+OpenID providers people sign in with and who is an admin. People sign in from the web app this
+cloud serves (Share tab, "Account"); the desktop app signs in in a later release. Without an
+`[[oidc]]` entry nothing changes: no account route, no account file, no new start line.
+
+```toml
+[[oidc]]
+id = "keycloak"                       # [a-z0-9-], 1 to 32 characters, unique; at most 16 providers
+name = "Keycloak"                     # the button's text, 1 to 64 characters
+issuer = "https://id.example.org/realms/main"   # https; http only for localhost; no query or fragment
+client_id = "curvyo"
+client_secret_file = "/etc/curvyo/keycloak.secret"  # the secret alone in a file; one trailing newline is cut
+scopes = ["openid", "profile"]        # optional; "openid" comes first when missing
+email_domain = "example.org"          # optional: only a verified e-mail of this domain signs in; adds "email" to the scopes
+group_claim = "groups"                # optional: the claim that lists a person's groups
+allow_group = "curvyo-users"          # optional: only members of this group sign in; needs group_claim
+
+[[admin]]
+provider = "keycloak"
+subject = "f81d4fae-7dec-11d0-a765-00a0c91e6bf6"   # or: group = "curvyo-admins" (needs the provider's group_claim)
+```
+
+A wrong entry stops the start with exit code 2 and names the key and the provider, never the secret:
+`[[oidc]] keycloak: cannot read client_secret_file /etc/curvyo/keycloak.secret (permission denied)`,
+`[[oidc]] keycloak: issuer must be https (http only for localhost)`, `[[admin]] names provider "kc",
+which no [[oidc]] entry defines`. Keep the secret file readable by the server's user only.
+
+The start prints one line about it after the startup scan: `login off; OpenID provider keycloak is
+configured (admin settings set login optional turns sign-in on)`, `login optional; sign-in with
+keycloak`, `login off: sign-in needs an https public_url (it is not set)`, or `login off: no OpenID
+provider is configured`; with a provider and no `[[admin]]` entry it adds `no admin named: nobody is
+admin; name one in an [[admin]] entry and restart`. Admin rights are computed at each sign-in from
+the `[[admin]]` entries and nothing else; a change of the file takes effect at the next restart.
+
+Login is **off** until you turn it on, and it stays off while no provider is configured or
+`public_url` is not `https://` (`/.well-known/curvyo-cloud` shows the login in force):
+
+```text
+curvyo-sync-server admin settings set login optional --data /srv/curvyo   # Login is now optional.
+curvyo-sync-server admin settings set login off --data /srv/curvyo        # Login is now off.
+curvyo-sync-server admin settings set create_on_first_login on --data /srv/curvyo
+curvyo-sync-server admin accounts --data /srv/curvyo
+curvyo-sync-server admin identities --data /srv/curvyo
+```
+
+`--data <directory>` goes after the words of the command (`admin identities --data /srv/curvyo`);
+before `admin` the command is refused. Leave it out when the data directory is the default `/data`
+(the examples below do), and use the directory the server runs on otherwise.
+
+`set login optional` is refused with `Login stays off: configure an OpenID provider first.` or
+`Login stays off: sign-in needs an https public_url.` (exit 1). `create_on_first_login` (off by
+default): with it on, a person who passes the provider's e-mail domain and group filters gets an
+account at the first sign-in; with it off only the people named in an `[[admin]]` entry do.
+`admin settings` lists the login (with the login in force in brackets when it differs) and this
+setting; `admin accounts` lists the accounts (id, provider, name, first and last sign-in day, admin,
+live sessions; no e-mail, group or token is stored); `admin identities` lists the last 20 refused
+sign-ins of the last 24 hours with their subjects, kept in memory only. A cloud holds at most 10,000
+accounts. Every settings change is one line in `accounts/audit.log`.
+
+### Signing in: the first admin, two providers, what the cloud keeps
+
+**Naming the first admin.** Nobody is admin until an `[[admin]]` entry names them, and a provider
+tells the cloud who someone is only when they sign in, so the first admin is named in two rounds.
+The cloud has no first-run form, no default account and no password to guess.
+
+1. Register the cloud at the provider as a confidential client with the **exact** redirect address
+   `https://cloud.example.org/api/oidc/callback` (your `public_url` plus `/api/oidc/callback`; no other
+   redirect address is ever sent), write the `[[oidc]]` entry and the secret file, and start the
+   server. With no `[[admin]]` entry it prints `no admin named: nobody is admin; name one in an
+   [[admin]] entry and restart`.
+2. `curvyo-sync-server admin settings set login optional --data /srv/curvyo`, then sign in once from the web app. With
+   `create_on_first_login` off (the default) and nobody named, the cloud refuses the sign-in and shows
+   a four-character reference (`K7QD`).
+3. `curvyo-sync-server admin identities --data /srv/curvyo` lists the refused sign-ins of the last 24 hours, newest
+   first, with that reference, the reason, the display name and the **subject**. Copy the subject of
+   the row with your reference into `[[admin]] subject` and restart the server (admin names are read
+   at start). The list is kept in memory only and a restart forgets it, so read it before the restart.
+4. Sign in again: the account is created and the Account block shows "Admin". The reference is all a
+   person sees on a refusal, so a stranger learns nothing about your rules.
+
+If you already know the subject (in Keycloak it is the user's ID in the admin console), name it in the
+file before the first start and skip rounds 2 and 3. Never copy a subject from a display name: the
+name is chosen by the person at the provider, the subject is what the provider vouches for.
+
+**By group instead of by subject.** An `[[admin]]` entry with `group = "curvyo-admins"` names everyone
+the provider lists in that group when they sign in. It needs that provider's `group_claim`, a
+top-level claim of the ID token whose value is a string or an array of strings (a claim nested inside
+another, such as Keycloak's `realm_access.roles`, is not read). The group is read at each sign-in,
+gives that sign-in admin rights for 12 hours (and not past a restart), and is never stored.
+`allow_group` uses the same claim to let only a group sign in.
+
+**Keycloak** (settings as its documentation names them; **not run here**): create an OpenID Connect
+client with "Client authentication" on and the standard flow only, valid redirect URI exactly
+`https://cloud.example.org/api/oidc/callback`, and put the client secret from its Credentials tab
+into the secret file. The issuer is the realm's address, `https://keycloak.example.org/realms/main`,
+written exactly as the realm's `/.well-known/openid-configuration` names it. For groups add a "Group
+Membership" mapper to the client with token claim name `groups`, "Full group path" off and "Add to ID
+token" on.
+
+**Authentik** (**not run here**): create an OAuth2/OpenID provider and an application for it, client
+type confidential, redirect URI matching the callback above strictly, and an RSA or P-256 signing key
+(the cloud accepts RS256 and ES256 only; an HS256 token is refused). The issuer is the one in the
+provider's OpenID configuration address (`https://authentik.example.org/application/o/curvyo/`; the
+trailing slash is part of it and is kept exactly). Make sure the group claim you name in
+`group_claim` is in the ID token (Authentik adds it through a scope mapping; see its documentation).
+
+Both have only been checked against the cloud's own test provider. Run one by hand before you rely on
+it and report what differs. The OpenID Foundation conformance plan was not run.
+
+**What the cloud keeps about an account.** In `accounts/accounts.json`: the provider's id and issuer,
+the **subject**, the display name (`preferred_username`, else the subject, at most 64 characters and
+255 bytes, without control and direction-changing characters, set at the first sign-in and never
+updated) and the day of the first and of the last sign-in. In `accounts/sessions.json`: the SHA-256
+of each session token, the account, the hour of the last use and, for an admin, until when. In
+`accounts/audit.log`: one line per sign-in, account creation, sign-out, refusal, failure, throttle and
+settings change, with the time, the account id, the provider id and the address of the browser.
+**Kept nowhere:** e-mail address (it is read only when `email_domain` is set, to compare its domain,
+and dropped), groups, picture, any other claim, the access token, the refresh token, the ID token,
+the authorization code, the session token itself (only its hash) and the client secret. A sign-in
+never touches rooms, keys or documents.
+
+**Sessions.** A session ends after 7 days without use, after 30 days in all, by Sign out, or by Sign
+out everywhere (every session of the account). The session cookie is `__Host-curvyo-session`
+(`HttpOnly`, `Secure`, `SameSite=Strict`); the cookie of a sign-in under way, `__Host-curvyo-oidc`,
+lives 10 minutes. The cloud limits sign-ins per address: 30 starts a minute, and after 50 failed
+callbacks in a minute the address must wait 2 seconds, doubling up to 15 minutes; the person sees
+"Try again in N minutes".
+
+**What a sign-out or a change at the provider does.** Sign out ends the cloud's session only; the
+provider's own session stays (the page says "You are still signed in at Keycloak."), so on a shared
+computer sign out at the provider too. A user who is disabled, removed from a group or signed out at
+the provider keeps their cloud session until it ends by itself or by Sign out everywhere: the cloud
+never calls the provider after the sign-in. If the provider is unreachable, signed-in people keep
+working and nobody new can sign in until it answers: a sign-in start asks the provider again each
+time and tells the person at once that it cannot be reached. Removing a provider's `[[oidc]]` entry
+ends the sessions of its accounts at the next restart (the accounts stay on disk); a new sign-in
+while a browser holds a session replaces that session.
+
+**The admin forgot who they are, or the provider is gone.** Nothing locks you out of the cloud: rooms,
+pairing and sync never need a sign-in. To stop offering sign-in, on the server's computer run
+`curvyo-sync-server admin settings set login off --data /srv/curvyo`. Every account route then answers 404 and the
+Account block leaves the web app at its next check; accounts and sessions stay on disk for when you
+turn it on again. If the provider is gone for good, also remove its `[[oidc]]` entry. To name another
+admin, let that person try to sign in, read `admin identities` and follow the first-admin steps.
+
+**Rotating the audit log.** The server never rotates `accounts/audit.log`. Rename it
+(`mv accounts/audit.log accounts/audit.log.1`): every event opens the file anew, so the next event
+starts a fresh file with mode `0600` and nothing is written to the renamed one. No test renames it;
+the rule follows from how each line is appended (`accounts_store::append_audit`).
 
 ## Finding the cloud
 
@@ -399,8 +555,8 @@ works without a proxy (read as `ws://localhost:8787`).
 
 Everything the server stores is in the data directory: one subdirectory per room (the room id in
 hex) with `keyring.log`, `log` and `snapshot`, the format marker `curvyo-data.toml`, the lock
-file `lock`, the directory `tombstones/` once a room was deleted, the directory `accounts/` once
-the instance settings were changed, and, while the server runs, the socket file `admin.sock` (a
+file `lock`, the directory `tombstones/` once a room was deleted, the directory `accounts/` (mode `0700`, with `accounts.json`, `sessions.json` and `audit.log`, mode
+`0600`, each created at its first write) once the instance settings were changed, and, while the server runs, the socket file `admin.sock` (a
 backup of the directory does not need it). The data directory's path is at most 92 bytes long (83
 with the admin socket's private directory): the admin socket is a file in it, and a Unix socket's
 path is at most 107 bytes. A longer path stops the start with `bind <path>: path must be shorter
@@ -434,8 +590,8 @@ curvyo-sync-server admin settings set room_quota 5GB
 curvyo-sync-server admin settings set total_quota off
 ```
 
-Add `--data <directory>` (or `--config <file>`) when the server's data directory is not the default
-`/data`; in a container: `docker exec <container> curvyo-sync-server admin rooms`.
+Add `--data <directory>` (or `--config <file>`) after the words of the command when the server's data
+directory is not the default `/data` (`admin rooms --data /srv/curvyo`; before `admin` it is refused); in a container: `docker exec <container> curvyo-sync-server admin rooms`.
 
 - `admin rooms` prints a header and one line per room, newest activity first: the room id, its size,
   record count, device count and last activity (UTC, `2026-12-09 14:02`).
