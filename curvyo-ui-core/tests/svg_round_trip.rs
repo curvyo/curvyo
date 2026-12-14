@@ -435,12 +435,13 @@ fn style_text(style: &Style) -> String {
         s.stroke.markers,
         s.stroke.width.as_mm()
     ) + &format!(
-        " {:?} {:?} {:?} {:?} {}",
+        " {:?} {:?} {:?} {:?} {} fit={}",
         s.stroke.color,
         s.stroke.cap,
         s.stroke.join,
         s.stroke.dash.as_slice(),
-        s.stroke.opacity.get()
+        s.stroke.opacity.get(),
+        !s.stroke.dash.is_solid() && s.stroke.dash_fit
     )
 }
 

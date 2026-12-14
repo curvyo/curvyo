@@ -333,6 +333,9 @@ impl Writer<'_> {
         if let Some(dash) = &shadow.dash {
             self.attr_list("curvyo:dash", dash, exact);
         }
+        if shadow.dash_fit {
+            self.attr("curvyo:dash-fit", "1");
+        }
         if let Some(markers) = shadow.markers {
             self.attr("curvyo:markers", &markers_text(markers));
         }

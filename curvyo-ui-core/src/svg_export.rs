@@ -588,6 +588,7 @@ pub(crate) fn shape_leaf(
             let style = with_gradient(style, &p.style.fill, object.gradient_box(), t);
             shadow.stroke_width = stroke_shadow.stroke_width;
             shadow.dash = stroke_shadow.dash;
+            shadow.dash_fit = stroke_shadow.dash_fit;
             // A turned element's width is read through its transform: keep it exact.
             if p.rotation.as_radians() != 0.0
                 && let Some(stroke) = &style.stroke

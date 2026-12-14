@@ -3419,6 +3419,7 @@ fn c157_data_uris_hold_only_base64_and_the_curvyo_attributes_are_from_the_list()
     let allowed = [
         "curvyo:format",
         "curvyo:dash",
+        "curvyo:dash-fit",
         "curvyo:stroke-width",
         "curvyo:radii",
         "curvyo:kind",

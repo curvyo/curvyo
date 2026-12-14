@@ -1,0 +1,331 @@
+{
+  "format_version": 110,
+  "size": {
+    "width": 210.0,
+    "height": 297.0
+  },
+  "pages": [
+    {
+      "id": "first",
+      "name": "Page 1",
+      "origin": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "size": {
+        "width": 210.0,
+        "height": 297.0
+      }
+    }
+  ],
+  "display_unit": "mm",
+  "background": {
+    "paint": "solid",
+    "color": [
+      232,
+      232,
+      235,
+      1.0
+    ]
+  },
+  "snapping": {
+    "enabled": false,
+    "objects": true,
+    "guides": true,
+    "nodes": true,
+    "page": true,
+    "x": true,
+    "y": true,
+    "capture_px": 8.0,
+    "release_px": 14.0
+  },
+  "objects": [
+    {
+      "shape": "layer",
+      "id": {
+        "peer": "32",
+        "counter": 7
+      },
+      "objects": [
+        {
+          "shape": "path",
+          "id": {
+            "peer": "32",
+            "counter": 10
+          },
+          "closed": true,
+          "style": {
+            "stroke": {
+              "enabled": true,
+              "width": 1.0,
+              "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0
+              },
+              "opacity": 1.0,
+              "dash": [
+                6.0,
+                4.0
+              ],
+              "join": "miter",
+              "cap": "butt",
+              "markers": {
+                "start": "none",
+                "mid": "none",
+                "end": "none",
+                "mid_place": "spaced",
+                "mid_count": 1
+              }
+            },
+            "fill": {
+              "enabled": false,
+              "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0
+              },
+              "opacity": 1.0
+            }
+          },
+          "anchors": [
+            {
+              "id": "00000000000000200000000000000000",
+              "point": {
+                "x": 10.0,
+                "y": 10.0
+              },
+              "handle_in": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "handle_out": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "kind": "corner"
+            },
+            {
+              "id": "00000000000000200000000000000001",
+              "point": {
+                "x": 70.0,
+                "y": 10.0
+              },
+              "handle_in": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "handle_out": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "kind": "corner"
+            },
+            {
+              "id": "00000000000000200000000000000002",
+              "point": {
+                "x": 70.0,
+                "y": 50.0
+              },
+              "handle_in": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "handle_out": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "kind": "corner"
+            },
+            {
+              "id": "00000000000000200000000000000003",
+              "point": {
+                "x": 10.0,
+                "y": 50.0
+              },
+              "handle_in": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "handle_out": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "kind": "corner"
+            }
+          ],
+          "rotation": 0.0
+        },
+        {
+          "shape": "path",
+          "id": {
+            "peer": "32",
+            "counter": 40
+          },
+          "closed": true,
+          "style": {
+            "stroke": {
+              "enabled": true,
+              "width": 1.0,
+              "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0
+              },
+              "opacity": 1.0,
+              "dash": [
+                6.0,
+                4.0
+              ],
+              "join": "miter",
+              "cap": "butt",
+              "markers": {
+                "start": "none",
+                "mid": "none",
+                "end": "none",
+                "mid_place": "spaced",
+                "mid_count": 1
+              },
+              "dash_fit": false
+            },
+            "fill": {
+              "enabled": false,
+              "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0
+              },
+              "opacity": 1.0
+            }
+          },
+          "anchors": [
+            {
+              "id": "00000000000000200000000000000004",
+              "point": {
+                "x": 10.0,
+                "y": 70.0
+              },
+              "handle_in": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "handle_out": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "kind": "corner"
+            },
+            {
+              "id": "00000000000000200000000000000005",
+              "point": {
+                "x": 70.0,
+                "y": 70.0
+              },
+              "handle_in": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "handle_out": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "kind": "corner"
+            },
+            {
+              "id": "00000000000000200000000000000006",
+              "point": {
+                "x": 40.0,
+                "y": 110.0
+              },
+              "handle_in": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "handle_out": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "kind": "corner"
+            }
+          ],
+          "rotation": 0.0
+        },
+        {
+          "shape": "path",
+          "id": {
+            "peer": "32",
+            "counter": 65
+          },
+          "closed": false,
+          "style": {
+            "stroke": {
+              "enabled": true,
+              "width": 1.0,
+              "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0
+              },
+              "opacity": 1.0,
+              "dash": [],
+              "join": "miter",
+              "cap": "butt",
+              "markers": {
+                "start": "none",
+                "mid": "none",
+                "end": "none",
+                "mid_place": "spaced",
+                "mid_count": 1
+              }
+            },
+            "fill": {
+              "enabled": false,
+              "color": {
+                "r": 0,
+                "g": 0,
+                "b": 0
+              },
+              "opacity": 1.0
+            }
+          },
+          "anchors": [
+            {
+              "id": "00000000000000200000000000000007",
+              "point": {
+                "x": 10.0,
+                "y": 130.0
+              },
+              "handle_in": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "handle_out": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "kind": "corner"
+            },
+            {
+              "id": "00000000000000200000000000000008",
+              "point": {
+                "x": 70.0,
+                "y": 130.0
+              },
+              "handle_in": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "handle_out": {
+                "x": 0.0,
+                "y": 0.0
+              },
+              "kind": "corner"
+            }
+          ],
+          "rotation": 0.0
+        }
+      ],
+      "name": "Dash fit paths"
+    }
+  ]
+}

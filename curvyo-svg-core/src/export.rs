@@ -296,6 +296,8 @@ pub struct ExportStroke {
 pub struct Shadow {
     /// `curvyo:dash`: the dash list in multiples of the width.
     pub dash: Option<Vec<f64>>,
+    /// `curvyo:dash-fit`: the stroke's pattern is fitted to the corners (`0180`).
+    pub dash_fit: bool,
     /// `curvyo:stroke-width`: the exact width in millimetres.
     pub stroke_width: Option<f64>,
     /// `curvyo:radii`: the four corner radii, top left first, clockwise.

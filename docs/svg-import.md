@@ -185,7 +185,8 @@ constraints and construction geometry, the link of a text clone to its source, f
 ### Profile v1 reference
 
 Frozen with `curvyo:format="1"` on the root (`xmlns:curvyo="urn:curvyo:svg:1"`); a change of any
-row is `curvyo:format="2"`. Numbers in `curvyo:` attributes are the shortest text that reads back
+existing row is `curvyo:format="2"`. A new row that an older reader may ignore without damage
+(`curvyo:dash-fit`, `0180`) is added to v1. Numbers in `curvyo:` attributes are the shortest text that reads back
 to the same `f64` (no exponent, never `-0`), lists are separated by single spaces, lengths are
 millimetres and angles radians. The reader ignores every `curvyo:` attribute without
 `curvyo:format="1"` and keeps a value only by the agreement rule of its row; otherwise the
@@ -195,6 +196,7 @@ standard SVG wins.
 |---|---|---|---|
 | `curvyo:format` | root `<svg>` | `1` | always (switches the profile on) |
 | `curvyo:dash` | any stroked shape element | dash list in multiples of the stroke width | same count as `stroke-dasharray`, each dash times the width within 1e-6 mm of it |
+| `curvyo:dash-fit` | any stroked shape element with a `stroke-dasharray` | `1` (any other value reads off) | the stroke is on and the element has a `stroke-dasharray`; without it a dasharray reads off (the file's look is the plain pattern). An older v1 reader ignores the row without damage |
 | `curvyo:stroke-width` | any stroked shape element (6 decimals not exact, or a turned `<rect>`/`<ellipse>`/`<circle>`/arc/star) | one length | within 1e-6 mm of `stroke-width` |
 | `curvyo:radii` | `<path curvyo:kind="rectangle">`; `<rect>` whose `rx` is not exact in 6 decimals | `tl tr br bl` | on a `<path>`: with its frame (below); on a `<rect>`: all four within 0.001 mm of `rx` |
 | `curvyo:kind` | `<path>` | `rectangle`, `ellipse`, `polygon` or `star` | with `curvyo:frame`, when the primitive draws `d` within 0.001 mm |
