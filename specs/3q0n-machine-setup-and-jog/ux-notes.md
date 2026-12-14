@@ -51,7 +51,7 @@ The lead reconciles `specification.md` with these (the spec is not edited here).
 | D35 | Tool change pane's Play | No own Play: the Toolpath view's Play bar drives the pane (S9-C17). The spike's play glyph in the pane footer is not built. | spike `06` |
 | D36 | Announcements | One pair of live regions for the tool change at app level (section 11.8), so the guide and the pane never announce the same step twice. | none |
 | D37 | Where a measured correction lives | **Only in the correction step** (section 14), with its own press per row; it never becomes a changed row of the Settings tab, so Settings' **Write n** never batches it and switching tabs does not count as a change of it. Replaces A8's "an ordinary changed `$100` row that both tabs show". The request is unchanged (`WriteSettings` for that key with `base` and `reason: Calibration`); ADR p4a3 decision 4 still says "one changed row of the Settings tab" and is to be aligned by the architect. | S11-C7 "as an ordinary changed row of slice 1" (the step shows it in that row look); S11-C9, S14-C4 and safety rule b agree |
-| D38 | Calibrate button in Settings | **Built** on the `$100` to `$102` rows (section 15.1), as the binding criterion asks; this reverses Frage 41gw's default "no, keep one entry". | S11-C3 (agrees) |
+| D38 | Calibrate button in Settings | **Not built, Frage 41gw default** (the customer's answer "Rest Empfehlung" of 2026-12-13): the `$100` to `$102` rows carry no Calibrate button; calibration has one entry, the Set up tab's step (section 15.1). The earlier reversal of the default is void. | S11-C3 (reworded to match) |
 | D39 | Commanded length on Z | Default **10 mm** on Z (a dial indicator reads about 10 to 25 mm), 100 mm on X and Y; Z moves up, without the raise of leg 1 (Proposal). | S11-C3 "default 100 mm" |
 | D40 | Starting a laser Mark | The S11-C5 checklist is the confirmation; A8's Inline-confirm start is not built. | spike `08`, A8 |
 | D41 | Default fixture heights | Mapped onto the kinds the code has (`FixtureKind`), as ADR eaet decision 2: clamp 20, stop 10, screw 8, pin 0 mm, holder and grid none (Proposal); a default counts as unknown until the maker presses Use or types a value. | S15-C2 names toe clamp 20, strap clamp 15, screw head 8, pin 0 (no toe or strap kind exists) |
@@ -379,13 +379,13 @@ A member sees the same flag lines under the read-only text (they describe what t
 
 **Decided (Frage qytx, answered B by the customer 2026-12-13, in his own word "a member can never change anything on the machine"):** the whole pane is read-only for a member, the **Program group included**. A member sees the Program fields as plain text exactly as 1.7 shows the settings (no frame, not a Tab stop, header and footer lines as read-only text); sections 4.1 and 4.4 read accordingly. For an owner the Program group stays profile data: not part of Write or of the Load/Save file, never locked (D9). This replaces the open question and its default A.
 
-Answered, kept from round 2: Frage 8kv9 (one I don't know per step, A), 41gw (default no, void since S11-C3: see below), 4v2s (B), p712, hcyd (the pad lives only in the pane, section 6), a9kf (B: armed per device, section 9), 5ap8 (A: the Tool change pane is its own pane kind, section 13).
+Answered, kept from round 2: Frage 8kv9 (one I don't know per step, A), 41gw (default kept: no Calibrate button in Settings, D38), 4v2s (B), p712, hcyd (the pad lives only in the pane, section 6), a9kf (B: armed per device, section 9), 5ap8 (A: the Tool change pane is its own pane kind, section 13).
 
 **Decided 2026-12-14 (Frage 5y7j, A, the customer's answer on the lead's brief):** a test level is written on the maker's press, and Stop, a Hold or Alarm, or the pane losing the focus restores the previous values unless the maker pressed Keep (section 8.8, S4b-C9). The earlier default B is void.
 
 Slices 4 to 6 leave no question open; the own choices are marked **(Proposal)** in sections 6 to 10 and D12 to D23. Slices 7 to 9 leave none open either; their own choices are marked **(Proposal)** in sections 11 to 13 and D24 to D36.
 
-Slices 14, 11, 12, 15, 16 and 10a to 10c leave no question open; the own choices are marked **(Proposal)** in sections 14 to 19 and D37 to D46. **Frage 41gw** (Calibrate also from the Settings rows) is settled by the binding S11-C3: the button is built (D38), its earlier default "no" is void.
+Slices 14, 11, 12, 15, 16 and 10a to 10c leave no question open; the own choices are marked **(Proposal)** in sections 14 to 19 and D37 to D46. **Frage 41gw** (Calibrate also from the Settings rows) keeps its default by the customer's answer "Rest Empfehlung" of 2026-12-13: the button is not built (D38).
 
 ## 6. Slice 4: Jog tab, Move and Stop
 
@@ -1217,7 +1217,7 @@ A proposal is session state of the step only. It is discarded, with nothing writ
 
 ## 15. Slice 11: Calibrate (Set up tab)
 
-Owner only (a member has no Set up tab and no Calibrate button, S11-C3). GRBL family, laser and mill. From the accepted spike `08`; replaces the former appendix A8.
+Owner only (a member has no Set up tab and so no Calibrate step, S11-C3). GRBL family, laser and mill. From the accepted spike `08`; replaces the former appendix A8.
 
 ### 15.1 Where
 
@@ -1234,7 +1234,7 @@ Owner only (a member has no Set up tab and no Calibrate button, S11-C3). GRBL fa
 | 10 | Trial run | |
 | 11 | Save as machine | |
 
-- **The Calibrate button in Settings** (S11-C3; this reverses Frage 41gw's default "no", D38): on the rows `$100`, `$101`, `$102` (and a grblHAL axis beyond Z, `$103` …), a 24 px plain icon button `Ruler` 16 px sits 4 px left of the value field. Name "Calibrate X steps per mm", tooltip "Calibrate". A press switches the pane to Set up, makes Calibrate the current step (the current step's answers are kept, 2.3) and picks that axis; by keyboard the focus goes to the Axis strip. Greyed (bar rule) with the connection causes and "Not available in the browser". Absent for a member, on a locked row (the lock says why) and on a profile outside the GRBL family.
+- **No Calibrate button in Settings** (S11-C3; Frage 41gw keeps its default "no", D38): the `$100`, `$101`, `$102` rows (and a grblHAL axis beyond Z) are plain rows of the table like any other; calibration has one entry, this Set up step.
 
 ### 15.2 Component tree
 
@@ -1259,7 +1259,7 @@ Reused: `ToggleGroup`, `EntryField`, the checklist line look of `SafetyChecklist
 
 | Control | Look | Name | Default and limits |
 |---|---|---|---|
-| **Axis** | `ToggleGroup` "Axis", 36 px items **X** \| **Y** \| **Z**; laser **X** \| **Y** (S11-C3; a rotary is not offered, S11-C13) | radios "X axis" | X, or the axis of the Settings row whose Calibrate was pressed |
+| **Axis** | `ToggleGroup` "Axis", 36 px items **X** \| **Y** \| **Z**; laser **X** \| **Y** (S11-C3; a rotary is not offered, S11-C13) | radios "X axis" | X |
 | **Commanded** | `EntryField` 152 px, label "Commanded" inside, unit "mm", 3 decimals | "Commanded length" | 100 mm for X and Y; **10 mm for Z** (Proposal, D39: a dial indicator reads about 10 to 25 mm); refused above the axis's travel when known: "At most the X travel, 300 mm" |
 | **Power** (laser) | `EntryField` 112 px, label "Power", unit "%" | "Mark power" | 10 % of the profile's maximum (S11-C5 Proposal); refused above 100 |
 | **Speed** (laser) | `EntryField` 152 px, label "Speed", unit "mm/min" | "Mark speed" | 1,500 mm/min (S11-C5 Proposal) |
