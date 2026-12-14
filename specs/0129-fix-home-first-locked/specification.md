@@ -1,6 +1,6 @@
 # Fix: "Home, then machine origin" homes, then the machine answers "Locked"
 
-Status: Draft
+Status: Done (PR #392); criterion 5, the customer's re-run on the real laser, is still open
 Kind: Bug (branch `fix/home-first-locked`)
 Priority: Must
 Origin: Customer, first test on a real laser, 2026-11-18 (GRBL 1.1f, 400 x 850 mm), PR #386. Translated: "Send job with Home: it homes the machine origin first and then goes into an error 'locked'." Start, Pause and Stop work.

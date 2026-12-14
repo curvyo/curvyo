@@ -91,7 +91,7 @@ Document millimetres, X to the right, Y down, zoom 100 % unless stated. "Same pl
 
 ### Slice 3: The lasso and Alt in the Node tool (Frage 557)
 
-Status: Built on `story/editing-basics` (criteria 23 to 28, PR pending; browser check on Chrome and Firefox open).
+Status: Done (PR #615); browser check on Chrome and Firefox open.
 
 The finding above replaces the wording "Alt+lasso subtracts (bug)". Frage 557 A is answered (customer 2026-12-06): Alt arms the lasso and reaches the page; there is no Node bar toggle.
 
@@ -104,7 +104,7 @@ The finding above replaces the wording "Alt+lasso subtracts (bug)". Frage 557 A 
 
 ### Slice 4: Copy and paste of nodes (Frage 544 covers objects, not this)
 
-Status: Built on `story/editing-basics` (criteria 29 to 40, PR pending; the pen window shares no node copy, see plan task 4.5; browser check open).
+Status: Done (PR #615); browser check open.
 
 29. **Which key copies what.** Given the Node tool and at least one node selected, when Ctrl+C is pressed, then the **nodes** are copied (criteria 30 to 32); with no node selected but an object selected it copies the object (criterion 2); with nothing selected it shows "Nothing selected." and leaves the clipboard as it was. One clipboard: the last Ctrl+C, objects or nodes, wins (test: copy nodes, copy an object, Ctrl+V pastes the object).
 30. **Format.** Given the selected nodes of the editing set (**Amended, ADR 0113 decision 5:** only Bézier paths take part; primitives, compounds, linked clones, tiling instances and Spiro, B-spline and width-profile paths contribute none, `0053` criterion 4; when the selection held such nodes the notice "Nodes of Spiro, B-spline and width paths were not copied." shows), then each copied node carries its anchor position, both handles (as offsets, so a retracted handle stays retracted), its kind (Corner, Smooth, Symmetric, Asymmetric) and, between two **neighbouring** selected nodes, the segment (straight or cubic with its handles). A run of neighbouring selected nodes becomes one open subpath in path order. Nodes of one source subpath that are not neighbours become separate subpaths. A node of a closed path whose neighbours across the closing segment are both selected is neighbouring: selecting all nodes of a closed subpath gives a **closed** subpath (closed flag copied) with every segment; selecting all but one gives one open run. Positions are in document millimetres, as at the copy.

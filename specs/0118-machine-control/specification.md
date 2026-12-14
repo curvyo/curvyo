@@ -1,6 +1,6 @@
 # Machine control: Home, jog, frame and focus from the app, next to the job controls in the Operations tab
 
-Status: First slice Done (PR #399); second slice (jog, frame, origin and start-from, focus point, a member's Home, run-from-line with `0132` slice 2) Draft, specified 2026-11-23, needs the customer's answers to Fragen 308 to 315, then `adrs.md` and `ux-notes.md` addenda before Ready | Slice 2a (jog, member Home waits) Done (PR #453); slice 2b (frame) Done (PR #460; Frage 334 MC-FRAME-TRAVEL A, customer 2026-11-23); slice 2c (origin and start-from) Done (PR #477; Fragen 341 A and 345 C, customer 2026-11-24); slice 2d (focus point) Done (PR #484; Fragen 369 B, 370 A, 371 A and 380 A applied by default); slice 2e (run from line, with `0132` slice 2) Done (PR #490; Fragen 314 A, 390 C and 391 C)
+Status: Done (PRs #399, #453, #460, #477, #484, #490)
 Priority: Should
 Origin: Customer request of 2026-11-17 (Run, Pause, Stop, Home, collapsible jog buttons, rectangular and rubber-band Frame, origin and start-from, focus-point mode), extended by feedback of the first laser test, 2026-11-18. Translated: "I need a homing button. And the buttons must move to Operations, they make more sense there."
 

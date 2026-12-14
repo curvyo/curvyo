@@ -1,6 +1,6 @@
 # Job list on the connector: send jobs while the laser works, reorder, start
 
-Status: Slice 1 Done (PR #448); slice 2 Done (PR #490, with `0118` 2e); was: slice 2 (criteria 12 and 13, restart from the interrupted line) is one PR with `0118` sub-slice 2e (run-from-line, `0118` criteria 38 and 39), after `0118` 2a (homed since connect, machine position and work offset, `0118` criteria 9, 13, 14); `0118` 2b to 2d are not needed. Fragen 302 (QUEUE-SPLIT) A, 301 (QUEUE-START-ARM) A, 303 (QUEUE-MEMBER-FLAG) A, answered by the customer 2026-11-23 | Slice 2: Fragen 390 C and 391 C answered by the customer 2026-11-25 (`0118` specification)
+Status: Done (PRs #448, #490)
 Priority: Should
 Origin: Customer, first laser test, 2026-11-18. Translated: "The owner needs a job list so that jobs can be sent while the laser cutter is still working. The owner can then change the order and press start."
 

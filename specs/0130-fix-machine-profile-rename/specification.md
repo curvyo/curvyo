@@ -1,6 +1,6 @@
 # Fix: Update profile and Reset from profile look swapped after a rename
 
-Status: Draft
+Status: Done (PR #396; ADR 0098 later left only Reset from profile in the Differs row)
 Kind: Bug (branch `fix/machine-profile-rename`)
 Priority: Must
 Origin: Customer, first laser test, 2026-11-18. First report, translated: "A machine cannot be renamed. I rename 'Generic Laser Copy', then 'differs from profile' appears, I press update profile twice and it is back to how it was. But if I press 'reset from profile' it gets saved... somehow confusing. Instead of red arming, green arming would probably be better. Save as profile works great." Answer to Frage 253 (2026-11-18): "C, it is already right, but the buttons seem to be swapped": the rename and the "Differs from profile" rule stay as built; the two buttons are the bug.

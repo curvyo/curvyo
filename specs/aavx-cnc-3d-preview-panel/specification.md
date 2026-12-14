@@ -1,6 +1,6 @@
 # CNC 3D preview panel
 
-Status: Slices 1 and 2 Done (PR #678) (Ready for slice 1 (2026-12-13: spec, `adrs.md` and `ux-notes.md` agree with the criteria; Fragen 23 and 24 default A applied, not answered by the customer). Slice 2 is Ready too: its criteria are testable and Frage 23 is answered.)
+Status: Done (PR #678)
 Priority: Should
 Origin: Customer (request of 2026-12-12)
 

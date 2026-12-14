@@ -1,6 +1,6 @@
 # Machine maintenance: the connector remembers what each machine needs and the Machines tab turns red when it is due
 
-Status: Slice 1 Done (PR #666); Slices 2 and 3 Done (PR #675) (2026-12-12; criteria 18 to 38; Frage v1yq answered A; Frage ph9z answered by the customer 2026-12-10 (every machine has a connector); Frage 1dyh (embroidery counting) runs on its default B; architect notes `adrs.md` and UX notes `ux-notes.md` exist for the Days unit, the history and the family sections and get the unit strip, Cut metres and Spindle hours from the architect and the ux-engineer before the build; every open Frage has a safe default; built in one PR with the other two specs)
+Status: Done (PRs #666, #675)
 Priority: Should
 Origin: Customer, 2026-12-09 (translated): "Different machines need different maintenance. E.g. my laser cutter needs its lens cleaned every 10 cutting hours. It would be cool if the connector remembers this and reports it in the UI. I imagine it is visible in the Machines tab and the tab is then marked red." Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 

@@ -1,6 +1,6 @@
 # Pen tablet input: pressure from a stylus sets the width of Pencil strokes
 
-Status: Ready, on hold (PR #116 was closed without merging on 2026-10-12; paused by the lead, see `0074` UX notes §1 "Slot"). Ready since 2026-10-10: customer decisions applied; the device and OS questions are confirmed at the demo, see the section of that name.
+Status: Superseded by `0158` (PR #116 closed without merging).
 Priority: Should (was Could; the customer does not want it at the back of the queue, 2026-10-10)
 Origin: Customer ("later, not now", 2026-10-09; promoted on 2026-10-10 with the defaults below). The minimal Pencil tool inside this slice, the numbers and the texts are my proposals; the customer can veto the Pencil tool at the demo.
 

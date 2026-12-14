@@ -1,6 +1,6 @@
 # Laser job quality: a calm engrave, a Travel feed and one sweep across objects
 
-Status: Draft (slice 1 is Ready as soon as Frage 540 is answered; the fix slices wait for its numbers; Fragen 541 to 545 answered 2026-12-06, Frage 546 answered A+ 2026-12-07: read the controller's settings now, never write them; Fragen 547 and 548 answered A, Frage 549 answered C (customer, 2026-12-07: Read from machine also fills laser mode, max power and the work area), Frage 556 answered B (customer, 2026-12-07: with Optimise ON in M4 the short lead as with OFF, the 10 mm rule only in M3), architect notes J1 to J19 in `adrs.md`, UX notes LQ1 to LQ12 in `ux-notes.md`)
+Status: Done (PRs #592, #606, #609, #617)
 Priority: Must
 Origin: Customer (2026-12-06, translated), after the first productive laser job in Curvyo (Ortur LM3 over GRBL; max feed 22000, standard 16000, current setting 20000 mm/min). He also has LightBurn habits. Everything marked **(Proposal)** is the product owner's.
 Depends on: `0029-laser-job-preview-and-output`, `0101-laser-operations`, `0139-laser-cut-path-options`, `0118-machine-control`.
