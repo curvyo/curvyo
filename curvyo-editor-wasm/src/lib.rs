@@ -78,6 +78,8 @@ mod gpu_vertex;
 #[cfg(target_arch = "wasm32")]
 mod gpu_vertex_upload;
 #[cfg(target_arch = "wasm32")]
+mod wasm_account;
+#[cfg(target_arch = "wasm32")]
 mod wasm_address;
 #[cfg(target_arch = "wasm32")]
 mod wasm_api;

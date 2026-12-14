@@ -66,7 +66,9 @@ import { useGeneratorBlock } from "@/hooks/useGenerators";
 import { useGeneratorPresets } from "@/hooks/useGeneratorPresets";
 import { useSketchInstance } from "@/hooks/useSketchInstance";
 import { TraceInfoPage } from "@/components/panel/TraceInfoPage";
+import { AccountStatus } from "@/components/panel/AccountBlock";
 import { ShareTab } from "@/components/panel/ShareTab";
+import { useAccount } from "@/hooks/useAccount";
 import type { MembershipApi } from "@/hooks/useMembership";
 import type { CollaborationApi } from "@/hooks/useCollaboration";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -197,6 +199,20 @@ export function PropertiesPanel({
   onNewMaterial,
 }: PropertiesPanelProps) {
   const { open, setOpen } = panelOpen;
+  // The Account block's state (`specs/yccg-cloud` b1): a return from the provider opens the Share
+  // tab; the call is repeated each render until the tab is shown. Press only a tab not yet active
+  // (pressing the active one would fold the panel).
+  const shareTab = doc.view.content === "share";
+  const revealShare = useCallback(() => {
+    if (!open) {
+      setOpen(true);
+    }
+    if (!shareTab) {
+      doc.pressTab("share");
+    }
+    return open && shareTab;
+  }, [open, setOpen, shareTab, doc]);
+  const account = useAccount(collab.cloud, project.replaceThen, revealShare);
   const viewOnly = useViewOnly();
   /** The "Fixture jobs" check: each press expands that section and focuses its pick (`specs/0029` P15). */
   const [fixturePickRequest, setFixturePickRequest] = useState(0);
@@ -555,6 +571,7 @@ export function PropertiesPanel({
         }}
         className="properties-panel flex h-full w-[280px] flex-col overflow-hidden bg-[var(--panel-bg)] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--editor-accent)]"
       >
+        <AccountStatus text={account.status} />
         <div className="box-content flex h-6 shrink-0 items-center justify-between gap-2 px-3 pt-3 pb-2">
           {aboutActive ? (
             <h2 className="shrink-0 text-sm font-normal text-[var(--toolbar-icon)]">{aboutTitle}</h2>
@@ -668,6 +685,7 @@ export function PropertiesPanel({
               />
             ) : doc.view.content === "share" ? (
               <ShareTab
+                account={account}
                 collab={collab}
                 desktop={isTauri}
                 makeWorkspace={makeWorkspace}
