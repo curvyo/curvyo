@@ -3,8 +3,8 @@
 **Status:** Accepted (customer, 2026-12-14) for the home: Frage ez1f C, one database with a copy
 in the app and one in the connector; the customer added "connector and app can have different
 states; they must then be synchronised". Where the one source copy and the parser live is **(Proposal)**. The
-sync rule and its messages are **(Proposal), `needs-customer`** (persistence and sync, CLAUDE.md §3); default
-if unanswered: the rule as written. Spec
+sync rule and its messages: accepted by the customer on 2026-12-14 with the approval of PR #690
+(persistence and sync, CLAUDE.md §3). Spec
 [`1n95`](../../specs/1n95-open-machine-connector/specification.md) slice A. **Supersedes in part
 ADR qhxy** ("The machine database, vendored from a pinned release, and the assistant's tool-change
 steps"; Proposed, on PR #685, branch `story/machine-setup`, not on main): decisions 3, 4 and 5
@@ -85,7 +85,9 @@ Options for the sync:
    nothing, because the copy is in source. The refresh script downloads a tag only when a person
    or CI runs it (qhxy decision 3).
 8. **The spec's new fields enter `schema = 1` before tag `v1`:** controller kind, maximum power
-   and speed, laser data, and the optional connection hint. Nothing has been released, so `schema`
+   and speed, laser data, the optional connection hint, placeholders (`status`, `note`) and
+   `[[variants]]`. The parser expands variants into combinations exactly as the database's
+   `scripts/machines.py` does (golden test), and lists placeholders without making them pickable. Nothing has been released, so `schema`
    stays 1. After `v1`, any new key raises `schema`.
 
 ## What happens to each decision of qhxy
@@ -96,7 +98,7 @@ Options for the sync:
 | 2 Entry shape, `schema = 1`, `{ v, src, at }`, unknown key is an error | stays, extended by decision 8 before `v1` |
 | 3 Vendored copy, `PIN`, script, `entries.rs`, Renovate, pin job | mechanism stays; it moves from `curvyo-library-core/machine-database/` to `curvyo-connector-core/machine-database/`, and with ADR 72h7 to `curvyo/connector` |
 | 4 Parser, `similar`, `write` in `library-core`; `profile_from_entry` in the family crates; gate tests | the parser, `similar` and `write` move to `connector-core`. Parse and bad-entry fixtures run in the connector's gate, and `every_entry_loads_into_a_valid_profile` runs in this gate. A connector tag whose entries fail here is not pinned. A *received* release with a bad entry is refused whole (rule 4), instead of being left out per entry |
-| 5 No network; `check_docs.py` checks | stays for the build; at run time the one exception is decision 5 (app and its own connector). The URL check stays here, and the `.lbdev`/Fusion check runs in both repositories |
+| 5 No network; `check_docs.py` checks | stays for the build; at run time the one exception is decision 5 (app and its own connector). The URL check stays here, and the `.lbdev`/Fusion check runs here; the database repository keeps profile files out by `.gitignore` (only its self-written test fixture is committed) and reads only profiles the vendor publishes |
 | 6 Assistant tool-change steps, `ProbeZ` | unchanged, moved to 1n95 slice F, after impa's slices 1b and 7 |
 | Consequence "`Cargo.lock` and `deny.toml` stay as they are" | no longer holds: ADR 72h7 adds the connector's git source |
 
