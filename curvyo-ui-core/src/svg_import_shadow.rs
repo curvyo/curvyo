@@ -38,6 +38,10 @@ pub(crate) fn apply_shadow_style(leaf: &SvgLeaf, style: &mut Style) {
     {
         style.stroke.dash = dash;
     }
+    // The attribute fits a pattern the file has, on a stroke the file draws (`0180` criterion 16).
+    if shadow.dash_fit && leaf.style.stroke.is_some() && !leaf.style.dash.is_empty() {
+        style.stroke.dash_fit = true;
+    }
     if let Some(markers) = shadow.markers
         && leaf.style.stroke.is_some()
     {
@@ -352,4 +356,57 @@ fn count(value: f64) -> Option<PointCount> {
     }
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // checked just above
     PointCount::new(value as u32).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use curvyo_svg_core::{LeafStyle, Paint, Shadow};
+
+    fn leaf(stroke: bool, dash: &[f64], dash_fit: bool) -> SvgLeaf {
+        let paint = Paint {
+            rgb: [0, 0, 0],
+            opacity: 1.0,
+        };
+        SvgLeaf {
+            kind: LeafKind::Path {
+                path: BezPath::new(),
+                node_types: None,
+            },
+            style: LeafStyle {
+                fill: None,
+                fill_gradient: None,
+                even_odd: false,
+                stroke: stroke.then_some(paint),
+                stroke_width_mm: Some(1.0),
+                dash: dash.to_vec(),
+                cap: None,
+                join: None,
+            },
+            shadow: Shadow {
+                dash_fit,
+                ..Shadow::default()
+            },
+            marker_refs: [false; 3],
+        }
+    }
+
+    fn fit_after(leaf: &SvgLeaf) -> bool {
+        let mut style = Style::default();
+        style.stroke.dash_fit = false;
+        apply_shadow_style(leaf, &mut style);
+        style.stroke.dash_fit
+    }
+
+    #[test]
+    fn ac16_attribute_turns_the_fit_on_for_a_dashed_stroke() {
+        assert!(fit_after(&leaf(true, &[6.0, 4.0], true)));
+        assert!(!fit_after(&leaf(true, &[6.0, 4.0], false)));
+    }
+
+    #[test]
+    fn ac16_attribute_without_a_pattern_or_a_stroke_changes_nothing() {
+        assert!(!fit_after(&leaf(true, &[], true)));
+        assert!(!fit_after(&leaf(false, &[6.0, 4.0], true)));
+    }
 }

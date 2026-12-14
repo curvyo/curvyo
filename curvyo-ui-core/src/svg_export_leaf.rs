@@ -183,6 +183,7 @@ fn export_stroke(
     if dash.iter().any(|d| read_back(*d) != *d) {
         shadow.dash = Some(dash.to_vec());
     }
+    shadow.dash_fit = s.dash_fit && !s.dash.is_solid();
     let markers = s.markers;
     if markers != Markers::default() {
         shadow.markers = Some(ShadowMarkers {

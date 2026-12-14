@@ -78,6 +78,7 @@ pub(crate) fn read_shadow(node: Node<'_, '_>) -> Shadow {
     let list = |name: &str| curvyo(node, name).and_then(numbers);
     Shadow {
         dash: list("dash"),
+        dash_fit: curvyo(node, "dash-fit").map(str::trim) == Some("1"),
         stroke_width: list("stroke-width").and_then(|v| (v.len() == 1).then(|| v[0])),
         radii: list("radii").and_then(|v| <[f64; 4]>::try_from(v).ok()),
         kind: curvyo(node, "kind").and_then(|t| ShadowKind::from_name(t.trim())),
@@ -105,6 +106,7 @@ pub(crate) fn marker_refs(node: Node<'_, '_>) -> [bool; 3] {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -123,6 +125,35 @@ mod tests {
             markers("middle=none start=none place=spaced count=1 end=none"),
             None
         );
+    }
+
+    fn fit_of(attr: &str, format: &str) -> (bool, bool) {
+        let text = format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:curvyo=\"{CURVYO_NS}\" {format}><path {attr}/></svg>"
+        );
+        let doc = roxmltree::Document::parse(&text).unwrap();
+        let root = doc.root_element();
+        let node = root.first_element_child().unwrap();
+        (profile_on(root), read_shadow(node).dash_fit)
+    }
+
+    #[test]
+    fn ac16_dash_fit_reads_only_one() {
+        let on = format!("curvyo:format=\"{CURVYO_FORMAT}\"");
+        assert_eq!(fit_of("curvyo:dash-fit=\"1\"", &on), (true, true));
+        assert_eq!(fit_of("curvyo:dash-fit=\" 1 \"", &on), (true, true));
+        for bad in ["true", "0", "", "2"] {
+            let attr = format!("curvyo:dash-fit=\"{bad}\"");
+            assert_eq!(fit_of(&attr, &on), (true, false), "{bad:?}");
+        }
+        assert_eq!(fit_of("", &on), (true, false));
+    }
+
+    #[test]
+    fn ac16_dash_fit_is_not_read_without_the_profile() {
+        // `read_shadow` is raw; the importer gates it on `profile_on`.
+        let (profile, _) = fit_of("curvyo:dash-fit=\"1\"", "");
+        assert!(!profile);
     }
 
     #[test]

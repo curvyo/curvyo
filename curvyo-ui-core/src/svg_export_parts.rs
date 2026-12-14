@@ -649,6 +649,7 @@ impl<'t, 'a> Parts<'t, 'a> {
         if style.fill.is_some() {
             let fill_shadow = Shadow {
                 dash: None,
+                dash_fit: false,
                 stroke_width: None,
                 markers: None,
                 stroke_thread: None,
