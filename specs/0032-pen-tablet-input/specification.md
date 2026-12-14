@@ -1,6 +1,6 @@
 # Pen tablet input: pressure from a stylus sets the width of Pencil strokes
 
-Status: Superseded by `0158` (PR #116 closed without merging).
+Status: Done (superseded by `0158`; PR #116 was closed without merging).
 Priority: Should (was Could; the customer does not want it at the back of the queue, 2026-10-10)
 Origin: Customer ("later, not now", 2026-10-09; promoted on 2026-10-10 with the defaults below). The minimal Pencil tool inside this slice, the numbers and the texts are my proposals; the customer can veto the Pencil tool at the demo.
 
