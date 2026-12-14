@@ -221,3 +221,10 @@ Protocol 1, additive: the app sends `ReadSettings`; the connector answers that c
 `NotRead` (new). `ControllerSettings` gains `rapid`, `acceleration` (per axis) and `travel_z`, each
 left out when not reported; every earlier golden stays byte-identical. The connector never writes a
 `$` setting. Details: `specs/0174-laser-job-quality/adrs.md` J13 to J15.
+
+## Reader's note, 2026-12-14
+
+[ADR e7py](e7py-open-connector-protocol.md) (Proposed) replaces decision 6's exact version
+equality by a range of majors in `Hello` and a minor number per major, records `Hello.software`
+per client as information, and publishes the spec under CC0. The decision above is unchanged until
+e7py is accepted.
