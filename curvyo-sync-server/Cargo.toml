@@ -67,7 +67,7 @@ tempfile = "3"
 # The test provider signs ID tokens (`tests/support/oidc_provider.rs`); both locked.
 ring = "0.17"
 # The test provider encodes the JWK `n` and the token parts as base64url (locked).
-base64 = { version = "0.22", default-features = false, features = ["alloc"] }
+base64 = { version = "0.23", default-features = false, features = ["alloc"] }
 tokio-tungstenite = "0.30"
 
 [target.'cfg(target_os = "linux")'.dependencies]
