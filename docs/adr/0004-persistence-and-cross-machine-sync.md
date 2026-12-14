@@ -196,6 +196,13 @@ SQLite remains available as a local, rebuildable *index*.
    files, not as a dependency bump.
 10. **Collaboration identity is a session identity, not an account.** See the
     dedicated section below.
+    > **Note 2026-12-14 (architect, `specs/yccg-cloud` PR b1):** the "new ADR" the section below asks
+    > for before collaboration identity grows into accounts is ADR k68q (with ADR zway). PR b1 builds
+    > its first part: an optional OpenID Connect sign-in to a self-hosted cloud, with accounts kept
+    > by the server (provider, issuer, subject, display name, two dates). Collaboration identity
+    > stays as decided here: a device key, no account behind it. Sign-in is not required for pairing,
+    > My devices, sync or collaboration, links nothing to a device group or a room in b1, and
+    > changes no key, keyring entry or room admission. The link of an account to devices is slice b2.
 11. **Asset libraries:** local folder with a manifest, plus remote providers —
     now a separate decision, **ADR 0007**, because it brings third-party
     credentials and network egress with it.

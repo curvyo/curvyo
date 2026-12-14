@@ -53,6 +53,15 @@ part of it except the connector.
 - **No user accounts of ours.** No registration, password reset, profile or
   entitlement database. The credential the user enters belongs to the
   provider's account system.
+
+  > **Note 2026-12-14 (architect, `specs/yccg-cloud` PR b1, ADR k68q):** this line is about asset
+  > libraries and stays so: Curvyo has no registration, password, reset, profile or entitlement
+  > database for an asset provider, and no asset-provider account is ever created or linked
+  > (R-ASSET-004, R-ASSET-005, R-ASSET-008 unchanged). ADR k68q amends it only as far as a
+  > self-hosted Curvyo cloud goes: the cloud may offer an optional sign-in by OpenID Connect to
+  > its own server (R-CLOUD-002), with no password, local user, reset, e-mail, payment or
+  > entitlement of ours. Built in PR b1 for the web app; a login never unlocks a document or a key
+  > (Frage sw00 A) and never reaches the asset connector.
 - **No payments, billing, subscription state or revenue share.** Purchasing
   happens at the provider, in a browser. Where a provider has a purchase page we
   may open it in the system browser — the "link to that" the customer mentions,

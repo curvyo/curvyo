@@ -36,7 +36,10 @@ each push. Every PR is tryable end to end; everything else is commits on the sam
   one short review each): **b1** (our part of the relying party, nine items of k68q decision 8,
   sessions, cookies, throttling), **b2** (tickets, admission policy, links, deletion with fresh
   sign-in), **b4** (recovery-code derivation and restore), **d2** (Noise `KK`, channel mux, keyring
-  freshness, enrolment). b1 also runs the OpenID Foundation's Basic RP plan once (k68q decision 8).
+  freshness, enrolment). b1 was to run the OpenID Foundation's Basic RP plan once (k68q decision 8); it was not run in b1 (it needs a
+  callback reachable from the suite over public https, which the build machine does not have) and moves to the
+  first slice-b PR built where that exists (k68q note 2026-12-14); G-SEC b1 is otherwise done by the architect's
+  review of 2026-12-14.
 - G-CUSTOMER: no question is open (4vp1, xznn, X2 and eypw are answered); the
   one-line meaning of each new operation (CLAUDE.md §3) before its UI task: "Change address…" (R5, a0),
   "Delete from server", "Recovery code", "Keep on this device". Frage eypw is answered (A).
@@ -928,74 +931,243 @@ crates build for `wasm32-unknown-unknown`.
 ### Slice b: accounts by OpenID Connect (G-SEC before b1, b2, b4)
 
 **b1 Sign in with your OpenID provider**
-- B1.0 Data directory format 3 (rz9m decision 1 and note 2026-12-13): accounts inside `accounts/accounts.json`,
-  `accounts/sessions.json` and `accounts/audit.log` join the layout (the file with settings only is format
-  2's, from a4); migration 2 to 3 rewrites, copies and creates nothing, writes the number last under the
-  lock and prints what it did, so that a slice-a binary refuses a directory whose rooms may need a login.
-  Tests first: A4's format-1 fixture migrates to 3 byte-identical apart from the marker; an a4 directory
-  with `accounts/accounts.json` keeps it byte-identical; a slice-a binary refuses the result. Criterion
-  14 (still "opened as is"). Write `accounts/accounts.json` with mode 0600 from its first account
-  (slice b puts issuers, subjects and display names in it; a4 writes it with the umask's mode,
-  `store::replace`; architect review S6).
-- B1.1 `curvyo-account-core` (adds to Q2): account, session and link records and codec
-  (`accounts.json`, `sessions.json`, goldens); session lifetimes (idle 7 d, absolute 30 d, admin
-  window 12 h, as named constants); sign-in throttle (30 starts per minute, then 2^(n−50) s for
-  failed callbacks, at most 15 minutes); the admin rule over `[[admin]]` names (subject, or group
-  value in the configured claim; recomputed at every sign-in; a removed subject loses rights at
-  the next restart, so rights are never trusted from a stored `admin_until` alone); the parts that
-  stay ours (k68q decision 8 items 2 to 8: transaction record, callback checks, `iat` and
-  `auth_time` windows, `sub` length, claims mapping, `email_domain` only on `email_verified`,
-  `allow_group`, display name rule, JWKS refresh rule). Pure with passed-in time and entropy; no
-  `openidconnect`, no `getrandom`. Tests first: one case per rule. Criteria 22 (ours), 23, 24, 26,
-  27, 38, 111.
-- B1.2 Config `[[oidc]]` and `[[admin]]` (k68q decisions 2, 3) in `config_file.rs`; client secret
-  only as `client_secret_file`; the login gate: login is refused unless `public_url` is `https://`
-  (a config with providers and a non-https or missing `public_url` starts with login off and says
-  why; provider discovery failing logs and does not stop the server); "no admin named" printed;
-  login off needs no provider and shows no error. Tests first: every combination of provider,
-  `public_url` and admin list; an `http` issuer is accepted only for a loopback host through
-  `is_loopback_host` (R1), https otherwise (k68q decision 2). Criteria 4 (refusal half), 110, 111, 112.
-- B1.3 `oidc.rs` on the `openidconnect` crate (Frage qe0w B, ADR k68q decision 8): the exact feature
-  set (`default-features = false`), the HTTP closure on our `ureq` 3 agent (native roots, 10 s per
-  call, 1 MiB cap, redirects off) run on `spawn_blocking`, `set_allowed_algs([RS256, ES256])`, key
-  filter (RSA at least 2,048 bits, EC only P-256), `state`, `nonce` and verifier made from our
-  entropy (the crate's `new_random` helpers unused), S256 only, `set_time_fn`, `iat` and
-  `auth_time` verifier fns, redirect URI exactly `<public_url>/api/oidc/callback`. **Dependency
-  PR text:** re-resolve the delta (33 new crates and three second majors, all licences listed; the
-  implementer's re-resolution is the final list), `cargo deny` with the **new ignore of
-  RUSTSEC-2023-0071** and the comment of k68q decision 8, the debt entry "`openidconnect` pulls
-  `rsa` 0.9 under a `cargo deny` ignore" and the **release block**: a script
-  `scripts/check_release_blockers.py` that fails while `deny.toml` still names that advisory,
-  wired into every release workflow that exists at that time (implementer checks `.github/workflows`;
-  e1's workflow includes it). Criteria 22, 25, 107 (the new exception).
-- B1.4 `accounts_store.rs` (one owning task), sessions, `api.rs`: `/api/oidc/start`, `/callback`,
-  `/api/me`, sign out, sign out everywhere; cookies `__Host-curvyo-session` (`HttpOnly; Secure;
-  SameSite=Strict; Path=/`, no `Domain`) and `__Host-curvyo-oidc` (`SameSite=Lax`), names as
-  constants; CSRF rule (JSON content type plus `Origin` equal to `public_url`, or a bearer); the
-  same 404 for an unknown `/api` path and an admin path asked by a non-admin; throttling wired to
-  the A7 address; `audit.log` (append and sync, no token, code or claim value); no cookie route
-  answers when `public_url` is not https. Tests first: raw HTTP for each rule, a grep of data
-  directory, logs and audit log for the tokens and codes of the run, the 50-failures scenario.
-  Criteria 4, 26, 27, 37, 38, 39.
-- B1.5 Admin socket `identities` (last 20 refused sign-ins of 24 h, memory only), `accounts`;
-  accounts created at first sign-in by the three rules of k68q decision 4 (named admin, "create on
-  first login" on, or "Allow" pressed in the b2 admin view). Criteria 24, 111.
-- B1.6 The test provider (see environment) and the acceptance cases, one per bad token, plus
-  provider unreachable (no hang beyond 10 s, signed-in devices keep syncing, login works again
-  without restart), two providers with the same e-mail giving two accounts, an unverified e-mail
-  never matching; the OpenID Foundation Basic RP plan once by the lead or tester where the suite
-  can run (cannot here). Sign-in through each of the four proxy examples re-runs the W5 harness with
-  a cookie-flag check. Criteria 22 to 25, 27.
-- B1.7 (B-UI) Sign-in page ("Sign in with <provider>", "<provider> is not reachable", "ask your
-  cloud admin"), account page (sign out, sign out everywhere, "you are still signed in at
-  <provider>"); no admin page yet. Criteria 22 to 25.
-- B1.8 Docs and acceptance notes: guide sections (naming the first admin before first start,
+**b1 detailed pass (architect, 2026-12-14; ADR k68q note, rz9m note and 1zr0 notes of that day are
+binding; commits: 1 account core and format 3, 2 accounts task, config and admin socket, 3 OpenID,
+routes, dependency and test provider, 4 Account block, 5 docs and acceptance).**
+- [x] B1.0 Data directory format 3 (rz9m note 2026-12-14): `DATA_FORMAT` 3; a marker of 1 or 2 is
+  rewritten to 3 under the lock and nothing else (`Opened::Migrated { from }`, start line `data
+  directory migrated from format <n> to format 3: only its marker was rewritten`), so that a
+  slice-a binary refuses a directory whose rooms may need a login. `accounts/` mode `0700`,
+  `accounts.json`, `sessions.json`, `audit.log` mode `0600`, each created at its first write; JSON
+  files through a `0600` temporary file (a leftover removed first) and a rename; an a4 directory and
+  file get their modes at the first b1 write. Tests first: A4's format-1 fixture and an a4 directory
+  with `accounts/accounts.json` migrate to 3 byte-identical apart from the marker; a marker 4 is
+  refused before anything is written; the modes after a first sign-in; a crash leftover is removed.
+  Criterion 14 (still "opened as is"). Changed because the decided format changed (named in the
+  PR): `tests/data_dir_format_1.rs`, `tests/delete_socket.rs`, the tester files
+  `acceptance_yccg_a1_tester_start.rs` (marker, refused 4 and 99) and `acceptance_yccg_a4_tester.rs`
+  (marker and migration line).
+- [x] B1.1 `curvyo-account-core` (1zr0 notes 2026-12-14): modules `time`, `ids`, `settings` (adds
+  `login` `off`/`optional` and `create_on_first_login`, the effective login), `account`,
+  `accounts_file`, `session`, `sessions_file`, `transaction`, `callback`, `claims`, `admin_rule`,
+  `signin`, `throttle`, `jwks`, `refused`, `audit`; units as newtypes (`UnixTime`, `Seconds`, `Day`,
+  `Bytes`, the id and token types); named constants `SESSION_IDLE` (7 d), `SESSION_ABSOLUTE` (30 d),
+  `ADMIN_WINDOW` (12 h), `LAST_USE_STEP` (1 h), `TRANSACTION_LIFETIME` (10 min), `TRANSACTIONS_MAX`
+  (10,000), `ACCOUNTS_MAX` (10,000), `IAT_FUTURE` (60 s), `IAT_PAST` (10 min), `JWKS_REFRESH_MIN`
+  (5 min), `REFUSED_KEPT` (20), `REFUSED_WINDOW` (24 h) and the throttle's (k68q note decision 9);
+  the admin rule (rights dropped at every restart, no admin flag stored); the refusal reference;
+  the audit line. k68q decision 8 items 2 to 5, 7, 8 (item 6, `auth_time`, moves to B2.5). New
+  edges `sha2`, `base64` (locked). Pure with passed-in time and entropy; no `openidconnect`,
+  `getrandom` or `chrono` (CI ban list). Goldens: `accounts_v1_settings.json` (a4, read),
+  `accounts_v1_defaults.json`, `accounts_v1_two_accounts.json`, `sessions_v1_empty.json`,
+  `sessions_v1_two.json`, `audit_v1_lines.txt`. Tests first: one case per rule. Criteria 22 (ours),
+  23, 24, 26, 27, 38, 111.
+- [x] B1.2 Config `[[oidc]]` and `[[admin]]` in a new `config_accounts.rs`, from the file only (keys,
+  limits and messages in k68q decision 2 and note 2026-12-14):
+  client secret only as `client_secret_file` (a `ClientSecret` whose `Debug` hides it), every error
+  exit 2 without the secret; the effective login (forced `off` without a provider or an https
+  `public_url`, with the reason in the start output); provider discovery at start in the background,
+  a failure is a start line (ux-notes 14.7), never a stop; "no admin named" printed. Tests first:
+  every combination of provider, `public_url` and admin list; an `http` issuer only for a loopback
+  host through `is_loopback_host`, https otherwise. Criteria 4 (refusal half), 110, 111, 112.
+- [x] B1.3 `oidc.rs` and `oidc_http.rs` on the `openidconnect` crate (k68q decision 8 and note
+  2026-12-14): `openidconnect = { version = "4.1", default-features = false }` with no feature; the
+  closure on a `ureq` 3 agent (`rustls` `ring`, OS roots, 10 s per call, no redirect, no proxy,
+  1 MiB) where every URL is `https` or loopback `http` behind a loopback `http` issuer (also the
+  `authorization_endpoint`); one `spawn_blocking` per discovery and per callback exchange under a
+  10 s `timeout`; `set_allowed_algs([RS256, ES256])`, the JWK filter, `state`, `nonce` and verifier
+  from our entropy, S256 only, `set_time_fn`, the `iat` verifier, redirect URI exactly
+  `<public_url>/api/oidc/callback`, RFC 9207. **Dependency PR text:** the re-resolved delta (32 new
+  crates and three second majors in the pass; the implementer's re-resolution is final), the
+  `deny.toml` ignore of RUSTSEC-2023-0071 with the comment of decision 8, `audit.yml`'s stale ignore
+  comment rewritten, the debt entry (exists), the `dependency-edges` job (`openidconnect` only in
+  the server) and the **release block**: `scripts/check_release_blockers.py` (reads `deny.toml` and
+  `audit.yml`, exit 1 while RUSTSEC-2023-0071 is ignored) with `scripts/test_check_release_blockers.py`
+  in ci.yml's docs step; no release workflow exists today, e1's runs it first. Criteria 22, 25, 107.
+- [x] B1.4 `accounts_task.rs` (the one owning task; the hub keeps only the quotas, `ToHub::SetQuotas`),
+  `accounts_store.rs` (the three files), `api.rs` and `cookies.rs`: `POST /api/oidc/start` (JSON,
+  CSRF rule; 200 with the authorization URL, 429 throttled, 503 unreachable), `GET
+  /api/oidc/callback` (303 to `<public_url>/#signin=<outcome>&provider=<id>[&ref|&wait]`), `GET
+  /api/me` (always 200), `POST /api/signout`, `POST /api/signout-everywhere`; cookies, CSRF, the one
+  404 and the throttle exactly as the k68q note; `audit.log` line before the change it records;
+  `/.well-known/curvyo-cloud` follows the effective login. Tests first: raw HTTP for each rule
+  (cookie attributes, 403 without `Origin`, the same 404 for an unknown path, a wrong method and
+  login off), a grep of data directory, logs and audit log for the tokens, codes, states, nonces and
+  subjects of the run, the 50-failures scenario with the 2 s and 900 s waits. Criteria 4, 26, 27,
+  37, 38, 39.
+- [x] B1.5 Admin socket and command: `accounts`, `identities` (the refused list with reference and
+  reason), `settings` with `login` and `create_on_first_login` and the effective login, `settings
+  set login off|optional` (refused `no-provider`, criterion 110, and `no-https`; `required` is
+  B2.3's) and `settings set create_on_first_login on|off` (wire in the 1zr0 note 2026-12-14, texts
+  in ux-notes 14.7); accounts created at first sign-in by k68q decision 4 (a named admin of either
+  form, or `create_on_first_login`; "Allow" is b2's). Criteria 24, 110, 111.
+- [x] B1.6 The test provider `tests/support/oidc_provider.rs` (axum on `127.0.0.1:0`, `ring` and
+  `base64` as dev-dependencies, locked; PKCS#8 fixtures `tests/fixtures/oidc/` made once with
+  `openssl`, labelled worthless) and one acceptance case per bad token and per check
+  (`rp-id_token-sig-none`, `-bad-sig-rs256`, `-bad-sig-es256`, HS256 with the client secret, RS384,
+  PS256, ES384, `-kid-absent-single-jwks` (accepted), `-kid-absent-multiple-jwks`, an unknown `kid`
+  (one refetch, then refused for 5 min), RSA 1024 and P-384 keys dropped, `-issuer-mismatch`,
+  `-aud`, an untrusted extra `aud`, a wrong `azp`, `rp-nonce-invalid`, a missing nonce, `-iat` (11
+  min old, 2 min ahead), an expired `exp`, `-sub` (missing, 256 characters, a control character), a
+  second issuer's valid token, a replayed callback, a wrong `state`, a missing cookie, an `iss`
+  parameter mismatch, `error=access_denied`, discovery naming another issuer, a plain non-loopback
+  endpoint in discovery), plus provider unreachable at the start and at the token call (answer
+  under 10 s, signed-in devices keep syncing, login works again without restart), two providers
+  with the same e-mail giving two accounts, an unverified e-mail never passing `email_domain`; the
+  OpenID Foundation Basic RP plan once by the lead or tester where the suite can run (cannot here: it
+  moves to the first slice-b PR built where a public https callback exists, k68q note 2026-12-14).
+  Sign-in through each of the four proxy examples re-runs the W5 harness with a cookie-flag check.
+  Criteria 22 to 25, 27.
+- [x] B1.7 (B-UI) The **Account block** in the Share tab on the cloud's origin (ux-notes 14; no pages):
+  `curvyo-ui-core::account_text`, `AccountBlock` and its hook (well-known `login`, `/api/me`, the
+  JSON start, the fragment outcome read once and removed, sign out, sign out everywhere armed, "You
+  are still signed in at <provider>"); no admin view yet. Criteria 22 to 25.
+- [x] B1.8 Docs and acceptance notes: guide sections (naming the first admin before first start,
   `identities` to learn a subject, the group-claim form and the two documented providers' settings,
   OpenID setup for Keycloak and Authentik once run by hand, what the server knows about an
-  account, forgotten admin or provider gone: login off by `admin settings`, tested); ADR 0007 and
-  0004 §10 amendment notes, R-SYS-012 wording; security document P2, P4, P5, E7 account files,
-  §7 to Built, Appendix A rows; debt entries "A sign-out or group change at the OpenID provider
-  reaches the cloud only when the session ends". Criterion 43 (part).
+  account, turning login on with `admin settings set login optional`, forgotten admin or provider
+  gone: login off by `admin settings`, tested, audit log rotation by rename); ADR 0007 and 0004 §10
+  amendment notes, R-SYS-012 wording; security document P2, P4, P5, E7 and §5.1 account files, §7
+  to Built (its "Planned (b1)" lines), Appendix A rows for the new named constants; debt entry "A
+  sign-out or group change at the OpenID provider reaches the cloud only when the session ends".
+  Criterion 43 (part).
+
+**b1 build notes** (implementer; every deviation from the architect's pass of 2026-12-14)
+- Commit 1 (`curvyo-account-core`, data format 3): `SessionToken` and `TransactionId` are aliases of
+  one `Secret([u8; 32])` (also the type of `state`, nonce and verifier of a transaction), not three
+  newtypes: the three have the same text, hash and `Debug` (`[secret]`), so one type says it once.
+- One `refused::Reason` (`no-account`, `email-domain`, `group`, `full`) is the refusal of `claims`,
+  `signin` and the list; the pass named two `Refusal` enums. `refused::Refusal` is the list's entry.
+- `RefusedList::record` takes the draw as `&mut dyn FnMut() -> [u8; 3]` and redraws up to 64 times
+  on a clash, then keeps the last draw.
+- `InstanceSettings::with(key, Option<Bytes>)` stays for the quotas (existing callers);
+  `InstanceSettings::set(key, SettingValue)` is the general one. `AccountsFileError::Accounts`
+  (non-empty list refused) is gone: accounts are read now. `accounts_file::encode/decode` take and
+  return `AccountsFile { settings, accounts }`.
+- Filters apply in the order e-mail domain, then group (the pass did not say).
+- `sessions.json` decode keeps ended sessions (the server drops them); the 100-session limit is
+  applied at insert, not when a file is read.
+- The `accounts_v1_settings.json` golden stays as the a4 read fixture; the encoder always writes
+  `login` and `create_on_first_login`, so a rewritten a4 file differs from it (golden
+  `accounts_v1_defaults.json`).
+- Tests changed because the data format number changed: `acceptance_yccg_a1_tester_start.rs`
+  (marker `format = 3`; newer-format cases 4 and 99), `acceptance_yccg_a4_tester.rs` (marker 3,
+  `migrated from format 1 to format 3`, refused 4, the guide heading `(format 1 or 2 to 3)` and the
+  migration line the guide must contain), `data_dir_format_1.rs` (marker 3, refused 4, migration
+  line; new case for a format 2 directory), `delete_socket.rs` (doc line), `admin_socket.rs` (the
+  written `accounts.json` now holds the two new settings keys), `src/data_dir.rs` units.
+- Commit 2 (`curvyo-sync-server`: config, accounts task, admin socket): the task owns the settings,
+  accounts, sessions and refused list, and the three files; it does **not** own transactions and the
+  throttle yet (their only callers are in commit 3, and an owner without a use is dead code). Provider
+  discovery is commit 3's too, so `settings-set login optional` answers `"unreachable":[]` and the
+  start has no `OpenID provider <id>: ready` line yet.
+- The login start lines (ux 14.7) print right after the startup scan line, not directly after
+  `public URL`: the stored `login` is read by that scan. A single provider reads `OpenID provider
+  keycloak is configured` (the table has the plural only; accepted by the UX review).
+- `Config::for_command` is `from_args_and_env` without reading the `client_secret_file`s: the
+  operator's `admin` command may run as another user than the server and needs `data` only.
+- A quota change keeps its guarantee through a message with an answer: the task sends
+  `ToHub::SetQuotas { quotas, done }` and waits for `done`, so the admin's reply still means the
+  quota is in force. `admin_wire_accounts.rs`, `admin_text_accounts.rs` and `accounts_lines.rs` are
+  the new modules; no file passes 500 lines.
+- `settings-set` of any key appends the audit line `settings-set key=<key>` first, so a quota change
+  creates `accounts/` and `audit.log` (mode `0700`, `0600`) like a login change does.
+- Operator texts the UX notes left open, written in the style of 14.7 (accepted by the UX review):
+  `settings set create_on_first_login on` answers `New accounts are now created at the
+  first sign-in. The e-mail domain and group filters of each provider still apply.`, `off` answers
+  `New accounts are no longer created at the first sign-in. Only people named in an [[admin]] entry
+  get a new account.`, and `admin settings` lists `Accounts at first sign-in: created|not created`.
+- Commit 3 (`curvyo-sync-server`: OpenID, routes, dependency, test provider). Deviations and choices:
+  - **Dependency, final delta** (re-resolved in the workspace, `Cargo.lock` +456 -2 lines): 35 lock
+    entries, 32 new crates and 3 second majors. New: `openidconnect` 4.1.0 (MIT), `oauth2` 5.0.0,
+    `rsa` 0.9.10, `cpubits` 0.1.1, `serde_path_to_error` 0.1.20, `itertools` 0.14.0 (second major)
+    (each MIT OR Apache-2.0), `num-bigint-dig` 0.8.6, `ff` 0.14.0, `group` 0.14.0, `serde_plain` 1.0.2
+    (each MIT/Apache-2.0), `base16ct` 1.0.0, `crypto-bigint` 0.7.12, `der` 0.7.10 and 0.8.3, `ecdsa`
+    0.17.1 (the pass said 0.17.0), `elliptic-curve` 0.14.3, `p256` 0.14.0, `p384` 0.14.0, `pem-rfc7468`
+    0.7.0 and 1.0.0, `pkcs1` 0.7.5, `pkcs8` 0.10.2 and 0.11.0, `primefield` 0.14.0, `primeorder`
+    0.14.0, `rfc6979` 0.6.0, `sec1` 0.8.1, `spki` 0.7.3 and 0.8.1, `wnaf` 0.14.1, `const-oid` 0.9.6
+    and `signature` 2.2.0 (second majors), `serdect` 0.4.3 (each Apache-2.0 OR MIT), `serde-value`
+    0.7.0 and `ordered-float` 2.10.1 (each MIT). `serdect` is in `Cargo.lock` but not in any build
+    graph (`cargo tree -i serdect` prints nothing); `utf_types` was already locked. No licence
+    outside the allow-list; `cargo deny check` passes; the one advisory among them is RUSTSEC-2023-0071
+    (`rsa` 0.9.10), ignored in `deny.toml` with the comment of decision 8; `crypto-bigint` 0.7.12 is
+    patched, so `audit.yml` no longer ignores RUSTSEC-2026-0387. New direct edges of the server:
+    `openidconnect`, `ureq` 3, `rustls`, `rustls-native-certs`, `chrono` (`std` only) and **`form_urlencoded` 1** (not in the pass: it percent-decodes the callback's query,
+    because axum's `query` feature is off; MIT OR Apache-2.0, already locked through `url`);
+    dev-dependencies `ring` 0.17 and `base64` 0.22 (both locked; the review of 2026-12-14 moved `base64`
+    from the normal dependencies, and `sha2` is not an edge of the server).
+  - `openidconnect` does **not** check `azp` (the check is commented out in 4.1.0's
+    `IdTokenVerifier`). `oidc.rs` refuses a token whose `azp` is not the client id; a second audience
+    is already refused by the verifier (`set_other_audience_verifier_fn` default). The pass named
+    `azp` as the crate's.
+  - The discovery fetch of the key set is **not** counted against the 5-minute rule (`JwksRefresh::
+    fetched` was removed in the review fixes), so the first unknown `kid` after a first discovery is fetched
+    for once, the next within 300 s are refused without a fetch; the pass's test list says "one
+    refetch, then refused" and that needs it. A later discovery of the same provider keeps that time.
+  - Providers are read at start only when login is effectively `optional` (stored `optional` and an
+    https `public_url`); with login off nobody contacts them (UX 14.7: "the providers are not
+    contacted"). Turning login on reads the unread ones (`discover_pending`, at most 10 s, all at
+    once); a start that meets a provider still being read waits for that read.
+  - The `signin-failed` word `provider-error` also stands for "the provider failed" (unreachable, 5xx,
+    its own `error` parameter); only the `error` parameter and 4xx are counted by the throttle. A
+    missing `sub`, an `email_verified` that is a string and other tokens the library cannot parse
+    fail at the token response and are audited `token`, not `id-token`; both count.
+  - `Throttle::start` answers `Start::Wait { wait, first }` (a change to commit 1's core): the first
+    refusal after an allowed start is the one audited once, as `Gate::Blocked` already did.
+  - The callback's fragment carries `provider=` with an empty value when no transaction was found or
+    the address is blocked (the provider is unknown then); the page must read that (UI dispatch).
+  - A wrong `Origin`, a wrong media type and a missing one are all 403 `{"error":"forbidden"}`; an
+    unknown provider id, unknown keys, a body above 1 KiB and a body that is not JSON are 400
+    `{"error":"invalid"}`; a full transaction table answers 429 throttled with 60 s; a failed audit
+    append at sign-out answers 500 `{"error":"store"}`.
+  - Sessions are cloned for each sign-in, sign-out and write (the new state is built aside and put
+    in force after the files are written); at the limits (10,000 accounts, 100 sessions each) that is
+    copying a million records per sign-in, which the throttle bounds; a smarter structure comes
+    when it is measured to matter.
+  - Changed because discovery now exists: `tests/accounts_socket.rs`
+    `login_turns_on_and_off_and_the_well_known_document_follows` (the unreachable `id.example.org`
+    is named in the answer: `"unreachable":["keycloak"]`, text "cannot be reached yet").
+  - Tests: `tests/acceptance_yccg_b1_{signin,tokens,provider_down,slow}.rs` over the test provider
+    `tests/support/oidc_{provider,tokens,cloud}.rs`; the two cases that wait out ten seconds are in
+    `acceptance_yccg_b1_slow.rs` and in the nightly list of `.config/nextest.toml`. The 900 s block
+    and the 5-minute key-set rule are tested as pure rules in `curvyo-account-core`
+    (`tests/throttle.rs`, `tests/jwks_refused_audit.rs`), not by waiting. The weak-key rule is tested on the
+    key set (`src/oidc_tests.rs`): ring cannot sign with a 1024-bit RSA key, so no token of one can
+    be made. The OpenID Foundation Basic RP plan is not run here (k68q note 2026-12-14).
+  The refusal reason `full` is `account limit` in the REASON column, and a table with such a row
+  ends with `An account limit means the cloud holds 10,000 accounts, the most it keeps; nobody new
+  can sign in.` (b1 has no deletion of accounts; b2 brings it.) The person's text for `full` is the UI's (commit 4).
+- Commit 4 (the Account block, `curvyo-ui-core::account_text`, `useAccount`, `AccountBlock`):
+  - The page reads `/.well-known/curvyo-cloud` itself at each check (page load, Share tab shown,
+    window focus) for `login`, instead of carrying `login` in `CloudPlace`: a page that stays open
+    must see login turn off or on (ux 14.5), which the once-read place cannot. `/api/me` is called
+    only when that answer says `optional` or `required`.
+  - `/api/me` failing or not answering in 5 s leaves the block away (ux 14.1 says "mounts it signed
+    out"): the signed-out answer is the only one that lists the providers, so with no answer there
+    are no buttons to show (accepted by the UX review, ux-notes 14.1). The next check asks again.
+  - The signed-in answer lists no providers, so the signed-out view after Sign out re-reads
+    `/api/me` (a second request) and shows the providers the page saw last meanwhile.
+  - The unsaved-changes check is `project.replaceThen` with a new kind `sign-in` (sentence "... before
+    you sign in?", `lib/projectText.ts`); Cancel puts the focus back on the pressed button.
+  - A return with `ok` while `/api/me` says nobody is signed in (cookies blocked) shows "Sign-in did
+    not complete. Try again."; an `unreachable` outcome for a provider the page does not list shows the
+    same text, because the provider's name is unknown.
+  - Sign out everywhere is `useDeleteArm` (the armed pattern of 0081), its status region repeats the
+    armed name; a press within 400 ms, a held key and 4 s, Escape, a press elsewhere and focus leaving
+    follow that hook.
+  - The Share tab shows the block when `account` is passed; old tests of the tab pass none.
+  - Not verifiable without a browser (the UX engineer's run): the focus on the Account heading after a
+    return, the polite and assertive announcements once each, the 244 px panel and 800 x 600, coarse
+    targets, both themes, Back from the provider, the sign-in through a real provider.
+- Commit 5 (docs): the guide section "Signing in: the first admin, two providers, what the cloud
+  keeps" (Keycloak and Authentik marked not run here), ADR 0007 and 0004 notes, R-SYS-012 wording, the
+  security document (E7 account files, the browser flag in 5.2, section 6, Appendix A rows for every
+  named constant of the slice, 55 rows), the design-system and ui-elements rows. The debt entry and
+  most of P2, P4, P5 and section 7 were written with the code in commits 1 to 3.
+- `admin identities` shows `Login is off: ...` by the login **in force**, not the stored setting.
+- Tests changed because the wire changed (not tester files): `admin_socket.rs` (the `settings`
+  reply, the golden `accounts.json` with the two new settings keys, `identities` is a command now,
+  the `admin settings` text). New: `accounts_socket.rs`, unit tests for config, wire, texts, store.
 
 **b2 Require a login, link your devices**
 - B2.1 Protocol 4: `Ticket{bytes}`, `Link`, reasons `login-required`, `account-disabled`, `linked`,
@@ -1017,7 +1189,8 @@ crates build for `wasm32-unknown-unknown`.
   then on every room where the device is admin; a second account is refused `linked`. Criterion 30.
 - B2.5 Deletion: admin deletion and self-deletion delete the account's linked rooms (tombstones from
   Q3), sessions and backup links; self-deletion needs a fresh provider sign-in (`prompt=login`,
-  `max_age=0`, `auth_time` within 300 s). The disable warning names, per affected shared room,
+  `max_age=0`, `auth_time` within 300 s; the `auth_time` verifier, k68q decision 8 item 6, is built
+  here with its only caller, architect pass 2026-12-14). The disable warning names, per affected shared room,
   its id, size and member count; **the server cannot name makers or workspaces** (they are sealed;
   criterion 34's wording, open point 1). Criteria 21, 34, 35, 36.
 - B2.6 (B-UI) Admin view, the switch with counts and grace, "Link to my account" and its sentence,
@@ -1052,6 +1225,104 @@ crates build for `wasm32-unknown-unknown`.
   an empty cloud space" behind its confirm, "Recovery code" row. Criteria 31, 32.
 - B4.5 Docs; debt "No key recovery for encrypted cloud sync" rewritten; security document P1 and the
   recovery labels to Built.
+
+#### b1 tester notes (tester, 2026-12-13)
+
+- Acceptance tests: `curvyo-sync-server/tests/acceptance_yccg_b1_tester.rs` (31 tests, named `b1_cNN_...`;
+  criteria 4 (refusal half), 14, 22 to 27, 37 to 39, 43, 110 to 112). No `curvyo-ui-core` file: the spec
+  names no UI text for criteria 22 to 25.
+- Three product findings, tests kept and marked `#[ignore]` with the finding in the reason (not silent):
+  - F1 (criterion 25): a new login `start` answers 200 with an authorization URL while the provider is
+    down (cached discovery); security document section 7 step 1 says 503 `unreachable`. The user is sent
+    to the dead provider page instead of a clear message.
+  - F2 (criterion 27): 50 callbacks without a transaction (outcome `incomplete`) are not counted; the 51st
+    is `incomplete`, not throttled. The start limit (30 a minute) makes these the only way to reach 50.
+  - F3 (criterion 111): after a restart with the admin name removed from the file, the surviving session
+    still answers `admin: true`; the spec says the name loses admin for every session at the next restart.
+- Not covered here: criterion 26 idle (7 days) and absolute (30 days) limits (no clock seam); criterion
+  27 "other addresses unaffected" (the fixture cannot bind a source address); criteria 23 and 37 "users see
+  only their own account" (no read route known to the tester); criterion 21 and 35 disable, enable and
+  delete (no route named in the guide); criterion 36, 40 (desktop app, later slice); criterion 25 "a
+  message naming the provider" (the API reply carries the outcome only).
+- Harness note for the guide: the operator command takes `--data <dir>` after the subcommand
+  (`curvyo-sync-server admin identities --data <dir>`); the leading form is refused. Say so in the guide.
+- Criterion 107 (cargo deny): exactly one new advisory exception, RUSTSEC-2023-0071 with its reason and
+  re-check condition, beside the existing chrono line; `cargo deny check` exit 0 with pre-existing warnings.
+- Gate (tester, 2026-12-13): fmt clean; clippy `--workspace --all-targets -D warnings` exit 0; nextest
+  workspace 23492 passed, 312 skipped (the three findings among the skipped); `cargo deny check` exit 0;
+  frontend build, tsc, npm test (2581 passed, 0 failed, 210 skipped) and oxlint exit 0; `check_docs.py`
+  0 findings; `cargo doc` with `-D warnings` per crate for `curvyo-account-core`, `curvyo-sync-server`,
+  `curvyo-ui-core` clean (the workspace `cargo doc` was not run, see the report).
+- Not checked here: Keycloak, Authentik, the OpenID Foundation suite, real proxies, a real browser.
+
+#### b1 review fixes (implementer, 2026-12-14)
+
+Answers to the architect's review (R1 to R4, S1 to S8) and the tester's findings F1 to F3. Test first where it
+is behaviour; the three tests of the tester are no longer `#[ignore]`d and none of their assertions changed.
+- **R1** `oidc_registry.rs`: the discovery and its `settle` run in a spawned task that `ready` awaits, so a
+  dropped request cannot leave the slot `Working`. Test `a_dropped_ready_does_not_leave_the_provider_stuck`
+  (`oidc_registry_tests.rs`, a loopback provider that answers slowly).
+- **R2** `base64` moved to `[dev-dependencies]`, `sha2` removed; the edge list above is corrected.
+- **R3** code: `me()` drops ended sessions before the hourly write. Text: the security document's
+  `sessions.json` and `audit.log` rows now say what is built (read and append; three things in memory that stand
+  when an append fails: a refused-list entry, a failed callback's count, a throttle's block).
+- **R4** split: `server.rs` `start_on` 104 to 85 lines (`open_files`, `bind`, `log_scanned`); **it stays over
+  60**: it was 85 before b1 and is one linear start sequence whose four handles (stop, serve, hub, accounts)
+  are shared by its failure paths, so a further split would only pass them around (for the PR). `admin_command.rs`
+  `show` 75 to 12 (`answer_text`, `error_text`), `config_accounts.rs` `provider` 69 to 49 (`display_name`,
+  `email_domain`), `accounts_signin.rs` `verified` 68 to 49 (`choose`).
+- **S1** a sign-in start remembers the session cookie of the browser in the transaction (`Transaction::replaces`)
+  and the stored sign-in removes that session. It is taken at the start because the session cookie is
+  `SameSite=Strict` and a browser does not send it on the provider's redirect back.
+- **S2** `JwksRefresh::fetched` removed. **S3** `printable` in `oidc.rs` (control characters to `?`, 200
+  characters) for the issuer named by a foreign discovery document. **S4** `ids.rs` doc. **S7** security
+  document, row "OpenID provider". **S8** `frontend/src/lib/account.ts` `navigable`: https, or http to
+  `localhost`, `127.0.0.1`, `[::1]` (test in `tests/account.test.ts`).
+- **S5** not done (it touches `api.rs` `ask`, the admin socket and the hub's senders): entry in
+  `docs/technical-debt.md`. **S6** done: the accounts task drops the sessions of an account whose provider is
+  not an `[[oidc]]` entry at load; the guide says so.
+- **F1 (criterion 25)** cause: the discovery was cached for ever once read, so a start never learned that the
+  provider had gone. Fix: `Look::Recheck` for a start (discovery read again, one at a time, shared); a
+  callback keeps `Look::Cached`. The new read keeps the last unknown-`kid` fetch time, so the 5-minute rule
+  holds; `acceptance_yccg_b1_tokens.rs` counts those fetches as the key set's less the discoveries'.
+  Cost: two requests to the provider per sign-in start.
+- **F2 (criterion 27)** k68q decision 9 counts "no or a used or expired transaction", and the code did; the
+  fault was off by one: the 50th failure only filled the window and the 51st was let through before it
+  blocked. Now the 50th blocks (`Throttle::failed`); the unit test and `acceptance_yccg_b1_signin.rs`
+  `fifty_failures_then_a_two_second_block` follow, and the k68q decision 9 text says so.
+- **F3 (criterion 111)** cause: `Session::admin` compared the sign-in second with the process start second,
+  and a restart within the same second of the sign-in passed (`>=`). Fix: the accounts task ends every
+  admin right when it loads the sessions (`Sessions::end_admin_rights`); the stored time is no longer relied
+  on across a restart.
+- Guide: every operator example of the b1 sections carries `--data /srv/curvyo` after the words of the command.
+- Gate (implementer, 2026-12-14): see the PR; k68q note of 2026-12-14 on the OpenID Foundation plan.
+
+#### b1 UX review fixes (implementer, 2026-12-14)
+
+Answers to the UX engineer's browser review (M1 to M3, S1 to S5, text decisions).
+- **M3 is no server fault.** The review's harness ran `admin settings set login optional` with Node's
+  `execFileSync` from the same Node process that serves the test provider, so the provider could not answer
+  until the 10 s call timeout had ended the command (its log shows the two requests only afterwards).
+  Reproduced that way (10.0 s, "cannot be reached yet") and refuted with the provider in another process (4 ms,
+  no unreachable list). The accounts task's `block_on(discover_pending())` is sound: the discovery runs on the
+  runtime's workers, not on the task's thread. Test (regression guard, passes):
+  `acceptance_yccg_b1_turn_on.rs`, a server process started with login off, the command answers within 2 s and
+  names no provider. The operator who runs the command from a script that also hosts the provider is the only
+  way to see the 10 s.
+- **M1** the wish to focus a provider button stays until the button is on the page (`focusStep`, `lib/account.ts`);
+  the sign-out sets it, `check()` brings the providers, the block meets it. **M2** the heading's wish is used up
+  when it is met (state of the hook, not of the block, which unmounts with the tab). **S1** Cancel sets the same
+  wish for the pressed provider (`data-account-provider`), so the Share tab need not be mounted yet.
+- **S2** one `AccountStatus` live region, rendered by `PropertiesPanel` and so never unmounted; the visible
+  "ended" and "still signed in" lines lost their `role="status"` and are announced through it. **S3**
+  `statusAfterMe` drops an announcement when the person turns out signed in or out otherwise, and the region
+  empties itself after `STATUS_MS`. **S4** `noAnswer`: 0, 502, 504 and a 503 without the cloud's `outcome` body
+  read as "Not connected" for a start and for Sign out.
+- **S5** the throttle line has no criterion number (two places in `accounts_signin.rs`, test asserts the full
+  line). Texts: `create_on_first_login off` says "get a new account"; the `full` footnote ends at "nobody new
+  can sign in."; ux-notes 14.1 and 14.7 carry the accepted proposals.
+- Only a browser shows: the focus after Sign out, after a return and after Cancel, the live region's single
+  announcement, and the tab switches (component code, not covered by `node --test`).
 
 ### Slice c: cloud documents in the browser (needs Frage bk1e answered A, done; a pairing or b4)
 

@@ -3522,3 +3522,15 @@ tester makes the test wait for the state it asserts (or drives it deterministica
 `Usage` special case in `tests/support/sim.rs` goes. Trigger: the next change to the simulator's
 latencies.
 
+
+## The accounts task's inbox is unbounded (`yccg-cloud` PR b1, architect review S5, 2026-12-14)
+
+Every sign-in route, every `/api/me` and the admin socket send to the one accounts task over an
+unbounded channel (`server.rs` `start_on`, `accounts_tx`). A failed callback appends an audit line
+and calls `sync_data` on that one thread, so many sources, each within its throttle, can queue
+fsyncs and hold memory until they run. The throttle (30 starts a minute and 50 failed callbacks a
+minute per source, at most 65,536 sources) and the 10,000 transactions bound what one source can do,
+not what many do together. A bounded channel (503 `unreachable` when it is full) would cap the
+memory; it touches `api.rs` `ask`, the admin socket and the hub's senders, so it was not done in
+b1. **Resolution:** a bounded inbox for the sign-in messages with a measured size, in the first
+slice-b PR that measures sign-in load (b2 or later).
