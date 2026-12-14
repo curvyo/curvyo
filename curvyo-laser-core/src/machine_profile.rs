@@ -376,6 +376,9 @@ pub struct MachineProfile {
     pub work_area: DocumentSize,
     /// The connection.
     pub connection: Connection,
+    /// What the maker told the setup assistant (record format 12): on the record only, never
+    /// copied to a page, so the project file does not change (ADR s0nm).
+    pub shape: curvyo_library_core::MachineShape,
     /// The named fixture sets (record format 5, ADR 0060): the sets a pick or a reset copies
     /// into the page, in order; empty for the built-in.
     pub fixture_sets: Vec<curvyo_document_core::FixtureSetRecord>,
@@ -397,6 +400,7 @@ impl MachineProfile {
             values: ProfileValues::default(),
             work_area: DocumentSize::from_mm(DEFAULT_WORK_MM.0, DEFAULT_WORK_MM.1),
             connection: Connection::default(),
+            shape: curvyo_library_core::MachineShape::default(),
             fixture_sets: Vec::new(),
             read_from_machine: std::collections::BTreeSet::new(),
             entered_over_read: std::collections::BTreeSet::new(),

@@ -2,8 +2,8 @@
 // 0.1, 0.2, 0.5): which profile it shows and the tab, remembered on this computer. The pane's
 // Settings model lives in the editor session; this only says whether and for whom it is open.
 
-/** The tabs built so far; Set up and Jog arrive with slices 1b and 4. */
-export type MachineTab = "settings";
+/** The tabs built so far; Jog arrives with slice 4. */
+export type MachineTab = "setup" | "settings";
 
 /** The key of the remembered tab in this computer's storage. */
 export const MACHINE_PANE_KEY = "curvyo.machine-pane";
@@ -57,14 +57,14 @@ export function toggleMachinePane(profileId: string, byKey: boolean): void {
   else openMachinePane(profileId, byKey);
 }
 
-/** The pane's tab on this computer; Settings when nothing usable is stored. */
-export function rememberedTab(storage: Pick<Storage, "getItem"> | null = safeStorage()): MachineTab {
+/** The pane's tab on this computer; `null` when nothing usable is stored (UX 0.5 then decides). */
+export function rememberedTab(storage: Pick<Storage, "getItem"> | null = safeStorage()): MachineTab | null {
   try {
     const parsed: unknown = JSON.parse(storage?.getItem(MACHINE_PANE_KEY) ?? "null");
     const tab = (parsed as { tab?: unknown } | null)?.tab;
-    return tab === "settings" ? tab : "settings";
+    return tab === "settings" || tab === "setup" ? tab : null;
   } catch {
-    return "settings";
+    return null;
   }
 }
 

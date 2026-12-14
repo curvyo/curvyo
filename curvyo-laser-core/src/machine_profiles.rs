@@ -194,6 +194,7 @@ impl MachineProfiles {
             },
             work_area: source.work_area,
             connection: source.connection,
+            shape: source.shape,
             fixture_sets: source.fixture_sets,
             read_from_machine: source.read_from_machine,
             entered_over_read: source.entered_over_read,
@@ -317,6 +318,23 @@ impl MachineProfiles {
         Some(write_of(profile))
     }
 
+    /// Sets the setup assistant's answers of the user profile `id` (ADR s0nm). `None` for the
+    /// built-in, an unknown profile or unchanged answers.
+    pub fn set_shape(
+        &mut self,
+        id: &str,
+        shape: curvyo_library_core::MachineShape,
+        modified: i64,
+    ) -> Option<LibraryWrite> {
+        let profile = self.user_mut(id)?;
+        if profile.shape == shape {
+            return None;
+        }
+        profile.shape = shape;
+        profile.modified = modified;
+        Some(write_of(profile))
+    }
+
     /// Deletes the user profile `id`. `None` for the built-in or an unknown profile.
     pub fn delete(&mut self, id: &str) -> Option<LibraryWrite> {
         let index = self.user.iter().position(|profile| profile.id == id)?;
@@ -356,7 +374,7 @@ mod tests {
         let (name, text) = record(4, "newer");
         entries.push((
             name,
-            text.replace("\"format_version\": 11", "\"format_version\": 12"),
+            text.replace("\"format_version\": 11", "\"format_version\": 13"),
         ));
         entries.push(("notes.txt".to_owned(), "{".to_owned()));
         let library = MachineProfiles::load(&entries);

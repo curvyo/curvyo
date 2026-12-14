@@ -24,9 +24,9 @@ export interface RowCommands {
   onReturnFocus: () => void;
 }
 
-const DOT = "size-1.5 rounded-full bg-[var(--editor-accent)]";
+export const DOT = "size-1.5 rounded-full bg-[var(--editor-accent)]";
 
-function NumberValue({ row, narrow, commands }: { row: SettingRow; narrow: boolean; commands: RowCommands }) {
+export function NumberValue({ row, narrow, commands }: { row: SettingRow; narrow: boolean; commands: RowCommands }) {
   // The sentence of the last refusal; the field draws it under its `invalid:e`.
   const [refusal, setRefusal] = useState("");
   return (

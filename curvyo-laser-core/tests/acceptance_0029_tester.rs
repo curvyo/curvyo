@@ -755,7 +755,7 @@ fn c32_format_5_reads_air_off_grbl_and_its_new_keys_damage_it() {
     let t = profile_golden("newer_format.json");
     let v: serde_json::Value = serde_json::from_str(&t).unwrap();
     // Format 9 is newer since `0118` 2d (adrs P8); record format 7 is `0150`'s.
-    assert_eq!(v["format_version"], 12, "newer is now 12");
+    assert_eq!(v["format_version"], 13, "newer is now 13");
     assert!(read_record(&record_name(&t), &t).is_err());
 }
 

@@ -3,27 +3,18 @@
 // changed rows, and a failure line. Nothing is written but by the press of Write; there is no
 // notice after anything that worked.
 import { Download, FolderOpen, Save, Upload } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import { SettingRowView } from "@/components/machinePane/SettingRows";
 import { Button } from "@/components/ui/button";
 import { AlertLine } from "@/components/ui/notice";
 import { SECTION_HEADING } from "@/components/ui/looks";
 import { useLinkEntry } from "@/hooks/useLinkEntry";
+import { useMachineSettingsIo } from "@/hooks/useMachineSettingsIo";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
-import {
-  type SettingsReadAnswer,
-  type SettingsView,
-  type WriteAnswer,
-  decodeSettingsView,
-  fileName,
-  footerText,
-  linkJson,
-  readFailure,
-  writeFailure,
-} from "@/lib/machineSettingsView";
+import { type SettingsView, decodeSettingsView, footerText, linkJson } from "@/lib/machineSettingsView";
 import type { MachineRow } from "@/lib/machinesView";
-import { invoke, isTauri } from "@/platform/host";
+import { isTauri } from "@/platform/host";
 
 const NO_VIEW: SettingsView = {
   not_read: true,
@@ -55,88 +46,49 @@ export function SettingsTab({
   workbenches,
   narrow,
   byKey,
+  focusKey,
+  focusByKey,
   onReturnFocus,
 }: {
   row: MachineRow;
   workbenches: WorkbenchesApi;
   narrow: boolean;
   byKey: boolean;
+  /** A row to bring into view ("Show in Settings" of the Set up tab), `null` for none. */
+  focusKey: string | null;
+  /** The press that asked for it was a key: the row's field takes the focus. */
+  focusByKey: boolean;
   onReturnFocus: () => void;
 }) {
   const address = row.connection?.connector_address.trim() ?? "";
   const entry = useLinkEntry(row.id, address, isTauri && address !== "", true);
   const machines = workbenches.machines;
   const view = decodeSettingsView(machines.settingsView(row.id, linkJson(entry, isTauri))) ?? NO_VIEW;
-  const [, bump] = useState(0);
+  const io = useMachineSettingsIo(row.id, row.name, address, workbenches);
+  const { send } = io;
   const read = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (byKey) read.current?.focus();
   }, [byKey]);
-
-  const send = <T,>(command: Parameters<typeof machines.withSession>[0]): T | undefined => {
-    const result = machines.withSession(command) as T | undefined;
-    bump((n) => n + 1);
-    return result;
-  };
+  useEffect(() => {
+    if (focusKey === null) return;
+    const field = document.querySelector<HTMLElement>(`[data-setting="${focusKey}"]`);
+    field?.scrollIntoView({ block: "center" });
+    if (focusByKey) field?.querySelector<HTMLElement>("input, button")?.focus();
+  }, [focusKey, focusByKey, view.not_read]);
   const pressRead = async () => {
     if (!view.bar.read.enabled || view.bar.read.busy) return;
-    send((s) => s.machine_settings_busy(row.id, "reading"));
-    const answer = await invoke<SettingsReadAnswer>("connector_read_settings", { profileId: row.id, address }).catch(
-      (): SettingsReadAnswer => ({ kind: "failed", message: "" }),
-    );
-    if (answer.kind === "read") {
-      send((s) =>
-        s.machine_settings_take_read(row.id, JSON.stringify({ settings: answer.settings, table: answer.table ?? {} }), Date.now()),
-      );
-    } else {
-      send((s) => s.machine_settings_failed(row.id, readFailure(answer) ?? ""));
-    }
+    await io.read();
   };
   const pressWrite = async () => {
     const write = view.bar.write;
     if (!write || !write.enabled || write.busy) return;
-    const request = JSON.parse(machines.withSession((s) => s.machine_settings_write_request(row.id)) ?? "{}") as {
-      rows?: unknown[];
-    };
-    if (!request.rows) return;
-    send((s) => s.machine_settings_busy(row.id, "writing"));
-    const answer = await invoke<WriteAnswer>("connector_write_settings", {
-      profileId: row.id,
-      address,
-      rows: request.rows,
-    }).catch((): WriteAnswer => ({ kind: "failed", message: "" }));
-    if (answer.kind === "written") {
-      send((s) =>
-        s.machine_settings_take_written(row.id, JSON.stringify({ results: answer.results, table: answer.table }), Date.now()),
-      );
-    } else {
-      send((s) => s.machine_settings_failed(row.id, writeFailure(answer) ?? ""));
-    }
+    await io.write("settings");
   };
-  const pressLoad = async () => {
-    let failed = false;
-    const picked = await invoke<{ name: string; text: string } | null>("pick_settings_file").catch(() => {
-      failed = true;
-      return null;
-    });
-    if (failed) {
-      send((s) => s.machine_settings_failed(row.id, "The file could not be read."));
-      return;
-    }
-    if (picked === null) return;
-    const answer = JSON.parse(send<string>((s) => s.machine_settings_load(row.id, picked.text)) ?? "{}") as { error?: string };
-    if (answer.error) {
-      const reason = answer.error.charAt(0).toLowerCase() + answer.error.slice(1);
-      send((s) => s.machine_settings_failed(row.id, `${picked.name}: ${reason}`));
-    }
-  };
+  const pressLoad = () => io.load();
   const pressSave = async () => {
     if (!view.bar.save.enabled) return;
-    const text = machines.withSession((s) => s.machine_settings_save_text(row.id)) ?? "";
-    if (text === "") return;
-    await invoke<boolean>("save_settings_file", { text, suggestedName: fileName(row.name) }).catch(() => {
-      send((s) => s.machine_settings_failed(row.id, "The file could not be saved."));
-    });
+    await io.save();
   };
 
   const commands = {

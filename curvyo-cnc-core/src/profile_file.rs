@@ -4,8 +4,8 @@
 
 use curvyo_document_core::{DocumentSize, FixtureSetRecord, Length};
 use curvyo_library_core::{
-    BaudRate, Connection, EnvelopeError, Family, MergeReason, RecordMerge, merge_record,
-    open_family, pretty, record_file_name, record_id,
+    BaudRate, Connection, EnvelopeError, Family, MachineShape, MergeReason, RecordMerge,
+    merge_record, open_family, pretty, record_file_name, record_id,
 };
 use serde::{Deserialize, Serialize};
 
@@ -14,13 +14,19 @@ use crate::profile::{CncProfile, CncValues};
 use crate::tool_change::ToolChange;
 use crate::units::{AccelMmS2, FeedMmMin, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
 
-/// The record format this build writes: 14, with the seven controllers' output formats
+/// The record format this build reads up to: 15 adds `shape`, the setup assistant's answers (ADR
+/// s0nm), written only when there are answers (otherwise the record is written as 14, so an older
+/// build keeps reading what the assistant never touched); a `shape` key below 15 is damaged. 14, with the seven controllers' output formats
 /// (`specs/t049-cnc-controllers` criteria 5, 14, 24, 29, `adrs.md` CC4; always written as 12 and 13
 /// were, `parse` accepts every known key whatever the version; 13 added the spindle minimum,
 /// `specs/hhhm-cnc-materials` criterion 10, `adrs.md` MR9; 12 added the dialects' output formats,
 /// `specs/0161-cnc-output` criterion 93, `adrs.md` CN38; 11 added the tool change and probe
 /// values, 10 the fixture sets; ADR 0097 §4: a family's version moves on its own).
-pub const RECORD_FORMAT_VERSION: u64 = 14;
+pub const RECORD_FORMAT_VERSION: u64 = 15;
+/// The first record format with the setup assistant's answers.
+const SHAPE_FORMAT: u64 = 15;
+/// The record format written when there are no answers: the last one before `shape`.
+const NO_SHAPE_FORMAT: u64 = 14;
 /// The first record format with the spindle minimum.
 const SPINDLE_MIN_FORMAT: u64 = 13;
 /// The first record format with the tool change and probe values (criterion 82).
@@ -88,6 +94,9 @@ struct RecordJson {
     probe_feed_mm_min: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     probe_distance_mm: Option<f64>,
+    /// From format 15 on, written when not empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    shape: Option<MachineShape>,
 }
 
 impl RecordJson {
@@ -168,7 +177,7 @@ fn values_of(json: RecordJson, version: u64) -> Option<(String, i64, CncValues)>
 ///
 /// # Errors
 /// [`RecordError::OtherFamily`] for a record of another known family; [`RecordError::Newer`] for
-/// a `format_version` above 14 or an unknown `kind`; [`RecordError::Damaged`] for a text over
+/// a `format_version` above 15 or an unknown `kind`; [`RecordError::Damaged`] for a text over
 /// 256 KiB, a format below 9, a JSON or type error, a missing or unknown key (`fixture_sets` in a
 /// format 9 record), an unknown spelling, a value out of its range, an id that differs from the
 /// file name, invalid values or damaged fixture sets (as a laser record's), a change key below
@@ -201,11 +210,16 @@ pub fn read_record(
         (false, Some(sets)) => read_sets(sets).ok_or(RecordError::Damaged)?,
         _ => return Err(RecordError::Damaged),
     };
+    let shape = match json.shape.take() {
+        Some(_) if version < SHAPE_FORMAT => return Err(RecordError::Damaged),
+        shape => shape.unwrap_or_default(),
+    };
     let (id, modified, values) = values_of(json, version).ok_or(RecordError::Damaged)?;
     Ok(CncProfile {
         id,
         modified,
         values,
+        shape,
         fixture_sets,
     })
 }
@@ -216,7 +230,11 @@ pub fn read_record(
 pub fn write_record(profile: &CncProfile, write_sets: WriteSets) -> String {
     let v = &profile.values;
     pretty(&RecordJson {
-        format_version: RECORD_FORMAT_VERSION,
+        format_version: if profile.shape.is_empty() {
+            NO_SHAPE_FORMAT
+        } else {
+            RECORD_FORMAT_VERSION
+        },
         id: profile.id.clone(),
         kind: Family::Cnc.key().to_owned(),
         modified: profile.modified,
@@ -244,6 +262,7 @@ pub fn write_record(profile: &CncProfile, write_sets: WriteSets) -> String {
         probe_plate_mm: Some(v.change.plate.get()),
         probe_feed_mm_min: Some(v.change.probe_feed.get()),
         probe_distance_mm: Some(v.change.probe_distance.as_mm()),
+        shape: (!profile.shape.is_empty()).then_some(profile.shape),
     })
 }
 
@@ -461,13 +480,32 @@ mod tests {
     }
 
     #[test]
+    fn s1b_c13_the_answers_make_a_format_15_record_and_round_trip() {
+        let mut profile = user();
+        let name = record_file_name(ID);
+        let plain = write_text(&profile);
+        assert!(plain.contains("\"format_version\": 14") && !plain.contains("shape"));
+        assert!(
+            profile.shape.set("rigidity", "rigid") && profile.shape.set("drive_z", "ball_screw")
+        );
+        let text = write_text(&profile);
+        assert!(text.contains("\"format_version\": 15"), "{text}");
+        assert!(text.contains("\"shape\": {"));
+        let read = read_text(&name, &text).unwrap();
+        assert_eq!(read, profile);
+        assert_eq!(write_text(&read), text);
+        let fourteen = text.replace("\"format_version\": 15", "\"format_version\": 14");
+        assert_eq!(read_text(&name, &fourteen), Err(RecordError::Damaged));
+    }
+
+    #[test]
     fn another_family_a_damaged_and_a_newer_record_are_skipped() {
         let name = record_file_name(ID);
         let cutter = format!(r#"{{"format_version": 10, "id": "{ID}", "kind": "cutter"}}"#);
         assert_eq!(read_text(&name, &cutter), Err(RecordError::OtherFamily));
         let damaged = write_text(&user()).replace("\"grbl\"", "\"fanuc\"");
         assert_eq!(read_text(&name, &damaged), Err(RecordError::Damaged));
-        let newer = write_text(&user()).replace("\"format_version\": 14", "\"format_version\": 15");
+        let newer = write_text(&user()).replace("\"format_version\": 14", "\"format_version\": 16");
         assert_eq!(read_text(&name, &newer), Err(RecordError::Newer));
     }
 

@@ -34,3 +34,27 @@ Branch `story/machine-setup`. Criteria are `S1-C1` to `S1-C19` of `specification
 ## Validation
 
 Golden `tests/fixtures/machine_settings_grbl.txt` (the Ortur's raw `$$`, with `<...>` and `ok` lines) for Load, Save and `curvyoctl settings get`. `curvyo-connector-io` tests drive the virtual GRBL over a pty with a recording of the bytes (zero bytes before Write). `curvyoctl` tests run against a `grbl-tcp` connector whose controller is the virtual GRBL. No wall-clock sleeps in new tests. `format_version` is untouched (S1-C19).
+
+# Plan for slice 1b: Set up tab (setup assistant, first version)
+
+Criteria `S1b-C1` to `S1b-C15`. ADR s0nm. The `$` keys and the table rows stay slice 1's.
+
+## Decisions where the spec, ADRs and UX notes need a choice (Proposal)
+
+1. **Drive against rigidity:** a mill axis takes the **lower** of the class its drive implies (belt light, lead screw medium, ball screw and rack rigid) and the rigidity answer; Z is rigid only for a ball screw **and** rigid. "Belt counts as light" is a case of it. So "light mill, belt X Y, ball screw Z" gives Z light.
+2. **Rows the spec table lacks:** laser rack takes the belt row, laser ball screw the lead-screw row; a moving bed on a mill lowers only that axis's acceleration to the light XY row; an unknown kinematics on a laser takes the moving-bed row. No number is invented for these.
+3. **Homing numbers** (not in the reviewed table): `$25` seek 250 / 500 / 1000 mm/min, `$24` feed 10 / 25 / 100 mm/min, `$27` pull-off 1 / 2 / 5 mm, one set for the machine (GRBL's defaults are 500, 25, 1). The customer reviews them with the table.
+4. **A skipped question** (never reached) counts as "I do not know" once any answer exists; with every question skipped nothing is proposed.
+5. **Answers per axis:** `drive_x`, `drive_y`, `drive_z` (the UX grid asks each), not `drive_xy` plus an override.
+6. **Mark names:** `Plain` instead of ADR's `Lower` (also used when nothing was read).
+7. **Locks (S1b-C11):** slice 2 builds locks; no lock parameter is added here.
+8. **Record formats written conditionally:** a laser record is written as 12 and a CNC record as 15 only when the profile has answers, otherwise as 11 and 14, so an older build keeps every profile the assistant never touched (both builds read up to 12 and 15). A `shape` key below its format is damaged.
+9. **Typed travel and spindle** (step 3, before a read) are ordinary Settings edits; they stay edits after a read and Settings' Write would send them. S4 holds for the assistant (no `Target`), not for the maker's own typing.
+
+## Tasks
+
+- [x] 1. `library-core`: `setup_units`, `machine_shape` (answers, JSON), `setup_classes` (const table), `setup_assistant` (`propose`) (S1b-C2 to S1b-C9).
+- [x] 2. Record bumps: laser 11 to 12, CNC 14 to 15, `shape` on the record only (S1b-C13).
+- [x] 3. Session: `machine_pane/assistant.rs` (Target to `$` map, apply as edits, Write of the assistant's rows, view), wasm bindings (S1b-C10, S1b-C12, S1b-C14, S1b-C15).
+- [x] 4. Frontend: tab strip, `SetupTab`, shared settings I/O hook, tab rules (S1b-C1, S1b-C10, S1b-C14).
+- [x] 5. Docs: `docs/technical-debt.md`, spec plan row.

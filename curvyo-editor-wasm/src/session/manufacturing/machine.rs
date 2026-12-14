@@ -486,6 +486,7 @@ impl Session {
             },
             work_area: area.value,
             connection: Connection::default(),
+            shape: curvyo_library_core::MachineShape::default(),
             fixture_sets: Vec::new(),
             read_from_machine: std::collections::BTreeSet::new(),
             entered_over_read: std::collections::BTreeSet::new(),

@@ -74,4 +74,22 @@ impl WasmSession {
     pub fn machine_settings_write_request(&self, id: &str) -> String {
         self.session.machine_settings_write_request(id)
     }
+
+    /// The Set up tab of profile `id` as JSON; `link` is as the Settings tab's. A member gets
+    /// `{"available":false}`.
+    pub fn machine_setup_view_json(&self, id: &str, link: &str) -> String {
+        self.session.machine_setup_view_json(id, link)
+    }
+
+    /// Takes the answers `{"field":"word",..}` of a step, stores them in the profile and makes
+    /// the proposals changed rows. False when a field or a word is not known.
+    pub fn machine_setup_answer(&mut self, id: &str, answers: &str, now_ms: f64) -> bool {
+        self.session
+            .machine_setup_answer(id, answers, millis(now_ms))
+    }
+
+    /// The `WriteSettings` rows of the Set up tab's summary as `{"rows":[..]}`, `{}` when none.
+    pub fn machine_setup_write_request(&self, id: &str) -> String {
+        self.session.machine_setup_write_request(id)
+    }
 }
