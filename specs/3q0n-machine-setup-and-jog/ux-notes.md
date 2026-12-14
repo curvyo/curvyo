@@ -1,8 +1,8 @@
 # UX notes: Machine setup and jog (`3q0n`)
 
-Status: **Final for slices 1, 1b, 2 and 3** (built; ux-engineer, 2026-12-13) **and for slices 4, 4c, 4b, 5 and 6** (sections 6 to 10; ux-engineer, 2026-12-14, from the accepted spikes `03a` to `04b` and `07d` and the binding criteria S4-C, S4c-C, S4b-C, S5-C, S6-C). The appendix (tool change, ATC, the assistant's later steps, calibration) is **not final**: it keeps the spike decisions until those slices get their own notes. Everything marked **(Proposal)** is vetoable at the demo.
+Status: **Final for slices 1, 1b, 2 and 3** (built; ux-engineer, 2026-12-13) **and for slices 4, 4c, 4b, 5 and 6** (sections 6 to 10; ux-engineer, 2026-12-14, from the accepted spikes `03a` to `04b` and `07d` and the binding criteria S4-C, S4c-C, S4b-C, S5-C, S6-C) **and for slices 7, 8 and 9** (sections 11 to 13; ux-engineer, 2026-12-14, from the accepted spikes `05`, `06`, `07a`, `07e`, `07f`, the binding criteria S7-C, S8-C, S9-C and the lead's decisions of 2026-12-14). The appendix keeps only calibration (A8, slice 11), which is **not final**. Everything marked **(Proposal)** is vetoable at the demo.
 
-The spikes in `spikes/` are throwaway static mock screens (HTML plus a 1440 x 900 PNG each), not product code. These notes replace them for slices 1 to 6: an implementer builds from this file, not from the spikes.
+The spikes in `spikes/` are throwaway static mock screens (HTML plus a 1440 x 900 PNG each), not product code. These notes replace them for slices 1 to 9: an implementer builds from this file, not from the spikes.
 
 **Light only.** The app has no dark theme (`docs/design-system.md` line 11).
 
@@ -37,6 +37,19 @@ The lead reconciles `specification.md` with these (the spec is not edited here).
 | D21 | Keyboard mapping row | None. The keys are fixed (section 9.7) and listed in `docs/design-system.md` "Keyboard shortcuts established so far"; the spike's read-only "Mapping arrows, Page Up/Down" row would be a hint label. | spike `04a` |
 | D22 | Connector jog device in the app | One row, shown only while the connector reports it armed, with no Arm toggle (arming is local at the host, S6-C7). It draws no outline on Move, because the outline marks the app's own devices. | S6-C8 (agrees, look not specified) |
 | D23 | Cause in the browser build | "Not available in the browser" throughout the pane, the Jog tab included (as Settings 1.2). The Operations footer keeps its own "Needs the desktop app". | `0118` footer notice |
+| D24 | Where the scenario is set up | **Slice 7 ships the Set up steps Tool change, Change position and Plate or Sensor position** (typed values and Set from here, section 11.10), because a slice is tried end to end and the guide needs a description. Slice 8 adds the database, the route with its fixture check, the trial and Save as machine (section 12). | S8-C9 lists all of these in slice 8 |
+| D25 | Safe Z and Change height | Two values (ADR 5r7c decision 1): the description's **Safe Z** (machine Z, set in Set up, written as `G53 G0 Z`) and the profile's existing **Change height** (work Z, Machines tab; jobs without a description and Points' Go to, S4c-C7). The spec's strings stay ("Z at safe height", "Safe Z is above the machine's Z travel.", "Raise safe Z"). To keep Safe Z apart from the Machines tab's **Safe height** (work Z between cuts), every machine-coordinate field group in Set up ends with the 11 px `--panel-muted-fg` word "machine" (spike `07f`'s readout), and the Set up field is never called "height" (Proposal). | S7-C4, S7-C11 (agree) |
+| D26 | The kind chips | Visible **You**, **Automatic**, **Controller** (the accepted spikes and the lead); the accessible names are **"You confirm"**, "Automatic", **"Controller does this"**, so a screen reader hears the spec's words and the chip fits a 272 px panel. The tooltip says the same words. | S7-C15 "labelled You confirm", S9-C16 "labelled Controller does this" |
+| D27 | The motors row | Label **"Motors are held"**; the setting is the row's detail line: "Your machine: $1 = 255, motors stay on", "Your machine: $1 = 25 ms, motors turn off after a move", "Your machine: $1 not read" (Proposal). | S7-C11 puts "(your machine: `$1` = 255)" in the label |
+| D28 | Rows beyond S7-C11's list | The rows are ADR bnmk's closed `Row` set, which adds three to S7-C11: **"Measure the tool"** (You, `Measure`), **"Work Z set"** (Automatic, `ZSet`, B and D) and **"Probe clip is off"** (You, `ClipOff`, B and D, so the spindle never starts with the clip on). One more is a **Proposal that needs a `Row` variant in bnmk**: **"Plate is in place"** (You, B and D), because nothing else asks for the plate before the probe moves down onto it. | S7-C11 |
+| D29 | Measure and Release | **Measure** is the Resume of the change hold and **Release** the Resume of the last hold (ADR bnmk decision 2): both are presses in the guide. The toolbar's **Resume** is the same command: greyed "Confirm the tool change first" until a Measure or Release row is current, then it does what that row's button does. There are never two release paths. | S7-C2, S7-C11 |
+| D30 | Where the database is picked | In **Set up, step 1 "What it looks like"**; the pick fills the pane's profile (it is always an existing own profile) and its vendor settings become changed rows. Add machine in the Machines tab is unchanged. | S8-C7 "the pick of an entry in the Machines tab … a profile is created" |
+| D31 | Scenario D without a stock | The description is the machine's, the stock is the page's: Set up always offers D, and a page without a stock gets the Output check "Plate on the workpiece needs a stock on this page." and no job file (section 11.13). The touch point is the stock's centre or a typed work position (ADR 5r7c `OnStock`). | S7-C7 "the scenario is not offered and the row says why" |
+| D32 | Play bar | The Play bar's one tool line lists the change's step names (section 11.12); the full list with marks is the guide and the Tool change pane. | S7-C18 "shows the same steps" |
+| D33 | Spike `07e`'s "The new tool is measured: After each change \| First tool too" | Not built: the description of S7-C1 has no such field. | spike `07e` |
+| D34 | Probe failure and the rows | A probe that does not touch (S7-C9) keeps the confirmed rows and offers Retry probe; every other end (Stop, lost connection, another alarm, door) clears them (S7-C17). | S7-C9 and S7-C17 overlap on `ALARM:4` / `ALARM:5` |
+| D35 | Tool change pane's Play | No own Play: the Toolpath view's Play bar drives the pane (S9-C17). The spike's play glyph in the pane footer is not built. | spike `06` |
+| D36 | Announcements | One pair of live regions for the tool change at app level (section 11.8), so the guide and the pane never announce the same step twice. | none |
 
 ## 0. The Machine pane (all slices)
 
@@ -356,11 +369,11 @@ A member sees the same flag lines under the read-only text (they describe what t
 
 **Decided (Frage qytx, answered B by the customer 2026-12-13, in his own word "a member can never change anything on the machine"):** the whole pane is read-only for a member, the **Program group included**. A member sees the Program fields as plain text exactly as 1.7 shows the settings (no frame, not a Tab stop, header and footer lines as read-only text); sections 4.1 and 4.4 read accordingly. For an owner the Program group stays profile data: not part of Write or of the Load/Save file, never locked (D9). This replaces the open question and its default A.
 
-Answered, kept from round 2: Frage 8kv9 (one I don't know per step, A), 41gw (Calibrate has one entry, default no), 4v2s (B), p712, hcyd (the pad lives only in the pane, section 6), a9kf (B: armed per device, section 9), 5ap8 (appendix A6).
+Answered, kept from round 2: Frage 8kv9 (one I don't know per step, A), 41gw (Calibrate has one entry, default no), 4v2s (B), p712, hcyd (the pad lives only in the pane, section 6), a9kf (B: armed per device, section 9), 5ap8 (A: the Tool change pane is its own pane kind, section 13).
 
 **Decided 2026-12-14 (Frage 5y7j, A, the customer's answer on the lead's brief):** a test level is written on the maker's press, and Stop, a Hold or Alarm, or the pane losing the focus restores the previous values unless the maker pressed Keep (section 8.8, S4b-C9). The earlier default B is void.
 
-Slices 4 to 6 leave no question open; the own choices are marked **(Proposal)** in sections 6 to 10 and D12 to D23.
+Slices 4 to 6 leave no question open; the own choices are marked **(Proposal)** in sections 6 to 10 and D12 to D23. Slices 7 to 9 leave none open either; their own choices are marked **(Proposal)** in sections 11 to 13 and D24 to D36.
 
 ## 6. Slice 4: Jog tab, Move and Stop
 
@@ -788,45 +801,418 @@ The input hook is configured and armed only with `curvyoctl` (S6-C1, S6-C7). The
 - **Announcements (polite, once):** "The connector's jog device is armed" when the row appears, "… is disarmed" when it goes.
 - Nothing in the pane changes otherwise: the pad, the points and the app's own devices work as before, under the connector's rules (S6-C2). A member has no Jog tab, so a member's app shows nothing.
 
+## 11. Slice 7: The tool-change guide and the manual scenarios
+
+Mill pages on GRBL and grblHAL. The guide lives in the **Operations tab** (the Machine controls footer); the scenario is set up in the **Set up tab** (11.10, D24). Rule of the whole slice ("What Curvyo can know"): a row shows a fact only from the controller's last report; everything else is a **You** row the operator confirms.
+
+**Examples in sections 11 to 13** use one machine: homed to X 0 Y 0 at the front left and Z 0 at the top, so machine X and Y are positive (0 to 300 mm) and machine Z is negative (0 to −60 mm). Real values are what `MPos` reports; tests take their numbers from their fixtures, not from these examples.
+
+### 11.1 What is where
+
+| Part | Where | Who |
+|---|---|---|
+| The guide (rows of the next change, Confirm, Measure, Retry probe, Release) | Operations tab, `MachineControls` footer, between the job block and the job list | owner works it; member sees it read-only (S7-C20) |
+| The scenario, Safe Z, change position, plate or sensor position, plate thickness, probe feed and distance | Set up tab, steps Tool change, Change position, Plate position or Sensor position (11.10) | owner (a member has no Set up tab) |
+| Jog, Home, Zero during the hold | the Jog tab (section 6), opened by the toolbar's Jog; Home in the toolbar | as `0161` criterion 99 |
+| The step names while Play stands at a change | the Play bar's tool line and the 3D preview pane's tool line (11.12) | everyone |
+
+### 11.2 Component tree (guide)
+
+```
+MachineControls                      components/panel/MachineControls.tsx (ControlsBody)
+├─ JobBlock                          state line "Paused at line 1,482: Tool change: T2 3 mm ball" (as built, toolChangeLine)
+├─ ToolChangeGuide                   components/panel/ToolChangeGuide.tsx (new), only while a change is in play (11.3)
+│  ├─ heading row                    h4 "Tool change 1 of 2" · "T1 → T2" · Tool change view toggle (slice 9, 13.1)
+│  ├─ facts line                     "Controller: Hold · Z −2.000 · probe open · door closed"
+│  ├─ <ol> ToolChangeRows            components/panel/ToolChangeRows.tsx (new; also used by the Tool change pane, 13.5, and the trial, 12.5)
+│  │  └─ ToolChangeRow × n           glyph · label · chip · detail · the current row's button or failure block
+│  └─ (no live region: 11.8)
+├─ JobList                           compact while the guide shows (the `asking` rule)
+└─ Toolbar                           Home | Jog | Send job…, Resume (= Release, 11.6), Pause, Stop
+```
+
+- `ControlsBody` already holds the hold detection (`inToolChange`, `toolChangeLine` in `lib/machineControls.ts`, `status.tool_change` in `lib/connectorText.ts`). The guide draws `Status.change` (`GuideView`, ADR bnmk decision 2) through the same model (`useMachineControls`), with the row texts from the editor's one string table (bnmk decision 7); it never derives a row or a text in TypeScript. Confirm sends `ConfirmChangeRow`; Measure and Release send the existing Resume. `MachineControls.tsx` is at 411 lines: the guide is its own module.
+- Reused: `Button` (`size="bar"`), `GLYPH`/`SMALL`, `SECTION_HEADING`, `Tooltip`, `CONFIRM_GUARD_MS` (`lib/jobList.ts`), the failure line look of `JobBlock` (`data-line-failure`).
+
+### 11.3 When it shows, heading and facts line
+
+- **In the tree for the whole run** of a job that has a change still ahead (states Running, Paused, Hold of that job), so nothing appears mid-job: until the stream reaches the next change's `M5` it shows that change's rows from bnmk's `offline()` view, every row Waiting and no button, and the heading adds "at line 1,482" 12 px `--panel-muted-fg`; from `M5` on it shows `Status.change` live. After the last change is released it leaves with nothing ahead. It grows above the toolbar, so the toolbar never moves (`0118` W2). It shows **only the next change** (S7-C19).
+- **Heading row**, 28 px: `h4` "Tool change 1 of 2" 12 px semibold `--toolbar-icon` (`SECTION_HEADING`), 6 px, "T1 → T2" 12 px `--panel-muted-fg`; for scenario C's reference run before the first cut (ADR 5r7c decision 6) "Reference tool" and "T1"; at the right end the Tool change view toggle (slice 9; in slice 7 only when the description has a route, 13.1).
+- **Facts line**, 12 px `--panel-muted-fg`, not live: "Controller: " then only what the last status reported: the state word, "Z −2.000" (machine), "probe closed" while `Pn:P`, else "probe open", "door open" while `Door` or `Pn:D`, else "door closed". It never names the spindle or the motors (S7-C15).
+
+### 11.4 Row look
+
+One `<li>` per step; 28 px with one line, 44 px with a detail line; 4 px between rows; full width of the footer.
+
+- **Left to right:** a 20 px lead cell (state glyph, 16 px); the label 14 px `--toolbar-icon` (wraps to two lines in a narrow panel, never ellipsis); flex; after a confirm the word **confirmed** 11 px `--panel-muted-fg`; the **chip** (D26). Under the label, 12 px `--panel-muted-fg`, the detail line (a report or a setting, never prose).
+- **Chips**, 18 px high, 11 px, 6 px side padding, 4 px radius, ground transparent:
+
+| Chip | Border | Text | Name and tooltip |
+|---|---|---|---|
+| **Automatic** | 1 px `--toolbar-icon` at 60 % | `--panel-muted-fg` | "Automatic" |
+| **You** | 1 px `--toolbar-icon` | `--toolbar-icon`, semibold | "You confirm" |
+| **Controller** (slice 9) | 1 px dashed `--toolbar-icon` at 60 % | `--panel-muted-fg` | "Controller does this" |
+
+- **State glyphs** (lead cell):
+
+| State | Glyph | Row ground |
+|---|---|---|
+| Waiting (not yet current) | `Circle` 12 px, 1.5 px `--panel-muted-fg` | none |
+| Current, Automatic (the machine works on it) | `LoaderCircle` 16 px `--toolbar-icon`, `motion-safe:animate-spin` | `--value-fill`, 2 px inset left bar `--editor-accent` |
+| Current, You (waiting for you) | 8 px disc `--editor-accent` | as above |
+| Done (Automatic, from the report) / confirmed (You) | `Check` 16 px `--toolbar-icon` | none |
+| Failed | `TriangleAlert` 16 px `--destructive`; label in `--destructive` | none (`--destructive-soft` stays the armed-delete ground) |
+
+- **Words:** a confirmed You row says "confirmed", never "Done"; an Automatic row is done only on the report (S7-C12) and then shows the report in its detail line ("Controller: Z −2.000 machine"). Nothing in a row says "motors locked", "spindle off" or "drives held" (S7-C15).
+
+### 11.5 Rows per scenario
+
+The rows are ADR bnmk's `Row` set as the editor maps them from 5r7c's `ChangeSequence`, in this order; a step the description skips is not listed (S7-C19). Texts are exact (the editor's string table).
+
+| # | Label | Kind (`Row`) | Detail line | A | B | C | D |
+|---|---|---|---|---|---|---|---|
+| | *change hold* | | | | | | |
+| 1 | Stopped | Automatic (`Stopped`) | "Controller: Hold, queue empty" | yes | yes | yes | yes |
+| 2 | Z at safe height | Automatic (`ZSafe`) | "Controller: Z −2.000 machine" | yes | yes | yes | yes |
+| 3 | At change position | Automatic (`AtChangePosition`) | "Controller: X 150.000 Y 20.000 machine"; absent with "Where it stops" | if set | if set | if set | if set |
+| 4 | Spindle is off | You (`SpindleOff`) | none | yes | yes | yes | yes |
+| 5 | Motors are held | You (`MotorsHeld`) | "Your machine: $1 = 255, motors stay on" (D27) | yes | yes | yes | yes |
+| 6 | Tool is in | You (`ToolIn`) | "T2 · 3 mm ball" | yes | yes | yes | yes |
+| 7 | Probe clip is on the tool | You (`ClipOn`) | none | | yes | | yes |
+| 8 | Plate is in place | You (D28, Proposal) | B: "Plate at X 20.000 Y 20.000 machine"; D: "On the stock, at its centre" | | yes | | yes |
+| 9 | Z is set | You (`ZIsSet`) | none (the operator zeroes Z in the Jog tab) | yes | | | |
+| 10 | Measure the tool | You (`Measure`), carries **Measure** | B: "Plate at X 20.000 Y 20.000"; C: "Sensor at X 288.000 Y 15.000"; D: "Above the stock's centre" | | yes | yes | yes |
+| | *measure hold* | | | | | | |
+| 11 | Probe touched | Automatic (`ProbeTouched`) | "Controller: Z −42.150 machine" | | yes | yes | yes |
+| 12 | Work Z set | Automatic (`ZSet`) | "Controller: work Z offset −57.150" | | yes | | yes |
+| 13 | Length stored | Automatic (`LengthStored`) | "T1 is the reference tool" (the reference run) or "Controller: TLO −1.250" | | | yes | |
+| 14 | Probe clip is off | You (`ClipOff`) | none | | yes | | yes |
+| 15 | Release | You (`Release`), carries **Release** | "Resumes with T2 · 3 mm ball" | yes | yes | yes | yes |
+
+- **When You rows are offered** (S7-C13, bnmk decision 3): rows 4 to 10 stay Waiting until `Stopped` is done and, when the controller sends `A:`, the report shows no spindle; then they become current one at a time, top down. Until then the hold shows only its Automatic rows as Waiting or current.
+- **A jog or Home during the wait** resets row 3 to Waiting (S7-C14) and changes no confirmed row. Row 3 is done again on the next report at the change position; the guide never moves the head back by itself.
+- Rows 11 to 15 are listed from the start (Waiting) so the whole change is visible; they become live after the Measure press. Scenario A's change hold is its last hold: after row 9 comes row 15.
+
+### 11.6 Buttons in rows, Release and Resume
+
+Only the **current** row carries a button, 4 px under its label, left-aligned with it (`Button size="bar"`).
+
+| Row | Button | Look and glyph | Name | Sends |
+|---|---|---|---|---|
+| You rows 4 to 9 and 14 | **Confirm** | primary, `Check` | "Confirm: Spindle is off" | `ConfirmChangeRow` (nothing to the controller; logged in `admin.log`, S7-C20) |
+| 10 | **Measure** | primary, `ArrowDownToLine` | "Measure: to the sensor at safe Z, then probe" (plate: "to the plate …"; D: "above the stock …") | Resume of the change hold: the measuring lines (D29) |
+| 11 failed | **Retry probe** | secondary, `RotateCcw` | "Retry probe" | bnmk Retry: `$X`, Z to the safe Z, the probe lines again (S7-C9) |
+| 15 | **Release** | primary, `Play` | "Release: resume the job with T2 · 3 mm ball" | Resume of the last hold (S7-C16) |
+
+- **Guard:** each button ignores presses for `CONFIRM_GUARD_MS` (400 ms) after it appears, so a double press never confirms two rows.
+- **Greyed** (bar rule: `aria-disabled`, 40 %, Tab stop and tooltip kept, cause as tooltip line 2 and description): Measure and Retry probe with "Homing", "Jogging" and the connection causes; Retry probe is not greyed in Alarm, because it sends its own `$X` (bnmk decision 6). Confirm and Release are never greyed while current.
+- **Resume in the toolbar** (`components/panel/MachineToolbar.tsx`) is the same command (D29): greyed "Confirm the tool change first" until row 10 or row 15 is current, then it does what that row's button does. If the connector still refuses with `ChangeNotConfirmed` (its rows and the app's view differ for a moment), the job block's failure line names the first open row: "Not resumed: Spindle is off is not confirmed."
+- No un-confirm (Proposal): a wrong confirm is undone by Stop, which ends the change (S7-C17).
+
+### 11.7 States of the guide
+
+| State | Rows | Buttons | Failure block (under the failed or current row) |
+|---|---|---|---|
+| Machine on its way (rows 1 to 3) | current Automatic row spins | none | none |
+| Waiting for you | the current You row has the disc and the `--value-fill` ground | Confirm | none |
+| Measuring | rows 11 to 13 tick by the report | none; Stop in the toolbar | none |
+| Probe is already closed (S7-C10, `Failure::ProbeClosed`; read here as checked at the Measure press, before the probe line, for the architect to confirm against bnmk decision 6) | row 10 current again, nothing moved | Measure (a new press; nothing moves by itself when `Pn:P` clears) | `TriangleAlert` 12 px + "Probe is already closed." 12 px `--destructive`; line 2 "Open the probe, then Measure again." 12 px `--toolbar-icon` |
+| Probe did not touch (S7-C9) | row 11 failed, label "Probe did not touch"; confirmed rows stay (D34) | Retry probe; Jog (toolbar), Home (toolbar), Stop | line 1 "Probe did not touch." `--destructive`; line 2 the controller's words 12 px `--panel-muted-fg` ("ALARM:5, probe fail: no contact"); line 3 "Check the clip and the plate, then Retry probe or Stop." 12 px `--toolbar-icon` |
+| Ready to release | row 15 current | Release; toolbar Resume enabled | none |
+| Ended: Stop, connection lost, another alarm, door (S7-C17) | the guide leaves the tree with the change; every You row is cleared | | the job block's line says the state as built ("Stopped", "Alarm", "Door open"); a later start of this change begins at row 1 |
+| Not connected, browser build | no guide (the footer shows its connection notice as built) | | |
+| Older connector (`SubmitChangePlan` answered `UnknownType`, bnmk decision 2) | no guide: A, B and D run as plain holds as today (the job block's Paused line, Resume) | | scenario C is not started: the job block's failure line (the `notStartedLine` pattern) "Not started: Tool length sensor needs a newer connector." |
+| Member (S7-C20) | rows as the owner's, read-only | none: the current You row shows "Waiting for an owner" 11 px `--panel-muted-fg` in the button's place; Release is absent; toolbar Resume greyed "An owner releases the tool change" | failures as above without the Retry button |
+
+### 11.8 Live regions and focus
+
+- **One pair of regions** for every tool-change announcement, at app level: new `components/ToolChangeAnnouncer.tsx` in `App.tsx` (sr-only `role="status"` and `role="alert"`), fed by the state machine. The guide, the Tool change pane and the trial have none of their own (D36). `ControlsBody`'s regions keep saying the job states as built, **except** that its polite region stays quiet while `Status.change` is present (one more case in its `quiet` condition), so "Paused at line 1,482: Tool change: …" is not said on top of "Tool change 1 of 2, T1 to T2".
+- **Polite, once each:** the start ("Tool change 1 of 2, T1 to T2"); every time a You row becomes the current one ("Waiting for you: Spindle is off"); row 10 current ("Waiting for you: Measure the tool"); row 15 current ("Waiting for you: Release"). Automatic rows ticking are **not** announced, one by one or at all.
+- **Alert, once:** "Probe did not touch. ALARM:5, probe fail: no contact", "Probe is already closed", and the ending ("Tool change ended: Stopped").
+- **Focus never moves by itself** (the operator may be jogging or typing): a report, a row becoming current or the guide appearing leaves the focus where it is. Exception: a **key** press on Confirm moves the focus to the next row's button when that row is a You row; otherwise to the `<ol>` (`tabIndex -1`), never to the page. When the guide leaves with the focus inside, the focus goes to the toolbar's current button (`focusToolbar`).
+
+### 11.9 Keyboard and names
+
+- **Tab order:** the job block, the Tool change view toggle, the current row's button, the job list, the toolbar. Rows themselves are not Tab stops. Enter and Space press. No shortcut.
+- `<section aria-labelledby>` the heading; `<ol aria-label="Tool change 1 of 2 steps">`; the current `<li>` has `aria-current="step"`; each row is read as label, chip name, state, detail: "Spindle is off, You confirm, waiting for you", "Z at safe height, Automatic, done, Controller: Z −2.000 machine", "Probe did not touch, Automatic, failed".
+
+### 11.10 Set up steps of slice 7 (mill only)
+
+After Test runs (section 8), for a mill profile; a laser profile gets none of them. Step behaviour as section 2.3 (one current step, done steps as summary buttons, answers stored on Next). The footer counts the steps present (2.2): with scenario A "Step 6 of 7", with B, C or D "Step 6 of 8".
+
+**Step 6 "Tool change".**
+
+- Only while the controller was not read this session: a first line "Not read yet." 12 px `--panel-muted-fg` and **Read** (the Settings Read, secondary, `Download`), so positions are checked against the read travel; without a read they are checked against the profile's work area and Z travel.
+- "How do you change tools?" a radiogroup of five rows, one column: SetupTab's `Cards` gains a one-column list layout (36 px rows: glyph 16 px, label 14 px, note 11 px `--panel-muted-fg` on the same line; chosen: `--value-fill` ground, 2 px inset left bar `--editor-accent`, `aria-checked`), not a new component:
+
+| Label | Note | Glyph |
+|---|---|---|
+| Manual | no measuring | `Hand` |
+| Touch plate | at a position | `CircleDot` |
+| Tool length sensor | fixed on the bed | `Target` |
+| Plate on the workpiece | top of the stock | `ArrowDownToLine` |
+| Tool changer | ATC (slice 9; absent before) | `Cylinder` |
+
+- For Touch plate, Tool length sensor and Plate on the workpiece, under the list: **Probe feed** `EntryField` 152 px (label inside, unit "mm/min") and 4 px later **Max distance** `EntryField` 152 px (unit "mm"); refused outside 1 to 1,000 mm/min and 1 mm to the Z travel.
+- **I don't know** (safe guesses only): no scenario picked: **Manual** (the operator zeroes by hand, today's behaviour); probe feed empty: **50 mm/min** (Proposal; slow is the safe side); max distance empty: the S7-C8 bound of ADR 5r7c decision 5, safe Z minus (Z minimum plus the plate thickness) (the writer's own bound, so the guess never reaches further than the writer would). They reach the profile only when the description is stored (below).
+- Summary: "Manual", "Tool length sensor · 50 mm/min, at most 30 mm".
+
+**Step 7 "Change position"** (every scenario).
+
+- **Safe Z**: `EntryField` 152 px, label "Safe Z" inside, unit "mm", 3 decimals, then the 11 px word "machine" (D25); empty until typed or set (the description's `safe_z`, ADR 5r7c; it is not the work-Z Change height of the Machines tab). 4 px later **Set from here** (secondary bar button, `LocateFixed` + "Set from here", named "Set the safe Z from here": the reported machine Z).
+- "Where does the head go for a change?" `ToggleGroup` **Where it stops** \| **At a position** (default Where it stops: no XY move). At a position adds **X** and **Y** `EntryField`s 112 px (unit "mm"), the word "machine", and **Set from here** "Set the change position from here".
+- The **jog pad** under the fields: the `JogPad` of section 6 (`components/machinePane/JogPad.tsx`, one component, the pane's `useMachineControls` model), with its step block and readout, without Points and Devices. The footer carries **Stop** (8.8 rule) while this step is current; mouse presses keep the focus (0.6).
+- **No I don't know** (a guessed safe Z or position is not safe). **Next** is greyed "Not everything answered" until Safe Z has a value. **Skip** (secondary): see "When the description is stored" below. Summary after Skip "As today".
+- Refusals in the field (`EntryField`'s refusal, S7-C4 words): "Safe Z is above the machine's Z travel.", "X 420.000 is outside the travel (0 to 300 mm)."; Set from here for the safe Z is refused under S8-C12 (slice 8, section 12.4).
+- Summary: "Safe Z −2.000 · where it stops", "Safe Z −2.000 · X 150.000 Y 20.000".
+
+**Step 8 "Plate position" (B), "Sensor position" (C) or "Plate on the workpiece" (D).**
+
+- B: "Where is the plate?" **Plate X**, **Y** `EntryField`s 112 px + **Set from here** ("Set the plate position from here"); **Plate thickness** `EntryField` 112 px (unit "mm").
+- C: "Where is the sensor?" **Sensor X**, **Y** + **Set from here** ("Set the sensor position from here"); **Top** `EntryField` 112 px + **Set from here** ("Set the sensor's top from here", the tool tip resting on the sensor; 5r7c `Sensor.top`). Each group ends with "machine".
+- D: **Plate thickness**; "Where does the tool touch the plate?" `ToggleGroup` **Stock centre** \| **At a position** (default Stock centre, 5r7c `OnStock { at: None }`); At a position adds **X**, **Y** `EntryField`s 112 px in work coordinates (the word "work" after them), checked inside the stock at write time (D31).
+- The jog pad and Stop as step 7 for B and C (D has no machine position to take).
+- **Skip** (secondary) instead of I don't know: a guessed position or thickness is never safe. **Next** is greyed "Not everything answered" until every field has a value.
+- **Set from here** shows the numbers it stored in the fields (S8-C11); greyed (bar rule) with the 7.10 causes: the connection causes, "Not available in the browser", "A job is running", "The machine is in Alarm", "The machine is on hold", "Homing", "Jogging", "Home first" (`$22=1` and not homed). It takes the position only while Idle (qhxy decision 6). Owner only by construction (Set up).
+- Summary: "X 288.000 Y 15.000 · top −45.000", "X 20.000 Y 20.000 · plate 15.000 mm", "Plate 15.000 mm · at the stock's centre".
+
+**When the description is stored.** The answers of steps 6 to 8 are kept in the assistant as they are given (2.3), but the profile's description (`change_setup`, ADR 5r7c decision 1, whose parts are all required) is written **once**, at Next of the last tool-change step of the scenario: step 7 for A, step 8 for B, C and D. **Skip** on any of these steps writes no description, and an existing one is left as it was; with none, tool changes stay exactly as today (the Machines tab's Change height and `M0`, 5r7c decision 2). The skipped step's summary reads "As today". So a half description never exists.
+
+**Keyboard and names (all three steps):** as 2.5; Tab order inside step 7: Safe Z, its Set from here, the Where strip (one stop), X, Y, their Set from here, the pad (its built order), Next; the scenario list is one radiogroup stop named "How do you change tools?"; rows named label and note ("Tool length sensor, fixed on the bed").
+
+### 11.11 Canvas markers
+
+While a Set up step of 11.10 or 12 is current, or the guide shows, on the active page when its profile is the pane's: the change position as the user-origin cross of `0118` W46 with "Change position · safe Z −2.000" 11 px (spike `05`); the plate or sensor as a 12 px ring with a centre dot and "Plate" / "Sensor" 11 px; D's touch point as a 6 px dot on the stock with "Plate". Screen-constant, 1 px `--toolbar-icon` over `--selection-casing`, never exported (the 7.13 rules). The marker of the guide's current row's target turns `--editor-accent`.
+
+### 11.12 Play bar and 3D preview tool line (S7-C18)
+
+While Play stands at a change, the tool line (`lib/playSecondLine.ts`, read by `components/PlayBar.tsx` and `components/cnc3d/PanelFooter.tsx`) reads "Tool change 1 of 2 · T1 → T2: " and the step labels of 11.5 joined by " · " in the same order and words (from the same core table); it is cut with an ellipsis, whole in the tooltip and in the line's existing polite region (D32). Outside a change the line is as built.
+
+### 11.13 Machines tab, other dialects, Output checks
+
+- **GRBL family profiles** (the pane exists): the Machines body's Probe switch and its fields (`0161` 21.4, `MachineBody.tsx` `SWITCH_GLYPHS.probe`) are replaced, **while the profile has a description**, by one plain line "Tool change: Touch plate" (the scenario's label; Proposal), because the description is set up in one place; without a description they stay as built (the old `probe` key keeps its meaning, 5r7c decision 2). **Change height** stays a Machines field in every case (work Z: jobs without a description, Points' Go to).
+- **Other CNC dialects** (export only, no pane): the Probe fields stay as built, and one plain 12 px `--panel-muted-fg` line under them reads "Tool change scenarios: Manual only, no live link" (S7-C21, Proposal).
+- **Output checks** (the Output group's warn lines, `components/panel/OutputChecks.tsx`), each with `TriangleAlert` and no job file written (S7-C4): "Plate on the workpiece needs a stock on this page." (D31, 5r7c `SetupError::NoStock`), "The touch point lies outside the stock.".
+- **Export report** of a scenario C job (5r7c decision 7), a state row of the export's report: "Scenario C: tool length is applied only through the Curvyo connector".
+
+## 12. Slice 8: Machine database and the assistant's further steps
+
+Owner only (a member has no Set up tab, S8-C16). Nothing in these steps moves the machine without a press on a named button (S8-C13), and nothing is written to the controller without Write.
+
+### 12.1 Step list after slice 8
+
+| # | Mill (scenario C) | Laser |
+|---|---|---|
+| 1 | What it looks like (with the database, 12.2) | What it looks like (with the database) |
+| 2 | Drives and frame | Drives and frame |
+| 3 | Limit switches | Limit switches |
+| 4 | Safe values (entry values, 12.3) | Safe values |
+| 5 | Test runs | Test runs |
+| 6 | Tool change | Save as machine (12.6) |
+| 7 | Change position | |
+| 8 | Sensor position (with the route, 12.4) | |
+| 9 | Trial run (12.5) | |
+| 10 | Save as machine | |
+
+Scenario A has no step 8; B has "Plate position" with a route, D "Plate on the workpiece" without one. Calibrate (slice 11) joins after Test runs when it lands; the footer always counts the steps present.
+
+### 12.2 Step 1: the database
+
+```
+SetupStep "What it looks like"     components/machinePane/SetupTab.tsx
+├─ SearchField                     components/ui/search-field.tsx, "Search machines", full width
+├─ entry list                      role="radiogroup" aria-label="Machines in the database", max 216 px, own scroll
+│  └─ entry row × n                name · controller · area · source
+├─ picked block                    "Sets: …" · source line (only after a pick)
+├─ "Or by its build"               12 px semibold, then the slice 1b questions (2.2)
+├─ Similar line                    "Similar to: Generic 3018" · source · X
+└─ actions                         Next · I don't know
+```
+
+New: `lib/machineDatabaseView.ts` (decodes the entries the core embeds, S8-C2). The list, picked block and Similar line are part of `SetupTab.tsx`'s step 1 body; split it into `components/machinePane/DatabasePick.tsx` (Proposal) because `SetupTab.tsx` is at 436 lines.
+
+- **List:** the entries of the profile's kind (laser or mill) whose controller is in the GRBL family (the pane exists only for those, 0.1; entries for other controllers are not listed, Proposal), sorted by name, filtered as one types by name, vendor and controller (case and accent blind). Empty search shows all of the kind. No match: "No machine matches “volks”." 12 px `--panel-muted-fg` in the list's place.
+- **Entry row**, 52 px: line 1 the name 14 px `--toolbar-icon`, the controller 11 px `--panel-muted-fg` right-aligned ("grblHAL"); line 2 12 px `--panel-muted-fg` "792 × 845 mm · Z 100 mm"; line 3 11 px `--panel-muted-fg` "Source: Sienci LongMill MK2 Assembly Manual, section 4" (the entry's first source; "and 2 more" when it has more), ellipsis, whole in the tooltip. Chosen: `--value-fill` ground, `Check` 16 px at the right, `aria-checked`. Named "Sienci LongMill MK2 30 × 30, grblHAL, 792 by 845 mm, source Sienci LongMill MK2 Assembly Manual".
+- **Picked block** (after a pick), 12 px `--panel-muted-fg`: "Sets: output grblHAL · work area 792 × 845 mm · Z travel 100 mm · spindle 10,000 to 30,000 rpm · tool change: Manual" (what Next will store in the profile, the Output dialect included when the entry's controller differs from the profile's; content, not a hint), then every source of the entry, one line each: title, section, and the URL as plain selectable text, never a link (nothing is opened or fetched; Proposal).
+- **A pick** fills the build questions from the entry (cards checked), steps 2 and 3 and the tool-change steps with the entry's values (all still changeable), and its vendor settings become changed rows (12.3). It sends nothing (S8-C7, D30). Changing a build card after a pick turns the pick into "Similar to" (Proposal).
+- **Similar line** (no pick, S8-C8), under the build questions, 28 px: "Similar to: Generic 3018" 14 px `--toolbar-icon`, its source 11 px `--panel-muted-fg` under it, and a 24 px plain `X` button "Use no similar machine" (the classes of slice 1b apply). Picking a list entry replaces it; it is recomputed when a build answer changes. No similar entry: no line.
+- **I don't know** keeps answers already given, picks no entry and no Similar machine (Proposal: the class guess is the conservative one).
+- **Empty database** (a build without entries): search, list and Similar line are absent; the step is slice 1b's.
+- Summary: "Sienci LongMill MK2 30 × 30", "Moving gantry · light desktop · similar to Generic 3018".
+- **Tab order:** search field, the list (one radiogroup stop; Up and Down move and choose, Home and End; typing in the search field never moves the choice), the Similar line's X, the build questions, Next, I don't know.
+
+### 12.3 Step 4: entry values
+
+Safe values (2.4) as built; a row whose proposal comes from the entry shows **"from manual"** 11 px `--panel-muted-fg` after `$n` (the `RowNote` slot of `SettingRows.tsx`), with the full source (title, section, URL) as its tooltip and description. Caps of rule S2 apply as before; a capped entry value reads as any capped proposal.
+
+### 12.4 Step 8: the route and the fixture check (B and C)
+
+Under the position fields of step 8 (11.10), before the jog pad. The fixture check and the safe Z refusal (S8-C12) need a page: they use the **active page when its profile is the pane's**, its stock and fixtures, and the work offset the controller reported (qyhc decision 4). With no such page, one 12 px `--panel-muted-fg` line says "Legs not checked: the active page uses another machine." and Set from here for the safe Z takes the value unchecked.
+
+- **"Route at safe Z"** 12 px semibold, then one 28 px row per waypoint (`role="list"`): the number 11 px `--panel-muted-fg`, "X 150.000 Y 292.000" 12 px `--toolbar-icon` tabular, flex, a 24 px `Trash2` "Delete waypoint 2" with the **inline delete confirm** (`useDeleteArm`: the first press arms, the row turns `--destructive-soft`, the trash a filled `--destructive` square; the second removes; 400 ms guard, 4 s, Escape and focus leaving disarm). After removal the focus goes to the next row, else the previous one, else Add waypoint here.
+- **Add waypoint here** (secondary bar button, `Plus`): appends the head's reported machine X Y; greyed with the Set from here causes (11.10) and "100 waypoints at most" (Proposal). No reorder (Proposal): delete and add again.
+- **Leg check** (S8-C10, ADR qyhc decision 4), one line per flagged leg under the list: `TriangleAlert` 12 px `--destructive` + "Leg 2 passes Clamp 3 below the safe Z." or, for a fixture whose height is not known (every fixture until slice 15), "Leg 2 passes Clamp 3; its height is not known." 12 px `--destructive`, then **Add a waypoint** (secondary bar button) that inserts the head's reported position between that leg's ends. Never a refusal: Next stays enabled. With no work offset known the legs are not checked, and one 12 px `--panel-muted-fg` line says "Legs not checked: no work offset known."
+- **Safe Z from here refused** (S8-C12) in the field's refusal look: "Z −38.000 is lower than the stock (its top plus 5 mm is −33.000)." (the first conflict, by name).
+- **Canvas:** the route as a 1 px dashed `--editor-accent` line (4 on 4) from the change position through the numbered waypoints (16 px white discs, 1 px `--editor-accent`, 11 px numbers) to the sensor (spike `07f`); a flagged leg 1.5 px dashed `--destructive` (2 on 2) with a `TriangleAlert` 12 px in a 16 px white disc at the crossing, so colour is never the only mark.
+
+### 12.5 Step 9: Trial run (S8-C13, S8-C14)
+
+```
+SetupStep "Trial run"              components/machinePane/TrialRunStep.tsx (new)
+├─ speed line                      "At 1,250 mm/min, a quarter of the rapid"
+├─ checklist                       the 8.5 look
+├─ <ol> ToolChangeRows             one row per leg (11.4 look)
+├─ failure block                   11.7 look
+└─ actions                         Skip
+SetupTab footer                    "Step 9 of 10" · Stop
+```
+
+- **Speed line**, 12 px `--panel-muted-fg`: the lower of the profile's rapid and 25 % of it (Proposal of S8-C13).
+- **Checklist** (8.5 look, statements the maker confirms): "The spindle is off."; B and D: "The probe clip is on the tool and the plate is in place."; "Nothing on the bed stands above the safe Z."; "My hand is on the emergency stop.". The boxes clear when the trial ends.
+- **Legs** (one row each, Automatic chip, detail the target): "Up to safe Z −2.000", "To the change position", "To waypoint 1", "To waypoint 2", "To the sensor", "Probe down, at most 30 mm" (qhxy's `ProbeZ`), "Back up to safe Z". The current leg's row carries **Run leg 3** (primary, `Play`, named "Run leg 3: to waypoint 1"); a press runs that one leg and stops at its end; each leg first raises Z to the safe Z. Greyed with the 8.9 causes and "Not everything confirmed".
+- **Probe did not touch** (S8-C14): the probe row fails as 11.7 (controller's words, "Check the clip and the plate, then Start again or Skip."); the trial ends and never continues; the button becomes **Start again** (secondary, `RotateCcw`, runs leg 1).
+- **Stop** in the footer (8.8 rule) while the step is current; Stop or a Hold, Alarm or the pane losing the focus ends the trial; it starts again at leg 1.
+- **Skip** (no I don't know). Summary: "Tried · probe touched at Z −42.150", "Not tried".
+- Announcements through 11.8 ("Leg 3 done" is not said; a failure is).
+
+### 12.6 Save as machine (S8-C15)
+
+- **Name**: `EntryField` as text, 228 px, label "Name" inside, prefilled with the profile's name; commits on blur as the Machines tab's rename (one step "Rename machine").
+- **Save as machine** (primary, `Save`): marks the assistant finished; the profile is the machine-list entry (every answer is already stored, 2.3); nothing is written to the controller. Summary "Saved as Volksfräse 1000".
+- **Share as a file…** (secondary, `Share`): the system save dialog, default "<name>.toml", the database's entry shape with `source` "own measurements". No notice after saving; a failure shows the Settings failure line "Volksfräse 1000.toml could not be written."
+- No I don't know, no Skip (it is the last step).
+
+### 12.7 Member
+
+No Set up tab (D6), so no pick, steps, Set from here or Save (S8-C16). A member's Settings tab shows entry-proposed changed rows only if an owner left them (they are the profile's), read-only as 1.7.
+
+## 13. Slice 9: ATC and the Tool change pane
+
+grblHAL first (Frage vpxk A). Path (1) "written moves" and path (2) "controller macro". The pane is the answer to Frage 5ap8 (A: its own pane kind).
+
+### 13.1 Opening the pane
+
+- **Pane kind** `"tool-change"` in `lib/sidePaneStore.ts` (`PaneKind`; ADR qyhc decision 5's `toolChange { profileId }`), claimed and released as `cncPanelStore` does: it is the one side pane, so **opening it closes the Machine pane** (which disarms every device, 9.8) or the 3D preview. New store `lib/toolChangePaneStore.ts` (open, view state); mounted in `App.tsx` beside `CncPreviewPane`, `minimums = { pane: 360, drawing: 360 }`, default split 488 px, divider "Tool change view width", Full view and Close as the 3D preview.
+- **It never opens by itself.** Two toggles open it, both new `components/toolChange/ToolChangeToggle.tsx` (a copy of `components/cnc3d/PreviewToggle.tsx`: 28 x 28, glyph `Route` 16 px, tooltip and name "Tool change view", `aria-pressed`, `aria-controls` the pane's id, the pressed look):
+  - in the Operations tab, 4 px left of the 3D preview toggle, while the page is a CNC page whose profile's description has a changer or a route and the job has at least one change;
+  - at the right end of the guide's heading row (11.3), while the change has a changer or a route.
+- A mouse press returns the focus as the toggles do; a key press moves it to the pane's step list.
+
+### 13.2 Component tree
+
+```
+ToolChangePane                     components/toolChange/ToolChangePane.tsx (new, ADR qyhc), <section role="region" aria-label="Tool change view">
+├─ header                          "Tool change" · subject · Full view · Close (CncPreviewPane's header)
+├─ check lines                     one per flagged leg · Raise safe Z
+├─ body                            plan and steps, side by side from 640 px
+│  ├─ ToolChangePlan               components/toolChange/ToolChangePlan.tsx (new), SVG top view of ToolChangeView
+│  │  └─ legend
+│  └─ ToolChangeRows               components/panel/ToolChangeRows.tsx (11.2), <ol aria-label="Tool change steps">
+└─ footer                          "Leg 6 of 8 · To the sensor" · source word · Stop
+```
+
+### 13.3 Header and check lines
+
+- **Header** 44 px as `CncPreviewPane`: "Tool change" 14 px semibold `--toolbar-icon`, 8 px, the subject 12 px `--panel-muted-fg` with ellipsis: during a job "T1 → T2 · grblHAL ATC · 8 legs", without a job "Generic GRBL router copy · ATC · 8 legs" (manual with a route: "· Tool length sensor · 4 legs"); Full view / Split view; Close "Close tool change view".
+- **Check lines** (S9-C4, ADR qyhc decision 4), under the header, 8 px padding, one per flagged leg, 12 px `--destructive` with `TriangleAlert` 12 px, not live: "Leg 8 passes Fixture 5 less than 5 mm above its top." (known top), then (owner only) **Raise safe Z** (secondary bar button, `ArrowUpToLine`, named "Raise safe Z of this change to −10.000"), which raises the safe Z of that change in the written job to the top plus 5 mm; nothing changes until the press. An unknown top (every fixture until slice 15): "Leg 8 passes Fixture 5; its height is not known." and no Raise safe Z. With no work offset known: one 12 px `--panel-muted-fg` line "Legs not checked: no work offset known." The job is written either way (permit over refuse).
+
+### 13.4 Plan (top view)
+
+`<svg role="img">` named "Top view, work area 300 by 330 millimetres, 6 pockets, sensor at X 288 Y 15, 8 legs"; it is not focusable and holds no control. Aspect of the work area, fit to its column with 12 px padding; origin by the profile's corner.
+
+| Element | Look |
+|---|---|
+| Work area | white ground, 1 px `--toolbar-icon`, "Top view · work area 300 × 330 mm" 11 px `--panel-muted-fg` above |
+| Stock | the `5mrn` board look of the canvas, "Stock" 11 px |
+| Fixtures and keep-outs | the `0102` fixture look; keep-out 1 px dashed `--panel-muted-fg` (3 on 2) round it, "Clamp 1 · 20" (name · height in mm) 11 px |
+| Pockets | 20 px circles, 1 px `--toolbar-icon`, the number 11 px; the two pockets of this change ringed 2 px `--editor-accent`; occupancy is never drawn (no report) |
+| Sensor | 16 px ring with a centre dot, "Sensor X 288 Y 15" 11 px |
+| Legs Curvyo writes | 1.5 px solid `--editor-accent`, arrowhead at the leg's end |
+| Legs the controller runs (path 2) | 1.5 px dashed `--toolbar-icon` (4 on 3), arrowhead |
+| Leg numbers | 16 px white disc, 1 px border in the leg's colour, 11 px number; current leg: `--editor-accent` fill, white number; done legs at 50 % |
+| Flagged leg | 1.5 px dashed `--destructive` (2 on 2) and a `TriangleAlert` 12 px in a 16 px white disc at the crossing |
+| Head | the `0029` section 5 head ring at the reported position (live) or the played position (Play) |
+| Labels | 11 px with a 2 px `--selection-casing` halo |
+| Legend (under the plan) | three 11 px items: solid line "Curvyo writes", dashed line "Controller does this (as configured)", dashed box "Keep-out, height in mm" (names of marks, from spike `06`) |
+
+Hovering or focusing a row in the step list draws its leg 2.5 px and its disc filled (Proposal). No zoom, no pan.
+
+### 13.5 Step list
+
+The rows of 11.4 (same component, same core table, same words in the guide and the pane, S7-C18). Path (1), written moves (S9-C2, ADR qyhc decision 2), with its three holds:
+
+| Label | Kind | Detail line |
+|---|---|---|
+| Stopped | Automatic | "Controller: Hold, queue empty" |
+| Z at safe height | Automatic | "Controller: Z −2.000 machine" |
+| T1 to pocket 1 | Automatic, leg disc | "Controller: X 20.000 Y 310.000 machine" |
+| Tool is out of the holder | You (always: no tool detection, qyhc decision 2), carries **Confirm and continue** | "Setting: ATC: no tool detection" |
+| Pick T2 from pocket 2 | Automatic, leg disc | report |
+| Tool is in the holder | You, carries **Confirm and continue** | "Setting: ATC: no tool detection" |
+| To waypoint 1 … / To the sensor | Automatic, leg disc each | report |
+| Probe touched | Automatic | report |
+| Length stored | Automatic | "Controller: TLO −1.250" |
+| Release | You, carries **Release** | "Back along the route, then T2 · 3 mm ball" |
+
+- **Confirm and continue** (primary, `Play`, named "Confirm: Tool is out of the holder, and continue"): the last You row of an intermediate changer hold confirms the row and resumes that hold in one press (ConfirmChangeRow, then Resume; Proposal), so a hold never needs a second, unnamed button. The 400 ms guard applies.
+- The route back and the spin-up run after Release; they are not rows (nothing waits on them).
+
+Path (2), controller macro (S9-C16): the configured sequence "T1 back to pocket 1", "Pick T2 from pocket 2", "To the sensor", "Probe touched", "Length stored", each with the **Controller** chip and the glyph `CircleDashed` 16 px `--panel-muted-fg`, never Done by Curvyo; the facts line (11.3) carries the reported state, tool number, position and offset ("Controller: Run · T2 · X 288.000 Y 160.000 · TLO −1.250"). With SIM-T4 (#55) the marks follow the reported moves (S9-C9) and a row may then turn done.
+
+- A leg row has its 16 px leg disc (13.4) between the state glyph and the label, so list and plan match.
+- In the pane the **Confirm**, **Retry** and **Release** buttons are the guide's (one command each, 11.6); while a "You" row waits, no other row moves the machine (S9-C18).
+
+### 13.6 Failures (S9-C20)
+
+Each failure code has one string; the failed row takes the 11.7 failed look and the failure block under it: line 1 the string (`--destructive`), line 2 the controller's words (`--panel-muted-fg`), line 3 the button where the table offers one. The job does not resume in any of them.
+
+| Failure | Line 1 (exact) | Retry | Ways forward |
+|---|---|---|---|
+| Sensor not triggered (S9-C6, S9-C12) | "Sensor not triggered at X 288.000 Y 15.000. Jog to check the sensor, then Retry or Stop." (path 2 drops the position when not reported) | **Retry** (secondary, `RotateCcw`) | Jog, Retry, Stop |
+| Pocket empty (S9-C10) | "Pocket T2 is empty. Put the tool in the pocket, then Retry or Stop" | **Retry** | Retry, Stop; no motion is sent by Curvyo |
+| Tool not released (S9-C11) | "The old tool did not leave the spindle. Do not resume. Check the drawbar, then Stop" | none | Stop |
+| Probe did not touch (manual, 11.7) | "Probe did not touch." | **Retry probe** | Jog, Home, Retry probe, Stop |
+| Any other changer failure (qyhc `ChangerStopped`) | "The tool changer stopped. Check the changer, then Stop." | none | Stop |
+| Stopped, connection lost, alarm, door, e-stop (S9-C19) | "Stopped at leg 6 · To the sensor, X 288.000 Y 160.000 Z −2.000." ("Connection lost at …", "Alarm at …: <words>", "Door open at …") | none | the rows' You confirmations are cleared; nothing resumes |
+
+The tool number and offset the pane shows are always the reported ones after a failure (S9-C13), never an assumed value.
+
+### 13.7 Footer and Stop
+
+32 px, `border-t` `--toolbar-icon` at 25 %, 12 px side padding. Left, 12 px `--toolbar-icon`, not live: "Leg 6 of 8 · To the sensor" (or the current row's label, or "8 legs" with nothing in play); after it, 12 px `--panel-muted-fg`, the source: "Live from the controller", "Toolpath Play" (S9-C17, the Play bar drives the pane, D35) or "Configured". Right: **Stop**, the 6.5 button (the Operations Stop, `model.command("stop")`), enabled while the Operations Stop is, greyed "Nothing to stop" otherwise; shown to the roles the Operations toolbar shows it to.
+
+### 13.8 States of the pane
+
+| State | Plan | Steps | Footer |
+|---|---|---|---|
+| No job, not connected, browser build | the configured route, no head | every row Waiting | "8 legs · Configured" |
+| Toolpath Play at a change (no controller) | the played head moves along the route | the played row current | "Leg 3 of 8 · … · Toolpath Play" |
+| Job running, before the change | the configured route, head live | Waiting | "Live from the controller" |
+| In the change, Automatic | current leg filled, head live | as 11.7 | "Leg 6 of 8 · To the sensor · Live from the controller" |
+| Waiting for you | | current You row with Confirm | |
+| Failed | the head where it stopped | failure block (13.6) | the failure's short form "Stopped at leg 6" |
+| Member (S9-C18) | as the owner's | read-only: "Waiting for an owner", no Confirm, Retry, Release or Raise safe Z | as the owner's |
+
+### 13.9 Set up steps for a changer (owner, mill)
+
+Picking **Tool changer** in step 6 shows Probe feed and Max distance as the probing scenarios do (11.10), and replaces steps 7 and 8 by:
+
+- **Step 7 "Tool changer":** "Who runs the change?" `ToggleGroup` **Curvyo writes the moves** \| **The controller's macro** (the macro greyed "Needs grblHAL" on another dialect); **Safe Z** with Set from here (as 11.10); for written moves the drawbar (qyhc decision 1): "Drawbar opens with" `ToggleGroup` **M7** \| **M8** (it closes with `M9`, the only outputs GRBL has) and **Dwell** `EntryField` 112 px, unit "s". No I don't know (nothing here is safely guessed); **Skip** stores no changer. Summary "Curvyo writes the moves · drawbar M8, 1.5 s".
+- **Step 8 "Magazine":** one 28 px row per pocket (`role="list"`): "Pocket 1" 14 px; a **Tool** `EntryField` 64 px ("T", whole numbers, named "Tool in pocket 1"); "X 20.000 Y 310.000 · pick Z −60.000" 12 px `--panel-muted-fg` tabular; a 24 px `LocateFixed` "Set pocket 1 from here" (X Y and the pick Z from the reported position; pockets are approached vertically, qyhc); a 24 px trash with the inline delete confirm (12.4 rules). **Add pocket here** (secondary, `Plus`, the head's reported position, the next tool number). The jog pad and Stop as 11.10. Refusal lines (S9-C1), 12 px `--destructive` with `TriangleAlert`, Next greyed "Fix the pockets first": "Pocket 3 is within 1 mm of pocket 2.", "Pocket 4 is outside the travel.". **Skip** only. Summary "6 pockets".
+- **Step 9 "Sensor position"** with the route (11.10, 12.4); **step 10 "Trial run"** (12.5) with the path (1) legs of 13.5; for the controller's macro the trial step is not in the list until SIM-T4 (#55) lands (S9-C21, Proposal); **step 11 "Save as machine"**.
+
+### 13.10 Keyboard, focus and names
+
+- **Tab order in the pane:** divider, Full view, Close, each check line's Raise safe Z, the step list's current button, Stop. The plan is not a Tab stop; the step list is the plan's text equivalent.
+- Escape closes the pane (the font preview's rule) when the focus is not in a field; it never sends Stop.
+- Names: region "Tool change view"; list "Tool change steps"; rows as 11.9 with the leg number ("Leg 6, To the sensor, Automatic, current"). Announcements only through 11.8.
+- Closing with the focus inside: the focus goes to the toggle that opened it when it is in the tree, else to the canvas.
+
 ---
 
 # Appendix: later slices (not final)
 
-Kept from round 2 (spikes `05` to `08`) so the decisions are not lost. Each slice gets final notes like sections 1 to 10 before it is Ready. Where this appendix and sections 0 to 10 disagree, sections 0 to 10 win. The Jog tab, points, devices and test runs (former A3, A4 and the test-run parts of A7) are final in sections 6 to 10 and were removed here.
-
-## A5. Tool-change guide (`05-tool-change-guide`, unchanged)
-
-- **Where:** the guide lives in the Operations tab, not in the machine pane, so the new tabs do not touch it.
-- **Rows:** each step is marked Automatic or You.
-  - Automatic rows quote the controller's report.
-  - You rows say "confirmed", never "Done". Spindle stopped and motors hold are always You rows; motors hold quotes `$1`.
-- **Continue:** greyed until the last You row is confirmed.
-- **Implementer check:** grblHAL's `A:` field must be verified before any row relies on it.
-
-## A6. ATC sequence (`06-atc-sequence`, unchanged)
-
-- **Where:** a "Tool change" pane with a top-view plan, opened from the guide's `Route` toggle.
-- **Legs:**
-  - Solid legs are moves Curvyo writes. Dashed legs are "Controller does this (as configured)".
-  - The route bends around the clamps' keep-outs at safe Z.
-- **Leg check:** a warning, never a block. The spike shows "Leg 8 passes Fixture 5 at safe Z 40, below its height 45."
-- **Frage 5ap8 (answered by the customer 2026-12-13: A):** the plan view is its own "Tool change" pane.
-  - A: its own pane kind (as drawn).
-  - B: a Plan mode of the 3D preview.
-  - Recommendation and default: A.
-
-## A7. Set up tab: the assistant's later steps (`07a`, `07e`, `07f`)
-
-Steps 1 to 5 (What it looks like, Drives and frame, Limit switches, Safe values, Test runs) are final in sections 2 and 8. What follows applies to the later steps only (database, calibrate, tool change, sensor position, save as machine); each gets its number in the step list and in the footer ("Step n of m") when its slice lands, after Test runs.
-
-- **Step behaviour:** as section 2.3 (one current step, done steps as summaries, one **I don't know** per step).
-- **Stop:** every step that can move the machine (calibrate, sensor position) carries the footer **Stop** of section 8.8 while it is current.
-- **`07a` database (slice 8):** "What does your machine look like?" with a search over the machine database above step 1's cards. The spike shows the customer's example as "Volksfräse-style DIY mill"; the names are placeholders until the database exists.
-- **`07e` Tool change:** five scenarios, when the tool is measured, probe feed and max distance.
-- **`07f` Sensor position:**
-  - Sensor X, Y and Safe Z, each with Set from here (the `LocateFixed` action of section 7.5).
-  - Route waypoints with an inline-delete trash: the armed row turns soft red.
-  - Add waypoint here, the jog pad (section 6, one component), and the route drawn on the canvas.
+Kept from round 2 (spike `08`) so the decision is not lost; it gets final notes like sections 1 to 13 before slice 11 is Ready. Where this appendix and sections 0 to 13 disagree, sections 0 to 13 win. The former A3 to A7 (jog, points, test runs, tool-change guide, ATC sequence and the assistant's later steps) are final in sections 6 to 13 and were removed here.
 
 ## A8. Calibrate axes (`08-calibrate-axis`): on the Set up tab
 

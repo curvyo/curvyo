@@ -1,9 +1,9 @@
-# ADRs for machine setup and jog (slices 1, 1b, 2, 3, 4, 4c, 4b, 5, 6)
+# ADRs for machine setup and jog (slices 1, 1b, 2, 3, 4, 4c, 4b, 5, 6, 7, 8, 9)
 
-Architect, 2026-12-13; slices 4, 4c, 4b, 5 and 6 added 2026-12-14. Everything here is a
-**(Proposal)** unless it quotes an ADR, a criterion or a customer answer. Slices 7 to 16 get their
-ADRs when their criteria are written; the spec's list "ADRs the architect will need" stays the
-plan for them.
+Architect, 2026-12-13; slices 4, 4c, 4b, 5 and 6 added 2026-12-14, slices 7, 8 and 9 later the same
+day. Everything here is a **(Proposal)** unless it quotes an ADR, a criterion or a customer answer.
+Slices 10 to 16 get their ADRs when their criteria are written; the spec's list "ADRs the
+architect will need" stays the plan for them.
 
 ## New ADRs
 
@@ -19,6 +19,10 @@ plan for them.
 | [k08s](../../docs/adr/k08s-setup-test-run-levels-pattern-and-restore.md) | `levels` and the run state machine in `library-core`; `test_pattern` in `connector-core`; the app drives Write and `MovePath`; restore on Stop unless Keep | 4b |
 | [w7dv](../../docs/adr/w7dv-jog-input-arming-for-keyboard-and-gamepad.md) | Gamepad API and keys in the webview; pure `JogDevices` and `ArmClock` in `connector-core`; no new dependency | 5 |
 | [2sak](../../docs/adr/2sak-connector-input-hooks-jog-device-at-the-connector.md) | `connector-input-hooks`: long-running input hook with a minted token, connector-side arm, `curvyoctl hook` and `jog`; std-only evdev; FIFO, uinput and QEMU tests | 6 |
+| [5r7c](../../docs/adr/5r7c-tool-change-description-sequence-and-tool-length.md) | `ChangeSetup` (scenarios A to D) in the CNC record and copy, feature `cnc.tool_change` readonly; one pure `ChangeSequence` for writer, guide and Play bar; all moves and holds in the file; scenario C's `G43.1` value inserted by the connector; no description = today's bytes | 7 |
+| [bnmk](../../docs/adr/bnmk-tool-change-guide-state-at-the-connector.md) | The guide runs at the connector from a `SubmitChangePlan`; Automatic rows only from reports; owner `ConfirmChangeRow`, logged; `ChangeNotConfirmed` gates Resume; probe failure keeps the job paused with Retry; offline rows for the Play bar | 7 (and 9) |
+| [qhxy](../../docs/adr/qhxy-machine-database-vendored-from-a-pinned-release.md) | `curvyo/machine-database` (CC0, TOML, `{ v, src, at }`); a vendored copy with `PIN` in `library-core`, script and CI pin check, no git dependency; bad entry fails the gate; assistant tool-change steps in `cnc-core`; `ProbeZ` | 8 |
+| [qyhc](../../docs/adr/qyhc-atc-sequence-and-tool-change-pane.md) | `ChangerSetup` with path Written (moves, drawbar `M7`/`M8`, You rows) or ControllerMacro (grblHAL `T<n> M6`, actor Controller); route check with unknown fixture tops flagged; `SidePane` `toolChange` | 9 |
 
 ## ADRs this feature depends on
 
@@ -32,7 +36,7 @@ plan for them.
 - [0107](../../docs/adr/0107-desktop-app-starts-a-local-connector.md): the app's own connector on
   loopback, which is why the client kind matters for unlock.
 - [dqvc](../../docs/adr/dqvc-project-file-features-instead-of-a-version-per-change.md): only
-  slice 3 adds project content.
+  slice 3 adds project content; slices 7 and 9 add `cnc.tool_change` and `cnc.tool_changer`.
 
 ## Crate and module layout (no new crate, no new dependency)
 
@@ -284,3 +288,198 @@ ArmJog | DisarmJog | GetJogArm -> JogArm { armed: bool, remaining_s: Option<u32>
     which any paired client may send.
 24. **Go to's two-step Z rule** is enforced in `go_legs` (app and `curvyoctl`), not by the
     connector, which cannot tell a mill from a laser and must let the mill's test run move Z.
+
+## Slices 7, 8 and 9: module layout and API sketch (2026-12-14)
+
+No new crate and no new dependency. `Cargo.lock` and `deny.toml` stay unchanged. The machine
+database is a vendored copy, not a git dependency (qhxy). Slice 7's Retry reuses the
+connector's existing `RestartFromLine` machinery; slice 9 names [gy9m](../../docs/adr/gy9m-connector-hooks.md)
+only as the way out for a drawbar on another output (not built).
+
+### Slice 7 (ADRs 5r7c, bnmk)
+
+`curvyo-cnc-core`:
+- `change_setup.rs`: `ChangeSetup`, `Scenario`, `Measure`, `MachineXy`, `MachineZ`, `WorkXy`,
+  `SpinDownS`, `MachineTravel`, `SetupError`, `check`.
+- `change_sequence.rs`: `ChangeSequence`, `Step`, `StepKind`, `Actor`, `ReferenceRun`,
+  `sequence`.
+- `gcode/setup_change.rs`: `ChangeStyle::Setup`.
+- `profile_file.rs` and `profile_copy.rs`: the key `change_setup`.
+- Goldens `cnc_grbl_toolchange_{a,b,c,d}.nc` and `cnc_grblhal_toolchange_{a,b,c,d}.nc`.
+
+`curvyo-document-core`:
+- `features.rs` gains `cnc.tool_change` v1, readonly.
+- Golden `cnc_tool_change_v1.curvyo`.
+
+`curvyo-connector-core`:
+- `change_guide/{plan,rows,machine,view}.rs`.
+- `message.rs`: `SubmitChangePlan`, `ConfirmChangeRow`, `Status.change`,
+  `ErrorCode::ChangeNotConfirmed`.
+- `access.rs`: `ConfirmChangeRow` is `Motion`, so owner only.
+- `machine/change.rs`: one `Guide` per job; Resume gated; the `admin.log` line.
+- `virtual_grbl/`:
+  - `[PRB:..:1]` after every `G38.2`;
+  - `$#` with the real `TLO` and the last `PRB`;
+  - a scriptable contact;
+  - `A:` as GRBL 1.1 sends it.
+
+`curvyo-connector-io`:
+- `grbl/reply.rs` parses `[PRB:]`, `[TLO:]` and `A:`.
+- `grbl/tool_hold.rs` feeds the guide and does its actions: `G43.1`, `$#`, `$X`, the replay of
+  the measure lines, and the `G53 G0 Z<safe>` resume.
+
+`curvyo-editor-wasm`:
+- `session/tool_change.rs` maps a `ChangeSequence` and its line numbers to a `ChangePlan`, and
+  renders the `GuideView` rows for Operations and the Play bar from one string table.
+
+`curvyo-app`:
+- `SubmitChangePlan` after `SubmitJob`.
+- On `UnknownType`, scenario C is refused and A, B and D run as plain holds.
+
+`frontend`:
+- The guide's rows in the Operations tab and in the Toolpath Play bar.
+
+```rust
+// curvyo-cnc-core
+pub struct ChangeSetup { pub scenario: Scenario, pub safe_z: MachineZ, pub change_at: Option<MachineXy>,
+    pub spin_down: SpinDownS, pub measure: Measure, pub probe_feed: ProbeFeedMmMin,
+    pub max_probe_travel: Length, pub route: Vec<MachineXy> }
+impl ChangeSetup { pub fn check(&self, travel: &MachineTravel, stock: Option<&StockTop>) -> Result<(), SetupError>; }
+pub fn sequence(setup: &ChangeSetup, run: &ToolRun, start: Option<&ReferenceRun>) -> ChangeSequence;
+pub enum Actor { Automatic, You }          // slice 9 adds Controller
+// curvyo-connector-core
+SubmitChangePlan { job_id: Uuid, plan: ChangePlan }
+ConfirmChangeRow { row: Row }              // owner; admin.log
+pub fn step(&mut self /* Guide */, ev: GuideEvent) -> Vec<GuideAction>;
+pub fn offline(plan: &ChangePlan) -> Vec<GuideView>;
+```
+
+### Slice 8 (ADR qhxy)
+
+- Repository `curvyo/machine-database`: `LICENSE` (CC0 1.0), `README.md`,
+  `data/machines/*.toml`, `scripts/check.py` (stdlib), tag `v1`.
+- `curvyo-library-core`:
+  - `machine-database/` (the vendored copy, with `PIN`);
+  - `src/machine_db/{entry,similar,write,entries}.rs`, where `entries.rs` is generated;
+  - `tests/fixtures/machine_db_bad/`.
+- `curvyo-cnc-core`:
+  - `profile_from_entry`;
+  - `change_assistant.rs`: `ChangeAssistant`, `AssistStep`, `step`.
+- `curvyo-laser-core`: `profile_from_entry`.
+- `curvyo-connector-core`:
+  - `ProbeZ` → `Probed`, access `Motion`, from Idle only;
+  - `curvyo-connector-io` `grbl/probe.rs`.
+- `curvyo-editor-wasm`:
+  - `session/machine_pane/change_assistant.rs`;
+  - the database pick in the Machines tab, offered as changed rows of the Settings tab.
+- Scripts and CI:
+  - `scripts/update_machine_database.py`;
+  - the CI job `machine-database-pin`, on PRs and nightly;
+  - a Renovate `customManagers` entry on `PIN`;
+  - `scripts/check_docs.py` checks for the repository URL and for `.lbdev`.
+
+```rust
+pub struct Sourced<T> { pub v: T, pub src: String, pub at: String }
+pub fn parse(file: &str, text: &str) -> Result<Entry, EntryError>;   // EntryError { file, field, why }
+pub fn similar<'a>(shape: &MachineShape, entries: &'a [Entry]) -> Option<&'a Entry>;
+pub fn write_entry(entry: &Entry) -> String;
+ProbeZ { max_travel: Millimetres, feed: Feed } -> Probed { contact: Option<[Millimetres; 3]>, text: Option<String> }
+```
+
+### Slice 9 (ADR qyhc)
+
+- `curvyo-cnc-core`:
+  - `change_setup.rs`: `Scenario::Changer(ChangerSetup)`, `Pocket`, `Drawbar`, `ChangerPath`;
+  - `change_route.rs`: `Obstacle`, `obstacles`, `check`, `LegFlag`;
+  - `change_sequence.rs`: the changer steps;
+  - the `changer` key in record and copy;
+  - goldens `cnc_grbl_atc_route.nc`, `cnc_grbl_atc_route_3.nc` and `cnc_grblhal_atc_m6.nc`
+    (that last one is today's `M6` output).
+- `curvyo-document-core`: `cnc.tool_changer` v1, readonly; golden `cnc_tool_changer_v1.curvyo`.
+- `curvyo-connector-core`:
+  - `change_guide/rows.rs`: `Actor::Controller`, `ToolOutOfHolder`, `ToolInHolder`;
+  - `change_guide/changer_failure.rs`, whose table is filled from SIM-T4;
+  - the `$G` and `$#` read after an `M6` line's `ok`.
+- `curvyo-editor-wasm`: `session/tool_change_pane.rs` (`ToolChangeView`).
+- `frontend`:
+  - `SidePane` gains `toolChange { profileId }`;
+  - `components/toolChange/ToolChangePane.tsx` (SVG).
+
+### Config and record numbers, slices 7 to 9
+
+| What | Before | After |
+|---|---|---|
+| CNC record format | 17 (after 4c) | 18 with `change_setup` (7), 19 with `changer` (9) |
+| Laser record format | unchanged | unchanged |
+| Project features | `cnc.program_lines` | + `cnc.tool_change` v1 (7), + `cnc.tool_changer` v1 (9), both readonly |
+| `format_version` | unchanged | unchanged |
+| `connector.toml` format | 7 | unchanged (nothing new in the config) |
+
+## Notes for the lead and the product owner, slices 7 to 9 (deviations and conflicts)
+
+25. **S7-C2, "scenario A byte for byte":** the criterion conflicts with its own new order (spin-down
+    dwell, `G53` retract, XY move). This ADR reads it as follows. A profile **without** a
+    description writes today's bytes, and that is the guard. A description with scenario A writes
+    the new order into `cnc_grbl_toolchange_a.nc`. The product owner rewords S7-C2 (5r7c
+    decision 2).
+26. **Scenario C cannot be file-complete on GRBL**, because GRBL has no variables. The file
+    holds every move and the probe. The connector inserts `G43.1 Z<contact − reference>` at the
+    measure hold. In another sender the file stops there with a comment, and the operator sets
+    Z again. S7-C6's golden pins the moves and the hold, not an offset value (5r7c decision 6).
+27. **S7-C6 "otherwise the stored length difference that the job subtracts from every Z" is
+    dropped.** Every GRBL-family controller has `G43.1`, so no dialect needs the second form.
+    "VG for the second form" becomes "VG for `G43.1` and the `$#` read-back".
+28. **Two holds per measured change** (B, C, D): the change hold, whose last You row is
+    "Measure", and the measure hold, whose last You row is "Release". "Release" in S7-C11 and
+    S7-C16 is the Resume of the **last** hold. Holds are named by line number in the plan,
+    never by their comment.
+29. **Plan to the connector:** the guide runs at the connector (bnmk). An older connector answers
+    `SubmitChangePlan` with `UnknownType`. A, B and D then run as plain holds, as today, and C
+    is refused before sending. This adds behaviour, it changes nothing accepted.
+30. **Resume after a jog in a planned hold** goes to `G53 G0 Z<safe>`. Today's
+    `change_height()` skips `G53` lines and would go to the cut's safe height (CN41 stays for
+    files without a plan).
+31. **`RestartFromLine` into a scenario C job** snaps back to the first line of the change (or of
+    the reference run), so the tool length is measured again and never assumed.
+32. **Fixture heights do not exist before slice 15.** For S8-C10, S8-C12, S9-C3 and S9-C4, an
+    unknown fixture top means every crossing of a grown footprint is **flagged** and never
+    refused, and "Raise safe Z" is offered only for a known top (the stock's). The "not
+    flagged" half of S8-C10 is tested with an injected top. The product owner either accepts
+    this or moves slice 15's fixture height before slice 8.
+33. **The route check needs the work offset**, because fixtures are in page coordinates and the
+    route in machine coordinates. It comes from `Status.work_offset`, or from `G54` of the last
+    `ReadPoints`. Without either, the legs show "Not checked". S9-C3's "checked by the writer
+    at write time" applies when an offset is known. The goldens pass a fixed offset.
+34. **"A bad entry fails the build" (S8-C3, spec slice 8)** means it fails the gate, through the
+    tests in `library-core` and the family crates. There is no `build.rs`. The app's Rust loader
+    is the authority, and the database repository's Python check is a courtesy.
+35. **The database is vendored** in `curvyo-library-core/machine-database/` with a `PIN`, not
+    pinned in `Cargo.toml` as S8-C1 says. S8-C1's "check by CI" is the `machine-database-pin`
+    job. Renovate opens the pin bump, and a script run on that branch refreshes the copy.
+36. **The assistant's trial probe needs a new owner message `ProbeZ`**, because `G38.2` cannot
+    be a `$J=` leg (sznq). This is a new protocol surface in slice 8, additive.
+37. **ATC tool presence (S9-C7 "unless the description says the machine reports a tool
+    presence")** is left out: GRBL's one probe input is the sensor's. The You rows are always
+    shown until a machine asks for presence detection.
+38. **Path 1 drawbar** on `M7` or `M8` only (GRBL's outputs). Other outputs need a connector hook
+    (gy9m) and are outside slice 9. Pockets are approached vertically only.
+39. **Every grblHAL ATC fact is an assumption to verify on SIM-T4 / issue #55:** `$341` to `$344`,
+    plugin or `tc.macro`, the state while the macro runs, `T` in `$G`, `TLO` in `$#`, and the
+    failure codes. No `[VG]` criterion uses them.
+40. **Missing ADR `simulator-integration`.** S7-C22 (SIM-T1, SIM-T3) and every `[#55]` criterion
+    need the simulators pinned and started in the nightly run. That ADR is not written. It
+    should come before slice 7's PR claims the SIM part of S7-C22. Until then, slice 7 is
+    verified on the virtual GRBL only.
+41. **Virtual GRBL work in slice 7:** `[PRB:]` after `G38.2`, the real `TLO` and `PRB` in `$#`
+    (both are fixed text today), and a scriptable contact. This is implementer work in
+    `virtual_grbl/` and is part of S7-C22.
+42. **A homed machine is required** for any job with a tool-change plan (5r7c decision 10). The
+    plan's positions are all `G53` machine positions. `Start` is refused with `HomeRequired`
+    while not homed, and so is the assistant's `ProbeZ`. This narrows note 15 ("no travel check
+    when unhomed") for planned jobs. The product owner adds it to S7-C4 or S7-C13.
+43. **Zero Z during a hold of a scenario C job** makes the fitted tool the new reference. The
+    connector sends `G49` first, and the measure stores the new `z_ref` and sends `G43.1 Z0`,
+    so the tool length is never applied twice (bnmk decision 4). S7-C14 stays as written.
+44. **Slice 7's one-line meaning** still reads "(Proposal, to confirm)" in the spec's slice text.
+    These ADRs read it as binding through S7-C1 to S7-C22 (2026-12-14). The lead confirms this,
+    or the product owner drops the "to confirm".
