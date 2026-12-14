@@ -524,6 +524,7 @@ mod tests {
             target: None,
             tool_change: None,
             addon_failure: None,
+            hook_armed: false,
         };
         assert!(send_pending(&map, "p"));
         assert_eq!(

@@ -1,7 +1,7 @@
 // The Jog tab's Devices group (`specs/3q0n-machine-setup-and-jog` slice 5, UX notes section 9): the
 // keyboard and each gamepad seen in this window, each with its own Arm toggle and state line, and a
 // gamepad's mapping. The arm rules are the session's machine; this draws what it says.
-import { ChevronDown, ChevronRight, CircleAlert, Gamepad2, Keyboard } from "lucide-react";
+import { ChevronDown, ChevronRight, CircleAlert, Gamepad2, Keyboard, Server } from "lucide-react";
 import { useId, useState } from "react";
 
 import { EntryField } from "@/components/panel/EntryField";
@@ -12,6 +12,7 @@ import { GLYPH, SMALL } from "@/components/workbench/machineStyles";
 import type { JogDevices } from "@/hooks/useJogDevices";
 import type { DeviceRow } from "@/lib/jogDeviceDriver";
 import { type Mapping, deadzoneOf, mappingSummary } from "@/lib/jogDevices";
+import { HOOK_NAME, hookAnnouncement, hookLine } from "@/lib/jogHook";
 
 const MESSAGES = { range: "5 to 50" } as const;
 
@@ -206,15 +207,39 @@ function MappingRow({ id, mapping, zColumn, open, onOpen, onChange, onReturnFocu
   );
 }
 
+/** The connector's jog device: the connector's name while it is armed, `null` otherwise. Read only. */
+function HookRow({ connector }: { connector: string | null }) {
+  return (
+    <li className="flex h-10 items-center gap-2" data-device="hook">
+      <Server {...GLYPH} className="text-[var(--toolbar-icon)]" aria-hidden />
+      <div className="flex min-w-0 flex-1 flex-col justify-center">
+        <span className="truncate text-sm text-[var(--toolbar-icon)]">{HOOK_NAME}</span>
+        <span data-device-line className="truncate text-xs text-[var(--panel-muted-fg)]">
+          {hookLine(connector)}
+        </span>
+      </div>
+    </li>
+  );
+}
+
 interface Props {
   devices: JogDevices;
+  /** The connector's name while its own jog device is armed; `null` when it is not. */
+  hook: string | null;
   /** The first cause that greys every Arm, or `null`. */
   cause: string | null;
   zColumn: boolean;
   onReturnFocus: () => void;
 }
 
-export function DevicesSection({ devices, cause, zColumn, onReturnFocus }: Props) {
+export function DevicesSection({ devices, hook, cause, zColumn, onReturnFocus }: Props) {
+  // Said once when the connector's state changes (the render-time update pattern).
+  const [wasArmed, setWasArmed] = useState(hook !== null);
+  const [said, setSaid] = useState("");
+  if ((hook !== null) !== wasArmed) {
+    setWasArmed(hook !== null);
+    setSaid(hookAnnouncement(hook !== null));
+  }
   return (
     <section aria-labelledby="jog-devices-heading" className="mt-3 flex flex-col gap-1">
       <div className="flex h-8 items-center">
@@ -235,9 +260,13 @@ export function DevicesSection({ devices, cause, zColumn, onReturnFocus }: Props
         {devices.rows.map((row) => (
           <DeviceRowLine key={row.key} row={row} cause={cause} zColumn={zColumn} devices={devices} onReturnFocus={onReturnFocus} />
         ))}
+        {hook === null ? null : <HookRow connector={hook} />}
       </ul>
       <p role="status" className="sr-only">
         {devices.announcement}
+      </p>
+      <p role="status" data-hook-announcement className="sr-only">
+        {said}
       </p>
     </section>
   );

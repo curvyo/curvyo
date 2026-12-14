@@ -6,6 +6,8 @@ use std::path::PathBuf;
 use curvyo_connector_io::pairing_code::normalise;
 
 use crate::error::CtlError;
+use crate::hook::HookVerb;
+use crate::jog::JogVerb;
 use crate::points::{PointsOptions, PointsVerb};
 use crate::settings::SettingsVerb;
 use crate::texts::{command_help, usage_of};
@@ -98,6 +100,20 @@ pub enum Command {
         /// The sub-verb.
         verb: PointsVerb,
     },
+    /// `hook`: enable or remove the connector's input hook.
+    Hook {
+        /// `--connector`.
+        connector: Option<String>,
+        /// The sub-verb.
+        verb: HookVerb,
+    },
+    /// `jog`: arm, disarm or ask about the connector's jog device.
+    Jog {
+        /// `--connector`.
+        connector: Option<String>,
+        /// The sub-verb.
+        verb: JogVerb,
+    },
     /// `settings`: the controller's `$` settings.
     Settings {
         /// `--connector`.
@@ -124,6 +140,8 @@ fn shape(command: &str) -> Option<(&'static [&'static str], &'static [&'static s
         "login" => (&["--code"], &[], 1),
         "version" => (&[], &[], 0),
         "settings" => (&["--connector", "-f"], &["--all"], usize::MAX),
+        "hook" => (&["--connector", "--id", "--arg"], &[], usize::MAX),
+        "jog" => (&["--connector"], &[], usize::MAX),
         "points" => (
             &["--connector", "--x", "--y", "--z", "--axes", "--raise"],
             &["--here", "--lower"],
@@ -140,6 +158,22 @@ fn settings_verb(line: &Line) -> Result<SettingsVerb, CtlError> {
         line.value("-f").as_deref(),
         line.has("--all"),
     )
+}
+
+/// The `hook` or `jog` command of a split line (the jog device at the connector, ADR 2sak).
+fn hook_or_jog(command: &str, line: &Line) -> Result<Command, CtlError> {
+    let connector = line.value("--connector");
+    Ok(if command == "hook" {
+        Command::Hook {
+            connector,
+            verb: HookVerb::parse(&line.positionals, line.value("--id"), &line.all("--arg"))?,
+        }
+    } else {
+        Command::Jog {
+            connector,
+            verb: JogVerb::parse(&line.positionals)?,
+        }
+    })
 }
 
 /// The `points` command of a split line.
@@ -171,6 +205,15 @@ impl Line {
             .iter()
             .find(|(o, _)| o == option)
             .map(|(_, v)| v.clone())
+    }
+
+    /// Every value of a repeated option, in order.
+    fn all(&self, option: &str) -> Vec<String> {
+        self.values
+            .iter()
+            .filter(|(o, _)| o == option)
+            .map(|(_, v)| v.clone())
+            .collect()
     }
 
     fn has(&self, flag: &str) -> bool {
@@ -367,6 +410,7 @@ pub fn parse(words: &[String]) -> Result<Command, CtlError> {
         }
         "logout" => Command::Logout(line.first()),
         "points" => points_command(&line)?,
+        "hook" | "jog" => hook_or_jog(command, &line)?,
         "settings" => Command::Settings {
             connector: line.value("--connector"),
             verb: settings_verb(&line)?,

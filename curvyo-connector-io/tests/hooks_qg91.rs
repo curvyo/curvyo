@@ -28,7 +28,14 @@ pub fn hooks_dir(names: &[&str]) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     for name in names {
         let to = dir.path().join(name);
-        std::fs::copy(fixture(name), &to).unwrap();
+        // `slow` is the fixture that ends with its folder: a call cut short by the end of the test
+        // leaves no process behind.
+        let from = if *name == "slow" {
+            "slow_ends_with_folder"
+        } else {
+            name
+        };
+        std::fs::copy(fixture(from), &to).unwrap();
         std::fs::set_permissions(&to, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
     dir
@@ -226,6 +233,34 @@ fn c51_exit_codes_the_limit_and_a_chatty_hook() {
     let noisy = call(&hooks.path().join("noisy"), &env, Duration::from_secs(5));
     assert_eq!(noisy.result, Ok(()));
     assert_eq!(noisy.output.len(), MAX_OUTPUT);
+}
+
+/// A hook that is killed at the limit takes what it started with it, and the child is reaped.
+#[test]
+fn c51_a_hook_killed_at_the_limit_leaves_no_process_behind() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("spawns");
+    let pidfile = dir.path().join("pid");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nsleep 300 &\necho $! > {}\nwait\n",
+            pidfile.display()
+        ),
+    )
+    .unwrap();
+    chmod(&script, 0o755);
+    let env = environment(HookEvent::Start, &addon(Vec::new()));
+    let started = std::time::Instant::now();
+    let outcome = call(&script, &env, Duration::from_millis(500));
+    assert_eq!(outcome.result, Err(HookCause::TimedOut));
+    let pid = std::fs::read_to_string(&pidfile).unwrap().trim().to_owned();
+    let proc = std::path::PathBuf::from(format!("/proc/{pid}"));
+    // Reaping the orphan is the system's: wait for it with a deadline, never a fixed sleep.
+    while proc.exists() && started.elapsed() < Duration::from_secs(10) {
+        std::thread::yield_now();
+    }
+    assert!(!proc.exists(), "the sleeper {pid} outlived its hook");
 }
 
 fn vars(event: &str, value: Option<&str>, args: &str) -> Vec<(String, String)> {

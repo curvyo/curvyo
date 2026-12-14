@@ -277,6 +277,7 @@ impl Hub {
         let invalid = |text: String| error(ErrorCode::InvalidConfig, text);
         config.validate().map_err(|e| invalid(e.to_string()))?;
         Self::check_hooks(inner, &config.addons)?;
+        Self::check_input_hooks(inner, &config.inputs)?;
         check_client_name(client_name).map_err(|r| invalid(format!("client_name: {r}")))?;
         let failed = |e: &dyn std::fmt::Display| {
             let _ = inner
@@ -304,8 +305,10 @@ impl Hub {
             .send(format!("Controller: {}", controller.describe()));
         inner.notices.set_level(config.log_level);
         inner.machine.set_require_home(config.require_home);
+        let inputs = config.inputs.clone();
         inner.mode = HubMode::Configured(Box::new(config));
         self.read_addons_logged(inner, client_name);
+        self.inputs_changed(inner, (&[], &inputs), client_name);
         inner.epoch += 1;
         inner.configured_by = Some((client_name.to_owned(), peer));
         self.append_admin(inner, client_name, &AdminEvent::Configured { peer });
@@ -330,6 +333,7 @@ impl Hub {
             .validate()
             .map_err(|e| error(ErrorCode::InvalidConfig, e.to_string()))?;
         Self::check_hooks(inner, &config.addons)?;
+        Self::check_input_hooks(inner, &config.inputs)?;
         if let Err(e) = config_file::store(&self.settings.state_dir, &config) {
             let _ = inner.notices.send_at(
                 LogLevel::Error,
@@ -344,8 +348,10 @@ impl Hub {
         let controller = (old.controller != config.controller).then(|| config.controller.clone());
         inner.machine.set_require_home(config.require_home);
         inner.notices.set_level(config.log_level);
+        let inputs = config.inputs.clone();
         inner.mode = HubMode::Configured(Box::new(config));
         self.read_addons_logged(inner, by);
+        self.inputs_changed(inner, (&old.inputs, &inputs), by);
         let _ = inner.notices.send(format!("Configuration changed by {by}"));
         self.append_admin(inner, by, &AdminEvent::ConfigChanged { fields });
         match controller {

@@ -103,6 +103,7 @@ fn fake() -> ConnectorConfig {
         },
         addons: Vec::new(),
         locks: std::collections::BTreeMap::new(),
+        inputs: Vec::new(),
     }
 }
 

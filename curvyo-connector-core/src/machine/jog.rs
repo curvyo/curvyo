@@ -20,6 +20,8 @@ pub(super) struct JogRun {
     steps: u8,
     /// The cancel was given; the machine waits for the controller to stand.
     cancelling: bool,
+    /// The input hook started it: a disarm cancels it (S6-C5, C6).
+    pub(super) by_hook: bool,
 }
 
 impl JogRun {
@@ -30,6 +32,7 @@ impl JogRun {
             deadline: Some(now + JOG_DEAD_MAN),
             steps: 1,
             cancelling: false,
+            by_hook: peer.hook,
         }
     }
 }
@@ -148,6 +151,7 @@ impl Machine {
             deadline: hold.then_some(self.now + JOG_DEAD_MAN),
             steps: 1,
             cancelling: false,
+            by_hook: peer.hook,
         });
         self.set(State::Jogging, out);
     }
@@ -210,6 +214,13 @@ impl Machine {
         self.end_jog(Some(format!("Jog stopped: controller state {word}.")), out);
     }
 
+    /// An alarm during a jog: the cancel goes out once, for a line the controller may still hold.
+    pub(super) fn cancel_jog_for_alarm(&mut self, out: &mut Output) {
+        if self.state == State::Jogging && self.jog.as_ref().is_some_and(|r| !r.cancelling) {
+            out.commands.push(ControllerCommand::JogCancel);
+        }
+    }
+
     /// Back to the state the jog started from (`Idle`, `Ready` with the kept job, or `Done`).
     pub(super) fn end_jog(&mut self, detail: Option<String>, out: &mut Output) {
         self.jog = None;
@@ -228,6 +239,7 @@ impl Machine {
     /// The clock: a hold whose keep-alive is late is cancelled (criterion 18).
     pub(super) fn on_clock(&mut self, now: Duration, out: &mut Output) {
         self.now = now;
+        self.hook_clock(now, out);
         self.pulse_clock(now, out);
         let late = self
             .jog

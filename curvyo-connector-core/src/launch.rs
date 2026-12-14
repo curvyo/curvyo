@@ -183,6 +183,7 @@ impl LocalSettings {
             },
             addons: Vec::new(),
             locks: std::collections::BTreeMap::new(),
+            inputs: Vec::new(),
         });
         let host = if self.reachable {
             "0.0.0.0"

@@ -13,6 +13,9 @@ use crate::settings_table::SettingKey;
 
 /// The `software` of `Hello` that marks the command-line client; every other name is an app.
 pub const CTL_SOFTWARE: &str = "curvyoctl";
+/// The `software` of `Hello` the input hook program sends (ADR 2sak); the connector does not
+/// believe it, a hook is the client whose record says so.
+pub const HOOK_SOFTWARE: &str = "curvyo-hook";
 /// The `software` of `Hello` the desktop app and the web app send.
 pub const APP_SOFTWARE: &str = "curvyo-app";
 /// The most locks one connector holds.
@@ -30,6 +33,8 @@ pub enum ClientKind {
     App,
     /// `curvyoctl`.
     Ctl,
+    /// An input hook of the connector (ADR 2sak): known by its client record, never by `Hello`.
+    Hook,
 }
 
 impl ClientKind {
@@ -49,6 +54,7 @@ impl ClientKind {
         match self {
             Self::App => APP_SOFTWARE,
             Self::Ctl => CTL_SOFTWARE,
+            Self::Hook => HOOK_SOFTWARE,
         }
     }
 }
@@ -103,13 +109,44 @@ pub fn lock_change(
     if role == Some(Role::Member) {
         return Err(ErrorCode::OwnerRequired);
     }
-    if kind == ClientKind::App {
+    if matches!(kind, ClientKind::App | ClientKind::Hook) {
         return Err(ErrorCode::LockedAtConnector);
     }
     match change {
         LockChange::Add => Ok(()),
         LockChange::Remove if local => Ok(()),
         LockChange::Remove => Err(ErrorCode::UnlockLocalOnly),
+    }
+}
+
+/// What a call of `ArmJog`, `DisarmJog` or `GetJogArm` does (ADR 2sak decision 6).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArmChange {
+    /// Arming the connector's input hook.
+    Arm,
+    /// Disarming it.
+    Disarm,
+    /// Asking whether it is armed.
+    Status,
+}
+
+/// Whether `change` is taken from this caller. Arming needs `curvyoctl` on the connector's own
+/// host (physical presence at the machine); disarming and asking are any owner's.
+///
+/// # Errors
+/// `OwnerRequired` for a member, `ArmLocalOnly` for arming from the app, a hook, or another computer.
+pub fn arm_change(
+    change: ArmChange,
+    role: Option<Role>,
+    kind: ClientKind,
+    local: bool,
+) -> Result<(), ErrorCode> {
+    if role == Some(Role::Member) {
+        return Err(ErrorCode::OwnerRequired);
+    }
+    match change {
+        ArmChange::Arm if kind != ClientKind::Ctl || !local => Err(ErrorCode::ArmLocalOnly),
+        ArmChange::Arm | ArmChange::Disarm | ArmChange::Status => Ok(()),
     }
 }
 
@@ -177,6 +214,40 @@ mod tests {
         }
     }
 
+    /// S6-C7: arming needs `curvyoctl` on the host; disarm and status are any owner's; a member
+    /// is refused first; a hook is never `Ctl`, so it cannot arm whatever it greeted with.
+    #[test]
+    fn s6_c07_arm_change_table() {
+        use ArmChange::{Arm, Disarm, Status};
+        use ClientKind::{App, Ctl, Hook};
+        let (owner, member) = (Some(Role::Owner), Some(Role::Member));
+        let cases = [
+            (Arm, owner, Ctl, true, Ok(())),
+            (Arm, None, Ctl, true, Ok(())),
+            (Arm, owner, Ctl, false, Err(ErrorCode::ArmLocalOnly)),
+            (Arm, owner, App, true, Err(ErrorCode::ArmLocalOnly)),
+            (Arm, owner, Hook, true, Err(ErrorCode::ArmLocalOnly)),
+            (Arm, member, Ctl, true, Err(ErrorCode::OwnerRequired)),
+            (Disarm, owner, App, false, Ok(())),
+            (Disarm, owner, Hook, true, Ok(())),
+            (Disarm, member, Ctl, true, Err(ErrorCode::OwnerRequired)),
+            (Status, owner, App, false, Ok(())),
+            (Status, owner, Ctl, false, Ok(())),
+            (Status, member, App, true, Err(ErrorCode::OwnerRequired)),
+        ];
+        for (change, role, kind, local, expected) in cases {
+            assert_eq!(
+                arm_change(change, role, kind, local),
+                expected,
+                "{change:?} {role:?} {kind:?} local={local}"
+            );
+        }
+        assert_eq!(
+            lock_change(LockChange::Add, owner, Hook, true),
+            Err(ErrorCode::LockedAtConnector)
+        );
+    }
+
     #[test]
     fn local_is_loopback_or_the_address_arrived_at() {
         let arrived = ip("192.168.1.20");
@@ -200,5 +271,10 @@ mod tests {
         for kind in [ClientKind::App, ClientKind::Ctl] {
             assert_eq!(ClientKind::from_software(kind.software()), kind);
         }
+        // A hook's `Hello` proves nothing: the connector reads the kind from the client record.
+        assert_eq!(
+            ClientKind::from_software(ClientKind::Hook.software()),
+            ClientKind::App
+        );
     }
 }

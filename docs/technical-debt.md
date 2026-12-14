@@ -3789,3 +3789,44 @@ the spec require (does the Gamepad API work in the Tauri web view, WebKitGTK on 
 check. If the API is missing, the Devices row says "No gamepad support in this window" and slice 6 is the route.
 Also open: the idle and blur disarm of a gamepad were only tested with the injected clock and events, never with a
 frame loop in a real window; `StepNext` cycles the strip without a visible cue other than the strip itself.
+
+## Slice 6 of `3q0n`: the jog device at the connector (2026-12-14)
+
+(1) **The aarch64 QEMU guest of S6-C9 is not built.** `.github/workflows/ci.yml` has the nightly job
+`connector-pi (nightly)`, which cross-builds `curvyo-connector-server` and its hooks for
+`aarch64-unknown-linux-gnu` (rustup target, `gcc-aarch64-linux-gnu`, no workspace dependency); that cross
+build has **not** been run here, and `nusb`'s and the other crates' behaviour on aarch64 is untested.
+Missing and unverified, with nothing invented: a pinned Debian arm64 cloud image (URL and SHA-256), booting it
+under `qemu-system-aarch64 -M virt` with KVM-less emulation in the job's time, installing the unit with the
+`DeviceAllow=char-input r` drop-in, running `scripts/uinput_replay.py` inside the guest as root, and a TCP
+route from the guest to the virtual GRBL on the host. Until it exists, "rights, device path and start-up on the Pi
+image" are claims without a check.
+(2) **The uinput test has never run.** `/dev/uinput` is not writable on the development machine, so
+`input_hook_uinput_nightly.rs` skips itself with a message there and `scripts/uinput_replay.py` has been checked
+only for syntax and its ioctl numbers by hand. The nightly step that opens `/dev/uinput` and `event*` to the
+runner user (`ci.yml`) is a guess about GitHub's runner image; the test skips, not fails, where it does not work
+(the brief overrides ADR 2sak, which says fail).
+(3) **The hook has not run on a real dial, gamepad or Pi.** The FIFO test proves the decoding, the mapping, the
+arm and the cancel on the host's layout; the 32-bit record (16 bytes) is table-tested only, never read from a
+real 32-bit device. `ENODEV` on unplug is assumed to arrive as a failed `read_exact`; the FIFO test's end of
+file stands in for it.
+(4) **A hook call that times out takes its process group with it** (`hooks::kill_group`, with a test), and the
+`slow` fixture ends when its folder is gone; before, the `/bin/sh` scripts of `hooks_qg91.rs` and
+`hub_addons_qg91.rs` outlived the test process when it ended during a call. Nothing else in the repository was
+checked for leaked children.
+(5) **The hook's connection is looked at every 100 ms** (a socket read blocks up to 50 ms when idle), so a dial
+turned faster than that waits for the next look to learn it was armed; events are handled at once. Held jogs are
+kept alive every 100 ms against the dead man's 300 ms.
+(6) **A hook that fails to start** (not installed any more, no token minted) waits 1, 2, 4 ... 60 s and says
+nothing in the journal; only the missing `jog-armed` effect shows it.
+(7) **`jog arm` works with no `[[inputs]]` configured** (the arm is connector state; the Jog tab then says
+"Armed (hook)" and nothing can use it). Harmless, not gated.
+(8) **`clients.json` gains an optional `hook` field without a format bump.** A connector from before this slice
+reads such a file as damaged (unknown field), not as "written by a newer version"; downgrading with a hook
+configured needs `curvyoctl hook remove` first. A role change of the hook's client is a hand edit of
+`clients.json` (no command exists), and a live hook session keeps its old role until it reconnects.
+(9) **The aarch64 cross build** has not been tried (the target is not installed here). `serialport` is built
+without its default features, so no arm64 `libudev` should be needed, but that is read from `Cargo.toml`, not run.
+(10) **The arm ends** also for a waiting start, Home, frame or point at the machine (`AwaitingLocalStart`) and for
+any controller state word (Door, Check, Sleep, Hold), not only at a job start, Hold and Alarm; the tool change's
+hold keeps it (the app's devices jog there too).

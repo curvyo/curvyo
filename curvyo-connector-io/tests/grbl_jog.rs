@@ -404,6 +404,23 @@ fn c10_a_cancel_the_controller_ignores_ends_in_the_stop_of_g12_after_two_seconds
 }
 
 #[test]
+fn s6_c06_an_alarm_during_a_held_jog_writes_exactly_one_jog_cancel() {
+    let mut bench = Bench::connected(config());
+    say(
+        &mut bench,
+        press(JogAxis::X, JogDirection::Minus, JogStep::Ten, true),
+    );
+    run(&mut bench, Duration::from_millis(200));
+    assert_eq!(bench.state(), State::Jogging);
+    let mark = bench.sim.log.len();
+    bench.sim.inject_alarm(1);
+    run(&mut bench, Duration::from_millis(500));
+    assert_eq!(bench.state(), State::Alarm);
+    let cancels = bench.sim.log[mark..].split(|b| *b == 0x85).count() - 1;
+    assert_eq!(cancels, 1, "the driver's cancel and the machine's are one");
+}
+
+#[test]
 fn c8_a_jog_is_refused_while_a_job_runs_or_it_is_locked_and_nothing_is_written() {
     let mut bench = Bench::connected(config());
     bench.start(&JOB.repeat(40));

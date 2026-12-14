@@ -51,6 +51,7 @@ fn status(state: State, line: u32, entering: bool) -> Message {
         target: None,
         tool_change: None,
         addon_failure: None,
+        hook_armed: false,
     }
 }
 

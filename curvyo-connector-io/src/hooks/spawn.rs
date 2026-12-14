@@ -4,7 +4,7 @@
 
 use std::io::Read;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -60,6 +60,24 @@ pub fn command(path: &Path, env: &[(&'static str, String)]) -> Command {
     command
 }
 
+/// Kills the child and everything it started (its process group: [`command`] makes the child
+/// its leader), then reaps it, so nothing is left running. `kill` is the shell's own, no
+/// `unsafe` and no extra crate.
+pub fn kill_group(child: &mut Child) {
+    #[cfg(unix)]
+    {
+        let group = format!("kill -KILL -- -{}", child.id());
+        let _ = Command::new("/bin/sh")
+            .args(["-c", &group])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
 /// Runs the hook at `path` with `env`, killed after `limit`.
 #[must_use]
 pub fn call(path: &Path, env: &[(&'static str, String)], limit: Duration) -> Outcome {
@@ -95,8 +113,7 @@ pub fn call(path: &Path, env: &[(&'static str, String)], limit: Duration) -> Out
             Ok(None) if Instant::now() < deadline => thread::sleep(POLL),
             _ => {
                 // The readers are not joined: a process the hook left behind may hold the pipes.
-                let _ = child.kill();
-                let _ = child.wait();
+                kill_group(&mut child);
                 return failed(HookCause::TimedOut);
             }
         }

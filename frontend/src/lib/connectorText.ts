@@ -80,6 +80,8 @@ export interface StatusMessage {
   /** The job paused because an add-on's hook call failed (`specs/qg91-machine-heads` criterion
    * 52); only for an app that asked for add-ons, absent otherwise. */
   addon_failure?: { id: string; cause: string } | null;
+  /** The connector's jog device (an input hook) is armed and may jog (`specs/3q0n` S6-C8); absent when false. */
+  hook_armed?: boolean;
 }
 
 /** Who this app is on the connector (`specs/0128` A26): from the login answer, not stored. */

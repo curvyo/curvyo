@@ -35,7 +35,7 @@ struct Entry {
 #[derive(Debug, Default)]
 pub(crate) struct AddonState {
     /// Where hooks are read from; `None` until the server set hooks up (no hook runs).
-    folders: Option<HookFolders>,
+    pub(super) folders: Option<HookFolders>,
     runner: Option<Runner>,
     entries: Vec<Entry>,
     /// The calls still to make for what the stream waits for, in order.

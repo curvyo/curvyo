@@ -119,6 +119,14 @@ pub enum Event {
     },
     /// The time since the connector's start, for the jog's dead-man; the machine has no clock.
     Clock(Duration),
+    /// `curvyoctl jog arm` was taken: the input hook may move the machine until it idles for
+    /// ten minutes (`specs/3q0n` S6-C3, C4).
+    HookArm {
+        /// The client that armed it.
+        by: String,
+    },
+    /// The input hook is disarmed for `cause`; a jog it runs is cancelled (S6-C5, C6).
+    HookDisarm(super::HookDisarmCause),
     /// The controller finished the jog (or its cancel): the head stands, nothing is owed.
     JogEnded,
     /// The controller refused a jog (GRBL `error:15` and the like): the head stands.

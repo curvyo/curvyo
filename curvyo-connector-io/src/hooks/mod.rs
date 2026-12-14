@@ -3,6 +3,8 @@
 //! thread, the shipped `pwm-sysfs` hook's logic and the audit line of each configured hook.
 
 mod folders;
+pub mod inputs;
+pub mod jog_input;
 pub mod pwm_sysfs;
 mod runner;
 mod spawn;
@@ -12,7 +14,7 @@ use std::time::Duration;
 
 pub use folders::{DEFAULT_FOLDERS, HookFolders, HooksDirError};
 pub use runner::{Reply, Request, Runner};
-pub use spawn::{MAX_OUTPUT, Outcome, call, command};
+pub use spawn::{MAX_OUTPUT, Outcome, call, command, kill_group};
 pub use verdict::{FileFacts, FileKind, Unusable, verdict};
 
 /// How long a hook call may run before it is killed and counts as failed (ADR gy9m decision 3):

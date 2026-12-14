@@ -236,6 +236,22 @@ impl RunningServer {
             // Before the first connection is served: the audit lines and `end stopped` (R6, R7).
             server.hub.set_hooks(folders.clone(), *limit);
             server.hub.start_hooks(*limit);
+            // The input hooks start once the connector listens.
+            let endpoint = crate::hooks::inputs::Endpoint {
+                addr: server.addr,
+                pin: identity.spki,
+            };
+            let thread = crate::hooks::inputs::spawn(
+                Arc::clone(&server.hub),
+                folders.clone(),
+                endpoint,
+                Arc::clone(&server.shutdown),
+            );
+            server
+                .threads
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(thread);
         }
         if let Some(name) = announce {
             server.advertise(name, bus);

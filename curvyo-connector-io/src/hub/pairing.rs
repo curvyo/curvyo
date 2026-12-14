@@ -20,15 +20,16 @@ impl Hub {
         self.clients.accepts(token).unwrap_or(false)
     }
 
-    /// The name and role of the client `token` belongs to. The list is read every time, so a
-    /// revoke or a role change from another process counts from the next login (addendum D4).
+    /// The name and role of the client `token` belongs to, and whether it is the connector's
+    /// input hook. The list is read every time, so a revoke or a role change from another
+    /// process counts from the next login (addendum D4).
     #[must_use]
-    pub fn login(&self, token: &str) -> Option<(String, Role)> {
+    pub fn login(&self, token: &str) -> Option<(String, Role, bool)> {
         self.clients
             .find(token)
             .ok()
             .flatten()
-            .map(|c| (c.name, c.role.into()))
+            .map(|c| (c.name, c.role.into(), c.hook.is_some()))
     }
 
     /// The name of the paired app `token` belongs to.

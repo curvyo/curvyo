@@ -39,6 +39,9 @@ enum Kind {
     /// `WriteSettings`, `LockSettings`, `UnlockSettings`: only an owner changes the controller's
     /// settings or their locks (ADR fv64, xw54).
     Setting,
+    /// `ArmJog`, `DisarmJog`, `GetJogArm`: only an owner arms the connector's input hook or asks
+    /// about it (ADR 2sak; the rule of who arms from where is `arm_change`).
+    Arm,
 }
 
 fn kind(message: &Message) -> Kind {
@@ -58,6 +61,7 @@ fn kind(message: &Message) -> Kind {
         | Message::SetPoint { .. }
         | Message::LockSettings { .. }
         | Message::UnlockSettings { .. } => Kind::Setting,
+        Message::ArmJog | Message::DisarmJog | Message::GetJogArm => Kind::Arm,
         Message::MoveJob { .. }
         | Message::RestartFromLine { .. }
         | Message::AddServiceTask { .. }
@@ -78,6 +82,7 @@ fn kind(message: &Message) -> Kind {
         | Message::ReadSettings
         | Message::GetSettingsLocks
         | Message::SettingsLocks { .. }
+        | Message::JogArm { .. }
         | Message::SubmitJob { .. }
         | Message::JobChunk { .. }
         | Message::Start { .. }
@@ -139,7 +144,7 @@ pub fn admit(mode: Mode, peer: Option<Role>, message: &Message) -> Result<(), Er
             (Kind::Login, _) | (_, Some(Role::Owner)) => Ok(()),
             (Kind::ListPorts | Kind::ApplyConfig, _)
             | (
-                Kind::OwnerCall | Kind::Motion | Kind::OwnerList | Kind::Setting,
+                Kind::OwnerCall | Kind::Motion | Kind::OwnerList | Kind::Setting | Kind::Arm,
                 Some(Role::Member),
             ) => Err(ErrorCode::OwnerRequired),
             (_, None) => Err(ErrorCode::PairingRequired),
@@ -194,6 +199,7 @@ mod tests {
             },
             addons: Vec::new(),
             locks: std::collections::BTreeMap::new(),
+            inputs: Vec::new(),
         }
     }
 

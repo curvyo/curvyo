@@ -262,11 +262,17 @@ pub enum ErrorCode {
     UnlockLocalOnly,
     /// A `MovePath` target lies outside the travel; nothing is sent (`specs/3q0n` S4c-C10).
     OutsideTravel,
+    /// The jog device at the connector is armed with `curvyoctl` on the connector's host only
+    /// (`specs/3q0n` S6-C7, ADR 2sak).
+    ArmLocalOnly,
+    /// An input hook sent a move while it is not armed; nothing reached the controller
+    /// (`specs/3q0n` S6-C3).
+    NotArmed,
 }
 
 impl ErrorCode {
     /// Every code, in the order of the golden files `errors/codes*.json`.
-    pub const ALL: [ErrorCode; 21] = [
+    pub const ALL: [ErrorCode; 23] = [
         ErrorCode::UnsupportedProtocol,
         ErrorCode::Malformed,
         ErrorCode::UnknownType,
@@ -288,6 +294,8 @@ impl ErrorCode {
         ErrorCode::LockedAtConnector,
         ErrorCode::UnlockLocalOnly,
         ErrorCode::OutsideTravel,
+        ErrorCode::ArmLocalOnly,
+        ErrorCode::NotArmed,
     ];
 }
 
@@ -366,6 +374,13 @@ pub enum Message {
     },
     /// Asks for the locks; answered `SettingsLocks`.
     GetSettingsLocks,
+    /// Arms the connector's input hook, from `curvyoctl` on the connector's host only; answered
+    /// `JogArm` (ADR 2sak decision 6).
+    ArmJog,
+    /// Disarms it, any owner's; answered `JogArm`.
+    DisarmJog,
+    /// Asks whether it is armed, any owner's; answered `JogArm`.
+    GetJogArm,
     /// Announces a job; `JobChunk`s follow.
     SubmitJob {
         /// The job.
@@ -711,6 +726,18 @@ pub enum Message {
         /// How many keys the connector's last read table has ("n of m locked").
         known: u32,
     },
+    /// Answer to `ArmJog`, `DisarmJog` and `GetJogArm`: whether the input hook may move the
+    /// machine, and for how long it stays armed without a jog.
+    JogArm {
+        /// Armed now.
+        armed: bool,
+        /// Whole seconds left before the idle disarm; left out when not armed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        remaining_s: Option<u32>,
+        /// Who armed it; left out when not armed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        by: Option<String>,
+    },
     /// The job is assembled: `Ready`, or in the job list at `position`.
     JobAccepted {
         /// The job.
@@ -800,6 +827,10 @@ pub enum Message {
         /// connection that sent `GetAddons`, left out otherwise.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         addon_failure: Option<crate::addon::AddonFailure>,
+        /// The connector's input hook is armed and may jog (`specs/3q0n` S6-C8, ADR 2sak);
+        /// left out when false.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        hook_armed: bool,
     },
     /// A refusal that keeps the connection open, except where stated.
     Error {

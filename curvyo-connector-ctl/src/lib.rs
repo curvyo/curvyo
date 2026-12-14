@@ -11,7 +11,9 @@ mod connect;
 mod context;
 mod error;
 mod gcode_read;
+mod hook;
 mod jobs;
+mod jog;
 mod known;
 mod login;
 mod passphrase;
@@ -31,6 +33,8 @@ use curvyo_connector_core::PROTOCOL_VERSION;
 pub use args::{Command, Target};
 pub use context::Context;
 pub use error::CtlError;
+pub use hook::HookVerb;
+pub use jog::JogVerb;
 pub use known::{KNOWN_FILE, Known};
 pub use points::{PointsOptions, PointsVerb};
 pub use settings::{LockTarget, SettingsVerb};
@@ -89,6 +93,8 @@ fn dispatch(command: &Command, ctx: &mut Context) -> Result<(String, Option<CtlE
         Command::Logout(c) => done(login::logout(ctx, c.as_deref())?),
         Command::Whoami(c) => done(login::whoami(ctx, c.as_deref())?),
         Command::Points { connector, verb } => points::points(ctx, connector.as_deref(), verb)?,
+        Command::Hook { connector, verb } => done(hook::hook(ctx, connector.as_deref(), verb)?),
+        Command::Jog { connector, verb } => done(jog::jog(ctx, connector.as_deref(), *verb)?),
         Command::Settings { connector, verb } => {
             settings::settings(ctx, connector.as_deref(), verb)?
         }
