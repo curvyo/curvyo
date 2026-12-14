@@ -2,6 +2,9 @@
 // when the wasm session says so, and hands the clock to it. It holds no protocol logic; every
 // decision (when to connect, what to send, when to give up) is the session's.
 
+import type { SessionState } from "./relayCredential.ts";
+import { reconnectStep } from "./sessionReconnect.ts";
+
 /** What the transport reads from and reports to the editing session (`WasmSession`). */
 export interface SyncSessionPort {
   sync_next_action():
@@ -25,6 +28,15 @@ export interface SocketLike {
   close(): void;
 }
 
+/** What the transport reads of the page's session to redo a connection that was opened under the
+ * other state (`lib/sessionReconnect.ts`). */
+export interface SessionWatch {
+  /** The session state a connection to `address` presents. */
+  stateFor(address: string): SessionState;
+  /** Calls the listener when the state changed; returns its removal. */
+  onChange(listener: () => void): () => void;
+}
+
 /** What a socket reported while its session was being handed over. */
 type Held = { kind: "received"; bytes: Uint8Array } | { kind: "connected" } | { kind: "lost" };
 
@@ -40,20 +52,34 @@ export class SyncTransport {
   /** The session the socket was handed to, not yet usable (its canvas is being attached). */
   private handedTo: SyncSessionPort | null = null;
   private held: Held[] = [];
+  /** The address and session state of the connection that is open or opening, for `sessionChanged`. */
+  private openAddress = "";
+  private openedUnder: SessionState | null = null;
+  private readonly unwatch: (() => void) | null;
 
+  private readonly watch: SessionWatch | null;
   private readonly makeSocket: (address: string) => SocketLike;
   private readonly now: () => number;
   private readonly isLive: (session: SyncSessionPort) => boolean;
+  private readonly beforeOpen: ((session: SyncSessionPort, address: string) => Promise<boolean>) | null;
 
-  /** `isLive` says whether a session may still be called; a freed one must never be reached. */
+  /** `isLive` says whether a session may still be called; a freed one must never be reached.
+   * `beforeOpen` runs before every socket: it hands the session what the connection presents to
+   * the cloud (a login ticket, the device group it names) and says whether to go on; `false` is
+   * a failed attempt, which the session retries with its own backoff (`specs/yccg-cloud` b2). */
   constructor(
     makeSocket: (address: string) => SocketLike,
     now: () => number = () => Date.now(),
     isLive: (session: SyncSessionPort) => boolean = () => true,
+    beforeOpen: ((session: SyncSessionPort, address: string) => Promise<boolean>) | null = null,
+    watch: SessionWatch | null = null,
   ) {
+    this.watch = watch;
+    this.unwatch = watch ? watch.onChange(() => this.sessionChanged()) : null;
     this.makeSocket = makeSocket;
     this.now = now;
     this.isLive = isLive;
+    this.beforeOpen = beforeOpen;
   }
 
   /** The session this transport serves; a different one closes the old socket first, unless the
@@ -85,6 +111,28 @@ export class SyncTransport {
     this.handedTo = next;
     this.session = null;
     this.held = [];
+  }
+
+  /** Stops watching the page's session (the transport's owner is gone). */
+  dispose(): void {
+    this.unwatch?.();
+  }
+
+  /** The page's session state changed: a connection opened under the other state is closed and
+   * reconnected at once, once, so it presents the right ticket. */
+  sessionChanged(): void {
+    const session = this.session;
+    if (!this.watch || !session || !this.isLive(session)) {
+      return;
+    }
+    const step = reconnectStep(this.openedUnder, this.watch.stateFor(this.openAddress));
+    if (!step.reconnect) {
+      return;
+    }
+    this.dropSocket();
+    session.sync_disconnected(this.now());
+    session.sync_network_back(this.now());
+    this.drain();
   }
 
   /** The timer: the session's clock moves and what it asks for is carried out. */
@@ -163,6 +211,37 @@ export class SyncTransport {
   private open(address: string): void {
     this.dropSocket();
     const generation = ++this.generation;
+    const session = this.session;
+    if (this.beforeOpen === null || session === null) {
+      this.openSocket(address, generation);
+      return;
+    }
+    // The socket opens once the connection knows what it presents; a close, another connect or a
+    // new session in the meantime makes this one stale.
+    void this.beforeOpen(session, address).then(
+      (go) => {
+        if (generation !== this.generation) {
+          return;
+        }
+        if (go && this.isLive(session)) {
+          this.openAddress = address;
+          this.openedUnder = this.watch ? this.watch.stateFor(address) : null;
+          this.openSocket(address, generation);
+        } else if (this.session === session && this.isLive(session)) {
+          session.sync_disconnected(this.now());
+          this.drain();
+        }
+      },
+      () => {
+        if (generation === this.generation && this.session === session && this.isLive(session)) {
+          session.sync_disconnected(this.now());
+          this.drain();
+        }
+      },
+    );
+  }
+
+  private openSocket(address: string, generation: number): void {
     const current = () => generation === this.generation;
     let socket: SocketLike;
     try {
@@ -188,6 +267,7 @@ export class SyncTransport {
       if (current()) {
         this.generation += 1;
         this.socket = null;
+        this.openedUnder = null;
         this.report({ kind: "lost" });
       }
     };
@@ -211,6 +291,7 @@ export class SyncTransport {
   /** Closes the socket without reporting it: the session asked for it, or is gone. */
   private dropSocket(): void {
     this.generation += 1;
+    this.openedUnder = null;
     const socket = this.socket;
     this.socket = null;
     if (socket) {

@@ -9,6 +9,7 @@ import { addressTexts } from "@/hooks/useAddressChange";
 import type { DevicesApi, PairingView } from "@/hooks/useDevices";
 import { formatPairCode, pairCodeComplete } from "@/lib/pairCode";
 import {
+  cloud_requires_login_to_add,
   devices_waiting_for_other,
   server_shown,
 } from "@/wasm-bindings/curvyo_editor_wasm.js";
@@ -47,23 +48,30 @@ export function OpenerBlock({ devices, view, server }: { devices: DevicesApi; vi
     }
   };
   if (view.phase === "failed") {
+    // A group without an owner on a cloud that requires a login: the pairing ended because the
+    // cloud refuses its room, so the alert says that (one alert, ux-notes 15.3) and a new code
+    // would only fail again (S5, Proposal: no "New code" there). The reason is stored when the
+    // pairing ends, not read from the live access state, which clears on the next check (S5b).
+    const refusedByCloud = view.reason === "login-required";
     return (
       <div className="flex flex-col gap-2">
         <AlertLine>
-          {view.text}
+          {refusedByCloud ? cloud_requires_login_to_add(server_shown(server)) : view.text}
         </AlertLine>
         <div className="flex flex-wrap gap-2">
           <Button icon={X} className="min-w-[76px]" onClick={devices.closePairing}>
             Close
           </Button>
-          <Button variant="primary" icon={RefreshCw} className="min-w-[100px]"
-            onClick={() => {
-              devices.closePairing();
-              devices.addDevice();
-            }}
-          >
-            New code
-          </Button>
+          {refusedByCloud ? null : (
+            <Button variant="primary" icon={RefreshCw} className="min-w-[100px]"
+              onClick={() => {
+                devices.closePairing();
+                devices.addDevice();
+              }}
+            >
+              New code
+            </Button>
+          )}
         </div>
       </div>
     );

@@ -8,6 +8,7 @@ import {
   type FlagStorage,
   type Me,
   NO_WISH,
+  PROVIDER_FLAG,
   SIGNED_IN_FLAG,
   STATUS_MS,
   alertHome,
@@ -19,16 +20,19 @@ import {
   focusStep,
   noAnswer,
   readFlag,
+  readProviderFlag,
   readLogin,
   readMe,
   readReturn,
   readSignOut,
   readStart,
   returnCheck,
+  signInAgainStep,
   startBody,
   statusAfterMe,
   withoutFragment,
   writeFlag,
+  writeProviderFlag,
 } from "../src/lib/account.ts";
 
 const OUT: Me = { signedIn: false, providers: [{ id: "keycloak", name: "Keycloak" }, { id: "authentik", name: "Authentik" }] };
@@ -312,4 +316,38 @@ test("a cloud that is down behind its proxy is no answer (S4)", () => {
   assert.deepEqual(readSignOut(503, "<html>"), { kind: "signOutFailed", offline: true });
   assert.deepEqual(readSignOut(500, '{"error":"store"}'), { kind: "signOutFailed", offline: false });
   assert.equal(readSignOut(200, '{"ok":true}'), null);
+});
+
+test("/api/me names the admin right in words since b2; an admin whose rights ended is still an admin", () => {
+  const signedIn = (admin: string) =>
+    `{"signed_in":true,"display_name":"Marc","provider_id":"keycloak","provider":"Keycloak","admin":${admin}}`;
+  assert.equal((readMe(signedIn('"active"')) as { admin: boolean }).admin, true);
+  assert.equal((readMe(signedIn('"renew"')) as { admin: boolean }).admin, true);
+  assert.equal((readMe(signedIn('"none"')) as { admin: boolean }).admin, false);
+  assert.equal((readMe(signedIn("false")) as { admin: boolean }).admin, false);
+});
+
+test("the provider of the ended session is kept as an id and nothing else", () => {
+  const store = memory();
+  assert.equal(readProviderFlag(() => store), "");
+  writeProviderFlag(() => store, "keycloak");
+  assert.equal(store.values.get(PROVIDER_FLAG), "keycloak");
+  assert.equal(readProviderFlag(() => store), "keycloak");
+  writeProviderFlag(() => store, "Key Cloak!");
+  assert.equal(store.values.get(PROVIDER_FLAG), "keycloak", "a name or any other text is not written");
+  store.values.set(PROVIDER_FLAG, "<script>");
+  assert.equal(readProviderFlag(() => store), "");
+  const broken = () => {
+    throw new Error("blocked");
+  };
+  assert.equal(readProviderFlag(broken), "");
+  writeProviderFlag(broken, "keycloak");
+});
+
+test("Sign in again goes straight to the provider the cloud still lists, else to the Account heading", () => {
+  const providers = [{ id: "keycloak", name: "Keycloak" }, { id: "authentik", name: "Authentik" }];
+  assert.deepEqual(signInAgainStep("authentik", providers), { act: "sign-in", provider: "authentik" });
+  assert.deepEqual(signInAgainStep("gone", providers), { act: "heading" });
+  assert.deepEqual(signInAgainStep("", providers), { act: "heading" });
+  assert.deepEqual(signInAgainStep("keycloak", []), { act: "heading" });
 });

@@ -2,6 +2,7 @@
 // texts and the text of an alert. No sentence is written here.
 
 import type { Alert, Provider } from "@/lib/account";
+import type { LinkAlert } from "@/lib/linkAccount";
 import {
   account_cannot_reach_provider,
   account_refused_text,
@@ -19,10 +20,40 @@ export interface AccountTexts {
   sessionEnded: string;
   signInIncomplete: string;
   signOutFailed: string;
+  linkToMyAccount: string;
+  link: string;
+  cancel: string;
+  linking: string;
+  linkOnlyAdmin: string;
+  linkedWord: string;
+  linkedTooltip: string;
+  linkRefusedOtherAccount: string;
+  linkRefusedOtherGroup: string;
+  linkStoreFailed: string;
+  linkTimeout: string;
+  sessionEndedSync: string;
+  signInAgain: string;
 }
 
 export function accountTexts(): AccountTexts {
   return JSON.parse(account_texts_json()) as AccountTexts;
+}
+
+/** The sentence under the Link row for the answer or failure that ended it. */
+export function linkAlertText(alert: LinkAlert): string {
+  const t = accountTexts();
+  switch (alert) {
+    case "linked-room":
+      return t.linkRefusedOtherAccount;
+    case "linked-account":
+      return t.linkRefusedOtherGroup;
+    case "store":
+      return t.linkStoreFailed;
+    case "timeout":
+      return t.linkTimeout;
+    default:
+      return devices_text("not-connected");
+  }
 }
 
 /** The sentence of an alert; `providers` name the provider the alert is about. */

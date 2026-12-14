@@ -1,0 +1,121 @@
+// "Link to my account" of the Account block (`specs/yccg-cloud/ux-notes.md` 15.2, criterion 30):
+// the press, the confirm, the group's `Link` and the relay's answer, and the cascade to every
+// room this device administers once the group is linked. The rules are `lib/linkAccount.ts`; the
+// answer is the device group's (`useDevices`); every word is Rust's.
+
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import type { AccountApi } from "@/hooks/useAccount";
+import type { DevicesApi } from "@/lib/devicesApi";
+import { backgroundWorkspaces } from "@/lib/backgroundWorkspace";
+import {
+  IDLE_LINK,
+  type LinkFacts,
+  type LinkState,
+  afterAsk,
+  cancelLink,
+  isLinked,
+  linkShown,
+  onLinkOutcome,
+  onLinkTick,
+  openLink,
+} from "@/lib/linkAccount";
+import { relayCredentials } from "@/lib/relayCredentialState";
+import { isTauri } from "@/platform/host";
+import type { WasmSession } from "@/wasm-bindings/curvyo_editor_wasm.js";
+
+/** How often a running link looks at the clock (ms). */
+const TICK_MS = 1000;
+
+export interface LinkApi {
+  /** The Link row shows (a signed-in browser whose group is not the account's). */
+  shown: boolean;
+  /** This browser's group is the account's: the word "Linked" shows. */
+  linked: boolean;
+  /** The device is an admin of its group: a member sees the button greyed. */
+  admin: boolean;
+  state: LinkState;
+  /** The button: opens the confirm. */
+  open: () => void;
+  cancel: () => void;
+  /** Link in the confirm. */
+  confirm: () => void;
+}
+
+/** Every open or background room session links its room too (the cascade of ux-notes 15.2): sent
+ * now, or at its next ticketed connection where this device is an admin. Every outcome is silent. */
+function linkRooms(open: WasmSession | null): void {
+  open?.link_room_to_account();
+  for (const runner of backgroundWorkspaces().values()) {
+    runner.session.link_room_to_account();
+  }
+}
+
+export function useLinkAccount(account: AccountApi, devices: DevicesApi, getSession: () => WasmSession | null): LinkApi {
+  const [state, setState] = useState<LinkState>(IDLE_LINK);
+  const view = account.view;
+  const facts: LinkFacts = {
+    signedIn: view?.me.signedIn === true,
+    desktop: isTauri,
+    groupRoom: devices.view?.removed ? "" : (devices.view?.room ?? ""),
+    linkedGroup: view?.linkedGroup,
+  };
+  const linked = isLinked(facts);
+  const shown = linkShown(facts);
+  const seen = useRef(0);
+  const { check } = account;
+
+  // The relay's answer to the group's `Link`.
+  const outcome = devices.linkOutcome;
+  useEffect(() => {
+    if (outcome === null || outcome.id === seen.current) {
+      return;
+    }
+    seen.current = outcome.id;
+    setState((now) => onLinkOutcome(now, outcome.word));
+    if (outcome.word === "done") {
+      // The account's linked group changed: the word "Linked" and the cascade follow.
+      check();
+    }
+  }, [outcome, check]);
+
+  // A group that is the account's links the rooms it administers on every connection, and the
+  // rooms already open link now.
+  useEffect(() => {
+    relayCredentials.wantRoomLinks(linked);
+    if (linked) {
+      linkRooms(getSession());
+    }
+  }, [linked, getSession]);
+
+  // An answer that does not come in 30 s.
+  const running = state.phase === "linking";
+  useEffect(() => {
+    if (!running) {
+      return undefined;
+    }
+    const timer = window.setInterval(() => setState((now) => onLinkTick(now, Date.now())), TICK_MS);
+    return () => window.clearInterval(timer);
+  }, [running]);
+
+  // A session that ended elsewhere shows the signed-out block, not a Link on an old ticket.
+  const open = useCallback(() => {
+    setState((now) => openLink(now));
+    check();
+  }, [check]);
+
+  // The row went away (signed out, a group that is now the account's): no stale confirm later.
+  if (!shown && state.phase === "confirm") {
+    setState(IDLE_LINK);
+  }
+  const cancel = useCallback(() => setState((now) => cancelLink(now)), []);
+  const linkGroup = devices.linkGroup;
+  const online = devices.view?.online === true;
+  const confirm = useCallback(() => {
+    check();
+    const answer = online ? linkGroup() : "";
+    setState(afterAsk(answer, online, Date.now()));
+  }, [check, linkGroup, online]);
+
+  return { shown, linked, admin: devices.view?.admin === true, state, open, cancel, confirm };
+}

@@ -14,6 +14,7 @@ import {
   readWellKnown,
 } from "@/lib/cloudOrigin";
 import { wasmReady } from "@/lib/editorSession";
+import { relayCredentials } from "@/lib/relayCredentialState";
 import { holdRelaySockets } from "@/lib/relaySocket";
 import { isTauri } from "@/platform/host";
 import { check_server_address, normalize_server_address } from "@/wasm-bindings/curvyo_editor_wasm.js";
@@ -32,6 +33,8 @@ export function useCloudOrigin(): CloudPlace {
   });
   useEffect(() => {
     if (isTauri || !window.isSecureContext) {
+      // No cloud origin, so no session: connections need not wait for one.
+      relayCredentials.setPlace(false);
       return undefined;
     }
     let cancelled = false;
@@ -39,16 +42,21 @@ export function useCloudOrigin(): CloudPlace {
       await wasmReady();
       const own = originAddress(window.location, RULE);
       if (!asksWellKnown(isTauri, window.isSecureContext, own)) {
+        relayCredentials.setPlace(false);
         return;
       }
       try {
         const response = await fetch(WELL_KNOWN_PATH, { cache: "no-store", credentials: "omit", redirect: "error" });
         const known = response.ok ? readWellKnown(await response.text()) : null;
+        const placed = cloudPlace(isTauri, true, own, known, RULE);
+        // Only the cloud's own origin has a session to ask; the account hook says whether it holds one.
+        relayCredentials.setPlace(placed.kind === "cloud", placed.kind === "cloud" ? placed.address : "");
         if (!cancelled) {
-          setPlace(cloudPlace(isTauri, true, own, known, RULE));
+          setPlace(placed);
         }
       } catch {
         // No answer: not a cloud's origin (a static host, the dev server).
+        relayCredentials.setPlace(false);
       }
     })();
     return () => {

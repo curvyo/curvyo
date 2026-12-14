@@ -12,7 +12,8 @@ import type { WorkspaceApi } from "@/hooks/useWorkspace";
 import { useFontSync } from "@/hooks/useFontSync";
 import { type OfferedWorkspace, useSyncedWorkspaces } from "@/hooks/useSyncedWorkspaces";
 import type { WorkspaceSyncApi } from "@/hooks/useWorkspaceSync";
-import { type DevicesApi, type DevicesView, type LibrarySyncApi, type PairingView, type SyncedFolder, plainDevicesView } from "@/lib/devicesApi";
+import { type DevicesApi, type DevicesView, type LibrarySyncApi, type PairingView, type SyncedFolder, keepLastWord, plainDevicesView } from "@/lib/devicesApi";
+import { stampRefusal } from "@/lib/pairingEnd";
 import {
   decodeLibrarySync,
   firstSyncAsked,
@@ -20,6 +21,7 @@ import {
   type LibrarySyncView,
 } from "@/lib/librarySyncView";
 import { openRoomNow, setGroupWorkspaces } from "@/lib/backgroundWorkspace";
+import { accessAskDue } from "@/lib/cloudAccess";
 import { flushMaterialWrites } from "@/lib/materialsFile";
 import { flushCncToolWrites } from "@/lib/cncToolsFile";
 import { flushGeneratorPresetWrites } from "@/lib/generatorPresetsFile";
@@ -28,6 +30,8 @@ import { flushMachineWrites } from "@/lib/machineProfilesFile";
 import { type StallWatch, lookAt, startWatch } from "@/lib/stallWatch";
 import { mintPeerId, wasmLoaded, wasmReady } from "@/lib/editorSession";
 import { addressTexts, useAddressChange } from "@/hooks/useAddressChange";
+import { startGroup } from "@/lib/groupStart";
+import { prepareGroup, relayCredentials, sessionWatch } from "@/lib/relayCredentialState";
 import { relaySocketFor } from "@/lib/relaySocket";
 import { SyncTransport, type SyncSessionPort } from "@/lib/syncTransport";
 import { onStorageFull, workspaceNames } from "@/platform/browserWorkspaces";
@@ -112,8 +116,31 @@ export function needsTls(desktop: boolean, address: string, pageProtocol: string
   return !desktop && pageProtocol === "https:" && address.startsWith("ws://");
 }
 
-function transport(isLive: (session: SyncSessionPort) => boolean): SyncTransport {
-  return new SyncTransport(relaySocketFor, undefined, isLive);
+/** The group as this device saved it, resumed with its keys. */
+function resumeFrom(saved: GroupPayload, keys: { identity: string; keys: [number, string][] }): WasmDeviceGroup | null {
+  return (
+    WasmDeviceGroup.resume(
+      saved.server,
+      saved.room,
+      new Uint8Array(saved.keyring_log),
+      new Uint8Array(saved.list),
+      new Uint8Array(saved.library ?? []),
+      saved.server_seq,
+      JSON.stringify(keys.keys),
+      fromHex(keys.identity),
+      random(32),
+      random(32),
+      mintPeerId(),
+      Date.now(),
+    ) ?? null
+  );
+}
+
+function transport(
+  isLive: (session: SyncSessionPort) => boolean,
+  beforeOpen: ((session: SyncSessionPort, address: string) => Promise<boolean>) | null = null,
+): SyncTransport {
+  return new SyncTransport(relaySocketFor, undefined, isLive, beforeOpen, beforeOpen ? sessionWatch : null);
 }
 
 export function useDevices(
@@ -137,7 +164,9 @@ export function useDevices(
   const pairingRef = useRef<WasmPairing | null>(null);
   const groupTransport = useRef<SyncTransport | null>(null);
   const pairTransport = useRef<SyncTransport | null>(null);
-  groupTransport.current ??= transport((s) => (s as unknown) === groupRef.current);
+  // The group's connection carries its ticket and names its own room; a pairing carries neither
+  // (pairing needs no login, ADR zway note 2026-12-14).
+  groupTransport.current ??= transport((s) => (s as unknown) === groupRef.current, prepareGroup);
   pairTransport.current ??= transport((s) => (s as unknown) === pairingRef.current);
   /** The group's server, Synced workspaces folder and where each synced workspace is here. */
   const recordRef = useRef({ server: "", syncedFolder: "", folders: {} as Record<string, string> });
@@ -165,6 +194,10 @@ export function useDevices(
     );
   });
   const [pairing, setPairing] = useState<{ view: PairingView; opener: boolean } | null>(null);
+  /** The cloud refused the group of the pairing on screen (stored into its view when it ends, S5b). */
+  const refusedByCloudRef = useRef(false);
+  /** When a refused group was last read again (the own row keeps its state word meanwhile, S6). */
+  const recheckRef = useRef<number | null>(null);
   const [deviceName, setDeviceNameState] = useState(() => stored(DEVICE_NAME_KEY));
   /** The name as set last, for a pairing started in the same press (Connect after typing it). */
   const deviceNameRef = useRef(deviceName);
@@ -235,6 +268,8 @@ export function useDevices(
   const attachGroup = useCallback((group: WasmDeviceGroup | null) => {
     const old = groupRef.current;
     groupRef.current = group;
+    // Room sessions name this group on every connection (Frage n3zg: A).
+    relayCredentials.setGroup(group ? group.room() : "", group ? group.server() : "");
     groupTransport.current?.attach(group);
     if (old && old !== group) {
       old.free();
@@ -368,44 +403,99 @@ export function useDevices(
     };
   }, [deviceTab, showNotice]);
 
-  // The group as this device saved it reconnects at start.
+  // The group as this device saved it reconnects at start. Connections wait until it is known
+  // which group this device is in (or that it is in none), since they name it to the cloud.
   useEffect(() => {
+    if (deviceTab === "other") {
+      relayCredentials.setGroup("");
+    }
     if (deviceTab !== "mine") {
       return undefined;
     }
     let cancelled = false;
     void (async () => {
-      const saved = await invoke<GroupPayload | null>("read_device_group").catch(() => null);
-      if (!saved || cancelled) {
+      const started = await startGroup({
+        wasmReady,
+        readSaved: () => invoke<GroupPayload | null>("read_device_group").catch(() => null),
+        keys: (saved) => refs.current.collab.deviceKeys(saved.room, () => undefined),
+        resume: resumeFrom,
+        cancelled: () => cancelled,
+        found: (saved) => {
+          recordRef.current = { server: saved.server, syncedFolder: saved.synced_folder, folders: saved.folders };
+        },
+      });
+      if (started.kind === "cancelled") {
         return;
       }
-      const keys = await refs.current.collab.deviceKeys(saved.room, () => undefined);
-      if (!keys || cancelled) {
-        return;
-      }
-      recordRef.current = { server: saved.server, syncedFolder: saved.synced_folder, folders: saved.folders };
-      const group = WasmDeviceGroup.resume(
-        saved.server,
-        saved.room,
-        new Uint8Array(saved.keyring_log),
-        new Uint8Array(saved.list),
-        new Uint8Array(saved.library ?? []),
-        saved.server_seq,
-        JSON.stringify(keys.keys),
-        fromHex(keys.identity),
-        random(32),
-        random(32),
-        mintPeerId(),
-        Date.now(),
-      );
-      if (group) {
-        attachGroup(group);
+      if (started.kind === "group") {
+        attachGroup(started.group);
+      } else {
+        relayCredentials.setGroup("");
       }
     })();
     return () => {
       cancelled = true;
     };
   }, [attachGroup, deviceTab]);
+
+  /** When the cloud refused the group (login required, account disabled) and it was asked again
+   * last (ms), `null` while it admits it. A refused group is asked again at window focus and
+   * every ten minutes, never in a loop (`specs/yccg-cloud` ux-notes 15.3). */
+  const accessSinceRef = useRef<number | null>(null);
+  const focusedRef = useRef(false);
+  const [linkOutcome, setLinkOutcome] = useState<{ id: number; word: string } | null>(null);
+  const linkPendingRef = useRef(false);
+
+  /** "Link to my account" for this device's group: `""` when it was asked (the answer arrives
+   * as `linkOutcome`), else why not. The next connections of the group carry the `Link` until
+   * the relay answered, so an answer that waited for a ticketed connection still comes. */
+  const linkGroup = useCallback((): string => {
+    const group = groupRef.current;
+    if (!group) {
+      return "ended";
+    }
+    relayCredentials.wantGroupLink(true);
+    linkPendingRef.current = true;
+    // A connection opened without a ticket under the other session state reconnects first
+    // instead of the Link waiting for the timeout (M3).
+    groupTransport.current?.sessionChanged();
+    const answer = group.link_to_account();
+    if (answer !== "") {
+      linkPendingRef.current = false;
+      relayCredentials.wantGroupLink(false);
+    }
+    return answer;
+  }, []);
+
+  /** A group the cloud refused is built again from its saved files: the old session ended with
+   * the refusal and cannot be asked again. */
+  const reviveGroup = useCallback(async () => {
+    const old = groupRef.current;
+    if (!old) {
+      return;
+    }
+    await persist(old);
+    const saved = await invoke<GroupPayload | null>("read_device_group").catch(() => null);
+    if (!saved || groupRef.current !== old) {
+      return;
+    }
+    const keys = await refs.current.collab.deviceKeys(saved.room, () => undefined);
+    if (!keys || groupRef.current !== old) {
+      return;
+    }
+    await wasmReady();
+    let fresh: WasmDeviceGroup | null = null;
+    try {
+      fresh = resumeFrom(saved, keys);
+    } catch {
+      // The refused group stays as it is; the next revive tries again.
+    }
+    if (fresh && groupRef.current === old) {
+      attachGroup(fresh);
+    } else {
+      fresh?.free();
+    }
+  }, [attachGroup, persist]);
 
   /** Try again on the Server field and the switch row: every link reconnects at once. */
   const retryNow = useCallback(() => {
@@ -531,12 +621,24 @@ export function useDevices(
           setPairing(null);
           return;
         }
-        setPairing((current) => ({ view: shown, opener: current?.opener ?? false }));
+        setPairing((current) => ({
+          view: stampRefusal(shown, current?.view, refusedByCloudRef.current),
+          opener: current?.opener ?? false,
+        }));
       }
       if (attempt && addingRef.current && groupRef.current?.has_device(addingRef.current)) {
         // The joiner is a member now: the welcome names the group room (criterion 3).
         addingRef.current = null;
         attempt.pair(groupRef.current.room());
+      } else if (attempt && addingRef.current && groupRef.current?.access_kind() === "login-required") {
+        // A group started without an owner on a cloud that requires a login: the cloud refuses
+        // its room, so the pairing ends with the room-creation sentence (ux-notes 15.3).
+        addingRef.current = null;
+        refusedByCloudRef.current = true;
+        attempt.refuse_add();
+        pairTransport.current?.drain();
+        // The opener's panel carries the sentence as its one alert (`OpenerBlock`), so no canvas
+        // notice follows it (S5).
       } else if (attempt && addingRef.current && groupRef.current?.add_refused(addingRef.current)) {
         // The group refused the device: the pairing ends with the reason, not "Pairing ..." for good.
         addingRef.current = null;
@@ -553,7 +655,9 @@ export function useDevices(
         if (group.revision() !== groupRevision) {
           const facts = lastFacts === "" ? "[]" : lastFacts;
           groupRevision = group.revision();
-          setView(JSON.parse(group.view_json(-new Date().getTimezoneOffset(), facts)) as DevicesView);
+          const shown = JSON.parse(group.view_json(-new Date().getTimezoneOffset(), facts)) as DevicesView;
+          const at = Date.now();
+          setView((current) => keepLastWord(current, shown, recheckRef.current, at));
           readLibrary();
           if (group.removed()) {
             setRemovedShown(true);
@@ -561,6 +665,14 @@ export function useDevices(
         }
         for (let notice = group.take_notice(); notice !== ""; notice = group.take_notice()) {
           showNotice(notice, 5000, "canvas", "status");
+        }
+        if (linkPendingRef.current) {
+          const word = group.take_link_outcome();
+          if (word !== "") {
+            linkPendingRef.current = false;
+            relayCredentials.wantGroupLink(false);
+            setLinkOutcome((before) => ({ id: (before?.id ?? 0) + 1, word }));
+          }
         }
       }
       slow += TICK_MS;
@@ -608,6 +720,18 @@ export function useDevices(
         void persist(group);
         reconcileOpen();
         syncedRef.current.slow();
+        // The cloud refused this device: it asks again at focus and every ten minutes.
+        const now = Date.now();
+        if (group.access_kind() === "") {
+          accessSinceRef.current = null;
+        } else if (accessSinceRef.current === null) {
+          accessSinceRef.current = now;
+        } else if (accessAskDue(accessSinceRef.current, now, focusedRef.current)) {
+          accessSinceRef.current = now;
+          recheckRef.current = now;
+          void reviveGroup();
+        }
+        focusedRef.current = false;
         if (group.removed()) {
           void syncedRef.current.stopAll();
           void invoke("remove_device_group").catch(() => undefined);
@@ -616,12 +740,19 @@ export function useDevices(
       }
     }, TICK_MS);
     const onOnline = () => retryNow();
+    const onFocus = () => {
+      focusedRef.current = true;
+      // A workspace the cloud refused asks again at focus too.
+      syncedRef.current.networkBack();
+    };
     window.addEventListener("online", onOnline);
+    window.addEventListener("focus", onFocus);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("online", onOnline);
+      window.removeEventListener("focus", onFocus);
     };
-  }, [attachGroup, pumpFonts, getSession, persist, readLibrary, reconcileOpen, retryNow, showNotice]);
+  }, [attachGroup, pumpFonts, getSession, persist, readLibrary, reconcileOpen, retryNow, reviveGroup, showNotice]);
 
   const setDeviceName = useCallback((text: string) => {
     const trimmed = text.trim();
@@ -644,6 +775,7 @@ export function useDevices(
     }
     pairingRef.current?.free();
     pairingRef.current = attempt;
+    refusedByCloudRef.current = false;
     openerRef.current = opener;
     pairTransport.current?.attach(attempt);
     setPairing({ view: JSON.parse(attempt.view_json()) as PairingView, opener });
@@ -1067,6 +1199,7 @@ export function useDevices(
     moveGroup: (address) => {
       recordRef.current.server = address;
       groupRef.current?.set_server(address, Date.now());
+      relayCredentials.setGroup(groupRef.current?.room() ?? "", groupRef.current?.server() ?? "");
       groupTransport.current?.drain();
     },
     endPairing: () => {
@@ -1104,6 +1237,8 @@ export function useDevices(
     switchOff,
     cancelSwitch,
     retryNow,
+    linkGroup,
+    linkOutcome,
     leavePerson,
     clearLeft,
     stopSyncing,

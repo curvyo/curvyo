@@ -26,6 +26,9 @@ import {
   endedShown,
   flagAfterMe,
   readFlag,
+  readProviderFlag,
+  signInAgainStep,
+  writeProviderFlag,
   readLogin,
   readMe,
   readReturn,
@@ -37,6 +40,8 @@ import {
   withoutFragment,
   writeFlag,
 } from "@/lib/account";
+import { ACCOUNT_PATH, readLinkedGroup } from "@/lib/relayCredential";
+import { onTicketSignedOut, relayCredentials } from "@/lib/relayCredentialState";
 import type { ReplacingKind } from "@/lib/projectText";
 import { accountTexts } from "@/lib/accountText";
 import {
@@ -62,6 +67,9 @@ export interface AccountView {
   signingOut: boolean;
   /** The shown display name (no control or bidirectional characters). */
   name: string;
+  /** The account's linked device group room (hex) from `GET /api/account`: `null` none,
+   * `undefined` while unknown (signed out, or the cloud did not answer). */
+  linkedGroup: string | null | undefined;
 }
 
 export interface AccountApi {
@@ -73,6 +81,9 @@ export interface AccountApi {
   signOutEverywhere: () => void;
   /** Reads the well-known document and `/api/me` again (the Share tab shown, the window focused). */
   check: () => void;
+  /** Sign in again after a session ended while syncing (ux-notes 15.5): the sign-in of the
+   * provider the ended session used, else the focus goes to the Account heading. */
+  signInAgain: () => void;
   /** The hidden announcement ("Opening Keycloak...", "Signed in as Marc.", ...): one live region
    * outside the Share tab says it, so it is said once; it empties itself after `STATUS_MS`. */
   status: string;
@@ -137,6 +148,7 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
   const [still, setStill] = useState("");
   const [status, setStatus] = useState("");
   const [signingOut, setSigningOut] = useState(false);
+  const [linkedGroup, setLinkedGroup] = useState<string | null | undefined>(undefined);
   const [wish, setWish] = useState<FocusWish>(NO_WISH);
   const meRef = useRef<Me | null>(null);
   const revealing = useRef(false);
@@ -159,13 +171,15 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
       }
       const offered = known.status === 200 ? readLogin(known.text) : null;
       if (offered === null) {
-        // Not answering: nothing is changed, the next check asks again.
+        // Not answering: the session stays unknown (a timeout is not "signed out", M3), nothing
+        // is changed and the next check asks again; `READY_MS` bounds what connections wait.
         return;
       }
       setLogin(offered);
       if (offered === "off") {
         meRef.current = null;
         setMe(null);
+        relayCredentials.setSession(false);
         return;
       }
       const answer = await getText(ME_PATH, { credentials: "same-origin" }, ME_TIMEOUT_MS);
@@ -174,9 +188,22 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
       }
       const read = answer.status === 200 ? readMe(answer.text) : null;
       if (read === null) {
+        // No readable answer (timeout, 5xx): unknown, never "signed out"; only a 200 with
+        // `signed_in: false` is.
         meRef.current = null;
         setMe(null);
         return;
+      }
+      relayCredentials.setSession(read.signedIn);
+      if (read.signedIn) {
+        writeProviderFlag(() => window.localStorage, read.providerId);
+        const linked = await getText(ACCOUNT_PATH, { credentials: "same-origin" }, ME_TIMEOUT_MS);
+        if (mine !== generation.current) {
+          return;
+        }
+        setLinkedGroup(linked.status === 200 ? readLinkedGroup(linked.text) : undefined);
+      } else {
+        setLinkedGroup(undefined);
       }
       const before = meRef.current;
       meRef.current = read;
@@ -209,6 +236,9 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
       }
     })();
   }, [onCloud]);
+
+  // A ticket request that found the session gone: this page reads who is signed in again.
+  useEffect(() => onTicketSignedOut(check), [check]);
 
   useEffect(() => {
     check();
@@ -313,6 +343,16 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
     [check, me, providers],
   );
 
+  const signInAgain = useCallback(() => {
+    const listed = me !== null && !me.signedIn ? me.providers : providers;
+    const step = signInAgainStep(readProviderFlag(() => window.localStorage), listed);
+    if (step.act === "sign-in") {
+      signIn(step.provider);
+    } else {
+      setWish((w) => ({ ...w, heading: true }));
+    }
+  }, [me, providers, signIn]);
+
   const view: AccountView | null =
     onCloud && blockShown(login, me) && me !== null
       ? {
@@ -324,6 +364,7 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
           still,
           signingOut,
           name: me.signedIn ? account_shown_name(me.name) : "",
+          linkedGroup: me.signedIn ? linkedGroup : undefined,
         }
       : null;
   return {
@@ -332,6 +373,7 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
     signOut: () => void leave(SIGN_OUT_PATH),
     signOutEverywhere: () => void leave(SIGN_OUT_EVERYWHERE_PATH),
     check,
+    signInAgain,
     status,
     wish,
     settleWish: setWish,

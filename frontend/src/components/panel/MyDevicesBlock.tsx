@@ -28,7 +28,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { SECTION_HEADING } from "@/components/ui/looks";
 import { Tooltip } from "@/components/ui/tooltip";
+import { AccessAlert, GraceLine, SignInAgainButton } from "@/components/panel/CloudAccessLines";
 import { AlertLine } from "@/components/ui/notice";
+import { accessAlertQuiet } from "@/lib/pairingEnd";
 
 interface MyDevicesBlockProps {
   devices: DevicesApi;
@@ -47,6 +49,16 @@ interface MyDevicesBlockProps {
 }
 
 const GLYPH = { size: 16, strokeWidth: 1.5, absoluteStrokeWidth: true, "aria-hidden": true } as const;
+
+/** The row's state word as one polite status that is always there, empty without a word, so a
+ * re-check that blanks the word for one render does not remove the node and announce it again (S6). */
+export function DeviceStateLine({ word }: { word: string }) {
+  return (
+    <p role="status" aria-live="polite" className={`${MUTED} pl-12`}>
+      {word}
+    </p>
+  );
+}
 
 /** One device's row (ux-notes 2.1): name (F2 renames the own one), fingerprint, last seen or its
  * sync state, the detail lines per synced workspace behind a disclosure, and Remove or Leave. */
@@ -116,10 +128,7 @@ function DeviceRowView({
     </div>
   );
   const Glyph = row.browser || (row.own && devices.browser) ? Globe : Monitor;
-  const lines = [
-    ...(row.seen ? [row.seen] : []),
-    ...(row.own ? devices.browserLines : []),
-  ];
+  const lines = row.own ? devices.browserLines : [];
   return (
     <li
       className={`flex flex-col ${row.fingerprint ? "min-h-[56px] pointer-coarse:min-h-[60px]" : ""}`}
@@ -189,8 +198,9 @@ function DeviceRowView({
           </span>
         )}
       </div>
-      {lines.map((line, index) => (
-        <p key={line} role={index === 0 && row.seen ? "status" : undefined} aria-live={index === 0 && row.seen ? "polite" : undefined} className={`${MUTED} pl-12`}>
+      <DeviceStateLine word={row.seen} />
+      {lines.map((line) => (
+        <p key={line} className={`${MUTED} pl-12`}>
           {line}
         </p>
       ))}
@@ -358,6 +368,15 @@ export function MyDevicesBlock({ devices: given, server, reason, onReturnFocus, 
             </AlertLine>
           ))
         : null}
+      {view ? (
+        <>
+          <AccessAlert access={view.access} scope="group" quiet={accessAlertQuiet(openerBlock)} />
+          {view.access?.signInAgain && devices.signInAgain ? <SignInAgainButton onPress={devices.signInAgain} /> : null}
+          {view.access === null || view.access === undefined ? (
+            <GraceLine grace={view.grace} text={view.grace?.line ?? ""} />
+          ) : null}
+        </>
+      ) : null}
       {paired
         ? devices.decisions.map((decision) => (
             <DecisionRow key={decision.id} devices={devices} id={decision.id} name={decision.name} text={decision.text} />

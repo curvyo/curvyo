@@ -3,6 +3,7 @@
 
 import type { AddressChangeApi } from "@/hooks/useAddressChange";
 import type { CopyDecision, OfferedWorkspace } from "@/hooks/useSyncedWorkspaces";
+import type { AccessView, GraceView } from "@/lib/cloudAccess";
 import type { LibrarySyncView } from "@/lib/librarySyncView";
 import type { FontFamily } from "@/lib/textText";
 import { devices_synced_header } from "@/wasm-bindings/curvyo_editor_wasm.js";
@@ -74,6 +75,12 @@ export interface DevicesView {
   renewal?: string;
   /** Devices still in workspaces this device cannot remove them from (criterion 26). */
   alerts?: string[];
+  /** This device is an admin of the group (the Link row is greyed for a member). */
+  admin?: boolean;
+  /** What the cloud refused this group connection (`specs/yccg-cloud` ux-notes 15.4), or `null`. */
+  access?: AccessView | null;
+  /** The grace running on a device the cloud has not refused yet (15.3), or `null`. */
+  grace?: GraceView | null;
 }
 
 /** The pairing block as the pairing attempt describes it. */
@@ -93,6 +100,8 @@ export interface PairingView {
   must_match?: string;
   text?: string;
   problem?: string;
+  /** Why the opener's pairing ended, stored at its end (`lib/pairingEnd.ts`). */
+  reason?: "login-required";
 }
 
 /** The Synced workspaces folder of a join, or why it was refused. */
@@ -142,6 +151,14 @@ export interface DevicesApi {
   cancelSwitch: () => void;
   /** Reconnects every link of the group and the synced workspaces at once (Try again). */
   retryNow: () => void;
+  /** "Link to my account" for this device's group: `""` when asked (the answer is
+   * `linkOutcome`), else why not (`not-admin`, `not-member`, `ended`). */
+  linkGroup: () => string;
+  /** The relay's answer to the last `linkGroup` (`done`, `linked-room`, `linked-account`,
+   * `store`); `id` counts up so the same word twice is two answers. */
+  linkOutcome: { id: number; word: string } | null;
+  /** Sign in again after a session ended while syncing; the page wires it to the account. */
+  signInAgain?: () => void;
   /** The person leave of the open synced workspace (`specs/0097` criterion 16); "" when the
    * `left` mark went out, else why not. */
   leavePerson: () => string;
@@ -236,4 +253,29 @@ export function plainDevicesView(
         : row,
     ),
   };
+}
+
+/** How long after a re-check of a refused group the own row keeps its last state word. */
+export const RECHECK_KEEP_MS = 5000;
+
+/**
+ * The view to show while a refused group is read again (b2a, S6): the re-read group answers one
+ * view with the own row's state word blank, and the word would go and come back on each window
+ * focus. While `recheckStarted` (ms, or `null`) is less than `RECHECK_KEEP_MS` old, an own row
+ * whose word turned blank keeps the word it had.
+ */
+export function keepLastWord(
+  previous: DevicesView | null,
+  next: DevicesView | null,
+  recheckStarted: number | null,
+  now: number,
+): DevicesView | null {
+  if (!previous || !next || recheckStarted === null || now - recheckStarted >= RECHECK_KEEP_MS) {
+    return next;
+  }
+  const before = previous.rows.find((row) => row.own)?.seen ?? "";
+  if (before === "" || !next.rows.some((row) => row.own && row.seen === "")) {
+    return next;
+  }
+  return { ...next, rows: next.rows.map((row) => (row.own && row.seen === "" ? { ...row, seen: before } : row)) };
 }
