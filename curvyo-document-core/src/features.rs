@@ -92,6 +92,22 @@ pub const REGISTRY: &[Feature] = &[
         since: FIRST_RELEASE,
         used: features_used::laser_grblhal,
     },
+    // The copy's `program_header` and `program_footer` (ADR hg07): an older build writes the job
+    // file without the lines and drops them on an edit of the copy.
+    Feature {
+        name: "laser.program_lines",
+        v: 1,
+        level: Level::Readonly,
+        since: FIRST_RELEASE,
+        used: features_used::laser_program_lines,
+    },
+    Feature {
+        name: "cnc.program_lines",
+        v: 1,
+        level: Level::Readonly,
+        since: FIRST_RELEASE,
+        used: features_used::cnc_program_lines,
+    },
     // An embroidery operation of kind `lettering` (with `trim` in `op_settings`): a new operation
     // kind, which an older build shows as unknown and skips (ADR dqvc decision 4).
     Feature {

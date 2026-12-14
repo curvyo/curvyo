@@ -3,8 +3,9 @@
 // changed rows, and a failure line. Nothing is written but by the press of Write; there is no
 // notice after anything that worked.
 import { Download, FolderOpen, Lock, Save, Upload } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { Fragment, useEffect, useRef } from "react";
 
+import { ProgramGroup } from "@/components/machinePane/ProgramGroup";
 import { SettingRowView } from "@/components/machinePane/SettingRows";
 import { Button } from "@/components/ui/button";
 import { AlertLine } from "@/components/ui/notice";
@@ -30,6 +31,7 @@ const NO_VIEW: SettingsView = {
   footer: { read_at_ms: null, answered: 0, changed: 0, locked: 0 },
   failure: null,
   lock_line: null,
+  program: null,
 };
 
 /** The tooltip of a greyed button: its name, then the cause. */
@@ -101,6 +103,9 @@ export function SettingsTab({
     revert: (key: string) => void send((s) => s.machine_settings_revert(row.id, key)),
     onReturnFocus,
   };
+  // The Program group stands after Status report and before "Other $ settings" (UX 1.3).
+  const other = view.groups.findIndex((g) => g.name === "Other $ settings");
+  const programAt = other === -1 ? view.groups.length : other;
   const { bar } = view;
   const write = bar.write;
   const failure = view.failure;
@@ -176,31 +181,38 @@ export function SettingsTab({
         className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--editor-accent)]"
       >
         {view.not_read ? (
-          <p className="mt-6 text-center text-sm text-[var(--panel-muted-fg)]">Not read yet.</p>
+          <p className={`${view.program ? "my-3" : "mt-6"} text-center text-sm text-[var(--panel-muted-fg)]`}>Not read yet.</p>
         ) : (
           view.groups.map((group, index) => (
-            <section
-              key={group.name}
-              aria-labelledby={`group-${index}`}
-              className={index === 0 ? "" : "mt-2 border-t border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] pt-2"}
-            >
-              <h3
-                id={`group-${index}`}
-                className={`${SECTION_HEADING} sticky top-0 z-10 flex h-7 items-center gap-1.5 border-b border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] bg-[var(--panel-bg)]`}
+            <Fragment key={group.name}>
+              {view.program && index === programAt ? (
+                <ProgramGroup program={view.program} machineId={row.id} workbenches={workbenches} index={index} />
+              ) : null}
+              <section
+                aria-labelledby={`group-${index}`}
+                className={index === 0 ? "" : "mt-2 border-t border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] pt-2"}
               >
-                {group.name}
-                <span className="text-[11px] font-normal text-[var(--panel-muted-fg)]">
-                  {groupCount(group)}
-                </span>
-              </h3>
-              <ul>
-                {group.rows.map((r) => (
-                  <SettingRowView key={r.key} row={r} narrow={narrow} commands={commands} />
-                ))}
-              </ul>
-            </section>
+                <h3
+                  id={`group-${index}`}
+                  className={`${SECTION_HEADING} sticky top-0 z-10 flex h-7 items-center gap-1.5 border-b border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] bg-[var(--panel-bg)]`}
+                >
+                  {group.name}
+                  <span className="text-[11px] font-normal text-[var(--panel-muted-fg)]">
+                    {groupCount(group)}
+                  </span>
+                </h3>
+                <ul>
+                  {group.rows.map((r) => (
+                    <SettingRowView key={r.key} row={r} narrow={narrow} commands={commands} />
+                  ))}
+                </ul>
+              </section>
+            </Fragment>
           ))
         )}
+        {view.program && (view.not_read || programAt >= view.groups.length) ? (
+          <ProgramGroup program={view.program} machineId={row.id} workbenches={workbenches} index={view.groups.length} />
+        ) : null}
       </div>
       <footer className="flex h-8 shrink-0 items-center border-t border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] px-3 text-xs text-[var(--panel-muted-fg)]">
         {footerText(view, bar.read.cause)}

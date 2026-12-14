@@ -90,6 +90,7 @@ pub fn one_tool_gcode(page: &str, ops: &[JobOperation], height: f64) -> (CncJob,
             tool,
             safe,
             change,
+            program: &curvyo_library_core::ProgramLines::default(),
         };
         let text = write_gcode(&job, &header, OutputFormat::Grbl, tool.rpm);
         (job, text)

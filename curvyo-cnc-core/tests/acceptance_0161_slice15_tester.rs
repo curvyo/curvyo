@@ -69,6 +69,7 @@ fn gcode(j: &CncJob, ops: &[JobOperation]) -> String {
         tool: &ops[0].tool,
         safe,
         change: &change,
+        program: &curvyo_library_core::ProgramLines::default(),
     };
     write_gcode(j, &header, OutputFormat::Grbl, ops[0].tool.rpm)
 }

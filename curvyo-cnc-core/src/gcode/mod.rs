@@ -14,6 +14,7 @@ mod rules;
 mod text;
 
 use curvyo_document_core::Length;
+use curvyo_library_core::{ProgramLines, fill};
 
 use crate::job_moves::{CncJob, MoveKind};
 use crate::tool_change::ToolChange;
@@ -38,6 +39,8 @@ pub struct GcodeHeader<'a> {
     pub safe: Length,
     /// The profile's tool change and probe values.
     pub change: &'a ToolChange,
+    /// The profile's header and footer lines (ADR hg07); none writes today's file.
+    pub program: &'a ProgramLines,
 }
 
 /// How the header describes `tool`.
@@ -230,6 +233,16 @@ fn write(
     for line in rules.preamble {
         w.line(line);
     }
+    // The header lines: after the dialect's own start-up lines, before the first tool load or
+    // spindle word (ADR hg07, S3-C1); `{tool}` and `{rpm}` are the first run's (S3-C6).
+    let first_tool = job.runs.first().map_or(1, |run| run.number);
+    let values = [
+        ("tool", first_tool.to_string()),
+        ("rpm", rpm.get().to_string()),
+    ];
+    for line in &header.program.header {
+        w.line(&fill(line, &values));
+    }
     if let ChangeStyle::M6(offset) = rules.change {
         let first = job.runs.first().map_or(1, |run| run.number);
         m6_change::load(&mut w, first, offset);
@@ -297,6 +310,9 @@ fn write(
     }
     w.line("M5");
     w.line(&format!("G0 Z{}", number(safe)));
+    for line in &header.program.footer {
+        w.line(&fill(line, &values));
+    }
     for line in rules.end {
         w.line(line);
     }

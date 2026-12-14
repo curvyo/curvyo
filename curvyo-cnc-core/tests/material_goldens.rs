@@ -96,6 +96,7 @@ fn c24_a_job_on_mdf_writes_the_calculated_feeds_speeds_and_pass_depths() {
         tool: &ops[0].tool,
         safe,
         change: &change,
+        program: &curvyo_library_core::ProgramLines::default(),
     };
     let text = write_gcode(&job, &header, OutputFormat::Grbl, ops[0].tool.rpm);
     let spindle: Vec<&str> = text.lines().filter(|l| l.starts_with("M3 S")).collect();

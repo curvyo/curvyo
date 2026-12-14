@@ -18,6 +18,13 @@ impl WasmSession {
         self.session.machine_settings_view_json(id, link)
     }
 
+    /// A typed Program field (header or footer lines) held to the limits of 50 lines and 255
+    /// characters: `{"text","cut","max_lines","max_chars"}`.
+    #[allow(clippy::unused_self)] // A call on the session like its neighbours; the rule is pure.
+    pub fn machine_program_limit_json(&self, text: &str) -> String {
+        crate::session::Session::machine_program_limit_json(text)
+    }
+
     /// How many settings of profile `id` differ from the controller.
     pub fn machine_settings_changed(&self, id: &str) -> u32 {
         self.session.machine_settings_changed(id)

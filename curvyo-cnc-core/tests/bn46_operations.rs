@@ -500,6 +500,7 @@ fn written_ops(ops: &[JobOperation], format: OutputFormat, page: &str) -> (CncJo
         tool: &op.tool,
         safe,
         change: &change,
+        program: &curvyo_library_core::ProgramLines::default(),
     };
     let text = write_gcode(&j, &header, format, op.tool.rpm);
     let again = write_gcode(

@@ -175,6 +175,8 @@ mod acceptance_0146_tester;
 mod acceptance_0150_tester;
 #[path = "acceptance_0172_tester.rs"]
 mod acceptance_0172_tester;
+#[path = "acceptance_3q0n_s3_tester.rs"]
+mod acceptance_3q0n_s3_tester;
 #[path = "acceptance_corner_radii_tester.rs"]
 mod acceptance_corner_radii_tester;
 #[path = "acceptance_edit_polish_pr4_tester.rs"]
@@ -385,6 +387,8 @@ mod pattern_format;
 mod pen_modes_format;
 #[path = "placed_pages.rs"]
 mod placed_pages;
+#[path = "program_lines_format.rs"]
+mod program_lines_format;
 #[path = "project_colours_0022.rs"]
 mod project_colours_0022;
 #[path = "randomized_0145.rs"]

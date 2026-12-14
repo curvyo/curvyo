@@ -11,6 +11,7 @@ mod heads;
 mod hidden;
 #[cfg(test)]
 mod hidden_tests;
+pub(super) mod program;
 #[cfg(test)]
 mod tests;
 mod undo;

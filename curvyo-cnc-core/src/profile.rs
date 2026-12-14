@@ -45,6 +45,8 @@ pub struct CncValues {
     pub change: ToolChange,
     /// How the profile reaches its machine (stored on the record only).
     pub connection: Connection,
+    /// The header and footer lines of the job file (record format 16, ADR hg07).
+    pub program: curvyo_library_core::ProgramLines,
 }
 
 impl CncValues {

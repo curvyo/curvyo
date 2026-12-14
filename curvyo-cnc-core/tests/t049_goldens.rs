@@ -97,6 +97,7 @@ fn text_with(ops: &[curvyo_cnc_core::JobOperation], format: OutputFormat, spin_u
         tool: &ops[0].tool,
         safe,
         change: &change,
+        program: &curvyo_library_core::ProgramLines::default(),
     };
     write_gcode(&job, &header, format, job.runs[0].tool.rpm)
 }

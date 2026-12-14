@@ -426,6 +426,7 @@ fn check_generic(clearing: Clearing) -> CncJob {
         tool: &ops[0].tool,
         safe,
         change: &change,
+        program: &curvyo_library_core::ProgramLines::default(),
     };
     let text = write_gcode(&j, &header, OutputFormat::Generic, ops[0].tool.rpm);
     let read = one_tool::gcode_read::read(&text);

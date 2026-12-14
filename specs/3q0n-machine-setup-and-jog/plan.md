@@ -85,3 +85,30 @@ Criteria `S2-C1` to `S2-C13`, and `S1b-C11` (left open by slice 1b). ADR xw54. N
 - [x] 5. Editor session: lock view (glyph words, state line, counts, notes), Write skips locked rows, Load and assistant skip them (S2-C2, S2-C11, S1b-C11).
 - [x] 6. Frontend: lock glyph, state line, heading counts, notes, revert on a locked row (S2-C11).
 - [x] 7. Docs: `docs/guides/connector-settings.md` (not a safety device, S2-C13), `docs/technical-debt.md`.
+
+# Plan for slice 3: Program lines (header and footer)
+
+Criteria `S3-C1` to `S3-C4` and `S3-C6` to `S3-C8` (`S3-C5` is deleted). ADR hg07. No new crate, no new dependency; `format_version` untouched (features `laser.program_lines` and `cnc.program_lines`, readonly); record formats laser 12 to 13 and CNC 15 to 16.
+
+## Decisions where the spec, ADRs and UX notes need a choice (Proposal)
+
+1. **`flags` takes the family's names:** `flags(line, max_line, names)` instead of ADR hg07's `flags(line, max_line)`, because the closed list differs per family (laser `s_max`; CNC `tool`, `rpm`). `LINE_LENGTH` is 79 for both families (the line length every dialect and the connector keep).
+2. **Records written conditionally:** a record is written as 13 (laser) or 16 (CNC) only when it holds lines, else as before (12 or 11, 15 or 14), so an older build keeps every profile that never had lines. Either key in an older record is damaged. A list longer than the limits reads what fits.
+3. **Header placement:** laser after `G17`, before `M5` and the laser word; CNC after the dialect's preamble, before the tool load and `M3`. Footer: laser at the very end (after the last travel); CNC after `M5` and `G0 Z<safe>`, before the dialect's end word. `{tool}` is the first run's T number, `{rpm}` the start speed.
+4. **One writer, one struct:** Export and Send both call the existing writers; the CNC `GcodeHeader` gains `program` (so `move_lines` counts the lines too).
+5. **Editing:** one field per `set_machine_value` key `program_header` and `program_footer`, History names "Edit header lines" and "Edit footer lines"; the view is `program` in the Settings tab's JSON (also before any read); `editable` is an owner on a machine of their own, so a member and a built-in read it plain. The panel limits a paste through `machine_program_limit_json`.
+6. **Older tests with a "newer" format literal** (`13` for laser, `16` for CNC) move to `14` and `17`; the CNC `RECORD_FORMAT_VERSION` assertion of slice 1b becomes 16.
+
+## Tasks
+
+- [x] 1. `library-core`: `program_lines` (`ProgramLines`, `flags`, `fill`, `lines_of`, `limited`) (S3-C2, S3-C6).
+- [x] 2. Laser: profile values, record 13, page copy, GRBL writer (S3-C1, S3-C4, S3-C6, S3-C7).
+- [x] 3. CNC: profile values, record 16, page copy, `GcodeHeader.program`, writer in every dialect, golden per dialect (S3-C1, S3-C4, S3-C6, S3-C7).
+- [x] 4. `document-core`: features `laser.program_lines`, `cnc.program_lines`, `used` functions, registry test, goldens and the older-reader tests (S3-C7).
+- [x] 5. Editor session: edit keys, History names, the Program group in the Settings view, Send equals Export (S3-C2, S3-C3, S3-C8).
+- [x] 6. Frontend: `ProgramGroup` in the Settings tab (UX 4) (S3-C2, S3-C8).
+- [x] 7. Docs: `docs/technical-debt.md`.
+
+## Validation
+
+Goldens: `curvyo-laser-core/tests/fixtures/output/program_lines/`, `curvyo-cnc-core/tests/fixtures/cnc_<dialect>_program_lines.*` (one per dialect), the two record goldens and `curvyo-document-core/tests/fixtures/{laser,cnc}_program_lines_v1.curvyo`. With empty lines the existing goldens stay byte for byte (S3-C4: they run unchanged). Tests are named `s3_cNN_...`.

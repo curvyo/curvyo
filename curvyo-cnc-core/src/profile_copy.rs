@@ -4,7 +4,7 @@
 //! The connection stays on the record.
 
 use curvyo_document_core::{DocumentSize, Length, PageAnchor, PageCorner};
-use curvyo_library_core::Connection;
+use curvyo_library_core::{Connection, ProgramLines, limited};
 use serde_json::{Map, Value};
 
 use crate::builtins::{DEFAULT_BUILTIN, builtin};
@@ -32,6 +32,8 @@ const PROBE: &str = "probe";
 const PLATE: &str = "probe_plate_mm";
 const PROBE_FEED: &str = "probe_feed_mm_min";
 const PROBE_DISTANCE: &str = "probe_distance_mm";
+const PROGRAM_HEADER: &str = "program_header";
+const PROGRAM_FOOTER: &str = "program_footer";
 
 /// The copy a CNC page uses: the library id it came from and the copied values.
 #[derive(Debug, Clone, PartialEq)]
@@ -116,6 +118,31 @@ fn read_spindle(stored: &Map<String, Value>, v: &mut CncValues) -> usize {
             Some(min) => v.spindle_min = min,
             None => damaged += 1,
         }
+    }
+    damaged
+}
+
+/// Reads the header and footer lines of a copy into `program` (ADR hg07): the texts of each list,
+/// what is no text counted; how many values were damaged.
+fn read_program(stored: &Map<String, Value>, program: &mut ProgramLines) -> usize {
+    let mut damaged = 0;
+    for (key, lines) in [
+        (PROGRAM_HEADER, &mut program.header),
+        (PROGRAM_FOOTER, &mut program.footer),
+    ] {
+        let Some(value) = stored.get(key) else {
+            continue;
+        };
+        let Some(list) = value.as_array() else {
+            damaged += 1;
+            continue;
+        };
+        let texts: Vec<String> = list
+            .iter()
+            .filter_map(|line| line.as_str().map(str::to_owned))
+            .collect();
+        damaged += list.len() - texts.len();
+        *lines = limited(texts);
     }
     damaged
 }
@@ -209,6 +236,7 @@ pub fn read_copy(stored: Option<&Map<String, Value>>) -> CopyRead {
             .is_some()
     });
     v.change = c;
+    damaged += read_program(stored, &mut v.program);
     CopyRead {
         copy: CncCopy { id, values: v },
         damaged,
@@ -252,6 +280,16 @@ pub fn write_copy(copy: &CncCopy) -> Map<String, Value> {
         PROBE_DISTANCE.to_owned(),
         Value::from(c.probe_distance.as_mm()),
     );
+    // Written only when not empty, so a page without lines stores what it stored before (ADR
+    // hg07, feature `cnc.program_lines`).
+    for (key, lines) in [
+        (PROGRAM_HEADER, &v.program.header),
+        (PROGRAM_FOOTER, &v.program.footer),
+    ] {
+        if !lines.is_empty() {
+            map.insert(key.to_owned(), Value::from(lines.clone()));
+        }
+    }
     map
 }
 

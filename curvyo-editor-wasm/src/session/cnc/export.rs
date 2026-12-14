@@ -44,6 +44,7 @@ impl Session {
             tool,
             safe: page.copy.values.safe_height,
             change: &page.copy.values.change,
+            program: &page.copy.values.program,
         };
         Some(CncExport {
             bytes: write_gcode(&job.job, &header, format, rpm).into_bytes(),

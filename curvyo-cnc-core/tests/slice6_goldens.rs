@@ -107,6 +107,7 @@ fn run(
         tool: &ran[0].tool,
         safe,
         change,
+        program: &curvyo_library_core::ProgramLines::default(),
     };
     let text = write_gcode(&job, &header, OutputFormat::Grbl, job.runs[0].tool.rpm);
     (order, job, text)

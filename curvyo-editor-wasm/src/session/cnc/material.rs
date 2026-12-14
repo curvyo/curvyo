@@ -370,6 +370,7 @@ impl Session {
                 tool,
                 safe: page.copy.values.safe_height,
                 change: &page.copy.values.change,
+                program: &page.copy.values.program,
             };
             move_lines(&view.job, &header, page.copy.values.output_format, rpm)
         });

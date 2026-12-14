@@ -1322,6 +1322,7 @@ fn c94_c_a_dialect_pick_rewrites_the_text_of_a_thousand_items() {
         tool: &tool,
         safe,
         change: &change,
+        program: &curvyo_library_core::ProgramLines::default(),
     };
     let (text, spent) = cpu_time::cpu_time_of(|| {
         curvyo_cnc_core::write_gcode(

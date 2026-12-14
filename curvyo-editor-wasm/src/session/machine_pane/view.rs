@@ -112,6 +112,9 @@ pub struct PaneView {
     pub failure: Option<String>,
     /// The lock line under the bar: an owner's, when something is locked (UX 3.1).
     pub lock_line: Option<String>,
+    /// The Program group (slice 3, UX 4): profile data of a laser or CNC machine, shown whether
+    /// or not the table was read; `None` for a machine of another family.
+    pub program: Option<crate::session::machines::program::ProgramView>,
 }
 
 /// The highest axis count a read shows: X, Y, Z, and A, B, C where grblHAL answered them.
@@ -257,6 +260,7 @@ pub(super) fn build(model: &SettingsModel, link: &Link) -> PaneView {
                 )
             })
             .flatten(),
+        program: None,
     }
 }
 
