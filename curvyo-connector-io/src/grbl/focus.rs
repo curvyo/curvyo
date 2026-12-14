@@ -87,7 +87,7 @@ impl GrblController {
             || self.home_in_flight()
             || self.alarmed
             || self.jogging()
-            || self.pulse.is_some();
+            || self.pulsing();
         let s = match (self.settings.laser_mode(), self.settings.s_max()) {
             (Some(true), Some(s_max)) => pulse_s(power, s_max),
             _ => 0,
@@ -120,7 +120,7 @@ impl GrblController {
             || self.home_in_flight()
             || self.alarmed
             || self.jogging()
-            || self.pulse.is_some();
+            || self.pulsing();
         let facts = WireFacts {
             status_age: Some(Duration::ZERO), // the report just read is the fresh one
             state: &self.state,
@@ -203,9 +203,9 @@ impl GrblController {
         }
     }
 
-    /// Whether the pulse block is in GRBL's hands.
+    /// Whether the pulse block or a probing leg is in GRBL's hands.
     pub(super) fn pulsing(&self) -> bool {
-        self.pulse.is_some()
+        self.pulse.is_some() || self.probe.is_some()
     }
 }
 

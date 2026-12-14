@@ -397,10 +397,10 @@ fn s7_c9_a_probe_that_never_touches_keeps_the_job_held_and_retry_runs_the_same_b
         assert_eq!(state_of(&state), State::Paused, "the job does not end");
         let sent = lines(&pty.grbl);
         let probe = index_of(&sent, "G91G38.2Z-45F50");
+        // Nothing of the job after the probe line; only the connector's unlock and, once GRBL
+        // stands Idle, its `G90` that ends the file's `G91` (S16-C4).
         assert!(
-            !sent[probe + 1..]
-                .iter()
-                .any(|l| l == "G90" || l.starts_with("G10")),
+            sent[probe + 1..].iter().all(|l| l == "$X" || l == "G90"),
             "nothing after the probe line is sent: {sent:?}"
         );
         c.send(&Message::Resume { skip_addons: false }).unwrap();
@@ -436,6 +436,38 @@ fn s7_c9_a_probe_that_never_touches_keeps_the_job_held_and_retry_runs_the_same_b
         guide(c, |v| row_state(v, Row::ZSet) == RowState::Done);
         confirm(c, &[Row::ClipOff, Row::Release]);
         finish(c);
+    });
+}
+
+#[test]
+fn s7_c9_a_failed_measuring_probe_leaves_grbl_in_g90_once_it_stands_unlocked() {
+    connected_with_settings(true, &HOMES, |c, pty, _| {
+        pty.grbl.lock().unwrap().set_probe_z(None);
+        home(c);
+        start(c, B, 'b', None);
+        wait_state(c, State::Paused);
+        guide(c, |v| v.offered);
+        confirm(
+            c,
+            &[
+                Row::SpindleOff,
+                Row::MotorsHeld,
+                Row::ToolIn,
+                Row::ClipOn,
+                Row::PlateInPlace,
+            ],
+        );
+        confirm(c, &[Row::Measure]);
+        guide(c, |v| v.failure.is_some());
+        // No Stop and no Unlock of the maker: the job stays held and GRBL is not left relative.
+        let deadline = Instant::now() + WAIT;
+        while !pty.grbl.lock().unwrap().absolute() {
+            assert!(Instant::now() < deadline, "GRBL stayed in G91");
+            std::thread::yield_now();
+        }
+        let sent = lines(&pty.grbl);
+        let probe = index_of(&sent, "G91G38.2Z-45F50");
+        assert_eq!(sent[probe + 1..], ["$X", "G90"], "{sent:?}");
     });
 }
 

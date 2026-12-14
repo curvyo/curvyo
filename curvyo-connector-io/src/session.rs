@@ -248,6 +248,7 @@ fn starts_motion_or_job(message: &Message) -> bool {
             | Message::JogKeep
             | Message::MovePath { .. }
             | Message::FireTest { .. }
+            | Message::Probe { .. }
             | Message::GoToPoint { .. }
             | Message::SetZero { .. }
     )
@@ -502,6 +503,7 @@ impl Session {
             | Message::JogStop
             | Message::MovePath { .. }
             | Message::FireTest { .. }
+            | Message::Probe { .. }
             | Message::SetZero { .. }
             | Message::GoToPoint { .. } => self.on_motion(socket, message, peer, now),
             Message::ReadSettings => match self.hub.read_settings(now) {

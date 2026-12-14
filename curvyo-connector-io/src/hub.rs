@@ -680,6 +680,11 @@ impl Hub {
                 }
                 direct.extend(Self::route_fire_ended(inner, message));
             }
+            Message::Probed { .. }
+            | Message::Error {
+                code: curvyo_connector_core::ErrorCode::ProbeClosed,
+                ..
+            } => direct.extend(Self::route_fire_ended(inner, message)),
             other => direct.push(other),
         }
     }

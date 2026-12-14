@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { DevicesSection } from "@/components/machinePane/DevicesSection";
 import { JogPad } from "@/components/machinePane/JogPad";
 import { PointsSection } from "@/components/machinePane/PointsSection";
+import { ProbeSection } from "@/components/machinePane/ProbeSection";
 import { StepBlock } from "@/components/machinePane/StepBlock";
 import { SafetyChecklist } from "@/components/panel/SafetyChecklist";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ import { useJogDevices } from "@/hooks/useJogDevices";
 import { useJogTyped } from "@/hooks/useJogTyped";
 import { useMachinePoints } from "@/hooks/useMachinePoints";
 import { useMachineControls } from "@/hooks/useMachineControls";
+import { useProbe } from "@/hooks/useProbe";
 import { useSafetyNotices } from "@/hooks/useSafetyNotices";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
 import { confirmKind, jobButtons } from "@/lib/connectorText";
@@ -74,6 +76,7 @@ function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId
   const machines = workbenches.machines;
   const typed = decodeTyped(machines.jogTyped(profileId, values.step, values.speed));
   const points = useMachinePoints(profileId, address, model, workbenches, isTauri && entry.link === "paired");
+  const probe = useProbe(profileId, address, model, points, workbenches);
   const notice = footerNotice(entry, isTauri);
   const paired = isTauri && entry.link === "paired";
   const ownJog = status?.state.name === "Jogging";
@@ -247,6 +250,7 @@ function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId
             </p>
           ) : null}
         </section>
+        {probe !== null && view.cnc ? <ProbeSection probe={probe} pin={null} onReturnFocus={onReturnFocus} /> : null}
         <PointsSection points={points} model={model} />
         <DevicesSection devices={devices} hook={hook} cause={armCause} zColumn={view.z_column} onReturnFocus={onReturnFocus} />
       </div>

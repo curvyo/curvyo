@@ -45,8 +45,15 @@ fn lock(c: &mut Connection, keys: &[u16]) -> Message {
     )
 }
 
+/// The bytes the connector wrote, without the realtime status poll `?` (polls come and go with the load).
 fn sent(pty: &VirtualPty) -> Vec<u8> {
-    pty.received.lock().unwrap().clone()
+    pty.received
+        .lock()
+        .unwrap()
+        .iter()
+        .copied()
+        .filter(|b| *b != b'?')
+        .collect()
 }
 
 fn results(answer: Message) -> Vec<(String, WriteOutcome)> {

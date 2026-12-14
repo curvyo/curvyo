@@ -57,7 +57,7 @@ fn s11_c1_a_measurement_equal_to_the_command_is_within_tolerance_and_a_close_one
 fn s11_c1_the_proposal_is_rounded_to_three_decimals_and_the_percent_follows_the_rounded_value() {
     let p = proposal(800.0, 100.0, 98.6);
     assert!((new_of(&p) - 811.359).abs() < 1e-9);
-    let Change::Percent(percent) = p.change;
+    let percent = p.percent();
     assert!((percent - (811.359 - 800.0) / 800.0 * 100.0).abs() < 1e-12);
     assert_eq!(percent_text(percent), "+1.42 %");
     assert_eq!(steps_text(new_of(&p)), "811.359");
@@ -189,4 +189,24 @@ fn s12_c10_a_reading_that_is_not_a_positive_number_gives_no_proposal() {
     assert_eq!(watts(0.0, 10.0), Err(MeasureError::BadOld));
     assert_eq!(watts(f64::NAN, 10.0), Err(MeasureError::BadOld));
     assert_eq!(watts(40.0, 2.0e6), Err(MeasureError::Absurd));
+}
+
+#[test]
+fn s16_c08_the_offset_kind_proposes_the_difference_and_names_the_probe() {
+    let m = Measurement::probed_offset(LengthMm(-257.4), LengthMm(-249.9884), LengthMm(0.05));
+    let Outcome::Propose(p) = correct(&m).unwrap() else {
+        panic!("a proposal");
+    };
+    assert_eq!(p.offset(), Some((-257.4, -249.988)));
+    assert!((p.difference().unwrap() - 7.412).abs() < 1e-9);
+    assert_eq!(p.source, Source::Probe);
+    assert_eq!(p.source.words(), "From the probe");
+    assert_eq!(p.accuracy.0, LengthMm(0.05));
+    assert!(!p.needs_second_entry);
+    // an offset that rounds to the old one proposes nothing
+    let same = Measurement::probed_offset(LengthMm(10.0), LengthMm(10.0004), LengthMm(0.05));
+    assert!(matches!(
+        correct(&same).unwrap(),
+        Outcome::WithinTolerance { .. }
+    ));
 }

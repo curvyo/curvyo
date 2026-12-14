@@ -21,6 +21,8 @@ mod acceptance_0132_tester;
 mod acceptance_3q0n_s11_tester;
 #[path = "acceptance_3q0n_s12_tester.rs"]
 mod acceptance_3q0n_s12_tester;
+#[path = "acceptance_3q0n_s16_tester.rs"]
+mod acceptance_3q0n_s16_tester;
 #[path = "acceptance_3q0n_s1_tester.rs"]
 mod acceptance_3q0n_s1_tester;
 #[path = "acceptance_3q0n_s4_tester.rs"]
@@ -99,6 +101,8 @@ mod owner_rule_0128;
 mod pause_pending_0133;
 #[path = "points_3q0n_s4c.rs"]
 mod points_3q0n_s4c;
+#[path = "probe_3q0n_s16.rs"]
+mod probe_3q0n_s16;
 #[path = "require_home_0169.rs"]
 mod require_home_0169;
 #[path = "restart_0118.rs"]

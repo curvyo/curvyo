@@ -35,6 +35,8 @@ mod acceptance_0173_tester;
 mod acceptance_3q0n_s11_tester;
 #[path = "acceptance_3q0n_s12_tester.rs"]
 mod acceptance_3q0n_s12_tester;
+#[path = "acceptance_3q0n_s16_tester.rs"]
+mod acceptance_3q0n_s16_tester;
 #[path = "acceptance_3q0n_s1_tester.rs"]
 mod acceptance_3q0n_s1_tester;
 #[path = "acceptance_3q0n_s2_tester.rs"]
@@ -157,6 +159,10 @@ mod plotter_send_0159;
 mod points_3q0n_s4c;
 #[path = "points_hub_3q0n_s4c.rs"]
 mod points_hub_3q0n_s4c;
+#[path = "probe_3q0n_s16.rs"]
+mod probe_3q0n_s16;
+#[path = "probe_modal_3q0n_s16.rs"]
+mod probe_modal_3q0n_s16;
 #[path = "restart_hub.rs"]
 mod restart_hub;
 #[path = "send_tracked.rs"]

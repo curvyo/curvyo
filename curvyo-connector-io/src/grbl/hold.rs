@@ -48,11 +48,15 @@ impl GrblController {
         }
     }
 
+    /// `$X` in an alarm, whose `ok` restores `G90` when a relative mode may be left; without an
+    /// alarm only that `G90` (a probe that failed inside a job leaves GRBL unlocked).
     pub(super) fn unlock(&mut self) {
         if self.alarmed {
             self.out.extend_from_slice(b"$X\n");
             // The hub prints "Unlock sent by <client>"; G33 asks for no second line.
-            self.owed.push_back(Owed::Line(3));
+            self.owed.push_back(Owed::Unlock);
+        } else if self.stop.is_none() && !self.home_in_flight() && self.jog.is_none() {
+            self.restore_absolute();
         }
     }
 }

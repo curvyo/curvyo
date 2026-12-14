@@ -14,6 +14,7 @@ mod interrupt;
 mod jog;
 mod list;
 mod move_path;
+mod probe;
 mod restart;
 mod settings_read;
 mod settings_write;
@@ -590,6 +591,12 @@ impl Machine {
             }
             Message::MovePath { legs } => self.move_path(legs, peer, out),
             Message::FireTest { s, dwell_ms } => self.fire_test(s, dwell_ms, peer, out),
+            Message::Probe {
+                axis,
+                direction,
+                max_travel,
+                feed,
+            } => self.probe(axis, direction, (max_travel, feed), peer, out),
             Message::SetZero { axes } => self.set_zero(axes, out),
             Message::GoToPoint { x, y, pulse } => self.go_to_point([x, y], pulse, peer, out),
             _ => Self::error(

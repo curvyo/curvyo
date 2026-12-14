@@ -11,8 +11,12 @@ const HOME_LINE: &[u8] = b"$H\n";
 /// A line outside a job's stream whose answer GRBL owes, oldest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Owed {
-    /// `M5`, `M9` or `$X`, with its bytes.
+    /// `M5`, `M9` or another line whose answer changes nothing, with its bytes.
     Line(usize),
+    /// An unlock's `$X`: its `ok` lets GRBL take lines again.
+    Unlock,
+    /// The `G90` that ends the note of a relative distance mode (`grbl/distance.rs`).
+    Absolute,
     /// The Home command's `$H`.
     Home,
     /// A jog's `$J=` line, with its bytes.
@@ -23,6 +27,13 @@ pub enum Owed {
         bytes: usize,
         /// The block's last line.
         last: bool,
+    },
+    /// The line of a probing leg (`G91 G38.2 ...`) or the `G90` after its contact, with its bytes.
+    Probe {
+        /// The bytes of the line.
+        bytes: usize,
+        /// The `G90` after the contact.
+        g90: bool,
     },
     /// A restart's `$$`, which reads `$32` again before the entry (`specs/0118` 38).
     Settings,
@@ -42,10 +53,12 @@ impl Owed {
             Self::Line(bytes)
             | Self::Jog(bytes)
             | Self::Pulse { bytes, .. }
+            | Self::Probe { bytes, .. }
             | Self::SettingLine(bytes)
             | Self::Points(bytes) => bytes,
             Self::Home => HOME_LINE.len(),
-            Self::Offsets => 3,
+            Self::Absolute => crate::grbl::distance::G90.len(),
+            Self::Offsets | Self::Unlock => 3,
             Self::Settings => crate::grbl::restart::SETTINGS_LINE.len(),
         }
     }
@@ -98,6 +111,7 @@ impl GrblController {
                 self.locked = false;
                 self.home_pending = true;
                 self.events.push(Event::Homed);
+                self.restore_absolute();
             }
             Some(code) => self.events.push(Event::HomingFailed {
                 detail: texts::error_text(code),

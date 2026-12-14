@@ -4,6 +4,8 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use curvyo_connector_core::distance_word;
+
 use crate::grbl::flow::Flow;
 use crate::grbl::prepare::{is_system, is_tool_change};
 
@@ -38,6 +40,7 @@ pub enum Hold {
 
 /// The job.
 #[derive(Debug, Clone)]
+#[allow(clippy::struct_excessive_bools)] // independent stream flags, each read on its own
 pub struct Stream {
     lines: Vec<String>,
     next: usize,
@@ -64,6 +67,8 @@ pub struct Stream {
     addon_gate: bool,
     /// The marker whose `set` the stream waits for, every line before it answered.
     addon_due: Option<(String, u8)>,
+    /// A line with `G91` was written since the controller last asked (`take_sent_relative`).
+    sent_relative: bool,
 }
 
 /// What the stream waits for from the add-on hooks.
@@ -94,6 +99,7 @@ impl Stream {
             markers: BTreeMap::new(),
             addon_gate: false,
             addon_due: None,
+            sent_relative: false,
         }
     }
 
@@ -226,7 +232,9 @@ impl Stream {
             // One write per line, so no real-time byte lands inside it (addendum C4).
             out.extend_from_slice(line.as_bytes());
             out.push(b'\n');
-            self.flow.push(job_line, bytes);
+            let distance = distance_word(line);
+            self.sent_relative |= distance == Some(true);
+            self.flow.push_line(job_line, bytes, distance);
             self.next += 1;
             if alone {
                 self.system = true;
@@ -255,6 +263,24 @@ impl Stream {
             self.changing = false;
         }
         line
+    }
+
+    /// Whether a line with `G91` went out since the last call; clears the flag.
+    pub fn take_sent_relative(&mut self) -> bool {
+        std::mem::take(&mut self.sent_relative)
+    }
+
+    /// Whether the line GRBL answered last was a `G90` line and no `G91` line waits behind it:
+    /// with an `ok`, GRBL stands in the absolute distance mode.
+    #[must_use]
+    pub fn answered_absolute(&self) -> bool {
+        self.flow.last_distance() == Some(false) && !self.flow.relative_in_flight()
+    }
+
+    /// Whether a line with `G91` waits for its answer.
+    #[must_use]
+    pub fn relative_in_flight(&self) -> bool {
+        self.flow.relative_in_flight()
     }
 
     /// Lines answered, counted in the job's text: a restart from line n starts at n - 1 and the

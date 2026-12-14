@@ -44,7 +44,11 @@ impl GrblController {
     fn write_line(&mut self, line: &str) {
         self.out.extend_from_slice(line.as_bytes());
         self.out.push(b'\n');
-        self.owed.push_back(Owed::Line(line.len() + 1));
+        self.owed.push_back(if line == "$X" {
+            Owed::Unlock
+        } else {
+            Owed::Line(line.len() + 1)
+        });
         self.events.push(Event::LineAdded {
             line: line.to_owned(),
         });

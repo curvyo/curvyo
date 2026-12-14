@@ -20,7 +20,7 @@ impl Session {
         let answers = match message {
             Message::Home => self.hub.home(peer, now),
             point @ Message::GoToPoint { .. } => self.hub.go_to_point(point, peer, now),
-            fire @ Message::FireTest { .. } => {
+            fire @ (Message::FireTest { .. } | Message::Probe { .. }) => {
                 // The answer `FireEnded` comes later on this connection's own channel.
                 match self.hub.fire_test(self.connection, fire, peer, now) {
                     crate::hub::FireStart::Answer(answer) => vec![*answer],

@@ -289,11 +289,14 @@ pub enum ErrorCode {
     /// `Resume` or a row's press at a planned tool-change hold while a row before it stands open,
     /// or while the change stands for a failure (`specs/3q0n` S7-C16, ADR bnmk).
     ChangeNotConfirmed,
+    /// The probe pin is already closed before a probing leg; nothing was written (`specs/3q0n`
+    /// S16-C5).
+    ProbeClosed,
 }
 
 impl ErrorCode {
     /// Every code, in the order of the golden files `errors/codes*.json`.
-    pub const ALL: [ErrorCode; 24] = [
+    pub const ALL: [ErrorCode; 25] = [
         ErrorCode::UnsupportedProtocol,
         ErrorCode::Malformed,
         ErrorCode::UnknownType,
@@ -318,6 +321,7 @@ impl ErrorCode {
         ErrorCode::ArmLocalOnly,
         ErrorCode::NotArmed,
         ErrorCode::ChangeNotConfirmed,
+        ErrorCode::ProbeClosed,
     ];
 }
 
@@ -377,6 +381,28 @@ pub enum Message {
         s: u32,
         /// The dwell in milliseconds, 50 to 3,000.
         dwell_ms: u32,
+    },
+    /// Runs one probing leg, an owner's only: `G91 G38.2 <axis><sign><travel> F<feed>` with the
+    /// travel as its bound, at the configured feed (`specs/3q0n` S16-C3, ADR 658s). Answered
+    /// `Probed` when the leg ended, or an `Error` (`ProbeClosed`, `HomeRequired`, `OutsideTravel`,
+    /// `WrongState`) with nothing written. An older connector answers `UnknownType`.
+    Probe {
+        /// The axis the probe moves on.
+        axis: crate::jog::JogAxis,
+        /// The direction.
+        direction: crate::probe::ProbeSign,
+        /// The longest travel, 1 to 500 mm.
+        max_travel: Millimetres,
+        /// The feed in mm/min.
+        feed: crate::jog::Feed,
+    },
+    /// How a probing leg ended: the machine position of the contact, or the controller's words
+    /// when it did not touch, was stopped or was lost; never both.
+    Probed {
+        /// The contact, when the probe touched.
+        contact: Option<[Millimetres; 3]>,
+        /// The words of a leg that did not end in a contact.
+        text: Option<String>,
     },
     /// How a fire step ended; the laser is off after every outcome.
     FireEnded {

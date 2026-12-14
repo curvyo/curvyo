@@ -75,7 +75,7 @@ pub fn line(key: PointKey, how: PointSet) -> Result<String, PointError> {
             let p = key.system().ok_or(PointError::Malformed)?;
             Ok(format!("G10 L20 P{p}{}", picked(axes)?))
         }
-        (key, PointSet::Values { x, y, z }) => {
+        (key, PointSet::Values { x, y, z } | PointSet::ActiveValues { x, y, z }) => {
             let p = key.system().ok_or(PointError::Malformed)?;
             Ok(format!("G10 L20 P{p}{}", typed(x, y, z)?))
         }

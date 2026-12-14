@@ -159,7 +159,7 @@ impl GrblController {
             || self.stop.is_some()
             || self.home_in_flight()
             || self.alarmed
-            || self.pulse.is_some()
+            || self.pulsing()
             || self.write.is_some()
     }
 

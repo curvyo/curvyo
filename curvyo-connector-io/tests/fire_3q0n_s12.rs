@@ -69,6 +69,11 @@ fn has_fire_lines(lines: &[String]) -> bool {
         .any(|l| l.starts_with("G1 M3 S") || l.starts_with("G4 P"))
 }
 
+/// The text written since `mark`, without the realtime status poll `?`, which comes and goes with the load.
+fn text_since(bytes: &[u8], mark: usize) -> String {
+    String::from_utf8_lossy(&bytes[mark..]).replace('?', "")
+}
+
 /// Waits until `done(bytes)` holds on the recorded bytes, bounded by the deadline.
 fn wait_bytes(pty: &VirtualPty, done: impl Fn(&[u8]) -> bool) {
     let deadline = Instant::now() + WAIT;
@@ -194,9 +199,7 @@ fn s12_c06_stop_resets_and_the_last_bytes_contain_m5() {
         wait_pulsing(c);
         c.send(&Message::Stop).unwrap();
         answer(c);
-        wait_bytes(pty, |b| {
-            String::from_utf8_lossy(&b[mark..]).ends_with("M9\n")
-        });
+        wait_bytes(pty, |b| text_since(b, mark).ends_with("M9\n"));
         let bytes = sent(pty);
         assert!(bytes[mark..].contains(&RESET));
         let tail = String::from_utf8_lossy(&bytes[mark..]).into_owned();
@@ -214,11 +217,7 @@ fn s12_c06_the_holders_connection_closing_stops_the_step_with_m5() {
         wait_pulsing(c);
         // The connection ends while the step runs: the connector stops it on its own.
         c.close();
-        wait_bytes(pty, |b| {
-            String::from_utf8_lossy(&b[mark..])
-                .trim_end()
-                .ends_with("M5\nM9")
-        });
+        wait_bytes(pty, |b| text_since(b, mark).trim_end().ends_with("M5\nM9"));
         assert!(spindle_off(pty));
     });
 }
@@ -238,11 +237,7 @@ fn s12_c06_a_door_opened_during_the_step_stops_it_with_m5() {
             matches!(outcome, FireOutcome::Failed { .. } | FireOutcome::Stopped),
             "{outcome:?}"
         );
-        wait_bytes(pty, |b| {
-            String::from_utf8_lossy(&b[mark..])
-                .trim_end()
-                .ends_with("M5\nM9")
-        });
+        wait_bytes(pty, |b| text_since(b, mark).trim_end().ends_with("M5\nM9"));
         assert!(spindle_off(pty));
     });
 }
@@ -264,11 +259,7 @@ fn s12_c06_a_block_that_does_not_end_in_time_is_stopped_and_ends_with_m5() {
                 detail: "The pulse did not end".to_owned()
             }
         );
-        wait_bytes(pty, |b| {
-            String::from_utf8_lossy(&b[mark..])
-                .trim_end()
-                .ends_with("M5\nM9")
-        });
+        wait_bytes(pty, |b| text_since(b, mark).trim_end().ends_with("M5\nM9"));
         assert!(sent(pty)[mark..].contains(&RESET));
         assert!(spindle_off(pty));
     });
@@ -289,11 +280,7 @@ fn s12_c06_a_feed_hold_during_the_step_stops_it_with_m5() {
             matches!(outcome, FireOutcome::Failed { .. } | FireOutcome::Stopped),
             "{outcome:?}"
         );
-        wait_bytes(pty, |b| {
-            String::from_utf8_lossy(&b[mark..])
-                .trim_end()
-                .ends_with("M5\nM9")
-        });
+        wait_bytes(pty, |b| text_since(b, mark).trim_end().ends_with("M5\nM9"));
         assert!(spindle_off(pty));
     });
 }
@@ -312,7 +299,7 @@ fn s12_c06_a_reset_nobody_asked_for_ends_the_step_and_the_connector_writes_m5() 
         assert!(matches!(outcome, FireOutcome::Failed { .. }), "{outcome:?}");
         // The block's own `M5 S0` was written before the reset; the connector's `M5` comes after.
         wait_bytes(pty, |b| {
-            String::from_utf8_lossy(&b[mark..])
+            text_since(b, mark)
                 .split("M5 S0\n")
                 .nth(1)
                 .is_some_and(|rest| rest.contains("M5\n"))
@@ -325,7 +312,7 @@ fn s12_c06_a_reset_nobody_asked_for_ends_the_step_and_the_connector_writes_m5() 
 /// and a round trip proved nothing else was in flight.
 fn settled_lines(c: &mut Connection, pty: &VirtualPty, mark: usize, tail: &str) -> Vec<String> {
     wait_bytes(pty, |b| {
-        String::from_utf8_lossy(&b[mark..])
+        text_since(b, mark)
             .replace('?', "")
             .trim_end()
             .ends_with(tail)

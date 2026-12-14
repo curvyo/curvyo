@@ -3,6 +3,7 @@
 
 mod change;
 pub mod controller;
+mod distance;
 pub mod flow;
 pub mod focus;
 mod frame;
@@ -15,6 +16,7 @@ pub mod jog;
 mod path;
 mod points;
 pub mod prepare;
+mod probe;
 mod replies;
 pub mod reply;
 mod restart;

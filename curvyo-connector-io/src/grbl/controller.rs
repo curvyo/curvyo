@@ -14,6 +14,7 @@ use crate::grbl::home::Owed;
 use crate::grbl::identify::{Failure, Identify, Outcome};
 use crate::grbl::jog::Jog;
 use crate::grbl::prepare::prepare;
+use crate::grbl::probe::ProbeAsk;
 use crate::grbl::reply::{Lines, Reply, parse};
 use crate::grbl::settings::Settings;
 use crate::grbl::stop::{Stop, Tick};
@@ -114,6 +115,11 @@ pub struct GrblController {
     pub(super) home_pending: bool,
     /// The go to point's pulse block GRBL runs (`specs/0118` 2d).
     pub(super) pulse: Option<PulseRun>,
+    /// The probing leg GRBL runs (`specs/3q0n` slice 16).
+    pub(super) probe: Option<crate::grbl::probe::ProbeLeg>,
+    /// A line with `G91` went out and no `G90` was answered since: GRBL may stand relative
+    /// (`grbl/distance.rs`).
+    pub(super) relative: bool,
     /// A restart from a line moves to the work X and Y of its line (`specs/0118` 2e).
     pub(super) entering: Option<[f64; 2]>,
     /// A restart that waits for its `$$` answer before the first byte (`specs/0118` 38).
@@ -224,6 +230,8 @@ impl GrblController {
             home_mpos: None,
             home_pending: false,
             pulse: None,
+            probe: None,
+            relative: false,
             entering: None,
             recheck: None,
             spindle: false,
@@ -249,6 +257,7 @@ impl GrblController {
         self.stop = None;
         self.jog = None;
         self.pulse = None;
+        self.probe = None;
         self.fresh = None;
         self.entering = None;
         self.recheck = None;
@@ -351,6 +360,7 @@ impl GrblController {
             Reply::Message(text) if text.contains("to unlock") => self.locked = true,
             Reply::Other(text) => {
                 self.on_change_line(&text);
+                self.on_probe_line(&text);
                 self.on_points_line(&text);
             }
             Reply::Message(_) => {}
@@ -533,7 +543,10 @@ impl GrblController {
         self.change_ranges = self.next_ranges.take().unwrap_or_default();
         self.parked = false;
         self.offsets_pending = false;
+        // A probe may have left GRBL relative: `G90` before the first line of any stream.
+        self.restore_absolute();
         stream.fill(self.owed_bytes(), &mut self.out);
+        self.relative |= stream.take_sent_relative();
         if stream.drained() {
             stream.finished_at_report = Some(self.reports);
         }
@@ -660,6 +673,20 @@ impl Controller for GrblController {
                 },
                 at,
             ),
+            ControllerCommand::Probe {
+                axis,
+                direction,
+                travel,
+                feed,
+            } => self.gate(
+                Gated::Probe(ProbeAsk {
+                    axis: *axis,
+                    direction: *direction,
+                    travel: *travel,
+                    feed: feed.0,
+                }),
+                at,
+            ),
             ControllerCommand::Fire { s, dwell_ms } => self.gate(
                 Gated::Fire {
                     s: *s,
@@ -714,6 +741,7 @@ impl Controller for GrblController {
         {
             let before = stream.answered();
             stream.fill(owed, &mut self.out);
+            self.relative |= stream.take_sent_relative();
             if stream.answered() != before {
                 let (line, elapsed_ms) = (stream.answered(), stream.elapsed_ms());
                 self.events.push(Event::Progress { line, elapsed_ms });
@@ -751,6 +779,7 @@ impl Controller for GrblController {
         if let Some(stream) = self.stream.as_mut() {
             stream.addon_passed();
             stream.fill(owed, &mut self.out);
+            self.relative |= stream.take_sent_relative();
         }
     }
 }

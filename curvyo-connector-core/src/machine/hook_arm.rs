@@ -49,6 +49,7 @@ fn moves(message: &Message) -> bool {
             | Message::JogBy { .. }
             | Message::JogKeep
             | Message::MovePath { .. }
+            | Message::Probe { .. }
             | Message::GoToPoint { .. }
             | Message::SetZero { .. }
     )

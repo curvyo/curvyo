@@ -160,6 +160,7 @@ impl Inner {
             | ControllerCommand::WriteSettings { .. }
             | ControllerCommand::Pulse { .. }
             | ControllerCommand::Fire { .. }
+            | ControllerCommand::Probe { .. }
             | ControllerCommand::Home
             | ControllerCommand::Jog { .. }
             | ControllerCommand::JogHold { .. }

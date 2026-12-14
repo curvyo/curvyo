@@ -152,7 +152,7 @@ fn s4c_c06_a_point_lock_keeps_curvyoctl_and_the_app_from_writing_it_and_all_neve
         out.contains("G55") && out.contains("active-system"),
         "{out}"
     );
-    let before = machine.sent().len();
+    let before = machine.sent().replace('?', "").len();
     let ran = marc.run(&["points", "set", "G55", "--here"]);
     assert_eq!(ran.code, 1);
     assert!(
@@ -161,7 +161,11 @@ fn s4c_c06_a_point_lock_keeps_curvyoctl_and_the_app_from_writing_it_and_all_neve
     );
     let ran = marc.run(&["points", "active", "G56"]);
     assert_eq!(ran.code, 1);
-    assert_eq!(machine.sent().len() - before, 0, "no byte for a locked row");
+    assert_eq!(
+        machine.sent().replace('?', "").len() - before,
+        0,
+        "no byte for a locked row"
+    );
     // Go to is not a write: it still works on the locked row.
     marc.ok(&["points", "go", "G55", "--raise", "5"]);
     // `lock --all` keeps its meaning: the `$` keys only, so Zero is never blocked.

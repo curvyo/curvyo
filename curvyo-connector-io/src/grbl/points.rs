@@ -1,5 +1,6 @@
-//! The points GRBL keeps: `$#` and `$G` read, one point line written, and Zero X Y and Zero Z
-//! written on the active system after a `$G` read (`specs/3q0n` S4c-C1 to C5, C16, ADR sznq).
+//! The points GRBL keeps: `$#` and `$G` read, one point line written, and every write on a work
+//! zero (Zero X Y, Zero Z, Set work zero here, typed values, the probe's Apply) only after a `$G`
+//! read names the active system (`specs/3q0n` S4c-C1 to C5, C16, S16-C8, ADR sznq).
 //! One operation in flight at a time; it ends with its `ok`, an `error:<n>`, the limit, a reset,
 //! an alarm or a lost link.
 
@@ -24,6 +25,8 @@ const NOT_READ: &str = "The controller did not answer the points.";
 /// Where the operation stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Step {
+    /// `$G` before a write on a work zero: which system is active.
+    Active,
     /// The write's own line.
     Line,
     /// `$#`.
@@ -37,8 +40,14 @@ enum Step {
 enum Goal {
     /// A read the app asked for.
     Read,
-    /// A write on a point row; the reads after it carry its outcome.
-    Set { outcome: WriteOutcome, line: String },
+    /// A write on a point row; the reads after it carry its outcome. `active_only`: the client
+    /// meant the active system, and `key` is the one it takes for active.
+    Set {
+        outcome: WriteOutcome,
+        line: String,
+        key: PointKey,
+        active_only: bool,
+    },
     /// Zero X Y or Zero Z: a `$G` read, then `G10 L20 P<n>` on the active system.
     Zero(ZeroAxes),
 }
@@ -60,7 +69,7 @@ impl GrblController {
             || self.stop.is_some()
             || self.home_in_flight()
             || self.jogging()
-            || self.pulse.is_some()
+            || self.pulsing()
             || self.recheck.is_some()
             || self.read.is_some()
             || self.write.is_some()
@@ -138,11 +147,25 @@ impl GrblController {
         }
         let mut bytes = line.clone().into_bytes();
         bytes.push(b'\n');
+        let on_zero = key.system().is_some()
+            && matches!(
+                how,
+                PointSet::Here { .. } | PointSet::Values { .. } | PointSet::ActiveValues { .. }
+            );
         let goal = Goal::Set {
             outcome: WriteOutcome::Written,
             line,
+            key,
+            active_only: matches!(how, PointSet::ActiveValues { .. }),
         };
-        if !self.start_points(goal, Step::Line, &bytes) {
+        // A write on a work zero waits for `$G`: the line goes out only once the active system
+        // is known (S4c-C16, S16-C8).
+        let (step, first) = if on_zero {
+            (Step::Active, GCODE_LINE)
+        } else {
+            (Step::Line, bytes.as_slice())
+        };
+        if !self.start_points(goal, step, first) {
             self.events.push(Event::PointsRefused(
                 "The controller's buffer is full".into(),
             ));
@@ -155,7 +178,7 @@ impl GrblController {
         if self.points_blocked_for_zero() {
             return;
         }
-        self.start_points(Goal::Zero(axes), Step::Gcode, GCODE_LINE);
+        self.start_points(Goal::Zero(axes), Step::Active, GCODE_LINE);
     }
 
     /// The same busy rule as the line Zero wrote before: a stream that is only at a tool change's
@@ -165,7 +188,7 @@ impl GrblController {
             || self.stop.is_some()
             || self.home_in_flight()
             || self.jogging()
-            || self.pulse.is_some()
+            || self.pulsing()
             || self.write.is_some()
             || self.points.is_some()
             || self.alarmed
@@ -181,7 +204,7 @@ impl GrblController {
                 op.hash.push_str(text);
                 op.hash.push('\n');
             }
-            Step::Gcode => {
+            Step::Gcode | Step::Active => {
                 op.gcode.push_str(text);
                 op.gcode.push('\n');
             }
@@ -199,6 +222,7 @@ impl GrblController {
             return;
         }
         match op.step {
+            Step::Active => self.active_read(op),
             Step::Line => {
                 op.step = Step::Hash;
                 self.continue_points(op, HASH_LINE);
@@ -222,13 +246,9 @@ impl GrblController {
 
     fn on_points_error(&mut self, mut op: Points, code: u16) {
         // The line was refused: the points are read anyway, so the answer carries the table.
-        if let (Goal::Set { line, .. }, Step::Line) = (&op.goal, op.step) {
-            let outcome = WriteOutcome::Refused {
+        if let (Goal::Set { outcome, .. }, Step::Line) = (&mut op.goal, op.step) {
+            *outcome = WriteOutcome::Refused {
                 text: texts::write_error(code),
-            };
-            op.goal = Goal::Set {
-                outcome,
-                line: line.clone(),
             };
             op.step = Step::Hash;
             self.continue_points(op, HASH_LINE);
@@ -248,9 +268,56 @@ impl GrblController {
         table.homing = self.settings.homing_enabled();
         match op.goal {
             Goal::Read => self.events.push(Event::PointsRead(table)),
-            Goal::Set { outcome, line } => self.points_done(outcome, line, table),
+            Goal::Set { outcome, line, .. } => self.points_done(outcome, line, table),
             Goal::Zero(axes) => self.write_zero_line(axes, table.active),
         }
+    }
+
+    /// The active system as `scale` reads `gcode`, the answer of `$G`.
+    fn active_of(&self, gcode: &str) -> Option<PointKey> {
+        let scale = if self.settings.reports_inches() {
+            25.4
+        } else {
+            1.0
+        };
+        read_points("", gcode, scale).active
+    }
+
+    /// `$G` before a write was answered: Zero writes the active system's line; a row write goes
+    /// out unless the active system is unknown or the client meant another one, which is
+    /// refused with words and only read.
+    fn active_read(&mut self, mut op: Points) {
+        let active = self.active_of(&op.gcode);
+        op.gcode.clear();
+        let Goal::Set {
+            outcome,
+            line,
+            key,
+            active_only,
+        } = &mut op.goal
+        else {
+            if let Goal::Zero(axes) = op.goal {
+                self.write_zero_line(axes, active);
+            }
+            return;
+        };
+        let refused = match active {
+            None => Some(format!("{NO_ACTIVE}, not written.")),
+            Some(found) if *active_only && found != *key => {
+                Some(format!("{found} is active, not {key}: not written."))
+            }
+            Some(_) => None,
+        };
+        if let Some(text) = refused {
+            *outcome = WriteOutcome::Refused { text };
+            op.step = Step::Hash;
+            self.continue_points(op, HASH_LINE);
+            return;
+        }
+        let mut bytes = line.clone().into_bytes();
+        bytes.push(b'\n');
+        op.step = Step::Line;
+        self.continue_points(op, &bytes);
     }
 
     fn write_zero_line(&mut self, axes: ZeroAxes, active: Option<PointKey>) {

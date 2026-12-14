@@ -22,7 +22,7 @@ pub use arc::arc_segments;
 pub use coords::{Coords, SYSTEMS};
 pub use parse::{Action, Modal, Motion, Spindle, parse_line};
 pub use planner::{Block, PlanTime, Seconds, block, durations, junction_max_sq, plan_time};
-pub use probe::{ProbeEnd, ProbeKind, probe};
+pub use probe::{ProbeEnd, ProbeKind, Scene, probe};
 pub use settings::GrblSettings;
 
 use crate::gcode_line::MAX_LINE;
@@ -84,8 +84,8 @@ pub struct VirtualGrbl {
     dwell: Option<f64>,
     reports: u32,
     busy: f64,
-    /// The machine Z of the probe plate's top; `None`: the probe never touches.
-    probe_z: Option<f64>,
+    /// What the probe touches: a plate at a machine Z, walls, a hole; nothing: it never touches.
+    scene: Scene,
     /// The last probe's contact point and whether it touched: what `$#` prints as `[PRB:]`.
     last_prb: ([f64; 3], bool),
     /// An `M0` holds: no line is taken and its `ok` waits for the cycle start.
@@ -132,7 +132,7 @@ impl VirtualGrbl {
             dwell: None,
             reports: 0,
             busy: 0.0,
-            probe_z: None,
+            scene: Scene::default(),
             last_prb: ([0.0; 3], false),
             paused: false,
             probing: None,
@@ -203,13 +203,24 @@ impl VirtualGrbl {
 
     /// Puts the probe plate's top at machine Z `z` (`None`: no plate).
     pub fn set_probe_z(&mut self, z: Option<f64>) {
-        self.probe_z = z;
+        self.scene = Scene::plate(z);
+    }
+
+    /// Puts a scripted workpiece under the probe (S16-C13): walls, a top, a hole.
+    pub fn set_probe_scene(&mut self, scene: Scene) {
+        self.scene = scene;
     }
 
     /// The coordinate offsets.
     #[must_use]
     pub fn coords(&self) -> Coords {
         self.modal.coords
+    }
+
+    /// Whether the parser is in the absolute distance mode (`G90`), not `G91`.
+    #[must_use]
+    pub fn absolute(&self) -> bool {
+        self.modal.absolute
     }
 
     /// The spindle as it stands.
@@ -510,7 +521,7 @@ impl VirtualGrbl {
                     kind,
                 } => {
                     self.modal = *modal;
-                    let Some(end) = probe(kind, self.planned, target, self.probe_z) else {
+                    let Some(end) = probe(kind, self.planned, target, &self.scene) else {
                         // GRBL 1.1's `mc_probe_cycle` raises the alarm and bails; the line is
                         // still answered `ok`.
                         self.probe_alarm(codes::ALARM_PROBE_FAIL_INITIAL);

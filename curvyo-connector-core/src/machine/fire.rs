@@ -41,6 +41,7 @@ impl Machine {
     /// with `detail` as the failure, or `Stopped` when nothing says otherwise and the state is
     /// not a loss; the slot is emptied, so it is said once.
     pub(super) fn finish_fire(&mut self, detail: Option<String>, next: State, out: &mut Output) {
+        self.finish_probe(detail.clone(), next, out);
         let Some(run) = self.focus.as_mut().and_then(|f| f.fire.take()) else {
             return;
         };
