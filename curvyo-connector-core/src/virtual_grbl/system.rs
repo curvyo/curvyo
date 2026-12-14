@@ -109,11 +109,16 @@ pub(super) fn run(g: &mut VirtualGrbl, line: &str) -> bool {
     true
 }
 
-/// `$J=<words>`: one move that leaves the parser's state as it was, refused in an alarm, without
-/// a feed, or beyond the soft limits.
+/// `$J=<words>`: one move that leaves the parser's state as it was, refused in an alarm, in a
+/// hold or door, without a feed, or beyond the soft limits.
 fn jog(g: &mut VirtualGrbl, words: &str) -> bool {
     if g.alarmed() {
         error(g, codes::GCODE_LOCK);
+        return true;
+    }
+    if g.suspended() {
+        // A jog runs only from `Idle` or `Jog` (GRBL 1.1 `system.c`).
+        error(g, codes::NOT_IDLE);
         return true;
     }
     let mut modal = g.modal;

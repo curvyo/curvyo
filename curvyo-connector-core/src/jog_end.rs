@@ -5,6 +5,8 @@
 //! `ok`, and a planned block either runs to its end or is flushed, so a controller that stands
 //! has moved by exactly the sum of the answered lines unless something cancelled it. The rule
 //! uses positions only, never the clock, so it holds whatever time the machine takes to stop.
+//! A path is written one leg at a time on the same rule: the next leg goes out only when a
+//! report shows the controller standing where the answered legs end (`specs/3q0n` S4b-C9).
 
 use crate::millimetres::Millimetres;
 
@@ -41,6 +43,35 @@ pub fn stopped_short(tally: &JogTally) -> bool {
         let allowed = JOG_END_TOLERANCE.0 + step + drift;
         (tally.answered[axis].0 - tally.moved[axis].0).abs() > allowed
     })
+}
+
+/// What one status report means for a path written one leg at a time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LegCheck {
+    /// The leg still runs, or its answer has not come yet: the next report decides.
+    Wait,
+    /// The controller stands where the answered legs end: the next leg may be written.
+    Reached,
+    /// Something outside the path stopped it (a hold, a door, an alarm, a cancel at the
+    /// machine): the path ends at once and no further leg is written.
+    Ended,
+}
+
+/// The verdict of a report in `state` on a path whose last written leg and reported position are
+/// `tally`; `answered` says that leg was answered `ok` before the report was read (GRBL prints
+/// in order, so such a report shows the controller after it planned the leg; an earlier one
+/// still shows it standing at the previous leg's end).
+/// GRBL 1.1 ends a jog on a feed hold by flushing its planned blocks and standing `Idle`: with
+/// one leg in its buffer, an `Idle` short of the answered motion is a stop from outside.
+#[must_use]
+pub fn leg_check(state: &str, tally: &JogTally, answered: bool) -> LegCheck {
+    match state {
+        "Jog" => LegCheck::Wait,
+        "Idle" if !answered => LegCheck::Wait,
+        "Idle" if stopped_short(tally) => LegCheck::Ended,
+        "Idle" => LegCheck::Reached,
+        _ => LegCheck::Ended,
+    }
 }
 
 #[cfg(test)]
@@ -111,5 +142,39 @@ mod tests {
             mm(-299.95, 0.0, 0.0),
             2_000
         )));
+    }
+
+    #[test]
+    fn s4b_c09_a_path_leg_is_reached_only_standing_at_its_end_after_its_answer() {
+        let at_end = tally(mm(-10.0, 0.0, 0.0), mm(-10.0, 0.0, 0.0), 3);
+        let short = tally(mm(-10.0, 0.0, 0.0), mm(-7.5, 0.0, 0.0), 3);
+        let grid = JogTally {
+            step: [Some(Millimetres(0.2)); 3],
+            ..tally(mm(-10.0, 0.0, 0.0), mm(-9.9, 0.0, 0.0), 3)
+        };
+        let cases = [
+            // (state, tally, answered, verdict)
+            ("Idle", at_end, true, LegCheck::Reached),
+            ("Idle", grid, true, LegCheck::Reached),
+            // Not answered yet: the report shows the head before the leg was planned.
+            ("Idle", at_end, false, LegCheck::Wait),
+            ("Idle", short, false, LegCheck::Wait),
+            // A feed hold flushed the leg: GRBL stands Idle short of it.
+            ("Idle", short, true, LegCheck::Ended),
+            // Still running, wherever it is.
+            ("Jog", short, true, LegCheck::Wait),
+            ("Jog", at_end, true, LegCheck::Wait),
+            // Every state outside a jog ends the path.
+            ("Hold", at_end, true, LegCheck::Ended),
+            ("Door", at_end, true, LegCheck::Ended),
+            ("Alarm", at_end, true, LegCheck::Ended),
+            ("Check", at_end, true, LegCheck::Ended),
+            ("Sleep", at_end, true, LegCheck::Ended),
+            ("Home", at_end, true, LegCheck::Ended),
+            ("Run", at_end, true, LegCheck::Ended),
+        ];
+        for (state, t, answered, verdict) in cases {
+            assert_eq!(leg_check(state, &t, answered), verdict, "{state} {t:?}");
+        }
     }
 }

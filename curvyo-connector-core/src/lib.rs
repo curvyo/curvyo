@@ -41,6 +41,7 @@ mod settings_lock;
 mod settings_table;
 mod settings_text;
 mod settings_units;
+mod test_pattern;
 pub mod virtual_grbl;
 
 pub use access::{Mode, admit, refusal};
@@ -69,7 +70,9 @@ pub use job_list::{
 pub use jog::{
     EDGE, Feed, JOG_DEAD_MAN, JogAxis, JogDirection, JogStep, TravelBox, ZeroAxes, clamp,
 };
-pub use jog_end::{JOG_END_DRIFT_PER_LINE, JOG_END_TOLERANCE, JogTally, stopped_short};
+pub use jog_end::{
+    JOG_END_DRIFT_PER_LINE, JOG_END_TOLERANCE, JogTally, LegCheck, leg_check, stopped_short,
+};
 pub use jog_entry::{
     EntryError, JogClamp, MAX_JOG_DISTANCE, MAX_JOG_FEED, TypedJog, parse_speed, parse_step,
     typed_jog,
@@ -113,5 +116,6 @@ pub use settings_table::{
 };
 pub use settings_text::{Change, ReadText, WriteRows, diff, read_text, write_rows, write_text};
 pub use settings_units::{AxisMask, Microseconds, Milliseconds, Rpm, SettingValue, StepsPerMm};
+pub use test_pattern::{PatternAxes, test_pattern};
 /// The id type of jobs and frames, so callers need no `uuid` dependency of their own.
 pub use uuid::Uuid;

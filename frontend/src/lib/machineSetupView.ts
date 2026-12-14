@@ -57,17 +57,18 @@ export function decodeSetupView(text: string): SetupView | null {
   }
 }
 
-export type StepId = "look" | "drives" | "limits" | "values";
+export type StepId = "look" | "drives" | "limits" | "values" | "test";
 
 export const STEP_TITLES: Record<StepId, string> = {
   look: "What it looks like",
   drives: "Drives and frame",
   limits: "Limit switches",
   values: "Safe values",
+  test: "Test runs",
 };
 
-/** The four steps of slice 1b, in order. */
-export const STEPS: readonly StepId[] = ["look", "drives", "limits", "values"];
+/** The five steps in order: four of slice 1b, Test runs of slice 4b. */
+export const STEPS: readonly StepId[] = ["look", "drives", "limits", "values", "test"];
 
 /** "Step 2 of 4". */
 export function stepFooter(step: number): string {
@@ -84,6 +85,7 @@ export function questionsOf(step: StepId, mill: boolean): AnswerField[] {
     case "limits":
       return ["limit_switches"];
     case "values":
+    case "test":
       return [];
   }
 }
@@ -159,6 +161,7 @@ export function stepSummary(step: StepId, mill: boolean, a: Answers): string {
     case "limits":
       return known(a.limit_switches) ? `Limit switches: ${a.limit_switches}` : "Not known";
     case "values":
+    case "test":
       return "";
   }
 }

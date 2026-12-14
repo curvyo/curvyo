@@ -38,6 +38,9 @@ mod search;
 mod search_related;
 mod setup_assistant;
 mod setup_classes;
+mod setup_test_events;
+mod setup_test_levels;
+mod setup_test_run;
 mod setup_units;
 mod sources;
 mod verify;
@@ -97,6 +100,11 @@ pub use setup_assistant::{
     COREXY_NOTE, CurrentValues, HomingFeed, Kind, Mark, Proposal, Proposed, Target, propose,
 };
 pub use setup_classes::{CLASSES, Class, ClassRow, HOMING, Homing, JUNCTION, JUNCTION_WHY, row};
+pub use setup_test_events::{
+    CheckLine, Choice, Ending, Fact, Phase, Return, RunAction, RunEvent, Rung, WriteResult,
+};
+pub use setup_test_levels::{AxisNumbers, Level, held_above_cap, levels, levels_of};
+pub use setup_test_run::{TestRun, step};
 pub use setup_units::{AccelMmS2, DeviationMm, LengthMm, RateMmMin, TOLERANCE, Triple};
 pub use sources::{AddRefusal, Millis, SOURCES_FILE, SourceEntry, Sources, TokenRefusal};
 pub use verify::{sha256_hex, verify};

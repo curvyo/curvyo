@@ -367,6 +367,15 @@ export function useWorkbenches(editor: EditorSession) {
             return run2((s2) => s2.machine_points_own_delete(id, change.index, now));
         }
       },
+      /** The Set up tab's Test runs step of `id` (`specs/3q0n` slice 4b): its view for the link and head `ctx`. */
+      testRunView: (id: string, ctx: string) => getSession()?.machine_test_run_view_json(id, ctx) ?? "null",
+      /** A change of state or link told to the run: the actions it asks for. */
+      testRunSync: (id: string, ctx: string) => run((session) => session.machine_test_run_sync(id, ctx)),
+      /** One event of the step (a tick, a press, a write answered): the actions to do. */
+      testRunEvent: (id: string, event: string, ctx: string) =>
+        run((session) => session.machine_test_run_event(id, event, ctx, Date.now())),
+      /** The legs of the run's pattern from the head, or why there are none. */
+      testRunLegs: (id: string, ctx: string) => getSession()?.machine_test_run_legs_json(id, ctx),
       /** How many settings of `id` differ from the controller (the toggle's pending dot). */
       settingsChanged: (id: string) => getSession()?.machine_settings_changed(id) ?? 0,
       /** A command on the session's Settings model; the machines view follows (the profile's own

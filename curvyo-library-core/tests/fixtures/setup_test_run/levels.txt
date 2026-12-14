@@ -1,0 +1,73 @@
+LaserMovingBed
+  level 1: rate 2000 accel 100
+  level 2: rate 2500 accel 125
+  level 3: rate 3125 accel 156
+  level 4: rate 3906 accel 195
+  level 5: rate 4882 accel 243
+  level 6: rate 6102 accel 303
+  level 7: rate 7627 accel 378
+  level 8: rate 8000 accel 472
+  level 9: rate 8000 accel 500
+LaserLeadScrew
+  level 1: rate 2000 accel 150
+  level 2: rate 2500 accel 187
+  level 3: rate 3125 accel 233
+  level 4: rate 3906 accel 291
+  level 5: rate 4882 accel 363
+  level 6: rate 6102 accel 453
+  level 7: rate 7627 accel 566
+  level 8: rate 8000 accel 600
+LaserBelt
+  level 1: rate 3000 accel 250
+  level 2: rate 3750 accel 312
+  level 3: rate 4687 accel 390
+  level 4: rate 5858 accel 487
+  level 5: rate 7322 accel 608
+  level 6: rate 9152 accel 760
+  level 7: rate 11440 accel 950
+  level 8: rate 12000 accel 1000
+MillXyLight
+  level 1: rate 500 accel 20
+  level 2: rate 625 accel 25
+  level 3: rate 781 accel 31
+  level 4: rate 976 accel 38
+  level 5: rate 1220 accel 47
+  level 6: rate 1525 accel 58
+  level 7: rate 1906 accel 72
+  level 8: rate 2000 accel 80
+MillXyMedium
+  level 1: rate 750 accel 30
+  level 2: rate 937 accel 37
+  level 3: rate 1171 accel 46
+  level 4: rate 1463 accel 57
+  level 5: rate 1828 accel 71
+  level 6: rate 2285 accel 88
+  level 7: rate 2856 accel 110
+  level 8: rate 3000 accel 120
+MillXyRigid
+  level 1: rate 1500 accel 50
+  level 2: rate 1875 accel 62
+  level 3: rate 2343 accel 77
+  level 4: rate 2928 accel 96
+  level 5: rate 3660 accel 120
+  level 6: rate 4575 accel 150
+  level 7: rate 5718 accel 187
+  level 8: rate 6000 accel 200
+MillZLight
+  level 1: rate 250 accel 10
+  level 2: rate 312 accel 12
+  level 3: rate 390 accel 15
+  level 4: rate 487 accel 18
+  level 5: rate 608 accel 22
+  level 6: rate 760 accel 27
+  level 7: rate 950 accel 33
+  level 8: rate 1000 accel 40
+MillZRigid
+  level 1: rate 500 accel 20
+  level 2: rate 625 accel 25
+  level 3: rate 781 accel 31
+  level 4: rate 976 accel 38
+  level 5: rate 1220 accel 47
+  level 6: rate 1525 accel 58
+  level 7: rate 1906 accel 72
+  level 8: rate 2000 accel 80

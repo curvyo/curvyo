@@ -37,6 +37,8 @@ mod acceptance_3q0n_s1_tester;
 mod acceptance_3q0n_s2_tester;
 #[path = "acceptance_3q0n_s4_tester.rs"]
 mod acceptance_3q0n_s4_tester;
+#[path = "acceptance_3q0n_s4b_tester.rs"]
+mod acceptance_3q0n_s4b_tester;
 #[path = "acceptance_3q0n_s4c_tester.rs"]
 mod acceptance_3q0n_s4c_tester;
 #[path = "avahi_0173.rs"]
@@ -131,6 +133,8 @@ mod launch_0169;
 mod local_setup_0169;
 #[path = "locks_3q0n_s2.rs"]
 mod locks_3q0n_s2;
+#[path = "path_legs_3q0n_s4b.rs"]
+mod path_legs_3q0n_s4b;
 #[path = "plotter_send_0159.rs"]
 mod plotter_send_0159;
 #[path = "points_3q0n_s4c.rs"]
@@ -159,6 +163,8 @@ mod service_roles_zxzg;
 mod service_setup_0128;
 #[path = "shutdown_0169.rs"]
 mod shutdown_0169;
+#[path = "test_run_3q0n_s4b.rs"]
+mod test_run_3q0n_s4b;
 #[path = "trust.rs"]
 mod trust;
 #[path = "watch_service_zxzg.rs"]

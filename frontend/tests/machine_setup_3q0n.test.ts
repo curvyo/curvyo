@@ -14,9 +14,9 @@ import {
   writeName,
 } from "../src/lib/machineSetupView.ts";
 
-test("S1b-C1: four steps, each question skippable through I don't know", () => {
-  assert.deepEqual(STEPS, ["look", "drives", "limits", "values"]);
-  assert.equal(stepFooter(1), "Step 2 of 4");
+test("S1b-C1: five steps (Test runs is slice 4b), each question skippable through I don't know", () => {
+  assert.deepEqual(STEPS, ["look", "drives", "limits", "values", "test"]);
+  assert.equal(stepFooter(1), "Step 2 of 5");
   assert.deepEqual(questionsOf("look", false), ["kind", "kinematics"]);
   assert.deepEqual(questionsOf("drives", false), ["drive_x", "drive_y"]);
   assert.deepEqual(questionsOf("drives", true), ["drive_x", "drive_y", "drive_z", "rigidity"]);

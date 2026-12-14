@@ -172,3 +172,36 @@ Criteria `S4c-C1` to `S4c-C16` and `S4-C10` (the moved part). ADR sznq. No new c
 ## Validation
 
 Tests are named `s4c_cNN_...` and `s4_c10_...` in `curvyo-connector-core/src/points/`, `curvyo-connector-core/tests/points_3q0n_s4c.rs`, `curvyo-connector-io/tests/points_3q0n_s4c.rs`, `curvyo-connector-ctl/tests/points_3q0n_s4c.rs`, `curvyo-library-core`, `curvyo-editor-wasm/src/session/machine_pane/points_tests.rs` and `frontend/tests/points_3q0n_s4c.test.ts`.
+
+# Plan for slice 4b: Test run in the assistant
+
+Criteria `S4b-C1` to `S4b-C13`. ADR k08s. No new crate, no new dependency; `format_version` untouched (the run lives in the editor session only, never saved). The app and the connector need nothing new: a level is `connector_write_settings`, the pattern is `connector_path_hold` (slice 4c's `MovePath`), the direction check is the jog's own `JogBy`.
+
+## Decisions where the spec, ADRs and UX notes need a choice (Proposal)
+
+1. **`levels` takes the kind and the shape** (`levels(kind, shape, current, axes)`), not one `ClassRow`: the classes differ per axis (drive, frame, moving bed), and `axis_numbers` of the assistant already resolves them.
+2. **`before` values are the controller's read table**, never the maker's typed edits; no read, no run ("Not read yet").
+3. **A new run is refused while the controller still holds an unsettled level** (after a lost connection or a failed restore): Restore previous values first. Keep and Slower settle a level.
+4. **Locked or refused write at level n** ends stepping (`Ending::Locked`/`Refused`), restores nothing by itself and offers Restore previous values; rows already written stay.
+5. **"Position known"** is homed with a known travel; otherwise the typed size must be confirmed (checklist line 5) and the run does not lift Z.
+6. **Settings dots after Keep** are drawn against a baseline of the values before the run (`baseline` of the Settings model, not an edit); the rows the run wrote are skipped by the assistant's proposals until the answers change.
+7. **A locked row of a level stops the whole level:** nothing is sent for the level, so one locked row of X Y means no X Y run (S4b-C6); a restore skips locked rows and says so.
+8. **`Confirm` carries a tick state** (`Confirm(CheckLine, bool)`): a checkbox clears.
+9. **The laser is made safe with `M5` and `M9`** (the connector's `laser_off_first`), not `S0`: the path never carries a spindle word.
+10. **Slower or "No" at level 1 writes the maker's earlier values**, even where they lie below the class's start value: the run goes back to what the controller had, never to a value the assistant made up (the spec is silent here; the lead records it).
+11. **A path goes out one leg at a time** (tester's finding on 3e6c2a911): GRBL 1.1 answers a feed hold or the door during a jog by flushing that jog and running the next `$J=` line it holds, so the next leg is written only after a report, read after the last leg's `ok`, shows the head `Idle` at that leg's end (`leg_check`, `jog_end.rs`). Any other report, an `Idle` short of the end, or a reset ends the path with `0x85` and the cause. The head stops at every corner of the pattern and of a Go to; ADR sznq decision 4 ("as many lines as the buffer holds") needs the architect's update.
+12. **Restore never trusts the session's read**: its rows go out without a base, so the connector compares them with the `$$` it reads first; "restored" comes only with the connector's answer. After a lost link the pane reads the settings again (`{"do":"read"}`) before a run is built.
+
+## Tasks
+
+- [x] 1. `connector-core`: `test_pattern` (`PatternAxes`, legs, clamps), goldens (S4b-C3).
+- [x] 2. `library-core`: `setup_test_run` (`levels`, `TestRun`, `step`), golden per class and a step table (S4b-C1, C2, C4, C6 to C10).
+- [x] 3. Editor session: `machine_pane/test_run.rs` (run per profile, view, events, pattern legs, direction check) and the wasm bindings (S4b-C4 to C11).
+- [x] 4. io tests on the virtual GRBL: pattern bytes, `M5` first, Stop leaves nothing pending (S4b-C3, C13); `s4b_c12_` runs the scripted Return check on the virtual GRBL's settings; the simulator's `lost_steps` part is not covered, simulator not integrated.
+- [x] 5. Frontend: `TestRunStep` in the Set up tab, step 5, the footer Stop (S4b-C4, C5, C7 to C11).
+- [x] 6. Docs: `docs/technical-debt.md`.
+- [x] 7. Rework after the tester (S4b-C9, C10, C4): one leg at a time (`path.rs`, `leg_check`), reset and alarm end a jog or path with `0x85`; the virtual GRBL's door, `Hold:0` in `Idle` and `WCO` in `WPos` reports; Restore without a base and the read after a lost link; the event takes the machine state from its own context.
+
+## Validation
+
+Tests are named `s4b_cNN_...` in `curvyo-library-core/src/setup_test_run.rs`, `curvyo-connector-core/src/test_pattern.rs`, `curvyo-connector-io/tests/test_run_3q0n_s4b.rs`, `curvyo-connector-io/tests/path_legs_3q0n_s4b.rs`, `curvyo-editor-wasm/src/session/machine_pane/test_run_tests.rs`, `test_run_gate_tests.rs` and `frontend/tests/test_run_3q0n_s4b.test.ts`.

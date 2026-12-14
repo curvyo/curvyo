@@ -163,7 +163,7 @@ fn lower<T: Number>(a: Triple<T>, b: Triple<T>) -> Triple<T> {
 
 /// The rate and the acceleration of `axis`: its class, a moving bed's gentler acceleration on a
 /// mill, and `CoreXY`'s lower of X and Y.
-fn axis_numbers(
+pub(crate) fn axis_numbers(
     kind: Kind,
     shape: MachineShape,
     axis: Axis,

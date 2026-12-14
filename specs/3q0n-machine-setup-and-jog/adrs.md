@@ -483,3 +483,9 @@ ProbeZ { max_travel: Millimetres, feed: Feed } -> Probed { contact: Option<[Mill
 44. **Slice 7's one-line meaning** still reads "(Proposal, to confirm)" in the spec's slice text.
     These ADRs read it as binding through S7-C1 to S7-C22 (2026-12-14). The lead confirms this,
     or the product owner drops the "to confirm".
+25. **A path is written one leg at a time (lead, 2026-12-14, after the tester's slice 4b finding):**
+    ADR sznq decision 4 ("as many lines as the buffer holds") is superseded for Go to and the test
+    pattern. With several legs in GRBL's buffer a feed hold cancels only the running jog and the
+    next buffered line starts, so the connector could not end the path. The next leg goes out only
+    after a report shows the head Idle at the previous leg's end (`jog_end::leg_check`); the head
+    therefore stops at every corner.

@@ -75,6 +75,9 @@ pub struct Jog {
     target: Option<[f64; 2]>,
     /// The legs of a path that are not written yet, in order (`specs/3q0n` slice 4c).
     pub(super) legs: VecDeque<curvyo_connector_core::Leg>,
+    /// The machine target of a path's last written leg and the axes it moves; `Some` makes the
+    /// run a path, one leg at a time, each after a report shows the last one ended.
+    pub(super) leg_end: Option<([f64; 3], [bool; 3])>,
 }
 
 impl Jog {
@@ -101,7 +104,30 @@ impl Jog {
             asked_before_cancel: 0,
             target: None,
             legs: VecDeque::new(),
+            leg_end: None,
         }
+    }
+
+    /// Whether the cancel was sent and the job machine was not told yet.
+    pub(super) fn told(&self) -> bool {
+        self.told
+    }
+
+    /// Whether a report counted as `reports` was read after GRBL's last answer to a line.
+    pub(super) fn answered_before(&self, reports: u64) -> bool {
+        self.answered_at.is_some_and(|n| reports > n)
+    }
+
+    /// The answered motion against the reports' motion since the run began, with the head now
+    /// at `now` in the reports' frame and `step` the motor step lengths.
+    pub(super) fn tally(&self, now: Option<[f64; 3]>, step: [Option<f64>; 3]) -> Option<JogTally> {
+        let (start, now) = (self.start?, now?);
+        Some(JogTally {
+            answered: self.answered_move.map(Millimetres),
+            moved: [0, 1, 2].map(|i| Millimetres(now[i] - start[i])),
+            step: step.map(|s| s.map(Millimetres)),
+            lines: self.answered_lines,
+        })
     }
 }
 
@@ -210,7 +236,7 @@ impl GrblController {
     }
 
     /// Sends the cancel once: no further line, and the reports asked for before it are noted.
-    fn start_cancel(&mut self, at: Duration) {
+    pub(super) fn start_cancel(&mut self, at: Duration) {
         let asked =
             self.reports + u64::from(self.last_poll.is_some_and(|poll| poll >= self.last_report));
         let Some(run) = self.jog.as_mut() else {
@@ -357,6 +383,10 @@ impl GrblController {
         if report.state == "Alarm" {
             return;
         }
+        if run.leg_end.is_some() && run.cancelling.is_none() {
+            self.path_report(report, at);
+            return;
+        }
         let later = run.answered_at.is_none_or(|n| reports > n);
         if !matches!(report.state.as_str(), "Jog" | "Idle") {
             self.jog_interrupted(&report.state, at);
@@ -397,7 +427,7 @@ impl GrblController {
     /// machine is told now with the cause. In a state that refuses `$J=` (anything but `Idle`,
     /// `Home` and `Run`) the lines left in GRBL's buffer cannot move, so the jog is over; else
     /// the cancel is repeated until GRBL stands with nothing owed.
-    fn jog_interrupted(&mut self, state: &str, at: Duration) {
+    pub(super) fn jog_interrupted(&mut self, state: &str, at: Duration) {
         self.start_cancel(at);
         let Some(run) = self.jog.as_mut() else {
             return;
@@ -427,19 +457,11 @@ impl GrblController {
         let Some(run) = self.jog.as_ref().filter(|run| run.target.is_none()) else {
             return false;
         };
-        let (Some(start), Some(now)) = (run.start, self.sampled) else {
-            return false;
-        };
-        let step = self.settings.step_length();
-        stopped_short(&JogTally {
-            answered: run.answered_move.map(Millimetres),
-            moved: [0, 1, 2].map(|i| Millimetres(now[i] - start[i])),
-            step: step.map(|s| s.map(Millimetres)),
-            lines: run.answered_lines,
-        })
+        run.tally(self.sampled, self.settings.step_length())
+            .is_some_and(|tally| stopped_short(&tally))
     }
 
-    fn finish_jog(&mut self) {
+    pub(super) fn finish_jog(&mut self) {
         let Some(run) = self.jog.take() else {
             return;
         };
@@ -496,7 +518,7 @@ impl GrblController {
             run.failure.get_or_insert_with(|| texts::error_text(code));
             self.start_cancel(at);
         } else {
-            self.pump_path(at);
+            self.path_answered(at);
         }
     }
 

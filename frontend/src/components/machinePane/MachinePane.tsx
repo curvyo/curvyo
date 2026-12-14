@@ -164,6 +164,8 @@ export function MachinePane({
           <SetupTab
             key={row.id}
             profileId={row.id}
+            address={address}
+            workbenches={workbenches}
             view={setup}
             io={io}
             narrow={narrow}

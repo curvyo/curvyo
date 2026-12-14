@@ -65,6 +65,8 @@ pub const UNEXPECTED_ANSWER: &str = "Unexpected answer from the controller";
 /// A jog GRBL ended before its motion could have: a feed hold or a jog cancel from elsewhere.
 pub const JOG_STOPPED_ELSEWHERE: &str =
     "Jog stopped by the controller (a feed hold or a cancel at the machine).";
+/// A jog or path the controller's reset ended (its welcome line came unasked).
+pub const JOG_RESET: &str = "Jog stopped: the controller was reset.";
 /// A go to point that stood before its target (a feed hold at the machine): no pulse follows.
 pub const GO_TO_SHORT: &str = "Go to point stopped before its target; no pulse.";
 

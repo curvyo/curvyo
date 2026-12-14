@@ -3754,3 +3754,27 @@ line per lock, point keys included, and "n of m locked" counts the `$` keys only
 points code itself is in new files. (12) **`Zero refused` words are a status detail:** a Zero X Y or
 Zero Z without a `$G` answer says "Active system not known." in the status (until the next state
 change) and on the terminal; the pad shows it through the state line only.
+
+## Test run in the assistant (`3q0n` slice 4b, ADR k08s, 2026-12-14)
+
+(1) **S4b-C12 is not covered: the machine simulator is not integrated.** `curvyo/machine-simulations`
+(SIM-M1 to M4: a lost-steps model, a mirrored axis, a loud/rough indicator) is not wired into this
+repo, and no dependency was added. What is covered instead: the connector side on the virtual GRBL
+(`curvyo-connector-io/tests/test_run_3q0n_s4b.rs`: the pattern's `$J=` bytes, `M5` first, one cancel on
+Stop, nothing pending), the state machine and the session with scripted answers (the Return check "No"
+acts as Slower and ends at the previous level, a scripted Keep, the direction check proposing `$3`).
+The end-to-end run with the simulator's `lost_steps` event is open until the simulator is integrated.
+(2) **The dots after Keep are a display baseline, not an edit:** the rows a run kept differ from the
+values before it (`baseline` of the Settings model), Write sends nothing for them, and a revert makes
+the old value an ordinary changed row. The baseline is session state and goes with a new run, a
+Stop, a restore or a change of the answers.
+(3) **The signature of `levels` differs from ADR k08s:** it takes the machine's kind and answers, not
+one `ClassRow`, because the class differs per axis (drive, frame, moving bed); `Confirm` carries a
+tick state (`Confirm(CheckLine, bool)`) because a checkbox clears. A new run is refused while the
+controller still holds a level the run wrote (Restore previous values first).
+(4) **The jog cancel is repeated** until GRBL stands (ADR 3yy1), so a Stop on a long pattern sends
+`0x85` more than once; S4b-C13 asks for no pending motion, which the test checks, not for exactly one byte.
+(5) **A path started right after the test moved the simulator's head** was ended by the jog's end
+check ("Jog stopped by the controller") because the controller had not sampled the new place yet; the
+helper now waits for a report at the head's place first. In the app the head never moves without a
+report, so this is a test artefact, not a controller fault.
