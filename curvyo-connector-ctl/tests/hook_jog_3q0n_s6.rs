@@ -56,7 +56,15 @@ fn s6_c10_hook_add_and_remove() {
         config.contains("[[inputs]]") && config.contains("id = \"jog-input\""),
         "{config}"
     );
-    assert!(marc.ok(&["clients"]).contains("hook-jog-input"));
+    // The hook program connects on its own after it is started: wait for it, with a deadline.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !marc.ok(&["clients"]).contains("hook-jog-input") {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the hook never connected"
+        );
+        std::thread::yield_now();
+    }
     let second = marc.run(&["hook", "add", "jog-input", "--id", "other"]);
     assert_eq!(second.code, 1);
     assert!(
