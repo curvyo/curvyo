@@ -88,9 +88,12 @@ export const deviceKey = (id: DeviceId): string => (id === "keyboard" ? "keyboar
 export const gamepadId = (index: number): DeviceId => ({ gamepad: index });
 export const sameDevice = (a: DeviceId, b: DeviceId): boolean => deviceKey(a) === deviceKey(b);
 
-/** The pad key a keyboard key drives (UX 9.7): the arrows and Page Up and Down, nothing with a modifier. */
-export function wireKeyOf(event: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; shiftKey: boolean }): WirePadKey | null {
-  if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return null;
+/**
+ * The pad key a keyboard key-down drives (UX 9.7): the arrows and Page Up and Down. With Ctrl and no other
+ * modifier the press is rapid (S5-C17), as with Ctrl+click; Alt, Meta and Shift, alone or with Ctrl, do nothing.
+ */
+export function wireKeyOf(event: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean; shiftKey: boolean }): { key: WirePadKey; rapid: boolean } | null {
+  if (event.altKey || event.metaKey || event.shiftKey) return null;
   const keys: Record<string, WirePadKey> = {
     ArrowUp: "up",
     ArrowDown: "down",
@@ -99,7 +102,8 @@ export function wireKeyOf(event: { key: string; ctrlKey: boolean; altKey: boolea
     PageUp: "z_plus",
     PageDown: "z_minus",
   };
-  return keys[event.key] ?? null;
+  const key = keys[event.key];
+  return key === undefined ? null : { key, rapid: event.ctrlKey };
 }
 
 /**
@@ -107,7 +111,7 @@ export function wireKeyOf(event: { key: string; ctrlKey: boolean; altKey: boolea
  * machine (a key-up dropped for a modifier would leave the jog running, S5-C6).
  */
 export function wireKeyUpOf(key: string): WirePadKey | null {
-  return wireKeyOf({ key, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false });
+  return wireKeyOf({ key, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false })?.key ?? null;
 }
 
 /** The pad's own key of a wire key. */
