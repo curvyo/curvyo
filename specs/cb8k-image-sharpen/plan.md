@@ -169,7 +169,7 @@ Two causes, both in the host:
 
 ## Where the wait lives: the host (TS), not the session
 The recompute is started by the host's ticks (`useJobTicks`) and the session has no clock (callers
-pass time in), so the 1500 ms wait is a host timer: `lib/pictureWait.ts` `PictureWait` with an
+pass time in), so the 1000 ms wait is a host timer: `lib/pictureWait.ts` `PictureWait` with an
 injected `setTimer`/`clearTimer` (as `StaleMarkTimer`). While it waits, `useJobTicks` starts no
 tick loop (the job's and the look's: `advance_tick` works the job first, so the look cannot be
 held alone); the frame keeps drawing the last made look (`look.shown`), so the old picture stays.
@@ -191,7 +191,7 @@ sync with nothing pending (`idleTick`), so a look queued by the next draw is pic
 - [x] 24. Rust: test of cause 2, `c30_an_edit_queues_its_look_only_when_a_frame_draws` (AC 30).
 - [x] 25. Frontend tests first: the group renders only Value fields (no `role="slider"`, no input)
   with each field's range; wheel notch one step, Shift+wheel the large step; the bar mappings
-  (AC 29). `PictureWait` with a fake clock: three changes 500 ms apart recompute once, 1500 ms
+  (AC 29). `PictureWait` with a fake clock: three changes 500 ms apart recompute once, 1000 ms
   after the third; a step switch at once; `idleTick` keeps two frames (AC 30).
 - [x] 26. `adjustTrack.ts`, `AdjustValueField.tsx`; step fields, the picture's dither fields and
   Strength as Value fields; "Gentle"/"Strong" gone (AC 29).
@@ -210,7 +210,7 @@ sync with nothing pending (`idleTick`), so a look queued by the next draw is pic
   a linear bar. Channel mix's -200 to 200 % is a signed bar from its zero mark. All others linear.
   Wheel and arrow steps stay linear: one step of the field's decimals, Shift ten.
 - P13. No reset slot on these fields (as the operation settings numbers, Frage 438 A).
-- P14. Waits 1500 ms: a field value, Strength, a Curves point, Stretch, a Channel preset and the
+- P14. Waits 1000 ms: a field value, Strength, a Curves point, Stretch, a Channel preset and the
   picture's dither fields. At once: a preset pick, Make editable, Restore original, a step's power
   toggle, and everything that changes the stack's shape (add, remove, move, paste, the dither
   mode, Own/Follow).

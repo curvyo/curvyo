@@ -79,7 +79,7 @@ export function useAdjustments(editor: EditorHandle): AdjustmentsApi {
   const view = useMemo(() => decodeAdjustmentsText(getSession()?.adjustments_view_json() ?? ""), [getSession, syncRevision, local]);
   const ai = useAiSteps(getSession, sync, view !== null);
 
-  // `picture`: "wait" for a changed value, its picture recomputed 1500 ms after the last one;
+  // `picture`: "wait" for a changed value, its picture recomputed 1000 ms after the last one;
   // "now" at once; "keep" for a command that changes no picture (`specs/cb8k-image-sharpen`
   // criterion 30, plan P14).
   const act = useCallback(

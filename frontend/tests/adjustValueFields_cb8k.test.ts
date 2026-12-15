@@ -1,7 +1,7 @@
 // `specs/cb8k-image-sharpen` slice 3. Criterion 29: every number of a picture's Adjustments
 // group is the panel's Value field (no slider, no plain entry field), with the field's range; a
 // wheel notch steps one step, Shift+wheel the large step. Criterion 30: a changed value waits
-// 1500 ms for its picture (fake clock), a step switch recomputes at once, and the ticks find the
+// 1000 ms for its picture (fake clock), a step switch recomputes at once, and the ticks find the
 // look the next frame's draw queues.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -241,25 +241,25 @@ function fakeClock() {
   };
 }
 
-test("cb8k 30: three changes 500 ms apart recompute once, 1500 ms after the third", () => {
+test("cb8k 30: three changes 500 ms apart recompute once, 1000 ms after the third", () => {
   const clock = fakeClock();
   const wait = new PictureWait(clock.set, clock.clear);
   const recomputes: number[] = [];
   wait.onEnd(() => recomputes.push(clock.now));
-  assert.equal(PICTURE_WAIT_MS, 1500);
+  assert.equal(PICTURE_WAIT_MS, 1000);
   wait.defer();
   clock.advance(500);
   wait.defer();
   clock.advance(500);
   wait.defer();
   assert.equal(wait.waiting, true, "the old picture stays while it waits");
-  clock.advance(1499);
-  assert.deepEqual(recomputes, [], "nothing before 1500 ms after the third change");
+  clock.advance(999);
+  assert.deepEqual(recomputes, [], "nothing before 1000 ms after the third change");
   clock.advance(1);
-  assert.deepEqual(recomputes, [2500]);
+  assert.deepEqual(recomputes, [2000]);
   assert.equal(wait.waiting, false);
   clock.advance(5000);
-  assert.deepEqual(recomputes, [2500], "once");
+  assert.deepEqual(recomputes, [2000], "once");
 });
 
 test("cb8k 30: a step switch, a preset pick, Make editable and Restore original recompute at once", () => {
@@ -339,6 +339,6 @@ test("cb8k 30: Before and after keeps its last picture while the picture waits a
   assert.equal(reads, 1, "no picture built inside the wait");
   clock.advance(1000);
   assert.equal(syncs, 1);
-  assert.equal(reads, 2, "read once, 1500 ms after the third change");
+  assert.equal(reads, 2, "read once, 1000 ms after the third change");
   assert.equal(viewWhileWaiting(true, { current: undefined }, read), 3, "a pane without a last view reads");
 });
