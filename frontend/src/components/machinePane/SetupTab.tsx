@@ -145,7 +145,7 @@ export function SetupTab({
   const calibrate = useCalibrate(profileId, address, controls, io, workbenches);
   const power = usePower(profileId, address, controls, workbenches);
   // A mill goes on after Test runs with the tool change's steps (slice 7); a laser has none.
-  const change = useToolChangeSetup(profileId, io, mill);
+  const change = useToolChangeSetup(profileId, io, workbenches, mill);
   // Calibrate (slice 11) follows Test runs, the tool change's steps follow Calibrate.
   const steps: (StepId | CalibrateStepId | PowerStepId | ChangeStepId)[] = [
     ...STEPS,

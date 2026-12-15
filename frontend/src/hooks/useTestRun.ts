@@ -81,11 +81,11 @@ export function useTestRun(
 
   const tell = useCallback(
     async (event: Record<string, unknown>) => {
-      const answer = machines.testRunEvent(profileId, JSON.stringify(event), ctxRef.current);
+      const answer = machinesRef.current.testRunEvent(profileId, JSON.stringify(event), ctxRef.current);
       bump((n) => n + 1);
       await run.current(decodeActions(answer));
     },
-    [machines, profileId],
+    [profileId],
   );
 
   const stopKeeping = useCallback(() => {

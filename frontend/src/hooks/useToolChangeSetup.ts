@@ -4,6 +4,7 @@
 import { useCallback, useMemo, useState } from "react";
 
 import type { SettingsIo } from "@/hooks/useMachineSettingsIo";
+import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
 import { type ChangeDraft, type ChangeStepId, changeAnswered, draftOfStored, sessionDraft } from "@/lib/toolChangeSetup";
 
 /** What the session says of the steps. */
@@ -49,11 +50,13 @@ export interface ToolChangeSetup {
   answered: (step: ChangeStepId) => boolean;
 }
 
-export function useToolChangeSetup(profileId: string, io: SettingsIo, enabled: boolean): ToolChangeSetup {
+export function useToolChangeSetup(profileId: string, io: SettingsIo, workbenches: WorkbenchesApi, enabled: boolean): ToolChangeSetup {
+  const machines = workbenches.machines;
   const [version, setVersion] = useState(0);
   const facts = useMemo<Facts | null>(() => {
     if (!enabled) return null;
-    const text = io.send<string>((s) => s.machine_change_view_json(profileId));
+    // A pure read: this runs while rendering, where nothing may sync or draw.
+    const text = machines.changeView(profileId);
     try {
       const parsed = JSON.parse(text ?? "{}") as Facts;
       return parsed.available ? parsed : null;
@@ -72,7 +75,7 @@ export function useToolChangeSetup(profileId: string, io: SettingsIo, enabled: b
     [profileId],
   );
   const resolve = (next: ChangeDraft): Resolved => {
-    const text = io.send<string>((s) => s.machine_change_resolve_json(profileId, JSON.stringify(sessionDraft(next, true))));
+    const text = machines.changeResolve(profileId, JSON.stringify(sessionDraft(next, true)));
     try {
       return JSON.parse(text ?? "{}") as Resolved;
     } catch {

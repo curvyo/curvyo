@@ -101,7 +101,7 @@ test("S7-C24, S7-C25: Set from here is greyed with the cause, and only an Idle m
 
 test("S7-C24, S7-C25: the steps exist for a mill with the session's facts only, 'I don't know' only on Tool change, Skip leaves tool changes as today", () => {
   const tab = source("components/machinePane/SetupTab.tsx");
-  assert.match(tab, /useToolChangeSetup\(profileId, io, mill\)/);
+  assert.match(tab, /useToolChangeSetup\(profileId, io, workbenches, mill\)/);
   // A member has no Set up tab at all (`machine_setup_view_json` says unavailable) and a laser no facts.
   assert.match(tab, /change\.facts === null \? \[\] : changeSteps/);
   const steps = source("components/machinePane/ToolChangeSteps.tsx");

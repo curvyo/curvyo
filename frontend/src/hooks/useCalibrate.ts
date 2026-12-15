@@ -74,11 +74,11 @@ export function useCalibrate(
 
   const tell = useCallback(
     async (event: Record<string, unknown>) => {
-      const answer = machines.calibrateEvent(profileId, JSON.stringify(event), ctxRef.current);
+      const answer = machinesRef.current.calibrateEvent(profileId, JSON.stringify(event), ctxRef.current);
       bump((n) => n + 1);
       await run.current(decodeCalibrateActions(answer));
     },
-    [machines, profileId],
+    [profileId],
   );
 
   const stopKeeping = useCallback(() => {

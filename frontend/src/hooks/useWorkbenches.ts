@@ -396,6 +396,10 @@ export function useWorkbenches(editor: EditorSession) {
       /** One event of the step (a tick, a reading, a press, an end): the actions to do. */
       powerEvent: (id: string, event: string, ctx: string) =>
         run((session) => session.machine_power_event(id, event, ctx, Date.now())),
+      /** The tool change's facts of `id` and the session's check of a draft: reads only, so they
+       * may run while rendering (nothing syncs or draws). */
+      changeView: (id: string) => getSession()?.machine_change_view_json(id) ?? "{}",
+      changeResolve: (id: string, draft: string) => getSession()?.machine_change_resolve_json(id, draft) ?? "{}",
       /** The Jog tab's Probe section (`specs/3q0n` slice 16): whether profile `id` has one, with its feed and plate. */
       probeDefaults: (id: string) => getSession()?.machine_probe_defaults_json(id) ?? "null",
       /** The legs of a probe request and the refusal that would stop it; nothing starts. */
