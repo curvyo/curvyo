@@ -569,3 +569,56 @@ The audit line `settings-set` names who changed the setting: `key=<setting> by=<
 admin in the browser and `by=operator` for the admin socket. This replaces "(key; the admin socket, no
 account or source)" in the b1 note above: since b2b a signed-in admin can change settings through
 `/api/admin/settings`, so the line has to say who did.
+
+## Note 2026-12-15 (`yccg-cloud` PR b3, architect pre-build pass)
+
+Refines decisions 5, 7, 9 and 10 for the desktop sign-in (criterion 40); the implementer's file-level guide is the
+b3 pre-build pass. No new crate or dependency; data format 3 stays unreleased, so `sessions.json` keeps `format` 1.
+
+- Decision 5, the start: `GET /api/oidc/start?provider=<id>&app=<port>&state=<43>&challenge=<43>`, opened by the
+  app in the system browser. Exactly these four keys, each once, no `%`; `app` decimal 1024 to 65535 without sign or
+  leading zero; `state` and `challenge` canonical 43-character base64url, 32 bytes each; else 400
+  `{"error":"invalid"}`. Not under the CSRF rule (it changes no account, as a POST start makes only a transaction).
+  Throttle, discovery re-read, transaction and cookie as the POST start; the answer is `303` to the authorization
+  URL. The transaction carries `Intent::App{port, state, challenge}` and no `replaces`: a desktop sign-in never ends
+  the browser's session, whose `Strict` cookie may reach this navigation.
+- Decision 5, the code: the callback runs every check and the sign-in rules, then issues a one-time code (32 bytes
+  of the server's `getrandom`; held as SHA-256 of the raw bytes with the account, the challenge and `now + 60 s`;
+  single use, removed at the first lookup; at most 10,000; memory only; `curvyo-account-core/src/app_code.rs`) and
+  answers `303` to `http://127.0.0.1:<port>/curvyo-signin?state=<43>&outcome=<word>&provider=<id>` plus `&code=<43>`
+  (`ok`), `&ref=<REF>` or `&wait=<s>`; the words of `#signin=`. The host is always the literal `127.0.0.1` (RFC 8252
+  §7.3), built from the stored port. Throttled, unreachable and busy starts go to the same address. No cookie but the
+  cleared transaction cookie.
+- Decision 5, the redeem: `POST /api/oidc/redeem`, body exactly `{"code":"<43>","verifier":"<43>"}`, JSON content
+  type, no `Origin`, no cookie or bearer read. Valid when unused, unexpired, `SHA-256(ASCII of the verifier)` equals
+  the challenge (RFC 7636 §4.2; not `Secret::hash`, which hashes the raw bytes) and the account is enabled: 200
+  `{"token":"<43>"}` and a session of kind `app`. Every failure is the one 400 `{"error":"invalid"}`. Audit
+  `signin` with `kind=app` as its last key; a failure `signin-failed` reason `code`.
+- Decision 5, app sessions: `kind` `"app"` in `sessions.json`; the same idle, absolute and per-account limits;
+  **never admin rights** (`admin_until` always `null`, `/api/me` says `none`; **Proposal**): the admin view and
+  "Delete my account" stay in the browser. A bearer counts only for an `app` session and a cookie only for a
+  `browser` session.
+- Decision 7, the bearer: `Authorization: Bearer <43>` (scheme case-insensitive); when present the cookie is not
+  read and a malformed one is 401 `signed-out`. A bearer request passes the CSRF rule with a JSON content type and
+  **no** `Origin` (one with an `Origin` is 403). Bearer routes: `GET /api/me`, `GET /api/account`, `POST /api/ticket`,
+  `POST /api/signout`, `POST /api/signout-everywhere`, `GET /api/sessions`, `POST /api/sessions/revoke`; any other
+  `/api` path with an `Authorization` header answers the one 404.
+- Decision 5, sessions list (criterion 40's "revoked from the account page"): `GET /api/sessions` → the caller's
+  live sessions `{"id":"<first 16 hex of the stored hash>","kind","created","last_use","current"}`, newest first;
+  `POST /api/sessions/revoke` `{"id"}` → `{"ok":true,"current":bool}`, only among the caller's own sessions, else 400
+  `unknown`; revoking the current one is a sign-out. Audit `session-revoked` (account, source, `kind=browser|app`).
+  A row stores and shows no address, user agent or device name (criterion 38; nothing is added to `sessions.json`).
+- Decision 9: a failed redeem is a counted failure of its source; a blocked source gets 429 with the wait.
+- Decision 10: with a session, the desktop asks its host for tickets like the browser (a ticket before each socket
+  to that cloud's relay, **Proposal**), so it can send `Link{group}` and `Link{room}` itself and, on a required cloud,
+  own the genesis of its group (ux-notes 15 items 6 and 12). The ticket rules of ADR zway note "Frage n3zg answered
+  A" are unchanged.
+- The desktop host: the token is an `AccessToken` (ADR 0090) in the OS key store only (service `curvyo/<slot>`,
+  account `cloud-session:<public origin>`; no key file, no memory-only fallback), sent only by
+  `curvyo-storage-io/src/cloud_http.rs` to that origin over `https`, no redirect followed. The host makes every
+  `/api` call; the webview receives no token, code, verifier or app state. The loopback listener binds
+  `127.0.0.1:0` (exception X1), answers only `GET /curvyo-signin` with the app's `state`, ignores everything else,
+  and ends at the first match, at 600 s or on Cancel.
+- Residual (recorded as debt): another user of a shared computer who lures the person into opening a start URL with
+  his own port and challenge gets an app session of that person when the provider signs in silently; it holds no
+  admin rights, cannot delete the account, and shows as `app` in the sessions list.

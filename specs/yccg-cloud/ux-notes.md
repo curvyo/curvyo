@@ -1,8 +1,9 @@
 # yccg Curvyo cloud: UX notes
 
 Status: Draft for Ready. Owner: ux-engineer, 2026-12-09. **Slice a (PRs a0 to a4) in full; sub-slice
-b1 in full (section 14, 2026-12-13); sub-slice b2 in full (section 15, 2026-12-14); b3 to e as an
-outline only (section 12): each gets its full notes when it starts.**
+b1 in full (section 14, 2026-12-13); sub-slice b2 in full (section 15, 2026-12-14); sub-slice b3 in
+full (section 16, 2026-12-15); b4 to e as an outline only (section 12): each gets its full notes when
+it starts.**
 
 Authority: `specification.md` (slice a criteria 1 to 17, 109, 125 to 131), ADR 7xv5 (the transport
 rule, its two fixed texts), ADR 49wc (public URL, discovery), `plan.md` tasks R4, R5, W3, N3, N4, Q5.
@@ -1563,3 +1564,383 @@ for the customer.
 
 No question for the customer: every choice above is inside the accepted slice and reversible in one
 PR.
+
+## 16. b3: sign in from the desktop app
+
+Authority: `specification.md` criteria 40, 26 (app sessions have the same limits), 43 (part); ADR
+k68q decision 5 (the app start `/api/oidc/start?app=<port>&challenge=<S256>`, a one-time code of 60 s
+redeemed with the verifier for a session of kind `app`, the bearer kept in the credential store and
+sent only in `Authorization: Bearer`), decision 7 (the bearer in place of `Origin`), its b1 note
+(`sessions.json` `kind`, at most 100 live sessions per account); ADR 7xv5 exception X1 (the loopback
+listener); Frage n3zg A; `plan.md` B3.1 to B3.3. House rules of the head of these notes, of 14 and
+of 15. Texts: `curvyo-ui-core::account_text` (the Account block, the session list, the loopback page)
+and `cloud_access_text` (three changed desktop lines, 16.6); every name in 16.8. **(Proposal)** marks
+a reversible choice of these notes.
+
+**What b3 is for.** Frage n3zg A stands: a desktop of a linked device group needs no sign-in, and
+nothing on its screen changes. A desktop signs in for three things: (1) **Link to my account** from the
+desktop, which is also the way out of "Login required" for a desktop-only group and the way a desktop
+starts its group on a required cloud (15.15 items 6 and 12 close); (2) **Sessions**: seeing and ending
+the account's sessions, in the browser and on the desktop alike; (3) **Sign in again** for a desktop
+whose group is not linked. Signing in stays optional: nothing on the desktop waits for it, and nothing
+says that a linked desktop does not need it.
+
+**Superseded by this section:** 14.6; the "Desktop app" row of 15.1; 15.3's "the desktop cannot sign
+in ... no dead control" and its "way out" through a browser; "Desktop: none (b3)" in 15.6; the texts
+`login_required_desktop`, `grace_devices_line`, `requires_login_to_add` (16.6). Everything else of 14
+and 15 holds on the desktop as written for the browser unless this section says otherwise.
+
+### 16.1 Where the desktop shows the Account block
+
+| Where | b3 shows |
+|---|---|
+| Desktop, Share tab: the Server row holds a stored cloud address (not refused by T1), the cloud's `/.well-known/curvyo-cloud` answers effective `login` `optional` or `required`, and its `/api/me` answered | the **Account block** of 14.1 in the browser's slot: directly under the Server row (the finder of 6.1 or the field), above Name shown to others. The Server row names the cloud, the block says who you are on it. Same section look, gap and rule |
+| Desktop, effective `login` `off`; no address; a plain address; the well-known or `/api/me` not answering in 5 s | nothing: no block, no heading, no greyed button (14.1: a block that cannot name the providers is not drawn). The next check asks again |
+| Desktop whose device group is on another address than the Server row | the block is the Server row's cloud's only; nothing for the other address **(Proposal)** |
+| Browser on the cloud's origin | b1 and b2 as built, plus **Sessions** (16.5) |
+
+**When the desktop asks.** The host reads the well-known and `/api/me` (with the bearer when it keeps
+one for this cloud) when the Share tab is shown, when the window gets the focus back and after the
+Server row changed; never at app start before the Share tab is shown, never on a timer, never for a
+plain address (ADR 7xv5; `http` only to loopback, as everywhere). The host makes every request and
+hands the webview the answers: the bearer never enters the webview, a log or an error text
+(criterion 40).
+
+**One session per cloud.** The host keeps one app session per cloud, named by its `public_url`
+origin. Changing the Server row to another cloud keeps the first cloud's session; the block shows it
+again when the row returns **(Proposal)**. A session of one cloud is never sent to another origin.
+
+### 16.2 How a desktop sign-in runs (criterion 40)
+
+1. **Press** "Sign in with Keycloak" (Enter or Space). Its tooltip's second line on the desktop is
+   "Opens Keycloak's sign-in in your browser." (`sign_in_app_tooltip`, in place of b1's "in this
+   tab"). No unsaved-changes check: nothing leaves. The host first asks `/api/me` again (5 s); no
+   answer: `AlertLine` "Not connected. Try again when connected." under the button, no browser opens.
+2. **The host** listens on `127.0.0.1`, a free port, for one request (X1), and opens the system
+   browser at the cloud's start address (`open::that_detached`, as the licence links of the library
+   do). The block shows the **waiting** state (16.3).
+3. **In the browser**: the provider's own page; then the cloud sends the browser to the loopback
+   address, and the browser shows the page of 16.4.
+4. **The host** reads the request, redeems the code with its verifier (at most 10 s), stores the
+   bearer, then answers the browser with the page of 16.4, and asks for the window: `unminimize`,
+   `set_focus`; where the desktop refuses to hand over the focus (Wayland, focus-stealing prevention)
+   the taskbar entry asks for attention (`request_user_attention`, informational) **(Proposal,
+   16.12 CLOUD-APP-FOCUS)**.
+5. **In the app**: the signed-in state; if the Share tab is shown, the focus goes to the Account
+   heading; the hidden status "Signed in as Marc." once (b1's `signed_in_status`, through the
+   panel's `AccountStatus`). The selected tab never changes: the person started from the Share tab,
+   and a sign-in that finishes while another tab is shown is found there.
+
+### 16.3 States on the desktop and their texts
+
+| State | The block shows | Announced |
+|---|---|---|
+| Signed out | as 14.3: heading **Account**, one outline button per provider | nothing |
+| **Waiting for the browser** | the pressed button keeps the Busy look (`LoaderCircle`, label and width kept, `aria-busy`), the other provider buttons `aria-disabled`; under the pressed button one row: a 12px muted status line **"Signing in with Keycloak in your browser..."** and **Cancel** (outline, `X`, sized to its label, at the right; the row wraps in 244px). The focus moves to Cancel, the one live control. Escape anywhere in the block acts as Cancel | the line, polite once |
+| **No browser could be opened** (`open` failed) | in place of the status line an `AlertLine` **"Could not open a browser. Open this address in a browser on this computer:"**, under it the start address read-only (mono 12px, cut in the middle, the full address in the tooltip, named "Sign-in address") with the **Copy address** icon button of 5.1 (`Copy`, `Check` for 2 s, hidden "Copied"), then Cancel. The address holds the port, the challenge and the state, no secret (the verifier stays in the host); "on this computer" because the browser must reach `127.0.0.1`. The host keeps listening. Focus on Copy address **(Proposal, 16.12 CLOUD-BROWSER-ADDRESS)** | assertive once |
+| The browser tab was closed, or the person stopped at the provider | the app cannot know: it keeps waiting until Cancel or the end of the wait. No guess, no second line | nothing |
+| **The wait ended** (10 minutes, the life of the server's sign-in transaction, ADR k68q decision 8 item 2) | the listener closes; `AlertLine` under the button: "Sign-in did not complete. Try again." (b1's text) | assertive once |
+| **Cancel** | the listener closes; the signed-out state, no line, focus on the pressed provider button. A browser that arrives later gets its own "cannot connect" page (nothing listens any more): accepted, nothing of ours can show there | nothing |
+| **Signed in** | as 14.3 and 15.2: display name, provider line (" · Linked" when the group is linked), the Link row (16.6), Sign out and Sign out everywhere, then **Sessions** (16.5). Not on the desktop: " · Admin", Open cloud admin, Delete my account (16.7) | after a sign-in only: "Signed in as Marc." |
+| **Refused, provider unreachable, throttled, did not complete** | 14.3's sentences under the pressed button, unchanged: "This cloud refused the sign-in. Ask your cloud admin and give the reference K7QD.", "Cannot reach Keycloak. Try again later.", "Too many sign-in attempts from this network. Try again in 4 minutes.", "Sign-in did not complete. Try again."; the outcome arrives in the loopback request (16.9 item 1). A code that cannot be redeemed (its 60 s passed, the cloud went away in between) is "did not complete". Focus on that provider button, which is the retry | assertive once |
+| **Sign out**, **Sign out everywhere** | as 14.3: the host sends them with the bearer and, once answered, deletes the bearer; then "You are still signed in at Keycloak." (true: in the system browser). Refused or no answer: as 14.3, the signed-in state stays and the bearer is kept, so this device can still end its session when connected | as 14.3 |
+| **The session ended** (idle 7 days, absolute 30 days, ended in Sessions elsewhere, Sign out everywhere elsewhere, the account disabled) | found at the next `/api` request or ticket request (401): the host deletes the bearer; above the buttons "Your sign-in has ended." (14.3) until the next sign-in. The desktop's flag is the deleted record, no storage of its own. A group whose account was deleted: 15.4's alert alone, no line here (the b2b rule) | polite once |
+
+Each outcome line stays until the next press of a provider button, as in the browser. No notice after
+a success; the signed-in block is the result.
+
+### 16.4 The page on 127.0.0.1
+
+One HTML document served by the host: `lang="en"`, `<title>Curvyo</title>`, one paragraph, no script,
+no image, no link, nothing fetched; inline style only (the system font at 16px, one centred column
+of at most 480px, light and dark by `prefers-color-scheme` with the panel grounds of both themes as
+literal colours). Headers: `Content-Type: text/html; charset=utf-8`, `Cache-Control: no-store`,
+`Referrer-Policy: no-referrer`, `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`.
+The host answers only after the redeem settled, so the page never claims a sign-in the app does not
+hold.
+
+| Outcome | The paragraph |
+|---|---|
+| signed in | **"Signed in to cloud.lan. You can close this tab."** (the cloud in its shown form, 2.1) |
+| any other | the sentence the app shows under the button, then " You can close this tab.": "This cloud refused the sign-in. Ask your cloud admin and give the reference K7QD. You can close this tab." / "Cannot reach Keycloak. Try again later. You can close this tab." / "Sign-in did not complete. Try again. You can close this tab." |
+| a request that is not this sign-in's (another path, no or a wrong `state`) | no page; the connection is closed and the host keeps waiting (16.9 item 1) |
+
+"You can close this tab." is the page's one operating sentence **(Proposal, 16.12
+CLOUD-LOOPBACK-PAGE)**: the browser is not ours, the page has nothing else, and without it a person
+waits for something more to load. No "Back to Curvyo" button: a web page cannot raise an app
+window; the host does that (16.2 step 4).
+
+### 16.5 Sessions (browser and desktop)
+
+**Where**: the Account block, signed in, under the Sign out row and its outcome line, above Delete
+my account (browser). A **disclosure row** (`docs/ui-elements.md` §17): chevron 12px, label
+"Sessions" 14px, `aria-expanded`, `aria-controls` the list; closed each time the block mounts
+**(Proposal, 16.12 CLOUD-SESSIONS-FOLDED)**. Opening it reads the list (16.9 item 4); while it is
+open the list is read again when the window gets the focus. The muted count at the right ("3") and
+the count in the row's name appear after the first opening, not before: the list is not read
+at mount, so the many who never look cost no request (UX review of b3, 2026-12-15). The
+rows appear when the answer is in (no spinner below 500 ms; after that `LoaderCircle` in the chevron
+slot); no answer: `AlertLine` "Not connected. Try again when connected." under the row.
+
+**Row** (40px, 44 coarse; the look of a My devices device row without details and fingerprint):
+
+- glyph `Globe` (kind `browser`) or `Monitor` (kind `app`), 16px, as My devices;
+- line 1, 14px: **"Browser"** or **"Desktop app"**; the session of the device that shows the list
+  adds the muted "this device" (`membership_text::THIS_DEVICE`, the My devices word);
+- line 2, 12px muted: **"Signed in 13 Dec 2026 · last used today"** ("today", "yesterday", else the
+  day; the hour the server keeps is not shown); this device's row: "Signed in 13 Dec 2026" only.
+  Days in the local time zone (the caller passes its offset, 16.9 item 9);
+- action slot 28px: plain icon button `LogOut` (24px, 36 coarse), tooltip "Sign out", accessible
+  name "Sign out the desktop app signed in 13 Dec 2026". **Absent on this device's row**: Sign out
+  above is that act, and one act gets one control.
+
+Nothing else: the server keeps no device name, address or browser name (criterion 38), so two
+desktops read alike except for their days; this is honest, not a gap to fill. No "Admin" on a row.
+
+**Order**: this device first; then by last use, newest first; equal last use by sign-in day, newest
+first. **Long lists** (the server keeps at most 100 per account): the first 10 rows, then the text
+link **"Show all"** (§4), which puts the rest in place; the focus goes to the 11th row's button. No
+inner scroll frame **(Proposal, 16.12 CLOUD-SESSIONS-CAP)**. **Only this device**: its one row, the
+count "1"; there is no empty list while signed in.
+
+**Sign out a session**: one press, no confirm, no arm **(Proposal, 16.12 CLOUD-REVOKE-ONE-PRESS)**:
+it ends a sign-in, deletes nothing, and the other device signs in again; it weighs what Sign out
+weighs, which is one press too. The pressed button takes the Busy look; done: the row leaves, the
+count follows, the focus goes to the next row's button, else the previous one, else the disclosure
+row; no notice. A session that had already ended counts as done. Refused: `AlertLine` under the
+list, "Not connected. Try again when connected." or "Could not sign out. Try again." (b1's texts).
+The other device learns it at its next request: "Your sign-in has ended." (14.3 in a browser, 16.3
+on a desktop); its sync goes on when its group is linked (15.0, 15.5).
+
+**Sign out and Sign out everywhere** stay above the disclosure, unchanged. Sign out everywhere ends
+every row, this device's too.
+
+### 16.6 Link and "Login required" from the desktop
+
+**Link to my account** on the desktop: the Link row of 15.2 under the same conditions (signed in; the
+desktop is a device of a device group on this cloud; that group's room is not the account's linked
+group), greyed with "Only an admin device can link My devices." for a member that is not an admin.
+Confirm sentence, busy, `LinkDone` outcomes, focus: 15.2 unchanged. The host fetches a ticket with
+the bearer and sends `Link` on the group room, then on every room where this desktop is an admin;
+so a room only desktops administer gets its account too (15.15 item 12).
+
+**A signed-in desktop presents a ticket on every connection**, as a signed-in browser does (16.9
+item 8): signing in alone readmits a desktop refused `login-required` and lets it create rooms;
+Link makes that last beyond the session. Right after a sign-in the host dials every room refused
+`login-required` again at once, without waiting for 15.3's ten-minute ask.
+
+**Changed desktop texts** (`cloud_access_text`; the way out is now on the desktop itself):
+
+| Where | Was (b2a) | b3 |
+|---|---|---|
+| My devices `AlertLine`, group not linked, grace ended | "This cloud requires a login. Add a browser at cloud.lan as a device and choose Link to my account there. Your work stays on this device." | **"This cloud requires a login. Sign in to this cloud and choose Link to my account. Your work stays on this device."** |
+| My devices grace line | "Your devices need an account on this cloud from 13 Jan 2027. Link them in the web app at cloud.lan." | **"Your devices need an account on this cloud from 13 Jan 2027. Sign in and choose Link to my account."** |
+| first refused room creation | "This cloud requires a login to add rooms. Link your devices in the web app at cloud.lan. Your work stays on this device." | **"This cloud requires a login to add rooms. Sign in to this cloud. Your work stays on this device."** |
+| workspace line, greyed reason "This cloud requires a login." | unchanged | unchanged |
+
+They name no place in the tab ("above", "under Account"): the Account block is in the same tab, and
+its buttons are named "Sign in with ...".
+
+**The way back in, in clicks** (a desktop-only group on a required cloud after the grace; My
+devices shows "Login required" and the first line of the table above):
+
+1. Share tab (where the alert is; the Account block stands above My devices).
+2. **Sign in with Keycloak**: the browser opens.
+3. In the browser: sign in at Keycloak; the page says "Signed in to cloud.lan. You can close this tab."
+4. In Curvyo: the block shows the person; the host dials again with a ticket; "Login required" and
+   the alert leave without a press or a notice; the **Link to my account** row is in the block.
+5. **Link to my account**, then **Link** in the confirm: the provider line reads "Keycloak · Linked";
+   the group belongs to the account for good, with or without a session.
+
+Three presses in Curvyo plus the provider's form; the desktop syncs from step 4.
+
+**Signing out on a desktop whose group is not linked** returns it to "Login required" and the first
+line of the table above, with no confirm and no extra sentence **(Proposal)**; a linked group
+is not affected (it needs no session). When this happens is not settled: the UX passes saw it 0.4 s and
+1.6 s after Sign out, the fourth pass saw the open connection stay for the 15 s watched (a ticketed
+connection keeps its account until it closes, section 15 and the debt list); at the latest it is the
+next connection. The sign-out itself announces only "You are still signed in at
+Keycloak.", never "Your sign-in has ended." (that line is for a session that ended elsewhere). When
+the cloud refused the pairing of a desktop with no group, the one alert is the add-rooms line of the
+table: the group line "choose Link to my account" has nothing to link yet and is not drawn.
+
+**A desktop with no device group on a required cloud** (15.15 item 6): sign in, then Add a device or
+the switch Sync to my devices; the new room is created with the ticket and linked to the account at
+once (criterion 29). No browser needed.
+
+**Sign in again** (15.5) now applies to the desktop as well: a desktop whose group is not linked,
+admitted by its ticket after the grace, whose session ends, is refused `login-required`: the state
+word "Sign in again", in My devices "Your sign-in has ended. Changes wait on this device until you
+sign in again." with **Sign in again**, which runs 16.2 with the last provider (its id kept by the
+host beside the session record, not a secret; with none known, the focus goes to the Account
+heading). The desktop's `Who` becomes `SessionEnded` in that case, as the browser's.
+
+**A linked desktop**: nothing new unless the person opens the Share tab, where the block offers the
+sign-in like any optional one.
+
+### 16.7 Delete my account and Open cloud admin on the desktop
+
+- **Open cloud admin: not on the desktop.** Recommendation **(architect to confirm, 16.9 item 5)**:
+  a session of kind `app` never holds admin rights (`admin_until` stays `null` at its sign-in). Its
+  bearer lives in the credential store for up to 30 days, admin functions want a sign-in younger than
+  12 hours, and the admin view is a web page that the desktop does not have. So the desktop's
+  provider line never says " · Admin" (it states what this sign-in holds, 14.3) and the link is
+  absent; an admin opens the cloud in a browser. Nothing on the desktop says so.
+- **Delete my account: not on the desktop in b3** **(Proposal; product owner and architect to
+  confirm, 16.9 item 6)**: criterion 36's fresh sign-in is a browser flow with its own outcomes
+  (15.6); on the desktop it would need a second intent of the app start and six more outcomes over
+  the loopback. The web app at the cloud's address offers it, and criterion 36 does not name the
+  desktop.
+- Sessions, Sign out, Sign out everywhere and Link exist on the desktop.
+
+### 16.8 Text names
+
+App, `curvyo-ui-core` (provider, cloud and days passed in; days formatted there):
+
+| Module | Name | Text | Where |
+|---|---|---|---|
+| `account_text` | `sign_in_app_tooltip(provider)` | Opens Keycloak's sign-in in your browser. | desktop provider button, second tooltip line |
+| | `waiting_text(provider)` | Signing in with Keycloak in your browser... | waiting row, status line |
+| | `BROWSER_NOT_OPENED` | Could not open a browser. Open this address in a browser on this computer: | `AlertLine` when `open` failed |
+| | `SIGN_IN_ADDRESS` | Sign-in address | accessible name of the shown start address |
+| | `LOOPBACK_TITLE` | Curvyo | the loopback page's title |
+| | `loopback_signed_in(cloud)` | Signed in to cloud.lan. You can close this tab. | the loopback page |
+| | `loopback_outcome(sentence)` | <the app's outcome sentence> You can close this tab. | the loopback page |
+| | `SESSIONS` | Sessions | disclosure row |
+| | `SESSION_BROWSER`, `SESSION_APP` | Browser / Desktop app | row, line 1 |
+| | `session_line(created, last_use, now, offset, own)` | Signed in 13 Dec 2026 · last used today (yesterday / 14 Dec 2026); own: Signed in 13 Dec 2026 | row, line 2 |
+| | `session_name(kind, created, last_use, now, offset, own)` | Desktop app, this device, signed in 13 Dec 2026 / Browser, signed in 13 Dec 2026, last used today | the row's accessible name |
+| | `revoke_name(kind, created, offset)` | Sign out the desktop app signed in 13 Dec 2026 / Sign out the browser signed in ... | the row's icon button |
+| | `SHOW_ALL` | Show all | text link after 10 rows |
+| `cloud_access_text` | `login_required_desktop(room)` (`cloud` dropped) | group: This cloud requires a login. Sign in to this cloud and choose Link to my account. Your work stays on this device. / workspace: unchanged | My devices, Workspace block |
+| | `grace_devices_line(end)` (`cloud` dropped) | Your devices need an account on this cloud from 13 Jan 2027. Sign in and choose Link to my account. | My devices |
+| | `REQUIRES_LOGIN_TO_ADD` (was `requires_login_to_add(cloud)`) | This cloud requires a login to add rooms. Sign in to this cloud. Your work stays on this device. | under the refused control |
+| reused | `CANCEL`, `SIGN_OUT` (row tooltip), `SIGN_OUT_FAILED`, `SIGN_IN_INCOMPLETE`, `SESSION_ENDED`, `SESSION_ENDED_SYNC`, `SIGN_IN_AGAIN`, `refused_text`, `cannot_reach_provider_text`, `throttled_text_for_wait`, `still_signed_in_text`, `signed_in_status`, `devices_text::NOT_CONNECTED`, `cloud_text::COPY_ADDRESS`, `COPIED`, `membership_text::THIS_DEVICE` | as in 14 and 15 | |
+
+`loopback_outcome` takes the sentence from the same function the app uses, so the page and the
+app never differ. No operator text changes in b3 except `admin accounts` SESSIONS, which now counts
+app sessions too (no new column).
+
+**One-line meaning of each new operation:**
+- **Sign in with <provider>** (desktop): opens the provider's sign-in in the system browser and keeps
+  a session of this cloud for this app in the system's key store; no device, workspace, key or
+  setting changes.
+- **Cancel** (waiting): stops waiting for the browser; nothing is kept.
+- **Sessions**: lists the account's live sign-ins on this cloud, with their kind and days.
+- **Sign out** (on a session row): ends that one sign-in on this cloud; its device is signed out at
+  its next request.
+
+### 16.9 Cannot be designed as written (for the architect and the product owner)
+
+1. **Outcomes and strangers on the loopback.** ADR k68q decision 5 names only the success (the
+   one-time code). The app needs the failures too. Suggested: the cloud always redirects an app
+   sign-in to `http://127.0.0.1:<port>/?state=<app's>&` plus `code=<one-time>` or
+   `outcome=refused|unreachable|throttled|incomplete&provider=<id>` and `ref=` or `wait=` (the words
+   of b1's fragment); `state` is a random value the host puts into the start address and the cloud
+   carries through, so the host answers only its own sign-in and ignores any other request (another
+   path, a favicon, a page of another site aiming at the port). Architect to confirm.
+2. **The used code in the browser's history.** The loopback address with the code stays in the
+   history; the code is single use, already redeemed and dead after 60 s. A `303` to a clean
+   address would need a second request, against "one request". Recommendation: accept it.
+3. **No credential store** (a Linux desktop without a secret service: today the device keys fall back
+   to a passphrase key file). **Decided 2026-12-15** (ADR k68q note of that day, criterion 40 c): the
+   sign-in is refused before the browser opens, the session is never kept in memory only or in the key
+   file. `AlertLine` under the button, assertive once: "This computer has no key store to keep a
+   sign-in. Your devices can still be linked from a browser at cloud.lan." **(Proposal, lead)**; the
+   button stays enabled, a press repeats the check.
+4. **The session routes** are not named in B3.3. Needed: `GET /api/sessions` answering per live
+   session of the account an opaque `id` (not the stored hash), `kind`, `created`, `last_use` and
+   `current` (true for the asking session); `POST /api/sessions/revoke` with `{"id": ...}` under the
+   CSRF rule of decision 7 (cookie with `Origin`, or the bearer), answering done also for an id that
+   has already ended. Both 404 with login off, like every account route.
+5. **Admin rights of an app session** (16.7): recommended never. **Decided** (implemented as recommended; ADR k68q note 2026-12-15).
+6. **Delete my account on the desktop** (16.7): recommended absent in b3. **Decided** (implemented as
+   recommended; ADR k68q note 2026-12-15).
+7. **Which origin.** The desktop's Server row holds `wss://cloud.lan`; the account routes live at
+   `public_url`. Suggested: the host takes `public_url` from the well-known answer and uses it for
+   `/api` and the start address only when its host equals the Server row's host; otherwise no block
+   (the 5.3 case: "This cloud's address is ..."). **Decided** (implemented as recommended; ADR k68q note
+   2026-12-15).
+8. **Tickets from the desktop.** The b2 note has a browser fetch a ticket before each socket while it
+   holds a session, and a ticket wins over a named group. 16.6 needs the same for the desktop host,
+   plus the immediate re-dial after a sign-in. **Decided** (implemented as recommended; ADR k68q note
+   2026-12-15).
+9. **Days on the session rows** in the local time zone (the webview passes its offset to Rust),
+   unlike `day_text` (UTC, the grace day the operator typed). Proposal; "today" in UTC would be wrong
+   for a person in UTC+1 after midnight.
+10. **Criterion 40's "account page"** is the Account block (14.10 item 1); its "for the first time"
+    describes every desktop sign-in, the first and the later ones run the same way.
+11. **The guide** (criterion 43, part; B2.7 wrote "desktop sign-in arrives with b3" and "the operator
+    moves `grace_end` to rescue a desktop-only group"): replace by the path of 16.6; `grace_end` stays
+    the operator's tool, no longer the only rescue.
+
+### 16.10 Keyboard, focus, screen reader; components
+
+| Control | Keys | Name, role, announcement |
+|---|---|---|
+| Sign in with <provider> (desktop) | Enter or Space; the focus then moves to Cancel | as 14.9; tooltip label plus `sign_in_app_tooltip`; busy `aria-busy`, the others `aria-disabled` |
+| Waiting row | Cancel: Enter or Space; Escape in the block cancels; the status line is not a stop | the line `role="status"`, polite once; not announced again on window focus or a tab switch |
+| Start address and Copy address | the address is not a stop (read-only text, the full address in its tooltip and accessible name); Copy address Enter or Space | address named "Sign-in address"; Copy as 5.1 (name stays, hidden "Copied" for 2 s) |
+| After the sign-in | focus on the Account heading (`tabindex="-1"`) when the Share tab is shown; otherwise nowhere | "Signed in as Marc." once through `AccountStatus` |
+| After a refusal | focus on the provider button the line stands under | `AlertLine` assertive once |
+| Sessions disclosure | Enter or Space toggles | button "Sessions", `aria-expanded`, `aria-controls`; the count is part of its name ("Sessions, 3") |
+| Session rows | not a stop themselves (not selectable rows); each row's Sign out button is one Tab stop, as the action slots of My devices | `ul` named "Sessions"; each `li` named by `session_name`; the button by `revoke_name`, tooltip "Sign out"; after a revoke the focus moves (16.5), no announcement |
+| Show all | Enter | text link "Show all"; the focus goes to the 11th row's button |
+
+Hit targets 28px (36 coarse); the row button 24px grows to 36 coarse with its row. Nothing
+colour-only. `LoaderCircle` static under reduced motion. Works at 800 x 600 and in the 244px panel:
+the waiting row and the address row wrap, the address is cut in the middle, row lines cut with an
+ellipsis. The loopback page is readable at 320px wide and at 200 % zoom, in both themes.
+
+Reused: the Account block and its hook (14.9), `Button` (outline, Busy look), `AlertLine`, the
+Copy address icon button of 5.1, the disclosure row (§17), the device row glyphs and "this device"
+of My devices, the plain icon button (§5), the text link (§4), the Link row (15.2), the access alerts
+and Sign in again (15.4, 15.5). New: the waiting row and the address row (inside the Account block,
+no new component name needed), **`SessionList`**, the hook's app path (the host commands for start,
+cancel, `/api/me`, sign out, sessions and revoke; the webview never sees the bearer), the loopback
+page (host side). No new token, no new element in `docs/ui-elements.md`. Into
+`docs/design-system.md` when built: a row "Account block on the desktop and Sessions (`yccg` b3)"
+beside the b1 row.
+
+### 16.11 Review checklist (b3)
+
+Desktop: login off and no provider (no block, no `/api` request); optional and required (the block
+under the Server row); a plain or unreachable address (no block). Sign-in with one and two providers:
+waiting row, Cancel, Escape, the wait ending after 10 minutes, the browser tab closed (still
+waiting), no browser available (the address, Copy, the sign-in finished by pasting it into a
+browser), the window raised or asking for attention, focus on the heading, "Signed in as Marc."
+once. Each outcome in the app and on the loopback page with the same sentence (refused with its
+reference found in `admin identities`, provider down, throttled, a code redeemed after 60 s); a
+stray request to the port (ignored). No token in the app's logs, the webview, the console or an
+error text (the log-capture test of B3.2). Sign out and the still-signed-in line; sign out with the
+cloud down (stays signed in); session ended elsewhere ("Your sign-in has ended.", the bearer gone
+from the key store); app restart keeps the session; no key store (16.9 item 3). Link from the
+desktop (`done`, both `linked` texts, a member greyed); the way back in of 16.6 in its five steps;
+a desktop without a group creating its group on a required cloud; Sign in again on an unlinked
+desktop; a linked desktop (nothing new on screen); the three changed texts. Sessions in the browser
+and on the desktop: order, this device's row without a button, "today", "yesterday", a day, 11 and
+100 sessions (Show all, focus), revoke one (focus moves, the other device's line), revoke an ended
+one (done), revoke with the cloud down, Sign out everywhere empties every device. No " · Admin", no
+Open cloud admin, no Delete my account on the desktop. Keyboard-only run; announcements once; 244px
+panel; coarse targets; both themes; the loopback page in both themes.
+
+### 16.12 Open UX questions (each with a default)
+
+- **CLOUD-APP-FOCUS:** after a desktop sign-in the host raises the window or, where refused, asks for
+  attention (16.2) / the app waits until the person returns. Default: raise or ask.
+- **CLOUD-LOOPBACK-PAGE:** the loopback page ends with "You can close this tab." (16.4) / the outcome
+  sentence alone. Default: with it.
+- **CLOUD-BROWSER-ADDRESS:** when no browser opens, the start address with Copy address (16.3) / the
+  alert alone. Default: the address; without it the person cannot finish at all.
+- **CLOUD-SESSIONS-FOLDED:** Sessions is a closed disclosure row (16.5) / the list always open.
+  Default: closed; the block stays short for the many who never look.
+- **CLOUD-SESSIONS-CAP:** 10 rows, then Show all (16.5) / every row. Default: 10.
+- **CLOUD-REVOKE-ONE-PRESS:** Sign out of a session row acts at once (16.5) / the Armed action of
+  Sign out everywhere. Default: one press, as Sign out.
+- **CLOUD-APP-ADMIN** (architect): app sessions never hold admin rights (16.7) / they do, with an
+  Open cloud admin that opens the browser. Default: never.
+- **CLOUD-DESKTOP-DELETE** (product owner, architect): no Delete my account on the desktop in b3
+  (16.7) / the app start with a deletion intent. Default: none.
+
+No question for the customer: every choice above is inside the accepted slice (criterion 40) and
+reversible in one PR; Frage n3zg A is unchanged by it.

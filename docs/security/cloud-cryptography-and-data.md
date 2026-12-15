@@ -216,7 +216,7 @@ keeps the code. Rotation: "New recovery code" removes the old recovery identity 
 
 **P2 Cloud session token** (ADR k68q decision 5). 32 random bytes, base64url without padding.
 Browser: cookie `__Host-curvyo-session` (`HttpOnly; Secure; SameSite=Strict; Path=/`). Desktop
-app: bearer token in the app's credential store, sent only by the Rust host in `Authorization`.
+app: bearer token in the app's credential store, sent only by the Rust host in `Authorization` (Built in PR b3, 7.2).
 Server stores SHA-256 of it in `accounts/sessions.json`. Idle 7 days, absolute 30 days.
 Built (PR b1, ADR k68q note 2026-12-14; `curvyo-account-core/src/ids.rs` `Secret`, `session.rs`,
 `curvyo-sync-server/src/cookies.rs`, `accounts_signin.rs`): the 32 bytes come from `getrandom` in the
@@ -665,7 +665,7 @@ data = UTF-8 `name`. A record that does not open is reported as unreadable and n
 | `curvyo-data.toml` (Built in PR a1; format 2 Built in PR a4 task Q3; format 3 Built in PR b1 task B1.0) | `format = <n>\n`: 1 in PR a1 to a3 (marker only); 2 in PR a4 (declares `tombstones/` and `accounts/accounts.json` with instance settings only, each created at its first write; ADR rz9m note 2026-12-13); **3 from PR b1** (declares, beside format 2, the accounts inside `accounts/accounts.json`, `accounts/sessions.json` and `accounts/audit.log`, the directory `accounts/` with mode `0700` and the three files with mode `0600`, each created at its first write; ADR rz9m note 2026-12-14): a directory marked 1 or 2 is migrated at the start, under the lock, by rewriting the marker (temp file, `fsync`, rename, directory `fsync`) and nothing else (no file rewritten, copied or added, no mode changed; 1 to 3 is that one write because the steps between write nothing else), and the start prints `data directory migrated from format <n> to format 3: only its marker was rewritten`; a directory without a marker that holds rooms or `backups/` is the pre-marker layout, opened as is and marked 3 (`data directory opened as is, format 3`); a marker above 3 is refused before anything is written (`this data directory was written by a newer Curvyo cloud (format <n>)`); Planned: 4 from slice c (tags) | clear | the format | permanent | none (ADR rz9m decision 1) |
 | `lock` (Built in PR a1) | empty file, locked while the server runs | clear | that a server ran here | permanent | none |
 | `accounts/accounts.json` (Built in PR a4 task Q2, extended in PR b1; `curvyo-account-core` `encode`/`decode`, `curvyo-sync-server/src/accounts_store.rs`; declared by data format 2, accounts and mode by format 3) | pretty JSON, two-space indent, final newline, written by hand, every string through `serde_json::to_string`; `format` 1; `settings` `room_quota` (always set, default `ROOM_QUOTA_DEFAULT` = 2,000,000,000, at least `QUOTA_MIN` = 1,000,000 bytes), `total_quota` (`null` is unset), `login` (`"off"` default, `"optional"` or `"required"`; a b1 build refuses `"required"` as damaged), `grace_days` (0 to 365, default 30), `grace_end` (Unix seconds, set exactly while `login` is `"required"`, else `null`; any other combination is a damaged file), `create_on_first_login` (`false` default), in this order; `accounts` sorted by id, each `id` (32 lower-case hex), `provider`, `issuer`, `subject`, `display_name`, `created`, `last_sign_in` (`YYYY-MM-DD`), `quota` (bytes, at least 1,000,000, or `null`), `status` (`"enabled"`, `"disabled"` or `"deleting"`; `deleting` is written by an account deletion, §7.1); a file of PR a4 or b1 without `login`, `grace_days`, `grace_end`, `create_on_first_login`, `quota` or `status` reads with the defaults and is written back with every key; goldens `curvyo-account-core/tests/fixtures/accounts_v1_b2_defaults.json`, `accounts_v1_b2_two_accounts.json` and `accounts_v1_b2.json` (read fixtures of earlier builds `accounts_v1_defaults.json`, `accounts_v1_two_accounts.json`, `accounts_v1_settings.json`); an unknown or missing key, another `format`, a duplicate id or (issuer, subject), more than 10,000 accounts or an invalid value (a `display_name` over 64 characters or 255 bytes, the bound of `claims::display_name`, included) stops the start; mode `0600` in `accounts/` mode `0700`, both created or set at the first write of a format 3 binary; written through a new temporary file created with mode `0600` (a leftover one is removed first, never reused), `fsync`, rename, directory `fsync` | clear | who has an account (provider, issuer, subject, display name, first and last sign-in day), the login switch | until account deletion | account deletion (ADR k68q decision 1) |
-| `accounts/sessions.json` (Built in PR b1 as a reader and writer; first written by the first sign-in; mode `0600`; `curvyo-account-core` `encode_sessions`/`decode_sessions`) | pretty JSON as above; `format` 1; `sessions` sorted by `hash`: `hash` (64 lower-case hex: SHA-256 of the token's 32 raw bytes), `account`, `kind` (`"browser"` only), `created`, `last_use` (Unix seconds, rounded down to the hour), `admin_until` (Unix seconds or `null`); goldens `sessions_v1_empty.json`, `sessions_v1_two.json`; ended sessions are dropped at load and at every write (a write of the hourly `last_use` step included); at load also the sessions of an account whose provider is no longer an `[[oidc]]` entry are dropped and every `admin_until` is cleared (the file is rewritten when anything changed); a sign-in started with a session cookie removes that session when it stores the new one; at most 100 live sessions per account (the oldest goes, Proposal); same temporary-file rule | clear (hashes only) | session count and times per account | until sign-out, idle 7 d, absolute 30 d | sign-out, disable, deletion |
+| `accounts/sessions.json` (Built in PR b1 as a reader and writer; first written by the first sign-in; mode `0600`; `curvyo-account-core` `encode_sessions`/`decode_sessions`) | pretty JSON as above; `format` 1; `sessions` sorted by `hash`: `hash` (64 lower-case hex: SHA-256 of the token's 32 raw bytes), `account`, `kind` (`"browser"` or, from PR b3, `"app"`: a desktop's session, §7.2; any other word, or admin rights on an `app` session, refuses the file), `created` (Unix seconds), `last_use` (Unix seconds, rounded down to the hour), `admin_until` (Unix seconds or `null`; always `null` for `app`); goldens `sessions_v1_empty.json`, `sessions_v1_two.json`, `sessions_v1_app.json` (one of each kind); ended sessions are dropped at load and at every write (a write of the hourly `last_use` step included); at load also the sessions of an account whose provider is no longer an `[[oidc]]` entry are dropped and every `admin_until` is cleared (the file is rewritten when anything changed); a sign-in started with a session cookie removes that session when it stores the new one (a desktop sign-in removes none); at most 100 live sessions per account, both kinds together (the oldest goes, Proposal); same temporary-file rule | clear (hashes only) | session count and times per account | until sign-out, idle 7 d, absolute 30 d | sign-out, disable, deletion |
 | `accounts/audit.log` (Built in PR b1, `accounts_store::append_audit`, `curvyo-account-core::audit`; first written by the first audited event; mode `0600`) | UTF-8, one `\n`-ended line per event: `<YYYY-MM-DDTHH:MM:SSZ> event=<word>` then only that event's keys in the order `account=<32 hex>`, `provider=<id>`, `source=<IpAddr>`, `reason=<word>`, `ref=<REF>`, `key=<setting>`; built events: `settings-set key=<setting> by=<32 hex>|operator` (the admin socket or, from PR b2b, an admin in the browser changed a setting, quotas included; `by` as in the row of PR b2b), the sign-in events join with the sign-in itself (golden `audit_v1_lines.txt`); every value is hex, an address, a configured id or a fixed word, so nothing is escaped; each append opens the file (read and append, `O_CREAT`, mode `0600`; it reads the last byte for the torn-tail check), writes the line in one call, `sync_data`, closes, so a renamed file is never written again and the operator rotates by rename; a tail without a final `\n` gets one first; for a setting change, a sign-in (account, session) and a sign-out the line is appended before the change it records, and a failed append changes nothing; three things in memory do not wait for the append and stand when it fails (the failure is logged): the entry of the list of refused sign-ins (the answer is still `refused`), the count of a failed callback toward the throttle, and a throttle's block (only its `signin-throttled` line is then missing) | clear | sign-ins, failures, admin actions, quota changes, addresses | operator's rotation | operator's |
 | Built in PR b2a, changes to the three files above (ADR k68q note 2026-12-14 (b2); data format stays 3) | `accounts.json`: as the row above. `sessions.json`: at load every `admin_until` that is set becomes the start time (not `null`), so no right is active and `/api/me` says `renew`. `audit.log`: keys `room=<32 hex>`, `kind=group|room`, `by=<32 hex>|operator` after b1's; events `room-linked` (account, room, kind; appended by the hub before `links.json` is written), `account-disabled`, `account-enabled`, `account-quota` (account, by; `by=operator` over the admin socket), `signin-refused reason=disabled`, `settings-set key=grace_days` and `key=grace_end` (golden `audit_v1_lines.txt`); appends of the accounts task and the hub are serialised by one mutex (`accounts_store::append_audit`), each one write; Built in PR b2b: every `settings-set` line gains `by=` after `key=` (`operator` over the admin socket, the admin's account id in the browser), so the trail names who switched `login` or changed a quota; `account-deleted` (account, by; the first step of a deletion), `account-delete-refused` (account, provider, source, reason `not-fresh`\|`other-account`), `account-allowed` (account, provider, ref, by); `by` is the acting admin's account id, the account itself, or `operator` | clear | an account's status and quota; who linked which room and when; who disabled or enabled whom | as above | as above |
 | `accounts/links.json` (Built in PR b2a; written by the hub, `curvyo-sync-server/src/links_store.rs`, `hub_links.rs` `write_links`; text `curvyo-account-core/src/links_file.rs`, golden `links_v1_two.json`; declared by data format 3, ADR rz9m note 2026-12-14 (b2)) | pretty JSON as above, one link per line: `{ "room": "<32 hex>", "account": "<32 hex>", "kind": "group" }`; `format` 1; `links` sorted by room; `kind` `"group"` or `"room"`; at most one `group` per account and one link per room (anything else is a damaged file and stops the start); created at the first link; mode `0600` in `accounts/` mode `0700`, same temporary-file rule (a leftover is removed at the start). Write order: the hub appends the `room-linked` line, then writes the whole file (temporary file, `fsync`, rename, directory `fsync`); a failed append or write undoes the link in memory, the requester of a `Link` is told `LinkDone{store}`, the hub keeps running and the next change writes the file again. At the start links of tombstoned or absent rooms are dropped and the file is rewritten without them | clear | which room ids belong to which account and which one is an account's device group (criterion 30) | until the room or the account is deleted | room deletion, account deletion |
@@ -736,7 +736,8 @@ credential store, E8), `devices/group.json`, `devices/keyring.log`, `devices/dev
 `devices/library.loro` (device group, ADR 0040, 0062: cleartext local state), synced workspace
 folders with `.curvyo-workspace/share.json`, `keyring.log`, `list.loro`, `index.json` (ADR 0037)
 and the documents in **cleartext** (ADR 0008 §7). Secrets live in the OS credential store (K1, K2,
-K17).
+K17). The session bearer of a signed-in cloud (P2, 7.2) lives **only** there, under the account name
+`cloud-session:<origin>`, never in this directory.
 
 ### 5.4 Connector state directory (Built)
 
@@ -768,7 +769,7 @@ to an owner.
 | Connector host (Built) | job texts, names and the senders' client names | documents |
 | Anyone who reaches the cloud's port or public URL (Built in a2) | `/.well-known/curvyo-cloud`: the setting `name` (default the host of `public_url`, else "Curvyo cloud"; the machine's host name is never read or sent, `well_known.rs` `cloud_name`), the relay protocols (oldest, newest), `login` (`off` or `optional`, the login in force: `off` in slice a and whenever no provider or no `https` `public_url`) and the `public_url`; `/healthz` readiness; the web app's files and so the server's version (`version.txt`) | rooms, keyrings, anything stored (the relay asks for its proofs first, criterion 8) |
 
-## 7. OpenID Connect data flow (Built for the browser in PR b1; the desktop app is Planned; ADR k68q)
+## 7. OpenID Connect data flow (Built for the browser in PR b1 and for the desktop app in PR b3; ADR k68q)
 
 Every address the server calls (discovery document, key set, token endpoint) and the
 `authorization_endpoint` the browser is sent to must be `https`, or `http` to a loopback host when
@@ -838,8 +839,162 @@ that is not a deletion does not ask for `auth_time` (a provider need not send it
    transaction was found), a random reference and a number: no token, code, state, claim or name,
    and a fragment is never sent to a server or proxy.
 Desktop app: the system browser runs steps 1 to 4 with `app=<loopback port>` and an app PKCE
-challenge; the server then redirects to `http://127.0.0.1:<port>/` with a one-time code that the
-app's host redeems with its verifier for an app session (RFC 8252 §7.3).
+challenge; the server then redirects to `http://127.0.0.1:<port>/curvyo-signin` with a one-time code that
+the app's host redeems with its verifier for an app session (RFC 8252 §7.3); exactly in 7.2.
+
+### 7.2 Desktop sign-in, app sessions and the key store record (Built in PR b3; ADR k68q note 2026-12-15 (b3), ADR 7xv5 exception X1)
+
+Code: `curvyo-account-core/src/app_signin.rs` (both ends of the wire), `app_code.rs`, `session.rs`,
+`sessions_file.rs`; server `api_app.rs`, `accounts_app.rs`, `accounts_sessions.rs`, `api.rs`; app `curvyo-app/src/cloud_signin.rs`,
+`cloud_signin_listener.rs`, `cloud_account.rs`; `cloud_account_commands.rs`; `curvyo-storage-io/src/cloud_http.rs`, `cloud_session.rs`, `credentials.rs`
+(`fresh_entropy`). The sessions list and revoke are in `accounts_sessions.rs`.
+
+**Entropy.** The host draws 64 bytes from the system's random source (`getrandom`, `fresh_entropy`):
+the first 32 are the PKCE verifier, written as 43 base64url characters, the last 32 the app's `state`.
+Neither is stored: both live in the memory of the one sign-in until it ends (the verifier text and the
+redeem's request and answer are wiped when dropped, the entropy too). The challenge is
+`base64url(SHA-256(verifier text as ASCII))` (RFC 7636 section 4.2: the hash of the text, not of the 32
+bytes; the test vector of appendix B is in `tests/app_signin.rs`).
+
+**Start.** The host first reads `/.well-known/curvyo-cloud` and `/api/me` (5 seconds each) to learn
+the provider's name, binds the listener (below) and opens, with `open::that_detached`, in the system
+browser: `GET <cloud>/api/oidc/start?provider=<id>&app=<port>&state=<43>&challenge=<43>`. The query is
+exactly those four keys, each once, in any order, no `%` and no `+` anywhere; `provider` is a configured
+`[[oidc]]` id, `app` a decimal port from 1024 to 65535 without sign or leading zero, `state` and
+`challenge` canonical 43-character base64url texts; anything else (a provider that is not configured included) is 400 `{"error":"invalid"}`. A query
+without an `app` key is the one 404 (as a wrong method), and so is a request with an `Authorization`
+header (a start takes no credential) and a login that is `off`. The verifier is not in this address; the
+`state` is (it guards the listener against other pages, not against this page, below). The server then does what the
+browser's start does (the throttle of 30 starts a minute per source, a fresh read of the provider's
+discovery, the transaction with its own `state`, `nonce` and PKCE verifier toward the provider, the
+transaction cookie `__Host-curvyo-oidc`) with `Intent::App { port, state, challenge }`, and answers `303 See
+Other` to the provider's authorization URL with `Cache-Control: no-store`. A transaction of an app never
+replaces a session (`replaces` is none), because the system browser may carry the browser's session
+cookie: a desktop sign-in never ends a browser's session. A throttled, unreachable or busy start is a
+`303` to the loopback address with `outcome=throttled&wait=<s>`, `unreachable` or `incomplete`.
+
+**Callback.** The checks of 7 steps 2 to 4 run unchanged. For an app, the accounts task then applies the
+sign-in rules (account found or created, the filters, disabled, `full`, `last_sign_in`) and, instead of a
+session, issues a **one-time code**: 32 bytes from the server's `getrandom`, kept in memory as the SHA-256
+of the 32 raw bytes with the account, the app's challenge and the expiry (now plus `APP_CODE_LIFETIME`, 60
+seconds); at most `APP_CODES_MAX` (10,000) are held, the expired ones are dropped at each issue, and a
+restart forgets them all. No session cookie is set; the transaction cookie is cleared. A callback whose
+transaction is gone cannot know the app and ends as the browser's `#signin=incomplete`.
+
+**The redirect.** `303 See Other`, `Location: http://127.0.0.1:<port>/curvyo-signin?state=<43>&outcome=<word>&provider=<id>`
+and `&code=<43>` (`ok`), `&ref=<4 characters>` (`refused`) or `&wait=<s>` (`throttled`); the words are
+`ok`, `refused`, `unreachable`, `throttled`, `incomplete`. The host is always the literal `127.0.0.1`
+(RFC 8252 section 7.3), built from the stored port alone, never from a request header and never
+`localhost` or `[::1]`. The address carries only our words, the app's own `state`, a configured provider id
+(empty for a throttled callback that knew none), a reference, a number and the code; never a token, claim or
+name. The code stays in the browser's history and in the address bar: it is single use, dead after 60 seconds
+or at the first redeem, and useless without the verifier (the row "Process that receives the loopback
+redirect" of 8).
+
+**Redeem.** `POST /api/oidc/redeem`, `Content-Type: application/json`, no `Origin` header (one present is
+403 `forbidden`), no cookie read and no `Authorization`; a body of exactly `{"code":"<43>","verifier":"<43>"}`
+of at most `BODY_MAX` (1,024) bytes. The accounts task takes the code's entry out of the table (**the code is
+used up whatever follows**, also with a wrong verifier), then checks `now < expires`, that the verifier is a
+canonical 43-character text whose `SHA-256(ASCII)` equals the entry's challenge, and that the account is still
+enabled; on success it appends the audit line, makes a session of kind `app` and answers 200
+`{"token":"<43>"}`. Every other case (unknown, used, expired, wrong verifier, a disabled account, a malformed
+body) is the one answer 400 `{"error":"invalid"}`, so the answer is no oracle. A failed redeem counts as a
+failed callback of its source for the throttle; a blocked source gets 429 `{"outcome":"throttled","wait":<s>}`
+with `Retry-After`, a full inbox 503. The code has 256 bits, so the throttle is symmetry, not the defence.
+Audit lines (`audit.log`, no secret in any): success `signin account=.. provider=.. source=.. kind=app`; a
+failure `signin-failed` with the reason `code`.
+
+**App sessions.** The token is 32 random bytes from the server's `getrandom`, 43 base64url characters, kept
+as its SHA-256 in `accounts/sessions.json` like P2, with `"kind": "app"` (a browser's is `"browser"`; any
+other word is a damaged file). The limits are those of a browser session: idle 7 days, absolute 30 days,
+`last_use` rounded down to the hour, at most 100 live sessions per account (the oldest goes). **An app
+session never holds admin rights**: `admin_until` is `null` for every `app` session (a file that gives one
+admin rights is refused as damaged), `GET /api/me` answers `"admin":"none"` for it, and `/api/admin/*` and
+`POST /api/account/delete` do not accept a bearer (below), so the admin view and the deletion of an account
+stay in the browser. A token is accepted only through its own channel: a bearer must name an `app` session,
+the cookie a `browser` session.
+
+**The bearer on `/api`.** A request that has an `Authorization` header must have exactly `Bearer <43>`
+(scheme case-insensitive, one space, a canonical base64url text), else 401 `{"error":"signed-out"}`; the
+cookie is then not read. The routes that take it are `GET /api/me`, `GET /api/account`, `GET /api/sessions`,
+`POST /api/ticket`, `POST /api/signout`, `POST /api/signout-everywhere` and `POST /api/sessions/revoke`; every
+other method or path with an `Authorization` header is the one 404. The CSRF rule for a bearer request
+replaces the `Origin` check: a POST needs `Content-Type: application/json` and **no** `Origin` (a bearer
+request with an `Origin` is 403), because a page cannot set `Authorization` across sites without a
+preflight, which the server never grants (no CORS), and the app never sends `Origin`. An unknown or ended
+session is 401 `{"error":"signed-out"}`, except for `POST /api/signout` and `POST /api/signout-everywhere`:
+with an unknown bearer they end nothing, are not an error and answer 200 `{"ok":true}`. `GET /api/sessions` answers `{"sessions":[{"id","kind","created",
+"last_use","current"}]}` for the caller's account only, newest `created` first; `id` is the first 16 hex digits
+of the stored hash (not secret; the whole hash is never sent) and a row has no address, device or browser
+name, because the server keeps none (criterion 38). `POST /api/sessions/revoke {"id"}` looks the id up among
+the caller's own account's sessions only (another account's or an unknown id: 400 `{"error":"unknown"}`), ends
+it and answers `{"ok":true,"current":<bool>}`; ending the caller's own session is a sign-out (a browser also
+gets the cleared cookie, an app deletes its record). Audit `session-revoked account=.. source=.. kind=browser|app`.
+A session's end closes no relay connection (criterion 42).
+
+**The listener.** `std::net::TcpListener` on `127.0.0.1`, port 0 (the system picks), IPv4 only: no `[::1]`
+and no other interface; peers that are not loopback are dropped. One accept loop on its own thread, one
+connection at a time, each read in `READ_TICK` (100 ms) steps for at most `READ_LIMIT` (5 seconds) and at most
+`HEAD_MAX` (8 KiB: a read never takes the head past it). Only
+`GET /curvyo-signin?<query> HTTP/1.1` (or `/1.0`) whose query has exactly the keys of the redirect above
+and whose `state` equals the app's (compared by the digest of both texts) is this sign-in's answer; every
+other request that arrives as a head (another path, method, version, state or key) gets `404` with
+`Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `Connection: close` and no body, and the loop goes
+on. A connection that is silent for `READ_LIMIT`, sends `HEAD_MAX` bytes without the end of the head or meets
+Cancel is closed **without any answer**; a head that the peer closes before its blank line is parsed like any
+other and, if it is this sign-in's request, is this sign-in's answer. The first right request ends it: the host redeems the code first, then answers `200` with one fixed
+page and closes the listener. The page (`curvyo-ui-core/src/account_app_text.rs` `loopback_page`) has
+`lang="en"`, one paragraph (the outcome's own sentence and "You can close this tab."), inline style, no
+script, no image, no link, nothing fetched; headers `Content-Type: text/html; charset=utf-8`,
+`Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'`, `Cache-Control: no-store`,
+`Referrer-Policy: no-referrer`, `Connection: close`. The listener also ends at `WAIT_LIMIT` (600 seconds,
+the life of the server's transaction) and on Cancel (checked every 25 milliseconds); a request to the port
+after it ends is refused by the system. One sign-in runs at a time: a press while one waits starts none.
+Exception X1 (12.3) covers exactly this listener.
+
+**Redeem by the host.** `ureq` 3 through `curvyo-storage-io/src/cloud_http.rs` (`UreqCloud`): `https` only
+(`https_only`), the system's roots, rustls with the `ring` provider (the "no post-quantum key exchange"
+note of `http.rs` applies; a session token lives up to 30 days, accepted), no redirect followed (a 3xx is an
+error), no cookie, no `Origin`, an answer of at most `REPLY_MAX` (64 KiB), 10 seconds for the redeem
+(`REDEEM_TIMEOUT`) and for each call, 5 seconds for `/api/me` and the well-known document. The address must
+pass `check_encrypted` and be `wss`/`https`; the cloud's `public_url` is used for `/api` only when its host
+equals the host of the Server row, else the app shows no Account block and sends nothing to it. The host of an origin is compared in lower case, a bracketed
+IPv6 literal whole (`[2001:db8::1]`), the port apart. A redeem answered 429 without a `wait` counts as 60 seconds
+(`WAIT_DEFAULT`). A Cancel that comes while the redeem runs keeps nothing: the bearer is stored only if the
+Cancel flag is still clear when the answer is in.
+
+**The key store record.** The session token is kept only in the system key store through `keyring` 3.6
+(`CredentialStore::keychain`): service `curvyo/<slot>` (the installation's slot, as K1), account
+`cloud-session:<origin>` with the origin (`https://host[:port]`, lower case, `:443` dropped) of the cloud's
+`/api`, value the 43 characters. It is the same type as the catalogue token of ADR 0090 (`AccessToken`:
+wiped on drop, `Debug` redacted, no `Display`, `Clone` or `Serialize`). The record is bound to the origin by
+its name, so one cloud's token is never sent to another origin; one session per cloud origin. **Only the
+system key store**: where there is none (`CredentialError::NoKeychain`) the sign-in is refused before the
+browser opens, with the line of the UX notes; the token is never kept in the passphrase key file (E8), in
+a file or in memory beyond the call that uses it. The host reads it per command, sends it only as
+`Authorization: Bearer` in the request of that command and drops it. Sign out and "Sign out everywhere" delete
+the record once the cloud answered 200 or 401; with no answer, or any other answer (403, 429, 503, ...), the
+record stays, so the device can end its session when it is connected again. A 401 on any other call deletes
+the record and the app then shows "Your sign-in has ended."; a 401 to a sign-out is its success and shows
+nothing. Revoking the device's own session in the list deletes it too.
+
+**What crosses to the web view.** The host makes every request; the web view never holds the token. The
+commands (`cloud_me`, `cloud_sign_in_start`, `cloud_sign_in_read`, `cloud_sign_in_cancel`, `cloud_sign_out`,
+`cloud_account`, `cloud_ticket`, `cloud_sessions`, `cloud_revoke`) return only the cloud's own status and
+body, the words of an outcome (`ok`, `refused`, ...), the reference or wait the cloud named, and, when no
+browser could be opened, the start address (which holds the port, the challenge and the app's `state`; the
+verifier is not in it). The `state` reaches the page only inside that address; it guards the listener
+against other pages, not against this page. `cloud_ticket` hands the page a ticket, as the cloud hands a browser page one (P3: single use,
+60 seconds); the page presents it to the relay of that cloud only. No command returns, and no error carries, the
+token, the code or the verifier, and none returns the `state` of the app except in that start address.
+
+**No token in any log (criterion 40 b).** Server: the code, the verifier, the app's `state`, the
+challenge, the token and its hash appear in neither the server's log nor `audit.log` (test in
+`curvyo-sync-server/tests/yccg_b3_app_signin.rs`). App: no module of `cloud_*` in `curvyo-app` or `curvyo-storage-io` has a
+`println!`, `eprintln!`, `dbg!`, `log::` or `tracing::` (a source guard test, `cloud_account_tests.rs`), and a
+test signs in through the real listener with a scripted cloud and finds none of the four secrets in any
+answer a command gives the web view, in its `Debug` text, or in any request address. The browser's address
+bar and history hold the one-time code (dead after use), never the token.
 
 ### 7.1 Deleting an account, the admin window and the admin API (Built in PR b2b; ADR k68q note 2026-12-14 (b2) decisions 3, 5 and 7, ADR zway note 2026-12-14)
 
@@ -931,6 +1086,10 @@ eypw A. "Stopped by" names the decision.
 | Compromised OpenID provider | issue an ID token for any subject of that provider, hence sign in as any of its accounts, including admins named by subject or group | read content or unlock keys; reach another provider's accounts | identity = (issuer, subject) (ADR k68q decision 4); end-to-end keys independent of login (ADR zway) |
 | Stolen device key of a linked device group (Built in PR b2a, Frage n3zg A) | act as that device without a session: sync, write, create rooms charged to the account, pair, and (DEV-ROLE A) add identities of its own to the group, which act for the account too | send `Link`, call `/api`, obtain a session or a ticket, administer; read what is sealed after its removal; stay after "Remove device" (on a required cloud after the grace its other connections close at once) | ADR zway note "Frage n3zg answered A", ADR 0040 decision 8, ADR k68q decision 5. **Residual after a disable (architect review R2):** a disable ends the key's open connections and its owner within 1 s, so a device that names its group is refused `account-disabled`; but a holder who leaves out `DeviceGroup` still enters, without an owner, every room it is a member of that is not linked to the disabled account, wherever connections without an owner are admitted (login `off` or `optional`, or a required cloud during the grace). Only "Remove device" ends that, in a frozen group (ADR 0040 Frage 146) nothing does until the group is dissolved. After the grace on a required cloud a connection without an owner is `login-required`. The honest app always names its group, so criterion 34 holds for it; the residual is the thief's choice to stay anonymous |
 | Co-maker who adds another maker's device key to his own linked group (Built in PR b2a) | nothing for that device: it names its own group | make that device act for his account, take its owner away, or have it refused by disabling his own account | `DeviceGroup` (ADR zway note "Frage n3zg answered A") |
+| Thief of the desktop's key store entry (same-user malware, an unlocked stolen computer; Built in PR b3) | call the bearer routes as the account until the session ends (30 days at most): `/api/me`, `/api/account`, tickets (hence `Link` and a genesis charged to that account), list and end sessions, sign out everywhere | administer (an app session never holds admin rights), delete the account (browser only, fresh sign-in), read content or unlock keys (those are K1/K2, not the login), use the token at another origin (the entry is bound to its origin) | ADR k68q note b3; the sessions list and Sign out everywhere, a disable (all in 7.2) |
+| Process that receives the loopback redirect or reads the code (a proxy that logs `Location`, the browser's history; Built in PR b3) | nothing beyond making that one sign-in fail | redeem the code without the verifier (S256), after 60 seconds or a second time | RFC 7636 PKCE and `app_code.rs` single use (7.2); RFC 8252 section 8.1 |
+| Another local user of the same computer (Built in PR b3) | read the loopback port, the `state` and the challenge from the process list (on Linux they are in the argument list of the program that opens the browser); make the desktop's sign-in fail with a forged request (a denial only, counted by the throttle); **residual:** lure the person into opening a start address he made with his own challenge and port, which, where the provider signs the person in silently, gives him an app session of that person | bind the app's port (Linux `SO_REUSEPORT` needs the same user, Windows refuses another account's reuse), redeem the app's own code (no verifier), obtain admin rights or delete the account | PKCE; app sessions are never admin; the session shows as "Desktop app" in the sessions list and is revoked there. Recorded as `technical-debt.md` "A desktop sign-in link can be replayed by another user of a shared computer" |
+| Malicious web page in the person's browser (Built in PR b3) | navigate to a start address; send requests to a guessed loopback port | call any bearer route (it has no token, and no CORS preflight is ever granted), end or answer the app's sign-in (it does not know the `state`) | 7.2 bearer rule and listener |
 | Stolen browser profile | act as that browser device; use its session until it ends | survive removal from My devices; keep a session after "Sign out everywhere" or a disable | ADR 0040 §8 removal and rotation, ADR k68q decision 5 |
 | Stolen connector host | read job texts and token hashes, run jobs while enrolled | read documents; stay in the machine room after removal or rotation; edit logs unnoticed by owner apps (Planned) | ADR m3wr decisions 5, 6 |
 | Removed member (device or person) | keep local copies | read records after the rotation, connect, open a channel | ADR 0031 decision 6a, ADR m3wr decision 5; residual: withholding cloud and stolen owner device with no honest owner online |
@@ -955,6 +1114,7 @@ Each has its entry in `docs/technical-debt.md`:
   answer 503 while it lasts; the relay, the hub and the devices of a linked group are not affected (the hub never
   waits on the task). The operator rate-limits `/api` at the reverse proxy; a per-source budget is not built; debt
   entry "`/api` has no per-source rate limit".
+- A desktop sign-in link can be replayed by another user of a shared computer (the row "Another local user" of 8): "A desktop sign-in link can be replayed by another user of a shared computer".
 - Relay without quotas and deletion until PR a4, room creation open until PR b2a on a cloud whose
   login is not required (rate and connection limits Built in PR a1): "The relay speaks plain HTTP on loopback by design and lets
   anyone create a room"; "Passkey backups and pairing slots have no server-wide quota".
@@ -1081,7 +1241,7 @@ exceptions are exactly X1 to X5 (12.3); a new one needs an ADR and the customer.
 - **X1 Loopback hops.** Plain HTTP or WebSocket between processes of one computer or one pod:
   the desktop app or a browser at `localhost` to a cloud on the same computer; a proxy in the
   server's network namespace or a TLS sidecar in its pod to the server; the desktop app's OpenID
-  redirect `http://127.0.0.1:<port>/` (ADR k68q decision 5); the Vite dev server
+  redirect `http://127.0.0.1:<port>/curvyo-signin` (ADR k68q decision 5, Built in PR b3, 7.2); the Vite dev server
   `http://localhost:1420` and its HMR socket (development only; never started with `--host`);
   `perfProbe.ts` (development builds only); test servers on `127.0.0.1`. By the rule's definition
   these bytes do not leave the machine.
@@ -1171,7 +1331,8 @@ network or not Curvyo's traffic).
 | 25 | Online library, Git catalogues, Iconify | `curvyo-storage-io/src/http.rs` (`https_only`, redirects to https only, bearer to its origin only), `online_fetch.rs`; `curvyo-library-core` refuses `http` (`RequestError::NotHttps`) | catalogue hosts | https, OS roots | complies | none (its tests use `http://127.0.0.1`, X1) |
 | 26 | Fonts, wasm and app files | `frontend` `fetch` of `BASE_URL` (`useText.ts`, `fontFaceLoader.ts`, `traceJobs.ts`, ...) | the app's own origin | desktop: Tauri asset protocol, no network; browser: the page's origin | complies (follows 6 for a cloud origin) | none |
 | 27 | OpenID provider calls | **Built (PR b1)** `curvyo-sync-server/src/oidc_http.rs` (`ureq` 3), `oidc.rs`, `oidc_registry.rs` (ADR k68q decision 8) | provider | https, OS roots; `http` issuer only on loopback | complies | none |
-| 28 | OpenID redirect to the desktop app | Planned app host listener (ADR k68q decision 5) | system browser | `http://127.0.0.1:<port>/` | exception X1 | none |
+| 28 | OpenID redirect to the desktop app | **Built (PR b3)** `curvyo-app/src/cloud_signin_listener.rs` (ADR k68q decision 5, note b3; 7.2) | system browser | `http://127.0.0.1:<port>/curvyo-signin`, IPv4 loopback only | exception X1 | none |
+| 28a | Desktop calls to its cloud's `/api` | **Built (PR b3)** `curvyo-storage-io/src/cloud_http.rs` (`UreqCloud`), `curvyo-app/src/cloud_account.rs` (7.2) | the cloud | https only (`https_only`), OS roots, no redirect, bearer in `Authorization` only | complies | none (its tests use `http://127.0.0.1`, X1) |
 | 29 | Tauri dev server | `curvyo-app/tauri.conf.json` `devUrl`; `frontend/vite.config.ts` (no `server.host`) | webview | `http://localhost:1420`, development only | exception X1 | guide: never `--host` |
 | 30 | Performance probe | `frontend/src/lib/perfProbe.ts` (`VITE_CURVYO_PERF`) | local probe | `ws://127.0.0.1` by convention, checked | **X1 (Built, a0)**: `lib/perfProbe.ts` opens its socket through `openChecked`, so the rule runs | none |
 | 31 | Name resolution, TLS server name | operating system | resolver, any TLS peer | clear (the OS's choice) | exception X3 (Proposal) | none |
@@ -1593,3 +1754,20 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `frontend/src/lib/linkAccount.ts` | `LINK_GUARD_MS` | `400` |
 | `frontend/src/lib/cloudAccess.ts` | `ACCESS_RETRY_MS` | `600_000` |
 | `frontend/src/lib/cloudAccess.ts` | `GRACE_ALERT_MS` | `7 * 24 * 3_600_000` |
+| `curvyo-account-core/src/app_code.rs` | `APP_CODE_LIFETIME` | `Seconds(60)` |
+| `curvyo-account-core/src/app_code.rs` | `APP_CODES_MAX` | `10_000` |
+| `curvyo-account-core/src/app_signin.rs` | `LOOPBACK_PATH` | `"/curvyo-signin"` |
+| `curvyo-account-core/src/app_signin.rs` | `PORT_MIN` | `1024` |
+| `curvyo-account-core/src/app_signin.rs` | `WAIT_DIGITS_MAX` | `6` |
+| `curvyo-storage-io/src/cloud_session.rs` | `ACCOUNT_PREFIX` | `"cloud-session:"` |
+| `curvyo-storage-io/src/cloud_http.rs` | `REPLY_MAX` | `64 * 1024` |
+| `curvyo-app/src/cloud_signin.rs` | `WAIT_LIMIT` | `Duration::from_secs(600)` |
+| `curvyo-app/src/cloud_signin.rs` | `REDEEM_TIMEOUT` | `Duration::from_secs(10)` |
+| `curvyo-app/src/cloud_signin.rs` | `WAIT_DEFAULT` | `60` |
+| `curvyo-sync-server/src/accounts_sessions.rs` | `ID_DIGITS` | `16` |
+| `curvyo-app/src/cloud_signin_listener.rs` | `HEAD_MAX` | `8 * 1024` |
+| `curvyo-app/src/cloud_signin_listener.rs` | `READ_LIMIT` | `Duration::from_secs(5)` |
+| `curvyo-app/src/cloud_signin_listener.rs` | `TICK` | `Duration::from_millis(25)` |
+| `curvyo-app/src/cloud_signin_listener.rs` | `READ_TICK` | `Duration::from_millis(100)` |
+| `curvyo-app/src/cloud_account.rs` | `ME_TIMEOUT` | `Duration::from_secs(5)` |
+| `curvyo-app/src/cloud_account.rs` | `CALL_TIMEOUT` | `Duration::from_secs(10)` |

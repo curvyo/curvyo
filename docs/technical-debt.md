@@ -3608,3 +3608,39 @@ A deletion (`accounts_delete.rs`) runs synchronously on the accounts task: one h
 `#signin=incomplete` while it lasts. The hub and the relay never wait on the task. The known gap of `/api` without a per-source budget
 ("b2a: `/api` has no per-source rate limit") makes the same wait possible by flooding. Fine for b2b (deleting is rare, an operator
 act or one person's own); fix with the per-source budget, or by running the room steps of a deletion off the task.
+
+## A desktop sign-in link can be replayed by another user of a shared computer (`yccg-cloud` b3, ADR k68q note 2026-12-15, 2026-12-15)
+
+The desktop's sign-in opens `https://<cloud>/api/oidc/start?provider=..&app=<port>&state=..&challenge=..` in the system browser. On
+Linux that address is in the argument list of the program that opens the browser, so another user of the same computer can read the
+port, the `state` and the challenge. He cannot redeem the app's own code (the verifier lives only in the app's memory, PKCE), bind the
+app's port or obtain admin rights (an app session never has any), but he can lure the person into opening a start address he made
+with **his own** challenge and port: where the provider signs the person in silently, the one-time code goes to his port and he gets
+an app session of that person, for up to 30 days. The session shows as "Desktop app" in the person's Sessions list and ends with
+Sign out there or Sign out everywhere; it can read the account, fetch tickets, link and list sessions, but not administer or delete
+the account. Not stopped by the code because a desktop cannot tell that a start address is its own once it is out of the app's
+process. **Resolution:** none planned for a single-user computer, which is the case this app is made for; where a computer is
+shared, sign out at the provider and use a browser profile of your own. A future fix would pass the
+challenge to the browser through a one-time local page instead of an address.
+
+## b3: the desktop's "Your sign-in has ended." depends on the host's memory
+
+The host marks a cloud's session as ended when the cloud answered 401, and the mark lives in memory only: after a restart the block shows
+the signed-out state without that line (the per-browser flag `curvyo.cloud-signed-in` of the web view still tells a connection that
+this device had a session, so "Sign in again" works for a group that is not linked). ux-notes 16.3 says the flag is the deleted
+record; the key store cannot keep a deleted record, so a durable mark would be a file of its own. Not built: the line is a courtesy.
+
+## b3: sign-out offline, one connection at a time, size of `route`
+
+- **Sign-out offline** (architect review S1): a desktop deletes its bearer only after the cloud answered, so an offline person cannot drop it locally (guide: "Sign out needs the cloud"). A "Forget on this computer" button next to the `offline` alert would, if people ask.
+- **The listener holds one connection at a time, 5 s each** (S7): any local process can hold it and make the browser's request wait (denial only, in the threat rows of the security document). A shorter `READ_LIMIT` (2 s) is possible if that is seen.
+- **`curvyo-sync-server/src/api.rs` `route` is 91 lines** (S4, 67 in b2b): a flat `match` over the routes, one line each; split by prefix (browser, bearer, admin) when the next route is added.
+- **A Cancel that comes during the redeem waits for it** (S6): `cancel_sign_in` holds the sign-in lock while it joins the sign-in's thread, which may be in the 10 s redeem; a poll of the progress waits meanwhile. Nothing is kept after the Cancel (the bearer is not stored once the flag is set), so only the wait remains.
+
+## b3: the opener's own device name, the alert after Sign out
+
+- **The pairing opener never stores its own name** (UX third pass, older than b3): the device that opened a pairing does not put its label into the group, so its peers list it as "A device" and, after a restart, its own row reads "A device this device". Store the opener's label in the group when the pairing starts (a group-format feature with a level, not a story bump).
+- **The group alert leaves for about 0.28 s after a voluntary Sign out and returns** (seen once, +1636 to +1918 ms): a screen reader may announce it twice. The cause is not found in code (the access state is cleared by the revive and set again by the next refusal); a steady alert needs the revive to keep the last access state until the new one is known.
+- **A signed-in desktop can see the group's sign-in alert for about 0.4 s** (UX fourth pass, one run of three): when a dial without a ticket is refused before the Server row turns Connected, the session answer ends the hiding while the group still holds the refusal, until the ticket dial is admitted; a screen reader announces the alert once. Fix: keep the alert hidden while the desktop is signed in and the group is `login-required`, until the next dial result.
+- **The ticket dial after a late session answer waits for the group's own reconnect delay** (UX fourth pass: 2.2 s and 5 s after `/api/me`): when the session turns signed in and the group was not refused, nothing dials at once.
+- **When a voluntary Sign out returns an unlinked desktop group to "Login required" is not fixed**: seen 0.4 s and 1.6 s after Sign out (second and third UX pass) and not within 15 s (fourth pass); `ux-notes.md` 16.6 says so. Decide with "Sign out everywhere does not close the account's ticketed relay connections".
