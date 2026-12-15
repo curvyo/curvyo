@@ -163,7 +163,7 @@ pub mod adjust {
         AdjustRegisters, DEFAULT_STRENGTH, StoredStep, adjust_picture, analysis_after, pixel_steps,
     };
     pub use crate::image_dither::DitherSettings;
-    pub use crate::image_picture_kind::is_coloured;
+    pub use crate::image_picture_kind::{PictureKind, is_coloured, picture_kind};
     pub use crate::image_preset::{Preset, stretch_points};
 }
 

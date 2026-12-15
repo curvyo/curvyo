@@ -1,10 +1,10 @@
-//! The seven presets of a picture as data and their Strength mapping (ADR 0073 §5; `specs/0135`
-//! criteria 25, 27, 31 to 38, 40, 41).
+//! The presets of a picture as data and their Strength mapping (ADR 0073 §5; `specs/0135`
+//! criteria 25, 27, 31 to 38, 40, 41; `specs/cb8k` criteria 19, 24).
 
 use curvyo_image_core::Analysis;
 
 use crate::image_adjust_fields::{ManualStep, StepKind};
-use crate::image_picture_kind::is_coloured;
+use crate::image_picture_kind::{PictureKind, is_coloured, picture_kind};
 pub use crate::image_preset_levels::stretch_points;
 use crate::image_preset_levels::{Target, levels_step};
 use crate::operation_image_options::{Dither, ImageEdit};
@@ -12,6 +12,8 @@ use crate::operation_image_options::{Dither, ImageEdit};
 /// The preset of a picture (criterion 25), in the strip's order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Preset {
+    /// Laser (auto): the preset of the detected kind of picture (`specs/cb8k` criterion 19).
+    LaserAuto,
     /// Photo (detailed).
     Photo,
     /// Graphics (flat areas).
@@ -30,21 +32,24 @@ pub enum Preset {
 }
 
 impl Preset {
-    /// The seven presets in the strip's order.
-    pub const ALL: [Self; 7] = [
+    /// The eight presets in the strip's order (`specs/cb8k` criterion 24): Laser (auto) first,
+    /// Expert, then the two behind Expert.
+    pub const ALL: [Self; 8] = [
+        Self::LaserAuto,
         Self::Photo,
         Self::Graphics,
         Self::BlackWhite,
         Self::LineArt,
+        Self::Expert,
         Self::DotRaster,
         Self::Newspaper,
-        Self::Expert,
     ];
 
     /// The stored value (ADR 0072 §1).
     #[must_use]
     pub const fn key(self) -> &'static str {
         match self {
+            Self::LaserAuto => "laser_auto",
             Self::Photo => "photo",
             Self::Graphics => "graphics",
             Self::BlackWhite => "black_white",
@@ -65,6 +70,7 @@ impl Preset {
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
+            Self::LaserAuto => "Laser (auto)",
             Self::Photo => "Photo (detailed)",
             Self::Graphics => "Graphics (flat areas)",
             Self::BlackWhite => "Black and white (hard edges)",
@@ -79,11 +85,12 @@ impl Preset {
     #[must_use]
     pub const fn cell(self) -> &'static str {
         match self {
+            Self::LaserAuto => "Laser (auto)",
             Self::Photo => "Photo",
             Self::Graphics => "Graphics",
             Self::BlackWhite => "Black and white",
             Self::LineArt => "Line art",
-            Self::DotRaster => "Dots",
+            Self::DotRaster => "Dot raster",
             Self::Newspaper => "Newspaper",
             Self::Expert => "Expert",
         }
@@ -93,6 +100,7 @@ impl Preset {
     #[must_use]
     pub const fn tooltip(self) -> &'static str {
         match self {
+            Self::LaserAuto => "Laser (auto) · Dither: by picture",
             Self::Photo => "Photo (detailed) · Dither: Jarvis",
             Self::Graphics => "Graphics (flat areas) · Dither: Ordered",
             Self::BlackWhite => "Black and white (hard edges) · Dither: Threshold 50 %",
@@ -103,9 +111,38 @@ impl Preset {
         }
     }
 
+    /// Whether the preset is behind Expert: its cell shows only while the Preset is Expert, Dot
+    /// raster or Newspaper (`specs/cb8k` criterion 24).
+    #[must_use]
+    pub const fn behind_expert(self) -> bool {
+        matches!(self, Self::DotRaster | Self::Newspaper)
+    }
+
+    /// The preset of a kind of picture (`specs/cb8k` criterion 19).
+    #[must_use]
+    pub const fn of_kind(kind: PictureKind) -> Self {
+        match kind {
+            PictureKind::Photo => Self::Photo,
+            PictureKind::Graphics => Self::Graphics,
+            PictureKind::BlackWhite => Self::BlackWhite,
+            PictureKind::LineArt => Self::LineArt,
+        }
+    }
+
+    /// The preset that runs for a picture with `analysis`: Laser (auto) becomes the preset of the
+    /// detected kind (`specs/cb8k` criteria 18, 19, `adrs.md` L4); every other preset is itself.
+    #[must_use]
+    pub fn resolve(self, analysis: &Analysis) -> Self {
+        match self {
+            Self::LaserAuto => Self::of_kind(picture_kind(analysis)),
+            other => other,
+        }
+    }
+
     /// The edits a pick folds into the picture's dither (criterion 27, ADR 0072 amendment A3): the
     /// Dither mode and that mode's fields, the screens' size as a multiple of `interval_um`
-    /// (8 x for Dot raster, 12 x for Newspaper) clamped to 0.20 to 5.00 mm; none for Expert.
+    /// (8 x for Dot raster, 12 x for Newspaper) clamped to 0.20 to 5.00 mm; none for Expert, and
+    /// none for Laser (auto) unresolved: its pick writes those of [`Self::resolve`].
     #[must_use]
     pub fn dither_edits(self, interval_um: u32) -> Vec<ImageEdit> {
         let screen = |dither: Dither, k: u32| {
@@ -128,18 +165,20 @@ impl Preset {
             }
             Self::DotRaster => screen(Dither::Halftone, 8),
             Self::Newspaper => screen(Dither::LineScreen, 12),
-            Self::Expert => Vec::new(),
+            Self::Expert | Self::LaserAuto => Vec::new(),
         }
     }
 
     /// The derived steps of the preset at `strength` (0 to 100) for a picture with `analysis`
     /// evaluated at `interval_um`, in pipeline order and in stored units (so Make editable writes
     /// exactly what ran, criterion 29); empty for Expert (criterion 38). On a coloured picture
-    /// Laser grey follows Denoise (`specs/cb8k` criterion 9).
+    /// Laser grey follows Denoise (`specs/cb8k` criterion 9). Laser (auto) derives exactly what
+    /// the preset of the detected kind derives (criterion 19).
     #[must_use]
     pub fn derive(self, strength: u8, analysis: &Analysis, interval_um: u32) -> Vec<ManualStep> {
-        let mut steps = self.tone_steps(strength, analysis, interval_um);
-        if let Some(laser) = self.laser_grey(strength, analysis, interval_um) {
+        let preset = self.resolve(analysis);
+        let mut steps = preset.tone_steps(strength, analysis, interval_um);
+        if let Some(laser) = preset.laser_grey(strength, analysis, interval_um) {
             let at = usize::from(steps.first().map(ManualStep::kind) == Some(StepKind::Denoise));
             steps.insert(at, laser);
         }
@@ -155,7 +194,7 @@ impl Preset {
             Self::LineArt => (2, 40, 100),
             Self::DotRaster => (8, 30, 80),
             Self::Newspaper => (12, 20, 60),
-            Self::Expert => return None,
+            Self::Expert | Self::LaserAuto => return None,
         };
         if !is_coloured(analysis) {
             return None;
@@ -235,7 +274,7 @@ impl Preset {
                 denoise(30, 60, 50, 50),
                 levels(20, 60, Target::Median(45, 38)),
             ],
-            Self::Expert => Vec::new(),
+            Self::Expert | Self::LaserAuto => Vec::new(),
         }
     }
 }
@@ -399,6 +438,38 @@ mod tests {
                 ImageEdit::Dither(Dither::Threshold),
                 ImageEdit::Threshold(50)
             ]
+        );
+    }
+
+    /// `specs/cb8k` criteria 19, 24: Laser (auto) comes first, derives what the preset of the
+    /// detected kind derives and has no dither of its own; Dot raster and Newspaper are behind
+    /// Expert.
+    #[test]
+    fn laser_auto_resolves_to_the_preset_of_the_kind() {
+        assert_eq!(Preset::ALL[0], Preset::LaserAuto);
+        assert_eq!(Preset::LaserAuto.key(), "laser_auto");
+        assert_eq!(
+            Preset::LaserAuto.tooltip(),
+            "Laser (auto) · Dither: by picture"
+        );
+        assert_eq!(Preset::DotRaster.cell(), "Dot raster");
+        let ramp = analysis(50);
+        assert_eq!(Preset::LaserAuto.resolve(&ramp), Preset::Photo);
+        assert_eq!(Preset::Graphics.resolve(&ramp), Preset::Graphics);
+        assert_eq!(
+            Preset::LaserAuto.derive(70, &ramp, 100),
+            Preset::Photo.derive(70, &ramp, 100)
+        );
+        assert_eq!(Preset::LaserAuto.dither_edits(100), Vec::new());
+        let behind: Vec<Preset> = Preset::ALL
+            .into_iter()
+            .filter(|p| p.behind_expert())
+            .collect();
+        assert_eq!(behind, [Preset::DotRaster, Preset::Newspaper]);
+        assert_eq!(
+            Preset::ALL[5],
+            Preset::Expert,
+            "Expert ends the visible rows"
         );
     }
 

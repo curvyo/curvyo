@@ -8,6 +8,9 @@ use crate::working::WorkingImage;
 /// The largest mip the analysis reads, in pixels.
 pub const ANALYSIS_PIXELS: u64 = 1_000_000;
 
+/// One class of a split histogram: its pixel count and the sum of their greys.
+pub type HistogramClass = (u64, u64);
+
 /// A 256-bin histogram of greys.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Histogram {
@@ -59,6 +62,26 @@ impl Histogram {
     /// the lower grey.
     #[must_use]
     pub fn otsu(&self) -> u8 {
+        self.otsu_level().unwrap_or_else(|| self.median())
+    }
+
+    /// The two classes of the Otsu level (`specs/cb8k` L3): the level `t` and, for the class
+    /// `<= t` and the class above, the pixel count and the sum of their greys; `None` when one
+    /// class is empty (a single spike, an empty histogram).
+    #[must_use]
+    pub fn otsu_classes(&self) -> Option<(u8, HistogramClass, HistogramClass)> {
+        let t = self.otsu_level()?;
+        let (mut dark, mut light) = ((0_u64, 0_u64), (0_u64, 0_u64));
+        for (g, &bin) in (0_u8..=255).zip(&self.bins) {
+            let class = if g <= t { &mut dark } else { &mut light };
+            class.0 += u64::from(bin);
+            class.1 += u64::from(g) * u64::from(bin);
+        }
+        Some((t, dark, light))
+    }
+
+    /// The Otsu level of [`Self::otsu`], `None` when no level splits the pixels in two.
+    fn otsu_level(&self) -> Option<u8> {
         let total = u128::from(self.total());
         let sum: u128 = (0_u128..)
             .zip(&self.bins)
@@ -81,7 +104,7 @@ impl Histogram {
                 best = Some((g, num, den));
             }
         }
-        best.map_or_else(|| self.median(), |(g, _, _)| g)
+        best.map(|(g, _, _)| g)
     }
 }
 
@@ -253,6 +276,19 @@ mod tests {
         let t = Histogram::of(&two).otsu();
         assert!((40..200).contains(&t), "{t}");
         assert_eq!(t, 40, "ties go to the lower grey");
+    }
+
+    /// `specs/cb8k` L3: the classes of the Otsu level, none for a single spike.
+    #[test]
+    fn otsu_classes_split_at_the_otsu_level() {
+        let two = plane(10, 10, |x, _| if x < 3 { 40 } else { 200 });
+        let h = Histogram::of(&two);
+        assert_eq!(h.otsu_classes(), Some((40, (30, 1_200), (70, 14_000))));
+        let spike = Histogram::of(&plane(4, 4, |_, _| 54));
+        assert_eq!(spike.otsu_classes(), None);
+        assert_eq!(spike.otsu(), 54, "the median without two classes");
+        let empty = Histogram { bins: [0; 256] };
+        assert_eq!(empty.otsu_classes(), None);
     }
 
     #[test]
