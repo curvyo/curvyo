@@ -317,6 +317,8 @@ mod image_adjust_crop_format;
 mod image_adjust_format;
 #[path = "image_format.rs"]
 mod image_format;
+#[path = "image_laser_grey_format.rs"]
+mod image_laser_grey_format;
 #[path = "images.rs"]
 mod images;
 #[path = "join_split_outline_records.rs"]

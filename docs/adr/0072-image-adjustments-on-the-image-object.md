@@ -83,3 +83,10 @@ The customer answered Frage 283 with B: "the Dither belongs to the image, not to
 - `frame_outline()` gains the crop; every frame consumer follows without its own change, and ADR 0017 §1's "the unit square is the picture" is amended by a note on acceptance (the stored placement still is; the drawn frame is its visible part).
 - Up to three format numbers for one story; each slice PR states its number in the README table (the lead's edit).
 - Amends by notes on acceptance: ADR 0016 (a third override), ADR 0017 §1 (visible frame), ADR 0045 §1, ADR 0057 §1, ADR 0058 §2 (record format 4), ADR 0069 §7, §8.
+
+## Amendment: cb8k (implementer, 2026-12-15)
+
+- **§1:** The kinds gain `laser_grey`, and `image_preset` gains `laser_auto` (slice 2). They are written under
+  the features `image.laser_grey` and `image.preset_laser_auto` (ADR dqvc, level Readonly), with no format
+  number.
+- **§5:** Unchanged: an older build keeps an unknown kind or preset value, does not run it and counts it.

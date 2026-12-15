@@ -148,6 +148,27 @@ pub(crate) fn embroidery_lettering(document: &Document) -> bool {
     any_operation(document, EMBROIDERY, |kind, _| kind == Some("lettering"))
 }
 
+/// Whether some image, or a clone with its own adjustments, stores a stack entry of `kind`,
+/// switched on or not, whether this build reads the entry or not.
+fn any_adjust_step(document: &Document, kind: &str) -> bool {
+    document.object_ids().into_iter().any(|id| {
+        document.stored_adjustments(id).is_some_and(|stored| {
+            stored.steps.iter().any(|entry| match entry {
+                crate::AdjustEntry::Unreadable(value) => {
+                    value.get("kind").and_then(Value::as_str) == Some(kind)
+                }
+                readable => readable.step().is_some_and(|step| step.kind == kind),
+            })
+        })
+    })
+}
+
+/// `image.laser_grey`: a picture's stack holds a step of kind `laser_grey` (`specs/cb8k`
+/// criterion 13).
+pub(crate) fn image_laser_grey(document: &Document) -> bool {
+    any_adjust_step(document, "laser_grey")
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -186,6 +207,16 @@ mod tests {
             &[],
         )
         .unwrap();
+    }
+
+    /// A 10 x 10 mm picture of one pixel.
+    fn image(d: &Document) -> crate::NodeId {
+        d.add_images(&[crate::NewImage {
+            bytes: std::sync::Arc::from(&b"picture bytes"[..]),
+            placement: crate::Affine::new(10.0, 0.0, 0.0, 10.0, 0.0, 0.0),
+            name: "p.png".to_owned(),
+        }])
+        .unwrap()[0]
     }
 
     fn listed(d: &Document) -> Vec<String> {
@@ -253,6 +284,28 @@ mod tests {
             "Raise over fixtures",
         )
         .unwrap();
+        let picture = image(&d);
+        let laser_grey = |enabled| {
+            crate::AdjustEntry::Step(crate::AdjustStep {
+                kind: "laser_grey".into(),
+                enabled,
+                fields: [
+                    ("radius_um".to_owned(), 400),
+                    ("contrast_pct".to_owned(), 60),
+                ]
+                .into(),
+            })
+        };
+        assert!(!image_laser_grey(&d));
+        d.edit_image_adjustments(
+            picture,
+            &crate::AdjustmentsWrite {
+                steps: Some(vec![laser_grey(false)]),
+                ..crate::AdjustmentsWrite::default()
+            },
+        )
+        .unwrap();
+        assert!(image_laser_grey(&d), "switched off counts too");
         let mut all: Vec<_> = REGISTRY.iter().map(|f| f.name.to_owned()).collect();
         // `laser.power_ramp` is held by a test grid, which `power_ramp_format.rs` builds.
         all.retain(|name| name != "laser.power_ramp");

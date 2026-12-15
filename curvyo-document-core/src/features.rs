@@ -162,6 +162,16 @@ pub const REGISTRY: &[Feature] = &[
         since: FIRST_RELEASE,
         used: features_used::embroidery_lettering,
     },
+    // A picture's stack holding a step of kind `laser_grey` (`specs/cb8k` criterion 13, `adrs.md`
+    // L5): an older build keeps the unknown kind, does not run it and counts it in the check
+    // line; it could show the picture but would burn it without the step.
+    Feature {
+        name: "image.laser_grey",
+        v: 1,
+        level: Level::Readonly,
+        since: FIRST_RELEASE,
+        used: features_used::image_laser_grey,
+    },
 ];
 
 /// One entry of the manifest's `features` map.

@@ -63,7 +63,8 @@ impl WasmSession {
     }
 
     /// A press in the add toolbar: step `kind` (`crop`, `resize`, `channel_mix`, `denoise`,
-    /// `levels`, `curves`, `local_contrast`, `contours`, `sharpen`) at its pipeline place.
+    /// `laser_grey`, `levels`, `curves`, `local_contrast`, `contours`, `sharpen`) at its pipeline
+    /// place.
     /// Whether written.
     pub fn add_adjust_step(&mut self, kind: &str) -> bool {
         self.session.add_adjust_step(kind)

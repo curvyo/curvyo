@@ -20,6 +20,7 @@ export const STEP_KINDS = [
   "resize",
   "channel_mix",
   "denoise",
+  "laser_grey",
   "levels",
   "curves",
   "local_contrast",

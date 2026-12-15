@@ -7,6 +7,7 @@ import { AdjustGlyph } from "@/components/panel/AdjustGlyphs";
 import { AiStepBody } from "@/components/panel/AiStepBody";
 import { type CurveActions, CurvesGraph } from "@/components/panel/CurvesGraph";
 import { EntryField } from "@/components/panel/EntryField";
+import { fieldLabelWidth } from "@/lib/fieldLabelWidth";
 import { LevelsGraph } from "@/components/panel/LevelsGraph";
 import { PresetStrip } from "@/components/panel/PresetStrip";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -61,6 +62,20 @@ interface RowProps {
 /** Remove background's fields (UI review 2026-11-23): "Edge softness 20 %" needs 136 px, so
  * Threshold (120, "100 %") wraps to its own row of the 228 px body column. */
 const MASK_FIELD_WIDTHS: Record<string, number> = { softness_pct: 136, threshold_pct: 120 };
+
+/** Laser grey's fields (`specs/cb8k-image-sharpen` `ux-notes.md` §1): Radius 112, Colour contrast
+ * about 148 px on its own row, widened so "100 %" never touches the measured label. */
+function laserGreyWidth(key: string): number | undefined {
+  if (key !== "contrast_pct") return undefined;
+  return Math.max(148, Math.ceil(6 + fieldLabelWidth("Colour contrast") + 8 + fieldLabelWidth("100 %") + 8));
+}
+
+/** The width of `field` in a row of `kind`; `undefined` is the 112 px default. */
+function fieldWidth(kind: string, key: string): number | undefined {
+  if (kind === "remove_background") return MASK_FIELD_WIDTHS[key];
+  if (kind === "laser_grey") return laserGreyWidth(key);
+  return undefined;
+}
 
 function FieldView({
   row,
@@ -291,7 +306,7 @@ export function AdjustStepRow(props: RowProps) {
                 />
               ) : (
                 row.fields.map((field) => (
-                  <FieldView key={field.key} row={row} field={field} actions={actions} width={row.kind === "remove_background" ? MASK_FIELD_WIDTHS[field.key] : undefined} />
+                  <FieldView key={field.key} row={row} field={field} actions={actions} width={fieldWidth(row.kind, field.key)} />
                 ))
               )}
               {row.kind === "crop" ? (
