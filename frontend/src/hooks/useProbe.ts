@@ -90,8 +90,10 @@ export function useProbe(
   const stateRef = useRef(status?.state.name);
   const headRef = useRef(points.head);
   const jogRef = useRef(model.jog);
+  const machinesRef = useRef(machines);
   const stopped = useRef(false);
   useEffect(() => {
+    machinesRef.current = machines;
     stateRef.current = status?.state.name;
     headRef.current = points.head;
     jogRef.current = model.jog;
@@ -220,11 +222,13 @@ export function useProbe(
   const fixturesUnchecked = planned?.fixtures_unchecked === true;
 
   // The section is left (another profile, a closed tab): nothing was applied, nothing stays.
+  // `machines` is a new object on every render and `probeEnd` draws the App again: a cleanup that
+  // depended on it would run on every render and loop, so it reads the latest through a ref.
   useEffect(
     () => () => {
-      machines.probeEnd(profileId);
+      machinesRef.current.probeEnd(profileId);
     },
-    [machines, profileId],
+    [profileId],
   );
   // A lost link ends a leg the same way a closed connection does at the connector.
   useEffect(() => {
