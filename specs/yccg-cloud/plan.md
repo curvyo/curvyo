@@ -1223,7 +1223,7 @@ decides.**
   (only a relay `login-required` to a browser that had a session shows it). Tests first: single use,
   expiry, caps, a disabled account's ticket refused at redemption, 401 after sign-out, the grep for
   tickets in logs and files. Criteria 29, 37.
-- [ ] B2.3 (b2a part built in commit 2: settings, `links.json`, the socket's commands, `/api/me`, `/api/account`; `/api/admin/*` is b2b) Settings and admin. `accounts.json` gains `grace_days`, `grace_end`, account `quota` and `status`
+- [x] B2.3 (b2a part built in commit 2: settings, `links.json`, the socket's commands, `/api/me`, `/api/account`; b2b server side built: `/api/admin/*`, `allow`; the view that calls them is B2.6) Settings and admin. `accounts.json` gains `grace_days`, `grace_end`, account `quota` and `status`
   (`enabled|disabled|deleting`), `login` `required` (golden `accounts_v1_b2.json`); `accounts/links.json`
   written by the hub (`links_file.rs`, golden `links_v1_two.json`); data format stays 3. Audit events and
   keys of the k68q note (b2). Admin socket: `account-disable`, `-enable`, `-delete`, `-quota`, `allow`,
@@ -1240,7 +1240,7 @@ decides.**
   for the account at once (re-derived, `Grace{0}`, no reconnect);
   a second account answers `linked-room`, a second group of one account `linked-account`; no unlink.
   Criterion 30.
-- [ ] B2.5 (b2b) Deletion (admin, self, operator) in the order of the k68q note (b2): audit, `deleting` and the
+- [x] B2.5 (b2b, server side; the Delete my account and admin UI are B2.6) Deletion (admin, self, operator) in the order of the k68q note (b2): audit, `deleting` and the
   sessions, gate, the hub deletes each linked room (tombstones of Q3) and writes `links.json`, then the
   account goes; a crash leaves `deleting`, which the start finishes. Self-deletion: `POST
   /api/account/delete` with `prompt=login`, `max_age=0`, `auth_time` within 300 s (`AUTH_TIME_MAX_AGE`,
@@ -1249,13 +1249,13 @@ decides.**
   `GET /api/admin/rooms` (short id, bytes, last write day, members, online, "also used by", members
   without an account; criterion 34 as reworded). Tests first: each crash point, `auth_time` missing,
   301 s old, 61 s ahead, another subject. Criteria 21, 34, 35, 36.
-- [ ] B2.6 (b2a part built in commit 3: Link, the states, the grace line, Sign in again; Delete my account and the admin view are b2b) (B-UI, ux-notes 15) Link to my account, the device states and refusal texts (Login required,
+- [x] B2.6 (b2a part built in commit 3: Link, the states, the grace line, Sign in again; b2b part built in the `feat(frontend)` commit after the server side: Delete my account and the admin view, see "b2b build notes (UI)") (B-UI, ux-notes 15) Link to my account, the device states and refusal texts (Login required,
   Account disabled, Needs a newer Curvyo), the grace line from `Grace` (hidden on `Grace{0}`; a device of
   a linked group never shows it and creates rooms after the grace; no "[every device]" variant), Sign in
   again only on a relay `login-required` after a session, Delete my account,
   the admin view at `/#admin` (accounts, disable warning, typed-name delete, Allow, the switch with the
   room counts and the grace). Criteria 28 to 30, 34 to 36, 41, 42.
-- [ ] B2.7 (guide, security document and design system written in commit 4; acceptance is the tester's) Docs and acceptance: the 0096 regression with login off (28), the login-required scenario with a
+- [x] B2.7 (guide, security document and design system written in commit 4, the app side of b2b in the docs commit after the UI; acceptance is the tester's) Docs and acceptance: the 0096 regression with login off (28), the login-required scenario with a
   browser and a desktop (during and after the grace), the guide ("link before the grace ends", the
   operator moves `grace_end` to rescue a desktop-only group, desktop sign-in arrives with b3), the
   security document's Planned (b2) lines to Built and Appendix A rows for every new constant, debt
@@ -1994,3 +1994,204 @@ once and passed on the rerun: flaky, not touched by this branch); `cargo deny ch
 
 The b1 test edits (`acceptance_yccg_b1_tester.rs`) are the wire change of ADR k68q (`admin` is
 `active|renew|none`): five edits, each follows from it; none bends an assertion.
+
+## b2b build notes (implementer, server side, 2026-12-14; `curvyo-account-core`, `curvyo-sync-server`)
+
+Built: `/api/admin/{overview,accounts,rooms,identities}` and `POST /api/admin/{settings,account,allow}`
+(`api_admin.rs`, `accounts_browser.rs`), `POST /api/account/delete` with the fresh sign-in (`api_delete.rs`,
+`oidc.rs` `prompt=login` and `max_age=0` through the crate's builder, `callback::auth_time_ok` given to
+`set_auth_time_verifier_fn` for a deletion's token only, `Transaction.intent`, the `#delete=<outcome>`
+fragment), the deletion in the order of the pass (`accounts_delete.rs`, resumed at start with the line
+`account <id>: deletion finished`), Allow (`accounts_allow.rs`), the admin socket's `account-rooms`,
+`account-delete`, `allow`, the CLI `admin delete-account <account> [--confirm <id>]` and `admin allow <ref>`,
+audit events `account-deleted`, `account-delete-refused`, `account-allowed` (golden lines appended). Tests:
+`acceptance_yccg_b2b_admin.rs` (404 rule, CSRF, shapes, Allow), `acceptance_yccg_b2b_delete.rs` (end to end,
+each failing step, resume after a crash, self-deletion with the five `auth_time` cases, CLI). Data format stays 3.
+- **Deviation (CLI)**: `--confirm` takes the **32-digit account id**, as ux-notes 15.11 shows, not the display
+  name (names are not unique, and 15.11 prints the id in the dry-run's command). The typed **name** is what
+  the browser's and the person's own deletion check, server side, byte for byte.
+- **Deviation**: `GET /api/account` is unchanged. It already answers `rooms`, `bytes` and `linked_group`, which
+  is what the "Delete my account" sentence needs; nothing was added that nobody reads.
+- **Deviation (order, step 4)**: the accounts task asks the hub for the account's room ids (`ToHub::OwnerRooms`)
+  and deletes them one by one with the operator's `DeleteRoom` (`ToHub::Admin`), so the hub is never held for
+  a whole account's deletion and other connections keep being served. `links.json` is therefore written after
+  each room (the relay's `StoreOp::Links` that follows each `StoreOp::Delete`), not once at the end; the pass
+  said "once". A failed `links.json` write after a room's tombstone does not undo the deletion (the next
+  start drops links of tombstoned rooms).
+- **Deviation (step 2)**: `accounts.json` with `deleting` is the commit of the step. If `sessions.json` cannot be
+  written after that, the deletion goes on and logs it: a session of a `deleting` account is inert (every route
+  that needs a session wants an enabled account) and the next start drops it. Test
+  `a_sessions_file_that_cannot_be_written_does_not_stop_the_deletion`.
+- The gate without the account (step 3) closes its connections with `Refused{account-disabled}`, the word of a
+  disable, before the rooms are tombstoned; a new connection to a deleted room gets `deleted`. A room whose
+  deletion failed stays linked to the `deleting` account and is refused `account-disabled` to everybody until a
+  retry or a start finishes it.
+- Browser answers: `identities` leave out the provider's subject (ux-notes 15.9: "no subject in the view"); an
+  unknown or malformed `account` is 400 `unknown-account`; `overview.providers[].ready` and `accounts[].admin`
+  are added for the Providers table and the State column; `rooms` in a settings answer carries the room counts
+  the switch's sentence needs; a failed delete answers 500 `{"error":"store","failed":n}` (the account stays
+  `deleting`).
+- Allow (Proposal, mine): a refusal of reason `no-account` only; `email-domain` and `group` are `filtered`
+  (400, CLI text "... Allow does not override a filter."), `disabled` and `full` as in ux-notes 15.11; all listed
+  refusals of the identity go with the account; an identity that has an account by now answers `unknown-ref`.
+  The account's issuer is the configured one (a provider gone from the configuration answers `unknown-ref`).
+- A callback that is throttled before its transaction is taken still knows what it was for (the transaction is
+  looked at, not used up), so a deletion's `throttled` is `#delete=throttled&provider=&wait=<s>`.
+- `admin accounts` gains ROOMS, SIZE and QUOTA (UX 15.11); `AccountRow` has `rooms`, `bytes` and `LinkedRoom` has
+  `without_account` (shown as `n without an account` in ALSO USED BY of the operator's table). Assertions of
+  two earlier tests changed with the wire (`accounts_socket.rs` line endings, the header in
+  `admin_text_accounts_tests.rs`, the golden JSON of `AccountRow` in `admin_wire_tests.rs`); none was bent.
+- Size: `hub.rs` was 510 lines and is 474 after `hub_route.rs` (the first-message routing, `op_room`, the clock);
+  `admin_command.rs` 574 became 362 after `admin_command_show.rs` (what is printed and the exit codes);
+  `admin_wire_account_acts.rs` holds the three new request and reply kinds. The test provider records the authorization
+  queries (`Provider::authorizations`) and, like a real one, adds `auth_time` when `max_age` was asked.
+- Not in this dispatch: the web UI (B2.6 b2b part: Delete my account, the admin view), backups in the deletion
+  (PR b4), the per-source `/api` budget (known gap).
+
+## b2b build notes (UI) (implementer, 2026-12-14; `curvyo-ui-core`, `curvyo-editor-wasm`, `frontend`)
+
+Built: Delete my account in the Account block (`DeleteAccountForm`, `useAccount.deleteAccount`, `lib/accountDelete.ts`,
+`account_text` names of 15.12), the admin view at `/#admin` (`components/admin/`: `AdminEntry`, `AdminView`,
+`AccountsSection`, `AccountDetails`, `RoomImpactTable`, `SignInRequests`, `LoginSettings`, `QuotaFields`,
+`ProvidersAdmins`; `hooks/useCloudAdmin.ts`; `lib/cloudAdmin.ts` readers, `lib/cloudAdminView.ts` rules; words in
+`cloud_admin_text`), the typed-name confirm (`components/ui/typed-name-confirm.tsx`), the link "Open cloud admin".
+- **Deviation (no `return` field)**: the dispatch said `return:"admin"`; the server has no such field (ux-notes 15.15
+  item 4, `StartBody` denies unknown fields). The admin tab keeps `curvyo.cloud-admin` in `sessionStorage` before it
+  leaves for the provider; after the return `AdminEntry` reads the `#signin=` fragment, removes it, sets `#admin`.
+- **Deviation (one provider button)**: ux-notes 15.7 says one button per provider; the signed-in `/api/me` lists no
+  providers, and a sign-in with another provider is another account, so the fresh sign-in offers the session's own.
+- **Deviation (Allow)**: the server allows only `no-account` (build notes above). Allow is absent for `disabled`,
+  greyed with "The cloud holds 10,000 accounts. Delete one first." for `full` and with "A filter in the configuration
+  file refused it. Allow does not override it." (new text `FILTER_REASON`) for `email-domain` and `group`.
+- **Deviation (room id)**: `/api/admin/rooms` already cuts the id to 8 hex digits, so the tooltip with the full id
+  does not exist.
+- **Proposals**: `ENTER_DAYS` "Enter 0 to 365 days." (the grace field), `STORE_FAILED`, `FAILED` and `UNKNOWN_ACCOUNT` for
+  the cloud's `store`, unknown words and `unknown-account`; Delete my account is greyed with "Not connected. Try again
+  when connected." until `GET /api/account` has answered (the sentence needs its numbers); a deletion's throttle is the
+  sign-in throttle plus "Nothing was deleted.".
+- The field of a typed name matches what the person sees (`shown_name`) and sends the raw name, which the
+  server compares byte for byte.
+- Above 200 accounts the table draws only the rows in view; the arrow keys, Home, End, PageUp and PageDown move between
+  the names (a Tab would leave the table at the last drawn row).
+
+## b2b tester notes (tester, 2026-12-14)
+
+Acceptance file `curvyo-sync-server/tests/acceptance_yccg_b2b_tester.rs` (listed in `tests/all.rs`), written
+from the specification and `docs/guides/sync-server.md` before the production code was read. Real server,
+real sockets, the test provider. 21 tests, 20 PASS, 1 FAIL (finding F1).
+
+| Criterion | Test | Result |
+|---|---|---|
+| 21 disable ends sessions and ticketed connections within 1 s, later sign-in refused | `b2b_c21_disable_closes_connections_and_sessions_within_a_second` | PASS |
+| 22 an admin session cannot add a provider, an admin or login off | `b2b_c22_admin_cannot_add_provider_admin_or_login_off` | PASS |
+| 24 Allow: one listed reference, one account, then sign-in | `b2b_c24_allow_creates_exactly_the_refused_identity_once` | PASS |
+| 28, 29 switch to required counts unlinked rooms, grace keeps them syncing, switch back | `b2b_c28_c29_switch_to_required_reports_unlinked_rooms_and_keeps_them_in_grace` | PASS |
+| 34 disable table: short ids and counts, no names | `b2b_c34_disable_table_carries_only_short_ids_and_counts` | PASS (keys checked, `also_used_by` content not) |
+| 35 typed name for admin delete, tombstones, other owners' rooms untouched, second delete clean | `b2b_c35_admin_delete_needs_the_typed_name_and_tombstones_only_the_owners_rooms` | PASS |
+| 35 operator delete needs `--confirm` and the id | `b2b_c35_operator_delete_needs_the_confirm_and_the_id` | PASS |
+| 36 self-delete refuses a stale sign-in (`not-fresh`) | `b2b_c36_self_delete_refuses_a_stale_sign_in` | PASS |
+| 36 self-delete refuses another identity (`other-account`) | `b2b_c36_self_delete_refuses_another_identity` | PASS |
+| 36 self-delete with a fresh sign-in deletes its rooms | `b2b_c36_self_delete_with_a_fresh_sign_in_deletes_rooms` | PASS |
+| 37 every `/api/admin` path answers the bytes of an unknown path (no cookie, user, login off, admin after restart) | `b2b_c37_admin_paths_answer_like_an_unknown_path` | PASS |
+| 37 users see only their own account | `b2b_c37_users_see_only_their_own_account` | PASS |
+| 110, 111 operator refuses login without a provider; nobody named means nobody admin; removed name loses admin at restart | `b2b_c110_...`, `b2b_c111_nobody_named_means_nobody_admin`, `b2b_c111_removed_name_loses_admin_at_restart` | PASS |
+| CSRF on admin routes and `/api/account/delete` (foreign and missing Origin) | `b2b_csrf_admin_routes_and_account_delete_refuse_foreign_origin` | PASS |
+| Nothing secret in data directory or log; no e-mail, no password | `b2b_nothing_secret_in_data_log_or_audit_and_no_mail_or_password` | PASS |
+| 39 audit names each admin action with time and acting user | `b2b_audit_names_each_admin_action` | FAIL (F1) |
+| Crash-resume of a deletion: stays `deleting`, a start finishes it and prints `account <id>: deletion finished` | `b2b_crash_resume_finishes_a_deletion_the_read_only_tombstones_stopped` | PASS |
+
+Finding F1 (criterion 39): the audit line of an admin settings change is `event=settings-set key=login` with
+no acting account, while `account-allowed`, `account-disabled`, `account-enabled` name the admin. Expected: the
+line names the acting account (the view's admin). Kept as written, not ignored.
+
+Not checked here, and why:
+- The 12-hour admin window lapsing by time: no time seam; only the restart path ("renew") is tested.
+- The grace period running out (refusal `login-required`): `grace_end` may only be today or later; not run.
+- A read-only room directory as the injected fault: deletion went through (the room directory is not on the
+  deletion's write path); the crash test uses a read-only `tombstones/` instead, which stops the deletion.
+- `cargo doc -p curvyo-ui-core`: rustdoc is killed (SIGKILL, exit 101) on every attempt, with and without
+  `-D warnings`; no diagnostic is printed. Environment, not reproduced as a documentation error.
+- The texts of the UI (criteria 21, 36 "ask your cloud admin", "told the local copies stay") and the packet capture.
+
+Gate (this checkout, `story/cloud-b2b`): `cargo fmt --all --check` exit 0; clippy `--workspace --all-targets -- -D warnings`
+exit 0; `cargo nextest run --workspace --status-level fail --test-threads 3 --no-fail-fast`: 23700 run, 23699
+passed, 1 failed (F1); `cargo deny check` exit 0 (warnings only: duplicate crates, advisories not encountered);
+`python3 -I scripts/check_docs.py`: 0 findings; frontend `build:wasm`, `tsc -b --noEmit`, `npm test`, `oxlint`
+exit 0; `cargo doc` for curvyo-account-core, curvyo-sync-core, curvyo-sync-server exit 0, curvyo-ui-core not run (above).
+
+## b2b review fixes (implementer, 2026-12-14; architect review R1 to R3, S1 to S7, tester finding F1)
+
+- [x] R1 / F1: `Event::SettingsSet { key, by: Actor }`, the line is `settings-set key=<k> by=<32 hex>|operator`; the socket passes
+  `Actor::Operator`, `/api/admin/settings` the admin's account id. Golden `audit_v1_lines.txt` and the security document rows
+  updated. `b2b_audit_names_each_admin_action` (the tester's assertion, unchanged) passes.
+- [x] R2: `account_action` answers 400 `own-account` for `disable` and `delete` of the asking admin's own account; `GET
+  /api/admin/accounts` rows carry `own`; the page greys Disable and Delete on that row with
+  `cloud_admin_text::OWN_ACCOUNT_REASON` (Proposal, for the UX engineer). Enable and quota of oneself stay. Tests:
+  `an_admin_cannot_disable_or_delete_his_own_account` (raw HTTP), `tests/cloudAdmin*.test.ts` (view-model, rendered row).
+- [x] R3: `now()` of the hub is `clock::millis()`; `hub_route.rs` says "Which way the hub sends a message".
+- [x] S1: `claims::dropped` and `account_text::is_format` drop General_Category Cf (explicit range table, Unicode 16, kept equal in the
+  two crates) plus U+2028 and U+2029; a name blank after the cut is the subject. Tests in `signin_rules.rs` and `account_text.rs`.
+- [x] S2: `admin_wire_delete.rs` is `admin_wire_account_acts.rs`, with the reviewer's doc. S3: `refused.rs::find` says "the newest".
+- [x] S4: the file format has no "never" for `last_sign_in` (a `Day`), so no format change: an account made by Allow has
+  `last_sign_in` = `created` until its first sign-in, documented in the security document §7.1 and a comment in `accounts_allow.rs`.
+- [x] S5: debt entry "b2b: an account deletion runs on the accounts task, and `/api` has no per-source budget".
+- [x] S6: §7.1 "next sign-in" sentence (needs `create_on_first_login` or an `[[admin]]` entry) and `login`/`started` of
+  `GET /api/admin/identities`.
+- [x] S7: tests of `cloud_admin_text.rs` moved to `cloud_admin_text_tests.rs` (the module is 457 lines); `prepare` of `admin_command.rs`
+  split into `prepare_delete_account`, `prepare_allow`, `prepare_delete_room`; `allow` split by `allowable`. Left over 60 lines (flat
+  matches or tables, one line each): `audit::line` (one arm per event), `wasm_cloud_admin::cloud_admin_texts_json` (the table of words),
+  `admin_command_show::answer_text` and `error_text` (one arm per command and refusal), `api::route` (one arm per path),
+  `hub::handle` (one arm per message).
+- [x] Guide: a provider that ignores `prompt=login` and `max_age=0` makes "Delete my account" always answer not fresh; the
+  operator's `admin delete-account` is the way (`docs/guides/sync-server.md`).
+
+## b2b UX fixes (implementer, 2026-12-14; the UX engineer's browser review M1 to M4, S1 to S8)
+
+Order: tests first, each fix has a test that would have caught what the browser saw. Browser behaviour of M1 (the 5 s reconnect), M2, M3 is
+not run here (no browser): the tests cover the rules and the wasm and relay behaviour; the UX engineer re-checks them.
+
+- [x] **M1 (a) the device group's room was deleted.** `SessionEvent::Deleted` on the group is now a state, `DeviceGroupGlue::deleted`, `WasmDeviceGroup::deleted`,
+  view key `deleted`; the own row and each synced workspace read "Deleted on the server" (`cloud_storage_text::DELETED_STATE`), no `access`; the
+  alert is `cloud_access_text::GROUP_DELETED_ALERT` ("The account your devices belong to was deleted on this cloud. Every device keeps its work as
+  local files.") with OK in My devices and once as a canvas alert (8 s); OK calls `remove_device_group` and detaches the group (the workspaces
+  stay local, "Only this device"; Add device starts a new group). The session is `Ended` (nothing is dialled again, tested over ten minutes of ticks in
+  `device_group_cloud_tests.rs`), a start of the app asks once and is told again. Nothing is deleted locally. Open for the browser: I could not reproduce the
+  reviewer's "reconnects every 5 s, closed within 2 ms" in the core session (one socket, then none); the relay tells an admitted or proven connection
+  `Refused{deleted}` and the session ends. The likely source is a ticketed or stale connection (ticket unknown: `login-required`, revived by the access ask), which now
+  meets `deleted` first once the room is tombstoned; the UX engineer's re-check of a device after each of the three deletions decides.
+- [x] **M1 (b) while a deletion runs.** `Gate.deleting` (new field, `curvyo-sync-core`, no protocol change): a room linked to an account being deleted, its device group included, is
+  refused `deleted` instead of `account-disabled` (at the `Proof`, for open connections when the gate changes, on reconnects); a device of the account in another account's room stays
+  `account-disabled` (that room is not going away). `login_gate::gate_of` fills it from `AccountStatus::Deleting`. A room whose deletion failed is refused `deleted` too (the account
+  does not come back; Delete again or a start finishes it). Tests: `relay_gate.rs` (`a_room_of_an_account_being_deleted_...`), `login_gate` unit test, `device_group_cloud_tests.rs`
+  (`an_account_being_deleted_is_not_a_disabled_account_to_its_devices`), the b2b delete acceptance (assertions changed from `AccountDisabled` to `Deleted`: the architect's review
+  of this change is asked for the new public field). What a device is told is in the security document §7.1 and the guide.
+- [x] **M2** `rowStep` (pure, tested for the flat table and the 10,000-row window): a drawn row's name is focused at once; the focus effect only waits for a row that is not drawn.
+- [x] **M3** Allow: the cell reads "Allowed" (`tabIndex -1`, focused), one polite announcement, only the accounts are read again (`refreshAccounts`); the row goes at the next window focus.
+- [x] **M4** `accounts` and `rooms` of the admin socket are paged (`admin_wire_pages.rs`: 500 accounts, 1,000 rooms per page, cursors `after`, the reply cap `REPLY_MAX` 1 MiB, compile-time
+  sizing assertions and a test of the worst-case rows); the command joins the pages (`admin_command_pages.rs`), also for the prefix of `disable`, `enable`, `quota`, `delete-account` and the ACCOUNT column of
+  `rooms`. `acceptance_yccg_b2b_pages.rs` seeds 10,000 accounts with the longest names (about 4 s, so not nightly). Not paged: `account-rooms` (debt entry).
+- [x] **S1** the ended admin rights are said once in the page's live region (`announcementOf`). **S2** the Disable and Delete sentences count the room table (`roomTotals`). **S3** singular
+  forms of the Require login and Delete my account sentences (`curvyo-ui-core`, a test per form). **S4** a `deleting` account reads "Deleting" and offers only Delete.
+  **S5** `cloud_admin_text::delete_failed` (Proposal). **S6** a refused field keeps what was typed, Escape restores (`editingAfter`, `fieldText`; quota fields and the grace day).
+  **S7** `OWN_ACCOUNT_REASON` "This is your own account. Delete it with Delete my account in the Share tab." **S8** `shrink-0` on the chevron.
+- Not done (notes N1 to N9 of the review): none was asked.
+
+### b2b UX fixes, second pass (implementer, 2026-12-15; architect follow-up R1, R2, S1 to S4; UX second pass M5, M6, S9, S10, N10 to N13)
+
+Verified by tests only (no browser); the focus effects are covered by the pure rule and a source assertion, not by a DOM run.
+
+- [x] **R1** `rooms` pages by room id (cursor `{"room":"<hex>"}`), the three file times are read for the page's rows only (`rooms_page` takes a row reader), the command sorts joined pages
+  by activity (`rooms_by_activity`). Tests: `a_room_whose_activity_changes_between_pages_is_listed_exactly_once`, `a_rooms_page_reads_only_its_own_rows`,
+  `rooms_come_in_pages_that_join_to_the_whole_list_in_order`. Security document: paging sentence and the `rooms` row.
+- [x] **R2** OK on the "deleted" alert removes the group's sync state only: `devices/` with `group.json`, `keyring.log`, `devices.loro`, `library.loro` (browser: the `group` record).
+  `library.loro` is the library's *sync list* (a copy of the entries; ADR 0062 decisions 1 and 9), the library's own items are separate local files that stay, so the alert's promise holds
+  and no code change was needed; the sentence of §7.1 now names what goes and what stays. Test: `forgetting_the_group_removes_only_its_sync_state` (`curvyo-storage-io`).
+- [x] **S1** "a room not linked to it" (gate paragraph, step 3), with the handshake half-sentence. **S2** `accounts_file::decode` refuses a name over 64 characters or 255 bytes
+  (`a_display_name_over_the_bound_is_refused`). **S3** `the_format_character_table_drops_exactly_the_boundary_list` in `curvyo-account-core` and in `curvyo-ui-core`, the same literal lists.
+  **S4** `Relay.deleting` is `deleting_rooms`.
+- [x] **M5** `focusAfterDeletedAlert` (`changeFocus.ts`), applied in `MyDevicesBlock`. **M6** `groupDeleted` on the Account block, from `devices.view.deleted`
+  (`M6: while My devices shows the deleted group ...`). **S9** `GROUP_DELETED_ALERT` is "The account your devices belong to was deleted on this cloud. Every device keeps its work as local
+  files."; `ACCOUNT_DELETED` says "work" too; ux-notes 15.4 and the guide follow, the (Proposal) mark is gone.
+- [x] **S10** not buildable without a protocol change (the relay sends one reason for the own and the room's account; each session sees only its own refusal): debt entry in `docs/technical-debt.md`.
+- [x] **N10** a failed delete reads the accounts again. Not done: **N11** (focus to the section heading after the Allow row leaves), **N12** (the canvas alert and `AlertLine` both announce; it is 7.5's pattern),
+  **N13** (`enable` of an account without rooms; the `enable` reply carries no room count, so it needs a wire field).

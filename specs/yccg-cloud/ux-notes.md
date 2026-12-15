@@ -1067,7 +1067,7 @@ locally by any of them.
 | `login-required`, browser, group not linked, whose session ended (criterion 42) | Sign in again | 15.5 | 15.5 |
 | `login-required`, desktop, group not linked, grace ended | Login required | "This cloud requires a login. Add a browser at cloud.lan as a device and choose Link to my account there. Your work stays on this device." | "This cloud requires a login to keep syncing Box job. Your work stays on this device." (the way out is in My devices) |
 | `account-disabled` | Account disabled | "The cloud admin disabled the account your devices belong to. Your work stays on this device. Ask your cloud admin." | "Box job is closed on this cloud: the account it belongs to is disabled. Your copy stays here." (the device cannot tell whose account; it never guesses a name) |
-| `deleted` (an account deletion deleted the room) | Deleted on the server | 7.5 with "Your devices' list" (exists) | 7.5 (exists) |
+| `deleted` (an account deletion deleted the room, also while it runs) | Deleted on the server | "The account your devices belong to was deleted on this cloud. Every device keeps its work as local files." with OK, in the 7.5 shape; the device stops dialling the room; after OK it is "Only this device" and Add device starts a new group | 7.5 (exists) |
 | `Refused{protocol}` (criterion 41) | Needs a newer Curvyo | "This cloud requires a newer Curvyo. Update this app. Your work stays on this device." | the same sentence once, in My devices only |
 
 A device of a **linked group** is never in the `login-required` rows (15.0): it is owned. A room
@@ -1141,7 +1141,7 @@ Account heading:
 
 | Outcome | The Account block shows |
 |---|---|
-| deleted | the signed-out state (provider buttons) with, above them, the status line **"Your account was deleted. Every device keeps its copy as local files."** until the tab is hidden (criterion 36's "told the local copies stay"; a state after the act, not a success notice). The devices of the deleted group then show 7.5's "Deleted on the server" per room |
+| deleted | the signed-out state (provider buttons) with, above them, the status line **"Your account was deleted. Every device keeps its work as local files."** until the tab is hidden (criterion 36's "told the local copies stay"; a state after the act, not a success notice). The devices of the deleted group then show 7.5's "Deleted on the server" per room |
 | another account signed in at the provider | `AlertLine` under Delete my account: "You signed in as another account. Nothing was deleted." The session is the old one |
 | the provider did not ask again (`auth_time` too old) | "Keycloak did not ask for your sign-in again. Nothing was deleted." |
 | provider unreachable | "Cannot reach Keycloak. Nothing was deleted." |

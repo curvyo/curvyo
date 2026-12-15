@@ -106,6 +106,8 @@ the font info view (a sample, not UI text).
 | Download | `Download` | Try again | `RefreshCw` |
 | Join, Connect, Pair | `LogIn`, `Plug`, `KeyRound` | Link, Unlink | `Link2`, `Unlink` |
 | Sign in with <provider> (cloud account, `yccg` b1) | `CircleUserRound` | Sign out, Sign out everywhere | `LogOut` |
+| Disable, Enable (cloud account, `yccg` b2b) | `UserX`, `UserCheck` | Allow a refused sign-in, Create accounts at first sign-in | `UserPlus` |
+| Open cloud admin, Login required | `ShieldCheck` | Delete my account | `Trash2` |
 | Inspect, Show ... | `Eye` | Search | `Search` |
 | Convert to paths, Object to path | `Spline` | Open outside the app | `ExternalLink` |
 
@@ -199,6 +201,14 @@ A label that names a control or a state stays.
 - **Component:** `Button variant="destructive"`.
 - **Built:** 0164 S1 (Discard, Wipe and Wipe history, Delete workspace, the Sketch Delete, the
   library token Remove).
+- **Typed-name variant (`yccg` b2b):** a destructive confirm that carries a text field "Type <name>
+  to delete" between its sentence and its two buttons. The field takes the focus (typing is the first
+  act); the destructive button is `aria-disabled` with its reason ("Type marc to delete.", tooltip and
+  `aria-description`) until the trimmed field equals the display name exactly, and then still ignores
+  presses for 400 ms and a held key; Enter in the field acts only then; Escape and Cancel close it and the
+  focus returns to the button that opened it. **Component:** `TypedNameConfirm`
+  (`components/ui/typed-name-confirm.tsx`). **Built:** `yccg` b2b: Delete my account ("Sign in and
+  delete") and the admin view's Delete (the room table between sentence and field).
 
 ## 4. Text link
 
