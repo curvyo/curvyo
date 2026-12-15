@@ -679,7 +679,7 @@ values, not an implementation site, for those four rows.
 - **Plain fields, not sliders, in the panel** (customer, `0123`, 2026-11-18; the CNC page's Safe range is the second slider, customer 2026-12-08; recorded
   2026-11-19): a number in the Properties panel is a field with its unit inside (the bar
   number field or the Value field), never a slider. Graphs (Levels, Curves) are readouts
-  with handles beside the same values in fields. **The one exception** is the **Strength**
+  with handles beside the same values in fields. **Since `cb8k` criterion 29 (customer 2026-12-15) the Adjustments group uses the Value field throughout, Strength included; the Strength slider below is withdrawn.** The former exception was the **Strength**
   slider of a picture's preset (`0135` criterion 26; the customer asked for it explicitly):
   a slider with its percent field beside it (section "Image adjustments"). No other panel
   slider is added on its strength; a second one needs the customer. The bars' Ratio
