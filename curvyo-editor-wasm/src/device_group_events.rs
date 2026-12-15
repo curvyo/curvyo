@@ -72,6 +72,11 @@ impl DeviceGroupGlue {
                 self.bump();
             }
             SessionEvent::Refused(reason) => self.refused(reason),
+            SessionEvent::Deleted { .. } => {
+                self.deleted = true;
+                self.online = false;
+                self.bump();
+            }
             SessionEvent::Peer { connection, member } => {
                 self.peers.insert(connection, member);
                 self.bump();
@@ -92,7 +97,6 @@ impl DeviceGroupGlue {
             // list has no delete and shows its storage state with the sync states (plan Q5).
             | SessionEvent::NotStored { .. }
             | SessionEvent::Usage { .. }
-            | SessionEvent::Deleted { .. }
             // The `Link` answer and the grace are `self.cloud`'s, read above.
             | SessionEvent::LinkDone(_)
             | SessionEvent::Grace { .. }

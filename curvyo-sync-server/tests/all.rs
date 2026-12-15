@@ -49,6 +49,14 @@ mod acceptance_yccg_b2a_scenario;
 mod acceptance_yccg_b2a_slow;
 #[path = "acceptance_yccg_b2a_tester.rs"]
 mod acceptance_yccg_b2a_tester;
+#[path = "acceptance_yccg_b2b_admin.rs"]
+mod acceptance_yccg_b2b_admin;
+#[path = "acceptance_yccg_b2b_delete.rs"]
+mod acceptance_yccg_b2b_delete;
+#[path = "acceptance_yccg_b2b_pages.rs"]
+mod acceptance_yccg_b2b_pages;
+#[path = "acceptance_yccg_b2b_tester.rs"]
+mod acceptance_yccg_b2b_tester;
 #[path = "accounts_socket.rs"]
 mod accounts_socket;
 #[path = "admin_socket.rs"]

@@ -2,13 +2,24 @@
 
 use std::collections::BTreeMap;
 
-use crate::ids::{ProviderId, Secret, TokenHash, TransactionId};
+use crate::ids::{AccountId, ProviderId, Secret, TokenHash, TransactionId};
 use crate::time::{Seconds, UnixTime};
 
 /// A transaction lives 10 minutes (ADR k68q decision 8 item 2).
 pub const TRANSACTION_LIFETIME: Seconds = Seconds(600);
 /// The most transactions at once.
 pub const TRANSACTIONS_MAX: usize = 10_000;
+
+/// What the person's sign-in is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Intent {
+    /// An ordinary sign-in.
+    SignIn,
+    /// The fresh sign-in that confirms the deletion of this account: the authorization request
+    /// asks the provider to sign the person in again, and the callback checks `auth_time` and the
+    /// identity before anything is deleted.
+    Delete(AccountId),
+}
 
 /// What the callback needs of the sign-in that was started.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,6 +36,8 @@ pub struct Transaction {
     pub created: UnixTime,
     /// The session the browser held when it started the sign-in; it ends when the new one is stored.
     pub replaces: Option<TokenHash>,
+    /// What the sign-in is for.
+    pub intent: Intent,
 }
 
 /// The cloud already holds [`TRANSACTIONS_MAX`] live transactions.
@@ -63,6 +76,14 @@ impl Transactions {
     pub fn take(&mut self, id: &TransactionId, now: UnixTime) -> Option<Transaction> {
         let found = self.by_id.remove(&id.hash())?;
         (now.since(found.created) < TRANSACTION_LIFETIME).then_some(found)
+    }
+
+    /// What the transaction of `id` is for, without using it up; `None` when it is missing or
+    /// expired.
+    #[must_use]
+    pub fn intent(&self, id: &TransactionId, now: UnixTime) -> Option<Intent> {
+        let found = self.by_id.get(&id.hash())?;
+        (now.since(found.created) < TRANSACTION_LIFETIME).then_some(found.intent)
     }
 
     /// How many are held.

@@ -15,6 +15,7 @@ fn gate_for(accounts: &[AccountId]) -> Gate {
     Gate {
         login: curvyo_sync_core::Login::Open,
         enabled: accounts.iter().map(|a| Owner(a.0)).collect(),
+        ..Gate::default()
     }
 }
 

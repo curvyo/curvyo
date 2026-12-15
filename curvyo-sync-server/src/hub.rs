@@ -12,12 +12,11 @@
 //! (`hub_links.rs`); the connection stays fresh and its next message routes as usual.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use curvyo_account_core::{AccountId, Secret, Tickets, TokenHash};
 use curvyo_sync_core::{
-    Backups, Bytes, ClientFrame, ConnectionId, Gate, Millis, Owner, PairSlots, Quotas, Relay,
-    RelayOutput, RoomId, RoomLink, Source, StoreOp,
+    Backups, Bytes, ClientFrame, ConnectionId, Gate, Owner, PairSlots, Quotas, Relay, RelayOutput,
+    RoomId, RoomLink, Source, StoreOp,
 };
 
 /// The time between two `Tick`s.
@@ -26,6 +25,7 @@ use tokio::sync::{OwnedSemaphorePermit, oneshot};
 
 use crate::admin_wire::{Reply, Request};
 use crate::admin_wire_accounts::RoomCounts;
+use crate::clock;
 use crate::log::Log;
 use crate::login_gate::owner_of;
 use crate::outbox::{Outbox, OutboxError, Queue};
@@ -116,6 +116,18 @@ pub(crate) enum ToHub {
         /// The answer.
         reply: oneshot::Sender<Vec<RoomView>>,
     },
+    /// The ids of the rooms linked to an account (its deletion deletes them one by one).
+    OwnerRooms {
+        /// The account.
+        account: AccountId,
+        /// The answer.
+        reply: oneshot::Sender<Vec<RoomId>>,
+    },
+    /// What every account's linked rooms add up to, as (rooms, bytes).
+    AccountTotals {
+        /// The answer.
+        reply: oneshot::Sender<BTreeMap<AccountId, (u64, u64)>>,
+    },
     /// A second passed: pairing slots whose lifetime ended are refused as expired, and
     /// connections not admitted in time are closed.
     Tick,
@@ -159,15 +171,11 @@ mod admin;
 #[path = "hub_links.rs"]
 mod links;
 
-pub(crate) use links::{AccountUsage, RoomView, records};
+#[path = "hub_route.rs"]
+mod route;
 
-/// What a connection is, by its first message.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Route {
-    Room,
-    Pairing,
-    Backup,
-}
+pub(crate) use links::{AccountUsage, RoomView, records};
+use route::{Route, op_room, route};
 
 impl Hub {
     pub(crate) fn new(relay: Relay, backups: Backups, store: Store, log: Log) -> Self {
@@ -206,7 +214,7 @@ impl Hub {
                 source,
                 reply,
             } => {
-                let connection = self.relay.connect_from(source, now());
+                let connection = self.relay.connect_from(source, clock::millis());
                 self.connections.insert(connection, Outbox::new(outgoing));
                 self.fresh.insert(connection);
                 if reply.send(connection).is_err() {
@@ -257,14 +265,20 @@ impl Hub {
             ToHub::AccountRooms { account, reply } => {
                 let _ = reply.send(self.account_rooms(account));
             }
+            ToHub::OwnerRooms { account, reply } => {
+                let _ = reply.send(self.owner_room_ids(account));
+            }
+            ToHub::AccountTotals { reply } => {
+                let _ = reply.send(self.account_totals());
+            }
             ToHub::Tick => {
                 if !self.tickets.is_empty() {
                     self.tickets.drop_expired(links::seconds());
                 }
-                let out = self.pairing.expire(now());
+                let out = self.pairing.expire(clock::millis());
                 self.carry_out(out)?;
                 // Closed at the tick before the admission time runs out, so within it.
-                let out = self.relay.tick(now(), TICK_MS);
+                let out = self.relay.tick(clock::millis(), TICK_MS);
                 self.carry_out(out)?;
             }
         }
@@ -282,7 +296,7 @@ impl Hub {
                 .tickets
                 .redeem(&Secret(ticket.0).hash(), links::seconds())
                 .map(owner_of);
-            let out = self.relay.ticket(connection, owner, now());
+            let out = self.relay.ticket(connection, owner, clock::millis());
             return self.carry_out(out);
         }
         if self.fresh.remove(&connection) {
@@ -309,12 +323,13 @@ impl Hub {
         let mut entropy = [0; 32];
         getrandom::fill(&mut entropy).map_err(HubError::Entropy)?;
         let out = if self.pairs.contains(&connection) {
-            self.pairing.receive(connection, bytes, now(), entropy)
+            self.pairing
+                .receive(connection, bytes, clock::millis(), entropy)
         } else if self.backup_connections.contains(&connection) {
             if matches!(
                 ClientFrame::decode(bytes),
                 Ok(ClientFrame::BackupBegin { .. })
-            ) && !self.relay.backup_write_allowed(connection, now())
+            ) && !self.relay.backup_write_allowed(connection, clock::millis())
             {
                 // A write on a required cloud after the grace needs an owner: closed without a
                 // frame (the connection's version is not known to read a reason).
@@ -323,7 +338,8 @@ impl Hub {
                 self.backups.receive(connection, bytes, entropy)
             }
         } else {
-            self.relay.receive(connection, bytes, now(), entropy)
+            self.relay
+                .receive(connection, bytes, clock::millis(), entropy)
         };
         self.carry_out(out)?;
         Ok(())
@@ -449,38 +465,6 @@ impl Hub {
         }
         self.gone(connection)
     }
-}
-
-/// The room a write is for; `None` for a backup write.
-fn op_room(op: &StoreOp) -> Option<RoomId> {
-    match op {
-        StoreOp::Keyring { room, .. }
-        | StoreOp::Record { room, .. }
-        | StoreOp::Snapshot { room, .. }
-        | StoreOp::SnapshotPart { room, .. }
-        | StoreOp::SnapshotParts { room, .. }
-        | StoreOp::DropStagedParts { room }
-        | StoreOp::Delete { room }
-        | StoreOp::Read { room, .. } => Some(*room),
-        StoreOp::Backup(_) | StoreOp::DropBackup { .. } | StoreOp::Links => None,
-    }
-}
-
-/// What a connection's first message makes it.
-fn route(bytes: &[u8]) -> Route {
-    match ClientFrame::decode(bytes) {
-        Ok(ClientFrame::PairOpen | ClientFrame::PairJoin { .. }) => Route::Pairing,
-        Ok(ClientFrame::BackupGet { .. } | ClientFrame::BackupBegin { .. }) => Route::Backup,
-        _ => Route::Room,
-    }
-}
-
-/// The server's clock as the relay reads it (invite expiry, pairing slots).
-fn now() -> Millis {
-    let since = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    Millis(u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
 }
 
 #[cfg(test)]

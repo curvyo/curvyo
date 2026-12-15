@@ -15,6 +15,9 @@ pub const NEEDS_NEWER_WORD: &str = "Needs a newer Curvyo";
 /// The line of an app that is older than the cloud (criterion 41).
 pub const NEEDS_NEWER_CURVYO: &str =
     "This cloud requires a newer Curvyo. Update this app. Your work stays on this device.";
+/// The alert of My devices when the cloud deleted the device group's own room with its account
+/// (`ux-notes.md` 7.5 for the group room, b2b UX review M1; Proposal). Every device keeps its work.
+pub const GROUP_DELETED_ALERT: &str = "The account your devices belong to was deleted on this cloud. Every device keeps its work as local files.";
 /// The reason of a control that makes a new room once the cloud refused one.
 pub const REQUIRES_LOGIN_REASON: &str = "This cloud requires a login.";
 
@@ -202,6 +205,18 @@ mod tests {
         assert_eq!(SIGN_IN_AGAIN_WORD, "Sign in again");
         assert_eq!(NEEDS_NEWER_WORD, "Needs a newer Curvyo");
         assert_eq!(REQUIRES_LOGIN_REASON, "This cloud requires a login.");
+    }
+
+    #[test]
+    fn the_deleted_group_has_one_alert_and_the_deleted_state_word() {
+        assert_eq!(
+            GROUP_DELETED_ALERT,
+            "The account your devices belong to was deleted on this cloud. Every device keeps its work as local files."
+        );
+        assert_eq!(
+            crate::cloud_storage_text::DELETED_STATE,
+            "Deleted on the server"
+        );
     }
 
     #[test]

@@ -251,8 +251,12 @@ pub fn write_library_list(app_data: &Path, bytes: &[u8]) -> Result<(), DevicesEr
     write_atomic(&path, bytes).map_err(|error| io(&path, &error))
 }
 
-/// Forgets the device group (Leave my devices, or this device was removed): `devices/` is
-/// deleted, `library.loro` with it; the workspaces' files stay (criteria 24 and 27).
+/// Forgets the device group (Leave my devices, this device was removed, or OK on the "deleted"
+/// alert): `devices/` is deleted with its four files. They are the group's sync state:
+/// `library.loro` is the library's sync list (a copy of its entries, ADR 0062 decision 1), while
+/// the library's own items (machines, materials, presets, tools, fonts, palettes), the device
+/// identity and the workspaces' files are other files and stay (criteria 24 and 27, ADR 0062
+/// decision 9).
 ///
 /// # Errors
 /// `Io`.

@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use curvyo_account_core::{AccountId, Accounts, Effective, InstanceSettings};
+use curvyo_account_core::{AccountId, AccountStatus, Accounts, Effective, InstanceSettings};
 use curvyo_sync_core::{Bytes, Gate, Login, Millis, Owner};
 
 /// The relay's name for an account.
@@ -43,6 +43,11 @@ pub(crate) fn gate_of(
         enabled: accounts
             .iter()
             .filter(|a| a.enabled())
+            .map(|a| owner_of(a.id))
+            .collect(),
+        deleting: accounts
+            .iter()
+            .filter(|a| a.status == AccountStatus::Deleting)
             .map(|a| owner_of(a.id))
             .collect(),
     }
@@ -103,6 +108,11 @@ mod tests {
             Login::Required {
                 grace_end: Millis(1_800_000_000_000)
             }
+        );
+        assert_eq!(
+            gate.deleting.into_iter().collect::<Vec<_>>(),
+            [Owner([3; 16])],
+            "only a deleting account is told apart from a disabled one"
         );
         assert_eq!(
             gate.enabled.into_iter().collect::<Vec<_>>(),

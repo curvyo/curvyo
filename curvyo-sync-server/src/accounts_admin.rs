@@ -1,5 +1,5 @@
-//! The operator's account commands over the admin socket: disable, enable and the quota of one
-//! account (ADR k68q note 2026-12-14 (b2), criteria 21 and 34).
+//! The account commands of the operator at the admin socket and of an admin in the browser:
+//! disable, enable and the quota of one account (ADR k68q note 2026-12-14 (b2), criteria 21 and 34).
 //!
 //! Each change appends its audit line first and changes nothing when that fails; the files are
 //! written on a copy and put in force only when both went through. A disable ends the account's
@@ -17,7 +17,7 @@ use crate::clock;
 
 impl AccountsTask {
     /// Disables `id`; answers the rooms it now refuses.
-    pub(crate) fn account_disable(&mut self, id: AccountId) -> Reply {
+    pub(crate) fn account_disable(&mut self, id: AccountId, by: Actor) -> Reply {
         let Some(account) = self.file.accounts.get(&id) else {
             return Reply::Error(ErrorWord::UnknownAccount);
         };
@@ -36,10 +36,7 @@ impl AccountsTask {
         }
         let mut sessions = self.sessions.clone();
         sessions.remove_account(&id);
-        let event = Event::AccountDisabled {
-            account: id,
-            by: Actor::Operator,
-        };
+        let event = Event::AccountDisabled { account: id, by };
         if !self.commit(&event, accounts, Some(sessions)) {
             return Reply::Error(ErrorWord::Store);
         }
@@ -55,7 +52,7 @@ impl AccountsTask {
     }
 
     /// Enables `id` again; its sessions do not come back, its rooms open at once.
-    pub(crate) fn account_enable(&mut self, id: AccountId) -> Reply {
+    pub(crate) fn account_enable(&mut self, id: AccountId, by: Actor) -> Reply {
         let Some(account) = self.file.accounts.get(&id) else {
             return Reply::Error(ErrorWord::UnknownAccount);
         };
@@ -66,10 +63,7 @@ impl AccountsTask {
             if let Some(a) = accounts.get_mut(&id) {
                 a.status = AccountStatus::Enabled;
             }
-            let event = Event::AccountEnabled {
-                account: id,
-                by: Actor::Operator,
-            };
+            let event = Event::AccountEnabled { account: id, by };
             if !self.commit(&event, accounts, None) {
                 return Reply::Error(ErrorWord::Store);
             }
@@ -83,7 +77,12 @@ impl AccountsTask {
     }
 
     /// Sets or clears the quota of `id`: at least 1 MB, counted over all its linked rooms.
-    pub(crate) fn account_quota(&mut self, id: AccountId, quota: Option<Bytes>) -> Reply {
+    pub(crate) fn account_quota(
+        &mut self,
+        id: AccountId,
+        quota: Option<Bytes>,
+        by: Actor,
+    ) -> Reply {
         let Some(account) = self.file.accounts.get(&id) else {
             return Reply::Error(ErrorWord::UnknownAccount);
         };
@@ -96,10 +95,7 @@ impl AccountsTask {
             if let Some(a) = accounts.get_mut(&id) {
                 a.quota = quota;
             }
-            let event = Event::AccountQuota {
-                account: id,
-                by: Actor::Operator,
-            };
+            let event = Event::AccountQuota { account: id, by };
             if !self.commit(&event, accounts, None) {
                 return Reply::Error(ErrorWord::Store);
             }

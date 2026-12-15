@@ -8,6 +8,9 @@ use crate::time::{Seconds, UnixTime};
 pub const IAT_FUTURE: Seconds = Seconds(60);
 /// An ID token may have been issued at most this long before now.
 pub const IAT_PAST: Seconds = Seconds(600);
+/// The sign-in that confirms an account's deletion happened at most this long ago (ADR k68q note
+/// 2026-12-14 (b2), decision 8 item 6); `auth_time` may not lie more than [`IAT_FUTURE`] ahead.
+pub const AUTH_TIME_MAX_AGE: Seconds = Seconds(300);
 /// The longest `sub`, in characters.
 pub const SUBJECT_MAX: usize = 255;
 
@@ -68,6 +71,20 @@ pub fn iat_ok(iat: i64, now: UnixTime) -> bool {
     let past = i64::try_from(IAT_PAST.0).unwrap_or(i64::MAX);
     let future = i64::try_from(IAT_FUTURE.0).unwrap_or(i64::MAX);
     iat >= now.saturating_sub(past) && iat <= now.saturating_add(future)
+}
+
+/// Whether an ID token's `auth_time` (Unix seconds, `None` when the claim is missing) lies in
+/// `[now - AUTH_TIME_MAX_AGE, now + IAT_FUTURE]`: the person signed in at the provider just now.
+/// A missing claim is not fresh.
+#[must_use]
+pub fn auth_time_ok(auth_time: Option<i64>, now: UnixTime) -> bool {
+    let Some(auth_time) = auth_time else {
+        return false;
+    };
+    let now = i64::try_from(now.0).unwrap_or(i64::MAX);
+    let past = i64::try_from(AUTH_TIME_MAX_AGE.0).unwrap_or(i64::MAX);
+    let future = i64::try_from(IAT_FUTURE.0).unwrap_or(i64::MAX);
+    auth_time >= now.saturating_sub(past) && auth_time <= now.saturating_add(future)
 }
 
 /// Whether a `sub` is 1 to 255 characters without a control character (C0, DEL, C1).

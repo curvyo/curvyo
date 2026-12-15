@@ -42,20 +42,25 @@ pub(crate) fn accounts_table(rows: &[AccountRow]) -> String {
     let names: Vec<String> = rows.iter().map(|r| shown_name(&r.name)).collect();
     let provider = width("PROVIDER", rows.iter().map(|r| r.provider.chars().count()));
     let name = width("NAME", names.iter().map(|n| n.chars().count()));
+    let sizes: Vec<String> = rows.iter().map(|r| approximate(r.bytes)).collect();
+    let size = width("SIZE", sizes.iter().map(|s| s.chars().count()));
     let mut lines = vec![format!(
-        "{:<32}  {:<provider$}  {:<name$}  {:<10}  {:<12}  {:<5}  SESSIONS  STATE",
-        "ACCOUNT", "PROVIDER", "NAME", "CREATED", "LAST SIGN-IN", "ADMIN"
+        "{:<32}  {:<provider$}  {:<name$}  {:<10}  {:<12}  {:<5}  SESSIONS  {:<8}  ROOMS  {:<size$}  QUOTA",
+        "ACCOUNT", "PROVIDER", "NAME", "CREATED", "LAST SIGN-IN", "ADMIN", "STATE", "SIZE"
     )];
-    for (row, shown) in rows.iter().zip(&names) {
+    for ((row, shown), bytes) in rows.iter().zip(&names).zip(&sizes) {
         lines.push(format!(
-            "{:<32}  {:<provider$}  {shown:<name$}  {:<10}  {:<12}  {:<5}  {:>8}  {}",
+            "{:<32}  {:<provider$}  {shown:<name$}  {:<10}  {:<12}  {:<5}  {:>8}  {:<8}  {:>5}  {bytes:<size$}  {}",
             row.account,
             row.provider,
             row.created,
             row.last_sign_in,
             if row.admin { "yes" } else { "-" },
             row.sessions,
-            state_text(&row.status)
+            state_text(&row.status),
+            row.rooms,
+            row.quota
+                .map_or_else(|| "none".to_owned(), crate::admin_text::exact)
         ));
     }
     lines.join("\n")
@@ -299,27 +304,35 @@ pub(crate) fn disabled_text(
     if rooms.is_empty() {
         return format!("Disabled {who}. Their sessions ended. No room is linked to this account.");
     }
-    let mut lines = vec![
-        format!("Disabled {who}. Their sessions ended; these rooms are refused now:"),
-        format!(
-            "{:<8}  {:<7}  {:<10}  {:>7}  {:>6}  ALSO USED BY",
-            "ROOM", "SIZE", "LAST WRITE", "MEMBERS", "ONLINE"
-        ),
-    ];
+    let mut lines = vec![format!(
+        "Disabled {who}. Their sessions ended; these rooms are refused now:"
+    )];
+    lines.extend(rooms_table(rooms));
+    lines.join("\n")
+}
+
+/// The header and a line per room of an account: ids cut to 8 hex digits, sizes, the last write
+/// day, members, connections online, the names of the accounts that share a member and the
+/// members no account lists.
+pub(crate) fn rooms_table(rooms: &[LinkedRoom]) -> Vec<String> {
+    let mut lines = vec![format!(
+        "{:<8}  {:<7}  {:<10}  {:>7}  {:>6}  ALSO USED BY",
+        "ROOM", "SIZE", "LAST WRITE", "MEMBERS", "ONLINE"
+    )];
     for room in rooms {
         let last = if room.last_write == 0 {
             "-".to_owned()
         } else {
             UnixTime(room.last_write).day().to_string()
         };
-        let also = if room.also_used_by.is_empty() {
+        let mut also: Vec<String> = room.also_used_by.iter().map(|n| shown_name(n)).collect();
+        if room.without_account > 0 {
+            also.push(format!("{} without an account", room.without_account));
+        }
+        let also = if also.is_empty() {
             "-".to_owned()
         } else {
-            room.also_used_by
-                .iter()
-                .map(|n| shown_name(n))
-                .collect::<Vec<_>>()
-                .join(", ")
+            also.join(", ")
         };
         lines.push(format!(
             "{:<8}  {:<7}  {last:<10}  {:>7}  {:>6}  {also}",
@@ -329,7 +342,71 @@ pub(crate) fn disabled_text(
             room.online
         ));
     }
+    lines
+}
+
+/// The dry run of `admin delete-account`: the rooms, what would go and the command that deletes.
+pub(crate) fn delete_dry_run(account: &str, name: &str, rooms: &[LinkedRoom]) -> String {
+    let mut lines = if rooms.is_empty() {
+        Vec::new()
+    } else {
+        rooms_table(rooms)
+    };
+    let who = shown_name(name);
+    let what = match rooms {
+        [] => who,
+        [one] => format!("{who} and this room ({})", approximate(one.bytes)),
+        many => format!(
+            "{who} and these {} rooms ({})",
+            many.len(),
+            approximate(many.iter().map(|r| r.bytes).sum())
+        ),
+    };
+    lines.push(format!(
+        "Nothing was deleted. To delete {what}, run: admin delete-account {} --confirm {account}",
+        short(account)
+    ));
     lines.join("\n")
+}
+
+/// The answer to `admin delete-account --confirm`: what was deleted, or what is left.
+pub(crate) fn deleted_text(
+    account: &str,
+    name: &str,
+    (rooms, bytes, failed): (u64, u64, u64),
+) -> String {
+    let who = format!("{} ({})", shown_name(name), short(account));
+    let amount = |n: u64| {
+        if n == 1 {
+            "1 room".to_owned()
+        } else {
+            format!("{n} rooms")
+        }
+    };
+    if failed > 0 {
+        return format!(
+            "Deleted {} ({}) of {who}, but {failed} left undone, so the account stays. Run the \
+             command again.",
+            amount(rooms),
+            approximate(bytes)
+        );
+    }
+    if rooms == 0 {
+        return format!("Deleted {who}. No room was linked to it.");
+    }
+    format!(
+        "Deleted {who} and {} ({}). Their devices are told when they connect.",
+        amount(rooms),
+        approximate(bytes)
+    )
+}
+
+/// The answer to `admin allow`.
+pub(crate) fn allowed_text(reference: &str, name: &str, provider: &str) -> String {
+    format!(
+        "Allowed {reference}: an account for {} ({provider}) was created. They sign in again.",
+        shown_name(name)
+    )
 }
 
 /// The answer to `admin enable`.

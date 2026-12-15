@@ -121,6 +121,25 @@ impl RefusedList {
             .collect()
     }
 
+    /// The listed refusal with `reference` (one of the last 24 hours); the newest, should a draw
+    /// have clashed more than 64 times.
+    #[must_use]
+    pub fn find(&self, reference: &Reference, now: UnixTime) -> Option<&Refusal> {
+        self.entries
+            .iter()
+            .rev()
+            .find(|e| e.reference == *reference && now.since(e.time) < REFUSED_WINDOW)
+    }
+
+    /// Removes every refusal of the identity (`provider`, `subject`): once the identity has an
+    /// account, the list holds nothing to allow for it. How many went.
+    pub fn remove_identity(&mut self, provider: &ProviderId, subject: &str) -> usize {
+        let before = self.entries.len();
+        self.entries
+            .retain(|e| !(e.provider == *provider && e.subject == subject));
+        before - self.entries.len()
+    }
+
     fn expire(&mut self, now: UnixTime) {
         self.entries.retain(|e| now.since(e.time) < REFUSED_WINDOW);
     }

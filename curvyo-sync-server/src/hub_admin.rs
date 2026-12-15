@@ -5,51 +5,46 @@ use curvyo_sync_core::RoomId;
 
 use super::{Hub, HubError};
 use crate::admin_wire::{ErrorWord, Reply, Request, RoomRow};
+use crate::admin_wire_pages::{ROOMS_PAGE, RoomCursor, rooms_page};
 use crate::login_gate::account_of;
 
 impl Hub {
     /// Answers one admin request.
     pub(super) fn admin(&mut self, request: Request) -> Result<Reply, HubError> {
         Ok(match request {
-            Request::Rooms => Reply::Rooms(self.room_rows()),
+            Request::Rooms => Reply::Rooms(self.rooms_page(None)),
+            Request::RoomsAfter(cursor) => Reply::Rooms(self.rooms_page(Some(cursor))),
             Request::DeleteRoom(room) => self.admin_delete(room)?,
             // The accounts task answers the rest (`admin_socket.rs` routes by `Request::for_hub`).
             Request::Settings
             | Request::SettingsSet { .. }
             | Request::Accounts
+            | Request::AccountsAfter(_)
             | Request::Identities
             | Request::AccountDisable(_)
             | Request::AccountEnable(_)
-            | Request::AccountQuota { .. } => Reply::Error(ErrorWord::UnknownCommand),
+            | Request::AccountQuota { .. }
+            | Request::AccountRooms(_)
+            | Request::AccountDelete(_)
+            | Request::Allow(_) => Reply::Error(ErrorWord::UnknownCommand),
         })
     }
 
-    /// Every room, newest activity first.
-    fn room_rows(&self) -> Vec<RoomRow> {
-        let mut rows: Vec<RoomRow> = self
-            .relay
-            .room_ids()
-            .into_iter()
-            .filter_map(|id| {
-                let log = self.relay.room(&id)?;
-                let link = self.relay.links().get(&id);
-                Some(RoomRow {
-                    room: crate::store::room_hex(id),
-                    bytes: log.stored_bytes().0,
-                    records: log.record_count() as u64,
-                    devices: log.keyring().participants().len() as u64,
-                    last_activity: self.store.last_activity(id).unwrap_or(0),
-                    account: link.map(|l| account_of(l.owner).to_string()),
-                    group: link.is_some_and(|l| l.group),
-                })
+    /// One page of rooms in id order; the file times are read for these rows only.
+    fn rooms_page(&self, after: Option<RoomCursor>) -> Vec<RoomRow> {
+        rooms_page(self.relay.room_ids(), after, ROOMS_PAGE, |id| {
+            let log = self.relay.room(&id)?;
+            let link = self.relay.links().get(&id);
+            Some(RoomRow {
+                room: crate::store::room_hex(id),
+                bytes: log.stored_bytes().0,
+                records: log.record_count() as u64,
+                devices: log.keyring().participants().len() as u64,
+                last_activity: self.store.last_activity(id).unwrap_or(0),
+                account: link.map(|l| account_of(l.owner).to_string()),
+                group: link.is_some_and(|l| l.group),
             })
-            .collect();
-        rows.sort_by(|a, b| {
-            b.last_activity
-                .cmp(&a.last_activity)
-                .then(a.room.cmp(&b.room))
-        });
-        rows
+        })
     }
 
     /// The operator's deletion: the relay's own, without a signature; `store` when the tombstone

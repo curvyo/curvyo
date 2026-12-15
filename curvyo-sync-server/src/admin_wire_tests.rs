@@ -250,10 +250,12 @@ fn replies_are_the_adrs_lines() {
             sessions: 2,
             status: "disabled".to_owned(),
             quota: Some(5_000_000_000),
+            rooms: 3,
+            bytes: 9,
         }])
         .to_line(),
         format!(
-            r#"{{"ok":true,"accounts":[{{"account":"{HEX}","provider":"kc","name":"marc","created":"2026-12-14","last_sign_in":"2026-12-14","admin":true,"sessions":2,"status":"disabled","quota":5000000000}}]}}"#
+            r#"{{"ok":true,"accounts":[{{"account":"{HEX}","provider":"kc","name":"marc","created":"2026-12-14","last_sign_in":"2026-12-14","admin":true,"sessions":2,"status":"disabled","quota":5000000000,"rooms":3,"bytes":9}}]}}"#
         )
     );
     assert_eq!(
@@ -326,6 +328,7 @@ fn replies_survive_their_own_line() {
                 members: 3,
                 online: 4,
                 also_used_by: vec!["ben".to_owned()],
+                without_account: 2,
             }],
         },
         Reply::Enabled {
@@ -338,6 +341,27 @@ fn replies_survive_their_own_line() {
             name: "marc".to_owned(),
             quota: None,
         },
+        Reply::AccountRooms {
+            account: HEX.to_owned(),
+            name: "marc".to_owned(),
+            rooms: Vec::new(),
+        },
+        Reply::AccountDeleted {
+            account: HEX.to_owned(),
+            name: "marc".to_owned(),
+            rooms: 3,
+            bytes: 9,
+            failed: 1,
+        },
+        Reply::Allowed {
+            account: HEX.to_owned(),
+            name: "marc".to_owned(),
+            provider: "kc".to_owned(),
+        },
+        Reply::Error(ErrorWord::UnknownRef),
+        Reply::Error(ErrorWord::Filtered),
+        Reply::Error(ErrorWord::DisabledAccount),
+        Reply::Error(ErrorWord::Full),
         Reply::Error(ErrorWord::UnknownAccount),
         Reply::Error(ErrorWord::NotRequired),
         Reply::Error(ErrorWord::DayInThePast),
@@ -347,4 +371,257 @@ fn replies_survive_their_own_line() {
         assert_eq!(Reply::parse(&reply.to_line()), Some(reply));
     }
     assert_eq!(Reply::parse("{"), None);
+}
+
+/// The requests of b2b: a dry run, a deletion and Allow, by the same one-line shapes.
+#[test]
+fn the_requests_of_deleting_an_account_and_of_allow_are_parsed_and_written() {
+    let account = AccountId::parse(HEX).unwrap();
+    let reference = curvyo_account_core::Reference::parse("k7qd").unwrap();
+    for (line, request) in [
+        (
+            format!(r#"{{"command":"account-rooms","account":"{HEX}"}}"#),
+            Request::AccountRooms(account),
+        ),
+        (
+            format!(r#"{{"command":"account-delete","account":"{HEX}"}}"#),
+            Request::AccountDelete(account),
+        ),
+        (
+            r#"{"command":"allow","ref":"K7QD"}"#.to_owned(),
+            Request::Allow(reference),
+        ),
+    ] {
+        assert_eq!(Request::parse(&line), Ok(request));
+        assert_eq!(Request::parse(&request.to_line()), Ok(request));
+        assert!(!request.for_hub());
+    }
+    for bad in [
+        r#"{"command":"allow","ref":"K7Q"}"#.to_owned(),
+        r#"{"command":"allow","ref":"K7QD","more":1}"#.to_owned(),
+        r#"{"command":"account-delete","account":"ab"}"#.to_owned(),
+        format!(r#"{{"command":"account-delete","account":"{HEX}","confirm":"x"}}"#),
+    ] {
+        assert_eq!(Request::parse(&bad), Err(ErrorWord::Invalid), "{bad}");
+    }
+}
+
+// b2b UX review M4: the lists come in pages, and a page is a reply the command can read.
+mod pages {
+    use super::*;
+    use crate::admin_wire_pages::{
+        ACCOUNT_ROW_MAX, ACCOUNTS_PAGE, REPLY_FRAME, REPLY_MAX, ROOM_ROW_MAX, ROOMS_PAGE,
+        accounts_next, accounts_page, rooms_by_activity, rooms_page,
+    };
+
+    fn account(n: usize, name: String) -> AccountRow {
+        AccountRow {
+            account: format!("{n:032x}"),
+            provider: "p".repeat(32),
+            name,
+            created: "2026-12-01".to_owned(),
+            last_sign_in: "2026-12-10".to_owned(),
+            admin: false,
+            sessions: u64::MAX,
+            status: "deleting".to_owned(),
+            quota: Some(u64::MAX),
+            rooms: u64::MAX,
+            bytes: u64::MAX,
+        }
+    }
+
+    fn room(n: usize, activity: u64) -> RoomRow {
+        RoomRow {
+            room: format!("{n:032x}"),
+            bytes: u64::MAX,
+            records: u64::MAX,
+            devices: u64::MAX,
+            last_activity: activity,
+            account: Some("f".repeat(32)),
+            group: false,
+        }
+    }
+
+    /// The sizing rule: a worst-case row times the page plus the envelope is under what the
+    /// command reads, and the worst-case rows really are under their stated maxima. The longest
+    /// name is 64 characters in 255 bytes; every `"` or `\` in it is two bytes in the line.
+    #[test]
+    fn a_full_page_of_worst_case_rows_fits_the_reply_the_command_reads() {
+        let quotes = account(1, "\"".repeat(64));
+        let four_byte = account(1, "\u{1f642}".repeat(63) + "\"");
+        for row in [&quotes, &four_byte] {
+            let json = serde_json::to_string(row).unwrap();
+            assert!(json.len() <= ACCOUNT_ROW_MAX, "{} bytes", json.len());
+        }
+        let page: Vec<AccountRow> = (0..ACCOUNTS_PAGE)
+            .map(|n| account(n, quotes.name.clone()))
+            .collect();
+        let line = Reply::Accounts(page).to_line();
+        assert!(
+            line.len() + REPLY_FRAME <= REPLY_MAX,
+            "{} bytes",
+            line.len()
+        );
+        let json = serde_json::to_string(&room(1, u64::MAX)).unwrap();
+        assert!(json.len() <= ROOM_ROW_MAX, "{} bytes", json.len());
+        let page: Vec<RoomRow> = (0..ROOMS_PAGE).map(|n| room(n, u64::MAX)).collect();
+        let line = Reply::Rooms(page).to_line();
+        assert!(
+            line.len() + REPLY_FRAME <= REPLY_MAX,
+            "{} bytes",
+            line.len()
+        );
+    }
+
+    /// 10,000 accounts come in 20 pages that join to the list, none lost, none twice; a full
+    /// last page ends with an empty one.
+    #[test]
+    fn accounts_come_in_pages_that_join_to_the_whole_list() {
+        for total in [
+            0,
+            1,
+            ACCOUNTS_PAGE - 1,
+            ACCOUNTS_PAGE,
+            ACCOUNTS_PAGE + 1,
+            10_000,
+        ] {
+            let all: Vec<AccountRow> = (0..total).map(|n| account(n, "n".to_owned())).collect();
+            let mut got: Vec<AccountRow> = Vec::new();
+            let mut after = None;
+            let mut requests = 0;
+            loop {
+                let page = accounts_page(all.clone(), after);
+                requests += 1;
+                assert!(page.len() <= ACCOUNTS_PAGE);
+                let next = accounts_next(&page);
+                got.extend(page);
+                match next {
+                    Some(cursor) => after = Some(cursor),
+                    None => break,
+                }
+            }
+            assert_eq!(got, all, "{total} accounts");
+            assert_eq!(requests, total / ACCOUNTS_PAGE + 1, "{total} accounts");
+        }
+    }
+
+    fn room_id(n: usize) -> RoomId {
+        let mut bytes = [0u8; 16];
+        bytes[14..].copy_from_slice(&u16::try_from(n).unwrap().to_be_bytes());
+        RoomId(bytes)
+    }
+
+    /// Reads every page the way the command does (page size `page`), calling `between` after
+    /// each page, and sorts by activity at the end.
+    fn read_rooms(
+        ids: &[RoomId],
+        page: usize,
+        activity: &std::cell::RefCell<std::collections::HashMap<RoomId, u64>>,
+        mut between: impl FnMut(usize),
+    ) -> Vec<RoomRow> {
+        let mut got = Vec::new();
+        let mut after = None;
+        let mut pages = 0;
+        loop {
+            let rows = rooms_page(ids.to_vec(), after, page, |id| {
+                let mut row = room(0, activity.borrow()[&id]);
+                row.room = crate::store::room_hex(id);
+                Some(row)
+            });
+            pages += 1;
+            let full = rows.len() == page;
+            let last = rows
+                .last()
+                .map(|r| crate::store::room_from_hex(&r.room).unwrap());
+            got.extend(rows);
+            between(pages);
+            match (full, last) {
+                (true, Some(room)) => after = Some(crate::admin_wire::RoomCursor { room }),
+                _ => break,
+            }
+        }
+        rooms_by_activity(&mut got);
+        got
+    }
+
+    /// Pages are by room id, so a room written between two pages (its activity moves to the
+    /// top) is listed exactly once, and the joined list is newest activity first (architect R1).
+    #[test]
+    fn a_room_whose_activity_changes_between_pages_is_listed_exactly_once() {
+        let ids: Vec<RoomId> = (1..=25).map(room_id).collect();
+        let activity = std::cell::RefCell::new(
+            ids.iter()
+                .enumerate()
+                .map(|(n, id)| (*id, 1_000 + n as u64))
+                .collect::<std::collections::HashMap<_, _>>(),
+        );
+        let got = read_rooms(&ids, 10, &activity, |pages| {
+            // After every page the last room (not yet read on the first pages) is written to.
+            if pages <= 2 {
+                activity.borrow_mut().insert(ids[24], 9_000 + pages as u64);
+                activity.borrow_mut().insert(ids[0], 8_000 + pages as u64);
+            }
+        });
+        let mut listed: Vec<&str> = got.iter().map(|r| r.room.as_str()).collect();
+        assert_eq!(listed.len(), 25);
+        listed.sort_unstable();
+        listed.dedup();
+        assert_eq!(listed.len(), 25, "every room once");
+        let activities: Vec<u64> = got.iter().map(|r| r.last_activity).collect();
+        assert!(activities.windows(2).all(|w| w[0] >= w[1]), "newest first");
+    }
+
+    /// 2,500 rooms with equal activity in groups come in pages that join to the list in order.
+    #[test]
+    fn rooms_come_in_pages_that_join_to_the_whole_list_in_order() {
+        let ids: Vec<RoomId> = (1..=2_500).map(room_id).collect();
+        let activity = std::cell::RefCell::new(
+            ids.iter()
+                .enumerate()
+                .map(|(n, id)| (*id, 1_000 - (n as u64 / 7)))
+                .collect::<std::collections::HashMap<_, _>>(),
+        );
+        let got = read_rooms(&ids, ROOMS_PAGE, &activity, |_| {});
+        assert_eq!(got.len(), 2_500);
+        let mut want = got.clone();
+        rooms_by_activity(&mut want);
+        assert_eq!(got, want);
+    }
+
+    /// Only the rows of the page are read (the file times cost three `stat`s a room).
+    #[test]
+    fn a_rooms_page_reads_only_its_own_rows() {
+        let ids: Vec<RoomId> = (1..=50).map(room_id).collect();
+        let mut read = 0;
+        let rows = rooms_page(ids, None, 10, |id| {
+            read += 1;
+            let mut row = room(0, 1);
+            row.room = crate::store::room_hex(id);
+            Some(row)
+        });
+        assert_eq!((rows.len(), read), (10, 10));
+    }
+
+    #[test]
+    fn the_page_requests_survive_their_own_line_and_a_bad_cursor_is_invalid() {
+        let accounts = Request::AccountsAfter(crate::admin_wire::AccountCursor {
+            created: curvyo_account_core::Day::parse("2026-12-01").unwrap(),
+            account: AccountId([0xab; 16]),
+        });
+        let rooms = Request::RoomsAfter(crate::admin_wire::RoomCursor { room: ROOM });
+        for request in [accounts, rooms] {
+            assert_eq!(Request::parse(&request.to_line()), Ok(request));
+        }
+        assert!(rooms.for_hub() && !accounts.for_hub());
+        for bad in [
+            r#"{"command":"accounts","after":"x"}"#,
+            r#"{"command":"accounts","after":{"created":"2026-12-01"}}"#,
+            r#"{"command":"accounts","after":{"created":"soon","account":"ab"}}"#,
+            r#"{"command":"rooms","after":{"last_activity":1,"room":"00"}}"#,
+            r#"{"command":"rooms","after":{"room":"00"}}"#,
+            r#"{"command":"rooms","extra":1}"#,
+        ] {
+            assert_eq!(Request::parse(bad), Err(ErrorWord::Invalid), "{bad}");
+        }
+    }
 }

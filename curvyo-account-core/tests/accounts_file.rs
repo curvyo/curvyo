@@ -371,3 +371,42 @@ fn the_table_holds_at_most_ten_thousand_accounts() {
         Err(curvyo_account_core::AccountsError::Full)
     );
 }
+
+/// Deletion (b2b): an account leaves the table by id and its identity is free again.
+#[test]
+fn a_removed_account_frees_its_identity() {
+    let mut accounts = Accounts::default();
+    accounts.insert(account(1, "ada")).unwrap();
+    accounts.insert(account(2, "bob")).unwrap();
+    let gone = accounts.remove(&AccountId([1; 16])).unwrap();
+    assert_eq!(gone.subject, "ada");
+    assert!(accounts.get(&AccountId([1; 16])).is_none());
+    assert!(accounts.find("https://id.example.org", "ada").is_none());
+    assert!(accounts.remove(&AccountId([1; 16])).is_none(), "once");
+    assert_eq!(accounts.len(), 1);
+    accounts.insert(account(3, "ada")).unwrap();
+}
+
+/// A name over the bound the sign-in cuts to (64 characters, 255 bytes) is a damaged file: the
+/// admin socket's row bound rests on it (architect follow-up S2).
+#[test]
+fn a_display_name_over_the_bound_is_refused() {
+    let named = |name: &str| {
+        with(
+            TWO,
+            "\"display_name\": \"marc\"",
+            &format!("\"display_name\": \"{name}\""),
+        )
+    };
+    // At the bounds: 64 characters, and 63 four-byte characters (252 bytes).
+    assert!(decode(&named(&"a".repeat(64))).is_ok());
+    assert!(decode(&named(&"\u{1f642}".repeat(63))).is_ok());
+    // Over: 65 characters; 64 four-byte characters are 256 bytes.
+    for name in ["a".repeat(65), "\u{1f642}".repeat(64)] {
+        assert!(
+            matches!(decode(&named(&name)), Err(AccountsFileError::Damaged(_))),
+            "{} chars",
+            name.chars().count()
+        );
+    }
+}

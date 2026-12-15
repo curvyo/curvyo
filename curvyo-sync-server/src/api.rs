@@ -52,8 +52,25 @@ pub(crate) async fn route(
             crate::api_oidc::callback(&state, source, &headers, uri.query().unwrap_or_default())
                 .await
         }
+        (method, path) if path.starts_with("/api/admin/") => {
+            crate::api_admin::route(
+                &state,
+                &method,
+                path,
+                uri.query().unwrap_or_default(),
+                &headers,
+                body,
+            )
+            .await
+        }
         (Method::GET, "/api/me") => me(&state, &headers).await,
         (Method::GET, "/api/account") => crate::api_ticket::account(&state, &headers).await,
+        (Method::POST, "/api/account/delete") => {
+            if !csrf_ok(&state, &headers) {
+                return forbidden();
+            }
+            crate::api_delete::start(&state, source, &headers, body).await
+        }
         (Method::POST, "/api/ticket") => {
             if !csrf_ok(&state, &headers) {
                 return forbidden();

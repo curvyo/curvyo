@@ -32,6 +32,12 @@ pub(crate) struct AccountRow {
     /// The account's quota in bytes; none is unlimited.
     #[serde(default)]
     pub(crate) quota: Option<u64>,
+    /// The rooms linked to it.
+    #[serde(default)]
+    pub(crate) rooms: u64,
+    /// The bytes those store.
+    #[serde(default)]
+    pub(crate) bytes: u64,
 }
 
 /// How many rooms there are and how many have no account (`settings`, `settings-set login`).
@@ -61,6 +67,9 @@ pub(crate) struct LinkedRoom {
     pub(crate) online: u64,
     /// The display names of the other accounts whose device group shares a member with it.
     pub(crate) also_used_by: Vec<String>,
+    /// The members of its keyring that no linked device group lists.
+    #[serde(default)]
+    pub(crate) without_account: u64,
 }
 
 /// One line of `identities`: a refused sign-in of the last 24 hours.

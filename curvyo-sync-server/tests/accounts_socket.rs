@@ -300,13 +300,13 @@ async fn the_first_write_creates_the_files_with_their_modes_and_one_audit_line()
     let line = lines.next().unwrap();
     assert_eq!(lines.next(), None);
     assert!(audit.ends_with('\n'));
-    // `2026-12-14T08:00:00Z event=settings-set key=room_quota`
+    // `2026-12-14T08:00:00Z event=settings-set key=room_quota by=operator`
     assert_eq!(
         line.len(),
-        "2026-12-14T08:00:00Z event=settings-set key=room_quota".len()
+        "2026-12-14T08:00:00Z event=settings-set key=room_quota by=operator".len()
     );
     assert!(
-        line.ends_with(" event=settings-set key=room_quota"),
+        line.ends_with(" event=settings-set key=room_quota by=operator"),
         "{line}"
     );
     let (_, _, _) = cloud.command("settings set create_on_first_login on").await;
@@ -317,7 +317,7 @@ async fn the_first_write_creates_the_files_with_their_modes_and_one_audit_line()
             .lines()
             .nth(1)
             .unwrap()
-            .ends_with(" event=settings-set key=create_on_first_login")
+            .ends_with(" event=settings-set key=create_on_first_login by=operator")
     );
     server.shutdown().await.unwrap();
 }
@@ -465,13 +465,16 @@ async fn the_accounts_and_identities_commands_print_the_store() {
         "{marc}"
     );
     assert!(marc.contains("  2026-12-14  2026-12-14    yes  "), "{marc}");
-    assert!(marc.ends_with("         0  -"), "{marc}");
+    assert!(
+        marc.ends_with("         0  -             0  0 B   none"),
+        "{marc}"
+    );
     assert!(
         ben_line.contains("  -      "),
         "no admin right from before the start: {ben_line}"
     );
     assert!(
-        ben_line.ends_with("         1  -"),
+        ben_line.ends_with("         1  -             0  0 B   none"),
         "the ended session is gone: {ben_line}"
     );
     let sessions = std::fs::read_to_string(cloud.data().join("accounts/sessions.json")).unwrap();

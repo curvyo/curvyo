@@ -11,13 +11,14 @@ use curvyo_account_core::claims::{self, Claims, Filters};
 use curvyo_account_core::refused::Reason;
 use curvyo_account_core::signin::{self, Decision};
 use curvyo_account_core::throttle::{Gate, Start};
-use curvyo_account_core::transaction::Transaction;
+use curvyo_account_core::transaction::{Intent, Transaction};
 use curvyo_account_core::{
     Account, AccountId, AccountStatus, AdminState, ProviderId, Reference, Secret, Session,
     SessionToken, Source, TokenHash, TransactionId, UnixTime,
 };
 use tokio::sync::oneshot::Sender;
 
+use crate::accounts_delete::{Confirm, DeleteStart};
 use crate::accounts_store;
 use crate::accounts_task::AccountsTask;
 use crate::clock;
@@ -61,6 +62,14 @@ pub(crate) enum Message {
         token: SessionToken,
         reply: Sender<Option<MeInfo>>,
     },
+    /// A person asks to delete their own account: a live session and the typed name.
+    DeleteStart {
+        token: SessionToken,
+        name: String,
+        reply: Sender<DeleteStart>,
+    },
+    /// The fresh sign-in of a deletion came back.
+    DeleteConfirm(Confirm),
     /// The enabled account a live session cookie names (`POST /api/ticket`, `GET /api/account`).
     Session {
         token: SessionToken,
@@ -86,8 +95,9 @@ pub(crate) enum StartAnswer {
 
 /// The answer to a callback's arrival.
 pub(crate) enum CallbackAnswer {
-    /// The source is blocked: refuse it, wait this many seconds.
-    Blocked(u64),
+    /// The source is blocked: refuse it, wait this many seconds; what the sign-in was for, when
+    /// its transaction is still there.
+    Blocked(u64, Intent),
     /// The cookie names no live transaction.
     NoTransaction,
     /// The transaction, which is used up now.
@@ -172,6 +182,10 @@ impl AccountsTask {
             Message::Me { token, reply } => {
                 let _ = reply.send(self.me(&token).map(|(info, _)| info));
             }
+            Message::DeleteStart { token, name, reply } => {
+                let _ = reply.send(self.delete_start(&token, &name));
+            }
+            Message::DeleteConfirm(confirm) => self.delete_confirmed(confirm),
             Message::Session { token, reply } => {
                 let _ = reply.send(self.me(&token).map(|(_, account)| account));
             }
@@ -231,7 +245,8 @@ impl AccountsTask {
                      accounts/audit.log",
                 );
             }
-            return CallbackAnswer::Blocked(wait.0);
+            let intent = id.and_then(|id| self.transactions.intent(id, now));
+            return CallbackAnswer::Blocked(wait.0, intent.unwrap_or(Intent::SignIn));
         }
         if let Some(transaction) = id.and_then(|id| self.transactions.take(id, now)) {
             return CallbackAnswer::Taken(Box::new(transaction));

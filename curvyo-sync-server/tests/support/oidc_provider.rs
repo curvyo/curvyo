@@ -95,6 +95,9 @@ impl Default for Script {
 }
 
 struct Code {
+    /// Whether the request asked to be signed in again (`max_age`): a real provider then adds the
+    /// `auth_time` claim.
+    max_age: Option<String>,
     nonce: String,
     challenge: String,
     redirect_uri: String,
@@ -106,6 +109,8 @@ struct Inner {
     script: Script,
     codes: HashMap<String, Code>,
     hits: HashMap<String, usize>,
+    /// The query of every authorization request, as the provider read it.
+    authorizations: Vec<HashMap<String, String>>,
     secrets: Vec<String>,
     counter: u64,
 }
@@ -142,6 +147,7 @@ impl Provider {
             script: Script::default(),
             codes: HashMap::new(),
             hits: HashMap::new(),
+            authorizations: Vec::new(),
             secrets: Vec::new(),
             counter: 0,
         }));
@@ -181,6 +187,11 @@ impl Provider {
             .get(path)
             .copied()
             .unwrap_or(0)
+    }
+
+    /// The query of every authorization request so far (`prompt`, `max_age` among its keys).
+    pub fn authorizations(&self) -> Vec<HashMap<String, String>> {
+        self.inner.lock().unwrap().authorizations.clone()
     }
 
     /// Every code, token, state, nonce and verifier the provider issued or saw.
@@ -284,6 +295,7 @@ fn authorize(inner: &Mutex<Inner>, query: &str) -> Response {
     {
         return reply(400, "text/plain", "bad authorization request".to_owned());
     }
+    i.authorizations.push(q.clone());
     i.counter += 1;
     let code = format!(
         "code-{}-{}",
@@ -294,6 +306,7 @@ fn authorize(inner: &Mutex<Inner>, query: &str) -> Response {
     i.codes.insert(
         code.clone(),
         Code {
+            max_age: q.get("max_age").cloned(),
             nonce: get("nonce"),
             challenge: get("code_challenge"),
             redirect_uri: get("redirect_uri"),
@@ -374,6 +387,7 @@ async fn token(inner: &Mutex<Inner>, headers: &HeaderMap, body: &str) -> Respons
         return bad("invalid_grant");
     }
     let nonce = code.nonce.clone();
+    let signed_in_again = code.max_age.is_some();
     let name = fields.get("code").cloned().unwrap_or_default();
     i.codes.get_mut(&name).unwrap().used = true;
     let now = unix_now();
@@ -383,6 +397,10 @@ async fn token(inner: &Mutex<Inner>, headers: &HeaderMap, body: &str) -> Respons
         "nonce": nonce, "preferred_username": who.name,
         "email_verified": who.email_verified,
     });
+    if signed_in_again {
+        // What a provider does with `max_age`: it tells when the person signed in.
+        claims["auth_time"] = json!(now);
+    }
     if let Some(email) = &who.email {
         claims["email"] = json!(email);
     }

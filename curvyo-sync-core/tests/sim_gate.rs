@@ -34,6 +34,7 @@ fn open_for(owners: &[Owner]) -> Gate {
     Gate {
         login: Login::Open,
         enabled: owners.iter().copied().collect::<BTreeSet<_>>(),
+        ..Gate::default()
     }
 }
 
@@ -44,6 +45,7 @@ fn required_in(net: &Net, ms: u64, owners: &[Owner]) -> Gate {
             grace_end: net.now.plus(ms),
         },
         enabled: owners.iter().copied().collect(),
+        ..Gate::default()
     }
 }
 

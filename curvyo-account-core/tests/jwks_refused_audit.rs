@@ -6,7 +6,7 @@ use std::net::IpAddr;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use curvyo_account_core::audit::{Actor, Event, Failure, Limit, line};
+use curvyo_account_core::audit::{Actor, DeleteRefusal, Event, Failure, Limit, line};
 use curvyo_account_core::jwks::{JWKS_REFRESH_MIN, JwksRefresh, jwk_allowed};
 use curvyo_account_core::links_file::{LinkKind, RoomRef};
 use curvyo_account_core::refused::{REFUSED_KEPT, REFUSED_WINDOW, Reason, RefusedList};
@@ -233,6 +233,7 @@ fn events() -> Vec<Event> {
         },
         Event::SettingsSet {
             key: SettingKey::Login,
+            by: Actor::Operator,
         },
     ]
 }
@@ -246,9 +247,11 @@ fn b2_events() -> Vec<Event> {
     vec![
         Event::SettingsSet {
             key: SettingKey::GraceDays,
+            by: Actor::Operator,
         },
         Event::SettingsSet {
             key: SettingKey::GraceEnd,
+            by: Actor::Account(AccountId::parse("77777777777777777777777777777777").unwrap()),
         },
         Event::RoomLinked {
             account: marc,
@@ -277,6 +280,32 @@ fn b2_events() -> Vec<Event> {
             source: v4(9),
             reason: Reason::Disabled,
             reference: reference("k7qd"),
+        },
+        Event::AccountDeleted {
+            account: marc,
+            by: Actor::Account(AccountId([0x77; 16])),
+        },
+        Event::AccountDeleted {
+            account: marc,
+            by: Actor::Operator,
+        },
+        Event::AccountDeleteRefused {
+            account: marc,
+            provider: kc(),
+            source: v4(7),
+            reason: DeleteRefusal::NotFresh,
+        },
+        Event::AccountDeleteRefused {
+            account: marc,
+            provider: kc(),
+            source: v4(7),
+            reason: DeleteRefusal::OtherAccount,
+        },
+        Event::AccountAllowed {
+            account: marc,
+            provider: kc(),
+            reference: reference("k7qd"),
+            by: Actor::Operator,
         },
     ]
 }
@@ -317,10 +346,40 @@ fn every_failure_reason_and_setting_key_has_its_word() {
         (SettingKey::GraceDays, "grace_days"),
         (SettingKey::GraceEnd, "grace_end"),
     ] {
-        let text = line(T, &Event::SettingsSet { key });
+        let text = line(
+            T,
+            &Event::SettingsSet {
+                key,
+                by: Actor::Operator,
+            },
+        );
         assert_eq!(
             text,
-            format!("2026-12-14T08:00:00Z event=settings-set key={word}\n")
+            format!("2026-12-14T08:00:00Z event=settings-set key={word} by=operator\n")
         );
     }
+}
+
+/// Allow (b2b): a listed reference is found in either case within the day, and the identity's
+/// entries all go once it has an account.
+#[test]
+fn a_listed_reference_is_found_and_an_identity_is_removed_whole() {
+    let mut list = RefusedList::default();
+    let mut draw = counted(0);
+    let first = list.record(T, who("ada"), Reason::NoAccount, &mut draw);
+    let second = list.record(T.plus(Seconds(1)), who("ada"), Reason::NoAccount, &mut draw);
+    let other = list.record(T.plus(Seconds(2)), who("bob"), Reason::Group, &mut draw);
+    let found = list.find(&second, T.plus(Seconds(3))).unwrap();
+    assert_eq!(found.display_name, "ada");
+    assert_eq!(found.reason, Reason::NoAccount);
+    assert!(list.find(&other, T.plus(Seconds(3))).is_some());
+    assert!(
+        list.find(&first, T.plus(REFUSED_WINDOW)).is_none(),
+        "a day old"
+    );
+    let (provider, _, subject) = who("ada");
+    assert_eq!(list.remove_identity(&provider, &subject), 2);
+    assert!(list.find(&first, T.plus(Seconds(3))).is_none());
+    assert!(list.find(&second, T.plus(Seconds(3))).is_none());
+    assert!(list.find(&other, T.plus(Seconds(3))).is_some(), "bob stays");
 }

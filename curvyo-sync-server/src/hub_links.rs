@@ -14,7 +14,7 @@ use curvyo_account_core::{AccountId, TokenHash, UnixTime};
 use curvyo_sync_core::{Bytes, Gate, Millis, Owner, RoomId, RoomLink};
 use tokio::sync::oneshot;
 
-use super::{Hub, HubError, now};
+use super::{Hub, HubError};
 use crate::accounts_store;
 use crate::admin_wire_accounts::RoomCounts;
 use crate::clock;
@@ -47,6 +47,8 @@ pub(crate) struct RoomView {
     pub(crate) online: u64,
     /// The other accounts whose device group room lists a member of this room.
     pub(crate) sharing: Vec<AccountId>,
+    /// The members of its keyring that no linked device group room lists.
+    pub(crate) without_account: u64,
 }
 
 impl Hub {
@@ -66,7 +68,7 @@ impl Hub {
         self.tickets
             .retain(|account| gate.enabled.contains(&owner_of(*account)));
         self.relay.set_owner_quotas(quotas);
-        let out = self.relay.set_gate(gate, now());
+        let out = self.relay.set_gate(gate, clock::millis());
         self.carry_out(out)?;
         let _ = done.send(());
         Ok(())
@@ -112,9 +114,34 @@ impl Hub {
         counts
     }
 
+    /// The ids of the rooms linked to `account`, ascending: what its deletion deletes.
+    pub(super) fn owner_room_ids(&self, account: AccountId) -> Vec<RoomId> {
+        self.relay.owner_rooms(owner_of(account))
+    }
+
+    /// What every account's linked rooms add up to: (rooms, bytes) by account.
+    pub(super) fn account_totals(&self) -> BTreeMap<AccountId, (u64, u64)> {
+        let mut totals: BTreeMap<AccountId, (u64, u64)> = BTreeMap::new();
+        for (room, link) in self.relay.links() {
+            let bytes = self.relay.room(room).map_or(0, |log| log.stored_bytes().0);
+            let entry = totals.entry(account_of(link.owner)).or_default();
+            entry.0 += 1;
+            entry.1 += bytes;
+        }
+        totals
+    }
+
     /// The rooms linked to `account`, biggest first, for the disable warning.
     pub(super) fn account_rooms(&self, account: AccountId) -> Vec<RoomView> {
         let owner = owner_of(account);
+        let in_a_group: Vec<_> = self
+            .relay
+            .links()
+            .iter()
+            .filter(|(_, link)| link.group)
+            .filter_map(|(group, _)| self.relay.room(group))
+            .flat_map(|g| g.keyring().participants().into_iter().map(|p| p.identity))
+            .collect();
         let mut views: Vec<RoomView> = self
             .relay
             .owner_rooms(owner)
@@ -149,6 +176,10 @@ impl Hub {
                     members: members.len() as u64,
                     online: log.online().len() as u64,
                     sharing: sharing.into_iter().map(account_of).collect(),
+                    without_account: members
+                        .iter()
+                        .filter(|member| !in_a_group.contains(member))
+                        .count() as u64,
                 })
             })
             .collect();
@@ -205,6 +236,6 @@ fn audit_link(data: &Path, room: RoomId, link: RoomLink) -> Result<(), StoreErro
 
 /// The hub's clock in whole seconds, for ticket expiry.
 pub(super) fn seconds() -> UnixTime {
-    let Millis(ms) = now();
+    let Millis(ms) = clock::millis();
     UnixTime(ms / 1_000)
 }
