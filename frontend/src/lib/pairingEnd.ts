@@ -28,3 +28,10 @@ export function stampRefusal<T extends EndView>(shown: T, previous: EndView | nu
 export function accessAlertQuiet(openerBlock: EndView | null | undefined): boolean {
   return openerBlock !== null && openerBlock !== undefined;
 }
+
+/** Whether the group's access alert is drawn at all: not while this page's pairing block says that
+ * the cloud refused the group, because that sentence is the one alert and the group's own line
+ * ("choose Link to my account") has nothing to link yet (b3 UX second pass, C). */
+export function accessAlertShown(openerBlock: EndView | null | undefined): boolean {
+  return openerBlock?.reason !== "login-required";
+}

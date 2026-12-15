@@ -21,7 +21,6 @@ import {
   openLink,
 } from "@/lib/linkAccount";
 import { relayCredentials } from "@/lib/relayCredentialState";
-import { isTauri } from "@/platform/host";
 import type { WasmSession } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 /** How often a running link looks at the clock (ms). */
@@ -56,7 +55,6 @@ export function useLinkAccount(account: AccountApi, devices: DevicesApi, getSess
   const view = account.view;
   const facts: LinkFacts = {
     signedIn: view?.me.signedIn === true,
-    desktop: isTauri,
     groupRoom: devices.view?.removed ? "" : (devices.view?.room ?? ""),
     linkedGroup: view?.linkedGroup,
   };

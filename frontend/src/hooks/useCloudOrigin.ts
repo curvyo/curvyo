@@ -13,6 +13,7 @@ import {
   originAddress,
   readWellKnown,
 } from "@/lib/cloudOrigin";
+import { originStart } from "@/lib/desktopStart";
 import { wasmReady } from "@/lib/editorSession";
 import { relayCredentials } from "@/lib/relayCredentialState";
 import { holdRelaySockets } from "@/lib/relaySocket";
@@ -32,7 +33,13 @@ export function useCloudOrigin(): CloudPlace {
     return { kind: "insecure" };
   });
   useEffect(() => {
-    if (isTauri || !window.isSecureContext) {
+    const start = originStart(isTauri, window.isSecureContext);
+    if (start === "desktop") {
+      // The desktop's place is its Account block's (it holds the connections until the host
+      // answered); ending the wait here let the first dial go out without a ticket.
+      return undefined;
+    }
+    if (start === "off") {
       // No cloud origin, so no session: connections need not wait for one.
       relayCredentials.setPlace(false);
       return undefined;

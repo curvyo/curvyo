@@ -95,7 +95,7 @@ test("Sign in again is one button with the words of the notes", () => {
 test("the grace line is a polite status until 7 days before its end, then an alert", () => {
   cloud.forgetAnnouncements();
   const end = 1_799_798_400;
-  const text = "Your devices need an account on this cloud from 13 Jan 2027. Link them in the web app at cloud.lan.";
+  const text = "Your devices need an account on this cloud from 13 Jan 2027. Sign in and choose Link to my account.";
   const far = html(
     react.createElement(lines.GraceLine as never, { grace: { end, line: text }, text, now: (end - 30 * 86400) * 1000 } as never),
   );

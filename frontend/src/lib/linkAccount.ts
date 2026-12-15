@@ -29,8 +29,6 @@ export const IDLE_LINK: LinkState = { phase: "idle", alert: null, asked: null, s
 /** What decides whether the row shows. */
 export interface LinkFacts {
   signedIn: boolean;
-  /** The desktop app has no Link (it cannot sign in, ux-notes 15.3). */
-  desktop: boolean;
   /** This device's group room (hex), `""` while it is in none. */
   groupRoom: string;
   /** The account's linked group room from `GET /api/account`: `null` none, `undefined` unknown. */
@@ -42,10 +40,11 @@ export function isLinked(facts: LinkFacts): boolean {
   return facts.signedIn && facts.groupRoom !== "" && facts.linkedGroup === facts.groupRoom;
 }
 
-/** Whether the Link row shows: a signed-in browser in a device group that is not the account's
- * linked group. Not on the desktop, not without a group, not before the cloud answered. */
+/** Whether the Link row shows: a signed-in browser or desktop in a device group that is not the
+ * account's linked group (the desktop signs in since b3, ux-notes 16.6). Not without a group, not
+ * before the cloud answered. */
 export function linkShown(facts: LinkFacts): boolean {
-  return facts.signedIn && !facts.desktop && facts.groupRoom !== "" && facts.linkedGroup !== undefined && !isLinked(facts);
+  return facts.signedIn && facts.groupRoom !== "" && facts.linkedGroup !== undefined && !isLinked(facts);
 }
 
 /** The press on the button: the confirm opens (a previous alert goes). */

@@ -144,6 +144,8 @@ export type Alert =
   | { kind: "throttled"; provider: string; wait: number }
   | { kind: "incomplete"; provider: string }
   | { kind: "notConnected"; provider: string }
+  /** The desktop has no system key store to keep a sign-in (ux-notes 16.9 item 3). */
+  | { kind: "noKeyStore"; provider: string }
   /** The Sign out row's own failure: no answer ("Not connected...") or any other failure. */
   | { kind: "signOutFailed"; offline: boolean };
 

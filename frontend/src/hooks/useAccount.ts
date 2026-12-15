@@ -93,6 +93,14 @@ export interface AccountView {
   deleteAlert: DeleteAlert | null;
   /** The deletion's sign-in is being started ("Opening Keycloak..."). */
   deleting: boolean;
+  /** The desktop (`specs/yccg-cloud` b3): no admin link, no deletion; the browser has neither
+   * field. */
+  app?: boolean;
+  /** The desktop's sign-in waits for the browser; `address` is the start address to copy when no
+   * browser could be opened. */
+  waiting?: { address: string | null } | null;
+  /** The cloud's address as shown ("cloud.lan"), for the key-store line. */
+  cloud?: string;
 }
 
 export interface AccountApi {
@@ -104,6 +112,10 @@ export interface AccountApi {
   signOutEverywhere: () => void;
   /** Reads the well-known document and `/api/me` again (the Share tab shown, the window focused). */
   check: () => void;
+  /** The Share tab is shown (the desktop asks nothing while it is not); the browser ignores it. */
+  watch?: (shown: boolean) => void;
+  /** Cancel while the desktop waits for the browser. */
+  cancel?: () => void;
   /** Sign in again after a session ended while syncing (ux-notes 15.5): the sign-in of the
    * provider the ended session used, else the focus goes to the Account heading. */
   signInAgain: () => void;
@@ -114,6 +126,9 @@ export interface AccountApi {
   /** The hidden announcement ("Opening Keycloak...", "Signed in as Marc.", ...): one live region
    * outside the Share tab says it, so it is said once; it empties itself after `STATUS_MS`. */
   status: string;
+  /** The desktop signed in once and its cloud has not answered `/api/me` yet: the group's sign-in
+   * alert is not drawn meanwhile (a refusal for want of a ticket says nothing of the person). */
+  sessionUnknown?: boolean;
   /** What the page still wants to focus (the heading after a return, a provider button after a
    * sign-out or a cancelled check); the block settles each wish when it can meet it. */
   wish: FocusWish;

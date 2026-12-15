@@ -127,9 +127,10 @@ export function readLinkedGroup(text: string): string | null | undefined {
 
 /** The parts of the page this class reads. */
 export interface CredentialDeps {
-  /** One `POST /api/ticket`. */
-  fetchTicket: () => Promise<TicketAnswer>;
-  /** This is the desktop app: it has no session and never asks. */
+  /** One `POST /api/ticket` for a connection to the cloud whose relay address is `address`. */
+  fetchTicket: (address: string) => Promise<TicketAnswer>;
+  /** This is the desktop app: it holds a session only where its Account block found one for the
+   * cloud it is told is its place (`setPlace`), and the host makes the call. */
   desktop: boolean;
   /** The page was signed in once and is not now (the flag of ux-notes 14.3). */
   hadSession: () => boolean;
@@ -159,7 +160,11 @@ export class RelayCredentials {
     this.deps = deps;
     this.readyMs = readyMs;
     if (deps.desktop) {
-      this.place = "none";
+      // A desktop that held a session waits for the host's answer about its cloud (the Account
+      // block's start check, `setPlace`), as the browser waits for `/api/me`, so its first dial
+      // already presents the ticket; one that never did has nothing to wait for and asks nobody
+      // until its Account block finds a cloud with a session.
+      this.place = deps.hadSession() ? "unknown" : "none";
     }
   }
 
@@ -271,16 +276,15 @@ export class RelayCredentials {
     await this.ready();
     const links = { linkGroup: this.linkGroupWanted, linkRooms: this.linkRoomsWanted };
     const group = this.same(address, this.groupServer) ? this.room : "";
-    if (this.deps.desktop) {
-      return { group, who: "desktop", account: EMPTY, ticket: EMPTY, ...links };
-    }
+    // The desktop is `desktop` until a session of the cloud it connects to says otherwise.
+    const own: Who = this.deps.desktop ? "desktop" : "browser";
     if (this.place !== "cloud" || !this.same(address, this.origin)) {
-      return { group, who: "browser", account: EMPTY, ticket: EMPTY, ...links };
+      return { group, who: own, account: EMPTY, ticket: EMPTY, ...links };
     }
     if (this.session === "in") {
-      const answer = await this.deps.fetchTicket();
+      const answer = await this.deps.fetchTicket(this.origin);
       if (answer.kind === "ticket") {
-        return { group, who: "browser", account: answer.account, ticket: answer.ticket, ...links };
+        return { group, who: own, account: answer.account, ticket: answer.ticket, ...links };
       }
       if (answer.kind === "busy") {
         return "retry";
@@ -289,7 +293,7 @@ export class RelayCredentials {
       this.session = "out";
       this.deps.onSignedOut();
     }
-    const who: Who = this.deps.hadSession() ? "ended" : "browser";
+    const who: Who = this.deps.hadSession() ? "ended" : own;
     return { group, who, account: EMPTY, ticket: EMPTY, linkGroup: false, linkRooms: false };
   }
 }

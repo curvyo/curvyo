@@ -12,7 +12,9 @@ import { AlertLine } from "@/components/ui/notice";
 import { Tooltip } from "@/components/ui/tooltip";
 import { GraceLine } from "@/components/panel/CloudAccessLines";
 import { DeleteAccountForm } from "@/components/panel/DeleteAccountForm";
+import { WaitingRow } from "@/components/panel/DesktopSignIn";
 import { LinkRow, LinkedWord } from "@/components/panel/LinkRow";
+import { SessionsSection } from "@/components/panel/SessionList";
 import type { AccountApi, AccountView } from "@/hooks/useAccount";
 import type { LinkApi } from "@/hooks/useLinkAccount";
 import type { GraceView } from "@/lib/cloudAccess";
@@ -22,6 +24,7 @@ import { accountTexts, alertText } from "@/lib/accountText";
 import { ignoredKey } from "@/lib/sendArm";
 import {
   account_provider_line,
+  account_sign_in_app_tooltip,
   account_sign_in_tooltip,
   account_sign_in_with,
   account_signed_in_group,
@@ -46,10 +49,25 @@ interface ViewProps {
   /** My devices shows the deleted group: its alert says the account is gone, so the block adds
    * no "Your sign-in has ended." under it (b2b UX review M6). */
   groupDeleted?: boolean;
+  /** Cancel while the desktop waits for the browser (Escape in the block does the same). */
+  onCancel?: () => void;
+  /** The Sessions disclosure (ux-notes 16.5): the Server row's address on the desktop, `""` in a
+   * browser, and what to do when the cloud says this sign-in is over. */
+  sessions?: { address: string; ended: () => void };
 }
 
 /** One provider's button with its outcome line under it. */
-function ProviderRow({ view, index, onSignIn }: { view: AccountView; index: number; onSignIn: ViewProps["onSignIn"] }) {
+function ProviderRow({
+  view,
+  index,
+  onSignIn,
+  onCancel,
+}: {
+  view: AccountView;
+  index: number;
+  onSignIn: ViewProps["onSignIn"];
+  onCancel?: () => void;
+}) {
   const provider = view.providers[index];
   if (!provider) {
     return null;
@@ -67,7 +85,7 @@ function ProviderRow({ view, index, onSignIn }: { view: AccountView; index: numb
         className="w-full min-w-0 justify-start"
         busy={pressed}
         aria-disabled={blocked || undefined}
-        tooltip={`${label}\n${account_sign_in_tooltip(provider.name)}`}
+        tooltip={`${label}\n${view.app ? account_sign_in_app_tooltip(provider.name) : account_sign_in_tooltip(provider.name)}`}
         onClick={() => {
           if (view.busy === null) {
             onSignIn(provider.id);
@@ -76,7 +94,10 @@ function ProviderRow({ view, index, onSignIn }: { view: AccountView; index: numb
       >
         <span className="min-w-0 truncate">{label}</span>
       </Button>
-      {view.alert && home === provider.id ? <AlertLine>{alertText(view.alert, view.providers)}</AlertLine> : null}
+      {pressed && view.waiting && onCancel ? (
+        <WaitingRow provider={provider.name} address={view.waiting.address} onCancel={onCancel} />
+      ) : null}
+      {view.alert && home === provider.id ? <AlertLine>{alertText(view.alert, view.providers, view.cloud)}</AlertLine> : null}
     </div>
   );
 }
@@ -123,7 +144,20 @@ function SignOutEverywhere({ onAct, busy }: { onAct: () => void; busy: boolean }
 }
 
 /** The block as drawn from its view (the hook's, or a test's). */
-export function AccountBlockView({ view, headingRef, rootRef, onSignIn, onSignOut, onSignOutEverywhere, onDelete, link, grace, groupDeleted }: ViewProps) {
+export function AccountBlockView({
+  view,
+  headingRef,
+  rootRef,
+  onSignIn,
+  onSignOut,
+  onSignOutEverywhere,
+  onDelete,
+  onCancel,
+  sessions,
+  link,
+  grace,
+  groupDeleted,
+}: ViewProps) {
   const text = accountTexts();
   const me = view.me;
   const signedIn = me.signedIn;
@@ -135,6 +169,14 @@ export function AccountBlockView({ view, headingRef, rootRef, onSignIn, onSignOu
       ref={rootRef}
       aria-label={text.account}
       aria-busy={link?.state.phase === "linking" || undefined}
+      onKeyDown={(event) => {
+        // Escape anywhere in the block acts as Cancel while the browser is waited for.
+        if (event.key === "Escape" && view.waiting && onCancel) {
+          event.preventDefault();
+          event.stopPropagation();
+          onCancel();
+        }
+      }}
       className="mt-2 flex flex-col gap-2 border-b border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] pb-3"
     >
       <h3 ref={headingRef} tabIndex={-1} className="text-xs font-semibold text-[var(--toolbar-icon)] outline-none">
@@ -160,7 +202,7 @@ export function AccountBlockView({ view, headingRef, rootRef, onSignIn, onSignOu
             </p>
           </div>
           {link?.shown ? <LinkRow link={link} name={view.name} /> : null}
-          {me.admin ? (
+          {me.admin && !view.app ? (
             <a
               href="/#admin"
               target="_blank"
@@ -178,16 +220,17 @@ export function AccountBlockView({ view, headingRef, rootRef, onSignIn, onSignOu
             </Button>
             <SignOutEverywhere onAct={onSignOutEverywhere} busy={view.signingOut} />
           </div>
-          {rowAlert ? <AlertLine>{alertText(rowAlert, view.providers)}</AlertLine> : null}
-          {onDelete ? <DeleteAccountForm view={view} onDelete={onDelete} /> : null}
+          {rowAlert ? <AlertLine>{alertText(rowAlert, view.providers, view.cloud)}</AlertLine> : null}
+          {sessions ? <SessionsSection address={sessions.address} ended={sessions.ended} /> : null}
+          {onDelete && !view.app ? <DeleteAccountForm view={view} onDelete={onDelete} /> : null}
         </div>
       ) : (
         <div className="flex flex-col gap-2">
           {view.providers.map((provider, index) => (
-            <ProviderRow key={provider.id} view={view} index={index} onSignIn={onSignIn} />
+            <ProviderRow key={provider.id} view={view} index={index} onSignIn={onSignIn} onCancel={onCancel} />
           ))}
           {view.alert && alertHome(view.alert, view.providers) === null && view.providers.length === 0 ? (
-            <AlertLine>{alertText(view.alert, view.providers)}</AlertLine>
+            <AlertLine>{alertText(view.alert, view.providers, view.cloud)}</AlertLine>
           ) : null}
         </div>
       )}
@@ -214,11 +257,14 @@ export function AccountBlock({
   link,
   grace,
   groupDeleted,
+  address = "",
 }: {
   account: AccountApi;
   link?: LinkApi;
   grace?: ViewProps["grace"];
   groupDeleted?: boolean;
+  /** The Server row's address: the desktop's sessions are asked of that cloud. */
+  address?: string;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const root = useRef<HTMLElement>(null);
@@ -277,6 +323,8 @@ export function AccountBlock({
       onSignOut={account.signOut}
       onSignOutEverywhere={account.signOutEverywhere}
       onDelete={account.deleteAccount}
+      onCancel={account.cancel}
+      sessions={{ address, ended: account.check }}
     />
   );
 }

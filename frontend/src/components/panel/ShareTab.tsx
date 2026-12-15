@@ -143,11 +143,14 @@ export function ShareTab({ account, link, collab, onReturnFocus, workspace, desk
 
   // The tab shown re-reads who is signed in (ux-notes 14.3); the window focus does the same.
   const checkAccount = account?.check;
+  const watchAccount = account?.watch;
   useEffect(() => {
+    watchAccount?.(visible);
     if (visible) {
       checkAccount?.();
     }
-  }, [visible, checkAccount]);
+    return () => watchAccount?.(false);
+  }, [visible, checkAccount, watchAccount]);
 
   const serverDelete = useServerDelete(collab, workspace?.open ? workspace.name : "", devices?.stopSyncing);
   const serverReason =
@@ -255,7 +258,7 @@ export function ShareTab({ account, link, collab, onReturnFocus, workspace, desk
             serverField
           )
         )}
-        {account ? <AccountBlock account={account} link={link} grace={browserGrace(devices)} groupDeleted={devices?.view?.deleted === true} /> : null}
+        {account ? <AccountBlock account={account} link={link} address={desktop ? server : ""} grace={browserGrace(devices)} groupDeleted={devices?.view?.deleted === true} /> : null}
         <SettingField
           key={collab.name}
           label="Name shown to others"
