@@ -458,3 +458,17 @@ test("s5_c06: a key-up maps to its key whatever modifier is held", () => {
   assert.equal(wireKeyUpOf("PageDown"), "z_minus");
   assert.equal(wireKeyUpOf("a"), null);
 });
+
+test("S5-C15, S5-C16: a Ctrl pointer press asks for the rapid request, a key or device press never does", () => {
+  const pad = source("components/machinePane/JogPad.tsx");
+  const tab = source("components/machinePane/JogTab.tsx");
+  // The pointer press takes Ctrl at its start; the step and the hold both ask with that flag.
+  assert.match(pad, /begin\(arrow, "pointer", event\.timeStamp, event\.pointerId, event\.ctrlKey\)/);
+  assert.match(pad, /padRequest\(latest\.current\.corner, now\.arrow, DEFAULT_STEP\), now\.rapid\)/);
+  // The Space, Enter and device paths ask the plain request.
+  assert.match(pad, /request\(padRequest\(corner, arrow, DEFAULT_STEP\)\)/);
+  assert.doesNotMatch(pad, /begin\(arrow, "space"[^)]*ctrl/i);
+  // The tab forwards the flag to the one session call, which keeps every other check.
+  assert.match(tab, /machines\.jogRequest\(profileId, base\.axis, values\.step, values\.speed, rapid\)/);
+  assert.equal(wireKeyOf({ key: "ArrowUp", ctrlKey: true, altKey: false, metaKey: false, shiftKey: false }), null);
+});

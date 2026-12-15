@@ -115,6 +115,18 @@ impl WasmSession {
         self.session.machine_jog_request_json(id, axis, step, speed)
     }
 
+    /// A Ctrl press: ten times the step at the axis' rapid rate, same answer shape.
+    pub fn machine_jog_rapid_request_json(
+        &self,
+        id: &str,
+        axis: &str,
+        step: &str,
+        speed: &str,
+    ) -> String {
+        self.session
+            .machine_jog_rapid_request_json(id, axis, step, speed)
+    }
+
     /// Takes one jog-device input (`Input` as JSON) at the page's monotonic `now_ms`:
     /// `{"outs":[..],"view":[..]}` (pad presses and releases, disarm causes, the devices' state).
     pub fn machine_devices_json(&mut self, input: &str, now_ms: f64) -> String {

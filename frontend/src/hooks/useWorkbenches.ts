@@ -340,9 +340,11 @@ export function useWorkbenches(editor: EditorSession) {
       jogView: (id: string, link: string) => getSession()?.machine_jog_view_json(id, link) ?? "null",
       /** The typed step and speed of `id` judged and clamped to the last read settings. */
       jogTyped: (id: string, step: string, speed: string) => getSession()?.machine_jog_typed_json(id, step, speed) ?? "null",
-      /** A press on `axis` with the typed values: what to send, or why nothing is sent. */
-      jogRequest: (id: string, axis: string, step: string, speed: string) =>
-        getSession()?.machine_jog_request_json(id, axis, step, speed) ?? "null",
+      /** A press on `axis` with the typed values: what to send, or why nothing is sent; `rapid` is a Ctrl press (S5-C15). */
+      jogRequest: (id: string, axis: string, step: string, speed: string, rapid = false) =>
+        (rapid
+          ? getSession()?.machine_jog_rapid_request_json(id, axis, step, speed)
+          : getSession()?.machine_jog_request_json(id, axis, step, speed)) ?? "null",
       /** One jog-device input (`specs/3q0n` slice 5) at the page's monotonic time: the arm machine's answer. */
       devices: (input: string, nowMs: number) => getSession()?.machine_devices_json(input, nowMs) ?? "null",
       /** The Jog tab's points list of `id` (`specs/3q0n` slice 4c): rows, own points, the homing words. */

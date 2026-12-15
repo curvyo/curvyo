@@ -53,7 +53,7 @@ interface Props {
   corner: Corner;
   /** The request of a press, from the arrow's axis and way: the typed values the session
    * clamped, or the closed step on an older connector; `null` sends nothing (UX 6.4). */
-  request: (base: JogRequest) => JogRequest | null;
+  request: (base: JogRequest, rapid?: boolean) => JogRequest | null;
   /** Set origin here: stores the work position `(x, y)` mm on the page; whether it changed. */
   onSetOrigin: (x: number, y: number) => boolean;
   /** The active page's frame and focus API: the Focus point mode maps presses with it. */
@@ -77,6 +77,8 @@ interface Active {
   arrow: PadKey;
   state: PressState;
   source: "pointer" | "space" | "device";
+  /** Ctrl was down at the pointer press: its step or hold goes at the rapid rate (S5-C15). */
+  rapid: boolean;
   /** The pointer of a pointer press: the ends of other pointers are not this press's end. */
   pointerId: number | null;
   /** The host took the hold; its keep-alives run. */
@@ -131,7 +133,7 @@ export function JogPad({ id, model, corner, request, onSetOrigin, frame, family,
       const [next, effect]: [PressState, PressEffect] = press(now.state, event);
       now.state = next;
       const asks = effect === "step" || effect === "hold";
-      const sent = asks ? latest.current.request(padRequest(latest.current.corner, now.arrow, DEFAULT_STEP)) : null;
+      const sent = asks ? latest.current.request(padRequest(latest.current.corner, now.arrow, DEFAULT_STEP), now.rapid) : null;
       // A press the session refused sends nothing: a step is dropped, a hold ends at once.
       if (effect === "step" && sent !== null) latest.current.jog.step(sent);
       if (effect === "hold" && sent === null) dispatch({ kind: "end" });
@@ -164,10 +166,10 @@ export function JogPad({ id, model, corner, request, onSetOrigin, frame, family,
   );
 
   const begin = useCallback(
-    (arrow: PadKey, source: "pointer" | "space" | "device", at: number, pointerId: number | null = null) => {
+    (arrow: PadKey, source: "pointer" | "space" | "device", at: number, pointerId: number | null = null, rapid = false) => {
       // Only the first press counts; other pointers on the pad are ignored while one holds.
       if (active.current !== null || !enabled) return false;
-      const now: Active = { arrow, state: IDLE, source, pointerId, holding: false, timeout: undefined, interval: undefined };
+      const now: Active = { arrow, state: IDLE, source, rapid, pointerId, holding: false, timeout: undefined, interval: undefined };
       active.current = now;
       setPressed(arrow);
       setJogged(true);
@@ -218,7 +220,7 @@ export function JogPad({ id, model, corner, request, onSetOrigin, frame, family,
   const onPointerDown = (arrow: PadKey) => (event: PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0 || !event.isPrimary) return;
     event.preventDefault();
-    if (begin(arrow, "pointer", event.timeStamp, event.pointerId)) event.currentTarget.setPointerCapture(event.pointerId);
+    if (begin(arrow, "pointer", event.timeStamp, event.pointerId, event.ctrlKey)) event.currentTarget.setPointerCapture(event.pointerId);
   };
   // Up, cancel and lost capture end the press only for the pointer that started it.
   const onPointerEnd = (event: PointerEvent<HTMLButtonElement>) => {

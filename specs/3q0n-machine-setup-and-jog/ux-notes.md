@@ -782,6 +782,7 @@ New: `hooks/useJogDevices.ts` (arm state per device, the idle clocks, the disarm
 - **Typing in a field never jogs:** Step, Speed, Size, every `EntryField`, the rename and add fields, the axis line; nor do the step strip, the tab strip, any radiogroup, the points list or the Devices controls. Their keys keep their own meaning.
 - The keyboard's state line says "pad focused" exactly while the focus is in that set of cells.
 - These keys join `docs/design-system.md` "Keyboard shortcuts established so far" as rows of the Jog tab (D21).
+- **Ctrl on the pad (S5-C15, S5-C16; `Frage w9ng` A, customer 2026-12-15):** a pointer press on an arrow cell with Ctrl held is a rapid jog: a click is one step of ten times the chosen step at the axis's max rate (unknown rate: the Speed field's), a hold is the usual hold at that rate. Pointer only; the keyboard (an arrow with Ctrl still does nothing), hook devices and gamepads are unchanged. No label, hint or tooltip.
 
 ### 9.8 Disarm causes (S5-C7 to S5-C10)
 
