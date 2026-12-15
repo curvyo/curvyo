@@ -4,10 +4,11 @@
 // `lib/relayCredential.ts`; the wasm session takes what they decide.
 
 import { type Prepared, RelayCredentials, TICKET_BODY, TICKET_PATH, readTicket } from "@/lib/relayCredential";
+import type { HostRaw } from "@/lib/accountApp";
 import { readFlag } from "@/lib/account";
 import type { SessionWatch, SyncSessionPort } from "@/lib/syncTransport";
 import { wasmReady } from "@/lib/editorSession";
-import { isTauri } from "@/platform/host";
+import { invoke, isTauri } from "@/platform/host";
 import { normalize_server_address } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import type { WasmDeviceGroup, WasmSession } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
@@ -22,7 +23,21 @@ export function onTicketSignedOut(listener: () => void): () => void {
   return () => signedOutListeners.delete(listener);
 }
 
-async function fetchTicket() {
+/** The desktop's ticket: the host makes the call with its session bearer and answers only the
+ * cloud's own status and body; the bearer never reaches this page. */
+async function hostTicket(address: string) {
+  try {
+    const raw = await invoke<HostRaw>("cloud_ticket", { address });
+    return readTicket(raw.status, raw.body);
+  } catch {
+    return readTicket(0, "");
+  }
+}
+
+async function fetchTicket(address: string) {
+  if (isTauri) {
+    return hostTicket(address);
+  }
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), TICKET_TIMEOUT_MS);
   try {

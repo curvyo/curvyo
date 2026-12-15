@@ -12,7 +12,8 @@ import type { ScannedEntryData, WorkspaceApi } from "@/hooks/useWorkspace";
 import { useSharedTree } from "@/hooks/useSharedTree";
 import { useWorkspaceWriter } from "@/hooks/useWorkspaceWriter";
 import { claimOpenRoom, endedBySwitchOff, openRoomNow, releaseOpenRoom } from "@/lib/backgroundWorkspace";
-import { accessAskDue } from "@/lib/cloudAccess";
+import { AccessAsk } from "@/lib/accessAsk";
+import { relayCredentials } from "@/lib/relayCredentialState";
 import { parseEnded } from "@/lib/endedRecord";
 import { STALL_MS } from "@/lib/stallWatch";
 import { adoptOpenDocument, commitShare, prepareShare } from "@/lib/workspaceShare";
@@ -24,7 +25,6 @@ import {
   join_folder_refusal_text,
   cloud_requires_login_to_add,
   normalize_server_address,
-  server_shown,
   workspace_removed_text,
   devices_no_longer_synced_notice,
   devices_text,
@@ -217,28 +217,21 @@ export function useWorkspaceSync(
   // A workspace link the cloud refused (login required, account disabled) asks again at window
   // focus and every ten minutes: the ended link is dropped and the marker resumes it
   // (`specs/yccg-cloud` ux-notes 15.3). Never in a loop, and local work never waits for it.
-  const accessSince = useRef<number | null>(null);
-  const focused = useRef(false);
+  // A change of the page's session asks at once too: a sign-in readmits what a missing ticket refused.
   useEffect(() => {
-    const onFocus = () => {
-      focused.current = true;
-    };
+    const ask = new AccessAsk((listener) => relayCredentials.onSessionChange(listener));
+    const onFocus = () => ask.focus();
     window.addEventListener("focus", onFocus);
     const timer = window.setInterval(() => {
       const session = getSession();
-      const now = Date.now();
-      if (session === null || !session.has_workspace_link() || session.cloud_access_kind() === "") {
-        accessSince.current = null;
-      } else if (accessSince.current === null) {
-        accessSince.current = now;
-      } else if (accessAskDue(accessSince.current, now, focused.current)) {
-        accessSince.current = now;
+      const refused = session !== null && session.has_workspace_link() && session.cloud_access_kind() !== "";
+      if (ask.tick(refused, Date.now()) && session !== null) {
         session.drop_ended_link();
         void resumeRef.current();
       }
-      focused.current = false;
     }, 1000);
     return () => {
+      ask.dispose();
       window.removeEventListener("focus", onFocus);
       window.clearInterval(timer);
     };
@@ -474,7 +467,7 @@ export function useWorkspaceSync(
           // A cloud that requires a login says what to do, and that the work stays here.
           const text =
             failure === LOGIN_REQUIRED
-              ? cloud_requires_login_to_add(server_shown(server))
+              ? cloud_requires_login_to_add()
               : `Could not share: ${failure}`;
           setShare({ kind: "failed", text });
           return;

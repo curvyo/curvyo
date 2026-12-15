@@ -69,6 +69,8 @@ import { TraceInfoPage } from "@/components/panel/TraceInfoPage";
 import { AccountStatus } from "@/components/panel/AccountBlock";
 import { ShareTab } from "@/components/panel/ShareTab";
 import { useAccount } from "@/hooks/useAccount";
+import { quietWhileUnknown } from "@/lib/sessionRecheck";
+import { useDesktopAccount } from "@/hooks/useDesktopAccount";
 import { useLinkAccount } from "@/hooks/useLinkAccount";
 import type { MembershipApi } from "@/hooks/useMembership";
 import type { CollaborationApi } from "@/hooks/useCollaboration";
@@ -213,7 +215,14 @@ export function PropertiesPanel({
     }
     return open && shareTab;
   }, [open, setOpen, shareTab, doc]);
-  const account = useAccount(collab.cloud, project.replaceThen, revealShare);
+  // A browser on a cloud's own origin asks that origin; the desktop asks its Server row's cloud
+  // through the host (`specs/yccg-cloud` b3). The other of the two is inert.
+  const browserAccount = useAccount(collab.cloud, project.replaceThen, revealShare);
+  const desktopAccount = useDesktopAccount(isTauri ? collab.server : "", {
+    reach: collab.reach,
+    refused: devices.view?.access?.kind === "login-required",
+  });
+  const account = isTauri ? desktopAccount : browserAccount;
   // Link to my account in the Account block (`specs/yccg-cloud` b2): the group's answer is the
   // devices hook's, the cascade reaches every room session.
   const link = useLinkAccount(account, devices, editor.getSession);
@@ -236,6 +245,11 @@ export function PropertiesPanel({
   // dismisses both, and the workspace's own removed block with them (0096 ux-notes 7.2).
   const devicesForTabs: DevicesApi = {
     ...devices,
+    // The desktop's session is not known yet: the group's sign-in alert waits for it.
+    view:
+      devices.view && account.sessionUnknown
+        ? { ...devices.view, access: quietWhileUnknown(devices.view.access, true) }
+        : devices.view,
     signInAgain: account.signInAgain,
     dismissRemoved: () => {
       devices.dismissRemoved();

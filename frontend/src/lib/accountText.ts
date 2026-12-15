@@ -10,6 +10,8 @@ import {
   account_delete_throttled,
   account_delete_unreachable,
   account_refused_text,
+  account_app_texts_json,
+  account_no_key_store_text,
   account_texts_json,
   account_throttled_text,
   devices_text,
@@ -51,6 +53,21 @@ export function accountTexts(): AccountTexts {
   return JSON.parse(account_texts_json()) as AccountTexts;
 }
 
+/** The fixed words of the desktop sign-in and the sessions list. */
+export interface AccountAppTexts {
+  browserNotOpened: string;
+  signInAddress: string;
+  sessions: string;
+  sessionBrowser: string;
+  sessionApp: string;
+  showAll: string;
+  revokeTooltip: string;
+}
+
+export function accountAppTexts(): AccountAppTexts {
+  return JSON.parse(account_app_texts_json()) as AccountAppTexts;
+}
+
 /** The sentence under the Link row for the answer or failure that ended it. */
 export function linkAlertText(alert: LinkAlert): string {
   const t = accountTexts();
@@ -69,7 +86,7 @@ export function linkAlertText(alert: LinkAlert): string {
 }
 
 /** The sentence of an alert; `providers` name the provider the alert is about. */
-export function alertText(alert: Alert, providers: readonly Provider[]): string {
+export function alertText(alert: Alert, providers: readonly Provider[], cloud = ""): string {
   const t = accountTexts();
   switch (alert.kind) {
     case "refused":
@@ -83,6 +100,8 @@ export function alertText(alert: Alert, providers: readonly Provider[]): string 
       return account_throttled_text(alert.wait);
     case "notConnected":
       return devices_text("not-connected");
+    case "noKeyStore":
+      return account_no_key_store_text(cloud);
     case "signOutFailed":
       return alert.offline ? devices_text("not-connected") : t.signOutFailed;
     default:

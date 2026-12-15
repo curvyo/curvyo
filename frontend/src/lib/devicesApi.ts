@@ -261,6 +261,21 @@ export function plainDevicesView(
   };
 }
 
+/** The name of this device a group built again must keep (b3 UX second pass, D): the own row's
+ * label of the group it replaces, `""` when that row has none (Rust's fallback "A device"). A
+ * group the cloud refused was never online, so its list does not hold the name yet. */
+export function ownLabelToKeep(viewJson: string): string {
+  try {
+    const parsed = JSON.parse(viewJson) as { rows?: { own?: boolean; label?: string }[] };
+    const label = parsed.rows?.find((row) => row.own)?.label ?? "";
+    return label === UNNAMED_DEVICE ? "" : label;
+  } catch {
+    return "";
+  }
+}
+
+const UNNAMED_DEVICE = "A device";
+
 /** How long after a re-check of a refused group the own row keeps its last state word. */
 export const RECHECK_KEEP_MS = 5000;
 
@@ -268,7 +283,8 @@ export const RECHECK_KEEP_MS = 5000;
  * The view to show while a refused group is read again (b2a, S6): the re-read group answers one
  * view with the own row's state word blank, and the word would go and come back on each window
  * focus. While `recheckStarted` (ms, or `null`) is less than `RECHECK_KEEP_MS` old, an own row
- * whose word turned blank keeps the word it had.
+ * whose word turned blank keeps the word it had. A group the cloud admitted (`online`) is no
+ * re-check that is refused again: the word leaves at once (b3 UX second pass, A).
  */
 export function keepLastWord(
   previous: DevicesView | null,
@@ -276,7 +292,7 @@ export function keepLastWord(
   recheckStarted: number | null,
   now: number,
 ): DevicesView | null {
-  if (!previous || !next || recheckStarted === null || now - recheckStarted >= RECHECK_KEEP_MS) {
+  if (!previous || !next || next.online || recheckStarted === null || now - recheckStarted >= RECHECK_KEEP_MS) {
     return next;
   }
   const before = previous.rows.find((row) => row.own)?.seen ?? "";

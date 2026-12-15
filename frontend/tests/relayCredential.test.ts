@@ -196,6 +196,74 @@ test("the desktop never asks and presents who it is", async () => {
   assert.equal(credentials.groupRoom, "6e".repeat(16));
 });
 
+test("b3: a desktop with a session of the cloud presents a ticket there and only there", async () => {
+  const { credentials, calls } = rig({ desktop: true }, [TICKET, TICKET]);
+  credentials.setGroup("6e".repeat(16), ORIGIN);
+  credentials.setPlace(true, ORIGIN);
+  credentials.setSession(true);
+  const own = await credentials.prepare(ORIGIN);
+  assert.notEqual(own, "retry");
+  if (own !== "retry") {
+    assert.equal(own.who, "desktop");
+    assert.equal(own.ticket.length, 32);
+    assert.equal(own.account.length, 16);
+    assert.equal(own.group, "6e".repeat(16));
+  }
+  const foreign = await credentials.prepare(ELSEWHERE);
+  assert.notEqual(foreign, "retry");
+  if (foreign !== "retry") {
+    assert.equal(foreign.ticket.length, 0);
+    assert.equal(foreign.who, "desktop");
+  }
+  assert.equal(calls.fetches, 1, "one ticket for one connection");
+});
+
+test("b3: a desktop whose session ended is the one that says so, and one without a session is not", async () => {
+  const ended = rig({ desktop: true, hadSession: () => true }, [{ kind: "signed-out" }]);
+  ended.credentials.setGroup("");
+  ended.credentials.setPlace(true, ORIGIN);
+  ended.credentials.setSession(true);
+  const first = await ended.credentials.prepare(ORIGIN);
+  assert.notEqual(first, "retry");
+  if (first !== "retry") {
+    assert.equal(first.who, "ended");
+    assert.equal(first.ticket.length, 0);
+  }
+  assert.equal(ended.calls.signedOut, 1);
+  const plain = rig({ desktop: true });
+  plain.credentials.setGroup("");
+  plain.credentials.setPlace(true, ORIGIN);
+  plain.credentials.setSession(false);
+  const second = await plain.credentials.prepare(ORIGIN);
+  assert.notEqual(second, "retry");
+  if (second !== "retry") {
+    assert.equal(second.who, "desktop");
+  }
+  assert.equal(plain.calls.fetches, 0);
+});
+
+test("b3: the ticket request is told which cloud's relay it is for", async () => {
+  const asked: string[] = [];
+  const credentials = new RelayCredentials(
+    {
+      fetchTicket: async (address) => {
+        asked.push(address);
+        return TICKET;
+      },
+      desktop: true,
+      hadSession: () => false,
+      onSignedOut: () => undefined,
+      sameServer: (a, b) => a === b,
+    },
+    20,
+  );
+  credentials.setGroup("");
+  credentials.setPlace(true, ORIGIN);
+  credentials.setSession(true);
+  await credentials.prepare(ORIGIN);
+  assert.deepEqual(asked, [ORIGIN]);
+});
+
 test("S3: a ticket is fetched only for the relay of this page's own cloud", async () => {
   const { credentials, calls } = rig({}, [TICKET, TICKET]);
   credentials.setPlace(true, ORIGIN);

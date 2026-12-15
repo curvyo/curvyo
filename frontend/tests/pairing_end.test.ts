@@ -131,6 +131,8 @@ test("S6: a re-check in progress keeps the own row's last word, and only for a s
   assert.equal(kept.rows[1].seen, "Online");
   assert.equal(api.keepLastWord(before, blank, null, 2000), blank, "no re-check: the blank word shows");
   assert.equal(api.keepLastWord(before, blank, 1000, 1000 + api.RECHECK_KEEP_MS), blank, "after the keep time");
+  const admitted = { ...blank, online: true };
+  assert.equal(api.keepLastWord(before, admitted, 1000, 2000), admitted, "an admitted group drops the refusal word at once");
   const changed = group(row("Online"));
   assert.equal(api.keepLastWord(before, changed, 1000, 2000), changed, "a new word replaces the old one");
 });
@@ -140,4 +142,19 @@ test("S6: the state line is always in the markup, empty without a word", () => {
     html(react.createElement(devicesBlock.DeviceStateLine as never, { word } as never)).replace(/<!-- -->/g, "");
   assert.match(line("Login required"), /<p[^>]*role="status"[^>]*aria-live="polite"[^>]*>Login required<\/p>/);
   assert.match(line(""), /<p[^>]*role="status"[^>]*aria-live="polite"[^>]*><\/p>/);
+});
+
+test("D: a group built again keeps the device name of the one it replaces", () => {
+  const view = (label: string) => JSON.stringify({ rows: [{ own: false, label: "Other" }, { own: true, label }] });
+  assert.equal(api.ownLabelToKeep(view("navi")), "navi");
+  assert.equal(api.ownLabelToKeep(view("A device")), "", "Rust's fallback is no name");
+  assert.equal(api.ownLabelToKeep("not json"), "");
+  assert.equal(api.ownLabelToKeep(JSON.stringify({ rows: [] })), "");
+});
+
+test("C: one alert only when the cloud refused the pairing's group", () => {
+  assert.equal(end.accessAlertShown({ phase: "failed", problem: "not-added", reason: "login-required" }), false);
+  assert.equal(end.accessAlertShown({ phase: "failed", problem: "not-added" }), true);
+  assert.equal(end.accessAlertShown({ phase: "code" }), true);
+  assert.equal(end.accessAlertShown(null), true);
 });

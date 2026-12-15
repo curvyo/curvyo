@@ -12,7 +12,7 @@ import type { WorkspaceApi } from "@/hooks/useWorkspace";
 import { useFontSync } from "@/hooks/useFontSync";
 import { type OfferedWorkspace, useSyncedWorkspaces } from "@/hooks/useSyncedWorkspaces";
 import type { WorkspaceSyncApi } from "@/hooks/useWorkspaceSync";
-import { type DevicesApi, type DevicesView, type LibrarySyncApi, type PairingView, type SyncedFolder, keepLastWord, plainDevicesView } from "@/lib/devicesApi";
+import { type DevicesApi, type DevicesView, type LibrarySyncApi, type PairingView, type SyncedFolder, keepLastWord, ownLabelToKeep, plainDevicesView } from "@/lib/devicesApi";
 import { stampRefusal } from "@/lib/pairingEnd";
 import {
   decodeLibrarySync,
@@ -21,7 +21,7 @@ import {
   type LibrarySyncView,
 } from "@/lib/librarySyncView";
 import { openRoomNow, setGroupWorkspaces } from "@/lib/backgroundWorkspace";
-import { accessAskDue } from "@/lib/cloudAccess";
+import { AccessAsk } from "@/lib/accessAsk";
 import { flushMaterialWrites } from "@/lib/materialsFile";
 import { flushCncToolWrites } from "@/lib/cncToolsFile";
 import { flushGeneratorPresetWrites } from "@/lib/generatorPresetsFile";
@@ -443,8 +443,8 @@ export function useDevices(
   /** When the cloud refused the group (login required, account disabled) and it was asked again
    * last (ms), `null` while it admits it. A refused group is asked again at window focus and
    * every ten minutes, never in a loop (`specs/yccg-cloud` ux-notes 15.3). */
-  const accessSinceRef = useRef<number | null>(null);
-  const focusedRef = useRef(false);
+  const accessAskRef = useRef<AccessAsk | null>(null);
+  accessAskRef.current ??= new AccessAsk((listener) => relayCredentials.onSessionChange(listener));
   const [linkOutcome, setLinkOutcome] = useState<{ id: number; word: string } | null>(null);
   const linkPendingRef = useRef(false);
 
@@ -488,7 +488,12 @@ export function useDevices(
     await wasmReady();
     let fresh: WasmDeviceGroup | null = null;
     try {
-      fresh = resumeFrom(saved, keys);
+      const label = ownLabelToKeep(old.view_json(-new Date().getTimezoneOffset(), "[]"));
+      const built = resumeFrom(saved, keys);
+      fresh = built;
+      if (built && label !== "") {
+        built.set_own_label(label);
+      }
     } catch {
       // The refused group stays as it is; the next revive tries again.
     }
@@ -730,16 +735,12 @@ export function useDevices(
         syncedRef.current.slow();
         // The cloud refused this device: it asks again at focus and every ten minutes.
         const now = Date.now();
-        if (group.access_kind() === "") {
-          accessSinceRef.current = null;
-        } else if (accessSinceRef.current === null) {
-          accessSinceRef.current = now;
-        } else if (accessAskDue(accessSinceRef.current, now, focusedRef.current)) {
-          accessSinceRef.current = now;
+        if (accessAskRef.current?.tick(group.access_kind() !== "", now)) {
           recheckRef.current = now;
           void reviveGroup();
+          // The background workspaces the cloud refused ask with it (a sign-in readmits them).
+          syncedRef.current.networkBack();
         }
-        focusedRef.current = false;
         if (group.removed()) {
           void syncedRef.current.stopAll();
           void invoke("remove_device_group").catch(() => undefined);
@@ -749,7 +750,7 @@ export function useDevices(
     }, TICK_MS);
     const onOnline = () => retryNow();
     const onFocus = () => {
-      focusedRef.current = true;
+      accessAskRef.current?.focus();
       // A workspace the cloud refused asks again at focus too.
       syncedRef.current.networkBack();
     };

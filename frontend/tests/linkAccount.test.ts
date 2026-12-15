@@ -20,15 +20,14 @@ import {
 } from "../src/lib/linkAccount.ts";
 
 const GROUP = "6e".repeat(16);
-const FACTS: LinkFacts = { signedIn: true, desktop: false, groupRoom: GROUP, linkedGroup: null };
+const FACTS: LinkFacts = { signedIn: true, groupRoom: GROUP, linkedGroup: null };
 
 test("the row shows for a signed-in browser whose group is not the account's", () => {
   assert.equal(linkShown(FACTS), true);
   assert.equal(linkShown({ ...FACTS, linkedGroup: "ab".repeat(16) }), true, "another group is linked: the cloud says no on the press");
 });
 
-test("the row never shows on the desktop, signed out, in no group or before the cloud answered", () => {
-  assert.equal(linkShown({ ...FACTS, desktop: true }), false);
+test("the row never shows signed out, in no group or before the cloud answered (a signed-in desktop is as a browser, b3)", () => {
   assert.equal(linkShown({ ...FACTS, signedIn: false }), false);
   assert.equal(linkShown({ ...FACTS, groupRoom: "" }), false);
   assert.equal(linkShown({ ...FACTS, linkedGroup: undefined }), false);

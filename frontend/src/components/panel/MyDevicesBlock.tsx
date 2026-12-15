@@ -23,6 +23,7 @@ import {
   devices_text,
   key_backup_text,
   library_word,
+  membership_word,
   sharing_word,
 } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { Button } from "@/components/ui/button";
@@ -30,7 +31,7 @@ import { SECTION_HEADING } from "@/components/ui/looks";
 import { Tooltip } from "@/components/ui/tooltip";
 import { AccessAlert, GraceLine, SignInAgainButton } from "@/components/panel/CloudAccessLines";
 import { AlertLine } from "@/components/ui/notice";
-import { accessAlertQuiet } from "@/lib/pairingEnd";
+import { accessAlertQuiet, accessAlertShown } from "@/lib/pairingEnd";
 
 interface MyDevicesBlockProps {
   devices: DevicesApi;
@@ -118,7 +119,12 @@ function DeviceRowView({
       onDoubleClick={() => setRenaming(row.own)}
     >
       {row.label}
-      {row.own ? <span className={`${MUTED} ml-1`}>this device</span> : null}
+      {row.own ? (
+        <>
+          {" "}
+          <span className={MUTED}>{membership_word("this-device")}</span>
+        </>
+      ) : null}
     </p>
   );
   const text = (
@@ -363,8 +369,7 @@ export function MyDevicesBlock({ devices: given, server, reason, onReturnFocus, 
                 <Monitor {...GLYPH} className="shrink-0 text-[var(--toolbar-icon)]" />
               )}
               <p className="truncate text-sm text-[var(--toolbar-icon)]">
-                {row.label}
-                <span className={`${MUTED} ml-1`}>this device</span>
+                {row.label} <span className={MUTED}>{membership_word("this-device")}</span>
               </p>
             </li>
           ),
@@ -387,7 +392,11 @@ export function MyDevicesBlock({ devices: given, server, reason, onReturnFocus, 
         : null}
       {view ? (
         <>
-          <AccessAlert access={view.access} scope="group" quiet={accessAlertQuiet(openerBlock)} />
+          <AccessAlert
+            access={accessAlertShown(openerBlock) ? view.access : null}
+            scope="group"
+            quiet={accessAlertQuiet(openerBlock)}
+          />
           {view.access?.signInAgain && devices.signInAgain ? <SignInAgainButton onPress={devices.signInAgain} /> : null}
           {view.access === null || view.access === undefined ? (
             <GraceLine grace={view.grace} text={view.grace?.line ?? ""} />

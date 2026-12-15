@@ -56,7 +56,7 @@ export function OpenerBlock({ devices, view, server }: { devices: DevicesApi; vi
     return (
       <div className="flex flex-col gap-2">
         <AlertLine>
-          {refusedByCloud ? cloud_requires_login_to_add(server_shown(server)) : view.text}
+          {refusedByCloud ? cloud_requires_login_to_add() : view.text}
         </AlertLine>
         <div className="flex flex-wrap gap-2">
           <Button icon={X} className="min-w-[76px]" onClick={devices.closePairing}>
