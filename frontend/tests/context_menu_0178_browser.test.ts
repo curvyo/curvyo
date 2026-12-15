@@ -299,7 +299,12 @@ test("0178: the Edit group in Select and Node, Paste at the pointer, one step ea
     const far = P(0.9, 0.1);
     const farBefore = await clip(s, far, 30);
     await rightClick(s, spot);
-    assert.equal(byText(await menuRows(s))["Paste"].disabled, false, "criterion 4: Paste enabled with objects held");
+    {
+    // On failure, say what the copy left behind: its notice and whether the clipboard write was refused.
+    const notices = (await s.evaluate(`[...document.querySelectorAll('[role=status], [role=alert]')].map((e) => e.textContent).join(' | ')`)) as string;
+    const perm = (await s.evaluate(`navigator.permissions.query({ name: 'clipboard-write' }).then((p) => p.state, (e) => String(e))`)) as string;
+    assert.equal(byText(await menuRows(s))["Paste"].disabled, false, `criterion 4: Paste enabled with objects held (notices: ${notices}; clipboard-write: ${perm})`);
+  }
     assert.ok(!(await menuRows(s))!.some((x) => x.text === "Paste as new object"), "criterion 5: not with objects held");
     await pressItem(s, "Paste");
     assert.equal(await historyCount(s), h0 + 1, "criterion 7: Paste is one step");
