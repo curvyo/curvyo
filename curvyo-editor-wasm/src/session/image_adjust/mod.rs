@@ -22,6 +22,8 @@ mod rows_view;
 #[cfg(test)]
 mod slice2_tests;
 #[cfg(test)]
+mod slice3_tests;
+#[cfg(test)]
 pub(in crate::session) mod tests;
 mod view;
 

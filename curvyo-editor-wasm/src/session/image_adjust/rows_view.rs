@@ -50,6 +50,8 @@ pub(super) fn field_views(step: ManualStep) -> Vec<StepFieldView> {
                 unit: spec.unit,
                 value: spec.shown(value),
                 decimals: decimals(spec.per_unit),
+                min: spec.shown(spec.min),
+                max: spec.shown(spec.max),
                 range: spec.range_text.to_owned(),
             })
         })
@@ -172,13 +174,19 @@ pub(super) fn manual_row(
             if let (ManualStep::Resize { .. }, Some((width, _)), Some(field)) =
                 (step, size, fields.first_mut())
             {
-                field.range = resize_range_text(width.clamp(16, 8_192));
+                let width = width.clamp(16, 8_192);
+                field.range = resize_range_text(width);
+                field.max = f64::from(width);
             }
             // A Crop field's range as it stands (UX review UX-2).
             if let ManualStep::Crop { pct } = step {
                 for field in &mut fields {
                     if let Some(text) = curvyo_ui_core::crop_range_text(pct, field.key) {
                         field.range = text;
+                    }
+                    if let Some((min, max)) = curvyo_ui_core::crop_range(pct, field.key) {
+                        field.min = f64::from(min);
+                        field.max = f64::from(max);
                     }
                 }
             }

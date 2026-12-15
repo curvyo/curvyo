@@ -1,0 +1,836 @@
+{
+  "add_geometry": [
+    {
+      "kind": "crop",
+      "name": "Add Crop"
+    },
+    {
+      "kind": "resize",
+      "name": "Add Resize"
+    },
+    {
+      "kind": "upscale",
+      "name": "Add Upscale"
+    },
+    {
+      "kind": "ai_denoise",
+      "name": "Add AI denoise"
+    },
+    {
+      "kind": "remove_background",
+      "name": "Add Remove background"
+    }
+  ],
+  "add_tone": [
+    {
+      "kind": "channel_mix",
+      "name": "Add Channel mix"
+    },
+    {
+      "kind": "denoise",
+      "name": "Add Denoise"
+    },
+    {
+      "kind": "laser_grey",
+      "name": "Add Laser grey"
+    },
+    {
+      "kind": "levels",
+      "name": "Add Levels"
+    },
+    {
+      "kind": "curves",
+      "name": "Add Curves"
+    },
+    {
+      "kind": "local_contrast",
+      "name": "Add Local contrast"
+    },
+    {
+      "kind": "contours",
+      "name": "Add Contours"
+    },
+    {
+      "kind": "sharpen",
+      "name": "Add Sharpen"
+    }
+  ],
+  "background": null,
+  "before_after_open": false,
+  "clone_row": null,
+  "crop_bar_row": 0,
+  "derived": null,
+  "dither": {
+    "dither": "threshold",
+    "mode_field": {
+      "field": "threshold",
+      "label": "Threshold",
+      "range": "Threshold is 0 to 100 %.",
+      "unit": "%",
+      "value": 50.0
+    },
+    "modes": [
+      {
+        "label": "Threshold",
+        "value": "threshold"
+      },
+      {
+        "label": "Ordered",
+        "value": "ordered"
+      },
+      {
+        "label": "Floyd-Steinberg",
+        "value": "floyd_steinberg"
+      },
+      {
+        "label": "Jarvis",
+        "value": "jarvis"
+      },
+      {
+        "label": "Atkinson",
+        "value": "atkinson"
+      },
+      {
+        "label": "Stucki",
+        "value": "stucki"
+      },
+      {
+        "label": "Grey",
+        "value": "grey"
+      },
+      {
+        "label": "Halftone dots",
+        "value": "halftone"
+      },
+      {
+        "label": "Line screen",
+        "value": "line_screen"
+      }
+    ],
+    "screen_fields": []
+  },
+  "memory_line": null,
+  "notice": null,
+  "paste_enabled": false,
+  "presets": [
+    {
+      "cell": "Laser (auto)",
+      "key": "laser_auto",
+      "name": "Laser (auto)",
+      "open_group": false,
+      "pressed": false,
+      "tooltip": "Laser (auto) · Dither: by picture"
+    },
+    {
+      "cell": "Photo",
+      "key": "photo",
+      "name": "Photo (detailed)",
+      "open_group": false,
+      "pressed": false,
+      "tooltip": "Photo (detailed) · Dither: Jarvis"
+    },
+    {
+      "cell": "Graphics",
+      "key": "graphics",
+      "name": "Graphics (flat areas)",
+      "open_group": false,
+      "pressed": false,
+      "tooltip": "Graphics (flat areas) · Dither: Ordered"
+    },
+    {
+      "cell": "Black and white",
+      "key": "black_white",
+      "name": "Black and white (hard edges)",
+      "open_group": false,
+      "pressed": false,
+      "tooltip": "Black and white (hard edges) · Dither: Threshold 50 %"
+    },
+    {
+      "cell": "Line art",
+      "key": "line_art",
+      "name": "Line art (outlines and handwriting)",
+      "open_group": false,
+      "pressed": false,
+      "tooltip": "Line art (outlines and handwriting) · Dither: Threshold 50 %"
+    },
+    {
+      "cell": "Expert",
+      "key": "expert",
+      "name": "Expert",
+      "open_group": false,
+      "pressed": true,
+      "tooltip": "Expert · Dither unchanged"
+    },
+    {
+      "cell": "Dot raster",
+      "key": "dot_raster",
+      "name": "Dot raster (round dots)",
+      "open_group": false,
+      "pressed": false,
+      "tooltip": "Dot raster (round dots) · Dither: Halftone"
+    },
+    {
+      "cell": "Newspaper",
+      "key": "newspaper",
+      "name": "Newspaper (retro screen)",
+      "open_group": false,
+      "pressed": false,
+      "tooltip": "Newspaper (retro screen) · Dither: Lines"
+    }
+  ],
+  "restore_enabled": true,
+  "state_line": null,
+  "steps": [
+    {
+      "accessible_name": "Crop, Left 0 %, Top 0 %, Width 100 %, Height 100 %",
+      "body": null,
+      "down": false,
+      "enabled": true,
+      "fields": [
+        {
+          "decimals": 0,
+          "key": "left_pct",
+          "label": "Left",
+          "max": 0.0,
+          "min": 0.0,
+          "range": "Left is 0 to 0 %.",
+          "unit": "%",
+          "value": 0.0
+        },
+        {
+          "decimals": 0,
+          "key": "top_pct",
+          "label": "Top",
+          "max": 0.0,
+          "min": 0.0,
+          "range": "Top is 0 to 0 %.",
+          "unit": "%",
+          "value": 0.0
+        },
+        {
+          "decimals": 0,
+          "key": "width_pct",
+          "label": "Width",
+          "max": 100.0,
+          "min": 1.0,
+          "range": "Width is 1 to 100 %.",
+          "unit": "%",
+          "value": 100.0
+        },
+        {
+          "decimals": 0,
+          "key": "height_pct",
+          "label": "Height",
+          "max": 100.0,
+          "min": 1.0,
+          "range": "Height is 1 to 100 %.",
+          "unit": "%",
+          "value": 100.0
+        }
+      ],
+      "histogram": null,
+      "index": 0,
+      "kind": "crop",
+      "line": "Left 0 %, Top 0 %, Width 100 %, Height 100 %",
+      "name": "Crop",
+      "preset_in_use": false,
+      "unknown": false,
+      "up": false
+    },
+    {
+      "accessible_name": "Resize, Width 40 px",
+      "body": {
+        "height_px": 20,
+        "kind": "resize",
+        "line": "Working image 40 × 20 px"
+      },
+      "down": false,
+      "enabled": true,
+      "fields": [
+        {
+          "decimals": 0,
+          "key": "width_px",
+          "label": "Width",
+          "max": 40.0,
+          "min": 16.0,
+          "range": "Width is 16 to 40 px.",
+          "unit": "px",
+          "value": 40.0
+        }
+      ],
+      "histogram": null,
+      "index": 1,
+      "kind": "resize",
+      "line": "Width 40 px",
+      "name": "Resize",
+      "preset_in_use": false,
+      "unknown": false,
+      "up": false
+    },
+    {
+      "accessible_name": "Channel mix, Red 21 %, Green 72 %, Blue 7 %",
+      "body": {
+        "kind": "channel_mix",
+        "presets": [
+          {
+            "cell": "Luminance",
+            "name": "Luminance",
+            "pressed": true
+          },
+          {
+            "cell": "Red",
+            "name": "Red filter",
+            "pressed": false
+          },
+          {
+            "cell": "Green",
+            "name": "Green filter",
+            "pressed": false
+          },
+          {
+            "cell": "Blue",
+            "name": "Blue filter",
+            "pressed": false
+          }
+        ]
+      },
+      "down": true,
+      "enabled": true,
+      "fields": [
+        {
+          "decimals": 0,
+          "key": "red_pct",
+          "label": "Red",
+          "max": 200.0,
+          "min": -200.0,
+          "range": "Red is -200 to 200 %.",
+          "unit": "%",
+          "value": 21.0
+        },
+        {
+          "decimals": 0,
+          "key": "green_pct",
+          "label": "Green",
+          "max": 200.0,
+          "min": -200.0,
+          "range": "Green is -200 to 200 %.",
+          "unit": "%",
+          "value": 72.0
+        },
+        {
+          "decimals": 0,
+          "key": "blue_pct",
+          "label": "Blue",
+          "max": 200.0,
+          "min": -200.0,
+          "range": "Blue is -200 to 200 %.",
+          "unit": "%",
+          "value": 7.0
+        }
+      ],
+      "histogram": null,
+      "index": 2,
+      "kind": "channel_mix",
+      "line": "Red 21 %, Green 72 %, Blue 7 %",
+      "name": "Channel mix",
+      "preset_in_use": false,
+      "unknown": false,
+      "up": false
+    },
+    {
+      "accessible_name": "Denoise, Strength 30 %, Detail kept 60 %",
+      "body": null,
+      "down": true,
+      "enabled": true,
+      "fields": [
+        {
+          "decimals": 0,
+          "key": "strength_pct",
+          "label": "Strength",
+          "max": 100.0,
+          "min": 0.0,
+          "range": "Strength is 0 to 100 %.",
+          "unit": "%",
+          "value": 30.0
+        },
+        {
+          "decimals": 0,
+          "key": "detail_pct",
+          "label": "Detail kept",
+          "max": 100.0,
+          "min": 0.0,
+          "range": "Detail kept is 0 to 100 %.",
+          "unit": "%",
+          "value": 60.0
+        }
+      ],
+      "histogram": null,
+      "index": 3,
+      "kind": "denoise",
+      "line": "Strength 30 %, Detail kept 60 %",
+      "name": "Denoise",
+      "preset_in_use": false,
+      "unknown": false,
+      "up": true
+    },
+    {
+      "accessible_name": "Laser grey, Radius 0.40 mm, Colour contrast 60 %",
+      "body": null,
+      "down": true,
+      "enabled": true,
+      "fields": [
+        {
+          "decimals": 2,
+          "key": "radius_um",
+          "label": "Radius",
+          "max": 20.0,
+          "min": 0.05,
+          "range": "Radius is 0.05 to 20.00 mm.",
+          "unit": "mm",
+          "value": 0.4
+        },
+        {
+          "decimals": 0,
+          "key": "contrast_pct",
+          "label": "Colour contrast",
+          "max": 100.0,
+          "min": 0.0,
+          "range": "Colour contrast is 0 to 100 %.",
+          "unit": "%",
+          "value": 60.0
+        }
+      ],
+      "histogram": null,
+      "index": 4,
+      "kind": "laser_grey",
+      "line": "Radius 0.40 mm, Colour contrast 60 %",
+      "name": "Laser grey",
+      "preset_in_use": false,
+      "unknown": false,
+      "up": true
+    },
+    {
+      "accessible_name": "Levels, Black 0 %, White 100 %, Gamma 1.00",
+      "body": null,
+      "down": true,
+      "enabled": true,
+      "fields": [
+        {
+          "decimals": 0,
+          "key": "black_pct",
+          "label": "Black",
+          "max": 98.0,
+          "min": 0.0,
+          "range": "Black point is 0 to 98 %.",
+          "unit": "%",
+          "value": 0.0
+        },
+        {
+          "decimals": 0,
+          "key": "white_pct",
+          "label": "White",
+          "max": 100.0,
+          "min": 2.0,
+          "range": "White point is 2 to 100 %.",
+          "unit": "%",
+          "value": 100.0
+        },
+        {
+          "decimals": 2,
+          "key": "gamma_centi",
+          "label": "Gamma",
+          "max": 4.0,
+          "min": 0.1,
+          "range": "Gamma is 0.10 to 4.00.",
+          "unit": "",
+          "value": 1.0
+        }
+      ],
+      "histogram": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        51,
+        102,
+        153,
+        153,
+        51,
+        102,
+        204,
+        102,
+        102,
+        102,
+        102,
+        102,
+        102,
+        102,
+        102,
+        153,
+        51,
+        102,
+        102,
+        102,
+        102,
+        102,
+        102,
+        51,
+        153,
+        102,
+        51,
+        153,
+        102,
+        102,
+        153,
+        102,
+        102,
+        153,
+        153,
+        102,
+        153,
+        153,
+        102,
+        204,
+        153,
+        102,
+        204,
+        153,
+        153,
+        204,
+        153,
+        153,
+        204,
+        204,
+        153,
+        204,
+        204,
+        153,
+        255,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        204,
+        255,
+        153,
+        204,
+        204,
+        153,
+        204,
+        204,
+        153,
+        153,
+        204,
+        153,
+        153,
+        204,
+        102,
+        153,
+        204,
+        102,
+        153,
+        153,
+        102,
+        153,
+        153,
+        102,
+        102,
+        255,
+        102,
+        102,
+        102,
+        102,
+        153,
+        153,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "index": 5,
+      "kind": "levels",
+      "line": "Black 0 %, White 100 %, Gamma 1.00",
+      "name": "Levels",
+      "preset_in_use": false,
+      "unknown": false,
+      "up": true
+    },
+    {
+      "accessible_name": "Local contrast, Radius 3.0 mm, Amount 50 %",
+      "body": null,
+      "down": true,
+      "enabled": true,
+      "fields": [
+        {
+          "decimals": 1,
+          "key": "radius_um",
+          "label": "Radius",
+          "max": 20.0,
+          "min": 0.2,
+          "range": "Radius is 0.2 to 20.0 mm.",
+          "unit": "mm",
+          "value": 3.0
+        },
+        {
+          "decimals": 0,
+          "key": "amount_pct",
+          "label": "Amount",
+          "max": 200.0,
+          "min": 0.0,
+          "range": "Amount is 0 to 200 %.",
+          "unit": "%",
+          "value": 50.0
+        }
+      ],
+      "histogram": null,
+      "index": 6,
+      "kind": "local_contrast",
+      "line": "Radius 3.0 mm, Amount 50 %",
+      "name": "Local contrast",
+      "preset_in_use": false,
+      "unknown": false,
+      "up": true
+    },
+    {
+      "accessible_name": "Contours, Line width 0.30 mm, Sensitivity 50 %",
+      "body": null,
+      "down": true,
+      "enabled": true,
+      "fields": [
+        {
+          "decimals": 2,
+          "key": "width_um",
+          "label": "Line width",
+          "max": 2.0,
+          "min": 0.05,
+          "range": "Line width is 0.05 to 2.00 mm.",
+          "unit": "mm",
+          "value": 0.3
+        },
+        {
+          "decimals": 0,
+          "key": "sensitivity_pct",
+          "label": "Sensitivity",
+          "max": 100.0,
+          "min": 0.0,
+          "range": "Sensitivity is 0 to 100 %.",
+          "unit": "%",
+          "value": 50.0
+        }
+      ],
+      "histogram": null,
+      "index": 7,
+      "kind": "contours",
+      "line": "Line width 0.30 mm, Sensitivity 50 %",
+      "name": "Contours",
+      "preset_in_use": false,
+      "unknown": false,
+      "up": true
+    },
+    {
+      "accessible_name": "Sharpen, Radius 0.10 mm, Amount 100 %, Threshold 0 %",
+      "body": null,
+      "down": false,
+      "enabled": true,
+      "fields": [
+        {
+          "decimals": 2,
+          "key": "radius_um",
+          "label": "Radius",
+          "max": 5.0,
+          "min": 0.05,
+          "range": "Radius is 0.05 to 5.00 mm.",
+          "unit": "mm",
+          "value": 0.1
+        },
+        {
+          "decimals": 0,
+          "key": "amount_pct",
+          "label": "Amount",
+          "max": 500.0,
+          "min": 0.0,
+          "range": "Amount is 0 to 500 %.",
+          "unit": "%",
+          "value": 100.0
+        },
+        {
+          "decimals": 0,
+          "key": "threshold_pct",
+          "label": "Threshold",
+          "max": 50.0,
+          "min": 0.0,
+          "range": "Threshold is 0 to 50 %.",
+          "unit": "%",
+          "value": 0.0
+        }
+      ],
+      "histogram": null,
+      "index": 8,
+      "kind": "sharpen",
+      "line": "Radius 0.10 mm, Amount 100 %, Threshold 0 %",
+      "name": "Sharpen",
+      "preset_in_use": false,
+      "unknown": false,
+      "up": true
+    }
+  ],
+  "stored_results": null,
+  "strength": null
+}

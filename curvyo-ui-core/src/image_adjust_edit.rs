@@ -165,8 +165,10 @@ pub fn edit_field(
 }
 
 /// The range Crop field `key` takes in a crop of `pct` as it stands (criterion 5, UX review
-/// UX-2): Left and Top 0 to 100 minus Width or Height, Width and Height 1 to 100 minus Left or Top.
-fn crop_range([left, top, width, height]: [u8; 4], key: &str) -> Option<(u8, u8)> {
+/// UX-2): Left and Top 0 to 100 minus Width or Height, Width and Height 1 to 100 minus Left or Top;
+/// `None` for a key that is no Crop field.
+#[must_use]
+pub fn crop_range([left, top, width, height]: [u8; 4], key: &str) -> Option<(u8, u8)> {
     Some(match key {
         "left_pct" => (0, 100 - width.min(100)),
         "top_pct" => (0, 100 - height.min(100)),
