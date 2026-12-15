@@ -177,6 +177,9 @@ async function launch() {
   const vite = startVite(PORT, FRONTEND);
   await waitFor("vite", async () => ((await fetch(ORIGIN)).ok ? true : null));
   const s = await session(profile);
+  // A headless browser rejects the copy's system clipboard write without this, and the app then
+  // forgets the held copy (ADR 0113 decision 4), as `acceptance_0087_browser` also grants it.
+  await s.send("Browser.grantPermissions", { origin: ORIGIN, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
   await s.send("Page.navigate", { url: `${ORIGIN}/` });
   await waitFor("the app", async () => ((await s.evaluate(`!!document.querySelector('[data-import-button]')`)) ? true : null));
   await sleep(1500);
