@@ -185,7 +185,8 @@ fn reference(preset: Preset, s: u8, a: &Analysis, interval_um: i64) -> Vec<Manua
             out.push(denoise(30, 60, 50, 50));
             out.push(levels(20, 60, Target::Median(45, 38)));
         }
-        Preset::Expert => {}
+        // `specs/cb8k`: Laser (auto) resolves to one of the presets above; never in this list.
+        Preset::Expert | Preset::LaserAuto => {}
     }
     out
 }

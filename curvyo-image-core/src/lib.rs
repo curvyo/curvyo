@@ -38,7 +38,7 @@ mod reduced;
 mod thumbnail;
 mod working;
 
-pub use adjust_analysis::{ANALYSIS_PIXELS, Analysis, Histogram, noise_tenths};
+pub use adjust_analysis::{ANALYSIS_PIXELS, Analysis, Histogram, HistogramClass, noise_tenths};
 pub use adjust_blur::{SubPx, box_widths, gauss_blur};
 pub use adjust_geometry::{crop_plane, crop_rect, resize_plane, resized_size};
 pub use adjust_hash::input_hash;

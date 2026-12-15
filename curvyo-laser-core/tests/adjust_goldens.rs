@@ -19,7 +19,8 @@ mod job_fixtures;
 
 use curvyo_image_core::{WorkingImage, decode_working};
 use curvyo_laser_core::adjust::{
-    AdjustRegisters, ManualStep, Preset, StepKind, StoredStep, adjust_picture,
+    AdjustRegisters, ManualStep, PictureKind, Preset, StepKind, StoredStep, adjust_picture,
+    picture_kind,
 };
 use curvyo_laser_core::job::LeafGeometry;
 use curvyo_laser_core::settings::{Dither, ImageSettings, Interval, OperationOptions};
@@ -103,6 +104,7 @@ const GOLDENS: &[(&str, &[u8])] = goldens![
     "adjust/preset_newspaper_s50.txt",
     "adjust/preset_newspaper_s100.json",
     "adjust/preset_newspaper_s100.txt",
+    "adjust/laser_auto_mask.txt",
 ];
 
 /// The image-core golden pictures.
@@ -124,6 +126,14 @@ const PICTURES: &[(&str, &[u8])] = &[
         include_bytes!(
             "../../curvyo-image-core/tests/fixtures/adjust/laser_grey_isoluminant_input.png"
         ),
+    ),
+    (
+        "kind_stamp",
+        include_bytes!("../../curvyo-image-core/tests/fixtures/adjust/kind_stamp.png"),
+    ),
+    (
+        "mask_stored",
+        include_bytes!("../../curvyo-image-core/tests/fixtures/adjust/mask_stored.png"),
     ),
     (
         "patches",
@@ -483,4 +493,167 @@ fn laser_grey_keeps_the_order_of_clearly_different_greys() {
             assert!(mean <= 25, "{mean}");
         }
     }
+}
+
+/// A coloured logo with flat areas: white paper, a red, a blue and a green field, light noise.
+fn coloured_logo() -> WorkingImage {
+    let mut pixels = Vec::with_capacity(64 * 64 * 4);
+    for y in 0..64_u32 {
+        for x in 0..64_u32 {
+            let base: [u8; 3] = match (x / 16, y / 32) {
+                (0, _) => [220, 30, 30],
+                (1, 0) => [30, 40, 200],
+                (2, _) => [40, 170, 60],
+                _ => [255, 255, 255],
+            };
+            let n = u8::try_from((x * 7 + y * 13) % 5).unwrap();
+            pixels.extend(base.map(|c| c.saturating_sub(n)));
+            pixels.push(255);
+        }
+    }
+    WorkingImage {
+        width: 64,
+        height: 64,
+        pixels,
+        original_size: (64, 64),
+        truncated: false,
+        animated: false,
+    }
+}
+
+/// `specs/cb8k` criterion 18: the kind of the goldens. `kind_stamp.png` is an 80 x 80 stand-in
+/// stamp (blocks of grey 24 on paper of grey 236 covering 40 %, ±12 of deterministic noise for
+/// the JPEG grain).
+#[test]
+fn laser_auto_detects_the_kind_of_each_golden() {
+    let kind = |image: &WorkingImage| picture_kind(&curvyo_image_core::Analysis::of(image));
+    for (name, expected) in [
+        ("photo", PictureKind::Photo),
+        ("graphic", PictureKind::Graphics),
+        ("pen", PictureKind::LineArt),
+        ("kind_stamp", PictureKind::BlackWhite),
+        ("isoluminant", PictureKind::Graphics),
+    ] {
+        let leaf = golden_picture(name);
+        assert_eq!(kind(pixels(&leaf).0), expected, "{name}");
+    }
+    assert_eq!(kind(&coloured_logo()), PictureKind::Graphics, "logo");
+    // Red text on a green field 3 greys apart: two classes too close, Graphics.
+    let text = halves([255, 0, 0], [0, 80, 0]);
+    assert_eq!(kind(pixels(&text).0), PictureKind::Graphics, "54/57");
+}
+
+/// `specs/cb8k` criterion 19: on each of the four goldens Laser (auto) derives the stack and burns
+/// the dots of the preset of its kind, byte for byte, at Strength 0, 50 and 100, with the dither
+/// that kind's pick writes.
+#[test]
+fn laser_auto_burns_the_preset_of_its_kind() {
+    for (name, kind_preset) in [
+        ("photo", Preset::Photo),
+        ("graphic", Preset::Graphics),
+        ("pen", Preset::LineArt),
+        ("kind_stamp", Preset::BlackWhite),
+    ] {
+        let leaf = golden_picture(name);
+        let (image, frame) = pixels(&leaf);
+        let analysis = curvyo_image_core::Analysis::of(image);
+        assert_eq!(Preset::LaserAuto.resolve(&analysis), kind_preset, "{name}");
+        let mut settings = ImageSettings::DEFAULT;
+        for edit in kind_preset.dither_edits(100) {
+            settings = settings.with(edit);
+        }
+        let o = options(settings);
+        for strength in [0_u8, 50, 100] {
+            let run = |preset| {
+                let registers = AdjustRegisters {
+                    preset,
+                    strength,
+                    ..AdjustRegisters::default()
+                };
+                let (steps, adjusted) = adjust_picture(image, frame, &registers, 100);
+                let json = serde_json::to_string_pretty(&steps_json(&steps)).unwrap();
+                (json, raster_dot_map_adjusted(&leaf, &o, tenth(), &adjusted))
+            };
+            assert_eq!(
+                run(Preset::LaserAuto),
+                run(kind_preset),
+                "{name} s{strength}"
+            );
+        }
+    }
+}
+
+/// `specs/cb8k` criterion 23: Laser (auto) on the photo golden with the stand-in mask of `0135`
+/// criterion 54 stored for its Remove background step: the mask runs last and the masked-out
+/// pixels burn nothing.
+#[test]
+fn laser_auto_with_the_stored_mask() {
+    use curvyo_document_core::{AssetHash, StepResult};
+    use curvyo_laser_core::adjust::{ResultRef, pixel_steps};
+    let png = PICTURES
+        .iter()
+        .find(|(n, _)| *n == "mask_stored")
+        .unwrap()
+        .1;
+    let mask = decode_working(png).unwrap();
+    let record = StepResult {
+        asset: AssetHash::of(png),
+        model: "stand-in".to_owned(),
+        model_version: "1".to_owned(),
+        input_hash: AssetHash::of(b"photo"),
+        width_px: mask.width,
+        height_px: mask.height,
+    };
+    let result = ResultRef::of(&record).unwrap();
+    let remove = ManualStep::RemoveBackground {
+        softness_pct: 5,
+        threshold_pct: 50,
+        result: Some(result),
+    };
+    let registers = AdjustRegisters {
+        preset: Preset::LaserAuto,
+        strength: 50,
+        steps: stored(&[remove]),
+        ..AdjustRegisters::default()
+    };
+    let leaf = golden_picture("photo");
+    let (image, frame) = pixels(&leaf);
+    let steps = registers.effective_steps(100, |_| curvyo_image_core::Analysis::of(image));
+    assert_eq!(steps.last(), Some(&remove), "the mask last");
+    let mut results = curvyo_image_core::StoredPixels::default();
+    results.insert(
+        result.asset_hash().to_bytes(),
+        std::sync::Arc::new(mask.clone()),
+    );
+    let size = (image.width, image.height);
+    let pixel = pixel_steps(&steps, frame, size, size);
+    let adjusted = curvyo_image_core::run_steps_with(image, &pixel, &results);
+    let o = options(ImageSettings {
+        dither: Dither::Jarvis,
+        ..ImageSettings::DEFAULT
+    });
+    let map = raster_dot_map_adjusted(&leaf, &o, tenth(), &adjusted);
+    check("adjust/laser_auto_mask.txt", map.as_bytes());
+    // Where the stored mask (20 x 20 over the 64 dots) is background (0) all around, nothing
+    // burns.
+    let rows: Vec<&[u8]> = map.lines().map(str::as_bytes).collect();
+    let background_at = |mx: i64, my: i64| {
+        (-1..=1).all(|dy| {
+            (-1..=1).all(|dx| {
+                let (x, y) = ((mx + dx).clamp(0, 19), (my + dy).clamp(0, 19));
+                mask.pixel(u32::try_from(x).unwrap(), u32::try_from(y).unwrap())
+                    .is_some_and(|p| p[0] == 0)
+            })
+        })
+    };
+    let mut background = 0;
+    for (y, row) in (0_i64..).zip(&rows) {
+        for (x, &dot) in (0_i64..).zip(row.iter()) {
+            if background_at(x * 20 / 64, y * 20 / 64) {
+                background += 1;
+                assert_eq!(dot, b'.', "({x}, {y}) is background");
+            }
+        }
+    }
+    assert!(background > 0, "the mask has background");
 }
