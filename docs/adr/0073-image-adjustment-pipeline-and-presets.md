@@ -82,6 +82,13 @@ From `specs/cb8k-image-sharpen/adrs.md` L1 to L5 (no new numbered ADR; Fragen e9
 - **§9:** `step_bytes` counts the grey turn at index 0 when the step builds the grey from the channels
   (Channel mix, Laser grey). Laser grey holds 2 x the working image.
 - **§10:** Laser grey at most 300 ms at 4 Mpx. The stack at most 1.5 s. The analysis at most 25 ms more.
+- **Slice 2 (2026-12-15):** `picture_kind` reads the luminance histogram only (Otsu classes more than 48
+  greys apart with 90 % near a mean: Line art under a 20 % dark class, else Black and white; else Graphics
+  when the 16 fullest of 64 bins 4 greys wide hold 80 %, else Photo; about 3 µs). `Preset::LaserAuto` is
+  first in `ALL` and `resolve`s to the preset of the kind in `derive`; the pick and the import on a laser
+  page write the resolved preset's dither (`pick_preset_for`). Dot raster and Newspaper stay presets, shown
+  only behind Expert. The Remove background toggle is a view of the stack (cb8k L6): no register, no
+  preset derives an AI step (§5 holds).
 
 ## Consequences
 

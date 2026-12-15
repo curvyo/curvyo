@@ -16,10 +16,20 @@ impl WasmSession {
         self.session.adjustments_view_json()
     }
 
-    /// A press of preset `key` (`photo`, `graphics`, `black_white`, `line_art`, `dot_raster`,
-    /// `newspaper`, `expert`) in the Preset strip: one step "Edit adjustments". Whether written.
+    /// A press of preset `key` (`laser_auto`, `photo`, `graphics`, `black_white`, `line_art`,
+    /// `dot_raster`, `newspaper`, `expert`) in the Preset strip: one step "Edit adjustments".
+    /// Whether written.
     pub fn pick_adjust_preset(&mut self, key: &str) -> bool {
         self.session.pick_adjust_preset(key)
+    }
+
+    /// A press on the Remove background toggle of Laser (auto), on or off (`specs/cb8k`
+    /// criterion 21): one step "Edit adjustments". The row of the step, -1 when nothing changed.
+    pub fn set_background_toggle(&mut self, on: bool) -> i32 {
+        self.session
+            .set_background_toggle(on)
+            .and_then(|row| i32::try_from(row).ok())
+            .unwrap_or(-1)
     }
 
     /// A press of mode `mode` (`threshold`, `ordered`, `floyd_steinberg`, `jarvis`, `atkinson`,

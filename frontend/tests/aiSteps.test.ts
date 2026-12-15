@@ -75,7 +75,7 @@ function flow(fetchFn: (url: string, init: RequestInit) => Promise<Response>) {
     storage: undefined,
     changed: () => undefined,
   });
-  return { steps, calls, runner, store };
+  return { steps, calls, runner, store, session };
 }
 
 test("criterion 63: Run of a model not on the device asks first and fetches nothing", async () => {
@@ -141,4 +141,54 @@ test("the pinned list is read lazily, never while the flow is built (the wasm ma
   await steps.refresh();
   await steps.refresh();
   assert.equal(reads, 1, "read once, on first use");
+});
+
+/** A session with the Remove background toggle (`specs/cb8k` criteria 21, 22). */
+function toggleFlow(fetchFn: (url: string, init: RequestInit) => Promise<Response>, current = false) {
+  const made = flow(fetchFn);
+  const session = made.session;
+  session.set_background_toggle = (on) => {
+    made.calls.push(`toggle ${on}`);
+    return 2;
+  };
+  session.ai_result_current = () => current;
+  return made;
+}
+
+test("cb8k criterion 22: the toggle with the toggle off makes no request; on asks first, writes nothing", async () => {
+  const urls: string[] = [];
+  const { steps, calls } = toggleFlow(async (url) => {
+    urls.push(url);
+    return new Response(FILE, { status: 200 });
+  });
+  await steps.toggleBackground(true);
+  assert.deepEqual(urls, [], "no request before Download");
+  assert.ok(calls.includes("state background asking"));
+  assert.ok(!calls.some((c) => c.startsWith("toggle")), "nothing written before Download");
+  steps.dismiss("background");
+  assert.ok(!calls.some((c) => c.startsWith("toggle")), "Cancel leaves no undo step");
+});
+
+test("cb8k criteria 21, 22: Download writes the step, fetches the fixed model URL once with no body, then runs", async () => {
+  const requests: { url: string; body: unknown }[] = [];
+  const { steps, calls } = toggleFlow(async (url, init) => {
+    requests.push({ url, body: init.body });
+    return new Response(FILE, { status: 200 });
+  });
+  await steps.consentBackground();
+  assert.deepEqual(requests, [{ url: MODEL.url, body: undefined }]);
+  const toggle = calls.indexOf("toggle true");
+  assert.ok(toggle >= 0 && toggle < calls.indexOf("state background downloading"), "written before the download");
+  assert.ok(calls.some((c) => c.startsWith("store 2")), "the Run stores on the step's row");
+});
+
+test("cb8k criterion 21: on again with a current stored result needs no Run; off cancels and keeps it", async () => {
+  const { steps, calls, store } = toggleFlow(async () => new Response(FILE, { status: 200 }), true);
+  await store.append(MODEL.sha256, 0, FILE);
+  await steps.toggleBackground(true);
+  assert.ok(calls.includes("toggle true"));
+  assert.ok(!calls.some((c) => c.startsWith("input")), "no Run");
+  await steps.toggleBackground(false);
+  assert.ok(calls.includes("toggle false"));
+  assert.ok(calls.includes("end"), "a Run in progress ends");
 });

@@ -38,6 +38,9 @@ pub(super) struct ResolvedPicture {
     pub registers: AdjustRegisters,
     /// The content key of the exact adjusted picture; `None` when its bytes cannot be read.
     pub key: Option<curvyo_laser_core::adjust::AdjustKey>,
+    /// The kind Laser (auto) detected (`specs/cb8k` criterion 18); `None` for another preset or
+    /// when the bytes cannot be read.
+    pub kind: Option<curvyo_laser_core::adjust::PictureKind>,
 }
 
 /// The image leaf of `object`: an image, or the one image a clone of an image draws.
@@ -196,15 +199,24 @@ impl crate::session::Session {
         }
         let interval_um = self.shown_interval_um();
         let pixels = self.job_pixels(&leaf.asset);
+
+        let auto = registers.preset == curvyo_laser_core::adjust::Preset::LaserAuto;
+        let mut kind = None;
         let (steps, key) = match pixels {
             Some(pixels) => {
-                self.hold_stored_results(&self.adjust_pictures(), &registers);
-                let resolved = self.adjust_pictures().resolve(
+                let cache = self.adjust_pictures();
+                self.hold_stored_results(&cache, &registers);
+                let resolved = cache.resolve(
                     (&leaf.asset, &pixels, &leaf.corners()),
                     &registers,
                     interval_um,
                     0,
                 );
+                if auto {
+                    let analysis =
+                        cache.analysis(&leaf.asset, &pixels, &registers.geometry_steps());
+                    kind = Some(curvyo_laser_core::adjust::picture_kind(&analysis));
+                }
                 (resolved.steps, Some(resolved.key))
             }
             None if registers.preset == curvyo_laser_core::adjust::Preset::Expert => (
@@ -222,6 +234,19 @@ impl crate::session::Session {
             interval_um,
             registers,
             key,
+            kind,
         })
+    }
+
+    /// The picture analysis of picture `id` after its geometry steps (criterion 39), from the
+    /// cache; `None` when its bytes cannot be read.
+    pub(super) fn picture_analysis(&self, id: NodeId) -> Option<curvyo_image_core::Analysis> {
+        let leaf = self.picture_leaf(id)?;
+        let pixels = self.job_pixels(&leaf.asset)?;
+        let registers = AdjustRegisters::read(&leaf.adjustments);
+        let cache = self.adjust_pictures();
+        self.hold_stored_results(&cache, &registers);
+        let analysis = cache.analysis(&leaf.asset, &pixels, &registers.geometry_steps());
+        Some((*analysis).clone())
     }
 }

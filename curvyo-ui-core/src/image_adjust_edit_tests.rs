@@ -54,6 +54,48 @@ fn a_preset_pick_writes_the_pictures_dither() {
     );
 }
 
+/// `specs/cb8k` criteria 19, 20: a pick of Laser (auto) writes its own Preset and the dither of
+/// the detected kind; Make editable keeps the Remove background step of the toggle.
+#[test]
+fn laser_auto_picks_the_dither_of_its_kind_and_make_editable_keeps_the_mask() {
+    let plane = |grey: Vec<u8>| curvyo_image_core::GreyPlane {
+        width: u32::try_from(grey.len()).unwrap(),
+        height: 1,
+        grey,
+    };
+    let ramp = curvyo_image_core::Analysis::of_plane(&plane((0..=255).collect()));
+    let pen = curvyo_image_core::Analysis::of_plane(&plane(
+        (0..100).map(|i| if i < 8 { 20 } else { 250 }).collect(),
+    ));
+    let current = DitherSettings::DEFAULT;
+    let photo = pick_preset_for(Preset::LaserAuto, &ramp, current, 100);
+    assert_eq!(photo.preset.as_deref(), Some("laser_auto"));
+    assert_eq!(
+        DitherSettings::read(photo.dither.as_ref()).0.mode,
+        Dither::Jarvis
+    );
+    let line = pick_preset_for(Preset::LaserAuto, &pen, current, 100);
+    let read = DitherSettings::read(line.dither.as_ref()).0;
+    assert_eq!((read.mode, read.threshold_pct), (Dither::Threshold, 50));
+    assert_eq!(
+        pick_preset_for(Preset::Graphics, &pen, current, 100),
+        pick_preset(Preset::Graphics, current, 100),
+        "any other preset as before"
+    );
+    let mask = StepKind::RemoveBackground.default_step(100).entry(true);
+    let resolved = Preset::Photo.derive(50, &ramp, 100);
+    let write = make_editable(std::slice::from_ref(&mask), &resolved);
+    let steps = write.steps.unwrap();
+    assert_eq!(steps.last(), Some(&mask), "the toggle's step stays, last");
+    assert_eq!(steps.len(), resolved.len() + 1);
+    assert_eq!(write.preset.as_deref(), Some("expert"));
+    assert_eq!(
+        (write.strength, write.dither),
+        (None, None),
+        "Strength and dither kept"
+    );
+}
+
 #[test]
 fn a_dither_edit_writes_the_whole_register_and_nothing_else() {
     let write = set_dither(DitherSettings::DEFAULT, ImageEdit::Dither(Dither::Grey)).unwrap();

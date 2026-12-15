@@ -172,7 +172,7 @@ function useBodyFocus(phase: Phase, body: AiBody, steps: AiSteps | null) {
 
 /** The model's licence and attribution (ADR 0076 §9), folded under the step's last line: there
  * is no About dialog, so the step that runs the model names it, downloaded or not (Proposal). */
-function ModelLicence({ steps, kind }: { steps: AiSteps | null; kind: string }) {
+export function ModelLicence({ steps, kind }: { steps: AiSteps | null; kind: string }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const model = steps?.pinnedModel(kind);

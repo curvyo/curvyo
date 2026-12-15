@@ -54,6 +54,21 @@ pub struct AiBodyView {
     pub refusal: Option<String>,
 }
 
+/// The Remove background toggle of Laser (auto) (`specs/cb8k` criteria 21 to 23, `ux-notes.md`
+/// §3): a view of the stack's Remove background step.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct BackgroundToggleView {
+    /// Whether the toggle is pressed: the stack holds a switched-on Remove background step.
+    pub pressed: bool,
+    /// The row of the step it stands for; `None` before the first press.
+    pub row: Option<usize>,
+    /// The consent line while the host asks before the first download and nothing is written
+    /// yet (criterion 22); the host shows Cancel and Download.
+    pub consent: Option<String>,
+    /// The step's state row while pressed: progress, the stored result, Out of date, the model.
+    pub body: Option<AiBodyView>,
+}
+
 /// The stored results' budget line (criterion 66).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct BudgetView {
@@ -159,6 +174,34 @@ impl crate::session::Session {
             },
             folded,
         ))
+    }
+
+    /// The Remove background toggle of the selected picture's stack `entries` with the rows
+    /// `stale` out of date (`specs/cb8k` criterion 21).
+    pub(super) fn background_toggle_view(
+        &self,
+        entries: &[AdjustEntry],
+        steps: &[Option<ManualStep>],
+        stale: &[usize],
+    ) -> BackgroundToggleView {
+        let pressed = curvyo_ui_core::background_toggle_pressed(entries);
+        let row = curvyo_ui_core::background_toggle_row(entries);
+        let file = model(curvyo_imageai_core::ModelKind::Background);
+        let asking =
+            self.ai_model_state(curvyo_imageai_core::ModelKind::Background) == ModelState::Asking;
+        let host = MODEL_HOST.trim_start_matches("https://");
+        let name = curvyo_laser_core::adjust::StepKind::RemoveBackground.name();
+        let body = row
+            .filter(|_| pressed)
+            .and_then(|row| Some((row, steps.get(row).copied().flatten()?)))
+            .and_then(|(row, step)| self.ai_body(entries, row, step, stale))
+            .map(|(body, _)| body);
+        BackgroundToggleView {
+            pressed,
+            row,
+            consent: (asking && !pressed).then(|| consent_line(name, file.name, file.bytes, host)),
+            body,
+        }
     }
 
     /// Upscale's size line for the selected picture, and whether it is a refusal.

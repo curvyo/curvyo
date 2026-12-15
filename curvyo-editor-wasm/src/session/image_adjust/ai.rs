@@ -185,6 +185,15 @@ impl crate::session::Session {
         })
     }
 
+    /// Whether AI row `row` of the selected picture holds a stored result that is not out of
+    /// date (criterion 48; `specs/cb8k` criterion 21: the toggle turned on again needs no Run).
+    pub fn ai_result_current(&self, row: usize) -> bool {
+        let Some((registers, step)) = self.ai_row(row) else {
+            return false;
+        };
+        step.result().is_some() && !self.stale_rows(&registers).contains(&row)
+    }
+
     /// Keeps the pixels of a Run input until the host takes them.
     pub fn stash_ai_pixels(&mut self, pixels: Vec<u8>) {
         self.image_adjust.ai.pixels = pixels;

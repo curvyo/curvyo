@@ -36,7 +36,10 @@ test("the Rust states decode, and nothing else is in the folders", () => {
     "clone_original",
     "clone_own",
     "damaged_step",
+    "dot_raster_open",
     "expert_steps",
+    "laser_auto_consent",
+    "laser_auto_toggle",
     "laser_grey_step",
     "memory_short",
     "no_image",
@@ -96,7 +99,8 @@ test("no picture selected: the group is absent", () => {
 
 test("criteria 25, 26, 28: Photo presses its cell, shows Strength and the derived rows", () => {
   const view = adjustments("preset_photo");
-  assert.deepEqual(view.presets.map((p) => p.key), [...PRESET_KEYS]);
+  // `cb8k` criterion 24: with Photo the two cells behind Expert are not offered.
+  assert.deepEqual(view.presets.map((p) => p.key), PRESET_KEYS.slice(0, 6));
   assert.equal(view.presets.find((p) => p.pressed)?.key, "photo");
   assert.ok(view.strength);
   assert.equal(view.strength.value, 50);
@@ -232,4 +236,37 @@ test("cb8k criteria 1, 2: a Laser grey row has Radius in mm and Colour contrast 
       ["contrast_pct", "%", 60],
     ],
   );
+});
+
+test("cb8k criteria 20, 21, 23: Laser (auto) names its kind, the toggle stands for the Remove background step", () => {
+  const view = adjustments("laser_auto_toggle");
+  assert.equal(view.presets[0].key, "laser_auto");
+  assert.equal(view.presets[0].pressed, true);
+  assert.equal(view.presets[0].tooltip, "Laser (auto) · Dither: by picture");
+  assert.equal(view.derived?.line, "From preset Laser (auto) · Photo");
+  assert.ok(view.background);
+  assert.equal(view.background.pressed, true);
+  assert.equal(view.background.row, 1);
+  assert.equal(view.background.body?.model, "background");
+  assert.ok(view.steps.every((row) => row.kind !== "remove_background"), "not a row as well");
+  assert.ok(view.addGeometry.every((b) => b.kind !== "remove_background"), "no add button");
+});
+
+test("cb8k criterion 22: asking before the first download, nothing written", () => {
+  const view = adjustments("laser_auto_consent");
+  assert.ok(view.background);
+  assert.equal(view.background.pressed, false);
+  assert.equal(view.background.row, null);
+  assert.match(view.background.consent ?? "", /^Downloads the Remove background model/);
+  assert.deepEqual(view.steps, []);
+});
+
+test("cb8k criterion 24: Dot raster pressed keeps the Expert row open", () => {
+  const view = adjustments("dot_raster_open");
+  assert.deepEqual(view.presets.map((p) => p.key), [...PRESET_KEYS]);
+  const expert = view.presets.find((p) => p.key === "expert");
+  assert.equal(expert?.openGroup, true);
+  assert.equal(view.presets.find((p) => p.pressed)?.key, "dot_raster");
+  assert.equal(view.presets.find((p) => p.key === "dot_raster")?.cell, "Dot raster");
+  assert.equal(view.background, null);
 });

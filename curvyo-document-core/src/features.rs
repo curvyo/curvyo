@@ -172,6 +172,16 @@ pub const REGISTRY: &[Feature] = &[
         since: FIRST_RELEASE,
         used: features_used::image_laser_grey,
     },
+    // A picture whose Preset is Laser (auto) (`specs/cb8k` criterion 28, `adrs.md` L5): an older
+    // build reads the unknown preset as Expert with its damage counted in the check line; it
+    // could show the picture but would burn it without the preset's steps.
+    Feature {
+        name: "image.preset_laser_auto",
+        v: 1,
+        level: Level::Readonly,
+        since: FIRST_RELEASE,
+        used: features_used::image_preset_laser_auto,
+    },
 ];
 
 /// One entry of the manifest's `features` map.

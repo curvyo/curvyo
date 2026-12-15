@@ -169,6 +169,16 @@ pub(crate) fn image_laser_grey(document: &Document) -> bool {
     any_adjust_step(document, "laser_grey")
 }
 
+/// `image.preset_laser_auto`: some image, or a clone with its own adjustments, has the Preset
+/// `laser_auto` (`specs/cb8k` criterion 28).
+pub(crate) fn image_preset_laser_auto(document: &Document) -> bool {
+    document.object_ids().into_iter().any(|id| {
+        document
+            .stored_adjustments(id)
+            .is_some_and(|stored| stored.preset.as_deref() == Some("laser_auto"))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
@@ -306,6 +316,16 @@ mod tests {
         )
         .unwrap();
         assert!(image_laser_grey(&d), "switched off counts too");
+        assert!(!image_preset_laser_auto(&d));
+        d.edit_image_adjustments(
+            picture,
+            &crate::AdjustmentsWrite {
+                preset: Some("laser_auto".into()),
+                ..crate::AdjustmentsWrite::default()
+            },
+        )
+        .unwrap();
+        assert!(image_preset_laser_auto(&d));
         let mut all: Vec<_> = REGISTRY.iter().map(|f| f.name.to_owned()).collect();
         // `laser.power_ramp` is held by a test grid, which `power_ramp_format.rs` builds.
         all.retain(|name| name != "laser.power_ramp");

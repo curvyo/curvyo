@@ -3,7 +3,7 @@
 //! Strength, the derived block, the add toolbar, the manual rows and the clone override row.
 
 use curvyo_document_core::AdjustOwner;
-use curvyo_laser_core::adjust::{Band, ManualStep, Preset, StepKind};
+use curvyo_laser_core::adjust::{Band, ManualStep, PictureKind, Preset, StepKind};
 use curvyo_ui_core::STRENGTH_RANGE_TEXT;
 use serde::Serialize;
 
@@ -17,7 +17,7 @@ use crate::session::operations::image_view::{DitherView, dither_view};
 pub struct PresetCellView {
     /// The stored key the pick sends back.
     pub key: &'static str,
-    /// The visible cell text ("Dots").
+    /// The visible cell text ("Dot raster").
     pub cell: &'static str,
     /// The accessible name, the full name.
     pub name: &'static str,
@@ -25,6 +25,9 @@ pub struct PresetCellView {
     pub tooltip: &'static str,
     /// Whether it is the picture's preset.
     pub pressed: bool,
+    /// Expert while Dot raster or Newspaper is pressed: the open group behind it (`specs/cb8k`
+    /// criterion 24, the 2 px bottom bar).
+    pub open_group: bool,
 }
 
 /// The Strength row (criterion 26).
@@ -131,7 +134,8 @@ pub struct StepRowView {
 /// The derived block of a preset (criterion 28).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct DerivedView {
-    /// "From preset Photo, Strength 50 %".
+    /// "From preset Photo, Strength 50 %"; "From preset Laser (auto) · Photo" (`specs/cb8k`
+    /// criterion 20).
     pub line: String,
     /// The read-only rows with the resolved numbers.
     pub rows: Vec<StepRowView>,
@@ -162,7 +166,8 @@ pub struct AdjustmentsView {
     /// The alert line under the header when steps did not fit the memory of a run (criterion
     /// 56, `ux-notes.md` §6 P17); `None` when every step ran or the picture is not made yet.
     pub memory_line: Option<String>,
-    /// The seven cells in strip order.
+    /// The cells in strip order: Dot raster and Newspaper only while the Preset is Expert, Dot
+    /// raster or Newspaper (`specs/cb8k` criterion 24).
     pub presets: Vec<PresetCellView>,
     /// The picture's own Dither strip and its mode's fields (`ux-notes.md` §3.10, ADR 0072
     /// amendment A1); Lowest power is the operation's (Frage 284 B).
@@ -171,11 +176,16 @@ pub struct AdjustmentsView {
     pub strength: Option<StrengthView>,
     /// The derived block; `None` with Expert.
     pub derived: Option<DerivedView>,
+    /// The Remove background toggle; `None` for any preset but Laser (auto) (`specs/cb8k`
+    /// criterion 21).
+    pub background: Option<super::ai_view::BackgroundToggleView>,
     /// Row 1 of the add toolbar (tone and detail); empty while a preset is active (P8).
     pub add_tone: Vec<AddButtonView>,
-    /// Row 2 (Crop, Resize, Upscale, AI denoise, Remove background), shown with any preset.
+    /// Row 2 (Crop, Resize, Upscale, AI denoise, Remove background), shown with any preset;
+    /// without Remove background under Laser (auto) (`specs/cb8k` criterion 23).
     pub add_geometry: Vec<AddButtonView>,
-    /// The manual stack.
+    /// The manual stack; under Laser (auto) without its Remove background rows, which the toggle
+    /// shows (`specs/cb8k` criterion 23).
     pub steps: Vec<StepRowView>,
     /// The clone's Adjustments override row: "original" or "own"; `None` for an image.
     pub clone_row: Option<&'static str>,
@@ -212,6 +222,37 @@ fn state_line(operations: &[PictureOperation], shown: Option<&PictureOperation>)
     }
 }
 
+/// The Preset strip's cells with `preset` pressed (`specs/cb8k` criterion 24): Dot raster and
+/// Newspaper only while the Preset is Expert, Dot raster or Newspaper, Expert then the open group.
+fn preset_cells(preset: Preset) -> Vec<PresetCellView> {
+    let open = preset == Preset::Expert || preset.behind_expert();
+    Preset::ALL
+        .into_iter()
+        .filter(|p| open || !p.behind_expert())
+        .map(|p| PresetCellView {
+            key: p.key(),
+            cell: p.cell(),
+            name: p.name(),
+            tooltip: p.tooltip(),
+            pressed: p == preset,
+            open_group: p == Preset::Expert && preset.behind_expert(),
+        })
+        .collect()
+}
+
+/// The derived block's line (criterion 28; `specs/cb8k` criterion 20): "From preset Photo,
+/// Strength 50 %"; for Laser (auto) its detected kind instead of the Strength, "From preset Laser
+/// (auto) · Photo" (without a kind when the picture cannot be read).
+fn derived_line(preset: Preset, strength: u8, kind: Option<PictureKind>) -> String {
+    match (preset, kind) {
+        (Preset::LaserAuto, Some(kind)) => {
+            format!("From preset {} \u{b7} {}", preset.cell(), kind.name())
+        }
+        (Preset::LaserAuto, None) => format!("From preset {}", preset.cell()),
+        _ => format!("From preset {}, Strength {strength} %", preset.cell()),
+    }
+}
+
 impl crate::session::Session {
     /// The Adjustments group of the selected picture; `None` without exactly one image or image
     /// clone selected (the group is absent).
@@ -227,8 +268,8 @@ impl crate::session::Session {
         );
         let preset = registers.preset;
         let active = preset != Preset::Expert;
+        let auto = preset == Preset::LaserAuto;
         let entries = &shown.adjustments.steps;
-        let size = self.picture_size(target);
         let stale = self.stale_rows(&registers);
         let add = |band: Band| {
             StepKind::ALL
@@ -250,16 +291,7 @@ impl crate::session::Session {
                 let held = self.adjust_pictures().held(r.key.as_ref()?)?;
                 Some(memory_line(&r.steps, held.not_run?))
             }),
-            presets: Preset::ALL
-                .into_iter()
-                .map(|p| PresetCellView {
-                    key: p.key(),
-                    cell: p.cell(),
-                    name: p.name(),
-                    tooltip: p.tooltip(),
-                    pressed: p == preset,
-                })
-                .collect(),
+            presets: preset_cells(preset),
             dither: dither_view(
                 &curvyo_laser_core::settings::ImageSettings::DEFAULT.with_dither(registers.dither),
             ),
@@ -268,10 +300,10 @@ impl crate::session::Session {
                 range: STRENGTH_RANGE_TEXT,
             }),
             derived: active.then(|| DerivedView {
-                line: format!(
-                    "From preset {}, Strength {} %",
-                    preset.cell(),
-                    registers.strength
+                line: derived_line(
+                    preset,
+                    registers.strength,
+                    resolved.as_ref().and_then(|r| r.kind),
                 ),
                 rows: resolved
                     .as_ref()
@@ -285,24 +317,24 @@ impl crate::session::Session {
                     })
                     .unwrap_or_default(),
             }),
+            background: auto.then(|| {
+                let steps: Vec<_> = registers.steps.iter().map(|s| s.step).collect();
+                self.background_toggle_view(entries, &steps, &stale)
+            }),
             add_tone: if active { Vec::new() } else { add(Band::Tone) },
-            add_geometry: [add(Band::Geometry), add(Band::Mask)].concat(),
+            add_geometry: if auto {
+                add(Band::Geometry)
+            } else {
+                [add(Band::Geometry), add(Band::Mask)].concat()
+            },
             steps: (0..entries.len())
-                .map(|i| {
-                    let mut row = manual_row(entries, i, active, size);
-                    if row.kind == StepKind::Levels.key() {
-                        row.histogram = self
-                            .levels_input(target, i)
-                            .map(|h| super::levels_input::bars(&h));
-                    }
-                    if let Some(step) = registers.steps.get(i).and_then(|s| s.step)
-                        && let Some((body, folded)) = self.ai_body(entries, i, step, &stale)
-                    {
-                        row.line = format!("{folded}{}", row.line);
-                        row.body = Some(StepBodyView::Ai(Box::new(body)));
-                    }
-                    row
+                .filter(|&i| {
+                    !auto
+                        || entries[i]
+                            .step()
+                            .is_none_or(|s| s.kind != StepKind::RemoveBackground.key())
                 })
+                .map(|i| self.step_row(target, entries, i, &registers, &stale))
                 .collect(),
             clone_row: match shown.owner {
                 AdjustOwner::Image => None,
@@ -312,6 +344,32 @@ impl crate::session::Session {
             stored_results: self.budget_view(),
             notice: self.image_adjust.notice.clone(),
         })
+    }
+
+    /// Manual row `i` of the stack `entries` of picture `target` with its Levels histogram and
+    /// AI body; the rows `stale` are out of date.
+    fn step_row(
+        &self,
+        target: curvyo_document_core::NodeId,
+        entries: &[curvyo_document_core::AdjustEntry],
+        i: usize,
+        registers: &curvyo_laser_core::adjust::AdjustRegisters,
+        stale: &[usize],
+    ) -> StepRowView {
+        let active = registers.preset != Preset::Expert;
+        let mut row = manual_row(entries, i, active, self.picture_size(target));
+        if row.kind == StepKind::Levels.key() {
+            row.histogram = self
+                .levels_input(target, i)
+                .map(|h| super::levels_input::bars(&h));
+        }
+        if let Some(step) = registers.steps.get(i).and_then(|s| s.step)
+            && let Some((body, folded)) = self.ai_body(entries, i, step, stale)
+        {
+            row.line = format!("{folded}{}", row.line);
+            row.body = Some(StepBodyView::Ai(Box::new(body)));
+        }
+        row
     }
 
     /// [`Self::adjustments_view`] as JSON, `null` when the group is absent.

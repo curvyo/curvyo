@@ -94,10 +94,13 @@ fn c1_a_new_picture_shows_expert_and_an_empty_stack() {
     let image = place(&s, 8.0, 4.0);
     s.selection.set(&[image]);
     let view = s.adjustments_view().unwrap();
-    assert_eq!(view.presets.len(), 7);
-    assert!(view.presets[6].pressed, "Expert");
-    assert_eq!(view.presets[0].tooltip, "Photo (detailed) · Dither: Jarvis");
-    assert_eq!(view.presets[4].cell, "Dots");
+    // `cb8k` criterion 24: Laser (auto) first, Expert ends row 2, its two cells shown while
+    // Expert is pressed; the cell reads "Dot raster" (`0135` P5 "Dots" withdrawn).
+    assert_eq!(view.presets.len(), 8);
+    assert!(view.presets[5].pressed, "Expert");
+    assert_eq!(view.presets[0].key, "laser_auto");
+    assert_eq!(view.presets[1].tooltip, "Photo (detailed) · Dither: Jarvis");
+    assert_eq!(view.presets[6].cell, "Dot raster");
     assert!(view.strength.is_none() && view.derived.is_none());
     // Slice 2: seven tone and detail kinds, Crop and Resize in row 2; slice 3 adds Upscale, AI
     // denoise and Remove background to row 2; `cb8k` adds Laser grey after Denoise.
@@ -120,7 +123,10 @@ fn c27_a_preset_pick_is_one_step_and_the_job_burns_the_adjusted_picture() {
     assert!(s.pick_adjust_preset("photo"));
     assert_eq!(undo_label(&mut s), "Edit adjustments");
     let view = s.adjustments_view().unwrap();
-    assert!(view.presets[0].pressed);
+    assert!(
+        view.presets[1].pressed,
+        "Photo, after Laser (auto) (`cb8k` criterion 24)"
+    );
     assert_eq!(view.strength.as_ref().unwrap().value, 50);
     let derived = view.derived.unwrap();
     assert_eq!(derived.line, "From preset Photo, Strength 50 %");
@@ -306,7 +312,10 @@ fn c29_make_editable_burns_the_same_dots() {
     let with_preset = dots(&s);
     assert!(s.make_adjust_editable());
     let view = s.adjustments_view().unwrap();
-    assert!(view.presets[6].pressed, "Expert");
+    assert!(
+        view.presets[5].pressed,
+        "Expert (`cb8k` criterion 24 order)"
+    );
     assert!(!view.steps.is_empty() && view.steps.iter().all(|r| !r.preset_in_use));
     assert_eq!(view.dither.dither, "threshold", "the Dither is kept");
     assert_eq!(dots(&s), with_preset);
@@ -352,7 +361,7 @@ fn the_pictures_dither_strip_and_fields_are_one_step_each() {
     assert_eq!(undo_label(&mut s), "Edit adjustments");
     let view = s.adjustments_view().unwrap();
     assert_eq!(view.dither.dither, "halftone");
-    assert!(view.presets[0].pressed, "Preset kept");
+    assert!(view.presets[1].pressed, "Preset kept (Photo, `cb8k` order)");
     assert_eq!(view.strength.unwrap().value, 70, "Strength kept");
     let fields: Vec<_> = view.dither.screen_fields.iter().map(|f| f.field).collect();
     assert_eq!(fields, ["screen_size", "screen_angle"]);

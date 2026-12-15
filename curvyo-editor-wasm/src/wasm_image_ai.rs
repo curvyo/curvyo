@@ -183,6 +183,12 @@ impl WasmSession {
         self.session.end_ai_run();
     }
 
+    /// Whether AI row `row` holds a stored result that is not out of date (`specs/cb8k`
+    /// criterion 21: the toggle turned on again needs no Run).
+    pub fn ai_result_current(&self, row: usize) -> bool {
+        self.session.ai_result_current(row)
+    }
+
     /// Stores the output of the Run of row `row` made from input `hash`: one step "Run …". The
     /// refusal text (a limit), empty when stored.
     pub fn store_ai_result(

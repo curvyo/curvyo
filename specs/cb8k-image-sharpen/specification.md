@@ -1,6 +1,6 @@
 # Optimise for laser: a grey picture that keeps colour edges, so the dither shows them
 
-Status: Ready (2026-12-15; Fragen e91p A, c7cm A, 8cv8 A, gkxq B answered; architect and UX notes in this folder)
+Status: In progress (2026-12-15; slices 1 and 2 built on `story/laser-grey`; open: criterion 7 is not yet measured on a real colour photo (plan step 0 c), criterion 16 has no wasm32 CPU-time numbers; Fragen e91p A, c7cm A, 8cv8 A, gkxq B answered; architect and UX notes in this folder)
 Priority: Should
 Origin: Customer (2026-12-15, the goal of this spec; follow-up of `0135-image-optimisation`, accepted on 2026-12-08 as "not optimal" and on 2026-12-15 as "not quite right yet"). The step, its place and its use in presets (Fragen e91p A, c7cm A) and the one-click preset with the Expert grouping (Frage gkxq B) are the customer's decisions of 2026-12-15; the algorithm class, the fields, the numbers, the kind detection and the new-picture default are **Proposals** of the product owner.
 
