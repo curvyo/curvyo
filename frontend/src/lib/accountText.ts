@@ -2,9 +2,13 @@
 // texts and the text of an alert. No sentence is written here.
 
 import type { Alert, Provider } from "@/lib/account";
+import type { DeleteAlert } from "@/lib/accountDelete";
 import type { LinkAlert } from "@/lib/linkAccount";
 import {
   account_cannot_reach_provider,
+  account_delete_not_fresh,
+  account_delete_throttled,
+  account_delete_unreachable,
   account_refused_text,
   account_texts_json,
   account_throttled_text,
@@ -33,6 +37,14 @@ export interface AccountTexts {
   linkTimeout: string;
   sessionEndedSync: string;
   signInAgain: string;
+  openCloudAdmin: string;
+  openCloudAdminName: string;
+  deleteMyAccount: string;
+  signInAndDelete: string;
+  accountDeleted: string;
+  deleteOtherAccount: string;
+  deleteIncomplete: string;
+  deleteFailed: string;
 }
 
 export function accountTexts(): AccountTexts {
@@ -75,5 +87,27 @@ export function alertText(alert: Alert, providers: readonly Provider[]): string 
       return alert.offline ? devices_text("not-connected") : t.signOutFailed;
     default:
       return t.signInIncomplete;
+  }
+}
+
+/** The sentence under Delete my account for the outcome of the deletion's sign-in; `provider` is
+ * the name of the provider of the signed-in session. */
+export function deleteAlertText(alert: DeleteAlert, provider: string): string {
+  const t = accountTexts();
+  switch (alert.kind) {
+    case "otherAccount":
+      return t.deleteOtherAccount;
+    case "notFresh":
+      return account_delete_not_fresh(provider);
+    case "unreachable":
+      return account_delete_unreachable(provider);
+    case "throttled":
+      return account_delete_throttled(alert.wait);
+    case "incomplete":
+      return t.deleteIncomplete;
+    case "notConnected":
+      return devices_text("not-connected");
+    default:
+      return t.deleteFailed;
   }
 }

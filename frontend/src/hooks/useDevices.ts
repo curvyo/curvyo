@@ -214,6 +214,8 @@ export function useDevices(
   /** What the running switch did last and when (`lib/stallWatch`). */
   const switchWatchRef = useRef<StallWatch>(startWatch("", 0));
   const [removedShown, setRemovedShown] = useState(false);
+  /** The "your devices were deleted" notice was shown for the group on screen. */
+  const deletedNoticeRef = useRef(false);
   const [justPaired, setJustPaired] = useState("");
   const [loaded, setLoaded] = useState<{ label: string; rows: OfferedWorkspace[] }>({ label: "", rows: [] });
 
@@ -662,6 +664,12 @@ export function useDevices(
           if (group.removed()) {
             setRemovedShown(true);
           }
+          if (group.deleted() && !deletedNoticeRef.current) {
+            // The cloud deleted the group's room with its account (ux-notes 7.5): the same
+            // words once as a canvas alert; the block keeps them until OK.
+            deletedNoticeRef.current = true;
+            showNotice(devices_text("group-deleted"), 8000, "canvas", "alert");
+          }
         }
         for (let notice = group.take_notice(); notice !== ""; notice = group.take_notice()) {
           showNotice(notice, 5000, "canvas", "status");
@@ -753,6 +761,14 @@ export function useDevices(
       window.removeEventListener("focus", onFocus);
     };
   }, [attachGroup, pumpFonts, getSession, persist, readLibrary, reconcileOpen, retryNow, reviveGroup, showNotice]);
+
+  /** OK on the deleted-group alert: the dead group is let go, every local file stays. */
+  const dismissDeleted = useCallback(() => {
+    void syncedRef.current.stopAll();
+    void invoke("remove_device_group").catch(() => undefined);
+    deletedNoticeRef.current = false;
+    attachGroup(null);
+  }, [attachGroup]);
 
   const setDeviceName = useCallback((text: string) => {
     const trimmed = text.trim();
@@ -1232,6 +1248,7 @@ export function useDevices(
     remove,
     leave,
     dismissRemoved: () => setRemovedShown(false),
+    dismissDeleted,
     openSynced,
     switchOn,
     switchOff,

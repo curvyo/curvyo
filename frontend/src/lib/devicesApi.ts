@@ -68,6 +68,9 @@ export interface DevicesView {
   room: string;
   online: boolean;
   removed: boolean;
+  /** The cloud deleted the group's own room with its account: the state and the alert of
+   * `cloud_access_text::GROUP_DELETED_ALERT`, until OK (b2b UX review M1). */
+  deleted?: boolean;
   rows: DeviceRow[];
   count: string;
   workspaces: GroupWorkspace[];
@@ -141,6 +144,9 @@ export interface DevicesApi {
   leave: () => string;
   /** Dismisses the removed-device alert. */
   dismissRemoved: () => void;
+  /** Dismisses the alert of a group the cloud deleted: this device leaves the dead group and
+   * keeps every local file; Add device starts a new one. */
+  dismissDeleted: () => void;
   /** Whether the open shared workspace is synced to my devices. */
   openSynced: boolean;
   /** Switches the open workspace on (after the confirm); Share runs first if needed. */

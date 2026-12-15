@@ -10,3 +10,10 @@ export function focusAfterForm(was: boolean, now: boolean, stillPlain: boolean):
   }
   return stillPlain ? "change-button" : "own-row";
 }
+
+/** The focus after OK on the "deleted" alert of My devices (b2b UX review M5): the alert and its
+ * button are gone, so it goes to Add device, the next step in "Only this device".
+ * `was` and `now`: whether the alert showed before and shows now. */
+export function focusAfterDeletedAlert(was: boolean, now: boolean): "add" | "" {
+  return was && !now ? "add" : "";
+}

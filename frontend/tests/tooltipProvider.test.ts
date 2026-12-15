@@ -40,12 +40,13 @@ test("the app root renders the one TooltipProvider, around everything", () => {
 });
 
 // The pen window (`?window=pen`, ADR 0096 A10) is a second root next to App, mounted by main.tsx
-// in its place, so it owns the provider of its own tree.
+// in its place, so it owns the provider of its own tree. The cloud admin view (`/#admin`,
+// `yccg` b2b) is a third root: `AdminEntry` mounts it in place of the editor, and it holds no App.
 test("no other component declares a TooltipProvider of its own", () => {
   const owners = files
     .filter((path) => /<TooltipProvider[ >]/.test(text(path)))
     .map(rel);
-  assert.deepEqual(owners, ["App.tsx", "pen/PenApp.tsx"]);
+  assert.deepEqual(owners.sort(), ["App.tsx", "components/admin/AdminEntry.tsx", "pen/PenApp.tsx"]);
 });
 
 test("every file that renders a Tooltip or a SliderTip is a component under App", () => {

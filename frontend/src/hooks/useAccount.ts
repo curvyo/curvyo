@@ -40,16 +40,30 @@ import {
   withoutFragment,
   writeFlag,
 } from "@/lib/account";
+import {
+  type AccountUsage,
+  type DeleteAlert,
+  type DeleteReturn,
+  deleteBody,
+  deleteReturnStep,
+  readAccountUsage,
+  readDeleteReturn,
+  readDeleteStart,
+} from "@/lib/accountDelete";
 import { ACCOUNT_PATH, readLinkedGroup } from "@/lib/relayCredential";
 import { onTicketSignedOut, relayCredentials } from "@/lib/relayCredentialState";
 import type { ReplacingKind } from "@/lib/projectText";
 import { accountTexts } from "@/lib/accountText";
+import { getText, jsonPost } from "@/lib/fetchText";
 import {
   account_opening_text,
   account_shown_name,
   account_signed_in_status,
   account_still_signed_in,
 } from "@/wasm-bindings/curvyo_editor_wasm.js";
+
+/** The deletion's start (`POST /api/account/delete`, ux-notes 15.6). */
+const DELETE_PATH = "/api/account/delete";
 
 /** What the block draws. */
 export interface AccountView {
@@ -70,6 +84,15 @@ export interface AccountView {
   /** The account's linked device group room (hex) from `GET /api/account`: `null` none,
    * `undefined` while unknown (signed out, or the cloud did not answer). */
   linkedGroup: string | null | undefined;
+  /** The rooms and bytes of `GET /api/account` for the Delete my account sentence; `null` while
+   * the cloud has not answered it. */
+  usage: AccountUsage | null;
+  /** "Your account was deleted..." shows above the provider buttons (until the tab is hidden). */
+  deleted: boolean;
+  /** The outcome under Delete my account that is not a deletion. */
+  deleteAlert: DeleteAlert | null;
+  /** The deletion's sign-in is being started ("Opening Keycloak..."). */
+  deleting: boolean;
 }
 
 export interface AccountApi {
@@ -84,6 +107,10 @@ export interface AccountApi {
   /** Sign in again after a session ended while syncing (ux-notes 15.5): the sign-in of the
    * provider the ended session used, else the focus goes to the Account heading. */
   signInAgain: () => void;
+  /** Delete my account (ux-notes 15.6): after the unsaved-changes check, starts the fresh sign-in
+   * with the deletion intent; `name` is the display name the person typed. `refocus` runs when the
+   * check is cancelled. */
+  deleteAccount: (name: string, refocus: () => void) => void;
   /** The hidden announcement ("Opening Keycloak...", "Signed in as Marc.", ...): one live region
    * outside the Share tab says it, so it is said once; it empties itself after `STATUS_MS`. */
   status: string;
@@ -96,13 +123,20 @@ export interface AccountApi {
 /** The unsaved-changes check of the project (`useProject().replaceThen`). */
 export type ReplaceThen = (ends: ReplacingKind, then: () => Promise<void> | void, refocus?: () => void) => void;
 
+/** What the fragment held: a sign-in's return, or a deletion's. */
+interface Taken {
+  signIn: Return | null;
+  del: DeleteReturn | null;
+}
+
 // The fragment is read once per page load; a second mount of the hook (React's strict mode) sees
 // the same answer, not an emptied address.
-let taken: Return | null | undefined;
-function takeReturn(): Return | null {
+let taken: Taken | undefined;
+function takeReturn(): Taken {
   if (taken === undefined) {
-    taken = typeof window === "undefined" ? null : readReturn(window.location.hash);
-    if (taken !== null) {
+    const hash = typeof window === "undefined" ? "" : window.location.hash;
+    taken = { signIn: readReturn(hash), del: readDeleteReturn(hash) };
+    if (taken.signIn !== null || taken.del !== null) {
       try {
         window.history.replaceState(null, "", withoutFragment(window.location));
       } catch {
@@ -112,26 +146,6 @@ function takeReturn(): Return | null {
   }
   return taken;
 }
-
-async function getText(path: string, init: RequestInit, timeoutMs: number): Promise<{ status: number; text: string }> {
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetch(path, { ...init, signal: controller.signal, cache: "no-store" });
-    return { status: response.status, text: await response.text() };
-  } catch {
-    return { status: 0, text: "" };
-  } finally {
-    window.clearTimeout(timer);
-  }
-}
-
-const JSON_POST = (body: string): RequestInit => ({
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body,
-  credentials: "same-origin",
-});
 
 /**
  * The Account block of `place`: nothing unless the page is on a cloud's own origin whose
@@ -150,9 +164,13 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
   const [signingOut, setSigningOut] = useState(false);
   const [linkedGroup, setLinkedGroup] = useState<string | null | undefined>(undefined);
   const [wish, setWish] = useState<FocusWish>(NO_WISH);
+  const [usage, setUsage] = useState<AccountUsage | null>(null);
+  const [deleted, setDeleted] = useState(false);
+  const [deleteAlert, setDeleteAlert] = useState<DeleteAlert | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const meRef = useRef<Me | null>(null);
   const revealing = useRef(false);
-  const back = useRef<Return | null | undefined>(undefined);
+  const back = useRef<Taken | undefined>(undefined);
   const generation = useRef(0);
   const flagRef = useRef(flag);
   // The providers come only with a signed-out answer; a signed-in page keeps the last it saw.
@@ -202,8 +220,10 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
           return;
         }
         setLinkedGroup(linked.status === 200 ? readLinkedGroup(linked.text) : undefined);
+        setUsage(linked.status === 200 ? readAccountUsage(linked.text) : null);
       } else {
         setLinkedGroup(undefined);
+        setUsage(null);
       }
       const before = meRef.current;
       meRef.current = read;
@@ -213,8 +233,10 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
       if (back.current === undefined) {
         back.current = takeReturn();
       }
-      const returned = back.current;
-      back.current = null;
+      const returnedBoth = back.current;
+      const returned = returnedBoth.signIn;
+      const deletion = returnedBoth.del;
+      back.current = { signIn: null, del: null };
       const next = flagAfterMe(flagRef.current, read);
       if (next !== flagRef.current) {
         flagRef.current = next;
@@ -225,6 +247,24 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
         setProviders(read.providers);
       }
       setMe(read);
+      if (deletion !== null) {
+        // A deletion's return: the outcome is a state line or an alert; a deleted account leaves
+        // no "sign-in ended" line behind (ux-notes 15.6).
+        const step = deleteReturnStep(deletion, read.signedIn);
+        setDeleted(step.deleted);
+        setDeleteAlert(step.alert);
+        setDeleting(false);
+        setAlert(null);
+        setStill("");
+        if (step.deleted) {
+          flagRef.current = false;
+          writeFlag(() => window.localStorage, false);
+          setFlag(false);
+        }
+        setStatus(step.deleted ? accountTexts().accountDeleted : "");
+        revealing.current = true;
+        setWish((w) => ({ ...w, heading: true }));
+      }
       if (returned !== null) {
         // A return: the Share tab opens and the heading takes the focus (ux-notes 14.2).
         const outcome = returnCheck(returned, read);
@@ -248,12 +288,14 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
     const hide = () => {
       if (document.hidden) {
         setStill("");
+        setDeleted(false);
       }
     };
     const leftPage = (event: PageTransitionEvent) => {
       // Back from the provider restores the page: the busy look is cleared, nothing is shown.
       if (event.persisted) {
         setBusy(null);
+        setDeleting(false);
         setStatus("");
       }
     };
@@ -290,7 +332,7 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
       setAlert(null);
       setStill("");
       setStatus(account_opening_text(name));
-      const answer = await getText(START_PATH, JSON_POST(startBody(provider)), ME_TIMEOUT_MS * 2);
+      const answer = await getText(START_PATH, jsonPost(startBody(provider)), ME_TIMEOUT_MS * 2);
       const read = readStart(provider, answer.status, answer.text);
       if (read.kind === "go") {
         window.location.assign(read.location);
@@ -318,7 +360,7 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
       setSigningOut(true);
       setAlert(null);
       setStatus(accountTexts().signingOut);
-      const answer = await getText(path, JSON_POST("{}"), ME_TIMEOUT_MS * 2);
+      const answer = await getText(path, jsonPost("{}"), ME_TIMEOUT_MS * 2);
       const failed = readSignOut(answer.status, answer.text);
       setSigningOut(false);
       if (failed !== null) {
@@ -353,6 +395,33 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
     }
   }, [me, providers, signIn]);
 
+  const deleteAccount = useCallback(
+    (name: string, refocus: () => void) => {
+      const provider = me !== null && me.signedIn ? me.provider : "";
+      const begin = async () => {
+        setDeleting(true);
+        setDeleteAlert(null);
+        setStatus(account_opening_text(provider));
+        const answer = await getText(DELETE_PATH, jsonPost(deleteBody(name)), ME_TIMEOUT_MS * 2);
+        const read = readDeleteStart(provider, answer.status, answer.text);
+        if (read.kind === "go") {
+          window.location.assign(read.location);
+          return;
+        }
+        setDeleting(false);
+        setStatus("");
+        if (read.kind === "signedOut") {
+          // The session ended meanwhile: the block reads who is signed in again.
+          check();
+          return;
+        }
+        setDeleteAlert(read.alert);
+      };
+      replaceThen("sign-in", begin, refocus);
+    },
+    [check, me, replaceThen],
+  );
+
   const view: AccountView | null =
     onCloud && blockShown(login, me) && me !== null
       ? {
@@ -365,6 +434,10 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
           signingOut,
           name: me.signedIn ? account_shown_name(me.name) : "",
           linkedGroup: me.signedIn ? linkedGroup : undefined,
+          usage: me.signedIn ? usage : null,
+          deleted,
+          deleteAlert,
+          deleting,
         }
       : null;
   return {
@@ -374,6 +447,7 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
     signOutEverywhere: () => void leave(SIGN_OUT_EVERYWHERE_PATH),
     check,
     signInAgain,
+    deleteAccount,
     status,
     wish,
     settleWish: setWish,
