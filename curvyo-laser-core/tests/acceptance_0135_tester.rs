@@ -466,6 +466,8 @@ fn edge_extreme_strength_values_stay_in_range() {
 fn kind_key(s: &ManualStep) -> &'static str {
     match s {
         ManualStep::Denoise { .. } => "denoise",
+        // `specs/cb8k` criterion 9: derived on coloured pictures only.
+        ManualStep::LaserGrey { .. } => "laser_grey",
         ManualStep::Levels { .. } => "levels",
         ManualStep::LocalContrast { .. } => "local_contrast",
         ManualStep::Contours { .. } => "contours",
@@ -486,10 +488,12 @@ fn kind_key(s: &ManualStep) -> &'static str {
 fn c3_derived_steps_are_in_pipeline_order() {
     let order = |s: &ManualStep| match s {
         ManualStep::Denoise { .. } => 0,
-        ManualStep::Levels { .. } => 1,
-        ManualStep::LocalContrast { .. } => 2,
-        ManualStep::Contours { .. } => 3,
-        ManualStep::Sharpen { .. } => 4,
+        // `specs/cb8k` criterion 9: after Denoise, before Levels.
+        ManualStep::LaserGrey { .. } => 1,
+        ManualStep::Levels { .. } => 2,
+        ManualStep::LocalContrast { .. } => 3,
+        ManualStep::Contours { .. } => 4,
+        ManualStep::Sharpen { .. } => 5,
         // Slice 2 kinds; no preset derives them.
         ManualStep::Crop { .. }
         | ManualStep::Resize { .. }
@@ -498,7 +502,7 @@ fn c3_derived_steps_are_in_pipeline_order() {
         // Slice 3 kinds; no preset derives them.
         | ManualStep::Upscale { .. }
         | ManualStep::AiDenoise { .. }
-        | ManualStep::RemoveBackground { .. } => 5,
+        | ManualStep::RemoveBackground { .. } => 6,
     };
     for preset in PRESETS {
         for (_, a) in analyses() {

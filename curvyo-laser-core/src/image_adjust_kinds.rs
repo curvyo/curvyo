@@ -3,10 +3,10 @@
 
 use crate::image_adjust_field_specs::{
     AI_DENOISE_STRENGTH, CONTOURS_SENSITIVITY, CONTOURS_WIDTH, CROP_HEIGHT, CROP_LEFT, CROP_TOP,
-    CROP_WIDTH, CURVES_FIELDS, DENOISE_DETAIL, DENOISE_STRENGTH, FieldSpec, LEVELS_BLACK,
-    LEVELS_GAMMA, LEVELS_WHITE, LOCAL_AMOUNT, LOCAL_RADIUS, MASK_SOFTNESS, MASK_THRESHOLD,
-    MIX_BLUE, MIX_GREEN, MIX_RED, RESIZE_WIDTH, SHARPEN_AMOUNT, SHARPEN_RADIUS, SHARPEN_THRESHOLD,
-    UPSCALE_FACTOR,
+    CROP_WIDTH, CURVES_FIELDS, DENOISE_DETAIL, DENOISE_STRENGTH, FieldSpec, LASER_GREY_CONTRAST,
+    LASER_GREY_RADIUS, LEVELS_BLACK, LEVELS_GAMMA, LEVELS_WHITE, LOCAL_AMOUNT, LOCAL_RADIUS,
+    MASK_SOFTNESS, MASK_THRESHOLD, MIX_BLUE, MIX_GREEN, MIX_RED, RESIZE_WIDTH, SHARPEN_AMOUNT,
+    SHARPEN_RADIUS, SHARPEN_THRESHOLD, UPSCALE_FACTOR,
 };
 use crate::image_adjust_fields::ManualStep;
 
@@ -37,6 +37,8 @@ pub enum StepKind {
     ChannelMix,
     /// The bilateral filter.
     Denoise,
+    /// The grey that keeps local colour differences (`specs/cb8k`).
+    LaserGrey,
     /// Black point, White point and Gamma.
     Levels,
     /// A monotone tone curve.
@@ -56,13 +58,14 @@ pub const MAX_CURVE_POINTS: usize = 8;
 
 impl StepKind {
     /// Every kind in pipeline order.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Crop,
         Self::Resize,
         Self::Upscale,
         Self::AiDenoise,
         Self::ChannelMix,
         Self::Denoise,
+        Self::LaserGrey,
         Self::Levels,
         Self::Curves,
         Self::LocalContrast,
@@ -81,6 +84,7 @@ impl StepKind {
             Self::AiDenoise => "ai_denoise",
             Self::ChannelMix => "channel_mix",
             Self::Denoise => "denoise",
+            Self::LaserGrey => "laser_grey",
             Self::Levels => "levels",
             Self::Curves => "curves",
             Self::LocalContrast => "local_contrast",
@@ -106,6 +110,7 @@ impl StepKind {
             Self::AiDenoise => "AI denoise",
             Self::ChannelMix => "Channel mix",
             Self::Denoise => "Denoise",
+            Self::LaserGrey => "Laser grey",
             Self::Levels => "Levels",
             Self::Curves => "Curves",
             Self::LocalContrast => "Local contrast",
@@ -136,6 +141,7 @@ impl StepKind {
             Self::AiDenoise => &[AI_DENOISE_STRENGTH],
             Self::ChannelMix => &[MIX_RED, MIX_GREEN, MIX_BLUE],
             Self::Denoise => &[DENOISE_STRENGTH, DENOISE_DETAIL],
+            Self::LaserGrey => &[LASER_GREY_RADIUS, LASER_GREY_CONTRAST],
             Self::Levels => &[LEVELS_BLACK, LEVELS_WHITE, LEVELS_GAMMA],
             Self::Curves => &CURVES_FIELDS,
             Self::LocalContrast => &[LOCAL_RADIUS, LOCAL_AMOUNT],
@@ -146,7 +152,7 @@ impl StepKind {
     }
 
     /// A new step of the kind (criterion 5's defaults); the Interval gives Sharpen's radius
-    /// (1 x) and Contours' line width (3 x). A new Resize keeps the whole width up to the
+    /// (1 x), Contours' line width (3 x) and Laser grey's radius (4 x, `specs/cb8k` criterion 2). A new Resize keeps the whole width up to the
     /// field's largest value; the caller sets the picture's width.
     #[must_use]
     pub fn default_step(self, interval_um: u32) -> ManualStep {
@@ -164,6 +170,11 @@ impl StepKind {
             Self::Denoise => ManualStep::Denoise {
                 strength_pct: 30,
                 detail_pct: 60,
+            },
+            Self::LaserGrey => ManualStep::LaserGrey {
+                radius_um: u32::try_from(um(LASER_GREY_RADIUS, 4 * interval_um))
+                    .unwrap_or(u32::MAX),
+                contrast_pct: 60,
             },
             Self::Levels => ManualStep::Levels {
                 black_pct: 0,

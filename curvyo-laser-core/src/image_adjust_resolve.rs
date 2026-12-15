@@ -7,7 +7,7 @@ use curvyo_image_core::{
     run_steps_with,
 };
 
-use crate::image_adjust_fields::{Band, ManualStep};
+use crate::image_adjust_fields::{Band, ManualStep, StepKind};
 use crate::image_dither::DitherSettings;
 use crate::image_preset::Preset;
 use crate::job_raster_sample::pixel_pitch_mm;
@@ -171,18 +171,57 @@ pub fn pixel_steps(
         }
     }
     let pitch = pixel_pitch_mm(frame, w, h);
-    out.extend(
-        steps
-            .iter()
-            .filter(|s| s.kind().band() == Band::Tone)
-            .map(|s| s.pixel_step(pitch)),
-    );
+    out.extend(tone_steps(steps, pitch));
     out.extend(
         steps
             .iter()
             .filter(|s| s.kind().band() == Band::Mask && s.result().is_some())
             .map(|s| s.pixel_step(pitch)),
     );
+    out
+}
+
+/// The tone steps of `steps` in pixel units at `pitch_mm`, in stored order, with an enabled Laser
+/// grey resolved as the grey turn (`specs/cb8k` `adrs.md` L2, Proposal P1 of `plan.md`): every
+/// Channel mix is left out and the first one's weights become its base, and it runs before the
+/// first other tone step that is not Denoise, never later than stored. A second Laser grey stays
+/// where it is (on the grey it changes nothing).
+fn tone_steps(steps: &[ManualStep], pitch_mm: f64) -> Vec<PixelStep> {
+    let tone: Vec<&ManualStep> = steps
+        .iter()
+        .filter(|s| s.kind().band() == Band::Tone)
+        .collect();
+    let Some(at) = tone.iter().position(|s| s.kind() == StepKind::LaserGrey) else {
+        return tone.iter().map(|s| s.pixel_step(pitch_mm)).collect();
+    };
+    let base = tone.iter().find_map(|s| match s {
+        ManualStep::ChannelMix { weights } => Some(*weights),
+        _ => None,
+    });
+    let laser = match tone[at].pixel_step(pitch_mm) {
+        PixelStep::LaserGrey {
+            radius,
+            contrast_pct,
+            ..
+        } => PixelStep::LaserGrey {
+            radius,
+            contrast_pct,
+            base,
+        },
+        other => other,
+    };
+    let mut out = Vec::with_capacity(tone.len());
+    let mut place = None;
+    for (i, step) in tone.iter().enumerate() {
+        if i == at || step.kind() == StepKind::ChannelMix {
+            continue;
+        }
+        if place.is_none() && (i > at || step.kind() != StepKind::Denoise) {
+            place = Some(out.len());
+        }
+        out.push(step.pixel_step(pitch_mm));
+    }
+    out.insert(place.unwrap_or(out.len()), laser);
     out
 }
 
@@ -235,7 +274,6 @@ pub fn adjust_picture(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::image_adjust_fields::StepKind;
     use curvyo_image_core::PixelStep;
 
     fn image() -> WorkingImage {
@@ -419,5 +457,55 @@ mod tests {
         };
         let (_, after) = adjust_picture(&image(), &frame(), &editable, 100);
         assert_eq!(before, after, "criterion 29: byte for byte");
+    }
+
+    /// `specs/cb8k` L2: an enabled Laser grey is the grey turn; it moves up before the grey
+    /// steps, after Denoise, and takes the first Channel mix as its base.
+    #[test]
+    fn laser_grey_is_folded_and_moved_up() {
+        let laser = StepKind::LaserGrey.default_step(100);
+        let levels = StepKind::Levels.default_step(100);
+        let denoise = StepKind::Denoise.default_step(100);
+        let mix = ManualStep::ChannelMix {
+            weights: [100, 0, 0],
+        };
+        let px = |s: &ManualStep| s.pixel_step(0.1);
+        let based = |base| match px(&laser) {
+            PixelStep::LaserGrey {
+                radius,
+                contrast_pct,
+                ..
+            } => PixelStep::LaserGrey {
+                radius,
+                contrast_pct,
+                base,
+            },
+            _ => unreachable!(),
+        };
+        let order = |steps: &[ManualStep]| pixel_steps(steps, &frame(), (16, 16), (16, 16));
+        assert_eq!(order(&[levels, laser]), [px(&laser), px(&levels)]);
+        assert_eq!(order(&[laser, denoise]), [px(&laser), px(&denoise)]);
+        assert_eq!(
+            order(&[denoise, laser, levels]),
+            [px(&denoise), px(&laser), px(&levels)]
+        );
+        assert_eq!(
+            order(&[mix, levels, laser]),
+            [based(Some([100, 0, 0])), px(&levels)]
+        );
+        assert_eq!(
+            order(&[mix, mix, denoise, laser]),
+            [px(&denoise), based(Some([100, 0, 0]))]
+        );
+        assert_eq!(order(&[mix, levels]), [px(&mix), px(&levels)], "no fold");
+        assert_eq!(
+            px(&laser),
+            PixelStep::LaserGrey {
+                radius: curvyo_image_core::SubPx(64),
+                contrast_pct: 60,
+                base: None,
+            },
+            "4 x the Interval at 0.1 mm a pixel is 4 px"
+        );
     }
 }
