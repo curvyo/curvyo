@@ -9,11 +9,13 @@ mod changer_write;
 mod chords;
 mod dialects;
 mod frame;
+mod header;
 mod m6_change;
 mod manual_change;
 mod rules;
 mod setup_change;
 mod text;
+mod writer;
 
 use std::collections::BTreeMap;
 
@@ -33,176 +35,12 @@ use crate::work::WorkPoint;
 
 pub use dialects::OutputFormat;
 pub use frame::{FRAME_FEED_MM_MIN, FrameHeader, FrameShape, frame_outline, write_frame};
+pub use header::GcodeHeader;
+use header::header_lines;
 use rules::{ArcWords, ChangeStyle, DrillStyle, DwellUnit, Rules, rules};
 pub use setup_change::{SetupWrite, WrittenHold};
 pub use text::{MAX_LINE, number, written};
-
-/// What the header names.
-#[derive(Debug, Clone, Copy)]
-pub struct GcodeHeader<'a> {
-    /// The page's name.
-    pub page: &'a str,
-    /// The job's tool when it runs one (a job of several names each run's).
-    pub tool: &'a Tool,
-    /// The safe height above the top of the material.
-    pub safe: Length,
-    /// The profile's tool change and probe values.
-    pub change: &'a ToolChange,
-    /// The profile's header and footer lines (ADR hg07); none writes today's file.
-    pub program: &'a ProgramLines,
-}
-
-/// How the header describes `tool`.
-fn tool_text(tool: &Tool) -> String {
-    match tool.kind {
-        ToolKind::Flat | ToolKind::Ball => {
-            format!("{}, {} flutes", tool.name(), tool.flutes.get())
-        }
-        ToolKind::Drill => tool.name(),
-        // The degree sign is no plain ASCII: the header spells it out.
-        ToolKind::VBit => format!(
-            "V-bit {} deg, {} mm, tip {} mm",
-            tool.angle.get(),
-            tool.diameter.get(),
-            number(tool.tip.get())
-        ),
-    }
-}
-
-fn header_lines(
-    h: &GcodeHeader<'_>,
-    runs: &[ToolRun],
-    rules: &Rules,
-    planned: bool,
-    out: &mut String,
-) {
-    let mut lines = vec![format!("Curvyo CNC job: {}", h.page)];
-    if runs.len() > 1 {
-        // One line per tool in run order (CN27).
-        let mut named: Vec<usize> = Vec::new();
-        for run in runs {
-            if !named.contains(&run.number) {
-                named.push(run.number);
-                lines.push(format!("T{}: {}", run.number, tool_text(&run.tool)));
-            }
-        }
-    } else {
-        lines.push(format!("Tool: {}", tool_text(h.tool)));
-    }
-    lines.push("Work zero: front left corner of the page, Z 0 on top of the material".to_owned());
-    lines.extend(rules.note.map(str::to_owned));
-    if planned {
-        lines.push(setup_change::HOMED_NOTE.to_owned());
-    }
-    for line in lines {
-        out.push_str(&text::comment(rules.comment, &line));
-        out.push('\n');
-    }
-}
-
-/// `value` as a whole number: half away from zero, never negative.
-fn whole(value: f64) -> String {
-    // invariant: dwells are small non-negative numbers of seconds
-    #[allow(clippy::cast_possible_truncation)]
-    let n = value.round().max(0.0) as i64;
-    n.to_string()
-}
-
-/// The text written so far and what the controller holds: the last X, Y and Z and feed written
-/// in micrometres (`None`: unknown, as after a probe or a canned cycle).
-struct Writer {
-    out: String,
-    at: [Option<i64>; 3],
-    feed: Option<i64>,
-    rules: Rules,
-}
-
-impl Writer {
-    fn line(&mut self, text: &str) {
-        self.out.push_str(text);
-        self.out.push('\n');
-    }
-
-    /// Appends ` <letter><value>`.
-    fn word(&mut self, letter: char, um: i64) {
-        self.out.push(' ');
-        self.out.push(letter);
-        text::push_micrometres(&mut self.out, um);
-    }
-
-    /// Appends the feed word when `feed` differs from the one the controller holds.
-    fn feed_word(&mut self, feed: Option<f64>) {
-        if let Some(f) = feed.map(text::micrometres)
-            && Some(f) != self.feed
-        {
-            self.feed = Some(f);
-            self.word('F', f);
-        }
-    }
-
-    /// A `G0` or `G1` to `to` with only the changed axes, and the feed when it changed; nothing
-    /// when no axis changes.
-    fn motion(&mut self, rapid: bool, to: [Option<f64>; 3], feed: Option<f64>) {
-        let start = self.out.len();
-        self.out.push_str(if rapid { "G0" } else { "G1" });
-        let mut moved = false;
-        for (i, axis) in ['X', 'Y', 'Z'].into_iter().enumerate() {
-            if let Some(v) = to[i].map(text::micrometres)
-                && Some(v) != self.at[i]
-            {
-                self.word(axis, v);
-                self.at[i] = Some(v);
-                moved = true;
-            }
-        }
-        if moved {
-            self.feed_word(feed);
-            self.out.push('\n');
-        } else {
-            self.out.truncate(start);
-        }
-    }
-
-    /// A `G2` or `G3` to `to` around `centre` (criterion 88): X and Y always, I and J from the
-    /// written start to the centre.
-    fn arc(&mut self, to: WorkPoint, centre: WorkPoint, clockwise: bool, feed: Option<f64>) {
-        let um = text::micrometres;
-        let start = [self.at[0].unwrap_or(0), self.at[1].unwrap_or(0)];
-        #[allow(clippy::cast_precision_loss)] // exact: micrometres far below 2^53
-        let mm = |v: i64| v as f64 / 1000.0;
-        let end = [um(to.x()), um(to.y())];
-        let offset = [um(centre.x() - mm(start[0])), um(centre.y() - mm(start[1]))];
-        self.out.push_str(if clockwise { "G2" } else { "G3" });
-        self.word('X', end[0]);
-        self.word('Y', end[1]);
-        self.word('I', offset[0]);
-        self.word('J', offset[1]);
-        let z = um(to.z());
-        if Some(z) != self.at[2] {
-            self.word('Z', z);
-            self.at[2] = Some(z);
-        }
-        self.feed_word(feed);
-        self.out.push('\n');
-        self.at[0] = Some(end[0]);
-        self.at[1] = Some(end[1]);
-    }
-
-    /// `G4` for `seconds` in the dialect's unit.
-    fn dwell(&mut self, seconds: f64) {
-        let line = match self.rules.dwell {
-            DwellUnit::Seconds => format!("G4 P{}", number(seconds)),
-            DwellUnit::SecondsWithPoint => {
-                let p = number(seconds);
-                let point = if p.contains('.') { "" } else { ".0" };
-                format!("G4 P{p}{point}")
-            }
-            DwellUnit::Milliseconds => format!("G4 P{}", whole(seconds * 1000.0)),
-            DwellUnit::SecondsWord => format!("G4 S{}", whole(seconds.ceil())),
-        };
-        self.line(&line);
-    }
-}
+use writer::Writer;
 
 /// The G-code of `job` in `format` with the header `header` and the spindle at `rpm` at the
 /// start; each tool change and Drill as the dialect's rules say (criteria 75, 76, 86, 87). The
