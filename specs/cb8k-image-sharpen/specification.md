@@ -1,6 +1,6 @@
 # Optimise for laser: a grey picture that keeps colour edges, so the dither shows them
 
-Status: Draft (rewritten 2026-12-15 after the customer removed the Deblur step, Frage ge32 B; open Fragen e91p, c7cm, 8cv8, gkxq)
+Status: Draft (rewritten 2026-12-15 after the customer removed the Deblur step, Frage ge32 B; Fragen e91p A, c7cm A, 8cv8 A, gkxq B answered 2026-12-15; slice 2 criteria, architect and UX notes pending)
 Priority: Should
 Origin: Customer (2026-12-15, the goal of this spec; follow-up of `0135-image-optimisation`, accepted on 2026-12-08 as "not optimal" and on 2026-12-15 as "not quite right yet"). The algorithm class, the fields, the numbers and the preset recipes below are **Proposals** of the product owner until the customer answers the Fragen.
 
@@ -85,23 +85,27 @@ You said "at the sharpen step". The picture turns grey at the first grey step, s
 - B: one step at Sharpen's place that does both; all steps before it then run on three colour channels (about 3 x the time of Levels, Curves and Local contrast).
 - C: no new step; a "Keep colour edges" field in Channel mix.
 Recommendation: A. Default if unanswered: A.
+Answered: **A**, customer 2026-12-15.
 
 **Frage c7cm (LASER-GREY-PRESETS): Which presets use the step automatically?**
 - A: all six presets, on coloured pictures only, with the numbers of criterion 9.
 - B: only Photo, Graphics and Black and white.
 - C: none; the maker adds it by hand.
 Recommendation: A (you want it automatic; grey pictures are untouched). Default if unanswered: A.
+Answered: **A**, customer 2026-12-15.
 
 **Frage 8cv8 (LASER-GREY-OLD-FILES): What happens to projects saved before, with a preset on a colour picture?**
 - A: they get the new recipe on opening; the dots change (better edges), shown in Before and after.
 - B: they keep the old recipe until the preset is picked again (the file needs a recipe marker, an architect feature).
 Recommendation: A (presets are derived, not stored, as `0135` criterion 28 says). Default if unanswered: A.
+Answered: **A**, customer 2026-12-15: "egal, es gibt keine alten Dateien außerhalb der eingecheckten Tests; die Software ist nicht released." Only the checked-in fixtures and goldens are regenerated.
 
 **Frage gkxq (LASER-ONE-CLICK): A one-click "Optimise for laser", and what to do with the rest? (slice 2, not built in slice 1)**
 - A: add a first preset **"Laser (auto)"** that picks the kind of picture from the analysis and uses Laser grey; Remove background stays a manual step; nothing is hidden.
 - B: as A, plus a "Remove background" switch on that preset (runs the model after the download consent of `0135` criterion 63), and Dot raster, Newspaper, Curves and Contours move behind Expert.
 - C: keep everything as it is; slice 1 only.
 Recommendation: B (your goal is one click; background removal is something you said you need). Default if unanswered: C until you answer; slice 1 does not depend on it.
+Answered: **B**, customer 2026-12-15. Slice 2 is in scope.
 
 ### Answered and superseded
 
@@ -113,7 +117,7 @@ Recommendation: B (your goal is one click; background removal is something you s
 ## Out of scope
 
 - Deblur, deconvolution and learned sharpening (removed, Frage ge32).
-- The one-click "Laser (auto)" preset, background removal in presets, per-material defaults and hiding or removing presets or steps (Frage gkxq, slice 2 or later).
+- Per-material defaults.
 - Any AI step or model, any download, cloud service, account or telemetry.
 - Trace (`vectrace`) reading the adjusted picture.
 - Colour-to-grey for cutting, plotting or embroidery; only the laser picture path.
