@@ -348,20 +348,23 @@ and the colour, never a sliding switch (I12).
 - **Mouse wheel (0168):** every slider and value field answers the wheel under the pointer: one
   notch is one arrow step, Shift the large step, wheel up increases, a burst (350 ms idle) is one
   undo step; `useSliderWheel`.
-- **When:** outside the panel (the bars' Ratio, the font preview's Size, the Play bar), and in the
-  panel only for a picture preset's Strength (design-system "Plain fields, not sliders, in the
-  panel"). The colour picker's area and hue are their own control.
+- **When:** outside the panel only (the bars' Ratio, the font preview's Size, the Play bar); the
+  panel has no slider (design-system "Plain fields, not sliders, in the panel"; a picture's
+  Strength is a Value field since `cb8k` criterion 29). The colour picker's area and hue are their
+  own control.
 - **Component:** `Slider` (Proposal, `components/ui/slider.tsx`). Folds `RatioSlider`,
-  `SizeSlider`, PlayBar's slider and `AdjustStrength`'s slider (I17).
+  `SizeSlider` and PlayBar's slider (I17).
 - **Built (0164 S5):** `ui/slider.tsx` `SliderMarks` draws the one track, fill and thumb (2 px ring
   everywhere, focus ring around the thumb, hover tint) and holds `SLIDER_THUMB_PX` and
-  `SLIDER_INSET_PX`; the four sliders keep their own pointer and key code (Proposal: folding the
+  `SLIDER_INSET_PX`; the sliders keep their own pointer and key code (Proposal: folding the
   behaviour too is a later refactor).
 
 ## 10. Number field
 
 - **Value field** (panel, drag to set): design-system "Value field". **Component:**
-  `panel/ValueField.tsx`.
+  `panel/ValueField.tsx`. Every number of a picture's Adjustments group uses it, Strength, the step
+  fields and the picture's dither fields (`cb8k` criterion 29), through `panel/AdjustValueField.tsx`:
+  the bar from the field's range (`lib/adjustTrack.ts`), one write per drag, key run or wheel burst.
 - **Number field** (bars, entry chips, inline forms, machine settings): 28 px, white ground, 1 px
   `--field-border`, 5 px radius, label inside the left edge (12 px muted) where the group has no
   label of its own, value right-aligned 14 px tabular, unit inside the right edge, the "limited"
