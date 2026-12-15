@@ -225,6 +225,13 @@ impl PowerRun {
         matches!(self.phase, Phase::NotConfirmed)
     }
 
+    /// Makes the full-power step current again with an empty reading, for Check again after the
+    /// scale was used (S14-C6): one press fires it once; nothing else is fired or cleared.
+    pub fn reopen_last(&mut self) {
+        self.fired[CURVE_STEPS - 1] = false;
+        self.readings[CURVE_STEPS - 1].clear();
+    }
+
     /// Makes step 1 current again; the readings stay and the checklist is kept.
     pub fn start_over(&mut self) {
         self.fired = [false; CURVE_STEPS];

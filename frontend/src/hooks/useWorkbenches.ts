@@ -410,6 +410,9 @@ export function useWorkbenches(editor: EditorSession) {
       probeView: (id: string) => run((session) => session.machine_probe_view_json(id)) ?? "null",
       /** The proposal of one axis, and with `apply` the one `SetPoint` that writes it. */
       probeProposal: (id: string, request: string) => run((session) => session.machine_probe_proposal_json(id, request)) ?? "{}",
+      /** The connector's answer of the `SetPoint` an Apply handed out: only a confirmed write spends
+       * the axis' row; else the row stays and the answer says why. */
+      probeWritten: (id: string, request: string) => run((session) => session.machine_probe_written(id, request)) ?? "{}",
       /** Ends the cycle; nothing was applied. */
       probeEnd: (id: string) => void run((session) => session.machine_probe_end(id)),
       /** How many settings of `id` differ from the controller (the toggle's pending dot). */

@@ -12,7 +12,7 @@ const ID: &str = "mill";
 fn request(cycle: &Value, tip: Option<f64>) -> String {
     json!({
         "cycle": cycle, "tip_diameter": tip, "feed": 100.0, "plate": 15.0,
-        "head": [0.0, 0.0, -5.0], "work_offset": null,
+        "head": [0.0, 0.0, -5.0], "work_offset": null, "state": "Idle",
     })
     .to_string()
 }
@@ -99,8 +99,7 @@ fn s16_c06_two_contacts_that_disagree_discard_the_result_with_both_numbers() {
         "{line}"
     );
     assert!(out["view"]["offer"].is_null());
-    let ask =
-        json!({"axis": "x", "key": "G54", "old": 0.0, "head": [0.0, 0.0, 0.0], "apply": true});
+    let ask = json!({"axis": "x", "key": "G54", "old": 0.0, "head": [0.0, 0.0, 0.0], "apply": true, "state": "Idle", "now_ms": 1.0});
     assert_eq!(s.machine_probe_proposal_json(ID, &ask.to_string()), "{}");
 }
 
@@ -115,13 +114,16 @@ fn s16_c08_apply_writes_one_set_point_whose_value_puts_the_zero_on_the_contact()
     ];
     for (axis, sign, wall, head, zero) in cases {
         let mut s = Session::new(16_004);
-        s.machine_probe_start(ID, &request(&edge(axis, sign), Some(2.0)));
         let i = usize::from(axis == "y");
         let mut at = [0.0, 0.0, -5.0];
         at[i] = wall;
-        touch(&mut s, at, at);
-        event(&mut s, &json!({"kind": "moved", "at": head}));
-        let ask = json!({"axis": axis, "key": "G55", "old": -257.4, "head": head, "apply": true});
+        // The change is far above 2 mm: the cycle runs a second time and agrees (S14-C3).
+        for _ in 0..2 {
+            s.machine_probe_start(ID, &request(&edge(axis, sign), Some(2.0)));
+            touch(&mut s, at, at);
+            event(&mut s, &json!({"kind": "moved", "at": head}));
+        }
+        let ask = json!({"axis": axis, "key": "G55", "old": -257.4, "head": head, "apply": true, "state": "Idle", "now_ms": 1.0});
         let out = parse(&s.machine_probe_proposal_json(ID, &ask.to_string()));
         assert!((out["proposal"]["new"].as_f64().unwrap() - zero).abs() < 1e-9);
         assert!(
@@ -146,8 +148,7 @@ fn s16_c08_nothing_is_proposed_or_written_before_the_cycle_ends() {
     let mut s = Session::new(16_005);
     s.machine_probe_start(ID, &request(&edge("x", "plus"), Some(2.0)));
     s.machine_probe_press(ID);
-    let ask =
-        json!({"axis": "x", "key": "G54", "old": 0.0, "head": [0.0, 0.0, 0.0], "apply": true});
+    let ask = json!({"axis": "x", "key": "G54", "old": 0.0, "head": [0.0, 0.0, 0.0], "apply": true, "state": "Idle", "now_ms": 1.0});
     assert_eq!(s.machine_probe_proposal_json(ID, &ask.to_string()), "{}");
 }
 
@@ -352,7 +353,7 @@ fn s16_safety_b_a_proposal_is_discarded_after_ten_minutes_and_apply_then_writes_
     touch(&mut s, [12.5, 0.0, -5.0], [12.5, 0.0, -5.0]);
     event(&mut s, &json!({"kind": "moved", "at": [11.5, 0.0, -5.0]}));
     let ask = |now: f64, apply: bool| {
-        json!({"axis": "x", "key": "G54", "old": 0.0, "head": [11.5, 0.0, -5.0], "apply": apply, "now_ms": now})
+        json!({"axis": "x", "key": "G54", "old": 0.0, "head": [11.5, 0.0, -5.0], "apply": apply, "now_ms": now, "state": "Idle"})
             .to_string()
     };
     let first = parse(&s.machine_probe_proposal_json(ID, &ask(1_000.0, false)));
@@ -363,7 +364,8 @@ fn s16_safety_b_a_proposal_is_discarded_after_ten_minutes_and_apply_then_writes_
         "just under ten minutes: {later}"
     );
     let gone = parse(&s.machine_probe_proposal_json(ID, &ask(601_000.0, true)));
-    assert_eq!(gone, json!({"expired": true}));
+    assert_eq!(gone["expired"], true);
+    assert_eq!(gone["result"]["kind"], "empty");
     assert!(parse(&s.machine_probe_view_json(ID))["offer"].is_null());
     assert_eq!(
         s.machine_probe_proposal_json(ID, &ask(601_001.0, true)),

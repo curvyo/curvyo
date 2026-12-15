@@ -9,7 +9,9 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use curvyo_connector_core::{MarkAxis, SettingKey, SettingText, SettingWrite, WriteValue};
+use curvyo_connector_core::{
+    MarkAxis, SettingKey, SettingText, SettingWrite, WriteReason, WriteValue,
+};
 use curvyo_library_core::{
     Axis, CalAction, CalEvent, CalPhase, CalResult, CalibrateRun, Fact, Kind, steps_text,
 };
@@ -351,11 +353,13 @@ impl Session {
         let value = WriteValue::new(&steps_text(new)).ok()?;
         model.writing = true;
         let row = SettingWrite { key, value, base };
-        Some(json!({"do": "write", "rows": [row], "reason": "calibration"}))
+        // The one log line names the kind and the measured length (S14-C4).
+        let reason = WriteReason::calibration_of(p.measured.0);
+        Some(json!({"do": "write", "rows": [row], "reason": reason}))
     }
 
     /// The answer of the write the app did: the table goes into the Settings model; a stale
-    /// proposal, a lock or a refusal is the failure line, and the proposal is gone either way.
+    /// proposal, a lock or a refusal is the failure line, and only a confirmed write (or a stale one) spends the proposal.
     fn take_written(&mut self, id: &str, answer: &Value, now_ms: i64) {
         let axis = self
             .machine_pane
@@ -365,6 +369,7 @@ impl Session {
         let key = key_of(axis);
         let mut words = None;
         let mut written = None;
+        let mut stale = false;
         if answer["kind"].as_str() == Some("written") {
             let results: Vec<curvyo_connector_core::SettingResult> =
                 serde_json::from_value(answer["results"].clone()).unwrap_or_default();
@@ -379,6 +384,7 @@ impl Session {
                 match &r.outcome {
                     O::Written => written = self.read_number(id, &key).map(steps_text),
                     O::Changed => {
+                        stale = true;
                         let now = self
                             .read_number(id, &key)
                             .map_or_else(String::new, steps_text);
@@ -403,11 +409,17 @@ impl Session {
         };
         model.writing = false;
         model.words = words;
+        let written_ok = written.is_some();
         if let Some(text) = written {
             let at = model.index();
             model.done[at] = Some(text);
         }
-        // The proposal is spent whatever came of the write: the Was of the next one is the read.
-        model.run.step(CalEvent::Done, Duration::ZERO);
+        // Only a write the connector confirmed spends the proposal (the Was of the next one is
+        // the read), and a `Changed` one, which is stale by definition (measure again). A refusal,
+        // a lock or a lost answer keeps the row with its cause in the failure line; it can be
+        // pressed again.
+        if written_ok || stale {
+            model.run.step(CalEvent::Done, Duration::ZERO);
+        }
     }
 }

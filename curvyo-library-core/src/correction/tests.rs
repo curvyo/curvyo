@@ -202,11 +202,61 @@ fn s16_c08_the_offset_kind_proposes_the_difference_and_names_the_probe() {
     assert_eq!(p.source, Source::Probe);
     assert_eq!(p.source.words(), "From the probe");
     assert_eq!(p.accuracy.0, LengthMm(0.05));
-    assert!(!p.needs_second_entry);
+    // 7.4 mm is above the 2 mm of S14-C3
+    assert!(p.needs_second_entry);
     // an offset that rounds to the old one proposes nothing
     let same = Measurement::probed_offset(LengthMm(10.0), LengthMm(10.0004), LengthMm(0.05));
     assert!(matches!(
         correct(&same).unwrap(),
         Outcome::WithinTolerance { .. }
     ));
+}
+
+#[test]
+fn s14_c3_a_typed_second_entry_may_equal_the_first() {
+    // Proposal: the maker's typed second value is his statement; it may be the same number
+    // (re-sent or typed twice). It is the maker's, not a replay: only a probe's own replay never
+    // counts, and that is the session's (an unfinished cycle gives no second run).
+    let first = proposal(100.0, 100.0, 90.0);
+    let agreed = second_entry(&first, &m(100.0, 100.0, 90.0)).unwrap();
+    assert!(!agreed.needs_second_entry);
+    let w = match correct(&Measurement::meter_watts(Watts(100.0), Watts(120.0))).unwrap() {
+        Outcome::Propose(p) => p,
+        Outcome::WithinTolerance { .. } => panic!("expected a proposal"),
+    };
+    let again = Measurement::meter_watts(Watts(100.0), Watts(120.0));
+    assert!(!second_entry(&w, &again).unwrap().needs_second_entry);
+}
+
+#[test]
+fn s14_c2_numbers_are_checked_once_at_the_boundary() {
+    for acc in [0.0, -0.05, f64::NAN, f64::INFINITY] {
+        let mut bad = m(80.0, 100.0, 99.0);
+        bad.accuracy = Accuracy(LengthMm(acc));
+        assert_eq!(correct(&bad), Err(MeasureError::BadAccuracy), "{acc}");
+    }
+    let huge = Measurement::probed_offset(LengthMm(0.0), LengthMm(1e300), LengthMm(0.05));
+    assert_eq!(correct(&huge), Err(MeasureError::NotFinite));
+    let nan = Measurement::probed_offset(LengthMm(f64::NAN), LengthMm(1.0), LengthMm(0.05));
+    assert_eq!(correct(&nan), Err(MeasureError::NotFinite));
+    // Exactly the accuracy is not smaller than it, whatever the float noise of the subtraction.
+    assert!(matches!(
+        correct(&m(80.0, 100.0, 100.05)),
+        Ok(Outcome::Propose(_))
+    ));
+    assert!(matches!(
+        correct(&m(80.0, 100.0, 100.04)),
+        Ok(Outcome::WithinTolerance { .. })
+    ));
+}
+
+#[test]
+fn s14_c4_an_unreadable_old_value_or_clock_ends_the_proposal() {
+    use std::time::Duration;
+    assert!(!clock_is_sane(f64::NAN) && !clock_is_sane(-1.0) && !clock_is_sane(f64::INFINITY));
+    assert!(clock_is_sane(0.0) && clock_is_sane(1500.0));
+    assert_eq!(clock(f64::INFINITY), Duration::MAX);
+    let mut life = Life::default();
+    life.arm(80.0, Duration::from_secs(1));
+    assert!(!life.alive(true, true, f64::INFINITY, Some(Duration::from_secs(1))));
 }

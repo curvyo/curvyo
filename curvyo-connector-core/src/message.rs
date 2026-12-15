@@ -22,14 +22,41 @@ pub use crate::dialect::Dialect;
 pub enum WriteReason {
     /// The maker's own measurement of an axis (slice 11).
     Calibration,
+    /// The same, with the length the maker measured in micrometres (slice 14, S14-C4): the one
+    /// `admin.log` line names the kind and the measured value.
+    CalibrationMeasured {
+        /// The measured length, micrometres.
+        measured_um: u64,
+    },
 }
 
 impl WriteReason {
-    /// The word `admin.log` carries.
+    /// A calibration whose measured length is `mm` (rounded to a micrometre).
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub fn calibration_of(mm: f64) -> Self {
+        if mm.is_finite() && mm > 0.0 && mm < 1.0e9 {
+            // invariant: positive, finite and below 1e12 micrometres, so the cast is exact enough.
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let measured_um = (mm * 1000.0).round() as u64;
+            if measured_um == 0 {
+                return Self::Calibration;
+            }
+            Self::CalibrationMeasured { measured_um }
+        } else {
+            Self::Calibration
+        }
+    }
+
+    /// The words `admin.log` carries: "calibration" or "calibration, measured 98.600 mm".
+    #[must_use]
+    pub fn word(self) -> String {
         match self {
-            Self::Calibration => "calibration",
+            Self::Calibration => "calibration".to_owned(),
+            Self::CalibrationMeasured { measured_um } => format!(
+                "calibration, measured {}.{:03} mm",
+                measured_um / 1000,
+                measured_um % 1000
+            ),
         }
     }
 }

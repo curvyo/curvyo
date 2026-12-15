@@ -59,7 +59,7 @@ export type CalibrateAction =
   | { do: "move" }
   | { do: "job"; name: string; text: string; dialect: string; mode: string }
   | { do: "cancel" }
-  | { do: "write"; rows: unknown[]; reason: "calibration" };
+  | { do: "write"; rows: unknown[]; reason: "calibration" | { calibration_measured: { measured_um: number } } };
 
 /** The session's JSON as a view; `null` for anything else or for "not available" (a member). */
 export function decodeCalibrate(text: string | undefined): CalibrateView | null {

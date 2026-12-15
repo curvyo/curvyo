@@ -51,6 +51,10 @@ export interface PowerView {
   started: boolean;
   linearity: { percent: number; at: number; text: string } | null;
   result: CorrectionResult;
+  /** The second reading's field while the core asks for one (UX 14.5). */
+  again: { text: string; error: string | null } | null;
+  /** The scale was used: the full-power press reads Check again (UX 14.6). */
+  check_again: boolean;
   floor: number | null;
   saturation: number | null;
   summary: string;

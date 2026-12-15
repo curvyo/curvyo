@@ -5,6 +5,7 @@
 import { ChevronDown, ChevronRight, CircleAlert, Play, RotateCcw } from "lucide-react";
 import { useState } from "react";
 
+import { CorrectionStep } from "@/components/machinePane/CorrectionStep";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { SECTION_HEADING } from "@/components/ui/looks";
@@ -12,16 +13,11 @@ import { NumberField } from "@/components/ui/number-field";
 import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
 import { SMALL } from "@/components/workbench/machineStyles";
 import type { Probe } from "@/hooks/useProbe";
-import {
-  CORNER_NAMES,
-  type CornerName,
-  type CycleName,
-  type Toward,
-  checklist,
-  differenceText,
-  mmText,
-  pressLabel,
-} from "@/lib/probeView";
+import type { CorrectionResult } from "@/lib/correctionView";
+import { CORNER_NAMES, type CornerName, type CycleName, type Toward, checklist, mmText, pressLabel } from "@/lib/probeView";
+
+const EMPTY: CorrectionResult = { kind: "empty", measured_line: null, row: null, differ_line: null, announce: null };
+const LOST: CorrectionResult = { ...EMPTY, kind: "lost" };
 
 const text = (value: string, label: string): ToggleOption<string> => ({ value, label, tooltip: "", icon: null, text: label, width: 64 });
 
@@ -204,32 +200,25 @@ export function ProbeSection({ probe, pin, onReturnFocus }: Props) {
         </div>
       ) : null}
       {probe.refusal !== null && failure === null ? <p role="alert" className="text-xs text-[var(--destructive)]">{probe.refusal}</p> : null}
-      {offer !== null ? (
+      {offer !== null || view?.lost != null ? (
         <div className="flex flex-col gap-1">
-          {offer.zeros.map((z) => {
-            const p = probe.proposal(z.axis);
-            const shown = p.proposal;
-            return (
-              <div key={z.axis} className="flex items-center gap-2 text-xs tabular-nums">
-                <span>
-                  {shown === undefined
-                    ? `Work zero ${z.axis}`
-                    : `Work zero ${z.axis} · Was ${mmText(shown.old)} · New ${mmText(shown.new)} · ${differenceText(shown.difference ?? 0)}`}
-                </span>
-                <span className="text-[var(--panel-muted-fg)]">{`From the probe, repeatability ±${offer.repeatability.toFixed(3)} mm`}</span>
-                <Button
-                  size="bar"
-                  icon={Play}
-                  aria-label={`Apply work zero ${z.axis}`}
-                  aria-disabled={shown === undefined || shown.same === true ? true : undefined}
-                  onClick={() => probe.apply(z.axis)}
-                >
-                  Apply
-                </Button>
-              </div>
-            );
-          })}
-          {offer.diameter !== null ? <span className="text-xs tabular-nums">{`Ø ${offer.diameter.toFixed(3)} mm`}</span> : null}
+          {offer !== null
+            ? offer.zeros.map((z) => (
+                <CorrectionStep
+                  key={z.axis}
+                  result={probe.proposal(z.axis).result ?? EMPTY}
+                  again={null}
+                  pressLabel="Apply"
+                  onAgain={() => undefined}
+                  onPress={() => probe.apply(z.axis)}
+                  onReturnFocus={onReturnFocus}
+                />
+              ))
+            : null}
+          {offer !== null && offer.diameter !== null ? <span className="text-xs tabular-nums">{`Ø ${offer.diameter.toFixed(3)} mm`}</span> : null}
+          {view?.lost != null ? (
+            <CorrectionStep result={LOST} again={null} onAgain={() => undefined} onPress={() => undefined} onReturnFocus={onReturnFocus} onHome={probe.home} />
+          ) : null}
         </div>
       ) : null}
     </section>

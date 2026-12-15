@@ -423,7 +423,11 @@ fn s11_c08_the_press_writes_that_key_alone_with_base_and_reason_and_the_answer_i
     let a = actions(&event(&mut s, &id, &json!({"event": "write"}), OWNER, 2));
     assert_eq!(a.len(), 1);
     assert_eq!(a[0]["do"], "write");
-    assert_eq!(a[0]["reason"], "calibration");
+    // S14-C4: the kind and the measured length go to the one log line.
+    assert_eq!(
+        a[0]["reason"],
+        json!({"calibration_measured": {"measured_um": 98_600}})
+    );
     let rows = a[0]["rows"].as_array().unwrap();
     assert_eq!(rows.len(), 1, "that key only");
     assert_eq!(rows[0]["key"], "$100");

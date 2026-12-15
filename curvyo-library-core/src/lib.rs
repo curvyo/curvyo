@@ -59,9 +59,10 @@ pub use catalogue::{
 pub use catalogue_font::{FontCatalogueEntry, MAX_CATALOGUE_FONT_BYTES, MAX_FONTS};
 pub use connection::{BaudRate, Connection, MAX_CONNECTION_CHARS};
 pub use correction::{
-    Accuracy, Change, FAR_RATIO, MeasureError, Measured, Measurement, Outcome,
-    Proposal as Correction, Quantity, SECOND_ENTRY_PERCENT, SecondError, Source, correct,
-    percent_text, round3, second_entry, steps_formula, steps_text,
+    Accuracy, Change, Drift, Expiry, FAR_RATIO, Life, METER_ACCURACY_PERCENT, MeasureError,
+    Measured, Measurement, Outcome, Proposal as Correction, Quantity, SECOND_ENTRY_MM,
+    SECOND_ENTRY_PERCENT, SecondError, Source, clock, clock_is_sane, correct, drift, percent_text,
+    round3, second_entry, state_is_idle, steps_formula, steps_text,
 };
 pub use error::{
     CatalogueError, Failure, IconifyError, KeywordsError, RequestError, SourcesError, VerifyError,

@@ -15,6 +15,8 @@ mod acceptance_0153_tester;
 mod acceptance_3q0n_s11_tester;
 #[path = "acceptance_3q0n_s12_tester.rs"]
 mod acceptance_3q0n_s12_tester;
+#[path = "acceptance_3q0n_s14_tester.rs"]
+mod acceptance_3q0n_s14_tester;
 #[path = "acceptance_3q0n_s1b_tester.rs"]
 mod acceptance_3q0n_s1b_tester;
 #[path = "acceptance_3q0n_s3_tester.rs"]
@@ -27,6 +29,8 @@ mod golden;
 mod keywords_generator;
 #[path = "keywords_notices.rs"]
 mod keywords_notices;
+#[path = "loop_3q0n_s14.rs"]
+mod loop_3q0n_s14;
 
 /// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
 /// or as a `[[test]]` of `Cargo.toml`.

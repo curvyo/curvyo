@@ -14,7 +14,6 @@ import {
   decodeDefaults,
   decodeStep,
   decodeView,
-  differenceText,
   eventOf,
   mmText,
   number,
@@ -37,7 +36,7 @@ test("s16_c01 the cycle requests follow the options and a missing number starts 
 
 test("s16_c01 the request carries the profile's feed and plate, the tip as typed and never a guessed tip", () => {
   const defaults = { available: true, feed: 100, plate: 15 };
-  const json = requestJson({ ...DEFAULT_OPTIONS, tip: "" }, defaults, [1, 2, 3], null);
+  const json = requestJson({ ...DEFAULT_OPTIONS, tip: "" }, defaults, [1, 2, 3], null, "Idle");
   const request = JSON.parse(json ?? "{}") as Record<string, unknown>;
   assert.equal(request.tip_diameter, null);
   assert.equal(request.feed, 100);
@@ -75,6 +74,8 @@ test("s16_c09 the press reads Probe for one leg, Run leg n for several and Run a
     failure: null,
     refusal: null,
     running: false,
+    lost: null,
+    check_again: false,
     ...extra,
   });
   assert.equal(pressLabel(view([leg("current")]), DEFAULT_OPTIONS), "Probe");
@@ -99,11 +100,9 @@ test("s16_c01 the checklist names the plate or the probe and says when fixtures 
   assert.equal(checklist(DEFAULT_OPTIONS, true)[2], "Fixtures not checked");
 });
 
-test("s16_c08 the numbers read with a true minus and a signed difference", () => {
+test("s16_c08 the numbers read with a true minus", () => {
   assert.equal(mmText(-257.4), "−257.400");
   assert.equal(mmText(12.5), "12.500");
-  assert.equal(differenceText(7.412), "+7.412 mm");
-  assert.equal(differenceText(-0.12), "−0.120 mm");
 });
 
 test("s16_c01 the session's replies are read and a reply that is not one is nothing", () => {

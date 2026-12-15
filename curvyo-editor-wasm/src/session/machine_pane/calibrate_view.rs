@@ -7,6 +7,7 @@ use curvyo_library_core::{Axis, CalPhase, CalResult, Kind, percent_text, steps_t
 use serde::Serialize;
 
 use super::calibrate::CalibrateModel;
+use super::correction_view::{Outcome, Row};
 use super::enabling::{Link, write_cause};
 use super::locks::glyph_words;
 use super::test_run::Head;
@@ -41,31 +42,6 @@ struct Plan {
     lines: Vec<Line>,
     rows: Vec<LegRow>,
     cause: Option<String>,
-}
-
-#[derive(Debug, Serialize)]
-struct Row {
-    name: String,
-    key: String,
-    was: String,
-    new: String,
-    change: String,
-    source: String,
-    aria: String,
-    far: Option<String>,
-    /// The lock sentence: the press is replaced by the lock glyph (UX 14.8).
-    locked: Option<String>,
-    press: Control,
-    press_name: String,
-}
-
-#[derive(Debug, Serialize)]
-struct Outcome {
-    kind: &'static str,
-    measured_line: Option<String>,
-    row: Option<Row>,
-    differ_line: Option<String>,
-    announce: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -364,13 +340,7 @@ impl Session {
     ) -> Outcome {
         let run = &model.run;
         let axis = letter(run.axis());
-        let mut result = Outcome {
-            kind: "empty",
-            measured_line: None,
-            row: None,
-            differ_line: None,
-            announce: None,
-        };
+        let mut result = Outcome::empty();
         match run.result() {
             CalResult::Empty => {}
             CalResult::Within => result.kind = "within",

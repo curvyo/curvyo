@@ -282,6 +282,12 @@ impl WasmSession {
         self.session.machine_probe_proposal_json(id, request)
     }
 
+    /// The connector's answer of the `SetPoint` an Apply handed out, as `{"axis","answer"}`: only
+    /// a confirmed write spends the axis' row; else the row stays with the cause.
+    pub fn machine_probe_written(&mut self, id: &str, request: &str) -> String {
+        self.session.machine_probe_written(id, request)
+    }
+
     /// Whether profile `id` has a Probe section, and its feed and plate.
     pub fn machine_probe_defaults_json(&self, id: &str) -> String {
         self.session.machine_probe_defaults_json(id)

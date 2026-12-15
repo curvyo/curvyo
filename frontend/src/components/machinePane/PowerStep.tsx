@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { AlertLine } from "@/components/ui/notice";
 import type { Power } from "@/hooks/usePower";
+import { WATTS } from "@/lib/correctionView";
 
 const MUTED = "text-xs text-[var(--panel-muted-fg)]";
 
@@ -105,16 +106,16 @@ export function PowerStep({
                   <Button
                     size="bar"
                     variant="primary"
-                    icon={Zap}
+                    icon={view.check_again && row.n === view.steps.length ? RotateCcw : Zap}
                     busy={view.firing}
-                    aria-label={fire.label ?? "Fire"}
+                    aria-label={view.check_again && row.n === view.steps.length ? `Check again: ${(fire.label ?? "Fire").toLowerCase()}` : (fire.label ?? "Fire")}
                     aria-disabled={fire.enabled ? undefined : true}
                     aria-description={fire.cause ?? undefined}
                     onClick={() => {
                       if (fire.enabled && !view.firing) power.send({ event: "fire" });
                     }}
                   >
-                    Fire
+                    {view.check_again && row.n === view.steps.length ? "Check again" : "Fire"}
                   </Button>
                 ) : null}
               </td>
@@ -140,9 +141,10 @@ export function PowerStep({
       {view.linearity !== null ? <p className="mt-1 text-xs text-[var(--toolbar-icon)]">{view.linearity.text}</p> : null}
       <CorrectionStep
         result={view.result}
-        again={null}
+        again={view.again}
         pressLabel="Use"
-        onAgain={() => undefined}
+        unit={WATTS}
+        onAgain={(text) => power.send({ event: "again", text })}
         onPress={() => power.send({ event: "use_scale" })}
         onReturnFocus={onReturnFocus}
       />

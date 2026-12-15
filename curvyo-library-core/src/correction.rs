@@ -6,10 +6,19 @@
 
 use crate::setup_units::{LengthMm, StepsPerMm, Watts};
 
+mod guard;
+mod second;
+pub use guard::{Expiry, IDLE_LIMIT, Life, clock, clock_is_sane, state_is_idle};
+pub use second::{Drift, drift, second_entry};
+
 /// A correction above this many percent needs a second, agreeing measurement (S11-C2, ADR je51).
 pub const SECOND_ENTRY_PERCENT: f64 = 5.0;
 /// The largest steps per mm a proposal may be (no real axis comes near; it keeps absurd ratios out).
 pub const MAX_STEPS_PER_MM: f64 = 1_000_000.0;
+/// An offset change above this many mm needs a second, agreeing measurement (S14-C3).
+pub const SECOND_ENTRY_MM: f64 = 2.0;
+/// A typed power reading is known to this share of itself (S14-C2, ADR je51 decision 2).
+pub const METER_ACCURACY_PERCENT: f64 = 2.0;
 /// A measured length outside this share of the commanded one is flagged "far" (S11-C2).
 pub const FAR_RATIO: (f64, f64) = (0.5, 2.0);
 
@@ -37,7 +46,9 @@ impl Source {
     }
 }
 
-/// How exactly a measurement is known, in mm (a typed length: 0.05 mm, a **Proposal** of ADR je51).
+/// How exactly a measurement is known, in the unit of its kind: mm for a length or an offset
+/// (a typed length: 0.05 mm, a probe: its repeatability), watts for a power reading (2 % of it).
+/// Both are **Proposals** of ADR je51.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Accuracy(pub LengthMm);
 
@@ -228,6 +239,12 @@ pub enum MeasureError {
     /// The corrected value is not a number the controller can store.
     #[error("The measurement gives a value the controller cannot store")]
     Absurd,
+    /// The accuracy of the measurement is zero, negative or not a number.
+    #[error("The accuracy of the measurement is not a positive number")]
+    BadAccuracy,
+    /// An offset is not a finite number of a sane size.
+    #[error("An offset is not a number the controller can store")]
+    NotFinite,
 }
 
 /// The two measurements of one correction do not agree.
@@ -267,6 +284,30 @@ fn positive(v: f64) -> bool {
     v.is_finite() && v > 0.0
 }
 
+/// The largest accuracy that makes sense (mm or watts); it keeps the integer comparison exact.
+const MAX_ACCURACY: f64 = 1_000_000.0;
+/// The largest work offset in mm a proposal may have.
+pub const MAX_OFFSET_MM: f64 = 1_000_000.0;
+
+/// Float noise of a subtraction of two lengths (far below a micrometre): a residual within this
+/// of the accuracy is "exactly the accuracy", which is not smaller than it (S14-C2).
+const NOISE: f64 = 1e-9;
+
+/// Whether `residual` is smaller than `accuracy` (both checked numbers in mm or watts): exactly the
+/// accuracy is not, and `100.05 - 100.0` is exactly 0.05 although a float says 0.04999999999999716.
+pub(super) fn smaller_than(residual: f64, accuracy: f64) -> bool {
+    residual < accuracy - NOISE
+}
+
+/// The accuracy of a measurement, checked once at the boundary.
+fn check_accuracy(accuracy: Accuracy) -> Result<(), MeasureError> {
+    if positive(accuracy.0.0) && accuracy.0.0 <= MAX_ACCURACY {
+        Ok(())
+    } else {
+        Err(MeasureError::BadAccuracy)
+    }
+}
+
 /// The proposal of one measurement.
 ///
 /// # Errors
@@ -280,7 +321,7 @@ pub fn correct(m: &Measurement) -> Result<Outcome, MeasureError> {
             measured,
         } => (old, commanded, measured),
         Measured::Watts { old, measured } => return correct_watts(m, old, measured),
-        Measured::Offset { old, new } => return Ok(correct_offset(m, old, new)),
+        Measured::Offset { old, new } => return correct_offset(m, old, new),
     };
     if !positive(measured.0) {
         return Err(MeasureError::NotPositive);
@@ -288,11 +329,15 @@ pub fn correct(m: &Measurement) -> Result<Outcome, MeasureError> {
     if !positive(commanded.0) {
         return Err(MeasureError::BadCommanded);
     }
-    if !positive(old.0) || old.0 < MIN_OLD_STEPS_PER_MM {
+    if !positive(old.0) || old.0 < MIN_OLD_STEPS_PER_MM || old.0 > MAX_STEPS_PER_MM {
         return Err(MeasureError::BadOld);
     }
+    check_accuracy(m.accuracy)?;
     let residual = LengthMm((measured.0 - commanded.0).abs());
-    if residual.0 < m.accuracy.0.0 {
+    if !residual.0.is_finite() {
+        return Err(MeasureError::Absurd);
+    }
+    if smaller_than(residual.0, m.accuracy.0.0) {
         return Ok(Outcome::WithinTolerance { residual });
     }
     let new = steps_formula(old.0, commanded.0, measured.0);
@@ -335,40 +380,48 @@ fn correct_watts(m: &Measurement, old: Watts, measured: Watts) -> Result<Outcome
     if !positive(measured.0) {
         return Err(MeasureError::NotPositive);
     }
-    if !positive(old.0) {
+    if !positive(old.0) || old.0 > MAX_WATTS {
         return Err(MeasureError::BadOld);
     }
+    check_accuracy(m.accuracy)?;
     let new = round1(measured.0);
     if !positive(new) || new > MAX_WATTS {
         return Err(MeasureError::Absurd);
     }
     let zero = LengthMm(0.0);
-    if (new - round1(old.0)).abs() < 5e-2 {
-        return Ok(Outcome::WithinTolerance { residual: zero });
+    let residual = LengthMm((new - round1(old.0)).abs());
+    if residual.0 < 5e-2 || smaller_than(residual.0, m.accuracy.0.0) {
+        return Ok(Outcome::WithinTolerance { residual });
     }
+    let percent = (new - old.0) / old.0 * 100.0;
     Ok(Outcome::Propose(Proposal {
         old: Quantity::Watts(old),
         new: Quantity::Watts(Watts(new)),
-        change: Change::Percent((new - old.0) / old.0 * 100.0),
+        change: Change::Percent(percent),
         commanded: zero,
         measured: zero,
         source: m.source,
         accuracy: m.accuracy,
-        needs_second_entry: false,
+        needs_second_entry: percent.abs() > SECOND_ENTRY_PERCENT,
         far: false,
     }))
 }
 
 /// The work-offset kind of [`correct`]: the offset is stored with three decimals; one that
 /// rounds to the old value gives `WithinTolerance`, else the difference is the proposal.
-fn correct_offset(m: &Measurement, old: LengthMm, new: LengthMm) -> Outcome {
+fn correct_offset(m: &Measurement, old: LengthMm, new: LengthMm) -> Result<Outcome, MeasureError> {
+    let sane = |v: f64| v.is_finite() && v.abs() <= MAX_OFFSET_MM;
+    if !sane(old.0) || !sane(new.0) {
+        return Err(MeasureError::NotFinite);
+    }
+    check_accuracy(m.accuracy)?;
     let (old3, new3) = (round3(old.0), round3(new.0));
     let zero = LengthMm(0.0);
     let residual = LengthMm((new3 - old3).abs());
-    if residual.0 < 5e-4 {
-        return Outcome::WithinTolerance { residual };
+    if residual.0 < 5e-4 || smaller_than(residual.0, m.accuracy.0.0) {
+        return Ok(Outcome::WithinTolerance { residual });
     }
-    Outcome::Propose(Proposal {
+    Ok(Outcome::Propose(Proposal {
         old: Quantity::Offset(LengthMm(old3)),
         new: Quantity::Offset(LengthMm(new3)),
         change: Change::Difference(round3(new3 - old3)),
@@ -376,9 +429,9 @@ fn correct_offset(m: &Measurement, old: LengthMm, new: LengthMm) -> Outcome {
         measured: zero,
         source: m.source,
         accuracy: m.accuracy,
-        needs_second_entry: false,
+        needs_second_entry: residual.0 > SECOND_ENTRY_MM,
         far: false,
-    })
+    }))
 }
 
 impl Measurement {
@@ -394,46 +447,20 @@ impl Measurement {
     }
 
     /// A power-scale measurement from a power meter: `measured` watts at the full `S` where the
-    /// head has `old`.
+    /// head has `old`; a typed reading is known to 2 % of itself.
     #[must_use]
     pub fn meter_watts(old: Watts, measured: Watts) -> Self {
+        let accuracy = if positive(measured.0) {
+            measured.0 * METER_ACCURACY_PERCENT / 100.0
+        } else {
+            0.0
+        };
         Self {
             what: Measured::Watts { old, measured },
             source: Source::Meter,
-            accuracy: Accuracy(LengthMm(0.0)),
+            accuracy: Accuracy(LengthMm(accuracy)),
         }
     }
-}
-
-/// The proposal `first` with its second measurement `again`: the two lengths agree within the
-/// accuracy, then the press is possible (`needs_second_entry` is cleared); else nothing is
-/// proposed.
-///
-/// # Errors
-/// [`SecondError`].
-pub fn second_entry(first: &Proposal, again: &Measurement) -> Result<Proposal, SecondError> {
-    let Measured::Steps {
-        old,
-        commanded,
-        measured,
-    } = again.what
-    else {
-        return Err(SecondError::Other);
-    };
-    if !positive(measured.0) {
-        return Err(MeasureError::NotPositive.into());
-    }
-    if first.old != Quantity::Steps(old) || first.commanded != commanded {
-        return Err(SecondError::Other);
-    }
-    let difference = LengthMm((measured.0 - first.measured.0).abs());
-    if difference.0 > first.accuracy.0.0 {
-        return Err(SecondError::Disagree { difference });
-    }
-    Ok(Proposal {
-        needs_second_entry: false,
-        ..*first
-    })
 }
 
 /// "811.359": a value as the controller prints it, three decimals.

@@ -345,7 +345,11 @@ fn s12_c10_the_scale_goes_to_the_head_only_on_the_press_and_never_to_the_control
     let row = &v["result"]["row"];
     assert_eq!(row["was"], "40.0 W");
     assert_eq!(row["new"], "38.2 W");
-    assert_eq!(row["source"], "From the power meter readings");
+    // S14-C4: the source and its accuracy (2 % of the reading)
+    assert_eq!(
+        row["source"],
+        "From the power meter readings, accuracy \u{b1}0.8 W"
+    );
     assert_eq!(row["change"], "\u{2212}4.50 %");
     let head_w = |s: &Session| {
         s.manufacturing
