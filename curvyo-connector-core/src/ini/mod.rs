@@ -21,10 +21,10 @@ mod tests;
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-pub use apply::{IniError, apply};
+pub use apply::{IniError, apply, apply_doc};
 pub use diff::unified_diff;
 pub use file::{FileHash, MAX_INI_BYTES, SettingsFile};
-pub use plan::{NOT_NUMERIC, Plan, RowFate, fate, plan};
+pub use plan::{NOT_NUMERIC, Plan, RowFate, fate, plan, plan_doc};
 
 use crate::settings_source::is_ini_word;
 use crate::settings_table::{SettingKey, SettingText, SettingsTable};
@@ -36,6 +36,10 @@ pub enum Hold {
     Repeated,
     /// The value runs over several lines with a trailing backslash.
     Continued,
+    /// The line carries a checksum (`*37`) that a changed value would break (a Duet `config.g`).
+    Checksum,
+    /// The line stands inside an `if`, `elif`, `else` or `while` block (a Duet `config.g`).
+    Conditional,
 }
 
 /// One `NAME = value` line the model has a row for.
@@ -64,7 +68,7 @@ fn word(text: &str) -> Option<String> {
 }
 
 /// The lines of `text` as byte ranges without their line break (`\n`, or `\r\n`).
-fn lines(text: &str) -> Vec<Range<usize>> {
+pub(crate) fn lines(text: &str) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     let mut start = 0;
     for piece in text.split_inclusive('\n') {
@@ -90,6 +94,25 @@ fn split_entry(line: &str) -> Option<(String, Range<usize>)> {
 }
 
 impl IniDoc {
+    /// A document of entries another syntax parsed (Smoothieware, Duet), their holds set.
+    #[must_use]
+    pub(crate) fn from_parts(entries: Vec<IniEntry>, includes: Vec<String>) -> Self {
+        Self { entries, includes }
+    }
+
+    /// Marks every entry whose key stands twice [`Hold::Repeated`].
+    pub(crate) fn hold_repeats(entries: &mut [IniEntry]) {
+        let mut count: BTreeMap<SettingKey, usize> = BTreeMap::new();
+        for entry in entries.iter() {
+            *count.entry(entry.key.clone()).or_default() += 1;
+        }
+        for entry in entries.iter_mut() {
+            if count.get(&entry.key).is_some_and(|n| *n > 1) {
+                entry.hold = Some(Hold::Repeated);
+            }
+        }
+    }
+
     /// Parses `text`; every text parses, a line the model does not understand is kept as it is.
     #[must_use]
     pub fn parse(text: &str) -> Self {

@@ -107,6 +107,44 @@ pub struct LinuxcncSettings {
     pub ini: Option<PathBuf>,
 }
 
+/// How a Smoothieware board's console is reached (ADR xc9v).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SmoothieLink {
+    /// Its console over a serial port.
+    Serial(SerialSettings),
+    /// Its console over the network.
+    Tcp(TcpSettings),
+}
+
+/// Smoothieware over its console (ADR xc9v): settings are its `config` file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SmoothieSettings {
+    /// The console's link.
+    pub link: SmoothieLink,
+    /// The config file as the board's console names it.
+    pub config_file: String,
+}
+
+impl SmoothieSettings {
+    /// The name the hub knows the link by.
+    #[must_use]
+    pub fn link_name(&self) -> String {
+        match &self.link {
+            SmoothieLink::Serial(serial) => serial.port.clone(),
+            SmoothieLink::Tcp(tcp) => tcp.link_name(),
+        }
+    }
+}
+
+/// A Duet and its `config.g` on this host (ADR xc9v).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DuetSettings {
+    /// The Duet's web interface.
+    pub tcp: TcpSettings,
+    /// The machine's `config.g` on this host; without it the settings stay unread.
+    pub config_g: Option<PathBuf>,
+}
+
 /// A GP-GL cutter on USB (`specs/0159` criterion 93).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UsbSettings {
@@ -139,6 +177,10 @@ pub enum ControllerChoice {
     Usb(UsbSettings),
     /// `LinuxCNC` over `linuxcncrsh`, its settings from an INI file.
     Linuxcnc(LinuxcncSettings),
+    /// Smoothieware over its console, its settings from its `config` file.
+    Smoothie(SmoothieSettings),
+    /// A Duet, its settings from `config.g` on this host.
+    Duet(DuetSettings),
 }
 
 /// What the hub is made of.

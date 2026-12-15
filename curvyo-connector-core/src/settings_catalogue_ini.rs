@@ -4,7 +4,7 @@
 //! Which of `[AXIS_x]` and `[JOINT_n]` `LinuxCNC` enforces is **unverified** (ADR rgmg, Risks):
 //! both are listed under their own section name.
 
-use crate::settings_catalogue::{Editor, Group, Unit, grouped};
+use crate::settings_catalogue::{Editor, Group, Unit};
 use crate::settings_source::KeyKind;
 use crate::settings_table::{SettingKey, WriteValue};
 
@@ -268,27 +268,6 @@ impl IniCatalogueEntry {
     /// # Errors
     /// The sentence the editor shows: "Between 0 and 1,000,000", "More than 0 ..." or "Not a number".
     pub fn check(&self, text: &str) -> Result<WriteValue, String> {
-        let text = text.trim();
-        let value = WriteValue::new(text).map_err(|_| "Not a number".to_owned())?;
-        let number: f64 = text.parse().map_err(|_| "Not a number".to_owned())?;
-        let Editor::Number { min, max } = self.editor else {
-            return Ok(value);
-        };
-        if self.above_zero {
-            if !(number > 0.0 && number <= max) {
-                return Err(format!("More than 0 and up to {}", grouped(max)));
-            }
-        } else if !(min..=max).contains(&number) {
-            return Err(format!("Between {} and {}", signed(min), grouped(max)));
-        }
-        Ok(value)
-    }
-}
-
-fn signed(value: f64) -> String {
-    if value < 0.0 {
-        format!("-{}", grouped(-value))
-    } else {
-        grouped(value)
+        crate::file_catalogue::FileEntry::from(self).check(text)
     }
 }

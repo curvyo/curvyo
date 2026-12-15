@@ -71,6 +71,7 @@ fn s1_c06_the_write_messages_match_their_goldens() {
         source: curvyo_connector_core::SettingsSource::Grbl,
         file: None,
         cause: None,
+        notes: Vec::new(),
     };
     for (name, message) in [
         ("write_settings", write_request()),

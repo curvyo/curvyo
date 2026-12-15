@@ -19,7 +19,10 @@ mod config;
 mod count;
 mod dialect;
 pub mod dns_sd;
+pub mod duet_config_g;
 pub mod facts;
+mod file_catalogue;
+mod file_model;
 mod fire_test;
 mod focus;
 mod frame_text;
@@ -55,6 +58,7 @@ mod settings_source;
 mod settings_table;
 mod settings_text;
 mod settings_units;
+pub mod smoothie_config;
 mod test_pattern;
 pub mod virtual_grbl;
 
@@ -71,6 +75,13 @@ pub use config::{
     check_text, network_address, usb_ids,
 };
 pub use count::count;
+pub use file_catalogue::{
+    DUET_CATALOGUE, DUET_CODES, FileEntry, SMOOTHIE_CATALOGUE, duet_words, file_entry_of,
+    file_position,
+};
+pub use file_model::{
+    KeyChange, apply_for, key_changes, parse_for, plan_for, review_for, rows_for,
+};
 pub use fire_test::{
     FireOutcome, FireRefusal, MAX_DWELL_MS, MIN_DWELL_MS, STATUS_FRESH, StateFacts, WireFacts,
     fire_lines, fire_state_refusal, fire_wire_refusal,
@@ -120,7 +131,7 @@ pub use machine::{
 };
 pub use message::{
     ControllerInfo, ControllerSettings, Dialect, ErrorCode, JobKind, JobMode, JobResult, ListEntry,
-    Message, Progress, RejectReason, State, WriteReason,
+    Message, Progress, RejectReason, RowNote, State, WriteReason,
 };
 pub use millimetres::Millimetres;
 pub use modal::distance_word;
@@ -151,7 +162,10 @@ pub use settings_lock::{
     APP_SOFTWARE, ArmChange, CTL_SOFTWARE, ClientKind, HOOK_SOFTWARE, LockChange, LockEntry,
     MAX_LOCK_AT, MAX_LOCK_BY, MAX_LOCKS, SettingLock, arm_change, is_host_local, lock_change,
 };
-pub use settings_source::{INI_PREFIX, KeyKind, NEEDS_ADAPTER, SettingsSource, is_ini_word};
+pub use settings_source::{
+    DUET_PREFIX, INI_PREFIX, KeyKind, NEEDS_ADAPTER, NEEDS_CONFIG_G, NEEDS_SMOOTHIE_LINK,
+    SMOOTHIE_PREFIX, SettingsSource, is_duet_code, is_ini_word, is_smoothie_key,
+};
 pub use settings_table::{
     MAX_WRITE_ROWS, SETTING_TOLERANCE, SettingError, SettingKey, SettingResult, SettingText,
     SettingWrite, SettingsTable, WriteOutcome, WriteValue, check_rows, same,

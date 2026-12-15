@@ -219,12 +219,16 @@ pub enum Event {
     /// A file source's settings were read (ADR rgmg): the table of the file, the file itself, or
     /// the cause it has no rows. The hub answers like for `SettingsRead`.
     FileSettingsRead {
+        /// Which file source it is.
+        source: crate::settings_source::SettingsSource,
         /// The rows of the file.
         table: SettingsTable,
         /// The file as read, `None` when it could not be.
         file: Option<crate::ini::SettingsFile>,
         /// Why there are no rows, in words.
         cause: Option<String>,
+        /// A row the file sets and another file sets again (a Duet `config.g`).
+        notes: Vec<crate::message::RowNote>,
     },
     /// A write to a file source ended: every row's result, the table and the file as they are now.
     FileSettingsWritten {

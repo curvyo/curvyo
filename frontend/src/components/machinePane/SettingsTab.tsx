@@ -195,25 +195,43 @@ export function SettingsTab({
       ) : null}
       {view.review ? (
         <div role="region" aria-label={`Changes to ${view.review.name}`} className="flex min-h-0 flex-1 flex-col gap-2 px-3 py-2">
-          <pre
-            tabIndex={0}
-            className="min-h-0 flex-1 overflow-auto rounded border border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] p-2 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)]"
-          >
-            {diffLines(view.review.diff).map((line, i) => (
-              <div
-                key={i}
-                className={
-                  line.kind === "add"
-                    ? "text-[var(--editor-accent)]"
-                    : line.kind === "del"
-                      ? "text-[var(--destructive)]"
-                      : "text-[var(--panel-muted-fg)]"
-                }
-              >
-                {line.text === "" ? " " : line.text}
-              </div>
-            ))}
-          </pre>
+          {view.review.keys && view.review.keys.length > 0 ? (
+            <table
+              aria-label={`Changes to ${view.review.name}`}
+              tabIndex={0}
+              className="min-h-0 flex-1 overflow-auto rounded border border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] p-2 text-left font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)]"
+            >
+              <tbody>
+                {view.review.keys.map((k) => (
+                  <tr key={k.key} aria-label={`${k.key.replace(/^smoothie:/, "")}, from ${k.from} to ${k.to}`}>
+                    <td className="pr-3">{k.key.replace(/^smoothie:/, "")}</td>
+                    <td className="pr-1 text-[var(--destructive)]">{`− ${k.from}`}</td>
+                    <td className="text-[var(--editor-accent)]">{`+ ${k.to}`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <pre
+              tabIndex={0}
+              className="min-h-0 flex-1 overflow-auto rounded border border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] p-2 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)]"
+            >
+              {diffLines(view.review.diff).map((line, i) => (
+                <div
+                  key={i}
+                  className={
+                    line.kind === "add"
+                      ? "text-[var(--editor-accent)]"
+                      : line.kind === "del"
+                        ? "text-[var(--destructive)]"
+                        : "text-[var(--panel-muted-fg)]"
+                  }
+                >
+                  {line.text === "" ? " " : line.text}
+                </div>
+              ))}
+            </pre>
+          )}
           <p className="text-xs text-[var(--panel-muted-fg)]">{view.review.backup}</p>
           <div className="flex items-center gap-2">
             <Button size="bar" icon={ArrowLeft} variant="secondary" onClick={() => io.closeReview()}>

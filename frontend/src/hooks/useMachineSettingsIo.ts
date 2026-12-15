@@ -50,6 +50,7 @@ export function useMachineSettingsIo(profileId: string, name: string, address: s
             source: answer.source ?? "grbl",
             file: answer.file ?? null,
             cause: answer.cause ?? null,
+            notes: answer.notes ?? [],
           }),
           Date.now(),
         ),

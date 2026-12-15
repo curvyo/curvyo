@@ -3947,3 +3947,24 @@ ignored test `s15_c7_a_diagonal_rapid_climbing_to_the_retract_is_raised_over_the
 `build_job` writes retract vertically first, so no written job has this shape today; it matters as soon as
 a writer emits such a rapid.
 
+
+### Smoothieware and Duet settings: every firmware word is unverified (3q0n slices 10b and 10c)
+
+(1) **The console words are the documentation as remembered.** `smoothie/console.rs` (`cat`, `config-set sd`, `config-get sd`, the `ok` that ends an answer, `M112`) and
+`duet/http.rs` (`GET /rr_gcode?gcode=M112`) are assumptions, listed once at the top of each; only our own parsing is tested, against recording doubles. The
+`[sim #58]` criteria (S10b-C5 live half, S10b-C6, S10c-C6 live half, S10c-C7) wait for the machine simulator; nothing is claimed for them.
+
+(2) **A standalone Duet is not reachable.** `config.g` is read and replaced as a file on the connector's host (an SBC's virtual SD, a mounted card). A board whose
+`config.g` is reachable only through its HTTP file interface needs a transport behind `FileSystem`, after the simulator shows it. Includes (`M98`, `M501`) are
+read beside `config.g` by plain relative name only.
+
+(3) **No facts are read.** `FACTS_FIRMWARE` lists the `M114`/`M119` and `M409` fields; nothing parses them, so a write is refused only by the hub's own state, not by "a program
+runs" or "the machine is on". A row's effective value under an override is in its detail line, not in the value cell.
+
+(4) **Fixtures are written, not copied.** The Smoothieware and Duet fixtures are written for Curvyo in the documented syntax (vendor samples are not copied); their syntax
+statements were not re-read from the documentation pages while building.
+
+(5) **The Duet link is a persistent socket to an HTTP server.** Expect idle closes, "Lost the controller" warnings and a reconnect every retry interval; a Stop sent while the
+socket is down is dropped. `config.g` is read back after the rename and compared (S10c-C4), but the rename itself is the connector's own host file, not the board's SD.
+
+(6) **S10c-C2 shows the other file's value in the detail line only**, not in the value cell (the cell stays `config.g`'s value, which the diff and the hash compare against).

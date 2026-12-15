@@ -33,6 +33,8 @@ mod acceptance_0142_tester;
 mod acceptance_0173_tester;
 #[path = "acceptance_3q0n_s10a_tester.rs"]
 mod acceptance_3q0n_s10a_tester;
+#[path = "acceptance_3q0n_s10bc_tester.rs"]
+mod acceptance_3q0n_s10bc_tester;
 #[path = "acceptance_3q0n_s11_tester.rs"]
 mod acceptance_3q0n_s11_tester;
 #[path = "acceptance_3q0n_s12_tester.rs"]
@@ -61,6 +63,8 @@ mod avahi_browse_0173;
 mod calibrate_3q0n_s11;
 #[path = "controller_kind_guard.rs"]
 mod controller_kind_guard;
+#[path = "duet_3q0n_s10c.rs"]
+mod duet_3q0n_s10c;
 #[path = "end_to_end.rs"]
 mod end_to_end;
 #[path = "fire_3q0n_s12.rs"]
@@ -189,6 +193,8 @@ mod service_roles_zxzg;
 mod service_setup_0128;
 #[path = "shutdown_0169.rs"]
 mod shutdown_0169;
+#[path = "smoothie_3q0n_s10b.rs"]
+mod smoothie_3q0n_s10b;
 #[path = "test_run_3q0n_s4b.rs"]
 mod test_run_3q0n_s4b;
 #[path = "tool_change_3q0n_s7.rs"]

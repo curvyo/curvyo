@@ -1,0 +1,30 @@
+# Smoothieware configuration written for Curvyo's tests, not a vendor sample.
+# Syntax: one "key value" pair per line, "#" starts a comment.
+
+default_feed_rate                            4000             # Default rate ( mm/minute ) for G1/G2/G3 moves
+default_seek_rate                            4000             # Default rate ( mm/minute ) for G0 moves
+mm_max_arc_error                             0.01             # Arc tolerance
+acceleration                                 2500             # Acceleration in mm/second/second
+z_acceleration                               500
+junction_deviation                           0.05
+x_axis_max_speed                             30000
+y_axis_max_speed                             30000
+z_axis_max_speed                             300
+
+alpha_steps_per_mm                           80.5               # Steps per mm for alpha stepper
+beta_steps_per_mm                            80
+gamma_steps_per_mm                           1600
+alpha_max_rate                               30000.0          # Maximum rate in mm/min
+beta_max_rate                                30000.0
+gamma_max_rate                               300.0
+alpha_min                                    0
+alpha_max                                    200
+#beta_max                                    200
+
+# Pins: they read like numbers, but they are wiring, not settings.
+alpha_step_pin                               2.0              # Pin for alpha stepper step signal
+alpha_dir_pin                                0.5!             # add ! to reverse direction
+alpha_en_pin                                 0.4
+alpha_min_endstop                            1.24^            # min endstop
+uart0.baud_rate                              115200
+temperature_control.hotend.enable            false

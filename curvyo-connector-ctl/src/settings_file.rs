@@ -1,15 +1,17 @@
-//! `curvyoctl settings` on a file source (ADR rgmg decision 8): the rows are INI keys
-//! (`ini:SECTION.NAME=value`), `export` writes the INI text itself, and a write is a unified diff
-//! first; it goes out only with `--yes`. `import` and `diff` take an INI text of the same syntax
-//! (**Proposal**: the ADR names no import format) and change only the keys both files have.
+//! `curvyoctl settings` on a file source (ADR rgmg decision 8, ADR xc9v): the rows are keys of
+//! the file (`ini:SECTION.NAME`, `smoothie:KEY`, `duet:M92.X`), `export` writes the file's text
+//! itself, and a write is shown first, as a unified diff of the file or, for Smoothieware (which
+//! is written per key), as `key: old -> new` lines; it goes out only with `--yes`. `import` and
+//! `diff` take a file of the same syntax (**Proposal**: the ADRs name no import format) and
+//! change only the keys both files have.
 
 use std::fmt::Write as _;
 use std::path::Path;
 
-use curvyo_connector_core::ini::{IniDoc, SettingsFile, apply, plan, unified_diff};
+use curvyo_connector_core::ini::SettingsFile;
 use curvyo_connector_core::{
     ErrorCode, Message, SettingKey, SettingWrite, SettingsSource, SettingsTable, WriteValue,
-    ini_entry_of, write_rows,
+    file_entry_of, plan_for, review_for, rows_for, write_rows,
 };
 
 use crate::connect::{self, Owner, refusal};
@@ -76,15 +78,15 @@ pub(crate) fn export(
     Ok((String::new(), None))
 }
 
-/// The rows an INI text `wanted` changes in the machine's table: only the keys the catalogue
-/// maps as numbers; the rest is named as skipped.
+/// The rows a text `wanted` (in the syntax of the machine's file) changes in the machine's
+/// table: only the keys the catalogue maps as numbers; the rest is named as skipped.
 fn rows_of(read: &Read, wanted: &str) -> (Vec<SettingWrite>, Vec<SettingKey>) {
-    let wanted = IniDoc::parse(wanted).rows();
+    let wanted = rows_for(read.source, wanted);
     let mut out = write_rows(&read.table, &wanted);
     let (keep, skip): (Vec<_>, Vec<_>) = out
         .rows
         .drain(..)
-        .partition(|row| ini_entry_of(&row.key).is_some());
+        .partition(|row| file_entry_of(&row.key).is_some());
     out.skipped.extend(skip.into_iter().map(|row| row.key));
     (keep, out.skipped)
 }
@@ -107,15 +109,15 @@ pub(crate) fn change(
         );
     }
     // One judgement for the diff and the connector: what is refused or already held is not shown.
-    let judged = plan(&file.text, rows);
+    let judged = plan_for(read.source, &file.text, rows);
     let mut refused_any = false;
     for (key, why) in &judged.refused {
         refused_any = true;
         let _ = writeln!(text, "{key}: refused, {why}");
     }
     let rows = judged.open;
-    let new = apply(&file.text, &rows).map_err(|e| CtlError::refused(format!("{who}: {e}")))?;
-    let shown = unified_diff(&file.text, &new, &file.path);
+    let shown = review_for(read.source, &file.text, &rows, &file.path)
+        .map_err(|e| CtlError::refused(format!("{who}: {e}")))?;
     if shown.is_empty() {
         text.push_str("Nothing changes.\n");
         let refusal = refused_any.then(|| CtlError::refused("not every setting was written"));

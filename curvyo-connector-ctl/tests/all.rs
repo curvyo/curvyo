@@ -11,6 +11,8 @@ mod acceptance_0128_tester;
 mod acceptance_0174_tester;
 #[path = "acceptance_3q0n_s10a_tester.rs"]
 mod acceptance_3q0n_s10a_tester;
+#[path = "acceptance_3q0n_s10bc_tester.rs"]
+mod acceptance_3q0n_s10bc_tester;
 #[path = "acceptance_3q0n_s11_tester.rs"]
 mod acceptance_3q0n_s11_tester;
 #[path = "acceptance_3q0n_s1_tester.rs"]
@@ -29,6 +31,8 @@ mod calibrate_3q0n_s11;
 mod ctl_owner_0128;
 #[path = "ctl_setup_0128.rs"]
 mod ctl_setup_0128;
+#[path = "duet_3q0n_s10c.rs"]
+mod duet_3q0n_s10c;
 #[path = "hook_jog_3q0n_s6.rs"]
 mod hook_jog_3q0n_s6;
 #[path = "linuxcnc_3q0n_s10a.rs"]
@@ -39,6 +43,8 @@ mod locks_3q0n_s2;
 mod points_3q0n_s4c;
 #[path = "settings_3q0n.rs"]
 mod settings_3q0n;
+#[path = "smoothie_3q0n_s10b.rs"]
+mod smoothie_3q0n_s10b;
 
 /// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
 /// or as a `[[test]]` of `Cargo.toml`.

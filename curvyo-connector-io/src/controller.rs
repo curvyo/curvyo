@@ -39,9 +39,12 @@ pub trait Controller: Send {
     /// The point rows locked at the connector, handed over before a Zero XY or Zero Z so the
     /// write of the active system can be refused (ADR sznq decision 3); only GRBL has points.
     fn set_locked_points(&mut self, _keys: Vec<curvyo_connector_core::PointKey>) {}
-    /// The link to the controller opened (`true`) or was lost (`false`); only `LinuxCNC`, whose
-    /// settings stand without a link, keeps its controller across it.
-    fn link(&mut self, _up: bool) {}
+    /// The link to the controller opened (`true`) or was lost (`false`); only the controllers
+    /// whose settings stand without a link (`LinuxCNC`, Smoothieware, Duet) keep themselves across
+    /// it. The events end what was in flight when the link was lost.
+    fn link(&mut self, _up: bool) -> Vec<Event> {
+        Vec::new()
+    }
     /// The name of a controller that takes Stop and settings only (`LinuxCNC`, S10a-C9); every
     /// motion message is refused with `NotForController`.
     fn stop_only(&self) -> Option<&'static str> {

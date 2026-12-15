@@ -1,0 +1,6 @@
+format = 9
+name = "laser"
+
+[controller]
+kind = "smoothie-serial"
+port = "/dev/ttyACM0"

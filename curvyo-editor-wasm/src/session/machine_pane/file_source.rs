@@ -1,12 +1,15 @@
-//! The Settings tab on a file source (`LinuxCNC`'s INI, slice 10a, UX 19): the rows come from the
-//! file's keys, Write opens the diff in place of the table, and Confirm sends the rows with the
-//! hash of the file read. Session state only; the rules are core's (`ini`, the INI catalogue).
+//! The Settings tab on a file source (`LinuxCNC`'s INI, a Smoothieware `config`, a Duet's
+//! `config.g`; slices 10a to 10c, UX 19): the rows come from the file's keys, Write opens the
+//! review in place of the table (a diff of the file, or key, old, new for Smoothieware), and
+//! Confirm sends the rows with the hash of the file read. Session state only; the rules are
+//! core's (`file_model`, the file catalogues).
 
 use std::collections::BTreeSet;
 
-use curvyo_connector_core::ini::{IniDoc, apply, plan, unified_diff};
+use curvyo_connector_core::ini::{Hold, unified_diff};
 use curvyo_connector_core::{
-    Group, INI_CATALOGUE, KeyKind, SettingKey, SettingWrite, ini_entry_of, ini_section_words, same,
+    Group, KeyChange, KeyKind, SettingKey, SettingWrite, SettingsSource, apply_for, duet_words,
+    file_entry_of, file_position, ini_section_words, key_changes, parse_for, plan_for, same,
     write_rows,
 };
 use serde::Serialize;
@@ -23,6 +26,8 @@ pub struct ReviewView {
     pub name: String,
     /// The unified diff of the file.
     pub diff: String,
+    /// A per-key source (Smoothieware) shows these instead of the diff: key, old, new.
+    pub keys: Vec<KeyChange>,
     /// The backup line, shown before the press.
     pub backup: String,
     /// How many settings the diff changes.
@@ -46,12 +51,13 @@ impl SettingsModel {
         let (Some(read), Some(file)) = (&self.read, &self.file) else {
             return Err("Nothing was read".to_owned());
         };
-        let rows = plan(
+        let rows = plan_for(
+            self.source,
             &file.text,
             &write_rows(&read.table, &self.open_edits()).rows,
         )
         .open;
-        let new = apply(&file.text, &rows).map_err(|e| e.to_string())?;
+        let new = apply_for(self.source, &file.text, &rows).map_err(|e| e.to_string())?;
         Ok((rows, unified_diff(&file.text, &new, &file.path)))
     }
 
@@ -70,7 +76,7 @@ impl SettingsModel {
         };
         self.change()
             .ok()
-            .and_then(|(rows, _)| apply(&file.text, &rows).ok())
+            .and_then(|(rows, _)| apply_for(self.source, &file.text, &rows).ok())
             .unwrap_or_else(|| file.text.clone())
     }
 
@@ -84,10 +90,22 @@ impl SettingsModel {
         let name = file_name(&file.path).to_owned();
         let cause = write_cause(link)
             .or_else(|| (self.busy == Some(Busy::Writing)).then(|| "Writing".to_owned()));
+        let backup = match self.source {
+            SettingsSource::SmoothieConfig => {
+                "Backup first: the whole config, read back, kept on the connector host".to_owned()
+            }
+            _ => format!("A backup of {name} is kept first, in the connector's backups folder."),
+        };
+        let keys = if self.source.is_whole_file() {
+            Vec::new()
+        } else {
+            key_changes(self.source, &file.text, &rows)
+        };
         Some(ReviewView {
-            backup: format!("A backup of {name} is kept first, in the connector's backups folder."),
+            backup,
             name,
             diff,
+            keys,
             count: rows.len(),
             confirm: Control {
                 enabled: cause.is_none(),
@@ -105,13 +123,11 @@ impl SettingsModel {
         }
         keys.extend(self.edits.keys().cloned());
         let order = |key: &SettingKey| {
-            let KeyKind::Ini { section, .. } = key.kind() else {
-                return (String::new(), usize::MAX);
+            let section = match key.kind() {
+                KeyKind::Ini { section, .. } => section,
+                _ => String::new(),
             };
-            let at = ini_entry_of(key)
-                .and_then(|e| INI_CATALOGUE.iter().position(|c| c == e))
-                .unwrap_or(usize::MAX);
-            (section, at)
+            (section, file_position(key))
         };
         let mut groups = Vec::new();
         for group in [
@@ -126,10 +142,10 @@ impl SettingsModel {
         ] {
             let mut mine: Vec<&SettingKey> = keys
                 .iter()
-                .filter(|k| ini_entry_of(k).map_or(Group::Other, |e| e.group) == group)
+                .filter(|k| file_entry_of(k).map_or(Group::Other, |e| e.group) == group)
                 .collect();
             mine.sort_by_key(|k| (order(k), (*k).clone()));
-            let rows: Vec<RowView> = mine.into_iter().map(|k| self.ini_row(k, owner)).collect();
+            let rows: Vec<RowView> = mine.into_iter().map(|k| self.file_row(k, owner)).collect();
             if rows.is_empty() {
                 continue;
             }
@@ -147,8 +163,30 @@ impl SettingsModel {
         groups
     }
 
-    fn ini_row(&self, key: &SettingKey, owner: bool) -> RowView {
-        let entry = ini_entry_of(key);
+    /// The name in words and the key as the file writes it (the row's secondary text).
+    fn file_names(key: &SettingKey) -> (String, String) {
+        let entry = file_entry_of(key);
+        let words = |fallback: String| entry.map_or(fallback, |e| e.words.to_owned());
+        match key.kind() {
+            KeyKind::Ini { section, name } => (
+                format!(
+                    "{}: {}",
+                    ini_section_words(&section),
+                    words(name.to_lowercase().replace('_', " "))
+                ),
+                format!("[{section}] {name}"),
+            ),
+            KeyKind::Smoothie(name) => (words(name.replace(['_', '.'], " ")), name),
+            KeyKind::Duet { code, letter } => {
+                let code_words = duet_words(&code, letter);
+                (words(code_words.clone()), code_words)
+            }
+            _ => (key.to_string(), key.to_string()),
+        }
+    }
+
+    fn file_row(&self, key: &SettingKey, owner: bool) -> RowView {
+        let entry = file_entry_of(key);
         let read = self.read.as_ref().and_then(|r| r.table.get(key));
         let shown = self.shown(key);
         let lock = self.locks.get(key);
@@ -159,19 +197,13 @@ impl SettingsModel {
         let hold = self
             .file
             .as_ref()
-            .and_then(|f| IniDoc::parse(&f.text).hold(key));
-        let KeyKind::Ini { section, name } = key.kind() else {
-            unreachable!("a file source holds INI keys only")
-        };
-        let words = entry.map_or_else(
-            || name.to_lowercase().replace('_', " "),
-            |e| e.words.to_owned(),
-        );
+            .and_then(|f| parse_for(self.source, &f.text).hold(key));
+        let (name, code) = Self::file_names(key);
         let numeric = shown.is_some_and(|s| s.number().is_some());
         let editable = owner && entry.is_some() && numeric && hold.is_none() && lock.is_none();
         RowView {
             key: key.to_string(),
-            name: format!("{}: {words}", ini_section_words(&section)),
+            name,
             kind: if entry.is_some() && numeric {
                 "number"
             } else {
@@ -191,13 +223,15 @@ impl SettingsModel {
             lock: lock.map(super::locks::glyph_words),
             note: match (lock, hold) {
                 (Some(_), _) if changed => Some("not written"),
-                (_, Some(curvyo_connector_core::ini::Hold::Repeated)) => Some("twice in the file"),
-                (_, Some(curvyo_connector_core::ini::Hold::Continued)) => {
-                    Some("over several lines")
-                }
-                _ if self.restart.contains(key) => Some("after restart"),
+                (_, Some(Hold::Repeated)) => Some("twice in the file"),
+                (_, Some(Hold::Continued)) => Some("over several lines"),
+                (_, Some(Hold::Checksum)) => Some("has a checksum"),
+                (_, Some(Hold::Conditional)) => Some("inside an if or while"),
+                _ if self.restart.contains(key) => Some(self.source.row_note()),
                 _ => None,
             },
+            code: Some(code),
+            detail: self.notes.get(key).cloned(),
         }
     }
 }

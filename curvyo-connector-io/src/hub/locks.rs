@@ -3,6 +3,7 @@
 use curvyo_connector_core::{
     ClientKind, ConnectorConfig, ErrorCode, LockChange, LockEntry, MAX_LOCKS, Message, Peer,
     SettingKey, SettingLock, SettingResult, SettingWrite, WriteOutcome, lock_change, out_of_range,
+    same,
 };
 use std::collections::BTreeMap;
 use time::OffsetDateTime;
@@ -87,17 +88,31 @@ impl Hub {
             .into_iter()
             .partition(|row| locks.contains_key(&row.key));
         let mut refused = Vec::new();
+        let mut unchanged = Vec::new();
         let mut open = Vec::new();
         for row in rest {
-            match out_of_range(&row.key, &row.value) {
-                Some(why) => refused.push((row.key, why)),
-                None => open.push(row),
+            let Some(why) = out_of_range(&row.key, &row.value) else {
+                open.push(row);
+                continue;
+            };
+            // A value outside the range that the last read table already holds: the row keeps
+            // it, so it is neither refused nor sent (the table may be older than the machine's,
+            // so an unchecked value never reaches the controller).
+            let kept = inner
+                .known
+                .get(&row.key)
+                .is_some_and(|now| same(now, &row.value.as_text()));
+            if kept {
+                unchanged.push(row.key);
+            } else {
+                refused.push((row.key, why));
             }
         }
         Split {
             order,
             locked: locked.into_iter().map(|row| row.key).collect(),
             refused,
+            unchanged,
             open,
         }
     }
@@ -276,13 +291,15 @@ pub(super) struct Split {
     pub(super) locked: Vec<SettingKey>,
     /// The keys whose value is outside the key's range, with the range in words; never sent.
     pub(super) refused: Vec<(SettingKey, String)>,
+    /// The keys whose value is outside the range but already held; never sent.
+    pub(super) unchanged: Vec<SettingKey>,
     /// The rows that may go to the controller.
     pub(super) open: Vec<SettingWrite>,
 }
 
 impl Split {
     /// One result per row of the request, in its order: `Locked` for a locked key, `Refused` with
-    /// the range for a value outside it, else the
+    /// the range for a value outside it, `Unchanged` for one already held, else the
     /// controller's result (`NotSent` when it gave none).
     pub(super) fn merge(&self, mut results: Vec<SettingResult>) -> Vec<SettingResult> {
         self.order
@@ -297,6 +314,11 @@ impl Split {
                     SettingResult {
                         key: key.clone(),
                         outcome: WriteOutcome::Refused { text: text.clone() },
+                    }
+                } else if self.unchanged.contains(key) {
+                    SettingResult {
+                        key: key.clone(),
+                        outcome: WriteOutcome::Unchanged,
                     }
                 } else if let Some(at) = results.iter().position(|r| &r.key == key) {
                     results.remove(at)

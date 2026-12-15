@@ -8,13 +8,19 @@ mod common;
 
 use common::{Computer, computer, connector};
 
+const OUT_OF_RANGE: &str = "[AXIS_X]\nMAX_VELOCITY = 0\nMIN_LIMIT = -1\n";
+
 const INI: &str = "[TRAJ]\nMAX_LINEAR_VELOCITY = 50\nCOORDINATES = X Y\n\n[AXIS_X]\nMAX_VELOCITY = 30\nMIN_LIMIT = -1\n";
 
 fn rig() -> (common::Connector, Computer, std::path::PathBuf) {
+    rig_with(INI)
+}
+
+fn rig_with(text: &str) -> (common::Connector, Computer, std::path::PathBuf) {
     let connector = connector();
     let mut marc = computer("marc-laptop");
     let ini = marc.home.path().join("mill.ini");
-    std::fs::write(&ini, INI).unwrap();
+    std::fs::write(&ini, text).unwrap();
     std::fs::write(
         &marc.config,
         format!(
@@ -107,4 +113,19 @@ fn s10a_c10_import_and_diff_take_an_ini_and_change_only_the_keys_it_shares() {
         ran.code, 1,
         "a skipped text key is not every setting written? {ran:?}"
     );
+}
+
+/// A value outside the catalogue's range that the INI already holds fails no write that keeps
+/// it: `export` then `import` of the same text, and `set` of the same value, exit 0 and write
+/// nothing.
+#[test]
+fn s10a_c10_an_unchanged_row_outside_the_range_is_never_checked() {
+    let (connector, mut marc, file) = rig_with(OUT_OF_RANGE);
+    let copy = marc.home.path().join("copy");
+    let path = copy.to_str().unwrap();
+    marc.ok(&["settings", "export", "-f", path]);
+    marc.ok(&["settings", "import", "-f", path, "--yes"]);
+    marc.ok(&["settings", "set", "ini:AXIS_X.MAX_VELOCITY=0", "--yes"]);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), OUT_OF_RANGE);
+    assert!(!connector.dir.path().join("backups").exists());
 }

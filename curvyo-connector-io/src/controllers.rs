@@ -76,6 +76,48 @@ pub fn controller_for(
                 ini: ini.as_ref().map(std::path::PathBuf::from),
             })
         }
+        C::SmoothieSerial {
+            port,
+            baud,
+            config_file,
+        } => ControllerChoice::Smoothie(crate::hub::SmoothieSettings {
+            link: crate::hub::SmoothieLink::Serial(crate::hub::SerialSettings {
+                port: port.clone(),
+                baud: *baud,
+                spindle: false,
+                timing,
+                cutter: None,
+            }),
+            config_file: config_file.clone(),
+        }),
+        C::SmoothieTcp {
+            host,
+            port,
+            config_file,
+        } => ControllerChoice::Smoothie(crate::hub::SmoothieSettings {
+            link: crate::hub::SmoothieLink::Tcp(crate::hub::TcpSettings {
+                host: host.clone(),
+                // invariant: `validate` holds the port to 1..=65535 before a choice is made.
+                port: u16::try_from(*port).unwrap_or(u16::MAX),
+                spindle: false,
+                timing,
+            }),
+            config_file: config_file.clone(),
+        }),
+        C::DuetHttp {
+            host,
+            port,
+            config_g,
+        } => ControllerChoice::Duet(crate::hub::DuetSettings {
+            tcp: crate::hub::TcpSettings {
+                host: host.clone(),
+                // invariant: `validate` holds the port to 1..=65535 before a choice is made.
+                port: u16::try_from(*port).unwrap_or(u16::MAX),
+                spindle: false,
+                timing,
+            },
+            config_g: config_g.as_ref().map(std::path::PathBuf::from),
+        }),
         C::Fake {
             lines_per_second,
             alarm_at_line,
