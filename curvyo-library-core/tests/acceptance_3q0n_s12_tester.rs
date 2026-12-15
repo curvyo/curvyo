@@ -36,7 +36,8 @@ fn s12_c10_old_new_and_percent() {
         panic!("not a percent")
     };
     assert!((pct - -12.0).abs() < 1e-9, "{pct}");
-    assert!(!p.needs_second_entry);
+    // Slice 14 (S14-C3) supersedes "never asked": a power change above 5 % needs a second reading.
+    assert!(p.needs_second_entry);
     let p = proposal(10.0, 12.5);
     let Change::Percent(pct) = p.change else {
         panic!()

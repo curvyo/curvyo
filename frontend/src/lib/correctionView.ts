@@ -27,7 +27,7 @@ export interface CorrectionRow {
 }
 
 export interface CorrectionResult {
-  kind: "empty" | "within" | "proposal" | "differ";
+  kind: "empty" | "within" | "proposal" | "differ" | "lost";
   measured_line: string | null;
   row: CorrectionRow | null;
   differ_line: string | null;
@@ -38,9 +38,25 @@ export interface CorrectionResult {
 /** A press ignores clicks this long after its row appeared (UX 14.3). */
 export const CONFIRM_GUARD_MS = 400;
 
-/** The line of the result slot for a result without a row (UX 14.4, 14.5). */
+/** The words of a position that was lost between two measurements (UX 14.7). */
+export const LOST_LINE = "Position lost? Home and measure again";
+
+/** The line of the result slot for a result without a row (UX 14.4, 14.5, 14.7). */
 export function resultLine(result: CorrectionResult): string | null {
   if (result.kind === "within") return "Within tolerance, no change proposed";
   if (result.kind === "differ") return result.differ_line;
+  if (result.kind === "lost") return LOST_LINE;
   return null;
 }
+
+/** The icon-less word of a press and its unit for a second entry: Write a setting, Use a value of
+ * the profile, Apply a work offset (UX 14.3). */
+export type PressWord = "Write" | "Use" | "Apply";
+
+/** The unit of the second measurement's field: millimetres for a length, watts for a power. */
+export interface AgainUnit {
+  suffix: string;
+  word: string;
+}
+export const MILLIMETRES: AgainUnit = { suffix: "mm", word: "millimetres" };
+export const WATTS: AgainUnit = { suffix: "W", word: "watts" };

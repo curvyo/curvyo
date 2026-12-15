@@ -7,14 +7,18 @@ mod calibrate;
 mod calibrate_plan;
 mod calibrate_view;
 mod change_setup;
+mod correction_view;
 mod devices;
 mod enabling;
 mod file_source;
 mod jog;
 mod locks;
 mod points;
+mod power_scale;
 mod power_test;
 mod probe;
+mod probe_proposal;
+mod probe_view;
 mod test_run;
 mod test_run_legs;
 mod test_run_view;
@@ -634,6 +638,8 @@ mod file_source_tests;
 mod jog_tests;
 #[cfg(test)]
 mod locks_tests;
+#[cfg(test)]
+mod loop_s14_tests;
 #[cfg(test)]
 mod points_tests;
 #[cfg(test)]

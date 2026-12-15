@@ -117,7 +117,7 @@ fn run_cycle(s: &mut Session, g: &mut VirtualGrbl) -> Value {
 fn start(s: &mut Session, g: &VirtualGrbl, cycle: &Value, tip: Option<f64>) {
     let request = json!({
         "cycle": cycle, "tip_diameter": tip, "feed": 100.0, "plate": 15.0, "max_travel": 40.0,
-        "head": g.position(), "work_offset": null,
+        "head": g.position(), "work_offset": null, "state": "Idle",
     });
     let out: Value =
         serde_json::from_str(&s.machine_probe_start(ID, &request.to_string())).unwrap();

@@ -6,26 +6,28 @@
 //! them. Nothing fires without a press, nothing is sent but the host's `FireTest`, and the
 //! measured scale reaches the head only on the maker's press, never the controller (S12-C10).
 
+use std::time::Duration;
+
 use curvyo_connector_core::FireOutcome;
 use curvyo_laser_core::power_ramp::{
-    CHECKS, CURVE_STEPS, Ended, GateFacts, PowerRun, PowerTest, full_power_reading, linearity,
-    step_percent,
+    CHECKS, CURVE_STEPS, Ended, GateFacts, PowerRun, PowerTest, linearity, step_percent,
 };
-use curvyo_library_core::{Measurement, Outcome, Watts, correct, percent_text};
+use curvyo_library_core::{Life, clock};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::power_scale::{Scaled, scale_json};
 use crate::session::Session;
 use crate::session::test_grid::{ramp_line, ramp_squares};
 
 /// What the app knows of the link and the controller for the step.
 #[derive(Debug, Default, Deserialize)]
 #[allow(clippy::struct_excessive_bools)] // the panel's independent flags, read as they come
-struct Ctx {
+pub(super) struct Ctx {
     #[serde(default)]
-    cause: Option<String>,
+    pub(super) cause: Option<String>,
     #[serde(default)]
-    state: Option<String>,
+    pub(super) state: Option<String>,
     #[serde(default)]
     owner: bool,
     /// The controller reports a door state (`Door`, `Pn:D`).
@@ -35,6 +37,9 @@ struct Ctx {
     /// connector's to check at the wire; its refusal reads in the failure line.
     #[serde(default)]
     no_status: bool,
+    /// The host's clock in milliseconds; without it a proposal does not age.
+    #[serde(default)]
+    pub(super) now_ms: Option<f64>,
 }
 
 impl Ctx {
@@ -53,11 +58,20 @@ impl Ctx {
 /// One profile's Power step.
 #[derive(Debug)]
 pub struct PowerModel {
-    run: PowerRun,
+    pub(super) run: PowerRun,
     /// The connector knows `FireTest`; false after an `UnknownType` answer.
-    supported: bool,
-    floor: Option<f64>,
-    saturation: Option<f64>,
+    pub(super) supported: bool,
+    pub(super) floor: Option<f64>,
+    pub(super) saturation: Option<f64>,
+    /// The scale proposal's life: armed by the maker's reading at full power, ended by Back,
+    /// Stop, a lost link, a state other than Idle, a changed power or ten minutes (S14-C4).
+    pub(super) life: Life,
+    /// The second reading of the full-power step, as typed (S14-C3).
+    pub(super) again: String,
+    /// The two readings differ by this many watts: nothing is proposed.
+    pub(super) differ: Option<f64>,
+    /// The scale was used: the full-power step's press reads Check again (S14-C6).
+    pub(super) checking: bool,
 }
 
 impl Default for PowerModel {
@@ -67,6 +81,10 @@ impl Default for PowerModel {
             supported: true,
             floor: None,
             saturation: None,
+            life: Life::default(),
+            again: String::new(),
+            differ: None,
+            checking: false,
         }
     }
 }
@@ -86,6 +104,7 @@ enum Wire {
     PickFloor { percent: Option<f64> },
     PickSaturation { percent: Option<f64> },
     UseScale,
+    Again { text: String },
     Back,
 }
 
@@ -119,7 +138,7 @@ fn ended_of(answer: &Value) -> Ended {
 }
 
 impl Session {
-    fn power_model(&mut self, id: &str) -> &mut PowerModel {
+    pub(super) fn power_model(&mut self, id: &str) -> &mut PowerModel {
         if !self.machine_pane.powers.contains_key(id) {
             let stored = self
                 .manufacturing
@@ -210,6 +229,11 @@ impl Session {
             })
         };
         let model = self.power_model(id);
+        let now = ctx.now_ms.map(clock);
+        let scaled = head.as_ref().map_or_else(Scaled::empty, |(_, name, old)| {
+            scale_json(model, &ctx, name, *old, now)
+        });
+        let (result, again) = (scaled.result, scaled.again);
         let ramp = ramp_json(model.floor, model.saturation);
         let run = &model.run;
         let facts = ctx.facts(model.supported);
@@ -245,13 +269,6 @@ impl Session {
                 "text": format!("Linearity error {e:.1} % (at {at} %)"),
             })
         });
-        let result = full_power_reading(&run.watts())
-            .zip(head)
-            .and_then(|(reading, (_, name, old))| scale_json(&name, old, reading))
-            .unwrap_or_else(|| {
-                json!({"kind": "empty", "measured_line": null, "row": null,
-                       "differ_line": null, "announce": null})
-            });
         let summary = match (model.floor, run.watts().iter().flatten().count()) {
             (Some(f), n) if n > 0 => format!("Marks from {f} % · curve of {n} readings"),
             (Some(f), _) => format!("Marks from {f} %"),
@@ -275,6 +292,8 @@ impl Session {
             "started": (0..CURVE_STEPS).any(|i| run.fired(i)),
             "linearity": linearity_json,
             "result": result,
+            "again": again,
+            "check_again": model.checking && !run.fired(CURVE_STEPS - 1),
             "ramp": ramp,
             "floor": model.floor,
             "saturation": model.saturation,
@@ -294,12 +313,30 @@ impl Session {
         };
         let mut actions: Vec<Value> = Vec::new();
         let head = self.power_head(id);
+        let at = Duration::from_millis(u64::try_from(now_ms).unwrap_or(0));
         let model = self.power_model(id);
         let mut store = false;
         match event {
             Wire::Check { index, on } => model.run.set_check(index, on),
             Wire::Duration { text } => model.run.set_duration(&text),
-            Wire::Reading { step, text } => model.run.set_reading(step, &text),
+            Wire::Reading { step, text } => {
+                model.run.set_reading(step, &text);
+                // The reading at full power is a new measurement: it arms a proposal from the
+                // head's power now and drops the old second entry (S14-C3, S14-C4).
+                if step == CURVE_STEPS - 1 {
+                    model.again.clear();
+                    model.differ = None;
+                    match head {
+                        Some((_, _, old)) => model.life.arm(old, at),
+                        None => model.life.discard(),
+                    }
+                }
+            }
+            Wire::Again { text } => {
+                model.again = text;
+                model.differ = None;
+                model.life.touch(at);
+            }
             Wire::Commit => store = true,
             Wire::Fire => {
                 let facts = ctx.facts(model.supported);
@@ -314,7 +351,12 @@ impl Session {
                 if answer.get("kind").and_then(Value::as_str) == Some("unsupported") {
                     model.supported = false;
                 }
-                model.run.ended(ended_of(&answer));
+                let ended = ended_of(&answer);
+                if !matches!(ended, Ended::Done) {
+                    // A step that did not end by itself: no proposal outlives it (safety rule b).
+                    model.life.discard();
+                }
+                model.run.ended(ended);
             }
             Wire::Status { idle } => model.run.status(idle, None),
             Wire::PickFloor { percent } => {
@@ -345,22 +387,12 @@ impl Session {
                     }
                 }
             }
-            Wire::UseScale => {
-                let reading = full_power_reading(&model.run.watts());
-                if let (Some((index, _, old)), Some(reading)) = (head, reading)
-                    && let Ok(Outcome::Propose(p)) =
-                        correct(&Measurement::meter_watts(Watts(old), reading))
-                    && let Some((_, new)) = p.watts()
-                {
-                    let _ = self.set_machine_value(
-                        id,
-                        &format!("head.{index}.power"),
-                        &format!("{new}"),
-                        now_ms,
-                    );
-                }
-            }
+            Wire::UseScale => self.use_scale(id, &ctx, head.as_ref(), at, now_ms),
             Wire::Back => {
+                model.life.discard();
+                model.again.clear();
+                model.differ = None;
+                model.checking = false;
                 model.run.leave();
                 if model.run.phase() != curvyo_laser_core::power_ramp::Phase::Ready {
                     actions.push(json!({"do": "stop"}));
@@ -372,37 +404,4 @@ impl Session {
         }
         json!({"actions": actions}).to_string()
     }
-}
-
-/// The scale proposal as the correction step's result (UX 14, 16.7): `None` when the reading
-/// changes nothing or is not one.
-fn scale_json(head: &str, old: f64, reading: Watts) -> Option<Value> {
-    let Outcome::Propose(p) = correct(&Measurement::meter_watts(Watts(old), reading)).ok()? else {
-        return None;
-    };
-    let (_, new) = p.watts()?;
-    let (was, now, change) = (
-        format!("{old:.1} W"),
-        format!("{new:.1} W"),
-        percent_text(p.percent()),
-    );
-    Some(json!({
-        "kind": "proposal",
-        "measured_line": null,
-        "differ_line": null,
-        "announce": format!("Proposed power of {head}: {now}"),
-        "row": {
-            "name": format!("{head} power"),
-            "key": "optical power",
-            "was": was,
-            "new": now,
-            "change": change,
-            "source": p.source.words(),
-            "aria": format!("Power of {head}, was {was}, new {now}, {change}"),
-            "far": null,
-            "locked": null,
-            "press": {"enabled": true, "cause": null, "busy": false},
-            "press_name": format!("Use {now} as the power of {head}"),
-        },
-    }))
 }

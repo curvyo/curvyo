@@ -39,6 +39,8 @@ mod hook_jog_3q0n_s6;
 mod linuxcnc_3q0n_s10a;
 #[path = "locks_3q0n_s2.rs"]
 mod locks_3q0n_s2;
+#[path = "loop_3q0n_s14.rs"]
+mod loop_3q0n_s14;
 #[path = "points_3q0n_s4c.rs"]
 mod points_3q0n_s4c;
 #[path = "settings_3q0n.rs"]

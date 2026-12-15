@@ -182,3 +182,23 @@ fn a_large_correction_needs_a_second_agreeing_measurement() {
     r.step(CalEvent::Again("90.4".to_owned()), T0);
     assert!(matches!(r.result(), CalResult::Differ(d) if (d - 0.4).abs() < 1e-9));
 }
+
+#[test]
+fn s14_c2_commas_are_thousands_marks_only_in_groups_of_three() {
+    for (text, ok) in [
+        ("1,234.5", true),
+        ("1,234", true),
+        ("98.6", true),
+        ("1,5,5", false),
+        ("12,34", false),
+        ("1,5", false),
+        ("98,6", false),
+        (",100", false),
+        ("100.5,5", false),
+    ] {
+        let mut r = run();
+        r.step(CalEvent::Measured(text.to_owned()), T0);
+        let proposed = !matches!(r.result(), CalResult::Empty);
+        assert_eq!(proposed, ok, "{text}");
+    }
+}

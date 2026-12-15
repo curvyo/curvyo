@@ -39,6 +39,8 @@ mod acceptance_3q0n_s10bc_tester;
 mod acceptance_3q0n_s11_tester;
 #[path = "acceptance_3q0n_s12_tester.rs"]
 mod acceptance_3q0n_s12_tester;
+#[path = "acceptance_3q0n_s14_tester.rs"]
+mod acceptance_3q0n_s14_tester;
 #[path = "acceptance_3q0n_s16_tester.rs"]
 mod acceptance_3q0n_s16_tester;
 #[path = "acceptance_3q0n_s1_tester.rs"]
@@ -159,6 +161,8 @@ mod linuxcnc_3q0n_s10a;
 mod local_setup_0169;
 #[path = "locks_3q0n_s2.rs"]
 mod locks_3q0n_s2;
+#[path = "loop_3q0n_s14.rs"]
+mod loop_3q0n_s14;
 #[path = "path_legs_3q0n_s4b.rs"]
 mod path_legs_3q0n_s4b;
 #[path = "plotter_send_0159.rs"]

@@ -7,15 +7,14 @@
 
 use std::time::Duration;
 
+pub use crate::correction::IDLE_LIMIT;
 use crate::correction::{
-    Measurement, Outcome, Proposal as Correction, Quantity, SecondError, correct, second_entry,
+    Expiry, Measurement, Outcome, Proposal as Correction, Quantity, SecondError, correct,
+    second_entry,
 };
 use crate::machine_shape::Axis;
 use crate::setup_test_events::Fact;
 use crate::setup_units::{LengthMm, StepsPerMm};
-
-/// Ten minutes without input discard a proposal (S11-C9).
-pub const IDLE_LIMIT: Duration = Duration::from_secs(600);
 
 /// The commanded length of an axis when the maker has not typed one (S11-C3, UX D39).
 #[must_use]
@@ -101,7 +100,7 @@ pub struct CalibrateRun {
     result: CalResult,
     /// Why the measured length gives no proposal, in words (S11-C2).
     refusal: Option<String>,
-    touched: Option<Duration>,
+    touched: Expiry,
 }
 
 impl CalibrateRun {
@@ -120,7 +119,7 @@ impl CalibrateRun {
             armed: false,
             result: CalResult::Empty,
             refusal: None,
-            touched: None,
+            touched: Expiry::default(),
         }
     }
 
@@ -237,12 +236,12 @@ impl CalibrateRun {
                 self.old = None;
                 self.travel = None;
                 self.reset_measurement();
-                self.touched = Some(now);
+                self.touched.touch(now);
             }
             CalEvent::Commanded(text) if self.phase == CalPhase::Setup => {
                 self.commanded = Some(text);
                 self.reset_measurement();
-                self.touched = Some(now);
+                self.touched.touch(now);
             }
             CalEvent::Context { old, travel } => {
                 let moved = self.old != old;
@@ -255,19 +254,19 @@ impl CalibrateRun {
             CalEvent::MarkPressed if self.mark_refusal().is_none() => {
                 self.phase = CalPhase::Marking;
                 self.reset_measurement();
-                self.touched = Some(now);
+                self.touched.touch(now);
             }
             CalEvent::MarkEnded => self.phase = CalPhase::Setup,
             CalEvent::Measured(text) => {
                 self.measured = text;
                 self.again.clear();
                 self.armed = true;
-                self.touched = Some(now);
+                self.touched.touch(now);
                 self.compute();
             }
             CalEvent::Again(text) => {
                 self.again = text;
-                self.touched = Some(now);
+                self.touched.touch(now);
                 self.compute_again();
             }
             CalEvent::Done | CalEvent::Back | CalEvent::Stop | CalEvent::Lost => {
@@ -299,10 +298,7 @@ impl CalibrateRun {
     }
 
     fn expired(&self, now: Duration) -> bool {
-        matches!(self.result, CalResult::Proposal(_))
-            && self
-                .touched
-                .is_some_and(|t| now.saturating_sub(t) >= IDLE_LIMIT)
+        matches!(self.result, CalResult::Proposal(_)) && self.touched.expired(now)
     }
 
     /// The proposal goes; the typed numbers stay and a new entry computes again (UX 14.9).
@@ -365,9 +361,29 @@ impl Default for CalibrateRun {
     }
 }
 
+/// Whether the commas of `text` are thousands marks: only in the whole part, in groups of three
+/// after a first group of one to three digits ("1,234.5", never "1,5,5" or "12,34").
+fn commas_are_thousands(text: &str) -> bool {
+    let whole = text.split('.').next().unwrap_or_default();
+    if !whole.contains(',') {
+        return !text.contains(',');
+    }
+    let mut groups = whole.split(',');
+    let first = groups.next().unwrap_or_default();
+    let digits = |g: &str| g.bytes().all(|b| b.is_ascii_digit());
+    (1..=3).contains(&first.len())
+        && digits(first)
+        && groups.all(|g| g.len() == 3 && digits(g))
+        && !text.split_once('.').is_some_and(|(_, f)| f.contains(','))
+}
+
 /// A positive finite number from typed text (a comma is a thousands mark, a dot the decimal).
 fn number(text: &str) -> Option<f64> {
-    let v: f64 = text.trim().replace(',', "").parse().ok()?;
+    let text = text.trim();
+    if !commas_are_thousands(text) {
+        return None;
+    }
+    let v: f64 = text.replace(',', "").parse().ok()?;
     (v.is_finite() && v > 0.0).then_some(v)
 }
 

@@ -9,31 +9,97 @@
 use curvyo_cnc_core::KeepOut;
 use curvyo_cnc_core::probe_cycle::{
     Cycle, CycleAction, CycleEvent, CycleKind, DEFAULT_TOLERANCE_MM, DEFAULT_XY_TRAVEL_MM,
-    EndCause, Failure, FailureKind, LegCheck, Mm, Offer, Params, Point, ProbeAxis, Sign, ZOn,
-    check_leg, plan,
+    EndCause, Failure, LegCheck, Mm, Offer, Params, Point, ProbeAxis, Sign, ZOn, check_leg, plan,
 };
-use curvyo_connector_core::{Message, Millimetres, PointKey, PointSet, probe_request_refusal};
-use curvyo_library_core::{IDLE_LIMIT, LengthMm, Measurement, Outcome, correct};
+use std::collections::{BTreeMap, BTreeSet};
+
+use curvyo_connector_core::{Millimetres, probe_request_refusal};
+use curvyo_library_core::{Accuracy, Drift, LengthMm, Life, drift, state_is_idle};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::probe_view::failure_json;
 use crate::session::Session;
 
 /// One profile's cycle: the running machine, the proposal it ended in or the failure it ended on.
 #[derive(Debug, Default)]
 pub struct ProbeModel {
-    cycle: Option<Cycle>,
-    kind: Option<CycleKind>,
-    params: Option<Params>,
-    work_offset: Option<[Mm; 3]>,
-    offer: Option<Offer>,
-    failure: Option<Failure>,
+    pub(super) cycle: Option<Cycle>,
+    pub(super) kind: Option<CycleKind>,
+    pub(super) params: Option<Params>,
+    pub(super) work_offset: Option<[Mm; 3]>,
+    pub(super) offer: Option<Offer>,
+    pub(super) failure: Option<Failure>,
     /// The words of a refusal that never started a leg.
-    refusal: Option<String>,
-    running: bool,
-    /// When the proposal was first asked for, in the host's milliseconds: it is discarded after
-    /// [`IDLE_LIMIT`] (safety rule b).
-    offered_ms: Option<f64>,
+    pub(super) refusal: Option<String>,
+    pub(super) running: bool,
+    /// The offer's life: ended by Stop, a lost link, a state other than Idle, a changed offset
+    /// or ten minutes without the maker (safety rule b, S14-C4).
+    pub(super) life: Life,
+    /// The contacts of the last finished cycle: a second run of the same cycle is compared with
+    /// them (S14-C3, S14-C8). Kept over a new start, never stored.
+    pub(super) earlier: Option<Earlier>,
+    /// The second run agreed with the first: a large offset may be applied (S14-C3).
+    pub(super) confirmed: bool,
+    /// The second run differed with nothing changed: no value, Home offered (S14-C8).
+    pub(super) lost: Option<f64>,
+    /// The axes whose offer the maker applied (their rows are gone; Check again shows).
+    pub(super) applied: BTreeSet<char>,
+    /// The axis whose `SetPoint` went out and whose answer has not come: its row waits, and
+    /// only a confirmed write moves it to `applied`.
+    pub(super) pending: Option<char>,
+    /// The work offset of each axis when its row was first asked for (a change makes it stale).
+    pub(super) seen: BTreeMap<char, f64>,
+}
+
+/// The contact of each axis, machine coordinate, with the cycle that found them.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Earlier {
+    pub(super) kind: CycleKind,
+    pub(super) zeros: Vec<(char, f64)>,
+}
+
+impl ProbeModel {
+    /// A finished cycle's offer. A second run of the same cycle is compared with the first: the
+    /// two agree (a large offset may then be applied) or the position was lost between them, and
+    /// then nothing is offered and no cause is guessed (S14-C3, S14-C8).
+    fn take_offer(&mut self, offer: Offer) {
+        let zeros: Vec<(char, f64)> = offer
+            .zeros
+            .iter()
+            .map(|z| (z.axis.letter(), z.at.get()))
+            .collect();
+        let accuracy = Accuracy(LengthMm(offer.repeatability.get()));
+        let mut lost = None;
+        let mut compared = false;
+        if let (Some(before), Some(kind)) = (&self.earlier, self.kind)
+            && before.kind == kind
+        {
+            for (axis, at) in &zeros {
+                if let Some((_, first)) = before.zeros.iter().find(|(a, _)| a == axis) {
+                    compared = true;
+                    if let Drift::PositionLost { difference } = drift(*first, *at, accuracy) {
+                        lost = Some(difference.0);
+                    }
+                }
+            }
+        }
+        // A run that disagrees is lost and so is its comparison: the next run is a first one
+        // again and needs its own agreeing second (S14-C3, S14-C8).
+        if let Some(kind) = self.kind
+            && lost.is_none()
+        {
+            self.earlier = Some(Earlier { kind, zeros });
+        } else {
+            self.earlier = None;
+        }
+        self.confirmed = compared && lost.is_none();
+        self.lost = lost;
+        if lost.is_none() {
+            self.offer = Some(offer);
+            self.life.discard();
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -81,6 +147,9 @@ struct Request {
     work_offset: Option<[f64; 3]>,
     /// The head's machine position now.
     head: [f64; 3],
+    /// The controller's state name: a cycle starts only from Idle (S14-C5).
+    #[serde(default)]
+    state: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -163,45 +232,6 @@ fn params_of(req: &Request) -> Option<Params> {
     })
 }
 
-/// The words of a failure, UX 18.7: line 1, the controller's words, where it stopped.
-fn failure_json(f: &Failure) -> Value {
-    let (line1, line2) = match &f.kind {
-        FailureKind::Ended(EndCause::NoContact(text)) => {
-            ("Probe did not touch.".to_owned(), text.clone())
-        }
-        FailureKind::Ended(EndCause::Closed) => {
-            ("Probe is already closed.".to_owned(), String::new())
-        }
-        FailureKind::Ended(EndCause::Stopped) => ("Stopped".to_owned(), String::new()),
-        FailureKind::Ended(EndCause::Alarm(text)) => (format!("Alarm: {text}"), String::new()),
-        FailureKind::Ended(EndCause::Lost) => ("Connection lost".to_owned(), String::new()),
-        FailureKind::Ended(EndCause::Door) => ("Door open".to_owned(), String::new()),
-        FailureKind::Disagree { first, second } => (
-            format!(
-                "The two contacts differ by {:.3} mm ({:.3} and {:.3}), more than the tolerance. Nothing offered.",
-                (second.get() - first.get()).abs(),
-                first.get(),
-                second.get()
-            ),
-            String::new(),
-        ),
-        FailureKind::NoRoom => (
-            "Less than 1 mm to the travel limit".to_owned(),
-            String::new(),
-        ),
-    };
-    let [x, y, z] = f.at;
-    json!({
-        "line1": line1,
-        "line2": line2,
-        "line3": format!(
-            "Stopped at leg {}, X {:.3} Y {:.3} Z {:.3}.",
-            f.leg, x.get(), y.get(), z.get()
-        ),
-        "leg": f.leg,
-    })
-}
-
 /// The connector's own bounds of a leg (`probe_request_refusal`): a cycle whose numbers would
 /// hand out a leg the connector refuses does not start.
 fn connector_refusal(params: &Params) -> Option<String> {
@@ -222,7 +252,7 @@ fn cause_of(kind: &str, text: &str) -> Option<EndCause> {
 }
 
 impl Session {
-    fn probe_model(&mut self, id: &str) -> &mut ProbeModel {
+    pub(super) fn probe_model(&mut self, id: &str) -> &mut ProbeModel {
         self.machine_pane.probes.entry(id.to_owned()).or_default()
     }
 
@@ -266,7 +296,22 @@ impl Session {
             return json!({"error": "A number is not usable"}).to_string();
         };
         let model = self.probe_model(id);
-        *model = ProbeModel::default();
+        let earlier = model.earlier.take();
+        *model = ProbeModel {
+            earlier,
+            ..ProbeModel::default()
+        };
+        // No probe is read while a job runs or the machine is not idle (S14-C5). A request that
+        // names no state is not an idle machine.
+        if !state_is_idle(req.state.as_deref()) {
+            let refusal = match req.state.as_deref() {
+                Some("Running" | "Paused" | "Receiving") => "A job is running",
+                None => "The machine's state is not known",
+                _ => "The machine is not idle",
+            };
+            model.refusal = Some(refusal.to_owned());
+            return json!({"started": false, "refusal": refusal}).to_string();
+        }
         if let Some(refusal) = connector_refusal(&params) {
             model.refusal = Some(refusal.clone());
             return json!({"started": false, "refusal": refusal}).to_string();
@@ -408,7 +453,7 @@ impl Session {
                 }
                 CycleAction::Offer(offer) => {
                     model.running = false;
-                    model.offer = Some(offer);
+                    model.take_offer(offer);
                 }
                 CycleAction::Failed(f) => {
                     model.running = false;
@@ -419,159 +464,6 @@ impl Session {
             }
         }
         out["view"] = serde_json::from_str(&self.machine_probe_view_json(id)).unwrap_or_default();
-        out.to_string()
-    }
-
-    /// The Probe section's state: legs with their state, the contacts, the proposal's numbers
-    /// and the failure block.
-    pub fn machine_probe_view_json(&mut self, id: &str) -> String {
-        let model = self.probe_model(id);
-        let (Some(kind), Some(params)) = (model.kind, model.params) else {
-            return json!({"started": false, "refusal": model.refusal}).to_string();
-        };
-        let current = model
-            .cycle
-            .as_ref()
-            .map_or(usize::MAX, |c| c.leg().saturating_sub(1));
-        let over = model.offer.is_some() || model.failure.is_some();
-        let failed_leg = model.failure.as_ref().map(|f| f.leg.saturating_sub(1));
-        let legs: Vec<Value> = plan(kind, &params)
-            .into_iter()
-            .enumerate()
-            .map(|(i, l)| {
-                let state = if failed_leg == Some(i) {
-                    "failed"
-                } else if model.offer.is_some() || (!over && i < current) {
-                    "done"
-                } else if !over && i == current {
-                    "current"
-                } else {
-                    "waiting"
-                };
-                json!({"label": l.label, "detail": l.detail, "state": state})
-            })
-            .collect();
-        let contacts: Vec<Value> = model
-            .cycle
-            .as_ref()
-            .map(|c| {
-                c.contacts()
-                    .iter()
-                    .map(|c| {
-                        json!({
-                            "axis": c.axis.letter().to_string(),
-                            "first": c.first.map(Mm::get),
-                            "second": c.second.get(),
-                        })
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        let offer = model.offer.as_ref().map(|o| {
-            json!({
-                "zeros": o.zeros.iter().map(|z| json!({"axis": z.axis.letter().to_string(), "at": z.at.get()})).collect::<Vec<_>>(),
-                "diameter": o.diameter.map(Mm::get),
-                "repeatability": o.repeatability.get(),
-            })
-        });
-        json!({
-            "started": true,
-            "legs": legs,
-            "contacts": contacts,
-            "offer": offer,
-            "failure": model.failure.as_ref().map(failure_json),
-            "refusal": model.refusal,
-            "running": model.running,
-        })
-        .to_string()
-    }
-
-    /// The proposal for one axis of the finished cycle through the correction step, and, with
-    /// `apply`, the one `SetPoint` that writes it: the head's fresh position turns the probed
-    /// machine coordinate into the work coordinate the controller is told (`G10 L20`). `request`
-    /// is `{axis, key, old, head, apply}` with `key` the active system and `old` its offset.
-    pub fn machine_probe_proposal_json(&mut self, id: &str, request: &str) -> String {
-        #[derive(Deserialize)]
-        struct Ask {
-            axis: String,
-            key: String,
-            old: f64,
-            head: [f64; 3],
-            #[serde(default)]
-            apply: bool,
-            /// The host's clock in milliseconds; without it the proposal does not age.
-            #[serde(default)]
-            now_ms: Option<f64>,
-        }
-        let Ok(ask) = serde_json::from_str::<Ask>(request) else {
-            return "{}".to_owned();
-        };
-        let model = self.probe_model(id);
-        if let Some(now) = ask
-            .now_ms
-            .filter(|n| n.is_finite() && model.offer.is_some())
-        {
-            let since = *model.offered_ms.get_or_insert(now);
-            #[allow(clippy::cast_precision_loss)] // ten minutes in ms is far below 2^52
-            let limit = IDLE_LIMIT.as_millis() as f64;
-            if now - since >= limit {
-                // Session state only: ten minutes without the maker's press discard it.
-                model.offer = None;
-                model.offered_ms = None;
-                return json!({"expired": true}).to_string();
-            }
-        }
-        let Some(offer) = model.offer.clone() else {
-            return "{}".to_owned();
-        };
-        let letter = ask.axis.chars().next().map(|c| c.to_ascii_uppercase());
-        let Some(zero) = offer.zeros.iter().find(|z| Some(z.axis.letter()) == letter) else {
-            return "{}".to_owned();
-        };
-        let Ok(key) = ask.key.parse::<PointKey>() else {
-            return "{}".to_owned();
-        };
-        let new = zero.at.get();
-        let measurement = Measurement::probed_offset(
-            LengthMm(ask.old),
-            LengthMm(new),
-            LengthMm(offer.repeatability.get()),
-        );
-        let proposal = match correct(&measurement) {
-            Ok(Outcome::Propose(p)) => json!({
-                "old": ask.old, "new": p.offset().map(|o| o.1), "difference": p.difference(),
-                "accuracy": offer.repeatability.get(), "words": p.source.words(),
-            }),
-            _ => {
-                json!({"old": ask.old, "new": new, "difference": 0.0, "accuracy": offer.repeatability.get(), "same": true})
-            }
-        };
-        let mut out = json!({"proposal": proposal});
-        if ask.apply {
-            // The head stands retracted, not at the contact: the work value of its place is its
-            // machine coordinate minus the probed one.
-            let i = zero.axis.index();
-            let value = Millimetres(ask.head[i] - new);
-            let how = match zero.axis {
-                ProbeAxis::X => PointSet::ActiveValues {
-                    x: Some(value),
-                    y: None,
-                    z: None,
-                },
-                ProbeAxis::Y => PointSet::ActiveValues {
-                    x: None,
-                    y: Some(value),
-                    z: None,
-                },
-                ProbeAxis::Z => PointSet::ActiveValues {
-                    x: None,
-                    y: None,
-                    z: Some(value),
-                },
-            };
-            out["set_point"] =
-                serde_json::to_value(Message::SetPoint { key, how }).unwrap_or_default();
-        }
         out.to_string()
     }
 

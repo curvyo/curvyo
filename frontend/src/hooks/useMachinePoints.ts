@@ -11,7 +11,7 @@ import { type GoAnswer, type PointsView, decodeGo, decodePoints, goFailure, writ
 import { invoke } from "@/platform/host";
 
 /** What the host answers (`connector_points`). */
-type PointsAnswer =
+export type PointsAnswer =
   | { kind: "read"; points: unknown; locks: unknown[] }
   | { kind: "written"; outcome: { result: string; text?: string }; points: unknown }
   | { kind: "notAvailable" | "refused" | "ownerRequired" | "failed"; message?: string; why?: string };
@@ -48,7 +48,8 @@ export interface MachinePoints {
   arrived: { name: string; ref: GoTarget["ref"]; since: number } | null;
   busy: boolean;
   read: () => Promise<void>;
-  set: (key: string, how: SetHow) => Promise<void>;
+  /** What the connector answered (a failed call is `{ kind: "failed" }`), `null` when nothing was sent. */
+  set: (key: string, how: SetHow) => Promise<PointsAnswer | null>;
   go: (target: GoTarget, lower: boolean) => Promise<void>;
   own: (change: OwnChange) => string | null;
   /** The head's machine position from the last status, `null` before one. */
@@ -120,8 +121,8 @@ export function useMachinePoints(
   }, [enabled, status?.state.name, read]);
 
   const set = useCallback(
-    async (key: string, how: SetHow) => {
-      if (!enabled) return;
+    async (key: string, how: SetHow): Promise<PointsAnswer | null> => {
+      if (!enabled) return null;
       setBusy(true);
       setArrived(null);
       const answer = await invoke<PointsAnswer>("connector_points", { profileId, address, request: { kind: "set", key, how } }).catch(
@@ -134,6 +135,7 @@ export function useMachinePoints(
       } else {
         setFailure(answer.kind === "ownerRequired" ? "Only an owner writes the points." : ((answer as { message?: string }).message ?? `${key} was not written.`));
       }
+      return answer;
     },
     [enabled, profileId, address, take],
   );

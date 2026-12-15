@@ -5,6 +5,8 @@
  * legs, the two touches, the geometry, the keep-out check, the proposal) are Rust's.
  */
 
+import type { CorrectionResult } from "@/lib/correctionView";
+
 export type CycleName = "edge" | "corner" | "centre" | "z";
 export type Toward = "x+" | "x-" | "y+" | "y-";
 export type CornerName = "fl" | "fr" | "bl" | "br";
@@ -82,6 +84,10 @@ export interface ProbeView {
   failure: ProbeFailure | null;
   refusal: string | null;
   running: boolean;
+  /** The two runs differ by this many mm with nothing changed: no value is offered (UX 14.7). */
+  lost: number | null;
+  /** An offset was applied: the press reads Check again (UX 14.6). */
+  check_again: boolean;
 }
 
 /** What one press or answer asks the host to do. */
@@ -96,7 +102,8 @@ export interface ProbeStep {
 export interface ProbeProposal {
   /** The proposal was older than ten minutes and is gone (safety rule b). */
   expired?: boolean;
-  proposal?: { old: number; new: number; difference?: number; accuracy: number; same?: boolean };
+  /** The correction step's result for the axis (the core's rows and words). */
+  result?: CorrectionResult;
   set_point?: { type: string; key: string; how: { do: "active_values"; x?: number; y?: number; z?: number } };
 }
 
@@ -148,6 +155,7 @@ export function requestJson(
   defaults: ProbeDefaults,
   head: [number, number, number],
   workOffset: [number, number, number] | null,
+  state: string | null,
 ): string | null {
   const cycle = cycleRequest(o);
   if (cycle === null) return null;
@@ -161,13 +169,15 @@ export function requestJson(
     plate: defaults.plate,
     head,
     work_offset: workOffset,
+    state,
   });
 }
 
 /** The label of the press: one leg is Probe, several are Run leg n; Run again after the end. */
 export function pressLabel(view: ProbeView | null, options: ProbeOptions): string {
   if (view === null) return options.cycle === "centre" || options.cycle === "corner" ? "Run leg 1" : options.cycle === "z" ? "Run leg 1" : "Probe";
-  if (view.offer !== null || view.failure !== null) return "Run again";
+  if (view.check_again) return "Check again";
+  if (view.offer !== null || view.failure !== null || view.lost !== null) return "Run again";
   const at = view.legs.findIndex((l) => l.state === "current");
   return view.legs.length === 1 ? "Probe" : `Run leg ${at + 1}`;
 }
@@ -226,10 +236,4 @@ export function eventOf(answer: { kind: string; at?: number[]; text?: string; ca
 export function mmText(v: number): string {
   const t = v.toFixed(3);
   return t.startsWith("-") ? `−${t.slice(1)}` : t;
-}
-
-/** "+7.412 mm" or "−0.120 mm". */
-export function differenceText(v: number): string {
-  const t = Math.abs(v).toFixed(3);
-  return `${v < 0 ? "−" : "+"}${t} mm`;
 }

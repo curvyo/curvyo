@@ -56,6 +56,8 @@ export interface Probe {
   stop: () => void;
   proposal: (axis: string) => ProbeProposal;
   apply: (axis: string) => void;
+  /** Home, offered with a lost position. */
+  home: () => void;
 }
 
 const KEY = (profileId: string) => `curvyo.probe.${profileId}`;
@@ -84,6 +86,7 @@ export function useProbe(
   const [view, setView] = useState<ProbeView | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
+  const [, bump] = useState(0);
   const stateRef = useRef(status?.state.name);
   const headRef = useRef(points.head);
   const jogRef = useRef(model.jog);
@@ -108,9 +111,9 @@ export function useProbe(
       const head = headRef.current;
       if (defaults === null || head === null) return null;
       const offset = status?.work_offset ?? null;
-      return requestJson(o, defaults, head, offset);
+      return requestJson(o, defaults, head, offset, status?.state.name ?? null);
     },
-    [defaults, status?.work_offset],
+    [defaults, status?.work_offset, status?.state.name],
   );
 
   const standing = () =>
@@ -187,7 +190,7 @@ export function useProbe(
     if (defaults === null) return;
     stopped.current = false;
     setRefusal(null);
-    const finished = view !== null && (view.offer !== null || view.failure !== null);
+    const finished = view !== null && (view.offer !== null || view.failure !== null || view.lost !== null);
     void (async () => {
       if (view === null || finished) {
         const json = request(options);
@@ -228,22 +231,38 @@ export function useProbe(
     if (model.entry.lost === true && running) setRunning(false);
   }, [model.entry.lost, running]);
 
+  // The state and the link's words the session guards a proposal with (S14-C4, S14-C5).
+  const guards = () => ({
+    state: status?.state.name ?? null,
+    cause: model.entry.lost === true ? "Connection lost" : model.entry.link === "paired" ? null : "Not connected",
+  });
   const active = points.view?.rows.find((r) => r.group === "zero" && r.active) ?? null;
   const proposal = (axis: string): ProbeProposal => {
     const head = points.head;
     if (view === null || view.offer === null || active === null || head === null) return {};
     const old = active.coords["XYZ".indexOf(axis)] ?? 0;
-    return decodeProposal(machines.probeProposal(profileId, JSON.stringify({ axis, key: active.key, old, head, now_ms: Date.now() })));
+    return decodeProposal(
+      machines.probeProposal(profileId, JSON.stringify({ axis, key: active.key, old, head, now_ms: Date.now(), ...guards() })),
+    );
   };
   const apply = (axis: string) => {
     const head = points.head;
     if (view === null || view.offer === null || active === null || head === null) return;
     const old = active.coords["XYZ".indexOf(axis)] ?? 0;
     const out = decodeProposal(
-      machines.probeProposal(profileId, JSON.stringify({ axis, key: active.key, old, head, apply: true, now_ms: Date.now() })),
+      machines.probeProposal(profileId, JSON.stringify({ axis, key: active.key, old, head, apply: true, now_ms: Date.now(), ...guards() })),
     );
     if (out.expired === true) setView(decodeView(machines.probeView(profileId)));
-    if (out.set_point !== undefined) void points.set(out.set_point.key, out.set_point.how);
+    if (out.set_point === undefined) return;
+    // The row is applied only when the connector's answer confirms the write; until then it waits
+    // (busy), and a refusal or a lost answer leaves it there with the cause, to be pressed again.
+    void points.set(out.set_point.key, out.set_point.how).then((answer) => {
+      const told = machines.probeWritten(profileId, JSON.stringify({ axis, answer: answer ?? { kind: "failed" } }));
+      const result = JSON.parse(told) as { applied?: boolean; failure?: string | null };
+      setRefusal(result.applied === true ? null : (result.failure ?? null));
+      bump((n) => n + 1);
+    });
+    bump((n) => n + 1);
   };
 
   if (defaults === null || !isTauri) return null;
@@ -274,5 +293,6 @@ export function useProbe(
     stop,
     proposal,
     apply,
+    home: () => model.command("home"),
   };
 }

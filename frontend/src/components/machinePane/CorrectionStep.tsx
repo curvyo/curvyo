@@ -2,13 +2,15 @@
 // measured correction, here slice 11's steps per mm. It draws the session's result and sends the
 // press back; it never computes or words a proposal. The press writes nothing by itself: the
 // session answers it with the one write of that key, and nothing is announced when it went.
-import { Lock, TriangleAlert, Upload } from "lucide-react";
+import { Check, House, Lock, LocateFixed, TriangleAlert, Upload } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { EntryField } from "@/components/panel/EntryField";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
-import { CONFIRM_GUARD_MS, type CorrectionResult, resultLine } from "@/lib/correctionView";
+import { type AgainUnit, CONFIRM_GUARD_MS, type CorrectionResult, MILLIMETRES, type PressWord, resultLine } from "@/lib/correctionView";
+
+const ICONS = { Write: Upload, Use: Check, Apply: LocateFixed } as const;
 
 const MUTED = "text-xs text-[var(--panel-muted-fg)]";
 
@@ -19,6 +21,8 @@ export function CorrectionStep({
   onPress,
   onReturnFocus,
   pressLabel = "Write",
+  unit = MILLIMETRES,
+  onHome,
 }: {
   result: CorrectionResult;
   /** The second measurement's field when the core asks for one. */
@@ -27,7 +31,11 @@ export function CorrectionStep({
   onPress: () => void;
   onReturnFocus: () => void;
   /** The press's word: Write for a controller setting, Use for a value of the profile (UX 16.7). */
-  pressLabel?: string;
+  pressLabel?: PressWord;
+  /** The unit of the second measurement (UX 14.5). */
+  unit?: AgainUnit;
+  /** Home, offered with a lost position (UX 14.7); absent where the step has no Home. */
+  onHome?: () => void;
 }) {
   const row = result.row;
   // A press just after the row appeared is ignored (UX 14.3).
@@ -45,10 +53,10 @@ export function CorrectionStep({
         <div className="mt-1 flex items-center gap-2">
           <EntryField
             key={`again-${again.text}`}
-            label="Measured again, millimetres"
+            label={`Measured again, ${unit.word}`}
             shown={again.text}
             mixed={false}
-            suffix="mm"
+            suffix={unit.suffix}
             width={152}
             messages={{ e: "A positive number" }}
             onReturnFocus={onReturnFocus}
@@ -61,7 +69,21 @@ export function CorrectionStep({
           />
         </div>
       ) : null}
-      {line !== null ? <p className="mt-1 text-sm text-[var(--toolbar-icon)]">{line}</p> : null}
+      {line !== null && result.kind === "lost" ? (
+        <div className="mt-1 flex flex-col items-start gap-1">
+          <p className="flex items-center gap-1 text-xs text-[var(--destructive)]">
+            <TriangleAlert size={12} aria-hidden />
+            <span>{line}</span>
+          </p>
+          {onHome !== undefined ? (
+            <Button size="bar" variant="secondary" icon={House} aria-label="Home the machine" onClick={onHome}>
+              Home
+            </Button>
+          ) : null}
+        </div>
+      ) : line !== null ? (
+        <p className="mt-1 text-sm text-[var(--toolbar-icon)]">{line}</p>
+      ) : null}
       {row !== null && press !== undefined ? (
         <ul aria-label="Proposed correction" className="mt-1">
           <li aria-hidden className="flex h-5 items-center gap-1 text-[11px] text-[var(--panel-muted-fg)]">
@@ -89,7 +111,7 @@ export function CorrectionStep({
               <Button
                 size="bar"
                 variant="primary"
-                icon={Upload}
+                icon={ICONS[pressLabel]}
                 busy={press.busy}
                 aria-label={row.press_name}
                 aria-disabled={press.enabled ? undefined : true}

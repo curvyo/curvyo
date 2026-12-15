@@ -18,7 +18,7 @@ fn parse(text: &str) -> Value {
 fn request(cycle: &Value, tip: Option<f64>, head: [f64; 3]) -> Value {
     json!({
         "cycle": cycle, "tip_diameter": tip, "feed": 100.0, "plate": 15.0,
-        "head": head, "work_offset": null,
+        "head": head, "work_offset": null, "state": "Idle",
     })
 }
 
@@ -214,7 +214,7 @@ fn s16_c04_c11_every_end_at_every_step_gives_a_failure_no_proposal_and_nothing_m
             assert_eq!(press(&mut s), json!({}), "{steps} {cause}");
             let p = s.machine_probe_proposal_json(
                 ID,
-                &json!({"axis": "x", "key": "G54", "old": 0.0, "head": [0.0, 0.0, -5.0], "apply": true}).to_string(),
+                &json!({"axis": "x", "key": "G54", "old": 0.0, "head": [0.0, 0.0, -5.0], "apply": true, "state": "Idle", "now_ms": 1.0}).to_string(),
             );
             assert_eq!(
                 parse(&p),
@@ -235,15 +235,22 @@ fn s16_c08_apply_with_asymmetric_numbers_and_never_before_the_cycle_ends() {
     );
     // before the end: no proposal
     assert_eq!(
-        parse(&s.machine_probe_proposal_json(ID, &json!({"axis": "x", "key": "G55", "old": 3.0, "head": [-5.0, 0.0, -5.0], "apply": true}).to_string())),
+        parse(&s.machine_probe_proposal_json(ID, &json!({"axis": "x", "key": "G55", "old": 3.0, "head": [-5.0, 0.0, -5.0], "apply": true, "state": "Idle", "now_ms": 1.0}).to_string())),
         json!({})
     );
     let out = run_edge(&mut s, [0.0, 0.0, -5.0], -12.5, true);
     let zero = out["view"]["offer"]["zeros"][0]["at"].as_f64().unwrap();
     assert!((zero - -14.49).abs() < 0.011, "{out}");
+    // Slice 14 (S14-C3) supersedes the single run: 17 mm is above 2 mm, so a second run of the
+    // same cycle has to agree before an Apply.
+    start(
+        &mut s,
+        &request(&edge("x", "minus"), Some(4.0), [0.0, 0.0, -5.0]),
+    );
+    let _ = run_edge(&mut s, [0.0, 0.0, -5.0], -12.5, true);
     let prop = parse(&s.machine_probe_proposal_json(
         ID,
-        &json!({"axis": "x", "key": "G55", "old": 3.0, "head": [-5.0, 0.0, -5.0], "apply": true}).to_string(),
+        &json!({"axis": "x", "key": "G55", "old": 3.0, "head": [-5.0, 0.0, -5.0], "apply": true, "state": "Idle", "now_ms": 1.0}).to_string(),
     ));
     // the proposal: old, new, accuracy = the repeatability, never stored
     assert_eq!(prop["proposal"]["old"], 3.0);
@@ -272,7 +279,7 @@ fn s16_c08_apply_with_asymmetric_numbers_and_never_before_the_cycle_ends() {
     assert!(no_apply["set_point"].is_null());
     // an axis the cycle did not measure offers nothing
     assert_eq!(
-        parse(&s.machine_probe_proposal_json(ID, &json!({"axis": "y", "key": "G55", "old": 0.0, "head": [0.0, 0.0, 0.0], "apply": true}).to_string())),
+        parse(&s.machine_probe_proposal_json(ID, &json!({"axis": "y", "key": "G55", "old": 0.0, "head": [0.0, 0.0, 0.0], "apply": true, "state": "Idle", "now_ms": 1.0}).to_string())),
         json!({})
     );
 }
@@ -290,7 +297,7 @@ fn s16_c09_a_centre_after_two_of_four_contacts_has_no_proposal() {
     let view = parse(&s.machine_probe_view_json(ID));
     assert!(view["offer"].is_null(), "{view}");
     for axis in ["x", "y"] {
-        let p = s.machine_probe_proposal_json(ID, &json!({"axis": axis, "key": "G54", "old": 0.0, "head": [0.0, 0.0, -5.0], "apply": true}).to_string());
+        let p = s.machine_probe_proposal_json(ID, &json!({"axis": axis, "key": "G54", "old": 0.0, "head": [0.0, 0.0, -5.0], "apply": true, "state": "Idle", "now_ms": 1.0}).to_string());
         assert_eq!(parse(&p), json!({}), "{axis}");
     }
     // a boss and a too-large hole are refused with nothing started
