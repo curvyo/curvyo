@@ -501,18 +501,19 @@ fn c22_the_consent_state_writes_nothing_and_cancel_leaves_no_undo_step() {
 /// criterion 66 and ADR 0077 §4 say a step without a result skips the picture with a warning;
 /// the two criteria disagree and this test asserts the text of cb8k 22.)
 #[test]
-fn c22_with_the_toggle_on_and_no_stored_result_the_picture_burns_without_a_mask() {
+fn c22_with_the_toggle_on_and_no_stored_result_the_picture_is_skipped_with_a_warning() {
+    // Lead decision 2026-12-15 (Proposal): the accepted `0135` criterion 66 and ADR 0077 §4 win
+    // over the first wording of criterion 22, a step without a result skips the picture with a
+    // warning until it has run.
     let mut fx = laser(Some(&golden("photo")), |_, _| {});
     assert!(fx.s.pick_adjust_preset("laser_auto"));
-    let without = export(&mut fx.s).expect("Laser (auto) exports");
+    assert!(export(&mut fx.s).is_ok(), "Laser (auto) exports");
     assert!(fx.s.set_ai_model_state("background", "ready", 0));
     assert!(fx.s.set_background_toggle(true).is_some());
-    let with = export(&mut fx.s);
-    assert_eq!(
-        with.as_ref().ok(),
-        Some(&without),
-        "no stored result: the same dots as without the toggle, got {:?}",
-        with.as_ref().map(Vec::len)
+    let checks = export(&mut fx.s).expect_err("no stored result: the only picture is skipped");
+    assert!(
+        checks.iter().any(|c| c.contains("skipped")),
+        "the check names the skipped picture: {checks:?}"
     );
 }
 
