@@ -104,6 +104,29 @@ fn s4_c05_the_typed_values_are_clamped_to_the_read_settings_and_said_in_words() 
 }
 
 #[test]
+fn s5_c15_a_rapid_press_is_ten_steps_at_the_read_rate_with_the_usual_refusals() {
+    let (mut s, id) = laser();
+    let rapid = |s: &Session, axis: &str, step: &str, speed: &str| -> Value {
+        serde_json::from_str(&s.machine_jog_rapid_request_json(&id, axis, step, speed)).unwrap()
+    };
+    // Settings not read: ten-fold step, the typed speed.
+    let before = rapid(&s, "X", "1", "300");
+    assert_eq!(before["ok"]["distance"], 10.0);
+    assert_eq!(before["ok"]["feed"], 300.0);
+    read(&mut s, &id, ORTUR);
+    let normal = request(&s, &id, "X", "1", "300");
+    let fast = rapid(&s, "X", "1", "300");
+    assert_eq!(fast["ok"]["distance"], 10.0);
+    assert!(fast["ok"]["feed"].as_f64().unwrap() > normal["ok"]["feed"].as_f64().unwrap());
+    // The refusals are the normal ones: a bad field, a Z jog with no motorised Z.
+    assert_eq!(rapid(&s, "X", "abc", "300")["ok"], Value::Null);
+    assert_eq!(
+        rapid(&s, "Z", "1", "300")["error"],
+        "This machine has no motorised Z"
+    );
+}
+
+#[test]
 fn s4_c05_a_value_that_is_not_a_positive_number_is_refused_in_its_field_and_nothing_is_sent() {
     let (s, id) = laser();
     for (step, speed, step_error, speed_error) in [

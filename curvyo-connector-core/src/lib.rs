@@ -115,7 +115,7 @@ pub use jog_end::{
 };
 pub use jog_entry::{
     EntryError, JogClamp, MAX_JOG_DISTANCE, MAX_JOG_FEED, TypedJog, parse_speed, parse_step,
-    typed_jog,
+    rapid_jog, typed_jog,
 };
 pub use jog_gamepad::{DEADZONE_RANGE, DEFAULT_DEADZONE, Mapping, StepButton, XyFrom, ZFrom};
 pub use launch::{

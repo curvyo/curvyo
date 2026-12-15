@@ -230,6 +230,7 @@ Criteria `S5-C1` to `S5-C14`. ADR w7dv. No new crate, no new dependency (no nati
 - [x] 5. Frontend: `lib/jogDevices.ts` (words, keys, mapping in local storage), `lib/jogDeviceDriver.ts` (the `getGamepads()` reader), `hooks/useJogDevices.ts`, `DevicesSection`, the pad's device presses and key handling, the armed outline and footer (S5-C1, S5-C5, S5-C13, S5-C14).
 - [x] 6. Frontend tests `s5` with the real session machine, injected gamepads, keys and clock (S5-C1 to S5-C14).
 - [x] 7. Docs: `docs/technical-debt.md`, `docs/design-system.md` shortcuts, ADR w7dv note.
+- [x] 8. Ctrl on a pad arrow: `rapid_jog` in `jog_entry.rs`, `machine_jog_rapid_request_json` in the session and wasm binding, the pad's pointer press carries Ctrl into the request; tests `s5_c15_`, `S5-C15`, `S5-C16` (S5-C15, S5-C16; `Frage w9ng` A).
 
 ## Validation
 

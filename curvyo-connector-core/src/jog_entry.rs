@@ -228,8 +228,36 @@ pub fn typed_jog(
     axis: JogAxis,
     settings: &ControllerSettings,
 ) -> Result<TypedJog, EntryError> {
-    let mut distance = parse_step(step)?;
-    let mut feed = parse_speed(speed)?;
+    clamped(parse_step(step)?, parse_speed(speed)?, axis, settings)
+}
+
+/// The Ctrl press of the pad (`specs/3q0n` S5-C15, Frage w9ng A): ten times the typed `step` at
+/// `axis`' rapid rate (`$110` to `$112`), never above it. With no rate read the typed `speed`
+/// stays; the ten-fold step applies either way. Travel and request limits clamp as in
+/// [`typed_jog`]; the ten-fold step is held to [`MAX_JOG_DISTANCE`] without an error. The pad
+/// has no diagonal jog, so one axis' rate is all there is to pick.
+///
+/// # Errors
+/// As [`typed_jog`]: both fields must still be positive numbers.
+pub fn rapid_jog(
+    step: &str,
+    speed: &str,
+    axis: JogAxis,
+    settings: &ControllerSettings,
+) -> Result<TypedJog, EntryError> {
+    let distance = (parse_step(step)? * 10.0 * 1000.0).round() / 1000.0;
+    let typed = parse_speed(speed)?;
+    let feed = rate(settings.rapid.as_ref(), axis)
+        .map_or(typed, |(_, max)| max.round().clamp(1.0, MAX_JOG_FEED));
+    clamped(distance.min(MAX_JOG_DISTANCE), feed, axis, settings)
+}
+
+fn clamped(
+    mut distance: f64,
+    mut feed: f64,
+    axis: JogAxis,
+    settings: &ControllerSettings,
+) -> Result<TypedJog, EntryError> {
     let mut clamps = Vec::new();
     match rate(settings.rapid.as_ref(), axis) {
         Some((key, max)) if feed > max => {
@@ -427,6 +455,60 @@ mod tests {
         );
         // With a travel the clamp decides, not the largest request.
         assert!(typed_jog("10001", "1000", JogAxis::X, &settings()).is_ok());
+    }
+
+    #[test]
+    fn s5_c15_rapid_is_ten_times_the_step_at_the_axis_rate() {
+        // The speed typed is below the rate: the rate is sent. Z uses Z's rate, Y Y's.
+        let x = rapid_jog("1", "300", JogAxis::X, &settings()).unwrap();
+        assert_eq!((x.distance.0, x.feed.0), (10.0, 5_000.0));
+        let y = rapid_jog("2.5", "300", JogAxis::Y, &settings()).unwrap();
+        assert_eq!((y.distance.0, y.feed.0), (25.0, 4_000.0));
+        let z = rapid_jog("1", "300", JogAxis::Z, &settings()).unwrap();
+        assert_eq!((z.distance.0, z.feed.0), (10.0, 1_000.0));
+        assert_eq!(x.clamps, Vec::new());
+    }
+
+    #[test]
+    fn s5_c15_rapid_with_no_rate_keeps_the_typed_speed() {
+        let typed = rapid_jog("1", "700", JogAxis::X, &bare()).unwrap();
+        assert_eq!((typed.distance.0, typed.feed.0), (10.0, 700.0));
+        // Only the other axes' rates known: this axis keeps the typed speed.
+        let mut some = bare();
+        some.rapid = Some(AxisValues {
+            x: None,
+            y: Some(Feed(4_000.0)),
+            z: None,
+        });
+        assert_eq!(
+            rapid_jog("1", "700", JogAxis::X, &some).unwrap().feed.0,
+            700.0
+        );
+    }
+
+    #[test]
+    fn s5_c15_rapid_never_exceeds_the_rate_or_the_travel() {
+        let typed = rapid_jog("1", "99999", JogAxis::Z, &settings()).unwrap();
+        assert_eq!(typed.feed.0, 1_000.0);
+        // 10 x 9 = 90 mm is held to the travel with the usual clamp line.
+        let far = rapid_jog("9", "300", JogAxis::Z, &settings()).unwrap();
+        assert_eq!(far.distance.0, 40.0);
+        assert_eq!(far.clamps.len(), 1);
+        // No travel known: the ten-fold step is held to the largest request, not refused.
+        let huge = rapid_jog("5000", "300", JogAxis::X, &bare()).unwrap();
+        assert_eq!(huge.distance.0, MAX_JOG_DISTANCE);
+    }
+
+    #[test]
+    fn s5_c15_rapid_refuses_a_bad_field_like_a_normal_jog() {
+        assert_eq!(
+            rapid_jog("abc", "300", JogAxis::X, &settings()),
+            Err(EntryError::NotANumber)
+        );
+        assert_eq!(
+            rapid_jog("1", "0", JogAxis::X, &settings()),
+            Err(EntryError::NotPositive)
+        );
     }
 
     #[test]

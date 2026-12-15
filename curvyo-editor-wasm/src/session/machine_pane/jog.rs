@@ -5,7 +5,7 @@
 
 use curvyo_connector_core::{
     ControllerSettings, EntryError, JogAxis, JogClamp, SettingsTable, parse_speed, parse_step,
-    typed_jog,
+    rapid_jog, typed_jog,
 };
 use serde::Serialize;
 
@@ -171,14 +171,32 @@ impl Session {
         step: &str,
         speed: &str,
     ) -> String {
+        self.jog_request(id, axis, step, speed, false)
+    }
+
+    /// A Ctrl press (S5-C15, Frage w9ng A): [`Self::machine_jog_request_json`] with ten times the
+    /// step at the axis' rapid rate; every refusal and clamp is the same.
+    #[must_use]
+    pub fn machine_jog_rapid_request_json(
+        &self,
+        id: &str,
+        axis: &str,
+        step: &str,
+        speed: &str,
+    ) -> String {
+        self.jog_request(id, axis, step, speed, true)
+    }
+
+    fn jog_request(&self, id: &str, axis: &str, step: &str, speed: &str, rapid: bool) -> String {
         let refuse = |text: &str| Request {
             ok: None,
             error: Some(text.to_owned()),
         };
+        let decide = if rapid { rapid_jog } else { typed_jog };
         let request = match (axis_of(axis), self.jog_facts(id)) {
             (None, _) | (_, None) => refuse("Not a jog axis"),
             (Some(JogAxis::Z), Some((_, _, false))) => refuse("This machine has no motorised Z"),
-            (Some(axis), Some(_)) => match typed_jog(step, speed, axis, &self.jog_settings(id)) {
+            (Some(axis), Some(_)) => match decide(step, speed, axis, &self.jog_settings(id)) {
                 Ok(typed) => Request {
                     ok: Some(Sent {
                         distance: typed.distance.0,

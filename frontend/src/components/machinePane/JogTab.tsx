@@ -109,9 +109,9 @@ function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId
       if (step !== undefined) setValues({ step, speed: STEP_FEEDS[step] });
     },
   });
-  const request = (base: JogRequest): JogRequest | null => {
+  const request = (base: JogRequest, rapid = false): JogRequest | null => {
     if (base.axis === "Z" && !view.z_column) return null;
-    const answer = decodePress(machines.jogRequest(profileId, base.axis, values.step, values.speed));
+    const answer = decodePress(machines.jogRequest(profileId, base.axis, values.step, values.speed, rapid));
     return requestOf(base, answer, !model.jog.unsupported, pressedStep(family, values.step) ?? DEFAULT_STEP);
   };
   const refusal = (field: "step" | "speed", text: string) => {
