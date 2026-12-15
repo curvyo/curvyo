@@ -562,3 +562,10 @@ verifier; recorded as the resolution of the debt entry of decision 6.
 - Decision 1, ownership: the accounts inbox is bounded (`ACCOUNTS_INBOX = 1_024`, `accounts_task.rs`): HTTP
   handlers `try_send` and answer 503 `{"error":"busy"}` (the callback `#signin=incomplete`) when it is full; the
   admin socket waits. The hub never waits on the accounts task. This closes the debt entry of the b1 review (S5).
+
+## Note 2026-12-14 (`yccg-cloud` PR b2b, architect review R1)
+
+The audit line `settings-set` names who changed the setting: `key=<setting> by=<account id>` for an
+admin in the browser and `by=operator` for the admin socket. This replaces "(key; the admin socket, no
+account or source)" in the b1 note above: since b2b a signed-in admin can change settings through
+`/api/admin/settings`, so the line has to say who did.

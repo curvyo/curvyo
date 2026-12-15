@@ -3507,7 +3507,10 @@ Share tab of the workspace that is open (`specs/yccg-cloud/ux-notes.md` 7.1, 7.2
 block has no deleted, full or cannot-store line for a background workspace, and a document opened
 outside its workspace shows no alert in its own session. A background runner that is refused `deleted`
 is written off in the devices list (architect review R2), so no device dials the room again, but the
-person is not told in My devices. **Resolution:** the lines of ux-notes 7.1, 7.2 and 7.4 in the My
+person is not told in My devices. **Narrowed (b2b UX fixes, 2026-12-14):** the deleted state of the
+device group's own room is now in My devices (alert with OK, state word on the rows, and the group is let go after OK);
+what is still missing are the deleted, full and cannot-store lines for a *background workspace* in My devices and the
+alert in a document's own session. **Resolution:** the lines of ux-notes 7.1, 7.2 and 7.4 for background workspaces in the My
 devices block and the alert in a document's own session. Owner: the PO decides whether criterion 12's
 wording needs it before the customer demo.
 
@@ -3517,6 +3520,30 @@ wording needs it before the customer demo.
 of devices and the library) can be deleted with the operator's `admin delete-room`, but no device
 has a button for it. **Resolution:** a story that decides what deleting the group's room means for its devices (a
 new feature, so the customer decides); until then the operator's command is the only way.
+**Narrowed (b2b UX fixes, 2026-12-14):** what the *devices* of a deleted group room show is built (an account deletion deletes
+the group's room, and every device says so and lets go of the group). Still open: a device cannot delete its own group's room
+without deleting the account.
+
+## `admin delete-account`'s dry run lists every room of the account in one reply (`yccg-cloud` b2b UX fixes)
+
+`admin accounts` and `admin rooms` are paged (`admin_wire_pages.rs`), but `account-rooms` is not: it lists all rooms of one account
+in one reply of at most 1 MiB (about 250 bytes a room, more with the names of other accounts that share it), so an account of several thousand
+rooms makes the dry run answer "did not answer as expected". The deletion itself (`--confirm`) is not affected. **Resolution:** page `account-rooms` the same way, or
+cap its table at the 10 largest as the browser's table does. Trigger: an account with more than a few thousand rooms, or the next change to the dry run.
+
+## A device's workspace refusal `account-disabled` does not say whose account is meant (`yccg-cloud` b2b UX fixes)
+
+The relay sends the same reason (`account-disabled`, reason 11) when the device's **own** account is disabled or being deleted and
+when the **room's** account is disabled, and every link and group connection is its own relay session that sees only its own refusal.
+So a device of an account that is being deleted, in a workspace of **another** account, reads "<name> is closed on this cloud: the
+account it belongs to is disabled. Your copy stays here." (`cloud_access_text::account_disabled`): true of the room's account in
+the plain case, wrong in this one. The device cannot tell the two apart without either a new reason code (a protocol change) or
+joining the group session's state to the workspace line, which is a guess whenever both accounts are affected. What the person sees:
+that sentence on the workspace, for as long as the deletion runs, and for as long as a failed deletion stays `deleting`, which can be
+hours until the operator runs `delete-account` again; the group's own state ("Deleted on the server" with the alert) is right next to it.
+The browser cannot reach it (workspaces are made in the desktop app). **Resolution:** a reason for "your own account is the
+problem" (ADR 17n3 decision on refusal reasons; architect first), then "<name> is closed for your devices: their account is
+disabled. Your copy stays here." Trigger: the next change to the refusal reasons, or a customer who shares workspaces across accounts.
 
 ## `acceptance_0097_tester::a_leaver_whose_leave_was_lost_can_be_added_back` depends on the simulator's random latency schedule (`yccg-cloud` PR a4)
 
@@ -3561,3 +3588,23 @@ and close no relay connection, so a `Link` sent on such a connection is still ac
 until its next reconnection (UX review of b2a, S3 and N6). Only `admin disable` and an account deletion close them (`put_gate`).
 Resolution: the accounts task tells the hub to close the account's ticketed connections when its sessions end (as `put_gate` does for a
 disable), and the page asks `/api/me` again.
+
+## b2b: the accounts table's window ignores the height of an open details row
+
+Above 200 accounts the table draws only the rows in view, with spacer rows of `rowHeight` per hidden row. The open account's details row
+is taller than a row and is not part of that sum, so the scroll position can jump by the height of the details when it is open and the
+person scrolls. Fix when it is seen to matter: add the measured details height to the spacer after the open row.
+
+## b2b: the admin tab's fresh sign-in offers one provider
+
+ux-notes 15.7 asks for "one outline button per provider"; the signed-in `/api/me` lists none, and signing in with another provider
+would be another account, so the page offers the session's own. If a cloud ever lets one person hold accounts at two providers
+under one admin, `/api/me` has to list them.
+
+## b2b: an account deletion runs on the accounts task, and `/api` has no per-source budget
+
+A deletion (`accounts_delete.rs`) runs synchronously on the accounts task: one hub round trip and one tombstone per room. Every
+`/api` call (tickets, `/api/me`, sign-in callbacks) waits behind it, and a full inbox (`ACCOUNTS_INBOX` = 1,024) answers 503 or
+`#signin=incomplete` while it lasts. The hub and the relay never wait on the task. The known gap of `/api` without a per-source budget
+("b2a: `/api` has no per-source rate limit") makes the same wait possible by flooding. Fine for b2b (deleting is rare, an operator
+act or one person's own); fix with the per-source budget, or by running the room steps of a deletion off the task.

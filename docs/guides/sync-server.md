@@ -376,6 +376,7 @@ save on the device, and what changed waits and is sent when the cloud admits the
 | the same, the browser's session ended | Sign in again | "Your sign-in has ended. Changes wait on this device until you sign in again." and the button **Sign in again** (the provider of the ended session; none known: the focus goes to the Account block) |
 | the same, the desktop app | Login required | "This cloud requires a login. Add a browser at cloud.lan as a device and choose Link to my account there." |
 | the account was disabled | Account disabled | "The cloud admin disabled the account your devices belong to." (a shared workspace of another account: "<name> is closed on this cloud: the account it belongs to is disabled.") |
+| the account was deleted (by the cloud admin, by the person, or at the admin command; also while the deletion still runs) | Deleted on the server | "The account your devices belong to was deleted on this cloud. Every device keeps its work as local files." with **OK**; after OK this device is alone again and Add device starts a new group |
 | the cloud speaks a newer protocol | Needs a newer Curvyo | "This cloud requires a newer Curvyo. Update this app." |
 
 While a **grace period** runs, a device with no owner syncs the rooms it has and shows the day it
@@ -418,6 +419,70 @@ A disable ends a stolen device key's open connections and its owner within a sec
 key holder who leaves out the name of the device group: that connection has no owner and still enters the
 rooms not linked to the disabled account wherever connections without an owner are admitted (login `off` or
 `optional`, or a `required` cloud during the grace period). Only "Remove device" in the group ends that.
+
+**The admin view.** A person your configuration file names as an admin (`[[admin]]`, see above) who signed in
+within the last 12 hours finds **Open cloud admin** in the web app's Account block (the page at
+`<public URL>/#admin`). It does what the operator's command does, without the server's computer: the
+accounts (provider, created, last sign-in, rooms, stored size, quota, state), disable (with the table of
+rooms the account's rooms hold, as the command prints it), enable, a quota per account, **Delete** (the admin types
+the person's name), the refused sign-ins of the last 24 hours with **Allow**, the switch between login
+`optional` and `required` with the grace period (it counts the rooms without an account before you switch),
+the room and total quotas and whether accounts are created at the first sign-in. The providers and admins are
+shown, never changed: they stay in the configuration file, so nobody can make themselves an admin from the
+page. Turning login `off` is the operator's command only, so the page cannot lock its own admin out. An
+admin whose 12 hours ended (or after a restart of the server) must sign in again; for everybody else every
+`/api/admin` address is the same "not found" as an address that does not exist.
+
+In the app: **Open cloud admin** is a small link in the Account block that only an admin sees; it opens the view in a
+new browser tab, so the editor tab keeps its unsaved work and its connections, and the view's tab starts no editor and
+no sync connection. Somebody who is no admin, or signed out, who types `/#admin` gets the editor and sees nothing of
+the admin. An admin whose 12 hours ended sees only "Admin functions need a sign-in from the last 12 hours." and a
+**Sign in with <provider>** button (the provider of the session); after the sign-in the page is the view again. The
+same happens when a call is refused while the page is open ("Your admin rights ended. Sign in again."). **Disable**
+shows the table of the account's rooms (the 10 largest, then the rest in one line) before it asks; **Delete** asks the
+admin to type the person's name. The accounts table keeps working with 10,000 accounts: type in "Find account", or
+move between the names with the arrow keys, Home, End, PageUp and PageDown.
+
+**Deleting an account** (the operator, or an admin in the page, or the person in the Account block after
+signing in again at the provider):
+
+```text
+curvyo-sync-server admin delete-account <account> --data /srv/curvyo
+curvyo-sync-server admin delete-account <account> --confirm <the 32-digit id> --data /srv/curvyo
+```
+
+Without `--confirm` the command deletes nothing: it prints the table of the account's rooms and the exact
+command that deletes (exit 2). With `--confirm` it ends the account's sessions and tickets, closes its
+connections, deletes **every room linked to the account** (its device group and every room its devices
+created, a shared workspace it created included: the other people in that room lose it too) and then the
+account, and answers `Deleted marc (9c2e41d0) and 3 rooms (1.4 GB). Their devices are told when they
+connect.` Rooms of other accounts the person was only a member of are not touched. Every device keeps its
+own copy of its documents; the person's next sign-in makes a new, empty account. A person deleting their
+own account must sign in at the provider again (the provider is asked to, and its answer must say the
+sign-in happened within the last 5 minutes and be the same identity); in the web app the Account block has **Delete my account**: the person types their display name, reads how
+many rooms and how much data go with it, and presses **Sign in and delete**, which first asks about unsaved changes
+of the open project. They come back with "Your account was deleted. Every device keeps its work as local files." or
+with the reason nothing was deleted (another account signed in, the provider did not ask again, the provider could
+not be reached, the sign-in did not complete). A provider that ignores `prompt=login` and `max_age=0` and sends
+an old `auth_time` (or none) makes **Delete my account** always answer "not fresh": for that person the operator's
+`admin delete-account` is the way. An admin cannot disable or delete his own account in the admin page (both are greyed
+on his row); he uses **Delete my account** like anybody else. If the server cannot delete a room (a full or read-only disk) the account stays, listed with the
+state `deleting` (the Accounts table says "Deleting" and offers only Delete, the retry), its rooms are refused `deleted`, which
+its devices show at once as "Deleted on the server", and running the command again (or a
+restart) finishes it; the start line is `account <id>: deletion finished`. A deleted account's devices
+are told their rooms were deleted (a device group's room too: My devices says "The account your devices belong to was deleted on this cloud. Every device keeps its work as local files.", OK lets the device go of the dead group, and the same words come whoever deleted the account, also while the deletion still runs); with login `optional` they stay members of other people's rooms
+until the admins of those rooms remove them, and on a `required` cloud after the grace period they are
+refused until their group is linked to an account again. Every deletion has an audit line
+(`account-deleted`, with who did it). Backups of an account will be deleted with it from PR b4 on.
+
+**Allowing a refused sign-in.** `admin identities` lists the refused sign-ins of the last 24 hours with the
+four-character reference the person was shown. If a person has no account only because your cloud does not
+create accounts at the first sign-in, `curvyo-sync-server admin allow <reference> --data /srv/curvyo` (or
+**Allow** in the admin view) creates their account (`Allowed K7QD: an account for marc (keycloak) was
+created. They sign in again.`) and nothing else changes. It does not override a provider's e-mail domain
+or group filter (change the configuration file), a disabled account (`admin enable`) or the limit of 10,000
+accounts (delete one first); a reference that is not listed, or was allowed already, answers `No refused
+sign-in K7QD in the last 24 hours.` (exit 1).
 
 **Busy cloud.** The part of the cloud that decides sign-ins has a bounded queue (1,024 requests); in a
 flood the next requests are answered `503 busy` with `Retry-After: 1` and the page tries again.
@@ -726,11 +791,19 @@ curvyo-sync-server admin accounts
 curvyo-sync-server admin disable <account>
 curvyo-sync-server admin enable <account>
 curvyo-sync-server admin quota <account> <size|none>
+curvyo-sync-server admin delete-account <account> [--confirm <account id>]
+curvyo-sync-server admin allow <reference>
+curvyo-sync-server admin identities
 ```
 
 Add `--data <directory>` (or `--config <file>`) after the words of the command when the server's data
 directory is not the default `/data` (`admin rooms --data /srv/curvyo`; before `admin` it is refused); in a container: `docker exec <container> curvyo-sync-server admin rooms`.
 
+- Long lists are read page by page (500 accounts, 1,000 rooms per page, each reply at most 1 MiB), so `admin accounts`,
+  the account argument of `disable`, `enable`, `quota` and `delete-account`, and `admin rooms` work with the 10,000 accounts a
+  cloud may hold and with any number of rooms; the exact limits of the socket are in the security document ("The admin
+  socket"). The dry run of `delete-account` lists all rooms of the one account in one reply, which holds several thousand
+  rooms.
 - `admin rooms` prints a header and one line per room, newest activity first: the room id, its size,
   record count, device count, last activity (UTC, `2026-12-09 14:02`) and the display name of the
   account it is linked to (`-` for a room without an account).
