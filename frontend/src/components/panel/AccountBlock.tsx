@@ -2,15 +2,16 @@
 // 14.1 to 14.9, criteria 22 to 27): the provider buttons, the outcome lines, the signed-in
 // person with Sign out and the armed Sign out everywhere. Every sentence is `account_text`'s.
 
-import { CircleUserRound, LogOut } from "lucide-react";
+import { CircleUserRound, LogOut, ShieldCheck } from "lucide-react";
 import { type Ref, useEffect, useRef } from "react";
 
 import { ARMED, MUTED } from "@/components/panel/devicesUi";
 import { Button } from "@/components/ui/button";
-import { GLYPH, BUTTON_BASE, buttonClass } from "@/components/ui/looks";
+import { GLYPH, BUTTON_BASE, TEXT_LINK_CLASS, buttonClass } from "@/components/ui/looks";
 import { AlertLine } from "@/components/ui/notice";
 import { Tooltip } from "@/components/ui/tooltip";
 import { GraceLine } from "@/components/panel/CloudAccessLines";
+import { DeleteAccountForm } from "@/components/panel/DeleteAccountForm";
 import { LinkRow, LinkedWord } from "@/components/panel/LinkRow";
 import type { AccountApi, AccountView } from "@/hooks/useAccount";
 import type { LinkApi } from "@/hooks/useLinkAccount";
@@ -36,10 +37,15 @@ interface ViewProps {
   onSignIn: (provider: string) => void;
   onSignOut: () => void;
   onSignOutEverywhere: () => void;
+  /** Delete my account: the typed display name and the refocus of a cancelled check. */
+  onDelete?: (name: string, refocus: () => void) => void;
   /** Link to my account: the row, the word "Linked" and the group's name (ux-notes 15.2). */
   link?: LinkApi;
   /** The cloud's grace for a signed-out browser (ux-notes 15.4): its end and Rust's sentence. */
   grace?: { view: GraceView; text: string } | null;
+  /** My devices shows the deleted group: its alert says the account is gone, so the block adds
+   * no "Your sign-in has ended." under it (b2b UX review M6). */
+  groupDeleted?: boolean;
 }
 
 /** One provider's button with its outcome line under it. */
@@ -117,7 +123,7 @@ function SignOutEverywhere({ onAct, busy }: { onAct: () => void; busy: boolean }
 }
 
 /** The block as drawn from its view (the hook's, or a test's). */
-export function AccountBlockView({ view, headingRef, rootRef, onSignIn, onSignOut, onSignOutEverywhere, link, grace }: ViewProps) {
+export function AccountBlockView({ view, headingRef, rootRef, onSignIn, onSignOut, onSignOutEverywhere, onDelete, link, grace, groupDeleted }: ViewProps) {
   const text = accountTexts();
   const me = view.me;
   const signedIn = me.signedIn;
@@ -134,12 +140,13 @@ export function AccountBlockView({ view, headingRef, rootRef, onSignIn, onSignOu
       <h3 ref={headingRef} tabIndex={-1} className="text-xs font-semibold text-[var(--toolbar-icon)] outline-none">
         {text.account}
       </h3>
-      {!me.signedIn && view.ended ? (
+      {!me.signedIn && view.ended && groupDeleted !== true ? (
         <p className={MUTED}>{text.sessionEnded}</p>
       ) : null}
       {!me.signedIn && view.still !== "" ? (
         <p className={MUTED}>{view.still}</p>
       ) : null}
+      {!me.signedIn && view.deleted ? <p className={MUTED}>{text.accountDeleted}</p> : null}
       {!me.signedIn && grace ? <GraceLine grace={grace.view} text={grace.text} /> : null}
       {signedIn && me.signedIn ? (
         <div role="group" aria-label={group} className="flex flex-col gap-2">
@@ -153,6 +160,18 @@ export function AccountBlockView({ view, headingRef, rootRef, onSignIn, onSignOu
             </p>
           </div>
           {link?.shown ? <LinkRow link={link} name={view.name} /> : null}
+          {me.admin ? (
+            <a
+              href="/#admin"
+              target="_blank"
+              rel="noopener"
+              aria-label={text.openCloudAdminName}
+              className={`${TEXT_LINK_CLASS} self-start text-xs`}
+            >
+              <ShieldCheck size={14} strokeWidth={1.5} absoluteStrokeWidth aria-hidden />
+              {text.openCloudAdmin}
+            </a>
+          ) : null}
           <div className="flex flex-wrap gap-2">
             <Button icon={LogOut} data-account-sign-out="" busy={view.signingOut} aria-disabled={view.signingOut || undefined} onClick={onSignOut}>
               {text.signOut}
@@ -160,6 +179,7 @@ export function AccountBlockView({ view, headingRef, rootRef, onSignIn, onSignOu
             <SignOutEverywhere onAct={onSignOutEverywhere} busy={view.signingOut} />
           </div>
           {rowAlert ? <AlertLine>{alertText(rowAlert, view.providers)}</AlertLine> : null}
+          {onDelete ? <DeleteAccountForm view={view} onDelete={onDelete} /> : null}
         </div>
       ) : (
         <div className="flex flex-col gap-2">
@@ -193,10 +213,12 @@ export function AccountBlock({
   account,
   link,
   grace,
+  groupDeleted,
 }: {
   account: AccountApi;
   link?: LinkApi;
   grace?: ViewProps["grace"];
+  groupDeleted?: boolean;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const root = useRef<HTMLElement>(null);
@@ -247,12 +269,14 @@ export function AccountBlock({
     <AccountBlockView
       link={link}
       grace={grace}
+      groupDeleted={groupDeleted}
       view={account.view}
       headingRef={heading}
       rootRef={root}
       onSignIn={account.signIn}
       onSignOut={account.signOut}
       onSignOutEverywhere={account.signOutEverywhere}
+      onDelete={account.deleteAccount}
     />
   );
 }

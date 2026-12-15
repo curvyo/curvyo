@@ -14,7 +14,7 @@ import { OpenerBlock } from "@/components/panel/PairingBlocks";
 import { PlainAddressNotice } from "@/components/panel/PlainAddressNotice";
 import type { DevicesApi, DeviceRow } from "@/hooks/useDevices";
 import { addressTexts } from "@/hooks/useAddressChange";
-import { focusAfterForm } from "@/lib/changeFocus";
+import { focusAfterDeletedAlert, focusAfterForm } from "@/lib/changeFocus";
 import type { CloudLine } from "@/lib/cloudLine";
 import { type KeyBackupApi, useKeyBackup } from "@/hooks/useKeyBackup";
 import {
@@ -270,6 +270,15 @@ export function MyDevicesBlock({ devices: given, server, reason, onReturnFocus, 
     }
     wasChanging.current = changing;
   });
+  // OK on the deleted alert: the alert and its button are gone, so the focus goes to Add device.
+  const deletedShown = view?.deleted === true;
+  const wasDeleted = useRef(deletedShown);
+  useEffect(() => {
+    if (focusAfterDeletedAlert(wasDeleted.current, deletedShown) === "add") {
+      focusNext.current = "add";
+    }
+    wasDeleted.current = deletedShown;
+  });
   useEffect(() => {
     if (wasOpen.current !== "" && opened === "") {
       focusNext.current = wasOpen.current;
@@ -322,6 +331,14 @@ export function MyDevicesBlock({ devices: given, server, reason, onReturnFocus, 
               devices.dismissRemoved();
             }}
           >
+            OK
+          </Button>
+        </div>
+      ) : null}
+      {view?.deleted ? (
+        <div className="flex flex-col gap-2">
+          <AlertLine>{devices_text("group-deleted")}</AlertLine>
+          <Button icon={Check} className="min-w-[60px]" onClick={devices.dismissDeleted}>
             OK
           </Button>
         </div>

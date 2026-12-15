@@ -109,3 +109,89 @@ test("the grace line is a polite status until 7 days before its end, then an ale
   assert.equal(html(react.createElement(lines.GraceLine as never, { grace: null, text } as never)), "");
   assert.equal(html(react.createElement(lines.GraceLine as never, { grace: { end, line: "" }, text: "" } as never)), "");
 });
+
+test("M1: a device group the cloud deleted shows one alert with OK and the state, never a sign-in state", async () => {
+  const blocks = await server.ssrLoadModule("/src/components/panel/MyDevicesBlock.tsx");
+  const row = { member: "aa".repeat(32), label: "Laptop", fingerprint: "ABCD", own: true, seen: "Deleted on the server", details: [] };
+  const devices = {
+    view: { room: "ab".repeat(16), online: false, removed: false, deleted: true, rows: [row], count: "2 devices", workspaces: [], access: null },
+    pairing: null,
+    deviceName: "Laptop",
+    browser: false,
+    justPaired: "",
+    decisions: [],
+    syncAlerts: [],
+    syncProgress: "",
+    pairReason: "",
+    browserLines: [],
+    address: { form: null, groupPlain: "", workspacePlain: "", plainWorkspaceIds: [] },
+    dismissDeleted: () => undefined,
+  };
+  const tooltip = await server.ssrLoadModule("/src/components/ui/tooltip.tsx");
+  const render = (shown: unknown) =>
+    html(
+      react.createElement(
+        tooltip.TooltipProvider as never,
+        null,
+        react.createElement(blocks.MyDevicesBlock as never, { devices: shown, server: "wss://cloud.lan", reason: "", onReturnFocus: () => undefined } as never),
+      ),
+    );
+  const out = render(devices);
+  assert.ok(out.includes("The account your devices belong to was deleted on this cloud. Every device keeps its work as local files."));
+  assert.equal((out.match(/The account your devices belong to was deleted/g) ?? []).length, 1);
+  assert.ok(out.includes("Deleted on the server"));
+  assert.ok(out.includes(">OK<"));
+  assert.ok(!out.includes("Your sign-in has ended") && !out.includes("The cloud admin disabled"));
+  const alive = render({ ...devices, view: { ...devices.view, deleted: false } });
+  assert.ok(!alive.includes("The account your devices belong to was deleted"));
+});
+
+test("M5: OK on the deleted alert moves the focus to Add device, and Add device is there to take it", async () => {
+  const { focusAfterDeletedAlert } = (await server.ssrLoadModule("/src/lib/changeFocus.ts")) as Loaded;
+  assert.equal(focusAfterDeletedAlert(true, false), "add", "the alert and its OK button went away");
+  assert.equal(focusAfterDeletedAlert(true, true), "");
+  assert.equal(focusAfterDeletedAlert(false, false), "");
+  assert.equal(focusAfterDeletedAlert(false, true), "", "the alert appearing moves nothing");
+  const source = readFileSync("src/components/panel/MyDevicesBlock.tsx", "utf8");
+  assert.ok(source.includes("focusAfterDeletedAlert(wasDeleted.current, deletedShown)"), "the block applies the rule");
+});
+
+test("M6: while My devices shows the deleted group the Account block says nothing of the ended sign-in", async () => {
+  const account = await server.ssrLoadModule("/src/components/panel/AccountBlock.tsx");
+  const view = {
+    me: { signedIn: false, providers: [{ id: "keycloak", name: "Keycloak" }] },
+    providers: [{ id: "keycloak", name: "Keycloak" }],
+    busy: null,
+    alert: null,
+    ended: true,
+    still: "",
+    signingOut: false,
+    name: "",
+  };
+  const tooltip = await server.ssrLoadModule("/src/components/ui/tooltip.tsx");
+  const noop = () => undefined;
+  const render = (groupDeleted: boolean) =>
+    html(
+      react.createElement(
+        tooltip.TooltipProvider as never,
+        null,
+        react.createElement(account.AccountBlockView as never, {
+          view,
+          onSignIn: noop,
+          onSignOut: noop,
+          onSignOutEverywhere: noop,
+          groupDeleted,
+        } as never),
+      ),
+    );
+  assert.ok(render(false).includes("Your sign-in has ended."));
+  const gone = render(true);
+  assert.ok(!gone.includes("Your sign-in has ended."));
+  assert.ok(gone.includes("Sign in with Keycloak"), "only the sign-in buttons stay");
+});
+
+test("N10: a failed delete of an account reads the list again so the State cell says Deleting at once", () => {
+  const source = readFileSync("src/components/admin/AccountDetails.tsx", "utf8");
+  const failed = source.slice(source.indexOf("const remove = async"));
+  assert.ok(failed.indexOf("setPhase(\"delete\");") < failed.indexOf("api.refresh();"), "refresh after the failure");
+});

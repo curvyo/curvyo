@@ -255,7 +255,7 @@ export function ShareTab({ account, link, collab, onReturnFocus, workspace, desk
             serverField
           )
         )}
-        {account ? <AccountBlock account={account} link={link} grace={browserGrace(devices)} /> : null}
+        {account ? <AccountBlock account={account} link={link} grace={browserGrace(devices)} groupDeleted={devices?.view?.deleted === true} /> : null}
         <SettingField
           key={collab.name}
           label="Name shown to others"
