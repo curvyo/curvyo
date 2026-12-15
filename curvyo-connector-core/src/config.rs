@@ -15,9 +15,14 @@ use crate::settings_table::SettingKey;
 /// since `specs/qg91-machine-heads` slice 4 (`[[addons]]`, ADR gy9m R1), 5 since `specs/3q0n` slice 2
 /// (`[locks]`, ADR xw54), 6 since `specs/3q0n` slice 4c (a point lock key, ADR sznq), 7 since
 /// `specs/3q0n` slice 6 (`[[inputs]]`, ADR 2sak), 8 since `specs/3q0n` slice 10a (the kind
-/// `linuxcnc-rsh`, an `ini:` lock key, ADR rgmg).
+/// `linuxcnc-rsh`, an `ini:` lock key, ADR rgmg), 9 since `specs/3q0n` slices 10b and 10c (the
+/// kinds `smoothie-serial`, `smoothie-tcp` and `duet-http`, a `smoothie:` or `duet:` lock key,
+/// ADR xc9v).
 /// A writer sets a file's format with [`ConnectorConfig::with_needed_format`], not to this.
-pub const CONFIG_FORMAT: u32 = 8;
+pub const CONFIG_FORMAT: u32 = 9;
+/// Where Smoothieware keeps its config on the SD card, as its console names it (ADR xc9v,
+/// **unverified**: a board may call it `/sd/config.txt`).
+pub const DEFAULT_SMOOTHIE_CONFIG: &str = "/sd/config";
 /// The longest host name or address of a `grbl-tcp` controller, in bytes (RFC 1035).
 pub const MAX_HOST_BYTES: usize = 253;
 /// The longest connector name and owner label, in characters (A16).
@@ -192,6 +197,47 @@ pub enum ControllerConfig {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ini: Option<String>,
     },
+    /// Smoothieware on a serial port (ADR xc9v): its settings are its `config` file, read with
+    /// `cat` and written per key with `config-set`; Stop is the only motion message it takes.
+    SmoothieSerial {
+        /// The port path.
+        port: String,
+        /// Its baud rate.
+        #[serde(default = "default_baud")]
+        baud: u32,
+        /// The config file as the board's console names it.
+        #[serde(
+            default = "default_smoothie_config",
+            skip_serializing_if = "is_default_smoothie_config"
+        )]
+        config_file: String,
+    },
+    /// Smoothieware on a TCP socket, its console over the network (ADR xc9v).
+    SmoothieTcp {
+        /// The board's host name or address.
+        host: String,
+        /// Its TCP port.
+        port: u32,
+        /// The config file as the board's console names it.
+        #[serde(
+            default = "default_smoothie_config",
+            skip_serializing_if = "is_default_smoothie_config"
+        )]
+        config_file: String,
+    },
+    /// A Duet (ADR xc9v): its settings are the `config.g` file `config_g` on this host (the
+    /// virtual SD of an SBC, or a mounted card); Stop is the only motion message it takes. The
+    /// board's own HTTP file interface is not used by Curvyo yet.
+    DuetHttp {
+        /// The Duet's host name or address.
+        host: String,
+        /// Its TCP port.
+        #[serde(default = "default_duet_port")]
+        port: u32,
+        /// The machine's `config.g` on the connector's host; without it the settings stay unread.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        config_g: Option<String>,
+    },
     /// The fake controller: nothing moves.
     Fake {
         /// Its pace.
@@ -246,6 +292,19 @@ pub fn network_address(host: &str, port: u32) -> String {
     } else {
         format!("{host}:{port}")
     }
+}
+
+fn default_smoothie_config() -> String {
+    DEFAULT_SMOOTHIE_CONFIG.to_owned()
+}
+
+#[allow(clippy::ptr_arg)] // serde's `skip_serializing_if` passes a reference to the field
+fn is_default_smoothie_config(path: &String) -> bool {
+    path == DEFAULT_SMOOTHIE_CONFIG
+}
+
+fn default_duet_port() -> u32 {
+    80
 }
 
 fn default_rsh_host() -> String {
@@ -383,12 +442,23 @@ impl ConnectorConfig {
         let by_controller = match self.controller {
             ControllerConfig::GrblTcp { .. } => 3,
             ControllerConfig::LinuxcncRsh { .. } => 8,
+            ControllerConfig::SmoothieSerial { .. }
+            | ControllerConfig::SmoothieTcp { .. }
+            | ControllerConfig::DuetHttp { .. } => 9,
             ControllerConfig::HpglSerial { .. } | ControllerConfig::GpglUsb { .. } => 2,
             _ => 1,
         };
         let by_keys = if self.advertise { 1 } else { 3 };
         let by_addons = if self.addons.is_empty() { 1 } else { 4 };
-        let by_locks = if self
+        let by_locks = if self.locks.keys().any(|k| {
+            matches!(
+                k.kind(),
+                crate::settings_source::KeyKind::Smoothie(_)
+                    | crate::settings_source::KeyKind::Duet { .. }
+            )
+        }) {
+            9
+        } else if self
             .locks
             .keys()
             .any(|k| matches!(k.kind(), crate::settings_source::KeyKind::Ini { .. }))
@@ -497,6 +567,28 @@ fn is_windows_absolute(path: &str) -> bool {
     b.len() > 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/')
 }
 
+/// Checks the config file name of a Smoothieware controller: it is sent in a `cat` line, so
+/// only an absolute path of letters, digits, `_`, `.`, `-` and `/` of at most 96 bytes, with no
+/// `..` part, is taken.
+pub(crate) fn check_smoothie_file(path: &str) -> Result<(), ConfigError> {
+    let field = "controller.config_file";
+    let ok = path.starts_with('/')
+        && path.len() <= 96
+        && !path.ends_with('/')
+        && path
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-' | b'/'))
+        && !path.split('/').any(|part| part == "..");
+    if ok {
+        Ok(())
+    } else {
+        Err(fault(
+            field,
+            "is not an absolute path of letters, digits, _ . - and /".to_owned(),
+        ))
+    }
+}
+
 /// Checks the host of a `grbl-tcp` controller: 1 to [`MAX_HOST_BYTES`] bytes, no whitespace or
 /// control character, no `:port` suffix; a bare IPv6 literal is allowed, a zone id is not.
 pub(crate) fn check_host(host: &str) -> Result<(), ConfigError> {
@@ -531,13 +623,16 @@ pub(crate) fn check_host(host: &str) -> Result<(), ConfigError> {
 
 impl ControllerConfig {
     /// Every kind, as the `kind` key spells it (`connector.toml`, ADR 0071).
-    pub const KINDS: [&'static str; 6] = [
+    pub const KINDS: [&'static str; 9] = [
         "grbl-serial",
         "grbl-tcp",
         "hpgl-serial",
         "gpgl-usb",
         "fake",
         "linuxcnc-rsh",
+        "smoothie-serial",
+        "smoothie-tcp",
+        "duet-http",
     ];
 
     /// This configuration's kind, as the `kind` key spells it: an exhaustive match, so a new
@@ -551,6 +646,9 @@ impl ControllerConfig {
             Self::GpglUsb { .. } => 3,
             Self::Fake { .. } => 4,
             Self::LinuxcncRsh { .. } => 5,
+            Self::SmoothieSerial { .. } => 6,
+            Self::SmoothieTcp { .. } => 7,
+            Self::DuetHttp { .. } => 8,
         };
         Self::KINDS[at]
     }
@@ -595,6 +693,33 @@ impl ControllerConfig {
                 check_host(host)?;
                 check_range("controller.port", *port, 1, 65_535)?;
                 ini.as_deref().map_or(Ok(()), check_ini_path)
+            }
+            Self::SmoothieSerial {
+                port,
+                baud,
+                config_file,
+            } => {
+                check_port(port)?;
+                check_range("controller.baud", *baud, 1, MAX_BAUD)?;
+                check_smoothie_file(config_file)
+            }
+            Self::SmoothieTcp {
+                host,
+                port,
+                config_file,
+            } => {
+                check_host(host)?;
+                check_range("controller.port", *port, 1, 65_535)?;
+                check_smoothie_file(config_file)
+            }
+            Self::DuetHttp {
+                host,
+                port,
+                config_g,
+            } => {
+                check_host(host)?;
+                check_range("controller.port", *port, 1, 65_535)?;
+                config_g.as_deref().map_or(Ok(()), check_ini_path)
             }
             Self::GpglUsb { device } => match device {
                 Some(device) if usb_ids(device).is_none() => Err(fault(
@@ -656,6 +781,15 @@ impl ControllerConfig {
             Self::GpglUsb { device: None } => "GP-GL cutter on USB".to_owned(),
             Self::LinuxcncRsh { host, port, .. } => {
                 format!("LinuxCNC on {}", network_address(host, *port))
+            }
+            Self::SmoothieSerial { port, baud, .. } => {
+                format!("Smoothieware on {port}, {baud} baud")
+            }
+            Self::SmoothieTcp { host, port, .. } => {
+                format!("Smoothieware on {}", network_address(host, *port))
+            }
+            Self::DuetHttp { host, port, .. } => {
+                format!("Duet on {}", network_address(host, *port))
             }
             Self::Fake { .. } => "Fake controller: nothing moves".to_owned(),
         }
@@ -858,10 +992,10 @@ mod tests {
         assert_eq!(usb_ids("0b4d:1137"), Some((0x0b4d, 0x1137)));
         assert_eq!(usb_ids("0b4d-1137"), None);
         let mut newer = config;
-        newer.format = 9;
+        newer.format = 10;
         assert_eq!(
             newer.validate().unwrap_err().to_string(),
-            "format: 9 was written by a newer version (this one reads 1 to 8)"
+            "format: 10 was written by a newer version (this one reads 1 to 9)"
         );
     }
 

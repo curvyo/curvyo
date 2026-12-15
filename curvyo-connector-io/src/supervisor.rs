@@ -67,6 +67,16 @@ fn start(hub: &Arc<Hub>, choice: &ControllerChoice) -> Option<Running> {
             Arc::clone(hub),
             Arc::clone(&stop),
         ),
+        ControllerChoice::Smoothie(s) => crate::controller_link::spawn(
+            Endpoint::Smoothie(s.clone()),
+            Arc::clone(hub),
+            Arc::clone(&stop),
+        ),
+        ControllerChoice::Duet(d) => crate::controller_link::spawn(
+            Endpoint::Duet(d.clone()),
+            Arc::clone(hub),
+            Arc::clone(&stop),
+        ),
         #[cfg(feature = "usb")]
         ControllerChoice::Usb(usb) => {
             crate::usb_link::spawn(usb.clone(), Arc::clone(hub), Arc::clone(&stop))

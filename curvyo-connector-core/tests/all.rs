@@ -19,6 +19,8 @@ mod acceptance_0118_2e_tester;
 mod acceptance_0132_tester;
 #[path = "acceptance_3q0n_s10a_tester.rs"]
 mod acceptance_3q0n_s10a_tester;
+#[path = "acceptance_3q0n_s10bc_tester.rs"]
+mod acceptance_3q0n_s10bc_tester;
 #[path = "acceptance_3q0n_s11_tester.rs"]
 mod acceptance_3q0n_s11_tester;
 #[path = "acceptance_3q0n_s12_tester.rs"]
@@ -55,6 +57,8 @@ mod changer_member_resume_3q0n_s9;
 mod chunk_assembly;
 #[path = "confirming_machine.rs"]
 mod confirming_machine;
+#[path = "duet_3q0n_s10c.rs"]
+mod duet_3q0n_s10c;
 #[path = "fire_3q0n_s12.rs"]
 mod fire_3q0n_s12;
 #[path = "focus_0118.rs"]
@@ -113,6 +117,8 @@ mod require_home_0169;
 mod restart_0118;
 #[path = "settings_fv64.rs"]
 mod settings_fv64;
+#[path = "smoothie_3q0n_s10b.rs"]
+mod smoothie_3q0n_s10b;
 #[path = "state_machine.rs"]
 mod state_machine;
 #[path = "stopped_at_3q0n_s9.rs"]

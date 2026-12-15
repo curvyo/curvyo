@@ -15,7 +15,11 @@ use curvyo_connector_core::{
 
 /// A configured connector on a fresh virtual GRBL, idle, and the owner's computer.
 fn rig() -> (VirtualTcp, common::Connector, Computer) {
-    let machine = VirtualTcp::start();
+    rig_on(VirtualTcp::start())
+}
+
+/// [`rig`] on the machine given.
+fn rig_on(machine: VirtualTcp) -> (VirtualTcp, common::Connector, Computer) {
     let connector = connector();
     let mut marc = computer("marc-laptop");
     std::fs::write(&marc.config, grbl_config(&machine)).unwrap();
@@ -183,4 +187,21 @@ fn s1_c13_a_member_may_read_but_not_write() {
         "{:?}",
         machine.sent()
     );
+}
+
+/// A value outside the catalogue's range that the machine already holds (`$110=0`) fails no
+/// write that keeps it: `export` then `import` of the same text, and `set` of the same value,
+/// exit 0 and write nothing.
+#[test]
+fn an_unchanged_row_outside_the_range_is_never_checked() {
+    let mut settings = curvyo_connector_core::virtual_grbl::GrblSettings::default();
+    settings.set(110, "0").unwrap();
+    let (machine, _connector, mut marc) = rig_on(VirtualTcp::start_with(settings));
+    let file = marc.home.path().join("machine.txt");
+    let path = file.to_str().unwrap();
+    marc.ok(&["settings", "export", "-f", path]);
+    assert!(std::fs::read_to_string(&file).unwrap().contains("$110=0"));
+    marc.ok(&["settings", "import", "-f", path]);
+    assert_eq!(marc.ok(&["settings", "set", "$110=0"]), "$110: unchanged\n");
+    assert_eq!(machine.writes(), Vec::<String>::new());
 }

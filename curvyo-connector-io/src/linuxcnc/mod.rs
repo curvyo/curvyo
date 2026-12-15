@@ -10,24 +10,20 @@ mod tests;
 use std::time::Duration;
 
 use curvyo_connector_core::STATUS_FRESH;
-use curvyo_connector_core::ini::IniDoc;
 use curvyo_connector_core::{
-    ControllerCommand, ControllerInfo, Dialect, ErrorCode, Event, Job, JobMode, SettingKey,
-    SettingsTable, WriteOutcome,
+    ControllerCommand, ControllerInfo, Dialect, Event, Job, JobMode, SettingKey, SettingsSource,
 };
 
 use crate::controller::{Advance, Controller};
-use crate::settings_file::{FileError, IniStore};
+use crate::file_settings::FileSettings;
+use crate::settings_file::IniStore;
 
+pub use crate::file_settings::{Stamp, backup_dir, utc_stamp};
 pub use curvyo_connector_core::NEEDS_ADAPTER;
-
-/// The stamp of a backup's name, from the injected clock.
-pub type Stamp = Box<dyn Fn() -> String + Send>;
 
 /// The `LinuxCNC` controller.
 pub struct LinuxcncController {
-    store: Option<IniStore>,
-    stamp: Stamp,
+    files: FileSettings,
     link_name: String,
     lines: rsh::Lines,
     facts: status::Facts,
@@ -42,8 +38,7 @@ impl LinuxcncController {
     #[must_use]
     pub fn new(link_name: &str, store: Option<IniStore>, stamp: Stamp) -> Self {
         Self {
-            store,
-            stamp,
+            files: FileSettings::new(SettingsSource::LinuxcncIni, store, stamp),
             link_name: link_name.to_owned(),
             lines: rsh::Lines::default(),
             facts: status::Facts::default(),
@@ -60,38 +55,6 @@ impl LinuxcncController {
         &self.facts
     }
 
-    fn read_settings(&self) -> Event {
-        let Some(store) = &self.store else {
-            return Event::FileSettingsRead {
-                table: SettingsTable::default(),
-                file: None,
-                cause: Some(NEEDS_ADAPTER.to_owned()),
-            };
-        };
-        match store.read() {
-            Ok(file) => {
-                let table = IniDoc::parse(&file.text).rows();
-                let cause = table
-                    .is_empty()
-                    .then(|| format!("{} has no settings in it.", base_name(&file.path)));
-                Event::FileSettingsRead {
-                    table,
-                    file: Some(file),
-                    cause,
-                }
-            }
-            Err(e) => Event::FileSettingsRead {
-                table: SettingsTable::default(),
-                file: None,
-                cause: Some(e.to_string()),
-            },
-        }
-    }
-
-    /// Why the file is not written now, from what the machine reported; `None` when it may be.
-    /// Cautious (S10a-C6, Proposal): a machine that is on or a program that runs refuses; while
-    /// the link to `linuxcncrsh` is up a machine that has not reported its state, or not within
-    /// the status deadline, refuses too ("on" cannot be excluded); with the link down (`LinuxCNC`
     /// is not running) the file is written.
     fn write_refusal(&self) -> Option<&'static str> {
         if self.facts.program_active == Some(true) {
@@ -111,79 +74,6 @@ impl LinuxcncController {
         }
         None
     }
-
-    fn write_settings(
-        &self,
-        rows: &[curvyo_connector_core::SettingWrite],
-        base: Option<&curvyo_connector_core::ini::FileHash>,
-    ) -> Vec<Event> {
-        let failed = |text: String| {
-            vec![Event::SettingsWriteFailed {
-                code: ErrorCode::WrongState,
-                text,
-            }]
-        };
-        let Some(store) = &self.store else {
-            return vec![Event::SettingsWriteFailed {
-                code: ErrorCode::NotAvailable,
-                text: NEEDS_ADAPTER.to_owned(),
-            }];
-        };
-        if let Some(why) = self.write_refusal() {
-            return failed(format!("Settings are not written now: {why}."));
-        }
-        if base.is_none() {
-            // The staleness check is not optional for a file.
-            return failed("Settings are not written now: The file was not read first.".to_owned());
-        }
-        match store.write(rows, base, &(self.stamp)()) {
-            Ok(written) => {
-                let table = IniDoc::parse(&written.file.text).rows();
-                let mut events = Vec::new();
-                if let Some(backup) = &written.backup {
-                    for (key, old, new) in written.taken {
-                        events.push(Event::FileSettingLogged {
-                            key,
-                            old,
-                            new,
-                            file: written.file.path.clone(),
-                            backup: backup.to_string_lossy().into_owned(),
-                        });
-                    }
-                }
-                events.push(Event::FileSettingsWritten {
-                    results: written.results,
-                    table,
-                    file: Some(written.file),
-                });
-                events
-            }
-            Err(FileError::Changed(_)) => {
-                // The file counterpart of fv64's `base`: every row is `Changed`, the new text goes along.
-                let file = store.read().ok();
-                let table = file
-                    .as_ref()
-                    .map_or_else(SettingsTable::default, |f| IniDoc::parse(&f.text).rows());
-                let results = rows
-                    .iter()
-                    .map(|row| curvyo_connector_core::SettingResult {
-                        key: row.key.clone(),
-                        outcome: WriteOutcome::Changed,
-                    })
-                    .collect();
-                vec![Event::FileSettingsWritten {
-                    results,
-                    table,
-                    file,
-                }]
-            }
-            Err(e) => failed(e.to_string()),
-        }
-    }
-}
-
-fn base_name(path: &str) -> &str {
-    path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
 impl Controller for LinuxcncController {
@@ -207,9 +97,10 @@ impl Controller for LinuxcncController {
     ) -> Vec<Event> {
         self.now = at;
         match command {
-            ControllerCommand::ReadSettings => vec![self.read_settings()],
+            ControllerCommand::ReadSettings => vec![self.files.read()],
             ControllerCommand::WriteSettings { rows, file_base } => {
-                self.write_settings(rows, file_base.as_ref())
+                let refusal = self.write_refusal();
+                self.files.write(rows, file_base.as_ref(), refusal)
             }
             ControllerCommand::Stop => {
                 if self.link_up {
@@ -239,7 +130,7 @@ impl Controller for LinuxcncController {
         }
     }
 
-    fn link(&mut self, up: bool) {
+    fn link(&mut self, up: bool) -> Vec<Event> {
         self.link_up = up;
         self.lines = rsh::Lines::default();
         self.next_poll = Duration::ZERO;
@@ -251,6 +142,7 @@ impl Controller for LinuxcncController {
             // What was reported while the link was up is not known any more.
             self.facts = status::Facts::default();
         }
+        Vec::new()
     }
 
     fn stop_only(&self) -> Option<&'static str> {
@@ -262,42 +154,4 @@ impl Controller for LinuxcncController {
 #[must_use]
 pub fn is_ini_key(key: &SettingKey) -> bool {
     key.kind().source().is_file()
-}
-
-/// The folder of a machine's backups: `<state>/backups/<machine>`, the machine's name made safe
-/// for a file name.
-#[must_use]
-pub fn backup_dir(state_dir: &std::path::Path, machine: &str) -> std::path::PathBuf {
-    let safe: String = machine
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let safe = if safe.is_empty() || safe.chars().all(|c| c == '.') {
-        "machine".to_owned()
-    } else {
-        safe
-    };
-    state_dir.join("backups").join(safe)
-}
-
-/// The real clock's stamp, UTC, as a file name wants it: `20261215T101530Z`.
-pub fn utc_stamp() -> Stamp {
-    Box::new(|| {
-        let now = time::OffsetDateTime::now_utc();
-        format!(
-            "{:04}{:02}{:02}T{:02}{:02}{:02}Z",
-            now.year(),
-            u8::from(now.month()),
-            now.day(),
-            now.hour(),
-            now.minute(),
-            now.second()
-        )
-    })
 }

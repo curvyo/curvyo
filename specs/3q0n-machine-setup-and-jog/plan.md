@@ -643,3 +643,53 @@ Rules (**Proposal**, vetoable at the demo): a file key is writable only when the
 Tests are named `s10a_cNN_...`: `curvyo-connector-core/tests/linuxcnc_ini_3q0n_s10a.rs` and `src/facts.rs`, `src/ini/tests.rs` (C2, C3, C8, seam, config),
 `curvyo-connector-io/tests/linuxcnc_3q0n_s10a.rs` (C1, C4 to C9, C12), `curvyo-connector-ctl/tests/linuxcnc_3q0n_s10a.rs` (C10),
 `curvyo-editor-wasm/src/session/machine_pane/file_source_tests.rs` (C2, C4, C6, C7), `frontend/tests/linuxcnc_3q0n_s10a.test.ts` (C4).
+
+## Slices 10b and 10c: Smoothieware and Duet as settings sources (ADR xc9v)
+
+Two more arms of 10a's seam (`SettingsSource::{SmoothieConfig, DuetConfigG}`, `KeyKind::{Smoothie, Duet}`), no new trait, crate or dependency; project
+`format_version` untouched; connector config format 9.
+
+### Decisions
+
+1. **One dispatch, not three copies.** `file_model.rs` (`parse_for`, `rows_for`, `plan_for`, `apply_for`, `review_for`, `key_changes`) and `file_catalogue.rs`
+   (`file_entry_of`) are the only places that know which syntax a source has; the panel, `curvyoctl` and the connector call them, so the rule "a key of a file
+   is writable only when the catalogue maps it as a number AND its value is a plain number" is one judgement. 10a's `ini::fate` and `apply` take a parsed
+   document now (`plan_doc`, `apply_doc`); their text-taking forms stay.
+2. **Smoothieware** (`smoothie_config.rs`, `smoothie/`): the `config` text is read with `cat`; the model keeps every byte; a trailing `# comment` is documented syntax
+   and stays byte for byte because the value's span ends before the blanks that lead to it (a longer value moves the comment's column, nothing else). That is a
+   property of our splice (preview, export, tests); whether the firmware's own `config-set` keeps comments is its behaviour and unverified. Pin keys read like
+   numbers (`alpha_step_pin 2.0`) and are never mapped. A write is a dialogue driven by `advance()`: `cat`, hash against the sender's base, verified backup of the
+   bytes just read (`settings_file::keep_backup`, shared), then `config-set sd <key> <value>` and `config-get sd <key>` per key, stop at the first error or
+   mismatch (later rows `NotSent`), a last `cat`. No reset is sent. The words and shapes of the console are in `smoothie/console.rs` (6 assumptions, named once).
+   Stop is `M112` (no softer stop is documented). Transports: `smoothie-serial` and `smoothie-tcp`; no GRBL reset byte on a lost link.
+3. **Duet** (`duet_config_g.rs`, `duet/`): every parameter of a line of `M92`, `M201`, `M203`, `M208`, `M566` is a row `duet:M92.X`; `;` outside quotes and `(` start a
+   comment, `N<n>` and `*<checksum>` are read; letters in either case; `M208` carries its `S` word in the key (`M208S1`; `S0` and no `S` are `M208`), so its two lines of a
+   normal file stay writable. **Proposals** (all err towards read-only): a code on two lines holds every row of both lines; a checksummed line, a line inside an
+   `if`/`elif`/`else`/`while` block and a non-number word (`{...}`, a string, `X80:80`, `X80Y80`) are never written; no row for a line of another code.
+4. **Where `config.g` lives and how the connector gets it (S10c-C3, ADR xc9v, precise):** the connector reads and replaces `config.g` as a **file on its own host**, at the
+   configured `config_g` path: the virtual SD of a board in SBC mode (`/opt/dsf/sd/sys/config.g`) or a mounted card or share. The write is 10a's protocol
+   unchanged (hash check, verified backup in `<state>/backups/<machine>/`, temp file and rename, never any other file). **Not built:** a standalone board whose
+   `config.g` is reachable only through its HTTP file interface (`rr_download`, `rr_upload`) or `M28`/`M29`: those are unverified until the simulator (issue 58); the
+   ADR's upload-and-compare flow would be built on top of the same `FileSystem` seam then. Without `config_g` the tab shows no rows and the cause "Settings need
+   config.g on the connector's host".
+5. **Override (S10c-C2):** `M98 P"file"` and `M501` (reads `config-override.g`) name other files; the connector reads them beside `config.g` (plain relative names only,
+   at most 8 files, 3 levels, each once; how the firmware resolves `M98` names is unverified) and `SettingsRead.notes` carries one `RowNote` per parameter another
+   file sets again. **Deviation:** the table shows `config.g`'s own value (the value the diff and the hash compare against), the effective value is in the detail
+   line "<file> sets this again (<value>). A change in config.g may not be the one that runs." and not in the value cell.
+6. **Stop on a Duet** is one HTTP request (`GET /rr_gcode?gcode=M112`, `Connection: close`), unverified; it is the only byte the Duet controller sends.
+7. **Facts:** `FACTS_FIRMWARE` holds the Smoothieware cells (`M114`, `M119`) and the Duet cells (object model `M409` paths); like 10a's they are listed, not yet read.
+
+### Tasks
+
+- [x] 1. core: `SettingsSource` arms, `KeyKind::{Smoothie, Duet}`, `smoothie:`/`duet:` keys (grammar: no blank, `#`, line break, `;`), `file_catalogue.rs`, `file_model.rs`, `Hold::{Checksum, Conditional}`, config kinds and format 9, `FACTS_FIRMWARE`, `RowNote` (S10b-C1, C2, C5, C7; S10c-C1, C2, C6, C8).
+- [x] 2. core: `smoothie_config.rs` with goldens `tests/fixtures/smoothie/`; `duet_config_g.rs` with goldens `tests/fixtures/duet/` (written for Curvyo; the READMEs cite the documentation pages).
+- [x] 3. io: `settings_file.rs` stores a source (`IniStore::for_source`, `read_beside`, free `keep_backup`); `file_settings.rs` (read, write, notes) shared by `linuxcnc/` and `duet/`; `smoothie/` (state machine, `console.rs`); hub routing (`ControllerChoice::{Smoothie, Duet}`, `attach_linked`, `Controller::link` returns events), config fixtures (S10b-C2 to C4, C7; S10c-C3 to C5, C8).
+- [x] 4. ctl: `settings get|set|export|import|diff` on `smoothie:` and `duet:` keys, `--yes` (key table for Smoothieware).
+- [x] 5. editor-wasm, frontend: names, secondary text (`code`), "after reset"/"after restart", the key table review, the detail line under an overridden row.
+- [ ] 6. **Not built:** every `[sim #58]` criterion (S10b-C5 live half, S10b-C6, S10c-C6 live half, S10c-C7): not covered: simulator not integrated; the live facts of `M119` and `M409`; Stop on a Duet with a password or in SBC mode; Duet's `config.g` over HTTP; the UX's "one row with the whole line" for a Duet line with no recognised parameter; a refusal while a program started elsewhere runs (nothing reports it yet); the review's backup line shows the backup's folder, not its exact name.
+
+### Validation (slices 10b and 10c)
+
+Tests are named `s10b_cNN_...` / `s10c_cNN_...`: `curvyo-connector-core/tests/smoothie_3q0n_s10b.rs` and `duet_3q0n_s10c.rs` (parsers, bytes, goldens, hostile text, generated change, config, facts),
+`curvyo-connector-io/tests/smoothie_3q0n_s10b.rs` (the dialogue against a recording board) and `duet_3q0n_s10c.rs` (file protocol, overrides, Stop bytes),
+`curvyo-connector-ctl/tests/smoothie_3q0n_s10b.rs` and `duet_3q0n_s10c.rs`, `curvyo-editor-wasm/src/session/machine_pane/file_source_firmware_tests.rs`, `frontend/tests/smoothie_duet_3q0n_s10bc.test.ts`.

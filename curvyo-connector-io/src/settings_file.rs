@@ -1,4 +1,5 @@
-//! The write of a settings file (ADR rgmg decision 5, shared by every file source): the file is
+//! The write of a settings file (ADR rgmg decision 5, shared by every whole-file source, `LinuxCNC`'s
+//! INI and a Duet's `config.g`): the file is
 //! re-read and its hash compared, the changed values are spliced by core's `apply`, a backup is
 //! written, read back and compared, and only then a temporary file in the file's own directory
 //! replaces the original with an atomic rename. A failure at any step leaves the original as it
@@ -12,11 +13,10 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use curvyo_connector_core::ini::{
-    FileHash, IniDoc, MAX_INI_BYTES, RowFate, SettingsFile, apply, fate,
-};
+use curvyo_connector_core::ini::{FileHash, IniDoc, MAX_INI_BYTES, RowFate, SettingsFile, fate};
 use curvyo_connector_core::{
-    SettingResult, SettingText, SettingWrite, SettingsTable, WriteOutcome, same,
+    SettingResult, SettingText, SettingWrite, SettingsSource, SettingsTable, WriteOutcome,
+    apply_for, parse_for, same,
 };
 use sha2::{Digest, Sha256};
 
@@ -113,6 +113,12 @@ pub enum FileError {
     /// The backup could not be kept or did not read back the same; nothing was written.
     #[error("No backup, so nothing was written: {0}.")]
     Backup(String),
+    /// A Duet's `config.g` was replaced but read back different from what was sent (S10c-C4);
+    /// the backup at the path named is the file as it was.
+    #[error(
+        "{0} was replaced, but it reads back different from what was sent. The original is in the backup {1}"
+    )]
+    ReadBack(String, String),
     /// The new file could not be put in place; the original is as it was.
     #[error("{0} was not written and is as it was: {1}.")]
     Replace(String, String),
@@ -129,6 +135,8 @@ pub struct Written {
     pub backup: Option<PathBuf>,
     /// The file after the write (or as it is when nothing was written).
     pub file: SettingsFile,
+    /// The file was replaced but did not read back as sent ([`FileError::ReadBack`]).
+    pub read_back: Option<FileError>,
 }
 
 /// The SHA-256 of `bytes` as a [`FileHash`].
@@ -139,18 +147,75 @@ pub fn hash_of(bytes: &[u8]) -> FileHash {
     FileHash::new(&hex_encode(&digest)).unwrap_or_else(|| unreachable!("sha-256 is 64 hex digits"))
 }
 
-/// One INI file, its backup folder and the file system behind them.
+/// One settings file, its backup folder and the file system behind them.
 pub struct IniStore {
     fs: Box<dyn FileSystem>,
     path: PathBuf,
     backups: PathBuf,
+    source: SettingsSource,
 }
 
 impl IniStore {
-    /// The store of `path`, with backups in `backups`.
+    /// The store of the INI file `path`, with backups in `backups`.
     #[must_use]
     pub fn new(fs: Box<dyn FileSystem>, path: PathBuf, backups: PathBuf) -> Self {
-        Self { fs, path, backups }
+        Self::for_source(SettingsSource::LinuxcncIni, fs, path, backups)
+    }
+
+    /// The store of the file `path` in the syntax of `source`, with backups in `backups`.
+    #[must_use]
+    pub fn for_source(
+        source: SettingsSource,
+        fs: Box<dyn FileSystem>,
+        path: PathBuf,
+        backups: PathBuf,
+    ) -> Self {
+        Self {
+            fs,
+            path,
+            backups,
+            source,
+        }
+    }
+
+    /// Which syntax the file is in.
+    #[must_use]
+    pub fn source(&self) -> SettingsSource {
+        self.source
+    }
+
+    /// The text of the file `name` beside this one, when it is a plain relative name that stays
+    /// in the folder (or below it), is not this file, passes no symbolic link and reads as text;
+    /// `None` otherwise. For the files a `config.g` includes (S10c-C2): Curvyo never writes
+    /// them.
+    ///
+    /// **Proposal**: every link is refused, also one that points back into the folder (where it
+    /// points is not read); the name is compared with this file's without regard to case, as
+    /// the FAT card of a Duet does.
+    #[must_use]
+    pub fn read_beside(&self, name: &str) -> Option<String> {
+        let relative = std::path::Path::new(name);
+        let plain = relative
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)));
+        if !plain || name.is_empty() || name.chars().any(char::is_control) {
+            return None;
+        }
+        if name.eq_ignore_ascii_case(&self.name()) {
+            return None;
+        }
+        let dir = self.path.parent()?;
+        let mut path = dir.to_path_buf();
+        for part in relative.components() {
+            path.push(part);
+            if self.fs.is_symlink(&path).unwrap_or(false) {
+                return None;
+            }
+        }
+        let bytes = self.fs.read(&path).ok()?;
+        (bytes.len() <= MAX_INI_BYTES)
+            .then(|| String::from_utf8(bytes).ok())
+            .flatten()
     }
 
     fn name(&self) -> String {
@@ -189,8 +254,27 @@ impl IniStore {
     ///
     /// # Errors
     /// [`FileError`]; the original file is untouched by every failure before the rename and
-    /// after it (a later failure is not an error).
+    /// after it (a later failure is not an error), except [`FileError::ReadBack`], after which
+    /// the new file stays in place and the backup holds the original.
     pub fn write(
+        &self,
+        rows: &[SettingWrite],
+        base: Option<&FileHash>,
+        stamp: &str,
+    ) -> Result<Written, FileError> {
+        let mut written = self.write_through(rows, base, stamp)?;
+        match written.read_back.take() {
+            Some(e) => Err(e),
+            None => Ok(written),
+        }
+    }
+
+    /// [`write`](Self::write), but a file that was replaced and then read back different is
+    /// still a `Written` (with `read_back` set), so what changed on disk can be logged.
+    ///
+    /// # Errors
+    /// [`FileError`] as [`write`](Self::write), except [`FileError::ReadBack`].
+    pub fn write_through(
         &self,
         rows: &[SettingWrite],
         base: Option<&FileHash>,
@@ -205,7 +289,7 @@ impl IniStore {
         if base.is_some_and(|b| *b != hash) {
             return Err(FileError::Changed(name));
         }
-        let doc = IniDoc::parse(&text);
+        let doc = parse_for(self.source, &text);
         let now = doc.rows();
         let (results, open) = judge(&doc, &now, rows);
         if open.is_empty() {
@@ -219,11 +303,20 @@ impl IniStore {
                 taken: Vec::new(),
                 backup: None,
                 file,
+                read_back: None,
             });
         }
-        let new_text = apply(&text, &open).map_err(|e| FileError::Rows(e.to_string()))?;
+        let new_text =
+            apply_for(self.source, &text, &open).map_err(|e| FileError::Rows(e.to_string()))?;
         let backup = self.keep_backup(&bytes, stamp)?;
         self.replace(new_text.as_bytes())?;
+        // S10c-C4: a Duet's file is read back and compared with what was sent.
+        let read_back = (self.source == SettingsSource::DuetConfigG
+            && !self
+                .fs
+                .read(&self.path)
+                .is_ok_and(|back| hash_of(&back) == hash_of(new_text.as_bytes())))
+        .then(|| FileError::ReadBack(name, backup.to_string_lossy().into_owned()));
         let file = SettingsFile {
             path: self.path.to_string_lossy().into_owned(),
             hash: hash_of(new_text.as_bytes()),
@@ -244,49 +337,19 @@ impl IniStore {
             taken,
             backup: Some(backup),
             file,
+            read_back,
         })
     }
 
     /// Writes the original's bytes to the backup folder and reads them back (size and hash).
     fn keep_backup(&self, original: &[u8], stamp: &str) -> Result<PathBuf, FileError> {
-        let fail = |e: &dyn std::fmt::Display| FileError::Backup(e.to_string());
-        self.fs
-            .create_dir_all(&self.backups)
-            .map_err(|e| fail(&e))?;
-        let mut last = None;
-        for n in 0..10 {
-            let suffix = if n == 0 {
-                String::new()
-            } else {
-                format!("-{n}")
-            };
-            let path = self
-                .backups
-                .join(format!("{}.{stamp}{suffix}.bak", self.name()));
-            match self.fs.write_new(&path, original) {
-                Ok(()) => {
-                    let back = self.fs.read(&path).inspect_err(|_| {
-                        let _ = self.fs.remove(&path);
-                    });
-                    let back = back.map_err(|e| fail(&e))?;
-                    if back.len() != original.len() || hash_of(&back) != hash_of(original) {
-                        let _ = self.fs.remove(&path);
-                        return Err(fail(&"the backup did not read back the same"));
-                    }
-                    return Ok(path);
-                }
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => last = Some(e),
-                Err(e) => {
-                    // A write that failed halfway leaves a file named like a backup: never keep it.
-                    let _ = self.fs.remove(&path);
-                    return Err(fail(&e));
-                }
-            }
-        }
-        Err(fail(&last.map_or_else(
-            || "no free backup name".to_owned(),
-            |e| e.to_string(),
-        )))
+        keep_backup(
+            self.fs.as_ref(),
+            &self.backups,
+            &self.name(),
+            original,
+            stamp,
+        )
     }
 
     /// The temporary file beside the original, flushed, then the rename.
@@ -311,9 +374,57 @@ impl IniStore {
     }
 }
 
+/// Writes `original` to `<backups>/<name>.<stamp>.bak`, reads it back and compares size and hash
+/// (ADR rgmg decision 5, shared by every file source); a failed or unequal backup is removed.
+///
+/// # Errors
+/// [`FileError::Backup`] when it cannot be kept or did not read back the same.
+pub fn keep_backup(
+    fs: &dyn FileSystem,
+    backups: &Path,
+    name: &str,
+    original: &[u8],
+    stamp: &str,
+) -> Result<PathBuf, FileError> {
+    let fail = |e: &dyn std::fmt::Display| FileError::Backup(e.to_string());
+    fs.create_dir_all(backups).map_err(|e| fail(&e))?;
+    let mut last = None;
+    for n in 0..10 {
+        let suffix = if n == 0 {
+            String::new()
+        } else {
+            format!("-{n}")
+        };
+        let path = backups.join(format!("{name}.{stamp}{suffix}.bak"));
+        match fs.write_new(&path, original) {
+            Ok(()) => {
+                let back = fs.read(&path).inspect_err(|_| {
+                    let _ = fs.remove(&path);
+                });
+                let back = back.map_err(|e| fail(&e))?;
+                if back.len() != original.len() || hash_of(&back) != hash_of(original) {
+                    let _ = fs.remove(&path);
+                    return Err(fail(&"the backup did not read back the same"));
+                }
+                return Ok(path);
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => last = Some(e),
+            Err(e) => {
+                // A write that failed halfway leaves a file named like a backup: never keep it.
+                let _ = fs.remove(&path);
+                return Err(fail(&e));
+            }
+        }
+    }
+    Err(fail(&last.map_or_else(
+        || "no free backup name".to_owned(),
+        |e| e.to_string(),
+    )))
+}
+
 /// Per row: what the file already holds decides `Unchanged` and `Changed` (the row's `base`);
 /// the rest are the rows to splice.
-fn judge(
+pub(crate) fn judge(
     doc: &IniDoc,
     now: &SettingsTable,
     rows: &[SettingWrite],

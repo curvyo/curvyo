@@ -1,6 +1,6 @@
 // The rows of the Settings tab (`specs/3q0n-machine-setup-and-jog` UX notes 1.3, 1.6, 1.7, 1.8):
 // name, `$n`, the value control of its kind, and the revert press of a changed row.
-import { Lock, Undo2 } from "lucide-react";
+import { Lock, TriangleAlert, Undo2 } from "lucide-react";
 import { useState } from "react";
 
 import { EntryField } from "@/components/panel/EntryField";
@@ -136,12 +136,13 @@ export function SettingRowView({
   // A locked row has no field; its pending change can still be dropped (UX 3.3).
   const canRevert = row.changed && (row.editable || row.locked);
   return (
-    <li className="flex h-8 items-center gap-1" data-setting={row.key}>
+    <>
+    <li className="flex h-8 items-center gap-1" data-setting={row.key} aria-describedby={row.detail ? `${row.key}-detail` : undefined}>
       <span className="flex w-3 shrink-0 justify-center">{row.changed ? <span aria-hidden className={DOT} /> : null}</span>
       <span id={`${row.key}-name`} className={`min-w-0 truncate text-sm text-[var(--toolbar-icon)] ${row.invalid ? "text-[var(--field-invalid)]" : ""}`}>
         {row.name}
       </span>
-      <span className="shrink-0 text-[11px] text-[var(--panel-muted-fg)]">{row.key}</span>
+      <span className="shrink-0 text-[11px] text-[var(--panel-muted-fg)]">{row.code ?? row.key}</span>
       <RowNote row={row} />
       <span className="ml-auto flex shrink-0 items-center justify-end">{control}</span>
       {/* The lock takes the slot of the revert; a locked row with a pending change has both. */}
@@ -167,5 +168,12 @@ export function SettingRowView({
         </span>
       ) : null}
     </li>
+    {row.detail ? (
+      <li id={`${row.key}-detail`} className="flex items-center gap-1 pl-4 text-xs text-[var(--panel-muted-fg)]">
+        <TriangleAlert size={12} aria-hidden />
+        {row.detail}
+      </li>
+    ) : null}
+    </>
   );
 }

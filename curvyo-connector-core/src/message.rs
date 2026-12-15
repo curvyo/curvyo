@@ -329,6 +329,15 @@ impl ErrorCode {
     ];
 }
 
+/// A line of detail under one row of a file source's table.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RowNote {
+    /// The row.
+    pub key: SettingKey,
+    /// The words.
+    pub text: String,
+}
+
 /// One protocol message, one JSON object `{ "type": "<Name>", ... }`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type")]
@@ -799,6 +808,10 @@ pub enum Message {
         /// Why a file source has no rows (no `ini` path, unreadable file); left out otherwise.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cause: Option<String>,
+        /// A line of detail under a row of a file source (a Duet `config.g` parameter another
+        /// file sets again, S10c-C2); left out when none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        notes: Vec<RowNote>,
     },
     /// Answer to `ReadPoints`, to the asking connection alone.
     PointsRead {

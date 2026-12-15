@@ -21,10 +21,15 @@ pub struct VirtualTcp {
 
 impl VirtualTcp {
     pub fn start() -> Self {
+        Self::start_with(GrblSettings::default())
+    }
+
+    /// A machine whose settings are `settings` from the start.
+    pub fn start_with(settings: GrblSettings) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         let port = listener.local_addr().unwrap().port();
-        let grbl = Arc::new(Mutex::new(VirtualGrbl::new(GrblSettings::default())));
+        let grbl = Arc::new(Mutex::new(VirtualGrbl::new(settings)));
         let received = Arc::new(Mutex::new(Vec::new()));
         let stop = Arc::new(AtomicBool::new(false));
         let (rec, s) = (Arc::clone(&received), Arc::clone(&stop));

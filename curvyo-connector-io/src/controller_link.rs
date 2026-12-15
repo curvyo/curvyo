@@ -11,7 +11,9 @@ use std::time::{Duration, Instant};
 
 use crate::grbl::Timing;
 use crate::grbl::controller::SAFETY;
-use crate::hub::{Hub, LinuxcncSettings, TcpSettings};
+use crate::hub::{
+    DuetSettings, Hub, LinuxcncSettings, SmoothieLink, SmoothieSettings, TcpSettings,
+};
 
 #[cfg(feature = "serial")]
 use crate::hub::SerialSettings;
@@ -43,6 +45,11 @@ pub(crate) enum Endpoint {
     Tcp(TcpSettings),
     /// A `linuxcncrsh` socket; the controller exists already, the link only speaks for it.
     Linuxcnc(LinuxcncSettings),
+    /// A Smoothieware console, over a serial port or a socket; as `LinuxCNC`, the controller
+    /// exists already.
+    Smoothie(SmoothieSettings),
+    /// A Duet's web interface; as `LinuxCNC`, the controller exists already.
+    Duet(DuetSettings),
 }
 
 impl Endpoint {
@@ -53,6 +60,8 @@ impl Endpoint {
             Self::Serial(serial) => serial.port.clone(),
             Self::Tcp(tcp) => tcp.link_name(),
             Self::Linuxcnc(l) => l.tcp.link_name(),
+            Self::Smoothie(s) => s.link_name(),
+            Self::Duet(d) => d.tcp.link_name(),
         }
     }
 
@@ -62,6 +71,11 @@ impl Endpoint {
             Self::Serial(serial) => serial.timing,
             Self::Tcp(tcp) => tcp.timing,
             Self::Linuxcnc(l) => l.tcp.timing,
+            Self::Smoothie(s) => match &s.link {
+                SmoothieLink::Serial(serial) => serial.timing,
+                SmoothieLink::Tcp(tcp) => tcp.timing,
+            },
+            Self::Duet(d) => d.tcp.timing,
         }
     }
 
@@ -72,6 +86,8 @@ impl Endpoint {
             Self::Serial(serial) => serial.port.clone(),
             Self::Tcp(_) => "the network machine".to_owned(),
             Self::Linuxcnc(_) => "LinuxCNC".to_owned(),
+            Self::Smoothie(_) => "Smoothieware".to_owned(),
+            Self::Duet(_) => "the Duet".to_owned(),
         }
     }
 
@@ -82,7 +98,8 @@ impl Endpoint {
             Self::Serial(serial) => serial.cutter.is_none(),
             Self::Tcp(_) => true,
             // No GRBL reset byte into `linuxcncrsh`: nothing is written to a lost link (S10a-C9).
-            Self::Linuxcnc(_) => false,
+            // The same for Smoothieware and the Duet: GRBL's reset byte is not theirs to take.
+            Self::Linuxcnc(_) | Self::Smoothie(_) | Self::Duet(_) => false,
         }
     }
 
@@ -92,6 +109,17 @@ impl Endpoint {
             Self::Serial(serial) => crate::serial_link::open(serial),
             Self::Tcp(tcp) => crate::tcp_link::open(tcp),
             Self::Linuxcnc(l) => crate::tcp_link::open(&l.tcp),
+            Self::Smoothie(s) => match &s.link {
+                #[cfg(feature = "serial")]
+                SmoothieLink::Serial(serial) => crate::serial_link::open(serial),
+                #[cfg(not(feature = "serial"))]
+                SmoothieLink::Serial(serial) => Err(OpenProblem {
+                    detail: "This build has no serial ports".to_owned(),
+                    notice: format!("{}: this build has no serial ports", serial.port),
+                }),
+                SmoothieLink::Tcp(tcp) => crate::tcp_link::open(tcp),
+            },
+            Self::Duet(d) => crate::tcp_link::open(&d.tcp),
         }
     }
 
@@ -101,7 +129,9 @@ impl Endpoint {
             #[cfg(feature = "serial")]
             Self::Serial(serial) => hub.attach_serial(serial, now),
             Self::Tcp(tcp) => hub.attach_tcp(tcp, now),
-            Self::Linuxcnc(l) => hub.attach_linuxcnc(l),
+            Self::Linuxcnc(l) => hub.attach_linked(&l.tcp.link_name(), now),
+            Self::Smoothie(s) => hub.attach_linked(&s.link_name(), now),
+            Self::Duet(d) => hub.attach_linked(&d.tcp.link_name(), now),
         }
     }
 }

@@ -30,6 +30,12 @@ fn lines_after(bytes: &[u8], from: usize) -> Vec<String> {
         .collect()
 }
 
+/// Whether the last lines are `M5` and `M9`; status polls `?` sent after them do not count.
+fn ends_with_m5_m9(text: &str) -> bool {
+    text.trim_end_matches(|c: char| c == '?' || c.is_whitespace())
+        .ends_with("M5\nM9")
+}
+
 fn fire(c: &mut Connection, s: u32, dwell_ms: u32) {
     c.send(&Message::FireTest { s, dwell_ms }).unwrap();
 }
@@ -199,11 +205,11 @@ fn s12_c06_stop_resets_and_the_last_bytes_contain_m5() {
         wait_pulsing(c);
         c.send(&Message::Stop).unwrap();
         answer(c);
-        wait_bytes(pty, |b| text_since(b, mark).ends_with("M9\n"));
+        wait_bytes(pty, |b| ends_with_m5_m9(&text_since(b, mark)));
         let bytes = sent(pty);
         assert!(bytes[mark..].contains(&RESET));
         let tail = String::from_utf8_lossy(&bytes[mark..]).into_owned();
-        assert!(tail.trim_end().ends_with("M5\nM9"), "{tail:?}");
+        assert!(ends_with_m5_m9(&tail), "{tail:?}");
         assert!(spindle_off(pty));
     });
 }
@@ -217,7 +223,7 @@ fn s12_c06_the_holders_connection_closing_stops_the_step_with_m5() {
         wait_pulsing(c);
         // The connection ends while the step runs: the connector stops it on its own.
         c.close();
-        wait_bytes(pty, |b| text_since(b, mark).trim_end().ends_with("M5\nM9"));
+        wait_bytes(pty, |b| ends_with_m5_m9(&text_since(b, mark)));
         assert!(spindle_off(pty));
     });
 }
@@ -237,7 +243,7 @@ fn s12_c06_a_door_opened_during_the_step_stops_it_with_m5() {
             matches!(outcome, FireOutcome::Failed { .. } | FireOutcome::Stopped),
             "{outcome:?}"
         );
-        wait_bytes(pty, |b| text_since(b, mark).trim_end().ends_with("M5\nM9"));
+        wait_bytes(pty, |b| ends_with_m5_m9(&text_since(b, mark)));
         assert!(spindle_off(pty));
     });
 }
@@ -259,7 +265,7 @@ fn s12_c06_a_block_that_does_not_end_in_time_is_stopped_and_ends_with_m5() {
                 detail: "The pulse did not end".to_owned()
             }
         );
-        wait_bytes(pty, |b| text_since(b, mark).trim_end().ends_with("M5\nM9"));
+        wait_bytes(pty, |b| ends_with_m5_m9(&text_since(b, mark)));
         assert!(sent(pty)[mark..].contains(&RESET));
         assert!(spindle_off(pty));
     });
@@ -280,7 +286,7 @@ fn s12_c06_a_feed_hold_during_the_step_stops_it_with_m5() {
             matches!(outcome, FireOutcome::Failed { .. } | FireOutcome::Stopped),
             "{outcome:?}"
         );
-        wait_bytes(pty, |b| text_since(b, mark).trim_end().ends_with("M5\nM9"));
+        wait_bytes(pty, |b| ends_with_m5_m9(&text_since(b, mark)));
         assert!(spindle_off(pty));
     });
 }

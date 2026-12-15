@@ -41,6 +41,13 @@ pub struct RowView {
     pub lock: Option<String>,
     /// "not written" (a pending change on a locked row) or "locked, not changed".
     pub note: Option<&'static str>,
+    /// The key as its file writes it, the secondary text of a file source's row (`M92 X`,
+    /// `[AXIS_X] MAX_VELOCITY`); left out for GRBL, whose secondary text is the `$n`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// The line of detail under the row (a Duet parameter another file sets again).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 /// One group of rows.
@@ -121,7 +128,8 @@ pub struct PaneView {
     pub info: Option<String>,
     /// The diff in place of the table, when it is open (UX 19.4).
     pub review: Option<super::file_source::ReviewView>,
-    /// The state line "Takes effect after `LinuxCNC` restarts", once a row was written.
+    /// The state line "Takes effect after `LinuxCNC` restarts" (or a reset, a restart), once a
+    /// row was written.
     pub restart_line: Option<&'static str>,
 }
 
@@ -182,6 +190,8 @@ pub(super) fn row_of(model: &SettingsModel, key: &SettingKey, owner: bool, axes:
             Some(_) if model.not_changed.contains(key) => Some("locked, not changed"),
             _ => None,
         },
+        code: None,
+        detail: None,
     }
 }
 
@@ -281,10 +291,11 @@ pub(super) fn build(model: &SettingsModel, link: &Link) -> PaneView {
         info: model
             .cause
             .clone()
-            .filter(|c| c == curvyo_connector_core::NEEDS_ADAPTER),
+            .filter(|c| c == model.source.unreachable_words()),
         review: model.review_view(link),
         restart_line: (model.is_file() && !model.restart.is_empty())
-            .then_some("Takes effect after LinuxCNC restarts"),
+            .then(|| model.source.takes_effect_line())
+            .flatten(),
     }
 }
 

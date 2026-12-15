@@ -24,7 +24,20 @@ export interface SettingRow {
   /** The glyph's accessible name and tooltip: who locked it and when. */
   lock: string | null;
   /** "not written" or "locked, not changed" beside `$n`. */
-  note: "not written" | "locked, not changed" | "twice in the file" | "over several lines" | "after restart" | null;
+  note:
+    | "not written"
+    | "locked, not changed"
+    | "twice in the file"
+    | "over several lines"
+    | "has a checksum"
+    | "inside an if or while"
+    | "after restart"
+    | "after reset"
+    | null;
+  /** The key as its file writes it (`M92 X`), the secondary text of a file source's row. */
+  code?: string | null;
+  /** A line of detail under the row (a Duet parameter another file sets again). */
+  detail?: string | null;
 }
 
 export interface SettingGroup {
@@ -87,10 +100,15 @@ export function decodeProgramLimit(text: string): ProgramLimit | null {
   }
 }
 
+/** Where a table is from: the `$` table, or a file (slices 10a to 10c). */
+export type SettingsSourceName = "grbl" | "linuxcnc_ini" | "smoothie_config" | "duet_config_g";
+
 /** The diff of a file source in place of the table (slice 10a, UX 19.4). */
 export interface ReviewView {
   name: string;
   diff: string;
+  /** A per-key source (Smoothieware) shows these instead of the diff. */
+  keys?: { key: string; from: string; to: string }[];
   backup: string;
   count: number;
   confirm: SettingsControl;
@@ -108,12 +126,12 @@ export interface SettingsView {
   /** The Program group; `null` for a machine of another family. */
   program: ProgramView | null;
   /** Where the table is from; absent from an older session. */
-  source?: "grbl" | "linuxcnc_ini";
+  source?: SettingsSourceName;
   /** A quiet cause line (a file source without rows). */
   info?: string | null;
   /** The diff standing in place of the table, when open. */
   review?: ReviewView | null;
-  /** "Takes effect after LinuxCNC restarts" once a row was written. */
+  /** "Takes effect after LinuxCNC restarts" (a reset, a restart) once a row was written. */
   restart_line?: string | null;
 }
 
@@ -156,9 +174,10 @@ export type SettingsReadAnswer =
       kind: "read";
       settings: unknown;
       table?: Record<string, string>;
-      source?: "grbl" | "linuxcnc_ini";
+      source?: SettingsSourceName;
       file?: SettingsFileText | null;
       cause?: string | null;
+      notes?: { key: string; text: string }[];
       locks?: { key: string; by?: string | null; at?: string | null }[];
     }
   | { kind: "notAvailable"; why: "kind" | "oldConnector" | "maintenance" }

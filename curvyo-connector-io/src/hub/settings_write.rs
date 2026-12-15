@@ -40,8 +40,11 @@ impl Hub {
     ) -> WriteStart {
         let mut inner = self.lock();
         let mut split = Self::split_locked(&inner, rows);
-        if split.open.is_empty() && !(split.locked.is_empty() && split.refused.is_empty()) {
-            // Every row is locked or out of range: nothing goes to the controller, whatever its state.
+        let judged =
+            !(split.locked.is_empty() && split.refused.is_empty() && split.unchanged.is_empty());
+        if split.open.is_empty() && judged {
+            // Every row is locked, out of range or kept: nothing goes to the controller, whatever
+            // its state.
             let results = split.merge(Vec::new());
             let table = inner.known.clone();
             return WriteStart::Answer(Box::new(Message::SettingsWritten {

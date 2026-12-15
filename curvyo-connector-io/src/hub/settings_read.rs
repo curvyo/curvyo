@@ -59,17 +59,25 @@ impl Hub {
                     source: SettingsSource::Grbl,
                     file: None,
                     cause: None,
+                    notes: Vec::new(),
                 }
             }
-            Event::FileSettingsRead { table, file, cause } => {
+            Event::FileSettingsRead {
+                source,
+                table,
+                file,
+                cause,
+                notes,
+            } => {
                 inner.known = table.clone();
                 Message::SettingsRead {
                     settings: curvyo_connector_core::ControllerSettings::from_table(&table),
                     table,
                     locks: inner.lock_list(),
-                    source: SettingsSource::LinuxcncIni,
+                    source,
                     file,
                     cause,
+                    notes,
                 }
             }
             Event::SettingsNotRead(text) => error(ErrorCode::NotRead, text),

@@ -1,0 +1,11 @@
+format = 9
+name = "laser"
+
+[controller]
+kind = "smoothie-tcp"
+host = "192.168.1.40"
+port = 23
+config_file = "/sd/config.txt"
+
+[locks]
+"smoothie:alpha_steps_per_mm" = {}

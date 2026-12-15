@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{
-    ControllerSettings, ErrorCode, Message, SettingLock, SettingResult, SettingWrite,
+    ControllerSettings, ErrorCode, Message, RowNote, SettingLock, SettingResult, SettingWrite,
     SettingsSource, SettingsTable, WriteReason,
     ini::{FileHash, SettingsFile},
 };
@@ -47,12 +47,14 @@ pub(crate) enum ReadAnswer {
         table: SettingsTable,
         /// The settings locked at the connector (ADR xw54); empty from an older connector.
         locks: Vec<SettingLock>,
-        /// Where the table is from (`grbl`, `linuxcnc_ini`).
+        /// Where the table is from (`grbl`, `linuxcnc_ini`, `smoothie_config`, `duet_config_g`).
         source: SettingsSource,
         /// The INI file of a file source, as read.
         file: Option<SettingsFile>,
         /// Why a file source has no rows.
         cause: Option<String>,
+        /// A line of detail under a row of a file source (a Duet parameter another file sets).
+        notes: Vec<RowNote>,
     },
     /// No read is possible, and that is no error.
     NotAvailable { why: Unavailable },
@@ -72,6 +74,7 @@ pub(crate) fn answer_of(message: Message) -> Option<ReadAnswer> {
             source,
             file,
             cause,
+            notes,
         } => ReadAnswer::Read {
             settings: Box::new(settings),
             table,
@@ -79,6 +82,7 @@ pub(crate) fn answer_of(message: Message) -> Option<ReadAnswer> {
             source,
             file,
             cause,
+            notes,
         },
         Message::Error { code, message } => match code {
             ErrorCode::WrongState => ReadAnswer::Refused { message },

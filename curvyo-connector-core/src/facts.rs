@@ -32,6 +32,10 @@ pub enum FactColumn {
     Grbl,
     /// `LinuxCNC` over `linuxcncrsh`.
     Linuxcnc,
+    /// Smoothieware over its console.
+    Smoothie,
+    /// A Duet, read through its object model.
+    Duet,
 }
 
 /// What a controller says of a fact.
@@ -77,17 +81,58 @@ pub const FACTS: [(Fact, Report, Report); 8] = [
     (Fact::Brake, NotReported, NotReported),
 ];
 
+/// The table of the two firmware kinds of slices 10b and 10c: a fact, then its Smoothieware cell
+/// (`M114` position, `M119` endstops and probe) and its Duet cell (the object model, `M409`). The
+/// field names are the documentation's (smoothieware.org, docs.duet3d.com) and **unverified**
+/// until the machine simulator (issue 58) shows them (ADR xc9v, Risks); a fact the documentation
+/// gives no field for is `NotReported`.
+pub const FACTS_FIRMWARE: [(Fact, Report, Report); 8] = [
+    (Fact::Stopped, NotReported, Reported("M409 state.status")),
+    (
+        Fact::Position,
+        Reported("M114"),
+        Reported("M409 move.axes[].machinePosition"),
+    ),
+    (
+        Fact::Spindle,
+        NotReported,
+        Reported("M409 spindles[].state"),
+    ),
+    (Fact::MotorsEnergised, NotReported, NotReported),
+    (
+        Fact::ToolInSpindle,
+        NotReported,
+        Reported("M409 state.currentTool"),
+    ),
+    (
+        Fact::ProbePin,
+        Reported("M119 probe line"),
+        Reported("M409 sensors.probes[].value"),
+    ),
+    (
+        Fact::DoorOrEstop,
+        NotReported,
+        Reported("M409 state.status halted"),
+    ),
+    (Fact::Brake, NotReported, NotReported),
+];
+
 /// What `column` reports of `fact`.
 #[must_use]
 pub fn report_of(column: FactColumn, fact: Fact) -> Report {
-    // invariant: every fact has a row in FACTS (a test walks the enum's variants).
-    FACTS.iter().find(|(f, _, _)| *f == fact).map_or(
-        NotReported,
-        |(_, grbl, linuxcnc)| match column {
-            FactColumn::Grbl => *grbl,
-            FactColumn::Linuxcnc => *linuxcnc,
-        },
-    )
+    // invariant: every fact has a row in FACTS and in FACTS_FIRMWARE (a test walks the enum).
+    let first = |table: &[(Fact, Report, Report)], second: bool| {
+        table
+            .iter()
+            .find(|(f, _, _)| *f == fact)
+            .map_or(NotReported, |(_, a, b)| if second { *b } else { *a })
+    };
+    match column {
+        FactColumn::Grbl => first(&FACTS, false),
+        FactColumn::Linuxcnc => first(&FACTS, true),
+        FactColumn::Smoothie => first(&FACTS_FIRMWARE, false),
+        FactColumn::Duet => first(&FACTS_FIRMWARE, true),
+    }
 }
 
 #[cfg(test)]

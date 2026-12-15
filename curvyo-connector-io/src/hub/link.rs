@@ -9,15 +9,17 @@ use curvyo_connector_core::{Event, LogLevel, StartRule, State};
 use curvyo_connector_core::ControllerConfig;
 
 use super::{
-    ControllerChoice, Exchange, Hub, HubMode, Inner, LinuxcncSettings, SerialSettings, TcpSettings,
-    UsbSettings, machine_for,
+    ControllerChoice, Exchange, Hub, HubMode, Inner, SerialSettings, TcpSettings, UsbSettings,
+    machine_for,
 };
 use crate::controller::Controller;
+use crate::duet::DuetController;
 use crate::fake_controller::FakeController;
 use crate::gpgl::GpglController;
 use crate::grbl::GrblController;
 use crate::hpgl::HpglController;
 use crate::linuxcnc::LinuxcncController;
+use crate::smoothie::SmoothieController;
 
 impl Hub {
     /// Lets the controller run up to `now` with nothing read (the fake controller's pace).
@@ -131,16 +133,26 @@ impl Hub {
         ));
     }
 
-    /// The `linuxcncrsh` socket opened: the controller, which exists since the configuration was
-    /// installed, speaks its hello and enable lines. A thread a new configuration replaced
-    /// attaches nothing.
-    pub fn attach_linuxcnc(&self, settings: &LinuxcncSettings) {
+    /// The `linuxcncrsh` socket opened (`attach_linked` for `LinuxCNC`'s link name).
+    pub fn attach_linuxcnc(&self, settings: &super::LinuxcncSettings) {
+        self.attach_linked(&settings.tcp.link_name(), Instant::now());
+    }
+
+    /// The link of a controller that exists from the start (`LinuxCNC`, Smoothieware, Duet)
+    /// named `link_name` opened: the controller speaks for it. A thread a new configuration
+    /// replaced attaches nothing.
+    pub fn attach_linked(&self, link_name: &str, now: Instant) {
         let mut inner = self.lock();
-        if inner.serial_port.as_deref() != Some(settings.tcp.link_name().as_str()) {
+        if inner.serial_port.as_deref() != Some(link_name) {
             return;
         }
-        if let Some(controller) = inner.controller.as_mut() {
-            controller.link(true);
+        let events = inner
+            .controller
+            .as_mut()
+            .map(|c| c.link(true))
+            .unwrap_or_default();
+        for event in events {
+            self.apply(&mut inner, event, now, &mut Vec::new());
         }
     }
 
@@ -174,10 +186,15 @@ impl Hub {
         if inner.serial_port.as_deref() == Some(port) && file_source {
             // LinuxCNC's settings are a file: the controller stays, only its link is gone.
             let _ = inner.notices.send_at(LogLevel::Warn, notice);
-            if let Some(controller) = inner.controller.as_mut() {
-                controller.link(false);
-            }
+            let events = inner
+                .controller
+                .as_mut()
+                .map(|c| c.link(false))
+                .unwrap_or_default();
             inner.pending_write.clear();
+            for event in events {
+                self.apply(&mut inner, event, now, &mut Vec::new());
+            }
             return;
         }
         if inner.serial_port.as_deref() == Some(port) && inner.controller.is_some() {
@@ -280,6 +297,8 @@ pub(super) fn serial_port_of(choice: &ControllerChoice) -> Option<String> {
         ControllerChoice::Tcp(tcp) => Some(tcp.link_name()),
         ControllerChoice::Usb(usb) => Some(usb.link_name()),
         ControllerChoice::Linuxcnc(l) => Some(l.tcp.link_name()),
+        ControllerChoice::Smoothie(s) => Some(s.link_name()),
+        ControllerChoice::Duet(d) => Some(d.tcp.link_name()),
         _ => None,
     }
 }
@@ -306,6 +325,26 @@ pub(super) fn controller_of(
                 )
             }),
             crate::linuxcnc::utc_stamp(),
+        ))),
+        ControllerChoice::Smoothie(s) => Some(Box::new(SmoothieController::new(
+            &s.link_name(),
+            &s.config_file,
+            Box::new(crate::settings_file::RealFs),
+            crate::file_settings::backup_dir(state_dir, machine),
+            crate::file_settings::utc_stamp(),
+        ))),
+        ControllerChoice::Duet(d) => Some(Box::new(DuetController::new(
+            &d.tcp.link_name(),
+            &d.tcp.host,
+            d.config_g.as_ref().map(|path| {
+                crate::settings_file::IniStore::for_source(
+                    curvyo_connector_core::SettingsSource::DuetConfigG,
+                    Box::new(crate::settings_file::RealFs),
+                    path.clone(),
+                    crate::file_settings::backup_dir(state_dir, machine),
+                )
+            }),
+            crate::file_settings::utc_stamp(),
         ))),
         _ => None,
     }

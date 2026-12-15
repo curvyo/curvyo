@@ -338,7 +338,7 @@ impl CatalogueEntry {
 pub fn out_of_range(key: &SettingKey, value: &WriteValue) -> Option<String> {
     if key.kind().source().is_file() {
         // Only the numeric keys the catalogue maps are written; any other key of a file is read-only.
-        return match crate::settings_catalogue_ini::ini_entry_of(key) {
+        return match crate::file_catalogue::file_entry_of(key) {
             Some(entry) => entry.check(value.as_str()).err(),
             None => Some(crate::ini::NOT_NUMERIC.to_owned()),
         };

@@ -243,8 +243,16 @@ impl Rig {
         self.machine.grbl.lock().unwrap().receive(bytes);
     }
 
+    /// Moves the head behind the connector's back. The move's `ok` is taken here and dropped: had
+    /// the machine thread sent it, the connector would read an answer to a line it never wrote,
+    /// and when it lands after a leg's fresh report it is taken as the leg's answer.
     fn goto(&self, to: [f64; 3]) {
-        self.receive(format!("G53 G0 X{} Y{} Z{}\n", to[0], to[1], to[2]).as_bytes());
+        {
+            let mut g = self.machine.grbl.lock().unwrap();
+            g.receive(format!("G53 G0 X{} Y{} Z{}\n", to[0], to[1], to[2]).as_bytes());
+            let out = g.advance(0.0);
+            assert_eq!(out, b"ok\r\n", "{}", String::from_utf8_lossy(&out));
+        }
         until_real(|| {
             let p = self.machine.pos();
             (0..3).all(|i| (p[i] - to[i]).abs() < 1e-3)

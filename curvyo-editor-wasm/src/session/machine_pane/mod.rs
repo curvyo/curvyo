@@ -90,8 +90,10 @@ pub struct SettingsModel {
     cause: Option<String>,
     /// The diff stands in place of the table.
     review: bool,
-    /// The rows of a file written since the connector read it: "after restart".
+    /// The rows of a file written since the connector read it: "after restart" or "after reset".
     restart: BTreeSet<SettingKey>,
+    /// The line of detail under a row of a file source (a Duet parameter another file sets).
+    notes: BTreeMap<SettingKey, String>,
 }
 
 /// The models of every profile the pane was opened for.
@@ -126,6 +128,8 @@ struct ReadAnswer {
     file: Option<SettingsFile>,
     #[serde(default)]
     cause: Option<String>,
+    #[serde(default)]
+    notes: Vec<curvyo_connector_core::RowNote>,
 }
 
 /// What a write answer carries.
@@ -304,13 +308,18 @@ impl Session {
         model.cause.clone_from(&answer.cause);
         model.file.clone_from(&answer.file);
         model.restart.clear();
+        model.notes = answer
+            .notes
+            .iter()
+            .map(|n| (n.key.clone(), n.text.clone()))
+            .collect();
         if old {
             model.failure = Some("The connector is too old to list the settings.".to_owned());
         } else {
             model.failure = answer
                 .cause
                 .clone()
-                .filter(|c| c != curvyo_connector_core::NEEDS_ADAPTER);
+                .filter(|c| c != answer.source.unreachable_words());
             model.locks = locks::from_read(answer.locks);
             model.not_changed.clear();
             model.read = Some(Read {
@@ -398,7 +407,7 @@ impl Session {
             return serde_json::json!({ "error": "Not a setting" }).to_string();
         };
         let text = text.trim();
-        let checked = match (entry_of(&key), curvyo_connector_core::ini_entry_of(&key)) {
+        let checked = match (entry_of(&key), curvyo_connector_core::file_entry_of(&key)) {
             (_, Some(entry)) => entry.check(text).map(|v| v.as_text()),
             (Some(entry), _) => entry.check(text).map(|v| v.as_text()),
             _ if key.kind().source().is_file() => {
@@ -617,6 +626,8 @@ mod change_setup_tests;
 mod changer_setup_tests;
 #[cfg(test)]
 mod devices_tests;
+#[cfg(test)]
+mod file_source_firmware_tests;
 #[cfg(test)]
 mod file_source_tests;
 #[cfg(test)]

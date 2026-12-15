@@ -38,6 +38,7 @@ fn the_read_request_answer_and_errors_match_their_goldens() {
                 source: curvyo_connector_core::SettingsSource::Grbl,
                 file: None,
                 cause: None,
+                notes: Vec::new(),
             },
         ),
         (

@@ -12,7 +12,9 @@ use crate::axis_values::{Acceleration, AxisValues};
 use crate::jog::Feed;
 use crate::message::ControllerSettings;
 use crate::millimetres::Millimetres;
-use crate::settings_source::{INI_PREFIX, KeyKind, is_ini_word};
+use crate::settings_source::{
+    DUET_PREFIX, INI_PREFIX, KeyKind, SMOOTHIE_PREFIX, is_duet_code, is_ini_word, is_smoothie_key,
+};
 
 /// Half of GRBL's last printed digit (three decimals): two numbers closer than this are one value,
 /// so `0.010` and `0.01` do not differ.
@@ -77,9 +79,31 @@ impl SettingKey {
         Self(format!("{INI_PREFIX}{section}.{name}"))
     }
 
+    /// The key of the Smoothieware config key `name`: `smoothie:alpha_steps_per_mm`.
+    #[must_use]
+    pub fn of_smoothie(name: &str) -> Self {
+        Self(format!("{SMOOTHIE_PREFIX}{name}"))
+    }
+
+    /// The key of parameter `letter` of the Duet code `code`: `duet:M92.X`.
+    #[must_use]
+    pub fn of_duet(code: &str, letter: char) -> Self {
+        Self(format!("{DUET_PREFIX}{code}.{letter}"))
+    }
+
     /// What the key names, from its text alone.
     #[must_use]
     pub fn kind(&self) -> KeyKind {
+        if let Some(rest) = self.0.strip_prefix(SMOOTHIE_PREFIX) {
+            return KeyKind::Smoothie(rest.to_owned());
+        }
+        if let Some(rest) = self.0.strip_prefix(DUET_PREFIX) {
+            let (code, letter) = rest.rsplit_once('.').unwrap_or((rest, "?"));
+            return KeyKind::Duet {
+                code: code.to_owned(),
+                letter: letter.chars().next().unwrap_or('?'),
+            };
+        }
         if let Some(rest) = self.0.strip_prefix(INI_PREFIX) {
             let (section, name) = rest.split_once('.').unwrap_or((rest, ""));
             return KeyKind::Ini {
@@ -128,6 +152,25 @@ impl FromStr for SettingKey {
             return match rest.split_once('.') {
                 Some((section, key)) if is_ini_word(section) && is_ini_word(key) => {
                     Ok(Self::of_ini(section, key))
+                }
+                _ => Err(SettingError::Key(text.to_owned())),
+            };
+        }
+        if let Some(rest) = name.strip_prefix(SMOOTHIE_PREFIX) {
+            return if is_smoothie_key(rest) {
+                Ok(Self::of_smoothie(rest))
+            } else {
+                Err(SettingError::Key(text.to_owned()))
+            };
+        }
+        if let Some(rest) = name.strip_prefix(DUET_PREFIX) {
+            return match rest.rsplit_once('.') {
+                Some((code, letter))
+                    if is_duet_code(code)
+                        && letter.len() == 1
+                        && letter.bytes().all(|b| b.is_ascii_uppercase()) =>
+                {
+                    Ok(Self::of_duet(code, letter.chars().next().unwrap_or('X')))
                 }
                 _ => Err(SettingError::Key(text.to_owned())),
             };
