@@ -283,3 +283,72 @@ fn a_stepped_run_equals_the_one_shot_run() {
         }
     }
 }
+
+fn laser(contrast_pct: u8, base: Option<[i16; 3]>) -> PixelStep {
+    PixelStep::LaserGrey {
+        radius: SubPx(32),
+        contrast_pct,
+        base,
+    }
+}
+
+/// `specs/cb8k` criteria 3 and 4: Laser grey is the grey turn; at 0 % it gives the luminance (or
+/// the Channel mix grey of its base) byte for byte, and on a grey plane it changes nothing.
+#[test]
+fn laser_grey_is_the_grey_turn_and_at_zero_the_base_grey() {
+    let img = image();
+    let luma = run_steps(&img, &[laser(0, None)]);
+    assert_eq!(luma, Adjusted::Grey(GreyPlane::of_rgba(&img)));
+    let mix = PixelStep::ChannelMix {
+        weights: [100, 0, 0],
+    };
+    assert_eq!(
+        run_steps(&img, &[laser(0, Some([100, 0, 0]))]),
+        run_steps(&img, &[mix])
+    );
+    let levels = PixelStep::Levels {
+        black_pct: 0,
+        white_pct: 100,
+        gamma_centi: 100,
+    };
+    assert_eq!(
+        run_steps(&img, &[levels, laser(100, None)]),
+        run_steps(&img, &[levels]),
+        "nothing on a grey plane"
+    );
+    assert_ne!(run_steps(&img, &[laser(100, None)]), luma);
+}
+
+/// `specs/cb8k` criterion 15 and L2: Laser grey worked in bands of one row is the one-shot
+/// picture, after a per-channel Denoise too; at index 0 the run holds the channels and the grey.
+#[test]
+fn laser_grey_in_bands_is_the_one_shot_picture() {
+    let img = noisy(40, 24);
+    let denoise = PixelStep::Denoise {
+        strength_pct: 40,
+        detail_pct: 50,
+    };
+    let steps = [denoise, laser(80, None)];
+    let mut run = AdjustRun::new(&img, &steps);
+    let mut calls = 0;
+    while !run.advance(1) {
+        calls += 1;
+    }
+    assert!(calls > 24, "{calls}");
+    assert_eq!(run.finish(), run_steps(&img, &steps));
+    assert_eq!(step_bytes(100, &[laser(60, None)], 0), 800);
+    assert_eq!(
+        step_bytes(100, &[PixelStep::ChannelMix { weights: [1, 1, 1] }], 0),
+        800
+    );
+    let levels = PixelStep::Levels {
+        black_pct: 0,
+        white_pct: 100,
+        gamma_centi: 100,
+    };
+    assert_eq!(
+        step_bytes(100, &[levels], 0),
+        600,
+        "read grey from the source"
+    );
+}

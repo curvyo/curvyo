@@ -138,6 +138,59 @@ fn each_step_and_the_photo_stack_stay_within_their_budgets() {
     });
 }
 
+/// `specs/cb8k` criterion 16 and plan step 0 (b): Laser grey at most 300 ms on 4 Mpx at a
+/// Radius of 4 px (and, measured, 40 px); on a 2 Mpx mip (the preview); the Photo stack with Laser
+/// grey below 1.5 s; the analysis with its chroma pass within 150 + 20 ms.
+#[test]
+#[ignore = "budget benchmark, run in release"]
+fn the_laser_grey_step_stays_within_its_budget() {
+    let image = picture();
+    let ms = Duration::from_millis;
+    let laser = |px: u32| PixelStep::LaserGrey {
+        radius: SubPx(16 * px),
+        contrast_pct: 60,
+        base: None,
+    };
+    timed("laser grey r=4", ms(300), || run_steps(&image, &[laser(4)]));
+    timed("laser grey r=40", ms(300), || run_steps(&image, &[laser(40)]));
+    let mip = WorkingImage {
+        width: 1_414,
+        height: 1_414,
+        pixels: image.pixels[..1_414 * 1_414 * 4].to_vec(),
+        original_size: (1_414, 1_414),
+        truncated: false,
+        animated: false,
+    };
+    timed("laser grey 2 Mpx r=4", ms(100), || run_steps(&mip, &[laser(4)]));
+    timed("analysis with chroma", ms(170), || Analysis::of(&image));
+    timed("photo stack with laser grey", ms(1_500), || {
+        run_steps(
+            &image,
+            &[
+                PixelStep::Denoise {
+                    strength_pct: 25,
+                    detail_pct: 60,
+                },
+                laser(4),
+                PixelStep::Levels {
+                    black_pct: 1,
+                    white_pct: 99,
+                    gamma_centi: 110,
+                },
+                PixelStep::LocalContrast {
+                    radius: SubPx(16 * 100),
+                    amount_pct: 50,
+                },
+                PixelStep::Sharpen {
+                    radius: SubPx(16),
+                    amount_pct: 120,
+                    threshold_pct: 0,
+                },
+            ],
+        )
+    });
+}
+
 /// The work one tick of the host gives an adjustment (`curvyo-laser-core`'s `ADJUST_WORK`).
 const TICK_WORK: u64 = 12_000_000;
 

@@ -1,6 +1,7 @@
 //! Runs a list of pixel steps on a working image (ADR 0073 §3, §7, §9), at once or a band of rows
 //! at a time between the host's ticks (`specs/0135` criterion 13): the adjusted image.
 
+use crate::adjust_laser_grey::LaserGreyRun;
 use crate::adjust_plane::{GreyPlane, luminance, over_white};
 use crate::adjust_result::{
     StoredPixels, denoised, mapped_mask, masked, opaque_over_white, replaced,
@@ -94,6 +95,8 @@ pub struct AdjustRun {
     not_run: Option<usize>,
     /// The stored results the AI steps read.
     results: StoredPixels,
+    /// Laser grey being worked from the three channels (it reads all three and writes the grey).
+    laser: Option<Box<LaserGreyRun>>,
 }
 
 /// The bytes a run holds while step `index` of `steps` is worked on a picture of `pixels`
@@ -103,8 +106,11 @@ pub struct AdjustRun {
 #[must_use]
 pub fn step_bytes(pixels: u64, steps: &[PixelStep], index: usize) -> u64 {
     let planes = match steps.iter().position(|s| !s.per_channel()) {
-        // The three channels and the grey made from them.
-        Some(grey) if grey == index && index > 0 => return 8 * pixels,
+        // The three channels and the grey made from them (at index 0 only a step that builds the
+        // grey itself holds the channels; another one reads the grey straight from the source).
+        Some(grey) if grey == index && (index > 0 || steps[index].builds_grey()) => {
+            return 8 * pixels;
+        }
         Some(grey) if index >= grey => 1,
         _ => 3,
     };
@@ -158,7 +164,7 @@ impl AdjustRun {
         let first_grey = steps.iter().position(|s| !s.per_channel());
         let planes = if steps.is_empty() {
             Planes::Unchanged
-        } else if first_grey == Some(0) && !matches!(steps[0], PixelStep::ChannelMix { .. }) {
+        } else if first_grey == Some(0) && !steps[0].builds_grey() {
             Planes::Grey(GreyPlane::of_rgba(image))
         } else {
             Planes::Channels(Box::new(channels(image)))
@@ -173,6 +179,7 @@ impl AdjustRun {
             meta: (image.original_size, image.truncated, image.animated),
             not_run: fits,
             results: kept,
+            laser: None,
         }
     }
 
@@ -196,6 +203,16 @@ impl AdjustRun {
             if Some(self.next) == self.first_grey
                 && let Planes::Channels(channels) = &self.planes
             {
+                if matches!(self.steps[self.next], PixelStep::LaserGrey { .. }) {
+                    if !self.laser_grey(&mut work) {
+                        return false;
+                    }
+                    self.next += 1;
+                    if work == 0 {
+                        break;
+                    }
+                    continue;
+                }
                 work = work.saturating_sub(CONVERT_WORK * channels[0].pixels());
                 self.planes = Planes::Grey(match self.steps[self.next] {
                     PixelStep::ChannelMix { weights } => mixed_grey(channels, weights),
@@ -237,6 +254,43 @@ impl AdjustRun {
             }
         }
         self.done()
+    }
+
+    /// Works the Laser grey step at `self.next` from the three channels (`specs/cb8k` `adrs.md`
+    /// L2): its base grey is made at the start, then rows; whether it is done, the planes then
+    /// the grey.
+    fn laser_grey(&mut self, work: &mut u64) -> bool {
+        let (
+            Planes::Channels(channels),
+            PixelStep::LaserGrey {
+                radius,
+                contrast_pct,
+                base,
+            },
+        ) = (&self.planes, self.steps[self.next])
+        else {
+            return true;
+        };
+        let run = self.laser.get_or_insert_with(|| {
+            *work = work.saturating_sub(CONVERT_WORK * channels[0].pixels());
+            let grey = base.map_or_else(
+                || grey_of(channels),
+                |weights| mixed_grey(channels, weights),
+            );
+            Box::new(LaserGreyRun::new(
+                channels,
+                grey,
+                radius.round_px(),
+                contrast_pct,
+            ))
+        });
+        if !run.work(channels, work) {
+            return false;
+        }
+        if let Some(done) = self.laser.take() {
+            self.planes = Planes::Grey(done.finish());
+        }
+        true
     }
 
     /// Applies the stored result of `step` to every plane at once (ADR 0077 §3); the work done.

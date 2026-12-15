@@ -99,6 +99,55 @@ pub fn by_name(name: &str) -> WorkingImage {
         "photo" => photo(),
         "graphic" => graphic(),
         "pen" => pen(),
+        "laser_grey_isoluminant_input" => isoluminant(),
+        "laser_grey_patches_input" => patches(),
         _ => panic!("no golden picture {name}"),
     }
+}
+
+/// An opaque picture of `width` x `height` whose pixel `(x, y)` is `colour(x, y)`.
+fn flat(width: u32, height: u32, colour: impl Fn(u32, u32) -> [u8; 3]) -> WorkingImage {
+    let mut pixels = Vec::new();
+    for y in 0..height {
+        for x in 0..width {
+            let [r, g, b] = colour(x, y);
+            pixels.extend_from_slice(&[r, g, b, 255]);
+        }
+    }
+    WorkingImage {
+        width,
+        height,
+        pixels,
+        original_size: (width, height),
+        truncated: false,
+        animated: false,
+    }
+}
+
+/// `specs/cb8k` criterion 5: 400 x 400, left half (255, 0, 0), right half (0, 76, 0), both
+/// luminance 54.
+#[must_use]
+pub fn isoluminant() -> WorkingImage {
+    flat(
+        400,
+        400,
+        |x, _| if x < 200 { [255, 0, 0] } else { [0, 76, 0] },
+    )
+}
+
+/// The three isoluminant pairs of `specs/cb8k` criterion 6, one per band of 100 rows of a
+/// 400 x 300 picture, the edge of each pair at x = 200.
+pub const PATCH_PAIRS: [([u8; 3], [u8; 3]); 3] = [
+    ([255, 0, 0], [0, 76, 0]),
+    ([0, 0, 255], [19, 19, 0]),
+    ([200, 0, 200], [0, 72, 72]),
+];
+
+/// `specs/cb8k` criterion 6: the pairs of [`PATCH_PAIRS`] as touching flat patches.
+#[must_use]
+pub fn patches() -> WorkingImage {
+    flat(400, 300, |x, y| {
+        let (left, right) = PATCH_PAIRS[(y / 100) as usize];
+        if x < 200 { left } else { right }
+    })
 }

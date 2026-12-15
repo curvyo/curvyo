@@ -1,7 +1,8 @@
-//! The picture analysis the presets read (ADR 0073 §4, spec `0135` criterion 39): a histogram of
-//! greys with its percentiles, median and Otsu level, and a noise estimate, all in integers.
+//! The picture analysis the presets read (ADR 0073 §4, spec `0135` criterion 39, `cb8k` L3): a
+//! histogram of greys with its percentiles, median and Otsu level, a noise estimate and a
+//! histogram of chroma, all in integers.
 
-use crate::adjust_plane::GreyPlane;
+use crate::adjust_plane::{GreyPlane, over_white};
 use crate::working::WorkingImage;
 
 /// The largest mip the analysis reads, in pixels.
@@ -104,6 +105,9 @@ pub struct Analysis {
     pub histogram: Histogram,
     /// The noise estimate in tenths of a grey level.
     pub noise_tenths: u32,
+    /// The chroma `max − min` of red, green and blue over white of every pixel of the full
+    /// picture (`specs/cb8k` L3); every pixel in bin 0 for a grey plane.
+    pub chroma: Histogram,
 }
 
 impl Analysis {
@@ -111,18 +115,40 @@ impl Analysis {
     /// [`ANALYSIS_PIXELS`].
     #[must_use]
     pub fn of(image: &WorkingImage) -> Self {
-        Self::of_plane(&GreyPlane::of_rgba(image))
+        Self {
+            chroma: chroma(image),
+            ..Self::of_plane(&GreyPlane::of_rgba(image))
+        }
     }
 
     /// The analysis of a grey plane at its box mip of at most [`ANALYSIS_PIXELS`].
     #[must_use]
     pub fn of_plane(plane: &GreyPlane) -> Self {
         let mip = plane.mip_at_most(ANALYSIS_PIXELS);
+        let mut chroma = [0_u32; 256];
+        chroma[0] = u32::try_from(plane.pixels()).unwrap_or(u32::MAX);
         Self {
             histogram: Histogram::of(&mip),
             noise_tenths: noise_tenths(&mip),
+            chroma: Histogram { bins: chroma },
         }
     }
+}
+
+/// The histogram of `max − min` of each pixel's red, green and blue composited over white; a
+/// pixel buffer that does not match the size is one neutral pixel, as [`GreyPlane::of_rgba`].
+fn chroma(image: &WorkingImage) -> Histogram {
+    let mut bins = [0_u32; 256];
+    let n = image.width.max(1) as usize * image.height.max(1) as usize;
+    if image.pixels.len() == n * 4 {
+        for p in image.pixels.as_chunks::<4>().0 {
+            let [r, g, b] = [0, 1, 2].map(|c| over_white(p[c], p[3]));
+            bins[usize::from(r.max(g).max(b) - r.min(g).min(b))] += 1;
+        }
+    } else {
+        bins[0] = 1;
+    }
+    Histogram { bins }
 }
 
 /// The noise estimate `1.4826 · MAD / 6` in tenths of a grey: `(14826 · m + 3000) / 6000` with
@@ -191,6 +217,34 @@ mod tests {
             u8::try_from((i32::try_from(x).unwrap() + noise(&mut seed)).clamp(0, 255)).unwrap()
         });
         assert!(noise_tenths(&noisy) > 30, "{}", noise_tenths(&noisy));
+    }
+
+    /// `specs/cb8k` L3: the chroma of every pixel over white; a grey plane has none.
+    #[test]
+    fn chroma_counts_every_pixel_over_white() {
+        let pixels = [
+            [255, 0, 0, 255],
+            [10, 10, 10, 255],
+            [255, 0, 0, 0],
+            [0, 76, 0, 128],
+        ]
+        .concat();
+        let image = WorkingImage {
+            width: 2,
+            height: 2,
+            pixels,
+            original_size: (2, 2),
+            truncated: false,
+            animated: false,
+        };
+        let a = Analysis::of(&image);
+        assert_eq!(a.chroma.total(), 4);
+        assert_eq!(a.chroma.bins[255], 1);
+        assert_eq!(a.chroma.bins[0], 2, "grey and transparent");
+        // (0, 76, 0) at alpha 128 over white: (127, 165, 127).
+        assert_eq!(a.chroma.bins[38], 1);
+        let grey = Analysis::of_plane(&plane(3, 3, |_, _| 9));
+        assert_eq!(grey.chroma.bins[0], 9);
     }
 
     #[test]

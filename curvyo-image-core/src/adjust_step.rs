@@ -36,6 +36,16 @@ pub enum PixelStep {
         /// Detail kept, 0 to 100 %.
         detail_pct: u8,
     },
+    /// The grey of three channels that keeps local colour differences (`specs/cb8k` `adrs.md`
+    /// L1): the grey turn wherever it stands in the tone band.
+    LaserGrey {
+        /// The square window's half-width.
+        radius: SubPx,
+        /// Colour contrast, 0 to 100 %.
+        contrast_pct: u8,
+        /// The Channel mix weights of the base grey (L2), `None` for the luminance.
+        base: Option<[i16; 3]>,
+    },
     /// Black point, White point in percent of the grey range, Gamma in hundredths.
     Levels {
         /// Black point, 0 to 98 %.
@@ -112,6 +122,12 @@ impl PixelStep {
         )
     }
 
+    /// Whether the step turns three channels into grey itself (Channel mix, Laser grey), so
+    /// the run holds the channels and the grey at once when it is the first step.
+    pub(crate) const fn builds_grey(self) -> bool {
+        matches!(self, Self::ChannelMix { .. } | Self::LaserGrey { .. })
+    }
+
     /// The stored result a step reads, `None` for a step that reads none.
     #[must_use]
     pub const fn result(self) -> Option<[u8; 32]> {
@@ -128,8 +144,11 @@ impl PixelStep {
         match self {
             Self::Crop { pct } => StepRun::Geometry(Geometry::Crop(pct)),
             Self::Resize { width_px } => StepRun::Geometry(Geometry::Resize(width_px)),
-            // The grey conversion is the step; on a grey plane it changes nothing (criterion 6).
-            Self::ChannelMix { .. } => StepRun::Table(TableRun::curves(&[])),
+            // The grey conversion is the step; on a grey plane it changes nothing (criterion 6;
+            // Laser grey from three channels is worked in `AdjustRun::advance`).
+            Self::ChannelMix { .. } | Self::LaserGrey { .. } => {
+                StepRun::Table(TableRun::curves(&[]))
+            }
             Self::Curves { points, count } => {
                 StepRun::Table(TableRun::curves(&points[..usize::from(count.min(8))]))
             }
