@@ -1,7 +1,7 @@
 // Tester browser check of `specs/0135-image-optimisation` slice 1, written from the spec: "Not
 // engraved yet" for a picture in no operation (criterion 60), the preset tooltips and short cell
-// (25), the strip's keyboard (25), the Strength slider's keys, field and hiding with Expert (26),
-// the one slider (57), Restore original greyed not hidden and its undo (59). Starts its own dev
+// (25), the strip's keyboard (25), the Strength Value field's keys and hiding with Expert (26),
+// no slider in the group (57; `cb8k` 29), Restore original greyed not hidden and its undo (59). Starts its own dev
 // server unless CURVYO_BROWSER_URL is set; CURVYO_E2E_BROWSER names a Chromium; build the wasm
 // bindings first. Screenshots: target/image-adjust-tester-browser/.
 const { chromium } = require('playwright');
@@ -135,11 +135,11 @@ async function waitFor(url) {
     await undo();
     assert.equal(await preset('Newspaper (retro screen)').getAttribute('aria-checked'), 'true', 'one undo step per pick');
 
-    // Criterion 26: the one slider; keyboard steps; field and slider agree; hidden with Expert.
+    // Criterion 26 (`cb8k` criterion 29: Strength is one Value field, the group has no slider);
+    // keyboard steps; hidden with Expert.
     await preset('Photo (detailed)').click(); await p.waitForTimeout(600);
-    assert.equal(await p.getByRole('slider').count(), 1, 'the Strength slider is the only slider');
-    const slider = group().getByRole('slider', { name: 'Strength' });
-    const field = group().getByLabel('Strength, percent');
+    assert.equal(await group().getByRole('slider').count(), 0, 'no slider in the group');
+    const slider = group().getByRole('spinbutton', { name: 'Strength' });
     await slider.focus();
     await p.keyboard.press('Home'); await p.waitForTimeout(400);
     await p.keyboard.press('ArrowRight'); await p.waitForTimeout(400);
@@ -152,17 +152,15 @@ async function waitFor(url) {
     await p.keyboard.press('ArrowDown'); await p.waitForTimeout(400);
     await p.keyboard.press('ArrowLeft'); await p.waitForTimeout(600);
     assert.equal(await slider.getAttribute('aria-valuenow'), '0', 'PageDown -10, Down and Left -1');
-    assert.equal(await field.inputValue(), '0', 'the field shows the slider value');
     await p.keyboard.press('End'); await p.waitForTimeout(600);
-    assert.equal(await field.inputValue(), '100');
-    await field.fill('-1'); await p.keyboard.press('Enter'); await settle();
+    assert.equal(await slider.getAttribute('aria-valuenow'), '100');
+    await p.keyboard.press('Enter'); await group().getByRole('textbox', { name: 'Strength' }).fill('-1'); await p.keyboard.press('Enter'); await settle();
     assert.match(await group().innerText(), /0 and 100 %|0 to 100 %/, 'out of range names the range');
     await p.keyboard.press('Escape');
     await preset('Expert').click(); await p.waitForTimeout(600);
-    assert.equal(await group().getByRole('slider', { name: 'Strength' }).count(), 0, 'hidden with Expert');
-    assert.equal(await group().getByLabel('Strength, percent').count(), 0, 'field hidden too');
+    assert.equal(await group().getByRole('spinbutton', { name: 'Strength' }).count(), 0, 'hidden with Expert');
     await preset('Graphics (flat areas)').click(); await p.waitForTimeout(600);
-    assert.equal(await group().getByRole('slider', { name: 'Strength' }).getAttribute('aria-valuenow'), '100', 'value kept');
+    assert.equal(await group().getByRole('spinbutton', { name: 'Strength' }).getAttribute('aria-valuenow'), '100', 'value kept');
     await shot('1-strength-keyboard');
 
     // Criterion 59: Restore original greyed, not hidden; enabled with a preset; one click and undo.

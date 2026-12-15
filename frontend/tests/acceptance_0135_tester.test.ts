@@ -1,19 +1,14 @@
 // Tester cases for `specs/0135-image-optimisation` slice 1 in the frontend's pure rules, written
-// from the specification: the Strength slider's keys (criterion 26: Left and Down -1, Right and Up
-// +1, Page Up and Page Down +-10, Home 0, End 100), the track position, the typed field (whole
-// numbers 0 to 100, out of range refused), and the decoders of the Rust contract fixtures
+// from the specification: the Strength keys (criterion 26: Left and Down -1, Right and Up +1, Page
+// Up and Page Down +-10, Home 0, End 100; since `specs/cb8k` criterion 29 on Strength's Value
+// field), the bar position, the typed field (whole numbers 0 to 100, out of range refused), and the decoders of the Rust contract fixtures
 // (criteria 1, 25, 28, 59: seven presets in order, Dots short cell, tooltips "<name> · Dither:
 // <mode>", Restore original state, Strength hidden with Expert).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import {
-  clampStrength,
-  parseStrength,
-  strengthAfterKey,
-  strengthAtPosition,
-  strengthPosition,
-} from "../src/lib/adjustText.ts";
+import { parseStrength } from "../src/lib/adjustText.ts";
+import { STRENGTH_TRACK, adjustBar, adjustStepped, adjustValueAt } from "../src/lib/adjustTrack.ts";
 import { decodeAdjustmentsText } from "../src/lib/adjustmentsView.ts";
 import { decodeBeforeAfterText } from "../src/lib/beforeAfterView.ts";
 
@@ -21,6 +16,15 @@ const ROOT = new URL("../../curvyo-editor-wasm/tests/fixtures/", import.meta.url
 
 function fixture(folder: string, name: string): string {
   return readFileSync(new URL(`${folder}/${name}.json`, ROOT), "utf8");
+}
+
+/** The Strength after a key on its Value field (`AdjustValueField`): the arrows a step, Page Up
+ * and Page Down the large step, Home and End the bar's ends. */
+function strengthAfterKey(value: number, key: string): number {
+  if (key === "ArrowRight" || key === "ArrowUp") return adjustStepped(STRENGTH_TRACK, value, 1, "normal");
+  if (key === "ArrowLeft" || key === "ArrowDown") return adjustStepped(STRENGTH_TRACK, value, -1, "normal");
+  if (key === "PageUp" || key === "PageDown") return adjustStepped(STRENGTH_TRACK, value, key === "PageUp" ? 1 : -1, "coarse");
+  return adjustValueAt(STRENGTH_TRACK, key === "Home" ? 0 : 1, "normal");
 }
 
 test("c26 the Strength keys step by 1 and 10 and jump to the ends", () => {
@@ -36,22 +40,18 @@ test("c26 the Strength keys step by 1 and 10 and jump to the ends", () => {
   assert.equal(strengthAfterKey(5, "PageDown"), 0, "clamped at 0");
   assert.equal(strengthAfterKey(0, "ArrowLeft"), 0);
   assert.equal(strengthAfterKey(100, "ArrowRight"), 100);
-  assert.equal(strengthAfterKey(50, "a"), null, "other keys are not the slider's");
-  assert.equal(strengthAfterKey(50, "Enter"), null);
 });
 
-test("c26 the track maps to whole percent and back", () => {
-  assert.equal(strengthAtPosition(0, 200), 0);
-  assert.equal(strengthAtPosition(200, 200), 100);
-  assert.equal(strengthAtPosition(-20, 200), 0, "left of the track is Gentle");
-  assert.equal(strengthAtPosition(260, 200), 100, "right of the track is Strong");
-  assert.equal(strengthAtPosition(101, 200), 51, "whole numbers");
-  assert.equal(strengthAtPosition(10, 0), 0, "a zero-width track is safe");
+test("c26 the bar maps to whole percent and back", () => {
+  assert.equal(adjustValueAt(STRENGTH_TRACK, 0, "normal"), 0);
+  assert.equal(adjustValueAt(STRENGTH_TRACK, 1, "normal"), 100);
+  assert.equal(adjustValueAt(STRENGTH_TRACK, -0.1, "normal"), 0, "left of the bar is 0");
+  assert.equal(adjustValueAt(STRENGTH_TRACK, 1.3, "normal"), 100, "right of the bar is 100");
+  assert.equal(adjustValueAt(STRENGTH_TRACK, 101 / 200, "normal"), 51, "whole numbers");
+  assert.equal(adjustValueAt(STRENGTH_TRACK, Number.NaN, "normal"), 0, "no number is safe");
   for (let v = 0; v <= 100; v += 1) {
-    assert.equal(strengthAtPosition(strengthPosition(v, 300), 300), v, `round trip ${v}`);
+    assert.equal(adjustValueAt(STRENGTH_TRACK, adjustBar(STRENGTH_TRACK, v), "normal"), v, `round trip ${v}`);
   }
-  assert.equal(clampStrength(Number.NaN), 0);
-  assert.equal(clampStrength(49.5), 50);
 });
 
 test("c26 the typed field takes whole numbers 0 to 100 only", () => {

@@ -83,6 +83,9 @@ export interface StepField {
   unit: string;
   value: number;
   decimals: number;
+  /** Where the Value field's bar starts and ends, in the shown unit (`specs/cb8k` criterion 29). */
+  min: number;
+  max: number;
   range: string;
 }
 
@@ -287,6 +290,9 @@ function asStepField(value: unknown): StepField | null {
     typeof value.unit !== "string" ||
     !finite(value.value) ||
     !whole(value.decimals) ||
+    !finite(value.min) ||
+    !finite(value.max) ||
+    value.min > value.max ||
     typeof value.range !== "string"
   ) {
     return null;
@@ -297,6 +303,8 @@ function asStepField(value: unknown): StepField | null {
     unit: value.unit,
     value: value.value,
     decimals: value.decimals,
+    min: value.min,
+    max: value.max,
     range: value.range,
   };
 }

@@ -37,6 +37,7 @@ test("the Rust states decode, and nothing else is in the folders", () => {
     "clone_own",
     "damaged_step",
     "dot_raster_open",
+    "every_number_step",
     "expert_steps",
     "laser_auto_consent",
     "laser_auto_toggle",

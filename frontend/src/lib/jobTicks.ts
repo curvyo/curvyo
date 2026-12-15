@@ -32,6 +32,24 @@ export function jobTick(session: JobTickSession, sync: () => void): boolean {
   return true;
 }
 
+/** How many frames the ticks keep looking after a sync with nothing pending
+ * (`specs/cb8k-image-sharpen` criterion 30): a canvas look is queued only while a frame draws,
+ * which is after the sync's check, so the frames after it may find it. */
+export const IDLE_FRAMES = 2;
+
+/**
+ * One animation frame of the ticks after a sync: a pending job or look works as [`jobTick`];
+ * with nothing pending yet it spends one of `idle.left` frames (the look the next draw queues is
+ * found in the frame after). Whether another frame is needed.
+ */
+export function idleTick(session: JobTickSession, sync: () => void, idle: { left: number }): boolean {
+  if (!session.job_pending()) {
+    idle.left -= 1;
+    return idle.left > 0;
+  }
+  return jobTick(session, sync);
+}
+
 /**
  * The 300 ms mark of one pending period (UX notes P35): armed once when a job becomes pending and
  * kept across the syncs meanwhile (a sync, the mark's own included, never re-arms it), so a long
