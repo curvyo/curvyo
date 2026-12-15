@@ -109,7 +109,7 @@ async function waitFor(url) {
     assert.deepEqual(names, ['Photo (detailed)', 'Graphics (flat areas)', 'Black and white (hard edges)', 'Line art (outlines and handwriting)', 'Dot raster (round dots)', 'Newspaper (retro screen)', 'Expert']);
     const tops = await group().getByRole('radiogroup', { name: 'Preset' }).getByRole('radio').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
     assert.ok(tops[0] === tops[2] && tops[3] === tops[6] && tops[2] < tops[3], `two fixed rows ${tops}`);
-    assert.equal(await group().getByRole('slider', { name: 'Strength' }).count(), 0, 'no Strength with Expert');
+    assert.equal(await group().getByRole('spinbutton', { name: 'Strength' }).count(), 0, 'no Strength with Expert');
     assert.equal(await group().getByRole('button', { name: 'Restore original' }).getAttribute('aria-disabled'), 'true', 'greyed, not hidden');
     // ux-notes §3.5: row 1 the seven tone kinds, row 2 Crop, Resize and the three AI steps (slice 3).
     const adds = await group().getByRole('toolbar', { name: 'Add adjustment' }).getByRole('button').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') || e.textContent.trim()));
@@ -132,7 +132,7 @@ async function waitFor(url) {
       assert.equal(await preset(name).getAttribute('aria-checked'), 'true', name);
       seenDots.add(await lookAt()); seenPane.add(await afterHash());
       await shot(`3-preset-${name.split(' ')[0].toLowerCase()}`);
-      assert.equal(await group().getByRole('slider', { name: 'Strength' }).count(), 1, 'Strength with a preset');
+      assert.equal(await group().getByRole('spinbutton', { name: 'Strength' }).count(), 1, 'Strength with a preset');
     }
     assert.ok(seenDots.size >= 4, `the canvas dots differ per preset: ${seenDots.size}`);
     assert.ok(seenPane.size >= 4, `the pane dots differ per preset: ${seenPane.size}`);
@@ -141,27 +141,28 @@ async function waitFor(url) {
     await shot('4-pane-side-by-side');
     await pane().getByRole('radio', { name: 'Split' }).click(); await settle();
 
-    // Strength: a drag on the slider is held and written once at the release; one undo takes it back.
+    // Strength (`cb8k` criterion 29: one Value field): a drag is held and written once at the
+    // release; one undo takes it back.
     await preset('Photo (detailed)').click(); await p.waitForTimeout(800);
-    const slider = group().getByRole('slider', { name: 'Strength' });
+    const slider = group().getByRole('spinbutton', { name: 'Strength' });
+    const typeStrength = async (text) => { await slider.focus(); await p.keyboard.press('Enter'); await group().getByRole('textbox', { name: 'Strength' }).fill(text); await p.keyboard.press('Enter'); await settle(); };
     assert.equal(await slider.getAttribute('aria-valuenow'), '50');
     const sb = await slider.boundingBox();
     await p.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2); await p.mouse.down();
     await p.mouse.move(sb.x + sb.width - 8, sb.y + sb.height / 2, { steps: 8 });
-    assert.ok(Number(await slider.getAttribute('aria-valuenow')) > 85, 'the slider follows the drag');
+    assert.ok(Number(await slider.getAttribute('aria-valuenow')) > 85, 'the field follows the drag');
     await p.mouse.up(); await p.waitForTimeout(800);
     const strong = await slider.getAttribute('aria-valuenow');
     assert.ok(Number(strong) > 85);
-    assert.equal(await group().getByLabel('Strength, percent').inputValue(), strong, 'the field shows the same value');
     assert.match(await group().innerText(), new RegExp(`From preset Photo, Strength ${strong} %`));
     await slider.focus(); await p.keyboard.press('Home'); await p.waitForTimeout(600);
     assert.equal(await slider.getAttribute('aria-valuenow'), '0');
     await slider.press('End'); await p.waitForTimeout(600);
     assert.equal(await slider.getAttribute('aria-valuenow'), '100');
-    await group().getByLabel('Strength, percent').fill('120'); await p.keyboard.press('Enter'); await settle();
+    await typeStrength('120');
     assert.match(await group().innerText(), /Between 0 and 100 %/);
     await p.keyboard.press('Escape');
-    await group().getByLabel('Strength, percent').fill('30'); await p.keyboard.press('Enter'); await settle();
+    await typeStrength('30');
     assert.equal(await slider.getAttribute('aria-valuenow'), '30');
     await shot('5-strength');
     assert.equal(await group().locator('[data-derived-row]').count() >= 3, true, 'derived rows');
@@ -179,9 +180,9 @@ async function waitFor(url) {
     const first = group().locator('[data-adjust-row]').first();
     await first.locator('[data-adjust-name]').click(); await settle();
     const lineBefore = await first.innerText();
-    const inputs = first.locator('[data-adjust-body] input');
+    const inputs = first.locator('[data-adjust-body] [role=spinbutton]');
     assert.ok((await inputs.count()) >= 2, 'fields in the body');
-    await inputs.first().fill('7'); await p.keyboard.press('Enter'); await p.waitForTimeout(900);
+    await inputs.first().press('Enter'); await first.locator('[data-adjust-body] input').fill('7'); await p.keyboard.press('Enter'); await p.waitForTimeout(900);
     await first.locator('[data-adjust-name]').click(); await settle();
     assert.notEqual(await first.innerText(), lineBefore, 'line 2 shows the new number');
     // Add a step at its pipeline place, unfolded with focus in its first field.
@@ -197,14 +198,14 @@ async function waitFor(url) {
     assert.equal(await levelsRow.locator('[data-levels-graph] [data-levels-mark]').count(), 3, 'Black, Gamma and White marks');
     const barsPath = await levelsRow.locator('[data-levels-graph] > path').first().getAttribute('d');
     assert.ok(barsPath && barsPath.length > 50, 'the histogram bars are drawn');
-    const blackField = levelsRow.locator('[data-adjust-field="black_pct"] input');
-    await blackField.fill('40'); await p.keyboard.press('Enter'); await p.waitForTimeout(900);
+    const blackField = levelsRow.locator('[data-adjust-field="black_pct"] [role=spinbutton]');
+    await blackField.press('Enter'); await levelsRow.locator('[data-adjust-field="black_pct"] input').fill('40'); await p.keyboard.press('Enter'); await p.waitForTimeout(900);
     await shot('6b-levels-histogram');
     await levelsRow.getByRole('button', { name: 'Stretch', exact: true }).click(); await p.waitForTimeout(900);
-    assert.notEqual(await blackField.inputValue(), '40', 'Stretch sets Black from the histogram');
+    assert.notEqual(await blackField.getAttribute('aria-valuenow'), '40', 'Stretch sets Black from the histogram');
     await undo();
     if ((await blackField.count()) === 0) { await levelsRow.locator('[data-adjust-name]').click(); await settle(); }
-    assert.equal(await blackField.inputValue(), '40', 'one undo takes Stretch back');
+    assert.equal(await blackField.getAttribute('aria-valuenow'), '40', 'one undo takes Stretch back');
     await levelsRow.locator('[data-adjust-name]').click(); await settle();
     // Criterion 2: a drag of a row over several places is one step.
     const orderDrag = await kindsNow();

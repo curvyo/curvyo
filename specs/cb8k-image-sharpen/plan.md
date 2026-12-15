@@ -151,3 +151,88 @@ Implementer, 2026-12-15. Method and numbers: `adrs.md` L3, L4, L5, L6; `ux-notes
 - `frontend/tests/adjustmentsView.test.ts` Photo test: six cells with Photo (criterion 24); the fixture list
   gains the three new states.
 - The contract fixtures of `adjustments_view/` regenerate for the new cells (`open_group`, `background`).
+
+# Slice 3: Value fields and a live picture (criteria 29, 30; customer review of PR #703)
+
+## Why the picture did not follow (criterion 30)
+Two causes, both in the host:
+1. Every step field was an `EntryField` with `commitOnBlur`: Up and Down only changed the typed
+   text, nothing was written before Enter or blur.
+2. The canvas look of an adjusted picture is queued only while a frame is drawn
+   (`look.rs` `look_image_into`, called from `draw_into`) and made in the host's ticks
+   (`advance_job` → `advance_tick`). `useJobTicks` asks `job_pending()` once, in the effect right
+   after the sync, which runs before the next animation frame draws. With no stale laser job (a
+   drawing page, or a picture in no Image operation) the look was not queued yet, no tick loop
+   started, and the look waited for the next sync, so for "a further action". On a laser page the
+   stale job's ticks happened to pick the look up. The Rust test
+   `c30_an_edit_queues_its_look_only_when_a_frame_draws` pins the session side of this.
+
+## Where the wait lives: the host (TS), not the session
+The recompute is started by the host's ticks (`useJobTicks`) and the session has no clock (callers
+pass time in), so the 1500 ms wait is a host timer: `lib/pictureWait.ts` `PictureWait` with an
+injected `setTimer`/`clearTimer` (as `StaleMarkTimer`). While it waits, `useJobTicks` starts no
+tick loop (the job's and the look's: `advance_tick` works the job first, so the look cannot be
+held alone); the frame keeps drawing the last made look (`look.shown`), so the old picture stays.
+When it fires it syncs, and the ticks start. The tick loop now also runs for two frames after a
+sync with nothing pending (`idleTick`), so a look queued by the next draw is picked up (cause 2).
+
+## Affected modules
+- `curvyo-editor-wasm`: `StepFieldView` gains `min` and `max` in the shown unit (Resize: the
+  working width; Crop: the range as it stands, `curvyo_ui_core::crop_range` made public); contract
+  fixtures `adjustments_view/` regenerated.
+- `frontend`: `lib/adjustTrack.ts` (bar mapping, steps), `AdjustValueField.tsx` (the Value field
+  with one write per gesture), `AdjustStepRow.tsx`, `AdjustmentsGroup.tsx`, `DitherStrip.tsx`
+  (the picture's fields only), `AdjustStrength.tsx` (one Value field), `lib/pictureWait.ts`,
+  `lib/jobTicks.ts`, `hooks/useJobTicks.ts`, `hooks/useAdjustments.ts`, `adjustmentsView.ts`.
+
+## Tasks
+- [x] 23. Rust: `min`/`max` on `StepFieldView`; test that every field's range is the spec's and
+  Resize/Crop follow the picture and the crop (AC 29).
+- [x] 24. Rust: test of cause 2, `c30_an_edit_queues_its_look_only_when_a_frame_draws` (AC 30).
+- [x] 25. Frontend tests first: the group renders only Value fields (no `role="slider"`, no input)
+  with each field's range; wheel notch one step, Shift+wheel the large step; the bar mappings
+  (AC 29). `PictureWait` with a fake clock: three changes 500 ms apart recompute once, 1500 ms
+  after the third; a step switch at once; `idleTick` keeps two frames (AC 30).
+- [x] 26. `adjustTrack.ts`, `AdjustValueField.tsx`; step fields, the picture's dither fields and
+  Strength as Value fields; "Gentle"/"Strong" gone (AC 29).
+- [x] 27. `PictureWait`, `useAdjustments` defers value edits and releases structural ones,
+  `useJobTicks` waits and keeps two idle frames (AC 30).
+- [x] 28. Changed tests of 0135 and cb8k; `docs/design-system.md`, `docs/ui-elements.md` §9, §10,
+  own last commit.
+
+## Decisions (Proposal)
+- P11. One write per gesture: a drag or a click writes at its end, a run of arrow keys or a wheel
+  burst at its key-up (the wheel's key-up comes 350 ms after the last notch), a typed value at
+  Enter. Strength keeps its hold/release, so its derived line follows a drag.
+- P12. Bar mappings: logarithmic for the radii (Laser grey 0.05 to 20 mm, Local contrast 0.2 to
+  20 mm, Sharpen 0.05 to 5 mm), Contours Line width (0.05 to 2 mm), Gamma (0.10 to 4.00) and
+  Resize Width (16 px to the picture's width): there the useful values sit in the first percent of
+  a linear bar. Channel mix's -200 to 200 % is a signed bar from its zero mark. All others linear.
+  Wheel and arrow steps stay linear: one step of the field's decimals, Shift ten.
+- P13. No reset slot on these fields (as the operation settings numbers, Frage 438 A).
+- P14. Waits 1500 ms: a field value, Strength, a Curves point, Stretch, a Channel preset and the
+  picture's dither fields. At once: a preset pick, Make editable, Restore original, a step's power
+  toggle, and everything that changes the stack's shape (add, remove, move, paste, the dither
+  mode, Own/Follow).
+- P15. The picture's dither field ranges are mirrored in `adjustTrack.ts` (3 fields, the session's
+  messages, as `settingsTrack.ts` does for the operation numbers); the step fields' ranges come from
+  the session.
+- P16. While the picture waits, the laser job's ticks wait too (one gate; see above); the Before
+  and after pane's reduced live picture is still read with each sync.
+- P17. The Before and after pane keeps its last view while the picture waits (its reduced After is
+  built on read), unless the pane's own command (open, close, Split) changed it; the end of the
+  wait reads it once.
+
+## Changed tests (slice 3)
+- `frontend/tests/acceptance_0135_tester.test.ts` c26: the keys and the bar on Strength's Value
+  field track (same numbers); the slider-only "a" and "Enter" give no step assertions are gone
+  (a Value field types on digits and opens typing on Enter).
+- `frontend/tests/adjustText.test.ts`: the Strength slider helpers' tests moved onto
+  `adjustTrack.ts` (step 1, large 10, ends, bar round trip); Home, End and "a" are in the 0135 test.
+- `frontend/tests/adjustmentsView.test.ts`: the fixture list gains `every_number_step`.
+- `frontend/tests/cropBar.test.ts`: its field data carries `min` and `max`.
+- `curvyo-editor-wasm/src/session/image_adjust/contract_tests.rs`: state `every_number_step`; the
+  `adjustments_view/` fixtures regenerated (`min`, `max` on every field).
+- `frontend/tests/browser/image-adjust.cjs`, `image-adjust-tester.cjs`: Strength and the step
+  fields as spinbuttons, typing through Enter (not run; image-adjust.cjs's preset list predates
+  Laser (auto)).

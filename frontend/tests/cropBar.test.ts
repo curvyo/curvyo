@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decodeCropBarText, dragCrop, gripPoint, toScreen, toUnit, type Quad } from "../src/lib/cropBar.ts";
 
-const field = (key: string, label: string, value: number) => ({ key, label, unit: "%", value, decimals: 0, range: `${label} is 0 to 99 %.` });
+const field = (key: string, label: string, value: number) => ({ key, label, unit: "%", value, decimals: 0, min: 0, max: 99, range: `${label} is 0 to 99 %.` });
 const bar = {
   row: 0,
   pct: [10, 20, 50, 60],

@@ -7,7 +7,8 @@ import { AdjustGlyph } from "@/components/panel/AdjustGlyphs";
 import { AdjustStrength } from "@/components/panel/AdjustStrength";
 import { AdjustStepRow, DerivedRow, type StepActions } from "@/components/panel/AdjustStepRow";
 import { BackgroundToggle } from "@/components/panel/BackgroundToggle";
-import { DitherFields, DitherModeStrip } from "@/components/panel/DitherStrip";
+import { DitherModeStrip } from "@/components/panel/DitherStrip";
+import { PictureDitherFields } from "@/components/panel/PictureDitherFields";
 import { PresetStrip } from "@/components/panel/PresetStrip";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useDeleteArm } from "@/hooks/useDeleteArm";
@@ -297,7 +298,7 @@ export function AdjustmentsGroup({ adjust, view, onToggleBeforeAfter, onReturnFo
     if (at === null) return;
     setOpen((now) => openAfterInsert(now, at));
     window.requestAnimationFrame(() => {
-      group.current?.querySelector<HTMLElement>(`[data-adjust-row="${at}"] input`)?.focus();
+      group.current?.querySelector<HTMLElement>(`[data-adjust-row="${at}"] [role="spinbutton"]`)?.focus();
     });
   }, [view.steps]);
 
@@ -346,14 +347,13 @@ export function AdjustmentsGroup({ adjust, view, onToggleBeforeAfter, onReturnFo
         <AdjustStrength
           value={view.strength.value}
           onHold={adjust.holdStrength}
-          onRelease={() => void adjust.releaseStrength()}
           onCancel={adjust.cancelStrength}
           onSet={adjust.setStrength}
           onReturnFocus={onReturnFocus}
         />
       ) : null}
       {view.background !== null ? <BackgroundToggle view={view.background} steps={adjust.ai} /> : null}
-      <DitherFields dither={view.dither} onEdit={adjust.editDitherField} onReturnFocus={onReturnFocus} />
+      <PictureDitherFields dither={view.dither} onEdit={adjust.editDitherField} onReturnFocus={onReturnFocus} />
       {view.derived ? (
         <>
           <Hairline />

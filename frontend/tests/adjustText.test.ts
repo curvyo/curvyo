@@ -3,7 +3,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   bandBreak,
-  clampStrength,
   dropSlots,
   fieldStep,
   insertedAt,
@@ -12,10 +11,8 @@ import {
   openAfterMove,
   openAfterRemove,
   parseStrength,
-  strengthAfterKey,
-  strengthAtPosition,
-  strengthPosition,
 } from "../src/lib/adjustText.ts";
+import { STRENGTH_TRACK, adjustBar, adjustStepped, adjustValueAt } from "../src/lib/adjustTrack.ts";
 import type { StepRow } from "../src/lib/adjustmentsView.ts";
 
 function row(kind: StepRow["kind"]): StepRow {
@@ -34,26 +31,21 @@ function row(kind: StepRow["kind"]): StepRow {
   };
 }
 
-test("criterion 26: the keys of the Strength slider", () => {
-  assert.equal(strengthAfterKey(50, "ArrowRight"), 51);
-  assert.equal(strengthAfterKey(50, "ArrowUp"), 51);
-  assert.equal(strengthAfterKey(50, "ArrowLeft"), 49);
-  assert.equal(strengthAfterKey(50, "ArrowDown"), 49);
-  assert.equal(strengthAfterKey(50, "PageUp"), 60);
-  assert.equal(strengthAfterKey(95, "PageUp"), 100, "held to 100");
-  assert.equal(strengthAfterKey(3, "PageDown"), 0, "held to 0");
-  assert.equal(strengthAfterKey(50, "Home"), 0);
-  assert.equal(strengthAfterKey(50, "End"), 100);
-  assert.equal(strengthAfterKey(50, "a"), null);
+test("criterion 26 (`cb8k` 29: Strength's Value field): a step 1, the large step 10, held to 0 and 100", () => {
+  assert.equal(adjustStepped(STRENGTH_TRACK, 50, 1, "normal"), 51);
+  assert.equal(adjustStepped(STRENGTH_TRACK, 50, -1, "normal"), 49);
+  assert.equal(adjustStepped(STRENGTH_TRACK, 50, 1, "coarse"), 60);
+  assert.equal(adjustStepped(STRENGTH_TRACK, 95, 1, "coarse"), 100, "held to 100");
+  assert.equal(adjustStepped(STRENGTH_TRACK, 3, -1, "coarse"), 0, "held to 0");
 });
 
-test("the slider's track maps a position to a whole percent and back", () => {
-  assert.equal(strengthAtPosition(0, 130), 0);
-  assert.equal(strengthAtPosition(65, 130), 50);
-  assert.equal(strengthAtPosition(500, 130), 100);
-  assert.equal(strengthAtPosition(Number.NaN, 130), 0);
-  assert.equal(strengthPosition(50, 130), 65);
-  assert.equal(clampStrength(49.6), 50);
+test("Strength's bar maps a position to a whole percent and back", () => {
+  assert.equal(adjustValueAt(STRENGTH_TRACK, 0, "normal"), 0);
+  assert.equal(adjustValueAt(STRENGTH_TRACK, 0.5, "normal"), 50);
+  assert.equal(adjustValueAt(STRENGTH_TRACK, 500 / 130, "normal"), 100);
+  assert.equal(adjustValueAt(STRENGTH_TRACK, Number.NaN, "normal"), 0);
+  assert.equal(adjustBar(STRENGTH_TRACK, 50), 0.5);
+  assert.equal(adjustValueAt(STRENGTH_TRACK, 0.496, "normal"), 50);
 });
 
 test("a typed Strength is a whole number from 0 to 100", () => {

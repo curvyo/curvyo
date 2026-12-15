@@ -1,6 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
 
 import { useAiSteps } from "@/hooks/useAiSteps";
+import { pictureWait } from "@/hooks/useJobTicks";
+import { PICTURE_ON_CHANGE as ON, type PictureOnChange } from "@/lib/pictureWait";
 import type { AiSteps } from "@/lib/aiSteps";
 import type { WasmSession } from "@/lib/editorSession";
 import { type AdjustmentsView, decodeAdjustmentsText, type PresetKey, type StepKindKey } from "@/lib/adjustmentsView";
@@ -29,8 +31,6 @@ export interface AdjustmentsApi {
   setStrength: (value: number) => string;
   /** The ticks of a drag or a key run: shown, not written. */
   holdStrength: (value: number) => void;
-  /** The release of a drag or a key run: one step. */
-  releaseStrength: () => boolean;
   cancelStrength: () => void;
   addStep: (kind: StepKindKey) => boolean;
   /** A field commit of row `index`; the refusal text, empty when taken. */
@@ -79,10 +79,15 @@ export function useAdjustments(editor: EditorHandle): AdjustmentsApi {
   const view = useMemo(() => decodeAdjustmentsText(getSession()?.adjustments_view_json() ?? ""), [getSession, syncRevision, local]);
   const ai = useAiSteps(getSession, sync, view !== null);
 
+  // `picture`: "wait" for a changed value, its picture recomputed 1500 ms after the last one;
+  // "now" at once; "keep" for a command that changes no picture (`specs/cb8k-image-sharpen`
+  // criterion 30, plan P14).
   const act = useCallback(
-    <T,>(none: T, run: (session: WasmSession) => T): T => {
+    <T,>(none: T, run: (session: WasmSession) => T, picture: PictureOnChange): T => {
       const session = getSession();
       if (!session) return none;
+      if (picture === "wait") pictureWait.defer();
+      else if (picture === "now") pictureWait.now();
       const result = run(session);
       const notice = session.take_adjust_notice();
       if (notice !== "") showHistoryNotice(notice, NOTICE_MS, "canvas", "status");
@@ -96,33 +101,32 @@ export function useAdjustments(editor: EditorHandle): AdjustmentsApi {
   return useMemo(
     () => ({
       view,
-      pickPreset: (key) => act(false, (s) => s.pick_adjust_preset(key)),
-      setDither: (mode) => act(false, (s) => s.set_picture_dither(mode)),
-      editDitherField: (field, value) => act("", (s) => s.edit_picture_dither_field(field, value)),
-      setStrength: (value) => act("", (s) => s.set_adjust_strength(value)),
-      holdStrength: (value) => act(undefined, (s) => s.hold_adjust_strength(value)),
-      releaseStrength: () => act(false, (s) => s.release_adjust_strength()),
-      cancelStrength: () => act(undefined, (s) => s.cancel_adjust_strength()),
-      addStep: (kind) => act(false, (s) => s.add_adjust_step(kind)),
-      editField: (index, key, value) => act("", (s) => s.edit_adjust_field(index, key, value)),
-      setEnabled: (index, on) => act(false, (s) => s.set_adjust_step_enabled(index, on)),
-      move: (index, up) => act(false, (s) => s.move_adjust_step(index, up)),
-      moveTo: (from, to) => act(false, (s) => s.move_adjust_step_to(from, to)),
-      stretch: (index) => act(false, (s) => s.stretch_adjust_levels(index)),
-      remove: (index) => act(false, (s) => s.remove_adjust_step(index)),
-      addCurvePoint: (index, input, output) => act(false, (s) => s.add_adjust_curve_point(index, input, output)),
+      pickPreset: (key) => act(false, (s) => s.pick_adjust_preset(key), ON.pickPreset),
+      setDither: (mode) => act(false, (s) => s.set_picture_dither(mode), ON.setDither),
+      editDitherField: (field, value) => act("", (s) => s.edit_picture_dither_field(field, value), ON.editDitherField),
+      setStrength: (value) => act("", (s) => s.set_adjust_strength(value), ON.setStrength),
+      holdStrength: (value) => act(undefined, (s) => s.hold_adjust_strength(value), ON.holdStrength),
+      cancelStrength: () => act(undefined, (s) => s.cancel_adjust_strength(), ON.cancelStrength),
+      addStep: (kind) => act(false, (s) => s.add_adjust_step(kind), ON.addStep),
+      editField: (index, key, value) => act("", (s) => s.edit_adjust_field(index, key, value), ON.editField),
+      setEnabled: (index, on) => act(false, (s) => s.set_adjust_step_enabled(index, on), ON.setEnabled),
+      move: (index, up) => act(false, (s) => s.move_adjust_step(index, up), ON.move),
+      moveTo: (from, to) => act(false, (s) => s.move_adjust_step_to(from, to), ON.moveTo),
+      stretch: (index) => act(false, (s) => s.stretch_adjust_levels(index), ON.stretch),
+      remove: (index) => act(false, (s) => s.remove_adjust_step(index), ON.remove),
+      addCurvePoint: (index, input, output) => act(false, (s) => s.add_adjust_curve_point(index, input, output), ON.addCurvePoint),
       moveCurvePoint: (index, point, input, output) =>
-        act(false, (s) => s.move_adjust_curve_point(index, point, input, output)),
-      removeCurvePoint: (index, point) => act(false, (s) => s.remove_adjust_curve_point(index, point)),
-      straightenCurve: (index) => act(false, (s) => s.straighten_adjust_curve(index)),
-      setChannelPreset: (index, preset) => act(false, (s) => s.set_adjust_channel_preset(index, preset)),
-      openCrop: (index) => act(false, (s) => s.open_crop_bar(index)),
-      copyAdjustments: () => act(false, (s) => s.copy_adjustments()),
-      pasteAdjustments: () => act(false, (s) => s.paste_adjustments()),
-      makeEditable: () => act(false, (s) => s.make_adjust_editable()),
-      restoreOriginal: () => act(false, (s) => s.restore_original_adjustments()),
-      ownAdjustments: () => act(false, (s) => s.own_adjustments()),
-      followOriginal: () => act(false, (s) => s.follow_original_adjustments()),
+        act(false, (s) => s.move_adjust_curve_point(index, point, input, output), ON.moveCurvePoint),
+      removeCurvePoint: (index, point) => act(false, (s) => s.remove_adjust_curve_point(index, point), ON.removeCurvePoint),
+      straightenCurve: (index) => act(false, (s) => s.straighten_adjust_curve(index), ON.straightenCurve),
+      setChannelPreset: (index, preset) => act(false, (s) => s.set_adjust_channel_preset(index, preset), ON.setChannelPreset),
+      openCrop: (index) => act(false, (s) => s.open_crop_bar(index), ON.openCrop),
+      copyAdjustments: () => act(false, (s) => s.copy_adjustments(), ON.copyAdjustments),
+      pasteAdjustments: () => act(false, (s) => s.paste_adjustments(), ON.pasteAdjustments),
+      makeEditable: () => act(false, (s) => s.make_adjust_editable(), ON.makeEditable),
+      restoreOriginal: () => act(false, (s) => s.restore_original_adjustments(), ON.restoreOriginal),
+      ownAdjustments: () => act(false, (s) => s.own_adjustments(), ON.ownAdjustments),
+      followOriginal: () => act(false, (s) => s.follow_original_adjustments(), ON.followOriginal),
       ai,
     }),
     [view, act, ai],

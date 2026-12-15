@@ -1,4 +1,7 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+
+import { pictureWait } from "@/hooks/useJobTicks";
+import { viewWhileWaiting } from "@/lib/pictureWait";
 
 import type { OperationId } from "@/lib/operationsView";
 import { operationIdText } from "@/lib/operationsView";
@@ -45,8 +48,22 @@ export function useBeforeAfter(editor: EditorHandle): BeforeAfterApi {
   const [local, setLocal] = useState(0);
   const [full, setFull] = useState(false);
   const [dragged, setDragged] = useState<number | undefined>(undefined);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const view = useMemo(() => decodeBeforeAfterText(getSession()?.before_after_view_json() ?? ""), [getSession, syncRevision, local]);
+  // While a changed adjustment waits (`specs/cb8k` criterion 30) the last pane stays and its
+  // picture is not built again; the sync at the end of the wait reads it.
+  const last = useRef<BeforeAfterView | null | undefined>(undefined);
+  const seenLocal = useRef(local);
+  const view = useMemo(
+    () => {
+      // A command of the pane itself (open, close, Split) is read at once.
+      const own = seenLocal.current !== local;
+      seenLocal.current = local;
+      return viewWhileWaiting(pictureWait.waiting && !own, last, () =>
+        decodeBeforeAfterText(getSession()?.before_after_view_json() ?? ""),
+      );
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [getSession, syncRevision, local],
+  );
   const run = useCallback(
     <T,>(none: T, call: (session: WasmSession) => T): T => {
       const session = getSession();

@@ -6,13 +6,13 @@ import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import { AdjustGlyph } from "@/components/panel/AdjustGlyphs";
 import { AiStepBody } from "@/components/panel/AiStepBody";
 import { type CurveActions, CurvesGraph } from "@/components/panel/CurvesGraph";
-import { EntryField } from "@/components/panel/EntryField";
+import { AdjustValueField } from "@/components/panel/AdjustValueField";
 import { fieldLabelWidth } from "@/lib/fieldLabelWidth";
 import { LevelsGraph } from "@/components/panel/LevelsGraph";
 import { PresetStrip } from "@/components/panel/PresetStrip";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ARM_TRASH, ARM_ZONE } from "@/hooks/useDeleteArm";
-import { fieldStep, fieldText, typedField } from "@/lib/adjustText";
+import { stepFieldTrack } from "@/lib/adjustTrack";
 import type { AiSteps } from "@/lib/aiSteps";
 import type { StepField, StepRow } from "@/lib/adjustmentsView";
 
@@ -91,24 +91,15 @@ function FieldView({
   const index = row.index as number;
   return (
     <div data-adjust-field={field.key}>
-      <EntryField
-        label={`${row.name} ${field.label}${field.unit === "" ? "" : `, ${field.unit}`}`}
-        prefix={field.label}
-        shown={fieldText(field.value, field.decimals)}
-        mixed={false}
-        suffix={field.unit === "" ? undefined : field.unit}
+      <AdjustValueField
+        label={field.label}
+        name={`${row.name} ${field.label}${field.unit === "" ? "" : `, ${field.unit}`}`}
+        value={field.value}
+        track={stepFieldTrack(row.kind, field)}
+        unit={field.unit}
         width={width}
-        gutter={field.unit === "" ? 8 : undefined}
-        commitOnBlur
-        inputMode="decimal"
-        messages={{ range: field.range }}
-        stepText={fieldStep(field.decimals)}
-        onSubmit={(text) => {
-          const typed = typedField(text);
-          if (!Number.isFinite(typed)) return "invalid:range";
-          if (Number(typed.toFixed(field.decimals)) === Number(field.value.toFixed(field.decimals))) return "unchanged";
-          return actions.editField(index, field, text) === "" ? "committed" : "invalid:range";
-        }}
+        range={field.range}
+        onCommit={(value) => actions.editField(index, field, String(value))}
         onReturnFocus={() => undefined}
       />
     </div>

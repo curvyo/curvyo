@@ -1,56 +1,16 @@
 /**
  * The pure rules of the Adjustments group (`specs/0135-image-optimisation` `ux-notes.md` §3):
- * the Strength slider's keys and track, the three bands of the step list, the fold state of the
+ * the typed Strength, the three bands of the step list, the fold state of the
  * rows across an add, a move and a remove, and the texts the group says itself. The session holds
  * every other rule (ranges, the pipeline place, what a preset derives).
  */
 import type { StepRow } from "./adjustmentsView.ts";
 
-/** The slider's range: whole percent. */
+/** Strength's range: whole percent. */
 export const STRENGTH_RANGE = { min: 0, max: 100, step: 1 } as const;
 
 /** The refusal of a typed Strength out of range (`ux-notes.md` §3.3). */
 export const STRENGTH_MESSAGE = "Between 0 and 100 %";
-
-/** `value` clamped to 0 to 100 and rounded to a whole percent; a NaN gives 0. */
-export function clampStrength(value: number): number {
-  if (!Number.isFinite(value)) return STRENGTH_RANGE.min;
-  return Math.min(STRENGTH_RANGE.max, Math.max(STRENGTH_RANGE.min, Math.round(value)));
-}
-
-/** The Strength after a key (criterion 26: arrows 1, Page Up and Down 10, Home 0, End 100), or
- * `null` for a key the slider does not take. */
-export function strengthAfterKey(current: number, key: string): number | null {
-  switch (key) {
-    case "ArrowLeft":
-    case "ArrowDown":
-      return clampStrength(current - 1);
-    case "ArrowRight":
-    case "ArrowUp":
-      return clampStrength(current + 1);
-    case "PageDown":
-      return clampStrength(current - 10);
-    case "PageUp":
-      return clampStrength(current + 10);
-    case "Home":
-      return STRENGTH_RANGE.min;
-    case "End":
-      return STRENGTH_RANGE.max;
-    default:
-      return null;
-  }
-}
-
-/** The Strength at `x` px of a track `width` px wide. */
-export function strengthAtPosition(x: number, width: number): number {
-  if (!(width > 0) || Number.isNaN(x)) return STRENGTH_RANGE.min;
-  return clampStrength((Math.min(1, Math.max(0, x / width))) * STRENGTH_RANGE.max);
-}
-
-/** Where `value` lies on a track `width` px wide, in px. */
-export function strengthPosition(value: number, width: number): number {
-  return (clampStrength(value) / STRENGTH_RANGE.max) * width;
-}
 
 /** A typed Strength: a whole number from 0 to 100 (a "%" and spaces are allowed), else `null`. */
 export function parseStrength(text: string): number | null {
