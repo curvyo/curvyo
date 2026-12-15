@@ -166,7 +166,7 @@ and 7 commits; I advise against it.
 | **a4** Room full, delete from server | Quota line in the Sync block, "room is full", "Delete from server", admin command lists and deletes rooms | 11, 12, 13, 16 (app), 17 | Q1 to Q6 (6) | 3 |
 | **b1** Sign in with your OpenID provider | Operator names the admin in the config file, configures a provider, signs in from the browser (test provider in CI, Keycloak by hand); unnamed identities are refused; no admin named means nobody is admin; sign out; provider down | 4 (refusals), 22 to 27, 37 (part), 38, 39, 43 (part), 110, 111, 112 | B1.0 to B1.8 (9) | 5 |
 | **b2** Require a login, link your devices | "Login required" with counts and grace; "Link to my account"; admin view with disable and delete (with warning); self-deletion after a fresh sign-in; old app gets a showable refusal | 21, 28 to 30, 34 to 37, 41, 42, 43 (part) | B2.1 to B2.7 (7) | 4 |
-| **b3** Sign in from the desktop app | App opens the system browser, receives a session without a token in any log; revoke from the account page | 40 | B3.1 to B3.3 (3) | 2 |
+| **b3** Sign in from the desktop app | App opens the system browser, receives a session without a token in any log; revoke from the account page | 40 | B3.1 to B3.4 (4) | 2 |
 | **b4** Restore my devices | Fresh browser, sign in, recovery code, computers appear; passkey backup stored under the account | 31 to 33 | B4.1 to B4.5 (5) | 3 |
 | **c1** Workspaces in the cloud list | Browser with no desktop starts a workspace; File tab lists workspaces on every device | 44, 45 (no Recent, no thumbnails), 51, 56 to 58, 60 to 63 (list), 66 | C1.1 to C1.4 (4) | 3 |
 | **c2** Open one document, thumbnails | Rows with thumbnails; opening one document downloads only it; keep on device; site data cleared and restored; the data directory moves to format 4 | 46 to 48, 52 to 55, 64, 65, 103 | C2.1 to C2.5 (5) | 5 |
@@ -1395,15 +1395,107 @@ from the pass)**
   node is neither removed nor announced again on each focus. Open: a state word that really clears within those 5 s shows until the next view.
 - Documented, not changed: a ticketed connection keeps its account after Sign out (security document tickets row, ADR zway note, debt entry).
 
-**b3 Sign in from the desktop app**
-- B3.1 Server `/api/oidc/start?app=<port>&challenge=<S256>` and the one-time code redeemed with the
-  verifier (60 s) for a session of kind `app` (RFC 8252 section 7.3). Tests first with the test
-  provider. Criterion 40.
-- B3.2 `curvyo-app` host: opens the system browser, listens on `127.0.0.1` (exception X1) on a free port for one request,
-  redeems the code, stores the bearer in the credential store and sends it only in `Authorization`;
-  no token in any log (a log-capture test). HTTP client edge in `curvyo-app` (`ureq` is locked).
-  Criterion 40.
-- B3.3 (B-UI) Account page lists sessions and revokes one; docs. Criterion 40, 43 (part).
+**b3 Sign in from the desktop app** (tasks as decided by the architect pass of 2026-12-15, ADR k68q note b3;
+points a to f are those of criterion 40)
+- [x] B3.1 Server: `GET /api/oidc/start?provider&app&state&challenge` (303 to the provider), `Intent::App`,
+  the one-time code (`curvyo-account-core/src/app_code.rs`, 60 s, single use), the 303 to
+  `http://127.0.0.1:<port>/curvyo-signin?...`, `POST /api/oidc/redeem` (PKCE S256 over the verifier's text),
+  sessions of kind `app` (never admin; `sessions.json` kind `app`), `Authorization: Bearer` on the seven
+  routes of the pass with its CSRF rule. Tests first with the test provider, including the no-token-in-any-log
+  test. Criterion 40 points b, c (server half) and f (a revoked app session is refused).
+- [x] B3.2 Desktop host (second dispatch): `app_signin.rs` both ends of the wire, `cloud_http.rs`,
+  `cloud_session.rs` (key store only), `curvyo-app` flow, loopback listener (exception X1), commands.
+  Criterion 40 points a, c, d, e and the log test of b on the app's side.
+- [x] B3.3 Sessions list and revoke: `GET /api/sessions`, `POST /api/sessions/revoke` (server, with B3.1's
+  tests; for cookie and bearer, no address or device in a row, a session's end closes no relay connection),
+  then the rows in the Account block of the browser and of the desktop (second dispatch). Criterion 40
+  point f.
+- [x] B3.4 Docs: the guide's desktop sign-in and sessions section (criterion 43 part), the security document's
+  threats rows, section 7 "Desktop app" and §12.4 row 28, the debt entry for the shared-computer residual.
+
+**b3 build notes (implementer, second dispatch: B3.2, B3.3 rows, B3.4)**
+- Pure ends of the wire in `curvyo-account-core/src/app_signin.rs`: `StartQuery::to_query` (the app builds, the server's `parse` reads it
+  back) and `parse_loopback` (the app reads the redirect; `Landing`, the `state` compared by digest, anything else `None`), tests in
+  `tests/app_signin.rs`.
+- `curvyo-storage-io`: `cloud_http.rs` (`CloudTransport`, `UreqCloud`: https only, no redirect, 64 KiB, per-call timeout, bearer per request,
+  no `Origin`), `cloud_session.rs` (`cloud-session:<origin>` record, `fresh_entropy`). `AccessToken` is the type of ADR 0090 (doc widened).
+- `curvyo-app`: `cloud_signin_listener.rs` (X1 listener), `cloud_signin.rs` (the flow), `cloud_account.rs` (`CloudHost` and the nine
+  commands). The page shown by the listener and every text are in `curvyo-ui-core/src/account_app_text.rs` (the three changed desktop
+  lines of 16.6 in `cloud_access_text.rs`; `cloud` dropped from them, so `access_line`, `grace_devices_line`, `access_json`, `grace_json`
+  lost that parameter and `requires_login_to_add` became the constant `REQUIRES_LOGIN_TO_ADD`).
+- Frontend: `lib/accountApp.ts` (pure), `hooks/useDesktopAccount.ts`, `useSessions.ts`, `components/panel/DesktopSignIn.tsx`,
+  `SessionList.tsx`; `RelayCredentials` presents a ticket on the desktop for the cloud its Account block found (`fetchTicket(address)`, the
+  host makes the call); `LinkFacts.desktop` was dropped.
+- Deviations from the pass and UX notes (each reversible in one PR): (1) polling instead of one blocking command: `cloud_sign_in_start`
+  returns at once and the page reads `cloud_sign_in_read` every 500 ms (no event plumbing, Cancel needs no blocked call); (2) sign out
+  deletes the bearer once the cloud answered (UX 16.3), not before (pass section 3), so a failed sign-out keeps the device able to end its
+  session; (3) a second press while a sign-in waits changes nothing (criterion 40 d) instead of cancelling the first (pass section 4);
+  (4) the "ended" line of the desktop is the host's in-memory mark (debt entry), not a stored flag; (5) the Sessions count shows after
+  the first opening (decided in ux-notes 16.5 after the UX review); (6) the frontend tests are `node:test` files (the repo's runner), not vitest.
+- Not verified without running the desktop app: the real browser opening (`open::that_detached`), the window raise and the taskbar
+  request, the system key store on each OS, focus order and the 244 px layout of the new rows, and a real provider.
+
+**b3 Review fixes (implementer, 2026-12-15; architect review R1, R2 a to e, S1 to S9)**
+- R1 `host_of` reads a bracketed IPv6 literal whole and compares lower case (`cloud_account_tests.rs`, first test written red). R2: the
+  security document 7.2 and the module doc of `cloud_signin.rs` now say what the code does (state only in the start address; sign-out
+  with an unknown bearer is 200; listener closes silently on silence, over the limit and Cancel; 403/429/503 keep the record, a sign-out's
+  401 is its success; a query without `app` is the 404). Code change: the listener never reads past `HEAD_MAX` (8 KiB), as written.
+- S1 guide sentence and a debt entry; S2 `accounts_sessions.rs`; S3 `fresh_entropy` in `credentials.rs`; S4 `cloud_account_commands.rs`
+  (and a debt line for `route`); S5 `http.rs` comment; S6 no bearer is stored after Cancel (`redeem` checks the flag), the lock wait is a debt
+  line; S7 debt line; S8 Appendix A rows; S9 verifier, redeem request and answer wiped (`zeroize` as a direct dependency of `curvyo-app`,
+  already locked).
+- Not covered by a test (tester's points): the server has no clock seam for the app-session limits (idle 7 d, absolute 30 d are tested in
+  `curvyo-account-core` only); the Account block's busy state and Cancel are not UI-tested.
+
+**b3 UX fixes (implementer, 2026-12-15; UX review of the running desktop app and browser)**
+- Major 1 (criterion 40 e): the cause was not the transport. A refused link has *ended* in the session (`on_refused` ends it), so
+  `SyncTransport.sessionChanged` has nothing to redo; what re-dials is the ask of ux-notes 15.3 (drop the ended link, resume it), which ran
+  only at window focus and every ten minutes, and the focus comes before the sign-in finishes. The browser works because its sign-in
+  reloads the page. Fix: `lib/accessAsk.ts` asks at once when the page's session changed (`useDevices` for the group and the background
+  workspaces, `useWorkspaceSync` for the open workspace). At start a desktop that held a session waits for the host's answer
+  (`RelayCredentials` place `unknown` while `hadSession()`; `useDesktopAccount` asks the host once at start and releases the wait with no
+  Server row or no cloud); one that never held a session is not delayed. Tests: `tests/accessAsk.test.ts` (written red first), including the
+  revoked app session (ticket 401 tells the page, who is `ended`, the block reads `cloud_me` again and shows "Sign in again").
+- Major 2: line 2 of a session row wraps. Minor 1: ux-notes 16.5 says the count shows after the first opening; debt line dropped. Minor 2:
+  right padding on the count. Minor 3: the spinner after 500 ms (`delayedFlag`). Minor 4: `ml-auto` on Cancel. Minor 5: Copy address tooltip below.
+  Minor 6: the word is `membership_word("this-device")` with a space, in Sessions and in My devices (both places). Minor 7: after revoking the last
+  visible row of a folded list the focus goes to "Show all" (`focusAfterRevoke` with a limit); tests in `tests/sessionsUx.test.ts`.
+- **What the UX run did not see** (still needs eyes): window raise and attention (no window manager on the Xvfb), the 10-minute wait ending,
+  throttled sign-in, Sign in again (blocked by Major 1; now reachable, not yet run), the grace line and "requires a login to add rooms" on screen
+  (texts checked in Rust), a desktop with no group creating its room on a required cloud (the room is made only when a device joins), coarse
+  targets, a real screen reader, the panel in a dark theme (the panel tokens do not change under `.dark` in this build).
+
+**b3 UX fixes, second pass (implementer, 2026-12-15; review `b3/ux2`)**
+- Blocker: a signed-in desktop opened to a blank window. The start check got `cloud_me` (0.9 s) before the wasm module (1.3 s) and the render
+  body called `account_shown_name`, which threw and unmounted the app (no error boundary exists; none added here). Now `check()` waits for
+  `wasmReady()` (`lib/desktopStart.ts` `afterReady`), the name is read there once (`safeText`, kept in state) and no text call of the hook runs
+  in a render; `relayCredentials.setPlace/setSession` (which compare addresses in the module) run only after. Tests: `tests/desktop_start.test.ts`.
+- First dial hold: the cause was `useCloudOrigin`, which on the desktop ended the wait at once with `setPlace(false)` (its "no cloud origin" branch
+  also covered `isTauri`), a few ms after `RelayCredentials` began holding for a desktop that held a session. The desktop's place is now only its
+  Account block's (`originStart` = "desktop"); a desktop that never signed in is still `none` from the constructor (no wait).
+- Minor A: `keepLastWord` kept the refusal word 5 s after every revive, also when the group was admitted; it now applies only while the revived
+  group is not `online`. Minor B: a voluntary Sign out sets no "Your sign-in has ended." (`endedElsewhere`). Minor C: while the pairing block
+  says the cloud refused the group, the group's access alert is not drawn (`accessAlertShown`). Minor D: a revived group takes the own label of
+  the one it replaces (`ownLabelToKeep` + `set_own_label`; a never-online group did not hold it in its list). Minor E: the Copy address tooltip
+  opens to the left. ux-notes 16.6 gained the sign-out sentence (Proposal).
+- **Still not seen** (needs eyes in the app): the start of a signed-in desktop with real timing (release and debug build, no blank window), the first
+  dial after a start with `/api/me` delayed 1.5 s and 3 s (it must follow `POST /api/ticket`), "Login required" and the alert leaving with the ticket
+  dial, the own row name after a revive, Copy address tooltip by keyboard; and from before: window raise and attention, the 10-minute ask ending,
+  throttled sign-in, coarse targets, a real screen reader, the panel in dark theme. The alert's 5 s stay of Minor A was not found in code (the
+  word is `keepLastWord`'s); if it still stays, the view is not re-read after the admission.
+
+**b3 UX fixes, third pass (implementer, 2026-12-15; review `b3/ux3`)**
+
+- [x] **Major 1** A signed-in desktop whose start check got no answer (cloud down at start, `/api/me` hanging past the hold) stayed refused after the cloud was back: the group dialled without
+  a ticket and nothing asked the host again until the Share tab was shown. `useDesktopAccount` now runs the check again when the Server row turns Connected and while a dial is refused
+  `login-required` with the session unknown (`lib/sessionRecheck.ts` `recheckDue`: desktop only, only if the device held a session once, at most one check in flight, back-off 2 s doubling to 60 s
+  while the host gets no answer; a never-signed-in device asks nothing). Once the session is known the existing ask-now (`AccessAsk`, session change) dials with a ticket. While the session is
+  unknown the group's alert and its Sign in again button are not drawn, the state word stays (`quietWhileUnknown`, applied to `devicesForTabs` in `PropertiesPanel`).
+  Tests, red first: `tests/session_recheck.test.ts` (cloud down then up, hanging then answering, one in flight, never signed in, signed out still draws the alert). Covered by `tsc` only:
+  the effect in `useDesktopAccount` (timer, in-flight bookkeeping), the `PropertiesPanel` wiring and `sessionUnknown`. The Connected edge needs the Share tab's probe (`collab.reach`); the refusal path does not.
+- [x] **Minor** the alert after Sign out and the opener's own name: debt entries in `docs/technical-debt.md` (not fixed here).
+- **Still not seen** (needs eyes in the app): the first dial of an open synced workspace, window raise and attention, the 10-minute ask ending, throttled sign-in, coarse targets, a real
+  screen reader, the panel in dark theme, a release build; and the Major 1 fix itself (cloud down at start, back later; `/api/me` held 20 s).
 
 **b4 Restore my devices**
 - B4.1 `curvyo-crypto-core::backup`: recovery-code derivation (128 bits, 26 Crockford characters,

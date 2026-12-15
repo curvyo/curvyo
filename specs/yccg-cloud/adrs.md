@@ -315,3 +315,9 @@ decision 7) and exception X2 (discovery in clear, confirmed, decision 8).
   `Link`, for connections outside a linked group on a required cloud (genesis; any room after the grace) and for
   backup writes after the grace. No second customer decision. The admin view's "also used by" and "members
   without an account" stay keyring counts (informational, criterion 34).
+- 2026-12-15, PR b3 pre-build pass (architect): desktop sign-in wire in ADR k68q note 2026-12-15 (b3): `GET
+  /api/oidc/start?provider&app&state&challenge`, a 60 s one-time code bound to the S256 challenge, `POST
+  /api/oidc/redeem`, sessions of kind `app` (never admin, **Proposal**), the bearer routes and the CSRF rule for a
+  bearer (JSON, no `Origin`), `GET /api/sessions` and `POST /api/sessions/revoke` (no address or device label
+  stored). Desktop: the host makes every `/api` call, token in the OS key store only (ADR 0090's `AccessToken`), no
+  new crate or dependency. ADR 7xv5 X1 and ADR zway unchanged. No customer question.

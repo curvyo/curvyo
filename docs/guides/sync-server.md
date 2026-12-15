@@ -258,7 +258,8 @@ it and report what differs. The OpenID Foundation conformance plan was not run.
 the **subject**, the display name (`preferred_username`, else the subject, at most 64 characters and
 255 bytes, without control and direction-changing characters, set at the first sign-in and never
 updated) and the day of the first and of the last sign-in. In `accounts/sessions.json`: the SHA-256
-of each session token, the account, the hour of the last use and, for an admin, until when. In
+of each session token, the account, its kind (`browser` or `app`), the time it was made, the hour of the
+last use and, for a browser session of an admin, until when (an `app` session never has that). In
 `accounts/audit.log`: one line per sign-in, account creation, sign-out, refusal, failure, throttle and
 settings change, with the time, the account id, the provider id and the address of the browser.
 **Kept nowhere:** e-mail address (it is read only when `email_domain` is set, to compare its domain,
@@ -267,11 +268,63 @@ the authorization code, the session token itself (only its hash) and the client 
 never touches rooms, keys or documents.
 
 **Sessions.** A session ends after 7 days without use, after 30 days in all, by Sign out, or by Sign
-out everywhere (every session of the account). The session cookie is `__Host-curvyo-session`
-(`HttpOnly`, `Secure`, `SameSite=Strict`); the cookie of a sign-in under way, `__Host-curvyo-oidc`,
-lives 10 minutes. The cloud limits sign-ins per address: 30 starts a minute, and after 50 failed
+out everywhere (every session of the account). There are two kinds: a **browser** session, kept by the
+cookie `__Host-curvyo-session` (`HttpOnly`, `Secure`, `SameSite=Strict`), and an **app** session, made
+by a desktop sign-in (next subsection) and kept by the desktop app in the system key store. Both have
+the same limits, count together towards the 100 live sessions one account may have, and are listed
+and ended in the Account block (**Sessions**, below). The cookie of a sign-in under way,
+`__Host-curvyo-oidc`, lives 10 minutes. The cloud limits sign-ins per address: 30 starts a minute, and after 50 failed
 callbacks in a minute the address must wait 2 seconds, doubling up to 15 minutes; the person sees
 "Try again in N minutes".
+
+**Signing in from the desktop app.** A desktop app can sign in to the cloud too, for what needs an
+account: **Link to my account**, starting a device group on a cloud that requires a login, and seeing and
+ending the account's sessions. A desktop whose devices are already linked needs no sign-in to sync.
+There is nothing to set up: the same `[[oidc]]` providers serve the web app and the desktop, and the
+provider needs no second redirect address (the app's own address is never sent to it).
+
+1. In the app's Share tab, under the Server row, the Account block shows **Sign in with <provider>**.
+   Pressing it opens the cloud's sign-in in the computer's own browser, so the provider's page is
+   never shown by the app. The block shows "Signing in with Keycloak in your browser..." and **Cancel**.
+2. After the provider login the cloud sends the browser to a short-lived address on the same computer,
+   `http://127.0.0.1:<port>/curvyo-signin?...`, where the app is listening for exactly one request. The
+   browser shows one line, "Signed in to cloud.lan. You can close this tab.", and the app is signed in.
+3. The app keeps the session in the system's key store (Secret Service, Keychain, Credential Manager),
+   under a name that includes the cloud's address. It sends it only to that address, only in an
+   `Authorization` header, and never writes it to a file, a log or a web address. After a restart the
+   app is still signed in.
+
+If the computer has no key store (a Linux desktop without a secret service), the app says "This
+computer has no key store to keep a sign-in. Your devices can still be linked from a browser at
+cloud.lan." before it opens any browser, and stays signed out: it never keeps a sign-in in a file or only
+in memory. Cancel, or ten minutes without an answer (the life of the cloud's sign-in), closes the
+listener; the block shows "Sign-in did not complete. Try again." after the ten minutes. A refusal, a
+provider that does not answer and a throttle read as in the web app, with the same reference
+(`admin identities`), and the page in the browser says the same sentence.
+
+**What a desktop sign-in can and cannot do.** The session is of kind `app`. It can read who is signed
+in, read the account's linked group, fetch the tickets that Link and a new room need, list and end sessions,
+and sign out. It never holds admin rights, so the desktop has no **Open cloud admin** (an admin opens the
+cloud in a browser), and it has no **Delete my account** (deleting needs a fresh sign-in and returns to the
+web app's page, so it is in the browser). A signed-in desktop presents a ticket on every connection to
+this cloud's relay, as a signed-in browser does, so signing in alone readmits a desktop that the cloud
+refused with "login required" (it connects again within seconds); **Link to my account** makes that last
+beyond the session. A cloud's session never goes to another cloud: the app keeps one per cloud address.
+
+**Sessions.** The Account block of a signed-in browser and a signed-in desktop has a **Sessions** row
+(closed until opened). It lists the account's live sessions on this cloud, newest use first and this
+device's first, each with its kind (**Browser** or **Desktop app**), the day it was made and the day
+of its last use ("today", "yesterday" or the date; the cloud keeps the hour of the last use, the app
+shows the day). The cloud keeps no address, device name or browser name for a session (see "What the
+cloud keeps"), so two desktops differ only by their days. **Sign out** on a row ends that one session at
+once; the other device finds out at its next request and shows "Your sign-in has ended." (a desktop
+whose group is linked keeps syncing; a session's end closes no connection). This device's row has no button: **Sign out** above it is that act.
+**Sign out everywhere** ends every row. More than ten sessions show ten and "Show all".
+
+**Sign out needs the cloud.** A desktop deletes its stored session only after the cloud answered the
+sign-out (the same order as the browser). Offline, the sign-out says so and the session stays on this
+computer until the device is connected again or the session is ended from the Sessions list of another
+device; there is no "forget on this computer" without the cloud.
 
 **What a sign-out or a change at the provider does.** Sign out ends the cloud's session only; the
 provider's own session stays (the page says "You are still signed in at Keycloak."), so on a shared
@@ -345,9 +398,9 @@ by a device needs its account (a ticket or a linked group is not enough: a backu
 no identity) after the grace; reading one never does.
 
 **Linking from the app's side.** Open the web app at the cloud's address, sign in (Share tab, Account
-block) and press **Link to my account**. It is there only in a browser that is a device of a device
-group and only while that group is not the account's: a desktop never shows it (it cannot sign in
-yet), and a member who is not an admin of the group sees it greyed ("Only an admin device can link My
+block) and press **Link to my account**. It is there only in a browser or a signed-in desktop that is a device
+of a device group and only while that group is not the account's, and a member who is not an admin of
+the group sees it greyed ("Only an admin device can link My
 devices."). The confirm says what the cloud learns (which rooms are yours and their sizes, not what is
 in them) and that a device group belongs to one account; Cancel is focused and Link ignores presses
 for the first 400 ms. The answer comes in a few seconds and never stops the sync:
@@ -374,26 +427,29 @@ save on the device, and what changed waits and is sent when the cloud admits the
 |---|---|---|
 | a login is required, a browser never signed in | Login required | "This cloud requires a login. Sign in to keep syncing." |
 | the same, the browser's session ended | Sign in again | "Your sign-in has ended. Changes wait on this device until you sign in again." and the button **Sign in again** (the provider of the ended session; none known: the focus goes to the Account block) |
-| the same, the desktop app | Login required | "This cloud requires a login. Add a browser at cloud.lan as a device and choose Link to my account there." |
+| the same, the desktop app | Login required | "This cloud requires a login. Sign in to this cloud and choose Link to my account. Your work stays on this device." |
 | the account was disabled | Account disabled | "The cloud admin disabled the account your devices belong to." (a shared workspace of another account: "<name> is closed on this cloud: the account it belongs to is disabled.") |
 | the account was deleted (by the cloud admin, by the person, or at the admin command; also while the deletion still runs) | Deleted on the server | "The account your devices belong to was deleted on this cloud. Every device keeps its work as local files." with **OK**; after OK this device is alone again and Add device starts a new group |
 | the cloud speaks a newer protocol | Needs a newer Curvyo | "This cloud requires a newer Curvyo. Update this app." |
 
 While a **grace period** runs, a device with no owner syncs the rooms it has and shows the day it
-ends: a desktop in My devices ("Your devices need an account on this cloud from 13 Jan 2027. Link
-them in the web app at cloud.lan."), a signed-out browser above the provider buttons; from seven days
+ends: a desktop in My devices ("Your devices need an account on this cloud from 13 Jan 2027. Sign in
+and choose Link to my account."), a signed-out browser above the provider buttons; from seven days
 before the end the line becomes an alert. A device that is linked or signed in never sees it, and it
 leaves at the next connection after a link. A refused device asks again when the app starts, when the
 window gets the focus and every ten minutes (a link or an Enable elsewhere is found without a press),
 never in a loop; a workspace the cloud refused asks again at the same times.
 
-**The way out after the grace.** On the desktop: *Add a device* shows a code; in a browser at the
-cloud's address: *Join with a device code*, sign in, **Link to my account**. The group is the
-account's from the next connection of the desktop on; the state and the line leave by themselves. A
-desktop that has no device group yet cannot start one on a required cloud (making a room needs an
-owner): it joins a browser's group the same way. Sharing a workspace on a required cloud before that
-says `This cloud requires a login to add rooms. Link your devices in the web app at cloud.lan. Your
-work stays on this device.`
+**The way out after the grace.** On the desktop: **Sign in with <provider>** in the Account block (the
+browser opens, the page there says "Signed in to cloud.lan. You can close this tab."), then **Link to my
+account** and **Link** in the confirm; the state and the line leave by themselves as soon as the desktop
+is signed in, because it then presents a ticket on its next connection. The group is the account's for
+good after the link, with or without a session. A desktop that has no device group yet on a required
+cloud signs in the same way and then starts its group (Add a device, or the switch Sync to my
+devices): the new room is made with its ticket and linked to the account at once. No browser is needed;
+a browser at the cloud's address (*Join with a device code*, sign in, **Link to my account**) works as
+before. Sharing a workspace on a required cloud before that says `This cloud requires a login to add
+rooms. Sign in to this cloud. Your work stays on this device.` The operator's way to rescue a desktop-only group is still to move `grace_end` (see above); it is no longer the only one.
 
 **Disabling an account** (the operator, on the server's computer):
 
