@@ -1,6 +1,6 @@
 # Interaction performance: moving and scaling without lag
 
-Status: Slice 1 Done and Group and the release of a move fixed (PR #628); slice 3 built (ADR s5nn Accepted via Frage gpsz A; Frage 3arh answered B and Frage 4v4r answered A, customer 2026-12-08; format 105), criteria 7, 8, 11 to 14 and the 124-object drop of 9 met, criterion 10 met since 2026-12-14, the 1-object drop of 9 not met (needs an incremental read; Findings below); PR #639
+Status: Slice 1 Done and Group and the release of a move fixed (PR #628); slice 3 built (ADR s5nn Accepted via Frage gpsz A; Frage 3arh answered B and Frage 4v4r answered A, customer 2026-12-08; format 105), criteria 7, 8, 11 to 14 and the 124-object drop of 9 met, criterion 10 met since 2026-12-14 (PR #698), the 1-object drop of 9 not met (needs an incremental read; Findings below); PR #639
 Priority: Should
 Origin: Customer (2026-12-06, translated): moving and scaling lag.
 Related: `0126-performance-pass` (Done: idle CPU, a draw only when something changed, pan and zoom, selection cost, harness `tools/perf/`).
