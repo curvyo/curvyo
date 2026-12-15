@@ -69,6 +69,8 @@ mod acceptance_3q0n_s12_tester;
 mod acceptance_3q0n_s1b_tester;
 #[path = "acceptance_3q0n_s3_tester.rs"]
 mod acceptance_3q0n_s3_tester;
+#[path = "acceptance_cb8k_tester.rs"]
+mod acceptance_cb8k_tester;
 #[path = "acceptance_qg91_tester.rs"]
 mod acceptance_qg91_tester;
 #[path = "adjust_ai_job.rs"]

@@ -15,6 +15,8 @@ mod acceptance_0135_slice2_tester;
 mod acceptance_0135_slice3_tester;
 #[path = "acceptance_0135_tester.rs"]
 mod acceptance_0135_tester;
+#[path = "acceptance_cb8k_tester.rs"]
+mod acceptance_cb8k_tester;
 #[path = "adjust_ai_goldens.rs"]
 mod adjust_ai_goldens;
 #[path = "encode_png.rs"]

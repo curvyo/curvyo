@@ -177,6 +177,8 @@ mod acceptance_0150_tester;
 mod acceptance_0172_tester;
 #[path = "acceptance_3q0n_s3_tester.rs"]
 mod acceptance_3q0n_s3_tester;
+#[path = "acceptance_cb8k_tester.rs"]
+mod acceptance_cb8k_tester;
 #[path = "acceptance_corner_radii_tester.rs"]
 mod acceptance_corner_radii_tester;
 #[path = "acceptance_edit_polish_pr4_tester.rs"]

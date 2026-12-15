@@ -390,6 +390,8 @@ mod acceptance_0172_slice5_tester;
 mod acceptance_0172_tester;
 #[path = "acceptance_advanced_selection_tester.rs"]
 mod acceptance_advanced_selection_tester;
+#[path = "acceptance_cb8k_tester.rs"]
+mod acceptance_cb8k_tester;
 #[path = "acceptance_corner_radii_part2_tester.rs"]
 mod acceptance_corner_radii_part2_tester;
 #[path = "acceptance_corner_radii_tester.rs"]
