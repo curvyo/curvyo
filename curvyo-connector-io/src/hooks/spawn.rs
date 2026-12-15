@@ -62,11 +62,12 @@ pub fn command(path: &Path, env: &[(&'static str, String)]) -> Command {
 
 /// Kills the child and everything it started (its process group: [`command`] makes the child
 /// its leader), then reaps it, so nothing is left running. `kill` is the shell's own, no
-/// `unsafe` and no extra crate.
+/// `unsafe` and no extra crate; the spelling is the POSIX one, because `dash` (the `/bin/sh` of
+/// Debian and Raspberry Pi OS) takes `--` only after `-s`.
 pub fn kill_group(child: &mut Child) {
     #[cfg(unix)]
     {
-        let group = format!("kill -KILL -- -{}", child.id());
+        let group = format!("kill -s KILL -- -{}", child.id());
         let _ = Command::new("/bin/sh")
             .args(["-c", &group])
             .stdin(Stdio::null())

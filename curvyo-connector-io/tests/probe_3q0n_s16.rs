@@ -216,8 +216,9 @@ fn s16_c11_stop_during_a_leg_ends_it_and_no_g90_follows() {
             panic!("expected the end of the leg")
         };
         wait_bytes(pty, |b| {
+            // Status polls `?` sent after the two lines do not count.
             String::from_utf8_lossy(&b[mark..])
-                .trim_end()
+                .trim_end_matches(|c: char| c == '?' || c.is_whitespace())
                 .ends_with("M5\nM9")
         });
         let bytes = sent(pty);
