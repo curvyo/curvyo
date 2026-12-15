@@ -13,6 +13,7 @@ use crate::connect::{self, Owner, refusal};
 use crate::context::Context;
 use crate::error::CtlError;
 use crate::settings_calibrate::{self, CalibrateArgs};
+use crate::settings_file;
 use crate::texts::usage_of;
 
 /// What `settings` does (ADR fv64 decision 10).
@@ -68,13 +69,20 @@ fn ask(owner: &mut Owner, message: &Message) -> Result<Message, CtlError> {
 
 /// The table the controller prints now.
 pub(crate) fn read(owner: &mut Owner) -> Result<SettingsTable, CtlError> {
-    match ask(owner, &Message::ReadSettings)? {
-        Message::SettingsRead { table, .. } if !table.is_empty() => Ok(table),
-        Message::SettingsRead { .. } => Err(CtlError::refused(format!(
+    let read = settings_file::read_full(owner)?;
+    table_of(owner, read)
+}
+
+fn table_of(owner: &Owner, read: settings_file::Read) -> Result<SettingsTable, CtlError> {
+    if !read.table.is_empty() {
+        return Ok(read.table);
+    }
+    match read.cause {
+        Some(cause) => Err(CtlError::refused(format!("{}: {cause}", owner.entry.name))),
+        None => Err(CtlError::refused(format!(
             "connector too old (version {})",
             owner.connection.greeting.version
         ))),
-        other => Err(CtlError::refused(format!("unexpected answer: {other:?}"))),
     }
 }
 
@@ -85,7 +93,7 @@ fn read_file(file: &Path) -> Result<SettingsTable, CtlError> {
 }
 
 /// The words of one row's result.
-fn outcome_words(outcome: &WriteOutcome) -> String {
+pub(crate) fn outcome_words(outcome: &WriteOutcome) -> String {
     match outcome {
         WriteOutcome::Written => "written".to_owned(),
         WriteOutcome::Unchanged => "unchanged".to_owned(),
@@ -102,6 +110,7 @@ pub(crate) fn send(
     rows: Vec<SettingWrite>,
     skipped: &[SettingKey],
     reason: Option<WriteReason>,
+    file_base: Option<curvyo_connector_core::ini::FileHash>,
 ) -> Result<(String, Option<CtlError>), CtlError> {
     let mut text = String::new();
     for key in skipped {
@@ -110,8 +119,14 @@ pub(crate) fn send(
     if rows.is_empty() {
         return Ok((text, skipped_refusal(skipped)));
     }
-    let Message::SettingsWritten { results, .. } =
-        ask(owner, &Message::WriteSettings { rows, reason })?
+    let Message::SettingsWritten { results, .. } = ask(
+        owner,
+        &Message::WriteSettings {
+            rows,
+            reason,
+            file_base,
+        },
+    )?
     else {
         return Err(CtlError::refused("unexpected answer"));
     };
@@ -171,6 +186,7 @@ pub fn settings(
     ctx: &mut Context,
     connector: Option<&str>,
     verb: &SettingsVerb,
+    yes: bool,
 ) -> Result<(String, Option<CtlError>), CtlError> {
     let mut owner = connect::owner(ctx, connector)?;
     match verb {
@@ -186,6 +202,9 @@ pub fn settings(
             let out = if keys.is_empty() { &table } else { &shown };
             Ok((write_text(out, None), None))
         }
+        SettingsVerb::Set(pairs) if pairs.iter().any(|(k, _)| k.kind().source().is_file()) => {
+            settings_file::set(&mut owner, pairs, yes)
+        }
         SettingsVerb::Set(pairs) => {
             let rows = pairs
                 .iter()
@@ -195,19 +214,27 @@ pub fn settings(
                     base: None,
                 })
                 .collect();
-            send(&mut owner, rows, &[], None)
+            send(&mut owner, rows, &[], None, None)
         }
         SettingsVerb::Export(file) => {
-            let table = read(&mut owner)?;
+            let first = settings_file::read_full(&mut owner)?;
+            if first.source.is_file() {
+                return settings_file::export(&owner, &first, file);
+            }
+            let table = table_of(&owner, first)?;
             std::fs::write(file, write_text(&table, None))
                 .map_err(|e| CtlError::refused(format!("cannot write {}: {e}", file.display())))?;
             Ok((String::new(), None))
         }
         SettingsVerb::Import(file) => {
+            let first = settings_file::read_full(&mut owner)?;
+            if first.source.is_file() {
+                return settings_file::import(&mut owner, &first, file, yes);
+            }
             let wanted = read_file(file)?;
-            let table = read(&mut owner)?;
+            let table = table_of(&owner, first)?;
             let out = write_rows(&table, &wanted);
-            send(&mut owner, out.rows, &out.skipped, None)
+            send(&mut owner, out.rows, &out.skipped, None, None)
         }
         SettingsVerb::Lock(target) => {
             let (keys, all) = match target {
@@ -232,8 +259,12 @@ pub fn settings(
         SettingsVerb::Locks => locks_listing(&mut owner),
         SettingsVerb::Calibrate(args) => settings_calibrate::run(&mut owner, args),
         SettingsVerb::Diff(file) => {
+            let first = settings_file::read_full(&mut owner)?;
+            if first.source.is_file() {
+                return settings_file::import(&mut owner, &first, file, false);
+            }
             let wanted = read_file(file)?;
-            let table = read(&mut owner)?;
+            let table = table_of(&owner, first)?;
             let mut text = String::new();
             for change in diff(&table, &wanted) {
                 let from = change
@@ -393,21 +424,24 @@ mod tests {
             parse(&words("settings get $110 32")).unwrap(),
             Command::Settings {
                 connector: None,
-                verb: SettingsVerb::Get(vec![key(110), key(32)])
+                verb: SettingsVerb::Get(vec![key(110), key(32)]),
+                yes: false
             }
         );
         assert_eq!(
             parse(&words("settings --connector shop set $110=700 $111=-1.5")).unwrap(),
             Command::Settings {
                 connector: Some("shop".into()),
-                verb: SettingsVerb::Set(vec![(key(110), value("700")), (key(111), value("-1.5"))])
+                verb: SettingsVerb::Set(vec![(key(110), value("700")), (key(111), value("-1.5"))]),
+                yes: false
             }
         );
         assert_eq!(
             parse(&words("settings diff -f a.txt")).unwrap(),
             Command::Settings {
                 connector: None,
-                verb: SettingsVerb::Diff("a.txt".into())
+                verb: SettingsVerb::Diff("a.txt".into()),
+                yes: false
             }
         );
         assert_eq!(

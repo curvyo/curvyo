@@ -292,11 +292,14 @@ pub enum ErrorCode {
     /// The probe pin is already closed before a probing leg; nothing was written (`specs/3q0n`
     /// S16-C5).
     ProbeClosed,
+    /// A motion, job or point message for a controller that has settings and Stop only
+    /// (`LinuxCNC`, `specs/3q0n` S10a-C9): "Not for `LinuxCNC` yet", no byte sent.
+    NotForController,
 }
 
 impl ErrorCode {
     /// Every code, in the order of the golden files `errors/codes*.json`.
-    pub const ALL: [ErrorCode; 25] = [
+    pub const ALL: [ErrorCode; 26] = [
         ErrorCode::UnsupportedProtocol,
         ErrorCode::Malformed,
         ErrorCode::UnknownType,
@@ -322,6 +325,7 @@ impl ErrorCode {
         ErrorCode::NotArmed,
         ErrorCode::ChangeNotConfirmed,
         ErrorCode::ProbeClosed,
+        ErrorCode::NotForController,
     ];
 }
 
@@ -418,6 +422,10 @@ pub enum Message {
         /// it (ADR p4a3 decision 4). Left out by every other write.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         reason: Option<WriteReason>,
+        /// For a file source: the hash of the file as the sender read it; the write is refused
+        /// as `Changed` when the file differs now (ADR rgmg decision 5). Left out for GRBL.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file_base: Option<crate::ini::FileHash>,
     },
     /// Locks settings at the connector, an owner's with `curvyoctl` only; answered
     /// `SettingsLocks` (ADR xw54). `all` locks every key of the table the connector read last.
@@ -779,6 +787,18 @@ pub enum Message {
         /// The settings locked at the connector; left out when none.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         locks: Vec<SettingLock>,
+        /// Where the table is from; left out for GRBL.
+        #[serde(
+            default,
+            skip_serializing_if = "crate::settings_source::SettingsSource::is_grbl"
+        )]
+        source: crate::settings_source::SettingsSource,
+        /// The file of a file source, as read; left out for GRBL.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file: Option<crate::ini::SettingsFile>,
+        /// Why a file source has no rows (no `ini` path, unreadable file); left out otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cause: Option<String>,
     },
     /// Answer to `ReadPoints`, to the asking connection alone.
     PointsRead {
@@ -801,6 +821,10 @@ pub enum Message {
         results: Vec<SettingResult>,
         /// The table the controller printed after the writes.
         table: SettingsTable,
+        /// A file source: the file as it is after the write, or as it is now when a row was
+        /// refused as `Changed`; left out for GRBL.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        file: Option<crate::ini::SettingsFile>,
     },
     /// Answer to `LockSettings`, `UnlockSettings` and `GetSettingsLocks`: every lock now held.
     SettingsLocks {

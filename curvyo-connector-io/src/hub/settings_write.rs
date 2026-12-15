@@ -6,7 +6,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::Instant;
 
 use curvyo_connector_core::{
-    ControllerCommand, ErrorCode, Event, Message, SettingWrite, WriteReason,
+    ControllerCommand, ErrorCode, Event, Message, SettingWrite, WriteReason, ini::FileHash,
 };
 
 use super::{Hub, Inner};
@@ -34,6 +34,7 @@ impl Hub {
         &self,
         rows: Vec<SettingWrite>,
         reason: Option<WriteReason>,
+        file_base: Option<FileHash>,
         by: &str,
         now: Instant,
     ) -> WriteStart {
@@ -43,7 +44,11 @@ impl Hub {
             // Every row is locked or out of range: nothing goes to the controller, whatever its state.
             let results = split.merge(Vec::new());
             let table = inner.known.clone();
-            return WriteStart::Answer(Box::new(Message::SettingsWritten { results, table }));
+            return WriteStart::Answer(Box::new(Message::SettingsWritten {
+                results,
+                table,
+                file: None,
+            }));
         }
         self.turn(&mut inner, &[], now);
         if let Some(why) = inner.machine.settings_write_refusal() {
@@ -62,9 +67,11 @@ impl Hub {
         inner.write_split = Some(split);
         let at = self.at(now);
         let events = match inner.controller.as_mut() {
-            Some(controller) => {
-                controller.command(&ControllerCommand::WriteSettings { rows }, None, at)
-            }
+            Some(controller) => controller.command(
+                &ControllerCommand::WriteSettings { rows, file_base },
+                None,
+                at,
+            ),
             None => vec![Event::SettingsWriteFailed {
                 code: ErrorCode::WrongState,
                 text: "Settings are not written now: No controller.".to_owned(),
@@ -101,13 +108,50 @@ impl Hub {
                 self.append_admin(inner, &by, &event);
                 return;
             }
+            Event::FileSettingLogged {
+                key,
+                old,
+                new,
+                file,
+                backup,
+            } => {
+                let event = AdminEvent::FileSettingWritten {
+                    file,
+                    key: key.to_string(),
+                    old: old.to_string(),
+                    new: new.to_string(),
+                    backup,
+                };
+                self.append_admin(inner, &by, &event);
+                return;
+            }
             Event::SettingsWritten { results, table } => {
                 let results = match inner.write_split.take() {
                     Some(split) => split.merge(results),
                     None => results,
                 };
                 inner.known = table.clone();
-                Message::SettingsWritten { results, table }
+                Message::SettingsWritten {
+                    results,
+                    table,
+                    file: None,
+                }
+            }
+            Event::FileSettingsWritten {
+                results,
+                table,
+                file,
+            } => {
+                let results = match inner.write_split.take() {
+                    Some(split) => split.merge(results),
+                    None => results,
+                };
+                inner.known = table.clone();
+                Message::SettingsWritten {
+                    results,
+                    table,
+                    file,
+                }
             }
             Event::SettingsWriteFailed { code, text } => {
                 inner.write_split = None;

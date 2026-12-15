@@ -85,6 +85,7 @@ fn s2_c01_a_locked_row_sends_zero_bytes() {
             &Message::WriteSettings {
                 rows: vec![row(110, "5000"), row(111, "4000")],
                 reason: None,
+                file_base: None,
             },
         );
         assert_eq!(
@@ -113,6 +114,7 @@ fn s2_c02_a_mixed_write_sends_exactly_the_unlocked_rows() {
             &Message::WriteSettings {
                 rows: vec![row(110, "5000"), row(111, "4000"), row(112, "300")],
                 reason: None,
+                file_base: None,
             },
         );
         assert_eq!(
@@ -158,6 +160,7 @@ fn s2_every_writer_meets_the_one_range_check() {
                         row(102, "0.000"),
                     ],
                     reason,
+                    file_base: None,
                 },
             );
             assert_eq!(
@@ -185,6 +188,7 @@ fn s2_every_writer_meets_the_one_range_check() {
             &Message::WriteSettings {
                 rows: vec![row(110, "0")],
                 reason: None,
+                file_base: None,
             },
         );
         assert_eq!(

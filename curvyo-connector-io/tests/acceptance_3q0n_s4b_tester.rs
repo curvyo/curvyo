@@ -350,7 +350,14 @@ fn ask(c: &mut Connection, message: &Message) -> Message {
 }
 
 fn write(c: &mut Connection, rows: Vec<SettingWrite>) -> Message {
-    ask(c, &Message::WriteSettings { rows, reason: None })
+    ask(
+        c,
+        &Message::WriteSettings {
+            rows,
+            reason: None,
+            file_base: None,
+        },
+    )
 }
 
 fn read(c: &mut Connection) -> SettingsTable {

@@ -30,6 +30,7 @@ fn write_request() -> Message {
             },
         ],
         reason: None,
+        file_base: None,
     }
 }
 
@@ -58,6 +59,7 @@ fn s1_c06_the_write_messages_match_their_goldens() {
             },
         ],
         table: table.clone(),
+        file: None,
     };
     let mut read_table = SettingsTable::default();
     read_table.insert(SettingKey::of(32), text("0"));
@@ -66,6 +68,9 @@ fn s1_c06_the_write_messages_match_their_goldens() {
         settings: ControllerSettings::from_table(&read_table),
         table: read_table,
         locks: Vec::new(),
+        source: curvyo_connector_core::SettingsSource::Grbl,
+        file: None,
+        cause: None,
     };
     for (name, message) in [
         ("write_settings", write_request()),

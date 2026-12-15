@@ -62,6 +62,11 @@ fn start(hub: &Arc<Hub>, choice: &ControllerChoice) -> Option<Running> {
             Arc::clone(hub),
             Arc::clone(&stop),
         ),
+        ControllerChoice::Linuxcnc(l) => crate::controller_link::spawn(
+            Endpoint::Linuxcnc(l.clone()),
+            Arc::clone(hub),
+            Arc::clone(&stop),
+        ),
         #[cfg(feature = "usb")]
         ControllerChoice::Usb(usb) => {
             crate::usb_link::spawn(usb.clone(), Arc::clone(hub), Arc::clone(&stop))

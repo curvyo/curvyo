@@ -19,6 +19,7 @@ fn request(reason: Option<WriteReason>) -> Message {
     Message::WriteSettings {
         rows: vec![row()],
         reason,
+        file_base: None,
     }
 }
 
@@ -35,7 +36,8 @@ fn s11_c08_the_reason_is_additive_on_the_wire() {
         decode(old).unwrap(),
         Message::WriteSettings {
             rows: Vec::new(),
-            reason: None
+            reason: None,
+            file_base: None
         }
     );
     assert_eq!(

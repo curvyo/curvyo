@@ -41,6 +41,7 @@ Controller settings (set and import: owner):
   settings get [<key>...]            the $ settings as $n=v lines
   settings set <key>=<value>...      write settings
   settings export|import|diff -f <file>
+  ... set|import --yes               LinuxCNC INI: write; else only the diff
                                      save, load or compare with a file
   settings lock <key>...|--all       protect settings from the app (owner)
   settings unlock <key>...|--all     lift locks (owner, on the host only)
@@ -220,6 +221,7 @@ pub const COMMANDS: [CommandHelp; 23] = [
             "unlock   lift locks, only on the connector's host; --all: all (owner)",
             "locks    list the locks with who set them and when",
             "calibrate steps per mm from a measurement; --write sends it (owner)",
+            "--yes    LinuxCNC INI keys: write after the diff (else only the diff)",
             "--connector <name>   a name from this computer's list",
         ],
     },

@@ -112,6 +112,27 @@ The controller's stored positions and work zeros (`3q0n` slice 4c, ADR sznq). Ow
   the connector; `curvyoctl points` does not see them.
 - Every point write is one `admin.log` line `point-set` with the line written.
 
+## LinuxCNC: the INI file as the source (slice 10a, ADR rgmg)
+
+A connector with `kind = "linuxcnc-rsh"` (`port`, `host` defaults to `127.0.0.1`, config format 8) and
+`ini = "/abs/path/mill.ini"` runs on the LinuxCNC host and reads and writes that file; without `ini`
+the Settings tab has no rows ("Settings need the Curvyo adapter on the LinuxCNC host"). The
+`linuxcncrsh` password travels in clear text; the connector takes Stop (`set abort`) and settings
+only, every other motion message answers "Not for LinuxCNC yet", and it never sends `set machine on`
+or `set estop off`.
+
+- **Keys** are `ini:SECTION.NAME` (upper case); a lock key is quoted: `"ini:AXIS_X.MAX_VELOCITY" = {}`
+  (format 8). Only numeric keys Curvyo names are written; a key that stands twice or whose value runs
+  over several lines is shown, never written.
+- **A write** shows the diff first (the panel in place of the table; `curvyoctl settings set ... --yes`
+  prints it without `--yes` and writes with it), refuses when the file changed since the read, keeps a
+  verified backup `<state>/backups/<machine>/mill.ini.<UTC time>.bak` and replaces the file atomically.
+  Only the changed values' text differs. A configured path that is a symbolic link is not written.
+  LinuxCNC reads the file at its start: "Takes effect after LinuxCNC restarts"; Curvyo never restarts it.
+- `curvyoctl settings export -f f.ini` writes the INI text; `import -f` and `diff -f` take an INI text
+  and change only the numeric keys both files have.
+- Unverified until the machine simulator (issue 57) shows it: the `linuxcncrsh` replies and state words.
+
 ## Known gaps
 
 See `docs/technical-debt.md`: no `--machine` (waits for `specs/0177`), locks are per connector and

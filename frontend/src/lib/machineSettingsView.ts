@@ -24,7 +24,7 @@ export interface SettingRow {
   /** The glyph's accessible name and tooltip: who locked it and when. */
   lock: string | null;
   /** "not written" or "locked, not changed" beside `$n`. */
-  note: "not written" | "locked, not changed" | null;
+  note: "not written" | "locked, not changed" | "twice in the file" | "over several lines" | "after restart" | null;
 }
 
 export interface SettingGroup {
@@ -87,6 +87,15 @@ export function decodeProgramLimit(text: string): ProgramLimit | null {
   }
 }
 
+/** The diff of a file source in place of the table (slice 10a, UX 19.4). */
+export interface ReviewView {
+  name: string;
+  diff: string;
+  backup: string;
+  count: number;
+  confirm: SettingsControl;
+}
+
 export interface SettingsView {
   not_read: boolean;
   member: boolean;
@@ -98,22 +107,58 @@ export interface SettingsView {
   lock_line: string | null;
   /** The Program group; `null` for a machine of another family. */
   program: ProgramView | null;
+  /** Where the table is from; absent from an older session. */
+  source?: "grbl" | "linuxcnc_ini";
+  /** A quiet cause line (a file source without rows). */
+  info?: string | null;
+  /** The diff standing in place of the table, when open. */
+  review?: ReviewView | null;
+  /** "Takes effect after LinuxCNC restarts" once a row was written. */
+  restart_line?: string | null;
+}
+
+/** The lines of a unified diff with the kind of each, for drawing: `+`, `-`, a hunk header or context. */
+export function diffLines(diff: string): { kind: "add" | "del" | "hunk" | "file" | "context"; text: string }[] {
+  return diff
+    .split("\n")
+    .filter((line, i, all) => !(line === "" && i === all.length - 1))
+    .map((text) => {
+      if (text.startsWith("+++") || text.startsWith("---")) return { kind: "file" as const, text };
+      if (text.startsWith("@@")) return { kind: "hunk" as const, text };
+      if (text.startsWith("+")) return { kind: "add" as const, text };
+      if (text.startsWith("-")) return { kind: "del" as const, text };
+      return { kind: "context" as const, text };
+    });
 }
 
 /** The host's answer to `connector_write_settings`. */
 export type WriteAnswer =
-  | { kind: "written"; results: { key: string; result: string; text?: string }[]; table: Record<string, string> }
+  | {
+      kind: "written";
+      results: { key: string; result: string; text?: string }[];
+      table: Record<string, string>;
+      file?: SettingsFileText | null;
+    }
   | { kind: "notAvailable"; why: "kind" | "oldConnector" | "maintenance" }
   | { kind: "refused"; message: string }
   | { kind: "ownerRequired"; message: string }
   | { kind: "failed"; message: string };
 
 /** The host's answer to `connector_read_settings`, with the table. */
+export interface SettingsFileText {
+  path: string;
+  text: string;
+  hash: string;
+}
+
 export type SettingsReadAnswer =
   | {
       kind: "read";
       settings: unknown;
       table?: Record<string, string>;
+      source?: "grbl" | "linuxcnc_ini";
+      file?: SettingsFileText | null;
+      cause?: string | null;
       locks?: { key: string; by?: string | null; at?: string | null }[];
     }
   | { kind: "notAvailable"; why: "kind" | "oldConnector" | "maintenance" }

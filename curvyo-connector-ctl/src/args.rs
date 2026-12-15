@@ -120,6 +120,8 @@ pub enum Command {
         connector: Option<String>,
         /// The sub-verb.
         verb: SettingsVerb,
+        /// `--yes`: a write to a settings file goes out (without it only the diff is printed).
+        yes: bool,
     },
 }
 
@@ -148,7 +150,7 @@ fn shape(command: &str) -> Option<(&'static [&'static str], &'static [&'static s
                 "--measured",
                 "--again",
             ],
-            &["--all", "--write"],
+            &["--all", "--write", "--yes"],
             usize::MAX,
         ),
         "hook" => (&["--connector", "--id", "--arg"], &[], usize::MAX),
@@ -184,6 +186,7 @@ fn settings_command(line: &Line) -> Result<Command, CtlError> {
             .value("--connector")
             .or_else(|| line.value("--machine")),
         verb: settings_verb(line)?,
+        yes: line.has("--yes"),
     })
 }
 

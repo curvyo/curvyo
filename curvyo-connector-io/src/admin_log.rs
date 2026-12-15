@@ -174,6 +174,20 @@ pub enum AdminEvent {
         /// Why it was written, when more than a table edit: `calibration` ends the detail.
         reason: Option<curvyo_connector_core::WriteReason>,
     },
+    /// A file source (`LinuxCNC`'s INI) took a key from an old value to a new one (ADR rgmg
+    /// decision 5): the file, the key, both values and the backup's path.
+    FileSettingWritten {
+        /// The file's path.
+        file: String,
+        /// The key, `ini:AXIS_X.MAX_VELOCITY`.
+        key: String,
+        /// The value before.
+        old: String,
+        /// The value after.
+        new: String,
+        /// The verified backup of the file before the write.
+        backup: String,
+    },
     /// The controller took a point line from an owner (`specs/3q0n` slice 4c, ADR sznq).
     PointSet {
         /// The line written, `G10 L20 P1 X0 Y0`.
@@ -341,6 +355,17 @@ impl AdminEvent {
                 "setting-written",
                 key.clone(),
                 written_words(old, new, *reason),
+            ),
+            Self::FileSettingWritten {
+                file,
+                key,
+                old,
+                new,
+                backup,
+            } => (
+                "setting-written",
+                key.clone(),
+                format!("{old} -> {new} in {file}, backup {backup}"),
             ),
             Self::PointSet { line } => ("point-set", line.clone(), String::new()),
             Self::SettingsLocked { keys, local } => (

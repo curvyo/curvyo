@@ -9,6 +9,7 @@ mod calibrate_view;
 mod change_setup;
 mod devices;
 mod enabling;
+mod file_source;
 mod jog;
 mod locks;
 mod points;
@@ -25,9 +26,10 @@ pub(in crate::session) use change_setup::read_text as read_change_text;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use curvyo_connector_core::ini::SettingsFile;
 use curvyo_connector_core::{
-    ControllerSettings, SettingKey, SettingLock, SettingResult, SettingText, SettingsTable,
-    WriteOutcome, entry_of, read_text, same, write_rows, write_text,
+    ControllerSettings, SettingKey, SettingLock, SettingResult, SettingText, SettingsSource,
+    SettingsTable, WriteOutcome, entry_of, read_text, same, write_rows, write_text,
 };
 use serde::Deserialize;
 
@@ -80,6 +82,16 @@ pub struct SettingsModel {
     /// The values the kept rows of the last run had before it: the rows draw their dots against
     /// them until the next run, a Stop or a revert (S4b-C7).
     baseline: BTreeMap<SettingKey, SettingText>,
+    /// Where the table is from (slice 10a): a file source shows the diff before a write.
+    source: SettingsSource,
+    /// The file of a file source, as last read or written.
+    file: Option<SettingsFile>,
+    /// Why a file source has no rows.
+    cause: Option<String>,
+    /// The diff stands in place of the table.
+    review: bool,
+    /// The rows of a file written since the connector read it: "after restart".
+    restart: BTreeSet<SettingKey>,
 }
 
 /// The models of every profile the pane was opened for.
@@ -108,6 +120,12 @@ struct ReadAnswer {
     table: SettingsTable,
     #[serde(default)]
     locks: Vec<SettingLock>,
+    #[serde(default)]
+    source: SettingsSource,
+    #[serde(default)]
+    file: Option<SettingsFile>,
+    #[serde(default)]
+    cause: Option<String>,
 }
 
 /// What a write answer carries.
@@ -115,6 +133,8 @@ struct ReadAnswer {
 struct WriteAnswer {
     results: Vec<SettingResult>,
     table: SettingsTable,
+    #[serde(default)]
+    file: Option<SettingsFile>,
 }
 
 impl SettingsModel {
@@ -274,14 +294,23 @@ impl Session {
         let Ok(answer) = serde_json::from_str::<ReadAnswer>(answer) else {
             return false;
         };
-        let old = answer.table.is_empty();
+        let file_source = answer.source.is_file();
+        let old = answer.table.is_empty() && !file_source;
         let model = self.pane_model(id);
         model.busy = None;
         model.refused = None;
+        model.source = answer.source;
+        model.review = false;
+        model.cause.clone_from(&answer.cause);
+        model.file.clone_from(&answer.file);
+        model.restart.clear();
         if old {
             model.failure = Some("The connector is too old to list the settings.".to_owned());
         } else {
-            model.failure = None;
+            model.failure = answer
+                .cause
+                .clone()
+                .filter(|c| c != curvyo_connector_core::NEEDS_ADAPTER);
             model.locks = locks::from_read(answer.locks);
             model.not_changed.clear();
             model.read = Some(Read {
@@ -316,6 +345,19 @@ impl Session {
         // An all-locked write answers with the table the connector knew, which is empty after
         // its restart: the last read stays.
         let fresh = !answer.table.is_empty();
+        model.review = false;
+        if model.is_file() {
+            if answer.file.is_some() {
+                model.file.clone_from(&answer.file);
+            }
+            model.restart.extend(
+                answer
+                    .results
+                    .iter()
+                    .filter(|r| r.outcome == WriteOutcome::Written)
+                    .map(|r| r.key.clone()),
+            );
+        }
         if fresh {
             model.read = Some(Read {
                 table: answer.table,
@@ -356,9 +398,13 @@ impl Session {
             return serde_json::json!({ "error": "Not a setting" }).to_string();
         };
         let text = text.trim();
-        let checked = match entry_of(&key) {
-            Some(entry) => entry.check(text).map(|v| v.as_text()),
-            None => curvyo_connector_core::WriteValue::new(text)
+        let checked = match (entry_of(&key), curvyo_connector_core::ini_entry_of(&key)) {
+            (_, Some(entry)) => entry.check(text).map(|v| v.as_text()),
+            (Some(entry), _) => entry.check(text).map(|v| v.as_text()),
+            _ if key.kind().source().is_file() => {
+                Err("Curvyo changes known numbers only".to_owned())
+            }
+            _ => curvyo_connector_core::WriteValue::new(text)
                 .map(|v| v.as_text())
                 .map_err(|_| "Not a number".to_owned()),
         };
@@ -477,7 +523,13 @@ impl Session {
         self.machine_pane
             .models
             .get(id)
-            .map(|m| write_text(&m.wanted(), None))
+            .map(|m| {
+                if m.is_file() {
+                    m.file_save_text()
+                } else {
+                    write_text(&m.wanted(), None)
+                }
+            })
             .unwrap_or_default()
     }
 
@@ -491,6 +543,9 @@ impl Session {
         let Some(read) = &model.read else {
             return "{}".to_owned();
         };
+        if model.is_file() {
+            return model.file_request().unwrap_or_else(|| "{}".to_owned());
+        }
         let rows = write_rows(&read.table, &model.open_edits()).rows;
         if rows.is_empty() {
             return "{}".to_owned();
@@ -562,6 +617,8 @@ mod change_setup_tests;
 mod changer_setup_tests;
 #[cfg(test)]
 mod devices_tests;
+#[cfg(test)]
+mod file_source_tests;
 #[cfg(test)]
 mod jog_tests;
 #[cfg(test)]

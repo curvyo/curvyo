@@ -17,6 +17,7 @@ mod service;
 mod settings_read;
 mod settings_write;
 mod setup;
+mod stop_only;
 
 use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
@@ -40,7 +41,7 @@ use crate::job_store::{self, JobStore};
 use crate::pairing_code::PairingCodes;
 use crate::spki::SpkiHash;
 
-use link::{fake_of, serial_port_of};
+use link::{controller_of, serial_port_of};
 pub use locks::Origin;
 use notices::Notices;
 pub use service::wall_now;
@@ -97,6 +98,15 @@ impl TcpSettings {
     }
 }
 
+/// `LinuxCNC` over `linuxcncrsh` and its INI file (ADR rgmg).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LinuxcncSettings {
+    /// The `linuxcncrsh` socket.
+    pub tcp: TcpSettings,
+    /// The machine's INI file on this host; without it the settings stay unread.
+    pub ini: Option<PathBuf>,
+}
+
 /// A GP-GL cutter on USB (`specs/0159` criterion 93).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UsbSettings {
@@ -127,6 +137,8 @@ pub enum ControllerChoice {
     Tcp(TcpSettings),
     /// A GP-GL cutter on USB.
     Usb(UsbSettings),
+    /// `LinuxCNC` over `linuxcncrsh`, its settings from an INI file.
+    Linuxcnc(LinuxcncSettings),
 }
 
 /// What the hub is made of.
@@ -311,7 +323,11 @@ impl Hub {
             StartRule::Immediate
         };
         let mut machine = machine_for(&settings.controller, rule, false);
-        let controller = fake_of(&settings.controller);
+        let controller = controller_of(
+            &settings.controller,
+            &settings.state_dir,
+            &settings.connector_name,
+        );
         if controller.is_some() {
             machine.handle(Event::ControllerConnected);
         }
@@ -637,9 +653,12 @@ impl Hub {
     fn finish_operation(&self, inner: &mut Inner, event: Event) -> Option<Event> {
         match event {
             Event::SettingsWritten { .. }
+            | Event::FileSettingsWritten { .. }
+            | Event::FileSettingLogged { .. }
             | Event::SettingLogged { .. }
             | Event::SettingsWriteFailed { .. } => self.finish_write(inner, event),
             Event::SettingsRead(..)
+            | Event::FileSettingsRead { .. }
             | Event::SettingsNotRead(_)
             | Event::SettingsNotAvailable
             | Event::SettingsRefused(_) => Self::finish_read(inner, event),

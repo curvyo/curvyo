@@ -216,6 +216,38 @@ pub enum Event {
         /// The table after the writes.
         table: SettingsTable,
     },
+    /// A file source's settings were read (ADR rgmg): the table of the file, the file itself, or
+    /// the cause it has no rows. The hub answers like for `SettingsRead`.
+    FileSettingsRead {
+        /// The rows of the file.
+        table: SettingsTable,
+        /// The file as read, `None` when it could not be.
+        file: Option<crate::ini::SettingsFile>,
+        /// Why there are no rows, in words.
+        cause: Option<String>,
+    },
+    /// A write to a file source ended: every row's result, the table and the file as they are now.
+    FileSettingsWritten {
+        /// One result per row.
+        results: Vec<SettingResult>,
+        /// The table of the file now.
+        table: SettingsTable,
+        /// The file now.
+        file: Option<crate::ini::SettingsFile>,
+    },
+    /// A file source took `key` from `old` to `new`; the hub logs it with the file and backup.
+    FileSettingLogged {
+        /// The key.
+        key: SettingKey,
+        /// The value before.
+        old: SettingText,
+        /// The value after.
+        new: SettingText,
+        /// The file's path.
+        file: String,
+        /// The backup's path.
+        backup: String,
+    },
     /// The controller's `$#` and `$G` were read (`specs/3q0n` S4c-C2); the hub answers the
     /// waiting connection, the job machine changes nothing.
     PointsRead(PointsTable),
@@ -384,6 +416,8 @@ pub enum ControllerCommand {
     WriteSettings {
         /// The rows.
         rows: Vec<SettingWrite>,
+        /// A file source: the hash of the file the sender read.
+        file_base: Option<crate::ini::FileHash>,
     },
     /// Fire the laser in place for one step of a power test (ADR p4a3 decision 10): the pulse
     /// block with this `S` and dwell; the step ends with `PulseEnded`, `PulseFailed`,

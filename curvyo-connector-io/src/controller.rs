@@ -39,6 +39,14 @@ pub trait Controller: Send {
     /// The point rows locked at the connector, handed over before a Zero XY or Zero Z so the
     /// write of the active system can be refused (ADR sznq decision 3); only GRBL has points.
     fn set_locked_points(&mut self, _keys: Vec<curvyo_connector_core::PointKey>) {}
+    /// The link to the controller opened (`true`) or was lost (`false`); only `LinuxCNC`, whose
+    /// settings stand without a link, keeps its controller across it.
+    fn link(&mut self, _up: bool) {}
+    /// The name of a controller that takes Stop and settings only (`LinuxCNC`, S10a-C9); every
+    /// motion message is refused with `NotForController`.
+    fn stop_only(&self) -> Option<&'static str> {
+        None
+    }
     /// What the running stream waits for from the hooks.
     fn addon_wait(&self) -> Option<crate::grbl::stream::AddonWait> {
         None

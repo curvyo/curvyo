@@ -17,6 +17,8 @@ mod acceptance_0118_2d_tester;
 mod acceptance_0118_2e_tester;
 #[path = "acceptance_0132_tester.rs"]
 mod acceptance_0132_tester;
+#[path = "acceptance_3q0n_s10a_tester.rs"]
+mod acceptance_3q0n_s10a_tester;
 #[path = "acceptance_3q0n_s11_tester.rs"]
 mod acceptance_3q0n_s11_tester;
 #[path = "acceptance_3q0n_s12_tester.rs"]
@@ -91,6 +93,8 @@ mod jog_3q0n_s4;
 mod jog_3q0n_s4_c7;
 #[path = "jog_devices_3q0n_s5.rs"]
 mod jog_devices_3q0n_s5;
+#[path = "linuxcnc_ini_3q0n_s10a.rs"]
+mod linuxcnc_ini_3q0n_s10a;
 #[path = "locks_3q0n_s2.rs"]
 mod locks_3q0n_s2;
 #[path = "machine_controls_0161.rs"]

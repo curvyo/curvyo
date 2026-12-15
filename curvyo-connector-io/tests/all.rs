@@ -31,6 +31,8 @@ mod acceptance_0134_tester;
 mod acceptance_0142_tester;
 #[path = "acceptance_0173_tester.rs"]
 mod acceptance_0173_tester;
+#[path = "acceptance_3q0n_s10a_tester.rs"]
+mod acceptance_3q0n_s10a_tester;
 #[path = "acceptance_3q0n_s11_tester.rs"]
 mod acceptance_3q0n_s11_tester;
 #[path = "acceptance_3q0n_s12_tester.rs"]
@@ -147,6 +149,8 @@ mod jog_hub;
 mod jog_service_0118;
 #[path = "launch_0169.rs"]
 mod launch_0169;
+#[path = "linuxcnc_3q0n_s10a.rs"]
+mod linuxcnc_3q0n_s10a;
 #[path = "local_setup_0169.rs"]
 mod local_setup_0169;
 #[path = "locks_3q0n_s2.rs"]

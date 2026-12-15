@@ -23,6 +23,7 @@ mod reset;
 mod secrets;
 mod settings;
 mod settings_calibrate;
+mod settings_file;
 mod setup;
 mod texts;
 
@@ -97,9 +98,11 @@ fn dispatch(command: &Command, ctx: &mut Context) -> Result<(String, Option<CtlE
         Command::Points { connector, verb } => points::points(ctx, connector.as_deref(), verb)?,
         Command::Hook { connector, verb } => done(hook::hook(ctx, connector.as_deref(), verb)?),
         Command::Jog { connector, verb } => done(jog::jog(ctx, connector.as_deref(), *verb)?),
-        Command::Settings { connector, verb } => {
-            settings::settings(ctx, connector.as_deref(), verb)?
-        }
+        Command::Settings {
+            connector,
+            verb,
+            yes,
+        } => settings::settings(ctx, connector.as_deref(), verb, *yes)?,
     })
 }
 

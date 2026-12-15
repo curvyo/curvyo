@@ -5,7 +5,8 @@ use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{
     ControllerSettings, ErrorCode, Message, SettingLock, SettingResult, SettingWrite,
-    SettingsTable, WriteReason,
+    SettingsSource, SettingsTable, WriteReason,
+    ini::{FileHash, SettingsFile},
 };
 use curvyo_connector_io::client::{
     CONNECT_TIMEOUT, ClientError, Connection, DEFAULT_PORT, open_paired_on,
@@ -46,6 +47,12 @@ pub(crate) enum ReadAnswer {
         table: SettingsTable,
         /// The settings locked at the connector (ADR xw54); empty from an older connector.
         locks: Vec<SettingLock>,
+        /// Where the table is from (`grbl`, `linuxcnc_ini`).
+        source: SettingsSource,
+        /// The INI file of a file source, as read.
+        file: Option<SettingsFile>,
+        /// Why a file source has no rows.
+        cause: Option<String>,
     },
     /// No read is possible, and that is no error.
     NotAvailable { why: Unavailable },
@@ -62,10 +69,16 @@ pub(crate) fn answer_of(message: Message) -> Option<ReadAnswer> {
             settings,
             table,
             locks,
+            source,
+            file,
+            cause,
         } => ReadAnswer::Read {
             settings: Box::new(settings),
             table,
             locks,
+            source,
+            file,
+            cause,
         },
         Message::Error { code, message } => match code {
             ErrorCode::WrongState => ReadAnswer::Refused { message },
@@ -103,6 +116,8 @@ pub(crate) enum WriteAnswer {
     Written {
         results: Vec<SettingResult>,
         table: SettingsTable,
+        /// A file source: the file as it is now.
+        file: Option<SettingsFile>,
     },
     /// No write is possible, and that is no error.
     NotAvailable { why: Unavailable },
@@ -118,7 +133,15 @@ pub(crate) enum WriteAnswer {
 /// no reply.
 pub(crate) fn write_answer_of(message: Message) -> Option<WriteAnswer> {
     Some(match message {
-        Message::SettingsWritten { results, table } => WriteAnswer::Written { results, table },
+        Message::SettingsWritten {
+            results,
+            table,
+            file,
+        } => WriteAnswer::Written {
+            results,
+            table,
+            file,
+        },
         Message::Error { code, message } => match code {
             ErrorCode::WrongState => WriteAnswer::Refused { message },
             ErrorCode::OwnerRequired => WriteAnswer::OwnerRequired { message },
@@ -153,6 +176,7 @@ pub(crate) fn connector_write_settings(
     address: String,
     rows: Vec<SettingWrite>,
     reason: Option<WriteReason>,
+    file_base: Option<FileHash>,
 ) -> WriteAnswer {
     let record = match load_record(&app, &open, &profile_id) {
         Ok(record) => record,
@@ -172,7 +196,11 @@ pub(crate) fn connector_write_settings(
         Ok((connection, _)) => connection,
         Err(e) => return write_failed(e),
     };
-    if let Err(e) = connection.send(&Message::WriteSettings { rows, reason }) {
+    if let Err(e) = connection.send(&Message::WriteSettings {
+        rows,
+        reason,
+        file_base,
+    }) {
         return write_failed(e);
     }
     let deadline = Instant::now() + ANSWER_LIMIT;

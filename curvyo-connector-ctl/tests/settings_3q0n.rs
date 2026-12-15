@@ -164,6 +164,7 @@ fn s1_c13_a_member_may_read_but_not_write() {
         .send(&Message::WriteSettings {
             rows: vec![row],
             reason: None,
+            file_base: None,
         })
         .unwrap();
     loop {

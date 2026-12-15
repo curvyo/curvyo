@@ -248,6 +248,7 @@ fn a_member_cannot_write_settings_but_reads() {
     let write = Message::WriteSettings {
         rows: Vec::new(),
         reason: None,
+        file_base: None,
     };
     assert_eq!(
         admit(Mode::Configured, Some(Role::Member), &write),
