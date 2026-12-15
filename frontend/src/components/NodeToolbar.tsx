@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { GLYPH, PRESSED, glyphButtonClass } from "@/components/ui/looks";
 import { ContextMenu } from "radix-ui";
-import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 
 import type { NodeToolbarState } from "@/hooks/useEditorSession";
 import { ClosePathGroup } from "@/components/ClosePathGroup";
@@ -703,7 +703,10 @@ const EDIT_GLYPHS: Record<EditAct, typeof Copy> = {
 
 /** The Edit group's items and the separator after them. A dimmed item keeps `aria-disabled` so the
  * arrow keys still reach it, and its press does nothing (`0178` UX notes section 2). */
-function EditItems({ group, held }: { group: EditGroup; held: HeldCopy }) {
+function EditItems({ group }: { group: EditGroup }) {
+  // Read while the menu's content renders, so it is the clipboard of this opening, not a value
+  // kept from an earlier one (the open event did not reach a kept state in Chromium).
+  const held: HeldCopy = group.readHeld();
   return (
     <>
       {editMenuItems({ ...group.input, held }).map((item) => {
@@ -766,10 +769,8 @@ export function NodeContextMenu({ state, actions, select, centreLines, edit, chi
   // Set by the Find centre lines item: the menu closes after the bar mounted, and the focus goes
   // to the bar, not back to the canvas.
   const barRequested = useRef(false);
-  // What the window's clipboard holds, read each time the menu opens.
-  const [held, setHeld] = useState<HeldCopy>("none");
   return (
-    <ContextMenu.Root onOpenChange={(open) => (open && edit ? setHeld(edit.readHeld()) : undefined)}>
+    <ContextMenu.Root>
       <ContextMenu.Trigger asChild disabled={disabled}>
         {children}
       </ContextMenu.Trigger>
@@ -789,7 +790,7 @@ export function NodeContextMenu({ state, actions, select, centreLines, edit, chi
             }
           }}
         >
-          {edit ? <EditItems group={edit} held={held} /> : null}
+          {edit ? <EditItems group={edit} /> : null}
           {select?.shown ? (
             <ContextMenu.Item
               aria-disabled={select.centreLinesEnabled ? undefined : true}
