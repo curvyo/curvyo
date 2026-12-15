@@ -2412,3 +2412,13 @@ with the cause as the tooltip's second line and as its description: "Not paired"
 "No controller found", "Not available for this controller", "A job is running". It is absent for a
 built-in, a machine without a Connector address and in the browser build. The state line under each
 value reads "From machine", "Entered by hand", "Default" or (Rapid) "Max feed".
+
+## Render failures (2026-12-15)
+
+A render error never blanks the window. `ui/ErrorBoundary.tsx` catches it at two levels: inside a
+side pane's frame (the Machine pane keeps its header; the other side panes share one boundary where
+they mount), and at the app root as the last net. A pane's fallback is an alert line "This panel
+stopped working.", the error's message in 12 px `--panel-muted-fg` under it, and one secondary button
+"Try again" (reset; the boundary is keyed on the machine and tab, so another machine starts fresh).
+The root's fallback is "Curvyo stopped working.", the message and "Reload", in plain inline styles
+that need no app state. No hint texts. Event handlers and async code are not caught by a boundary.

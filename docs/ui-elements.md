@@ -552,6 +552,8 @@ inline refusals and the admin-change status line (a status, not an alert). **Com
 `FontTabNotice`, the Tiling chip, the Centre lines notice, the Layers hint), `AlertLine`
 (Proposal). Folds I31.
 
+**Render failure** (`ui/ErrorBoundary.tsx`, 2026-12-15): `PaneFailure` (alert line "This panel stopped working.", the message 12 px muted, one "Try again") inside a side pane; `RootFailure` ("Curvyo stopped working.", message, "Reload") at the app root. Rule: `docs/design-system.md`, "Render failures".
+
 ## 17. Panel section and panel row
 
 - **Section heading:** 12 px semibold `--toolbar-icon`, 28 px row, heading actions as outlined icon

@@ -1,9 +1,9 @@
 import { LocateFixed, Target } from "lucide-react";
 import { useState } from "react";
 
-import { toggleClass } from "@/components/ui/looks";
+import { RAIL_GLYPH, toggleClass } from "@/components/ui/looks";
 import { Tooltip } from "@/components/ui/tooltip";
-import { GLYPH, ICON_BUTTON } from "@/components/workbench/machineStyles";
+import { ICON_BUTTON } from "@/components/workbench/machineStyles";
 import { type FocusPointToggle } from "@/hooks/useFocusPoint";
 import { type MachineControlsModel } from "@/hooks/useMachineControls";
 import { FOCUS_POINT } from "@/lib/focusPoint";
@@ -13,6 +13,12 @@ import { userOriginWords } from "@/lib/outputView";
 // The centre and corner cells of the jog pad that are not arrows: Zero X Y and Zero Z, Set origin
 // here and Focus point (`specs/0118` W39 to W64, `specs/0161` UX 23.2; moved into the Jog tab,
 // `specs/3q0n` slice 4). Each is its own Tab stop and sends exactly what it sent before the move.
+
+/** A pad cell: 40 px with a 20 px glyph (`specs/3q0n` UX 9, enlarged on the customer's word);
+ * important, since the base buttons carry their own 28 px size. */
+export const PAD_BUTTON = `${ICON_BUTTON} size-10! pointer-coarse:size-10!`;
+/** A pad cell's glyph: 20 px. */
+export const PAD_GLYPH = { ...RAIL_GLYPH, "aria-hidden": true } as const;
 
 export const OFF = "aria-disabled:opacity-40 aria-disabled:hover:bg-transparent";
 
@@ -31,7 +37,7 @@ function named(name: string, cause: string | null) {
 /** Zero Z's glyph on the 16 grid: a tool meeting the surface (`specs/0161` UX 23.2). */
 function ZeroZGlyph() {
   return (
-    <svg width={16} height={16} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" aria-hidden>
+    <svg width={20} height={20} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" aria-hidden>
       <path d="M2 12H14M8 3V12" />
     </svg>
   );
@@ -66,11 +72,11 @@ export function ZeroButton({ id, axes, cause, onZero }: { id: string; axes: "xy"
           aria-label={name}
           aria-disabled={cause !== null}
           aria-describedby={cause === null ? undefined : causeId}
-          className={`${ICON_BUTTON} ${OFF}`}
+          className={`${PAD_BUTTON} ${OFF}`}
           onClick={press}
           onKeyDown={onceOnKey(press)}
         >
-          {axes === "xy" ? <LocateFixed {...GLYPH} /> : <ZeroZGlyph />}
+          {axes === "xy" ? <LocateFixed {...PAD_GLYPH} /> : <ZeroZGlyph />}
         </button>
       </Tooltip>
       {cause === null ? null : (
@@ -118,11 +124,11 @@ export function SetOriginHere({
           aria-label="Set origin here"
           aria-disabled={cause !== null}
           aria-describedby={cause === null ? undefined : causeId}
-          className={`${ICON_BUTTON} ${OFF}`}
+          className={`${PAD_BUTTON} ${OFF}`}
           onClick={press}
           onKeyDown={onceOnKey(press)}
         >
-          <LocateFixed {...GLYPH} />
+          <LocateFixed {...PAD_GLYPH} />
         </button>
       </Tooltip>
       {cause === null ? null : (
@@ -159,11 +165,11 @@ export function FocusPointButton({ id, focus, pageCause }: { id: string; focus: 
           aria-pressed={on && cause === null}
           aria-disabled={cause !== null}
           aria-describedby={cause === null ? undefined : causeId}
-          className={toggleClass("icon")}
+          className={toggleClass("icon", false, "size-10! pointer-coarse:size-10!")}
           onClick={press}
           onKeyDown={onceOnKey(press)}
         >
-          <Target {...GLYPH} />
+          <Target {...PAD_GLYPH} />
         </button>
       </Tooltip>
       {cause === null ? null : (

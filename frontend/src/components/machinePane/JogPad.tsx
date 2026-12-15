@@ -1,10 +1,9 @@
 import { ArrowDownToLine, ArrowUpToLine, ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
-import { FocusPointButton, OFF, SetOriginHere, ZeroButton } from "@/components/machinePane/PadCells";
+import { FocusPointButton, OFF, PAD_BUTTON, PAD_GLYPH, SetOriginHere, ZeroButton } from "@/components/machinePane/PadCells";
 import { HELD } from "@/components/ui/looks";
 import { Tooltip } from "@/components/ui/tooltip";
-import { GLYPH, ICON_BUTTON } from "@/components/workbench/machineStyles";
 import { type PulseGate, focusMode, useFocusPoint } from "@/hooks/useFocusPoint";
 import { type FramePage } from "@/hooks/useFramePage";
 import { type JogDevices } from "@/hooks/useJogDevices";
@@ -33,10 +32,10 @@ import { padKeyOf, wireKeyOf, wireKeyUpOf } from "@/lib/jogDevices";
 import { jogCause, positionReadout } from "@/lib/machineControls";
 
 const GLYPHS: Record<Arrow, ReactNode> = {
-  up: <ChevronUp {...GLYPH} />,
-  down: <ChevronDown {...GLYPH} />,
-  left: <ChevronLeft {...GLYPH} />,
-  right: <ChevronRight {...GLYPH} />,
+  up: <ChevronUp {...PAD_GLYPH} />,
+  down: <ChevronDown {...PAD_GLYPH} />,
+  left: <ChevronLeft {...PAD_GLYPH} />,
+  right: <ChevronRight {...PAD_GLYPH} />,
 };
 
 /** Where each arrow sits in the 3 x 3 grid. */
@@ -294,7 +293,7 @@ export function JogPad({ id, model, corner, request, onSetOrigin, frame, family,
             aria-describedby={cause === null ? undefined : causeId}
             tabIndex={rover === key ? 0 : -1}
             data-held={pressed === key || undefined}
-            className={`${ICON_BUTTON} ${OFF} ${HELD} [-webkit-touch-callout:none]`}
+            className={`${PAD_BUTTON} ${OFF} ${HELD} [-webkit-touch-callout:none]`}
             onFocus={() => setRover(key)}
             onPointerDown={onPointerDown(key)}
             onPointerMove={onPointerMove}
@@ -348,7 +347,7 @@ export function JogPad({ id, model, corner, request, onSetOrigin, frame, family,
       }}
     >
       <div className="flex items-start gap-1">
-        <div className="grid grid-cols-[repeat(3,28px)] grid-rows-[repeat(3,28px)] gap-1 pointer-coarse:grid-cols-[repeat(3,36px)] pointer-coarse:grid-rows-[repeat(3,36px)]">
+        <div className="grid grid-cols-[repeat(3,40px)] grid-rows-[repeat(3,40px)] gap-1">
           {arrows.map((arrow) => jogButton(arrow, ARROWS[corner][arrow].name, GLYPHS[arrow], CELLS[arrow]))}
           {cnc ? (
             <ZeroButton id={id} axes="xy" cause={cause} onZero={() => jog.zero("xy")} />
@@ -360,10 +359,10 @@ export function JogPad({ id, model, corner, request, onSetOrigin, frame, family,
         {zColumn ? (
           // The Z column, 4 px right of the cross, level with its rows (`specs/0161` UX 23.2);
           // a laser's middle cell stays empty (S4-C9).
-          <div className="grid grid-rows-[repeat(3,28px)] gap-1 pointer-coarse:grid-rows-[repeat(3,36px)]">
-            {jogButton("zplus", "Z up", <ArrowUpToLine {...GLYPH} />, "row-start-1")}
+          <div className="grid grid-rows-[repeat(3,40px)] gap-1">
+            {jogButton("zplus", "Z up", <ArrowUpToLine {...PAD_GLYPH} />, "row-start-1")}
             {cnc ? <ZeroButton id={id} axes="z" cause={cause} onZero={() => jog.zero("z")} /> : <div className="row-start-2" />}
-            {jogButton("zminus", "Z down", <ArrowDownToLine {...GLYPH} />, "row-start-3")}
+            {jogButton("zminus", "Z down", <ArrowDownToLine {...PAD_GLYPH} />, "row-start-3")}
           </div>
         ) : null}
       </div>

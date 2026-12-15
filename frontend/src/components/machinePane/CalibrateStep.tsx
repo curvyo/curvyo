@@ -12,9 +12,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { AlertLine } from "@/components/ui/notice";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import type { Calibrate } from "@/hooks/useCalibrate";
+import { isPositiveNumber } from "@/lib/fieldUnitRoom";
 
 const MUTED = "text-xs text-[var(--panel-muted-fg)]";
-const NUMBER = /^[0-9][0-9,]*\.?[0-9]*$/;
+const LABEL = "w-[4.5rem] shrink-0 text-sm text-[var(--toolbar-icon)]";
 
 export function CalibrateStep({
   calibrate,
@@ -39,7 +40,7 @@ export function CalibrateStep({
   });
   const number = (event: string) => (text: string) => {
     calibrate.send({ event, text });
-    return NUMBER.test(text.trim()) && Number(text.replace(/,/g, "")) > 0 ? ("committed" as const) : ("invalid:e" as const);
+    return isPositiveNumber(text) ? ("committed" as const) : ("invalid:e" as const);
   };
   const mark = (control: { enabled: boolean; busy: boolean }) => () => {
     if (control.enabled && !control.busy) calibrate.send({ event: "mark" });
@@ -48,7 +49,7 @@ export function CalibrateStep({
   return (
     <div className="mt-1">
       <div className="mt-2 flex items-center gap-2">
-        <span className="w-12 text-sm text-[var(--toolbar-icon)]">Axis</span>
+        <span className={LABEL}>Axis</span>
         <ToggleGroup
           label="Axis"
           options={view.axes.map((a) => ({ value: a, label: a, tooltip: "", icon: null, text: a }))}
@@ -61,7 +62,7 @@ export function CalibrateStep({
         />
       </div>
       <div className="mt-2 flex items-center gap-2">
-        <span className="w-12 text-sm text-[var(--toolbar-icon)]">Length</span>
+        <span className={LABEL}>Length</span>
         <EntryField
           key={`${view.axis}-commanded-${view.commanded.text}`}
           label="Commanded length"
@@ -165,7 +166,7 @@ export function CalibrateStep({
         </p>
       ) : null}
       <div ref={measured} className="mt-3 flex items-center gap-2">
-        <span className="w-12 text-sm text-[var(--toolbar-icon)]">Measured</span>
+        <span className={LABEL}>Measured</span>
         <EntryField
           key={`measured-${view.axis}-${view.measured.text}`}
           label="Measured length"
@@ -178,7 +179,9 @@ export function CalibrateStep({
           onReturnFocus={onReturnFocus}
           commitOnBlur
           inputMode="decimal"
-          onSubmit={(text) => (view.measured_cause !== null ? "invalid:e" : number("measured")(text))}
+          // Until the setting is read the field takes nothing and says why in the line below; a
+          // valid number must not be refused as "A positive number".
+          onSubmit={(text) => (view.measured_cause !== null ? "unchanged" : number("measured")(text))}
         />
       </div>
       {view.measured_cause !== null ? (
