@@ -1,8 +1,8 @@
 # Optimise for laser: a grey picture that keeps colour edges, so the dither shows them
 
-Status: Draft (rewritten 2026-12-15 after the customer removed the Deblur step, Frage ge32 B; Fragen e91p A, c7cm A, 8cv8 A, gkxq B answered 2026-12-15; slice 2 criteria, architect and UX notes pending)
+Status: Draft (Fragen answered 2026-12-15; architect and UX notes pending)
 Priority: Should
-Origin: Customer (2026-12-15, the goal of this spec; follow-up of `0135-image-optimisation`, accepted on 2026-12-08 as "not optimal" and on 2026-12-15 as "not quite right yet"). The algorithm class, the fields, the numbers and the preset recipes below are **Proposals** of the product owner until the customer answers the Fragen.
+Origin: Customer (2026-12-15, the goal of this spec; follow-up of `0135-image-optimisation`, accepted on 2026-12-08 as "not optimal" and on 2026-12-15 as "not quite right yet"). The step, its place and its use in presets (Fragen e91p A, c7cm A) and the one-click preset with the Expert grouping (Frage gkxq B) are the customer's decisions of 2026-12-15; the algorithm class, the fields, the numbers, the kind detection and the new-picture default are **Proposals** of the product owner.
 
 The folder keeps its old slug `image-sharpen`; the id `cb8k` is the name of this spec.
 
@@ -18,9 +18,12 @@ The customer's words (2026-12-15, translated): "Take a picture and optimise it a
 
 ## Words used below
 
-- **Laser grey** (working name; Frage e91p): the new step. One-line meaning (Proposal; the customer called the meaning "roughly right" and named the stage, Frage wvf6): "Turns the colour picture into grey so that colours of the same brightness stay different greys, at the scale of the dots."
+- **Laser grey** (Frage e91p A): the new step. One-line meaning (Proposal; the customer called the meaning "roughly right" and named the stage, Frage wvf6): "Turns the colour picture into grey so that colours of the same brightness stay different greys, at the scale of the dots."
 - **Isoluminant pair:** two colours whose luminance by `adjust_plane::luminance` (the `0123` grey) is the same byte, for example **(255, 0, 0)** and **(0, 76, 0)** (both 54) and **(220, 60, 60)** and **(60, 107, 60)** (both 94).
 - **Dot density:** the share of burned dots of the dither in a region, in %.
+- **Laser (auto)** (Frage gkxq B): the new first preset. One-line meaning (Proposal): "Looks at the picture, picks the recipe that suits it and keeps colour edges, for the laser."
+- **Kind of picture:** the one of Photo, Graphics, Black and white or Line art that Laser (auto) detects (criterion 18).
+- **Behind Expert:** not shown in the Adjustments group until the maker presses Expert in the Preset strip; still offered there, still read from every file and still burned as before (criteria 21 and 22).
 
 ## Known approaches (the architect chooses, ADR before Ready)
 
@@ -38,20 +41,26 @@ Constraints for the choice: integer or fixed-order arithmetic (byte-identical na
 - **Serves the goal:** the Preset + Strength idea; picture analysis (criterion 39); Levels with percentile clipping; Denoise; Sharpen at 1 x Interval (one dot); presets that scale every radius with the Interval (criterion 40); the dither picked per preset; Remove background as a manual step.
 - **Missing:** (1) a grey conversion that keeps colour edges (this spec, slice 1); every preset reads luminance today. (2) An obvious one-click **Optimise for laser**: a new picture starts on Expert (criterion 25), and the maker has to know which of seven presets fits. (3) Remove background is never part of a preset (criterion 41 forbids presets from running an AI step), although the customer says it is needed. (4) Nothing in a preset depends on the material except the Interval; there is no per-material default (Image set of `0112` aside).
 - **Surplus or confusing for "laser-ready, not prettier":** Dot raster and Newspaper are looks, not legibility. Curves and Channel mix are photo-editor tools that the new step mostly replaces for colour pictures. Upscale and AI denoise improve appearance more than legibility. Contours overlaps the Line art preset. The Strength ends "Gentle" and "Strong" do not say what changes.
-- **Nothing is removed by this spec.** Hiding or removing items is Frage gkxq.
+- **Nothing is removed by this spec.** Slice 2 moves Dot raster, Newspaper, Curves and Contours behind Expert (Frage gkxq B); the file format and existing documents keep all of them.
 
 ## Acceptance criteria
 
-"Step", "stack", "Preset", "Strength", "Interval", "pipeline order", "Make editable", "Restore original", "Before and after" and "picture analysis" are as in `0135`. All criteria belong to slice 1 (the step and its use in presets). Numbers are Proposals.
+"Step", "stack", "Preset", "Strength", "Interval", "pipeline order", "Make editable", "Restore original", "Before and after" and "picture analysis" are as in `0135`. Numbers are Proposals.
 
-### The step
+Slices (both ship in one PR, `CLAUDE.md` §4):
+- **Slice 1** (criteria 1 to 17): the Laser grey step and its use in the presets.
+- **Slice 2** (criteria 18 to 28): the preset Laser (auto), its Remove background switch and the Expert grouping.
 
-1. Given a selected image, then the add-step list of its Adjustments group offers **Laser grey** (name: Frage e91p, default A). It sits in the pipeline **where the picture turns grey**: after Channel mix and Denoise, before Levels, Curves, Local contrast, Contours and Sharpen (Frage e91p explains why not at Sharpen's place). Every change is one undo step "Edit adjustments" (`0020`). It can be switched off, removed and moved like the other steps (moves keep the pipeline order of `0135`).
+### Slice 1: Laser grey
+
+#### The step
+
+1. Given a selected image, then the add toolbar of its Adjustments group (`0135` criterion 1, the tone row) offers **Laser grey** (Frage e91p A). It sits in the pipeline **where the picture turns grey**: after Channel mix and Denoise, before Levels, Curves, Local contrast, Contours and Sharpen (Frage e91p: at Sharpen's place red and green would already be one grey). Every change is one undo step "Edit adjustments" (`0020`). It can be switched off, removed and moved like the other steps (moves keep the pipeline order of `0135`).
 2. Given the step, then its fields are plain number fields with units: **Radius** in mm of the page (0.05 to 20.00, two decimals; default 4 x the Interval; how far around a pixel colour differences are compared, converted to pixels with the pixel pitch) and **Colour contrast** 0 to 100 % (default 60; how much of a colour difference becomes a grey difference). Out-of-range values are refused with the range in the message (`0123` criterion 12). No other fields (Proposal; the architect may ask for one more if the chosen method needs it).
-3. Given Channel mix and Laser grey both switched on in one stack, then Laser grey uses the Channel mix weights as its base grey instead of the luminance, so both work together and nothing is silently switched off (Proposal, part of Frage e91p).
+3. Given Channel mix and Laser grey both switched on in one stack, then Laser grey uses the Channel mix weights as its base grey instead of the luminance, so both work together and nothing is silently switched off (Frage e91p A).
 4. Given a picture with an alpha channel, then alpha is blended over white before the step (`0135` criterion 6). Given a picture that is already grey (every pixel has R = G = B), then the step's output equals the luminance grey **byte for byte**. Given Colour contrast 0 %, then the output equals the luminance grey (or the Channel mix grey, criterion 3) byte for byte.
 
-### Colour edges survive into the dots
+#### Colour edges survive into the dots
 
 5. Given a 400 x 400 px test picture placed at 40 x 40 mm (1 px is one dot at Interval 0.1 mm, so the default Radius 0.4 mm is 4 px), left half (255, 0, 0), right half (0, 76, 0) (an isoluminant pair), Dither Jarvis, then, measured in the two **edge bands** (the strips 1 to 4 px left and right of the edge, along the whole edge, 1,600 dots each):
    - **control:** without the step, the bands have greys within 1 level of each other and dot densities within 2 percentage points (the edge is lost today; the test records both numbers);
@@ -62,20 +71,57 @@ Constraints for the choice: integer or fixed-order arithmetic (byte-identical na
 7. Given two colours whose luminance differs by at least 40 levels, then the step keeps their order (the lighter colour stays the lighter grey) on the test pictures of criteria 5 and 6 and on the three golden pictures of `0135` criterion 54; on the `0135` photo golden, the mean absolute difference from the luminance grey is at most 25 levels (the picture is not turned into a different picture).
 8. Given the golden files, then `curvyo-image-core/tests/fixtures/adjust/` holds the inputs and expected outputs `laser_grey_isoluminant` and `laser_grey_patches` as PNG (`CLAUDE.md` §5), and the result is **byte-identical** natively and in `wasm32-unknown-unknown`, and on every run (fixed operation order; a seeded method uses a fixed seed).
 
-### Presets use it automatically
+#### Presets use it automatically
 
-9. Given a preset other than Expert and a picture the analysis finds coloured (Proposal: more than 1 % of its pixels with a chroma above 20 levels; a grey picture derives no Laser grey, so its dots stay exactly as today), then the preset's derived steps include Laser grey at its pipeline place, with Radius k x Interval and Colour contrast scaled by Strength. Which presets, and the numbers (Frage c7cm, default A): Photo 4 x Interval, 30 to 90 %; Graphics 2 x Interval, 50 to 100 %; Black and white 2 x Interval, 50 to 100 %; Line art 2 x Interval, 40 to 100 %; Dot raster 8 x Interval, 30 to 80 %; Newspaper 12 x Interval, 20 to 60 %. `0135` criterion 30 gains Laser grey in its list of tone steps a preset runs instead of the manual ones.
+9. Given a preset other than Expert and a picture the analysis finds coloured (Proposal: more than 1 % of its pixels with a chroma above 20 levels; a grey picture derives no Laser grey, so its dots stay exactly as today), then the preset's derived steps include Laser grey at its pipeline place, with Radius k x Interval and Colour contrast scaled by Strength. All six presets (Frage c7cm A), with the numbers (Proposal): Photo 4 x Interval, 30 to 90 %; Graphics 2 x Interval, 50 to 100 %; Black and white 2 x Interval, 50 to 100 %; Line art 2 x Interval, 40 to 100 %; Dot raster 8 x Interval, 30 to 80 %; Newspaper 12 x Interval, 20 to 60 %. `0135` criterion 30 gains Laser grey in its list of tone steps a preset runs instead of the manual ones.
 10. Given Make editable on a coloured picture with a preset, then Laser grey appears in the manual stack with the numbers resolved at that moment, like the other derived steps (`0135` criterion 29).
 11. Given the preset goldens of `0135` criterion 54, then the derived-stack JSON and the dot maps are regenerated for the coloured golden pictures only, the grey ones are unchanged byte for byte, and `curvyo-laser-core/tests/preset_quality.rs` still passes at Strength 0, 50 and 100.
-12. Given a document saved before this story with a preset on a coloured picture, then (Frage 8cv8, default A) opening it in the new build derives the new recipe, so its dots change; the Before and after view shows the change before a burn.
+12. Given the checked-in fixtures and goldens that hold a preset on a coloured picture, then they are regenerated with the new recipe in this PR (Frage 8cv8 A: the software is not released, so there are no other old files); there is no migration and no recipe marker.
 
-### Project file, undo, preview, budget
+#### Project file, undo, preview, budget
 
-13. Given the project file, then `format_version` is not changed (ADR dqvc). A stack holding a Laser grey step is the feature **`image.laser_grey`**, `v: 1`, level **Required** (Proposal; an older build reads an unknown step kind as `StepDamage::UnknownKind` and would otherwise burn the edge away), `used` only when some picture's manual stack holds the step. A derived preset step is not stored and lists nothing, so an older build opens a preset picture and derives its old recipe without the step; this is accepted as for every derived step (`0135` criterion 28), unless Frage 8cv8 B adds a recipe marker. Golden `tests/fixtures/image_laser_grey_v1.curvyo` and a test that a reading without the key opens it, per `docs/guides/format-features.md`. The architect confirms name and level.
+13. Given the project file, then `format_version` is not changed (ADR dqvc). A stack holding a Laser grey step is the feature **`image.laser_grey`**, `v: 1`, level **Required** (Proposal; an older build reads an unknown step kind as `StepDamage::UnknownKind` and would otherwise burn the edge away), `used` only when some picture's manual stack holds the step. A derived preset step is not stored and lists nothing (`0135` criterion 28). Golden `tests/fixtures/image_laser_grey_v1.curvyo` and a test that a reading without the key opens it, per `docs/guides/format-features.md`. The architect confirms name and level.
 14. Given undo after any edit of the step or of a preset that derives it, then the registers are exactly as before; Restore original removes the step; copy and paste of adjustments, linked clones and Duplicate carry it as the other steps (`0135` criteria 9, 10, 24).
 15. Given an edit of a field, then the reduced preview updates within **100 ms** thread CPU on a 2 Mpx pane mip and the exact dots settle within 500 ms of release (`0135` criterion 13).
 16. Budgets (thread CPU time, `curvyo-editor-wasm/tests/cpu_time/`, never wall time; the architect confirms; Proposal): on a 4 Mpx image (2,000 x 2,000) Laser grey takes at most **300 ms** natively at a Radius of 4 px; the whole stack of the Photo preset with Laser grey stays below **1.5 s** (was 1.2 s in `0135` criterion 55); the colour check of criterion 9 adds at most 20 ms to the picture analysis; memory at most 2 x the working image (`0135` criterion 56).
 17. Given the UI, then it follows `docs/design-system.md` (plain number fields with units, symbol buttons with tooltip and accessible name); the ux-engineer writes `ux-notes.md` before Ready, and `docs/design-system.md` gets the step's row.
+
+### Slice 2: Laser (auto), Remove background, the Expert grouping
+
+#### Laser (auto)
+
+18. Given the picture analysis of `0135` criterion 39 and the colour check of criterion 9, then a **kind of picture** is detected in integer arithmetic from the 256-bin grey histogram (Proposal for the rule; the architect fixes the numbers in the ADR): let D and L be the means of the two Otsu classes; if at least 90 % of the pixels lie within 24 levels of D or of L, the picture is two-tone, and it is **Line art** when the dark class holds less than 20 % of the pixels, else **Black and white**; otherwise it is **Graphics** when the 16 fullest bins hold at least 80 % of the pixels, else **Photo**. Test: the three golden pictures of `0135` criterion 54 (photo, flat graphic, pen drawing) give Photo, Graphics and Line art; a new golden `kind_stamp` (a black stamp covering 40 % of white paper, JPEG-noised) gives Black and white; a coloured logo with flat areas gives Graphics; the detection is byte-identical native and wasm and adds at most 5 ms to the analysis budget of `0135` criterion 55.
+19. Given the Preset strip (`0135` criterion 25), then **Laser (auto)** is its **first** cell, tooltip "Laser (auto) · Dither: by picture". Picking it is one undo step "Edit adjustments" that writes Preset Laser (auto) and, as `0135` criterion 27 says for any preset, the Dither mode and fields of the preset of the detected kind (Photo: Jarvis; Graphics: Ordered; Black and white and Line art: Threshold 50 %). Its derived steps are exactly those of the preset of the detected kind at the same Strength and Interval (`0135` criteria 32 to 35), including Laser grey on a coloured picture (criterion 9); they are live like every preset (`0135` criterion 28): Strength, the Interval and an upstream change (Crop, Resize, Upscale, AI denoise) re-derive them, and the kind is detected again then. The dither is written only at the pick (`0135` criterion 27) and stays when the kind changes later; picking Laser (auto) again writes the dither of the current kind. Test: for each of the four goldens of criterion 18, the derived-stack JSON and the dot map of Laser (auto) equal those of the preset of its kind, byte for byte, at Strength 0, 50 and 100.
+20. Given Preset Laser (auto), then the derived block's line reads "From preset Laser (auto) · <kind>, Strength <n> %" (`0135` criterion 28), and Make editable (`0135` criterion 29) turns the derived steps of the detected kind into the manual stack, sets Preset to Expert, and keeps the dither, the Strength and the Remove background step of criterion 23; the dots before and after the click are identical byte for byte.
+
+#### Remove background switch
+
+21. Given Preset Laser (auto), then below Strength the group shows one switch **Remove background** (off for a new picture; UX places it); it is not shown for any other preset. The switch is a shortcut to the existing Remove background step of `0135` criterion 47, not a new step or register: it is **on** exactly when the picture's stack holds a Remove background step that is switched on. Turning it on, in one undo step "Edit adjustments", adds that step with its defaults (Edge softness 5 %, Threshold 50 %) at its pipeline place (last, `0135` criterion 3), or switches on the one that is there, and then starts its Run as a press of its Run button would: the Run is its own undo step "Run Remove background" (`0135` `ux-notes.md` §8) and its result is stored as a derived asset (`0135` criterion 48). Turning it off switches the step off and keeps the stored result, so turning it on again with an unchanged input needs no Run.
+22. Given the model is not on the device, then turning the switch on first shows the consent line of `0135` criterion 63 ("Downloads the <model name> model (<size> MB) once from <host name>. Your picture does not leave this computer." with Download and Cancel) before any request; Cancel leaves the switch **off** and the stack unchanged (no undo step), Download downloads, checks the hash (`0135` criterion 64) and runs. The offline and not-downloaded states, the progress bar and Cancel are those of `0135` criterion 65; while there is no stored result the picture burns without a mask and the switch row shows the step's state line. Test: with the network captured, a picture on Laser (auto) with the switch off makes no request; turning it on makes no request before Download; the one request is the fixed model URL with no body.
+23. Given the switch on and a stored result, then the mask is applied last and masked-out pixels burn nothing (`0135` criteria 47 and 53); an upstream change marks it "Out of date" and keeps burning the stored result until Run (`0135` criterion 48). Picking another preset, or Expert, keeps the Remove background step (it always runs, `0135` criterion 30), and it then shows as an ordinary row of the stack; Restore original removes it (`0135` criterion 59). Test: golden `laser_auto_mask` with the stored stand-in mask `mask_stored` of `0135` criterion 54 on the photo golden.
+
+#### Behind Expert
+
+24. Given the Preset strip, then it shows, in this order, **Laser (auto)**, **Photo (detailed)**, **Graphics (flat areas)**, **Black and white (hard edges)**, **Line art (outlines and handwriting)**, **Expert**. **Dot raster** and **Newspaper** are **behind Expert**: a second row of two cells "Dot raster" and "Newspaper" (tooltips as in `0135` criterion 25) appears under the strip only while the Preset is Expert, Dot raster or Newspaper; while the Preset is Dot raster or Newspaper, that cell is pressed and the Expert cell shows as the open group (UX decides the look). Picking either is the ordinary preset pick of `0135` criterion 27. The arrow keys move over the visible cells only. Test: with Preset Photo the group offers no control named Dot raster or Newspaper; after a press of Expert both are offered; a pick of Dot raster keeps the row visible.
+25. Given the add toolbar (`0135` criterion 1), then **Curves** and **Contours** are **behind Expert**: their buttons appear only while the Preset is Expert, as for the whole tone row today (`0135` `ux-notes.md` §3.5, P8, which this criterion confirms and does not change). Line art (and Laser (auto) on a line-art picture) still derives Contours, shown read-only in the derived block.
+26. Given a document or a pasted picture that has Preset Dot raster or Newspaper, or a stack with a Curves or Contours step, then it opens and burns **exactly as before**, byte for byte: nothing is removed from the file format, the `preset` register keeps its values, the steps keep their kinds, the two dither modes Halftone dots and Line screen stay in the Dither strip (`0135` criterion 44), and existing steps are shown as ordinary rows wherever they are. Test: the `0135` preset goldens of Dot raster and Newspaper at Strength 0, 50 and 100 (on the grey golden pictures; the coloured ones change only by criterion 11) and the step goldens `curves_s` and `contours_dog` are unchanged.
+
+#### New picture, format, budget
+
+27. Given a newly imported or pasted-from-outside picture (not a document opened, not Duplicate, a clone or Paste of an existing picture, which carry their own Preset, `0135` criterion 10), then it starts on **Laser (auto)**, Strength 50, switch off, with the dither of its detected kind written as by a pick (Proposal; the customer's goal is "take a picture and optimise it automatically for laser"; replaces "a new picture has Preset Expert" of `0135` criteria 1 and 25). Consequences stated for the customer's veto: the canvas shows the adjusted picture (`0135` criterion 15), so a colour photo appears grey right after import; trace (`vectrace`) still reads the original (Out of scope); Restore original still sets Expert and gives the `0123` dots (`0135` criterion 59). Test: importing each golden of criterion 18 gives Preset Laser (auto) and the dots of criterion 19 without a further click; the import and these registers are one undo step.
+28. Given the project file, then `format_version` is not changed (ADR dqvc); the preset value Laser (auto) is the feature **`image.preset_laser_auto`**, `v: 1`, level **Required** (Proposal; the architect confirms name and level per `docs/guides/format-features.md`), `used` only when some picture has that Preset; the switch adds nothing beyond the existing Remove background step. Golden `tests/fixtures/image_preset_laser_auto_v1.curvyo` and the reading-without-key test. The UI follows `docs/design-system.md`; `docs/design-system.md` gets the new Preset strip row and the switch; `ux-notes.md` covers the strip, the second row and the switch before Ready.
+
+#### Changes to `0135`
+
+- Criterion 1: "A new picture has Preset Expert" becomes Laser (auto) (criterion 27); "an empty stack changes nothing" stays and is tested with Expert.
+- Criterion 25: seven cells become six plus the Expert row (criterion 24); Laser (auto) is first; the new-picture default changes (criterion 27).
+- Criterion 27: the pick of Laser (auto) writes the dither of the detected kind (criterion 19).
+- Criteria 28 and 29: the derived line names the kind; Make editable keeps the Remove background step (criterion 20).
+- Criterion 30: gains Laser grey in its list of tone steps (criterion 9).
+- Criterion 41: unchanged for the derived recipe (no preset derives an AI step); the switch of criterion 21 adds an ordinary manual Remove background step on the maker's click, after the consent of criterion 63.
+- Criterion 54: gains the goldens of criteria 8, 18, 19 and 23; the coloured preset goldens are regenerated (criterion 11).
+- Criterion 55: the stack budget becomes 1.5 s (criterion 16).
+- `ux-notes.md` §3.2 (Preset strip) and §3.5 P8 (confirmed for Curves and Contours, criterion 25).
 
 ## Fragen
 
@@ -118,7 +164,9 @@ Answered: **B**, customer 2026-12-15. Slice 2 is in scope.
 
 - Deblur, deconvolution and learned sharpening (removed, Frage ge32).
 - Per-material defaults.
-- Any AI step or model, any download, cloud service, account or telemetry.
+- Any new AI step or model, cloud service, account or telemetry; the switch of criterion 21 uses the existing Remove background step and the one download of `0135` criterion 63, nothing else.
+- Removing Dot raster, Newspaper, Curves or Contours from the file format or from documents (criterion 26).
+- A kind of picture beyond the four of criterion 18 (Dot raster and Newspaper are looks, never detected).
 - Trace (`vectrace`) reading the adjusted picture.
 - Colour-to-grey for cutting, plotting or embroidery; only the laser picture path.
 
