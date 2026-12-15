@@ -43,6 +43,10 @@ const GOLDENS: &[(&str, &[u8])] = goldens![
     "channel_mix_red_filter",
     "crop_20pct",
     "resize_half",
+    "laser_grey_isoluminant_input",
+    "laser_grey_isoluminant",
+    "laser_grey_patches_input",
+    "laser_grey_patches",
 ];
 
 /// Writes `image` as the golden `name` when `CURVYO_UPDATE_GOLDEN` is set (native only).
@@ -277,4 +281,33 @@ fn two_runs_give_the_same_bytes() {
     ];
     let image = picture("photo");
     assert_eq!(run_steps(&image, &steps), run_steps(&image, &steps));
+}
+
+/// `specs/cb8k` criteria 5 and 8: Laser grey at its defaults (Radius 4 px, 60 %) on the
+/// isoluminant red and green halves.
+#[test]
+fn laser_grey_isoluminant() {
+    golden(
+        "laser_grey_isoluminant",
+        "laser_grey_isoluminant_input",
+        &[PixelStep::LaserGrey {
+            radius: SubPx(64),
+            contrast_pct: 60,
+            base: None,
+        }],
+    );
+}
+
+/// `specs/cb8k` criteria 6 and 8: Laser grey at its defaults on three isoluminant pairs.
+#[test]
+fn laser_grey_patches() {
+    golden(
+        "laser_grey_patches",
+        "laser_grey_patches_input",
+        &[PixelStep::LaserGrey {
+            radius: SubPx(64),
+            contrast_pct: 60,
+            base: None,
+        }],
+    );
 }

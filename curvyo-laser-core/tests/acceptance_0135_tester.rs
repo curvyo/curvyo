@@ -223,6 +223,8 @@ fn analysis(greys: impl IntoIterator<Item = u8>, noise_tenths: u32) -> Analysis 
     Analysis {
         histogram: Histogram { bins },
         noise_tenths,
+        // A grey picture (`specs/cb8k` L3: no chroma, so no Laser grey is derived).
+        chroma: Histogram { bins: [0; 256] },
     }
 }
 

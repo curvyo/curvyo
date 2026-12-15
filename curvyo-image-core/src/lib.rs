@@ -19,6 +19,7 @@ mod adjust_denoise;
 mod adjust_detail;
 mod adjust_geometry;
 mod adjust_hash;
+mod adjust_laser_grey;
 mod adjust_plane;
 mod adjust_result;
 mod adjust_run;
