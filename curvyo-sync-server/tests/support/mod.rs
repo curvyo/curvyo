@@ -19,6 +19,7 @@ pub mod admin_cli;
 pub mod oidc_cloud;
 pub mod oidc_provider;
 pub mod oidc_tokens;
+pub mod raw_room;
 
 use curvyo_crypto_core::IdentityKeys;
 use curvyo_document_core::{Document, DocumentVersion, pack, unpack};

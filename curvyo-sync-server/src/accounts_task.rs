@@ -12,20 +12,22 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use curvyo_account_core::audit::{self, Event};
+use curvyo_account_core::audit::{self, Actor, Event};
 use curvyo_account_core::refused::RefusedList;
 use curvyo_account_core::throttle::Throttle;
 use curvyo_account_core::transaction::Transactions;
 use curvyo_account_core::{
-    AccountsFile, AdminNames, Effective, Login, ProviderId, Sessions, SettingKey, SettingValue,
-    UnixTime, effective_login,
+    AccountId, AccountStatus, AccountsFile, AdminNames, Effective, Login, ProviderId, SessionToken,
+    Sessions, SettingKey, SettingValue, UnixTime, effective_login,
 };
 use tokio::runtime::Handle;
 use tokio::sync::{mpsc, oneshot, watch};
 
+use crate::accounts_browser::{Answer, Call};
 use crate::accounts_signin::Message;
 use crate::accounts_store::{self, Loaded, quotas_of};
 use crate::admin_wire::{AccountRow, ErrorWord, IdentityRow, Reply, Request, RoomCounts};
+use crate::admin_wire_pages::accounts_page;
 use crate::clock;
 use crate::hub::ToHub;
 use crate::log::Log;
@@ -48,6 +50,16 @@ pub(crate) enum ToAccounts {
     },
     /// A sign-in route asks.
     SignIn(Message),
+    /// An `/api/admin/*` route asks for a session's admin; the answer is `None` unless that
+    /// session holds admin rights now (the route then answers the 404 of an unknown path).
+    Browser {
+        /// The session cookie.
+        token: SessionToken,
+        /// What is asked, or the answer the route already knows (a CSRF refusal, a bad body).
+        call: Result<Call, Answer>,
+        /// Where the answer goes.
+        reply: oneshot::Sender<Option<Answer>>,
+    },
 }
 
 /// What the task knows of the configuration, fixed at start.
@@ -96,10 +108,9 @@ impl AccountsTask {
         // file follows when any went.
         let mut changed = sessions.drop_ended(now);
         changed += sessions.retain_accounts(|id| {
-            loaded
-                .accounts
-                .get(id)
-                .is_some_and(|a| setup.providers.contains(&a.provider))
+            loaded.accounts.get(id).is_some_and(|a| {
+                setup.providers.contains(&a.provider) && a.status != AccountStatus::Deleting
+            })
         });
         changed += sessions.end_admin_rights(now);
         if changed > 0
@@ -136,6 +147,8 @@ impl AccountsTask {
 
     /// Handles messages until every sender is gone. Blocking: run it on its own thread.
     pub(crate) fn run(mut self, mut inbox: mpsc::Receiver<ToAccounts>) {
+        // The hub runs already: the deletions a crash interrupted are finished first.
+        self.resume_deletions();
         while let Some(message) = inbox.blocking_recv() {
             match message {
                 ToAccounts::Admin { request, reply } => {
@@ -143,6 +156,9 @@ impl AccountsTask {
                     let _ = reply.send(self.admin(request));
                 }
                 ToAccounts::SignIn(message) => self.sign_in_message(message),
+                ToAccounts::Browser { token, call, reply } => {
+                    let _ = reply.send(self.browser(&token, call));
+                }
             }
         }
     }
@@ -150,13 +166,30 @@ impl AccountsTask {
     fn admin(&mut self, request: Request) -> Reply {
         match request {
             Request::Settings => self.settings_reply(None),
-            Request::SettingsSet { key, value } => self.settings_set(key, value),
-            Request::Accounts => Reply::Accounts(self.account_rows()),
+            Request::SettingsSet { key, value } => self.settings_set(key, value, Actor::Operator),
+            Request::Accounts => Reply::Accounts(accounts_page(self.account_rows(), None)),
+            Request::AccountsAfter(cursor) => {
+                Reply::Accounts(accounts_page(self.account_rows(), Some(cursor)))
+            }
             Request::Identities => self.identities(),
-            Request::AccountDisable(id) => self.account_disable(id),
-            Request::AccountEnable(id) => self.account_enable(id),
-            Request::AccountQuota { account, quota } => self.account_quota(account, quota),
-            Request::Rooms | Request::DeleteRoom(_) => Reply::Error(ErrorWord::UnknownCommand),
+            Request::AccountDisable(id) => self.account_disable(id, Actor::Operator),
+            Request::AccountEnable(id) => self.account_enable(id, Actor::Operator),
+            Request::AccountQuota { account, quota } => {
+                self.account_quota(account, quota, Actor::Operator)
+            }
+            Request::AccountRooms(id) => self.operator_rooms(id),
+            Request::AccountDelete(id) => self.operator_delete(id),
+            Request::Allow(reference) => match self.allow(reference, Actor::Operator) {
+                Ok(created) => Reply::Allowed {
+                    account: created.account.to_string(),
+                    name: created.name,
+                    provider: created.provider.to_string(),
+                },
+                Err(word) => Reply::Error(word),
+            },
+            Request::Rooms | Request::RoomsAfter(_) | Request::DeleteRoom(_) => {
+                Reply::Error(ErrorWord::UnknownCommand)
+            }
         }
     }
 
@@ -170,7 +203,7 @@ impl AccountsTask {
     }
 
     /// The rooms there are and those without an account, asked of the hub; none when it is gone.
-    fn room_counts(&self) -> Option<RoomCounts> {
+    pub(crate) fn room_counts(&self) -> Option<RoomCounts> {
         let (reply, answer) = oneshot::channel();
         self.hub.send(ToHub::RoomCounts { reply }).ok()?;
         answer.blocking_recv().ok()
@@ -197,10 +230,7 @@ impl AccountsTask {
 
     /// The rooms of an account as the hub lists them, with the names of the accounts that share a
     /// member with each.
-    pub(crate) fn account_rooms(
-        &self,
-        account: curvyo_account_core::AccountId,
-    ) -> Vec<crate::admin_wire::LinkedRoom> {
+    pub(crate) fn account_rooms(&self, account: AccountId) -> Vec<crate::admin_wire::LinkedRoom> {
         let (reply, answer) = oneshot::channel();
         if self
             .hub
@@ -224,13 +254,28 @@ impl AccountsTask {
                     .filter_map(|id| self.file.accounts.get(id))
                     .map(|a| a.display_name.clone())
                     .collect(),
+                without_account: view.without_account,
             })
             .collect()
     }
 
+    /// The rooms and bytes linked to each account, asked of the hub; empty when it is gone.
+    pub(crate) fn account_totals(&self) -> std::collections::BTreeMap<AccountId, (u64, u64)> {
+        let (reply, answer) = oneshot::channel();
+        if self.hub.send(ToHub::AccountTotals { reply }).is_err() {
+            return std::collections::BTreeMap::new();
+        }
+        answer.blocking_recv().unwrap_or_default()
+    }
+
     /// A settings change, validated, then written (the audit line first), then in force; a
     /// failed write changes nothing.
-    fn settings_set(&mut self, key: SettingKey, value: SettingValue) -> Reply {
+    pub(crate) fn settings_set(
+        &mut self,
+        key: SettingKey,
+        value: SettingValue,
+        by: Actor,
+    ) -> Reply {
         if let SettingValue::Login(wanted @ (Login::Optional | Login::Required)) = value {
             let wanted = effective_login(wanted, self.setup.providers.len(), self.setup.https);
             match wanted.off_because {
@@ -253,7 +298,7 @@ impl AccountsTask {
             }
             Err(_) => return Reply::Error(ErrorWord::Invalid),
         };
-        if let Err(e) = self.write_settings(key, next) {
+        if let Err(e) = self.write_settings(key, next, by) {
             self.log
                 .line(&format!("the instance settings could not be written: {e}"));
             return Reply::Error(ErrorWord::Store);
@@ -292,8 +337,9 @@ impl AccountsTask {
         &self,
         key: SettingKey,
         next: curvyo_account_core::InstanceSettings,
+        by: Actor,
     ) -> Result<(), String> {
-        let line = audit::line(clock::now(), &Event::SettingsSet { key });
+        let line = audit::line(clock::now(), &Event::SettingsSet { key, by });
         accounts_store::append_audit(&self.setup.data, &line).map_err(|e| e.to_string())?;
         let file = AccountsFile {
             settings: next,
@@ -303,10 +349,11 @@ impl AccountsTask {
     }
 
     /// The accounts by creation day, then id.
-    fn account_rows(&self) -> Vec<AccountRow> {
+    pub(crate) fn account_rows(&self) -> Vec<AccountRow> {
         let now = clock::now();
+        let totals = self.account_totals();
         let mut accounts: Vec<_> = self.file.accounts.iter().collect();
-        accounts.sort_by_key(|a| a.created);
+        accounts.sort_by_key(|a| (a.created, a.id.0));
         accounts
             .into_iter()
             .map(|a| {
@@ -325,12 +372,14 @@ impl AccountsTask {
                     sessions: self.sessions.count(&a.id, now) as u64,
                     status: a.status.word().to_owned(),
                     quota: a.quota.map(|q| q.0),
+                    rooms: totals.get(&a.id).map_or(0, |t| t.0),
+                    bytes: totals.get(&a.id).map_or(0, |t| t.1),
                 }
             })
             .collect()
     }
 
-    fn identities(&self) -> Reply {
+    pub(crate) fn identities(&self) -> Reply {
         let now = clock::now();
         Reply::Identities {
             login: self.effective_now().login,

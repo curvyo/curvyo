@@ -28,6 +28,7 @@ fn gate(grace_end_ms: Option<u64>) -> Gate {
             grace_end: Millis(end),
         }),
         enabled: [Owner(ACCOUNT)].into_iter().collect(),
+        ..Gate::default()
     }
 }
 
@@ -39,6 +40,8 @@ struct Cloud {
     connection: Option<ConnectionId>,
     tickets: BTreeMap<[u8; 32], Owner>,
     now: u64,
+    /// How many sockets the device opened.
+    connects: usize,
 }
 
 impl Cloud {
@@ -50,6 +53,7 @@ impl Cloud {
             connection: None,
             tickets: BTreeMap::new(),
             now: START,
+            connects: 0,
         }
     }
 
@@ -83,6 +87,7 @@ impl Cloud {
             moved = true;
             match action {
                 TransportAction::Connect(_) => {
+                    self.connects += 1;
                     self.connection = Some(self.relay.connect());
                     self.device.connected(now);
                 }
@@ -264,4 +269,59 @@ fn a_disabled_account_closes_the_linked_group_at_once() {
             .unwrap()
             .starts_with("The cloud admin disabled the account your devices belong to.")
     );
+}
+
+/// b2b UX fix M1: the device group's own room was deleted on the cloud (an account deletion, by
+/// the admin, the person or the operator). The device says so, in the 7.5 shape, and never dials
+/// the room again; it keeps working locally.
+#[test]
+fn a_group_room_deleted_on_the_cloud_is_a_state_and_is_never_dialled_again() {
+    let mut cloud = made(None);
+    assert_eq!(cloud.connects, 1);
+    let (_, out) = cloud.relay.delete_room(RoomId(ROOM)).unwrap();
+    cloud.route(out);
+    assert!(cloud.device.deleted());
+    assert!(!cloud.device.is_online());
+    let view = cloud.view();
+    assert_eq!(view["deleted"], true);
+    assert!(view["access"].is_null(), "deleted is no refusal of a login");
+    assert_eq!(view["rows"][0]["seen"], "Deleted on the server");
+    cloud.run(600_000);
+    assert_eq!(cloud.connects, 1, "ten minutes and no new socket");
+}
+
+#[test]
+fn a_device_that_starts_after_the_deletion_hears_it_once_and_stops() {
+    let mut cloud = made(None);
+    let (_, out) = cloud.relay.delete_room(RoomId(ROOM)).unwrap();
+    cloud.route(out);
+    cloud.device = group(1);
+    cloud.connection = None;
+    cloud.connects = 0;
+    cloud.run(600_000);
+    assert_eq!(cloud.connects, 1);
+    assert!(cloud.device.deleted());
+    assert_eq!(cloud.view()["rows"][0]["seen"], "Deleted on the server");
+}
+
+/// While the deletion runs the gate has no account yet and the room is not tombstoned: the relay
+/// answers `deleted` (not `account-disabled`), and the device shows the same state.
+#[test]
+fn an_account_being_deleted_is_not_a_disabled_account_to_its_devices() {
+    let mut cloud = Cloud::new(Some(START + 3_600_000), group(1));
+    let ticket = cloud.ticket(1);
+    cloud.device.prepare(Who::Desktop, Some(ticket), None);
+    cloud.run(500);
+    cloud.device.link_to_account().unwrap();
+    cloud.run(200);
+    assert_eq!(cloud.device.take_link_outcome(), "done");
+
+    let mut deleting = gate(Some(START + 3_600_000));
+    deleting.enabled.clear();
+    deleting.deleting.insert(Owner(ACCOUNT));
+    let out = cloud.relay.set_gate(deleting, Millis(cloud.now));
+    cloud.route(out);
+    assert!(cloud.device.deleted());
+    assert_eq!(cloud.device.access_kind(), "");
+    assert_eq!(cloud.view()["access"], serde_json::Value::Null);
 }

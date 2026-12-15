@@ -95,6 +95,7 @@ impl DeviceGroupGlue {
             "room": hex(&self.room.0),
             "online": self.online,
             "removed": self.removed,
+            "deleted": self.deleted,
             "rows": rows,
             "count": texts::devices_count_text(devices),
             "workspaces": workspaces,
@@ -111,6 +112,17 @@ impl DeviceGroupGlue {
     /// state word with the changes that wait, and the same word on every synced workspace
     /// (ux-notes 15.4); `None` while the cloud admits it.
     fn refused_lines(&self) -> Option<(String, Vec<serde_json::Value>)> {
+        if self.deleted {
+            let word = curvyo_ui_core::cloud_storage_text::DELETED_STATE;
+            let details = self
+                .list
+                .workspaces()
+                .into_iter()
+                .filter(|w| w.on && !w.left)
+                .map(|w| serde_json::json!({"name": w.name, "state": word}))
+                .collect();
+            return Some((word.to_owned(), details));
+        }
         let access = self.cloud.access()?;
         let who = self.cloud.who();
         let line = access_texts::state_text(access, who, self.client.waiting());

@@ -133,10 +133,12 @@ pub enum Event {
         /// The client address.
         source: IpAddr,
     },
-    /// The admin socket changed a setting.
+    /// The admin socket or an admin in the browser changed a setting.
     SettingsSet {
         /// Which.
         key: SettingKey,
+        /// Who changed it.
+        by: Actor,
     },
     /// A room was linked to an account (or a room link became the group link).
     RoomLinked {
@@ -168,6 +170,56 @@ pub enum Event {
         /// Who did it.
         by: Actor,
     },
+    /// An account's deletion began (the first step; a crash after it is finished at the next
+    /// start).
+    AccountDeleted {
+        /// The account.
+        account: AccountId,
+        /// Who did it.
+        by: Actor,
+    },
+    /// A deletion the person asked for was refused after the fresh sign-in.
+    AccountDeleteRefused {
+        /// The account the deletion was for.
+        account: AccountId,
+        /// The provider the person signed in with.
+        provider: ProviderId,
+        /// The client address.
+        source: IpAddr,
+        /// Why.
+        reason: DeleteRefusal,
+    },
+    /// An admin allowed a refused sign-in: its identity got an account.
+    AccountAllowed {
+        /// The new account.
+        account: AccountId,
+        /// The provider.
+        provider: ProviderId,
+        /// The reference the person was shown.
+        reference: Reference,
+        /// Who did it.
+        by: Actor,
+    },
+}
+
+/// Why a person's deletion of their own account was refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeleteRefusal {
+    /// The ID token's `auth_time` is missing or not within the last 300 s.
+    NotFresh,
+    /// The person signed in as another identity than the account's.
+    OtherAccount,
+}
+
+impl DeleteRefusal {
+    /// The audit word.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::NotFresh => "not-fresh",
+            Self::OtherAccount => "other-account",
+        }
+    }
 }
 
 /// The line of `event` at `time`, with its final newline.
@@ -214,7 +266,7 @@ pub fn line(time: UnixTime, event: &Event) -> String {
         Event::SignoutEverywhere { account, source } => {
             format!("signout-everywhere account={account} source={source}")
         }
-        Event::SettingsSet { key } => format!("settings-set key={}", key.word()),
+        Event::SettingsSet { key, by } => format!("settings-set key={} by={by}", key.word()),
         Event::RoomLinked {
             account,
             room,
@@ -231,6 +283,26 @@ pub fn line(time: UnixTime, event: &Event) -> String {
         }
         Event::AccountQuota { account, by } => {
             format!("account-quota account={account} by={by}")
+        }
+        Event::AccountDeleted { account, by } => {
+            format!("account-deleted account={account} by={by}")
+        }
+        Event::AccountDeleteRefused {
+            account,
+            provider,
+            source,
+            reason,
+        } => format!(
+            "account-delete-refused account={account} provider={provider} source={source} reason={}",
+            reason.word()
+        ),
+        Event::AccountAllowed {
+            account,
+            provider,
+            reference,
+            by,
+        } => {
+            format!("account-allowed account={account} provider={provider} ref={reference} by={by}")
         }
     };
     format!("{head}{tail}\n")

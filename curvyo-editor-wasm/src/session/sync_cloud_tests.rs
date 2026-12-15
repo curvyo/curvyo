@@ -18,6 +18,7 @@ fn refused_share(who: Who, group: Option<[u8; 16]>) -> (Net, usize) {
             grace_end: Millis(0),
         },
         enabled: BTreeSet::new(),
+        ..Gate::default()
     });
     let mut session = Session::new(1);
     draw_rect(&mut session, (0.0, 0.0), (10.0, 10.0));

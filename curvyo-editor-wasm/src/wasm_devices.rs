@@ -413,6 +413,13 @@ impl WasmDeviceGroup {
         self.glue.removed()
     }
 
+    /// Whether the cloud deleted the group's room with its account: the session is over and
+    /// nothing is dialled again.
+    #[must_use]
+    pub fn deleted(&self) -> bool {
+        self.glue.deleted()
+    }
+
     /// Adds the paired device `identity` (64 bytes) named `label`.
     pub fn add_device(&mut self, identity: &[u8], label: &str) -> bool {
         let Ok(bytes) = <[u8; 64]>::try_from(identity) else {

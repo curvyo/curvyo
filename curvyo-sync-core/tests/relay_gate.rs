@@ -32,6 +32,7 @@ fn open_for(owners: &[Owner]) -> Gate {
     Gate {
         login: Login::Open,
         enabled: owners.iter().copied().collect(),
+        ..Gate::default()
     }
 }
 
@@ -41,6 +42,7 @@ fn required_for(owners: &[Owner]) -> Gate {
             grace_end: GRACE_END,
         },
         enabled: owners.iter().copied().collect(),
+        ..Gate::default()
     }
 }
 
@@ -694,6 +696,39 @@ fn a_disabled_accounts_rooms_and_group_devices_are_refused_at_proof() {
     assert_eq!(sends(&out, gone), vec![refused(RefusalReason::Deleted)]);
 }
 
+/// b2b UX fix M1: a room linked to an account whose deletion has begun is refused `deleted`, at
+/// the `Proof` and for the connections that are open when the gate changes, so its devices do
+/// not read "account disabled" while the deletion runs. A device of that account in another
+/// account's room is only told the account may not act: that room is not going away.
+#[test]
+fn a_room_of_an_account_being_deleted_is_refused_deleted_and_a_foreign_room_account_disabled() {
+    let mut rig = Rig::new(open_for(&[A, B]));
+    let group = rig.room_of(A, 1, ROOM);
+    rig.link(group, 1, ROOM, A, LinkKind::Group);
+    let a_room = rig.room_of(A, 2, OTHER);
+    rig.room_of(B, 3, THIRD);
+    let (in_group, _) = rig.enter(None, 1, ROOM, NOW);
+
+    let deleting = Gate {
+        deleting: [A].into_iter().collect(),
+        ..open_for(&[B])
+    };
+    let out = rig.relay.set_gate(deleting, NOW);
+    for conn in [group, in_group, a_room] {
+        assert_eq!(words(&out, conn), vec![refused(RefusalReason::Deleted)]);
+        assert!(closed(&out, conn));
+    }
+    // A reconnect of the device group's device meets the same word before the tombstone exists.
+    let (again, out) = rig.enter(None, 1, ROOM, NOW);
+    assert_eq!(sends(&out, again), vec![refused(RefusalReason::Deleted)]);
+    // Her device naming her group in bob's room: the room stays, the account may not act.
+    let (foreign, out) = rig.enter_named(1, THIRD, ROOM, NOW);
+    assert_eq!(
+        sends(&out, foreign),
+        vec![refused(RefusalReason::AccountDisabled)]
+    );
+}
+
 /// Criterion 30: an admin's `Link` of a room to the account of its ticket is `done`, its write
 /// following; again it is `done` without a write; a `group` link upgrades a room link and never
 /// goes back; the answers are frames, never refusals.
@@ -1132,6 +1167,7 @@ fn an_unknown_account_is_refused_like_a_disabled_one() {
     let mut rig = Rig::new(Gate {
         login: Login::Open,
         enabled: BTreeSet::new(),
+        ..Gate::default()
     });
     let conn = rig.relay.connect();
     let out = rig.relay.ticket(conn, Some(A), NOW);

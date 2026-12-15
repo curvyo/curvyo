@@ -31,6 +31,14 @@ pub fn account_texts_json() -> String {
         "linkTimeout": texts::LINK_TIMEOUT,
         "sessionEndedSync": texts::SESSION_ENDED_SYNC,
         "signInAgain": texts::SIGN_IN_AGAIN,
+        "openCloudAdmin": texts::OPEN_CLOUD_ADMIN,
+        "openCloudAdminName": texts::OPEN_CLOUD_ADMIN_NAME,
+        "deleteMyAccount": texts::DELETE_MY_ACCOUNT,
+        "signInAndDelete": texts::SIGN_IN_AND_DELETE,
+        "accountDeleted": texts::ACCOUNT_DELETED,
+        "deleteOtherAccount": texts::DELETE_OTHER_ACCOUNT,
+        "deleteIncomplete": texts::DELETE_INCOMPLETE,
+        "deleteFailed": texts::DELETE_FAILED,
     })
     .to_string()
 }
@@ -128,4 +136,52 @@ pub fn account_throttled_text(seconds: u32) -> String {
 #[must_use]
 pub fn account_shown_name(raw: &str) -> String {
     texts::shown_name(raw)
+}
+
+/// The sentence of Delete my account for the rooms and bytes the cloud holds for the account.
+#[wasm_bindgen]
+#[must_use]
+pub fn account_delete_confirm(name: &str, rooms: f64, bytes: f64) -> String {
+    texts::delete_account_confirm(name, count(rooms), count(bytes))
+}
+
+/// "Type marc to confirm".
+#[wasm_bindgen]
+#[must_use]
+pub fn account_type_to_confirm(name: &str) -> String {
+    texts::type_to_confirm(name)
+}
+
+/// "Type marc to confirm.": the reason of the greyed Sign in and delete.
+#[wasm_bindgen]
+#[must_use]
+pub fn account_type_to_confirm_reason(name: &str) -> String {
+    texts::type_to_confirm_reason(name)
+}
+
+/// "Keycloak did not ask for your sign-in again. Nothing was deleted."
+#[wasm_bindgen]
+#[must_use]
+pub fn account_delete_not_fresh(provider: &str) -> String {
+    texts::delete_not_fresh(provider)
+}
+
+/// "Cannot reach Keycloak. Nothing was deleted."
+#[wasm_bindgen]
+#[must_use]
+pub fn account_delete_unreachable(provider: &str) -> String {
+    texts::delete_unreachable(provider)
+}
+
+/// The throttle text of a deletion's sign-in for the wait in seconds the cloud names.
+#[wasm_bindgen]
+#[must_use]
+pub fn account_delete_throttled(seconds: u32) -> String {
+    texts::delete_throttled(u64::from(seconds))
+}
+
+/// A whole count the host read from JSON (a number up to 2^53), as the core takes it.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub(crate) fn count(value: f64) -> u64 {
+    value.max(0.0) as u64
 }

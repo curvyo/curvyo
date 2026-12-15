@@ -125,6 +125,8 @@ pub struct DeviceGroupGlue {
     actions: VecDeque<TransportAction>,
     online: bool,
     removed: bool,
+    /// The cloud deleted this group's room (an account deletion): terminal, nothing is dialled.
+    deleted: bool,
     /// Join retries left, and when the next one is due.
     retries: Option<(u8, Option<Millis>)>,
     peers: BTreeMap<ConnectionId, MemberId>,
@@ -285,6 +287,7 @@ impl DeviceGroupGlue {
             actions: VecDeque::new(),
             online: false,
             removed: false,
+            deleted: false,
             retries: None,
             peers: BTreeMap::new(),
             last_seen: BTreeMap::new(),
@@ -358,6 +361,13 @@ impl DeviceGroupGlue {
     #[must_use]
     pub fn removed(&self) -> bool {
         self.removed
+    }
+
+    /// Whether the cloud deleted the group's room (the account was deleted): the session has
+    /// ended for good, nothing is dialled again and the local files stay.
+    #[must_use]
+    pub fn deleted(&self) -> bool {
+        self.deleted
     }
 
     /// Whether the group session is connected and holds the current key.

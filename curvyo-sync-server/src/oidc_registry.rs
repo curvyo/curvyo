@@ -101,6 +101,21 @@ impl Registry {
             .map(|e| (&e.config.id, e.config.name.as_str()))
     }
 
+    /// The configuration of every provider, in file order.
+    pub(crate) fn configs(&self) -> impl Iterator<Item = &OidcProvider> {
+        self.entries.iter().map(|e| &e.config)
+    }
+
+    /// Whether the discovery of provider `id` succeeded and it is not known to be down now.
+    pub(crate) fn is_ready(&self, id: &ProviderId) -> bool {
+        self.entry(id).is_some_and(|e| {
+            matches!(
+                e.slot.lock().map(|s| matches!(*s, Slot::Ready(_))),
+                Ok(true)
+            )
+        })
+    }
+
     /// The configuration of provider `id`.
     pub(crate) fn config(&self, id: &ProviderId) -> Option<&OidcProvider> {
         self.entry(id).map(|e| &e.config)

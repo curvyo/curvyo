@@ -1,7 +1,7 @@
 //! The admin socket's messages: one JSON line each way (ADR 1zr0 note 2026-12-13 decision 5).
 
 use curvyo_account_core::{
-    AccountId, Bytes, Effective, InstanceSettings, Login, SettingKey, SettingValue,
+    AccountId, Bytes, Effective, InstanceSettings, Login, Reference, SettingKey, SettingValue,
 };
 use curvyo_sync_core::RoomId;
 use serde::{Deserialize, Serialize};
@@ -12,9 +12,11 @@ use crate::admin_wire_accounts::{
     effective_json, login_from_word, parse_effective, parse_key, parse_settings, parse_value,
     settings_json, value_json,
 };
+pub(crate) use crate::admin_wire_pages::{AccountCursor, RoomCursor};
 use crate::store::{room_from_hex, room_hex};
 
-/// The most bytes of a request line; a longer one is `invalid`.
+/// The most bytes of a request line; a longer one is `invalid`. A reply line is bounded by
+/// `admin_wire_pages::REPLY_MAX`.
 pub(crate) const REQUEST_MAX: usize = 64 * 1024;
 
 /// Why a request failed: the word of `{"ok":false,"error":"<word>"}`.
@@ -38,6 +40,14 @@ pub(crate) enum ErrorWord {
     NotRequired,
     /// A grace end before today.
     DayInThePast,
+    /// No refused sign-in of the last 24 hours has that reference.
+    UnknownRef,
+    /// The refusal came from the provider's e-mail domain or group filter, which Allow keeps.
+    Filtered,
+    /// The refusal was for a disabled account: the way back is enabling it.
+    DisabledAccount,
+    /// The cloud holds as many accounts as it may.
+    Full,
 }
 
 impl ErrorWord {
@@ -52,6 +62,10 @@ impl ErrorWord {
             Self::UnknownAccount => "unknown-account",
             Self::NotRequired => "not-required",
             Self::DayInThePast => "day-in-the-past",
+            Self::UnknownRef => "unknown-ref",
+            Self::Filtered => "filtered",
+            Self::DisabledAccount => "disabled",
+            Self::Full => "full",
         }
     }
 
@@ -66,6 +80,10 @@ impl ErrorWord {
             Self::UnknownAccount,
             Self::NotRequired,
             Self::DayInThePast,
+            Self::UnknownRef,
+            Self::Filtered,
+            Self::DisabledAccount,
+            Self::Full,
         ]
         .into_iter()
         .find(|e| e.word() == word)
@@ -73,11 +91,14 @@ impl ErrorWord {
 }
 
 /// One request: `rooms`, `delete-room`, `settings`, `settings-set`, `accounts`, `identities`,
-/// `account-disable`, `account-enable` or `account-quota`.
+/// `account-disable`, `account-enable`, `account-quota`, `account-rooms`, `account-delete` or
+/// `allow`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Request {
-    /// List the rooms.
+    /// List the rooms: the first page (`admin_wire_pages.rs`).
     Rooms,
+    /// The page of rooms after a cursor.
+    RoomsAfter(RoomCursor),
     /// Delete one room.
     DeleteRoom(RoomId),
     /// Read the instance settings.
@@ -87,8 +108,10 @@ pub(crate) enum Request {
         key: SettingKey,
         value: SettingValue,
     },
-    /// List the accounts.
+    /// List the accounts: the first page.
     Accounts,
+    /// The page of accounts after a cursor.
+    AccountsAfter(AccountCursor),
     /// List the refused sign-ins of the last 24 hours.
     Identities,
     /// Disable an account.
@@ -100,12 +123,21 @@ pub(crate) enum Request {
         account: AccountId,
         quota: Option<Bytes>,
     },
+    /// List the rooms an account's deletion would delete; nothing is changed.
+    AccountRooms(AccountId),
+    /// Delete an account and its rooms.
+    AccountDelete(AccountId),
+    /// Allow the refused sign-in with this reference.
+    Allow(Reference),
 }
 
 impl Request {
     /// Whether the hub (the relay's owner) answers it; the accounts task answers the rest.
     pub(crate) fn for_hub(self) -> bool {
-        matches!(self, Self::Rooms | Self::DeleteRoom(_))
+        matches!(
+            self,
+            Self::Rooms | Self::RoomsAfter(_) | Self::DeleteRoom(_)
+        )
     }
 }
 
@@ -135,9 +167,9 @@ impl Request {
             .and_then(Value::as_str)
             .ok_or(ErrorWord::Invalid)?;
         match command {
-            "rooms" => only(object, &["command"]).map(|_| Self::Rooms),
+            "rooms" => crate::admin_wire_pages::parse_rooms(object),
             "settings" => only(object, &["command"]).map(|_| Self::Settings),
-            "accounts" => only(object, &["command"]).map(|_| Self::Accounts),
+            "accounts" => crate::admin_wire_pages::parse_accounts(object),
             "identities" => only(object, &["command"]).map(|_| Self::Identities),
             "delete-room" => {
                 let object = only(object, &["command", "room"])?;
@@ -170,12 +202,18 @@ impl Request {
                 let value = parse_value(key, object.get("value"))?;
                 Ok(Self::SettingsSet { key, value })
             }
-            _ => Err(ErrorWord::UnknownCommand),
+            other => crate::admin_wire_account_acts::parse(other, object)
+                .unwrap_or(Err(ErrorWord::UnknownCommand)),
         }
     }
 
     /// The request as the line the command sends.
     pub(crate) fn to_line(self) -> String {
+        if let Some(line) = crate::admin_wire_account_acts::line(&self)
+            .or_else(|| crate::admin_wire_pages::line(&self))
+        {
+            return line.to_string();
+        }
         match self {
             Self::Rooms => json!({"command": "rooms"}),
             Self::Settings => json!({"command": "settings"}),
@@ -196,6 +234,11 @@ impl Request {
                 "account": account.to_string(),
                 "quota": quota.map(|q| q.0)
             }),
+            Self::RoomsAfter(_)
+            | Self::AccountsAfter(_)
+            | Self::AccountRooms(_)
+            | Self::AccountDelete(_)
+            | Self::Allow(_) => Value::Null,
         }
         .to_string()
     }
@@ -259,6 +302,27 @@ pub(crate) enum Reply {
         name: String,
         quota: Option<u64>,
     },
+    /// The rooms an account's deletion would delete.
+    AccountRooms {
+        account: String,
+        name: String,
+        rooms: Vec<LinkedRoom>,
+    },
+    /// An account was deleted: its rooms and bytes; `failed` rooms could not be deleted, and the
+    /// account then stays.
+    AccountDeleted {
+        account: String,
+        name: String,
+        rooms: u64,
+        bytes: u64,
+        failed: u64,
+    },
+    /// A refused sign-in was allowed: the account that was created.
+    Allowed {
+        account: String,
+        name: String,
+        provider: String,
+    },
     Accounts(Vec<AccountRow>),
     Identities {
         /// The login in force.
@@ -273,6 +337,9 @@ pub(crate) enum Reply {
 impl Reply {
     /// The reply as its one line, its keys in the order of the ADR.
     pub(crate) fn to_line(&self) -> String {
+        if let Some(line) = crate::admin_wire_account_acts::reply_line(self) {
+            return line;
+        }
         match self {
             Self::Rooms(rooms) => format!(r#"{{"ok":true,"rooms":{}}}"#, list(rooms)),
             Self::Deleted { bytes } => format!(r#"{{"ok":true,"bytes":{bytes}}}"#),
@@ -327,6 +394,10 @@ impl Reply {
                 list(rows)
             ),
             Self::Error(word) => format!(r#"{{"ok":false,"error":"{}"}}"#, word.word()),
+            // Written by `admin_wire_account_acts`, which `to_line` asks first.
+            Self::AccountRooms { .. } | Self::AccountDeleted { .. } | Self::Allowed { .. } => {
+                String::new()
+            }
         }
     }
 
@@ -397,6 +468,9 @@ fn parse_result(result: &str, object: &Map<String, Value>) -> Option<Reply> {
     let text = |key: &str| Some(object.get(key)?.as_str()?.to_owned());
     let (account, name) = (text("account")?, text("name")?);
     match result {
+        "account-rooms" | "account-deleted" | "allowed" => {
+            crate::admin_wire_account_acts::parse_result(result, object)
+        }
         "disabled" => Some(Reply::Disabled {
             changed: object.get("changed")?.as_bool()?,
             account,

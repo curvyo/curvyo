@@ -11,6 +11,9 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod accounts_admin;
+mod accounts_allow;
+mod accounts_browser;
+mod accounts_delete;
 mod accounts_lines;
 mod accounts_session;
 mod accounts_signin;
@@ -23,9 +26,13 @@ mod admin_socket;
 mod admin_text;
 mod admin_text_accounts;
 mod admin_wire;
+mod admin_wire_account_acts;
 mod admin_wire_accounts;
+mod admin_wire_pages;
 mod announce;
 mod api;
+mod api_admin;
+mod api_delete;
 mod api_oidc;
 mod api_ticket;
 mod backup_file;

@@ -72,11 +72,21 @@ pub fn identity(claims: &Claims, filters: &Filters) -> Result<Identity, Reason> 
     })
 }
 
-/// Whether `c` is dropped from a display name: a control character or a bidirectional
-/// formatting character.
+/// Whether `c` is dropped from a display name: a control character, a format character
+/// (`General_Category=Cf`, Unicode 16: zero-width and bidirectional ones among them) or the line
+/// or paragraph separator (Zl, Zp). Kept equal to `curvyo-ui-core::account_text`, which shows
+/// the same name.
 fn dropped(c: char) -> bool {
     c.is_control()
-        || matches!(c, '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+        || matches!(
+            c,
+            '\u{ad}' | '\u{600}'..='\u{605}' | '\u{61c}' | '\u{6dd}' | '\u{70f}'
+                | '\u{890}'..='\u{891}' | '\u{8e2}' | '\u{180e}'
+                | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2064}'
+                | '\u{2066}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}'
+                | '\u{110bd}' | '\u{110cd}' | '\u{13430}'..='\u{1343f}' | '\u{1bca0}'..='\u{1bca3}'
+                | '\u{1d173}'..='\u{1d17a}' | '\u{e0001}' | '\u{e0020}'..='\u{e007f}'
+        )
 }
 
 /// `text` without dropped characters, cut to 64 characters and 255 bytes at a character
@@ -92,9 +102,14 @@ fn cut(text: &str) -> String {
     out
 }
 
-/// The display name: `preferred_username` cut, else the subject cut the same way.
+/// The display name: `preferred_username` cut, else the subject cut the same way when the cut
+/// name is blank (empty or only whitespace).
 #[must_use]
 pub fn display_name(preferred: Option<&str>, subject: &str) -> String {
     let name = preferred.map(cut).unwrap_or_default();
-    if name.is_empty() { cut(subject) } else { name }
+    if name.trim().is_empty() {
+        cut(subject)
+    } else {
+        name
+    }
 }

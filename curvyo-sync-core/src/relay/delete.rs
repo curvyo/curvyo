@@ -41,7 +41,7 @@ impl Relay {
     /// for an unknown room. The shell checks [`Self::tombstoned`] after carrying them out: a
     /// failed store write takes the tombstone back.
     pub fn delete_room(&mut self, room: RoomId) -> Option<(u64, Vec<RelayOutput>)> {
-        self.deleting.clear();
+        self.deleting_rooms.clear();
         self.access.clear_linking();
         let bytes = self.rooms.get(&room)?.used();
         Some((bytes, self.remove_room(room, None)))
@@ -85,7 +85,7 @@ impl Relay {
             self.access.owners_stale = true;
             out.push(RelayOutput::Store(StoreOp::Links));
         }
-        self.deleting.push(Deleting {
+        self.deleting_rooms.push(Deleting {
             room,
             link,
             nack: requester.filter(|c| self.is_protocol_4(*c)),
@@ -107,10 +107,10 @@ impl Relay {
 
     /// The deletion's store write failed: its tombstone goes and its requester is told.
     pub(super) fn undo_deletion(&mut self, room: RoomId, out: &mut Vec<RelayOutput>) {
-        let Some(at) = self.deleting.iter().position(|d| d.room == room) else {
+        let Some(at) = self.deleting_rooms.iter().position(|d| d.room == room) else {
             return;
         };
-        let deleting = self.deleting.remove(at);
+        let deleting = self.deleting_rooms.remove(at);
         self.tombstones.remove(&room);
         if let Some(link) = deleting.link {
             self.access.links.insert(room, link);

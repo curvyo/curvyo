@@ -38,6 +38,10 @@ pub struct Gate {
     /// The accounts that may act. A deleted or unknown account is not in it, so one rule
     /// refuses it.
     pub enabled: BTreeSet<Owner>,
+    /// The accounts whose deletion has begun (they are not in `enabled` either). A room linked
+    /// to one is refused `deleted`, not `account-disabled`: the account does not come back, and
+    /// the room is about to be, or already is, gone (`specs/yccg-cloud` b2b UX fix M1).
+    pub deleting: BTreeSet<Owner>,
 }
 
 /// What a room is linked to.
@@ -99,6 +103,22 @@ impl Access {
         self.gate.enabled.contains(&owner)
     }
 
+    /// What a room linked to `owner` is refused while `owner` may not act: `deleted` while the
+    /// account is being deleted, else `account-disabled`.
+    fn room_owner_refusal(&self, owner: Owner) -> RefusalReason {
+        if self.gate.deleting.contains(&owner) {
+            RefusalReason::Deleted
+        } else {
+            RefusalReason::AccountDisabled
+        }
+    }
+
+    /// The refusal of `room` for its link's owner, if that account may not act.
+    fn linked_refusal(&self, room: RoomId) -> Option<RefusalReason> {
+        let link = self.links.get(&room)?;
+        (!self.enabled(link.owner)).then(|| self.room_owner_refusal(link.owner))
+    }
+
     /// The grace's end in Unix seconds while it still runs at `now`.
     pub(super) fn grace_running(&self, now: Millis) -> Option<u64> {
         match self.gate.login {
@@ -122,12 +142,10 @@ impl Access {
         owner: Option<Owner>,
         now: Millis,
     ) -> Result<(), RefusalReason> {
-        if self
-            .links
-            .get(&room)
-            .is_some_and(|link| !self.enabled(link.owner))
-            || owner.is_some_and(|owner| !self.enabled(owner))
-        {
+        if let Some(reason) = self.linked_refusal(room) {
+            return Err(reason);
+        }
+        if owner.is_some_and(|owner| !self.enabled(owner)) {
             return Err(RefusalReason::AccountDisabled);
         }
         if owner.is_none() && self.unowned_refused(now) {
@@ -252,7 +270,7 @@ impl Relay {
     /// its end (`Grace`).
     pub fn set_gate(&mut self, gate: Gate, now: Millis) -> Vec<RelayOutput> {
         self.writing = None;
-        self.deleting.clear();
+        self.deleting_rooms.clear();
         self.access.clear_linking();
         let before = self.access.gate.login;
         let grace_was_running = self.access.grace_running(now).is_some();
@@ -279,7 +297,7 @@ impl Relay {
         now: Millis,
     ) -> Vec<RelayOutput> {
         self.writing = None;
-        self.deleting.clear();
+        self.deleting_rooms.clear();
         self.access.clear_linking();
         let mut out = Vec::new();
         if let Some((reason, _)) = self.refusing.remove(&connection) {
@@ -417,6 +435,13 @@ impl Relay {
         }
         let stage = self.connections.get(&connection)?;
         let owner = self.access.owners.get(&connection).copied();
+        // A room whose account is being deleted says so; a device of such an account in another
+        // account's room is only told the account may not act.
+        if let Stage::Admitted { room, .. } | Stage::Proven { room, .. } = *stage
+            && let Some(reason) = self.access.linked_refusal(room)
+        {
+            return Some(reason);
+        }
         if owner.is_some_and(|owner| !self.access.enabled(owner)) {
             return Some(RefusalReason::AccountDisabled);
         }

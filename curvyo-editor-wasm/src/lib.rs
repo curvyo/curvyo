@@ -105,6 +105,8 @@ mod wasm_cloud;
 #[cfg(target_arch = "wasm32")]
 mod wasm_cloud_access;
 #[cfg(target_arch = "wasm32")]
+mod wasm_cloud_admin;
+#[cfg(target_arch = "wasm32")]
 mod wasm_cnc;
 #[cfg(target_arch = "wasm32")]
 mod wasm_cnc_panel;

@@ -143,6 +143,14 @@ impl Accounts {
         self.by_id.get_mut(id)
     }
 
+    /// Removes the account `id`; the account, if there was one.
+    pub fn remove(&mut self, id: &AccountId) -> Option<Account> {
+        let account = self.by_id.remove(id)?;
+        self.by_identity
+            .remove(&(account.issuer.clone(), account.subject.clone()));
+        Some(account)
+    }
+
     /// Sets the latest sign-in day of `id`; `false` when there is no such account.
     pub fn signed_in(&mut self, id: &AccountId, day: Day) -> bool {
         self.by_id

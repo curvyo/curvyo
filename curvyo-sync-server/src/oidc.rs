@@ -7,13 +7,14 @@
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
+use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use curvyo_account_core::Secret;
-use curvyo_account_core::callback::{self, iat_ok, subject_ok};
+use curvyo_account_core::callback::{self, auth_time_ok, iat_ok, subject_ok};
 use curvyo_account_core::claims::Claims;
 use curvyo_account_core::jwks::{JwksRefresh, jwk_allowed};
-use curvyo_account_core::transaction::Transaction;
+use curvyo_account_core::transaction::{Intent, Transaction};
 use openidconnect::core::{
     CoreAuthDisplay, CoreAuthPrompt, CoreClaimName, CoreClaimType, CoreClientAuthMethod,
     CoreErrorResponseType, CoreGenderClaim, CoreGrantType, CoreJsonWebKey, CoreJsonWebKeySet,
@@ -129,6 +130,9 @@ pub(crate) enum ExchangeError {
     Token,
     /// The ID token is absent or a check of it failed.
     IdToken,
+    /// A deletion's ID token is fine but its `auth_time` is missing or older than 300 s (or in
+    /// the future): the provider did not sign the person in again.
+    NotFresh,
 }
 
 /// The keys a provider signs with, and when they were last fetched.
@@ -277,6 +281,12 @@ impl Ready {
                 move || nonce,
             )
             .set_pkce_challenge(challenge);
+        if matches!(transaction.intent, Intent::Delete(_)) {
+            // A deletion needs the person's sign-in now, not a session the provider still holds.
+            request = request
+                .add_prompt(CoreAuthPrompt::Login)
+                .set_max_age(Duration::ZERO);
+        }
         for scope in self.scopes.iter().filter(|s| *s != "openid") {
             request = request.add_scope(Scope::new(scope.clone()));
         }
@@ -314,13 +324,15 @@ impl Ready {
             Some(n) if transaction.nonce.matches_text(n.secret()) => Ok(()),
             _ => Err("the nonce is not the one sent".to_owned()),
         };
-        let claims = match id_token.claims(&self.verifier(&self.current_keys()), nonce) {
+        let fresh = matches!(transaction.intent, Intent::Delete(_));
+        let verifier = |keys: &CoreJsonWebKeySet| self.verifier(keys, fresh);
+        let claims = match id_token.claims(&verifier(&self.current_keys()), nonce) {
             Err(ClaimsVerificationError::SignatureVerification(
                 SignatureVerificationError::NoMatchingKey,
             )) if self.refetch() => id_token
-                .claims(&self.verifier(&self.current_keys()), nonce)
-                .map_err(|_| ExchangeError::IdToken)?,
-            other => other.map_err(|_| ExchangeError::IdToken)?,
+                .claims(&verifier(&self.current_keys()), nonce)
+                .map_err(|e| exchange_error(&e))?,
+            other => other.map_err(|e| exchange_error(&e))?,
         };
         self.read(claims)
     }
@@ -333,8 +345,13 @@ impl Ready {
     }
 
     /// The verifier: RS256 and ES256 only, our clock, our `iat` window, the filtered keys.
-    fn verifier<'a>(&self, keys: &CoreJsonWebKeySet) -> IdTokenVerifier<'a, CoreJsonWebKey> {
-        IdTokenVerifier::new_public_client(
+    /// With `fresh` (a deletion) it also requires `auth_time` within 300 s of now.
+    fn verifier<'a>(
+        &self,
+        keys: &CoreJsonWebKeySet,
+        fresh: bool,
+    ) -> IdTokenVerifier<'a, CoreJsonWebKey> {
+        let verifier = IdTokenVerifier::new_public_client(
             self.client_id.clone(),
             self.issuer.clone(),
             keys.clone(),
@@ -350,7 +367,18 @@ impl Ready {
             } else {
                 Err("the token was not issued within the window".to_owned())
             }
-        })
+        });
+        if fresh {
+            verifier.set_auth_time_verifier_fn(|auth_time| {
+                if auth_time_ok(auth_time.map(|t| t.timestamp()), clock::now()) {
+                    Ok(())
+                } else {
+                    Err("the person did not sign in just now".to_owned())
+                }
+            })
+        } else {
+            verifier
+        }
     }
 
     /// Fetches the key set again when the 5-minute rule allows it; whether the set was replaced.
@@ -416,6 +444,14 @@ impl Ready {
                 .collect(),
             _ => Vec::new(),
         }
+    }
+}
+
+/// What a failed check of the ID token means for the exchange.
+fn exchange_error(error: &ClaimsVerificationError) -> ExchangeError {
+    match error {
+        ClaimsVerificationError::InvalidAuthTime(_) => ExchangeError::NotFresh,
+        _ => ExchangeError::IdToken,
     }
 }
 

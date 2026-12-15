@@ -4,13 +4,14 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use curvyo_account_core::callback::{
-    CallbackError, IAT_FUTURE, IAT_PAST, Query, SUBJECT_MAX, check_query, iat_ok, subject_ok,
+    AUTH_TIME_MAX_AGE, CallbackError, IAT_FUTURE, IAT_PAST, Query, SUBJECT_MAX, auth_time_ok,
+    check_query, iat_ok, subject_ok,
 };
 use curvyo_account_core::claims::{Claims, Filters, display_name, identity};
 use curvyo_account_core::refused::Reason;
 use curvyo_account_core::signin::{Decision, decide};
 use curvyo_account_core::transaction::{
-    TRANSACTION_LIFETIME, TRANSACTIONS_MAX, Transaction, Transactions,
+    Intent, TRANSACTION_LIFETIME, TRANSACTIONS_MAX, Transaction, Transactions,
 };
 use curvyo_account_core::{
     ACCOUNTS_MAX, Account, AccountId, AccountStatus, Accounts, AdminName, AdminNames, ProviderId,
@@ -35,6 +36,7 @@ fn transaction(created: UnixTime) -> Transaction {
         verifier: secret(3),
         created,
         replaces: None,
+        intent: Intent::SignIn,
     }
 }
 
@@ -263,6 +265,31 @@ fn the_group_filter_needs_the_allowed_group() {
     );
 }
 
+/// A name that cannot be typed: zero-width and other format characters and the line and
+/// paragraph separators are dropped, and a name that is blank after that is the subject.
+#[test]
+fn a_name_that_cannot_be_typed_is_cleaned_or_becomes_the_subject() {
+    assert_eq!(
+        display_name(Some("a\u{200b}b\u{200d}c\u{2060}d\u{feff}"), "s"),
+        "abcd"
+    );
+    assert_eq!(
+        display_name(Some("a\u{ad}b\u{180e}c\u{e0041}d"), "s"),
+        "abcd"
+    );
+    assert_eq!(display_name(Some("a\u{2028}b\u{2029}c"), "s"), "abc");
+    assert_eq!(
+        display_name(Some("\u{200b}\u{2028}"), "the-subject"),
+        "the-subject"
+    );
+    assert_eq!(display_name(Some("   "), "the-subject"), "the-subject");
+    assert_eq!(
+        display_name(Some(" \u{200b}\t "), "the-subject"),
+        "the-subject"
+    );
+    assert_eq!(display_name(Some("marc"), "s"), "marc");
+}
+
 /// ADR k68q note 2026-12-14 decision 4: controls and bidirectional characters dropped, cut to
 /// 64 characters and 255 bytes, empty becomes the subject.
 #[test]
@@ -418,6 +445,148 @@ fn a_disabled_account_is_refused_not_signed_in_and_not_created_again() {
             decide(&accounts, ISSUER, subject, true, true),
             Decision::Refuse(Reason::Disabled),
             "{subject}"
+        );
+    }
+}
+
+/// ADR k68q note (b2), decision 8 item 6: the confirming sign-in lies within 300 s before now and
+/// 60 s after it; a missing claim is not fresh.
+#[test]
+fn auth_time_must_be_within_five_minutes_before_and_a_minute_after_now() {
+    assert_eq!(AUTH_TIME_MAX_AGE, Seconds(300));
+    let now = i64::try_from(T.0).unwrap();
+    assert!(auth_time_ok(Some(now), T));
+    assert!(auth_time_ok(Some(now - 300), T), "300 s old");
+    assert!(!auth_time_ok(Some(now - 301), T), "301 s old");
+    assert!(auth_time_ok(Some(now + 60), T), "60 s ahead");
+    assert!(!auth_time_ok(Some(now + 61), T), "61 s ahead");
+    assert!(!auth_time_ok(None, T), "missing");
+    assert!(!auth_time_ok(Some(i64::MIN), T));
+    assert!(!auth_time_ok(Some(0), UnixTime(0).plus(Seconds(301))));
+}
+
+#[test]
+fn a_deletion_transaction_names_its_account() {
+    let mut deleting = transaction(T);
+    deleting.intent = Intent::Delete(AccountId([4; 16]));
+    assert_ne!(deleting, transaction(T));
+    let mut table = Transactions::default();
+    table.insert(&secret(9), deleting.clone(), T).unwrap();
+    assert_eq!(table.take(&secret(9), T), Some(deleting));
+}
+
+#[test]
+fn a_transactions_intent_can_be_read_without_using_it_up() {
+    let mut table = Transactions::default();
+    let mut deleting = transaction(T);
+    deleting.intent = Intent::Delete(AccountId([4; 16]));
+    table.insert(&secret(9), deleting, T).unwrap();
+    assert_eq!(
+        table.intent(&secret(9), T),
+        Some(Intent::Delete(AccountId([4; 16])))
+    );
+    assert_eq!(table.intent(&secret(9), T.plus(Seconds(600))), None);
+    assert!(table.take(&secret(9), T).is_some(), "still there");
+    assert_eq!(table.intent(&secret(9), T), None);
+}
+
+/// The format-character table exists twice (here and in `curvyo-ui-core::account_text`); both
+/// crates test the same literal boundary lists, so a change to one alone fails (architect S3).
+#[test]
+fn the_format_character_table_drops_exactly_the_boundary_list() {
+    const DROPPED: [char; 35] = [
+        '\u{ad}',
+        '\u{600}',
+        '\u{605}',
+        '\u{61c}',
+        '\u{6dd}',
+        '\u{70f}',
+        '\u{890}',
+        '\u{891}',
+        '\u{8e2}',
+        '\u{180e}',
+        '\u{200b}',
+        '\u{200c}',
+        '\u{200d}',
+        '\u{200f}',
+        '\u{2028}',
+        '\u{2029}',
+        '\u{202e}',
+        '\u{2060}',
+        '\u{2064}',
+        '\u{2066}',
+        '\u{206f}',
+        '\u{feff}',
+        '\u{fff9}',
+        '\u{fffb}',
+        '\u{110bd}',
+        '\u{110cd}',
+        '\u{13430}',
+        '\u{1343f}',
+        '\u{1bca0}',
+        '\u{1bca3}',
+        '\u{1d173}',
+        '\u{1d17a}',
+        '\u{e0001}',
+        '\u{e0020}',
+        '\u{e007f}',
+    ];
+    const KEPT: [char; 40] = [
+        '\u{ac}',
+        '\u{ae}',
+        '\u{5ff}',
+        '\u{606}',
+        '\u{61b}',
+        '\u{61d}',
+        '\u{6dc}',
+        '\u{6de}',
+        '\u{70e}',
+        '\u{710}',
+        '\u{8e1}',
+        '\u{8e3}',
+        '\u{180d}',
+        '\u{180f}',
+        '\u{200a}',
+        '\u{2010}',
+        '\u{2027}',
+        '\u{202f}',
+        '\u{205f}',
+        '\u{2065}',
+        '\u{2070}',
+        '\u{fefe}',
+        '\u{ff00}',
+        '\u{fff8}',
+        '\u{fffc}',
+        '\u{110bc}',
+        '\u{110be}',
+        '\u{110cc}',
+        '\u{110ce}',
+        '\u{1342f}',
+        '\u{13440}',
+        '\u{1bc9f}',
+        '\u{1bca4}',
+        '\u{1d172}',
+        '\u{1d17b}',
+        '\u{e0000}',
+        '\u{e001f}',
+        '\u{e0080}',
+        '\u{e4}',
+        '\u{1f642}',
+    ];
+    for c in DROPPED {
+        assert_eq!(
+            display_name(Some(&format!("a{c}b")), "s"),
+            "ab",
+            "U+{:04X} is dropped",
+            c as u32
+        );
+    }
+    for c in KEPT {
+        assert_eq!(
+            display_name(Some(&format!("a{c}b")), "s"),
+            format!("a{c}b"),
+            "U+{:04X} is kept",
+            c as u32
         );
     }
 }

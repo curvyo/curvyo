@@ -9,8 +9,8 @@ use std::path::PathBuf;
 
 use curvyo_storage_io::{
     DEVICES_DIR, DeviceGroupFiles, DevicesError, GroupRecord, SyncedFolderError, arrival_folder,
-    prepare_synced_folder, read_device_group, remove_device_group, safe_folder_name,
-    write_device_group,
+    prepare_synced_folder, read_device_group, read_library_list, remove_device_group,
+    safe_folder_name, write_device_group, write_library_list,
 };
 
 fn record() -> GroupRecord {
@@ -150,4 +150,57 @@ fn an_arriving_workspace_gets_a_free_safe_folder() {
     assert_eq!(safe_folder_name(&"ä".repeat(200)), "ä".repeat(122));
     let cut_at_a_space = format!("{} tail", "a".repeat(243));
     assert_eq!(safe_folder_name(&cut_at_a_space), "a".repeat(243));
+}
+
+/// Architect R2 (b2b): forgetting the group removes `devices/` with its four files and nothing
+/// else. `library.loro` is the library's sync list, not the library: the items it lists are
+/// separate local files, and they stay with the identity and the workspaces.
+#[test]
+fn forgetting_the_group_removes_only_its_sync_state() {
+    let dir = tempfile::tempdir().unwrap();
+    write_device_group(
+        dir.path(),
+        &DeviceGroupFiles {
+            group: record(),
+            keyring_log: b"keyring".to_vec(),
+            list: b"devices".to_vec(),
+        },
+    )
+    .unwrap();
+    write_library_list(dir.path(), b"library").unwrap();
+    let mut names: Vec<String> = std::fs::read_dir(dir.path().join(DEVICES_DIR))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        ["devices.loro", "group.json", "keyring.log", "library.loro"]
+    );
+
+    let kept = [
+        "machines/0f8e2a5c-1b3d-4e6f-8a9b-0c1d2e3f4a5b.json",
+        "materials/0f8e2a5c-1b3d-4e6f-8a9b-0c1d2e3f4a5c.json",
+        "font-library.toml",
+        "identity.key",
+        "Curvyo/Box job/.curvyo-workspace/index.json",
+        "Curvyo/Box job/part.curvyo",
+    ];
+    for name in kept {
+        let path = dir.path().join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, b"mine").unwrap();
+    }
+
+    remove_device_group(dir.path()).unwrap();
+    assert!(!dir.path().join(DEVICES_DIR).exists());
+    assert_eq!(read_device_group(dir.path()).unwrap(), None);
+    assert_eq!(read_library_list(dir.path()).unwrap(), None);
+    for name in kept {
+        assert_eq!(
+            std::fs::read(dir.path().join(name)).unwrap(),
+            b"mine",
+            "{name}"
+        );
+    }
 }

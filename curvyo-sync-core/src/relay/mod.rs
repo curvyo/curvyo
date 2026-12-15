@@ -213,7 +213,7 @@ pub struct Relay {
     /// The ids of deleted rooms: never created again (ADR 17n3 decision 7).
     tombstones: BTreeSet<RoomId>,
     /// The deletions whose store writes are being carried out, for a failure to undo.
-    deleting: Vec<delete::Deleting>,
+    deleting_rooms: Vec<delete::Deleting>,
     /// The login rule, the room links and the owner of each connection.
     access: Access,
 }
@@ -318,7 +318,7 @@ impl Relay {
     ) -> Vec<RelayOutput> {
         let mut out = Vec::new();
         self.writing = None;
-        self.deleting.clear();
+        self.deleting_rooms.clear();
         self.access.clear_linking();
         if let Some((reason, _)) = self.refusing.remove(&connection) {
             self.refused_at_first(connection, reason, bytes, &mut out);

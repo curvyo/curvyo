@@ -13,11 +13,12 @@ use axum::response::{IntoResponse, Response};
 use curvyo_account_core::audit::Failure;
 use curvyo_account_core::callback::{CallbackError, Query};
 use curvyo_account_core::claims::Filters;
-use curvyo_account_core::transaction::Transaction;
-use curvyo_account_core::{ProviderId, Reference, Secret, TokenHash};
+use curvyo_account_core::transaction::{Intent, Transaction};
+use curvyo_account_core::{AccountId, ProviderId, Reference, Secret, TokenHash};
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::accounts_delete::{Confirm, DeleteAnswer, Who};
 use crate::accounts_signin::{CallbackAnswer, Message, SignIn, SignInAnswer, StartAnswer};
 use crate::api::{BODY_MAX, ask, invalid, json, session_token, with_cookies, with_header};
 use crate::clock;
@@ -51,6 +52,24 @@ pub(crate) async fn start(
     else {
         return invalid();
     };
+    begin(
+        state,
+        source,
+        (provider, session_token(headers).map(|t| t.hash())),
+        Intent::SignIn,
+    )
+    .await
+}
+
+/// The throttle, the provider's discovery, a transaction and the URL of a sign-in that is `intent`
+/// for; `replaces` is the session the new one replaces. A deletion's request asks the provider for
+/// a fresh sign-in (`prompt=login`, `max_age=0`, see `oidc.rs`).
+pub(crate) async fn begin(
+    state: &AppState,
+    source: IpAddr,
+    (provider, replaces): (ProviderId, Option<TokenHash>),
+    intent: Intent,
+) -> Response {
     match ask(state, |reply| Message::Start { source, reply }).await {
         Some(StartAnswer::Go) => {}
         Some(StartAnswer::Wait(wait)) => return throttled(wait),
@@ -59,9 +78,7 @@ pub(crate) async fn start(
     let Some(ready) = state.oidc.ready(&provider, Look::Recheck).await else {
         return unavailable();
     };
-    let Some((id, transaction)) =
-        new_transaction(provider, session_token(headers).map(|t| t.hash()))
-    else {
+    let Some((id, transaction)) = new_transaction(provider, replaces, intent) else {
         return unavailable();
     };
     let location = ready.authorization_url(&transaction);
@@ -106,6 +123,7 @@ fn unavailable() -> Response {
 fn new_transaction(
     provider: ProviderId,
     replaces: Option<TokenHash>,
+    intent: Intent,
 ) -> Option<(Secret, Transaction)> {
     let id = Secret(entropy::bytes()?);
     let transaction = Transaction {
@@ -115,6 +133,7 @@ fn new_transaction(
         verifier: Secret(entropy::bytes()?),
         created: clock::now(),
         replaces,
+        intent,
     };
     Some((id, transaction))
 }
@@ -150,6 +169,14 @@ enum Outcome {
     Unreachable,
     Throttled(u64),
     Incomplete,
+    /// A deletion: the account and its rooms are gone.
+    Deleted,
+    /// A deletion: the person signed in as another identity.
+    OtherAccount,
+    /// A deletion: the provider did not sign the person in again just now.
+    NotFresh,
+    /// A deletion: something could not be stored or deleted.
+    Failed,
 }
 
 /// `GET /api/oidc/callback`: always a `303` to the page, the transaction cookie cleared.
@@ -162,22 +189,28 @@ pub(crate) async fn callback(
     let id =
         cookies::read(headers, cookies::TRANSACTION_COOKIE).and_then(|v| Secret::from_text(&v));
     let mut cookies_out = vec![cookies::transaction_clear()];
-    let (provider, outcome) =
+    let (provider, outcome, intent) =
         match ask(state, |reply| Message::Callback { source, id, reply }).await {
             Some(CallbackAnswer::Taken(transaction)) => {
                 let provider = transaction.provider.clone();
+                let intent = transaction.intent;
                 let (outcome, session) = finish(state, source, &params(query), *transaction).await;
                 if let Some(token) = session {
                     cookies_out.push(cookies::session_set(&token.to_text()));
                 }
-                (Some(provider), outcome)
+                if matches!(outcome, Outcome::Deleted) {
+                    cookies_out.push(cookies::session_clear());
+                }
+                (Some(provider), outcome, intent)
             }
-            Some(CallbackAnswer::Blocked(wait)) => (None, Outcome::Throttled(wait)),
+            Some(CallbackAnswer::Blocked(wait, intent)) => (None, Outcome::Throttled(wait), intent),
             // Or the inbox is full or the task is gone: nothing was decided, the person tries
             // again.
-            Some(CallbackAnswer::NoTransaction) | None => (None, Outcome::Incomplete),
+            Some(CallbackAnswer::NoTransaction) | None => {
+                (None, Outcome::Incomplete, Intent::SignIn)
+            }
         };
-    redirect(state, provider.as_ref(), &outcome, &cookies_out)
+    redirect(state, (intent, provider.as_ref()), &outcome, &cookies_out)
 }
 
 /// Records the failed sign-in (counted by the throttle or not) before the answer is sent.
@@ -208,6 +241,7 @@ async fn finish(
 ) -> (Outcome, Option<Secret>) {
     let provider = transaction.provider.clone();
     let replaces = transaction.replaces;
+    let intent = transaction.intent;
     let Some(ready) = state.oidc.ready(&provider, Look::Cached).await else {
         fail(state, source, &provider, Failure::ProviderError, false).await;
         return (Outcome::Unreachable, None);
@@ -231,7 +265,20 @@ async fn finish(
         return (Outcome::Incomplete, None);
     };
     match exchange(Arc::clone(&ready), code, transaction).await {
-        Ok(claims) => sign_in(state, source, &provider, &ready, (claims, replaces)).await,
+        Ok(claims) => match intent {
+            Intent::SignIn => sign_in(state, source, &provider, &ready, (claims, replaces)).await,
+            Intent::Delete(account) => {
+                let who = Some((ready.issuer_text().to_owned(), claims.subject));
+                (delete(state, source, (account, provider), who).await, None)
+            }
+        },
+        // The provider did not sign the person in again just now (`auth_time`).
+        Err(ExchangeError::NotFresh) => {
+            let Intent::Delete(account) = intent else {
+                return (Outcome::Incomplete, None);
+            };
+            (delete(state, source, (account, provider), None).await, None)
+        }
         Err(ExchangeError::Unreachable(_)) => {
             fail(state, source, &provider, Failure::ProviderError, false).await;
             (Outcome::Unreachable, None)
@@ -259,6 +306,33 @@ async fn exchange(
         Ok(Err(_)) | Err(_) => Err(ExchangeError::Unreachable(
             crate::oidc_http::HttpError::Timeout,
         )),
+    }
+}
+
+/// Hands the identity of a fresh sign-in (or none, when it was not fresh) to the accounts task,
+/// which deletes only for the account's own identity.
+async fn delete(
+    state: &AppState,
+    source: IpAddr,
+    (account, provider): (AccountId, ProviderId),
+    who: Who,
+) -> Outcome {
+    let answer = ask(state, |reply| {
+        Message::DeleteConfirm(Confirm {
+            account,
+            provider,
+            source,
+            who,
+            reply,
+        })
+    })
+    .await;
+    match answer {
+        Some(DeleteAnswer::Deleted) => Outcome::Deleted,
+        Some(DeleteAnswer::OtherAccount) => Outcome::OtherAccount,
+        Some(DeleteAnswer::NotFresh) => Outcome::NotFresh,
+        Some(DeleteAnswer::Failed) => Outcome::Failed,
+        None => Outcome::Incomplete,
     }
 }
 
@@ -296,11 +370,12 @@ async fn sign_in(
     }
 }
 
-/// The `303` to `<public_url>/#signin=<outcome>&provider=<id>[&ref=<REF>|&wait=<s>]`: keys in
-/// that order, only our own words, a configured id, a random reference and a number.
+/// The `303` to `<public_url>/#signin=<outcome>&provider=<id>[&ref=<REF>|&wait=<s>]` (for a
+/// deletion `#delete=<outcome>&provider=<id>[&wait=<s>]`): keys in that order, only our own
+/// words, a configured id, a random reference and a number.
 fn redirect(
     state: &AppState,
-    provider: Option<&ProviderId>,
+    (intent, provider): (Intent, Option<&ProviderId>),
     outcome: &Outcome,
     cookies_out: &[String],
 ) -> Response {
@@ -310,6 +385,14 @@ fn redirect(
         Outcome::Unreachable => ("unreachable", String::new()),
         Outcome::Throttled(wait) => ("throttled", format!("&wait={wait}")),
         Outcome::Incomplete => ("incomplete", String::new()),
+        Outcome::Deleted => ("deleted", String::new()),
+        Outcome::OtherAccount => ("other-account", String::new()),
+        Outcome::NotFresh => ("not-fresh", String::new()),
+        Outcome::Failed => ("failed", String::new()),
+    };
+    let key = match intent {
+        Intent::SignIn => "signin",
+        Intent::Delete(_) => "delete",
     };
     let base = state
         .identity
@@ -317,7 +400,7 @@ fn redirect(
         .as_ref()
         .map_or_else(String::new, ToString::to_string);
     let provider = provider.map_or("", ProviderId::as_str);
-    let location = format!("{base}/#signin={word}&provider={provider}{extra}");
+    let location = format!("{base}/#{key}={word}&provider={provider}{extra}");
     let mut response = (StatusCode::SEE_OTHER, Body::empty()).into_response();
     let headers = response.headers_mut();
     if let Ok(value) = location.parse() {

@@ -51,6 +51,23 @@ pub const SESSION_ENDED_SYNC: &str =
     "Your sign-in has ended. Changes wait on this device until you sign in again.";
 /// The outline button after [`SESSION_ENDED_SYNC`].
 pub const SIGN_IN_AGAIN: &str = "Sign in again";
+/// The text link that opens the cloud admin in a new tab (ux-notes 15.7).
+pub const OPEN_CLOUD_ADMIN: &str = "Open cloud admin";
+/// Its accessible name: the link opens a new tab.
+pub const OPEN_CLOUD_ADMIN_NAME: &str = "Open cloud admin (opens in a new tab)";
+/// The destructive button that starts the deletion of one's own account (criterion 36).
+pub const DELETE_MY_ACCOUNT: &str = "Delete my account";
+/// The confirm's destructive action: it leaves for the provider to sign in again.
+pub const SIGN_IN_AND_DELETE: &str = "Sign in and delete";
+/// The state line after a deletion: a state, not a notice (criterion 36).
+pub const ACCOUNT_DELETED: &str =
+    "Your account was deleted. Every device keeps its work as local files.";
+/// The deletion's sign-in was made as another account.
+pub const DELETE_OTHER_ACCOUNT: &str = "You signed in as another account. Nothing was deleted.";
+/// The deletion's sign-in did not complete.
+pub const DELETE_INCOMPLETE: &str = "Sign-in did not complete. Nothing was deleted.";
+/// The deletion failed after the sign-in (the server could not store it).
+pub const DELETE_FAILED: &str = "Could not delete your account. Try again.";
 /// The longest wait the throttle text names, in minutes.
 const THROTTLE_MINUTES_MAX: u64 = 15;
 
@@ -158,21 +175,89 @@ pub fn throttled_text_for_wait(seconds: u64) -> String {
     throttled_text(throttled_minutes(seconds))
 }
 
-/// The display name as the app shows it: control and bidirectional formatting characters are
-/// dropped (the rule of the found clouds' names, criterion 5), the ends trimmed.
+/// "1 room", "4 rooms".
+fn rooms_count(rooms: u64) -> String {
+    if rooms == 1 {
+        "1 room".to_owned()
+    } else {
+        format!("{rooms} rooms")
+    }
+}
+
+/// The sentence of Delete my account (ux-notes 15.6) for the rooms and bytes the cloud holds
+/// for the account; without rooms the short form.
+#[must_use]
+pub fn delete_account_confirm(name: &str, rooms: u64, bytes: u64) -> String {
+    if rooms == 0 {
+        return format!("Delete your account {name} from this cloud? This cannot be undone.");
+    }
+    let (subject, object) = if rooms == 1 {
+        ("It is", "it")
+    } else {
+        ("They are", "them")
+    };
+    format!(
+        "Delete your account {name} and its {} ({}) from this cloud? {subject} deleted for your devices and for everyone you share {object} with. Your key backups on this cloud are deleted too. Every device keeps its copy as local files. This cannot be undone.",
+        rooms_count(rooms),
+        crate::cloud_storage_text::size_text(bytes)
+    )
+}
+
+/// The label of the typed-name field: "Type marc to confirm".
+#[must_use]
+pub fn type_to_confirm(name: &str) -> String {
+    format!("Type {name} to confirm")
+}
+
+/// The reason of the greyed Sign in and delete: "Type marc to confirm."
+#[must_use]
+pub fn type_to_confirm_reason(name: &str) -> String {
+    format!("Type {name} to confirm.")
+}
+
+/// The provider did not ask for the sign-in again (`not-fresh`).
+#[must_use]
+pub fn delete_not_fresh(provider: &str) -> String {
+    format!("{provider} did not ask for your sign-in again. Nothing was deleted.")
+}
+
+/// The provider does not answer during the deletion's sign-in.
+#[must_use]
+pub fn delete_unreachable(provider: &str) -> String {
+    format!("Cannot reach {provider}. Nothing was deleted.")
+}
+
+/// The throttle text of a deletion's sign-in, for the wait in seconds the cloud names.
+#[must_use]
+pub fn delete_throttled(seconds: u64) -> String {
+    format!("{} Nothing was deleted.", throttled_text_for_wait(seconds))
+}
+
+/// The display name as the app shows it: control, format (`General_Category=Cf`, so zero-width and
+/// bidirectional ones) and line and paragraph separator characters are dropped (the rule of the
+/// found clouds' names, criterion 5), the ends trimmed.
 #[must_use]
 pub fn shown_name(raw: &str) -> String {
     raw.chars()
-        .filter(|c| !c.is_control() && !is_bidi_format(*c))
+        .filter(|c| !c.is_control() && !is_format(*c))
         .collect::<String>()
         .trim()
         .to_owned()
 }
 
-/// The Unicode bidirectional formatting characters: the marks and the embedding, override and
-/// isolate controls.
-fn is_bidi_format(c: char) -> bool {
-    matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+/// The characters that cannot be typed or seen: `General_Category=Cf` (Unicode 16) and the line
+/// and paragraph separators U+2028 and U+2029 (Zl, Zp). Kept equal to
+/// `curvyo-account-core::claims`, which drops the same ones from a name before it is stored.
+fn is_format(c: char) -> bool {
+    matches!(
+        c,
+        '\u{ad}' | '\u{600}'..='\u{605}' | '\u{61c}' | '\u{6dd}' | '\u{70f}'
+            | '\u{890}'..='\u{891}' | '\u{8e2}' | '\u{180e}'
+            | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2064}'
+            | '\u{2066}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}'
+            | '\u{110bd}' | '\u{110cd}' | '\u{13430}'..='\u{1343f}' | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}' | '\u{e0001}' | '\u{e0020}'..='\u{e007f}'
+    )
 }
 
 #[cfg(test)]
@@ -355,9 +440,192 @@ mod tests {
     }
 
     #[test]
+    fn the_shown_name_drops_what_cannot_be_typed() {
+        assert_eq!(shown_name("a\u{200b}b\u{200d}c\u{2060}d\u{feff}"), "abcd");
+        assert_eq!(shown_name("a\u{ad}b\u{180e}c\u{e0041}d"), "abcd");
+        assert_eq!(shown_name("a\u{2028}b\u{2029}c"), "abc");
+        assert_eq!(shown_name("\u{200b}\u{2028}"), "");
+        assert_eq!(shown_name(" \u{200b}\t "), "");
+    }
+
+    #[test]
     fn a_subject_shaped_name_is_shown_as_it_is() {
         let subject = "3f1c9e2a-77b0-4c1e-9a52-0d8e1f6b2c11";
         assert_eq!(shown_name(subject), subject);
         assert_eq!(shown_name("Zoë \u{4e2d}\u{6587}"), "Zoë \u{4e2d}\u{6587}");
+    }
+
+    #[test]
+    fn the_delete_texts_are_the_ux_notes_words() {
+        assert_eq!(OPEN_CLOUD_ADMIN, "Open cloud admin");
+        assert_eq!(
+            OPEN_CLOUD_ADMIN_NAME,
+            "Open cloud admin (opens in a new tab)"
+        );
+        assert_eq!(DELETE_MY_ACCOUNT, "Delete my account");
+        assert_eq!(SIGN_IN_AND_DELETE, "Sign in and delete");
+        assert_eq!(
+            ACCOUNT_DELETED,
+            "Your account was deleted. Every device keeps its work as local files."
+        );
+        assert_eq!(
+            DELETE_OTHER_ACCOUNT,
+            "You signed in as another account. Nothing was deleted."
+        );
+        assert_eq!(
+            DELETE_INCOMPLETE,
+            "Sign-in did not complete. Nothing was deleted."
+        );
+        assert_eq!(DELETE_FAILED, "Could not delete your account. Try again.");
+    }
+
+    #[test]
+    fn the_delete_confirm_names_the_rooms_and_the_bytes() {
+        assert_eq!(
+            delete_account_confirm("marc", 4, 1_200_000_000),
+            "Delete your account marc and its 4 rooms (1.2 GB) from this cloud? They are deleted for your devices and for everyone you share them with. Your key backups on this cloud are deleted too. Every device keeps its copy as local files. This cannot be undone."
+        );
+        assert!(
+            delete_account_confirm("marc", 1, 850_000_000).contains("its 1 room (850 MB) from")
+        );
+    }
+
+    #[test]
+    fn the_delete_confirm_with_one_room_speaks_in_the_singular() {
+        assert_eq!(
+            delete_account_confirm("marc", 1, 68_000),
+            "Delete your account marc and its 1 room (68 kB) from this cloud? It is deleted for your devices and for everyone you share it with. Your key backups on this cloud are deleted too. Every device keeps its copy as local files. This cannot be undone."
+        );
+    }
+
+    #[test]
+    fn the_delete_confirm_without_rooms_is_the_short_form() {
+        assert_eq!(
+            delete_account_confirm("marc", 0, 0),
+            "Delete your account marc from this cloud? This cannot be undone."
+        );
+    }
+
+    #[test]
+    fn the_typed_name_texts_name_the_account() {
+        assert_eq!(type_to_confirm("marc"), "Type marc to confirm");
+        assert_eq!(type_to_confirm_reason("marc"), "Type marc to confirm.");
+    }
+
+    #[test]
+    fn the_delete_outcomes_name_the_provider_and_say_nothing_was_deleted() {
+        assert_eq!(
+            delete_not_fresh("Keycloak"),
+            "Keycloak did not ask for your sign-in again. Nothing was deleted."
+        );
+        assert_eq!(
+            delete_unreachable("Keycloak"),
+            "Cannot reach Keycloak. Nothing was deleted."
+        );
+        assert_eq!(
+            delete_throttled(240),
+            "Too many sign-in attempts from this network. Try again in 4 minutes. Nothing was deleted."
+        );
+    }
+
+    /// The format-character table exists twice (here and in `curvyo-ui-core::account_text`); both
+    /// crates test the same literal boundary lists, so a change to one alone fails (architect S3).
+    #[test]
+    fn the_format_character_table_drops_exactly_the_boundary_list() {
+        const DROPPED: [char; 35] = [
+            '\u{ad}',
+            '\u{600}',
+            '\u{605}',
+            '\u{61c}',
+            '\u{6dd}',
+            '\u{70f}',
+            '\u{890}',
+            '\u{891}',
+            '\u{8e2}',
+            '\u{180e}',
+            '\u{200b}',
+            '\u{200c}',
+            '\u{200d}',
+            '\u{200f}',
+            '\u{2028}',
+            '\u{2029}',
+            '\u{202e}',
+            '\u{2060}',
+            '\u{2064}',
+            '\u{2066}',
+            '\u{206f}',
+            '\u{feff}',
+            '\u{fff9}',
+            '\u{fffb}',
+            '\u{110bd}',
+            '\u{110cd}',
+            '\u{13430}',
+            '\u{1343f}',
+            '\u{1bca0}',
+            '\u{1bca3}',
+            '\u{1d173}',
+            '\u{1d17a}',
+            '\u{e0001}',
+            '\u{e0020}',
+            '\u{e007f}',
+        ];
+        const KEPT: [char; 40] = [
+            '\u{ac}',
+            '\u{ae}',
+            '\u{5ff}',
+            '\u{606}',
+            '\u{61b}',
+            '\u{61d}',
+            '\u{6dc}',
+            '\u{6de}',
+            '\u{70e}',
+            '\u{710}',
+            '\u{8e1}',
+            '\u{8e3}',
+            '\u{180d}',
+            '\u{180f}',
+            '\u{200a}',
+            '\u{2010}',
+            '\u{2027}',
+            '\u{202f}',
+            '\u{205f}',
+            '\u{2065}',
+            '\u{2070}',
+            '\u{fefe}',
+            '\u{ff00}',
+            '\u{fff8}',
+            '\u{fffc}',
+            '\u{110bc}',
+            '\u{110be}',
+            '\u{110cc}',
+            '\u{110ce}',
+            '\u{1342f}',
+            '\u{13440}',
+            '\u{1bc9f}',
+            '\u{1bca4}',
+            '\u{1d172}',
+            '\u{1d17b}',
+            '\u{e0000}',
+            '\u{e001f}',
+            '\u{e0080}',
+            '\u{e4}',
+            '\u{1f642}',
+        ];
+        for c in DROPPED {
+            assert_eq!(
+                shown_name(&format!("a{c}b")),
+                "ab",
+                "U+{:04X} is dropped",
+                c as u32
+            );
+        }
+        for c in KEPT {
+            assert_eq!(
+                shown_name(&format!("a{c}b")),
+                format!("a{c}b"),
+                "U+{:04X} is kept",
+                c as u32
+            );
+        }
     }
 }

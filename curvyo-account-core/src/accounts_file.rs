@@ -4,6 +4,7 @@
 use serde::Deserialize;
 
 use crate::account::{ACCOUNTS_MAX, Account, AccountStatus, Accounts};
+use crate::claims::{NAME_BYTES_MAX, NAME_CHARS_MAX};
 use crate::ids::{AccountId, ProviderId};
 use crate::settings::{Bytes, InstanceSettings, QUOTA_MIN, SettingsError};
 use crate::time::Day;
@@ -129,6 +130,11 @@ pub fn decode(text: &str) -> Result<AccountsFile, AccountsFileError> {
     let mut accounts = Accounts::default();
     for record in file.accounts {
         let damaged = |what: &str| AccountsFileError::Damaged(format!("an account's {what}"));
+        if record.display_name.chars().count() > NAME_CHARS_MAX
+            || record.display_name.len() > NAME_BYTES_MAX
+        {
+            return Err(damaged("display name"));
+        }
         let account = Account {
             id: AccountId::parse(&record.id).ok_or_else(|| damaged("id"))?,
             provider: ProviderId::new(&record.provider).ok_or_else(|| damaged("provider"))?,
