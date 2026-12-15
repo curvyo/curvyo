@@ -672,3 +672,21 @@ fn c27_duplicate_and_paste_of_an_existing_picture_keep_its_own_preset() {
         "Duplicate carries its Preset, not Laser (auto)"
     );
 }
+
+#[test]
+fn review_a_dither_pick_under_each_preset_is_written_and_shown() {
+    // Customer review of #703 (2026-12-15): picking Stucki or Grey in the picture's Dither strip
+    // must change the dither under Laser (auto) as under every other preset.
+    for preset in ["laser_auto", "photo", "graphics", "expert"] {
+        let mut fx = laser(Some(&golden("photo")), |_, _| {});
+        assert!(fx.s.pick_adjust_preset(preset), "{preset}");
+        for mode in ["stucki", "grey", "jarvis", "line_screen"] {
+            let written = fx.s.set_picture_dither(mode);
+            assert_eq!(
+                view(&fx.s)["dither"]["dither"],
+                mode,
+                "{preset}: {mode} shown (written {written})"
+            );
+        }
+    }
+}
