@@ -1,4 +1,4 @@
-# Plan for cb8k Optimise for laser, slice 1: the Laser grey step and its use in the presets
+# Plan for cb8k Optimise for laser: slice 1 (the Laser grey step and its use in the presets) and slice 2 (Laser (auto), the Remove background toggle, the Expert row)
 
 Implementer, 2026-12-15. Slice 1 only (criteria 1 to 17); slice 2 (criteria 18 to 28) is a later run and
 builds on `image_picture_kind.rs` and `Analysis::chroma` from here. Method and numbers: `adrs.md` L1, L2, L4, L5.
@@ -77,3 +77,77 @@ builds on `image_picture_kind.rs` and `Analysis::chroma` from here. Method and n
 Unit tests of the L1 table; image-core goldens natively and with
 `cargo test --target wasm32-unknown-unknown -p curvyo-image-core --test adjust_goldens`; preset goldens
 diffed (grey pictures unchanged); thread CPU budget test; document-core golden with the older reading.
+
+# Slice 2: Laser (auto), the Remove background toggle, the Expert row (criteria 18 to 28)
+
+Implementer, 2026-12-15. Method and numbers: `adrs.md` L3, L4, L5, L6; `ux-notes.md` §2 to §6.
+
+## Affected crates/modules
+- `curvyo-image-core`: `Histogram::otsu_classes` (`adjust_analysis.rs`); golden picture `kind_stamp.png`.
+- `curvyo-laser-core`: `image_picture_kind.rs` (`PictureKind`, `picture_kind`); `image_preset.rs`
+  (`Preset::LaserAuto` first in `ALL`, `resolve`, `of_kind`, `behind_expert`, cell "Dot raster"); goldens
+  in `tests/adjust_goldens.rs` (`laser_auto_mask.txt`), native and wasm32.
+- `curvyo-document-core`: feature `image.preset_laser_auto` v1 Readonly, golden
+  `tests/fixtures/image_preset_laser_auto_v1.curvyo` with the older-build reading.
+- `curvyo-ui-core`: `pick_preset_for` (`image_adjust_edit.rs`); new `image_adjust_toggle.rs` (the toggle as
+  a view of the stack).
+- `curvyo-editor-wasm`: the pick with the analysis, `set_background_toggle`, `ai_result_current`; the view
+  (rows behind Expert, `open_group`, the kind line, `background`, no Remove background row or button
+  under Laser (auto)); `import_commit.rs` (a new picture on a laser page starts on Laser (auto)).
+- `frontend`: `PresetStrip` (three rows, the open-group bar), `BackgroundToggle.tsx`, `AiSteps`
+  toggle flow, the decoder.
+
+## Tasks
+- [x] 14. `otsu_classes` with the threshold of `otsu()`; `picture_kind` test first on histograms, then on
+  the goldens: photo Photo, graphic Graphics, pen Line art, `kind_stamp` Black and white, the isoluminant
+  pair, the 54/57 pair and a coloured logo Graphics (AC 18).
+- [x] 15. `Preset::LaserAuto`: `resolve`, `derive` of the resolved preset; Laser (auto) equals the preset
+  of its kind on the four goldens at Strength 0, 50, 100, JSON and dot map byte for byte, also on wasm32
+  (AC 19).
+- [x] 16. Golden `laser_auto_mask`: the stand-in mask on the photo golden runs last, background burns
+  nothing (AC 23).
+- [x] 17. document-core feature `image.preset_laser_auto`, golden, older reading (AC 28).
+- [x] 18. ui-core `pick_preset_for` and the toggle functions; Make editable keeps the mask step (AC 19,
+  20, 21).
+- [x] 19. editor-wasm: pick, kind line, toggle view and command, Expert row, hidden row and button under
+  Laser (auto); contract fixtures `laser_auto_toggle`, `laser_auto_consent`, `dot_raster_open` (AC 19 to
+  24).
+- [x] 20. Import onto a laser page starts on Laser (auto) in the import's one step; a drawing page stays on
+  Expert (AC 27).
+- [x] 21. Frontend: three strip rows, the open-group bar, the toggle with its consent and state rows; the
+  `AiSteps` flow writes nothing before Download, makes no request before it, runs no Run on a current
+  stored result, and Off cancels (AC 21, 22, 24).
+- [x] 22. ADR 0073 amendment; `docs/design-system.md` and `docs/ui-elements.md` rows, own last commit
+  (AC 28).
+
+## Decisions (Proposal)
+- P6. The pick takes the analysis from the picture cache; when the bytes cannot be read, a pick of Laser
+  (auto) writes the Preset only (no dither).
+- P7. The page of a new picture is the page under its centre, else the active page; only pictures from
+  outside (`Planned::Image`) start on Laser (auto): pictures inside an SVG or a LightBurn project, and a
+  paste of the picture copied last in Curvyo (the `paste_mask` fingerprint), keep Expert.
+- P8. The toggle stands for the first switched-on Remove background step, else the first one; Off switches
+  every one off. While the toggle asks for consent, a second press dismisses it (no write).
+- P9. `ALL` is in strip order: Laser (auto), Photo, Graphics, Black and white, Line art, Expert, Dot raster,
+  Newspaper; `PRESET_BREAK` is after Graphics and Expert.
+- P10. Off cancels a running download or Run (`ux-notes.md` §3 P4) in the host flow, then writes the off.
+
+## Measurements (2026-12-15)
+- Kind detection: 2.8 µs a call, native release (a one-off timing of `picture_kind` on a 1 Mpx
+  histogram, not a guard): far below the 5 ms of AC 18; it reads the histogram only, never the pixels.
+- Laser (auto) goldens and `laser_auto_mask`: byte-identical natively and on `wasm32-unknown-unknown`
+  (`cargo test --target wasm32-unknown-unknown -p curvyo-laser-core --test adjust_goldens` with
+  `wasm-bindgen-test-runner`).
+- Open from slice 1: AC 7's real colour photo (step 0 c) is still unmeasured.
+
+## Changed `0135` tests (as "Changes to 0135" lists)
+- `curvyo-editor-wasm/tests/acceptance_0135_tester.rs` `c1_the_group_shows_...`: strip keys in the new order
+  with Laser (auto) first and Expert before Dot raster and Newspaper; cell "Dot raster"; Photo's tooltip
+  at index 1 (criterion 25).
+- `curvyo-editor-wasm/src/session/image_adjust/tests.rs` `c1_...`, `c27_...`, `c29_...`,
+  `the_pictures_dither_strip_...`: cell indexes of the new order, 8 cells, "Dot raster".
+- `curvyo-laser-core/tests/acceptance_0135_tester.rs` oracle `expected_steps`: an arm for Laser (auto)
+  (never in its preset list; nothing loosened).
+- `frontend/tests/adjustmentsView.test.ts` Photo test: six cells with Photo (criterion 24); the fixture list
+  gains the three new states.
+- The contract fixtures of `adjustments_view/` regenerate for the new cells (`open_group`, `background`).

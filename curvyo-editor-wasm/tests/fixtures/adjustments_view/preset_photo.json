@@ -22,6 +22,7 @@
     }
   ],
   "add_tone": [],
+  "background": null,
   "before_after_open": false,
   "clone_row": null,
   "crop_bar_row": null,
@@ -123,9 +124,18 @@
   "paste_enabled": false,
   "presets": [
     {
+      "cell": "Laser (auto)",
+      "key": "laser_auto",
+      "name": "Laser (auto)",
+      "open_group": false,
+      "pressed": false,
+      "tooltip": "Laser (auto) · Dither: by picture"
+    },
+    {
       "cell": "Photo",
       "key": "photo",
       "name": "Photo (detailed)",
+      "open_group": false,
       "pressed": true,
       "tooltip": "Photo (detailed) · Dither: Jarvis"
     },
@@ -133,6 +143,7 @@
       "cell": "Graphics",
       "key": "graphics",
       "name": "Graphics (flat areas)",
+      "open_group": false,
       "pressed": false,
       "tooltip": "Graphics (flat areas) · Dither: Ordered"
     },
@@ -140,6 +151,7 @@
       "cell": "Black and white",
       "key": "black_white",
       "name": "Black and white (hard edges)",
+      "open_group": false,
       "pressed": false,
       "tooltip": "Black and white (hard edges) · Dither: Threshold 50 %"
     },
@@ -147,27 +159,15 @@
       "cell": "Line art",
       "key": "line_art",
       "name": "Line art (outlines and handwriting)",
+      "open_group": false,
       "pressed": false,
       "tooltip": "Line art (outlines and handwriting) · Dither: Threshold 50 %"
-    },
-    {
-      "cell": "Dots",
-      "key": "dot_raster",
-      "name": "Dot raster (round dots)",
-      "pressed": false,
-      "tooltip": "Dot raster (round dots) · Dither: Halftone"
-    },
-    {
-      "cell": "Newspaper",
-      "key": "newspaper",
-      "name": "Newspaper (retro screen)",
-      "pressed": false,
-      "tooltip": "Newspaper (retro screen) · Dither: Lines"
     },
     {
       "cell": "Expert",
       "key": "expert",
       "name": "Expert",
+      "open_group": false,
       "pressed": false,
       "tooltip": "Expert · Dither unchanged"
     }

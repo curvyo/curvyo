@@ -8,8 +8,18 @@
  */
 import { type DitherSettings, decodeDitherSettings, isObject } from "./operationSettingsView.ts";
 
-/** The preset keys in strip order, Expert last (criterion 25). */
-export const PRESET_KEYS = ["photo", "graphics", "black_white", "line_art", "dot_raster", "newspaper", "expert"] as const;
+/** The preset keys in strip order: Laser (auto) first, Expert, then the two behind Expert
+ * (`specs/cb8k` criterion 24). */
+export const PRESET_KEYS = [
+  "laser_auto",
+  "photo",
+  "graphics",
+  "black_white",
+  "line_art",
+  "expert",
+  "dot_raster",
+  "newspaper",
+] as const;
 
 /** One preset key, as `pick_adjust_preset` takes it. */
 export type PresetKey = (typeof PRESET_KEYS)[number];
@@ -46,13 +56,15 @@ export type StepKindKey = (typeof STEP_KINDS)[number];
 /** One cell of the Preset strip. */
 export interface PresetCell {
   key: PresetKey;
-  /** The visible cell text ("Dots"). */
+  /** The visible cell text ("Dot raster"). */
   cell: string;
   /** The accessible name, the full name. */
   name: string;
   /** "<full name> · Dither: <mode>". */
   tooltip: string;
   pressed: boolean;
+  /** Expert while Dot raster or Newspaper is pressed: the open group (`specs/cb8k` criterion 24). */
+  openGroup: boolean;
 }
 
 /** The Strength row (criterion 26): whole percent. */
@@ -151,6 +163,18 @@ export interface StepRow {
   body: StepBody | null;
 }
 
+/** The Remove background toggle of Laser (auto) (`specs/cb8k` criteria 21 to 23). */
+export interface BackgroundToggle {
+  /** The stack holds a switched-on Remove background step. */
+  pressed: boolean;
+  /** The row of that step; `null` before the first press. */
+  row: number | null;
+  /** The consent line while asking before the first download, nothing written yet. */
+  consent: string | null;
+  /** The step's state row while pressed. */
+  body: AiBody | null;
+}
+
 /** The derived block of a preset (criterion 28). */
 export interface Derived {
   /** "From preset Photo, Strength 50 %". */
@@ -185,6 +209,8 @@ export interface AdjustmentsView {
   strength: Strength | null;
   /** `null` with Expert. */
   derived: Derived | null;
+  /** The Remove background toggle; `null` for any preset but Laser (auto). */
+  background: BackgroundToggle | null;
   /** Row 1 of the add toolbar; empty while a preset is active. */
   addTone: AddButton[];
   /** Row 2: Crop, Resize, Upscale, AI denoise, Remove background, shown with any preset. */
@@ -233,11 +259,19 @@ function asPresetCell(value: unknown): PresetCell | null {
     typeof value.cell !== "string" ||
     typeof value.name !== "string" ||
     typeof value.tooltip !== "string" ||
-    typeof value.pressed !== "boolean"
+    typeof value.pressed !== "boolean" ||
+    typeof value.open_group !== "boolean"
   ) {
     return null;
   }
-  return { key: value.key, cell: value.cell, name: value.name, tooltip: value.tooltip, pressed: value.pressed };
+  return {
+    key: value.key,
+    cell: value.cell,
+    name: value.name,
+    tooltip: value.tooltip,
+    pressed: value.pressed,
+    openGroup: value.open_group,
+  };
 }
 
 function asStrength(value: unknown): Strength | null {
@@ -351,6 +385,21 @@ function asAiBody(value: Record<string, unknown>): AiBody | null {
   };
 }
 
+function asBackground(value: unknown): BackgroundToggle | null | undefined {
+  if (value === null) return null;
+  if (
+    !isObject(value) ||
+    typeof value.pressed !== "boolean" ||
+    !(value.row === null || whole(value.row)) ||
+    !textOrNull(value.consent)
+  ) {
+    return undefined;
+  }
+  const body = value.body === null ? null : isObject(value.body) ? asAiBody(value.body) : null;
+  if (value.body !== null && body === null) return undefined;
+  return { pressed: value.pressed, row: value.row as number | null, consent: value.consent, body };
+}
+
 function asBudget(value: unknown): { line: string; warns: boolean } | null | undefined {
   if (value === null) return null;
   if (!isObject(value) || typeof value.line !== "string" || typeof value.warns !== "boolean") return undefined;
@@ -428,6 +477,7 @@ export function decodeAdjustmentsView(value: unknown): AdjustmentsView | null {
   const steps = list(value.steps, asStepRow);
   const cloneRow = value.clone_row;
   const storedResults = asBudget(value.stored_results);
+  const background = asBackground(value.background);
   if (
     typeof value.restore_enabled !== "boolean" ||
     typeof value.paste_enabled !== "boolean" ||
@@ -444,6 +494,7 @@ export function decodeAdjustmentsView(value: unknown): AdjustmentsView | null {
     steps === null ||
     !(cloneRow === null || cloneRow === "original" || cloneRow === "own") ||
     storedResults === undefined ||
+    background === undefined ||
     !textOrNull(value.notice)
   ) {
     return null;
@@ -459,6 +510,7 @@ export function decodeAdjustmentsView(value: unknown): AdjustmentsView | null {
     dither,
     strength,
     derived,
+    background,
     addTone,
     addGeometry,
     steps,

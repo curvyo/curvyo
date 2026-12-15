@@ -6,6 +6,7 @@ import type { KeyboardEvent } from "react";
 import { AdjustGlyph } from "@/components/panel/AdjustGlyphs";
 import { AdjustStrength } from "@/components/panel/AdjustStrength";
 import { AdjustStepRow, DerivedRow, type StepActions } from "@/components/panel/AdjustStepRow";
+import { BackgroundToggle } from "@/components/panel/BackgroundToggle";
 import { DitherFields, DitherModeStrip } from "@/components/panel/DitherStrip";
 import { PresetStrip } from "@/components/panel/PresetStrip";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -29,8 +30,9 @@ const RULE = { background: "color-mix(in srgb, var(--toolbar-icon) 25%, transpar
 const HEADER_BUTTON =
   "flex size-7 shrink-0 items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] aria-pressed:bg-[var(--toolbar-icon-active-bg)] aria-pressed:text-[var(--toolbar-icon-active-fg)] aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent";
 
-/** The strip's two fixed rows: a break after Black and white (`ux-notes.md` §3.2). */
-const PRESET_BREAK = ["black_white"];
+/** The strip's fixed rows (`specs/cb8k` `ux-notes.md` §2): Laser (auto), Photo, Graphics /
+ * Black and white, Line art, Expert / Dot raster, Newspaper (the last row only while open). */
+const PRESET_BREAK = ["graphics", "expert"];
 
 function Hairline() {
   return <div aria-hidden className="my-1 h-px" style={RULE} />;
@@ -328,6 +330,7 @@ export function AdjustmentsGroup({ adjust, view, onToggleBeforeAfter, onReturnFo
           content: preset.cell,
           label: preset.name,
           tooltip: preset.tooltip,
+          openGroup: preset.openGroup,
         }))}
         value={view.presets.find((preset) => preset.pressed)?.key ?? null}
         onPress={(key) => adjust.pickPreset(key as PresetKey)}
@@ -349,6 +352,7 @@ export function AdjustmentsGroup({ adjust, view, onToggleBeforeAfter, onReturnFo
           onReturnFocus={onReturnFocus}
         />
       ) : null}
+      {view.background !== null ? <BackgroundToggle view={view.background} steps={adjust.ai} /> : null}
       <DitherFields dither={view.dither} onEdit={adjust.editDitherField} onReturnFocus={onReturnFocus} />
       {view.derived ? (
         <>

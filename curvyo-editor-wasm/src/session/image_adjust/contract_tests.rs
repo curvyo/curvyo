@@ -172,7 +172,23 @@ fn adjustments_states() -> Vec<(&'static str, Session)> {
     // `specs/cb8k` slice 1: a Laser grey row with its two fields.
     let (mut laser, _) = engraved(1);
     assert!(laser.add_adjust_step("laser_grey"));
+    // `specs/cb8k` slice 2: Laser (auto) with its toggle pressed and the model ready (the step
+    // shown as the toggle, not as a row); asking for consent before the first press; Dot raster
+    // pressed with the Expert row open.
+    let (mut auto, _) = engraved(1);
+    assert!(auto.pick_adjust_preset("laser_auto"));
+    assert!(auto.add_adjust_step("levels"));
+    assert!(auto.set_ai_model_state("background", "ready", 0));
+    assert_eq!(auto.set_background_toggle(true), Some(1));
+    let (mut asking, _) = engraved(1);
+    assert!(asking.pick_adjust_preset("laser_auto"));
+    assert!(asking.set_ai_model_state("background", "asking", 0));
+    let (mut dots, _) = engraved(1);
+    assert!(dots.pick_adjust_preset("dot_raster"));
     vec![
+        ("laser_auto_toggle", auto),
+        ("laser_auto_consent", asking),
+        ("dot_raster_open", dots),
         ("laser_grey_step", laser),
         ("slice3_ai_steps", ai),
         ("slice2_steps", slice2),

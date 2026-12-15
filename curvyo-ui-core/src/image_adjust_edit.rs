@@ -4,6 +4,7 @@
 //! adjustments".
 
 use curvyo_document_core::{AdjustEntry, AdjustmentsWrite, EXPERT_PRESET};
+use curvyo_image_core::Analysis;
 use curvyo_laser_core::adjust::{Band, DitherSettings, ManualStep, Preset, ResultRef, StepKind};
 use curvyo_laser_core::settings::ImageEdit;
 
@@ -22,8 +23,8 @@ pub const PICK_INTERVAL_UM: u32 = 100;
 /// A preset pick: the Preset register and, in the same write, the picture's dither `current`
 /// with the preset's mode and fields folded in (criterion 27, ADR 0072 amendment A3): a field the
 /// preset does not name keeps its value; Cell size and Line pitch are a multiple of `interval_um`,
-/// the Interval of the first Image operation the picture is in. Expert writes the Preset only.
-/// No operation is written.
+/// the Interval of the first Image operation the picture is in. Expert writes the Preset only, and
+/// so does Laser (auto) unresolved ([`pick_preset_for`] resolves it). No operation is written.
 #[must_use]
 pub fn pick_preset(preset: Preset, current: DitherSettings, interval_um: u32) -> AdjustmentsWrite {
     let edits = preset.dither_edits(interval_um);
@@ -37,6 +38,22 @@ pub fn pick_preset(preset: Preset, current: DitherSettings, interval_um: u32) ->
         preset: Some(preset.key().to_owned()),
         dither,
         ..AdjustmentsWrite::default()
+    }
+}
+
+/// [`pick_preset`] for a picture with `analysis`: Laser (auto) writes its own Preset and the
+/// dither of the preset of the detected kind (`specs/cb8k` criterion 19); any other preset is
+/// [`pick_preset`].
+#[must_use]
+pub fn pick_preset_for(
+    preset: Preset,
+    analysis: &Analysis,
+    current: DitherSettings,
+    interval_um: u32,
+) -> AdjustmentsWrite {
+    AdjustmentsWrite {
+        preset: Some(preset.key().to_owned()),
+        ..pick_preset(preset.resolve(analysis), current, interval_um)
     }
 }
 

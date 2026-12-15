@@ -11,6 +11,9 @@ export interface StripCell {
   label: string;
   /** The tooltip: lines separated by a newline; the second is muted. None when empty. */
   tooltip: ReactNode;
+  /** The parent of an open row (the Preset strip's Expert while Dot raster or Newspaper is
+   * pressed, `specs/cb8k` criterion 24): a 2 px pressed-colour bar along its bottom edge. */
+  openGroup?: boolean;
 }
 
 /** How the arrows, Home and End move in a strip of fixed rows (`specs/0123` UX notes 2.5): every
@@ -124,6 +127,7 @@ export function PresetStrip({
           }
         }}
         className={cellClass}
+        style={one.openGroup ? { boxShadow: "inset 0 -2px 0 var(--toolbar-icon-active-bg)" } : undefined}
       >
         {one.content}
       </RadioGroup.Item>

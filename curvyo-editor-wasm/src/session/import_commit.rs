@@ -2,8 +2,9 @@
 //! `specs/0179-lbrn2-import` criterion 2): every file of the batch in one step, selected.
 
 use curvyo_document_core::{
-    AnchorId, Document, DrawingNode, IMPORT_COMMIT_LABEL, IMPORT_IMAGE_COMMIT_LABEL,
-    IMPORT_IMAGES_COMMIT_LABEL, IMPORT_SVG_COMMIT_LABEL, NodeId, PASTE_IMAGE_COMMIT_LABEL,
+    AdjustmentsWrite, AnchorId, Document, DrawingNode, IMPORT_COMMIT_LABEL,
+    IMPORT_IMAGE_COMMIT_LABEL, IMPORT_IMAGES_COMMIT_LABEL, IMPORT_SVG_COMMIT_LABEL, NodeId,
+    PASTE_IMAGE_COMMIT_LABEL, PageKind, Point,
 };
 
 use super::embroidery::import::IMPORT_EMBROIDERY_COMMIT_LABEL;
@@ -11,6 +12,8 @@ use super::image_import::{ImportOrigin, Planned};
 use super::layers::ActiveLayer;
 use super::lbrn2_import::IMPORT_LBRN2_COMMIT_LABEL;
 use super::{Session, Tool};
+use curvyo_laser_core::adjust::{DitherSettings, Preset};
+use curvyo_ui_core::{PICK_INTERVAL_UM, pick_preset_for};
 
 impl Session {
     /// Writes the planned files in one step and selects them; a pasted picture that decodes to the
@@ -50,9 +53,10 @@ impl Session {
                 Planned::Svg { import: None, .. } | Planned::Embroidery(_) | Planned::Lbrn2(_) => {}
             }
         }
+        let starts = self.laser_auto_starts(planned, paste_mask);
         let (ids, layer, page) = self.recording_unguarded(|this| {
             let written = this.document.batch(label, |document| {
-                write_planned(document, planned, &anchor_ids, paste_mask)
+                write_planned(document, planned, &anchor_ids, paste_mask, &starts)
             });
             this.selection.set(&written.0);
             written
@@ -66,6 +70,56 @@ impl Session {
         }
         self.drop_inert_selection();
         ids
+    }
+
+    /// The adjustments each planned file starts with (`specs/cb8k` criterion 27): a picture
+    /// imported or pasted from outside onto a laser page starts on Laser (auto), Strength 50,
+    /// with the dither of its detected kind written as by a pick; on any other page, a drawing or
+    /// a paste of the picture copied last (`paste_mask`, which is an existing picture) nothing.
+    /// The page is the one under the picture's centre, else the active page (Proposal).
+    fn laser_auto_starts(
+        &self,
+        planned: &[(String, Planned)],
+        paste_mask: Option<&(String, curvyo_document_core::TraceMask)>,
+    ) -> Vec<Option<AdjustmentsWrite>> {
+        let pages = self.document.pages();
+        let on_laser = |centre: Point| match pages.iter().rev().find(|p| p.contains(centre)) {
+            Some(page) => match &page.kind {
+                PageKind::Output { process, .. } => {
+                    process == curvyo_laser_core::PROCESS_ID && self.process_enabled(process)
+                }
+                _ => false,
+            },
+            None => self.active_manufacturing().is_some(),
+        };
+        planned
+            .iter()
+            .map(|(_, p)| {
+                let Planned::Image(image) = p else {
+                    return None;
+                };
+                let copied = paste_mask.is_some_and(|(fingerprint, _)| {
+                    *fingerprint
+                        == super::image_clipboard::picture_fingerprint(
+                            image.working.width,
+                            image.working.height,
+                            &image.working.pixels,
+                        )
+                });
+                let centre = image.image.placement.apply_point(Point::new(0.5, 0.5));
+                if copied || !on_laser(centre) {
+                    return None;
+                }
+                let asset = curvyo_document_core::AssetHash::of(&image.image.bytes);
+                let analysis = self.adjust_pictures().analysis(&asset, &image.working, &[]);
+                Some(pick_preset_for(
+                    Preset::LaserAuto,
+                    &analysis,
+                    DitherSettings::DEFAULT,
+                    PICK_INTERVAL_UM,
+                ))
+            })
+            .collect()
     }
 
     /// The anchor ids of each planned file, minted in order.
@@ -95,14 +149,19 @@ fn write_planned(
     planned: &[(String, Planned)],
     anchor_ids: &[Vec<AnchorId>],
     paste_mask: Option<&(String, curvyo_document_core::TraceMask)>,
+    starts: &[Option<AdjustmentsWrite>],
 ) -> (Vec<NodeId>, Option<NodeId>, Option<String>) {
     let mut ids = Vec::new();
     let mut layer = None;
     let mut page = None;
-    for ((_, p), anchors) in planned.iter().zip(anchor_ids) {
+    for (((_, p), anchors), start) in planned.iter().zip(anchor_ids).zip(starts) {
         match p {
             Planned::Image(image) => {
                 let written = document.write_images(std::slice::from_ref(&image.image));
+                if let (Some(start), [id]) = (start, written.as_slice()) {
+                    // Inside the import's batch: the registers join its one step.
+                    let _ = document.edit_image_adjustments(*id, start);
+                }
                 let same = paste_mask.filter(|(fingerprint, _)| {
                     planned.len() == 1
                         && *fingerprint

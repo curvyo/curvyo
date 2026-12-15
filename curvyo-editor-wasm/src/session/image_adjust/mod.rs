@@ -9,6 +9,8 @@ mod ai_view;
 mod before_after;
 #[cfg(test)]
 mod budget_tests;
+#[cfg(test)]
+mod cb8k_tests;
 mod clipboard;
 #[cfg(test)]
 mod contract_tests;
@@ -33,8 +35,8 @@ use curvyo_laser_core::settings::{Dither, ImageEdit, ImageField};
 use curvyo_ui_core::{
     CopiedAdjustments, PICK_INTERVAL_UM, add_curve_point, add_step, add_step_with, edit_field,
     make_editable, make_editable_notice, move_curve_point, move_step, move_step_to, pick_preset,
-    remove_curve_point, remove_step, set_channel_mix, set_dither, set_enabled, set_strength,
-    straighten_curve,
+    pick_preset_for, remove_curve_point, remove_step, set_background_toggle, set_channel_mix,
+    set_dither, set_enabled, set_strength, straighten_curve,
 };
 
 /// The Adjustments group's session state, never saved.
@@ -97,8 +99,10 @@ impl super::Session {
 
     /// A press of preset `key` in the Preset strip (criteria 25, 27; ADR 0072 amendment A3): the
     /// Preset and the picture's Dither in one step, Cell size and Line pitch sized by the
-    /// Interval of the first Image operation the picture is in (0.10 mm with none). No operation
-    /// is written and nothing is said.
+    /// Interval of the first Image operation the picture is in (0.10 mm with none). Laser (auto)
+    /// writes the Dither of the detected kind (`specs/cb8k` criterion 19); when the picture's
+    /// bytes cannot be read it writes the Preset only (Proposal). No operation is written and
+    /// nothing is said.
     pub fn pick_adjust_preset(&mut self, key: &str) -> bool {
         let (Some(preset), Some(target), Some(current)) = (
             Preset::from_key(key),
@@ -111,7 +115,22 @@ impl super::Session {
             .picture_operations(target)
             .first()
             .map_or(PICK_INTERVAL_UM, |op| op.interval_um);
-        self.write_adjustments(&pick_preset(preset, current, interval_um))
+        let write = match self.picture_analysis(target) {
+            Some(analysis) => pick_preset_for(preset, &analysis, current, interval_um),
+            None => pick_preset(preset, current, interval_um),
+        };
+        self.write_adjustments(&write)
+    }
+
+    /// A press on the Remove background toggle of Laser (auto) (`specs/cb8k` criteria 21, 22,
+    /// `adrs.md` L6): on adds the picture's Remove background step or switches it on, off
+    /// switches it off with its stored result kept; one step "Edit adjustments". The host asks
+    /// for the download consent before calling it on, and starts the Run after it. Returns the
+    /// step's row, `None` when nothing changed.
+    pub fn set_background_toggle(&mut self, on: bool) -> Option<usize> {
+        let steps = self.shown_steps()?;
+        let (next, row) = set_background_toggle(&steps, on, self.shown_interval_um())?;
+        self.write_steps(next).then_some(row)
     }
 
     /// A press of mode `mode` in the picture's Dither strip (`ux-notes.md` §3.10): the whole

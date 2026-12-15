@@ -80,15 +80,23 @@ test("c1 c25 c28 every adjustments fixture decodes and states the spec's strip",
     assert.ok(view, `${name} decodes`);
     const raw = JSON.parse(text);
     const keys = raw.presets.map((p: { key: string }) => p.key);
-    assert.deepEqual(keys, ["photo", "graphics", "black_white", "line_art", "dot_raster", "newspaper", "expert"]);
-    assert.equal(raw.presets[4].cell, "Dots");
-    assert.equal(raw.presets.filter((p: { pressed: boolean }) => p.pressed).length, 1, `${name}: one pressed cell`);
-    for (const p of raw.presets.slice(0, 6)) {
+    // Changed by `specs/cb8k` criterion 24 ("Changes to 0135", criterion 25): Laser (auto) first,
+    // Expert ends row 2, Dot raster and Newspaper behind it, shown while one of the three is
+    // pressed; the cell reads "Dot raster" (E5).
+    const all = ["laser_auto", "photo", "graphics", "black_white", "line_art", "expert", "dot_raster", "newspaper"];
+    const pressed = raw.presets.filter((p: { pressed: boolean }) => p.pressed);
+    assert.equal(pressed.length, 1, `${name}: one pressed cell`);
+    const open = ["expert", "dot_raster", "newspaper"].includes(pressed[0].key);
+    assert.deepEqual(keys, open ? all : all.slice(0, 6));
+    if (open) assert.equal(raw.presets[6].cell, "Dot raster");
+    for (const p of raw.presets.filter((p: { key: string }) => p.key !== "expert")) {
       assert.match(p.tooltip, new RegExp(`^${p.name.replace(/[()]/g, "\\$&")} · Dither: `), `${name}: tooltip of ${p.key}`);
     }
-    const expert = raw.presets[6].pressed;
+    const expert = pressed[0].key === "expert";
     assert.equal(raw.strength === null, expert, `${name}: Strength shown exactly with a preset`);
-    if (!expert) assert.match(raw.derived.line, /^From preset .+, Strength \d+ %$/);
+    // `specs/cb8k` criterion 20: the Laser (auto) line names the kind instead of the Strength.
+    if (!expert && pressed[0].key === "laser_auto") assert.match(raw.derived.line, /^From preset Laser \(auto\)( · .+)?$/);
+    else if (!expert) assert.match(raw.derived.line, /^From preset .+, Strength \d+ %$/);
   }
 });
 

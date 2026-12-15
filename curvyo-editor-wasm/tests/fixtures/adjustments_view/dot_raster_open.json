@@ -1,0 +1,229 @@
+{
+  "add_geometry": [
+    {
+      "kind": "crop",
+      "name": "Add Crop"
+    },
+    {
+      "kind": "resize",
+      "name": "Add Resize"
+    },
+    {
+      "kind": "upscale",
+      "name": "Add Upscale"
+    },
+    {
+      "kind": "ai_denoise",
+      "name": "Add AI denoise"
+    },
+    {
+      "kind": "remove_background",
+      "name": "Add Remove background"
+    }
+  ],
+  "add_tone": [],
+  "background": null,
+  "before_after_open": false,
+  "clone_row": null,
+  "crop_bar_row": null,
+  "derived": {
+    "line": "From preset Dot raster, Strength 50 %",
+    "rows": [
+      {
+        "accessible_name": "Denoise, Strength 30 %, Detail kept 60 %",
+        "body": null,
+        "down": false,
+        "enabled": true,
+        "fields": [],
+        "histogram": null,
+        "index": null,
+        "kind": "denoise",
+        "line": "Strength 30 %, Detail kept 60 %",
+        "name": "Denoise",
+        "preset_in_use": false,
+        "unknown": false,
+        "up": false
+      },
+      {
+        "accessible_name": "Levels, Black 10 %, White 96 %, Gamma 0.89",
+        "body": null,
+        "down": false,
+        "enabled": true,
+        "fields": [],
+        "histogram": null,
+        "index": null,
+        "kind": "levels",
+        "line": "Black 10 %, White 96 %, Gamma 0.89",
+        "name": "Levels",
+        "preset_in_use": false,
+        "unknown": false,
+        "up": false
+      },
+      {
+        "accessible_name": "Local contrast, Radius 10.0 mm, Amount 25 %",
+        "body": null,
+        "down": false,
+        "enabled": true,
+        "fields": [],
+        "histogram": null,
+        "index": null,
+        "kind": "local_contrast",
+        "line": "Radius 10.0 mm, Amount 25 %",
+        "name": "Local contrast",
+        "preset_in_use": false,
+        "unknown": false,
+        "up": false
+      },
+      {
+        "accessible_name": "Sharpen, Radius 0.10 mm, Amount 40 %, Threshold 0 %",
+        "body": null,
+        "down": false,
+        "enabled": true,
+        "fields": [],
+        "histogram": null,
+        "index": null,
+        "kind": "sharpen",
+        "line": "Radius 0.10 mm, Amount 40 %, Threshold 0 %",
+        "name": "Sharpen",
+        "preset_in_use": false,
+        "unknown": false,
+        "up": false
+      }
+    ]
+  },
+  "dither": {
+    "dither": "halftone",
+    "mode_field": null,
+    "modes": [
+      {
+        "label": "Threshold",
+        "value": "threshold"
+      },
+      {
+        "label": "Ordered",
+        "value": "ordered"
+      },
+      {
+        "label": "Floyd-Steinberg",
+        "value": "floyd_steinberg"
+      },
+      {
+        "label": "Jarvis",
+        "value": "jarvis"
+      },
+      {
+        "label": "Atkinson",
+        "value": "atkinson"
+      },
+      {
+        "label": "Stucki",
+        "value": "stucki"
+      },
+      {
+        "label": "Grey",
+        "value": "grey"
+      },
+      {
+        "label": "Halftone dots",
+        "value": "halftone"
+      },
+      {
+        "label": "Line screen",
+        "value": "line_screen"
+      }
+    ],
+    "screen_fields": [
+      {
+        "field": "screen_size",
+        "label": "Cell size",
+        "range": "Cell size is 0.20 to 5.00 mm.",
+        "unit": "mm",
+        "value": 0.8
+      },
+      {
+        "field": "screen_angle",
+        "label": "Angle",
+        "range": "Angle is 0 to 89°.",
+        "unit": "°",
+        "value": 45.0
+      }
+    ]
+  },
+  "memory_line": null,
+  "notice": null,
+  "paste_enabled": false,
+  "presets": [
+    {
+      "cell": "Laser (auto)",
+      "key": "laser_auto",
+      "name": "Laser (auto)",
+      "open_group": false,
+      "pressed": false,
+      "tooltip": "Laser (auto) · Dither: by picture"
+    },
+    {
+      "cell": "Photo",
+      "key": "photo",
+      "name": "Photo (detailed)",
+      "open_group": false,
+      "pressed": false,
+      "tooltip": "Photo (detailed) · Dither: Jarvis"
+    },
+    {
+      "cell": "Graphics",
+      "key": "graphics",
+      "name": "Graphics (flat areas)",
+      "open_group": false,
+      "pressed": false,
+      "tooltip": "Graphics (flat areas) · Dither: Ordered"
+    },
+    {
+      "cell": "Black and white",
+      "key": "black_white",
+      "name": "Black and white (hard edges)",
+      "open_group": false,
+      "pressed": false,
+      "tooltip": "Black and white (hard edges) · Dither: Threshold 50 %"
+    },
+    {
+      "cell": "Line art",
+      "key": "line_art",
+      "name": "Line art (outlines and handwriting)",
+      "open_group": false,
+      "pressed": false,
+      "tooltip": "Line art (outlines and handwriting) · Dither: Threshold 50 %"
+    },
+    {
+      "cell": "Expert",
+      "key": "expert",
+      "name": "Expert",
+      "open_group": true,
+      "pressed": false,
+      "tooltip": "Expert · Dither unchanged"
+    },
+    {
+      "cell": "Dot raster",
+      "key": "dot_raster",
+      "name": "Dot raster (round dots)",
+      "open_group": false,
+      "pressed": true,
+      "tooltip": "Dot raster (round dots) · Dither: Halftone"
+    },
+    {
+      "cell": "Newspaper",
+      "key": "newspaper",
+      "name": "Newspaper (retro screen)",
+      "open_group": false,
+      "pressed": false,
+      "tooltip": "Newspaper (retro screen) · Dither: Lines"
+    }
+  ],
+  "restore_enabled": true,
+  "state_line": null,
+  "steps": [],
+  "stored_results": null,
+  "strength": {
+    "range": "Strength is 0 to 100 %.",
+    "value": 50
+  }
+}

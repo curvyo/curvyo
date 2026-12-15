@@ -19,6 +19,12 @@ export interface AiSession {
   end_ai_run(): void;
   store_ai_result(row: number, hash: string, width: number, height: number, pixels: Uint8Array, grey: boolean): string;
   remove_ai_result(row: number): boolean;
+  /** The Remove background toggle of Laser (auto) (`specs/cb8k` criterion 21): the step's row
+   * after the write, -1 when nothing changed; older fakes leave it out. */
+  set_background_toggle?(on: boolean): number;
+  /** Whether row `row` holds a stored result that is not out of date, so turning the toggle on
+   * again needs no Run (`specs/cb8k` criterion 21). */
+  ai_result_current?(row: number): boolean;
 }
 
 /** The worker side of a Run (`AiRunner`). */
@@ -112,6 +118,53 @@ export class AiSteps {
   async consent(row: number, kind: string): Promise<void> {
     const model = this.model(kind);
     if (!model) return;
+    if ((await this.download(model)) === "ready") await this.execute(row, model);
+  }
+
+  /**
+   * A press on the Remove background toggle of Laser (auto) (`specs/cb8k` criteria 21, 22,
+   * `adrs.md` L6). On: with the model on the device (or a partial file, consent given) the step
+   * is written ("Edit adjustments") and run unless its stored result is current; with no file the
+   * consent line comes first and nothing is written, so Cancel leaves no undo step. Off: a
+   * download or Run in progress is cancelled and the step switched off, its result kept.
+   */
+  async toggleBackground(on: boolean): Promise<void> {
+    const kind = "background";
+    if (!on) {
+      if (this.downloads.has(kind)) this.downloads.get(kind)?.abort();
+      else this.deps.runner.cancel();
+      this.deps.session()?.end_ai_run();
+      this.deps.session()?.set_background_toggle?.(false);
+      this.deps.changed();
+      return;
+    }
+    const model = this.model(kind);
+    if (!model) return;
+    const status = await this.deps.store.status(model.sha256);
+    if (status.state === "absent" && !this.deps.runner.hasModel(kind)) {
+      // The consent line first (criterion 22); nothing is written or fetched.
+      this.report(kind, "asking");
+      return;
+    }
+    await this.backgroundOn(model);
+  }
+
+  /** Download on the toggle's consent line: the step is written, then downloaded and run. */
+  async consentBackground(): Promise<void> {
+    const model = this.model("background");
+    if (model) await this.backgroundOn(model);
+  }
+
+  private async backgroundOn(model: PinnedModel): Promise<void> {
+    const session = this.deps.session();
+    const row = session?.set_background_toggle?.(true) ?? -1;
+    this.deps.changed();
+    if (row < 0 || session?.ai_result_current?.(row)) return;
+    const status = await this.deps.store.status(model.sha256);
+    if (status.state === "complete" || this.deps.runner.hasModel(model.kind)) {
+      await this.execute(row, model);
+      return;
+    }
     if ((await this.download(model)) === "ready") await this.execute(row, model);
   }
 

@@ -340,16 +340,20 @@ fn c1_the_group_shows_for_exactly_one_image_and_a_new_picture_is_expert_with_no_
         .iter()
         .map(|p| p["key"].as_str().unwrap())
         .collect();
+    // Changed by `specs/cb8k` criterion 24 ("Changes to 0135", criterion 25): Laser (auto)
+    // first, Expert ends row 2, Dot raster and Newspaper behind it (shown while Expert is
+    // pressed).
     assert_eq!(
         keys,
         [
+            "laser_auto",
             "photo",
             "graphics",
             "black_white",
             "line_art",
+            "expert",
             "dot_raster",
-            "newspaper",
-            "expert"
+            "newspaper"
         ]
     );
     let cells: Vec<&str> = v["presets"]
@@ -358,9 +362,10 @@ fn c1_the_group_shows_for_exactly_one_image_and_a_new_picture_is_expert_with_no_
         .iter()
         .map(|p| p["cell"].as_str().unwrap())
         .collect();
-    assert_eq!(cells[4], "Dots");
+    // `specs/cb8k` E5: the cell reads "Dot raster", not "Dots".
+    assert_eq!(cells[6], "Dot raster");
     assert_eq!(
-        v["presets"][0]["tooltip"], "Photo (detailed) · Dither: Jarvis",
+        v["presets"][1]["tooltip"], "Photo (detailed) · Dither: Jarvis",
         "criterion 25 example"
     );
     let adds: Vec<&str> = v["add_tone"]
