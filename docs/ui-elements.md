@@ -267,8 +267,8 @@ and the colour, never a sliding switch (I12).
   inner shapes, Whole pieces only, Show, Add to quick selection, Sync to my devices, Expose, Laser
   mode, Motorised Z axis, Air assist, Focus pulse, Customizable, the export options), the bars'
   former switches (Scale stroke width, Scale corner radius, Face centre, Keep source, Join all,
-  Simulate pressure, Join tips, Keep inner areas, extensions), Move frame only, and the option
-  checks of the entry chips (Frage 456).
+  Simulate pressure, Join tips, Keep inner areas, extensions), Move frame only, the option
+  checks of the entry chips (Frage 456), and Remove background (Laser (auto), `cb8k`).
 - **Not for:** two named states (Relative / Absolute, Rectangle / Circle): that is a segmented
   control (I13).
 - **Component:** `ToggleButton` (`components/ui/toggle-button.tsx`, on Radix `Toggle`, props
@@ -282,7 +282,8 @@ and the colour, never a sliding switch (I12).
   (`Scaling`), Scale corner radius (`SquareRoundCorner`), Face centre, Keep source, Join all,
   Simulate pressure, Join tips, Keep inner areas, Laser mode, the extensions (icon-only), Motion
   compression. Rows: Move frame only (icon-only, `Frame`). Entry chips: Copy, Snap angle, From
-  centre, Reference, Expose (Frage 456 A). Library into slot: Placed page, Real size. **Keyboard
+  centre, Reference, Expose (Frage 456 A). Library into slot: Placed page, Real size. Adjustments:
+  Remove background (Laser (auto), `cb8k`, `BackgroundToggle.tsx`). **Keyboard
   (Proposal):** in an entry chip Enter keeps committing the chip (accepted behaviour of `0073`),
   Space toggles the check; everywhere else Enter and Space toggle. Relative / Absolute of the Move
   chip is a two-item choice and moves to the segmented control in S5.
@@ -313,7 +314,9 @@ and the colour, never a sliding switch (I12).
   without a pick.
 - **Choice strip** (design-system "Choice strip (`PresetStrip`)"): up to about eight named choices
   in fixed rows, the font tag strip's look. **Component:** `panel/PresetStrip.tsx` (`DitherStrip`
-  uses it).
+  uses it). A fixed row may be rendered only for some values (the Preset strip's Expert row,
+  `cb8k`): the arrows move over the rendered cells, and the parent cell carries a 2 px
+  pressed-colour bottom bar (`openGroup`).
 
 ## 8. Checkbox
 
