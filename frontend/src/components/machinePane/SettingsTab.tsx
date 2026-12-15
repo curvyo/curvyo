@@ -2,7 +2,7 @@
 // the controller's `$` table in groups that are always open, Read, Write, Load and Save, the
 // changed rows, and a failure line. Nothing is written but by the press of Write; there is no
 // notice after anything that worked.
-import { Download, FolderOpen, Lock, Save, Upload } from "lucide-react";
+import { ArrowLeft, Download, FolderOpen, Info, Lock, RotateCcw, Save, Upload } from "lucide-react";
 import { Fragment, useEffect, useRef } from "react";
 
 import { ProgramGroup } from "@/components/machinePane/ProgramGroup";
@@ -13,7 +13,7 @@ import { SECTION_HEADING } from "@/components/ui/looks";
 import { useLinkEntry } from "@/hooks/useLinkEntry";
 import { useMachineSettingsIo } from "@/hooks/useMachineSettingsIo";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
-import { type SettingsView, decodeSettingsView, footerText, groupCount, linkJson } from "@/lib/machineSettingsView";
+import { type SettingsView, decodeSettingsView, diffLines, footerText, groupCount, linkJson } from "@/lib/machineSettingsView";
 import type { MachineRow } from "@/lib/machinesView";
 import { isTauri } from "@/platform/host";
 
@@ -86,6 +86,13 @@ export function SettingsTab({
   const pressWrite = async () => {
     const write = view.bar.write;
     if (!write || !write.enabled || write.busy) return;
+    // A file source shows the diff first; the press of Confirm writes (slice 10a, UX 19.4).
+    if (io.review()) return;
+    await io.write("settings");
+  };
+  const pressConfirm = async () => {
+    const confirm = view.review?.confirm;
+    if (!confirm || !confirm.enabled || confirm.busy) return;
     await io.write("settings");
   };
   const pressLoad = () => io.load();
@@ -104,7 +111,7 @@ export function SettingsTab({
     onReturnFocus,
   };
   // The Program group stands after Status report and before "Other $ settings" (UX 1.3).
-  const other = view.groups.findIndex((g) => g.name === "Other $ settings");
+  const other = view.groups.findIndex((g) => g.name === "Other $ settings" || g.name === "Other keys");
   const programAt = other === -1 ? view.groups.length : other;
   const { bar } = view;
   const write = bar.write;
@@ -169,11 +176,65 @@ export function SettingsTab({
           {view.lock_line}
         </p>
       ) : null}
+      {view.restart_line ? (
+        <p className="flex shrink-0 items-center gap-1 px-3 pt-2 text-xs text-[var(--panel-muted-fg)]">
+          <RotateCcw size={12} aria-hidden />
+          {view.restart_line}
+        </p>
+      ) : null}
+      {view.info ? (
+        <p className="flex shrink-0 items-center gap-1 px-3 pt-2 text-xs text-[var(--panel-muted-fg)]">
+          <Info size={12} aria-hidden />
+          {view.info}
+        </p>
+      ) : null}
       {failure ? (
         <div className="shrink-0 px-3 pt-2">
           <AlertLine>{failure}</AlertLine>
         </div>
       ) : null}
+      {view.review ? (
+        <div role="region" aria-label={`Changes to ${view.review.name}`} className="flex min-h-0 flex-1 flex-col gap-2 px-3 py-2">
+          <pre
+            tabIndex={0}
+            className="min-h-0 flex-1 overflow-auto rounded border border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] p-2 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)]"
+          >
+            {diffLines(view.review.diff).map((line, i) => (
+              <div
+                key={i}
+                className={
+                  line.kind === "add"
+                    ? "text-[var(--editor-accent)]"
+                    : line.kind === "del"
+                      ? "text-[var(--destructive)]"
+                      : "text-[var(--panel-muted-fg)]"
+                }
+              >
+                {line.text === "" ? " " : line.text}
+              </div>
+            ))}
+          </pre>
+          <p className="text-xs text-[var(--panel-muted-fg)]">{view.review.backup}</p>
+          <div className="flex items-center gap-2">
+            <Button size="bar" icon={ArrowLeft} variant="secondary" onClick={() => io.closeReview()}>
+              Back
+            </Button>
+            <Button
+              size="bar"
+              icon={Upload}
+              variant="primary"
+              busy={view.review.confirm.busy}
+              aria-label={`Confirm write of ${view.review.count} ${view.review.count === 1 ? "setting" : "settings"} to ${view.review.name}`}
+              aria-disabled={view.review.confirm.enabled ? undefined : true}
+              aria-description={view.review.confirm.cause ?? undefined}
+              tooltip={withCause("Confirm write", view.review.confirm.cause)}
+              onClick={() => void pressConfirm()}
+            >
+              {`Confirm write of ${view.review.count}`}
+            </Button>
+          </div>
+        </div>
+      ) : (
       <div
         role="region"
         aria-label="Machine settings table"
@@ -214,6 +275,7 @@ export function SettingsTab({
           <ProgramGroup program={view.program} machineId={row.id} workbenches={workbenches} index={view.groups.length} />
         ) : null}
       </div>
+      )}
       <footer className="flex h-8 shrink-0 items-center border-t border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] px-3 text-xs text-[var(--panel-muted-fg)]">
         {footerText(view, bar.read.cause)}
       </footer>

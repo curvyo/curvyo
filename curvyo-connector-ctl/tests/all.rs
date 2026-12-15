@@ -9,6 +9,8 @@
 mod acceptance_0128_tester;
 #[path = "acceptance_0174_tester.rs"]
 mod acceptance_0174_tester;
+#[path = "acceptance_3q0n_s10a_tester.rs"]
+mod acceptance_3q0n_s10a_tester;
 #[path = "acceptance_3q0n_s11_tester.rs"]
 mod acceptance_3q0n_s11_tester;
 #[path = "acceptance_3q0n_s1_tester.rs"]
@@ -29,6 +31,8 @@ mod ctl_owner_0128;
 mod ctl_setup_0128;
 #[path = "hook_jog_3q0n_s6.rs"]
 mod hook_jog_3q0n_s6;
+#[path = "linuxcnc_3q0n_s10a.rs"]
+mod linuxcnc_3q0n_s10a;
 #[path = "locks_3q0n_s2.rs"]
 mod locks_3q0n_s2;
 #[path = "points_3q0n_s4c.rs"]

@@ -4,7 +4,7 @@
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Instant;
 
-use curvyo_connector_core::{ControllerCommand, ErrorCode, Event, Message};
+use curvyo_connector_core::{ControllerCommand, ErrorCode, Event, Message, SettingsSource};
 
 use super::{Hub, Inner};
 
@@ -56,6 +56,20 @@ impl Hub {
                     settings,
                     table,
                     locks: inner.lock_list(),
+                    source: SettingsSource::Grbl,
+                    file: None,
+                    cause: None,
+                }
+            }
+            Event::FileSettingsRead { table, file, cause } => {
+                inner.known = table.clone();
+                Message::SettingsRead {
+                    settings: curvyo_connector_core::ControllerSettings::from_table(&table),
+                    table,
+                    locks: inner.lock_list(),
+                    source: SettingsSource::LinuxcncIni,
+                    file,
+                    cause,
                 }
             }
             Event::SettingsNotRead(text) => error(ErrorCode::NotRead, text),

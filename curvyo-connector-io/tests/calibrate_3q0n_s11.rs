@@ -81,6 +81,7 @@ fn write(c: &mut Connection, row: SettingWrite, reason: Option<WriteReason>) -> 
     c.send(&Message::WriteSettings {
         rows: vec![row],
         reason,
+        file_base: None,
     })
     .unwrap();
     let deadline = Instant::now() + WAIT;

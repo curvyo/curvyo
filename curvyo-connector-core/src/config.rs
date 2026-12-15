@@ -14,9 +14,10 @@ use crate::settings_table::SettingKey;
 /// `flow_control`; adrs PL30), 3 since `specs/0173` (the kind `grbl-tcp`, the key `advertise`), 4
 /// since `specs/qg91-machine-heads` slice 4 (`[[addons]]`, ADR gy9m R1), 5 since `specs/3q0n` slice 2
 /// (`[locks]`, ADR xw54), 6 since `specs/3q0n` slice 4c (a point lock key, ADR sznq), 7 since
-/// `specs/3q0n` slice 6 (`[[inputs]]`, ADR 2sak).
+/// `specs/3q0n` slice 6 (`[[inputs]]`, ADR 2sak), 8 since `specs/3q0n` slice 10a (the kind
+/// `linuxcnc-rsh`, an `ini:` lock key, ADR rgmg).
 /// A writer sets a file's format with [`ConnectorConfig::with_needed_format`], not to this.
-pub const CONFIG_FORMAT: u32 = 7;
+pub const CONFIG_FORMAT: u32 = 8;
 /// The longest host name or address of a `grbl-tcp` controller, in bytes (RFC 1035).
 pub const MAX_HOST_BYTES: usize = 253;
 /// The longest connector name and owner label, in characters (A16).
@@ -176,6 +177,21 @@ pub enum ControllerConfig {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         device: Option<String>,
     },
+    /// `LinuxCNC` over `linuxcncrsh` (ADR rgmg): its settings are the INI file `ini` on this host,
+    /// Stop is the only motion message it takes.
+    LinuxcncRsh {
+        /// The host `linuxcncrsh` listens on; the loopback address when left out.
+        #[serde(
+            default = "default_rsh_host",
+            skip_serializing_if = "is_default_rsh_host"
+        )]
+        host: String,
+        /// Its TCP port.
+        port: u32,
+        /// The machine's INI file on the connector's host; without it the settings stay unread.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ini: Option<String>,
+    },
     /// The fake controller: nothing moves.
     Fake {
         /// Its pace.
@@ -230,6 +246,15 @@ pub fn network_address(host: &str, port: u32) -> String {
     } else {
         format!("{host}:{port}")
     }
+}
+
+fn default_rsh_host() -> String {
+    "127.0.0.1".to_owned()
+}
+
+#[allow(clippy::ptr_arg)] // serde's `skip_serializing_if` passes a reference to the field
+fn is_default_rsh_host(host: &String) -> bool {
+    host == "127.0.0.1"
 }
 
 fn default_baud() -> u32 {
@@ -357,12 +382,19 @@ impl ConnectorConfig {
     pub fn needed_format(&self) -> u32 {
         let by_controller = match self.controller {
             ControllerConfig::GrblTcp { .. } => 3,
+            ControllerConfig::LinuxcncRsh { .. } => 8,
             ControllerConfig::HpglSerial { .. } | ControllerConfig::GpglUsb { .. } => 2,
             _ => 1,
         };
         let by_keys = if self.advertise { 1 } else { 3 };
         let by_addons = if self.addons.is_empty() { 1 } else { 4 };
-        let by_locks = if self.locks.keys().any(SettingKey::is_point) {
+        let by_locks = if self
+            .locks
+            .keys()
+            .any(|k| matches!(k.kind(), crate::settings_source::KeyKind::Ini { .. }))
+        {
+            8
+        } else if self.locks.keys().any(SettingKey::is_point) {
             6
         } else if self.locks.is_empty() {
             1
@@ -434,6 +466,37 @@ fn check_port(port: &str) -> Result<(), ConfigError> {
     Ok(())
 }
 
+/// Checks the INI path of a `linuxcnc-rsh` controller: absolute, no `..` part, no control
+/// character, at most [`MAX_PORT_BYTES`] bytes (ADR rgmg decision 5: the one file the connector
+/// may replace is the one configured here).
+pub(crate) fn check_ini_path(path: &str) -> Result<(), ConfigError> {
+    let field = "controller.ini";
+    if path.len() > MAX_PORT_BYTES {
+        return Err(fault(
+            field,
+            format!("has more than {MAX_PORT_BYTES} bytes"),
+        ));
+    }
+    if path.chars().any(char::is_control) {
+        return Err(fault(field, "has a control character".to_owned()));
+    }
+    if !path.starts_with('/') && !is_windows_absolute(path) {
+        return Err(fault(field, "is not an absolute path".to_owned()));
+    }
+    if path.split(['/', '\\']).any(|part| part == "..") {
+        return Err(fault(field, "has a .. part".to_owned()));
+    }
+    if path.ends_with(['/', '\\']) {
+        return Err(fault(field, "names a folder, not a file".to_owned()));
+    }
+    Ok(())
+}
+
+fn is_windows_absolute(path: &str) -> bool {
+    let b = path.as_bytes();
+    b.len() > 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/')
+}
+
 /// Checks the host of a `grbl-tcp` controller: 1 to [`MAX_HOST_BYTES`] bytes, no whitespace or
 /// control character, no `:port` suffix; a bare IPv6 literal is allowed, a zone id is not.
 pub(crate) fn check_host(host: &str) -> Result<(), ConfigError> {
@@ -468,8 +531,14 @@ pub(crate) fn check_host(host: &str) -> Result<(), ConfigError> {
 
 impl ControllerConfig {
     /// Every kind, as the `kind` key spells it (`connector.toml`, ADR 0071).
-    pub const KINDS: [&'static str; 5] =
-        ["grbl-serial", "grbl-tcp", "hpgl-serial", "gpgl-usb", "fake"];
+    pub const KINDS: [&'static str; 6] = [
+        "grbl-serial",
+        "grbl-tcp",
+        "hpgl-serial",
+        "gpgl-usb",
+        "fake",
+        "linuxcnc-rsh",
+    ];
 
     /// This configuration's kind, as the `kind` key spells it: an exhaustive match, so a new
     /// variant must name its place in [`Self::KINDS`].
@@ -481,6 +550,7 @@ impl ControllerConfig {
             Self::HpglSerial { .. } => 2,
             Self::GpglUsb { .. } => 3,
             Self::Fake { .. } => 4,
+            Self::LinuxcncRsh { .. } => 5,
         };
         Self::KINDS[at]
     }
@@ -520,6 +590,11 @@ impl ControllerConfig {
             Self::HpglSerial { port, baud, .. } => {
                 check_port(port)?;
                 check_range("controller.baud", *baud, 1, MAX_BAUD)
+            }
+            Self::LinuxcncRsh { host, port, ini } => {
+                check_host(host)?;
+                check_range("controller.port", *port, 1, 65_535)?;
+                ini.as_deref().map_or(Ok(()), check_ini_path)
             }
             Self::GpglUsb { device } => match device {
                 Some(device) if usb_ids(device).is_none() => Err(fault(
@@ -579,6 +654,9 @@ impl ControllerConfig {
             } => format!("HPGL cutter on {port}, {baud} baud, {}", flow_control.key()),
             Self::GpglUsb { device: Some(d) } => format!("GP-GL cutter on USB {d}"),
             Self::GpglUsb { device: None } => "GP-GL cutter on USB".to_owned(),
+            Self::LinuxcncRsh { host, port, .. } => {
+                format!("LinuxCNC on {}", network_address(host, *port))
+            }
             Self::Fake { .. } => "Fake controller: nothing moves".to_owned(),
         }
     }
@@ -780,10 +858,10 @@ mod tests {
         assert_eq!(usb_ids("0b4d:1137"), Some((0x0b4d, 0x1137)));
         assert_eq!(usb_ids("0b4d-1137"), None);
         let mut newer = config;
-        newer.format = 8;
+        newer.format = 9;
         assert_eq!(
             newer.validate().unwrap_err().to_string(),
-            "format: 8 was written by a newer version (this one reads 1 to 7)"
+            "format: 9 was written by a newer version (this one reads 1 to 8)"
         );
     }
 

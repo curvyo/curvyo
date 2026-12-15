@@ -12,6 +12,7 @@ use crate::axis_values::{Acceleration, AxisValues};
 use crate::jog::Feed;
 use crate::message::ControllerSettings;
 use crate::millimetres::Millimetres;
+use crate::settings_source::{INI_PREFIX, KeyKind, is_ini_word};
 
 /// Half of GRBL's last printed digit (three decimals): two numbers closer than this are one value,
 /// so `0.010` and `0.01` do not differ.
@@ -27,7 +28,7 @@ pub const MAX_WRITE_ROWS: usize = 200;
 /// Why a key, a text or a value is refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SettingError {
-    /// Not `$<n>` or `<n>` with `n` from 0 to 65535.
+    /// Not `$<n>`, `<n>` with `n` from 0 to 65535, a point or `ini:SECTION.NAME`.
     #[error("{0:?} is not a setting number")]
     Key(String),
     /// A value text with a control character, or over 255 bytes.
@@ -69,10 +70,40 @@ impl SettingKey {
         Self(ACTIVE_SYSTEM.to_owned())
     }
 
-    /// Whether this is a point lock key and not a `$<n>` setting.
+    /// The key of the INI key `name` in `section` (both upper case): `ini:AXIS_X.MAX_VELOCITY`.
+    /// Anything else than upper case, digits and `_` is not a key; use [`SettingKey::from_str`].
+    #[must_use]
+    pub fn of_ini(section: &str, name: &str) -> Self {
+        Self(format!("{INI_PREFIX}{section}.{name}"))
+    }
+
+    /// What the key names, from its text alone.
+    #[must_use]
+    pub fn kind(&self) -> KeyKind {
+        if let Some(rest) = self.0.strip_prefix(INI_PREFIX) {
+            let (section, name) = rest.split_once('.').unwrap_or((rest, ""));
+            return KeyKind::Ini {
+                section: section.to_owned(),
+                name: name.to_owned(),
+            };
+        }
+        if self.0 == ACTIVE_SYSTEM {
+            return KeyKind::ActiveSystem;
+        }
+        if let Some(n) = self.number() {
+            return KeyKind::Dollar(n);
+        }
+        // invariant: a key is built only by `FromStr` or the constructors, so a text that is
+        // neither of the above is a point name.
+        self.0
+            .parse::<crate::points::PointKey>()
+            .map_or(KeyKind::ActiveSystem, KeyKind::Point)
+    }
+
+    /// Whether this is a point lock key (a stored position or the active system), not a setting.
     #[must_use]
     pub fn is_point(&self) -> bool {
-        self.number().is_none()
+        matches!(self.kind(), KeyKind::Point(_) | KeyKind::ActiveSystem)
     }
 
     /// The number of a `$<n>` key.
@@ -93,6 +124,14 @@ impl FromStr for SettingKey {
 
     fn from_str(text: &str) -> Result<Self, SettingError> {
         let name = text.trim();
+        if let Some(rest) = name.strip_prefix(INI_PREFIX) {
+            return match rest.split_once('.') {
+                Some((section, key)) if is_ini_word(section) && is_ini_word(key) => {
+                    Ok(Self::of_ini(section, key))
+                }
+                _ => Err(SettingError::Key(text.to_owned())),
+            };
+        }
         if name == ACTIVE_SYSTEM {
             return Ok(Self::active_system());
         }

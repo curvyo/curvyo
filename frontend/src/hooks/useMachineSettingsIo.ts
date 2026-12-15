@@ -19,6 +19,9 @@ export interface SettingsIo {
   read: () => Promise<void>;
   /** Sends the rows of `request` (the session's `{"rows":[..]}`) to the controller. */
   write: (request: "settings" | "setup") => Promise<void>;
+  /** Write on a file source opens the diff; false when the table is not a file or nothing changed. */
+  review: () => boolean;
+  closeReview: () => void;
   load: () => Promise<void>;
   save: () => Promise<void>;
 }
@@ -38,7 +41,18 @@ export function useMachineSettingsIo(profileId: string, name: string, address: s
     );
     if (answer.kind === "read") {
       send((s) =>
-        s.machine_settings_take_read(profileId, JSON.stringify({ settings: answer.settings, table: answer.table ?? {}, locks: answer.locks ?? [] }), Date.now()),
+        s.machine_settings_take_read(
+          profileId,
+          JSON.stringify({
+            settings: answer.settings,
+            table: answer.table ?? {},
+            locks: answer.locks ?? [],
+            source: answer.source ?? "grbl",
+            file: answer.file ?? null,
+            cause: answer.cause ?? null,
+          }),
+          Date.now(),
+        ),
       );
     } else {
       send((s) => s.machine_settings_failed(profileId, readFailure(answer) ?? ""));
@@ -48,17 +62,22 @@ export function useMachineSettingsIo(profileId: string, name: string, address: s
     const text = machines.withSession((s) =>
       which === "setup" ? s.machine_setup_write_request(profileId) : s.machine_settings_write_request(profileId),
     );
-    const request = JSON.parse(text ?? "{}") as { rows?: unknown[] };
+    const request = JSON.parse(text ?? "{}") as { rows?: unknown[]; file_base?: string };
     if (!request.rows) return;
     send((s) => s.machine_settings_busy(profileId, "writing"));
     const answer = await invoke<WriteAnswer>("connector_write_settings", {
       profileId,
       address,
       rows: request.rows,
+      fileBase: request.file_base ?? null,
     }).catch((): WriteAnswer => ({ kind: "failed", message: "" }));
     if (answer.kind === "written") {
       send((s) =>
-        s.machine_settings_take_written(profileId, JSON.stringify({ results: answer.results, table: answer.table }), Date.now()),
+        s.machine_settings_take_written(
+          profileId,
+          JSON.stringify({ results: answer.results, table: answer.table, file: answer.file ?? null }),
+          Date.now(),
+        ),
       );
     } else {
       send((s) => s.machine_settings_failed(profileId, writeFailure(answer) ?? ""));
@@ -88,5 +107,7 @@ export function useMachineSettingsIo(profileId: string, name: string, address: s
       send((s) => s.machine_settings_failed(profileId, "The file could not be saved."));
     });
   };
-  return { send, read, write, load, save };
+  const review = () => send<boolean>((s) => s.machine_settings_review_open(profileId)) === true;
+  const closeReview = () => void send((s) => s.machine_settings_review_close(profileId));
+  return { send, read, write, review, closeReview, load, save };
 }

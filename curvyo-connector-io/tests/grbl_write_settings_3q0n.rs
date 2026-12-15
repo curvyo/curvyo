@@ -39,7 +39,14 @@ fn answer(c: &mut Connection, request: &Message) -> Message {
 }
 
 fn write(c: &mut Connection, rows: Vec<SettingWrite>) -> Message {
-    answer(c, &Message::WriteSettings { rows, reason: None })
+    answer(
+        c,
+        &Message::WriteSettings {
+            rows,
+            reason: None,
+            file_base: None,
+        },
+    )
 }
 
 /// The virtual GRBL starts with laser mode off; the connector writes it on, as a maker would.
@@ -67,7 +74,7 @@ fn s1_c06_the_connector_sends_exactly_the_changed_rows() {
             panic!("not read");
         };
         let already = value(&table, 112);
-        let Message::SettingsWritten { results, table } = write(
+        let Message::SettingsWritten { results, table, .. } = write(
             c,
             vec![
                 row("$110", "5000"),
@@ -102,7 +109,7 @@ fn s1_c06_the_connector_sends_exactly_the_changed_rows() {
 #[test]
 fn s1_c07_a_refusal_stops_the_write_with_the_controllers_words() {
     connected_with(false, |c, pty, _| {
-        let Message::SettingsWritten { results, table } = write(
+        let Message::SettingsWritten { results, table, .. } = write(
             c,
             vec![row("$110", "700"), row("$999", "1"), row("$111", "800")],
         ) else {

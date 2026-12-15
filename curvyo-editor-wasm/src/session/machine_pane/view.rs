@@ -115,6 +115,14 @@ pub struct PaneView {
     /// The Program group (slice 3, UX 4): profile data of a laser or CNC machine, shown whether
     /// or not the table was read; `None` for a machine of another family.
     pub program: Option<crate::session::machines::program::ProgramView>,
+    /// Where the table is from: `grbl` or `linuxcnc_ini`.
+    pub source: curvyo_connector_core::SettingsSource,
+    /// A quiet line of cause: a file source without rows (UX 19.5).
+    pub info: Option<String>,
+    /// The diff in place of the table, when it is open (UX 19.4).
+    pub review: Option<super::file_source::ReviewView>,
+    /// The state line "Takes effect after `LinuxCNC` restarts", once a row was written.
+    pub restart_line: Option<&'static str>,
 }
 
 /// The highest axis count a read shows: X, Y, Z, and A, B, C where grblHAL answered them.
@@ -229,7 +237,9 @@ pub(super) fn build(model: &SettingsModel, link: &Link) -> PaneView {
     let read = model.read.as_ref();
     // Nothing is shown, and nothing can be written, before a read: the rows to write are the
     // edits against what was read (`base`).
-    let groups = if read.is_some() {
+    let groups = if read.is_some() && model.is_file() {
+        model.file_groups(link.owner)
+    } else if read.is_some() {
         groups_of(model, link.owner, axes_of(model))
     } else {
         Vec::new()
@@ -267,6 +277,14 @@ pub(super) fn build(model: &SettingsModel, link: &Link) -> PaneView {
             })
             .flatten(),
         program: None,
+        source: model.source,
+        info: model
+            .cause
+            .clone()
+            .filter(|c| c == curvyo_connector_core::NEEDS_ADAPTER),
+        review: model.review_view(link),
+        restart_line: (model.is_file() && !model.restart.is_empty())
+            .then_some("Takes effect after LinuxCNC restarts"),
     }
 }
 
@@ -283,7 +301,11 @@ fn bar(model: &SettingsModel, link: &Link, write_count: usize) -> Bar {
                 .then(|| "Everything locked".to_owned())
         })
         .or_else(|| (write_count == 0).then(|| "Nothing changed".to_owned()));
-    let can_save = model.read.is_some() || !model.edits.is_empty();
+    let can_save = if model.is_file() {
+        model.file.is_some()
+    } else {
+        model.read.is_some() || !model.edits.is_empty()
+    };
     Bar {
         read: Control {
             enabled: read_cause.is_none(),
@@ -296,7 +318,7 @@ fn bar(model: &SettingsModel, link: &Link, write_count: usize) -> Bar {
             cause: write_cause,
         }),
         write_count,
-        load: link.owner,
+        load: link.owner && !model.is_file(),
         save: Control {
             enabled: can_save,
             busy: false,

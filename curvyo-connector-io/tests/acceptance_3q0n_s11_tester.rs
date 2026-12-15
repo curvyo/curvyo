@@ -352,7 +352,14 @@ fn ask(c: &mut Connection, message: &Message) -> Message {
 }
 
 fn write(c: &mut Connection, rows: Vec<SettingWrite>) -> Message {
-    ask(c, &Message::WriteSettings { rows, reason: None })
+    ask(
+        c,
+        &Message::WriteSettings {
+            rows,
+            reason: None,
+            file_base: None,
+        },
+    )
 }
 
 fn read(c: &mut Connection) -> SettingsTable {
@@ -496,6 +503,7 @@ fn cal_write(c: &mut Connection, new: &str, base: Option<&str>) -> Message {
         &Message::WriteSettings {
             rows: vec![row],
             reason: Some(WriteReason::Calibration),
+            file_base: None,
         },
     )
 }
@@ -696,6 +704,7 @@ fn s11_c8_hostile_values_do_not_reach_the_controller() {
             &Message::WriteSettings {
                 rows: vec![row],
                 reason: Some(WriteReason::Calibration),
+                file_base: None,
             },
         );
         std::thread::sleep(Duration::from_millis(100));

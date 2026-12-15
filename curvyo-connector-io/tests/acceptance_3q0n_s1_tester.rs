@@ -53,11 +53,18 @@ fn read(c: &mut Connection) -> SettingsTable {
 }
 
 fn write(c: &mut Connection, rows: Vec<SettingWrite>) -> Message {
-    answer(c, &Message::WriteSettings { rows, reason: None })
+    answer(
+        c,
+        &Message::WriteSettings {
+            rows,
+            reason: None,
+            file_base: None,
+        },
+    )
 }
 
 fn written(m: Message) -> (Vec<(String, WriteOutcome)>, SettingsTable) {
-    let Message::SettingsWritten { results, table } = m else {
+    let Message::SettingsWritten { results, table, .. } = m else {
         panic!("not written: {m:?}")
     };
     (

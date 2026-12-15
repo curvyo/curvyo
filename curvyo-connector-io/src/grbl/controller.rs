@@ -695,7 +695,7 @@ impl Controller for GrblController {
                 at,
             ),
             ControllerCommand::ReadSettings => self.read_settings(),
-            ControllerCommand::WriteSettings { rows } => self.write_settings(rows),
+            ControllerCommand::WriteSettings { rows, .. } => self.write_settings(rows),
         }
         std::mem::take(&mut self.events)
     }

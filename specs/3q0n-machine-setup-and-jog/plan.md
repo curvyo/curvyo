@@ -593,3 +593,53 @@ and `tests/probe_3q0n_s16.rs` (C13 end to end), `curvyo-app/src/connector_probe.
 The rework (task 9): `curvyo-connector-io/tests/probe_modal_3q0n_s16.rs` (C4 modal state, C8 `$G` first, refused, locked),
 `tests/tool_change_3q0n_s7.rs` (S7-C9 `G90` after the parked failure), `machine_pane/probe_tests.rs` (C10 later leg, plan row,
 `work_offset` semantics, the ten-minute expiry), `frontend/tests/probe_checklist_3q0n.test.ts` (C10 checklist).
+
+## Slice 10a: LinuxCNC as a controller kind for settings (ADR rgmg)
+
+Built on the `Controller` trait (a fifth implementation, no new trait) and slice 1's table, Write path, locks and `admin.log`. The new
+seam is the enum `SettingsSource { Grbl, LinuxcncIni }` with `KeyKind` (two implementations: the `$` table and the INI file). No new crate,
+no new dependency (`sha2` is already in `curvyo-connector-io`), project `format_version` untouched, connector config format 8.
+
+### Decisions
+
+1. **INI syntax from the LinuxCNC documentation** ("INI configuration"): `#` and `;` start comment lines only, a `#` after a value is part of the
+   value, the value is everything after the first non-blank after `=`, a trailing backslash continues a value, `#INCLUDE` lines stay opaque.
+   **Proposals:** a key that stands twice (or in two blocks of one section name) and a continued value are rows to read, never to write; names are read
+   upper case; a key outside a section, without `=`, over 255 bytes or with other characters than letters, digits and `_` has no row.
+2. **Fixtures are written for Curvyo** (LinuxCNC's sample configurations are GPL, not copied): `tests/fixtures/linuxcnc/` with a README that cites
+   the documentation page (it carries no licence text) and lists the syntax cases each file exercises. The spec's "a real one" is replaced by this.
+3. **Path rules (Proposal, the ADR names none):** the one file is the configured `ini` path (config validation: absolute, no `..` part, no control
+   character); a write refuses when that path is a symbolic link (the rename would replace the link); backup folder and temp file are Curvyo's names.
+4. **The controller exists from the start** (as the fake one), because the settings are a file and need no link; `linuxcncrsh` is the link that
+   comes and goes (`Controller::link`), a lost link keeps the controller and writes no byte (no GRBL reset byte). `open_failed` does not turn the
+   machine to `NoController` for it.
+5. **Stop-only gate in the hub** (`hub/stop_only.rs`): `Stop` goes to the controller (`set abort`), every motion, point and job message is
+   `NotForController` ("Not for LinuxCNC yet") before the job machine, no byte.
+6. **Refusal while on or running** from the facts the replies reported; a machine that reported nothing (LinuxCNC not running) does not refuse.
+7. **`curvyoctl`:** `set` and `import` print the diff and write only with `--yes`; `diff -f` and `import -f` take an INI text of the same syntax and change
+   only the numeric mapped keys both files have (Proposal: the ADR names no import format).
+8. **Unverified until simulator issue 57:** every `linuxcncrsh` spelling and reply shape (`rsh.rs`, `status.rs`), the fact field names, whether
+   `[AXIS_x]` or `[JOINT_n]` is enforced, the TRAJ and SPINDLE key names of the catalogue. Tested only against our own parsing.
+
+### Tasks
+
+- [x] 1. core: `settings_source.rs` (`SettingsSource`, `KeyKind`, `ini:` keys, `is_point` fixed so an INI key is never a point; `needed_format` 8) (S10a-C2, C6, C12).
+- [x] 2. core: `ini/` (parse, `rows`, `apply`, `unified_diff`, `FileHash`, `SettingsFile`) with goldens `tests/fixtures/linuxcnc/` (LF and CRLF) (S10a-C2, C3, C4).
+- [x] 3. core: `settings_catalogue_ini.rs` (names, groups, units, ranges), `out_of_range` for INI keys (S10a-C2, C6).
+- [x] 4. core: messages (`SettingsRead.source/file/cause`, `WriteSettings.file_base`, `SettingsWritten.file`), `ErrorCode::NotForController`, events, config kind `linuxcnc-rsh` and format 8, `facts.rs` (S10a-C1, C5, C7, C8, C9).
+- [x] 5. connector-io: `settings_file.rs` (`FileSystem` trait, `RealFs`, `IniStore`: hash check, verified backup, atomic replace, symlink refusal) tested with a failing double at every step (S10a-C5).
+- [x] 6. connector-io: `linuxcnc/` (controller, `rsh.rs`, `status.rs`), `controllers.rs` arm, `ControllerChoice::Linuxcnc`, link endpoint, hub routing, `stop_only`, `admin.log` line (S10a-C1, C5 to C9).
+- [x] 7. ctl: `settings get|set|export|import|diff` on INI keys, `--yes` (S10a-C10).
+- [x] 8. app, editor-wasm, frontend: the file source in the Settings tab: groups, the diff in place of the table, Confirm, "after restart", Other keys (S10a-C2, C4, C7, C12).
+- [ ] 9. **Not built:** S10a-C11 and the live half of C8 (`[sim #57]`: not covered: simulator not integrated); facts are parsed (`status.rs`) but not yet put into the `Status` message or the guide's rows;
+  the app's status does not say that `linuxcncrsh` is unreachable; the review shows the backup's folder, not its exact name; `#INCLUDE`d keys are listed in core (`IniDoc::includes`) but not shown.
+
+### Rework after the tester (slice 10a)
+
+Rules (**Proposal**, vetoable at the demo): a file key is writable only when the catalogue maps it as a number AND its value in the file is a plain number (`ini::fate`, one judgement for the panel's diff, `curvyoctl` and the connector; a value followed by other text, as `5 # fast`, is read-only and the line is never touched); a diff shows only what will be written (numbers compared with the catalogue's tolerance, `30` = `30.0`); a failed backup write is removed; a leading byte order mark is skipped for parsing and kept on write; `WriteSettings` for a file without `file_base` is refused; while the link to `linuxcncrsh` is up a write needs a machine state reported within `STATUS_FRESH` ("LinuxCNC has not reported its state."), with the link down it is allowed.
+
+### Validation (slice 10a)
+
+Tests are named `s10a_cNN_...`: `curvyo-connector-core/tests/linuxcnc_ini_3q0n_s10a.rs` and `src/facts.rs`, `src/ini/tests.rs` (C2, C3, C8, seam, config),
+`curvyo-connector-io/tests/linuxcnc_3q0n_s10a.rs` (C1, C4 to C9, C12), `curvyo-connector-ctl/tests/linuxcnc_3q0n_s10a.rs` (C10),
+`curvyo-editor-wasm/src/session/machine_pane/file_source_tests.rs` (C2, C4, C6, C7), `frontend/tests/linuxcnc_3q0n_s10a.test.ts` (C4).

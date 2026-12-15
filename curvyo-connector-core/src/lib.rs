@@ -19,12 +19,14 @@ mod config;
 mod count;
 mod dialect;
 pub mod dns_sd;
+pub mod facts;
 mod fire_test;
 mod focus;
 mod frame_text;
 pub mod gcode_line;
 mod gcode_words;
 mod handshake;
+pub mod ini;
 mod input_config;
 mod input_event;
 mod input_restart;
@@ -47,7 +49,9 @@ mod restart;
 mod send_watch;
 mod service;
 mod settings_catalogue;
+mod settings_catalogue_ini;
 mod settings_lock;
+mod settings_source;
 mod settings_table;
 mod settings_text;
 mod settings_units;
@@ -140,10 +144,14 @@ pub use service::{
 pub use settings_catalogue::{
     CATALOGUE, CatalogueEntry, Editor, Group, Unit, entry_of, grouped, out_of_range,
 };
+pub use settings_catalogue_ini::{
+    INI_CATALOGUE, IniCatalogueEntry, ini_entry_of, ini_section_words,
+};
 pub use settings_lock::{
     APP_SOFTWARE, ArmChange, CTL_SOFTWARE, ClientKind, HOOK_SOFTWARE, LockChange, LockEntry,
     MAX_LOCK_AT, MAX_LOCK_BY, MAX_LOCKS, SettingLock, arm_change, is_host_local, lock_change,
 };
+pub use settings_source::{INI_PREFIX, KeyKind, NEEDS_ADAPTER, SettingsSource, is_ini_word};
 pub use settings_table::{
     MAX_WRITE_ROWS, SETTING_TOLERANCE, SettingError, SettingKey, SettingResult, SettingText,
     SettingWrite, SettingsTable, WriteOutcome, WriteValue, check_rows, same,

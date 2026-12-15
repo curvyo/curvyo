@@ -92,6 +92,7 @@ fn s2_c01_the_lock_messages_and_the_locked_result_match_their_goldens() {
                     },
                 ],
                 table,
+                file: None,
             },
         ),
     ];
@@ -118,6 +119,7 @@ fn s2_c03_a_member_may_not_write_or_lock_but_does_everything_else_as_before() {
         Message::WriteSettings {
             rows: Vec::new(),
             reason: None,
+            file_base: None,
         },
         Message::LockSettings {
             keys: Vec::new(),
@@ -258,7 +260,7 @@ fn s2_c09_locks_in_the_configuration_raise_the_format_to_five() {
     // A format 4 file with a lock is the one an older version cannot read; this version names
     // nothing newer than 5.
     let mut newer = locked.clone();
-    newer.format = 8;
+    newer.format = 9;
     assert!(
         newer
             .validate()

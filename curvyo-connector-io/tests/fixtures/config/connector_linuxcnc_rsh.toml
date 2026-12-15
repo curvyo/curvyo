@@ -1,0 +1,10 @@
+format = 8
+name = "mill"
+
+[controller]
+kind = "linuxcnc-rsh"
+port = 5007
+ini = "/home/cnc/linuxcnc/configs/mill/mill.ini"
+
+[locks]
+"ini:AXIS_X.MAX_VELOCITY" = {}

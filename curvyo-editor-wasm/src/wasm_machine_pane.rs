@@ -82,6 +82,17 @@ impl WasmSession {
         self.session.machine_settings_write_request(id)
     }
 
+    /// Write on a file source opens the diff in place of the table; false when it does not (GRBL,
+    /// nothing changed, rows that cannot go into the file).
+    pub fn machine_settings_review_open(&mut self, id: &str) -> bool {
+        self.session.machine_settings_review_open(id)
+    }
+
+    /// Back from the diff to the table; nothing was written.
+    pub fn machine_settings_review_close(&mut self, id: &str) {
+        self.session.machine_settings_review_close(id);
+    }
+
     /// The Jog tab of profile `id` as JSON: whether it exists, the family, the origin corner
     /// and whether the pad draws a Z column.
     pub fn machine_jog_view_json(&self, id: &str, link: &str) -> String {

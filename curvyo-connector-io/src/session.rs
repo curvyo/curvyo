@@ -485,6 +485,9 @@ impl Session {
 
     fn on_logged_in(&mut self, socket: &mut Socket, message: Message, peer: &Peer) -> bool {
         let now = Instant::now();
+        if let Some(answer) = self.hub.stop_only_answer(&message, now) {
+            return send(socket, answer);
+        }
         if starts_motion_or_job(&message) && self.hub.settings_write_in_flight() {
             // A start or a move between two setting lines would take their `ok`s.
             return send(
@@ -527,18 +530,11 @@ impl Session {
                     true
                 }
             },
-            Message::WriteSettings { rows, reason } => {
-                if let Err(e) = curvyo_connector_core::check_rows(&rows) {
-                    return send(socket, error(ErrorCode::Malformed, &e.to_string()));
-                }
-                match self.hub.write_settings(rows, reason, &peer.name, now) {
-                    crate::hub::WriteStart::Answer(answer) => send(socket, *answer),
-                    crate::hub::WriteStart::Wait(receiver) => {
-                        self.write_wait = Some(receiver);
-                        true
-                    }
-                }
-            }
+            Message::WriteSettings {
+                rows,
+                reason,
+                file_base,
+            } => self.on_write_settings(socket, (rows, reason, file_base), peer, now),
             Message::LockSettings { keys, all } => {
                 send(socket, self.hub.lock_settings(keys, all, peer, self.origin))
             }
@@ -579,6 +575,33 @@ impl Session {
                 answers
                     .into_iter()
                     .all(|m| send(socket, self.addon_form(m)))
+            }
+        }
+    }
+
+    /// `WriteSettings`: the rows are checked, then the hub takes them (or answers at once).
+    fn on_write_settings(
+        &mut self,
+        socket: &mut Socket,
+        (rows, reason, file_base): (
+            Vec<curvyo_connector_core::SettingWrite>,
+            Option<curvyo_connector_core::WriteReason>,
+            Option<curvyo_connector_core::ini::FileHash>,
+        ),
+        peer: &Peer,
+        now: Instant,
+    ) -> bool {
+        if let Err(e) = curvyo_connector_core::check_rows(&rows) {
+            return send(socket, error(ErrorCode::Malformed, &e.to_string()));
+        }
+        match self
+            .hub
+            .write_settings(rows, reason, file_base, &peer.name, now)
+        {
+            crate::hub::WriteStart::Answer(answer) => send(socket, *answer),
+            crate::hub::WriteStart::Wait(receiver) => {
+                self.write_wait = Some(receiver);
+                true
             }
         }
     }

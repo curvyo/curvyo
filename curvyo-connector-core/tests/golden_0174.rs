@@ -35,6 +35,9 @@ fn the_read_request_answer_and_errors_match_their_goldens() {
                 settings: ortur(),
                 table: curvyo_connector_core::SettingsTable::default(),
                 locks: Vec::new(),
+                source: curvyo_connector_core::SettingsSource::Grbl,
+                file: None,
+                cause: None,
             },
         ),
         (

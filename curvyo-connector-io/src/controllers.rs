@@ -64,6 +64,18 @@ pub fn controller_for(
             device: device.clone(),
             timing,
         }),
+        C::LinuxcncRsh { host, port, ini } => {
+            ControllerChoice::Linuxcnc(crate::hub::LinuxcncSettings {
+                tcp: crate::hub::TcpSettings {
+                    host: host.clone(),
+                    // invariant: `validate` holds the port to 1..=65535 before a choice is made.
+                    port: u16::try_from(*port).unwrap_or(u16::MAX),
+                    spindle: true,
+                    timing,
+                },
+                ini: ini.as_ref().map(std::path::PathBuf::from),
+            })
+        }
         C::Fake {
             lines_per_second,
             alarm_at_line,

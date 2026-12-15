@@ -354,6 +354,7 @@ fn every_error_code_is_fixed_by_the_golden_file() {
     let (points, arm) = points.split_at(1);
     let (arm, change) = arm.split_at(2);
     let (change, probe) = change.split_at(1);
+    let (probe, linuxcnc) = probe.split_at(1);
     assert_eq!(
         serde_json::to_string(old).unwrap(),
         fixture("errors/codes.json")
@@ -393,6 +394,10 @@ fn every_error_code_is_fixed_by_the_golden_file() {
     assert_eq!(
         serde_json::to_string(probe).unwrap(),
         fixture("errors/codes_3q0n_s16.json")
+    );
+    assert_eq!(
+        serde_json::to_string(linuxcnc).unwrap(),
+        fixture("errors/codes_3q0n_s10a.json")
     );
 }
 

@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use crate::grbl::Timing;
 use crate::grbl::controller::SAFETY;
-use crate::hub::{Hub, TcpSettings};
+use crate::hub::{Hub, LinuxcncSettings, TcpSettings};
 
 #[cfg(feature = "serial")]
 use crate::hub::SerialSettings;
@@ -41,6 +41,8 @@ pub(crate) enum Endpoint {
     Serial(SerialSettings),
     /// A TCP socket to a GRBL machine.
     Tcp(TcpSettings),
+    /// A `linuxcncrsh` socket; the controller exists already, the link only speaks for it.
+    Linuxcnc(LinuxcncSettings),
 }
 
 impl Endpoint {
@@ -50,6 +52,7 @@ impl Endpoint {
             #[cfg(feature = "serial")]
             Self::Serial(serial) => serial.port.clone(),
             Self::Tcp(tcp) => tcp.link_name(),
+            Self::Linuxcnc(l) => l.tcp.link_name(),
         }
     }
 
@@ -58,6 +61,7 @@ impl Endpoint {
             #[cfg(feature = "serial")]
             Self::Serial(serial) => serial.timing,
             Self::Tcp(tcp) => tcp.timing,
+            Self::Linuxcnc(l) => l.tcp.timing,
         }
     }
 
@@ -67,6 +71,7 @@ impl Endpoint {
             #[cfg(feature = "serial")]
             Self::Serial(serial) => serial.port.clone(),
             Self::Tcp(_) => "the network machine".to_owned(),
+            Self::Linuxcnc(_) => "LinuxCNC".to_owned(),
         }
     }
 
@@ -76,6 +81,8 @@ impl Endpoint {
             #[cfg(feature = "serial")]
             Self::Serial(serial) => serial.cutter.is_none(),
             Self::Tcp(_) => true,
+            // No GRBL reset byte into `linuxcncrsh`: nothing is written to a lost link (S10a-C9).
+            Self::Linuxcnc(_) => false,
         }
     }
 
@@ -84,6 +91,7 @@ impl Endpoint {
             #[cfg(feature = "serial")]
             Self::Serial(serial) => crate::serial_link::open(serial),
             Self::Tcp(tcp) => crate::tcp_link::open(tcp),
+            Self::Linuxcnc(l) => crate::tcp_link::open(&l.tcp),
         }
     }
 
@@ -93,6 +101,7 @@ impl Endpoint {
             #[cfg(feature = "serial")]
             Self::Serial(serial) => hub.attach_serial(serial, now),
             Self::Tcp(tcp) => hub.attach_tcp(tcp, now),
+            Self::Linuxcnc(l) => hub.attach_linuxcnc(l),
         }
     }
 }

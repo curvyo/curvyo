@@ -9,14 +9,15 @@ use curvyo_connector_core::{Event, LogLevel, StartRule, State};
 use curvyo_connector_core::ControllerConfig;
 
 use super::{
-    ControllerChoice, Exchange, Hub, HubMode, Inner, SerialSettings, TcpSettings, UsbSettings,
-    machine_for,
+    ControllerChoice, Exchange, Hub, HubMode, Inner, LinuxcncSettings, SerialSettings, TcpSettings,
+    UsbSettings, machine_for,
 };
 use crate::controller::Controller;
 use crate::fake_controller::FakeController;
 use crate::gpgl::GpglController;
 use crate::grbl::GrblController;
 use crate::hpgl::HpglController;
+use crate::linuxcnc::LinuxcncController;
 
 impl Hub {
     /// Lets the controller run up to `now` with nothing read (the fake controller's pace).
@@ -130,6 +131,27 @@ impl Hub {
         ));
     }
 
+    /// The `linuxcncrsh` socket opened: the controller, which exists since the configuration was
+    /// installed, speaks its hello and enable lines. A thread a new configuration replaced
+    /// attaches nothing.
+    pub fn attach_linuxcnc(&self, settings: &LinuxcncSettings) {
+        let mut inner = self.lock();
+        if inner.serial_port.as_deref() != Some(settings.tcp.link_name().as_str()) {
+            return;
+        }
+        if let Some(controller) = inner.controller.as_mut() {
+            controller.link(true);
+        }
+    }
+
+    /// The name backups are filed under: the configured name, else the host's.
+    pub(super) fn machine_name(&self, inner: &Inner) -> String {
+        match &inner.mode {
+            HubMode::Configured(c) => c.name.clone(),
+            _ => self.settings.connector_name.clone(),
+        }
+    }
+
     /// The USB thread claimed the cutter `device` (`vendor:product`): a GP-GL controller drives
     /// it. A thread that a new configuration replaced attaches nothing.
     pub fn attach_usb(&self, usb: &UsbSettings, device: &str) {
@@ -145,6 +167,19 @@ impl Hub {
     /// configuration replaced loses nothing.
     pub fn lose(&self, port: &str, notice: String, now: Instant) {
         let mut inner = self.lock();
+        let file_source = inner
+            .controller
+            .as_ref()
+            .is_some_and(|c| c.stop_only().is_some());
+        if inner.serial_port.as_deref() == Some(port) && file_source {
+            // LinuxCNC's settings are a file: the controller stays, only its link is gone.
+            let _ = inner.notices.send_at(LogLevel::Warn, notice);
+            if let Some(controller) = inner.controller.as_mut() {
+                controller.link(false);
+            }
+            inner.pending_write.clear();
+            return;
+        }
         if inner.serial_port.as_deref() == Some(port) && inner.controller.is_some() {
             let _ = inner.notices.send_at(LogLevel::Warn, notice);
             inner.pending_write.clear();
@@ -174,6 +209,14 @@ impl Hub {
     pub fn open_failed(&self, port: &str, detail: String, now: Instant) {
         let mut inner = self.lock();
         if inner.serial_port.as_deref() != Some(port) {
+            return;
+        }
+        if inner
+            .controller
+            .as_ref()
+            .is_some_and(|c| c.stop_only().is_some())
+        {
+            // The settings of a file source stand without the link; the machine stays Idle.
             return;
         }
         self.apply(
@@ -207,7 +250,8 @@ impl Hub {
         inner.machine = machine_for(choice, rule, require_home);
         inner.machine.restore(kept);
         Self::fail_read(inner);
-        inner.controller = fake_of(choice);
+        let name = self.machine_name(inner);
+        inner.controller = controller_of(choice, &self.settings.state_dir, &name);
         inner.serial_port = serial_port_of(choice);
         inner.pending_write.clear();
         inner.job_name.clear();
@@ -235,15 +279,33 @@ pub(super) fn serial_port_of(choice: &ControllerChoice) -> Option<String> {
         ControllerChoice::Serial(serial) => Some(serial.port.clone()),
         ControllerChoice::Tcp(tcp) => Some(tcp.link_name()),
         ControllerChoice::Usb(usb) => Some(usb.link_name()),
+        ControllerChoice::Linuxcnc(l) => Some(l.tcp.link_name()),
         _ => None,
     }
 }
 
-pub(super) fn fake_of(choice: &ControllerChoice) -> Option<Box<dyn Controller>> {
+/// The controller a choice has from the start: the fake one, and `LinuxCNC`'s, whose settings
+/// need no link. The others appear when their link opens.
+pub(super) fn controller_of(
+    choice: &ControllerChoice,
+    state_dir: &std::path::Path,
+    machine: &str,
+) -> Option<Box<dyn Controller>> {
     match choice {
         ControllerChoice::Fake(f) => Some(Box::new(FakeController::new(
             f.lines_per_second,
             f.alarm_at_line,
+        ))),
+        ControllerChoice::Linuxcnc(l) => Some(Box::new(LinuxcncController::new(
+            &l.tcp.link_name(),
+            l.ini.as_ref().map(|ini| {
+                crate::settings_file::IniStore::new(
+                    Box::new(crate::settings_file::RealFs),
+                    ini.clone(),
+                    crate::linuxcnc::backup_dir(state_dir, machine),
+                )
+            }),
+            crate::linuxcnc::utc_stamp(),
         ))),
         _ => None,
     }

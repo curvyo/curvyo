@@ -44,6 +44,16 @@ impl Group {
             Self::Other => "Other $ settings",
         }
     }
+
+    /// The heading of the group Other for the table of `source`.
+    #[must_use]
+    pub const fn other_name(source: crate::settings_source::SettingsSource) -> &'static str {
+        if source.is_file() {
+            "Other keys"
+        } else {
+            "Other $ settings"
+        }
+    }
 }
 
 /// The unit of a setting's number.
@@ -51,6 +61,8 @@ impl Group {
 pub enum Unit {
     /// mm/min.
     MmPerMin,
+    /// mm/s (a `LinuxCNC` velocity, per second).
+    MmPerS,
     /// mm/s².
     MmPerS2,
     /// mm.
@@ -73,6 +85,7 @@ impl Unit {
     pub const fn label(self) -> &'static str {
         match self {
             Self::MmPerMin => "mm/min",
+            Self::MmPerS => "mm/s",
             Self::MmPerS2 => "mm/s²",
             Self::Mm => "mm",
             Self::StepsPerMm => "steps/mm",
@@ -313,7 +326,7 @@ impl CatalogueEntry {
             (_, Unit::Rpm) => SettingValue::Rpm(Rpm(v)),
             (_, Unit::Ms) => SettingValue::Milliseconds(Milliseconds(v)),
             (_, Unit::Us) => SettingValue::Microseconds(Microseconds(v)),
-            (_, Unit::None) => SettingValue::Plain(v),
+            (_, Unit::MmPerS | Unit::None) => SettingValue::Plain(v),
         })
     }
 }
@@ -323,6 +336,13 @@ impl CatalogueEntry {
 /// refused here: the controller judges it.
 #[must_use]
 pub fn out_of_range(key: &SettingKey, value: &WriteValue) -> Option<String> {
+    if key.kind().source().is_file() {
+        // Only the numeric keys the catalogue maps are written; any other key of a file is read-only.
+        return match crate::settings_catalogue_ini::ini_entry_of(key) {
+            Some(entry) => entry.check(value.as_str()).err(),
+            None => Some(crate::ini::NOT_NUMERIC.to_owned()),
+        };
+    }
     entry_of(key)?.check(value.as_str()).err()
 }
 
