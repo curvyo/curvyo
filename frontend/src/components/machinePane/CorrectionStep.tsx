@@ -5,6 +5,7 @@
 import { Check, House, Lock, LocateFixed, TriangleAlert, Upload } from "lucide-react";
 import { useEffect, useRef } from "react";
 
+import { isPositiveNumber } from "@/lib/fieldUnitRoom";
 import { EntryField } from "@/components/panel/EntryField";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -64,7 +65,7 @@ export function CorrectionStep({
             inputMode="decimal"
             onSubmit={(text) => {
               onAgain(text);
-              return /^[0-9][0-9,]*\.?[0-9]*$/.test(text.trim()) && Number(text.replace(/,/g, "")) > 0 ? "committed" : "invalid:e";
+              return isPositiveNumber(text) ? "committed" : "invalid:e";
             }}
           />
         </div>

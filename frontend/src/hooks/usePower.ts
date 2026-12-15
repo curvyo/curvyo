@@ -16,6 +16,8 @@ export interface Power {
   view: PowerView | null;
   /** Sends one event of the step. */
   send: (event: Record<string, unknown>) => void;
+  /** The view as the session holds it now, after an event just sent (the drawn `view` is older). */
+  fresh: () => PowerView | null;
   /** The footer Stop: ends a step that fires. */
   stop: () => void;
   /** Place a ramp: the Test grid tool takes over the canvas; the refusal, empty when armed. */
@@ -89,6 +91,7 @@ export function usePower(profileId: string, address: string, model: MachineContr
   return {
     view,
     send: (event) => void tell(event),
+    fresh: () => decodePower(machinesRef.current.powerView(profileId, ctxRef.current)),
     stop: () => modelRef.current.command("stop"),
     placeRamp: () => machinesRef.current.placeRamp(profileId),
   };

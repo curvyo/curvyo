@@ -2,6 +2,7 @@ import type { ComponentProps, ReactNode, Ref } from "react";
 
 import { FIELD_LABEL, FIELD_UNIT, fieldClass } from "@/components/ui/looks";
 import { fieldLabelWidth } from "@/lib/fieldLabelWidth";
+import { unitRoom as unitRoomOf } from "@/lib/fieldUnitRoom";
 
 type NumberFieldProps = Omit<ComponentProps<"input">, "className" | "style" | "type" | "ref"> & {
   /** The muted 12 px word inside the left edge ("Start"), or a control placed there (the r/⌀
@@ -73,7 +74,11 @@ export function NumberField({
   // measured width.
   const measured = typeof label === "string" ? Math.ceil(6 + fieldLabelWidth(label) + 8) : 0;
   const padLeft = label === undefined ? 6 : Math.max(labelPx ?? 0, measured);
-  const unitRoom = unit ? (unitPx ?? (unit.length > 1 ? 32 : 24)) : 6;
+  // The unit's room follows its measured width in its own size (a long unit such as "mm/min" is
+  // wider than the 32 px default).
+  const unitRoom = unit
+    ? unitRoomOf(unit, unitPx, unitRight, fieldLabelWidth(unit, largeUnit ? 14 : 12))
+    : 6;
   const padRight = unitRoom + (limited ? 46 : 0);
   const fade = dimmed ? "opacity-40" : "";
   return (

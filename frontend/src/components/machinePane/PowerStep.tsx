@@ -61,7 +61,8 @@ export function PowerStep({
               inputMode="decimal"
               onSubmit={(text) => {
                 power.send({ event: "duration", text });
-                return view.duration.error === null ? "committed" : "invalid:e";
+                // The verdict of the text just sent, not of the view drawn before it.
+                return power.fresh()?.duration.error === null ? "committed" : "invalid:e";
               }}
             />
           </div>

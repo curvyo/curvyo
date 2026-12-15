@@ -105,6 +105,7 @@ import { CncPreviewPane } from "@/components/cnc3d/CncPreviewPane";
 import { ToolChangePane } from "@/components/toolChange/ToolChangePane";
 import { useToolChangePane } from "@/hooks/useToolChangePane";
 import { useCncPanel } from "@/hooks/useCncPanel";
+import { ErrorBoundary, PaneFailure } from "@/components/ui/ErrorBoundary";
 import { MachinePane } from "@/components/machinePane/MachinePane";
 import { useFramePage } from "@/hooks/useFramePage";
 import { useMachinePane } from "@/hooks/useMachinePane";
@@ -789,7 +790,15 @@ function Editor() {
                   ? "Resize library browser"
                   : undefined
           }
-          pane={(layout, switchView, resizing) => machinePane.open ? (
+          pane={(layout, switchView, resizing) => (
+            // The one place the side panes mount: a render error in one leaves the app usable. The
+            // Machine pane has its own, inside its frame.
+            <ErrorBoundary
+              key={machinePane.open ? "machine" : cnc3d.open ? "cnc" : toolChange.open ? "tool-change" : licences.open ? "licences" : beforeAfter.open ? "before-after" : libraryPane.open ? "library-pane" : libraryBrowser.open ? "library" : "fonts"}
+              where="Side pane"
+              fallback={(error, reset) => <PaneFailure error={error} onRetry={reset} />}
+            >
+              {machinePane.open ? (
             <MachinePane
               api={machinePane}
               workbenches={workbenches}
@@ -841,6 +850,8 @@ function Editor() {
               glyphSubject={editor.text.glyphSubject}
               onInsertGlyph={editor.text.insertGlyph}
             />
+          )}
+            </ErrorBoundary>
           )}
           drawing={
             <>

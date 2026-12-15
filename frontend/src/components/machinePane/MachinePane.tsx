@@ -8,6 +8,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { JogTab } from "@/components/machinePane/JogTab";
 import { SettingsTab } from "@/components/machinePane/SettingsTab";
 import { SetupTab } from "@/components/machinePane/SetupTab";
+import { ErrorBoundary, PaneFailure } from "@/components/ui/ErrorBoundary";
 import { GLYPH, iconButtonClass } from "@/components/ui/looks";
 import { ToggleGroup } from "@/components/ui/toggle-group";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -160,6 +161,12 @@ export function MachinePane({
         </Tooltip>
       </header>
       <div className={`flex min-h-0 flex-1 flex-col ${layout.full ? "max-w-[640px]" : ""}`}>
+        {/* A render error leaves the frame and the app usable; another machine or tab starts fresh. */}
+        <ErrorBoundary
+          key={`${row.id}-${shown}`}
+          where="Machine pane"
+          fallback={(error, reset) => <PaneFailure error={error} onRetry={reset} />}
+        >
         {shown === "setup" && setup !== null ? (
           <SetupTab
             key={row.id}
@@ -199,6 +206,7 @@ export function MachinePane({
             onReturnFocus={onReturnFocus}
           />
         )}
+        </ErrorBoundary>
       </div>
     </section>
   );
