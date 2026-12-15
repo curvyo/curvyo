@@ -255,12 +255,22 @@ fn c51_a_hook_killed_at_the_limit_leaves_no_process_behind() {
     let outcome = call(&script, &env, Duration::from_millis(500));
     assert_eq!(outcome.result, Err(HookCause::TimedOut));
     let pid = std::fs::read_to_string(&pidfile).unwrap().trim().to_owned();
-    let proc = std::path::PathBuf::from(format!("/proc/{pid}"));
-    // Reaping the orphan is the system's: wait for it with a deadline, never a fixed sleep.
-    while proc.exists() && started.elapsed() < Duration::from_secs(10) {
+    // The sleeper is killed with its group. Reaping the orphan is the system's own business:
+    // where nothing reaps it (a container without an init, as on the CI runner) it stays a zombie,
+    // which runs nothing. So "gone" is no `/proc` entry or the state `Z`; wait with a deadline.
+    let runs = || {
+        std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| {
+            // `pid (comm) state …`: the state is the first word after the last `)`.
+            stat.rsplit(')')
+                .next()
+                .and_then(|rest| rest.split_whitespace().next())
+                != Some("Z")
+        })
+    };
+    while runs() && started.elapsed() < Duration::from_secs(10) {
         std::thread::yield_now();
     }
-    assert!(!proc.exists(), "the sleeper {pid} outlived its hook");
+    assert!(!runs(), "the sleeper {pid} outlived its hook");
 }
 
 fn vars(event: &str, value: Option<&str>, args: &str) -> Vec<(String, String)> {
