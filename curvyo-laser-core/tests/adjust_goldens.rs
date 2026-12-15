@@ -119,6 +119,18 @@ const PICTURES: &[(&str, &[u8])] = &[
         "pen",
         include_bytes!("../../curvyo-image-core/tests/fixtures/adjust/pen.png"),
     ),
+    (
+        "isoluminant",
+        include_bytes!(
+            "../../curvyo-image-core/tests/fixtures/adjust/laser_grey_isoluminant_input.png"
+        ),
+    ),
+    (
+        "patches",
+        include_bytes!(
+            "../../curvyo-image-core/tests/fixtures/adjust/laser_grey_patches_input.png"
+        ),
+    ),
 ];
 
 /// Writes `bytes` as the golden `name` when `CURVYO_UPDATE_GOLDEN` is set (native only).
@@ -337,6 +349,138 @@ fn every_preset_on_its_picture_at_three_strengths() {
                 map,
                 "{name}"
             );
+        }
+    }
+}
+
+/// A flat 400 x 400 picture at 40 x 40 mm (one pixel a dot at 0.1 mm), left half `left`, right
+/// half `right`.
+fn halves(left: [u8; 3], right: [u8; 3]) -> LeafGeometry {
+    let mut pixels = Vec::with_capacity(400 * 400 * 4);
+    for _ in 0..400 {
+        for x in 0..400 {
+            let [r, g, b] = if x < 200 { left } else { right };
+            pixels.extend_from_slice(&[r, g, b, 255]);
+        }
+    }
+    picture(
+        0.0,
+        0.0,
+        40.0,
+        40.0,
+        WorkingImage {
+            width: 400,
+            height: 400,
+            pixels,
+            original_size: (400, 400),
+            truncated: false,
+            animated: false,
+        },
+    )
+}
+
+/// The mean grey and the dot density (per mille) of the band of columns `columns` over every row,
+/// from the adjusted grey and the Jarvis dot map.
+fn band(adjusted: &[u8], map: &str, columns: std::ops::Range<usize>) -> (f64, u32) {
+    let rows: Vec<&[u8]> = map.lines().map(str::as_bytes).collect();
+    let (mut grey, mut dots, mut count) = (0_u64, 0_u32, 0_u32);
+    for (y, row) in rows.iter().enumerate() {
+        for x in columns.clone() {
+            grey += u64::from(adjusted[y * 400 + x]);
+            dots += u32::from(row[x] == b'#');
+            count += 1;
+        }
+    }
+    #[allow(clippy::cast_precision_loss)]
+    let mean = grey as f64 / f64::from(count);
+    (mean, 1000 * dots / count)
+}
+
+/// `specs/cb8k` criterion 5 (plan step 0 e): on the isoluminant halves with Jarvis the edge
+/// bands (1 to 4 px each side) are lost without the step and at least 40 greys and 15 points of
+/// dot density apart with it (bare step at its defaults, and Photo at Strength 50), for both
+/// pairs.
+#[test]
+fn laser_grey_keeps_the_isoluminant_edge_in_the_jarvis_dots() {
+    let o = options(ImageSettings {
+        dither: Dither::Jarvis,
+        ..ImageSettings::DEFAULT
+    });
+    let laser = AdjustRegisters {
+        steps: stored(&[StepKind::LaserGrey.default_step(100)]),
+        ..AdjustRegisters::default()
+    };
+    let photo = AdjustRegisters {
+        preset: Preset::Photo,
+        strength: 50,
+        ..AdjustRegisters::default()
+    };
+    for (left, right) in [([255, 0, 0], [0, 76, 0]), ([220, 60, 60], [60, 107, 60])] {
+        let leaf = halves(left, right);
+        let (image, frame) = pixels(&leaf);
+        let luma = curvyo_image_core::GreyPlane::of_rgba(image).grey;
+        let (_, unchanged) = adjust_picture(image, frame, &AdjustRegisters::default(), 100);
+        let map = raster_dot_map_adjusted(&leaf, &o, tenth(), &unchanged);
+        let (l, r) = (band(&luma, &map, 196..200), band(&luma, &map, 200..204));
+        println!("control {left:?}/{right:?}: greys {l:?} {r:?}");
+        assert!(
+            (l.0 - r.0).abs() <= 1.0 && l.1.abs_diff(r.1) <= 20,
+            "{l:?} {r:?}"
+        );
+        for (name, registers) in [("step", &laser), ("photo 50", &photo)] {
+            let (_, adjusted) = adjust_picture(image, frame, registers, 100);
+            let curvyo_image_core::Adjusted::Grey(grey) = &adjusted else {
+                panic!("grey");
+            };
+            let map = raster_dot_map_adjusted(&leaf, &o, tenth(), &adjusted);
+            let (l, r) = (
+                band(&grey.grey, &map, 196..200),
+                band(&grey.grey, &map, 200..204),
+            );
+            println!("{name} {left:?}/{right:?}: grey, dots per mille {l:?} {r:?}");
+            assert!((l.0 - r.0).abs() >= 40.0, "{name}: {l:?} {r:?}");
+            assert!(l.1.abs_diff(r.1) >= 150, "{name}: {l:?} {r:?}");
+        }
+    }
+}
+
+/// `specs/cb8k` criterion 7 (plan step 0 c on the goldens): Laser grey at Photo 50 keeps the
+/// order of greys 40 or more apart and moves the photo golden by at most 25 levels on average.
+#[test]
+fn laser_grey_keeps_the_order_of_clearly_different_greys() {
+    let step = [ManualStep::LaserGrey {
+        radius_um: 400,
+        contrast_pct: 60,
+    }];
+    for name in ["photo", "graphic", "pen", "isoluminant", "patches"] {
+        let image = decode_working(PICTURES.iter().find(|(n, _)| *n == name).unwrap().1).unwrap();
+        let size = (image.width, image.height);
+        let frame =
+            job_fixtures::frame(0.0, 0.0, f64::from(size.0) / 10.0, f64::from(size.1) / 10.0);
+        let pixel = curvyo_laser_core::adjust::pixel_steps(&step, &frame, size, size);
+        let curvyo_image_core::Adjusted::Grey(out) = curvyo_image_core::run_steps(&image, &pixel)
+        else {
+            panic!("grey");
+        };
+        let luma = curvyo_image_core::GreyPlane::of_rgba(&image).grey;
+        let (mut lowest, mut highest) = ([u8::MAX; 256], [0_u8; 256]);
+        let mut moved = 0_u64;
+        for (&y, &g) in luma.iter().zip(&out.grey) {
+            lowest[usize::from(y)] = lowest[usize::from(y)].min(g);
+            highest[usize::from(y)] = highest[usize::from(y)].max(g);
+            moved += u64::from(y.abs_diff(g));
+        }
+        // Greys present (a grey that never occurs keeps lowest 255 and highest 0).
+        let present = |y: usize| lowest[y] <= highest[y];
+        for dark in (0..256).filter(|&y| present(y)) {
+            for light in (dark + 40..256).filter(|&y| present(y)) {
+                assert!(lowest[light] > highest[dark], "{name}: {dark} {light}");
+            }
+        }
+        let mean = moved / luma.len() as u64;
+        println!("{name}: mean move {mean}");
+        if name == "photo" {
+            assert!(mean <= 25, "{mean}");
         }
     }
 }

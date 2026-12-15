@@ -99,6 +99,23 @@ pub(crate) const DENOISE_DETAIL: FieldSpec = pct(
     100,
     "Detail kept is 0 to 100 %.",
 );
+pub(crate) const LASER_GREY_RADIUS: FieldSpec = FieldSpec {
+    key: "radius_um",
+    label: "Radius",
+    unit: "mm",
+    step: 10,
+    per_unit: 100,
+    min: 50,
+    max: 20_000,
+    range_text: "Radius is 0.05 to 20.00 mm.",
+};
+pub(crate) const LASER_GREY_CONTRAST: FieldSpec = pct(
+    "contrast_pct",
+    "Colour contrast",
+    0,
+    100,
+    "Colour contrast is 0 to 100 %.",
+);
 pub(crate) const LEVELS_BLACK: FieldSpec =
     pct("black_pct", "Black", 0, 98, "Black point is 0 to 98 %.");
 pub(crate) const LEVELS_WHITE: FieldSpec =

@@ -33,7 +33,9 @@ mod image_adjust_kinds;
 mod image_adjust_resolve;
 mod image_adjust_stored;
 mod image_dither;
+mod image_picture_kind;
 mod image_preset;
+mod image_preset_levels;
 mod job_analysis;
 mod job_analysis_lines;
 mod job_analysis_text;
@@ -161,6 +163,7 @@ pub mod adjust {
         AdjustRegisters, DEFAULT_STRENGTH, StoredStep, adjust_picture, analysis_after, pixel_steps,
     };
     pub use crate::image_dither::DitherSettings;
+    pub use crate::image_picture_kind::is_coloured;
     pub use crate::image_preset::{Preset, stretch_points};
 }
 

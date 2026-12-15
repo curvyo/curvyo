@@ -1,9 +1,12 @@
 //! The seven presets of a picture as data and their Strength mapping (ADR 0073 §5; `specs/0135`
 //! criteria 25, 27, 31 to 38, 40, 41).
 
-use curvyo_image_core::{Analysis, Histogram, levels_table};
+use curvyo_image_core::Analysis;
 
 use crate::image_adjust_fields::{ManualStep, StepKind};
+use crate::image_picture_kind::is_coloured;
+pub use crate::image_preset_levels::stretch_points;
+use crate::image_preset_levels::{Target, levels_step};
 use crate::operation_image_options::{Dither, ImageEdit};
 
 /// The preset of a picture (criterion 25), in the strip's order.
@@ -131,9 +134,42 @@ impl Preset {
 
     /// The derived steps of the preset at `strength` (0 to 100) for a picture with `analysis`
     /// evaluated at `interval_um`, in pipeline order and in stored units (so Make editable writes
-    /// exactly what ran, criterion 29); empty for Expert (criterion 38).
+    /// exactly what ran, criterion 29); empty for Expert (criterion 38). On a coloured picture
+    /// Laser grey follows Denoise (`specs/cb8k` criterion 9).
     #[must_use]
     pub fn derive(self, strength: u8, analysis: &Analysis, interval_um: u32) -> Vec<ManualStep> {
+        let mut steps = self.tone_steps(strength, analysis, interval_um);
+        if let Some(laser) = self.laser_grey(strength, analysis, interval_um) {
+            let at = usize::from(steps.first().map(ManualStep::kind) == Some(StepKind::Denoise));
+            steps.insert(at, laser);
+        }
+        steps
+    }
+
+    /// The Laser grey a preset derives on a coloured picture (`specs/cb8k` criterion 9,
+    /// Proposal): Radius k x the Interval, Colour contrast from Gentle to Strong.
+    fn laser_grey(self, strength: u8, analysis: &Analysis, interval_um: u32) -> Option<ManualStep> {
+        let (factor, c0, c100) = match self {
+            Self::Photo => (4, 30, 90),
+            Self::Graphics | Self::BlackWhite => (2, 50, 100),
+            Self::LineArt => (2, 40, 100),
+            Self::DotRaster => (8, 30, 80),
+            Self::Newspaper => (12, 20, 60),
+            Self::Expert => return None,
+        };
+        if !is_coloured(analysis) {
+            return None;
+        }
+        let s = i64::from(strength.min(100));
+        let spec = StepKind::LaserGrey.fields()[0];
+        Some(ManualStep::LaserGrey {
+            radius_um: to_u32(spec.clamped(i64::from(factor * interval_um))),
+            contrast_pct: to_u8(c0 + round_half_up((c100 - c0) * s, 100)),
+        })
+    }
+
+    /// The tone steps of the preset without Laser grey (`specs/0135` criteria 31 to 38).
+    fn tone_steps(self, strength: u8, analysis: &Analysis, interval_um: u32) -> Vec<ManualStep> {
         let s = i64::from(strength.min(100));
         let v = |v0: i64, v100: i64| v0 + round_half_up((v100 - v0) * s, 100);
         let k = |kind: StepKind, factor: u32, key: &str| {
@@ -204,88 +240,12 @@ impl Preset {
     }
 }
 
-/// What a preset's Levels Gamma aims at.
-#[derive(Debug, Clone, Copy)]
-enum Target {
-    /// Gamma 1.00.
-    None,
-    /// The median lands at this percentage, from Gentle to Strong.
-    Median(i64, i64),
-    /// The Otsu level lands at 50 %.
-    Otsu,
-}
-
-/// The Black and White point of the Levels **Stretch** button (`specs/0135` criterion 5): the
-/// 0.5 % and 99.5 % percentiles of `histogram`, as a preset clips them.
-#[must_use]
-pub fn stretch_points(histogram: &Histogram) -> (u8, u8) {
-    clip_points(histogram, STRETCH_CLIP_TENTHS)
-}
-
-/// The share Stretch clips at each end, in tenths of a percent.
-const STRETCH_CLIP_TENTHS: i64 = 5;
-
-/// Black at percentile `clip_tenths` and White at `100 % − clip`, each rounded to whole percent,
-/// in range and at least 2 apart.
-fn clip_points(histogram: &Histogram, clip_tenths: i64) -> (u8, u8) {
-    let clip = u16::try_from(clip_tenths.clamp(0, 500)).unwrap_or(0);
-    let to_pct = |g: u8| round_half_up(100 * i64::from(g), 255);
-    let black = to_pct(histogram.percentile(clip)).clamp(0, 98);
-    let white = to_pct(histogram.percentile(1000 - clip)).clamp(black + 2, 100);
-    let black = black.min(white - 2);
-    (to_u8(black), to_u8(white))
-}
-
-/// The Levels step of a preset: Black at percentile `clip` (tenths of a percent) and White at
-/// `100 % − clip`, each rounded to whole percent; Gamma `ln(m′) / ln(t)` for the grey `m′` the
-/// target grey becomes after the stretch, rounded to hundredths and clamped to 0.10 to 4.00,
-/// 1.00 when `m′` lies within one grey of black or white (ADR 0073 §5).
-fn levels_step(
-    histogram: &Histogram,
-    clip_tenths: i64,
-    target: Target,
-    v: &dyn Fn(i64, i64) -> i64,
-) -> ManualStep {
-    let (black, white) = clip_points(histogram, clip_tenths);
-    let aim = match target {
-        Target::None => None,
-        Target::Median(t0, t100) => Some((histogram.median(), v(t0, t100))),
-        Target::Otsu => Some((histogram.otsu(), 50)),
-    };
-    let gamma_centi = aim.map_or(100, |(grey, target_pct)| {
-        let stretched = levels_table(black, white, 100)[usize::from(grey)];
-        gamma_for(stretched, target_pct)
-    });
-    ManualStep::Levels {
-        black_pct: black,
-        white_pct: white,
-        gamma_centi,
-    }
-}
-
-/// `round(100 · ln(m / 255) / ln(t / 100))` clamped to 10 to 400 (`libm::log`); 100 when `m`
-/// lies within one grey of 0 or 255 or the target is not inside 0 to 100 %.
-fn gamma_for(m: u8, target_pct: i64) -> u16 {
-    if m <= 1 || m >= 254 || !(1..100).contains(&target_pct) {
-        return 100;
-    }
-    #[allow(clippy::cast_precision_loss)]
-    // invariant: a small whole number, exact in f64.
-    let t = target_pct as f64 / 100.0;
-    let gamma = libm::log(f64::from(m) / 255.0) / libm::log(t);
-    let centi = (gamma * 100.0 + 0.5).floor();
-    // invariant: clamped into 10..=400 before the cast.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let centi = centi.clamp(10.0, 400.0) as u16;
-    centi
-}
-
 /// `n / d` rounded half up (towards +infinity at a half), `d > 0`.
-const fn round_half_up(n: i64, d: i64) -> i64 {
+pub(crate) const fn round_half_up(n: i64, d: i64) -> i64 {
     (2 * n + d).div_euclid(2 * d)
 }
 
-fn to_u8(v: i64) -> u8 {
+pub(crate) fn to_u8(v: i64) -> u8 {
     u8::try_from(v.clamp(0, 255)).unwrap_or(u8::MAX)
 }
 
@@ -300,7 +260,9 @@ fn to_u32(v: i64) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::image_preset_levels::gamma_for;
     use curvyo_image_core::GreyPlane;
+    use curvyo_image_core::Histogram;
 
     fn analysis(noise_tenths: u32) -> Analysis {
         let ramp = GreyPlane {
@@ -438,5 +400,56 @@ mod tests {
                 ImageEdit::Threshold(50)
             ]
         );
+    }
+
+    /// `specs/cb8k` criterion 9: on a coloured picture every preset but Expert derives Laser grey
+    /// after Denoise, Radius k x the Interval and Colour contrast by Strength; a grey picture
+    /// derives none.
+    #[test]
+    fn a_coloured_picture_derives_laser_grey_after_denoise() {
+        let mut chroma = [0_u32; 256];
+        chroma[0] = 90;
+        chroma[60] = 10;
+        let coloured = Analysis {
+            chroma: Histogram { bins: chroma },
+            ..analysis(50)
+        };
+        let expected = [
+            (Preset::Photo, 400, 30, 90),
+            (Preset::Graphics, 200, 50, 100),
+            (Preset::BlackWhite, 200, 50, 100),
+            (Preset::LineArt, 200, 40, 100),
+            (Preset::DotRaster, 800, 30, 80),
+            (Preset::Newspaper, 1_200, 20, 60),
+        ];
+        for (preset, radius, c0, c100) in expected {
+            for (strength, contrast) in [(0, c0), (100, c100)] {
+                let steps = preset.derive(strength, &coloured, 100);
+                let at = steps
+                    .iter()
+                    .position(|s| s.kind() == StepKind::LaserGrey)
+                    .unwrap();
+                assert_eq!(
+                    steps[at],
+                    ManualStep::LaserGrey {
+                        radius_um: radius,
+                        contrast_pct: contrast,
+                    },
+                    "{preset:?}"
+                );
+                assert!(steps[..at].iter().all(|s| s.kind() == StepKind::Denoise));
+                assert_eq!(steps[at + 1].kind(), StepKind::Levels, "{preset:?}");
+                let grey = preset.derive(strength, &analysis(50), 100);
+                assert_eq!(grey.len() + 1, steps.len());
+                assert!(grey.iter().all(|s| s.kind() != StepKind::LaserGrey));
+            }
+        }
+        assert_eq!(Preset::Expert.derive(50, &coloured, 100), Vec::new());
+        let ManualStep::LaserGrey { contrast_pct, .. } =
+            Preset::Photo.derive(50, &coloured, 100)[1]
+        else {
+            panic!("Laser grey after Denoise");
+        };
+        assert_eq!(contrast_pct, 60);
     }
 }

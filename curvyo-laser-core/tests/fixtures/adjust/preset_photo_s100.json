@@ -10,6 +10,14 @@
   {
     "enabled": true,
     "fields": {
+      "contrast_pct": 90,
+      "radius_um": 400
+    },
+    "kind": "laser_grey"
+  },
+  {
+    "enabled": true,
+    "fields": {
       "black_pct": 25,
       "gamma_centi": 77,
       "white_pct": 71

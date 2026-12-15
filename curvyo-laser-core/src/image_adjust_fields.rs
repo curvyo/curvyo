@@ -37,6 +37,13 @@ pub enum ManualStep {
         /// Detail kept, 0 to 100 %.
         detail_pct: u8,
     },
+    /// Laser grey (`specs/cb8k`).
+    LaserGrey {
+        /// Radius in µm of the page, 50 to 20,000.
+        radius_um: u32,
+        /// Colour contrast, 0 to 100 %.
+        contrast_pct: u8,
+    },
     /// Levels.
     Levels {
         /// Black point, 0 to 98 %.
@@ -150,6 +157,7 @@ impl ManualStep {
             Self::Resize { .. } => StepKind::Resize,
             Self::ChannelMix { .. } => StepKind::ChannelMix,
             Self::Denoise { .. } => StepKind::Denoise,
+            Self::LaserGrey { .. } => StepKind::LaserGrey,
             Self::Levels { .. } => StepKind::Levels,
             Self::Curves { .. } => StepKind::Curves,
             Self::LocalContrast { .. } => StepKind::LocalContrast,
@@ -172,6 +180,10 @@ impl ManualStep {
                 strength_pct,
                 detail_pct,
             } => vec![strength_pct.into(), detail_pct.into()],
+            Self::LaserGrey {
+                radius_um,
+                contrast_pct,
+            } => vec![radius_um.into(), contrast_pct.into()],
             Self::Levels {
                 black_pct,
                 white_pct,
@@ -257,6 +269,10 @@ impl ManualStep {
                 strength_pct: to_u8(a),
                 detail_pct: to_u8(b),
             },
+            StepKind::LaserGrey => Self::LaserGrey {
+                radius_um: to_u32(a),
+                contrast_pct: to_u8(b),
+            },
             StepKind::Levels => {
                 if b < a + 2 {
                     return Err(StepDamage::OutOfRange(LEVELS_WHITE.key));
@@ -321,6 +337,15 @@ impl ManualStep {
             } => PixelStep::Denoise {
                 strength_pct,
                 detail_pct,
+            },
+            // The luminance base; `pixel_steps` folds a Channel mix into it (`specs/cb8k` L2).
+            Self::LaserGrey {
+                radius_um,
+                contrast_pct,
+            } => PixelStep::LaserGrey {
+                radius: sub(radius_um),
+                contrast_pct,
+                base: None,
             },
             Self::Levels {
                 black_pct,
