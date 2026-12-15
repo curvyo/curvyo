@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 pub mod admin_cli;
+pub mod app_client;
 pub mod oidc_cloud;
 pub mod oidc_provider;
 pub mod oidc_tokens;

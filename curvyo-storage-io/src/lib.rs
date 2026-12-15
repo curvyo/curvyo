@@ -9,6 +9,8 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod catalogue_token;
+mod cloud_http;
+mod cloud_session;
 mod container_thumbnail;
 mod credentials;
 mod devices;
@@ -40,8 +42,10 @@ mod workspace_share_files;
 pub use catalogue_token::{
     AccessToken, TokenError, forget_token, load_token, save_token, token_label,
 };
+pub use cloud_http::{CloudTransport, REPLY_MAX, Reply, UreqCloud};
+pub use cloud_session::{forget_session, load_session, save_session};
 pub use container_thumbnail::{ThumbnailError, with_thumbnail};
-pub use credentials::{CredentialError, CredentialStore, KEY_FILE, credential_slot};
+pub use credentials::{CredentialError, CredentialStore, KEY_FILE, credential_slot, fresh_entropy};
 pub use devices::{
     DEFAULT_SYNCED_FOLDER, DEVICES_DIR, DEVICES_LIST_FILE, DeviceGroupFiles, DevicesError,
     GROUP_FILE, GROUP_FORMAT_VERSION, GROUP_KEYRING_FILE, GroupRecord, LIBRARY_LIST_FILE,

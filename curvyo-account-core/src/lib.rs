@@ -11,6 +11,8 @@
 mod account;
 mod accounts_file;
 mod admin_rule;
+pub mod app_code;
+pub mod app_signin;
 pub mod audit;
 pub mod callback;
 pub mod claims;

@@ -19,6 +19,16 @@ pub enum Intent {
     /// asks the provider to sign the person in again, and the callback checks `auth_time` and the
     /// identity before anything is deleted.
     Delete(AccountId),
+    /// The sign-in of a desktop app: the callback sends the browser back to `127.0.0.1:<port>`
+    /// with the app's `state` and a one-time code that only the verifier of `challenge` redeems.
+    App {
+        /// The app's loopback port.
+        port: u16,
+        /// The app's own `state`, returned to it unchanged.
+        state: [u8; 32],
+        /// The S256 challenge of the app's verifier.
+        challenge: [u8; 32],
+    },
 }
 
 /// What the callback needs of the sign-in that was started.

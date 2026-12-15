@@ -6,6 +6,7 @@ use std::net::IpAddr;
 use crate::ids::{AccountId, ProviderId, Reference};
 use crate::links_file::{LinkKind, RoomRef};
 use crate::refused::Reason;
+use crate::session::SessionKind;
 use crate::settings::SettingKey;
 use crate::time::UnixTime;
 
@@ -26,6 +27,9 @@ pub enum Failure {
     IdToken,
     /// The account or session files could not be written.
     Store,
+    /// A desktop's redeem of a one-time code was refused (unknown, used, expired, wrong verifier,
+    /// malformed or the account no longer enabled; one word for all).
+    Code,
 }
 
 impl Failure {
@@ -40,6 +44,7 @@ impl Failure {
             Self::Token => "token",
             Self::IdToken => "id-token",
             Self::Store => "store",
+            Self::Code => "code",
         }
     }
 }
@@ -82,6 +87,24 @@ pub enum Event {
         provider: ProviderId,
         /// The client address.
         source: IpAddr,
+    },
+    /// A desktop app redeemed a one-time code and got a session of kind `app`.
+    SigninApp {
+        /// The account.
+        account: AccountId,
+        /// The provider.
+        provider: ProviderId,
+        /// The client address.
+        source: IpAddr,
+    },
+    /// A person ended one of the account's sessions from the sessions list.
+    SessionRevoked {
+        /// The account.
+        account: AccountId,
+        /// The client address.
+        source: IpAddr,
+        /// The kind of the session that ended.
+        kind: SessionKind,
     },
     /// A sign-in created an account.
     AccountCreated {
@@ -232,6 +255,19 @@ pub fn line(time: UnixTime, event: &Event) -> String {
             provider,
             source,
         } => format!("signin account={account} provider={provider} source={source}"),
+        Event::SigninApp {
+            account,
+            provider,
+            source,
+        } => format!("signin account={account} provider={provider} source={source} kind=app"),
+        Event::SessionRevoked {
+            account,
+            source,
+            kind,
+        } => format!(
+            "session-revoked account={account} source={source} kind={}",
+            kind.word()
+        ),
         Event::AccountCreated {
             account,
             provider,

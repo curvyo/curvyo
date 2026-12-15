@@ -16,7 +16,7 @@ use serde_json::json;
 
 use crate::accounts_delete::DeleteStart;
 use crate::accounts_signin::Message;
-use crate::api::{BODY_MAX, ask, busy, invalid, json, session_token};
+use crate::api::{BODY_MAX, ask, busy, invalid, json, session_token, signed_out};
 use crate::routes::AppState;
 
 #[derive(Deserialize)]
@@ -53,10 +53,6 @@ pub(crate) async fn start(
         Some(DeleteStart::SignedOut) => signed_out(),
         None => busy(),
     }
-}
-
-fn signed_out() -> Response {
-    json(StatusCode::UNAUTHORIZED, &json!({"error": "signed-out"}))
 }
 
 /// The account's provider is no longer configured: it cannot be asked.

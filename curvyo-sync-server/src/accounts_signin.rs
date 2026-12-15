@@ -1,5 +1,5 @@
 //! The accounts task's handling of the messages of sign-in (ADR k68q note 2026-12-14 decisions 1, 3,
-//! 4, 5 and 9): the starts, the callbacks, a verified token, `/api/me` and sign-out.
+//! 4, 5 and 9): the messages of the sign-in routes, the starts, the callbacks and the throttle.
 //!
 //! Every change that is also an audited event appends its audit line first and changes nothing
 //! when that fails; a change is built on a copy and put in force only after its files are written.
@@ -7,22 +7,21 @@
 use std::net::IpAddr;
 
 use curvyo_account_core::audit::{self, Event, Failure, Limit};
-use curvyo_account_core::claims::{self, Claims, Filters};
-use curvyo_account_core::refused::Reason;
-use curvyo_account_core::signin::{self, Decision};
+use curvyo_account_core::claims::{Claims, Filters};
 use curvyo_account_core::throttle::{Gate, Start};
 use curvyo_account_core::transaction::{Intent, Transaction};
 use curvyo_account_core::{
-    Account, AccountId, AccountStatus, AdminState, ProviderId, Reference, Secret, Session,
-    SessionToken, Source, TokenHash, TransactionId, UnixTime,
+    AccountId, AdminState, ProviderId, Reference, Secret, SessionKind, SessionToken, Source,
+    TokenHash, TransactionId, UnixTime,
 };
 use tokio::sync::oneshot::Sender;
 
+use crate::accounts_app::Redeem;
 use crate::accounts_delete::{Confirm, DeleteStart};
+use crate::accounts_sessions::{Revoke, SessionRow};
 use crate::accounts_store;
 use crate::accounts_task::AccountsTask;
 use crate::clock;
-use crate::entropy;
 use crate::forwarded::source_bytes;
 
 /// What the sign-in routes ask of the accounts task; the answer goes back on `reply`.
@@ -57,9 +56,10 @@ pub(crate) enum Message {
         sign_in: Box<SignIn>,
         reply: Sender<SignInAnswer>,
     },
-    /// Who a session cookie names.
+    /// Who a session token of this channel names.
     Me {
         token: SessionToken,
+        kind: SessionKind,
         reply: Sender<Option<MeInfo>>,
     },
     /// A person asks to delete their own account: a live session and the typed name.
@@ -70,18 +70,31 @@ pub(crate) enum Message {
     },
     /// The fresh sign-in of a deletion came back.
     DeleteConfirm(Confirm),
-    /// The enabled account a live session cookie names (`POST /api/ticket`, `GET /api/account`).
+    /// The enabled account a live session token of this channel names (`POST /api/ticket`,
+    /// `GET /api/account`).
     Session {
         token: SessionToken,
+        kind: SessionKind,
         reply: Sender<Option<AccountId>>,
     },
     /// Sign out of one session or of all of the account's.
     SignOut {
         token: SessionToken,
+        kind: SessionKind,
         everywhere: bool,
         source: IpAddr,
         reply: Sender<bool>,
     },
+    /// A desktop redeems a one-time code (`POST /api/oidc/redeem`).
+    Redeem(Redeem),
+    /// The caller's sessions (`GET /api/sessions`).
+    Sessions {
+        token: SessionToken,
+        kind: SessionKind,
+        reply: Sender<Option<Vec<SessionRow>>>,
+    },
+    /// The caller ends one of its account's sessions (`POST /api/sessions/revoke`).
+    Revoke(Revoke),
 }
 
 /// The answer to a start.
@@ -113,20 +126,16 @@ pub(crate) struct SignIn {
     pub(crate) source: IpAddr,
     /// The session the browser held at the start; it ends when the new one is stored.
     pub(crate) replaces: Option<TokenHash>,
-}
-
-/// What the policy decided for a verified sign-in.
-struct Chosen {
-    id: AccountId,
-    created: bool,
-    named: bool,
-    identity: claims::Identity,
+    /// The S256 challenge of a desktop's sign-in: a one-time code is issued instead of a session.
+    pub(crate) app: Option<[u8; 32]>,
 }
 
 /// The answer to a verified sign-in.
 pub(crate) enum SignInAnswer {
     /// Signed in: the session's token, for the cookie.
     Signed(SessionToken),
+    /// Signed in for a desktop: the one-time code.
+    Code(Secret),
     /// Refused by policy; the person is given this reference.
     Refused(Reference),
     /// Nothing was stored or the draw of randomness failed: try again.
@@ -179,24 +188,30 @@ impl AccountsTask {
             Message::Verified { sign_in, reply } => {
                 let _ = reply.send(self.verified(*sign_in));
             }
-            Message::Me { token, reply } => {
-                let _ = reply.send(self.me(&token).map(|(info, _)| info));
+            Message::Me { token, kind, reply } => {
+                let _ = reply.send(self.me(&token, kind).map(|(info, _)| info));
             }
             Message::DeleteStart { token, name, reply } => {
                 let _ = reply.send(self.delete_start(&token, &name));
             }
             Message::DeleteConfirm(confirm) => self.delete_confirmed(confirm),
-            Message::Session { token, reply } => {
-                let _ = reply.send(self.me(&token).map(|(_, account)| account));
+            Message::Session { token, kind, reply } => {
+                let _ = reply.send(self.me(&token, kind).map(|(_, account)| account));
             }
             Message::SignOut {
                 token,
+                kind,
                 everywhere,
                 source,
                 reply,
             } => {
-                let _ = reply.send(self.sign_out(&token, everywhere, source));
+                let _ = reply.send(self.sign_out(&(token, kind), everywhere, source));
             }
+            Message::Redeem(redeem) => self.redeem(redeem),
+            Message::Sessions { token, kind, reply } => {
+                let _ = reply.send(self.sessions_list(&token, kind));
+            }
+            Message::Revoke(revoke) => self.revoke(revoke),
         }
     }
 
@@ -232,21 +247,30 @@ impl AccountsTask {
         }
     }
 
+    /// Whether `source` is blocked by the callback gate: the wait in seconds. The first refusal of
+    /// a block is audited and logged.
+    pub(crate) fn blocked(&mut self, source: IpAddr, now: UnixTime) -> Option<u64> {
+        let Gate::Blocked { wait, first } = self.throttle.gate(source_of(source), now) else {
+            return None;
+        };
+        if first {
+            self.audit(&Event::SigninThrottled {
+                source,
+                reason: Limit::Callbacks,
+            });
+            self.log.line(
+                "sign-in attempts limited for one address; its failures are in \
+                 accounts/audit.log",
+            );
+        }
+        Some(wait.0)
+    }
+
     fn callback(&mut self, source: IpAddr, id: Option<&TransactionId>) -> CallbackAnswer {
         let now = clock::now();
-        if let Gate::Blocked { wait, first } = self.throttle.gate(source_of(source), now) {
-            if first {
-                self.audit(&Event::SigninThrottled {
-                    source,
-                    reason: Limit::Callbacks,
-                });
-                self.log.line(
-                    "sign-in attempts limited for one address; its failures are in \
-                     accounts/audit.log",
-                );
-            }
+        if let Some(wait) = self.blocked(source, now) {
             let intent = id.and_then(|id| self.transactions.intent(id, now));
-            return CallbackAnswer::Blocked(wait.0, intent.unwrap_or(Intent::SignIn));
+            return CallbackAnswer::Blocked(wait, intent.unwrap_or(Intent::SignIn));
         }
         if let Some(transaction) = id.and_then(|id| self.transactions.take(id, now)) {
             return CallbackAnswer::Taken(Box::new(transaction));
@@ -255,7 +279,7 @@ impl AccountsTask {
         CallbackAnswer::NoTransaction
     }
 
-    fn failed(
+    pub(crate) fn failed(
         &mut self,
         source: IpAddr,
         provider: Option<ProviderId>,
@@ -270,199 +294,5 @@ impl AccountsTask {
             source,
             reason,
         });
-    }
-
-    /// The policy's decision for a verified sign-in: the account, whether it is new, whether an
-    /// `[[admin]]` entry names the person; or the answer that ends the sign-in (a refusal).
-    fn choose(&mut self, sign_in: &SignIn) -> Result<Chosen, SignInAnswer> {
-        let SignIn {
-            provider,
-            issuer,
-            filters,
-            claims,
-            source,
-            ..
-        } = sign_in;
-        let provider = provider.clone();
-        let identity = match claims::identity(claims, filters) {
-            Ok(identity) => identity,
-            Err(reason) => {
-                let name =
-                    claims::display_name(claims.preferred_username.as_deref(), &claims.subject);
-                return Err(self.refuse(provider, name, claims.subject.clone(), reason, *source));
-            }
-        };
-        let named = self
-            .setup
-            .admins
-            .names(&provider, &identity.subject, &identity.groups);
-        let decision = signin::decide(
-            &self.file.accounts,
-            issuer,
-            &identity.subject,
-            named,
-            self.file.settings.create_on_first_login,
-        );
-        let (id, created) = match decision {
-            Decision::Refuse(reason) => {
-                let (name, subject) = (identity.display_name, identity.subject);
-                return Err(self.refuse(provider, name, subject, reason, *source));
-            }
-            Decision::Existing(id) => (id, false),
-            Decision::Create => match entropy::bytes::<16>() {
-                Some(bytes) => (AccountId(bytes), true),
-                None => return Err(SignInAnswer::Incomplete),
-            },
-        };
-        Ok(Chosen {
-            id,
-            created,
-            named,
-            identity,
-        })
-    }
-
-    /// A verified sign-in: the decision, then its writes (audit, accounts, sessions).
-    fn verified(&mut self, sign_in: SignIn) -> SignInAnswer {
-        let now = clock::now();
-        let chosen = match self.choose(&sign_in) {
-            Ok(chosen) => chosen,
-            Err(answer) => return answer,
-        };
-        let SignIn {
-            provider,
-            issuer,
-            source,
-            replaces,
-            ..
-        } = sign_in;
-        let Some(token) = entropy::bytes::<32>().map(Secret) else {
-            return SignInAnswer::Incomplete;
-        };
-        let Chosen {
-            id,
-            created,
-            named,
-            identity,
-        } = chosen;
-        let account = created.then(|| Account {
-            id,
-            provider: provider.clone(),
-            issuer,
-            subject: identity.subject,
-            display_name: identity.display_name,
-            created: now.day(),
-            last_sign_in: now.day(),
-            quota: None,
-            status: AccountStatus::Enabled,
-        });
-        let session = Session::new(token.hash(), id, now, named);
-        if self.store_sign_in(
-            account.as_ref(),
-            (session, replaces),
-            &provider,
-            source,
-            now,
-        ) {
-            SignInAnswer::Signed(token)
-        } else {
-            self.audit(&Event::SigninFailed {
-                provider: Some(provider),
-                source,
-                reason: Failure::Store,
-            });
-            SignInAnswer::Incomplete
-        }
-    }
-
-    /// Writes a sign-in in the order of the data format: audit lines, accounts, sessions; the
-    /// state in memory changes only when all three went through.
-    fn store_sign_in(
-        &mut self,
-        account: Option<&Account>,
-        (session, replaces): (Session, Option<TokenHash>),
-        provider: &ProviderId,
-        source: IpAddr,
-        now: UnixTime,
-    ) -> bool {
-        let id = session.account;
-        let mut accounts = self.file.accounts.clone();
-        if let Some(new) = account {
-            if accounts.insert(new.clone()).is_err() {
-                return false;
-            }
-        } else {
-            accounts.signed_in(&id, now.day());
-        }
-        let mut sessions = self.sessions.clone();
-        sessions.drop_ended(now);
-        // The browser's earlier session ends with the new one (one browser, one session).
-        if let Some(old) = replaces {
-            sessions.remove(&old);
-        }
-        sessions.insert(session, now);
-        let mut events = Vec::new();
-        if account.is_some() {
-            events.push(Event::AccountCreated {
-                account: id,
-                provider: provider.clone(),
-                source,
-            });
-        }
-        events.push(Event::Signin {
-            account: id,
-            provider: provider.clone(),
-            source,
-        });
-        if !events.iter().all(|event| self.audit(event)) {
-            return false;
-        }
-        let file = curvyo_account_core::AccountsFile {
-            settings: self.file.settings,
-            accounts,
-        };
-        let saved = accounts_store::save_file(&self.setup.data, &file)
-            .map_err(|e| e.to_string())
-            .and_then(|()| {
-                accounts_store::save_sessions(&self.setup.data, &sessions)
-                    .map_err(|e| e.to_string())
-            });
-        if let Err(e) = saved {
-            self.log
-                .line(&format!("a sign-in could not be stored: {e}"));
-            return false;
-        }
-        self.file = file;
-        self.sessions = sessions;
-        if account.is_some() {
-            // A new account may act (a ticket of it, a device group linked to it) from now on.
-            self.put_gate();
-        }
-        true
-    }
-
-    /// Lists a refused sign-in under a fresh reference and audits it.
-    fn refuse(
-        &mut self,
-        provider: ProviderId,
-        display_name: String,
-        subject: String,
-        reason: Reason,
-        source: IpAddr,
-    ) -> SignInAnswer {
-        let mut draw = || entropy::bytes::<3>().unwrap_or_default();
-        let reference = self.refused.record(
-            clock::now(),
-            (provider.clone(), display_name, subject),
-            reason,
-            &mut draw,
-        );
-        self.audit(&Event::SigninRefused {
-            provider,
-            source,
-            reason,
-            reference,
-        });
-        SignInAnswer::Refused(reference)
     }
 }

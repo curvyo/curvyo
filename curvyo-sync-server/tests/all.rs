@@ -57,6 +57,8 @@ mod acceptance_yccg_b2b_delete;
 mod acceptance_yccg_b2b_pages;
 #[path = "acceptance_yccg_b2b_tester.rs"]
 mod acceptance_yccg_b2b_tester;
+#[path = "acceptance_yccg_b3_tester.rs"]
+mod acceptance_yccg_b3_tester;
 #[path = "accounts_socket.rs"]
 mod accounts_socket;
 #[path = "admin_socket.rs"]
@@ -87,6 +89,10 @@ mod relay_socket;
 mod strangers_socket;
 #[path = "web_socket.rs"]
 mod web_socket;
+#[path = "yccg_b3_app_signin.rs"]
+mod yccg_b3_app_signin;
+#[path = "yccg_b3_sessions.rs"]
+mod yccg_b3_sessions;
 
 /// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
 /// or as a `[[test]]` of `Cargo.toml`.

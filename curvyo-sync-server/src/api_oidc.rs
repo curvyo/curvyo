@@ -10,6 +10,7 @@ use axum::body::Body;
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, LOCATION, RETRY_AFTER};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
+use curvyo_account_core::app_signin::{Outcome as Loopback, loopback_location};
 use curvyo_account_core::audit::Failure;
 use curvyo_account_core::callback::{CallbackError, Query};
 use curvyo_account_core::claims::Filters;
@@ -70,16 +71,44 @@ pub(crate) async fn begin(
     (provider, replaces): (ProviderId, Option<TokenHash>),
     intent: Intent,
 ) -> Response {
+    match prepare(state, source, (provider, replaces), intent).await {
+        Ok((location, id_text)) => with_cookies(
+            json(StatusCode::OK, &json!({ "location": location })),
+            &[cookies::transaction_set(&id_text)],
+        ),
+        Err(Stop::Throttled(wait)) => throttled(wait),
+        Err(Stop::Unreachable | Stop::Busy) => unavailable(),
+    }
+}
+
+/// Why a start made no transaction.
+pub(crate) enum Stop {
+    /// The source's starts are limited: wait this many seconds.
+    Throttled(u64),
+    /// The provider cannot be reached.
+    Unreachable,
+    /// The accounts task has no room or is gone.
+    Busy,
+}
+
+/// The throttle, the discovery and the transaction of a start: the provider's URL and the text of
+/// the transaction cookie's value.
+pub(crate) async fn prepare(
+    state: &AppState,
+    source: IpAddr,
+    (provider, replaces): (ProviderId, Option<TokenHash>),
+    intent: Intent,
+) -> Result<(String, String), Stop> {
     match ask(state, |reply| Message::Start { source, reply }).await {
         Some(StartAnswer::Go) => {}
-        Some(StartAnswer::Wait(wait)) => return throttled(wait),
-        None => return unavailable(),
+        Some(StartAnswer::Wait(wait)) => return Err(Stop::Throttled(wait)),
+        None => return Err(Stop::Busy),
     }
     let Some(ready) = state.oidc.ready(&provider, Look::Recheck).await else {
-        return unavailable();
+        return Err(Stop::Unreachable);
     };
     let Some((id, transaction)) = new_transaction(provider, replaces, intent) else {
-        return unavailable();
+        return Err(Stop::Busy);
     };
     let location = ready.authorization_url(&transaction);
     let id_text = id.to_text();
@@ -90,17 +119,14 @@ pub(crate) async fn begin(
     })
     .await
     {
-        Some(true) => with_cookies(
-            json(StatusCode::OK, &json!({ "location": location })),
-            &[cookies::transaction_set(&id_text)],
-        ),
-        Some(false) => throttled(60),
-        None => unavailable(),
+        Some(true) => Ok((location, id_text)),
+        Some(false) => Err(Stop::Throttled(60)),
+        None => Err(Stop::Busy),
     }
 }
 
 /// 429 with the wait in the body and in `Retry-After`.
-fn throttled(wait: u64) -> Response {
+pub(crate) fn throttled(wait: u64) -> Response {
     with_header(
         json(
             StatusCode::TOO_MANY_REQUESTS,
@@ -169,6 +195,8 @@ enum Outcome {
     Unreachable,
     Throttled(u64),
     Incomplete,
+    /// A desktop's sign-in: the one-time code for the redirect to the app.
+    Code(Secret),
     /// A deletion: the account and its rooms are gone.
     Deleted,
     /// A deletion: the person signed in as another identity.
@@ -266,7 +294,13 @@ async fn finish(
     };
     match exchange(Arc::clone(&ready), code, transaction).await {
         Ok(claims) => match intent {
-            Intent::SignIn => sign_in(state, source, &provider, &ready, (claims, replaces)).await,
+            Intent::SignIn => {
+                sign_in(state, source, &provider, &ready, (claims, replaces, None)).await
+            }
+            Intent::App { challenge, .. } => {
+                let app = Some(challenge);
+                sign_in(state, source, &provider, &ready, (claims, None, app)).await
+            }
             Intent::Delete(account) => {
                 let who = Some((ready.issuer_text().to_owned(), claims.subject));
                 (delete(state, source, (account, provider), who).await, None)
@@ -342,7 +376,11 @@ async fn sign_in(
     source: IpAddr,
     provider: &ProviderId,
     ready: &Ready,
-    (claims, replaces): (curvyo_account_core::claims::Claims, Option<TokenHash>),
+    (claims, replaces, app): (
+        curvyo_account_core::claims::Claims,
+        Option<TokenHash>,
+        Option<[u8; 32]>,
+    ),
 ) -> (Outcome, Option<Secret>) {
     let Some(config) = state.oidc.config(provider) else {
         return (Outcome::Incomplete, None);
@@ -357,6 +395,7 @@ async fn sign_in(
         claims,
         source,
         replaces,
+        app,
     };
     match ask(state, |reply| Message::Verified {
         sign_in: Box::new(sign_in),
@@ -365,6 +404,7 @@ async fn sign_in(
     .await
     {
         Some(SignInAnswer::Signed(token)) => (Outcome::Ok, Some(token)),
+        Some(SignInAnswer::Code(code)) => (Outcome::Code(code), None),
         Some(SignInAnswer::Refused(reference)) => (Outcome::Refused(reference), None),
         Some(SignInAnswer::Incomplete) | None => (Outcome::Incomplete, None),
     }
@@ -379,8 +419,16 @@ fn redirect(
     outcome: &Outcome,
     cookies_out: &[String],
 ) -> Response {
+    if let Intent::App {
+        port,
+        state: app_state,
+        ..
+    } = intent
+    {
+        return see_other(&loopback(port, &app_state, provider, outcome), cookies_out);
+    }
     let (word, extra) = match outcome {
-        Outcome::Ok => ("ok", String::new()),
+        Outcome::Ok | Outcome::Code(_) => ("ok", String::new()),
         Outcome::Refused(reference) => ("refused", format!("&ref={reference}")),
         Outcome::Unreachable => ("unreachable", String::new()),
         Outcome::Throttled(wait) => ("throttled", format!("&wait={wait}")),
@@ -391,7 +439,7 @@ fn redirect(
         Outcome::Failed => ("failed", String::new()),
     };
     let key = match intent {
-        Intent::SignIn => "signin",
+        Intent::SignIn | Intent::App { .. } => "signin",
         Intent::Delete(_) => "delete",
     };
     let base = state
@@ -401,6 +449,33 @@ fn redirect(
         .map_or_else(String::new, ToString::to_string);
     let provider = provider.map_or("", ProviderId::as_str);
     let location = format!("{base}/#{key}={word}&provider={provider}{extra}");
+    see_other(&location, cookies_out)
+}
+
+/// The address of the app's listener for how a desktop's sign-in ended.
+fn loopback(
+    port: u16,
+    app_state: &[u8; 32],
+    provider: Option<&ProviderId>,
+    outcome: &Outcome,
+) -> String {
+    let outcome = match outcome {
+        Outcome::Code(code) => Loopback::Ok(code),
+        Outcome::Refused(reference) => Loopback::Refused(*reference),
+        Outcome::Unreachable => Loopback::Unreachable,
+        Outcome::Throttled(wait) => Loopback::Throttled(*wait),
+        _ => Loopback::Incomplete,
+    };
+    loopback_location(
+        port,
+        app_state,
+        provider.map_or("", ProviderId::as_str),
+        &outcome,
+    )
+}
+
+/// A `303 See Other` to `location`, never cached, with these `Set-Cookie` values.
+pub(crate) fn see_other(location: &str, cookies_out: &[String]) -> Response {
     let mut response = (StatusCode::SEE_OTHER, Body::empty()).into_response();
     let headers = response.headers_mut();
     if let Ok(value) = location.parse() {

@@ -108,18 +108,19 @@ impl Default for UreqTransport {
 
 impl UreqTransport {
     /// The transport; `https_only` is false only in the tests, which talk to a local server.
-    const fn new(https_only: bool) -> Self {
+    pub(crate) const fn new(https_only: bool) -> Self {
         Self {
             https_only,
             agent: std::sync::OnceLock::new(),
         }
     }
 
-    fn agent(&self) -> &ureq::Agent {
+    pub(crate) fn agent(&self) -> &ureq::Agent {
         self.agent.get_or_init(|| {
             // `ureq` finds the `ring` provider this crate enables on `rustls`; a second install is
             // refused and harmless. rustls 0.23.48 deprecated this provider (no post-quantum key
-            // exchange); this crate's downloads are public files checked by hash.
+            // exchange); the same agent also carries a cloud session bearer (30 days at most), accepted
+            // in docs/security/cloud-cryptography-and-data.md 7.2.
             #[allow(deprecated)]
             let provider = rustls::crypto::ring::default_provider();
             let _ = provider.install_default();
@@ -212,7 +213,7 @@ impl UreqTransport {
 }
 
 /// The answer's body, at most `max_bytes` long.
-fn read_body(
+pub(crate) fn read_body(
     response: &mut ureq::http::Response<ureq::Body>,
     max_bytes: usize,
 ) -> Result<Vec<u8>, HttpError> {

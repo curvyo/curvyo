@@ -88,10 +88,9 @@ impl Session {
             "deleted": super::sync_storage::deleted_json(link),
             "access": link.cloud.access_json(
                 link.workspace.as_ref().map(|c| c.name.as_str()),
-                &link.server,
                 link.client.waiting(),
             ),
-            "grace": link.cloud.grace_json(&link.server),
+            "grace": link.cloud.grace_json(),
         })
         .to_string()
     }

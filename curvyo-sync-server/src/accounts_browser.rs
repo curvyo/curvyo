@@ -6,7 +6,9 @@
 //! here adds a provider or an admin: both are read only, from the configuration file.
 
 use curvyo_account_core::audit::Actor;
-use curvyo_account_core::{AccountId, Bytes, Reference, SessionToken, SettingKey, SettingValue};
+use curvyo_account_core::{
+    AccountId, Bytes, Reference, SessionKind, SessionToken, SettingKey, SettingValue,
+};
 use serde_json::{Value, json};
 
 use crate::accounts_task::AccountsTask;
@@ -93,7 +95,7 @@ impl AccountsTask {
     fn admin_account(&self, token: &SessionToken) -> Option<AccountId> {
         let now = clock::now();
         let session = self.sessions.live(&token.hash(), now)?;
-        if !session.admin(now, self.started) {
+        if session.kind != SessionKind::Browser || !session.admin(now, self.started) {
             return None;
         }
         self.file

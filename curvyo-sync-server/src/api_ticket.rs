@@ -13,25 +13,20 @@ use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
 use crate::accounts_signin::Message;
-use crate::api::{BODY_MAX, ask, busy, invalid, json, session_token};
+use crate::api::{BODY_MAX, Presented, ask, busy, invalid, json, presented, signed_out};
 use crate::entropy;
 use crate::hub::ToHub;
 use crate::routes::AppState;
-
-/// The `401` of a request without a live session of an enabled account.
-fn signed_out() -> Response {
-    json(StatusCode::UNAUTHORIZED, &json!({"error": "signed-out"}))
-}
 
 /// The enabled account of the request's session; the answer to give when there is none.
 async fn session_account(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<AccountId, Box<Response>> {
-    let Some(token) = session_token(headers) else {
+    let Presented::Token(token, kind) = presented(headers) else {
         return Err(Box::new(signed_out()));
     };
-    match ask(state, |reply| Message::Session { token, reply }).await {
+    match ask(state, |reply| Message::Session { token, kind, reply }).await {
         Some(Some(account)) => Ok(account),
         Some(None) => Err(Box::new(signed_out())),
         None => Err(Box::new(busy())),
