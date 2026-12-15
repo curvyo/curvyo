@@ -31,6 +31,10 @@
       "name": "Add Denoise"
     },
     {
+      "kind": "laser_grey",
+      "name": "Add Laser grey"
+    },
+    {
       "kind": "levels",
       "name": "Add Levels"
     },

@@ -18,26 +18,26 @@ builds on `image_picture_kind.rs` and `Analysis::chroma` from here. Method and n
   rows (last commit).
 
 ## Tasks
-- [ ] 0. Step 0 measurements (`adrs.md` L7), results below.
-- [ ] 1. `adjust_laser_grey.rs`: L1 in exact `i64`, square window of running sums, band-wise run; unit
+- [x] 0. Step 0 measurements (`adrs.md` L7), results below.
+- [x] 1. `adjust_laser_grey.rs`: L1 in exact `i64`, square window of running sums, band-wise run; unit
   tests reproduce the L1 table and the red/green row (AC 4, 5, 6, 7).
-- [ ] 2. Runner: Laser grey is `first_grey`; no `of_rgba` shortcut for it; `advance` does not turn the
+- [x] 2. Runner: Laser grey is `first_grey`; no `of_rgba` shortcut for it; `advance` does not turn the
   channels grey before it; the base grey is `grey_of` / `mixed_grey` (AC 3, 4); band-wise equals one-shot
   (AC 15); `step_bytes` counts 8 x for a channel-building grey turn at index 0 (L2 memory).
-- [ ] 3. Goldens `laser_grey_isoluminant` and `laser_grey_patches` (inputs and outputs, PNG), native and
+- [x] 3. Goldens `laser_grey_isoluminant` and `laser_grey_patches` (inputs and outputs, PNG), native and
   wasm32 byte-identical (AC 8).
-- [ ] 4. `Analysis::chroma`, filled in the full-picture pass (AC 9, 16).
-- [ ] 5. laser-core kind `laser_grey`: fields `radius_um` 50 to 20,000 (0.05 to 20.00 mm), `contrast_pct`
+- [x] 4. `Analysis::chroma`, filled in the full-picture pass (AC 9, 16).
+- [x] 5. laser-core kind `laser_grey`: fields `radius_um` 50 to 20,000 (0.05 to 20.00 mm), `contrast_pct`
   0 to 100, defaults 4 x Interval and 60 (AC 1, 2).
-- [ ] 6. `pixel_steps`: an enabled Laser grey drops every Channel mix, takes the first one's weights as
+- [x] 6. `pixel_steps`: an enabled Laser grey drops every Channel mix, takes the first one's weights as
   `base`, and runs before the first tone step that is not Denoise (AC 1, 3).
-- [ ] 7. `is_coloured` and `derive` with criterion 9's numbers (AC 9, 10, 12).
-- [ ] 8. Criterion 5 dot densities with Jarvis, criterion 7 order, budget test (AC 5, 7, 16).
-- [ ] 9. Preset goldens regenerated for coloured pictures only; `preset_quality.rs` passes (AC 11, 12).
-- [ ] 10. document-core feature `image.laser_grey`, golden, older-reading test (AC 13).
-- [ ] 11. editor-wasm and frontend: add-toolbar button, row, fields, glyph (AC 1, 2, 14, 17).
-- [ ] 12. ADR 0073 and 0072 amendments with index rows.
-- [ ] 13. `docs/design-system.md` and `docs/ui-elements.md` rows, own last commit (AC 17).
+- [x] 7. `is_coloured` and `derive` with criterion 9's numbers (AC 9, 10, 12).
+- [x] 8. Criterion 5 dot densities with Jarvis, criterion 7 order, budget test (AC 5, 7, 16).
+- [x] 9. Preset goldens regenerated for coloured pictures only; `preset_quality.rs` passes (AC 11, 12).
+- [x] 10. document-core feature `image.laser_grey`, golden, older-reading test (AC 13).
+- [x] 11. editor-wasm and frontend: add-toolbar button, row, fields, glyph (AC 1, 2, 14, 17).
+- [x] 12. ADR 0073 and 0072 amendments with index rows.
+- [x] 13. `docs/design-system.md` and `docs/ui-elements.md` rows, own last commit (AC 17).
 
 ## Decisions (Proposal)
 - P1. Fold rule (L2): Channel mix steps and the first enabled Laser grey are taken out of the tone list;
@@ -46,9 +46,32 @@ builds on `image_picture_kind.rs` and `Analysis::chroma` from here. Method and n
 - P2. Range text in the field style of the other steps: "Radius is 0.05 to 20.00 mm.", "Colour contrast is
   0 to 100 %.".
 - P3. Work units of Laser grey: 12 per pixel (L2), calibrated in step 0.
+- P4. The contract fixture `laser_grey_step` shows a Laser grey row; the add-toolbar lists change in every
+  fixture that shows them.
+- P5. `docs/ui-elements.md` gets no row in slice 1: its rows of `ux-notes.md` §6 (toggle, Expert row) are
+  slice 2's.
 
-## Step 0 results
-(filled in while building)
+## Step 0 results (2026-12-15)
+- (a) `adjust_laser_grey_tests.rs` reproduces `lg2.py` exactly: every row of the L1 table at 30, 60 and
+  100 %, among them the red/green row `78 103 127 151 | 0 0 5 30`. No constant was tuned (factor 40 and
+  3/8 as in L1).
+- (b) Thread CPU, native release, 4 Mpx (`adjust_budgets::the_laser_grey_step_stays_within_its_budget`):
+  Laser grey r = 4: 55 ms, r = 40: 56 ms (limit 300); 2 Mpx mip r = 4: 19 ms (limit 100); the Photo stack
+  with Laser grey 454 ms (limit 1.5 s; without it 412 ms); the analysis with its chroma pass 18 to 23 ms
+  (was budgeted 150 ms; the chroma pass is one more read of each pixel). 12 work units a pixel fits
+  (about 14 ns a pixel against Denoise's 24 units at 32 ns). **wasm not measured**: there is no wasm
+  CPU-time harness for image-core; the native numbers leave 5 x headroom.
+- (c) **Not done on a real photo**: the repo holds no colour photo with a clean licence and none was
+  added. Measured instead at Photo 50 (Radius 0.40 mm, 60 %): the `0135` photo golden moves 0 levels on
+  average (its colour cast is uniform), the graphic and pen goldens 0, the isoluminant and patches
+  pictures 1. The limit 25 stays; the lead or the tester should check it on a CC0 photo.
+- (d) Slice 2.
+- (e) Criterion 5, 400 x 400 px at 40 mm, Jarvis, edge bands 1 to 4 px (mean grey, dots per mille):
+  control (255,0,0)/(0,76,0) 54/54, 785/795; (220,60,60)/(60,107,60) 94/94, 638/627. With the step at its
+  defaults: 114.75/8.75, 485/1000 (106 levels, 51.5 points); 132/56, 404/835 (76 levels, 43.1 points).
+  Photo at Strength 50: 255/3, 0/994 on both pairs (Levels stretches the two greys apart).
+- Preset goldens: only the photo picture's JSONs (Photo, Dot raster, Newspaper at 0, 50, 100) gain the
+  step; every dot map and the graphic and pen goldens are unchanged byte for byte.
 
 ## Validation
 Unit tests of the L1 table; image-core goldens natively and with

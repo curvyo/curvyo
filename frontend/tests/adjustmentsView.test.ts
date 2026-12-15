@@ -37,6 +37,7 @@ test("the Rust states decode, and nothing else is in the folders", () => {
     "clone_own",
     "damaged_step",
     "expert_steps",
+    "laser_grey_step",
     "memory_short",
     "no_image",
     "preset_photo",
@@ -54,7 +55,8 @@ test("slice 2, criteria 5, 10: Crop, Resize, Channel mix and Curves rows with th
   assert.deepEqual(view.steps.map((r) => r.kind), ["crop", "resize", "channel_mix", "curves"]);
   // Slice 3 adds the AI steps to row 2.
   assert.deepEqual(view.addGeometry.map((b) => b.kind), ["crop", "resize", "upscale", "ai_denoise", "remove_background"]);
-  assert.equal(view.addTone.length, 7);
+  // `cb8k`: Laser grey joins the tone row.
+  assert.equal(view.addTone.length, 8);
   assert.equal(view.pasteEnabled, true);
   assert.equal(view.steps[0].body, null);
   assert.deepEqual(view.steps[1].body, { kind: "resize", heightPx: 20, line: "Working image 40 × 20 px" });
@@ -129,10 +131,11 @@ test("criteria 1, 2: Expert lists the manual rows with their fields; an off row 
   ]);
   assert.ok(view.steps[0].fields.some((f) => f.key === "black_pct" && f.unit === "%"));
   assert.match(view.steps[1].line, /^Off/);
-  // Slice 2: Channel mix and Curves join the tone row.
+  // Slice 2: Channel mix and Curves join the tone row; `cb8k`: Laser grey after Denoise.
   assert.deepEqual(view.addTone.map((b) => b.kind), [
     "channel_mix",
     "denoise",
+    "laser_grey",
     "levels",
     "curves",
     "local_contrast",
@@ -214,4 +217,19 @@ test("every missing or mistyped field is refused, at every depth", () => {
   }
   assert.equal(decodeAdjustmentsText("not json"), null);
   assert.equal(decodeBeforeAfterText("{"), null);
+});
+
+test("cb8k criteria 1, 2: a Laser grey row has Radius in mm and Colour contrast in %", () => {
+  const view = adjustments("laser_grey_step");
+  const row = view.steps[0];
+  assert.equal(row.kind, "laser_grey");
+  assert.equal(row.name, "Laser grey");
+  assert.equal(row.line, "Radius 0.40 mm, Colour contrast 60 %");
+  assert.deepEqual(
+    row.fields.map((f) => [f.key, f.unit, f.value]),
+    [
+      ["radius_um", "mm", 0.4],
+      ["contrast_pct", "%", 60],
+    ],
+  );
 });

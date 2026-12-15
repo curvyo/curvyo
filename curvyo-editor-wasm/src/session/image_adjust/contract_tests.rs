@@ -169,7 +169,11 @@ fn adjustments_states() -> Vec<(&'static str, Session)> {
     }
     assert!(ai.set_ai_model_state("denoise", "asking", 0));
     assert!(ai.set_ai_model_state("background", "ready", 0));
+    // `specs/cb8k` slice 1: a Laser grey row with its two fields.
+    let (mut laser, _) = engraved(1);
+    assert!(laser.add_adjust_step("laser_grey"));
     vec![
+        ("laser_grey_step", laser),
         ("slice3_ai_steps", ai),
         ("slice2_steps", slice2),
         ("no_image", none),

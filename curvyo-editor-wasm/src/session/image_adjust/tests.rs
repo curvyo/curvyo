@@ -100,9 +100,10 @@ fn c1_a_new_picture_shows_expert_and_an_empty_stack() {
     assert_eq!(view.presets[4].cell, "Dots");
     assert!(view.strength.is_none() && view.derived.is_none());
     // Slice 2: seven tone and detail kinds, Crop and Resize in row 2; slice 3 adds Upscale, AI
-    // denoise and Remove background to row 2.
-    assert_eq!(view.add_tone.len(), 7);
-    assert_eq!(view.add_tone[2].name, "Add Levels");
+    // denoise and Remove background to row 2; `cb8k` adds Laser grey after Denoise.
+    assert_eq!(view.add_tone.len(), 8);
+    assert_eq!(view.add_tone[2].name, "Add Laser grey");
+    assert_eq!(view.add_tone[3].name, "Add Levels");
     assert_eq!(view.add_geometry.len(), 5);
     assert!(!view.restore_enabled);
     assert_eq!(view.state_line.as_deref(), Some("Not engraved yet"));
@@ -642,4 +643,35 @@ fn a_selected_picture_has_a_style_tab() {
         .position(|name| name == "style")
         .unwrap();
     assert_eq!(record.tab_enabled[style], 1, "the Style tab is enabled");
+}
+
+/// `specs/cb8k` criteria 1, 2 and 14: Laser grey is added at its pipeline place (after Denoise,
+/// before Levels) with Radius 4 x the Interval and Colour contrast 60 %; a value out of range is
+/// refused with the range; each edit is one step "Edit adjustments" and undo takes it back.
+#[test]
+fn cb8k_laser_grey_is_added_after_denoise_and_edits_in_one_step() {
+    let (mut s, _, _) = engraved();
+    for kind in ["levels", "denoise", "laser_grey"] {
+        assert!(s.add_adjust_step(kind));
+    }
+    let rows = s.adjustments_view().unwrap().steps;
+    assert_eq!(
+        rows.iter().map(|r| r.kind).collect::<Vec<_>>(),
+        ["denoise", "laser_grey", "levels"]
+    );
+    assert_eq!(rows[1].name, "Laser grey");
+    assert_eq!(rows[1].line, "Radius 0.40 mm, Colour contrast 60 %");
+    assert_eq!(
+        s.edit_adjust_field(1, "radius_um", 20.01),
+        Err("Radius is 0.05 to 20.00 mm.".to_owned())
+    );
+    assert_eq!(
+        s.edit_adjust_field(1, "contrast_pct", 101.0),
+        Err("Colour contrast is 0 to 100 %.".to_owned())
+    );
+    assert_eq!(s.edit_adjust_field(1, "contrast_pct", 80.0), Ok(true));
+    assert_eq!(undo_label(&mut s), "Edit adjustments");
+    s.undo();
+    let rows = s.adjustments_view().unwrap().steps;
+    assert_eq!(rows[1].line, "Radius 0.40 mm, Colour contrast 60 %");
 }

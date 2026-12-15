@@ -63,6 +63,26 @@ These bind slice 2 (spec criteria 51 and 52 are slice 2); slice 1 keeps the reci
 - **§8 Before and after.** The subject line names the picture's dither, not the operation's; the pane's reduced After goes through the same per-leaf plan.
 - **Test grid** (slice 2 decision e): the grid's recipe `dither` is the Ramp cells' only (ADR 0072 A9).
 
+## Amendment: Laser grey and Laser (auto) (implementer, 2026-12-15, spec cb8k)
+
+From `specs/cb8k-image-sharpen/adrs.md` L1 to L5 (no new numbered ADR; Fragen e91p A, c7cm A, gkxq B):
+
+- **§1:** image-core gains `adjust_laser_grey.rs`. laser-core gains `image_picture_kind.rs` and
+  `image_preset_levels.rs` (the Levels helpers of `image_preset.rs`, which passed 500 lines).
+- **§2:** `laser_grey` has `radius_um` (50 to 20,000) and `contrast_pct` (0 to 100); defaults 4 x the
+  Interval and 60.
+- **§3:** Tone order is `channel_mix`, `denoise`, `laser_grey`, then the grey steps. An enabled Laser grey is
+  the grey turn: resolution moves it up (stable, before the first tone step that is not Denoise) and folds
+  the first enabled Channel mix into its `base`; no Channel mix runs then.
+- **§4:** Laser grey as in cb8k L1 (one square window of running sums, exact `i64`, no seed). `Analysis`
+  gains `chroma`; `Histogram` gains `otsu_classes` with slice 2.
+- **§5:** Coloured pictures (more than 1 % of pixels with a chroma above 20) derive Laser grey after Denoise.
+  `LaserAuto` resolves to the detected kind (cb8k L3, L4; slice 2). The pick and the import read an
+  `Analysis` (slice 2).
+- **§9:** `step_bytes` counts the grey turn at index 0 when the step builds the grey from the channels
+  (Channel mix, Laser grey). Laser grey holds 2 x the working image.
+- **§10:** Laser grey at most 300 ms at 4 Mpx. The stack at most 1.5 s. The analysis at most 25 ms more.
+
 ## Consequences
 
 - Every golden dot map of `0123` stays valid (empty stack); any change to a constant above changes the adjustment goldens and is reviewed as such.

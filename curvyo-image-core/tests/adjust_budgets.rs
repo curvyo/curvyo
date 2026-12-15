@@ -152,7 +152,9 @@ fn the_laser_grey_step_stays_within_its_budget() {
         base: None,
     };
     timed("laser grey r=4", ms(300), || run_steps(&image, &[laser(4)]));
-    timed("laser grey r=40", ms(300), || run_steps(&image, &[laser(40)]));
+    timed("laser grey r=40", ms(300), || {
+        run_steps(&image, &[laser(40)])
+    });
     let mip = WorkingImage {
         width: 1_414,
         height: 1_414,
@@ -161,7 +163,9 @@ fn the_laser_grey_step_stays_within_its_budget() {
         truncated: false,
         animated: false,
     };
-    timed("laser grey 2 Mpx r=4", ms(100), || run_steps(&mip, &[laser(4)]));
+    timed("laser grey 2 Mpx r=4", ms(100), || {
+        run_steps(&mip, &[laser(4)])
+    });
     timed("analysis with chroma", ms(170), || Analysis::of(&image));
     timed("photo stack with laser grey", ms(1_500), || {
         run_steps(

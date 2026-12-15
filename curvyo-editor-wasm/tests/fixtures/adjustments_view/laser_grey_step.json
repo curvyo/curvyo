@@ -1,0 +1,197 @@
+{
+  "add_geometry": [
+    {
+      "kind": "crop",
+      "name": "Add Crop"
+    },
+    {
+      "kind": "resize",
+      "name": "Add Resize"
+    },
+    {
+      "kind": "upscale",
+      "name": "Add Upscale"
+    },
+    {
+      "kind": "ai_denoise",
+      "name": "Add AI denoise"
+    },
+    {
+      "kind": "remove_background",
+      "name": "Add Remove background"
+    }
+  ],
+  "add_tone": [
+    {
+      "kind": "channel_mix",
+      "name": "Add Channel mix"
+    },
+    {
+      "kind": "denoise",
+      "name": "Add Denoise"
+    },
+    {
+      "kind": "laser_grey",
+      "name": "Add Laser grey"
+    },
+    {
+      "kind": "levels",
+      "name": "Add Levels"
+    },
+    {
+      "kind": "curves",
+      "name": "Add Curves"
+    },
+    {
+      "kind": "local_contrast",
+      "name": "Add Local contrast"
+    },
+    {
+      "kind": "contours",
+      "name": "Add Contours"
+    },
+    {
+      "kind": "sharpen",
+      "name": "Add Sharpen"
+    }
+  ],
+  "before_after_open": false,
+  "clone_row": null,
+  "crop_bar_row": null,
+  "derived": null,
+  "dither": {
+    "dither": "floyd_steinberg",
+    "mode_field": null,
+    "modes": [
+      {
+        "label": "Threshold",
+        "value": "threshold"
+      },
+      {
+        "label": "Ordered",
+        "value": "ordered"
+      },
+      {
+        "label": "Floyd-Steinberg",
+        "value": "floyd_steinberg"
+      },
+      {
+        "label": "Jarvis",
+        "value": "jarvis"
+      },
+      {
+        "label": "Atkinson",
+        "value": "atkinson"
+      },
+      {
+        "label": "Stucki",
+        "value": "stucki"
+      },
+      {
+        "label": "Grey",
+        "value": "grey"
+      },
+      {
+        "label": "Halftone dots",
+        "value": "halftone"
+      },
+      {
+        "label": "Line screen",
+        "value": "line_screen"
+      }
+    ],
+    "screen_fields": []
+  },
+  "memory_line": null,
+  "notice": null,
+  "paste_enabled": false,
+  "presets": [
+    {
+      "cell": "Photo",
+      "key": "photo",
+      "name": "Photo (detailed)",
+      "pressed": false,
+      "tooltip": "Photo (detailed) · Dither: Jarvis"
+    },
+    {
+      "cell": "Graphics",
+      "key": "graphics",
+      "name": "Graphics (flat areas)",
+      "pressed": false,
+      "tooltip": "Graphics (flat areas) · Dither: Ordered"
+    },
+    {
+      "cell": "Black and white",
+      "key": "black_white",
+      "name": "Black and white (hard edges)",
+      "pressed": false,
+      "tooltip": "Black and white (hard edges) · Dither: Threshold 50 %"
+    },
+    {
+      "cell": "Line art",
+      "key": "line_art",
+      "name": "Line art (outlines and handwriting)",
+      "pressed": false,
+      "tooltip": "Line art (outlines and handwriting) · Dither: Threshold 50 %"
+    },
+    {
+      "cell": "Dots",
+      "key": "dot_raster",
+      "name": "Dot raster (round dots)",
+      "pressed": false,
+      "tooltip": "Dot raster (round dots) · Dither: Halftone"
+    },
+    {
+      "cell": "Newspaper",
+      "key": "newspaper",
+      "name": "Newspaper (retro screen)",
+      "pressed": false,
+      "tooltip": "Newspaper (retro screen) · Dither: Lines"
+    },
+    {
+      "cell": "Expert",
+      "key": "expert",
+      "name": "Expert",
+      "pressed": true,
+      "tooltip": "Expert · Dither unchanged"
+    }
+  ],
+  "restore_enabled": true,
+  "state_line": null,
+  "steps": [
+    {
+      "accessible_name": "Laser grey, Radius 0.40 mm, Colour contrast 60 %",
+      "body": null,
+      "down": false,
+      "enabled": true,
+      "fields": [
+        {
+          "decimals": 2,
+          "key": "radius_um",
+          "label": "Radius",
+          "range": "Radius is 0.05 to 20.00 mm.",
+          "unit": "mm",
+          "value": 0.4
+        },
+        {
+          "decimals": 0,
+          "key": "contrast_pct",
+          "label": "Colour contrast",
+          "range": "Colour contrast is 0 to 100 %.",
+          "unit": "%",
+          "value": 60.0
+        }
+      ],
+      "histogram": null,
+      "index": 0,
+      "kind": "laser_grey",
+      "line": "Radius 0.40 mm, Colour contrast 60 %",
+      "name": "Laser grey",
+      "preset_in_use": false,
+      "unknown": false,
+      "up": false
+    }
+  ],
+  "stored_results": null,
+  "strength": null
+}

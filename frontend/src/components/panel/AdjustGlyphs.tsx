@@ -29,6 +29,13 @@ export function AdjustGlyph({ kind }: { kind: StepKindKey | "unknown" }) {
           <circle cx={13} cy={10} r={0.6} />
         </>
       ) : null}
+      {kind === "laser_grey" ? (
+        <>
+          <rect x={2.5} y={3.5} width={11} height={9} />
+          <path d="M8 3.5v9" />
+          <path d="M3 7l2-2M3 10.5l4.5-4.5M5 12l2.5-2.5" strokeWidth={1} />
+        </>
+      ) : null}
       {kind === "local_contrast" ? (
         <>
           <rect x={2.5} y={2.5} width={4.5} height={4.5} />
