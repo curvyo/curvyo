@@ -112,6 +112,10 @@ impl crate::session::Session {
                     if let Some(text) = curvyo_ui_core::crop_range_text(pct, field.key) {
                         field.range = text;
                     }
+                    if let Some((min, max)) = curvyo_ui_core::crop_range(pct, field.key) {
+                        field.min = f64::from(min);
+                        field.max = f64::from(max);
+                    }
                     field
                 })
                 .collect(),

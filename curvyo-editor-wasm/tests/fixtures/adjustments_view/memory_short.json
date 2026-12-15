@@ -185,6 +185,8 @@
           "decimals": 0,
           "key": "black_pct",
           "label": "Black",
+          "max": 98.0,
+          "min": 0.0,
           "range": "Black point is 0 to 98 %.",
           "unit": "%",
           "value": 0.0
@@ -193,6 +195,8 @@
           "decimals": 0,
           "key": "white_pct",
           "label": "White",
+          "max": 100.0,
+          "min": 2.0,
           "range": "White point is 2 to 100 %.",
           "unit": "%",
           "value": 100.0
@@ -201,6 +205,8 @@
           "decimals": 2,
           "key": "gamma_centi",
           "label": "Gamma",
+          "max": 4.0,
+          "min": 0.1,
           "range": "Gamma is 0.10 to 4.00.",
           "unit": "",
           "value": 1.0
@@ -482,6 +488,8 @@
           "decimals": 2,
           "key": "radius_um",
           "label": "Radius",
+          "max": 5.0,
+          "min": 0.05,
           "range": "Radius is 0.05 to 5.00 mm.",
           "unit": "mm",
           "value": 0.1
@@ -490,6 +498,8 @@
           "decimals": 0,
           "key": "amount_pct",
           "label": "Amount",
+          "max": 500.0,
+          "min": 0.0,
           "range": "Amount is 0 to 500 %.",
           "unit": "%",
           "value": 100.0
@@ -498,6 +508,8 @@
           "decimals": 0,
           "key": "threshold_pct",
           "label": "Threshold",
+          "max": 50.0,
+          "min": 0.0,
           "range": "Threshold is 0 to 50 %.",
           "unit": "%",
           "value": 0.0

@@ -185,6 +185,8 @@
           "decimals": 0,
           "key": "left_pct",
           "label": "Left",
+          "max": 0.0,
+          "min": 0.0,
           "range": "Left is 0 to 0 %.",
           "unit": "%",
           "value": 0.0
@@ -193,6 +195,8 @@
           "decimals": 0,
           "key": "top_pct",
           "label": "Top",
+          "max": 0.0,
+          "min": 0.0,
           "range": "Top is 0 to 0 %.",
           "unit": "%",
           "value": 0.0
@@ -201,6 +205,8 @@
           "decimals": 0,
           "key": "width_pct",
           "label": "Width",
+          "max": 100.0,
+          "min": 1.0,
           "range": "Width is 1 to 100 %.",
           "unit": "%",
           "value": 100.0
@@ -209,6 +215,8 @@
           "decimals": 0,
           "key": "height_pct",
           "label": "Height",
+          "max": 100.0,
+          "min": 1.0,
           "range": "Height is 1 to 100 %.",
           "unit": "%",
           "value": 100.0
@@ -237,6 +245,8 @@
           "decimals": 0,
           "key": "width_px",
           "label": "Width",
+          "max": 40.0,
+          "min": 16.0,
           "range": "Width is 16 to 40 px.",
           "unit": "px",
           "value": 40.0
@@ -285,6 +295,8 @@
           "decimals": 0,
           "key": "red_pct",
           "label": "Red",
+          "max": 200.0,
+          "min": -200.0,
           "range": "Red is -200 to 200 %.",
           "unit": "%",
           "value": 100.0
@@ -293,6 +305,8 @@
           "decimals": 0,
           "key": "green_pct",
           "label": "Green",
+          "max": 200.0,
+          "min": -200.0,
           "range": "Green is -200 to 200 %.",
           "unit": "%",
           "value": 0.0
@@ -301,6 +315,8 @@
           "decimals": 0,
           "key": "blue_pct",
           "label": "Blue",
+          "max": 200.0,
+          "min": -200.0,
           "range": "Blue is -200 to 200 %.",
           "unit": "%",
           "value": 0.0
@@ -341,6 +357,8 @@
           "decimals": 0,
           "key": "in_0",
           "label": "In",
+          "max": 100.0,
+          "min": 0.0,
           "range": "Points are 0 to 100 %.",
           "unit": "%",
           "value": 0.0
@@ -349,6 +367,8 @@
           "decimals": 0,
           "key": "out_0",
           "label": "Out",
+          "max": 100.0,
+          "min": 0.0,
           "range": "Points are 0 to 100 %.",
           "unit": "%",
           "value": 0.0
@@ -357,6 +377,8 @@
           "decimals": 0,
           "key": "in_1",
           "label": "In",
+          "max": 100.0,
+          "min": 0.0,
           "range": "Points are 0 to 100 %.",
           "unit": "%",
           "value": 40.0
@@ -365,6 +387,8 @@
           "decimals": 0,
           "key": "out_1",
           "label": "Out",
+          "max": 100.0,
+          "min": 0.0,
           "range": "Points are 0 to 100 %.",
           "unit": "%",
           "value": 25.0
@@ -373,6 +397,8 @@
           "decimals": 0,
           "key": "in_2",
           "label": "In",
+          "max": 100.0,
+          "min": 0.0,
           "range": "Points are 0 to 100 %.",
           "unit": "%",
           "value": 100.0
@@ -381,6 +407,8 @@
           "decimals": 0,
           "key": "out_2",
           "label": "Out",
+          "max": 100.0,
+          "min": 0.0,
           "range": "Points are 0 to 100 %.",
           "unit": "%",
           "value": 100.0

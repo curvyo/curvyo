@@ -185,6 +185,8 @@
           "decimals": 2,
           "key": "radius_um",
           "label": "Radius",
+          "max": 20.0,
+          "min": 0.05,
           "range": "Radius is 0.05 to 20.00 mm.",
           "unit": "mm",
           "value": 0.4
@@ -193,6 +195,8 @@
           "decimals": 0,
           "key": "contrast_pct",
           "label": "Colour contrast",
+          "max": 100.0,
+          "min": 0.0,
           "range": "Colour contrast is 0 to 100 %.",
           "unit": "%",
           "value": 60.0

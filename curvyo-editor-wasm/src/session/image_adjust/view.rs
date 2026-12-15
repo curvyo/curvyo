@@ -52,6 +52,11 @@ pub struct StepFieldView {
     pub value: f64,
     /// The decimals shown.
     pub decimals: u32,
+    /// The smallest value in the shown unit, where the Value field's bar starts (`specs/cb8k`
+    /// criterion 29).
+    pub min: f64,
+    /// The largest value in the shown unit, where the bar ends.
+    pub max: f64,
     /// The refusal of a typed value out of range.
     pub range: String,
 }

@@ -199,6 +199,8 @@
           "decimals": 0,
           "key": "black_pct",
           "label": "Black",
+          "max": 98.0,
+          "min": 0.0,
           "range": "Black point is 0 to 98 %.",
           "unit": "%",
           "value": 0.0
@@ -207,6 +209,8 @@
           "decimals": 0,
           "key": "white_pct",
           "label": "White",
+          "max": 100.0,
+          "min": 2.0,
           "range": "White point is 2 to 100 %.",
           "unit": "%",
           "value": 100.0
@@ -215,6 +219,8 @@
           "decimals": 2,
           "key": "gamma_centi",
           "label": "Gamma",
+          "max": 4.0,
+          "min": 0.1,
           "range": "Gamma is 0.10 to 4.00.",
           "unit": "",
           "value": 1.0

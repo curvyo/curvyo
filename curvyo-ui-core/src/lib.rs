@@ -582,9 +582,9 @@ pub use image_adjust_ai::{
 pub use image_adjust_copy::CopiedAdjustments;
 pub use image_adjust_edit::{
     CURVE_ORDER_TEXT, LEVELS_ORDER_TEXT, PICK_INTERVAL_UM, STRENGTH_RANGE_TEXT, add_step,
-    add_step_with, crop_range_text, edit_field, make_editable, make_editable_notice, move_step,
-    move_step_to, pick_preset, pick_preset_for, remove_step, set_dither, set_enabled, set_strength,
-    stretch_levels,
+    add_step_with, crop_range, crop_range_text, edit_field, make_editable, make_editable_notice,
+    move_step, move_step_to, pick_preset, pick_preset_for, remove_step, set_dither, set_enabled,
+    set_strength, stretch_levels,
 };
 pub use image_adjust_points::{
     add_curve_point, move_curve_point, remove_curve_point, set_channel_mix, straighten_curve,

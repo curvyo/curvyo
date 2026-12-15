@@ -185,7 +185,25 @@ fn adjustments_states() -> Vec<(&'static str, Session)> {
     assert!(asking.set_ai_model_state("background", "asking", 0));
     let (mut dots, _) = engraved(1);
     assert!(dots.pick_adjust_preset("dot_raster"));
+    // `specs/cb8k` slice 3 (criterion 29): one row of each number step and the Threshold dither,
+    // every number of the group with its range.
+    let (mut every, _) = engraved(1);
+    for kind in [
+        "laser_grey",
+        "levels",
+        "local_contrast",
+        "contours",
+        "sharpen",
+        "denoise",
+        "channel_mix",
+        "crop",
+        "resize",
+    ] {
+        assert!(every.add_adjust_step(kind), "{kind}");
+    }
+    assert!(every.set_picture_dither("threshold"));
     vec![
+        ("every_number_step", every),
         ("laser_auto_toggle", auto),
         ("laser_auto_consent", asking),
         ("dot_raster_open", dots),
