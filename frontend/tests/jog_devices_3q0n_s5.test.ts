@@ -144,12 +144,13 @@ test("S5-C9: a status change tells the machine a job started, Hold, Alarm or a l
 
 test("S5-C5: the keyboard keys are the arrows and Page Up and Down, and a modifier does nothing", () => {
   const plain = { ctrlKey: false, altKey: false, metaKey: false, shiftKey: false };
-  assert.equal(wireKeyOf({ key: "ArrowUp", ...plain }), "up");
-  assert.equal(wireKeyOf({ key: "PageUp", ...plain }), "z_plus");
-  assert.equal(wireKeyOf({ key: "PageDown", ...plain }), "z_minus");
+  assert.deepEqual(wireKeyOf({ key: "ArrowUp", ...plain }), { key: "up", rapid: false });
+  assert.deepEqual(wireKeyOf({ key: "PageUp", ...plain }), { key: "z_plus", rapid: false });
+  assert.deepEqual(wireKeyOf({ key: "PageDown", ...plain }), { key: "z_minus", rapid: false });
   assert.equal(wireKeyOf({ key: "a", ...plain }), null, "typing never jogs");
   assert.equal(wireKeyOf({ key: " ", ...plain }), null);
-  for (const m of ["ctrlKey", "altKey", "metaKey", "shiftKey"]) assert.equal(wireKeyOf({ key: "ArrowLeft", ...plain, [m]: true }), null, m);
+  for (const m of ["altKey", "metaKey", "shiftKey"]) assert.equal(wireKeyOf({ key: "ArrowLeft", ...plain, [m]: true }), null, m);
+  for (const m of ["altKey", "metaKey", "shiftKey"]) assert.equal(wireKeyOf({ key: "ArrowLeft", ...plain, ctrlKey: true, [m]: true }), null, `Ctrl+${m}`);
   assert.equal(padKeyOf("z_minus"), "zminus");
   const pad = source("components/machinePane/JogPad.tsx");
   assert.match(pad, /devices\.keyboardArmed && isDeviceKey\(event\.key\)\) return;/, "an armed keyboard moves no focus");
@@ -470,5 +471,21 @@ test("S5-C15, S5-C16: a Ctrl pointer press asks for the rapid request, a key or 
   assert.doesNotMatch(pad, /begin\(arrow, "space"[^)]*ctrl/i);
   // The tab forwards the flag to the one session call, which keeps every other check.
   assert.match(tab, /machines\.jogRequest\(profileId, base\.axis, values\.step, values\.speed, rapid\)/);
-  assert.equal(wireKeyOf({ key: "ArrowUp", ctrlKey: true, altKey: false, metaKey: false, shiftKey: false }), null);
+});
+
+test("S5-C17: Ctrl on an arrow or Page key is rapid, decided at key-down; the key-up ends it with or without Ctrl", () => {
+  const plain = { ctrlKey: false, altKey: false, metaKey: false, shiftKey: false };
+  assert.deepEqual(wireKeyOf({ key: "ArrowUp", ...plain, ctrlKey: true }), { key: "up", rapid: true });
+  assert.deepEqual(wireKeyOf({ key: "ArrowRight", ...plain, ctrlKey: true }), { key: "right", rapid: true });
+  assert.deepEqual(wireKeyOf({ key: "PageUp", ...plain, ctrlKey: true }), { key: "z_plus", rapid: true });
+  assert.deepEqual(wireKeyOf({ key: "PageDown", ...plain, ctrlKey: true }), { key: "z_minus", rapid: true });
+  assert.equal(wireKeyOf({ key: "a", ...plain, ctrlKey: true }), null, "Ctrl+A never jogs");
+  assert.equal(wireKeyOf({ key: "ArrowUp", ...plain, ctrlKey: true, shiftKey: true }), null);
+  // The key-up has no modifier input at all, so Ctrl held or released at release time ends the jog the same.
+  assert.equal(wireKeyUpOf("ArrowUp"), "up");
+  assert.equal(wireKeyUpOf("PageUp"), "z_plus");
+  const pad = source("components/machinePane/JogPad.tsx");
+  assert.match(pad, /keyRapid\.current = down\.rapid;\s*devices\.key\(down\.key, true\);\s*keyRapid\.current = false;/);
+  assert.match(pad, /begin\(padKeyOf\(out\.key\), "device", performance\.now\(\), null, keyRapid\.current\)/);
+  assert.match(pad, /devices\.keyboardArmed && isDeviceKey\(event\.key\)\) event\.preventDefault\(\)/, "Ctrl+arrow is prevented like the plain arrow");
 });

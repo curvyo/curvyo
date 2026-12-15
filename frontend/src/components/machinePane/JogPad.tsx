@@ -198,6 +198,8 @@ export function JogPad({ id, model, corner, request, onSetOrigin, frame, family,
   // The armed devices press and release this pad's keys: one press at a time, the pad's reducer
   // (a step within 300 ms, a hold past it, one cancel on the release).
   const presses = useRef({ begin, dispatch });
+  // Set only around the keyboard's key-down (Ctrl held, S5-C17); a gamepad press never sees it.
+  const keyRapid = useRef(false);
   useEffect(() => {
     presses.current = { begin, dispatch };
   });
@@ -206,7 +208,7 @@ export function JogPad({ id, model, corner, request, onSetOrigin, frame, family,
     () =>
       subscribe((outs) => {
         for (const out of outs) {
-          if (out.kind === "press") presses.current.begin(padKeyOf(out.key), "device", performance.now());
+          if (out.kind === "press") presses.current.begin(padKeyOf(out.key), "device", performance.now(), null, keyRapid.current);
           if (out.kind === "release" && active.current?.source === "device") presses.current.dispatch({ kind: "end" });
         }
       }),
@@ -339,8 +341,13 @@ export function JogPad({ id, model, corner, request, onSetOrigin, frame, family,
         }
         // The keyboard's keys: arrows and Page Up and Down, key repeat ignored, a modifier does nothing.
         if (devices.keyboardArmed && isDeviceKey(event.key)) event.preventDefault();
-        const wire = wireKeyOf(event.nativeEvent);
-        if (wire !== null && !event.repeat && (zColumn || (wire !== "z_plus" && wire !== "z_minus"))) devices.key(wire, true);
+        const down = wireKeyOf(event.nativeEvent);
+        if (down !== null && !event.repeat && (zColumn || (down.key !== "z_plus" && down.key !== "z_minus"))) {
+          // Rapid or not is decided here, at key-down, and stays for the press; the outs come back synchronously.
+          keyRapid.current = down.rapid;
+          devices.key(down.key, true);
+          keyRapid.current = false;
+        }
       }}
       onKeyUp={(event) => {
         // A release counts whatever modifier is held: a dropped key-up would leave the jog running.
