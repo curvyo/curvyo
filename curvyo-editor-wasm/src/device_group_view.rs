@@ -102,8 +102,8 @@ impl DeviceGroupGlue {
             "renewal": if renewals > 0 { texts::key_renewal_pending_text(renewals) } else { String::new() },
             "alerts": alerts,
             "admin": is_admin,
-            "access": self.cloud.access_json(None, &self.server, self.client.waiting()),
-            "grace": self.cloud.grace_json(&self.server),
+            "access": self.cloud.access_json(None, self.client.waiting()),
+            "grace": self.cloud.grace_json(),
         })
         .to_string()
     }

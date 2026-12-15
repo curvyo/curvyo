@@ -1,7 +1,11 @@
 //! The integration tests of this crate in one test binary (`docs/guides/build-performance.md`).
 
+#[path = "acceptance_yccg_b3_tester.rs"]
+mod acceptance_yccg_b3_tester;
 #[path = "accounts_file.rs"]
 mod accounts_file;
+#[path = "app_signin.rs"]
+mod app_signin;
 #[path = "jwks_refused_audit.rs"]
 mod jwks_refused_audit;
 #[path = "links_file.rs"]

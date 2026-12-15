@@ -18,11 +18,34 @@ pub const ADMIN_WINDOW: Seconds = Seconds(43_200);
 /// The most live sessions of one account; at the next, the oldest goes **(Proposal)**.
 pub const SESSIONS_PER_ACCOUNT_MAX: usize = 100;
 
-/// What a session is for; `app` joins with slice b3.
+/// What a session is for: the channel its token travels in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionKind {
     /// A browser's cookie.
     Browser,
+    /// A desktop app's bearer token; never holds admin rights (ADR k68q note 2026-12-15).
+    App,
+}
+
+impl SessionKind {
+    /// The word of `sessions.json`, `/api/sessions` and the audit log.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Browser => "browser",
+            Self::App => "app",
+        }
+    }
+
+    /// The kind of a word; `None` for any other.
+    #[must_use]
+    pub fn parse(word: &str) -> Option<Self> {
+        match word {
+            "browser" => Some(Self::Browser),
+            "app" => Some(Self::App),
+            _ => None,
+        }
+    }
 }
 
 /// What a session's admin rights are (`/api/me`'s `admin` word).
@@ -67,16 +90,23 @@ pub struct Session {
 }
 
 impl Session {
-    /// A session signed in at `now`; with `admin` it holds admin rights for [`ADMIN_WINDOW`].
+    /// A session of `kind` signed in at `now`; with `admin` a browser session holds admin rights
+    /// for [`ADMIN_WINDOW`]; an app session never does.
     #[must_use]
-    pub fn new(hash: TokenHash, account: AccountId, now: UnixTime, admin: bool) -> Self {
+    pub fn new(
+        hash: TokenHash,
+        account: AccountId,
+        kind: SessionKind,
+        now: UnixTime,
+        admin: bool,
+    ) -> Self {
         Self {
             hash,
             account,
-            kind: SessionKind::Browser,
+            kind,
             created: now,
             last_use: now.floor(LAST_USE_STEP),
-            admin_until: admin.then(|| now.plus(ADMIN_WINDOW)),
+            admin_until: (admin && kind == SessionKind::Browser).then(|| now.plus(ADMIN_WINDOW)),
         }
     }
 

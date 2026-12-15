@@ -1,5 +1,6 @@
 //! The access token of a Git catalogue and its place in the credential store (ADR 0090): parsed,
-//! never printed, kept only under `git-token:<address>`.
+//! never printed, kept only under `git-token:<address>`. The same type holds a cloud's session
+//! bearer (`cloud_session.rs`, ADR k68q note b3).
 
 use std::fmt;
 
@@ -17,7 +18,7 @@ const ACCOUNT_PREFIX: &str = "git-token:";
 #[error("a token is 1 to 1024 visible characters without spaces")]
 pub struct TokenError;
 
-/// A read-only access token. `Debug` hides it, there is no `Display`, `Clone` or `Serialize`, and
+/// A read-only access token or a session bearer. `Debug` hides it, there is no `Display`, `Clone` or `Serialize`, and
 /// its memory is wiped when it is dropped.
 pub struct AccessToken(Zeroizing<String>);
 
@@ -41,6 +42,11 @@ impl AccessToken {
         plain
             .then(|| Self(Zeroizing::new(text.to_owned())))
             .ok_or(TokenError)
+    }
+
+    /// The token's bytes, for the credential store only.
+    pub(crate) fn secret_bytes(&self) -> &[u8] {
+        self.0.as_bytes()
     }
 
     /// The `Authorization` header's value; only the transport reads it.

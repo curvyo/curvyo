@@ -1064,6 +1064,7 @@ dependencies = [
 name = "curvyo-app"
 version = "0.1.0"
 dependencies = [
+ "curvyo-account-core",
  "curvyo-connector-core",
  "curvyo-connector-io",
  "curvyo-dnssd-io",
@@ -1086,6 +1087,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tempfile",
+ "zeroize",
  "zip",
 ]
 

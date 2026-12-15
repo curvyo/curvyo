@@ -15,7 +15,11 @@
 // to the stricter rule.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+mod cloud_account;
+mod cloud_account_commands;
 mod cloud_discover;
+mod cloud_signin;
+mod cloud_signin_listener;
 mod cmyk_profile;
 mod connector;
 mod connector_discover;
@@ -256,6 +260,15 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         cloud_discover::cloud_discover_read,
         cloud_discover::cloud_discover_stop,
         cloud_discover::cloud_confirm,
+        cloud_account_commands::cloud_me,
+        cloud_account_commands::cloud_sign_in_start,
+        cloud_account_commands::cloud_sign_in_read,
+        cloud_account_commands::cloud_sign_in_cancel,
+        cloud_account_commands::cloud_sign_out,
+        cloud_account_commands::cloud_account,
+        cloud_account_commands::cloud_ticket,
+        cloud_account_commands::cloud_sessions,
+        cloud_account_commands::cloud_revoke,
         connector_discover::connector_discover_start,
         connector_discover::connector_discover_read,
         connector_discover::connector_discover_stop,
@@ -323,6 +336,7 @@ fn main() {
         .manage(cmyk_profile::PickedProfile::default())
         .manage(connector_local_run::LocalProcess::default())
         .manage(cloud_discover::CloudDiscovery::default())
+        .manage(cloud_account::CloudHost::default())
         .manage(connector_discover::Discovery::default())
         .manage(library::LibraryState::default())
         .manage(online::OnlineState::default())
@@ -354,6 +368,7 @@ fn main() {
         .setup(|app| {
             let handle = app.handle().clone();
             online::use_system_key_store(&handle);
+            cloud_account_commands::use_system_key_store(&handle);
             online::use_catalogue_record(&handle);
             // WebKitGTK hides a dragged file list from the page; the host keeps it for a drop.
             #[cfg(target_os = "linux")]

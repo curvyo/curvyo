@@ -12,6 +12,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use curvyo_account_core::app_code::AppCodes;
 use curvyo_account_core::audit::{self, Actor, Event};
 use curvyo_account_core::refused::RefusedList;
 use curvyo_account_core::throttle::Throttle;
@@ -85,6 +86,7 @@ pub(crate) struct AccountsTask {
     pub(crate) sessions: Sessions,
     pub(crate) refused: RefusedList,
     pub(crate) transactions: Transactions,
+    pub(crate) app_codes: AppCodes,
     pub(crate) throttle: Throttle,
     pub(crate) started: UnixTime,
     pub(crate) hub: mpsc::UnboundedSender<ToHub>,
@@ -126,6 +128,7 @@ impl AccountsTask {
             sessions,
             refused: RefusedList::default(),
             transactions: Transactions::default(),
+            app_codes: AppCodes::default(),
             throttle: Throttle::default(),
             started: now,
             hub,

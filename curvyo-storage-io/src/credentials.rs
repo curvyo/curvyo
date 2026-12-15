@@ -395,6 +395,16 @@ fn file_header(params: KdfParams, salt: &[u8; SALT_LEN]) -> Vec<u8> {
     out
 }
 
+/// 64 bytes from the system's random source: a sign-in's PKCE verifier and `state`.
+///
+/// # Errors
+/// [`CredentialError::Random`] when the system gives none.
+pub fn fresh_entropy() -> Result<Zeroizing<[u8; 64]>, CredentialError> {
+    let mut bytes = Zeroizing::new([0; 64]);
+    getrandom::fill(bytes.as_mut()).map_err(|_| CredentialError::Random)?;
+    Ok(bytes)
+}
+
 /// `count u32, (name_len u16, name, len u32, bytes)*`, little-endian.
 fn encode_entries(entries: &BTreeMap<String, Zeroizing<Vec<u8>>>) -> Zeroizing<Vec<u8>> {
     let mut out = Zeroizing::new(Vec::new());
@@ -433,6 +443,13 @@ fn decode_entries(bytes: &[u8]) -> Option<BTreeMap<String, Zeroizing<Vec<u8>>>> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_entropy_is_64_fresh_bytes() {
+        let (a, b) = (fresh_entropy().unwrap(), fresh_entropy().unwrap());
+        assert_ne!(*a, *b);
+        assert_ne!(*a, [0; 64]);
+    }
 
     #[test]
     fn the_key_file_round_trips_and_refuses_another_passphrase() {

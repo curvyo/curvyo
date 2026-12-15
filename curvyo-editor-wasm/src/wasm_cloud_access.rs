@@ -20,10 +20,9 @@ pub fn cloud_access_texts_json() -> String {
     .to_string()
 }
 
-/// The alert under a control that makes a new room after the cloud refused one; `cloud` is the
-/// cloud's address as shown.
+/// The alert under a control that makes a new room after the cloud refused one.
 #[wasm_bindgen]
 #[must_use]
-pub fn cloud_requires_login_to_add(cloud: &str) -> String {
-    texts::requires_login_to_add(cloud)
+pub fn cloud_requires_login_to_add() -> String {
+    texts::REQUIRES_LOGIN_TO_ADD.to_owned()
 }

@@ -55,6 +55,8 @@ open = "5"
 # has no peer id of its own left to mint.
 serde.workspace = true
 serde_json.workspace = true
+# wipes the desktop sign-in's verifier and the redeem answer that holds the bearer (b3, S9)
+zeroize = { version = "1", default-features = false, features = ["alloc"] }
 curvyo-storage-io = { path = "../curvyo-storage-io", version = "0.1.0" }
 # The machine connector's app side (`specs/0064-machine-connector`, ADR 0035): the blocking client,
 # pairing and the status watcher run in this host; the webview never holds the token or the pin.
@@ -64,6 +66,9 @@ curvyo-connector-io = { path = "../curvyo-connector-io", version = "0.1.0", defa
 # rule (`check_encrypted`, `normalize_server_address`) checked in the host before the one request
 # the maker's confirm makes; `curvyo-sync-core` is pure and already in the webview's wasm module.
 curvyo-sync-core = { path = "../curvyo-sync-core", version = "0.1.0" }
+# A desktop sign-in's two ends of the wire (`specs/yccg-cloud` b3, ADR k68q note): the start query
+# the app builds and the loopback request it reads; a pure crate, no new dependency.
+curvyo-account-core = { path = "../curvyo-account-core", version = "0.1.0" }
 
 # The import's file limit, checked before a pasted or dropped local file is read
 # (`specs/0087-image-clipboard-and-drop` criterion 6); on Linux the import dialog's preview also

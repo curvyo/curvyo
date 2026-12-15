@@ -20,7 +20,9 @@
 use std::net::IpAddr;
 
 use curvyo_account_core::audit::{Actor, DeleteRefusal, Event};
-use curvyo_account_core::{AccountId, AccountStatus, AccountsFile, ProviderId, SessionToken};
+use curvyo_account_core::{
+    AccountId, AccountStatus, AccountsFile, ProviderId, SessionKind, SessionToken,
+};
 use curvyo_sync_core::RoomId;
 use tokio::sync::oneshot::{self, Sender};
 
@@ -260,7 +262,7 @@ impl AccountsTask {
     /// The start of a person's own deletion: a live session of an enabled account and the typed
     /// display name.
     pub(crate) fn delete_start(&mut self, token: &SessionToken, typed: &str) -> DeleteStart {
-        let Some((info, account)) = self.me(token) else {
+        let Some((info, account)) = self.me(token, SessionKind::Browser) else {
             return DeleteStart::SignedOut;
         };
         if typed != info.display_name {

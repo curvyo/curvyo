@@ -211,7 +211,7 @@ fn an_unlinked_desktop_sees_the_grace_line_then_the_refusal() {
         grace["line"]
             .as_str()
             .unwrap()
-            .ends_with("web app at cloud.lan.")
+            .ends_with("Sign in and choose Link to my account.")
     );
     assert!(
         cloud.device.is_online(),
@@ -229,7 +229,7 @@ fn an_unlinked_desktop_sees_the_grace_line_then_the_refusal() {
         view["access"]["line"]
             .as_str()
             .unwrap()
-            .contains("Add a browser at cloud.lan as a device")
+            .contains("Sign in to this cloud and choose Link to my account.")
     );
 }
 

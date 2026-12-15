@@ -49,8 +49,8 @@ pub fn encode(sessions: &Sessions) -> String {
                 .admin_until
                 .map_or_else(|| "null".to_owned(), |t| t.0.to_string());
             format!(
-                "    {{\n      \"hash\": \"{}\",\n      \"account\": \"{}\",\n      \"kind\": \"browser\",\n      \"created\": {},\n      \"last_use\": {},\n      \"admin_until\": {until}\n    }}",
-                s.hash, s.account, s.created.0, s.last_use.0
+                "    {{\n      \"hash\": \"{}\",\n      \"account\": \"{}\",\n      \"kind\": \"{}\",\n      \"created\": {},\n      \"last_use\": {},\n      \"admin_until\": {until}\n    }}",
+                s.hash, s.account, s.kind.word(), s.created.0, s.last_use.0
             )
         })
         .collect();
@@ -65,7 +65,7 @@ pub fn encode(sessions: &Sessions) -> String {
 /// The sessions in a file's text; ended ones are still in (the caller drops them).
 ///
 /// # Errors
-/// See [`SessionsFileError`]: an unknown or missing key, another `format` or `kind`, a hash or an
+/// See [`SessionsFileError`]: an unknown or missing key, another `format`, a `kind` other than `browser` or `app`, admin rights on an app session, a hash or an
 /// account that is not hex, twice the same hash.
 pub fn decode(text: &str) -> Result<Sessions, SessionsFileError> {
     let damaged = |what: &str| SessionsFileError::Damaged(format!("a session's {what}"));
@@ -76,13 +76,14 @@ pub fn decode(text: &str) -> Result<Sessions, SessionsFileError> {
     }
     let mut sessions = Sessions::default();
     for record in file.sessions {
-        if record.kind != "browser" {
-            return Err(damaged("kind"));
+        let kind = SessionKind::parse(&record.kind).ok_or_else(|| damaged("kind"))?;
+        if kind == SessionKind::App && record.admin_until.is_some() {
+            return Err(damaged("admin_until (an app session has none)"));
         }
         let session = Session {
             hash: TokenHash::parse(&record.hash).ok_or_else(|| damaged("hash"))?,
             account: AccountId::parse(&record.account).ok_or_else(|| damaged("account"))?,
-            kind: SessionKind::Browser,
+            kind,
             created: UnixTime(record.created),
             last_use: UnixTime(record.last_use),
             admin_until: record.admin_until.map(UnixTime),

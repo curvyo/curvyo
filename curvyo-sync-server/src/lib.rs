@@ -12,13 +12,16 @@
 
 mod accounts_admin;
 mod accounts_allow;
+mod accounts_app;
 mod accounts_browser;
 mod accounts_delete;
 mod accounts_lines;
 mod accounts_session;
+mod accounts_sessions;
 mod accounts_signin;
 mod accounts_store;
 mod accounts_task;
+mod accounts_verified;
 #[cfg(unix)]
 mod admin_command;
 #[cfg(unix)]
@@ -32,8 +35,10 @@ mod admin_wire_pages;
 mod announce;
 mod api;
 mod api_admin;
+mod api_app;
 mod api_delete;
 mod api_oidc;
+mod api_sessions;
 mod api_ticket;
 mod backup_file;
 mod clock;

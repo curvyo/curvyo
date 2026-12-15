@@ -12,7 +12,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 
-use curvyo_account_core::{AccountId, Secret, Session, Sessions, UnixTime, encode_sessions};
+use curvyo_account_core::{
+    AccountId, Secret, Session, SessionKind, Sessions, UnixTime, encode_sessions,
+};
 use curvyo_sync_server::{ADMIN_SOCKET, Config, Log, Server};
 use support::{Captured, http_get};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -437,12 +439,19 @@ async fn the_accounts_and_identities_commands_print_the_store() {
     let ben = AccountId::parse("ffeeddccbbaa99887766554433221100").unwrap();
     let before_start = UnixTime(now.0 - 60);
     sessions.insert(
-        Session::new(Secret([7; 32]).hash(), ben, before_start, true),
+        Session::new(
+            Secret([7; 32]).hash(),
+            ben,
+            SessionKind::Browser,
+            before_start,
+            true,
+        ),
         now,
     );
     let mut ended = Session::new(
         Secret([8; 32]).hash(),
         ben,
+        SessionKind::Browser,
         UnixTime(now.0 - 40 * 86_400),
         false,
     );

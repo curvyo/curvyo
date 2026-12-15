@@ -4,7 +4,6 @@
 
 use curvyo_sync_core::{ClientSession, LinkKind, LinkOutcome, RefusalReason, RoomId, SessionEvent};
 use curvyo_ui_core::cloud_access_text::{self as texts, Access, Who};
-use curvyo_ui_core::share_text::server_shown;
 use serde_json::{Value, json};
 
 /// The login side of one relay session.
@@ -125,16 +124,15 @@ impl CloudAccess {
 
     /// `{kind, word, state, line, signInAgain}` of what the cloud refused, else `null`. `room` is
     /// the workspace's name, `None` for the device group; `waiting` the changes that wait.
-    pub(crate) fn access_json(&self, room: Option<&str>, server: &str, waiting: usize) -> Value {
+    pub(crate) fn access_json(&self, room: Option<&str>, waiting: usize) -> Value {
         let Some(access) = self.access else {
             return Value::Null;
         };
-        let cloud = server_shown(server);
         json!({
             "kind": access.name(),
             "word": access.word(self.who),
             "state": texts::state_text(access, self.who, waiting),
-            "line": texts::access_line(access, self.who, room, cloud),
+            "line": texts::access_line(access, self.who, room),
             "signInAgain": access == Access::LoginRequired && self.who == Who::SessionEnded,
         })
     }
@@ -142,12 +140,12 @@ impl CloudAccess {
     /// `{end, line}` while a grace runs on a device the cloud has not refused yet, else `null`.
     /// A browser's line is the Account block's (the page asks `grace_account_line`), so only
     /// the desktop's `line` is filled.
-    pub(crate) fn grace_json(&self, server: &str) -> Value {
+    pub(crate) fn grace_json(&self) -> Value {
         if self.grace_end == 0 || self.access.is_some() {
             return Value::Null;
         }
         let line = if self.who == Who::Desktop {
-            texts::grace_devices_line(self.grace_end, server_shown(server))
+            texts::grace_devices_line(self.grace_end)
         } else {
             String::new()
         };
@@ -163,7 +161,7 @@ mod tests {
     fn a_login_refusal_is_a_state_with_its_words() {
         let mut cloud = CloudAccess::default();
         assert!(cloud.event(&SessionEvent::Refused(RefusalReason::LoginRequired)));
-        let json = cloud.access_json(None, "wss://cloud.lan:443", 3);
+        let json = cloud.access_json(None, 3);
         assert_eq!(json["kind"], "login-required");
         assert_eq!(json["word"], "Login required");
         assert_eq!(json["state"], "Login required, 3 changes waiting");
@@ -183,7 +181,7 @@ mod tests {
             ..CloudAccess::default()
         };
         cloud.event(&SessionEvent::Refused(RefusalReason::LoginRequired));
-        let json = cloud.access_json(None, "wss://cloud.lan:443", 0);
+        let json = cloud.access_json(None, 0);
         assert_eq!(json["word"], "Sign in again");
         assert_eq!(json["signInAgain"], true);
         assert_eq!(
@@ -199,12 +197,12 @@ mod tests {
             ..CloudAccess::default()
         };
         cloud.event(&SessionEvent::Refused(RefusalReason::LoginRequired));
-        let line = cloud.access_json(None, "wss://cloud.lan:443", 0)["line"]
+        let line = cloud.access_json(None, 0)["line"]
             .as_str()
             .unwrap()
             .to_owned();
-        assert!(line.contains("Add a browser at cloud.lan as a device"));
-        let room = cloud.access_json(Some("Box job"), "wss://cloud.lan:443", 0)["line"]
+        assert!(line.contains("Sign in to this cloud and choose Link to my account."));
+        let room = cloud.access_json(Some("Box job"), 0)["line"]
             .as_str()
             .unwrap()
             .to_owned();
@@ -218,13 +216,10 @@ mod tests {
     fn a_disabled_account_and_a_newer_cloud_have_their_states() {
         let mut cloud = CloudAccess::default();
         cloud.event(&SessionEvent::Refused(RefusalReason::AccountDisabled));
-        assert_eq!(
-            cloud.access_json(None, "wss://cloud.lan:443", 0)["word"],
-            "Account disabled"
-        );
+        assert_eq!(cloud.access_json(None, 0)["word"], "Account disabled");
         let mut cloud = CloudAccess::default();
         cloud.event(&SessionEvent::Refused(RefusalReason::Protocol));
-        let json = cloud.access_json(Some("Box job"), "wss://cloud.lan:443", 0);
+        let json = cloud.access_json(Some("Box job"), 0);
         assert_eq!(json["word"], "Needs a newer Curvyo");
         assert_eq!(json["line"], "");
     }
@@ -235,7 +230,7 @@ mod tests {
         assert!(!cloud.event(&SessionEvent::Refused(RefusalReason::NotAMember)));
         assert!(!cloud.event(&SessionEvent::Refused(RefusalReason::Removed)));
         assert_eq!(cloud.access(), None);
-        assert!(cloud.access_json(None, "wss://cloud.lan:443", 0).is_null());
+        assert!(cloud.access_json(None, 0).is_null());
     }
 
     #[test]
@@ -244,24 +239,24 @@ mod tests {
             who: Who::Desktop,
             ..CloudAccess::default()
         };
-        assert!(cloud.grace_json("wss://cloud.lan:443").is_null());
+        assert!(cloud.grace_json().is_null());
         assert!(cloud.event(&SessionEvent::Grace { end: 1_799_798_400 }));
-        let grace = cloud.grace_json("wss://cloud.lan:443");
+        let grace = cloud.grace_json();
         assert_eq!(grace["end"], 1_799_798_400_u64);
         assert_eq!(
             grace["line"],
-            "Your devices need an account on this cloud from 13 Jan 2027. Link them in the web app at cloud.lan."
+            "Your devices need an account on this cloud from 13 Jan 2027. Sign in and choose Link to my account."
         );
         assert!(!cloud.event(&SessionEvent::Grace { end: 1_799_798_400 }));
         assert!(cloud.event(&SessionEvent::Grace { end: 0 }));
-        assert!(cloud.grace_json("wss://cloud.lan:443").is_null());
+        assert!(cloud.grace_json().is_null());
     }
 
     #[test]
     fn a_browser_gets_the_end_and_no_line_of_its_own() {
         let mut cloud = CloudAccess::default();
         cloud.event(&SessionEvent::Grace { end: 1_799_798_400 });
-        let grace = cloud.grace_json("wss://cloud.lan:443");
+        let grace = cloud.grace_json();
         assert_eq!(grace["end"], 1_799_798_400_u64);
         assert_eq!(grace["line"], "");
     }
@@ -271,7 +266,7 @@ mod tests {
         let mut cloud = CloudAccess::default();
         cloud.event(&SessionEvent::Grace { end: 5 });
         cloud.event(&SessionEvent::Refused(RefusalReason::LoginRequired));
-        assert!(cloud.grace_json("wss://cloud.lan:443").is_null());
+        assert!(cloud.grace_json().is_null());
     }
 
     #[test]

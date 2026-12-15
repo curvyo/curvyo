@@ -5,8 +5,8 @@
 
 use curvyo_account_core::{
     ADMIN_WINDOW, AccountId, LAST_USE_STEP, SESSION_ABSOLUTE, SESSION_IDLE,
-    SESSIONS_PER_ACCOUNT_MAX, Seconds, Secret, Session, Sessions, SessionsFileError, TokenHash,
-    UnixTime, decode_sessions, encode_sessions,
+    SESSIONS_PER_ACCOUNT_MAX, Seconds, Secret, Session, SessionKind, Sessions, SessionsFileError,
+    TokenHash, UnixTime, decode_sessions, encode_sessions,
 };
 
 const EMPTY: &str = include_str!("fixtures/sessions_v1_empty.json");
@@ -23,7 +23,7 @@ fn token(first: u8) -> Secret {
 }
 
 fn session(first: u8, now: UnixTime, admin: bool) -> Session {
-    Session::new(token(first).hash(), MARC, now, admin)
+    Session::new(token(first).hash(), MARC, SessionKind::Browser, now, admin)
 }
 
 #[test]
@@ -121,7 +121,13 @@ fn the_oldest_session_goes_at_the_hundred_and_first() {
     );
     assert_eq!(gone, vec![token(0).hash()]);
     assert_eq!(sessions.count(&MARC, T.plus(Seconds(200))), 100);
-    let other = Session::new(token(99).hash(), AccountId([7; 16]), T, false);
+    let other = Session::new(
+        token(99).hash(),
+        AccountId([7; 16]),
+        SessionKind::Browser,
+        T,
+        false,
+    );
     assert!(
         sessions.insert(other, T).is_empty(),
         "another account has its own limit"
@@ -156,7 +162,7 @@ fn the_empty_sessions_are_the_golden_file() {
 fn two_sessions_are_the_golden_file_sorted_by_hash() {
     let mut sessions = Sessions::default();
     let ben = AccountId::parse("ffeeddccbbaa99887766554433221100").unwrap();
-    let mut second = Session::new(token(32).hash(), ben, T, false);
+    let mut second = Session::new(token(32).hash(), ben, SessionKind::Browser, T, false);
     second.created = UnixTime(T.0 - 3_600);
     // Inserted in the reverse order of the file: the text is sorted by hash.
     sessions.insert(second, T);
@@ -180,6 +186,8 @@ fn a_sessions_file_that_is_not_valid_is_refused() {
     };
     let first_hash = token(0).hash().to_string();
     for text in [
+        with("\"browser\"", "\"device\""),
+        // An app session never holds admin rights; the first record has some.
         with("\"browser\"", "\"app\""),
         with("\"format\": 1,", "\"format\": 1, \"x\": 1,"),
         with("\"created\": 1797235200", "\"created\": -5"),
@@ -209,7 +217,10 @@ fn ending_admin_rights_and_dropping_accounts_work_on_the_whole_table() {
     let now = T.plus(Seconds(10));
     sessions.insert(session(1, T, true), now);
     let other = AccountId([9; 16]);
-    sessions.insert(Session::new(token(2).hash(), other, T, false), now);
+    sessions.insert(
+        Session::new(token(2).hash(), other, SessionKind::Browser, T, false),
+        now,
+    );
     let started = now.plus(Seconds(1));
     assert_eq!(sessions.end_admin_rights(started), 1);
     assert_eq!(

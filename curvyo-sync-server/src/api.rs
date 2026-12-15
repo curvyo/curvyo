@@ -7,11 +7,11 @@ use std::net::{IpAddr, SocketAddr};
 use axum::body::Body;
 use axum::extract::{ConnectInfo, State};
 use axum::http::header::{
-    CACHE_CONTROL, CONTENT_TYPE, HeaderName, ORIGIN, RETRY_AFTER, SET_COOKIE,
+    AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, HeaderName, ORIGIN, RETRY_AFTER, SET_COOKIE,
 };
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use curvyo_account_core::{Login, Secret};
+use curvyo_account_core::{Login, Secret, SessionKind};
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
 
@@ -37,8 +37,17 @@ pub(crate) async fn route(
         return not_found();
     }
     let source = source_of(&state, peer.ip(), &headers);
-    // The callback answers a full inbox with its own redirect (`incomplete`), the rest with 503.
-    if state.accounts.capacity() == 0 && uri.path() != "/api/oidc/callback" {
+    // A request with an `Authorization` header is for a bearer route or it is for nothing.
+    if headers.contains_key(AUTHORIZATION) && !bearer_route(&method, uri.path()) {
+        return not_found();
+    }
+    // The callback and the desktop's start answer a full inbox with their own redirect
+    // (`incomplete`), the rest with 503.
+    let redirects = matches!(
+        (&method, uri.path()),
+        (&Method::GET, "/api/oidc/callback" | "/api/oidc/start")
+    );
+    if state.accounts.capacity() == 0 && !redirects {
         return busy();
     }
     match (method, uri.path()) {
@@ -47,6 +56,22 @@ pub(crate) async fn route(
                 return forbidden();
             }
             crate::api_oidc::start(&state, source, &headers, body).await
+        }
+        (Method::GET, "/api/oidc/start") => {
+            crate::api_app::start(&state, source, uri.query().unwrap_or_default()).await
+        }
+        (Method::POST, "/api/oidc/redeem") => {
+            if !bearer_csrf_ok(&headers) {
+                return forbidden();
+            }
+            crate::api_app::redeem(&state, source, body).await
+        }
+        (Method::GET, "/api/sessions") => crate::api_sessions::list(&state, &headers).await,
+        (Method::POST, "/api/sessions/revoke") => {
+            if !csrf_ok(&state, &headers) {
+                return forbidden();
+            }
+            crate::api_sessions::revoke(&state, source, &headers, body).await
         }
         (Method::GET, "/api/oidc/callback") => {
             crate::api_oidc::callback(&state, source, &headers, uri.query().unwrap_or_default())
@@ -104,14 +129,42 @@ fn source_of(state: &AppState, peer: IpAddr, headers: &HeaderMap) -> IpAddr {
     client_address(peer, forwarded.as_deref(), &state.trusted)
 }
 
-/// The CSRF rule of a state-changing request: a JSON content type and an `Origin` that is the
-/// origin of the public URL, byte for byte (ADR k68q note 2026-12-14 decision 7).
-pub(crate) fn csrf_ok(state: &AppState, headers: &HeaderMap) -> bool {
-    let json_type = headers
+/// The routes that take `Authorization: Bearer` (ADR k68q note 2026-12-15): every other path with
+/// that header answers the 404 of an unknown path.
+fn bearer_route(method: &Method, path: &str) -> bool {
+    matches!(
+        (method, path),
+        (&Method::GET, "/api/me" | "/api/account" | "/api/sessions")
+            | (
+                &Method::POST,
+                "/api/ticket" | "/api/signout" | "/api/signout-everywhere" | "/api/sessions/revoke"
+            )
+    )
+}
+
+fn json_content_type(headers: &HeaderMap) -> bool {
+    headers
         .get(CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.split(';').next())
-        .is_some_and(|media| media.trim().eq_ignore_ascii_case("application/json"));
+        .is_some_and(|media| media.trim().eq_ignore_ascii_case("application/json"))
+}
+
+/// The CSRF rule of a request that is not a browser page's: a JSON content type and **no**
+/// `Origin` (a page cannot set `Authorization` across sites without a preflight that is never
+/// granted, and the desktop app sends no `Origin`).
+pub(crate) fn bearer_csrf_ok(headers: &HeaderMap) -> bool {
+    json_content_type(headers) && !headers.contains_key(ORIGIN)
+}
+
+/// The CSRF rule of a state-changing request: a JSON content type and an `Origin` that is the
+/// origin of the public URL, byte for byte (ADR k68q note 2026-12-14 decision 7); for a request
+/// with a bearer token [`bearer_csrf_ok`].
+pub(crate) fn csrf_ok(state: &AppState, headers: &HeaderMap) -> bool {
+    if headers.contains_key(AUTHORIZATION) {
+        return bearer_csrf_ok(headers);
+    }
+    let json_type = json_content_type(headers);
     let origin = state
         .identity
         .1
@@ -163,7 +216,7 @@ pub(crate) fn busy() -> Response {
 }
 
 /// The CSRF rule failed.
-fn forbidden() -> Response {
+pub(crate) fn forbidden() -> Response {
     json(StatusCode::FORBIDDEN, &json!({"error": "forbidden"}))
 }
 
@@ -191,14 +244,59 @@ pub(crate) fn session_token(headers: &HeaderMap) -> Option<Secret> {
     cookies::read(headers, cookies::SESSION_COOKIE).and_then(|v| Secret::from_text(&v))
 }
 
-/// `GET /api/me`: always 200, so a signed-out page logs no error.
+/// What a request presents as its session.
+pub(crate) enum Presented {
+    /// A token and the channel it came in: a bearer names an `app` session, a cookie a `browser`
+    /// session.
+    Token(Secret, SessionKind),
+    /// Nothing (no `Authorization`, no cookie of the right form).
+    Nothing,
+    /// An `Authorization` header that is not exactly `Bearer <43>`; the cookie is not read.
+    Malformed,
+}
+
+/// The one place that reads the credential: an `Authorization` header wins over the cookie.
+pub(crate) fn presented(headers: &HeaderMap) -> Presented {
+    let mut values = headers.get_all(AUTHORIZATION).iter();
+    let Some(value) = values.next() else {
+        return session_token(headers).map_or(Presented::Nothing, |t| {
+            Presented::Token(t, SessionKind::Browser)
+        });
+    };
+    let token = value
+        .to_str()
+        .ok()
+        .filter(|_| values.next().is_none())
+        .and_then(|v| v.split_once(' '))
+        .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
+        .and_then(|(_, token)| Secret::from_text(token));
+    token.map_or(Presented::Malformed, |t| {
+        Presented::Token(t, SessionKind::App)
+    })
+}
+
+/// The `401` of a request without a live session of an enabled account.
+pub(crate) fn signed_out() -> Response {
+    json(StatusCode::UNAUTHORIZED, &json!({"error": "signed-out"}))
+}
+
+/// `GET /api/me`: for a cookie always 200, so a signed-out page logs no error; for a bearer token
+/// that names no live app session 401, so the desktop learns that it is signed out.
 async fn me(state: &AppState, headers: &HeaderMap) -> Response {
-    let info: Option<MeInfo> = match session_token(headers) {
-        Some(token) => ask(state, |reply| Message::Me { token, reply })
+    let (token, kind) = match presented(headers) {
+        Presented::Malformed => return signed_out(),
+        Presented::Token(token, kind) => (Some(token), kind),
+        Presented::Nothing => (None, SessionKind::Browser),
+    };
+    let info: Option<MeInfo> = match token {
+        Some(token) => ask(state, |reply| Message::Me { token, kind, reply })
             .await
             .flatten(),
         None => None,
     };
+    if info.is_none() && kind == SessionKind::App {
+        return signed_out();
+    }
     let body = match info {
         Some(info) => json!({
             "signed_in": true,
@@ -219,17 +317,23 @@ async fn me(state: &AppState, headers: &HeaderMap) -> Response {
     json(StatusCode::OK, &body)
 }
 
-/// `POST /api/signout` and `/api/signout-everywhere`: 200 and the cookie cleared, also for no
-/// session.
+/// `POST /api/signout` and `/api/signout-everywhere`: 200, also for no session; a cookie is
+/// cleared, a bearer token is the desktop's to forget.
 async fn sign_out(
     state: &AppState,
     source: IpAddr,
     headers: &HeaderMap,
     everywhere: bool,
 ) -> Response {
-    if let Some(token) = session_token(headers) {
+    let (token, kind) = match presented(headers) {
+        Presented::Malformed => return signed_out(),
+        Presented::Token(token, kind) => (Some(token), kind),
+        Presented::Nothing => (None, SessionKind::Browser),
+    };
+    if let Some(token) = token {
         let recorded = ask(state, |reply| Message::SignOut {
             token,
+            kind,
             everywhere,
             source,
             reply,
@@ -242,8 +346,9 @@ async fn sign_out(
             );
         }
     }
-    with_cookies(
-        json(StatusCode::OK, &json!({"ok": true})),
-        &[cookies::session_clear()],
-    )
+    let answer = json(StatusCode::OK, &json!({"ok": true}));
+    match kind {
+        SessionKind::Browser => with_cookies(answer, &[cookies::session_clear()]),
+        SessionKind::App => answer,
+    }
 }

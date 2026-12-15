@@ -89,11 +89,11 @@ pub fn state_text(access: Access, who: Who, waiting: usize) -> String {
 }
 
 /// The `AlertLine` of a room kind (`room` is the workspace's name, `None` the device group's
-/// room); `cloud` is the cloud's address as shown. Empty where the table of 15.4 has no line.
+/// room). Empty where the table of 15.4 has no line.
 #[must_use]
-pub fn access_line(access: Access, who: Who, room: Option<&str>, cloud: &str) -> String {
+pub fn access_line(access: Access, who: Who, room: Option<&str>) -> String {
     match access {
-        Access::LoginRequired => login_required_line(who, room, cloud),
+        Access::LoginRequired => login_required_line(who, room),
         Access::AccountDisabled => account_disabled(room),
         Access::NeedsNewer => {
             if room.is_none() {
@@ -105,11 +105,11 @@ pub fn access_line(access: Access, who: Who, room: Option<&str>, cloud: &str) ->
     }
 }
 
-fn login_required_line(who: Who, room: Option<&str>, cloud: &str) -> String {
+fn login_required_line(who: Who, room: Option<&str>) -> String {
     match who {
         Who::SessionEnded => crate::account_text::SESSION_ENDED_SYNC.to_owned(),
         Who::Browser => login_required_browser(room),
-        Who::Desktop => login_required_desktop(room, cloud),
+        Who::Desktop => login_required_desktop(room),
     }
 }
 
@@ -127,13 +127,12 @@ pub fn login_required_browser(room: Option<&str>) -> String {
     }
 }
 
-/// The desktop's line: the group's carries the way out (a browser as a device, Link there).
+/// The desktop's line: the group's carries the way out (sign in to this cloud, Link).
 #[must_use]
-pub fn login_required_desktop(room: Option<&str>, cloud: &str) -> String {
+pub fn login_required_desktop(room: Option<&str>) -> String {
     match room {
-        None => format!(
-            "This cloud requires a login. Add a browser at {cloud} as a device and choose Link to my account there. Your work stays on this device."
-        ),
+        None => "This cloud requires a login. Sign in to this cloud and choose Link to my account. Your work stays on this device."
+            .to_owned(),
         Some(name) => format!(
             "This cloud requires a login to keep syncing {name}. Your work stays on this device."
         ),
@@ -156,20 +155,15 @@ pub fn account_disabled(room: Option<&str>) -> String {
 /// The grace line of My devices on a device without an owner (ux-notes 15.3): `end` is the first
 /// second the cloud refuses it.
 #[must_use]
-pub fn grace_devices_line(end: u64, cloud: &str) -> String {
+pub fn grace_devices_line(end: u64) -> String {
     format!(
-        "Your devices need an account on this cloud from {}. Link them in the web app at {cloud}.",
+        "Your devices need an account on this cloud from {}. Sign in and choose Link to my account.",
         day_text(end)
     )
 }
 
 /// The alert under a control that makes a new room, after the cloud refused one.
-#[must_use]
-pub fn requires_login_to_add(cloud: &str) -> String {
-    format!(
-        "This cloud requires a login to add rooms. Link your devices in the web app at {cloud}. Your work stays on this device."
-    )
-}
+pub const REQUIRES_LOGIN_TO_ADD: &str = "This cloud requires a login to add rooms. Sign in to this cloud. Your work stays on this device.";
 
 /// "13 Jan 2027": the UTC day of `unix_seconds`.
 #[must_use]
@@ -195,8 +189,6 @@ pub fn day_text(unix_seconds: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const CLOUD: &str = "cloud.lan";
 
     #[test]
     fn the_state_words_are_the_ux_notes_words() {
@@ -279,11 +271,11 @@ mod tests {
     #[test]
     fn a_desktop_is_told_the_way_out_in_its_group_line_only() {
         assert_eq!(
-            login_required_desktop(None, CLOUD),
-            "This cloud requires a login. Add a browser at cloud.lan as a device and choose Link to my account there. Your work stays on this device."
+            login_required_desktop(None),
+            "This cloud requires a login. Sign in to this cloud and choose Link to my account. Your work stays on this device."
         );
         assert_eq!(
-            login_required_desktop(Some("Box job"), CLOUD),
+            login_required_desktop(Some("Box job")),
             "This cloud requires a login to keep syncing Box job. Your work stays on this device."
         );
     }
@@ -307,11 +299,11 @@ mod tests {
             "This cloud requires a newer Curvyo. Update this app. Your work stays on this device."
         );
         assert_eq!(
-            access_line(Access::NeedsNewer, Who::Browser, None, CLOUD),
+            access_line(Access::NeedsNewer, Who::Browser, None),
             NEEDS_NEWER_CURVYO
         );
         assert_eq!(
-            access_line(Access::NeedsNewer, Who::Browser, Some("Box job"), CLOUD),
+            access_line(Access::NeedsNewer, Who::Browser, Some("Box job")),
             ""
         );
     }
@@ -319,19 +311,19 @@ mod tests {
     #[test]
     fn the_line_follows_who_is_refused() {
         assert_eq!(
-            access_line(Access::LoginRequired, Who::SessionEnded, None, CLOUD),
+            access_line(Access::LoginRequired, Who::SessionEnded, None),
             "Your sign-in has ended. Changes wait on this device until you sign in again."
         );
         assert_eq!(
-            access_line(Access::LoginRequired, Who::Browser, None, CLOUD),
+            access_line(Access::LoginRequired, Who::Browser, None),
             login_required_browser(None)
         );
         assert_eq!(
-            access_line(Access::LoginRequired, Who::Desktop, Some("Box job"), CLOUD),
-            login_required_desktop(Some("Box job"), CLOUD)
+            access_line(Access::LoginRequired, Who::Desktop, Some("Box job")),
+            login_required_desktop(Some("Box job"))
         );
         assert_eq!(
-            access_line(Access::AccountDisabled, Who::Desktop, None, CLOUD),
+            access_line(Access::AccountDisabled, Who::Desktop, None),
             account_disabled(None)
         );
     }
@@ -339,16 +331,16 @@ mod tests {
     #[test]
     fn the_grace_line_of_a_desktop_names_the_way_out() {
         assert_eq!(
-            grace_devices_line(1_799_798_400, CLOUD),
-            "Your devices need an account on this cloud from 13 Jan 2027. Link them in the web app at cloud.lan."
+            grace_devices_line(1_799_798_400),
+            "Your devices need an account on this cloud from 13 Jan 2027. Sign in and choose Link to my account."
         );
     }
 
     #[test]
     fn a_refused_new_room_says_why_and_where() {
         assert_eq!(
-            requires_login_to_add(CLOUD),
-            "This cloud requires a login to add rooms. Link your devices in the web app at cloud.lan. Your work stays on this device."
+            REQUIRES_LOGIN_TO_ADD,
+            "This cloud requires a login to add rooms. Sign in to this cloud. Your work stays on this device."
         );
     }
 
