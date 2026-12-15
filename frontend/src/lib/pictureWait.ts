@@ -1,13 +1,13 @@
 /**
  * The wait before an adjusted picture is made again (`specs/cb8k-image-sharpen` criterion 30):
  * a changed adjustment value is written at once, and the picture on the canvas and in Before and
- * after is recomputed 1500 ms after the last change; a change inside the wait restarts it. While it
+ * after is recomputed 1000 ms after the last change; a change inside the wait restarts it. While it
  * waits the host's ticks do not run, so the last made picture stays. The timer is injected, so a
  * test runs it on a fake clock.
  */
 
-/** The wait after the last changed value (customer review of PR #703). */
-export const PICTURE_WAIT_MS = 1500;
+/** The wait after the last changed value (customer review of PR #703: 1500 ms, then 1000 ms on 2026-12-15). */
+export const PICTURE_WAIT_MS = 1000;
 
 /** One wait shared by the Adjustments group (which defers and releases it) and the host's ticks
  * (which do not run while it waits and start again when it ends). */
@@ -27,7 +27,7 @@ export class PictureWait {
     return this.timer !== null;
   }
 
-  /** A changed value: the recompute waits 1500 ms from now (a running wait starts again). */
+  /** A changed value: the recompute waits 1000 ms from now (a running wait starts again). */
   defer(): void {
     if (this.timer !== null) this.clearTimer(this.timer);
     this.timer = this.setTimer(() => {

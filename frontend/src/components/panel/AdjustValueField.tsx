@@ -43,10 +43,14 @@ export function AdjustValueField(props: AdjustValueFieldProps) {
   const [draft, setDraft] = useState<number | null>(null);
   const draftRef = useRef<number | null>(null);
   const pressing = useRef(false);
+  // The value when the gesture began: `onShow` may move `value` itself during the gesture (Strength
+  // holds each shown value), so the end compares with this, not with the current `value`.
+  const start = useRef<number | null>(null);
   const shown = draft ?? value;
   const zero = adjustZero(track);
   const bar = adjustBar(track, shown);
   const show = (next: number | null) => {
+    if (start.current === null) start.current = value;
     draftRef.current = next;
     setDraft(next);
     if (next !== null) onShow?.(next);
@@ -54,15 +58,18 @@ export function AdjustValueField(props: AdjustValueFieldProps) {
   // The end of a gesture: its one write, when it changed the value.
   const release = () => {
     const next = draftRef.current;
+    const from = start.current ?? value;
     pressing.current = false;
+    start.current = null;
     draftRef.current = null;
     setDraft(null);
     if (next === null) return;
-    if (next !== value) onCommit(next);
+    if (next !== from) onCommit(next);
     else onDrop?.();
   };
   const drop = () => {
     pressing.current = false;
+    start.current = null;
     draftRef.current = null;
     setDraft(null);
     onDrop?.();
