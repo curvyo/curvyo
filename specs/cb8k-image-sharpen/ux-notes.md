@@ -186,7 +186,8 @@ Dither strip and the step Value fields.
   the laser page and in the job. The operation's own Dither strip also looked like the same control.
 - **Nothing new is added**: no colour, no token, no component and no shortcut.
 
-**(Proposal)** items can be vetoed at the demo. P10 to P21 and E8 to E15 continue §7.
+**(Proposal)** items can be vetoed at the demo. P10 to P21 and E8 to E15 continue §7. **Slice 6 (§9)** folds
+most of the block behind an Advanced disclosure; what follows describes the block with Advanced open.
 
 ### 8.1 Pictures part of the unfolded Image row
 
@@ -356,7 +357,8 @@ Plotter, embroidery and CNC pages show no pointer either.
 4. Tab through the body: the set, the Image settings, the gradient Dither strip (one stop), the lower part;
 5. the **picture list, one Tab stop** (roving; the stop is the open row, else the first);
 6. Up, Down, Home and End move between pictures. Enter, Space or Right opens, Left folds;
-7. Tab enters the open block in `0135` §13 order, as amended by `cb8k`. The Strength slider is gone (slice 3):
+7. Tab enters the open block in `0135` §13 order, as amended by `cb8k`. The Strength slider is gone (slice 3).
+   Slice 6 puts the Advanced disclosure first; folded, only the parts of §9.1 are stops (§9.4):
    - the header buttons;
    - for a clone, the override pill;
    - the Preset strip, then the Dither strip;
@@ -398,6 +400,8 @@ picture left (the part is gone) to the operation row.
 
 ### 8.9 Unchanged from slices 1 to 3
 
+(Slice 6, §9, hides most of these behind the Advanced fold; it changes none of them.)
+
 - The Value fields everywhere, and Strength as one Value field (criterion 29).
 - The 1000 ms picture wait and the live picture with no blank or flicker (criterion 30, `lib/pictureWait.ts`).
 - The Preset strip rows, the Expert row, Laser (auto), the Remove background toggle and its states, and the
@@ -438,3 +442,137 @@ Spec deltas for the product owner:
   of before `0135`. With adjustments it shows the pointer.
 - **E15** A picture on a laser page that is in no Image operation cannot be adjusted until it is assigned. That
   follows from g4m3 A; see the open point in the report.
+
+## 9. Slice 6: a simple view and an Advanced fold (customer, 2026-12-16)
+
+ux-engineer, 2026-12-16. **Customer request:** auto improvement is simply on; a normal user sees Auto and little
+else, and a press on **Advanced** unfolds everything. Screenshot: the panel is about 250 px wide and the open picture
+block is cramped. New pictures on a laser page already start on Laser (auto), Strength 50 (criterion 27).
+
+Pattern reused, nothing new: the `0169` §8 Advanced fold and the bar expander's changed marker
+(`docs/design-system.md`, "Interaction conventions"). No colour, token, component or shortcut. **(Proposal)** items
+can be vetoed at the demo. P22 to P28 and E16 to E23 continue §8.10.
+
+### 9.1 What the block shows (P22)
+
+**Advanced open** is exactly the block as built in slices 1 to 5 (§8.1 open block), with one change: the header's
+visible title "Adjustments" is replaced by the Advanced disclosure (§9.2). Nothing is re-ordered or re-sized.
+
+**Advanced folded** shows only these parts, in the built order:
+
+| Part | When | Why it stays |
+|---|---|---|
+| Header: Advanced disclosure, then Before and after, Copy, Paste, Restore original | always | One 28 px row either way; Restore is the way back, Before and after the way to judge (P23) |
+| Clone override row "Adjustments", Original's \| Own | a clone | The first edit under Original's makes it Own; Strength stays editable, so the switch must be in view |
+| The memory `AlertLine` | when the session sends one | An alert is never folded away |
+| Strength | Preset is not Expert | The one knob of a preset |
+| Remove background toggle, its state row, the stored-result line and the Model licence line | Preset is Laser (auto) | As built (§3); the consent and progress need to be in view |
+| Busy AI step rows (P24) | an Upscale, AI denoise or Remove background step row that is Downloading, Running, Out of date or Failed | Its progress and Cancel must not be hidden |
+
+So a folded block is, per preset:
+- **Laser (auto)**: header, Strength, the toggle (with its state row and licence line). About 110 px instead of
+  about 600.
+- **Photo, Graphics, Black & white, Line art, Dot raster, Newspaper**: header and Strength.
+- **Expert**: the header only (Advanced opens by itself, §9.3, so this shows only after the maker folds it).
+
+**Behind the fold:** the Preset strip (with the Expert row), the picture's Dither strip, the dither mode's fields,
+the derived block ("From preset ..." line, derived rows, Make editable), the add toolbar and the step list (except P24).
+
+**Busy rows (P24).** Shown folded, under the simple part after a hairline, in stack order, exactly as the step list
+draws them (line 2 "Running · 62 %", "Downloading 21 of 64 MB", the triangle and "Out of date · ", or the failure
+line). The name unfolds the body in place (Run, Cancel, Try again). A row leaves the folded view in the frame its
+state becomes Done, Off or No result, never while it holds the focus (then at the next blur). With Advanced open the
+row is only in the step list; it is never drawn twice.
+
+**Truth in the folded view.** The picture row directly above already shows the summary (§8.4, "Expert · Floyd · 3
+steps", "Photo · Atkinson", the Out of date triangle), so the block does not repeat it. The disclosure carries the
+changed marker (§9.2). No tip and no notice.
+
+### 9.2 The Advanced disclosure (P25)
+
+- **Place.** The header's left slot, where the visible "Adjustments" title was (precedent: the "All formats" row,
+  a disclosure and symbol buttons in one 28 px row). The four header buttons stay at the right as built. Width:
+  about 92 px plus 4 x 28 + 3 x 4 = 124 px, so 216 of 256 px.
+- **Look.** A 28 px disclosure button: `ChevronRight` (folded) / `ChevronDown` (open) 12 px (`ui-elements.md` I38),
+  4 px, "Advanced" in 12 px semibold `--panel-muted-fg` (the `0169` fold's word, at the panel's 12 px). Hover ground
+  `--editor-accent-hover`, the header buttons' focus ring. No tooltip: the word names it.
+- **ARIA.** `aria-expanded`; `aria-controls` names the two regions it opens (the strips above Strength, the parts
+  below the toggle); folded, they are not in the DOM nor in the Tab order. The group keeps its name
+  "Adjustments of <picture name>" (the hidden span as built).
+- **Changed marker.** While folded and the hidden part differs from what Laser (auto) would give, a 6 px
+  `--editor-accent` dot with a 1 px `--panel-bg` ring sits right after the word, and the button gets the
+  description "Changed: Preset", "Changed: Dither", "Changed: 2 steps" or several joined by ", " ("Changed: Preset,
+  Dither, 3 steps"). Differs means: the Preset is not Laser (auto); the Dither mode or its fields are not the ones the
+  preset writes; the manual stack holds a step that the folded view does not draw (Crop counts; the Remove
+  background step behind the Laser (auto) toggle and a busy row of P24 do not, they are in view). The session
+  computes the list.
+- **A press** (pointer, Enter, Space) opens or folds in the same frame, no animation. The focus stays on it.
+  The rows that appear go above Strength and below the toggle; the button itself never moves.
+
+### 9.3 Open or folded: where it is remembered (P26, P27)
+
+- **One app-session state for all pictures**, folded at every start of the app. Not in the project file, not in the
+  webview storage, not a history step, no feature key; `format_version` untouched (ADR dqvc).
+- **Implementer note.** The block unmounts whenever its picture row folds, so the state lives above
+  `AdjustmentsGroup`, beside "the picture open last in this session" (§8.2), not in the group's own `useState`.
+- **Auto-open for Expert (P27).** The block shows Advanced open, **without changing the session state**, at two
+  moments only: when it mounts (its picture row opens) for a picture whose Preset is Expert, and when the shown
+  picture's Preset becomes Expert from outside the strip (Restore original, an undo or redo, Paste adjustments, the
+  clone's Original's). It is not re-checked on every render: a press on the disclosure wins until the next mount. Reason: Expert has nothing
+  outside the fold. Only a press on the disclosure writes the session state. So a maker who folds an Expert picture
+  sees the header only; the summary above and the marker tell why.
+- Leaving Expert (a pick in the strip) never folds: the strip stays under the pointer.
+
+### 9.4 Keyboard and focus (P28)
+
+- **Tab order folded:** Advanced, Before and after, Copy, Paste, Restore original, (a clone's override pill),
+  Strength, the toggle, its state-row buttons, the licence disclosure, the busy rows.
+- **Tab order open:** Advanced, then criterion 38's order unchanged (header buttons, override pill, Preset strip,
+  Dither strip, Strength, toggle and its row, licence, dither fields, Make editable, add toolbar, step list, step
+  fields).
+- **Focus on folding.** Only a press on the disclosure folds, so the focus is already on it. The auto-open never
+  folds by itself (§9.3), so the focus is never inside a part that goes.
+- **Escape** unchanged (§8.7): it never folds Advanced.
+- The Make editable and add-step focus moves (`0135` §3.4, §3.5) start only inside the open fold and are unchanged.
+- **Folding cancels and disarms** what it hides: an open Model consent of a Remove background **step row**
+  (non-auto presets; the toggle's consent is never hidden), and an armed trash. A Crop bar opened from a Crop row
+  stays open; Done ends it as built.
+
+### 9.5 Unchanged
+
+The data per picture, the registers, every undo step and its name, the summary, the Style tab pointer, the 1000 ms
+picture wait, Value fields, Restore original's meaning (unless Frage gtga B), the new-picture start (unless Frage
+gk7r B), all sizes of slices 1 to 5. §8.7 step 7 and §8.9 hold with Advanced open; §9.4 adds the disclosure first.
+
+### 9.6 Points for the customer (the lead asks; defaults are safe)
+
+- **Frage gk7r (AUTO-ALWAYS-ON).** "Always on" today means only: imported or pasted onto a laser page
+  (criterion 27, E4). A picture imported on a drawing page and placed on a laser page, or from an opened document,
+  starts on Expert, so its block opens on Advanced with everything. A: keep it so. B: a picture whose adjustments are
+  still at their defaults switches to Laser (auto), Strength 50, in the same step that puts it into an Image
+  operation (its drawing-page canvas then shows it grey too). Recommendation B. Default A.
+- **Frage gtga (RESTORE-TO-AUTO).** Restore original goes to Expert, Floyd-Steinberg, no steps: one press in the
+  simple view turns Auto off and leaves the header only. A: keep. B: on a laser page Restore goes to Laser (auto),
+  Strength 50, toggle off, dither of the kind (the colour picture stays reachable as Expert in Advanced).
+  Recommendation B. Default A.
+
+### 9.7 Proposals and spec deltas (slice 6)
+
+Proposals: P22 folded and open contents; P23 all four header buttons stay; P24 busy AI rows stay in view; P25 the
+disclosure in the header with the changed marker; P26 one app-session state, folded at start; P27 auto-open for
+Expert without writing the state; P28 Tab order and fold-cancels.
+
+Spec deltas for the product owner (a new slice 6 criterion block, 41 on):
+- **E16** New criterion: Advanced fold, folded by default; folded contents per preset as §9.1; open = the block as
+  built. Test: folded DOM holds no `radiogroup` "Preset" or "Dither", no "Steps from preset", no toolbar "Add
+  adjustment", no list "Adjustment steps".
+- **E17** Criterion 33 (open block): the header's visible title becomes the Advanced disclosure; the four header
+  buttons stay.
+- **E18** New criterion: the changed marker and its description as §9.2.
+- **E19** New criterion: the state is one app-session state, folded at app start, not stored, no history step
+  (criterion 39's "format_version and feature keys unchanged" extends to slice 6).
+- **E20** New criterion: auto-open for Expert as §9.3, without writing the state.
+- **E21** New criterion: busy AI rows stay in the folded view as §9.1 (P24).
+- **E22** Criterion 38: Tab order adds the disclosure first; folded order as §9.4; the consent of a step row and an
+  armed trash also cancel on folding Advanced.
+- **E23** Fragen gk7r and gtga as §9.6 (defaults A: nothing changes).
