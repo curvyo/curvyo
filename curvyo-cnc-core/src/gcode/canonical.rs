@@ -10,7 +10,7 @@ use machine_formats_core::program::{
 
 use super::header::tool_text;
 use super::{GcodeHeader, OutputFormat};
-use crate::drill::PECK_CLEAR_MM;
+use crate::drill::{PECK_CLEAR_MM, PECK_REENTRY_MM};
 use crate::job_moves::{CncJob, DrillCycle, Move, MoveKind};
 use crate::units::Rpm;
 
@@ -81,6 +81,7 @@ fn drill(ops: &[Move], cycle: DrillCycle, safe: f64) -> CanonicalDrill {
         bottom: Mm(-cycle.depth.get()),
         peck: (cycle.peck.get() > 0.0).then(|| Mm(cycle.peck.get())),
         retract: Mm(PECK_CLEAR_MM),
+        reentry: Mm(PECK_REENTRY_MM),
         clear: Mm(safe),
         feed,
         expanded: ops.iter().map(motion).collect(),
@@ -136,7 +137,10 @@ pub fn to_program(job: &CncJob, header: &GcodeHeader<'_>, rpm: Rpm) -> (Program,
                 .iter()
                 .position(|n| n.operation != m.operation)
                 .map_or(job.moves.len(), |n| i + n);
-            body.push(Instruction::Drill(drill(&job.moves[i..end], cycle, safe)));
+            let cycle = drill(&job.moves[i..end], cycle, safe);
+            #[cfg(debug_assertions)]
+            log_expansion(&cycle);
+            body.push(Instruction::Drill(cycle));
             i = end;
         } else {
             body.push(motion(m));
@@ -276,4 +280,53 @@ fn fingerprint(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
         (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
     })
+}
+
+/// SPIKE: whether the writer's own expansion of `cycle` equals the generator's moves on the µm
+/// grid; logged to `SPIKE_DRILL_LOG` when set.
+#[cfg(debug_assertions)]
+fn log_expansion(cycle: &CanonicalDrill) {
+    use std::io::Write as _;
+    let Ok(path) = std::env::var("SPIKE_DRILL_LOG") else {
+        return;
+    };
+    #[allow(clippy::cast_possible_truncation)]
+    let grid = |m: &Instruction| -> String {
+        let um = |v: Option<Mm>| v.map(|v| (v.0 * 1000.0).round() as i64);
+        match m {
+            Instruction::Traverse(a) => format!("G0 {:?} {:?} {:?}", um(a.x), um(a.y), um(a.z)),
+            Instruction::Feed { to: a, feed, .. } => format!(
+                "G1 {:?} {:?} {:?} {:?}",
+                um(a.x),
+                um(a.y),
+                um(a.z),
+                feed.map(|f| (f.0 * 1000.0).round() as i64)
+            ),
+            other => format!("{other:?}"),
+        }
+    };
+    let mine: Vec<String> = cycle.expand().iter().map(grid).collect();
+    let all: Vec<String> = cycle.expanded.iter().map(grid).collect();
+    // The generator's moves of the Drill start with the link from the head (a lift at the last
+    // point): not part of the cycle.
+    let lead = all
+        .iter()
+        .position(|m| mine.first().is_some_and(|f| f == m))
+        .unwrap_or(0);
+    let theirs = all[lead..].to_vec();
+    let status = if mine == theirs {
+        format!("equal after {lead} link moves")
+    } else {
+        let n = mine.iter().zip(&theirs).take_while(|(a, b)| a == b).count();
+        format!(
+            "differs at {n}: writer {:?} generator {:?} (lengths {} / {})",
+            mine.get(n),
+            theirs.get(n),
+            mine.len(),
+            theirs.len()
+        )
+    };
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = f.write_all(format!("drill {status}\n").as_bytes());
+    }
 }

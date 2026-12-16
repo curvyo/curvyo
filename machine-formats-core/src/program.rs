@@ -108,6 +108,8 @@ pub struct DrillCycle {
     pub peck: Option<Mm>,
     /// The retract plane `R`.
     pub retract: Mm,
+    /// How far above the depth reached a peck re-enters at rapid.
+    pub reentry: Mm,
     /// The initial level the head returns to between holes (`G98`).
     pub clear: Mm,
     /// The plunge feed.
@@ -116,6 +118,53 @@ pub struct DrillCycle {
     /// `Traverse`/`Feed`). A dialect without canned cycles writes these; the writer cannot
     /// expand the cycle itself without the generator's peck pattern and keep-out routing.
     pub expanded: Vec<Instruction>,
+}
+
+impl DrillCycle {
+    /// The cycle as rapids and plunges, the way a dialect without canned cycles runs it: per
+    /// hole over it at `clear`, down to `retract`, per peck a plunge to the next depth, back up
+    /// to `retract` and down to `reentry` above the depth reached; the last peck at the
+    /// bottom; then back to `clear`. The pecks are whole micrometres, as the generator's.
+    #[must_use]
+    pub fn expand(&self) -> Vec<Instruction> {
+        #[allow(clippy::cast_possible_truncation)] // invariant: depths far below 2^53 µm
+        let um = |v: f64| (v * 1000.0).round() as i64;
+        let d = um(-self.bottom.0);
+        let p = self.peck.map_or(0, |p| um(p.0));
+        let depths: Vec<f64> = if p == 0 || p >= d {
+            vec![-self.bottom.0]
+        } else {
+            #[allow(clippy::cast_precision_loss)]
+            let mut out: Vec<f64> = (1..=d / p)
+                .map(|k| k * p)
+                .filter(|&z| z < d)
+                .map(|z| z as f64 / 1_000.0)
+                .collect();
+            out.push(-self.bottom.0);
+            out
+        };
+        let mut moves = Vec::new();
+        for &(x, y) in &self.holes {
+            let at = |z: f64| Axes::xyz(x.0, y.0, z);
+            moves.push(Instruction::Traverse(at(self.clear.0)));
+            moves.push(Instruction::Traverse(at(self.retract.0)));
+            let mut reached: Option<f64> = None;
+            for &depth in &depths {
+                if let Some(reached) = reached {
+                    moves.push(Instruction::Traverse(at(self.retract.0)));
+                    moves.push(Instruction::Traverse(at(self.reentry.0 - reached)));
+                }
+                moves.push(Instruction::Feed {
+                    to: at(-depth),
+                    feed: self.feed,
+                    power: None,
+                });
+                reached = Some(depth);
+            }
+            moves.push(Instruction::Traverse(at(self.clear.0)));
+        }
+        moves
+    }
 }
 
 /// One instruction of the canonical program.
