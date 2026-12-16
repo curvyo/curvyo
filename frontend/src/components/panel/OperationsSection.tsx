@@ -458,7 +458,7 @@ export function OperationsSection({ api, selectionCount, onReturnFocus, fixtureJ
           onKeyDown={onListKey}
           onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
           style={{ maxHeight: viewport }}
-          className="flex flex-col overflow-y-auto overflow-x-hidden"
+          className="flex flex-col overflow-y-auto overflow-x-hidden [scrollbar-width:thin]"
         >
           <div aria-hidden style={{ height: range.before }} />
           {sectionRuns(entries.slice(range.first, range.last), view.cutsLast === true).map((run, runIndex) => {

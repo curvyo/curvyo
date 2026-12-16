@@ -1,5 +1,5 @@
-import { ClipboardPaste, Columns2, Copy, Pencil, RotateCcw, TriangleAlert } from "lucide-react";
-import { GLYPH, SMALL_GLYPH } from "@/components/ui/looks";
+import { ClipboardPaste, Columns2, Copy, Pencil, RotateCcw } from "lucide-react";
+import { GLYPH } from "@/components/ui/looks";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 
@@ -25,6 +25,8 @@ import {
 } from "@/lib/adjustText";
 import type { AddButton, AdjustmentsView, PresetKey, StepRow } from "@/lib/adjustmentsView";
 import { Button } from "@/components/ui/button";
+import { OverrideRow } from "@/components/panel/CloneBlock";
+import { ADJUSTMENTS_SEGMENTS } from "@/lib/cloneText";
 import { AlertLine } from "@/components/ui/notice";
 
 const RULE = { background: "color-mix(in srgb, var(--toolbar-icon) 25%, transparent)" };
@@ -263,18 +265,23 @@ function Header({ view, adjust, onToggleBeforeAfter }: { view: AdjustmentsView; 
 interface GroupProps {
   adjust: AdjustmentsApi;
   view: AdjustmentsView;
+  /** The picture's name: the group is "Adjustments of <name>" (`specs/cb8k` criterion 33). */
+  name: string;
   onToggleBeforeAfter: () => void;
   onReturnFocus: () => void;
+  /** Escape anywhere in the block outside a field, a consent or an armed trash: the focus goes
+   * to the picture row (`specs/cb8k` criterion 38). */
+  onEscape: () => void;
 }
 
 /**
- * The Adjustments group of the selected picture's Style tab (`specs/0135-image-optimisation`
- * `ux-notes.md` §3): header, state line, the Preset strip in two fixed rows, the picture's Dither
+ * The Adjustments group of the open picture row of an Image operation (`specs/cb8k` slice 4;
+ * `specs/0135-image-optimisation` `ux-notes.md` §3): header, a clone's override row, the Preset strip in two fixed rows, the picture's Dither
  * strip in three (§3.10), Strength, the dither mode's fields, the derived
  * rows with Make editable while a preset runs, the add toolbar and the manual step list. The
  * session decides everything; the group shows its view and sends presses back.
  */
-export function AdjustmentsGroup({ adjust, view, onToggleBeforeAfter, onReturnFocus }: GroupProps) {
+export function AdjustmentsGroup({ adjust, view, name, onToggleBeforeAfter, onReturnFocus, onEscape }: GroupProps) {
   const headingId = useId();
   const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set());
   const group = useRef<HTMLDivElement>(null);
@@ -310,17 +317,41 @@ export function AdjustmentsGroup({ adjust, view, onToggleBeforeAfter, onReturnFo
   };
 
   return (
-    <div ref={group} role="group" aria-labelledby={headingId} data-adjustments="" className="flex flex-col gap-1">
+    <div
+      ref={group}
+      role="group"
+      aria-labelledby={headingId}
+      data-adjustments=""
+      className="flex flex-col gap-1"
+      onKeyDown={(event) => {
+        // Innermost first: a field reverts, a consent cancels and a trash disarms on their own
+        // and stop the key; anything else hands the focus to the picture row.
+        if (event.key !== "Escape" || event.defaultPrevented || event.target instanceof HTMLInputElement) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onEscape();
+      }}
+    >
       <span id={headingId} className="sr-only">
-        Adjustments
+        {`Adjustments of ${name}`}
       </span>
       <Header view={view} adjust={adjust} onToggleBeforeAfter={onToggleBeforeAfter} />
+      {view.cloneRow ? (
+        <OverrideRow
+          label="Adjustments"
+          segments={ADJUSTMENTS_SEGMENTS}
+          state={view.cloneRow}
+          // Original's is Follow original; Own copies the original's adjustments whole.
+          onSet={(own) => void (own ? adjust.ownAdjustments() : adjust.followOriginal())}
+          onReturnFocus={onReturnFocus}
+          onPressedAt={() => undefined}
+        />
+      ) : null}
       {view.memoryLine ? (
         <AlertLine>
           {view.memoryLine}
         </AlertLine>
       ) : null}
-      {view.stateLine ? <p className="h-4 text-xs text-[var(--panel-muted-fg)]">{view.stateLine}</p> : null}
       <PresetStrip
         label="Preset"
         width="w-full"
@@ -376,18 +407,6 @@ export function AdjustmentsGroup({ adjust, view, onToggleBeforeAfter, onReturnFo
       {addRows.length > 0 || view.steps.length > 0 ? <Hairline /> : null}
       {addRows.length > 0 ? <AddToolbar rows={addRows} onAdd={add} /> : null}
       {view.steps.length > 0 ? <StepList rows={view.steps} adjust={adjust} open={open} setOpen={setOpen} /> : null}
-      {view.storedResults !== null ? (
-        <>
-          <Hairline />
-          <p
-            data-stored-results=""
-            className={`flex h-4 items-center gap-1 text-xs ${view.storedResults.warns ? "text-[var(--toolbar-icon)]" : "text-[var(--panel-muted-fg)]"}`}
-          >
-            {view.storedResults.warns ? <TriangleAlert {...SMALL_GLYPH} aria-hidden /> : null}
-            {view.storedResults.line}
-          </p>
-        </>
-      ) : null}
     </div>
   );
 }

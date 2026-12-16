@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { AdjustmentsGroup } from "@/components/panel/AdjustmentsGroup";
-import { CloneBlock, GreyedStyleHeaders, OriginLine, OverrideRow } from "@/components/panel/CloneBlock";
+import { AdjustmentsPointer } from "@/components/panel/AdjustmentsPointer";
+import { CloneBlock, GreyedStyleHeaders, OriginLine } from "@/components/panel/CloneBlock";
 import { FillSection } from "@/components/panel/FillSection";
 import { collapseSpacer } from "@/lib/collapseSpacer";
 import { StrokeSection } from "@/components/panel/StrokeSection";
@@ -11,7 +11,6 @@ import type { ClonesApi } from "@/hooks/useClones";
 import type { SketchInstanceApi } from "@/hooks/useSketchInstance";
 import type { GradientApi } from "@/hooks/useGradient";
 import type { StylePanelApi } from "@/hooks/useStylePanel";
-import { ADJUSTMENTS_SEGMENTS } from "@/lib/cloneText";
 
 /** The element that scrolls the panel body, or null. */
 function scrollerOf(element: HTMLElement | null): HTMLElement | null {
@@ -49,12 +48,10 @@ interface StyleSectionProps {
   /** Linked clones: the clone block replaces the sections for a selection of clones only, and
    * the origin line sits above them (`specs/0049-linked-clone` criteria 22 and 23). */
   clones: ClonesApi;
-  /** The Adjustments group of a selected picture (`specs/0135-image-optimisation`). */
+  /** The selected picture's pointer to its Adjustments on the laser page (`specs/cb8k` criterion 37). */
   adjust: AdjustmentsApi;
   /** The Parameters row of a clone of a sketch (`specs/0099-sketch-pages`). */
   sketchInstance: SketchInstanceApi;
-  /** The group's Before and after button. */
-  onToggleBeforeAfter: () => void;
   onReturnFocus: () => void;
 }
 
@@ -65,9 +62,10 @@ interface StyleSectionProps {
  * `0043`). Every value comes from the session; every
  * control sends one command back.
  */
-export function StyleSection({ panel, gradient, clones, adjust, sketchInstance, onToggleBeforeAfter, onReturnFocus }: StyleSectionProps) {
-  const adjustments = adjust.view ? (
-    <AdjustmentsGroup adjust={adjust} view={adjust.view} onToggleBeforeAfter={onToggleBeforeAfter} onReturnFocus={onReturnFocus} />
+export function StyleSection({ panel, gradient, clones, adjust, sketchInstance, onReturnFocus }: StyleSectionProps) {
+  // `specs/cb8k` slice 4: the group lives on the laser page's Image row; here only its pointer.
+  const adjustments = adjust.pointer ? (
+    <AdjustmentsPointer pointer={adjust.pointer} onShow={() => void adjust.showInOperations()} />
   ) : null;
   const body = useRef<HTMLDivElement>(null);
   const { focusRequest, panelNotice } = clones;
@@ -214,17 +212,6 @@ export function StyleSection({ panel, gradient, clones, adjust, sketchInstance, 
           onPressedAt={pressedAt}
           extraRow={
             <>
-              {adjust.view?.cloneRow ? (
-                <OverrideRow
-                  label="Adjustments"
-                  segments={ADJUSTMENTS_SEGMENTS}
-                  state={adjust.view.cloneRow}
-                  // Original's is Follow original; Own copies the original's adjustments whole.
-                  onSet={(own) => void (own ? adjust.ownAdjustments() : adjust.followOriginal())}
-                  onReturnFocus={onReturnFocus}
-                  onPressedAt={() => undefined}
-                />
-              ) : null}
               <SketchParametersRow api={sketchInstance} onReturnFocus={onReturnFocus} onPressedAt={pressedAt} />
             </>
           }

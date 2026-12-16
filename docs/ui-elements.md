@@ -594,6 +594,12 @@ with roving focus, row actions as 24 px plain icon buttons reached by Left / Rig
 `--row-hover` (`--accent` at 8 %) to the design system's colour table (I35). The Library rows'
 CSS (`index.css` `.library-row`) follows the same rule.
 
+The picture rows of an Image operation's Pictures part (`cb8k` slice 4, `panel/PicturesPart.tsx`)
+are such rows at 40 px with a chevron: the list is one Tab stop (the open row, else the first), Up,
+Down, Home and End move, Enter, Space or Right open, Left folds, Escape goes to the operation row;
+one row is open at a time, and its Adjustments group sits under it. The Style tab keeps a read-only
+pointer to it (`panel/AdjustmentsPointer.tsx`) whose outline button jumps there.
+
 ## 19. Dialog
 
 There are no dialogs in the editing flow: a destructive or data-removing act asks with the Inline

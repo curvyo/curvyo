@@ -3,6 +3,7 @@ import { SMALL_GLYPH } from "@/components/ui/looks";
 import { useLayoutEffect, useRef } from "react";
 
 import { ImageSettingsGroup } from "@/components/panel/ImageSettingsGroup";
+import { PicturesPart } from "@/components/panel/PicturesPart";
 import { OperationOptionsPart, OptionFieldView } from "@/components/panel/OperationOptionsPart";
 import { OperationSettingsBlock } from "@/components/panel/OperationSettingsBlock";
 import { OperationPathGroup } from "@/components/panel/OperationPathPart";
@@ -32,7 +33,8 @@ interface OperationBodyProps {
 /**
  * The body of the unfolded row (`specs/0111-laser-operation-tools` `ux-notes.md` 6): the upper
  * part is the Settings block of `0028` with Interval beside Passes for the hatching kinds; under
- * a hairline the lower part holds the operation-only settings.
+ * a hairline the lower part holds the operation-only settings; an Image row ends in its Pictures
+ * part (`specs/cb8k` slice 4).
  */
 export function OperationBody({ row, pick, settings, tools, onEditMaterial, onReturnToRow, rowKey, onHeight, tabChip = null }: OperationBodyProps) {
   const box = useRef<HTMLDivElement>(null);
@@ -91,6 +93,8 @@ export function OperationBody({ row, pick, settings, tools, onEditMaterial, onRe
       <OperationTabsGroup row={row} tools={tools} onReturnFocus={onReturnToRow} />
       <OperationPathGroup row={row} tools={tools} onReturnFocus={onReturnToRow} />
       <OperationItemPart row={row} chip={tabChip} tools={tools} onReturnFocus={onReturnToRow} />
+      {/* Last, so opening a picture moves nothing above it (`specs/cb8k` criterion 31). */}
+      {row.pictures ? <PicturesPart row={row} part={row.pictures} onReturnToRow={onReturnToRow} /> : null}
     </div>
   );
 }

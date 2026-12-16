@@ -7,6 +7,7 @@
  */
 
 import { asNumbersLines, type NumbersLine } from "./numbersLine.ts";
+import { decodePicturesPart, type PicturesPart } from "./picturesView.ts";
 import {
   asDisabled,
   asPathOptions,
@@ -130,6 +131,8 @@ export interface OperationRow {
   burn: BurnRow | null;
   /** The item part's Burns rows (`specs/0166` criterion 5); `null` without a stroked selected item. */
   itemBurn: ItemBurn | null;
+  /** The Pictures part of an unfolded Image row (`specs/cb8k` criterion 31); `null` otherwise. */
+  pictures: PicturesPart | null;
   /** The thread of an embroidery row as "#RRGGBB"; `null` elsewhere. */
   thread: string | null;
   /** The unfolded body of a family row; `null` on a laser row. */
@@ -401,7 +404,9 @@ function asRow(value: unknown): OperationRow | null {
   const itemPath = asItemPath(value.item_path);
   const burn = asBurnRow(value.burn);
   const itemBurn = asItemBurn(value.item_burn);
+  const pictures = decodePicturesPart(value.pictures);
   if (
+    pictures === undefined ||
     itemTabs === undefined ||
     itemPath === undefined ||
     burn === undefined ||
@@ -454,6 +459,7 @@ function asRow(value: unknown): OperationRow | null {
     itemPath,
     burn,
     itemBurn,
+    pictures,
     thread,
     body,
   };

@@ -6,6 +6,8 @@ import { PICTURE_ON_CHANGE as ON, type PictureOnChange } from "@/lib/pictureWait
 import type { AiSteps } from "@/lib/aiSteps";
 import type { WasmSession } from "@/lib/editorSession";
 import { type AdjustmentsView, decodeAdjustmentsText, type PresetKey, type StepKindKey } from "@/lib/adjustmentsView";
+import { type OperationId, operationIdText } from "@/lib/operationsView";
+import { type AdjustPointer, decodePointerText } from "@/lib/picturesView";
 
 /** How long the notice of Make editable stays (`ux-notes.md` §5; a preset pick says nothing, §4). */
 const NOTICE_MS = 3000;
@@ -65,10 +67,18 @@ export interface AdjustmentsApi {
   followOriginal: () => boolean;
   /** The AI steps' Run, download and stored results (slice 3). */
   ai: AiSteps;
+  /** The Style tab's read-only pointer (`specs/cb8k` criterion 37); `null` while absent. */
+  pointer: AdjustPointer | null;
+  /** A press on picture row `index` of the unfolded Image row `op`: opens it (and selects its
+   * placement) or folds it (`specs/cb8k` criteria 33, 34). */
+  setPictureRowOpen: (op: OperationId, index: number, open: boolean) => boolean;
+  /** The pointer's "Show on laser page" / "Show in Operations" (criterion 37). */
+  showInOperations: () => boolean;
 }
 
 /**
- * The Style tab's Adjustments group: its view (`adjustments_view_json`, re-read after every
+ * The open picture's Adjustments group (`specs/cb8k` slice 4: on the Image row of the laser page)
+ * and the Style tab's pointer: its view (`adjustments_view_json`, re-read after every
  * sync) and its commands. It is the only caller of these bindings and does not grow
  * `useEditorSession`; the one notice of an edit goes to the canvas notice slot.
  */
@@ -77,6 +87,8 @@ export function useAdjustments(editor: EditorHandle): AdjustmentsApi {
   const [local, setLocal] = useState(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const view = useMemo(() => decodeAdjustmentsText(getSession()?.adjustments_view_json() ?? ""), [getSession, syncRevision, local]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const pointer = useMemo(() => decodePointerText(getSession()?.adjust_pointer_view_json() ?? ""), [getSession, syncRevision, local]);
   const ai = useAiSteps(getSession, sync, view !== null);
 
   // `picture`: "wait" for a changed value, its picture recomputed 1000 ms after the last one;
@@ -128,7 +140,11 @@ export function useAdjustments(editor: EditorHandle): AdjustmentsApi {
       ownAdjustments: () => act(false, (s) => s.own_adjustments(), ON.ownAdjustments),
       followOriginal: () => act(false, (s) => s.follow_original_adjustments(), ON.followOriginal),
       ai,
+      pointer,
+      setPictureRowOpen: (op, index, open) =>
+        act(false, (s) => s.set_picture_row_open(operationIdText(op), index, open), ON.setPictureRowOpen),
+      showInOperations: () => act(false, (s) => s.show_picture_in_operations(), ON.showInOperations),
     }),
-    [view, act, ai],
+    [view, pointer, act, ai],
   );
 }

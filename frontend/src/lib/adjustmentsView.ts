@@ -201,8 +201,6 @@ export interface AdjustmentsView {
   /** The Crop row the Crop bar edits ("Crop on the canvas" pressed), or `null`. */
   cropBarRow: number | null;
   beforeAfterOpen: boolean;
-  /** "Not engraved yet", "Numbers for Image 1, 0.10 mm" or `null`. */
-  stateLine: string | null;
   /** The alert line when steps did not fit the memory of a run (criterion 56), or `null`. */
   memoryLine: string | null;
   presets: PresetCell[];
@@ -221,8 +219,6 @@ export interface AdjustmentsView {
   steps: StepRow[];
   /** The clone's Adjustments override row; `null` for an image. */
   cloneRow: "original" | "own" | null;
-  /** "Stored results 120 MB of 512 MB" while the document holds any (criterion 66). */
-  storedResults: { line: string; warns: boolean } | null;
   /** The notice of the last edit. */
   notice: string | null;
 }
@@ -408,11 +404,6 @@ function asBackground(value: unknown): BackgroundToggle | null | undefined {
   return { pressed: value.pressed, row: value.row as number | null, consent: value.consent, body };
 }
 
-function asBudget(value: unknown): { line: string; warns: boolean } | null | undefined {
-  if (value === null) return null;
-  if (!isObject(value) || typeof value.line !== "string" || typeof value.warns !== "boolean") return undefined;
-  return { line: value.line, warns: value.warns };
-}
 
 function asStepRow(value: unknown): StepRow | null {
   if (!isObject(value)) return null;
@@ -484,14 +475,12 @@ export function decodeAdjustmentsView(value: unknown): AdjustmentsView | null {
   const addGeometry = list(value.add_geometry, asAddButton);
   const steps = list(value.steps, asStepRow);
   const cloneRow = value.clone_row;
-  const storedResults = asBudget(value.stored_results);
   const background = asBackground(value.background);
   if (
     typeof value.restore_enabled !== "boolean" ||
     typeof value.paste_enabled !== "boolean" ||
     !(value.crop_bar_row === null || whole(value.crop_bar_row)) ||
     typeof value.before_after_open !== "boolean" ||
-    !textOrNull(value.state_line) ||
     !textOrNull(value.memory_line) ||
     presets === null ||
     dither === undefined ||
@@ -501,7 +490,6 @@ export function decodeAdjustmentsView(value: unknown): AdjustmentsView | null {
     addGeometry === null ||
     steps === null ||
     !(cloneRow === null || cloneRow === "original" || cloneRow === "own") ||
-    storedResults === undefined ||
     background === undefined ||
     !textOrNull(value.notice)
   ) {
@@ -512,7 +500,6 @@ export function decodeAdjustmentsView(value: unknown): AdjustmentsView | null {
     pasteEnabled: value.paste_enabled,
     cropBarRow: value.crop_bar_row as number | null,
     beforeAfterOpen: value.before_after_open,
-    stateLine: value.state_line,
     memoryLine: value.memory_line,
     presets,
     dither,
@@ -523,7 +510,6 @@ export function decodeAdjustmentsView(value: unknown): AdjustmentsView | null {
     addGeometry,
     steps,
     cloneRow,
-    storedResults,
     notice: value.notice,
   };
 }
