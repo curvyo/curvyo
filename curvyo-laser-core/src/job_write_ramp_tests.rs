@@ -192,3 +192,33 @@ fn spike_ramp_through_the_canonical_writer() {
         assert_eq!(a, b);
     }
 }
+
+/// SPIKE: the ramp's `s_of` (percent, rounded, at least 1) against the writer's `s_value` of the
+/// power in per mille, over every percent in 0.01 steps.
+#[test]
+fn spike_ramp_s_rounding_against_s_value() {
+    let mut differ = Vec::new();
+    for s_max in [255_u16, 1000, 10000] {
+        for k in 1..=10_000_u32 {
+            let pct = f64::from(k) / 100.0;
+            // invariant: percent at most 100
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let per_mille = (pct * 10.0).round() as u16;
+            let old = s_of(pct, u32::from(s_max));
+            let new = machine_formats_core::laser::s_value(per_mille, s_max);
+            if old != new {
+                differ.push((s_max, k, old, new));
+            }
+        }
+    }
+    let whole: Vec<_> = differ.iter().filter(|d| d.1 % 100 == 0).collect();
+    let tenths: Vec<_> = differ.iter().filter(|d| d.1 % 10 == 0).collect();
+    println!(
+        "SPIKE s differ: {} of 30000; at whole percent {}; at tenths {:?}; first {:?}; whole {:?}",
+        differ.len(),
+        whole.len(),
+        tenths,
+        differ.iter().take(6).collect::<Vec<_>>(),
+        whole.iter().take(6).collect::<Vec<_>>()
+    );
+}
