@@ -99,7 +99,10 @@ fn c1_a_new_picture_shows_expert_and_an_empty_stack() {
     assert_eq!(view.presets.len(), 8);
     assert!(view.presets[5].pressed, "Expert");
     assert_eq!(view.presets[0].key, "laser_auto");
-    assert_eq!(view.presets[1].tooltip, "Photo (detailed) · Dither: Atkinson");
+    assert_eq!(
+        view.presets[1].tooltip,
+        "Photo (detailed) · Dither: Atkinson"
+    );
     assert_eq!(view.presets[6].cell, "Dot raster");
     assert!(view.strength.is_none() && view.derived.is_none());
     // Slice 2: seven tone and detail kinds, Crop and Resize in row 2; slice 3 adds Upscale, AI
