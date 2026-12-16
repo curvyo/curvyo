@@ -356,3 +356,83 @@ selection never unfolds an operation row or switches tabs.
 - Unit tests: the Photo Strength test moved to `image_preset_photo` (two pieces, the Gamma cap);
   the Levels test at 100 checks Dot raster's 2/98 clip; the Stretch test moved to
   `image_preset_levels`.
+
+# Slice 6: Auto always on, the Advanced fold (criteria 41 to 51, Fragen gk7r B, gtga B)
+
+## Affected modules
+- `curvyo-ui-core`: `image_adjust_auto.rs` (new: the Laser (auto) start, "default adjustments"),
+  `advanced_changed.rs` (new: the changed marker's description).
+- `curvyo-editor-wasm` `session/image_adjust/`: `mod.rs` (Restore original to Laser (auto)),
+  `view.rs` (`restore_enabled`, `changed`, `busy_rows`), `pointer.rs` (criterion 50's term);
+  `session/operations/`: `auto_start.rs` (new: the pictures an Image assignment starts on Auto),
+  `assign.rs`, `kind_press.rs` (the writes join the assignment's one step).
+- `frontend`: `AdjustmentsHeader.tsx` (new: the header with the Advanced disclosure),
+  `AdjustmentsGroup.tsx` (folded and open parts), `lib/advancedFold.ts` (new: the auto-open and
+  the session state), `PicturesPart.tsx` and its provider (the state above the group),
+  `lib/adjustmentsView.ts` (two fields).
+
+## Tasks
+- [x] 37. Rust tests first: "default adjustments" (a damaged preset or stack is not default) and
+  the Laser (auto) start write (AC 48 to 50).
+- [x] 38. Rust: Restore original sets Laser (auto), Strength 50, the kind's dither from the
+  Floyd-Steinberg defaults, an empty stack, one step "Restore original"; greyed while so; a
+  clone gets its own set; the dots equal criterion 19's; Expert + Floyd + no steps equal `0123`
+  (AC 49, 50).
+- [x] 39. Rust: the Select bar's Image button (reuse and new), a tick, a drag and a number key
+  move a picture at default adjustments into Laser (auto), Strength 50 in the assignment's one
+  step; a clone, a second assignment, an adjusted picture and a non-Image operation write
+  nothing (AC 48).
+- [x] 40. Rust: the view's `changed` ("Changed: Preset, Dither, 3 steps") and `busy_rows`
+  (AC 43, 46); contract fixtures regenerated.
+- [x] 41. Frontend tests first (node, SSR): folded and open DOM per preset, a clone and an
+  Expert picture with steps; the disclosure's ARIA and the marker; the auto-open and the
+  fold-cancel decisions as pure functions (AC 41 to 47).
+- [x] 42. Frontend: the disclosure, the folded parts, the busy rows, the app-session state above
+  the group, auto-open for Expert, folding cancels a step row's consent (AC 41 to 47); existing
+  renders open Advanced first (AC 51).
+
+## Decisions (Proposal)
+- P23. The interval of the operation entered is moot for criterion 48: Laser (auto) resolves to
+  Photo, Graphics, Black & white or Line art, whose dithers have no mm field; the pick uses
+  `PICK_INTERVAL_UM`.
+- P24. Criterion 48 reaches the image leaves of a selected group too (the group rule assigns
+  them); a placed page's members and clones never.
+- P25. A picture whose bytes cannot be read: Restore and the assignment write Laser (auto),
+  Strength 50 and the Floyd-Steinberg defaults (no kind to resolve).
+- P26. "Failed" (criterion 46) is a row whose model state is Unreachable, Withdrawn, No storage or
+  Checksum, or whose last Run was refused.
+- P27. "Default adjustments" excludes a damaged preset or stack (they read as Expert and empty,
+  but an assignment must not overwrite them).
+
+## Customer review (2026-12-16, screenshot of the open picture row)
+- The block overflowed the row's right edge: the Pictures part now ends at the row's right
+  padding, `min-w-0` down the block, Strength 228 px in the block, step bodies shrink.
+- The white bar beside the blue unfolded row (the Operations list's scrollbar track) is gone:
+  `.operations-list` has a thumb and no track.
+- Tighter: 2 px gaps inside the block; no second "Adjustments" above the clone's switch.
+- The properties panel is 290 px (was 280; `PANEL_WIDTH_PX`, design-system rows).
+- Browser-only: no node test measures overflow (server renders have no layout).
+
+## Changed tests (slice 6)
+- Helpers `image_adjust::tests::image_op` and `contract_tests::engraved` put the picture back at
+  default adjustments after the assignment (criterion 48 would start it on Laser (auto)); the
+  `0135` tests start from the untouched original (criterion 50). `untouched_image_op` keeps it.
+- Restore original (criterion 49): `tests.rs` c1, c59; `cb8k_tests.rs` c27 (untouched op);
+  `acceptance_0135_tester.rs` c1, c1_c54_c59, c59 (Strength 50, not kept), c15;
+  `acceptance_0135_dither_tester.rs` c59, c9_c67; `acceptance_0135_slice3_tester.rs` c59_c66;
+  `acceptance_cb8k_tester.rs` c27 (Restore greyed on an import). The 0123-dots checks now run on
+  criterion 50's path (Expert, Floyd-Steinberg, no steps); none was removed.
+- Fixtures: every `adjustments_view/*.json` gains `changed` and `busy_rows`;
+  `laser_auto_consent.json` `restore_enabled` false (it is the Laser (auto) start);
+  `before_after_view/open_two_operations.json` the second operation's id counter (32 to 36: the
+  assignment writes the registers).
+- Frontend: `picturesPart_cb8k.test.ts` and the whole-group test of `adjustValueFields_cb8k.test.ts`
+  open Advanced first (criterion 51).
+
+## Not built (open points, slice 6)
+- Criteria 42 and 47 in a browser: a press by pointer, Enter and Space, the focus staying, the
+  button not moving, the folded and open Tab walk. Node tests render on the server only.
+- Folding cancels a step row's consent and disarms a trash by unmounting them (as built for a
+  folded picture row); no extra code, not tested in a browser.
+- `Document::restore_original` (the Expert reset) is no longer called by the session; kept for
+  its document-core tests and the test helpers.

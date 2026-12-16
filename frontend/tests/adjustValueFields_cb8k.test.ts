@@ -132,6 +132,8 @@ test("cb8k 29: the picture's dither fields are Value fields with the session's r
 });
 
 test("cb8k 29: the whole group has no slider and no entry field", async () => {
+  // Slice 6 (criterion 51): the whole group is the group with Advanced open.
+  ((await server.ssrLoadModule("/src/lib/advancedFold.ts")).setAdvancedOpen as (open: boolean) => void)(true);
   for (const name of ["preset_photo", "every_number_step", "dot_raster_open", "laser_grey_step"]) {
     const shown = view(name);
     const html = await render((h, c) =>

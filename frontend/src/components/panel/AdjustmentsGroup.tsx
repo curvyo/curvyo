@@ -1,9 +1,9 @@
-import { ClipboardPaste, Columns2, Copy, Pencil, RotateCcw } from "lucide-react";
-import { GLYPH } from "@/components/ui/looks";
+import { Pencil } from "lucide-react";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 
 import { AdjustGlyph } from "@/components/panel/AdjustGlyphs";
+import { AdjustmentsHeader, HEADER_BUTTON } from "@/components/panel/AdjustmentsHeader";
 import { AdjustStrength } from "@/components/panel/AdjustStrength";
 import { AdjustStepRow, DerivedRow, type StepActions } from "@/components/panel/AdjustStepRow";
 import { BackgroundToggle } from "@/components/panel/BackgroundToggle";
@@ -28,10 +28,9 @@ import { Button } from "@/components/ui/button";
 import { OverrideRow } from "@/components/panel/CloneBlock";
 import { ADJUSTMENTS_SEGMENTS } from "@/lib/cloneText";
 import { AlertLine } from "@/components/ui/notice";
+import { autoOpen, changedMarker, foldedRows, isExpert, setAdvancedOpen, useAdvancedOpen } from "@/lib/advancedFold";
 
 const RULE = { background: "color-mix(in srgb, var(--toolbar-icon) 25%, transparent)" };
-const HEADER_BUTTON =
-  "flex size-7 shrink-0 items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] aria-pressed:bg-[var(--toolbar-icon-active-bg)] aria-pressed:text-[var(--toolbar-icon-active-fg)] aria-disabled:cursor-default aria-disabled:opacity-40 aria-disabled:hover:bg-transparent";
 
 /** The strip's fixed rows (`specs/cb8k` `ux-notes.md` §2): Laser (auto), Photo, Graphics /
  * Black and white, Line art, Expert / Dot raster, Newspaper (the last row only while open). */
@@ -93,11 +92,14 @@ function StepList({
   adjust,
   open,
   setOpen,
+  label = "Adjustment steps",
 }: {
   rows: StepRow[];
   adjust: AdjustmentsApi;
   open: ReadonlySet<number>;
   setOpen: (next: Set<number>) => void;
+  /** "Steps in progress" for the busy rows of the folded block (`specs/cb8k` criterion 46). */
+  label?: string;
 }) {
   const list = useRef<HTMLUListElement>(null);
   const arm = useDeleteArm();
@@ -166,7 +168,7 @@ function StepList({
       <ul
         ref={list}
         role="list"
-        aria-label="Adjustment steps"
+        aria-label={label}
         className="flex flex-col gap-1"
         style={drag && drag.slot === null ? { cursor: "not-allowed" } : undefined}
         onKeyDown={onKeyDown}
@@ -207,61 +209,6 @@ function StepList({
   );
 }
 
-/** The header: the name and the symbol buttons (`ux-notes.md` §3.1): Before and after, Copy and
- * Paste adjustments, Restore original. Paste and Restore original are greyed, never hidden, while
- * there is nothing to paste or restore. */
-function Header({ view, adjust, onToggleBeforeAfter }: { view: AdjustmentsView; adjust: AdjustmentsApi; onToggleBeforeAfter: () => void }) {
-  return (
-    <div className="flex h-7 items-center justify-between">
-      <h3 className="text-sm font-semibold text-[var(--toolbar-icon)]">Adjustments</h3>
-      <div className="flex gap-1">
-        <Tooltip side="top" content="Before and after">
-          <button
-            type="button"
-            aria-label="Before and after"
-            aria-pressed={view.beforeAfterOpen}
-            onClick={onToggleBeforeAfter}
-            className={HEADER_BUTTON}
-          >
-            <Columns2 {...GLYPH} aria-hidden />
-          </button>
-        </Tooltip>
-        <Tooltip side="top" content="Copy adjustments">
-          <button type="button" aria-label="Copy adjustments" onClick={() => void adjust.copyAdjustments()} className={HEADER_BUTTON}>
-            <Copy {...GLYPH} aria-hidden />
-          </button>
-        </Tooltip>
-        <Tooltip side="top" content="Paste adjustments">
-          <button
-            type="button"
-            aria-label="Paste adjustments"
-            aria-disabled={!view.pasteEnabled}
-            onClick={() => {
-              if (view.pasteEnabled) adjust.pasteAdjustments();
-            }}
-            className={HEADER_BUTTON}
-          >
-            <ClipboardPaste {...GLYPH} aria-hidden />
-          </button>
-        </Tooltip>
-        <Tooltip side="top" content="Restore original">
-          <button
-            type="button"
-            aria-label="Restore original"
-            aria-disabled={!view.restoreEnabled}
-            onClick={() => {
-              if (view.restoreEnabled) adjust.restoreOriginal();
-            }}
-            className={HEADER_BUTTON}
-          >
-            <RotateCcw {...GLYPH} aria-hidden />
-          </button>
-        </Tooltip>
-      </div>
-    </div>
-  );
-}
-
 interface GroupProps {
   adjust: AdjustmentsApi;
   view: AdjustmentsView;
@@ -283,7 +230,31 @@ interface GroupProps {
  */
 export function AdjustmentsGroup({ adjust, view, name, onToggleBeforeAfter, onReturnFocus, onEscape }: GroupProps) {
   const headingId = useId();
+  const topId = useId();
+  const bottomId = useId();
   const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set());
+  const [foldedOpen, setFoldedOpen] = useState<ReadonlySet<number>>(() => new Set());
+  // The Advanced fold (`specs/cb8k` criteria 41 to 47): the app-session state, or open by itself
+  // for an Expert picture (on mount and when it becomes Expert from outside the strip).
+  const session = useAdvancedOpen();
+  const expert = isExpert(view);
+  const [auto, setAuto] = useState(() => autoOpen(null, expert, false, false));
+  const wasExpert = useRef(expert);
+  const stripPick = useRef(false);
+  useEffect(() => {
+    setAuto((current) => autoOpen(wasExpert.current, expert, current, stripPick.current));
+    wasExpert.current = expert;
+    stripPick.current = false;
+  }, [expert]);
+  const advanced = session || auto;
+  const toggleAdvanced = () => {
+    // Only a press writes the session state; it wins over the auto-open until the next mount.
+    setAuto(false);
+    setAdvancedOpen(!advanced);
+  };
+  // A busy row keeps its place in the folded view while it holds the focus (criterion 46).
+  const [focusedRow, setFocusedRow] = useState<number | null>(null);
+  const busy = advanced ? [] : foldedRows(view, focusedRow);
   const group = useRef<HTMLDivElement>(null);
   const focusFirst = useRef(false);
   const added = useRef<string[] | null>(null);
@@ -322,7 +293,7 @@ export function AdjustmentsGroup({ adjust, view, name, onToggleBeforeAfter, onRe
       role="group"
       aria-labelledby={headingId}
       data-adjustments=""
-      className="flex flex-col gap-1"
+      className="flex min-w-0 flex-col gap-0.5"
       onKeyDown={(event) => {
         // Innermost first: a field reverts, a consent cancels and a trash disarms on their own
         // and stop the key; anything else hands the focus to the picture row.
@@ -335,10 +306,21 @@ export function AdjustmentsGroup({ adjust, view, name, onToggleBeforeAfter, onRe
       <span id={headingId} className="sr-only">
         {`Adjustments of ${name}`}
       </span>
-      <Header view={view} adjust={adjust} onToggleBeforeAfter={onToggleBeforeAfter} />
+      <AdjustmentsHeader
+        view={view}
+        adjust={adjust}
+        onToggleBeforeAfter={onToggleBeforeAfter}
+        advanced={advanced}
+        controls={`${topId} ${bottomId}`}
+        changed={changedMarker(view, advanced)}
+        onToggleAdvanced={toggleAdvanced}
+      />
       {view.cloneRow ? (
         <OverrideRow
           label="Adjustments"
+          // The header names the block: no second "Adjustments" above the switch (customer
+          // review of slice 6).
+          hideLabel
           segments={ADJUSTMENTS_SEGMENTS}
           state={view.cloneRow}
           // Original's is Follow original; Own copies the original's adjustments whole.
@@ -352,28 +334,36 @@ export function AdjustmentsGroup({ adjust, view, name, onToggleBeforeAfter, onRe
           {view.memoryLine}
         </AlertLine>
       ) : null}
-      <PresetStrip
-        label="Preset"
-        width="w-full"
-        tooltipSide="top"
-        fixedRows={{ breakAfter: PRESET_BREAK }}
-        cells={view.presets.map((preset) => ({
-          id: preset.key,
-          content: preset.cell,
-          label: preset.name,
-          tooltip: preset.tooltip,
-          openGroup: preset.openGroup,
-        }))}
-        value={view.presets.find((preset) => preset.pressed)?.key ?? null}
-        onPress={(key) => adjust.pickPreset(key as PresetKey)}
-        // The focus stays on the strip: the arrows keep working.
-        onReturnFocus={() => undefined}
-      />
-      {/* The picture's Dither strip, 8 px under the Preset strip (the column's 4 plus 4), no
-          label (P28); its mode's fields after Strength, so a preset pick moves nothing above. */}
-      <div className="mt-1">
-        <DitherModeStrip dither={view.dither} onPress={(mode) => void adjust.setDither(mode)} />
-      </div>
+      {advanced ? (
+        <div id={topId} data-advanced-top="" className="flex min-w-0 flex-col gap-0.5">
+          <PresetStrip
+            label="Preset"
+            width="w-full"
+            tooltipSide="top"
+            fixedRows={{ breakAfter: PRESET_BREAK }}
+            cells={view.presets.map((preset) => ({
+              id: preset.key,
+              content: preset.cell,
+              label: preset.name,
+              tooltip: preset.tooltip,
+              openGroup: preset.openGroup,
+            }))}
+            value={view.presets.find((preset) => preset.pressed)?.key ?? null}
+            onPress={(key) => {
+              // A pick of Expert inside the strip keeps Advanced as it is (criterion 45).
+              stripPick.current = true;
+              adjust.pickPreset(key as PresetKey);
+            }}
+            // The focus stays on the strip: the arrows keep working.
+            onReturnFocus={() => undefined}
+          />
+          {/* The picture's Dither strip under the Preset strip, no label (P28); its mode's fields
+              after Strength, so a preset pick moves nothing above. */}
+          <div className="mt-0.5">
+            <DitherModeStrip dither={view.dither} onPress={(mode) => void adjust.setDither(mode)} />
+          </div>
+        </div>
+      ) : null}
       {view.strength ? (
         <AdjustStrength
           value={view.strength.value}
@@ -384,29 +374,50 @@ export function AdjustmentsGroup({ adjust, view, name, onToggleBeforeAfter, onRe
         />
       ) : null}
       {view.background !== null ? <BackgroundToggle view={view.background} steps={adjust.ai} /> : null}
-      <PictureDitherFields dither={view.dither} onEdit={adjust.editDitherField} onReturnFocus={onReturnFocus} />
-      {view.derived ? (
-        <>
-          <Hairline />
-          <p className="h-4 text-xs text-[var(--panel-muted-fg)]">{view.derived.line}</p>
-          <ul role="list" aria-label="Steps from preset" className="flex flex-col gap-1">
-            {view.derived.rows.map((row, i) => (
-              <DerivedRow key={`${i}:${row.kind}`} row={row} />
-            ))}
-          </ul>
-          <Button icon={Pencil} className="w-full"
-            onClick={() => {
-              if (adjust.makeEditable()) focusFirst.current = true;
-            }}
-          >
-            Make editable
-          </Button>
-        </>
+      {advanced ? (
+        <div id={bottomId} data-advanced-bottom="" className="flex min-w-0 flex-col gap-0.5">
+          <PictureDitherFields dither={view.dither} onEdit={adjust.editDitherField} onReturnFocus={onReturnFocus} />
+          {view.derived ? (
+            <>
+              <Hairline />
+              <p className="h-4 text-xs text-[var(--panel-muted-fg)]">{view.derived.line}</p>
+              <ul role="list" aria-label="Steps from preset" className="flex flex-col gap-0.5">
+                {view.derived.rows.map((row, i) => (
+                  <DerivedRow key={`${i}:${row.kind}`} row={row} />
+                ))}
+              </ul>
+              <Button icon={Pencil} className="w-full"
+                onClick={() => {
+                  if (adjust.makeEditable()) focusFirst.current = true;
+                }}
+              >
+                Make editable
+              </Button>
+            </>
+          ) : null}
+          {/* No lone hairline: it parts the add toolbar or the steps from what is above. */}
+          {addRows.length > 0 || view.steps.length > 0 ? <Hairline /> : null}
+          {addRows.length > 0 ? <AddToolbar rows={addRows} onAdd={add} /> : null}
+          {view.steps.length > 0 ? <StepList rows={view.steps} adjust={adjust} open={open} setOpen={setOpen} /> : null}
+        </div>
       ) : null}
-      {/* No lone hairline: it parts the add toolbar or the steps from what is above. */}
-      {addRows.length > 0 || view.steps.length > 0 ? <Hairline /> : null}
-      {addRows.length > 0 ? <AddToolbar rows={addRows} onAdd={add} /> : null}
-      {view.steps.length > 0 ? <StepList rows={view.steps} adjust={adjust} open={open} setOpen={setOpen} /> : null}
+      {busy.length > 0 ? (
+        <div
+          data-busy-rows=""
+          className="flex min-w-0 flex-col"
+          onFocus={(event) => {
+            // The row's stack index.
+            const at = (event.target as HTMLElement).closest("[data-adjust-row]")?.getAttribute("data-adjust-row");
+            setFocusedRow(at === undefined || at === null ? null : Number(at));
+          }}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocusedRow(null);
+          }}
+        >
+          <Hairline />
+          <StepList rows={busy} adjust={adjust} open={foldedOpen} setOpen={setFoldedOpen} label="Steps in progress" />
+        </div>
+      ) : null}
     </div>
   );
 }

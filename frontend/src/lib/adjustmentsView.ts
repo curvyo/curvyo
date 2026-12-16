@@ -194,8 +194,14 @@ export interface AddButton {
 
 /** The Adjustments group of the selected picture. */
 export interface AdjustmentsView {
-  /** Restore original is greyed, never hidden (criterion 59). */
+  /** Restore original is greyed, never hidden, while the picture is at the Laser (auto) start
+   * (`specs/cb8k` criterion 49). */
   restoreEnabled: boolean;
+  /** The Advanced disclosure's description while folded ("Changed: Preset, 2 steps"); `null`:
+   * no marker (`specs/cb8k` criterion 43). */
+  changed: string | null;
+  /** The stack rows of a busy AI step, shown in the folded view (`specs/cb8k` criterion 46). */
+  busyRows: number[];
   /** Paste adjustments is greyed until a Copy (criterion 10). */
   pasteEnabled: boolean;
   /** The Crop row the Crop bar edits ("Crop on the canvas" pressed), or `null`. */
@@ -476,8 +482,11 @@ export function decodeAdjustmentsView(value: unknown): AdjustmentsView | null {
   const steps = list(value.steps, asStepRow);
   const cloneRow = value.clone_row;
   const background = asBackground(value.background);
+  const busyRows = Array.isArray(value.busy_rows) && value.busy_rows.every(whole) ? (value.busy_rows as number[]) : null;
   if (
     typeof value.restore_enabled !== "boolean" ||
+    !textOrNull(value.changed) ||
+    busyRows === null ||
     typeof value.paste_enabled !== "boolean" ||
     !(value.crop_bar_row === null || whole(value.crop_bar_row)) ||
     typeof value.before_after_open !== "boolean" ||
@@ -497,6 +506,8 @@ export function decodeAdjustmentsView(value: unknown): AdjustmentsView | null {
   }
   return {
     restoreEnabled: value.restore_enabled,
+    changed: value.changed,
+    busyRows,
     pasteEnabled: value.paste_enabled,
     cropBarRow: value.crop_bar_row as number | null,
     beforeAfterOpen: value.before_after_open,
