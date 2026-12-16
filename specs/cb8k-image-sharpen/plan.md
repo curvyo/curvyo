@@ -236,3 +236,62 @@ sync with nothing pending (`idleTick`), so a look queued by the next draw is pic
 - `frontend/tests/browser/image-adjust.cjs`, `image-adjust-tester.cjs`: Strength and the step
   fields as spinbuttons, typing through Enter (not run; image-adjust.cjs's preset list predates
   Laser (auto)).
+
+# Slice 4: the picture block moves onto the Image operation (criteria 31 to 39, Frage g4m3 A)
+
+Fragen 4tg3 and gppv are built with their defaults (A, A): an import assigns nothing, and a
+selection never unfolds an operation row or switches tabs.
+
+## Affected modules
+- `curvyo-editor-wasm` `session/image_adjust/`: `picture_rows.rs` (new: the open picture row, session
+  state, and the order an unfolding Image row opens a picture in), `pictures_view.rs` (new: the
+  Pictures part of an unfolded Image row and the summary), `pointer.rs` (new: the Style tab pointer
+  and the jump), `picture.rs` (`adjust_target` prefers the open row; the row's operation is the shown
+  one), `view.rs` (no state line).
+- `curvyo-editor-wasm` `session/operations/`: `view_json.rs` gains one field `pictures`;
+  `tools.rs` keeps the order of the opened picture on unfold; `index.rs` gains an uncached build of
+  another page's leaves for the pointer.
+- `curvyo-laser-core`: `dither_short_name` (pub, the Image row's short dither names, the summary
+  reuses them; additive API, named for the architect).
+- `frontend`: `PicturesPart.tsx` (new), `AdjustmentsPointer.tsx` (new), `OperationBody.tsx`,
+  `OperationsSection.tsx` (wiring only), `StyleSection.tsx`, `AdjustmentsGroup.tsx` (the clone
+  override row, the picture's name), `lib/operationsView.ts`, `lib/adjustmentsView.ts`, the
+  bindings in `wasm_image_adjust.rs`.
+
+## Tasks
+- [ ] 29. Rust tests first: the open row selects its placement (image, clone, placed page) and
+  `adjust_target` is the row's picture, also for a placed-page member; opening one folds the other;
+  opening and folding are no history step; a canvas selection of one picture of the unfolded Image
+  row opens its row, another selection leaves the rows; the four rules of the unfold order (AC 33,
+  34).
+- [ ] 30. Rust: the open row's operation is the shown one: derived numbers and Make editable at
+  that row's Interval, the pane's operation preselected (AC 35).
+- [ ] 31. Rust: the Pictures part of an unfolded Image row: rows in Layers order (own leaves top
+  first, then placed-page members), a clone and a second placement rows of their own, absent with
+  only gradient fills; the summary texts; an unreadable picture not openable; Stored results once
+  (AC 31, 32, 36).
+- [ ] 32. Rust: the state line is gone from the group (AC 33); contract fixtures regenerated.
+- [ ] 33. Rust: the pointer view in each state and the jump's effects with an unchanged history;
+  no pointer for a default picture without a laser page (AC 37, 27).
+- [ ] 34. Frontend tests first (node): the Pictures part (list name, rows, summary, chevron, open
+  block inside the open row only, the operation's strip labelled "Dither for gradient fills" and
+  never adjacent to a picture's strip), the roving list keys, Escape to the picture row, the
+  pointer's lines and button (AC 31, 32, 36, 37, 38).
+- [ ] 35. Frontend: `PicturesPart`, the pointer in the Style tab, the clone override row in the
+  block, the jump's focus (AC 31 to 38).
+- [ ] 36. `docs/ui-elements.md` rows, changed tests listed below, gate (AC 39).
+
+## Decisions (Proposal)
+- P18. The open picture row is session state `(operation, picture node, placement)`. While it is
+  open on the active laser page, every adjustment command and view acts on its picture; otherwise
+  the selection rule of `0135` stays (drawing-page tests and Copy/Paste keep working).
+- P19. A canvas selection is told from the row's own by `ObjectSelection::changes()`: the row keeps
+  the count of the selection it made; a later selection of exactly one picture of the unfolded
+  Image row opens that row.
+- P20. The summary's Grey has no range ("Laser (auto) · Grey"): the range is the operation's
+  (Lowest power to Power), and the pointer has no operation.
+- P21. The jump uses `activate_page_in_place` (no pan) and the reveal of a check button (an
+  unfolded row stays unfolded).
+
+## Changed tests (slice 4)
+(filled in while building)
