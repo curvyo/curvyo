@@ -642,6 +642,11 @@ fn c59_a_stored_dither_alone_enables_restore_which_removes_it_and_gives_the_0123
     let (d, m, o) = laser_doc();
     let p = picture(&d, o, 20.0, "Photo 1");
     let op = image_op(&d, m, "Image 1", &[p]);
+    // The Laser (auto) start of this picture: a pick on an untouched copy.
+    let mut fresh = open(&d, &[(op, 0.5)]);
+    select(&mut fresh, p);
+    assert!(fresh.pick_adjust_preset("laser_auto"));
+    let kind_dither = dither_of(&fresh, p);
     let mut s = open(&d, &[(op, 0.5)]);
     select(&mut s, p);
     // `specs/cb8k` criteria 49, 50 (Frage gtga B): Restore goes to the Laser (auto) start, which
@@ -662,11 +667,7 @@ fn c59_a_stored_dither_alone_enables_restore_which_removes_it_and_gives_the_0123
         s.history_target_name(Direction::Undo).as_deref(),
         Some("Restore original")
     );
-    assert_ne!(
-        dither_of(&s, p)["mode"],
-        "halftone",
-        "the kind's dither (cb8k 49)"
-    );
+    assert_eq!(dither_of(&s, p), kind_dither, "the kind's dither (cb8k 49)");
     assert_eq!(regs(&s, p)["adjustments"]["preset"], "laser_auto");
     assert_eq!(view(&s)["restore_enabled"], false);
     assert_eq!(options_of(&s, op), op_before, "operation untouched");

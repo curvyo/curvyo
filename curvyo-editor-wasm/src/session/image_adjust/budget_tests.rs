@@ -63,6 +63,10 @@ fn page(side: u32, count: usize) -> (Session, NodeId) {
     let ids = s.document.add_images(&images).unwrap();
     s.selection.set(&ids);
     let op = s.press_operation_kind("image", true).unwrap();
+    // The budgets are measured on untouched pictures (`specs/cb8k` criteria 48, 50).
+    for &id in &ids {
+        let _ = s.document.restore_original(id);
+    }
     s.edit_operation_setting(op, "main", "power", 50.0).unwrap();
     s.edit_operation_setting(op, "main", "speed", 6000.0)
         .unwrap();
