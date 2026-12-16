@@ -4,25 +4,42 @@
 
 use std::fmt::Write as _;
 
-use crate::job_frame::{FrameShape, outline};
-use crate::job_input::PointUm;
-use crate::job_moves::Job;
-use crate::job_write_grbl::coordinate;
+use super::grbl::coordinate;
+use crate::program::{Axes, Instruction, JobMode, Mm, Positioning, Program};
 
-/// The frame feed in mm/min before the machine's maximum caps it (criterion 25, Proposal).
-pub const FRAME_FEED: u32 = 3_000;
+/// Why a frame is not written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrameError {
+    /// The program is not a laser job.
+    WrongMode,
+    /// The instruction at this index is no laser-off feed move.
+    NotAFrameMove(usize),
+}
 
-/// The GRBL G-code of the frame of `job`, ASCII with LF line ends; `None` when no move burns.
-/// Head position moves relative from the job's home and returns to it.
-#[must_use]
-pub fn write_frame_grbl(job: &Job, shape: FrameShape) -> Option<Vec<u8>> {
-    let ring = outline(job, shape)?;
-    let relative = job.start.relative();
-    let feed = FRAME_FEED.min(job.machine.max_feed.get());
-    let home = job.machine_point(job.home);
-    let mut text = String::with_capacity(64 * ring.len() + 256);
-    let _ = writeln!(text, "; Curvyo frame: {}", ascii(&job.name));
-    let _ = writeln!(text, "; Machine: {}", ascii(&job.machine.name));
+/// The GRBL G-code of a frame program, ASCII with LF line ends: laser-off feed moves only.
+///
+/// # Errors
+/// [`FrameError`] for a spindle program or another instruction.
+pub fn write_frame(program: &Program) -> Result<Vec<u8>, FrameError> {
+    if program.mode != JobMode::Laser {
+        return Err(FrameError::WrongMode);
+    }
+    let (relative, home) = match program.positioning {
+        Positioning::Absolute => (false, (0, 0)),
+        Positioning::RelativeFrom { x, y } => (true, (um(x), um(y))),
+    };
+    let mut text = String::with_capacity(64 * program.body.len() + 256);
+    // The old rule cleans and cuts the value after the label, not the whole line.
+    for line in &program.header {
+        match line.split_once(": ") {
+            Some((label, value)) => {
+                let _ = writeln!(text, "; {label}: {}", ascii(value));
+            }
+            None => {
+                let _ = writeln!(text, "; {}", ascii(line));
+            }
+        }
+    }
     for line in [
         "G21",
         if relative { "G91" } else { "G90" },
@@ -34,24 +51,45 @@ pub fn write_frame_grbl(job: &Job, shape: FrameShape) -> Option<Vec<u8>> {
         text.push('\n');
     }
     let mut at = home;
-    let first = ring[0];
-    let path = ring.iter().copied().chain([first]);
-    let back = relative.then_some(home);
-    for to in path.chain(back) {
+    for (index, instruction) in program.body.iter().enumerate() {
+        let Instruction::Feed {
+            to:
+                Axes {
+                    x: Some(x),
+                    y: Some(y),
+                    ..
+                },
+            feed: Some(feed),
+            power: None,
+        } = instruction
+        else {
+            return Err(FrameError::NotAFrameMove(index));
+        };
+        let to = (um(*x), um(*y));
         let shown = if relative {
-            PointUm::new(to.x - at.x, to.y - at.y)
+            (to.0 - at.0, to.1 - at.1)
         } else {
             to
         };
         at = to;
+        // invariant: a whole feed well below 2^32
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let f = feed.0.round() as u32;
         let _ = writeln!(
             text,
-            "G1 X{} Y{} F{feed} S0",
-            coordinate(shown.x),
-            coordinate(shown.y)
+            "G1 X{} Y{} F{f} S0",
+            coordinate(shown.0),
+            coordinate(shown.1)
         );
     }
-    Some(text.into_bytes())
+    Ok(text.into_bytes())
+}
+
+fn um(v: Mm) -> i64 {
+    // invariant: machine coordinates in µm are far below 2^53
+    #[allow(clippy::cast_possible_truncation)]
+    let n = (v.0 * 1000.0).round() as i64;
+    n
 }
 
 /// `text` as a comment: printable ASCII only, at most 60 characters.

@@ -51,7 +51,10 @@ pub fn write_frame_grbl(job: &Job, shape: FrameShape) -> Option<Vec<u8>> {
             coordinate(shown.y)
         );
     }
-    Some(text.into_bytes())
+    let bytes = text.into_bytes();
+    #[cfg(debug_assertions)]
+    crate::job_write_canonical::check_frame_parity(job, &ring, feed, &bytes);
+    Some(bytes)
 }
 
 /// `text` as a comment: printable ASCII only, at most 60 characters.

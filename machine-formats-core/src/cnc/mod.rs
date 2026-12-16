@@ -1,57 +1,85 @@
 //! The spindle-mode G-code writer: a canonical program in one of the 12 CNC dialects, with the
-//! line map from motion to output line. The move loop of `curvyo-cnc-core/src/gcode/mod.rs`,
-//! moved.
+//! line map from motion to output line and the holds of a described change. The move loop of
+//! `curvyo-cnc-core/src/gcode/mod.rs`, moved.
 
 mod canned;
+pub mod change;
 mod change_steps;
 mod chords;
 mod dialects;
+mod frame;
 mod m6_change;
 mod manual_change;
 mod rules;
 mod text;
 mod writer;
 
+pub use change::WrittenHold;
 pub use dialects::{Dialect, OutputFormat};
-use rules::{ArcWords, ChangeStyle, DrillStyle, DwellUnit, Rules};
+pub use frame::write_frame;
+pub use rules::LengthOffset;
+use rules::{ArcWords, DrillStyle, DwellUnit, Rules};
 pub use text::{MAX_LINE, number, written};
 use writer::Writer;
 
-use crate::program::{Axes, ChangeNumbers, Instruction, JobTool, MachineConfig, Program};
+use crate::program::{Axes, ChangeStrategy, Instruction, JobMode, JobTool, MachineConfig, Program};
+use change::{Occasion, Scenario};
+use change_steps::ChangeNumbers;
 
 /// The flattening tolerance of the Generic dialect's chords, mm: the CNC generator's own
 /// (`profile_toolpath::FLATTEN_TOLERANCE_MM`). SPIKE FINDING: a generator constant at the writer.
 pub const FLATTEN_TOLERANCE_MM: f64 = 0.004;
+
+/// The prefix of the CNC writer's dialect keys: `mill-grbl` names this writer in GRBL's spelling,
+/// `laser-grbl` the laser writer (spec bkdk: one key, one writer).
+pub const KEY_PREFIX: &str = "mill-";
 
 /// Why a program is not written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WriteError {
     /// The config names no CNC dialect.
     UnknownDialect(String),
+    /// The program is not a spindle job.
+    WrongMode,
+    /// The instruction at this index of the body belongs to the other job mode.
+    OtherMode(usize),
+    /// The config has no tool-change strategy.
+    NoStrategy,
 }
 
-/// What the writer returns: the text and, per motion of the program (a `Traverse`, `Feed`,
-/// `Arc`, `Retract`, or each move of a drill's expansion), the number of lines written up to
-/// and including it.
+/// What the writer returns.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Written {
     /// The text.
     pub text: String,
-    /// The line map.
+    /// Per motion of the program (a `Traverse`, `Feed`, `Arc`, `Retract`, or each move of a
+    /// drill's expansion), the number of lines written up to and including it.
     pub motion_lines: Vec<usize>,
+    /// The `M0` holds of a described or changer strategy, for the guide.
+    pub holds: Vec<WrittenHold>,
 }
 
-/// The program in the config's dialect.
+/// The program in the config's dialect and change strategy.
 ///
 /// # Errors
-/// [`WriteError::UnknownDialect`] for a key no CNC table has.
+/// [`WriteError`] for an unknown key, a laser program or instruction, or no strategy.
 pub fn write(
     program: &Program,
     tools: &[JobTool],
     config: &MachineConfig,
 ) -> Result<Written, WriteError> {
-    let format = OutputFormat::parse(&config.dialect)
+    let format = config
+        .dialect
+        .strip_prefix(KEY_PREFIX)
+        .and_then(OutputFormat::parse)
         .ok_or_else(|| WriteError::UnknownDialect(config.dialect.clone()))?;
+    if program.mode != JobMode::Spindle {
+        return Err(WriteError::WrongMode);
+    }
+    if let Some(index) = program.body.iter().position(is_laser) {
+        return Err(WriteError::OtherMode(index));
+    }
+    let strategy = config.change.as_ref().ok_or(WriteError::NoStrategy)?;
     let rules = rules::rules(format);
     let mut w = Writer {
         out: String::new(),
@@ -59,6 +87,7 @@ pub fn write(
         feed: None,
         rules,
     };
+    let mut state = State::new(program, strategy);
     for line in &program.header {
         w.out.push_str(&text::comment(rules.comment, line));
         w.out.push('\n');
@@ -67,136 +96,321 @@ pub fn write(
         w.out.push_str(&text::comment(rules.comment, note));
         w.out.push('\n');
     }
+    if state.planned(program) {
+        w.out
+            .push_str(&text::comment(rules.comment, change::HOMED_NOTE));
+        w.out.push('\n');
+    }
     for line in rules.preamble {
         w.line(line);
     }
-    let mut lines = Vec::new();
-    let mut counter = LineCounter::default();
-    let mut loaded = false;
-    for instruction in &program.body {
-        write_one(
-            &mut w,
-            instruction,
-            tools,
-            &config.change,
-            &mut loaded,
-            &mut lines,
-            &mut counter,
-        );
+    for (index, instruction) in program.body.iter().enumerate() {
+        state.write_one(&mut w, program, index, instruction, tools);
     }
+    let holds = state.ctx.map(|c| c.holds).unwrap_or_default();
     Ok(Written {
         text: w.out,
-        motion_lines: lines,
+        motion_lines: state.lines,
+        holds,
     })
 }
 
-/// Counts the lines written so far without counting the text twice.
-#[derive(Default)]
-struct LineCounter {
-    counted: usize,
-    lines: usize,
-}
-
-impl LineCounter {
-    fn now(&mut self, out: &str) -> usize {
-        self.lines += out[self.counted..].matches('\n').count();
-        self.counted = out.len();
-        self.lines
-    }
-}
-
-fn write_one(
-    w: &mut Writer,
-    instruction: &Instruction,
-    tools: &[JobTool],
-    change: &ChangeNumbers,
-    loaded: &mut bool,
-    lines: &mut Vec<usize>,
-    counter: &mut LineCounter,
-) {
-    match instruction {
-        Instruction::Comment(text) => {
-            let line = text::comment(w.rules.comment, text);
-            w.line(&line);
-        }
-        Instruction::Verbatim(text) => w.line(text),
-        Instruction::Traverse(to) => {
-            w.motion(true, axes(to), None);
-            lines.push(counter.now(&w.out));
-        }
-        Instruction::Retract(z) => {
-            w.line(&format!("G0 Z{}", number(z.0)));
-            lines.push(counter.now(&w.out));
-        }
-        Instruction::Feed { to, feed, .. } => {
-            w.motion(false, axes(to), feed.map(|f| f.0));
-            lines.push(counter.now(&w.out));
-        }
-        Instruction::Arc {
-            to,
-            cx,
-            cy,
-            clockwise,
-            feed,
-        } => {
-            let feed = feed.map(|f| f.0);
-            let [x, y, z] = axes(to).map(|v| v.unwrap_or(0.0));
-            let climbs = w.at[2] != Some(text::micrometres(z));
-            match w.rules.arcs {
-                ArcWords::Helical => w.arc([x, y, z], [cx.0, cy.0], *clockwise, feed),
-                ArcWords::FlatArcs if !climbs => w.arc([x, y, z], [cx.0, cy.0], *clockwise, feed),
-                ArcWords::FlatArcs | ArcWords::Chords => {
-                    w.chords([x, y, z], [cx.0, cy.0], *clockwise, feed);
-                }
-            }
-            lines.push(counter.now(&w.out));
-        }
-        Instruction::Dwell(seconds) => w.dwell(*seconds),
-        Instruction::Drill(cycle) => {
-            if w.rules.drill == DrillStyle::Canned {
-                canned::write(w, cycle);
-                let n = counter.now(&w.out);
-                lines.extend(std::iter::repeat_n(n, cycle.expanded.len()));
-            } else {
-                for m in &cycle.expanded {
-                    write_one(w, m, tools, change, loaded, lines, counter);
-                }
-            }
-        }
-        Instruction::ToolChange { tool, clear } => {
-            let first = !*loaded;
-            *loaded = true;
-            let entry = tools.iter().find(|t| t.number == *tool);
-            match w.rules.change {
-                ChangeStyle::M6(offset) if first => m6_change::load(w, *tool, offset),
-                ChangeStyle::ManualPause { .. } if first => {}
-                ChangeStyle::ManualPause { .. } => {
-                    if let Some(entry) = entry {
-                        manual_change::write(w, change, entry, clear.0);
-                    }
-                }
-                ChangeStyle::M6(offset) => {
-                    if let Some(entry) = entry {
-                        m6_change::write(w, change, entry, clear.0, offset);
-                    }
-                }
-            }
-        }
-        Instruction::SpindleOn(rpm) => w.line(&format!("M3 S{rpm}")),
-        Instruction::SpindleOff => w.line("M5"),
-        Instruction::End => {
-            for line in w.rules.end {
-                w.line(line);
-            }
-        }
-        // Laser instructions: a spindle job has none (the mode is the program's).
+fn is_laser(i: &Instruction) -> bool {
+    matches!(
+        i,
         Instruction::LaserArm { .. }
-        | Instruction::AirAssist(_)
-        | Instruction::Output { .. }
-        | Instruction::OutputsOff
-        | Instruction::RasterLine { .. }
-        | Instruction::Pause(_) => {}
+            | Instruction::AirAssist(_)
+            | Instruction::RasterLine { .. }
+            | Instruction::Feed { power: Some(_), .. }
+    )
+}
+
+/// What the writer tracks across instructions besides the controller's modal state.
+struct State<'a> {
+    strategy: &'a ChangeStrategy,
+    /// The described or changer strategy's context.
+    ctx: Option<change::Ctx<'a>>,
+    /// The tool in the spindle: `None` before the program's first change.
+    loaded: Option<u32>,
+    lines: Vec<usize>,
+    counted: usize,
+    line_count: usize,
+    /// Motions not written (the reference run's return took their place): their line is the
+    /// next written motion's.
+    skipped: usize,
+    skip_next: bool,
+}
+
+impl<'a> State<'a> {
+    fn new(program: &'a Program, strategy: &'a ChangeStrategy) -> Self {
+        let ctx = match strategy {
+            ChangeStrategy::Described { setup, spin_up } => Some(change::Ctx {
+                setup: setup.clone(),
+                changer: None,
+                raised: None,
+                z_top: 0.0,
+                stock: program.stock.as_ref(),
+                spin_up: *spin_up,
+                holds: Vec::new(),
+            }),
+            ChangeStrategy::Changer {
+                changer,
+                z_top,
+                spin_up,
+            } => Some(change::Ctx {
+                setup: changer.as_sensor_setup(),
+                changer: Some(changer),
+                raised: None,
+                z_top: *z_top,
+                stock: program.stock.as_ref(),
+                spin_up: *spin_up,
+                holds: Vec::new(),
+            }),
+            ChangeStrategy::ManualPause { .. } | ChangeStrategy::NativeM6 { .. } => None,
+        };
+        Self {
+            strategy,
+            ctx,
+            loaded: None,
+            lines: Vec::new(),
+            counted: 0,
+            line_count: 0,
+            skipped: 0,
+            skip_next: false,
+        }
     }
+
+    /// Whether the first tool is probed on the sensor before the first cut (scenario C).
+    fn reference(&self) -> bool {
+        self.ctx
+            .as_ref()
+            .is_some_and(|c| c.setup.scenario() == Scenario::Sensor)
+    }
+
+    /// Whether the header names the homed machine a change plan needs (S7-C23).
+    fn planned(&self, program: &Program) -> bool {
+        let changes = program
+            .body
+            .iter()
+            .filter(|i| matches!(i, Instruction::ToolChange { .. }))
+            .count();
+        self.ctx.is_some() && (changes > 1 || self.reference())
+    }
+
+    fn motion_done(&mut self, out: &str) {
+        self.line_count += out[self.counted..].matches('\n').count();
+        self.counted = out.len();
+        if self.skip_next {
+            self.skip_next = false;
+            self.skipped += 1;
+            return;
+        }
+        for _ in 0..=self.skipped {
+            self.lines.push(self.line_count);
+        }
+        self.skipped = 0;
+    }
+
+    #[allow(clippy::too_many_lines)] // one arm per instruction
+    fn write_one(
+        &mut self,
+        w: &mut Writer,
+        program: &Program,
+        index: usize,
+        instruction: &Instruction,
+        tools: &[JobTool],
+    ) {
+        if self.skip_next && is_motion(instruction) {
+            self.motion_done(&w.out);
+            return;
+        }
+        match instruction {
+            Instruction::Comment(text) => {
+                let line = text::comment(w.rules.comment, text);
+                w.line(&line);
+            }
+            Instruction::Verbatim(text) => w.line(text),
+            Instruction::Pause(text) => {
+                let line = text::comment(w.rules.comment, text);
+                w.line(&line);
+                w.line(w.rules.pause);
+            }
+            Instruction::Traverse(to) => {
+                w.motion(true, axes(to), None);
+                self.motion_done(&w.out);
+            }
+            Instruction::Retract(z) => {
+                w.line(&format!("G0 Z{}", number(z.0)));
+                self.motion_done(&w.out);
+            }
+            Instruction::Feed { to, feed, .. } => {
+                w.motion(false, axes(to), feed.map(|f| f.0));
+                self.motion_done(&w.out);
+            }
+            Instruction::Arc {
+                to,
+                cx,
+                cy,
+                clockwise,
+                feed,
+            } => {
+                let feed = feed.map(|f| f.0);
+                let [x, y, z] = axes(to).map(|v| v.unwrap_or(0.0));
+                let climbs = w.at[2] != Some(text::micrometres(z));
+                match w.rules.arcs {
+                    ArcWords::Helical => w.arc([x, y, z], [cx.0, cy.0], *clockwise, feed),
+                    ArcWords::FlatArcs if !climbs => {
+                        w.arc([x, y, z], [cx.0, cy.0], *clockwise, feed);
+                    }
+                    ArcWords::FlatArcs | ArcWords::Chords => {
+                        w.chords([x, y, z], [cx.0, cy.0], *clockwise, feed);
+                    }
+                }
+                self.motion_done(&w.out);
+            }
+            Instruction::Dwell(seconds) => w.dwell(*seconds),
+            Instruction::Drill(cycle) => {
+                if w.rules.drill == DrillStyle::Canned {
+                    // A skipped first motion (the reference run's) is one of the cycle's.
+                    self.skip_next = false;
+                    canned::write(w, cycle);
+                    self.line_count += w.out[self.counted..].matches('\n').count();
+                    self.counted = w.out.len();
+                    let n = cycle.expanded.len() + self.skipped;
+                    self.skipped = 0;
+                    self.lines.extend(std::iter::repeat_n(self.line_count, n));
+                } else {
+                    for m in &cycle.expanded {
+                        self.write_one(w, program, index, m, tools);
+                    }
+                }
+            }
+            Instruction::ToolChange { tool, clear, raise } => {
+                self.tool_change(w, program, index, *tool, clear.0, *raise, tools);
+            }
+            Instruction::SpindleOn(rpm) => w.line(&format!("M3 S{rpm}")),
+            Instruction::SpindleOff => w.line("M5"),
+            Instruction::End => {
+                for line in w.rules.end {
+                    w.line(line);
+                }
+            }
+            // Refused before writing (`is_laser`); outputs have no spindle spelling yet.
+            Instruction::LaserArm { .. }
+            | Instruction::AirAssist(_)
+            | Instruction::Output { .. }
+            | Instruction::OutputsOff
+            | Instruction::RasterLine { .. } => {}
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn tool_change(
+        &mut self,
+        w: &mut Writer,
+        program: &Program,
+        index: usize,
+        tool: u32,
+        clear: f64,
+        raise: Option<crate::program::Mm>,
+        tools: &[JobTool],
+    ) {
+        let entry = tools.iter().find(|t| t.number == tool);
+        let previous = self.loaded.replace(tool);
+        let first = targets(&program.body[index + 1..]).next();
+        let Some(old) = previous else {
+            // The program's first tool.
+            match self.strategy {
+                ChangeStrategy::NativeM6 { .. } => {
+                    m6_change::load(w, tool, w.rules.length_offset);
+                }
+                ChangeStrategy::ManualPause { .. } => {}
+                ChangeStrategy::Described { .. } | ChangeStrategy::Changer { .. } => {
+                    if self.reference()
+                        && let (Some(ctx), Some(entry)) = (self.ctx.as_mut(), entry)
+                    {
+                        // Scenario C: a stale offset is cleared, the first tool probed before the
+                        // spindle starts; the head returns over the second motion, which takes
+                        // the first's place.
+                        w.line("G49");
+                        let second = targets(&program.body[index + 1..]).nth(1);
+                        write_change_at(w, ctx, Occasion::Reference, entry, second, clear);
+                        if second.is_some() {
+                            self.skip_next = true;
+                        }
+                    }
+                }
+            }
+            return;
+        };
+        let Some(entry) = entry else { return };
+        match self.strategy {
+            ChangeStrategy::ManualPause {
+                change_height,
+                spin_up,
+                probe,
+            } => {
+                let numbers = ChangeNumbers {
+                    change_height: *change_height,
+                    spin_up: *spin_up,
+                    probe: *probe,
+                };
+                manual_change::write(w, &numbers, entry, clear);
+            }
+            ChangeStrategy::NativeM6 { spin_up } => {
+                m6_change::write(w, *spin_up, entry, clear, w.rules.length_offset);
+            }
+            ChangeStrategy::Described { .. } => {
+                if let Some(ctx) = self.ctx.as_mut() {
+                    write_change_at(w, ctx, Occasion::Change, entry, first, clear);
+                }
+            }
+            ChangeStrategy::Changer { .. } => {
+                if let (Some(ctx), Some(old)) =
+                    (self.ctx.as_mut(), tools.iter().find(|t| t.number == old))
+                {
+                    ctx.raised = raise.and_then(|z| change::MachineZ::new(z.0));
+                    change::write_changer_change(w, ctx, old, entry, first, clear);
+                }
+            }
+        }
+    }
+}
+
+fn write_change_at(
+    w: &mut Writer,
+    ctx: &mut change::Ctx<'_>,
+    occasion: Occasion,
+    tool: &JobTool,
+    first: Option<(f64, f64)>,
+    clear: f64,
+) {
+    change::write_change(w, ctx, occasion, tool, first, clear);
+}
+
+fn is_motion(i: &Instruction) -> bool {
+    matches!(
+        i,
+        Instruction::Traverse(_)
+            | Instruction::Feed { .. }
+            | Instruction::Arc { .. }
+            | Instruction::Retract(_)
+    )
+}
+
+/// The X and Y of the motions of `body` in order, a drill's expansion included.
+fn targets(body: &[Instruction]) -> impl Iterator<Item = (f64, f64)> + '_ {
+    body.iter()
+        .flat_map(|i| match i {
+            Instruction::Drill(cycle) => cycle.expanded.iter().collect::<Vec<_>>(),
+            other => vec![other],
+        })
+        .filter_map(|i| match i {
+            Instruction::Traverse(to)
+            | Instruction::Feed { to, .. }
+            | Instruction::Arc { to, .. } => Some((to.x?.0, to.y?.0)),
+            _ => None,
+        })
 }
 
 fn axes(a: &Axes) -> [Option<f64>; 3] {

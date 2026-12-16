@@ -3,39 +3,39 @@
 //! Every XY move is made at the safe Z, a pocket is entered by Z only, and the drawbar closes
 //! (`M9`) before the sensor is touched.
 
-use super::setup_change::{Ctx, WrittenHold, g53, next_line};
-use super::text::comment;
-use super::{Writer, number};
-use crate::change_sequence::HoldKind;
-use crate::change_setup::MachineZ;
-use crate::changer_sequence::{ChangerStep, changer_sequence};
-use crate::tool_runs::ToolRun;
+use super::changer_sequence::{ChangerStep, changer_sequence};
+use super::sequence::HoldKind;
+use super::setup::MachineZ;
+use super::setup_write::{Ctx, WrittenHold, g53, next_line};
+use crate::cnc::number;
+use crate::cnc::text::{comment, micrometres};
+use crate::cnc::writer::Writer;
+use crate::program::JobTool;
 
 /// The comment of the first hold: the You row it carries.
-pub(super) const TOOL_OUT: &str = "Tool is out of the holder";
+pub const TOOL_OUT: &str = "Tool is out of the holder";
 /// The comment of the second hold.
-pub(super) const TOOL_IN: &str = "Tool is in the holder";
+pub const TOOL_IN: &str = "Tool is in the holder";
 /// The comment of the measure hold in a file for another sender (as scenario C's).
 const SET_Z_AGAIN: &str = "Set Z again: no tool length offset without the Curvyo connector";
 
 /// The lines of the change from `old`'s tool to `run`'s; `first` is the move the cut resumes
 /// with. The head ends at the first cut point at the work safe height `safe`.
-pub(super) fn write_changer_change(
+pub(crate) fn write_changer_change(
     w: &mut Writer,
     ctx: &mut Ctx<'_>,
-    old: &ToolRun,
-    run: &ToolRun,
-    first: Option<&crate::job_moves::Move>,
+    old: &JobTool,
+    run: &JobTool,
+    first: Option<(f64, f64)>,
     safe: f64,
 ) {
     let Some(base) = ctx.changer else { return };
-    let raised = ctx.raised.get(&ctx.changes_done).copied();
-    ctx.changes_done += 1;
+    let raised = ctx.raised;
     // The writer's own limit: a raise above the Z travel's top is written at the top.
     let raised = raised.and_then(|z| MachineZ::new(z.get().min(ctx.z_top)));
     let local = raised.map(|z| base.with_safe_z(z));
     let changer = local.as_ref().unwrap_or(base);
-    let pocket = |r: &ToolRun| changer.pocket_of(u32::try_from(r.number).ok()?);
+    let pocket = |r: &JobTool| changer.pocket_of(r.number);
     let (Some((_, from)), Some((_, to))) = (pocket(old), pocket(run)) else {
         // invariant: the writer's entry checked every tool has a pocket
         return;
@@ -89,7 +89,7 @@ pub(super) fn write_changer_change(
                     number(probe.travel().as_mm())
                 ));
                 w.line("G90");
-                w.feed = Some(super::text::micrometres(probe.feed().get()));
+                w.feed = Some(micrometres(probe.feed().get()));
                 w.at[2] = None;
             }
             ChangerStep::BackAlongRoute(route) => {
@@ -97,11 +97,11 @@ pub(super) fn write_changer_change(
                     g53(w, Some((p.x(), p.y())), None);
                 }
             }
-            ChangerStep::SpindleOn => w.line(&format!("M3 S{}", run.tool.rpm.get())),
-            ChangerStep::SpinUp => w.dwell(ctx.spin_up.get()),
+            ChangerStep::SpindleOn => w.line(&format!("M3 S{}", run.speed)),
+            ChangerStep::SpinUp => w.dwell(ctx.spin_up),
             ChangerStep::Return => {
-                if let Some(to) = first.map(|m| m.to) {
-                    super::setup_change::return_to_cut(w, to.x(), to.y(), safe);
+                if let Some((x, y)) = first {
+                    super::setup_write::return_to_cut(w, x, y, safe);
                 }
             }
             _ => {}

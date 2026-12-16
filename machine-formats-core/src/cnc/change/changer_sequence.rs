@@ -2,9 +2,9 @@
 //! 2): the lines the writer writes, the rows the guide shows and the legs the pane draws are the
 //! same steps. Path 1 only: the controller's macro has no steps of ours.
 
-use crate::change_sequence::{HoldKind, ProbeLine};
-use crate::change_setup::MachineXy;
-use crate::changer_setup::{ChangerSetup, Drawbar, Pocket};
+use super::changer::{ChangerSetup, Drawbar, Pocket};
+use super::sequence::{HoldKind, ProbeLine};
+use super::setup::MachineXy;
 use crate::units::SpinDownS;
 
 /// One step of a change through the changer.

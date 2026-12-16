@@ -2,17 +2,14 @@
 //! change steps as a pause with its comment, the optional probe and the spin-up dwell.
 
 use super::Writer;
-use super::change_steps::{ChangeStep, change_steps};
+use super::change_steps::{ChangeNumbers, ChangeStep, change_steps};
 use super::number;
-use super::rules::ChangeStyle;
 use super::text::comment;
-use crate::program::{ChangeNumbers, JobTool};
+use crate::program::JobTool;
 
 /// The words of the change to `tool` with the config's `change` numbers.
 pub(super) fn write(w: &mut Writer, change: &ChangeNumbers, tool: &JobTool, safe: f64) {
-    let ChangeStyle::ManualPause { stop, probe } = w.rules.change else {
-        return;
-    };
+    let (stop, probe) = (w.rules.pause, w.rules.probe);
     // A controller without GRBL's probe words writes no probe and no clip pauses, whatever the
     // profile stores (criterion 19).
     let change = ChangeNumbers {

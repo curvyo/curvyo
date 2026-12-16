@@ -2,7 +2,7 @@
 
 use super::Dialect;
 use crate::cnc::rules::{
-    ArcWords, ChangeStyle, CommentStyle, DrillStyle, DwellUnit, LengthOffset, RESET, Rules, UNITS,
+    ArcWords, CommentStyle, DrillStyle, DwellUnit, LengthOffset, RESET, Rules, UNITS,
 };
 
 pub(super) const FACTS: Dialect = Dialect {
@@ -16,7 +16,9 @@ pub(super) const FACTS: Dialect = Dialect {
     hardware: None,
     rules: Rules {
         preamble: &[UNITS, RESET, "G64 P0.01"],
-        change: ChangeStyle::M6(LengthOffset::Loaded),
+        pause: "M0",
+        probe: false,
+        length_offset: LengthOffset::Loaded,
         drill: DrillStyle::Canned,
         dwell: DwellUnit::Seconds,
         note: None,

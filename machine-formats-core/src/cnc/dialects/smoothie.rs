@@ -4,7 +4,9 @@
 //! probe words are GRBL's (`G38.2`, `G10 L20 P0`).
 
 use super::Dialect;
-use crate::cnc::rules::{ArcWords, ChangeStyle, CommentStyle, DrillStyle, DwellUnit, Rules, UNITS};
+use crate::cnc::rules::{
+    ArcWords, CommentStyle, DrillStyle, DwellUnit, LengthOffset, Rules, UNITS,
+};
 
 pub(super) const FACTS: Dialect = Dialect {
     key: "smoothie",
@@ -17,10 +19,9 @@ pub(super) const FACTS: Dialect = Dialect {
     hardware: None,
     rules: Rules {
         preamble: &[UNITS],
-        change: ChangeStyle::ManualPause {
-            stop: "M600",
-            probe: true,
-        },
+        pause: "M600",
+        probe: true,
+        length_offset: LengthOffset::None,
         drill: DrillStyle::Plain,
         dwell: DwellUnit::SecondsWord,
         note: None,

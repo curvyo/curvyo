@@ -4,7 +4,7 @@
 
 use super::Writer;
 use super::rules::LengthOffset;
-use crate::program::{ChangeNumbers, JobTool};
+use crate::program::JobTool;
 
 /// `T<number> M6` and its offset: the first tool's load before the first cut.
 pub(super) fn load(w: &mut Writer, number: u32, offset: LengthOffset) {
@@ -19,18 +19,12 @@ pub(super) fn load(w: &mut Writer, number: u32, offset: LengthOffset) {
 /// The change to `run`: the spindle off, a rapid to safe height, the load, the spindle at the
 /// new tool's speed, the profile's spin-up dwell and, since the controller may have moved Z for
 /// the change, a rapid back to safe height.
-pub(super) fn write(
-    w: &mut Writer,
-    change: &ChangeNumbers,
-    tool: &JobTool,
-    safe: f64,
-    offset: LengthOffset,
-) {
+pub(super) fn write(w: &mut Writer, spin_up: f64, tool: &JobTool, safe: f64, offset: LengthOffset) {
     w.line("M5");
     w.motion(true, [None, None, Some(safe)], None);
     load(w, tool.number, offset);
     w.line(&format!("M3 S{}", tool.speed));
-    w.dwell(change.spin_up);
+    w.dwell(spin_up);
     w.at[2] = None;
     w.motion(true, [None, None, Some(safe)], None);
 }

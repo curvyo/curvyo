@@ -2,10 +2,8 @@
 //! writer writes, the rows the guide shows and the line the Play bar names are the same steps,
 //! each marked Automatic or You by its kind and never by configuration.
 
-use curvyo_document_core::Length;
-
-use crate::change_setup::{ChangeSetup, MachineXy, Measure, StockTop, WorkXy};
-use crate::units::{PlateMm, ProbeFeedMmMin, SpinDownS};
+use super::setup::{ChangeSetup, MachineXy, Measure, StockTop, WorkXy};
+use crate::units::{Length, PlateMm, ProbeFeedMmMin, SpinDownS};
 
 /// Who does a step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

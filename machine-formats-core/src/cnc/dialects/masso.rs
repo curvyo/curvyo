@@ -4,7 +4,7 @@
 
 use super::Dialect;
 use crate::cnc::rules::{
-    ArcWords, ChangeStyle, CommentStyle, DrillStyle, DwellUnit, LengthOffset, Rules, UNITS,
+    ArcWords, CommentStyle, DrillStyle, DwellUnit, LengthOffset, Rules, UNITS,
 };
 
 pub(super) const FACTS: Dialect = Dialect {
@@ -18,7 +18,9 @@ pub(super) const FACTS: Dialect = Dialect {
     hardware: None,
     rules: Rules {
         preamble: &[UNITS, "G40 G80"],
-        change: ChangeStyle::M6(LengthOffset::None),
+        pause: "M0",
+        probe: false,
+        length_offset: LengthOffset::None,
         drill: DrillStyle::Canned,
         dwell: DwellUnit::Milliseconds,
         note: None,

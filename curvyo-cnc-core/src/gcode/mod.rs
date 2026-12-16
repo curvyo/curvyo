@@ -34,7 +34,7 @@ use crate::tools::{Tool, ToolKind};
 use crate::units::{FeedMmMin, Rpm};
 use crate::work::WorkPoint;
 
-pub use canonical::{config as canonical_config, to_program, write_canonical};
+pub use canonical::{StrategySource, config as canonical_config, to_program, write_canonical};
 pub use dialects::OutputFormat;
 pub use frame::{FRAME_FEED_MM_MIN, FrameHeader, FrameShape, frame_outline, write_frame};
 pub use header::GcodeHeader;
@@ -93,11 +93,23 @@ pub fn write_gcode_setup(
     };
     let mut lines = Vec::with_capacity(job.moves.len());
     let text = write(job, header, format, rpm, Some(&mut lines), Some(&mut ctx));
-    SetupWrite {
+    let written = SetupWrite {
         text,
         holds: ctx.holds,
         move_lines: lines,
-    }
+    };
+    #[cfg(debug_assertions)]
+    canonical::check_setup_parity(
+        &written,
+        job,
+        header,
+        format,
+        rpm,
+        canonical::StrategySource::Described(setup),
+        &NO_RAISE,
+        stock,
+    );
+    written
 }
 
 /// The G-code of `job` written through the changer `changer` (`specs/3q0n` slice 9, ADR qyhc):
@@ -182,11 +194,23 @@ pub fn write_gcode_changer_within(
     };
     let mut lines = Vec::with_capacity(job.moves.len());
     let text = write(job, header, format, rpm, Some(&mut lines), Some(&mut ctx));
-    Ok(SetupWrite {
+    let written = SetupWrite {
         text,
         holds: ctx.holds,
         move_lines: lines,
-    })
+    };
+    #[cfg(debug_assertions)]
+    canonical::check_setup_parity(
+        &written,
+        job,
+        header,
+        format,
+        rpm,
+        canonical::StrategySource::Changer(changer, z_top),
+        raised,
+        stock,
+    );
+    Ok(written)
 }
 
 /// Per move of `job`, the line of [`write_gcode`]'s text (from 1) that writes it: a move that

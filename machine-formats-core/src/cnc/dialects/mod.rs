@@ -14,7 +14,7 @@ mod masso;
 mod smoothie;
 mod uccnc;
 
-use super::rules::{ChangeStyle, Rules};
+use super::rules::Rules;
 
 /// What one dialect is, in data: its stored key, its words, its file and its rules. Every
 /// capability a caller needs is a field here, never a comparison with a dialect.
@@ -181,16 +181,6 @@ impl OutputFormat {
     #[must_use]
     pub const fn has_controller_changer(self) -> bool {
         matches!(self, Self::GrblHal)
-    }
-
-    /// Whether the manual change offers the probe: the controller reads GRBL's probe words
-    /// (criterion 19). The stick-out line and the probe fields follow it.
-    #[must_use]
-    pub const fn probe(self) -> bool {
-        matches!(
-            self.facts().rules.change,
-            ChangeStyle::ManualPause { probe: true, .. }
-        )
     }
 
     /// Whether a real test of the controller is on record (criterion 31); false shows "Untested

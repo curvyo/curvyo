@@ -144,6 +144,8 @@ pub fn write_frame(job: &CncJob, shape: FrameShape, header: &FrameHeader) -> Opt
     for p in ring.iter().chain(ring.first()) {
         let _ = writeln!(text, "G1 X{} Y{} F{feed}", number(p.x), number(p.y));
     }
+    #[cfg(debug_assertions)]
+    super::canonical::check_frame_parity(&text, header, shape, &ring);
     Some(text)
 }
 

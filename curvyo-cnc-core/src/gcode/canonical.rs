@@ -3,10 +3,17 @@
 
 use curvyo_library_core::fill;
 use machine_formats_core::cnc;
+use machine_formats_core::cnc::change as fc;
 use machine_formats_core::program::{
-    Axes, ChangeNumbers, DrillCycle as CanonicalDrill, Instruction, JobMode, JobTool,
+    Axes, ChangeStrategy, DrillCycle as CanonicalDrill, Instruction, JobMode, JobTool,
     MachineConfig, Mm, MmMin, Positioning, ProbeNumbers, Program,
 };
+use machine_formats_core::units as fu;
+
+use std::collections::BTreeMap;
+
+use crate::change_setup::{ChangeSetup, MachineZ, Measure, StockTop};
+use crate::changer_setup::{ChangerSetup, DrawbarWord};
 
 use super::header::tool_text;
 use super::{GcodeHeader, OutputFormat};
@@ -90,7 +97,13 @@ fn drill(ops: &[Move], cycle: DrillCycle, safe: f64) -> CanonicalDrill {
 
 /// The canonical program of `job` and its tool table: the same for every dialect.
 #[must_use]
-pub fn to_program(job: &CncJob, header: &GcodeHeader<'_>, rpm: Rpm) -> (Program, Vec<JobTool>) {
+pub fn to_program(
+    job: &CncJob,
+    header: &GcodeHeader<'_>,
+    rpm: Rpm,
+    raised: &BTreeMap<usize, MachineZ>,
+    stock: Option<&StockTop>,
+) -> (Program, Vec<JobTool>) {
     let safe = header.safe.as_mm();
     let first_tool = job.runs.first().map_or(1, |run| run.number);
     let values = [
@@ -106,7 +119,9 @@ pub fn to_program(job: &CncJob, header: &GcodeHeader<'_>, rpm: Rpm) -> (Program,
     body.push(Instruction::ToolChange {
         tool: number_of(first_tool),
         clear: Mm(safe),
+        raise: None,
     });
+    let mut change_index = 0;
     body.push(Instruction::SpindleOn(rpm.get()));
     let mut changes = job.runs.iter().skip(1).peekable();
     let mut running = rpm;
@@ -129,7 +144,9 @@ pub fn to_program(job: &CncJob, header: &GcodeHeader<'_>, rpm: Rpm) -> (Program,
             body.push(Instruction::ToolChange {
                 tool: number_of(run.number),
                 clear: Mm(safe),
+                raise: raised.get(&change_index).map(|z| Mm(z.get())),
             });
+            change_index += 1;
         }
         let m = &job.moves[i];
         if let Some(cycle) = job.drills.get(m.operation).copied().flatten() {
@@ -172,47 +189,285 @@ pub fn to_program(job: &CncJob, header: &GcodeHeader<'_>, rpm: Rpm) -> (Program,
         home: false,
         positioning: Positioning::Absolute,
         header: header_comments(header, job),
+        stock: stock.map(|s| fc::StockTop {
+            min: work_xy(s.min.x(), s.min.y()),
+            max: work_xy(s.max.x(), s.max.y()),
+        }),
         body,
     };
     (program, tools)
 }
 
-/// The machine config of a profile writing `format` with `header`'s change values.
-#[must_use]
-pub fn config(format: OutputFormat, header: &GcodeHeader<'_>) -> MachineConfig {
-    let c = header.change;
-    MachineConfig {
-        dialect: format.key().to_owned(),
-        change: ChangeNumbers {
-            change_height: Mm(c.change_height.as_mm()),
-            spin_up: c.spin_up.get(),
-            probe: c.probe.then(|| ProbeNumbers {
-                distance: Mm(c.probe_distance.as_mm()),
-                feed: MmMin(c.probe_feed.get()),
-                plate: Mm(c.plate.get()),
-            }),
+fn work_xy(x: f64, y: f64) -> fc::WorkXy {
+    // invariant: positions of a checked description are finite
+    fc::WorkXy::new(x, y).unwrap_or_else(|| unreachable!())
+}
+
+fn machine_xy(p: crate::change_setup::MachineXy) -> fc::MachineXy {
+    // invariant: positions of a checked description are finite
+    fc::MachineXy::new(p.x(), p.y()).unwrap_or_else(|| unreachable!())
+}
+
+fn machine_z(z: MachineZ) -> fc::MachineZ {
+    // invariant: heights of a checked description are finite
+    fc::MachineZ::new(z.get()).unwrap_or_else(|| unreachable!())
+}
+
+/// The machine's change description as the formats crate's data.
+fn setup_data(s: &ChangeSetup) -> fc::ChangeSetup {
+    fc::ChangeSetup {
+        safe_z: machine_z(s.safe_z),
+        change_at: s.change_at.map(machine_xy),
+        spin_down: fu::SpinDownS(s.spin_down.get()),
+        measure: match s.measure {
+            Measure::None => fc::Measure::None,
+            Measure::Plate { at, thickness } => fc::Measure::Plate {
+                at: machine_xy(at),
+                thickness: fu::PlateMm(thickness.get()),
+            },
+            Measure::Sensor { at, top } => fc::Measure::Sensor {
+                at: machine_xy(at),
+                top: machine_z(top),
+            },
+            Measure::OnStock { at, thickness } => fc::Measure::OnStock {
+                at: at.map(|p| work_xy(p.x(), p.y())),
+                thickness: fu::PlateMm(thickness.get()),
+            },
         },
+        probe_feed: fu::ProbeFeedMmMin(s.probe_feed.get()),
+        max_probe_travel: fu::Length::from_mm(s.max_probe_travel.as_mm()),
+        route: s.route.iter().copied().map(machine_xy).collect(),
+    }
+}
+
+/// The machine's changer as the formats crate's data.
+fn changer_data(c: &ChangerSetup) -> fc::ChangerSetup {
+    fc::ChangerSetup {
+        path: fc::ChangerPath::Written,
+        pockets: c
+            .pockets
+            .iter()
+            .map(|p| fc::Pocket {
+                tool: p.tool,
+                at: machine_xy(p.at),
+                pick_z: machine_z(p.pick_z),
+            })
+            .collect(),
+        drawbar: fc::Drawbar {
+            word: match c.drawbar.word {
+                DrawbarWord::Mist => fc::DrawbarWord::Mist,
+                DrawbarWord::Flood => fc::DrawbarWord::Flood,
+            },
+            dwell: fu::DrawbarDwellS(c.drawbar.dwell.get()),
+        },
+        sensor: fc::Sensor {
+            at: machine_xy(c.sensor.at),
+            top: machine_z(c.sensor.top),
+        },
+        safe_z: machine_z(c.safe_z),
+        spin_down: fu::SpinDownS(c.spin_down.get()),
+        probe_feed: fu::ProbeFeedMmMin(c.probe_feed.get()),
+        max_probe_travel: fu::Length::from_mm(c.max_probe_travel.as_mm()),
+        route: c.route.iter().copied().map(machine_xy).collect(),
+    }
+}
+
+/// Where the change strategy comes from: today the dialect picks manual or `M6`, and a
+/// description or changer of the profile replaces it in the GRBL family.
+#[derive(Clone, Copy)]
+pub enum StrategySource<'a> {
+    /// The dialect's own change, the profile's change values.
+    Dialect,
+    /// The profile's change description.
+    Described(&'a ChangeSetup),
+    /// The profile's changer (path 1) and the Z travel's top.
+    Changer(&'a ChangerSetup, f64),
+}
+
+/// The machine config of a profile writing `format` with `header`'s change values and the
+/// strategy `source`. The dialect's change style is read here, on Curvyo's side, never by
+/// the writer.
+#[must_use]
+pub fn config(
+    format: OutputFormat,
+    header: &GcodeHeader<'_>,
+    source: StrategySource<'_>,
+) -> MachineConfig {
+    let c = header.change;
+    let spin_up = c.spin_up.get();
+    let change = match source {
+        StrategySource::Dialect => match super::rules::rules(format).change {
+            super::rules::ChangeStyle::ManualPause { .. } => ChangeStrategy::ManualPause {
+                change_height: Mm(c.change_height.as_mm()),
+                spin_up,
+                probe: c.probe.then(|| ProbeNumbers {
+                    distance: Mm(c.probe_distance.as_mm()),
+                    feed: MmMin(c.probe_feed.get()),
+                    plate: Mm(c.plate.get()),
+                }),
+            },
+            super::rules::ChangeStyle::M6(_) => ChangeStrategy::NativeM6 { spin_up },
+        },
+        StrategySource::Described(setup) => ChangeStrategy::Described {
+            setup: setup_data(setup),
+            spin_up,
+        },
+        StrategySource::Changer(changer, z_top) => ChangeStrategy::Changer {
+            changer: changer_data(changer),
+            z_top,
+            spin_up,
+        },
+    };
+    MachineConfig {
+        dialect: format!("{}{}", cnc::KEY_PREFIX, format.key()),
+        change: Some(change),
         air: None,
         laser_s_max: 0,
     }
 }
 
-/// The new path: conversion, then the extracted writer. The text and the line per job move.
+/// What the new path writes: the text, the line per job move and the holds.
+pub type CanonicalWrite = (String, Vec<usize>, Vec<fc::WrittenHold>);
+
+/// The new path: conversion, then the extracted writer.
 #[must_use]
 pub fn write_canonical(
     job: &CncJob,
     header: &GcodeHeader<'_>,
     format: OutputFormat,
     rpm: Rpm,
-) -> (String, Vec<usize>) {
-    let (program, tools) = to_program(job, header, rpm);
+    source: StrategySource<'_>,
+    raised: &BTreeMap<usize, MachineZ>,
+    stock: Option<&StockTop>,
+) -> CanonicalWrite {
+    let (program, tools) = to_program(job, header, rpm, raised, stock);
     // invariant: every OutputFormat key is a CNC dialect of the formats crate
-    let written =
-        cnc::write(&program, &tools, &config(format, header)).unwrap_or_else(|e| panic!("{e:?}"));
+    let written = cnc::write(&program, &tools, &config(format, header, source))
+        .unwrap_or_else(|e| panic!("{e:?}"));
     // The job's moves are the program's first motions, one each; the end's retract follows.
     let mut lines = written.motion_lines;
     lines.truncate(job.moves.len());
-    (written.text, lines)
+    (written.text, lines, written.holds)
+}
+
+/// A described or changer write against the new path: text, holds and line map.
+#[cfg(debug_assertions)]
+#[allow(clippy::too_many_arguments)]
+pub(super) fn check_setup_parity(
+    old: &super::SetupWrite,
+    job: &CncJob,
+    header: &GcodeHeader<'_>,
+    format: OutputFormat,
+    rpm: Rpm,
+    source: StrategySource<'_>,
+    raised: &BTreeMap<usize, MachineZ>,
+    stock: Option<&StockTop>,
+) {
+    let (text, lines, holds) = write_canonical(job, header, format, rpm, source, raised, stock);
+    let old_holds: Vec<String> = old
+        .holds
+        .iter()
+        .map(|h| {
+            format!(
+                "{} {:?} {} {:?} {}",
+                h.line, h.kind, h.tool, h.measure, h.index
+            )
+        })
+        .collect();
+    let new_holds: Vec<String> = holds
+        .iter()
+        .map(|h| {
+            format!(
+                "{} {:?} {} {:?} {}",
+                h.line, h.kind, h.tool, h.measure, h.index
+            )
+        })
+        .collect();
+    let status = match (
+        first_difference(&old.text, &text),
+        old.move_lines == lines,
+        old_holds == new_holds,
+    ) {
+        (None, true, true) => "equal".to_owned(),
+        (Some(d), _, _) => format!("text-differs {d}"),
+        (None, false, _) => "lines-differ".to_owned(),
+        (None, true, false) => format!("holds-differ {old_holds:?} / {new_holds:?}"),
+    };
+    let kind = match source {
+        StrategySource::Dialect => "dialect",
+        StrategySource::Described(_) => "described",
+        StrategySource::Changer(..) => "changer",
+    };
+    log_or_assert(
+        &format!("cnc-{kind}"),
+        format.key(),
+        header.page,
+        &old.text,
+        &status,
+    );
+}
+
+/// A frame against the new path.
+#[cfg(debug_assertions)]
+pub(super) fn check_frame_parity(
+    old: &str,
+    header: &super::FrameHeader<'_>,
+    shape: super::FrameShape,
+    ring: &[curvyo_document_core::Point],
+) {
+    let rate = header.max_rate[0].get().min(header.max_rate[1].get());
+    let feed = MmMin(super::FRAME_FEED_MM_MIN.min(rate).max(1.0).round());
+    let shape_name = match shape {
+        super::FrameShape::Rectangle => "Rectangle",
+        super::FrameShape::RubberBand => "Rubber band",
+    };
+    let mut body = vec![Instruction::Retract(Mm(header.safe.as_mm()))];
+    for p in ring.iter().chain(ring.first()) {
+        body.push(Instruction::Feed {
+            to: Axes::xy(p.x, p.y),
+            feed: Some(feed),
+            power: None,
+        });
+    }
+    let program = Program {
+        mode: JobMode::Spindle,
+        home: false,
+        positioning: Positioning::Absolute,
+        header: vec![
+            format!("Curvyo CNC frame: {}", header.page),
+            format!("Shape: {shape_name}"),
+        ],
+        stock: None,
+        body,
+    };
+    let new = cnc::write_frame(&program).unwrap_or_else(|e| panic!("{e:?}"));
+    let status = first_difference(old, &new)
+        .map_or_else(|| "equal".to_owned(), |d| format!("text-differs {d}"));
+    log_or_assert("cnc-frame", "grbl", header.page, old, &status);
+}
+
+#[cfg(debug_assertions)]
+fn log_or_assert(kind: &str, key: &str, page: &str, old: &str, status: &str) {
+    use std::io::Write as _;
+    if let Ok(path) = std::env::var("SPIKE_PARITY_LOG") {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let line = format!(
+                "{kind} {key} {} {:016x} {status}\n",
+                page.replace(' ', "_"),
+                fingerprint(old)
+            );
+            let _ = f.write_all(line.as_bytes());
+        }
+    } else {
+        assert!(
+            status == "equal",
+            "SPIKE parity {kind} {key} ({page}): {status}"
+        );
+    }
 }
 
 /// Today's writer against the new path for every dialect, text and line map. Panics on the first
@@ -224,7 +479,15 @@ pub(super) fn check_parity(job: &CncJob, header: &GcodeHeader<'_>, rpm: Rpm) {
     for format in OutputFormat::ALL {
         let mut old_lines = Vec::new();
         let old = super::write(job, header, format, rpm, Some(&mut old_lines), None);
-        let (new, new_lines) = write_canonical(job, header, format, rpm);
+        let (new, new_lines, _) = write_canonical(
+            job,
+            header,
+            format,
+            rpm,
+            StrategySource::Dialect,
+            &BTreeMap::new(),
+            None,
+        );
         let diff = first_difference(&old, &new);
         let lines_equal = old_lines == new_lines;
         let status = match (&diff, lines_equal) {

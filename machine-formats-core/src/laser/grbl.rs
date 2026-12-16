@@ -5,8 +5,8 @@ use std::fmt::Write as _;
 
 use super::addon::{FlowState, end_lines};
 use crate::program::{
-    AirDrive, Axes, Instruction, LogicalOutput, MachineConfig, Mm, MmMin, Positioning, Program,
-    RasterRun,
+    AirDrive, Axes, Instruction, JobMode, LogicalOutput, MachineConfig, Mm, MmMin, Positioning,
+    Program, RasterRun,
 };
 
 /// The longest comment line, in characters (Proposal).
@@ -37,15 +37,68 @@ fn whole_feed(f: MmMin) -> u32 {
     n
 }
 
+/// The keys of the laser writer: `laser-grbl` and `laser-grblhal` differ only in the air
+/// pump's output map, which is the config's.
+pub const KEYS: [&str; 2] = ["laser-grbl", "laser-grblhal"];
+
+/// Why a laser program is not written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WriteError {
+    /// The config names no laser format.
+    UnknownDialect(String),
+    /// The program is not a laser job.
+    WrongMode,
+    /// The instruction at this index belongs to the spindle mode or has no laser spelling.
+    OtherMode(usize),
+}
+
 /// The GRBL laser G-code of `program`, ASCII with LF line ends.
-#[must_use]
-pub fn write(program: &Program, config: &MachineConfig) -> Vec<u8> {
+///
+/// # Errors
+/// [`WriteError`] for an unknown key, a spindle program or a spindle instruction.
+pub fn write(program: &Program, config: &MachineConfig) -> Result<Vec<u8>, WriteError> {
+    if !KEYS.contains(&config.dialect.as_str()) {
+        return Err(WriteError::UnknownDialect(config.dialect.clone()));
+    }
+    if program.mode != JobMode::Laser {
+        return Err(WriteError::WrongMode);
+    }
+    if let Some(index) = program.body.iter().position(|i| !spelled(i)) {
+        return Err(WriteError::OtherMode(index));
+    }
     let mut out = Writer::new(program, config);
     out.header(program);
     for instruction in &program.body {
         out.step(instruction);
     }
-    out.text.into_bytes()
+    Ok(out.text.into_bytes())
+}
+
+/// Whether the laser spelling has the instruction.
+fn spelled(i: &Instruction) -> bool {
+    match i {
+        Instruction::Comment(_)
+        | Instruction::Verbatim(_)
+        | Instruction::SpindleOff
+        | Instruction::LaserArm { .. }
+        | Instruction::Output { .. }
+        | Instruction::OutputsOff
+        | Instruction::AirAssist(_)
+        | Instruction::RasterLine { .. }
+        | Instruction::End => true,
+        Instruction::Traverse(a) => a.x.is_some() && a.y.is_some(),
+        Instruction::Feed { to, .. } => {
+            (to.x.is_some() && to.y.is_some())
+                || (to.x.is_none() && to.y.is_none() && to.z.is_some())
+        }
+        Instruction::Retract(_)
+        | Instruction::Arc { .. }
+        | Instruction::Dwell(_)
+        | Instruction::Drill(_)
+        | Instruction::ToolChange { .. }
+        | Instruction::SpindleOn(_)
+        | Instruction::Pause(_) => false,
+    }
 }
 
 #[allow(clippy::struct_excessive_bools)]
@@ -329,7 +382,7 @@ impl<'a> Writer<'a> {
                 }
             }
             Instruction::RasterLine { feed, runs } => self.sweep(whole_feed(*feed), runs),
-            // Nothing else is spelled in the laser format (a spindle program's words).
+            // Refused before writing (`spelled`).
             _ => {}
         }
     }

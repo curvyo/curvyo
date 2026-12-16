@@ -2,15 +2,8 @@
 //! pockets, the drawbar word, the length sensor and the route between them, in machine
 //! coordinates, with the check that refuses a changer the machine cannot reach.
 
-use curvyo_document_core::Length;
-
-use crate::change_setup::{
-    ChangeSetup, MachineTravel, MachineXy, MachineZ, Measure, SetupError, default_travel,
-};
-use crate::units::{DrawbarDwellS, ProbeFeedMmMin, SpinDownS};
-
-/// Two pockets closer than this (mm) are one position (S9-C1).
-pub const POCKET_GAP_MM: f64 = 1.0;
+use super::setup::{ChangeSetup, MachineXy, MachineZ, Measure};
+use crate::units::{DrawbarDwellS, Length, ProbeFeedMmMin, SpinDownS};
 
 /// Who runs the change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,55 +88,6 @@ pub struct ChangerSetup {
     pub route: Vec<MachineXy>,
 }
 
-/// Why a changer is refused; each message names the field (S9-C1).
-#[derive(Debug, Clone, PartialEq, thiserror::Error)]
-pub enum ChangerError {
-    /// The shared checks (safe Z, route waypoints, probe travel).
-    #[error("{0}")]
-    Setup(#[from] SetupError),
-    /// A pocket lies outside the travel.
-    #[error("Pocket {pocket} is outside the travel.")]
-    PocketOutside {
-        /// The 1-based pocket.
-        pocket: usize,
-    },
-    /// A pocket's pick height lies outside the Z travel or above the safe Z.
-    #[error("Pocket {pocket}: the pick height must lie in the Z travel, not above the safe Z.")]
-    PickHeight {
-        /// The 1-based pocket.
-        pocket: usize,
-    },
-    /// Two pockets are within 1 mm of each other.
-    #[error("Pocket {pocket} is within 1 mm of pocket {other}.")]
-    PocketsClose {
-        /// The later pocket, 1-based.
-        pocket: usize,
-        /// The earlier one it is close to, 1-based.
-        other: usize,
-    },
-    /// Two pockets hold the same tool.
-    #[error("Pocket {pocket} holds T{tool} like pocket {other}.")]
-    SameTool {
-        /// The later pocket, 1-based.
-        pocket: usize,
-        /// The earlier one, 1-based.
-        other: usize,
-        /// The tool.
-        tool: u32,
-    },
-    /// The job uses a tool that no pocket holds.
-    #[error("T{tool} is in no pocket of the magazine.")]
-    NoPocket {
-        /// The tool.
-        tool: u32,
-    },
-}
-
-fn inside(travel: &MachineTravel, p: MachineXy) -> bool {
-    (travel.min[0] - 1e-9..=travel.max[0] + 1e-9).contains(&p.x())
-        && (travel.min[1] - 1e-9..=travel.max[1] + 1e-9).contains(&p.y())
-}
-
 impl ChangerSetup {
     /// The pocket that holds `tool`.
     #[must_use]
@@ -185,63 +129,5 @@ impl ChangerSetup {
             max_probe_travel: Length::from_mm(self.max_probe_travel.as_mm() + by),
             ..self.clone()
         }
-    }
-
-    /// The changer against the machine's `travel`.
-    ///
-    /// # Errors
-    /// The first [`ChangerError`]: the safe Z above the Z travel, a pocket, the sensor or a
-    /// waypoint outside the travel, a pick height outside the Z travel or above the safe Z, two
-    /// pockets within 1 mm or with one tool, or an unusable probe travel. Nothing is written
-    /// from a changer that fails.
-    pub fn check(&self, travel: &MachineTravel) -> Result<(), ChangerError> {
-        // The safe Z, the sensor, the route and the probe travel are the sensor change's checks.
-        self.as_sensor_setup().check(travel, None)?;
-        for (i, p) in self.pockets.iter().enumerate() {
-            let pocket = i + 1;
-            if !inside(travel, p.at) {
-                return Err(ChangerError::PocketOutside { pocket });
-            }
-            let z = p.pick_z.get();
-            if z < travel.min[2] - 1e-9 || z > travel.max[2] + 1e-9 || z > self.safe_z.get() + 1e-9
-            {
-                return Err(ChangerError::PickHeight { pocket });
-            }
-            for (j, q) in self.pockets.iter().enumerate().take(i) {
-                let near = (p.at.x() - q.at.x()).hypot(p.at.y() - q.at.y()) < POCKET_GAP_MM;
-                if near {
-                    return Err(ChangerError::PocketsClose {
-                        pocket,
-                        other: j + 1,
-                    });
-                }
-                if p.tool == q.tool {
-                    return Err(ChangerError::SameTool {
-                        pocket,
-                        other: j + 1,
-                        tool: p.tool,
-                    });
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// Whether every tool of `tools` has a pocket.
-    ///
-    /// # Errors
-    /// [`ChangerError::NoPocket`] naming the first tool without one.
-    pub fn check_tools(&self, tools: &[u32]) -> Result<(), ChangerError> {
-        tools
-            .iter()
-            .find(|t| self.pocket_of(**t).is_none())
-            .map_or(Ok(()), |&tool| Err(ChangerError::NoPocket { tool }))
-    }
-
-    /// The probe travel the sensor allows: the safe Z down to the sensor's top (the default of
-    /// slice 7 with no plate).
-    #[must_use]
-    pub fn default_probe_travel(safe_z: MachineZ, travel: &MachineTravel) -> Length {
-        default_travel(safe_z, travel.min[2], 0.0)
     }
 }

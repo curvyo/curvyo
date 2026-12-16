@@ -221,6 +221,9 @@ pub enum Instruction {
         tool: u32,
         /// The retract height.
         clear: Mm,
+        /// SPIKE FINDING: the machine safe Z this change's moves are raised to (S9-C4, the
+        /// editor's per-job raise over a clamp); `None` keeps the strategy's own.
+        raise: Option<Mm>,
     },
     /// The spindle on clockwise at `rpm`.
     SpindleOn(u32),
@@ -260,6 +263,9 @@ pub struct Program {
     pub positioning: Positioning,
     /// The header comment lines.
     pub header: Vec<String>,
+    /// The top of the stock in work X and Y: job data a strategy may touch (scenario D's
+    /// default touch point is its centre).
+    pub stock: Option<crate::cnc::change::StockTop>,
     /// The instructions.
     pub body: Vec<Instruction>,
 }
@@ -275,17 +281,6 @@ pub struct JobTool {
     pub speed: u32,
 }
 
-/// The numbers of the tool-change strategy.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct ChangeNumbers {
-    /// Where Z waits for a manual change.
-    pub change_height: Mm,
-    /// The dwell after the spindle starts again, seconds.
-    pub spin_up: f64,
-    /// The probe after a manual change, when the machine has one and it is on.
-    pub probe: Option<ProbeNumbers>,
-}
-
 /// The probe of a manual change.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ProbeNumbers {
@@ -295,6 +290,44 @@ pub struct ProbeNumbers {
     pub feed: MmMin,
     /// The plate's thickness.
     pub plate: Mm,
+}
+
+/// How a tool is changed on the machine, with its numbers (spec bkdk E4): the config's, never
+/// the dialect's.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ChangeStrategy {
+    /// The operator changes the tool at a pause: Z to the change height, the pause, an optional
+    /// probe on a plate (`G38.2`, `G10 L20`), the spindle back on after the spin-up.
+    ManualPause {
+        /// Where Z waits for the change.
+        change_height: Mm,
+        /// The dwell after the spindle starts again, seconds.
+        spin_up: f64,
+        /// The probe after the change, when on.
+        probe: Option<ProbeNumbers>,
+    },
+    /// The controller changes the tool itself: `T<n> M6` and the dialect's length offset.
+    NativeM6 {
+        /// The dwell after the spindle starts again, seconds.
+        spin_up: f64,
+    },
+    /// The machine's tool-change description (`specs/3q0n` slice 7): machine positions, holds
+    /// for the guide, the probe on a plate or sensor.
+    Described {
+        /// The description.
+        setup: crate::cnc::change::ChangeSetup,
+        /// The dwell after the spindle starts again, seconds.
+        spin_up: f64,
+    },
+    /// The tool changer's magazine (`specs/3q0n` slice 9, path 1).
+    Changer {
+        /// The changer.
+        changer: crate::cnc::change::ChangerSetup,
+        /// The highest machine Z a raised safe Z may take (the Z travel's top).
+        z_top: f64,
+        /// The dwell after the spindle starts again, seconds.
+        spin_up: f64,
+    },
 }
 
 /// How the air pump's output is driven.
@@ -319,8 +352,8 @@ pub enum AirDrive {
 pub struct MachineConfig {
     /// The dialect's key (`grbl`, `linuxcnc`, ...); read per job mode.
     pub dialect: String,
-    /// The tool-change numbers.
-    pub change: ChangeNumbers,
+    /// The tool-change strategy; `None` for a machine without tools (a laser).
+    pub change: Option<ChangeStrategy>,
     /// The logical output map: the air pump's drive, if any.
     pub air: Option<AirDrive>,
     /// The controller's `S` at full laser power.

@@ -4,7 +4,9 @@
 //! (`G38.2` uses the probe's own feed, `G10 L20 P0` is not documented).
 
 use super::Dialect;
-use crate::cnc::rules::{ArcWords, ChangeStyle, CommentStyle, DrillStyle, DwellUnit, Rules, UNITS};
+use crate::cnc::rules::{
+    ArcWords, CommentStyle, DrillStyle, DwellUnit, LengthOffset, Rules, UNITS,
+};
 
 pub(super) const FACTS: Dialect = Dialect {
     key: "duet",
@@ -17,10 +19,9 @@ pub(super) const FACTS: Dialect = Dialect {
     hardware: None,
     rules: Rules {
         preamble: &["M453", UNITS],
-        change: ChangeStyle::ManualPause {
-            stop: "M226",
-            probe: false,
-        },
+        pause: "M226",
+        probe: false,
+        length_offset: LengthOffset::None,
         drill: DrillStyle::Plain,
         dwell: DwellUnit::Milliseconds,
         note: Some("The machine must be in CNC mode, else stop the job"),

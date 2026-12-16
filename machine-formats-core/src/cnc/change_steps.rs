@@ -1,7 +1,18 @@
 //! The steps of one manual tool change (`specs/0161-cnc-output` criteria 75 and 76, `adrs.md` CN26,
 //! CN27), built from the config's change numbers and the job tool.
 
-use crate::program::{ChangeNumbers, JobTool, Mm, MmMin};
+use crate::program::{JobTool, Mm, MmMin, ProbeNumbers};
+
+/// The numbers of the manual-pause strategy.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ChangeNumbers {
+    /// Where Z waits for the change.
+    pub change_height: Mm,
+    /// The spin-up dwell, seconds.
+    pub spin_up: f64,
+    /// The probe, when on.
+    pub probe: Option<ProbeNumbers>,
+}
 
 /// The comment before the second pause of a probed change.
 pub const REMOVE_CLIP: &str = "Remove the probe clip.";

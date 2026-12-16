@@ -4,8 +4,8 @@
 use curvyo_library_core::fill;
 use machine_formats_core::laser;
 use machine_formats_core::program::{
-    AirDrive, Axes, ChangeNumbers, Instruction, JobMode, LogicalOutput, MachineConfig, Mm, MmMin,
-    PerMille, Positioning, Program, RasterRun,
+    AirDrive, Axes, Instruction, JobMode, LogicalOutput, MachineConfig, Mm, MmMin, PerMille,
+    Positioning, Program, RasterRun,
 };
 
 use crate::job_input::PointUm;
@@ -156,6 +156,7 @@ pub fn to_program(job: &Job) -> Program {
         home: job.start.homes(),
         positioning,
         header,
+        stock: None,
         body,
     }
 }
@@ -164,12 +165,12 @@ pub fn to_program(job: &Job) -> Program {
 #[must_use]
 pub fn config(job: &Job, air: Option<&AirOut>) -> MachineConfig {
     MachineConfig {
-        dialect: "grbl".to_owned(),
-        change: ChangeNumbers {
-            change_height: Mm(0.0),
-            spin_up: 0.0,
-            probe: None,
-        },
+        dialect: match job.machine.output_format {
+            crate::machine_profile::OutputFormat::Grbl => "laser-grbl",
+            crate::machine_profile::OutputFormat::GrblHal => "laser-grblhal",
+        }
+        .to_owned(),
+        change: None,
         air: air.map(|a| match a {
             AirOut::Analog { output } => AirDrive::Analog {
                 output: output.get(),
@@ -186,7 +187,77 @@ pub fn config(job: &Job, air: Option<&AirOut>) -> MachineConfig {
 /// The new path: conversion, then the extracted writer.
 #[must_use]
 pub fn write_canonical(job: &Job, air: Option<&AirOut>) -> Vec<u8> {
-    laser::write(&to_program(job), &config(job, air))
+    // invariant: the laser conversion writes only laser instructions under a laser key
+    laser::write(&to_program(job), &config(job, air)).unwrap_or_else(|e| panic!("{e:?}"))
+}
+
+/// The frame of `job` (ring `ring` in machine µm, closed by the writer's caller) as a canonical
+/// program, written by the formats crate, against today's `old` bytes.
+#[cfg(debug_assertions)]
+pub(crate) fn check_frame_parity(job: &Job, ring: &[PointUm], feed: u32, old: &[u8]) {
+    let relative = job.start.relative();
+    let home = job.machine_point(job.home);
+    let positioning = if relative {
+        Positioning::RelativeFrom {
+            x: mm(home.x),
+            y: mm(home.y),
+        }
+    } else {
+        Positioning::Absolute
+    };
+    let back = relative.then_some(home);
+    let body = ring
+        .iter()
+        .copied()
+        .chain(ring.first().copied())
+        .chain(back)
+        .map(|p| Instruction::Feed {
+            to: Axes {
+                x: Some(mm(p.x)),
+                y: Some(mm(p.y)),
+                z: None,
+            },
+            feed: Some(MmMin(f64::from(feed))),
+            power: None,
+        })
+        .collect();
+    let program = Program {
+        mode: JobMode::Laser,
+        home: false,
+        positioning,
+        header: vec![
+            format!("Curvyo frame: {}", job.name),
+            format!("Machine: {}", job.machine.name),
+        ],
+        stock: None,
+        body,
+    };
+    let new = laser::write_frame(&program).unwrap_or_else(|e| panic!("{e:?}"));
+    log_or_assert("laser-frame", old, &new);
+}
+
+#[cfg(debug_assertions)]
+fn log_or_assert(kind: &str, old: &[u8], new: &[u8]) {
+    use std::io::Write as _;
+    let status = if new == old { "equal" } else { "text-differs" };
+    if let Ok(path) = std::env::var("SPIKE_PARITY_LOG") {
+        let fp = old.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, &b| {
+            (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+        });
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let _ = f.write_all(format!("{kind} - {fp:016x} {status}\n").as_bytes());
+        }
+    } else {
+        assert!(
+            status == "equal",
+            "SPIKE {kind} parity: {}",
+            String::from_utf8_lossy(new)
+        );
+    }
 }
 
 /// Today's writer (`old`, already written) against the new path. Panics on a difference; with

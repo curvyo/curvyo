@@ -4,22 +4,6 @@
 
 use super::dialects::OutputFormat;
 
-/// How a tool change is written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ChangeStyle {
-    /// A manual change: a pause with its comment (criterion 75). `stop` is the controller's pause
-    /// word; `probe` whether its probe words (`G38.2`, `G10 L20`) are the same as GRBL's, else
-    /// the probe steps and their clip pauses are left out whatever the profile stores.
-    ManualPause {
-        /// The word that pauses the job.
-        stop: &'static str,
-        /// Whether the controller reads GRBL's probe words.
-        probe: bool,
-    },
-    /// `T<n> M6` and then the tool length offset (criterion 86).
-    M6(LengthOffset),
-}
-
 /// The tool length offset after `T<n> M6`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LengthOffset {
@@ -80,8 +64,12 @@ pub enum ArcWords {
 pub struct Rules {
     /// The lines after the header, before the first tool.
     pub preamble: &'static [&'static str],
-    /// The tool change.
-    pub change: ChangeStyle,
+    /// The word that pauses the job (a spelling: which strategy pauses is the config's).
+    pub pause: &'static str,
+    /// Whether the controller reads GRBL's probe words (`G38.2`, `G10 L20`).
+    pub probe: bool,
+    /// The tool length offset after `T<n> M6` (a spelling of the native change).
+    pub length_offset: LengthOffset,
     /// The Drill.
     pub drill: DrillStyle,
     /// The dwell.

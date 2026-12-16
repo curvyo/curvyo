@@ -96,8 +96,7 @@ fn the_ramp_is_only_written_for_a_machine_in_laser_mode() {
 #[test]
 fn spike_ramp_through_the_canonical_writer() {
     use machine_formats_core::program::{
-        Axes, ChangeNumbers, Instruction, JobMode, MachineConfig, Mm, MmMin, PerMille, Positioning,
-        Program,
+        Axes, Instruction, JobMode, MachineConfig, Mm, MmMin, PerMille, Positioning, Program,
     };
     for (count, first, last, s_max) in [
         (10, 5.0, 50.0, 1000_u16),
@@ -147,19 +146,17 @@ fn spike_ramp_through_the_canonical_writer() {
                 y: Mm(0.0),
             },
             header: vec![header],
+            stock: None,
             body,
         };
         let config = MachineConfig {
-            dialect: "grbl".to_owned(),
-            change: ChangeNumbers {
-                change_height: Mm(0.0),
-                spin_up: 0.0,
-                probe: None,
-            },
+            dialect: "laser-grbl".to_owned(),
+            change: None,
             air: None,
             laser_s_max: s_max,
         };
-        let new = String::from_utf8(machine_formats_core::laser::write(&program, &config)).unwrap();
+        let new = String::from_utf8(machine_formats_core::laser::write(&program, &config).unwrap())
+            .unwrap();
         let s_old: Vec<&str> = old.lines().filter_map(|l| l.split(" S").nth(1)).collect();
         let s_new: Vec<&str> = new.lines().filter_map(|l| l.split(" S").nth(1)).collect();
         assert_eq!(s_old, s_new, "the same S per square");
