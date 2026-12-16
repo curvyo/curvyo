@@ -40,6 +40,11 @@ Three facts drive the verdict:
 
 ## Verdict (Proposal)
 
+> Customer, 2026-12-16 (Frage ete8 A): the target is wider than this verdict. The writers of **all** families move
+> (lasers, mills, plotters, Ruida-class lasers and, if it fits, embroidery), family by family, G-code first; the generators
+> stay in Curvyo. The sections "Families outside the canonical form" and "Slices" below were written before this answer
+> and are to be revised after the spike, which still covers G-code only and judges embroidery in its write-up.
+
 **Do part of it, in stages, and only if the spike passes.**
 1. Keep the job **generators** (document to moves) in the app, as 1n95 decided.
 2. Move the **writers** (moves to dialect text) into one pure, wasm32-buildable crate in the connector repository. The app
@@ -239,7 +244,7 @@ The slices:
 
 ## Customer questions
 
-**Frage v003 (SCOPE): How far does the "canonical interface" go? Answered B, subject to a talk about what B means (customer, 2026-12-16); open as Frage ete8 below.**
+**Frage v003 (SCOPE): How far does the "canonical interface" go? Answered B, then made precise by Frage ete8 A (customer, 2026-12-16): all writers of all families, not the generators.**
 - A. Part: the G-code writers move into one shared crate in the connector repository. Generators stay in Curvyo. Plotters,
   embroidery and Ruida stay their own formats. All of it lands with the first non-GRBL controller that takes jobs.
 - B. Everything: one typed machine language for all families (plotters, embroidery, Ruida too), and generators in the
@@ -284,7 +289,7 @@ driver of its own.
 - C. Only inside the job.
 - Recommendation and default: **A**: synchronised with motion where the controller can, a hand switch otherwise.
 
-**Frage ete8 (SCOPE-B): What does "everything" mean?** Three steps lie between a drawing and a machine: (1) the generator
+**Frage ete8 (SCOPE-B): What does "everything" mean? Answered A (customer, 2026-12-16): all writers of all families move, the generators stay in Curvyo.** Three steps lie between a drawing and a machine: (1) the generator
 makes moves from the document (CAM strategies, fills, tabs, stitch planning); (2) the writer turns moves into the machine's
 language (a G-code dialect, HPGL, Ruida bytes, a stitch file); (3) the transport sends it.
 - A. All writers of all families move (2 and 3 in the connector repository): Curvyo sends canonical moves for lasers, mills,
