@@ -245,6 +245,7 @@ const NO_VIEW: ShareView = { shared: false, live: false, subject: "Not shared", 
 export function useCollaboration(editor: EditorSession): CollaborationApi {
   const { getSession } = editor;
   const showNotice = editor.showHistoryNotice;
+  const showQueued = editor.showQueuedNotice;
   const [storedServer, setServerState] = useState(() => stored(SERVER_KEY));
   // On a cloud's own origin the server is the page's origin (ux-notes 5.1: the row is read-only),
   // and it is kept as the tab's server for the next load.
@@ -328,7 +329,11 @@ export function useCollaboration(editor: EditorSession): CollaborationApi {
       }
       for (let notice = session.take_sync_notice(); notice !== ""; notice = session.take_sync_notice()) {
         const { text, alert } = JSON.parse(notice) as { text: string; alert: boolean };
-        showNotice(text, alert ? 8000 : 3000, "canvas", alert ? "alert" : "status");
+        if (alert) {
+          showNotice(text, 8000, "canvas", "alert");
+        } else {
+          showQueued(text, 3000);
+        }
       }
       const contested = session.take_contested_notice();
       if (contested !== "") {
@@ -355,7 +360,7 @@ export function useCollaboration(editor: EditorSession): CollaborationApi {
       stopHandOver();
       transport?.attach(null);
     };
-  }, [showNotice, getSession]);
+  }, [showNotice, showQueued, getSession]);
 
   // The window title says "(shared)" while the open document is (`specs/0095` criterion 25).
   const sharedNow = view.shared && view.live;

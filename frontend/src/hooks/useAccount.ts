@@ -79,6 +79,8 @@ export interface AccountView {
   still: string;
   /** A sign-out runs. */
   signingOut: boolean;
+  /** The cloud's login mode (the desktop's too: Make a recovery code needs a session on a required cloud). */
+  login?: Login;
   /** The shown display name (no control or bidirectional characters). */
   name: string;
   /** The account's linked device group room (hex) from `GET /api/account`: `null` none,
@@ -445,6 +447,7 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
           busy,
           alert,
           ended: endedShown(flag, me),
+          login: login ?? undefined,
           still,
           signingOut,
           name: me.signedIn ? account_shown_name(me.name) : "",

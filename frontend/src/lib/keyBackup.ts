@@ -129,8 +129,34 @@ function forgetPasskey(credential: Uint8Array) {
   void signal({ rpId: location.hostname, credentialId: id }).catch(() => undefined);
 }
 
-/** Runs one exchange with the relay at `address` on its own socket; frees `backup`. */
-export function runExchange(address: string, backup: WasmKeyBackup): Promise<BackupOutcome> {
+/** What `runPort` drives: a `WasmKeyBackup`, or the record read of a `WasmRecoveryRestore`. */
+export interface ExchangePort {
+  first_frame(): Uint8Array;
+  receive(bytes: Uint8Array): Uint8Array | undefined;
+  closed(): void;
+  finished(): boolean;
+  take_outcome(): string;
+}
+
+/** Closes `socket` and drops its handlers; never throws. */
+export function closeQuietly(socket: { close(): void; onopen: unknown; onmessage: unknown; onclose: unknown; onerror: unknown } | null): void {
+  if (!socket) {
+    return;
+  }
+  socket.onopen = null;
+  socket.onmessage = null;
+  socket.onclose = null;
+  socket.onerror = null;
+  try {
+    socket.close();
+  } catch {
+    // Already closed.
+  }
+}
+
+/** Runs one exchange on its own socket to `address`; a `ticket` frame (the login of a signed-in
+ * browser, `ticket_frame`) goes first when there is one. The port is not freed. */
+export function runPort(address: string, port: ExchangePort, ticket: Uint8Array | null = null): Promise<BackupOutcome> {
   return new Promise((resolve) => {
     let socket: RelayWebSocket | null = null;
     let ended = false;
@@ -140,10 +166,17 @@ export function runExchange(address: string, backup: WasmKeyBackup): Promise<Bac
       }
       ended = true;
       window.clearTimeout(timer);
-      backup.closed();
-      const outcome = JSON.parse(backup.take_outcome()) as BackupOutcome;
-      backup.free();
-      socket?.close();
+      // The socket closes first, whatever the port does next: a port that throws (freed by its
+      // owner meanwhile) must not leave the connection open (UX review b4a Major 5).
+      closeQuietly(socket);
+      socket = null;
+      let outcome: BackupOutcome = { kind: "failed", text: "" };
+      try {
+        port.closed();
+        outcome = JSON.parse(port.take_outcome()) as BackupOutcome;
+      } catch {
+        // The port is gone: the exchange counts as failed.
+      }
       resolve(outcome);
     };
     const timer = window.setTimeout(end, EXCHANGE_MS);
@@ -155,22 +188,42 @@ export function runExchange(address: string, backup: WasmKeyBackup): Promise<Bac
     }
     socket = opened.socket;
     socket.binaryType = "arraybuffer";
-    socket.onopen = () => socket?.send(backup.first_frame() as BufferSource);
+    socket.onopen = () => {
+      if (ticket) {
+        socket?.send(ticket as BufferSource);
+      }
+      socket?.send(port.first_frame() as BufferSource);
+    };
     socket.onmessage = (event) => {
       if (!(event.data instanceof ArrayBuffer)) {
         return;
       }
-      const answer = backup.receive(new Uint8Array(event.data));
-      if (answer) {
-        socket?.send(answer as BufferSource);
-      }
-      if (backup.finished()) {
+      try {
+        const answer = port.receive(new Uint8Array(event.data));
+        if (answer) {
+          socket?.send(answer as BufferSource);
+        }
+        if (port.finished()) {
+          end();
+        }
+      } catch {
         end();
       }
     };
     socket.onclose = end;
     socket.onerror = end;
   });
+}
+
+/** Runs one exchange with the relay at `address` on its own socket; frees `backup`. */
+export async function runExchange(
+  address: string,
+  backup: WasmKeyBackup,
+  ticket: Uint8Array | null = null,
+): Promise<BackupOutcome> {
+  const outcome = await runPort(address, backup, ticket);
+  backup.free();
+  return outcome;
 }
 
 /** The key store record that says this device is backed up (not a secret, not in the backup). */

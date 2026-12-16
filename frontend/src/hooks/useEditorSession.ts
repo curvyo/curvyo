@@ -929,6 +929,9 @@ export interface EditorSession {
     kind?: "status" | "alert",
     at?: { x: number; y: number },
   ) => void;
+  /** Shows a status about the group (device added or removed, "Back online."), queued after the
+   * ones before it, each its full time. */
+  showQueuedNotice: (text: string, ms?: number) => void;
   /** Shows a refusal near the client point `at`, or near the canvas pointer when absent
    * (`specs/0110` UX review U8: one style for refusals, beside where the maker acted). */
   showRefusal: (text: string, at?: { x: number; y: number }) => void;
@@ -3904,6 +3907,7 @@ export function useEditorSession(
     wipeObjectHistory: history.wipeObject,
     runHistoryAction: history.runAction,
     showHistoryNotice: history.showNotice,
+    showQueuedNotice: history.showQueuedNotice,
     showRefusal,
     nudgeFeedback,
     convertSelected,

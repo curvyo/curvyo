@@ -14,10 +14,11 @@ import {
   type BackupOutcome,
   askPasskey,
   makePasskey,
-  passkeysAvailable,
   runExchange,
+  passkeysAvailable,
   sealNonce,
 } from "@/lib/keyBackup";
+import { linkStored, removeBackupKeys, runTicketed, saveBackupKeys } from "@/lib/backupLinks";
 import { type ChangeSteps, changeAddress } from "@/lib/addressChange";
 import { backupProof } from "@/lib/plainRestore";
 import { invoke } from "@/platform/host";
@@ -28,6 +29,7 @@ import {
   address_checking,
   address_used_by,
   key_backup_text,
+  key_backup_writer_bytes,
   normalize_server_address,
   server_shown,
 } from "@/wasm-bindings/curvyo_editor_wasm.js";
@@ -89,11 +91,31 @@ function writeMark(mark: BackupMark): Promise<void> {
   return browserKeyStore.save(BACKUP_RECORD, new TextEncoder().encode(JSON.stringify(mark)));
 }
 
+/** Keeps the passkey record's write key sealed here and links the record when signed in. */
+async function keepWriter(prf: Uint8Array, server: string): Promise<void> {
+  const bytes = key_backup_writer_bytes(prf);
+  if (bytes.length !== 80) {
+    return;
+  }
+  await saveBackupKeys(bytes).catch(() => undefined);
+  await linkStored(server, bytes).catch(() => undefined);
+  bytes.fill(0);
+}
+
 function failure(outcome: BackupOutcome): string {
   return "text" in outcome ? outcome.text : key_backup_text("failed");
 }
 
-export function useKeyBackup(devices: DevicesApi): KeyBackupApi {
+/** What the hook reads of a page that has no My devices yet. */
+const NO_DEVICES = {
+  browser: false,
+  view: null,
+  deviceName: "",
+  restoreGroup: () => Promise.resolve(),
+} as unknown as DevicesApi;
+
+export function useKeyBackup(given: DevicesApi | undefined): KeyBackupApi {
+  const devices = given ?? NO_DEVICES;
   const [backedUp, setBackedUp] = useState(false);
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState<{ text: string; alert: boolean } | null>(null);
@@ -141,11 +163,14 @@ export function useKeyBackup(devices: DevicesApi): KeyBackupApi {
       if (!backup) {
         return { text: key_backup_text("failed"), alert: true };
       }
-      const outcome = await runExchange(group.server, backup);
+      const outcome = await runTicketed(group.server, backup);
       if (outcome.kind !== "done") {
         return { text: failure(outcome), alert: true };
       }
       await writeMark({ server: group.server, credential: Array.from(asked.credential) });
+      // The write key stays in this browser's key store: the record is listed under the account
+      // with no passkey prompt, now and at every signed-in session (criterion 33a).
+      await keepWriter(asked.prf, group.server);
       setBackedUp(true);
       return { text: key_backup_text("stored"), alert: false };
     });
@@ -163,12 +188,13 @@ export function useKeyBackup(devices: DevicesApi): KeyBackupApi {
       }
       setBusy(key_backup_text("working"));
       const backup = WasmKeyBackup.delete(asked.prf);
-      const outcome = backup ? await runExchange(mark.server, backup) : null;
+      const outcome = backup ? await runTicketed(mark.server, backup) : null;
       // A backup the server no longer has is removed as well.
       if (!outcome || (outcome.kind !== "done" && outcome.kind !== "refused-unknown")) {
         return { text: outcome ? failure(outcome) : key_backup_text("failed"), alert: true };
       }
       await browserKeyStore.remove(BACKUP_RECORD);
+      await removeBackupKeys();
       setBackedUp(false);
       return { text: key_backup_text("removed"), alert: false };
     });
@@ -183,9 +209,10 @@ export function useKeyBackup(devices: DevicesApi): KeyBackupApi {
       const asked = await askPasskey(new Uint8Array(mark.credential));
       const backup = asked.kind === "prf" ? WasmKeyBackup.delete(asked.prf) : null;
       if (backup) {
-        await runExchange(mark.server, backup);
+        await runTicketed(mark.server, backup);
       }
       await browserKeyStore.remove(BACKUP_RECORD).catch(() => undefined);
+      await removeBackupKeys();
       setBackedUp(false);
     })().catch(() => undefined);
   }, []);
@@ -196,6 +223,7 @@ export function useKeyBackup(devices: DevicesApi): KeyBackupApi {
       void browserKeyStore
         .remove(BACKUP_RECORD)
         .catch(() => undefined)
+        .then(() => removeBackupKeys())
         .then(() => setBackedUp(false));
     }
   }, [devices.browser, devices.view?.removed]);
@@ -264,6 +292,7 @@ export function useKeyBackup(devices: DevicesApi): KeyBackupApi {
         // The identity first: the group's join reads it from the store.
         await browserKeyStore.save("identity", fromHex(outcome.identity));
         await writeMark({ server: groupServer, credential: Array.from(asked.credential) });
+        await keepWriter(asked.prf, groupServer);
         setBackedUp(true);
         await restoreGroup(groupServer, outcome.room, outcome.label);
         return { text: key_backup_text("restored"), alert: false };
@@ -299,6 +328,7 @@ export function useKeyBackup(devices: DevicesApi): KeyBackupApi {
           try {
             await browserKeyStore.save("identity", fromHex(pending.identity));
             await writeMark({ server: pending.readFrom, credential: Array.from(pending.credential) });
+            await keepWriter(prf, address);
             setBackedUp(true);
             await restoreGroup(address, pending.room, pending.label);
             return { ok: true };
