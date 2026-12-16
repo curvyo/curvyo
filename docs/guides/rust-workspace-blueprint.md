@@ -352,6 +352,10 @@ job summary and records it on push to `main` on branch `metrics/wasm-size`
 **`renovate.yml`** — self-hosted Renovate on a daily cron, reading the
 repo-root `renovate.json` (`{"extends": ["config:recommended"]}` is a
 perfectly good starting point).
+In Curvyo Renovate merges its own pull requests (`automerge`, rebase): at its next
+daily run it merges a pull request whose checks are all green, and leaves one with a failed or
+running check alone. `platformAutomerge` is off, because `main` has no required checks and
+GitHub's own auto-merge would then not wait for the CI.
 
 ---
 

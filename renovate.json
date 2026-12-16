@@ -7,6 +7,10 @@
     "dependencyDashboard": true,
     "prConcurrentLimit": 5,
     "prHourlyLimit": 5,
+    "automerge": true,
+    "automergeType": "pr",
+    "automergeStrategy": "rebase",
+    "platformAutomerge": false,
     "packageRules": [
         {
             "description": "The Import button's GTK file chooser uses the gtk version Tauri links; gtk 0.19 conflicts with it (links = gtk-3). Moves with Tauri.",
