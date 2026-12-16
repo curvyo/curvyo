@@ -1,6 +1,6 @@
 # Canonical machine interface: one G-code language into the connector, dialects in one place
 
-Status: Draft (concept, 2026-12-15, revised 2026-12-16 after the customer's answers and a review he passed on; nothing buildable. A spike decides first, after PR #685 merges and on his word)
+Status: Draft (concept, 2026-12-15, revised 2026-12-16; nothing buildable. The spike runs since 2026-12-17 on branch `spike/canonical-gcode`)
 Priority: Could (Should once a second live G-code controller kind is scheduled)
 Origin: Customer, 2026-12-15 ("only an idea for now: plan it in theory, refine it, play it through, carry it out later if it fits"). The measurements are the architect's; every design choice below is **(Proposal)**.
 
@@ -46,6 +46,11 @@ Three facts drive the verdict:
 
 ## Verdict (Proposal)
 
+> Customer, 2026-12-17: the formats crate gets a repository of its own, `curvyo/machine-formats` (created, public,
+> empty), not a place in the connector repository. Wherever this document says the writers or the formats crate live
+> "in the connector repository", read `curvyo/machine-formats`; Curvyo and the connector both pin it by tag. Frage w2m7
+> is thereby answered "a pure crate in its own repository". The spike started on his word the same day.
+
 Two decisions, kept apart (customer, Frage ete8 A, 2026-12-16; the review of the same day asked for the split):
 - **Where the writers live.** The writers of **all** families move into the connector repository, family by family,
   G-code first: lasers, mills, plotters, Ruida-class lasers and, if it fits, embroidery. The generators stay in Curvyo.
@@ -68,7 +73,7 @@ two-repository churn for 2,500 lines that work today. The writers of the other f
 | Part | Holds | Does not hold |
 |---|---|---|
 | App (family `-core` crates, editor) | generators: document, operations, toolpaths, raster rows, tool runs → a **canonical program**; the profile as the maker's intent; preview drawing | dialect words, tool-change style, which output drives the air pump |
-| Formats crate (connector repo, `forbid(unsafe_code)`, wasm32; name and ADR at slice 1), one module per family **(Proposal)**: `gcode` first, later `hpgl`, `gpgl`, `ruida`, `embroidery` | per family its job type and its writers. For `gcode`: the canonical program type, its text form (writer and parser), the dialect tables (12 CNC tables, 2 laser formats), translation canonical → dialect text with a **line map**, the subset's checks | I/O, the document, materials, tools as a library, anything of a family's generator, a type shared between families |
+| Formats crate (`curvyo/machine-formats`, crate `machine-formats-core` **(Proposal)**, `forbid(unsafe_code)`, wasm32; ADR at slice 1), one module per family **(Proposal)**: `gcode` first, later `hpgl`, `gpgl`, `ruida`, `embroidery` | per family its job type and its writers. For `gcode`: the canonical program type, its text form (writer and parser), the dialect tables (12 CNC tables, 2 laser formats), translation canonical → dialect text with a **line map**, the subset's checks | I/O, the document, materials, tools as a library, anything of a family's generator, a type shared between families |
 | Connector (`-core`, `-io`, `-server`) | streaming, modal state and restart on the canonical program, tool-change strategy at run time, outputs and hooks, cameras (785t) | dialect tables of its own (it calls the crate) |
 | Machine database | per machine: controller kind, dialect key, tool-change kind, outputs present (data with source) | code |
 
@@ -182,7 +187,8 @@ Recommendation **A** (Frage w2m7). B contradicts the customer's own SD-card case
 **Versions.** A linked the same code into two programs, so three things can be of different age: the translator in the
 app, the translator in the running connector, and the machine database. Each has one number, and two of them exist:
 - the **canonical form**: the `1` of the header line E1; a new instruction or extension raises it;
-- the **formats crate**: its release tag, which the app pins (as for vectrace) and the connector reports in `Welcome`;
+- the **formats crate**: its release tag, which the app and the connector each pin (as Curvyo does for vectrace) and
+  the connector reports in `Welcome`; a dialect fix is one PR there and one bump in each of the two;
 - the **machine database**: its `schema` (1n95, ADR 5wxg), synchronised by release.
 
 A machine entry names its dialect by key. An app whose linked crate does not know the key, or a connector that does not,
@@ -381,7 +387,7 @@ The slices:
 - C. Plain RS274/NGC without extensions; lasers and outputs keep the dialect text.
 - Recommendation and default: **A**.
 
-**Frage w2m7 (SDCARD): Where does the dialect translation live, so that download for SD-card machines keeps working? Answered A (customer, 2026-12-16).**
+**Frage w2m7 (SDCARD): Where does the dialect translation live, so that download for SD-card machines keeps working? Answered A (customer, 2026-12-16); 2026-12-17: in a repository of its own, `curvyo/machine-formats`).**
 - A. One pure crate in the connector repository (MIT OR Apache-2.0), linked by the app (export, also offline) and by the
   connector (streaming). The moved code is relicensed like the connector under ADR 72h7.
 - B. Only in the running connector; export through it or `curvyoctl`.

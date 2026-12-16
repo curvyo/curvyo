@@ -130,6 +130,11 @@ version in the header line, the crate's release tag (pinned by the app, reported
 `schema` (ADR 5wxg). A dialect key the linked crate does not know is refused with "needs a newer Curvyo" (or
 connector) at export and at send; no fallback to another dialect. No fourth number.
 
+**Revision 2026-12-17 (customer).** The crate lives in a repository of its own, `curvyo/machine-formats`, not in the
+connector repository. Curvyo and the connector both pin it by tag, so a dialect fix costs one PR there and a bump in
+each; in return a foreign program can use the formats without the connector. Licence as the connector's (MIT OR
+Apache-2.0, 72h7 decision 3) **(Proposal)**.
+
 ## C4: Outputs are logical `M62` to `M68` in a job and a message outside one (needs-customer, Frage 2sqz)
 
 **Context.**
