@@ -169,6 +169,8 @@ impl Session {
             return false;
         }
         self.operations.tools.unfold(id);
+        // An Image row opens a picture by the order of `specs/cb8k` criterion 34.
+        self.open_picture_on_unfold();
         true
     }
 }

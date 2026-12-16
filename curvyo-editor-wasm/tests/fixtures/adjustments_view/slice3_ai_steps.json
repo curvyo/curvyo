@@ -173,7 +173,6 @@
     }
   ],
   "restore_enabled": true,
-  "state_line": null,
   "steps": [
     {
       "accessible_name": "Upscale, Factor 2 ×",
@@ -306,6 +305,5 @@
       "up": false
     }
   ],
-  "stored_results": null,
   "strength": null
 }

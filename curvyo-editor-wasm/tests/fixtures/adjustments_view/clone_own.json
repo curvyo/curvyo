@@ -173,9 +173,7 @@
     }
   ],
   "restore_enabled": true,
-  "state_line": "Not engraved yet",
   "steps": [],
-  "stored_results": null,
   "strength": {
     "range": "Strength is 0 to 100 %.",
     "value": 80

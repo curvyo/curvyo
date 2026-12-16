@@ -1,13 +1,12 @@
-//! The Adjustments group of the Style tab as the host reads it (`specs/0135` criteria 1, 2, 9,
-//! 25, 26, 28, 30, 59, 60; `ux-notes.md` §3, §9, §15): header, state line, Preset strip,
-//! Strength, the derived block, the add toolbar, the manual rows and the clone override row.
+//! The Adjustments group of the open picture row as the host reads it (`specs/0135` criteria 1,
+//! 2, 9, 25, 26, 28, 30, 59, 60; `specs/cb8k` criterion 33): header, Preset strip, Strength, the
+//! derived block, the add toolbar, the manual rows and the clone override row.
 
 use curvyo_document_core::AdjustOwner;
 use curvyo_laser_core::adjust::{Band, ManualStep, PictureKind, Preset, StepKind};
 use curvyo_ui_core::STRENGTH_RANGE_TEXT;
 use serde::Serialize;
 
-use super::picture::PictureOperation;
 pub(super) use super::rows_view::field_views;
 use super::rows_view::{derived_row, manual_row};
 use crate::session::operations::image_view::{DitherView, dither_view};
@@ -166,8 +165,6 @@ pub struct AdjustmentsView {
     pub crop_bar_row: Option<usize>,
     /// Whether the Before and after pane is open (the header button's pressed state).
     pub before_after_open: bool,
-    /// "Not engraved yet", "Numbers for Image 1, 0.10 mm" or `None` (`ux-notes.md` §3.1 row 2).
-    pub state_line: Option<String>,
     /// The alert line under the header when steps did not fit the memory of a run (criterion
     /// 56, `ux-notes.md` §6 P17); `None` when every step ran or the picture is not made yet.
     pub memory_line: Option<String>,
@@ -194,8 +191,6 @@ pub struct AdjustmentsView {
     pub steps: Vec<StepRowView>,
     /// The clone's Adjustments override row: "original" or "own"; `None` for an image.
     pub clone_row: Option<&'static str>,
-    /// "Stored results 120 MB of 512 MB" while the document holds any (criterion 66).
-    pub stored_results: Option<super::ai_view::BudgetView>,
     /// The notice of the last edit, kept until read.
     pub notice: Option<String>,
 }
@@ -210,20 +205,6 @@ pub(super) fn memory_line(steps: &[ManualStep], not_run: usize) -> String {
             last.kind().name()
         ),
         None => format!("{lead} Its steps were not run."),
-    }
-}
-
-/// The state line: "Not engraved yet" without an Image operation, "Numbers for <op>, <mm> mm"
-/// with two or more (criterion 60).
-fn state_line(operations: &[PictureOperation], shown: Option<&PictureOperation>) -> Option<String> {
-    match (operations.len(), shown) {
-        (0, _) => Some("Not engraved yet".to_owned()),
-        (1, _) | (_, None) => None,
-        (_, Some(op)) => Some(format!(
-            "Numbers for {}, {:.2} mm",
-            op.name,
-            f64::from(op.interval_um) / 1000.0
-        )),
     }
 }
 
@@ -264,8 +245,6 @@ impl crate::session::Session {
     pub fn adjustments_view(&self) -> Option<AdjustmentsView> {
         let target = self.adjust_target()?;
         let shown = self.document.shown_adjustments(target).ok()?;
-        let operations = self.picture_operations(target);
-        let shown_op = self.shown_operation(&operations);
         let resolved = self.resolved_picture(target);
         let registers = resolved.as_ref().map_or_else(
             || curvyo_laser_core::adjust::AdjustRegisters::read(&shown.adjustments),
@@ -291,7 +270,6 @@ impl crate::session::Session {
             paste_enabled: self.can_paste_adjustments(),
             crop_bar_row: self.crop_bar_row(),
             before_after_open: self.image_adjust.pane.open,
-            state_line: state_line(&operations, shown_op),
             memory_line: resolved.as_ref().and_then(|r| {
                 let held = self.adjust_pictures().held(r.key.as_ref()?)?;
                 Some(memory_line(&r.steps, held.not_run?))
@@ -346,7 +324,6 @@ impl crate::session::Session {
                 AdjustOwner::CloneFollowing => Some("original"),
                 AdjustOwner::CloneOwn => Some("own"),
             },
-            stored_results: self.budget_view(),
             notice: self.image_adjust.notice.clone(),
         })
     }

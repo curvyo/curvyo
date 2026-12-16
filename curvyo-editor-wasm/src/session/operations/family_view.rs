@@ -413,6 +413,7 @@ impl Session {
                         text: line3,
                         typed: Vec::new(),
                     }]),
+                    pictures: None,
                     line2: flat_line2(&row),
                     thread: row["thread"].as_str().map(str::to_owned),
                     body: (row["unfolds"] == true)

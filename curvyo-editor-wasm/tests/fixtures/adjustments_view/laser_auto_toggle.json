@@ -187,7 +187,6 @@
     }
   ],
   "restore_enabled": true,
-  "state_line": null,
   "steps": [
     {
       "accessible_name": "Levels, Black 0 %, White 100 %, Gamma 1.00, preset in use",
@@ -493,7 +492,6 @@
       "up": false
     }
   ],
-  "stored_results": null,
   "strength": {
     "range": "Strength is 0 to 100 %.",
     "value": 50

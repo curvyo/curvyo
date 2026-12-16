@@ -173,7 +173,6 @@
     }
   ],
   "restore_enabled": true,
-  "state_line": null,
   "steps": [
     {
       "accessible_name": "Unknown step, not run",
@@ -237,6 +236,5 @@
       "up": true
     }
   ],
-  "stored_results": null,
   "strength": null
 }

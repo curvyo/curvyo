@@ -2,7 +2,7 @@
 //! (`specs/0135` criteria 47, 48, 63 to 66; `ux-notes.md` §8): Run, the model's state, the
 //! consent line, progress, the stored result and Out of date.
 
-use curvyo_document_core::AdjustEntry;
+use curvyo_document_core::{AdjustEntry, NodeId};
 use curvyo_imageai_core::{MODEL_HOST, model};
 use curvyo_laser_core::adjust::{AdjustRegisters, ManualStep};
 use curvyo_ui_core::{
@@ -219,7 +219,13 @@ impl crate::session::Session {
 
     /// The out-of-date rows of the selected picture's stored results (criterion 48).
     pub(super) fn stale_rows(&self, registers: &AdjustRegisters) -> Vec<usize> {
-        let Some(leaf) = self.adjust_target().and_then(|t| self.picture_leaf(t)) else {
+        self.adjust_target()
+            .map_or_else(Vec::new, |t| self.stale_rows_of(t, registers))
+    }
+
+    /// The out-of-date rows of picture `id`'s stored results with `registers`.
+    pub(super) fn stale_rows_of(&self, id: NodeId, registers: &AdjustRegisters) -> Vec<usize> {
+        let Some(leaf) = self.picture_leaf(id) else {
             return Vec::new();
         };
         let Some(pixels) = self.job_pixels(&leaf.asset) else {

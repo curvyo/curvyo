@@ -154,6 +154,7 @@ pub mod library_text;
 pub mod library_token_text;
 pub mod library_tree;
 mod page_tree_rows;
+mod picture_summary;
 pub mod slot_drop_text;
 mod uniform_map;
 pub use page_tree_rows::{FixtureTreeRow, PageTree, PlacedPageRow};
@@ -721,6 +722,7 @@ pub use pencil_tool::{
     HOLD_RADIUS_PX, HOLD_RING_MIN, HoldStep, HoldWatch, MIN_STROKE_LENGTH_MM, MIN_STROKE_SAMPLES,
     PencilOutcome, PencilSettings, PencilStroke, PencilTool, WidthSource,
 };
+pub use picture_summary::{SummaryFacts, SummaryOwner, picture_summary};
 pub use placement_view::{
     placed_bounds, placed_bounds_with_artwork, placement_map, placement_members,
     placement_members_with_artwork,

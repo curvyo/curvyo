@@ -698,8 +698,10 @@ fn c27_a_picture_in_no_operation_stores_only_the_preset_and_says_not_engraved_ye
     let mut fx = setup(&photo16(), 8.0, 8.0, &[], false);
     select_image(&mut fx);
     assert!(fx.s.pick_adjust_preset("photo"));
-    let v = view(&fx.s);
-    assert_eq!(v["state_line"], "Not engraved yet");
+    // `specs/cb8k` criterion 33 and E9: the state line is gone; "Not engraved yet" is the Style
+    // tab pointer's "Not in an Image operation".
+    let pointer = serde_json::to_value(fx.s.adjust_pointer_view()).unwrap();
+    assert_eq!(pointer["line"], "Not in an Image operation");
     assert_eq!(regs(&fx.s, fx.image)["adjustments"]["preset"], "photo");
 }
 
