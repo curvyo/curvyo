@@ -221,3 +221,133 @@ fn black_and_white_keeps_shaded_paper_white_at_full_strength() {
         "shaded paper <= 5 %, subject >= 90 %: {failed:?}"
     );
 }
+
+/// The grey of `image` after `preset` at `strength`, the picture at one pixel a dot at 0.1 mm.
+fn adjusted_picture(image: &WorkingImage, preset: Preset, strength: u8) -> Vec<u8> {
+    let (w, h) = (
+        f64::from(image.width) / 10.0,
+        f64::from(image.height) / 10.0,
+    );
+    let frame = [
+        Point::new(0.0, 0.0),
+        Point::new(w, 0.0),
+        Point::new(w, h),
+        Point::new(0.0, h),
+    ];
+    let registers = AdjustRegisters {
+        preset,
+        strength,
+        steps: Vec::new(),
+        ..AdjustRegisters::default()
+    };
+    match adjust_picture(image, &frame, &registers, 100).1 {
+        Adjusted::Unchanged => GreyPlane::of_rgba(image).grey,
+        Adjusted::Rgba(rgba) => GreyPlane::of_rgba(&rgba).grey,
+        Adjusted::Grey(plane) => plane.grey,
+    }
+}
+
+/// The mean distance of each grey from the mean of its 5 x 5 neighbourhood (inner pixels only):
+/// the picture's detail at the scale of skin, wrinkles and hair.
+fn detail(grey: &[u8], width: usize) -> f64 {
+    let height = grey.len() / width;
+    let (mut sum, mut n) = (0_u64, 0_u64);
+    for y in 2..height - 2 {
+        for x in 2..width - 2 {
+            let mut around = 0_u32;
+            for dy in 0..5 {
+                for dx in 0..5 {
+                    around += u32::from(grey[(y + dy - 2) * width + x + dx - 2]);
+                }
+            }
+            sum += u64::from((u32::from(grey[y * width + x]) * 25).abs_diff(around));
+            n += 25;
+        }
+    }
+    #[allow(clippy::cast_precision_loss)]
+    let mean = sum as f64 / n as f64;
+    mean
+}
+
+/// The grey at percentile `pct` of `grey`.
+fn percentile(grey: &[u8], pct: usize) -> u8 {
+    let mut sorted = grey.to_vec();
+    sorted.sort_unstable();
+    sorted[(sorted.len() - 1) * pct / 100]
+}
+
+/// `specs/cb8k` slice 5 (Frage y9kv, Proposal): on a real portrait Photo at Strength 100 lifts
+/// the shadows and shows more detail than at Strength 50.
+#[test]
+fn photo_at_full_strength_lifts_the_shadows_and_raises_the_detail() {
+    let bytes = include_bytes!("fixtures/portraits/portrait_colour_light.webp");
+    let image = curvyo_image_core::decode_working(bytes)
+        .unwrap()
+        .reduced_copy(200);
+    let width = image.width as usize;
+    let half = adjusted_picture(&image, Preset::Photo, 50);
+    let full = adjusted_picture(&image, Preset::Photo, 100);
+    let (shadow_half, shadow_full) = (percentile(&half, 20), percentile(&full, 20));
+    let (detail_half, detail_full) = (detail(&half, width), detail(&full, width));
+    println!(
+        "photo s50 -> s100: 20 % percentile {shadow_half} -> {shadow_full}, \
+         detail {detail_half:.1} -> {detail_full:.1}"
+    );
+    assert!(shadow_full >= shadow_half + 20, "shadows lifted");
+    assert!(detail_full >= detail_half * 1.2, "more detail");
+}
+
+/// `specs/cb8k` criterion 7 on a real colour photo (plan step 0 c): Laser grey as Photo derives it
+/// at Strength 50 (Radius 4 x 0.1 mm, Colour contrast 60 %) moves each customer colour portrait,
+/// 600 px on its longest side at one pixel a dot, by at most 25 levels on average from the
+/// luminance grey.
+#[test]
+fn laser_grey_keeps_a_real_colour_photo_close_to_its_luminance() {
+    use curvyo_laser_core::adjust::{ManualStep, pixel_steps};
+    let step = [ManualStep::LaserGrey {
+        radius_um: 400,
+        contrast_pct: 60,
+    }];
+    for (name, bytes) in [
+        (
+            "light",
+            &include_bytes!("fixtures/portraits/portrait_colour_light.webp")[..],
+        ),
+        (
+            "wall",
+            &include_bytes!("fixtures/portraits/portrait_colour_wall.webp")[..],
+        ),
+    ] {
+        let image = curvyo_image_core::decode_working(bytes)
+            .unwrap()
+            .reduced_copy(600);
+        let size = (image.width, image.height);
+        let (w, h) = (f64::from(size.0) / 10.0, f64::from(size.1) / 10.0);
+        let frame = [
+            Point::new(0.0, 0.0),
+            Point::new(w, 0.0),
+            Point::new(w, h),
+            Point::new(0.0, h),
+        ];
+        let pixel = pixel_steps(&step, &frame, size, size);
+        let Adjusted::Grey(out) = curvyo_image_core::run_steps(&image, &pixel) else {
+            panic!("grey");
+        };
+        let luma = GreyPlane::of_rgba(&image).grey;
+        let moved: u64 = luma
+            .iter()
+            .zip(&out.grey)
+            .map(|(&y, &g)| u64::from(y.abs_diff(g)))
+            .sum();
+        #[allow(clippy::cast_precision_loss)]
+        let mean = moved as f64 / luma.len() as f64;
+        let most = luma
+            .iter()
+            .zip(&out.grey)
+            .map(|(&y, &g)| y.abs_diff(g))
+            .max()
+            .unwrap();
+        println!("criterion 7, {name}: mean move {mean:.2} levels, largest {most}");
+        assert!(mean <= 25.0, "{name}: {mean}");
+    }
+}

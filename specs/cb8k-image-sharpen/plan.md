@@ -321,3 +321,31 @@ selection never unfolds an operation row or switches tabs.
 - `operations/view_json.rs` is 505 lines (+6 for the `pictures` field), to justify in the PR.
 - Public API for the architect: `curvyo_laser_core::job::dither_short_name`,
   `curvyo_ui_core::{picture_summary, SummaryFacts, SummaryOwner}`.
+
+# Slice 5: Photo gets stronger toward Strength 100 (criterion 40, Frage y9kv A)
+
+## Tasks
+- [x] Preview harness `curvyo-laser-core/tests/photo_preview.rs` (`#[ignore]`, `PREVIEW_DIR`):
+  each portrait at 600 px, Laser (auto) and Photo at Strength 0, 50, 100, original grey,
+  adjusted grey and Jarvis dots side by side (criterion 40).
+- [x] `image_preset::photo_steps`: the `0135` numbers on 0 to 50, then on to the strong end
+  (criterion 40); S0 and S50 byte-identical (goldens unchanged).
+- [x] `preset_quality.rs`: shadows lifted and more detail at 100 than at 50 on a 200 px
+  portrait (criterion 40, 0.3 s in debug); criterion 7 on both colour portraits.
+
+## Findings (Proposal)
+- Today's 100 end was darker than 50: the median target 42 % on a light-background portrait
+  (median 177, mostly background) gave Gamma 0.12 and crushed hair and sweater. The strong end
+  aims the median at 78 % (Gamma 0.50 light, 1.75 wall, 0.63 grey portrait).
+- The 10 mm CLAHE tiles at 0.1 mm were too coarse for clarity; 3 mm (30 x Interval) brings out
+  skin, hair and knit; Amount 60 % (not 90) keeps the flat background from going blotchy.
+- A three-point mapping (0, 50, 100) for Photo only, so S0 and S50 keep their bytes; the other
+  presets stay linear.
+- Criterion 7 on a real colour photo (step 0 c): Laser grey 0.4 mm, 60 % moves the two colour
+  portraits by 0.13 and 0.12 levels on average (largest 14 and 16): well inside 25.
+
+## Changed tests (slice 5)
+- `adjust/preset_photo_s100.{json,txt}` regenerated; S0 and S50 unchanged.
+- `acceptance_0135_tester.rs` c31_to_c37: the Photo reference runs on above Strength 50.
+- `image_preset` unit tests: Sharpen 250 at 100 and 185 at 75; Levels at 100 checked on Dot
+  raster (2/98 clip) and on Photo (0/100, Gamma 2.81).
