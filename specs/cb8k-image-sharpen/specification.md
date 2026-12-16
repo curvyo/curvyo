@@ -127,7 +127,7 @@ Slices (all ship in one PR, `CLAUDE.md` §4):
 - Criterion 1, 9, 11, 29, 60, 63 and ux-notes §13: the place of the block moves to the Image operation (slice 4; `0135` carries the amendment notes).
 - Criterion 54: gains the goldens of criteria 8, 18, 19 and 23; the coloured preset goldens are regenerated (criterion 11).
 - Criterion 55: the stack budget becomes 1.5 s (criterion 16).
-- Criterion 32: Photo's table holds from Strength 0 to 50; above 50 the numbers run on to the strong-detail end of criterion 40 (slice 5, Frage y9kv A); the goldens `preset_photo_s100` are regenerated.
+- Criteria 31 and 32: Photo's table holds from Strength 0 to 50; above 50 the numbers run on to the strong-detail end of criterion 40, in two linear pieces (slice 5, Frage y9kv A); the goldens `preset_photo_s100` are regenerated.
 - `ux-notes.md` §3.2 (Preset strip) and §3.5 P8 (confirmed for Curves and Contours, criterion 25); §3.1: the Dither strip moves when the Expert row opens or closes (criterion 24); §16 ("no automatic preset guess") and P29 ("a new picture's dither is Floyd-Steinberg") are withdrawn on laser pages (criterion 27).
 
 ### Slice 3: Value fields and a live picture (customer review of PR #703, 2026-12-15)
