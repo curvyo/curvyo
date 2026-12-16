@@ -200,6 +200,12 @@ Today a selection never unfolds a row or switches tabs (`0135` P3; criterion 34 
 Recommendation: A (the Style tab and the canvas stay quiet; one press jumps). Default if unanswered: A (P15).
 Answered: **A**, customer 2026-12-16.
 
+**Frage y9kv (PHOTO-STRONG-DETAIL): How do we reach the strong-detail portrait look the customer showed from a competitor (shadows lifted, mid-scale local contrast and sharpening much stronger)?**
+- A: Photo gets stronger toward high Strength, so Strength 100 comes close to that look; Laser (auto) takes it on photos.
+- B: a new preset "Portrait (strong detail)"; Photo unchanged.
+- C: not now.
+Recommendation: A (no new control; Strength is meant for this). Answered: **A**, customer 2026-12-16. Next: slice 5, the Photo recipe's Strength 100 end retuned (Levels median target, Local contrast radius and amount, Sharpen) against a portrait the customer supplies with a usable licence; the competitor screenshot is a visual reference only and is not committed.
+
 ### Answered and superseded
 
 - Frage ge32: answered **B** on 2026-12-15 ("YAGNI, raus damit"): the Deblur step (Richardson-Lucy) was removed with its code.
