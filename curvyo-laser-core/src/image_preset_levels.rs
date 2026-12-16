@@ -81,3 +81,35 @@ pub(crate) fn gamma_for(m: u8, target_pct: i64) -> u16 {
     let centi = centi.clamp(10.0, 400.0) as u16;
     centi
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use curvyo_image_core::{Analysis, GreyPlane};
+
+    #[test]
+    fn stretch_takes_the_half_percent_ends_and_keeps_two_apart() {
+        // A ramp of 1,024 pixels: 0.5 % is grey 1 (0 %), 99.5 % is grey 254 (100 %).
+        let ramp = GreyPlane {
+            width: 256,
+            height: 4,
+            grey: (0..1024_u32)
+                .map(|i| u8::try_from(i % 256).unwrap())
+                .collect(),
+        };
+        assert_eq!(
+            stretch_points(&Analysis::of_plane(&ramp).histogram),
+            (0, 100)
+        );
+        let flat = GreyPlane {
+            width: 4,
+            height: 4,
+            grey: vec![128; 16],
+        };
+        assert_eq!(
+            stretch_points(&Analysis::of_plane(&flat).histogram),
+            (50, 52),
+            "a flat picture: Black 50 %, White 2 above"
+        );
+    }
+}

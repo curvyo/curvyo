@@ -159,14 +159,20 @@ fn reference(preset: Preset, s: u8, a: &Analysis, interval_um: i64) -> Vec<Manua
                 }
             };
             let (b, w) = clip_points(h, m(2, 11, 3));
+            let mut gamma = gamma_for(median(h), b, w, m(50, 46, 78));
+            if s > 50 {
+                // Above 50 the Gamma stays at or below the larger of Strength 50's and 0.85.
+                let (b50, w50) = clip_points(h, 11);
+                gamma = gamma.min(gamma_for(median(h), b50, w50, 46).max(85));
+            }
             out.push(ManualStep::Levels {
                 black_pct: b as u8,
                 white_pct: w as u8,
-                gamma_centi: gamma_for(median(h), b, w, m(50, 46, 78)) as u16,
+                gamma_centi: gamma as u16,
             });
             out.push(ManualStep::LocalContrast {
-                radius_um: k_interval(m(100, 100, 30), interval_um, 100, 200, 20_000) as u32,
-                amount_pct: m(10, 50, 60) as u16,
+                radius_um: k_interval(m(100, 100, 50), interval_um, 100, 200, 20_000) as u32,
+                amount_pct: m(10, 50, 50) as u16,
             });
             out.push(ManualStep::Sharpen {
                 radius_um: k_interval(1, interval_um, 10, 50, 5_000) as u32,
