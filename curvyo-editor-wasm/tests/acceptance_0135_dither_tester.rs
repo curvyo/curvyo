@@ -644,7 +644,9 @@ fn c59_a_stored_dither_alone_enables_restore_which_removes_it_and_gives_the_0123
     let op = image_op(&d, m, "Image 1", &[p]);
     let mut s = open(&d, &[(op, 0.5)]);
     select(&mut s, p);
-    assert_eq!(view(&s)["restore_enabled"], false, "nothing to restore");
+    // `specs/cb8k` criteria 49, 50 (Frage gtga B): Restore goes to the Laser (auto) start, which
+    // an untouched picture is not; the 0123 dots are Expert, Floyd-Steinberg and no steps.
+    assert_eq!(view(&s)["restore_enabled"], true, "cb8k 49");
     assert!(s.set_picture_dither("halftone"));
     assert_eq!(
         view(&s)["restore_enabled"],
@@ -660,16 +662,22 @@ fn c59_a_stored_dither_alone_enables_restore_which_removes_it_and_gives_the_0123
         s.history_target_name(Direction::Undo).as_deref(),
         Some("Restore original")
     );
-    assert!(dither_of(&s, p).is_null(), "image_dither removed");
+    assert_ne!(
+        dither_of(&s, p)["mode"],
+        "halftone",
+        "the kind's dither (cb8k 49)"
+    );
+    assert_eq!(regs(&s, p)["adjustments"]["preset"], "laser_auto");
     assert_eq!(view(&s)["restore_enabled"], false);
     assert_eq!(options_of(&s, op), op_before, "operation untouched");
+    let _ = s.undo();
+    assert_eq!(dither_of(&s, p)["mode"], "halftone", "undo brings it back");
+    assert!(s.set_picture_dither("floyd_steinberg"));
     assert_eq!(
         dots(&gcode(&mut s), 20.0, 0.5, 16),
         plain,
-        "the 0123 dots again"
+        "the 0123 dots again (cb8k 50: Expert, Floyd-Steinberg, no steps)"
     );
-    let _ = s.undo();
-    assert_eq!(dither_of(&s, p)["mode"], "halftone", "undo brings it back");
 }
 
 // ---- criterion 9, A2: linked clones carry image_dither ----------------------------------------
@@ -734,13 +742,17 @@ fn c9_c67_the_clones_dither_strip_is_its_first_edit_and_copies_all_four_register
     assert!(s.set_picture_dither("jarvis"));
     assert_eq!(dither_of(&s, c)["mode"], "atkinson");
     assert_eq!(dots(&gcode(&mut s), 20.0, 0.5, 16), clone_dots);
-    // Restore original on the clone: own, empty, no image_dither; the original keeps its own.
+    // Restore original on the clone: own, the Laser (auto) start (`specs/cb8k` criterion 49);
+    // the original keeps its own. Expert, Floyd-Steinberg and no steps burn the picture as
+    // imported (criterion 50).
     select(&mut s, c);
     assert!(s.restore_original_adjustments());
     let r = regs(&s, c);
     assert_eq!(r["owner"], "CloneOwn");
-    assert!(r["adjustments"]["dither"].is_null(), "{r}");
+    assert_eq!(r["adjustments"]["preset"], "laser_auto", "{r}");
     assert_eq!(dither_of(&s, p)["mode"], "jarvis");
+    assert!(s.pick_adjust_preset("expert"));
+    let _ = s.set_picture_dither("floyd_steinberg");
     assert_eq!(
         dots(&gcode(&mut s), 20.0, 0.5, 16),
         alone(0.5, |_, _| {}),

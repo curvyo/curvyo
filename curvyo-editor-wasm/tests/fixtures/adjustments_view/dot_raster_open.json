@@ -24,6 +24,8 @@
   "add_tone": [],
   "background": null,
   "before_after_open": false,
+  "busy_rows": [],
+  "changed": "Changed: Preset, Dither",
   "clone_row": null,
   "crop_bar_row": null,
   "derived": {

@@ -38,6 +38,8 @@
     "row": 1
   },
   "before_after_open": false,
+  "busy_rows": [],
+  "changed": "Changed: 1 step",
   "clone_row": null,
   "crop_bar_row": null,
   "derived": {

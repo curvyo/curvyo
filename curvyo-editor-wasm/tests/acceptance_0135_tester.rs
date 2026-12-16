@@ -332,7 +332,9 @@ fn c1_the_group_shows_for_exactly_one_image_and_a_new_picture_is_expert_with_no_
         .collect();
     assert_eq!(pressed, ["expert"]);
     assert_eq!(v["steps"].as_array().unwrap().len(), 0);
-    assert_eq!(v["restore_enabled"], false, "greyed, not hidden");
+    // `specs/cb8k` criterion 49: Restore goes to the Laser (auto) start, which a new picture is
+    // not, so it is enabled.
+    assert_eq!(v["restore_enabled"], true, "cb8k 49");
     assert_eq!(v["strength"], Value::Null, "hidden with Expert");
     let keys: Vec<&str> = v["presets"]
         .as_array()
@@ -536,12 +538,16 @@ fn c1_c54_c59_restore_original_gives_the_0123_dots_byte_for_byte() {
         assert!(fx.s.restore_original_adjustments());
         assert_eq!(ulen(&mut fx.s), n + 1);
         assert_eq!(undo_name(&mut fx.s).as_deref(), Some("Restore original"));
+        assert_eq!(view(&fx.s)["restore_enabled"], false);
+        // `specs/cb8k` criteria 49, 50: Restore goes to Laser (auto); the 0123 dots are Expert,
+        // Floyd-Steinberg and no steps.
+        assert!(fx.s.pick_adjust_preset("expert"));
+        let _ = fx.s.set_picture_dither("floyd_steinberg");
         let restored = export(&mut fx.s);
         assert!(
             restored == plain,
             "{preset}: restored dots equal the 0123 dots"
         );
-        assert_eq!(view(&fx.s)["restore_enabled"], false);
         let _ = plain_options;
     }
 }
@@ -561,12 +567,12 @@ fn c59_restore_original_keeps_strength_dither_and_the_tone_fields() {
         "operation settings untouched"
     );
     let r = regs(&fx.s, fx.image);
-    assert_eq!(r["adjustments"]["strength"], 77, "Strength is kept");
+    // Superseded by `specs/cb8k` criterion 49 (Frage gtga B): Laser (auto), Strength 50 and the
+    // kind's dither, the operation untouched.
+    assert_eq!(r["adjustments"]["strength"], 50, "Strength 50");
+    assert_eq!(r["adjustments"]["preset"], "laser_auto");
     assert_eq!(r["adjustments"]["steps"].as_array().unwrap().len(), 0);
-    // Superseded by the Dither on the picture (2026-11-20): the picture's Dither goes back to Floyd-Steinberg (no
-    // `image_dither`), the operation untouched.
-    assert!(r["adjustments"]["dither"].is_null(), "{r:?}");
-    assert_eq!(view(&fx.s)["dither"]["dither"], "floyd_steinberg");
+    assert_ne!(view(&fx.s)["dither"]["dither"], "halftone", "{r:?}");
 }
 
 #[test]
@@ -1345,8 +1351,11 @@ fn c15_the_canvas_draws_the_adjusted_picture_and_restore_brings_the_original_bac
     let looked = drawn_assets(&fx.s);
     assert_eq!(looked.len(), 1, "no extra symbol or quad (E10)");
     assert_ne!(looked, original, "the canvas draws the adjusted picture");
-    // An off step draws nothing extra either.
+    // An off step draws nothing extra either. `specs/cb8k` criterion 50: Expert,
+    // Floyd-Steinberg and no steps is the original (Restore now goes to Laser (auto)).
     assert!(fx.s.restore_original_adjustments());
+    assert!(fx.s.pick_adjust_preset("expert"));
+    let _ = fx.s.set_picture_dither("floyd_steinberg");
     while fx.s.ticks_pending() {
         fx.s.advance_tick();
     }

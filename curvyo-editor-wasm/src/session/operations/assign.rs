@@ -254,8 +254,25 @@ impl Session {
         let summary = self.targets_summary(&selection.targets);
         // Assigning to a CNC Work area Face turns it to Shapes in the same step.
         let shapes = member.then(|| self.shapes_options_of(id)).flatten();
+        // A picture at default adjustments entering an Image operation starts on Laser (auto)
+        // in the same step (`specs/cb8k` criterion 48).
+        let starts = if member {
+            self.auto_starts(selection, op.kind.as_deref())
+        } else {
+            Vec::new()
+        };
         self.recording_named_counting(format!("{verb} {}", op.name), summary, |this| {
             let done = match &shapes {
+                _ if !starts.is_empty() => this.document.batch(
+                    curvyo_document_core::ASSIGN_TO_OPERATION_COMMIT_LABEL,
+                    |d| {
+                        let done = d.set_operation_members(id, &keys, member).unwrap_or(false);
+                        if done {
+                            super::auto_start::write_auto_starts(d, &starts);
+                        }
+                        done
+                    },
+                ),
                 // A Work area Face turns to Shapes in the same step (`bn46` criterion 7).
                 Some(options) => this
                     .document
@@ -316,7 +333,7 @@ impl Session {
     }
 
     /// Whether `id` is a placed page's frame on the active laser page.
-    fn is_placement(&self, id: NodeId) -> bool {
+    pub(super) fn is_placement(&self, id: NodeId) -> bool {
         self.active_manufacturing()
             .is_some_and(|m| m.placements.iter().any(|p| p.id == id))
     }

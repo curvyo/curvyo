@@ -25,6 +25,8 @@
     "row": null
   },
   "before_after_open": false,
+  "busy_rows": [],
+  "changed": null,
   "clone_row": null,
   "crop_bar_row": null,
   "derived": {
@@ -173,7 +175,7 @@
       "tooltip": "Expert · Dither unchanged"
     }
   ],
-  "restore_enabled": true,
+  "restore_enabled": false,
   "steps": [],
   "strength": {
     "range": "Strength is 0 to 100 %.",

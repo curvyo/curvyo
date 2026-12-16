@@ -616,12 +616,10 @@ fn c27_an_import_onto_a_laser_page_starts_on_laser_auto_in_one_undo_step() {
         );
         // Same registers as a pick of Laser (auto) writes on an Expert picture.
         let imported = regs(&fx.s, id);
-        assert!(fx.s.restore_original_adjustments());
-        assert_eq!(
-            pressed(&view(&fx.s)),
-            ["expert"],
-            "Restore original sets Expert"
-        );
+        // `specs/cb8k` criterion 49: the import is the Laser (auto) start, so Restore is greyed.
+        assert!(!fx.s.restore_original_adjustments(), "greyed");
+        assert!(fx.s.pick_adjust_preset("expert"));
+        assert_eq!(pressed(&view(&fx.s)), ["expert"]);
         assert!(fx.s.pick_adjust_preset("laser_auto"));
         assert_eq!(
             regs(&fx.s, id),
