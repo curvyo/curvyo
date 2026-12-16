@@ -1,64 +1,59 @@
-//! The GRBL G-code bytes of a job (ADR 0064 §7, §12, ADR 0069 §3; criteria 24 to 26, 38; air
-//! assist per operation, ADR 0098 decision 6): a pure function of the job, so the same job always
-//! gives the same bytes.
+//! The GRBL laser G-code of a canonical program (ADR 0064 §7, §12, ADR 0069 §3; criteria 24 to 26,
+//! 38; air assist per operation, ADR 0098 decision 6), moved from `curvyo-laser-core`.
 
 use std::fmt::Write as _;
 
-use curvyo_library_core::fill;
-
-use crate::job_input::PointUm;
-use crate::job_moves::{Block, Job, Move, MoveKind};
-use crate::job_raster_rows::run_power;
-use crate::job_write_addon::{AirOut, FlowState};
-use crate::operation_settings::Role;
+use super::addon::{FlowState, end_lines};
+use crate::program::{
+    AirDrive, Axes, Instruction, LogicalOutput, MachineConfig, Mm, MmMin, Positioning, Program,
+    RasterRun,
+};
 
 /// The longest comment line, in characters (Proposal).
 const MAX_COMMENT: usize = 80;
 
-/// The GRBL G-code of `job`, ASCII with LF line ends.
-#[must_use]
-pub fn write_grbl(job: &Job) -> Vec<u8> {
-    write_grbl_air(job, job.air.as_ref())
+/// A machine point in µm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct PointUm {
+    x: i64,
+    y: i64,
 }
 
-/// [`write_grbl`] with the flow lines of `air` instead of the job's own (Send writes markers
-/// only for a hook the connector announced, `specs/qg91-machine-heads` adrs H15).
+fn um(v: Mm) -> i64 {
+    // invariant: machine coordinates in µm are far below 2^53
+    #[allow(clippy::cast_possible_truncation)]
+    let n = (v.0 * 1000.0).round() as i64;
+    n
+}
+
+fn point(x: Mm, y: Mm) -> PointUm {
+    PointUm { x: um(x), y: um(y) }
+}
+
+fn whole_feed(f: MmMin) -> u32 {
+    // invariant: feeds are whole non-negative mm/min well below 2^32
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let n = f.0.round() as u32;
+    n
+}
+
+/// The GRBL laser G-code of `program`, ASCII with LF line ends.
 #[must_use]
-pub fn write_grbl_air(job: &Job, air: Option<&AirOut>) -> Vec<u8> {
-    let mut out = Writer::new(job, air);
-    out.header();
-    let (last, body) = match job.moves.split_last() {
-        Some((last, body)) if last.kind == MoveKind::Travel => (Some(last), body),
-        _ => (None, job.moves.as_slice()),
-    };
-    for m in body {
-        out.step(m);
+pub fn write(program: &Program, config: &MachineConfig) -> Vec<u8> {
+    let mut out = Writer::new(program, config);
+    out.header(program);
+    for instruction in &program.body {
+        out.step(instruction);
     }
-    out.line("M5");
-    out.laser_on = false;
-    if let Some(air) = air
-        && out.flow.wrote()
-    {
-        for line in air.end_lines() {
-            out.line(&line);
-        }
-    }
-    if out.air_on {
-        out.line("M9");
-    }
-    if let Some(last) = last {
-        out.travel(last.to);
-    }
-    out.program(false);
     out.text.into_bytes()
 }
 
 #[allow(clippy::struct_excessive_bools)]
 // five independent modal states of the controller
 struct Writer<'a> {
-    job: &'a Job,
     /// How the Air pump's flow is written.
-    air: Option<&'a AirOut>,
+    air: Option<&'a AirDrive>,
+    s_max: u16,
     text: String,
     relative: bool,
     /// The last written machine point (the job's home at the start).
@@ -71,28 +66,29 @@ struct Writer<'a> {
     air_on: bool,
     /// Whether the block of the current move has air assist.
     air_wanted: bool,
-    /// The block of the last move, for the add-on lines at an operation boundary.
-    block: Option<usize>,
     /// The Air pump's last written flow.
     flow: FlowState,
 }
 
 impl<'a> Writer<'a> {
-    fn new(job: &'a Job, air: Option<&'a AirOut>) -> Self {
+    fn new(program: &Program, config: &'a MachineConfig) -> Self {
+        let (relative, at) = match program.positioning {
+            Positioning::Absolute => (false, PointUm { x: 0, y: 0 }),
+            Positioning::RelativeFrom { x, y } => (true, point(x, y)),
+        };
         Self {
-            job,
-            air,
-            text: String::with_capacity(64 * job.moves.len() + 4096),
-            relative: job.start.relative(),
-            at: job.machine_point(job.home),
+            air: config.air.as_ref(),
+            s_max: config.laser_s_max,
+            text: String::with_capacity(64 * program.body.len() + 4096),
+            relative,
+            at,
             z: 0,
             feed: None,
             s: 0,
-            m3: !job.machine.laser_mode,
+            m3: false,
             laser_on: false,
             air_on: false,
             air_wanted: false,
-            block: None,
             flow: FlowState::default(),
         }
     }
@@ -100,22 +96,6 @@ impl<'a> Writer<'a> {
     fn line(&mut self, line: &str) {
         self.text.push_str(line);
         self.text.push('\n');
-    }
-
-    /// The profile's header lines (after the modal lines, before the first laser word) or footer
-    /// lines (after the last move), as typed, `{s_max}` filled (ADR hg07, S3-C1, S3-C6).
-    fn program(&mut self, header: bool) {
-        let program = &self.job.machine.program;
-        let lines = if header {
-            &program.header
-        } else {
-            &program.footer
-        };
-        let values = [("s_max", self.job.machine.max_power.get().to_string())];
-        for line in lines {
-            self.text.push_str(&fill(line, &values));
-            self.text.push('\n');
-        }
     }
 
     fn comment(&mut self, text: &str) {
@@ -134,27 +114,16 @@ impl<'a> Writer<'a> {
         self.line(line.trim_end());
     }
 
-    fn header(&mut self) {
-        let job = self.job;
-        self.comment(&format!("Curvyo job: {}", job.name));
-        self.comment(&format!("Machine: {}", job.machine.name));
-        for (index, block) in job.blocks.iter().enumerate() {
-            self.comment(&format!("{} {}", index + 1, block.name));
+    fn header(&mut self, program: &Program) {
+        for line in &program.header {
+            self.comment(line);
         }
-        if job.start.homes() {
+        if program.home {
             self.line("$H");
         }
         self.line("G21");
         self.line(if self.relative { "G91" } else { "G90" });
         self.line("G17");
-        self.program(true);
-        self.line("M5");
-        if self.m3 {
-            self.line("M3 S0");
-            self.laser_on = true;
-        } else {
-            self.line("M4 S0");
-        }
     }
 
     fn feed_word(&mut self, feed: u32, always: bool) -> String {
@@ -183,12 +152,14 @@ impl<'a> Writer<'a> {
         self.motion("G0", to, None, None);
     }
 
-    /// One `G0` or `G1` line to page point `to`, with `F` and `S` where they change; written
-    /// straight into the text (no line is built twice: a raster file has millions of them).
-    fn motion(&mut self, code: &str, to: PointUm, feed: Option<u32>, s: Option<u32>) {
-        let machine = self.job.machine_point(to);
+    /// One `G0` or `G1` line to machine point `machine`, with `F` and `S` where they change;
+    /// written straight into the text (no line is built twice: a raster file has millions).
+    fn motion(&mut self, code: &str, machine: PointUm, feed: Option<u32>, s: Option<u32>) {
         let shown = if self.relative {
-            PointUm::new(machine.x - self.at.x, machine.y - self.at.y)
+            PointUm {
+                x: machine.x - self.at.x,
+                y: machine.y - self.at.y,
+            }
         } else {
             machine
         };
@@ -229,8 +200,8 @@ impl<'a> Writer<'a> {
     }
 
     /// The Air pump's flow lines before a block's first move, laser off (`M5` first under M3).
-    fn flow_lines(&mut self, flow: Option<crate::machine_profile_addons::FlowPercent>) {
-        let (Some(air), Some(flow)) = (self.air, flow) else {
+    fn flow_lines(&mut self, flow: u8) {
+        let Some(air) = self.air else {
             return;
         };
         let lines = self.flow.before(air, flow);
@@ -248,27 +219,18 @@ impl<'a> Writer<'a> {
 
     /// One sweep (criterion 19): per stretch of one `S` a `G1`; M4 writes the unburned
     /// stretches as `G1 … S0`, M3 as `G0` (with `M5` before).
-    fn sweep(&mut self, block: &Block, role: Role, index: u32) {
-        let Some(sweep) = self.job.sweep(index) else {
-            return;
-        };
-        let numbers = block.of(role);
-        let (set, lowest) = (
-            numbers.power.tenths(),
-            block.numbers.options.image.lowest_power_tenths,
-        );
-        let max_power = self.job.machine.max_power.get();
-        let feed = numbers.feed.get();
+    fn sweep(&mut self, feed: u32, runs: &[RasterRun]) {
         let mut pending: Option<(PointUm, u32)> = None;
-        for run in sweep.runs() {
-            let s = s_value(run_power(run.level, set, lowest), max_power);
+        for run in runs {
+            let s = s_value(run.power.0, self.s_max);
+            let to = point(run.x, run.y);
             match pending {
-                Some((_, held)) if held == s => pending = Some((run.to, s)),
-                Some((to, held)) => {
-                    self.sweep_run(to, feed, held);
-                    pending = Some((run.to, s));
+                Some((_, held)) if held == s => pending = Some((to, s)),
+                Some((at, held)) => {
+                    self.sweep_run(at, feed, held);
+                    pending = Some((to, s));
                 }
-                None => pending = Some((run.to, s)),
+                None => pending = Some((to, s)),
             }
         }
         if let Some((to, s)) = pending {
@@ -286,41 +248,89 @@ impl<'a> Writer<'a> {
         }
     }
 
-    fn step(&mut self, m: &Move) {
-        let Some(block) = self.job.blocks.get(m.block) else {
-            if m.kind == MoveKind::Travel {
-                self.travel(m.to);
+    fn step(&mut self, instruction: &Instruction) {
+        match instruction {
+            Instruction::Comment(text) => self.comment(text),
+            Instruction::Verbatim(text) => self.line(text),
+            Instruction::SpindleOff => {
+                self.line("M5");
+                self.laser_on = false;
             }
-            return;
-        };
-        if self.block != Some(m.block) {
-            self.block = Some(m.block);
-            self.flow_lines(block.flow);
-        }
-        // M9 before the first move of a block without air while the air is on.
-        self.air_wanted = block.air;
-        if !block.air && self.air_on {
-            self.line("M9");
-            self.air_on = false;
-        }
-        match m.kind {
-            MoveKind::Travel => self.travel(m.to),
-            MoveKind::Burn { role, .. } => {
-                let numbers = block.of(role);
-                let s = s_value(numbers.power.tenths(), self.job.machine.max_power.get());
-                self.burn(m.to, numbers.feed.get(), s);
+            Instruction::LaserArm { dynamic } => {
+                self.m3 = !dynamic;
+                if self.m3 {
+                    self.line("M3 S0");
+                    self.laser_on = true;
+                } else {
+                    self.line("M4 S0");
+                }
             }
-            MoveKind::Sweep { role, sweep, .. } => self.sweep(block, role, sweep),
-            MoveKind::RunOut(role) => {
-                self.motion("G1", m.to, Some(block.of(role).feed.get()), Some(0));
+            Instruction::Output {
+                output: LogicalOutput::AirPump,
+                percent,
+            } => self.flow_lines(*percent),
+            Instruction::OutputsOff => {
+                if let Some(air) = self.air
+                    && self.flow.wrote()
+                {
+                    for line in end_lines(air) {
+                        self.line(&line);
+                    }
+                }
             }
-            MoveKind::Z(z) => {
+            Instruction::AirAssist(wanted) => {
+                // M9 before the first move of a block without air while the air is on.
+                self.air_wanted = *wanted;
+                if !wanted && self.air_on {
+                    self.line("M9");
+                    self.air_on = false;
+                }
+            }
+            Instruction::Traverse(Axes {
+                x: Some(x),
+                y: Some(y),
+                ..
+            }) => self.travel(point(*x, *y)),
+            Instruction::Feed {
+                to:
+                    Axes {
+                        x: None,
+                        y: None,
+                        z: Some(z),
+                    },
+                feed,
+                ..
+            } => {
+                let z = um(*z);
                 let shown = if self.relative { z - self.z } else { z };
                 self.z = z;
-                let f = self.feed_word(block.of(Role::Main).feed.get(), true);
+                let f = self.feed_word(feed.map_or(0, whole_feed), true);
                 let sw = self.s_word(0);
                 self.line(&format!("G1 Z{}{f}{sw}", coordinate(shown)));
             }
+            Instruction::Feed {
+                to:
+                    Axes {
+                        x: Some(x),
+                        y: Some(y),
+                        ..
+                    },
+                feed,
+                power,
+            } => {
+                let to = point(*x, *y);
+                let feed = feed.map_or(0, whole_feed);
+                match power {
+                    Some(p) => {
+                        let s = s_value(p.0, self.s_max);
+                        self.burn(to, feed, s);
+                    }
+                    None => self.motion("G1", to, Some(feed), Some(0)),
+                }
+            }
+            Instruction::RasterLine { feed, runs } => self.sweep(whole_feed(*feed), runs),
+            // Nothing else is spelled in the laser format (a spindle program's words).
+            _ => {}
         }
     }
 }

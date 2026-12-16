@@ -82,6 +82,7 @@ mod job_sweep_order;
 mod job_timeline;
 mod job_write;
 mod job_write_addon;
+mod job_write_canonical;
 mod job_write_frame;
 mod job_write_grbl;
 mod job_write_ramp;
@@ -256,6 +257,9 @@ pub mod job {
     pub use crate::job_raster_rows::{GAP_UM, Levels, Run, Sweep, run_power};
     pub use crate::job_timeline::{
         Head, Timeline, duration_text, estimate_text, length_text, lengths_text, readout_text,
+    };
+    pub use crate::job_write_canonical::{
+        config as canonical_config, to_program as canonical_program, write_canonical,
     };
     pub use crate::job_write::{extension, file_type, name, write, write_frame, write_with_air};
     pub use crate::job_write_addon::{AirOut, block_flow, marker_line};

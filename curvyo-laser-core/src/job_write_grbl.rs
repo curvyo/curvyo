@@ -25,6 +25,14 @@ pub fn write_grbl(job: &Job) -> Vec<u8> {
 /// only for a hook the connector announced, `specs/qg91-machine-heads` adrs H15).
 #[must_use]
 pub fn write_grbl_air(job: &Job, air: Option<&AirOut>) -> Vec<u8> {
+    let bytes = write_grbl_air_today(job, air);
+    #[cfg(debug_assertions)]
+    crate::job_write_canonical::check_parity(job, air, &bytes);
+    bytes
+}
+
+/// SPIKE: today's writer, unchanged, beside the canonical path.
+fn write_grbl_air_today(job: &Job, air: Option<&AirOut>) -> Vec<u8> {
     let mut out = Writer::new(job, air);
     out.header();
     let (last, body) = match job.moves.split_last() {

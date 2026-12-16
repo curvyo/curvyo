@@ -1402,6 +1402,7 @@ dependencies = [
  "curvyo-image-core",
  "curvyo-library-core",
  "libm",
+ "machine-formats-core",
  "roxmltree 0.21.3",
  "serde",
  "serde_json",

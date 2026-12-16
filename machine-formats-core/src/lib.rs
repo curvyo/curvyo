@@ -3,5 +3,5 @@
 #![forbid(unsafe_code)]
 
 pub mod cnc;
-// pub mod laser;
+pub mod laser;
 pub mod program;
