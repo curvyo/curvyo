@@ -358,10 +358,11 @@ body {
   scroll-padding-block: 12px;
 }
 
-/* The Operations list's thin scrollbar has no track, so an unfolded row's tint reaches the
-   panel edge (customer review of cb8k slice 6, 2026-12-16: "the white bar can go"). */
+/* The Operations list draws no scrollbar of its own, so an unfolded row's tint reaches the
+   panel edge (customer review of cb8k slice 6, 2026-12-16: "the white bar can go"); it still
+   scrolls with the wheel, the keys and the reveal of a row. */
 .operations-list {
-  scrollbar-color: color-mix(in srgb, var(--toolbar-icon) 35%, transparent) transparent;
+  scrollbar-width: none;
 }
 
 /* 0017 criterion 35: nothing in the panel selects or drags as text except a
