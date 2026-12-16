@@ -123,10 +123,8 @@ fn c47_c48_c63_c65_a_run_stores_its_result_and_the_file_burns_without_the_model(
     );
     assert!(body["out_of_date"].is_null());
     assert!(
-        group(&s)["stored_results"]["line"]
-            .as_str()
-            .unwrap()
-            .starts_with("Stored results ")
+        s.budget_view().unwrap().line.starts_with("Stored results "),
+        "the Pictures part's last line (`specs/cb8k` criterion 32)"
     );
     let masked = dots(&s);
     assert!(!masked.is_empty(), "the stored result burns");

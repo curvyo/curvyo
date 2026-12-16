@@ -137,6 +137,21 @@ impl Session {
     }
 }
 
+/// The leaves of laser page `manufacturing`, built without the cache, which holds the active
+/// page's (the Style tab pointer reads every laser page, `specs/cb8k` criterion 37).
+pub(in crate::session) fn page_leaves_uncached(
+    session: &Session,
+    manufacturing: &ManufacturingSnapshot,
+) -> Vec<IndexedLeaf> {
+    let detached = Detached::of(
+        &session
+            .document
+            .operations(manufacturing.id)
+            .unwrap_or_default(),
+    );
+    build_leaves(session, &session.document_read(), manufacturing, &detached)
+}
+
 /// Whether the object is an output-capable leaf kind at all: sketches and dimensions are not,
 /// nor are guides (criterion 10).
 fn output_capable(object: &ObjectSnapshot, read: &DocumentRead) -> bool {

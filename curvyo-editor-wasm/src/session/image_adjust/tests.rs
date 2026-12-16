@@ -109,7 +109,6 @@ fn c1_a_new_picture_shows_expert_and_an_empty_stack() {
     assert_eq!(view.add_tone[3].name, "Add Levels");
     assert_eq!(view.add_geometry.len(), 5);
     assert!(!view.restore_enabled);
-    assert_eq!(view.state_line.as_deref(), Some("Not engraved yet"));
     assert_eq!(view.clone_row, None);
 }
 
@@ -133,7 +132,6 @@ fn c27_a_preset_pick_is_one_step_and_the_job_burns_the_adjusted_picture() {
     assert!(derived.rows.iter().any(|r| r.kind == "levels"));
     assert!(view.add_tone.is_empty(), "P8");
     assert!(view.restore_enabled);
-    assert_eq!(view.state_line, None, "one operation");
     assert_eq!(view.dither.dither, "jarvis", "the picture's Dither strip");
     let options = s
         .document
@@ -523,10 +521,6 @@ fn c12_the_after_half_is_the_job_dots_of_the_item() {
     let lit = pixels.chunks(4).filter(|p| p[3] > 0).count();
     assert!(burned > 0);
     assert_eq!(lit, burned, "one texel per burned dot");
-    assert_eq!(
-        s.adjustments_view().unwrap().state_line.as_deref(),
-        Some("Numbers for Image 1, 0.10 mm")
-    );
     assert!(s.pick_before_after_operation(second));
     assert!(s.before_after_view().subject.ends_with("0.20 mm"));
     assert!(s.set_before_after_view("side_by_side"));

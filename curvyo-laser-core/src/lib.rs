@@ -228,7 +228,7 @@ pub mod job {
     pub use crate::job_gate_cause::{Cause, Severity};
     pub use crate::job_gate_rows::{NumbersLine, RunFacts, numbers_lines};
     pub use crate::job_gate_text::{
-        CheckText, Names, check_text, machine_line, numbers_text, start_text,
+        CheckText, Names, check_text, dither_short_name, machine_line, numbers_text, start_text,
     };
     pub use crate::job_hatch::{HatchLines, Span, hatch};
     pub use crate::job_input::{

@@ -240,7 +240,7 @@ fn before_after_states() -> Vec<(&'static str, Session)> {
     vec![("no_image", empty), ("open_two_operations", two)]
 }
 
-fn check(folder: &str, name: &str, json: &str) {
+pub(super) fn check(folder: &str, name: &str, json: &str) {
     let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures")
         .join(folder);

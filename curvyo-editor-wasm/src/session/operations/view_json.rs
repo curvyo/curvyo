@@ -125,6 +125,9 @@ pub struct RowView {
     /// every other family.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thread: Option<String>,
+    /// The Pictures part of an unfolded Image row (`specs/cb8k` criterion 31); absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pictures: Option<crate::session::image_adjust::PicturesPartView>,
     /// The unfolded body of a plotter, embroidery or CNC row (ADR 0098 decision 3); absent on a
     /// laser row, which has `settings`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -396,6 +399,9 @@ impl Session {
                         .flatten(),
                     item_burn: (unfolded == Some(op.id))
                         .then(|| self.item_burn_view(op.id))
+                        .flatten(),
+                    pictures: (unfolded == Some(op.id))
+                        .then(|| self.pictures_part_view(op.id, &op.name))
                         .flatten(),
                     settings: settings_view(self, op, &pick, &page),
                     source: source_view(self, op, &mut sources),

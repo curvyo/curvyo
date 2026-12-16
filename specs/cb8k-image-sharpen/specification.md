@@ -1,6 +1,6 @@
 # Optimise for laser: a grey picture that keeps colour edges, so the dither shows them
 
-Status: In progress (PR #703; slices 1 and 2 built 2026-12-15; slice 3 (criteria 29, 30, customer review 2026-12-15) built; slice 4 (criteria 31 to 39, Frage g4m3 A, 2026-12-16) building; open: criterion 7 is not yet measured on a real colour photo (plan step 0 c), criterion 16 has no wasm32 CPU-time numbers; Fragen e91p A, c7cm A, 8cv8 A, gkxq B, g4m3 A answered; Fragen 4tg3 and gppv open with defaults; architect and UX notes in this folder)
+Status: In progress (PR #703; slices 1 and 2 built 2026-12-15; slice 3 (criteria 29, 30, customer review 2026-12-15) built; slice 4 (criteria 31 to 39, Frage g4m3 A, 2026-12-16) building; open: criterion 7 is not yet measured on a real colour photo (plan step 0 c), criterion 16 has no wasm32 CPU-time numbers; Fragen e91p A, c7cm A, 8cv8 A, gkxq B, g4m3 A, 4tg3 A, gppv A answered; architect and UX notes in this folder)
 Priority: Should
 Origin: Customer (2026-12-15, the goal of this spec; follow-up of `0135-image-optimisation`, accepted on 2026-12-08 as "not optimal" and on 2026-12-15 as "not quite right yet"). The step, its place and its use in presets (Fragen e91p A, c7cm A) and the one-click preset with the Expert grouping (Frage gkxq B) are the customer's decisions of 2026-12-15; the algorithm class, the fields, the numbers, the kind detection and the new-picture default are **Proposals** of the product owner.
 
@@ -185,18 +185,20 @@ Today the block is in the Style tab, on any page. On a drawing page a picked dit
 - C: move only the Dither.
 Answered: **A**, customer 2026-12-16 ("customer picked a dither on a drawing page and nothing visibly happened"). Criteria 31 to 39.
 
-**Frage 4tg3 (PICTURE-NOT-IN-OPERATION): A picture on a laser page that is in no Image operation cannot be adjusted until it is assigned. Accept?** (open; follows from g4m3 A, `ux-notes.md` E15)
+**Frage 4tg3 (PICTURE-NOT-IN-OPERATION): A picture on a laser page that is in no Image operation cannot be adjusted until it is assigned. Accept?** (follows from g4m3 A, `ux-notes.md` E15)
 Finding (2026-12-16, `curvyo-editor-wasm/src/session/import_commit.rs`, `image_import.rs`): the import and paste path writes the image with its Preset (criterion 27) and **creates no Image operation and assigns none**; neither file mentions operations. A fresh import on a laser page is therefore "not assigned" (it shows its dimmed picture, `0123`) and, with slice 4, has no row to adjust it in until the Select bar's Image button assigns it (which creates an operation when there is none).
 - A: accept. The pointer reads "Not in an Image operation" and the Select bar's Image button assigns the picture; nothing more.
 - B: an import onto a laser page also assigns the picture to an Image operation (the first, or a new one), so it can be adjusted at once; a new rule for imports (scope change).
 - C: keep a reduced block in the Style tab for unassigned pictures.
 Recommendation: A for now, B if the demo shows it is a hurdle. Default if unanswered: A (build uses it).
+Answered: **A**, customer 2026-12-16.
 
-**Frage gppv (PICTURE-SELECT-UNFOLDS): Does selecting a picture on the canvas also unfold its Image operation row?** (open)
+**Frage gppv (PICTURE-SELECT-UNFOLDS): Does selecting a picture on the canvas also unfold its Image operation row?**
 Today a selection never unfolds a row or switches tabs (`0135` P3; criterion 34 opens the picture's row only inside an already unfolded Image row).
 - A: no; the pointer's "Show in Operations" button does that on purpose.
 - B: yes, selecting a picture on a laser page unfolds its (first) Image row and shows the Operations tab.
 Recommendation: A (the Style tab and the canvas stay quiet; one press jumps). Default if unanswered: A (P15).
+Answered: **A**, customer 2026-12-16.
 
 ### Answered and superseded
 

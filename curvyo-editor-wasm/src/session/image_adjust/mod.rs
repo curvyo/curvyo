@@ -18,11 +18,17 @@ mod crop_bar;
 mod levels_input;
 mod look;
 mod picture;
+pub(in crate::session) mod picture_rows;
+mod pictures_view;
+pub use pictures_view::PicturesPartView;
+mod pointer;
 mod rows_view;
 #[cfg(test)]
 mod slice2_tests;
 #[cfg(test)]
 mod slice3_tests;
+#[cfg(test)]
+mod slice4_tests;
 #[cfg(test)]
 pub(in crate::session) mod tests;
 mod view;
@@ -61,6 +67,8 @@ pub(in crate::session) struct AdjustState {
     crop: Option<crop_bar::CropTarget>,
     /// The AI steps' runs and model states (slice 3).
     ai: ai::AiState,
+    /// The open picture row of the unfolded Image operation (`specs/cb8k` slice 4).
+    rows: std::cell::RefCell<picture_rows::PictureRowsState>,
 }
 
 impl super::Session {

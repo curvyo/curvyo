@@ -1,0 +1,30 @@
+{
+  "name": "Pictures in Image 1",
+  "rows": [
+    {
+      "name": "Clone e1glm7",
+      "open": false,
+      "placed": false,
+      "readable": true,
+      "stale": false,
+      "summary": "Original's · Expert · Floyd"
+    },
+    {
+      "name": "Photo 1",
+      "open": true,
+      "placed": false,
+      "readable": true,
+      "stale": false,
+      "summary": "Expert · Floyd"
+    },
+    {
+      "name": "Photo 1",
+      "open": false,
+      "placed": true,
+      "readable": true,
+      "stale": false,
+      "summary": "Expert · Floyd"
+    }
+  ],
+  "stored_results": null
+}

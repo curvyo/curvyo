@@ -47,6 +47,20 @@
         }
       ],
       "output": true,
+      "pictures": {
+        "name": "Pictures in Image 1",
+        "rows": [
+          {
+            "name": "Photo 1",
+            "open": true,
+            "placed": false,
+            "readable": true,
+            "stale": false,
+            "summary": "Expert · Grey"
+          }
+        ],
+        "stored_results": null
+      },
       "run": {
         "digit": 1,
         "time": "1 min 2 s"

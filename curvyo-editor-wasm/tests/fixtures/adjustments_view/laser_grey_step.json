@@ -173,7 +173,6 @@
     }
   ],
   "restore_enabled": true,
-  "state_line": null,
   "steps": [
     {
       "accessible_name": "Laser grey, Radius 0.40 mm, Colour contrast 60 %",
@@ -212,6 +211,5 @@
       "up": false
     }
   ],
-  "stored_results": null,
   "strength": null
 }

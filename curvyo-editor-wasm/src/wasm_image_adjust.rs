@@ -240,4 +240,24 @@ impl WasmSession {
     pub fn before_after_pixels(&self, half: &str) -> Vec<u8> {
         self.session.before_after_pixels(half)
     }
+
+    /// A press on picture row `index` of the unfolded Image row `op` (its id as JSON text;
+    /// `specs/cb8k` criteria 33, 34): `open` opens it and selects its placement, `!open` folds
+    /// it. Session state, no step. Whether anything changed.
+    pub fn set_picture_row_open(&mut self, op: &str, index: usize, open: bool) -> bool {
+        node(op).is_some_and(|op| self.session.set_picture_row_open(op, index, open))
+    }
+
+    /// The Style tab's read-only pointer as JSON (`PointerView`, `specs/cb8k` criterion 37),
+    /// `null` when it is absent.
+    pub fn adjust_pointer_view_json(&self) -> String {
+        serde_json::to_string(&self.session.adjust_pointer_view())
+            .unwrap_or_else(|_| "null".to_owned())
+    }
+
+    /// The pointer's "Show on laser page" or "Show in Operations" (criterion 37): no step.
+    /// Whether it went anywhere.
+    pub fn show_picture_in_operations(&mut self) -> bool {
+        self.session.show_picture_in_operations()
+    }
 }

@@ -383,14 +383,6 @@ pub fn numbers_text(line: &NumbersLine) -> String {
 /// strip's short name ("Floyd"), Grey with its range from Lowest power to Power.
 fn dither_text(dither: Dither, lowest_tenths: u16, power: PowerPercent) -> String {
     match dither {
-        Dither::Threshold => "Threshold".to_owned(),
-        Dither::Ordered => "Ordered".to_owned(),
-        Dither::FloydSteinberg => "Floyd".to_owned(),
-        Dither::Jarvis => "Jarvis".to_owned(),
-        Dither::Atkinson => "Atkinson".to_owned(),
-        Dither::Stucki => "Stucki".to_owned(),
-        Dither::Halftone => "Halftone".to_owned(),
-        Dither::LineScreen => "Lines".to_owned(),
         Dither::Grey => {
             let (whole, tenth) = (lowest_tenths / 10, lowest_tenths % 10);
             let lowest = if tenth == 0 {
@@ -400,6 +392,25 @@ fn dither_text(dither: Dither, lowest_tenths: u16, power: PowerPercent) -> Strin
             };
             format!("Grey {lowest}–{power} %")
         }
+        other => dither_short_name(other).to_owned(),
+    }
+}
+
+/// The short name of a Dither mode as an Image row's numbers line and a picture's summary show
+/// it ("Floyd", "Lines"; `specs/cb8k` criterion 32); Grey without its range, which is the
+/// operation's.
+#[must_use]
+pub const fn dither_short_name(dither: Dither) -> &'static str {
+    match dither {
+        Dither::Threshold => "Threshold",
+        Dither::Ordered => "Ordered",
+        Dither::FloydSteinberg => "Floyd",
+        Dither::Jarvis => "Jarvis",
+        Dither::Atkinson => "Atkinson",
+        Dither::Stucki => "Stucki",
+        Dither::Halftone => "Halftone",
+        Dither::LineScreen => "Lines",
+        Dither::Grey => "Grey",
     }
 }
 

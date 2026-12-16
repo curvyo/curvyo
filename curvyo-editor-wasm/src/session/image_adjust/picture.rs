@@ -55,9 +55,18 @@ pub(super) fn image_leaf(object: &ObjectSnapshot) -> Option<&ImageSnapshot> {
 }
 
 impl crate::session::Session {
-    /// The picture the Adjustments group is for: exactly one image or image clone selected
+    /// The picture the Adjustments group is for: the open picture row of the unfolded Image
+    /// operation (`specs/cb8k` criterion 33), else exactly one image or image clone selected
     /// (`ux-notes.md` P2), `None` otherwise.
     pub fn adjust_target(&self) -> Option<NodeId> {
+        if let Some((_, row)) = self.open_picture_row() {
+            return Some(row.node);
+        }
+        self.selected_adjust_picture()
+    }
+
+    /// Exactly one image or image clone selected, `None` otherwise.
+    pub(in crate::session) fn selected_adjust_picture(&self) -> Option<NodeId> {
         let [id] = self.selection.ids() else {
             return None;
         };
@@ -166,15 +175,18 @@ impl crate::session::Session {
     }
 
     /// The operation whose Interval the group and Make editable use: the Before and after pick
-    /// when it is one of `operations`, else the first (criteria 29, 60).
+    /// when it is one of `operations` (an opened picture row picks its own, `specs/cb8k`
+    /// criterion 35), else the open row's, else the first (criteria 29, 60).
     pub(super) fn shown_operation<'a>(
         &self,
         operations: &'a [PictureOperation],
     ) -> Option<&'a PictureOperation> {
         let picked = self.image_adjust.pane.operation;
+        let row = self.open_picture_row().map(|(op, _)| op);
         operations
             .iter()
             .find(|op| Some(op.id) == picked)
+            .or_else(|| operations.iter().find(|op| Some(op.id) == row))
             .or_else(|| operations.first())
     }
 

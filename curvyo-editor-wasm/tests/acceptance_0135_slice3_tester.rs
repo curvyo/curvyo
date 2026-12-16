@@ -163,6 +163,18 @@ fn view(s: &Session) -> Value {
     serde_json::from_str(&s.adjustments_view_json()).unwrap()
 }
 
+/// The Stored results line, since `specs/cb8k` slice 4 (criterion 32) the last line of the
+/// Pictures part of the unfolded Image row, no longer in the group; the first row unfolded.
+fn stored(s: &mut Session) -> Value {
+    let ops: Value = serde_json::from_str(&s.operations_view_json()).unwrap();
+    if ops["rows"][0]["unfolded"] != true {
+        let id = serde_json::from_value(ops["rows"][0]["id"].clone()).unwrap();
+        assert!(s.unfold_operation_row(id));
+    }
+    let ops: Value = serde_json::from_str(&s.operations_view_json()).unwrap();
+    ops["rows"][0]["pictures"]["stored_results"].clone()
+}
+
 fn kinds(s: &Session) -> Vec<String> {
     view(s)["steps"]
         .as_array()
@@ -664,15 +676,12 @@ fn c66_remove_stored_result_is_one_step_and_the_picture_is_skipped_until_run() {
     assert!(fx.s.add_adjust_step("ai_denoise"));
     run(&mut fx.s, 0);
     let ran = moves(&mut fx.s);
-    let line = view(&fx.s)["stored_results"]["line"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let line = stored(&mut fx.s)["line"].as_str().unwrap().to_owned();
     assert!(
         line.starts_with("Stored results ") && line.ends_with(" MB of 512 MB"),
         "{line}"
     );
-    assert_eq!(view(&fx.s)["stored_results"]["warns"], false);
+    assert_eq!(stored(&mut fx.s)["warns"], false);
     let n = ulen(&mut fx.s);
     assert!(fx.s.remove_ai_result(0));
     assert_eq!(ulen(&mut fx.s), n + 1);

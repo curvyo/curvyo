@@ -173,7 +173,6 @@
     }
   ],
   "restore_enabled": true,
-  "state_line": null,
   "steps": [
     {
       "accessible_name": "Levels, Black 0 %, White 100 %, Gamma 1.00",
@@ -525,6 +524,5 @@
       "up": true
     }
   ],
-  "stored_results": null,
   "strength": null
 }

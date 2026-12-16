@@ -173,7 +173,6 @@
     }
   ],
   "restore_enabled": true,
-  "state_line": null,
   "steps": [
     {
       "accessible_name": "Crop, Left 0 %, Top 0 %, Width 100 %, Height 100 %",
@@ -424,6 +423,5 @@
       "up": true
     }
   ],
-  "stored_results": null,
   "strength": null
 }
