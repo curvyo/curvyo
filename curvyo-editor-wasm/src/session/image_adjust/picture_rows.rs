@@ -172,7 +172,10 @@ impl Session {
         let changes = self.selection.changes();
         if state.seen != changes {
             state.seen = changes;
-            if let Some(row) = self.selected_row(&rows) {
+            if let Some(row) = self
+                .selected_row(&rows)
+                .filter(|r| self.picture_readable(r.node))
+            {
                 state.open = Some((op, row));
                 state.last.insert(op, row);
             }

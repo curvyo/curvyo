@@ -833,6 +833,18 @@ export function PropertiesPanel({
                         clones={editor.clones}
                         adjust={adjust}
                         sketchInstance={sketchInstance}
+                        onShowPicture={() => {
+                          // The jump (`specs/cb8k` criterion 37): the session opens the row; the
+                          // list selects it, scrolls it into view and the picture row takes the focus.
+                          const op = adjust.showInOperations();
+                          if (op === null) return;
+                          operationTools.reveal(op);
+                          window.requestAnimationFrame(() =>
+                            window.requestAnimationFrame(() =>
+                              document.querySelector<HTMLElement>('[data-picture-row][aria-expanded="true"]')?.focus(),
+                            ),
+                          );
+                        }}
                         onReturnFocus={returnFocus}
                       />
                     </ColourBlocksContext.Provider>

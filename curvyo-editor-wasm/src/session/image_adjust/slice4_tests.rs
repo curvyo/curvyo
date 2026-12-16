@@ -213,11 +213,40 @@ fn c35_the_rows_operation_sets_the_interval() {
         "numbers at the row's Interval"
     );
     assert!(s.before_after_view().subject.ends_with("0.20 mm"));
+    // The pane's pick of the first operation leaves the row's numbers at its own Interval.
+    assert!(s.pick_before_after_operation(first));
+    let picked = s.adjustments_view().unwrap().derived.unwrap();
+    assert_eq!(
+        picked.rows, at_second.rows,
+        "the row's operation wins in the group"
+    );
     assert!(s.make_adjust_editable());
     assert_eq!(
         s.take_adjust_notice().as_deref(),
         Some("Numbers fixed for Image 2, 0.20 mm.")
     );
+}
+
+/// Criterion 35: a row opened by a selection on the canvas uses its operation's Interval, even
+/// after a row of another operation was opened by a press.
+#[test]
+fn c35_a_row_opened_by_the_canvas_uses_its_operation() {
+    let mut s = laser_page();
+    let image = place(&s, 8.0, 4.0);
+    let other = place(&s, 4.0, 4.0);
+    let first = image_op(&mut s, &[image], 0.1);
+    let second = image_op(&mut s, &[image, other], 0.2);
+    s.selection.set(&[image]);
+    assert!(s.pick_adjust_preset("photo"));
+    unfold(&mut s, first);
+    assert!(s.set_picture_row_open(first, 0, true));
+    let at_first = s.adjustments_view().unwrap().derived.unwrap();
+    unfold(&mut s, second);
+    s.selection.set(&[]);
+    s.selection.set(&[image]);
+    let at_second = s.adjustments_view().unwrap().derived.unwrap();
+    assert_eq!(s.open_picture_row().map(|(op, _)| op), Some(second));
+    assert_ne!(at_first.rows, at_second.rows, "numbers at 0.2 mm");
 }
 
 /// The page id of the laser page.
@@ -266,7 +295,7 @@ fn c37_the_pointer_and_its_jump() {
     assert_eq!(button.name, format!("Show in Image 1 on {laser_name}"));
 
     let steps = s.undo_len();
-    assert!(s.show_picture_in_operations());
+    assert_eq!(s.show_picture_in_operations(), Some(op));
     assert_eq!(s.active_page().id, laser);
     assert_eq!(s.panel_content(), curvyo_ui_core::PanelContent::Operations);
     assert_eq!(s.operations.unfolded(), Some(op));

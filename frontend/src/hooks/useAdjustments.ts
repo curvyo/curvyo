@@ -6,7 +6,7 @@ import { PICTURE_ON_CHANGE as ON, type PictureOnChange } from "@/lib/pictureWait
 import type { AiSteps } from "@/lib/aiSteps";
 import type { WasmSession } from "@/lib/editorSession";
 import { type AdjustmentsView, decodeAdjustmentsText, type PresetKey, type StepKindKey } from "@/lib/adjustmentsView";
-import { type OperationId, operationIdText } from "@/lib/operationsView";
+import { decodeOperationId, type OperationId, operationIdText } from "@/lib/operationsView";
 import { type AdjustPointer, decodePointerText } from "@/lib/picturesView";
 
 /** How long the notice of Make editable stays (`ux-notes.md` §5; a preset pick says nothing, §4). */
@@ -72,8 +72,9 @@ export interface AdjustmentsApi {
   /** A press on picture row `index` of the unfolded Image row `op`: opens it (and selects its
    * placement) or folds it (`specs/cb8k` criteria 33, 34). */
   setPictureRowOpen: (op: OperationId, index: number, open: boolean) => boolean;
-  /** The pointer's "Show on laser page" / "Show in Operations" (criterion 37). */
-  showInOperations: () => boolean;
+  /** The pointer's "Show on laser page" / "Show in Operations" (criterion 37): the operation
+   * whose row the host brings into view, `null` when it went nowhere. */
+  showInOperations: () => OperationId | null;
 }
 
 /**
@@ -143,7 +144,7 @@ export function useAdjustments(editor: EditorHandle): AdjustmentsApi {
       pointer,
       setPictureRowOpen: (op, index, open) =>
         act(false, (s) => s.set_picture_row_open(operationIdText(op), index, open), ON.setPictureRowOpen),
-      showInOperations: () => act(false, (s) => s.show_picture_in_operations(), ON.showInOperations),
+      showInOperations: () => decodeOperationId(act("", (s) => s.show_picture_in_operations(), ON.showInOperations)),
     }),
     [view, pointer, act, ai],
   );

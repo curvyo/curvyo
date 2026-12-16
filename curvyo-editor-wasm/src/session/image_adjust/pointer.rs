@@ -162,23 +162,20 @@ impl Session {
 
     /// A press on the pointer's button (criterion 37), no history step: activates the first Image
     /// operation's laser page without moving the view, shows the Operations tab, unfolds the row,
-    /// opens the picture's row and selects its placement there. Whether it went anywhere.
-    pub fn show_picture_in_operations(&mut self) -> bool {
-        let Some(id) = self.selected_adjust_picture() else {
-            return false;
-        };
-        let Some(place) = self.picture_places(id).into_iter().next() else {
-            return false;
-        };
+    /// opens the picture's row and selects its placement there. The operation, for the host to
+    /// bring its row into view and focus the picture row; `None` when it went nowhere.
+    pub fn show_picture_in_operations(&mut self) -> Option<NodeId> {
+        let id = self.selected_adjust_picture()?;
+        let place = self.picture_places(id).into_iter().next()?;
         if !place.active && !self.activate_page_in_place(&place.page) {
-            return false;
+            return None;
         }
         let _ = self.press_panel_tab("operations");
         if !self.reveal_operation_row(place.op) {
-            return false;
+            return None;
         }
         self.selection.set(&[place.row.place]);
         self.open_row(place.op, Some(place.row));
-        true
+        Some(place.op)
     }
 }

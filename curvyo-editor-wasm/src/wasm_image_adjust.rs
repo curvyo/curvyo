@@ -255,9 +255,12 @@ impl WasmSession {
             .unwrap_or_else(|_| "null".to_owned())
     }
 
-    /// The pointer's "Show on laser page" or "Show in Operations" (criterion 37): no step.
-    /// Whether it went anywhere.
-    pub fn show_picture_in_operations(&mut self) -> bool {
-        self.session.show_picture_in_operations()
+    /// The pointer's "Show on laser page" or "Show in Operations" (criterion 37): no step. The
+    /// operation's id as JSON text, empty when it went nowhere.
+    pub fn show_picture_in_operations(&mut self) -> String {
+        self.session
+            .show_picture_in_operations()
+            .and_then(|op| serde_json::to_string(&op).ok())
+            .unwrap_or_default()
     }
 }
