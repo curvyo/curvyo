@@ -512,7 +512,7 @@ fn c26_a_strength_drag_is_one_undo_step_and_cancel_writes_nothing() {
 // ---- criterion 1, 54, 59: the empty stack and Restore original --------------------------------
 
 #[test]
-fn c1_c54_c59_restore_original_gives_the_0123_dots_byte_for_byte() {
+fn c1_c54_c59_restore_original_then_expert_floyd_gives_the_0123_dots_byte_for_byte() {
     for preset in [
         "photo",
         "graphics",
@@ -553,7 +553,7 @@ fn c1_c54_c59_restore_original_gives_the_0123_dots_byte_for_byte() {
 }
 
 #[test]
-fn c59_restore_original_keeps_strength_dither_and_the_tone_fields() {
+fn c59_restore_original_goes_to_laser_auto_at_strength_50_and_keeps_the_tone_fields() {
     let mut fx = setup(&photo16(), 8.0, 8.0, &[0.5], false);
     select_image(&mut fx);
     assert!(fx.s.pick_adjust_preset("dot_raster"));
@@ -1330,7 +1330,7 @@ fn drawn_assets(s: &Session) -> Vec<String> {
 }
 
 #[test]
-fn c15_the_canvas_draws_the_adjusted_picture_and_restore_brings_the_original_back() {
+fn c15_the_canvas_draws_the_adjusted_picture_and_expert_floyd_brings_the_original_back() {
     let mut fx = setup(&photo16(), 8.0, 8.0, &[0.5], false);
     // View: Drawn, so the canvas draws the picture itself (in View: Operations a laser page draws
     // the dots of its Image operation instead, named per build; implementer 2026-11-20).

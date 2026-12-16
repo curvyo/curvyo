@@ -697,3 +697,154 @@ fn review_a_dither_pick_under_each_preset_is_written_and_shown() {
         }
     }
 }
+
+/// A laser page holding `bytes` as an 8 x 8 mm picture in no Image operation, picture selected:
+/// the picture is at default adjustments (criterion 50) and the Select bar's Image press
+/// assigns it (criterion 48).
+fn loose_laser(bytes: &[u8]) -> Fx {
+    let d = Document::new(1);
+    let made = d
+        .add_output_page(NewOutputPage {
+            process: LASER,
+            label: "Laser",
+            profile: None,
+            work_area: DocumentSize::from_mm(400.0, 300.0),
+        })
+        .unwrap();
+    let page = d.pages().into_iter().find(|p| p.id == made.id).unwrap();
+    let o = page.origin;
+    d.add_images(&[NewImage {
+        bytes: Arc::from(bytes),
+        placement: Affine::new(8.0, 0.0, 0.0, 8.0, o.x + 20.0, o.y + 20.0),
+        name: "Photo 1".to_owned(),
+    }])
+    .unwrap();
+    let mut s = Session::open(7, &pack(&d, "cb8k-tester").unwrap()).unwrap();
+    configure(&mut s, &page.id);
+    s.wipe_history();
+    let mut fx = Fx { s, page: page.id };
+    select_picture(&mut fx);
+    fx
+}
+
+// ---- criterion 48: the Select bar's Image press on a picture at default adjustments ------------
+
+#[test]
+fn c48_the_image_press_starts_a_default_picture_on_laser_auto_in_one_undo_step() {
+    for (name, kind, dither) in KINDS {
+        let mut fx = loose_laser(&golden(name));
+        let n = ulen(&mut fx.s);
+        assert!(
+            fx.s.press_operation_kind("image", false).is_some(),
+            "{name}: the picture enters an Image operation"
+        );
+        assert_eq!(
+            ulen(&mut fx.s),
+            n + 1,
+            "{name}: the assignment and its registers are one undo step"
+        );
+        let id = picture_id(&fx.s);
+        select(&mut fx, id);
+        let v = view(&fx.s);
+        assert_eq!(pressed(&v), ["laser_auto"], "{name}");
+        assert_eq!(v["strength"]["value"], 50, "{name}");
+        assert_eq!(
+            v["dither"]["dither"], dither,
+            "{name}: the dither of {kind}"
+        );
+        // One undo takes the assignment and the registers back together.
+        let _ = fx.s.undo();
+        assert_eq!(ulen(&mut fx.s), n, "{name}");
+        assert_ne!(
+            regs(&fx.s, id)["adjustments"]["preset"],
+            "laser_auto",
+            "{name}: the registers are back"
+        );
+    }
+}
+
+#[test]
+fn c48_a_second_assignment_and_a_picture_away_from_default_keep_what_they_have() {
+    // A second assignment writes nothing.
+    let mut fx = loose_laser(&golden("photo"));
+    assert!(fx.s.press_operation_kind("image", false).is_some());
+    let id = picture_id(&fx.s);
+    select(&mut fx, id);
+    let first = regs(&fx.s, id);
+    let n = ulen(&mut fx.s);
+    let _ = fx.s.press_operation_kind("image", false);
+    assert_eq!(regs(&fx.s, id), first, "assigned a second time: unchanged");
+    assert_eq!(ulen(&mut fx.s), n, "and no step is written");
+
+    // A picture with a step is not at default adjustments: its registers stay.
+    let mut fx = loose_laser(&golden("photo"));
+    assert!(fx.s.add_adjust_step("sharpen"));
+    let id = picture_id(&fx.s);
+    select(&mut fx, id);
+    let before = regs(&fx.s, id)["adjustments"].clone();
+    assert!(fx.s.press_operation_kind("image", false).is_some());
+    assert_eq!(
+        regs(&fx.s, id)["adjustments"],
+        before,
+        "a step keeps the registers"
+    );
+
+    // A stored dither is not default either.
+    let mut fx = loose_laser(&golden("photo"));
+    assert!(fx.s.set_picture_dither("stucki"));
+    let id = picture_id(&fx.s);
+    select(&mut fx, id);
+    let before = regs(&fx.s, id)["adjustments"].clone();
+    assert!(fx.s.press_operation_kind("image", false).is_some());
+    assert_eq!(
+        regs(&fx.s, id)["adjustments"],
+        before,
+        "a stored dither keeps the registers"
+    );
+}
+
+// ---- criterion 49: Restore original goes to the Laser (auto) start --------------------------
+
+#[test]
+fn c49_restore_on_a_photo_with_steps_gives_the_laser_auto_start_dots_byte_for_byte() {
+    let mut fx = laser(Some(&golden("photo")), |_, _| {});
+    let id = picture_id(&fx.s);
+    assert!(fx.s.pick_adjust_preset("photo"));
+    assert!(fx.s.add_adjust_step("sharpen"));
+    assert!(fx.s.add_adjust_step("crop"));
+    let n = ulen(&mut fx.s);
+    assert!(fx.s.restore_original_adjustments());
+    assert_eq!(ulen(&mut fx.s), n + 1, "one undo step");
+    assert_eq!(undo_name(&mut fx.s), "Restore original");
+    assert!(
+        !fx.s.restore_original_adjustments(),
+        "a second press is greyed"
+    );
+    let restored = export(&mut fx.s);
+    let regs_after = regs(&fx.s, id);
+    assert_eq!(regs_after["adjustments"]["preset"], "laser_auto");
+    assert_eq!(regs_after["adjustments"]["strength"], 50);
+    assert_eq!(
+        regs_after["adjustments"]["steps"].as_array().unwrap().len(),
+        0,
+        "the stack is empty"
+    );
+    // The Laser (auto) start of the same picture, reached by a pick on a fresh copy.
+    let mut fresh = laser(Some(&golden("photo")), |_, _| {});
+    assert!(fresh.s.pick_adjust_preset("laser_auto"));
+    assert_eq!(
+        restored,
+        export(&mut fresh.s),
+        "the dots after Restore are those of criterion 19, byte for byte"
+    );
+    let _ = fx.s.undo();
+    assert_eq!(
+        regs(&fx.s, id)["adjustments"]["steps"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2,
+        "undo brings the two steps back"
+    );
+    assert_eq!(regs(&fx.s, id)["adjustments"]["preset"], "photo");
+}

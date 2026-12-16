@@ -429,7 +429,7 @@ fn c27_a_pick_keeps_the_fields_its_preset_does_not_name_and_expert_writes_only_t
     assert_eq!(s.edit_picture_dither_field("screen_angle", 20.0), Ok(true));
     let op_before = options_of(&s, op);
 
-    // Photo names only the mode (Jarvis): Threshold, size and angle are kept.
+    // Photo names only the mode (Atkinson, cb8k customer review): Threshold, size and angle are kept.
     assert!(s.pick_adjust_preset("photo"));
     let dth = dither_of(&s, p);
     assert_eq!(dth["mode"], "atkinson");
@@ -637,7 +637,7 @@ fn c22_a_grey_picture_burns_with_the_lowest_power_of_each_operation() {
 // ---- criterion 59: Restore original removes the dither ----------------------------------------
 
 #[test]
-fn c59_a_stored_dither_alone_enables_restore_which_removes_it_and_gives_the_0123_dots() {
+fn c59_a_stored_dither_alone_enables_restore_which_gives_the_laser_auto_start() {
     let plain = alone(0.5, |_, _| {});
     let (d, m, o) = laser_doc();
     let p = picture(&d, o, 20.0, "Photo 1");
@@ -668,6 +668,11 @@ fn c59_a_stored_dither_alone_enables_restore_which_removes_it_and_gives_the_0123
         Some("Restore original")
     );
     assert_eq!(dither_of(&s, p), kind_dither, "the kind's dither (cb8k 49)");
+    assert_eq!(
+        dots(&gcode(&mut s), 20.0, 0.5, 16),
+        dots(&gcode(&mut fresh), 20.0, 0.5, 16),
+        "cb8k 49: the dots after Restore are those of the Laser (auto) start"
+    );
     assert_eq!(regs(&s, p)["adjustments"]["preset"], "laser_auto");
     assert_eq!(view(&s)["restore_enabled"], false);
     assert_eq!(options_of(&s, op), op_before, "operation untouched");
