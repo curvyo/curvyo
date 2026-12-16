@@ -22,11 +22,11 @@ Part A, the bug (first, own commit):
 - [ ] A5 (28) CPU-time budget test: not written in this run (see report).
 
 Part B, the plus:
-- [ ] B1 (1, 2, 3, 20) `add_page_origin` public; `add_page_slot_json()`; Rust tests with 1, 2, 8 pages
+- [x] B1 (1, 2, 3, 20) `add_page_origin` public; `add_page_slot_json()`; Rust tests with 1, 2, 8 pages
   and a wrapped row, `null` without a page.
-- [ ] B2 (1, 4, 5, 17, 19) `AddPagePlus` in `PageFrames`: size and hide rules (pure function with unit tests).
-- [ ] B3 (6 to 9, 18) kind picker from the same list and `storedKind` as `AddPageGroup`; keys.
-- [ ] B4 (10 to 14) pick calls `add_page_of_kind`; stores the kind.
+- [x] B2 (1, 4, 5, 17, 19) `AddPagePlus` in `PageFrames`: size and hide rules (pure function with unit tests).
+- [x] B3 (6 to 9, 18) kind picker from the same list and `storedKind` as `AddPageGroup`; keys.
+- [x] B4 (10 to 14) pick calls `add_page_of_kind`; stores the kind.
 
 ## Validation
 
@@ -40,3 +40,7 @@ and `npx tsc -b --noEmit`. Criteria 15, 16: no export or format code is touched.
 | 21, 22, 24 | `output/tests/drag_picture_tests.rs` |
 | 27 | `drag_picture_tests::criterion_27_*` |
 | 23 | `image_adjust/look_tests.rs::a_drag_keeps_the_adjusted_look_*` |
+| 2, 3 | `tests/acceptance_7v46_slot.rs` (1 to 14 pages, wrap, delete) |
+| 20 | `tests/acceptance_7v46_budget.rs` (nightly; asserts in release) |
+| 1, 4, 6, 7, 9, 10 (rules) | `frontend/tests/addPagePlus.test.ts` |
+| 5, 8, 12 to 14, 17 to 19 | browser only: not run in this slice (see report) |

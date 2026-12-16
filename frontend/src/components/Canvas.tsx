@@ -10,6 +10,7 @@ import { Link, Unlink } from "lucide-react";
 import { SMALL_GLYPH } from "@/components/ui/looks";
 import { type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
+import type { AddPageSource } from "@/components/AddPagePlus";
 import { PageFrames } from "@/components/PageFrames";
 import { FixtureLabels } from "@/components/FixtureLabels";
 import { PickOverlay } from "@/components/PickOverlay";
@@ -86,6 +87,8 @@ interface CanvasProps {
   onToggleOperationsView?: (page: string) => void;
   /** The Toolpath view toggle beside it (`specs/0029` criterion 8). */
   onToggleToolpathView?: (page: string) => void;
+  /** The Add page plus at the next page's place (`specs/7v46-add-page-plus`). */
+  addPage?: AddPageSource;
 }
 
 /**
@@ -111,6 +114,7 @@ export function Canvas({
   fitCue = null,
   onToggleOperationsView,
   onToggleToolpathView,
+  addPage,
 }: CanvasProps) {
   const penCue = usePenCue(editor);
   // The Focus point mode (`specs/0118` W57): a primary click sends a go to point and selects
@@ -357,7 +361,7 @@ export function Canvas({
         />
 
       </NodeContextMenu>
-      {showPageFrames && <PageFrames getSession={editor.getSession} dropTarget={editor.moveBadges.dropTarget} onToggleOperationsView={onToggleOperationsView} onToggleToolpathView={onToggleToolpathView} />}
+      {showPageFrames && <PageFrames getSession={editor.getSession} dropTarget={editor.moveBadges.dropTarget} onToggleOperationsView={onToggleOperationsView} onToggleToolpathView={onToggleToolpathView} addPage={addPage} />}
       {showPageFrames && <PlacedPageTags getSession={editor.getSession} />}
       {showPageFrames && <FixtureLabels getSession={editor.getSession} />}
       {showPageFrames && <PickOverlay getSession={editor.getSession} />}

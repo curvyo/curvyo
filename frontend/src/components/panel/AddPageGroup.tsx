@@ -7,12 +7,14 @@ import { Tooltip } from "@/components/ui/tooltip";
 import type { MachineProfileRow } from "@/hooks/useWorkbenches";
 import type { PageKindEntry } from "@/workbenches/registry";
 import { glyphOf } from "@/workbenches/iconNames";
+import { chosenMachine } from "@/lib/addPagePlus";
 import { SEGMENT_ITEM, SEGMENT_STRIP } from "@/components/ui/looks";
 
-/** Where the kind last added on this computer is kept (UX notes §2, per OS user, not the file). */
+/** Where the kind last added on this computer is kept (UX notes §2, per OS user, not the file);
+ * the canvas plus's picker reads and writes it too (`specs/7v46-add-page-plus` criterion 9). */
 const KIND_KEY = "curvyo.addPage.kind";
 
-function storedKind(): string | null {
+export function storedKind(): string | null {
   try {
     return window.localStorage.getItem(KIND_KEY);
   } catch {
@@ -20,7 +22,7 @@ function storedKind(): string | null {
   }
 }
 
-function storeKind(kind: string) {
+export function storeKind(kind: string) {
   try {
     window.localStorage.setItem(KIND_KEY, kind);
   } catch {
@@ -62,10 +64,7 @@ export function AddPageGroup({
   );
   const listOf = (id: string) => familyProfiles?.[id] ?? laserProfiles;
   const profiles = listOf(kind);
-  const chosenOf = (id: string) => {
-    const list = listOf(id);
-    return (list.find((p) => p.chosen) ?? list[0])?.id ?? "";
-  };
+  const chosenOf = (id: string) => chosenMachine(listOf(id))?.id ?? "";
   const [picked, setPicked] = useState<Record<string, string>>({});
   const profile = picked[kind] ?? chosenOf(kind);
   const setProfile = (id: string) => setPicked((old) => ({ ...old, [kind]: id }));
