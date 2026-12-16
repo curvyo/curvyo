@@ -1,6 +1,6 @@
 # Canonical machine interface: one G-code language into the connector, dialects in one place
 
-Status: Draft (concept, 2026-12-15; nothing buildable. A spike decides first, after PR #685 merges; Fragen v003, j9h1, w2m7, ph7q, 2sqz open with defaults)
+Status: Draft (concept, 2026-12-15, revised 2026-12-16 after the customer's answers and a review he passed on; nothing buildable. A spike decides first, after PR #685 merges and on his word)
 Priority: Could (Should once a second live G-code controller kind is scheduled)
 Origin: Customer, 2026-12-15 ("only an idea for now: plan it in theory, refine it, play it through, carry it out later if it fits"). The measurements are the architect's; every design choice below is **(Proposal)**.
 
@@ -32,6 +32,12 @@ relays, PWM; cameras, air pump, lights) → GRBL, LinuxCNC, Smoothieware ...
 | Wire | `Dialect {gcode, hpgl, gpgl}` + `JobMode {laser, spindle}`; a job is text | closed, GRBL-shaped (1n95 row 8) |
 | Download | `curvyo-editor-wasm/src/session/cnc/export.rs` calls `write_gcode` **in wasm** | a pure core crate already serves the SD-card case |
 
+The sizes above are of 2026-12-15. Main has moved since (`cnc-core/src/gcode` gained `writer.rs`, `header.rs`,
+`changer_write.rs` and `setup_change.rs`); the spike measures again before it starts. A review of 2026-12-16 read the
+same code and agrees on two points: the CNC writer is already well abstracted (`rules.rs`: `ChangeStyle`, `DrillStyle`,
+`DwellUnit`), so it is **extracted, never rewritten**, and the cost sits in the writer edges row; the restart is real
+GRBL-shaped control logic (`modal` defaults, planner blocks in `machine/restart.rs`), so it is not a renaming of line ids.
+
 Three facts drive the verdict:
 - The dialect layer is small and already table-driven.
 - Resume already works on text today, without any typed stream.
@@ -40,28 +46,29 @@ Three facts drive the verdict:
 
 ## Verdict (Proposal)
 
-> Customer, 2026-12-16 (Frage ete8 A): the target is wider than this verdict. The writers of **all** families move
-> (lasers, mills, plotters, Ruida-class lasers and, if it fits, embroidery), family by family, G-code first; the generators
-> stay in Curvyo. The sections "Families outside the canonical form" and "Slices" below were written before this answer
-> and are to be revised after the spike, which still covers G-code only and judges embroidery in its write-up.
+Two decisions, kept apart (customer, Frage ete8 A, 2026-12-16; the review of the same day asked for the split):
+- **Where the writers live.** The writers of **all** families move into the connector repository, family by family,
+  G-code first: lasers, mills, plotters, Ruida-class lasers and, if it fits, embroidery. The generators stay in Curvyo.
+- **What the canonical form covers.** RS274/NGC is the canonical form of the **G-code families only**. Every other family
+  keeps a job type of its own (a plotter path list, a stitch list, a Ruida job). There is no universal machine language.
 
-**Do part of it, in stages, and only if the spike passes.**
+**Do it in stages, and only if the spike passes.**
 1. Keep the job **generators** (document to moves) in the app, as 1n95 decided.
-2. Move the **writers** (moves to dialect text) into one pure, wasm32-buildable crate in the connector repository. The app
+2. Move the **writers** (moves to machine language) into pure, wasm32-buildable code in the connector repository. The app
    links it for export, download and preview; the connector links it for streaming. One place, two callers.
-3. Build all of it together with the first non-GRBL controller that takes jobs (LinuxCNC per Frage 8dpk; its link exists
-   since #685). Until then, canonical text on the wire adds a parse step and buys nothing.
-4. Plotters, embroidery, Ruida, Epilog, xTool and cameras stay outside the canonical form.
+3. Build the G-code part together with the first non-GRBL controller that takes jobs (LinuxCNC per Frage 8dpk; its link
+   exists since #685). Until then, canonical text on the wire adds a parse step and buys nothing.
+4. The other families follow one at a time, each when a machine of that family is scheduled. Cameras stay with 785t.
 
-Don't do it if a kill criterion hits or no second G-code controller ever takes jobs: then it is two-repository churn for
-2,500 lines that work today.
+Don't do the G-code part if a kill criterion hits or no second G-code controller ever takes jobs: then it is
+two-repository churn for 2,500 lines that work today. The writers of the other families can still move without it.
 
 ## What lives where (target)
 
 | Part | Holds | Does not hold |
 |---|---|---|
 | App (family `-core` crates, editor) | generators: document, operations, toolpaths, raster rows, tool runs → a **canonical program**; the profile as the maker's intent; preview drawing | dialect words, tool-change style, which output drives the air pump |
-| Translator crate (connector repo, `forbid(unsafe_code)`, wasm32; name and ADR at slice 1) | the canonical program type, its text form (writer and parser), the dialect tables (12 CNC tables, 2 laser formats), translation canonical → dialect text with a **line map**, the canonical subset's checks | I/O, the document, materials, tools as a library, anything of a family's generator |
+| Formats crate (connector repo, `forbid(unsafe_code)`, wasm32; name and ADR at slice 1), one module per family **(Proposal)**: `gcode` first, later `hpgl`, `gpgl`, `ruida`, `embroidery` | per family its job type and its writers. For `gcode`: the canonical program type, its text form (writer and parser), the dialect tables (12 CNC tables, 2 laser formats), translation canonical → dialect text with a **line map**, the subset's checks | I/O, the document, materials, tools as a library, anything of a family's generator, a type shared between families |
 | Connector (`-core`, `-io`, `-server`) | streaming, modal state and restart on the canonical program, tool-change strategy at run time, outputs and hooks, cameras (785t) | dialect tables of its own (it calls the crate) |
 | Machine database | per machine: controller kind, dialect key, tool-change kind, outputs present (data with source) | code |
 
@@ -80,41 +87,68 @@ expanded moves. A stream at the CMF level would lose the
 cycle, so the translator could no longer write it. The input level keeps the cycle, and expanding it is easy; recovering it
 is not.
 
-**Form (Frage j9h1).** Two forms of one program:
-- a typed program in the crate: blocks of typed words;
-- an exact text form: an RS274/NGC subset in the LinuxCNC spelling, which round-trips byte for byte.
+**Form (Frage j9h1 A; made precise after the review of 2026-12-16, Proposal).** The **typed program is the model**; the
+text is its spelling for exchange. They say the same and need not be built alike.
+- The typed program is a list of instructions that name what happens, never which word says it: a move (traverse, feed,
+  arc), a dwell, a **drill cycle** (plain or peck), a **tool change**, spindle on and off, **laser power**, coolant, an
+  **output change**, a probe, a work-zero set, a pause, the end. The exact list is fixed in the spike and holds nothing
+  the subset below cannot spell.
+- The text form is an RS274/NGC subset in the LinuxCNC spelling. Each instruction has one spelling and is one text
+  block, so both forms share the block index. A written program parses back to an equal program; foreign text is
+  normalised on the way in (it need not come back byte for byte).
 
-The app builds the typed program in process, so there is no parse step. A third-party program sends text.
+The app builds the typed program in process, so there is no parse step. A third-party program sends text. Borrowing the
+meaning of `G43`, `G54`, `G81`, `G83` and `G98` ties the form to RS274/NGC; that is the customer's choice (close to NIST)
+and what makes a hand-written LinuxCNC file run. With the typed program as the model, a later spelling can change
+without the model changing.
 
-**The subset.**
+**The subset (the text spelling).**
 - `G0 G1 G2 G3`, `G4 P` (seconds), `G17`, `G21`, `G90 G91`, `G91.1`, `G94`, `G54` to `G59`, `G40`, `G43`, `G49`, `G64 P`,
   `G80`, `G81`, `G83`, `G98`, `G38.2`, `G10 L20`.
 - The canonical preamble is `G21 G90 G17 G94` only. Today's `G40 G49 G80` and `G64 P0.01` (LinuxCNC, Masso) come from
   those dialect tables. A `G64` sent to a dialect without it is dropped with a warning.
-- `M0 M1 M2 M30`, `M3 M4 M5` with `S`, `T<n> M6`, `M7 M8 M9`, `M62` to `M68`, comments in parentheses.
+- `M0 M1 M2 M30`, `M3 M4 M5` with `S`, `T<n> M6`, `M7 M8 M9`, `M62` to `M65`, `M67`, `M68`, comments in parentheses.
+  `M66` (wait on an input) is not in the subset: it is no output and nothing uses it.
 - Everything else is refused with its line, never dropped silently: O-words, variables, expressions, subroutines, `M100`
   to `M199`.
 
-**Declared Curvyo extensions.** At most four; more is kill criterion K3.
-- **E1** A header line `(curvyo canonical 1)`.
+**Declared Curvyo extensions.** Places where the text means something RS274/NGC does not say. Four today; a fifth is
+reported to the customer with the reason (K3), never added silently.
+- **E1** A header line `(curvyo canonical 1)`, the version of the form (see "Versions").
 - **E2** Laser: `M3` means constant power and `M4` dynamic power, as in GRBL laser mode. `S` is per mille of the
   machine's maximum, and the translator scales it to the controller's `S` range. NIST has no laser concept.
-- **E3** `M62` to `M68` take **logical** output numbers, which the machine config maps (point 4).
+- **E3** `M62` to `M65`, `M67` and `M68` take **logical** output numbers, which the machine config maps (point 4).
 - **E4** `T<n> M6` means "this tool next". The translator or the connector picks the strategy: a native `M6`, a
   host-managed hold with the guide of #685, or a file split. This replaces today's per-dialect `ChangeStyle` choice made at
   export.
 
-**Resume (what it needs).**
-- Ids per instruction: the **block index** of the canonical program is the instruction id. The translator returns a map
-  from dialect line to block (today's `move_lines` does this for CNC).
+**Resume (what it needs).** Knowing which block a sent line came from is not enough to begin again safely. Three things
+are kept apart:
+- **Source block:** the index of the instruction in the canonical program. It is the instruction id.
+- **Output line:** what the controller was sent. The translator returns a map from output line to source block (today's
+  `move_lines` does this for CNC).
+- **Restart point:** a block at which a job may begin again. The translator marks them; the map carries the mark.
+  - A move, and a drill cycle as a whole, is one: an expanded `G83` begins again at its first line, which drills the
+    hole again from the top through air.
+  - There is none **inside** a tool change or a probe. The restart point is the block before it, and the connector asks
+    for the tool and its length again (the guide of #685) and probes again; it never assumes the interrupted step ended.
+  - An output change is one; the restart sets every output to its state at that block before the first move.
+
+Which restart point is used depends on **what the controller did**, never on the map alone: the last acknowledged line,
+less what may still sit in the controller's planner (today's `restart_line` and `machine/restart.rs`, built on GRBL's
+planner blocks), then back to the nearest restart point. That rule is per controller kind and lives in the connector,
+outside the canonical form. A controller that cannot say what it executed gets the start of the operation, or no restart.
+After an alarm, a reset or a lost link the machine state is unknown and today's rules stay (0118 criteria 38 and 39:
+refused with "Alarm", "Not homed" or "Work offset changed" until the machine is homed and stands on the same offset);
+canonical changes nothing there.
+
+Further:
 - Modal state at instruction N: a canonical interpreter of the subset, which is today's `modal::before` generalised from
   GRBL's defaults to the subset.
-- Restart: as today (`restart_line`, back over the controller's planner blocks), counted in blocks. A block that expands to
-  several dialect lines (`G83` for GRBL) restarts at its first line.
 - Source object ids: optional, as a list beside the text in the job message (`ops: [{id, first_block}]`), never inside
   the G-code. A third party may leave it out.
 - Today's restart already works on dialect text. A typed wire is therefore **not required** for resume. What canonical
-  adds is one interpreter for every controller instead of one per dialect.
+  adds is one interpreter and one set of restart points for every controller instead of one per dialect.
 
 ## Download and SD card (point 2)
 
@@ -126,27 +160,59 @@ The app builds the typed program in process, so there is no parse step. A third-
 
 Recommendation **A** (Frage w2m7). B contradicts the customer's own SD-card case.
 
-## Families outside the canonical form (point 3)
+**Versions.** A linked the same code into two programs, so three things can be of different age: the translator in the
+app, the translator in the running connector, and the machine database. Each has one number, and two of them exist:
+- the **canonical form**: the `1` of the header line E1; a new instruction or extension raises it;
+- the **formats crate**: its release tag, which the app pins (as for vectrace) and the connector reports in `Welcome`;
+- the **machine database**: its `schema` (1n95, ADR 5wxg), synchronised by release.
 
-HPGL and GPGL plotters, embroidery files and Ruida, Epilog and xTool stay **family job formats**: their generator lives in
-the app, and the connector takes the format by name (1n95 slice E). None of them is RS274. Bending them into a G-code
-superset would be the universal machine abstraction that CLAUDE.md §6 forbids. RayForge's "template per command" for new
-G-code laser controllers (1n95, RayForge section) becomes dialect tables in the translator crate: the same idea, in one
-place.
+A machine entry names its dialect by key. An app whose linked crate does not know the key, or a connector that does not,
+says so and writes nothing: "This machine needs a newer Curvyo" (or connector) at export and at send. It never falls back
+to another dialect. The connector lists the dialect keys and canonical versions it takes in its capabilities (1n95
+slice B).
+
+## The other families (point 3)
+
+HPGL and GPGL plotters, embroidery files and Ruida, Epilog and xTool are not RS274 and are not bent into it: a G-code
+superset for them would be the universal machine abstraction that CLAUDE.md §6 forbids. What changes with Frage ete8 A
+is **where their writers live**, never their language:
+- Each family gets a job type of its own in the formats crate (a plotter path list, a stitch list, a Ruida job) and its
+  writers beside it. Curvyo's generator ends in that type; the connector takes it by format name (1n95 slice E).
+- Moving a family is the same extraction as for G-code: today's writer (HPGL 125, GPGL 94, CutCutGo 171 lines;
+  embroidery 2,637) moves with its goldens, byte for byte, and the family's generator types are cut from its edge.
+- A family moves when a machine of it is scheduled. Ruida, Epilog and xTool have no code yet; their writers are written
+  in the connector repository from the start (1n95 slices H to J).
+- Embroidery is the doubtful one: its seven writers are file formats with no machine link. The spike's write-up says
+  whether moving them gains anything.
+
+RayForge's "template per command" for new G-code laser controllers (1n95, RayForge section) becomes dialect tables in
+the `gcode` module: the same idea, in one place.
 
 ## Outputs, devices, camera (point 4)
 
-- **Inside a job (Frage 2sqz):** `M62`/`M63` (digital, synchronised with motion), `M64`/`M65` (immediate), `M66` (wait on
-  input) and `M67`/`M68` (analog), with logical numbers. This is LinuxCNC's meaning, verified in the LinuxCNC M-code docs.
-  The machine config maps each logical output to one of:
+- **Inside a job (Frage 2sqz):** `M62`/`M63` (digital, synchronised with motion), `M64`/`M65` (digital, immediate) and
+  `M67`/`M68` (analog, synchronised and immediate), with logical numbers. This is LinuxCNC's meaning, verified in the
+  LinuxCNC M-code docs. The machine config maps each logical output to one of:
   - a controller pin: grblHAL lists `M62` to `M68` "if driver or plugins support them" (verified in the grblHAL wiki; per
     board **unverified**);
   - a coolant word (`M7`/`M8`, NIST v3 section 3.6.4);
-  - a **connector hook** (ADR gy9m, qg91). The translator writes today's `(curvyo addon <id> <value>)` marker, or the
-    connector switches the hook when it reaches that block.
+  - a **connector hook** (ADR gy9m, qg91): a program the connector calls, for example a USB-HID relay on the
+    Raspberry Pi. The translator writes today's `(curvyo addon <id> <value>)` marker.
 
   Today's `AirOut::{Analog, Marker}` is exactly this mapping for one device. An exported file for a controller without the
   pin carries the marker and a header warning, as today.
+- **When an output switches.** A line the controller has acknowledged is not a move it has finished, so the two kinds
+  of mapping differ, and the config says which one an output has. Two classes, no more **(Proposal)**:
+  - **with the motion:** a controller pin or coolant word; the controller switches it in step with its own planner.
+  - **between moves:** a hook. The connector never fires it on sending a line. As today (qg91 criterion 49) the writer
+    puts `G4 P0` before the marker, the connector holds the marker until that dwell's `ok`, then runs the hook, so the
+    machine stands still for it. A hook can therefore not switch in the middle of a cut; a job that needs that on a
+    hook-mapped output gets a warning at send and at export.
+- **When things go wrong.** Each hook-mapped output has a safe value (off unless the config says otherwise). The
+  connector sets it when a job ends, is aborted or stops on an alarm, when the controller's link is lost, and once at
+  its own start (today: `end` after every job with its result, and `end stopped` at start, qg91 criterion 54). This
+  matters for an air pump or an extractor, less for a light. What a controller pin does on alarm or reset is the
+  controller's own and is **unverified** per board.
 - **Outside a job:** lights or a relay switched by hand go as one protocol message (owner only, motion rules of #685).
   They are never G-code.
 - **Camera:** not part of the canonical form; 785t (PR #697) owns it. They meet in the connector repository (785t's
@@ -170,29 +236,47 @@ place.
 
 ## Spike (point 6)
 
-Branch `spike/canonical-gcode` from main **after #685 merges**. It is never merged. About two implementer days (estimate).
-1. A 13th CNC "dialect", `canonical`: the subset's spelling (`G21 G90 G17 G94` preamble, `T<n> M6`, canned cycles, helical
-   arcs), E1 and E4, and the job tool table beside it. A canonical writer for the laser job: E1 to E3; this also shows how
-   much of the ramp and tick writers is generator code.
-2. A throwaway translator: parse the canonical text, then write it with the existing dialect tables and a machine config.
+Branch `spike/canonical-gcode` from main **after #685 merges**. It is never merged. About three implementer days
+(estimate). Two stages, measured and written up apart, because they carry different risks: is **extracting the writers**
+hard, or is it the **new protocol**? (Order as the review of 2026-12-16 proposed.)
+
+**Stage 1: the writers behind the typed program.** No text form, no parser, no wire.
+1. The typed program (the instruction list above) and a job tool table. The CNC generator's `CncJob` and the laser `Job`
+   are converted into it; this also shows how much of the laser ramp and tick writers is generator code.
+2. Today's writers (the move loop, the 12 dialect tables, the two laser formats) read the typed program and a machine
+   config instead of the family types.
 3. **Parity from the same input, never fixture against fixture.** The goldens of different dialects come from different
    jobs (names, tools). For the `CncJob` of each of the 60 CNC fixtures and each of the 12 dialects, today's `write_gcode`
-   must equal `translate(canonical(job))`. For each of the 85 laser `.gcode` fixtures, `write_grbl`/`write_grbl_air` must
-   equal the translation to `grbl` and `grblhal`. GRBL and LinuxCNC first.
-4. **Resume.** On the virtual GRBL, interrupt three fixtures (`two_parts`, `tool_change`, a laser raster) at every block N.
-   Restart via the block map and compare with today's `restart_line` and `modal::before` on the dialect text.
-5. **Cost.** Thread CPU time (CLAUDE.md §5) of canonical write, parse and translate, against today's write, on the largest
+   must equal the new path byte for byte; likewise `write_grbl`/`write_grbl_air` for the 85 laser `.gcode` fixtures.
+   GRBL and LinuxCNC first. Result: K1, K2, and the list of family types still needed at the edge.
+
+**Stage 2: the text form, the wire and the restart.**
+4. The text writer and parser of the subset with E1 to E4; a written program parses back equal.
+5. **Resume.** On the virtual GRBL, interrupt three fixtures (`two_parts`, `tool_change`, a laser raster) at every
+   output line, so also **inside** an expanded drill cycle, a tool change and a probe. Restart at the restart point and
+   compare with today's `restart_line` and `modal::before` on the dialect text. Once more with the machine state unknown
+   (alarm, reset): the restart must be refused or ask exactly as today.
+6. **Cost.** Thread CPU time (CLAUDE.md §5) of canonical write, parse and translate, against today's write, on the largest
    laser raster fixture and on `cnc_grbl_adaptive`.
+
+**What "the same" means.** Byte parity is the measure of the move: it proves nothing changed by accident. It is not the
+measure of a good interface, since two different files can do the same work. Where bytes differ, both texts run through
+the virtual GRBL and the modal interpreter, and what is compared is what the machine does: the moves with feed and
+power, the tool at every move, the outputs at every move. A difference only in comments, blanks or word order is listed
+and allowed after the move; a difference in what the machine does is K1.
 
 **Kill criteria.**
 
 | # | Criterion | What happens if it hits |
 |---|---|---|
-| K1 | A motion, power or tool word differs, and the dialect table plus the config cannot fix it | the idea dies; 1n95 stays as is |
-| K2 | Parity needs Curvyo-shaped data beyond the job tool table and `ops` (operation settings, role, material, tool library) | the writers stay in the app |
-| K3 | More than the four extensions E1 to E4 are needed | the text form is not canonical: drop j9h1 A, keep the typed crate API only |
-| K4 | Restart by block is worse than today's (an earlier safe line, or a different modal state) for any N | resume stays on dialect text |
+| K1 | What the machine does differs (a move, a feed, power, a tool, an output), and the dialect table plus the config cannot fix it | the idea dies; 1n95 stays as is |
+| K2 | Parity needs Curvyo-shaped data beyond the job tool table and `ops` (operation settings, role, material, tool library) | the G-code writers stay in the app |
+| K3 | The text needs a fifth extension | no automatic kill: the customer gets the list and the reason, and decides between one more extension and keeping the typed crate API only (text for foreign programs dropped) |
+| K4 | Restart by restart point is worse than today's for any interrupted line: an earlier point than needed, a different modal state, or a restart offered inside a tool change or probe | resume stays on dialect text |
 | K5 | The canonical path costs more than 2x today's write | the app passes the typed program in process; text is only for foreign programs |
+
+A real machine needs more than the virtual GRBL shows: interrupts inside expanded steps on hardware are a criterion of
+slice 1, not of the spike.
 
 ## Slices (after the spike and the Fragen; each one PR the customer can try)
 
@@ -211,11 +295,15 @@ The slices:
      `SubmitChangePlan` names blocks;
    - modal state and restart on blocks;
    - also `curvyoctl send part.ngc` (a hand-written LinuxCNC-style file) on the virtual GRBL.
-2. **Outputs.** `M62` to `M68` with logical outputs; the air pump re-expressed through them (old markers still accepted);
-   one relay or light on a hook, switchable by hand in the Machine pane.
+2. **Outputs.** Logical outputs (`M62` to `M65`, `M67`, `M68`) with their timing class and safe value; the air pump
+   re-expressed through them (old markers still accepted); one relay or light on a hook, switchable by hand in the
+   Machine pane.
 3. **Smoothie and Duet jobs**, each as one more dialect and link, in 8dpk's order.
 4. **Further G-code laser dialects** (Smoothie, FluidNC, Marlin-like) as dialect tables, when a laser of that kind is
    scheduled (1n95's RayForge idea, in the crate).
+5. **The other families' writers** (Frage ete8 A), one slice per family, each with a machine of that family the customer
+   can try: plotters (HPGL, GPGL, CutCutGo) with their first live plotter; Ruida, Epilog and xTool as 1n95 slices H to
+   J, written in the connector repository from the start; embroidery only if the spike's write-up says it gains.
 
 ## Relation to other specs
 
@@ -230,8 +318,9 @@ The slices:
     writers do not;
   - ADR g7d3: a reader's note on the new location;
   - ADR 0064: a note on where the writers now live.
-- Slices that shift: none move earlier. D and B are prerequisites. H to J are unaffected (not RS274). Slice 1 here is
-  the live LinuxCNC that 1n95 leaves to 3q0n slice 10.
+- Slices that shift: none move earlier. D and B are prerequisites. H to J keep their own formats (not RS274); their
+  writers are written in the connector repository (slice 5 here). Slice 1 here is the live LinuxCNC that 1n95 leaves to
+  3q0n slice 10.
 
 **3q0n / PR #685:**
 - Nothing in `connector-core`, `laser-core/src/job_write*` or `cnc-core/src/gcode` is touched before the merge. #685
@@ -305,7 +394,9 @@ language (a G-code dialect, HPGL, Ruida bytes, a stitch file); (3) the transport
 ## Out of scope
 
 - Generators, materials, tools, test grids and anything of the document in the connector (1n95 stands).
-- HPGL, GPGL, embroidery, Ruida, Epilog, xTool in the canonical form; a machine trait or universal abstraction (§6).
+- HPGL, GPGL, embroidery, Ruida, Epilog, xTool spelled as RS274/NGC, or one job type for several families; a machine
+  trait or universal abstraction (§6). Their **writers** are in scope (Frage ete8 A, slice 5); their language is not.
+- `M66` and any other input wait inside a job; an output that a hook must switch in the middle of a move.
 - G-code import into the editor; macros, O-words, variables, subroutines; camera functions in G-code (785t).
 - Any change before #685 merges, beyond the spike branch after it.
 
@@ -314,6 +405,9 @@ language (a G-code dialect, HPGL, Ruida bytes, a stitch file); (3) the transport
 - LinuxCNC `canon.hh` (404 at the given path, not read). NIST v3 lists and section numbers are from the PDF outline only.
 - Inferred, not read: NIST expands canned cycles into feeds (chapter 4 has no cycle function); v3 has no `M62` to `M68`
   (section 3.6 lists none; Table 7's body not seen).
+- What a controller output does on alarm, reset or a lost link, per controller and board.
+- The review of 2026-12-16 is a second reading, passed on by the customer; its two code findings were checked on main
+  (`rules.rs`, `writer.rs`, `modal.rs`, `machine/restart.rs` exist as it says), nothing more.
 - Per board: grblHAL `M62` to `M68` and native `M6`; controller words beyond today's dialect files; laser `S` scale on
   LinuxCNC; the background notes' firmware claims (Redline `T31 M6`, MASSO laser mapping).
 
