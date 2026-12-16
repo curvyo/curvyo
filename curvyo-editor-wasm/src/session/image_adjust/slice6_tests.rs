@@ -96,8 +96,9 @@ fn c48_reuse_tick_and_number_key_start_on_laser_auto() {
     assert_eq!(preset(&s, fourth).as_deref(), Some("laser_auto"));
 }
 
-/// Criterion 48: a picture not at default adjustments, a second assignment, a clone and another
-/// kind of operation write no register.
+/// Criterion 48: a picture not at default adjustments, a second assignment and another kind of
+/// operation write no register; a clone of an untouched original gets the start as its own set
+/// and the original keeps its registers (criterion 48 amendment, customer 2026-12-16).
 #[test]
 fn c48_what_does_not_start_on_laser_auto() {
     let mut s = laser_page();
@@ -132,7 +133,8 @@ fn c48_what_does_not_start_on_laser_auto() {
         untouched,
         "a second assignment writes nothing"
     );
-    // A clone follows its original; an Engrave operation is no Image operation.
+    // A clone of an untouched original starts on Laser (auto) as its own set; an Engrave
+    // operation is no Image operation.
     let original = place(&s, 8.0, 4.0);
     s.selection.set(&[original]);
     s.linked_clone();
@@ -140,8 +142,11 @@ fn c48_what_does_not_start_on_laser_auto() {
     assert!(s.press_operation_kind("image", true).is_some());
     assert_eq!(preset(&s, original), None);
     let clone_shown = s.document.shown_adjustments(clone).unwrap();
-    assert_eq!(clone_shown.owner, AdjustOwner::CloneFollowing);
-    assert_eq!(clone_shown.adjustments.preset, None);
+    assert_eq!(clone_shown.owner, AdjustOwner::CloneOwn);
+    assert_eq!(
+        clone_shown.adjustments.preset.as_deref(),
+        Some("laser_auto")
+    );
     let engraved = place(&s, 8.0, 4.0);
     s.selection.set(&[engraved]);
     assert!(s.press_operation_kind("engrave", true).is_some());

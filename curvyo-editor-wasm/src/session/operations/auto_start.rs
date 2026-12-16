@@ -1,5 +1,5 @@
 //! The pictures an assignment to an Image operation moves onto Laser (auto)
-//! (`specs/cb8k-image-sharpen` criterion 48, Frage gk7r B).
+//! (`specs/cb8k-image-sharpen` criterion 48 and its amendment, Frage gk7r B).
 
 use std::collections::HashSet;
 
@@ -15,9 +15,13 @@ pub(super) type AutoStarts = Vec<(NodeId, AdjustmentsWrite)>;
 
 impl Session {
     /// The pictures of `selection` that start on Laser (auto) when they enter an operation of
-    /// kind `kind` (criterion 48): only for Image; own images selected or inside a selected group
-    /// (Proposal P24), never a clone or a placed page's frame, never a picture already in an Image
-    /// operation of the active page, never a picture not at default adjustments (criterion 50).
+    /// kind `kind` (criterion 48): only for Image; own images and image clones selected, or own
+    /// images inside a selected group (Proposal P24), that show default adjustments (criterion
+    /// 50) of their own or, for a clone, of the original it follows (criterion 48 amendment: the
+    /// start becomes the clone's own set, its original keeps what it has). Never a placed page's
+    /// frame or member and never a member of a cloned group (they have no register of their own,
+    /// a write would change the drawing-page original), never a clone with its own set already,
+    /// never a picture already in an Image operation of the active page.
     pub(super) fn auto_starts(&self, selection: &Selection, kind: Option<&str>) -> AutoStarts {
         if KindRead::of(kind).known() != Some(OperationKind::Image) {
             return Vec::new();
@@ -26,14 +30,17 @@ impl Session {
         self.assigned_images(selection)
             .into_iter()
             .filter(|&id| seen.insert(id))
-            .filter(|&id| {
-                matches!(self.document.object(id), Some(ObjectSnapshot::Image(_)))
-                    && !self.is_placement(id)
+            .filter(|&id| match self.document.object(id) {
+                Some(ObjectSnapshot::Image(_)) => !self.is_placement(id),
+                Some(ObjectSnapshot::Clone(_)) => true,
+                _ => false,
             })
             .filter(|&id| {
                 self.document.shown_adjustments(id).is_ok_and(|shown| {
-                    shown.owner == AdjustOwner::Image
-                        && curvyo_ui_core::is_default_adjustments(&shown.adjustments)
+                    matches!(
+                        shown.owner,
+                        AdjustOwner::Image | AdjustOwner::CloneFollowing
+                    ) && curvyo_ui_core::is_default_adjustments(&shown.adjustments)
                 })
             })
             .filter(|&id| self.picture_operations(id).is_empty())
@@ -64,7 +71,9 @@ impl Session {
     }
 }
 
-/// Writes `starts` inside the caller's batch, so the registers join the assignment's one step.
+/// Writes `starts` inside the caller's batch, so the registers join the assignment's one step;
+/// on a clone that follows its original the write gives it its own set first
+/// ([`Document::edit_image_adjustments`]), so the original is untouched.
 pub(super) fn write_auto_starts(document: &Document, starts: &AutoStarts) {
     for (id, start) in starts {
         let _ = document.edit_image_adjustments(*id, start);

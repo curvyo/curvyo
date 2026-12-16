@@ -848,3 +848,143 @@ fn c49_restore_on_a_photo_with_steps_gives_the_laser_auto_start_dots_byte_for_by
     );
     assert_eq!(regs(&fx.s, id)["adjustments"]["preset"], "photo");
 }
+
+// ---- criterion 48 amendment: a linked clone placed from a drawing page (customer 2026-12-16) ----
+
+/// The customer's path: a colour picture imported onto a drawing page (Expert, Floyd-Steinberg),
+/// brought to a laser page with Place on…, then the laser page activated and the clone selected.
+/// Returns the session, the original and the clone.
+fn placed_clone(name: &str) -> (Session, NodeId, NodeId) {
+    placed_clone_after(name, |_| {})
+}
+
+/// [`placed_clone`] with `prep` run on the drawing page while the original is selected.
+fn placed_clone_after(name: &str, prep: impl FnOnce(&mut Session)) -> (Session, NodeId, NodeId) {
+    let mut s = Session::new(48);
+    s.resize_viewport(1600.0, 1000.0);
+    s.set_tool(Tool::Select);
+    s.load_machine_profiles_json("[]");
+    let drawing = s.active_page().id;
+    let laser = s.add_page_of_kind(LASER, None).unwrap();
+    assert!(s.activate_page(&drawing));
+    s.import_begin(None);
+    s.import_add(&golden(name), "picture.png");
+    assert_eq!(s.import_finish(false).imported, 1);
+    let original = picture_id(&s);
+    assert_eq!(
+        doc(&s)
+            .shown_adjustments(original)
+            .unwrap()
+            .adjustments
+            .preset,
+        None,
+        "{name}: a drawing-page import starts on Expert"
+    );
+    prep(&mut s);
+    assert!(s.place_on(&laser), "{name}: Place on… the laser page");
+    let clone = doc(&s)
+        .read_objects()
+        .objects
+        .iter()
+        .find_map(|o| match o {
+            ObjectSnapshot::Clone(c) => Some(c.id()),
+            _ => None,
+        })
+        .expect("a linked clone");
+    assert!(s.activate_page(&laser));
+    assert!(s.select_output_items(&[clone]));
+    s.wipe_history();
+    (s, original, clone)
+}
+
+#[test]
+fn c48_a_placed_clone_entering_an_image_operation_starts_on_laser_auto_as_its_own_set() {
+    for (name, kind, dither) in KINDS {
+        let (mut s, original, clone) = placed_clone(name);
+        let n = ulen(&mut s);
+        assert!(
+            s.press_operation_kind("image", false).is_some(),
+            "{name}: the clone enters an Image operation"
+        );
+        assert_eq!(ulen(&mut s), n + 1, "{name}: one undo step");
+        assert!(s.select_output_items(&[clone]));
+        let v = view(&s);
+        assert_eq!(pressed(&v), ["laser_auto"], "{name}");
+        assert_eq!(v["strength"]["value"], 50, "{name}");
+        assert_eq!(
+            v["dither"]["dither"], dither,
+            "{name}: the dither of {kind}"
+        );
+        assert!(
+            v["changed"].is_null(),
+            "{name}: nothing hidden differs, Advanced stays folded: {}",
+            v["changed"]
+        );
+        assert_eq!(v["clone_row"], "own", "{name}: the row reads Own");
+        let d = doc(&s);
+        assert_eq!(
+            d.shown_adjustments(original).unwrap().adjustments.preset,
+            None,
+            "{name}: the drawing-page original stays Expert"
+        );
+        assert!(
+            d.shown_adjustments(original)
+                .unwrap()
+                .adjustments
+                .dither
+                .is_none()
+        );
+        // One undo takes the assignment and the clone's own set back together.
+        let _ = s.undo();
+        assert_eq!(ulen(&mut s), n, "{name}");
+        let back = doc(&s).shown_adjustments(clone).unwrap();
+        assert_eq!(
+            serde_json::to_value(back.owner).unwrap(),
+            "CloneFollowing",
+            "{name}: the clone follows its original again"
+        );
+        assert_eq!(back.adjustments.preset, None, "{name}");
+    }
+}
+
+#[test]
+fn c48_a_clone_already_assigned_or_with_its_own_set_keeps_what_it_shows() {
+    // A second assignment of a clone writes nothing: back on Original's, it stays there.
+    let (mut s, _, clone) = placed_clone("photo");
+    assert!(s.press_operation_kind("image", false).is_some());
+    assert!(s.select_output_items(&[clone]));
+    assert!(s.follow_original_adjustments(), "Original's");
+    let first = regs(&s, clone);
+    assert_eq!(first["owner"], "CloneFollowing");
+    assert!(s.select_output_items(&[clone]));
+    assert!(
+        s.press_operation_kind("image", true).is_some(),
+        "a second Image operation"
+    );
+    assert_eq!(regs(&s, clone), first, "assigned a second time: unchanged");
+
+    // A clone that follows an original away from default keeps following it.
+    let (mut s, original, clone) = placed_clone_after("photo", |s| {
+        assert!(s.set_picture_dither("stucki"), "the original gets a dither");
+    });
+    let before = regs(&s, clone);
+    assert!(s.press_operation_kind("image", false).is_some());
+    assert_eq!(regs(&s, clone), before, "the clone keeps following");
+    assert_eq!(
+        doc(&s)
+            .shown_adjustments(original)
+            .unwrap()
+            .adjustments
+            .dither
+            .unwrap()
+            .mode,
+        "stucki"
+    );
+
+    // A clone with its own set (Own pressed) is not touched either.
+    let (mut s, _, clone) = placed_clone("photo");
+    assert!(s.own_adjustments());
+    let before = regs(&s, clone);
+    assert!(s.press_operation_kind("image", false).is_some());
+    assert_eq!(regs(&s, clone), before, "a clone with its own set keeps it");
+}
