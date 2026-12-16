@@ -546,12 +546,12 @@ gk7r B), all sizes of slices 1 to 5. §8.7 step 7 and §8.9 hold with Advanced o
 
 ### 9.6 Points for the customer (the lead asks; defaults are safe)
 
-- **Frage gk7r (AUTO-ALWAYS-ON).** "Always on" today means only: imported or pasted onto a laser page
+- **gk7r (AUTO-ALWAYS-ON, answered B in `specification.md`).** "Always on" today means only: imported or pasted onto a laser page
   (criterion 27, E4). A picture imported on a drawing page and placed on a laser page, or from an opened document,
   starts on Expert, so its block opens on Advanced with everything. A: keep it so. B: a picture whose adjustments are
   still at their defaults switches to Laser (auto), Strength 50, in the same step that puts it into an Image
   operation (its drawing-page canvas then shows it grey too). Recommendation B. Default A.
-- **Frage gtga (RESTORE-TO-AUTO).** Restore original goes to Expert, Floyd-Steinberg, no steps: one press in the
+- **gtga (RESTORE-TO-AUTO, answered B in `specification.md`).** Restore original goes to Expert, Floyd-Steinberg, no steps: one press in the
   simple view turns Auto off and leaves the header only. A: keep. B: on a laser page Restore goes to Laser (auto),
   Strength 50, toggle off, dither of the kind (the colour picture stays reachable as Expert in Advanced).
   Recommendation B. Default A.
