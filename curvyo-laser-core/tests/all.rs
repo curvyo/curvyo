@@ -137,6 +137,8 @@ mod operations;
 mod path_options_document_goldens;
 #[path = "path_options_goldens.rs"]
 mod path_options_goldens;
+#[path = "photo_preview.rs"]
+mod photo_preview;
 #[path = "picture_dither_job.rs"]
 mod picture_dither_job;
 #[path = "power_test_record_3q0n_s12.rs"]
