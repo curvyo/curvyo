@@ -198,7 +198,7 @@ impl WasmSession {
             .unwrap_or_default()
     }
 
-    /// The properties panel is about to open (`-280`) or close (`+280`): the
+    /// The properties panel is about to open (`-290`) or close (`+290`): the
     /// canvas resize that follows keeps the view's top-left origin, so the
     /// document does not move on screen. Call just before the layout changes.
     pub fn keep_view_origin_for_panel_toggle(&mut self, width_delta_css_px: f64) {

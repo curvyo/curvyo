@@ -13,7 +13,7 @@ const COUNT_WIDTH = 84;
 /**
  * The unfolded body of a pin or a screw (`specs/0113-fixture-sets-and-pins` `ux-notes.md` 6.1):
  * Diameter (a pin only), Columns and Rows each on one line with its Spacing (always shown, greyed
- * out at one), then the Jobs toggles. The fields fill the row, so nothing leaves the 280 px panel.
+ * out at one), then the Jobs toggles. The fields fill the row, so nothing leaves the 290 px panel.
  * A typed value goes to the session, which clamps it and says so in a notice. A locked pin or
  * screw shows its values as text, no field (criterion 32); its Jobs toggles still work.
  */

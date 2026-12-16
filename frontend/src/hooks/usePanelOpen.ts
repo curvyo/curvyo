@@ -5,7 +5,7 @@ import type { WasmSession } from "@/lib/editorSession";
 
 /** The body's width, px (`docs/design-system.md`, "Properties panel"). The strip's 32 px never
  * toggles, so it is not part of the shift the view makes. */
-export const PANEL_WIDTH_PX = 280;
+export const PANEL_WIDTH_PX = 290;
 
 export interface PanelOpenApi {
   /** Whether the body is shown. */

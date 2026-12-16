@@ -60,7 +60,8 @@ function PictureRowButton({
  * The Pictures part of an unfolded Image row (`specs/cb8k-image-sharpen` criteria 31 to 38,
  * `ux-notes.md` §8): a hairline, the sub-heading, the list of pictures as one Tab stop with the
  * open picture's Adjustments group under its row, and the document's Stored results line last.
- * It spans the content column (the body's indents cancelled). Opening a row selects the picture
+ * It spans the content column (the body's left indent cancelled; it ends at the row's right
+ * padding, customer review of slice 6). Opening a row selects the picture
  * in the session, which decides which row is open.
  */
 export function PicturesPart({ row, part, onReturnToRow }: { row: OperationRow; part: Part; onReturnToRow: () => void }) {
@@ -103,7 +104,7 @@ export function PicturesPart({ row, part, onReturnToRow }: { row: OperationRow; 
     }
   };
   return (
-    <div data-pictures-part="" className="-ml-4 -mr-2 flex flex-col gap-1">
+    <div data-pictures-part="" className="-ml-4 -mr-1 flex min-w-0 flex-col gap-0.5">
       <div aria-hidden className="my-1 h-px" style={RULE} />
       <h4 className="flex h-5 items-center gap-1 text-xs font-semibold text-[var(--toolbar-icon)]">
         <Image size={14} strokeWidth={1.5} aria-hidden />
@@ -121,7 +122,7 @@ export function PicturesPart({ row, part, onReturnToRow }: { row: OperationRow; 
                 onFocus={() => setFocused(index)}
               />
               {picture.open && adjust.view ? (
-                <div data-picture-block="" className="pb-2 pt-1">
+                <div data-picture-block="" className="min-w-0 pb-1 pt-0.5">
                   <AdjustmentsGroup
                     adjust={adjust}
                     view={adjust.view}
