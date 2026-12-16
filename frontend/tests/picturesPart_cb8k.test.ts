@@ -43,6 +43,8 @@ before(async () => {
     appType: "custom",
     logLevel: "silent",
   })) as unknown as Server;
+  // Slice 6 (criterion 51): the strips are behind the Advanced fold; these renders open it first.
+  ((await server.ssrLoadModule("/src/lib/advancedFold.ts")).setAdvancedOpen as (open: boolean) => void)(true);
 });
 
 after(async () => {

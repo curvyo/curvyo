@@ -93,6 +93,7 @@ function BlockButton({
  */
 export function OverrideRow({
   label,
+  hideLabel = false,
   segments,
   state,
   onSet,
@@ -100,6 +101,9 @@ export function OverrideRow({
   onPressedAt,
 }: {
   label: string;
+  /** No visible label: a heading above already names it (the picture block); the switch keeps
+   * `label` as its accessible name. */
+  hideLabel?: boolean;
   segments: OverrideSegment[];
   state: OverrideState;
   onSet: (own: boolean, keyboard: boolean) => void;
@@ -130,7 +134,7 @@ export function OverrideRow({
   };
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-xs text-[var(--panel-muted-fg)]">{label}</span>
+      {hideLabel ? null : <span className="text-xs text-[var(--panel-muted-fg)]">{label}</span>}
       <div
         role="radiogroup"
         aria-label={label}
