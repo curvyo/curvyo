@@ -99,7 +99,7 @@ fn c1_a_new_picture_shows_expert_and_an_empty_stack() {
     assert_eq!(view.presets.len(), 8);
     assert!(view.presets[5].pressed, "Expert");
     assert_eq!(view.presets[0].key, "laser_auto");
-    assert_eq!(view.presets[1].tooltip, "Photo (detailed) · Dither: Jarvis");
+    assert_eq!(view.presets[1].tooltip, "Photo (detailed) · Dither: Atkinson");
     assert_eq!(view.presets[6].cell, "Dot raster");
     assert!(view.strength.is_none() && view.derived.is_none());
     // Slice 2: seven tone and detail kinds, Crop and Resize in row 2; slice 3 adds Upscale, AI
@@ -132,7 +132,7 @@ fn c27_a_preset_pick_is_one_step_and_the_job_burns_the_adjusted_picture() {
     assert!(derived.rows.iter().any(|r| r.kind == "levels"));
     assert!(view.add_tone.is_empty(), "P8");
     assert!(view.restore_enabled);
-    assert_eq!(view.dither.dither, "jarvis", "the picture's Dither strip");
+    assert_eq!(view.dither.dither, "atkinson", "the picture's Dither strip");
     let options = s
         .document
         .operations(s.active_manufacturing().unwrap().id)
@@ -408,7 +408,7 @@ fn c67_two_pictures_in_one_operation_keep_their_own_dither() {
             s.adjustments_view().unwrap().dither.dither.to_owned()
         })
         .collect();
-    assert_eq!(modes, ["jarvis", "halftone"]);
+    assert_eq!(modes, ["atkinson", "halftone"]);
     let job = s.laser_job().unwrap();
     let levels_of = |node: NodeId| -> Vec<Vec<u8>> {
         job.built
@@ -496,7 +496,7 @@ fn c12_the_after_half_is_the_job_dots_of_the_item() {
     let view = s.before_after_view();
     assert!(view.open && view.view == "split");
     assert_eq!(view.operations.len(), 2);
-    assert_eq!(view.subject, "Photo 1 · Image 1 · Jarvis · 0.10 mm");
+    assert_eq!(view.subject, "Photo 1 · Image 1 · Atkinson · 0.10 mm");
     assert_eq!(view.before.as_ref().unwrap().width, 40);
     let after = view.after.unwrap();
     assert!(!after.reduced);

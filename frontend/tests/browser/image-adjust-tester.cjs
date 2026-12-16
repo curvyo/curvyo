@@ -110,7 +110,7 @@ async function waitFor(url) {
       tips.push((await p.locator('[role=tooltip]').first().innerText().catch(() => '')).trim());
       await p.mouse.move(5, 5); await p.waitForTimeout(150);
     }
-    const want = ['Photo (detailed) · Dither: Jarvis', 'Graphics (flat areas) · Dither: Ordered', 'Black and white (hard edges) · Dither: Threshold', 'Line art (outlines and handwriting) · Dither: Threshold', 'Dot raster (round dots) · Dither: Halftone', 'Newspaper (retro screen) · Dither: Lines'];
+    const want = ['Photo (detailed) · Dither: Atkinson', 'Graphics (flat areas) · Dither: Ordered', 'Black and white (hard edges) · Dither: Threshold', 'Line art (outlines and handwriting) · Dither: Threshold', 'Dot raster (round dots) · Dither: Halftone', 'Newspaper (retro screen) · Dither: Lines'];
     for (let i = 0; i < want.length; i += 1) assert.ok(tips[i].startsWith(want[i]), `tooltip ${i}: ${tips[i]}`);
     const cellText = await radios.evaluateAll((els) => els.map((e) => e.textContent.trim()));
     assert.equal(cellText[4], 'Dots', 'short cell Dots');

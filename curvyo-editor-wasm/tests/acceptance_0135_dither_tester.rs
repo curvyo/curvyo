@@ -283,7 +283,7 @@ fn c67_two_pictures_with_two_presets_in_one_operation_each_burn_their_own_dots()
     assert!(s.pick_adjust_preset("photo"));
     select(&mut s, b);
     assert!(s.pick_adjust_preset("black_white"));
-    assert_eq!(dither_of(&s, a)["mode"], "jarvis", "A keeps its own dither");
+    assert_eq!(dither_of(&s, a)["mode"], "atkinson", "A keeps its own dither");
     assert_eq!(dither_of(&s, b)["mode"], "threshold");
     let g = gcode(&mut s);
     let dots_a = dots(&g, 20.0, 0.5, 16);
@@ -428,7 +428,7 @@ fn c27_a_pick_keeps_the_fields_its_preset_does_not_name_and_expert_writes_only_t
     // Photo names only the mode (Jarvis): Threshold, size and angle are kept.
     assert!(s.pick_adjust_preset("photo"));
     let dth = dither_of(&s, p);
-    assert_eq!(dth["mode"], "jarvis");
+    assert_eq!(dth["mode"], "atkinson");
     assert_eq!(dth["threshold_pct"], 30, "{dth}");
     assert_eq!(dth["screen_size_um"], 1_500, "{dth}");
     assert_eq!(dth["screen_angle_deg"], 20, "{dth}");

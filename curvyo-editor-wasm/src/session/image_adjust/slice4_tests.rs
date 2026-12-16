@@ -271,7 +271,7 @@ fn c37_the_pointer_and_its_jump() {
     assert!(s.adjust_pointer_view().is_none(), "no laser page, defaults");
     assert!(s.pick_adjust_preset("photo"));
     let view = s.adjust_pointer_view().unwrap();
-    assert_eq!(view.summary, "Photo \u{b7} Jarvis");
+    assert_eq!(view.summary, "Photo \u{b7} Atkinson");
     assert_eq!(view.line, "Not in an Image operation");
     assert!(view.button.is_none());
 

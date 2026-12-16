@@ -592,7 +592,7 @@ fn c18_the_two_tone_rule_at_its_boundaries() {
 #[test]
 fn c19_laser_auto_derives_the_stack_and_burns_the_dots_of_its_kind() {
     let cases = [
-        ("photo", Preset::Photo, Dither::Jarvis, 0),
+        ("photo", Preset::Photo, Dither::Atkinson, 0),
         ("graphic", Preset::Graphics, Dither::Ordered, 0),
         ("pen", Preset::LineArt, Dither::Threshold, 50),
         ("kind_stamp", Preset::BlackWhite, Dither::Threshold, 50),

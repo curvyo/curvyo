@@ -111,9 +111,9 @@ test("criteria 25, 26, 28: Photo presses its cell, shows Strength and the derive
   assert.deepEqual(view.addTone, [], "no add toolbar while a preset is active");
 });
 
-test("UX 3.10: the picture's Dither strip decodes; Photo picked Jarvis, Expert says the Dither is unchanged", () => {
+test("UX 3.10: the picture's Dither strip decodes; Photo picked Atkinson, Expert says the Dither is unchanged", () => {
   const view = adjustments("preset_photo");
-  assert.equal(view.dither.dither, "jarvis");
+  assert.equal(view.dither.dither, "atkinson");
   assert.equal(view.dither.modes.length, 9);
   assert.equal(view.dither.modeField, null);
   assert.deepEqual(view.dither.screenFields, []);

@@ -89,7 +89,7 @@ impl Preset {
             Self::LaserAuto => "Laser (auto)",
             Self::Photo => "Photo",
             Self::Graphics => "Graphics",
-            Self::BlackWhite => "Black and white",
+            Self::BlackWhite => "Black & white",
             Self::LineArt => "Line art",
             Self::DotRaster => "Dot raster",
             Self::Newspaper => "Newspaper",
@@ -102,7 +102,7 @@ impl Preset {
     pub const fn tooltip(self) -> &'static str {
         match self {
             Self::LaserAuto => "Laser (auto) · Dither: by picture",
-            Self::Photo => "Photo (detailed) · Dither: Jarvis",
+            Self::Photo => "Photo (detailed) · Dither: Atkinson",
             Self::Graphics => "Graphics (flat areas) · Dither: Ordered",
             Self::BlackWhite => "Black and white (hard edges) · Dither: Threshold 50 %",
             Self::LineArt => "Line art (outlines and handwriting) · Dither: Threshold 50 %",
@@ -156,7 +156,7 @@ impl Preset {
             ]
         };
         match self {
-            Self::Photo => vec![ImageEdit::Dither(Dither::Jarvis)],
+            Self::Photo => vec![ImageEdit::Dither(Dither::Atkinson)],
             Self::Graphics => vec![ImageEdit::Dither(Dither::Ordered)],
             Self::BlackWhite | Self::LineArt => {
                 vec![
