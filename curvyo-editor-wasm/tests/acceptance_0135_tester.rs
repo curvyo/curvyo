@@ -572,7 +572,15 @@ fn c59_restore_original_keeps_strength_dither_and_the_tone_fields() {
     assert_eq!(r["adjustments"]["strength"], 50, "Strength 50");
     assert_eq!(r["adjustments"]["preset"], "laser_auto");
     assert_eq!(r["adjustments"]["steps"].as_array().unwrap().len(), 0);
-    assert_ne!(view(&fx.s)["dither"]["dither"], "halftone", "{r:?}");
+    // The kind's dither as a Laser (auto) pick on an untouched copy writes it.
+    let mut fresh = setup(&photo16(), 8.0, 8.0, &[0.5], false);
+    select_image(&mut fresh);
+    assert!(fresh.s.pick_adjust_preset("laser_auto"));
+    assert_eq!(
+        r["adjustments"]["dither"],
+        regs(&fresh.s, fresh.image)["adjustments"]["dither"],
+        "{r:?}"
+    );
 }
 
 #[test]
