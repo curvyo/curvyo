@@ -104,7 +104,7 @@ export function PicturesPart({ row, part, onReturnToRow }: { row: OperationRow; 
     }
   };
   return (
-    <div data-pictures-part="" className="-ml-4 -mr-1 flex min-w-0 flex-col gap-0.5">
+    <div data-pictures-part="" className="-ml-4 -mr-1 flex min-w-0 flex-col gap-0.5 px-1">
       <div aria-hidden className="my-1 h-px" style={RULE} />
       <h4 className="flex h-5 items-center gap-1 text-xs font-semibold text-[var(--toolbar-icon)]">
         <Image size={14} strokeWidth={1.5} aria-hidden />
