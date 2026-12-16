@@ -226,8 +226,14 @@ const canvasRect = async (s: S) =>
   JSON.parse((await s.evaluate(`JSON.stringify((() => { const r = [...document.querySelectorAll('canvas')].map((c) => c.getBoundingClientRect()).sort((a, b) => b.width * b.height - a.width * a.height)[0]; return [r.x, r.y, r.width, r.height]; })())`)) as string) as number[];
 const canvasFocused = async (s: S) =>
   (await s.evaluate(`(() => { const a = document.activeElement; return !!a && (a.tagName === 'CANVAS' || !!a.querySelector('canvas')); })()`)) as boolean;
-const historyCount = async (s: S) =>
-  (await s.evaluate(`document.querySelectorAll('[role=list][aria-label=History] [role=listitem]').length`)) as number;
+/** The document's steps. With one object selected the History tab lists that object's steps
+ * (`0041`), so the count first presses Document; a script click leaves the focus where it is. */
+const historyCount = async (s: S) => {
+  const pressed = (await s.evaluate(`(() => { const b = document.querySelector('[aria-label="History scope"] [role=radio][aria-label="Document"]');
+    if (!b || b.getAttribute('aria-checked') === 'true') return false; b.click(); return true; })()`)) as boolean;
+  if (pressed) await sleep(300);
+  return (await s.evaluate(`document.querySelectorAll('[role=list][aria-label=History] [role=listitem]').length`)) as number;
+};
 interface Row { text: string; key: string; disabled: boolean; opacity: string; keyFont: string; gapRight: number }
 const menuRows = async (s: S): Promise<Row[] | null> =>
   JSON.parse(

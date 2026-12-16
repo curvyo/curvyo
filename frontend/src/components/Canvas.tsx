@@ -344,6 +344,8 @@ export function Canvas({
             // itself prevents default for its own (node-tool-only) menu.
             if ((editor.tool !== "node" && editor.tool !== "select") || editor.cursorHint === "eyedropper") {
               event.preventDefault();
+            } else {
+              editor.onCanvasMenuOpen(event);
             }
             // A right click ends pick mode of text on path without a change (`0080` UX notes §2).
             if (editor.cursorHint === "pick-carrier") {
