@@ -2,8 +2,8 @@
 
 Status: Draft for Ready. Owner: ux-engineer, 2026-12-09. **Slice a (PRs a0 to a4) in full; sub-slice
 b1 in full (section 14, 2026-12-13); sub-slice b2 in full (section 15, 2026-12-14); sub-slice b3 in
-full (section 16, 2026-12-15); b4 to e as an outline only (section 12): each gets its full notes when
-it starts.**
+full (section 16, 2026-12-15); sub-slice b4 in full (section 17, 2026-12-15); c to e as an outline
+only (section 12): each gets its full notes when it starts.**
 
 Authority: `specification.md` (slice a criteria 1 to 17, 109, 125 to 131), ADR 7xv5 (the transport
 rule, its two fixed texts), ADR 49wc (public URL, discovery), `plan.md` tasks R4, R5, W3, N3, N4, Q5.
@@ -536,7 +536,8 @@ device (one block, OK in either place); operator commands; keyboard-only run of 
 
 - **b Accounts and login.** **b1 (sign-in, sign out, the refusals, the operator texts) is written
   in full in section 14; b2 (login required, link, admin view, deletion, the refusals) in section
-  15; the b2 items of this outline are superseded by it.** For b2 to b4, in the Account block of 14.1: **Link to my account** with
+  15; b3 (desktop sign-in, Sessions) in section 16; b4 (recovery code, Restore my devices, Start
+  over) in section 17; the items of this outline are superseded by them.** For b2 to b4, in the Account block of 14.1: **Link to my account** with
   its one-sentence fact (30). The unlock step after sign-in in a fresh browser: **Restore my devices**
   with recovery code or passkey (31), the honest text and "Start over with an empty cloud space"
   behind a destructive confirm (32). "This cloud requires a login" (29), "this cloud requires a
@@ -1944,3 +1945,526 @@ panel; coarse targets; both themes; the loopback page in both themes.
 
 No question for the customer: every choice above is inside the accepted slice (criterion 40) and
 reversible in one PR; Frage n3zg A is unchanged by it.
+
+## 17. b4: Restore my devices
+
+Authority: `specification.md` criteria 31, 32, 33 and "Words" (Unlock: "A login alone never unlocks");
+Frage sw00 A (a login never unlocks; a fresh browser needs a passkey, a recovery code or pairing with
+an online device); ADR zway decision 4 (recovery code: 128 bits, 26 Crockford characters, a recovery
+identity that is an admin member of the group, one code per group, "New recovery code" removes the old
+one, a stolen code is an admin device, removing "Recovery code" in My devices revokes it), decision 5
+(backups under an account) and the note of 2026-12-14; the architect's **reconciliation of
+2026-12-15** (R1 to R9, binding; it answers every item of 17.12); ADR 0040 decision 13 (passkey
+backup record v1); `specs/0096-own-devices-sync` ux-notes 2, 4, 9.1 and amendments 14 and 15 (armed
+actions, no confirm sentences in the Share tab), 0096 criterion 36; `plan.md` B4.1 to B4.5. House
+rules of the head of these notes and of 14 to 16. Texts: new module
+`curvyo-ui-core::recovery_code_text` (one responsibility: the words of the recovery code and of
+restoring; not `recovery_text`, which is the File tab's autosave Recovery block of `0136`), additions
+to `account_text` (b4b) and `key_backup_text`; every name in 17.11. **(Proposal)** marks a reversible
+choice of these notes.
+
+**Two PRs (lead, 2026-12-15).** Every subsection and row below is marked **b4a** or **b4b**; the
+implementer of b4a builds only what is marked b4a.
+
+| PR | What | Subsections |
+|---|---|---|
+| **b4a** | make, New and Remove a recovery code (browser and desktop); restore from a code in a fresh **browser**; passkey backup under the account (no visible change); the honest text with pairing | 17.1 to 17.6, 17.7 without Start over, 17.9, 17.10, the b4a rows of 17.11 to 17.15 |
+| **b4b** | **Start over with an empty cloud space** and **Old cloud space**, as Frage bg64 A decided (2026-12-15); not built now | the Start over part of 17.7, 17.8, the b4b rows of 17.11 to 17.16 |
+
+**No restore on the desktop in b4** (lead): the desktop makes, renews and removes the code; a desktop
+in no group gets keys by pairing, as today.
+
+**The rule of this section: nothing about keys happens silently.** A code is valid only after the
+person saved it; a restore writes only after the person pressed Restore (or the passkey restore of
+0096); Start over and the deletion of the old space run only after a typed confirm and a fresh sign-in.
+No step opens, resets or re-keys anything on its own, no step runs on a timer the person did not
+start, and no failure falls back to another way by itself.
+
+**The 0096 "Restore with passkey" button leaves My devices** (Frage zjm7 A, 2026-12-15): the
+passkey restore is **Use a passkey**, one of the ways of **Restore my devices** (17.4).
+
+### 17.1 Where things live
+
+| Surface | Shows | PR |
+|---|---|---|
+| Share tab, My devices, a paired device (browser **and** desktop), any login mode | the **Recovery code row** directly under the device list while a code exists (17.2); the button **Make a recovery code** / **New recovery code** under the passkey row (browser) or the sync lines (desktop), above Add device (17.3) | b4a |
+| Share tab, Account block, **browser**, signed in, the account has a linked device group (`GET /api/account`), this browser is in no device group | the row **Restore my devices** at the Link row's slot (under the provider line, above Sign out); its form opens in place (17.4) | b4a |
+| Share tab, My devices, a **browser** in no device group, in every other case (signed out, login off, the account not linked) | **Restore my devices** under Add device, where the 0096 **Restore with passkey** stood (that button is gone, Frage zjm7 A); the same form opens in place. **One Restore my devices at a time**: while the Account block shows the row, My devices shows no restore entry | b4a |
+| Account block, browser, after Start over | the **Old cloud space** row with **Delete old cloud space** (17.8) | b4b |
+| Every other device of the group | the Recovery code row (made, used) and the restored device's row (17.9); nothing else | b4a |
+| Desktop app | the Recovery code row, Make, New and Remove; **no Restore my devices**, no honest text, no Start over, no Old cloud space (17.10) | b4a |
+| Server console, `admin` command | nothing new (backups are counted in `admin accounts` SIZE already) **(Proposal)** | |
+
+### 17.2 The Recovery code row (states; b4a)
+
+The recovery identity is a member of the group room (ADR zway decision 4). It is **not a device**
+(decided, R4): it never syncs, never is online except during a restore, and has nothing to rename. It
+is drawn **under** the device list, not as an `li` of the `ul` "My devices", and it is not counted in
+the block's count ("2", not "3"). Its data come from its entry in the **sealed devices list** (R4):
+`label` "Recovery code", `recovery: true`, `made`, `used`, `used_for` (the member id of the device the
+last restore added), `backup_id`, `backup_write`; the server learns none of them.
+
+| State | My devices shows |
+|---|---|
+| **None made** | no row; the button reads **Make a recovery code** |
+| **Made** | the row: glyph `KeySquare` 16px (Proposal) in the device glyph slot, line 1 **"Recovery code"** 14px, line 2 (12px muted) **"Made 15 Dec 2026"** (from `made`, local time zone as the session rows, 16.9 item 9); no fingerprint, no chevron, no details (the slot is reserved, as a row without synced workspaces); the action slot holds **Remove** (`Unlink`, border-less outline, tooltip "Remove", accessible name "Remove recovery code"), the **armed action** of 0096 amendment 14 without a sentence (amendment 15). The button reads **New recovery code** |
+| **Used** (a restore added a device with it) | line 2 **"Used 16 Dec 2026 for Firefox"** (from `used` and the devices list's label of `used_for`). The code keeps working (it is not single use); the row is the record that it was used |
+| **Removing** | the row's action slot keeps its space, the row `aria-busy`; done: the row leaves, focus on Make a recovery code; no notice. Refused: `AlertLine` under the row, "Not connected. Try again when connected." |
+
+The row's accessible name: "Recovery code, made 15 Dec 2026" / "Recovery code, used 16 Dec 2026 for
+Firefox". An app before b4 shows a device named "Recovery code" (accepted, R4).
+
+### 17.3 Make a recovery code (b4a)
+
+**Where**: My devices of a paired device, browser and desktop, the button **Make a recovery code**
+(outline, `KeySquare`, 176px like Back up with passkey) under the passkey row on a browser, under the
+sync lines on a desktop, above Add device. Hidden while a pairing block is open (as the passkey row).
+**Greyed** (`aria-disabled`, Tab stop kept, reason as tooltip and `aria-description`; a press that
+cannot save is refused before a code is shown):
+
+| Cause | Reason |
+|---|---|
+| the group's address is plain | "Use a wss:// address." (R1) |
+| a required cloud after the grace and **no session** on this device (the record write needs a ticket, R4) | **"Sign in to make a recovery code."** |
+| a refusal state of 15.4 | its state reason ("This cloud requires a login.", "Account disabled") |
+| a **frozen group** (ADR 0040 decision 8: a third admin would apply the pending removal) | **"Your devices removed each other earlier. A recovery code would apply that removal."** (Proposal) |
+| not connected | "Not connected. Try again when connected." |
+
+Make and New are both greyed by these causes. **One code per group** (ADR zway decision 4, Proposal):
+every device of the group shows the same row and offers **New recovery code** once one exists.
+
+The press opens an **Inline form box** (`docs/ui-elements.md` §17) in place of the button, two steps.
+**Nothing is written until step 2's Save**: the code is drawn and held in memory by the hook (it
+survives a tab switch, never a reload, never storage).
+
+**Step 1, the code.** In order:
+1. Label "Recovery code" (12px).
+2. The **code display** of 0096 §3 (bordered field surface, `user-select: all`, centred) at **14px
+   mono semibold, 0.08em tracking**: **groups 5-5-5-5-6** joined by hyphens (decided, R2; no check
+   characters), on **two lines** in the 244px panel, 17 then 12 characters: `7KQD2-M9X4P-TRVH3` /
+   `N8CWA-JF6BYE` (the break takes the place of the third hyphen: it is not drawn at the end of the first line); one line where the panel is wider
+   than the whole code (`7KQD2-M9X4P-TRVH3-N8CWA-JF6BYE`). Upper case only; the alphabet has no I, L, O, U. Never in an image, never colour-only.
+3. A row of two buttons **(Proposal)**: **Copy** (the icon button of 5.1, `Copy`, `Check` for 2 s,
+   hidden "Copied"; copies the grouped form) and **Save as text file** (outline, `Download`, sized to
+   its label). Browser: a download named `curvyo-recovery-code-cloud.lan.txt`; desktop: the system save
+   dialog with that name in the Documents folder. The file (Rust, `recovery_file_text`, LF, UTF-8):
+   ```
+   Curvyo recovery code
+   Server: cloud.lan
+   Code: 7KQD2-M9X4P-TRVH3-N8CWA-JF6BYE
+   Made: 15 Dec 2026
+   Whoever has this code can open your documents and add devices to them.
+   ```
+   Where the clipboard and the file can carry the code (clipboard history and sync, cloud drives) is in
+   the security document §5.5 and §8 (R3), not on screen. **No Print** (the file prints) **(Proposal,
+   17.15 CLOUD-RECOVERY-PRINT)**. No screenshot advice anywhere.
+4. The sentence (12px `--toolbar-icon`; ADR zway decision 4: "the confirm says so"): **"Whoever has
+   this code can open your documents and add devices to them. It is shown only now."** For a new code a
+   second sentence: **"Your old recovery code stops working when you save this one."** These are the
+   facts of the act, not advice; the step has no other text.
+5. **Cancel** (left) and **Next** (right, accent). Focus on the code display (`tabindex="-1"`, so a
+   screen reader reads it, the pairing code's rule), not on Next.
+
+**Step 2, "I wrote it down".** The code display leaves the screen (so the check is made against the
+person's copy, not the screen). Field **"Type your recovery code"** (the restore field of 17.5, same
+reading, autofocus), **Back** (left; shows step 1 again with the same code) and **Save code** (right,
+accent, `aria-disabled` until the field holds 26 code characters, reason "Enter all 26 characters.").
+Save with a field that does not match: `AlertLine` under the field, **"This does not match the code.
+Check what you wrote, or go back to see it."**, the field keeps its text, focus stays. Paste works (a
+password manager is a fine place for the code).
+
+**Why retype the whole code, not a checkbox or one group (Proposal, 17.15 CLOUD-RECOVERY-CHECK):** a
+checkbox is pressed by reflex and proves nothing; one group catches a code that was not written at all
+but not a misread character elsewhere. The whole code catches both, and it is the exact form the person
+will meet when restoring, so step 2 is also the rehearsal. The cost is 26 characters once.
+
+**Save**: "Saving..." (hidden `role="status"`, the form `aria-busy`, read only). The device writes the
+record (with its ticket when signed in), sends `BackupLink` when it has a ticket, writes
+`AddMember{admin}` with the devices list entry, then `reconcile` adds the identity to every synced
+workspace (R4). For **New recovery code** the old members, those that existed when the form opened,
+are removed after the new one is saved, with one `NewEpoch`, and their records deleted (R4); the group
+is never without the code it had. **Done**: the form closes, the Recovery code row shows "Made
+<today>", focus on **New recovery code**; no notice. **Not saved** (not connected, no answer in 30 s,
+refused): `AlertLine` under the buttons, **"Not saved: not connected. This code does not work until
+it is saved."** (or "... the server did not answer in time. ..."), Save code becomes the retry with
+**the same code** (the save is idempotent, R4); Back and Cancel stay.
+
+**Closed early**: Cancel or Escape in step 1, Escape in step 2 (= Back), Cancel after Back, the
+browser reloaded or closed, the device left its group: the code is dropped, nothing was written, the
+old code (if any) still works. No confirm, no armed Cancel. Focus back on the button that opened the
+form.
+
+**Remove** (the row's armed action, any device of the group): `RemoveMember`, `NewEpoch` and the
+deletion of the record (ADR zway decision 4 stands, R4); after it the code restores nothing.
+
+**Leave my devices on the last device while a code exists** (R4): the armed Leave reads as today (no
+sentence, amendment 15). Its press first removes the code (the Recovery code row turns "Removing",
+`aria-busy`), then leaves as today; the person sees the row go, then the block's "Only this device"
+state. If the removal is refused, the device does not leave: `AlertLine` under the own row, **"Could
+not remove the recovery code: not connected. This device did not leave."** The "last device" check
+counts devices, not the code.
+
+### 17.4 The fresh signed-in browser: Restore my devices (criterion 31; b4a, browser only)
+
+**What it shows first.** A browser at cloud.lan with no keys, signed in (14.2) to an account whose
+device group is linked: the Account block shows the person, the provider line "Keycloak · Linked"
+(the account is linked, this browser is not yet one of its devices), and under it the outline
+`Button` **Restore my devices** (`ArchiveRestore` 16px, full width) **(Proposal)**. Its tooltip, the
+one place the reason is said before the person asks (R8, criterion 32a as the architect proposes it):
+"Your documents are encrypted. This browser opens them with a passkey, your recovery code or one of
+your devices." (tooltip and `aria-description`). After the sign-in the focus is on the Account heading
+(b1); the next Tab stop is this button. Nothing opens by itself; the rest of the Share tab is unchanged
+(My devices: the own row, Add device greyed with "Pair this device from a desktop device first.", no
+restore entry while the Account block shows its row; Join…).
+
+**The form** (Inline form box, in place of the button; `role="group"` named "Restore my devices"):
+
+| # | Way | Control |
+|---|---|---|
+| 1 | **Recovery code** | the field "Recovery code" (17.5, autofocus) and **Restore** (accent, right of Cancel in the last row) |
+| 2 | **Passkey** | outline **Use a passkey** (`KeyRound`, full width): the 0096 passkey restore, now started only from here (Frage zjm7 A); a browser without WebAuthn PRF shows no passkey way (the 0096 `available` rule) |
+| 3 | **One of your devices** | outline **Use a device code** (`MonitorSmartphone`, full width), tooltip "On one of your devices, choose Add device and type the code shown there."; it opens Join… at the foot of the Share tab and puts the focus in its field "Link or code" (the existing pairing of 0096 4, no second code field) |
+| 4 | none | the text link **I have none of these** (§4) (17.7) |
+| | | last row: **Cancel** (left) and **Restore** (right) |
+
+**Order (Proposal, 17.15 CLOUD-RESTORE-ORDER):** the code first because it works in any browser with
+no other device online, and a form puts the focus in its first field; the passkey second (one press,
+but only where this browser can reach a passkey of this site); a device code third, because it needs a
+second device online. The ways are labels, not explanations; the form has no intro sentence.
+
+**Where 0096's button used to be** (a browser in no group, under Add device): **Restore my devices**,
+or nothing while the Account block shows its row; a browser without WebAuthn PRF has no passkey way
+anywhere.
+
+Escape (not busy) and Cancel close the form, focus back on Restore my devices. While a restore runs,
+the form is read only and has no Cancel once the device writes (17.5).
+
+### 17.5 The recovery code field and restoring by code (b4a)
+
+**Field** (text field §11, **two lines**, `rows=2`, mono 14px, wraps after a hyphen; Enter submits,
+never a line break; `autocomplete="off"`, `spellcheck="false"`, `autocapitalize="characters"`).
+**Any grouping is accepted** (decided, R2): the one rule is `curvyo-crypto-core::RecoveryCode::parse`
+(separators `-`, `.`, `_` and every whitespace; case folded; `O` to `0`, `I` and `L` to `1`; exactly 26
+symbols, the first `0` to `7`). `recovery_code_text::normalise` only regroups the input 5-5-5-5-6 for
+display as typed (the caret stays where the person types) and names the first character that is not in
+the alphabet: the line **"Not a recovery code character: U"** under the field. A **paste of several
+lines** (the whole text file) takes the one line that holds exactly 26 code characters after "Code:" or
+alone; otherwise the text is pasted as is **(Proposal)**.
+
+**Restore** is `aria-disabled` until 26 code characters are there, reason "Enter all 26 characters."
+(more: "A recovery code has 26 characters."; first character 8 or above: "This is not a recovery
+code."); Enter in the field acts only then.
+
+**Progress** (one hidden `role="status"` line, polite, and the visible 12px muted line under the
+field; the form read only, `aria-busy`): "Reading the backup..." then "Adding this browser to your
+devices..." (the `AddMember` is being written; from here there is no Cancel). Then the form closes and
+My devices takes over with the pairing's arrival lines of 0096 4.4 ("Receiving 3 of 12", the arrival
+notices of each workspace).
+
+**End state**: My devices lists the group's devices with **this browser as a new row** ("this
+device", the default name a browser takes when it joins by a device code, its own fingerprint), the
+Recovery code row reads "Used <today> for <this browser's name>" (the restoring browser writes `used`
+and `used_for`), and the workspaces arrive as after a pairing; none opens by itself. The Account
+block's Restore my devices row leaves (the browser is now in the account's linked group). Focus on the
+own row (0096 4.4); the hidden status **"This browser joined your devices."** once; no visible notice.
+
+**Outcomes** (`AlertLine` under the field, assertive once, the field keeps its text and takes the
+focus, `aria-invalid`; Restore is the retry):
+
+| Case | Text |
+|---|---|
+| a code that does not work: unknown id (a typo, a code of another server), removed, replaced, not a member, a record of another group (decided, R4: one text, criterion 31a) | **"This code does not work on this server. Check it, or use your newest code, a passkey or one of your devices."** (never which part: the server knows only the id) |
+| the record does not open (damaged) | "The backup on the server does not open with this code." |
+| not connected, no answer in 30 s before the `AddMember`, an a1 per-source limit (backup reads are **not throttled**, R5) | "Not connected. Try again when connected." / "Could not restore: the server did not answer in time. Nothing changed." |
+| the record names a plain address | 3.6 unchanged (T2 and the Change address form, then Restore) |
+| this browser is in a group already: another group, or a passkey restore (0096 criterion 36) | "This device is paired already. Nothing changed." (0096) |
+| `login-required` (a required cloud after the grace, the group not linked, this browser signed out) | "This cloud requires a login. Sign in, then restore again." |
+| `account-disabled` | 15.4's group line "The cloud admin disabled the account your devices belong to. ..." |
+
+**Cut off during `reconcile`** (R5): the browser keeps the recovery keys in memory and retries the
+remaining workspaces on the a1 reconnect schedule while the tab is open; nothing shows while that
+works. If the tab closed or the retries end with workspaces missing, My devices shows the status line
+(under the list, until they arrived) **"Some workspaces have not arrived on this browser."** and the
+outline button **Use the recovery code** (`KeySquare`, sized to its label). It opens the same code
+field in place (form of 17.4 with the code way only; the code may be entered again in the **same
+group** to finish, R5: the steps skip the group `AddMember` and add this browser where it is missing);
+the end state as above, the line and the button leave. Other online devices may also add it; the line
+leaves without a press when they do.
+
+**A sign-in is never required by the restore itself** (the code is the credential, ADR zway note
+2026-12-14; criterion 31b): the signed-out entry in My devices works on every cloud that admits the
+group; the app asks for a sign-in only through the `login-required` line above.
+
+### 17.6 With a passkey (criterion 33; b4a)
+
+**What the person sees change: nothing on screen** (decided, R1). Back up with passkey, Remove backup
+and the own row's backed-up line stay as in 0096 9.1. The device lists its backups under the account
+(`BackupLink`, signed with a **stored write key**: the passkey record's in the sealed key store, the
+code's in the devices list) at Link to my account, after Make or New code, after a passkey backup, and
+once per signed-in session of a linked group: **never a passkey dialog, no line, no word**. A passkey
+backup made before b4 is listed at its next passkey use (Back up again or a restore), silently. A
+desktop of a linked group without a session makes the code unlinked; the next signed-in device links
+it. Delete my account (15.6) already says "Your key backups on this cloud are deleted too"; that
+sentence covers the code's record and needs no change.
+
+**Restore with a passkey** (**Use a passkey** in the form, Frage zjm7 A): the browser's passkey
+dialog (any passkey of this site); the 0096 lines "Waiting for the passkey..." and "Talking to the
+server...". It **brings back the backed-up browser's own row** (decided, R6; 0096 criterion 36): its
+old name and fingerprint with "this device", and the workspaces arrive as after a pairing; the
+Recovery code row does not change. Outcomes: 0096's texts ("No passkey was used. Nothing changed.",
+"This passkey has no backup on this server.", "The backup on the server does not open with this
+passkey.", "Could not reach the server. Nothing changed."), under the pressed button, focus back on it.
+A code restore makes a new row (17.5); the two ways differ on purpose.
+
+### 17.7 None of these: the honest text (criterion 32; b4a) and Start over (b4b)
+
+**I have none of these** (text link at the foot of the form; b4a) puts, in its place and in the same
+form, the text (12px `--toolbar-icon`, `role="group"` named by it, focus on the text,
+`tabindex="-1"`):
+
+> **Your documents are encrypted. Without a passkey, your recovery code or one of your devices, they
+> cannot be opened: not by signing in, not by the cloud admin.**
+
+The three ways stay above it: pairing with an online device is still offered by **Use a device code**
+(criterion 32's "offers pairing"). Cancel closes the form as before. The text is shown only after the
+person said they have none, so the surface never carries it as a warning; the reason is in the Restore
+row's tooltip (R8). **In b4a nothing follows the text.**
+
+**b4b (Frage bg64 A, 2026-12-15)**: under the text the destructive outline `Button` **Start over with an
+empty cloud space** (`RotateCcw`, full width). It opens the **typed-name variant** of b2b
+(`TypedNameConfirm`, reused) in place of the button, with the account's display name **(Proposal,
+17.15 CLOUD-START-OVER-CONFIRM)**:
+
+> **Start over with an empty cloud space? Your old documents stay stored on this cloud, encrypted, until
+> you delete them. This browser cannot open them, and nobody can, unless a passkey, your recovery code or
+> one of your old devices turns up. This browser becomes the first of your new devices.**
+
+Field "Type marc to confirm", **Cancel** and **Sign in and start over** (destructive; disabled reason
+"Type marc to confirm."). The press runs the unsaved-changes check and the fresh sign-in of 15.6 with a
+start-over intent; the return reads `#start-over=<outcome>`:
+
+| Outcome | The browser shows |
+|---|---|
+| done | My devices: this browser as the one device of a new group (own row with fingerprint), Add device enabled, Make a recovery code; the Account block: "Keycloak · Linked" and the **Old cloud space** row (17.8); focus on **Make a recovery code** (a focus move, not a notice) **(Proposal)**; no notice |
+| another account, not fresh, unreachable, did not complete, failed | 15.6's sentences with "Nothing changed." in place of "Nothing was deleted." under the confirm's button |
+
+Nothing is deleted, opened, reset or re-keyed by Start over: the old documents stay the account's
+until **Delete old cloud space** (17.8). Whether the account's link moves to the new group is settled
+when b4b is built (17.12 item 11).
+
+### 17.8 Old cloud space: deleting it later (b4b)
+
+**Where**: the Account block, signed in, browser, after a Start over and until the old space is
+deleted, a row above Sessions: line 1 **"Old cloud space"** (14px), the action at the right **Delete
+old cloud space** (destructive outline, `Trash2`, sized to its label; the row wraps in 244px). The
+rooms and bytes are the label's tooltip ("4 rooms, 1.2 GB. Stored until you delete them."), not a line.
+
+**Confirm**: typed-name variant, sentence (Rust, numbers from `GET /api/account`):
+
+> **Delete your old cloud space, 4 rooms (1.2 GB)? Rooms you shared are deleted for everyone in them.
+> Devices that still hold them keep their copies as local files. This cannot be undone.**
+
+Field "Type marc to confirm", **Cancel**, **Sign in and delete**; the fresh sign-in and the outcomes of
+15.6 (`#delete-old=<outcome>`, "Nothing was deleted." texts unchanged). Done: the row leaves, focus on
+the Account heading; no notice. A device of the old group that turns up later sees 15.4's `deleted`
+alert.
+
+### 17.9 What the other devices see (b4a unless marked)
+
+| Event | Every other device of the group (desktop and browser) |
+|---|---|
+| a code was made | the Recovery code row appears ("Made 15 Dec 2026") and the button reads New recovery code; nothing else |
+| New recovery code | the row's day changes (two devices pressing New at once leave two rows, R4: each can be removed) |
+| a restore by code | a **new device row** (the restored browser's name, its fingerprint, "Online"), and the Recovery code row reads **"Used 16 Dec 2026 for Firefox"**: a code someone else used shows on every device, as a state that stays until the next use or code. No alert, no notice **(Proposal, 17.15 CLOUD-RECOVERY-USED)** |
+| a restore by passkey | the backed-up browser's old row comes back "Online" (R6) |
+| the code removed | the row leaves |
+| Start over (b4b; another device of the old group, if one exists) | nothing until the old space is deleted (Frage bg64 A), then 15.4's `deleted` alert |
+
+**Other makers** of a shared workspace cannot tell the recovery member from a device (its entry is
+sealed in the maker's group, R8): they see one more participant without a name, as any device of the
+maker that wrote none; the admin room table counts it. Nothing is hidden in code.
+
+### 17.10 The desktop (b4a)
+
+Make a recovery code, the row, Remove and New recovery code: as the browser (the desktop is often the
+device where the maker keeps everything); the text file through the system save dialog. **No restore
+on the desktop in b4** (lead): no Restore my devices in My devices or in the b3 Account block, no
+honest text, no Start over, no Old cloud space. A desktop in no group gets keys by pairing (Join… with a
+device code), as today.
+
+### 17.11 Text names
+
+`curvyo-ui-core::recovery_code_text` (new; days and names passed in). All **b4a**:
+
+| Name | Text | Where |
+|---|---|---|
+| `MAKE`, `NEW` | Make a recovery code / New recovery code | My devices button |
+| `ROW_LABEL` | Recovery code | row line 1, step 1 label |
+| `made_line(day)`, `used_line(day, device)` | Made 15 Dec 2026 / Used 16 Dec 2026 for Firefox | row line 2 |
+| `row_name(...)`, `REMOVE_NAME` | Recovery code, made 15 Dec 2026 / Remove recovery code | accessible names |
+| `grouped(code)`, `spelled_group(group)` | 7KQD2-M9X4P-TRVH3-N8CWA-JF6BYE / 7 K Q D 2 | display, copy, file, accessible names |
+| `SIGN_IN_TO_MAKE`, `FROZEN_REASON` | Sign in to make a recovery code. / Your devices removed each other earlier. A recovery code would apply that removal. | greyed reasons |
+| `SAVE_FILE`, `file_name(cloud)`, `recovery_file_text(cloud, code, day)` | Save as text file / curvyo-recovery-code-cloud.lan.txt / the file of 17.3 | step 1 |
+| `HOLDER_SENTENCE`, `OLD_STOPS` | Whoever has this code can open your documents and add devices to them. It is shown only now. / Your old recovery code stops working when you save this one. | step 1 |
+| `NEXT`, `BACK`, `SAVE_CODE`, `SAVING` | Next / Back / Save code / Saving... | steps |
+| `TYPE_FIELD`, `NO_MATCH` | Type your recovery code / This does not match the code. Check what you wrote, or go back to see it. | step 2 |
+| `not_saved(reason)` | Not saved: not connected. This code does not work until it is saved. (/ the server did not answer in time.) | step 2 |
+| `REMOVE_BEFORE_LEAVE_FAILED` | Could not remove the recovery code: not connected. This device did not leave. | Leave on the last device |
+| `RESTORE_MY_DEVICES`, `RESTORE_TOOLTIP` | Restore my devices / Your documents are encrypted. This browser opens them with a passkey, your recovery code or one of your devices. | Account block, My devices |
+| `CODE_FIELD`, `RESTORE` | Recovery code / Restore | form |
+| `USE_DEVICE_CODE`, `DEVICE_CODE_TOOLTIP` | Use a device code / On one of your devices, choose Add device and type the code shown there. | form |
+| `NONE_OF_THESE`, `HONEST_TEXT` | I have none of these / Your documents are encrypted. Without a passkey, your recovery code or one of your devices, they cannot be opened: not by signing in, not by the cloud admin. | form |
+| `ENTER_ALL`, `TOO_LONG`, `NOT_A_CODE`, `not_code_character(c)` | Enter all 26 characters. / A recovery code has 26 characters. / This is not a recovery code. / Not a recovery code character: U | field |
+| `READING`, `ADDING` | Reading the backup... / Adding this browser to your devices... | progress |
+| `JOINED_STATUS` | This browser joined your devices. | hidden status |
+| `PARTLY_ARRIVED`, `USE_CODE_AGAIN` | Some workspaces have not arrived on this browser. / Use the recovery code | My devices, after a cut-off restore |
+| `NO_BACKUP_FOR_CODE` | This code does not work on this server. Check it, or use your newest code, a passkey or one of your devices. | form (every code that does not work) |
+| `CODE_DAMAGED`, `RESTORE_TIMEOUT`, `LOGIN_FIRST` | The backup on the server does not open with this code. / Could not restore: the server did not answer in time. Nothing changed. / This cloud requires a login. Sign in, then restore again. | form |
+| `normalise(text)` | (no text: regroups for display and names the first foreign character; parsing is `RecoveryCode::parse`; tests with lower case, spaces, hyphens, dots, underscores, O/0, I/L/1, U, a first character above 7, a pasted file) | field |
+
+**Dropped** (reconciliation): `CODE_REMOVED` (one text, R4), `throttled(wait)` (no throttle, R5).
+
+`key_backup_text` (b4a): new `USE_PASSKEY` "Use a passkey"; **`RESTORE_LABEL` "Restore with passkey"
+goes** (Frage zjm7 A: the button leaves My devices); the other texts unchanged. `account_text` (**b4b**): `START_OVER`
+(Start over with an empty cloud space), `start_over_confirm` (17.7's sentence), `SIGN_IN_AND_START_OVER`, `start_over_outcome(outcome)` ("... Nothing changed."), and
+`OLD_SPACE` (Old cloud space), `old_space_tooltip(rooms, bytes)`, `DELETE_OLD_SPACE`,
+`delete_old_space_confirm(rooms, bytes)`; reused `type_to_confirm(name)`, `SIGN_IN_AND_DELETE`, 15.6's
+outcomes. Reused: `devices_text::NOT_CONNECTED`, `BROWSER_CANNOT_START`, `IN_GROUP`,
+`cloud_text::COPIED`, 15.4's group lines, 3.6's texts, `day_text` in the local-zone form of 16.9 item 9.
+
+**One-line meaning of each new operation:**
+- **Make a recovery code** (b4a): adds to your devices a member that only a 26-character code can act
+  as, and stores its sealed backup on the server, so that a new browser with the code can join your
+  devices with no other device online.
+- **New recovery code** (b4a): makes a new code and removes the old one.
+- **Remove** (Recovery code row; b4a): removes that member and its backup; the code then restores
+  nothing.
+- **Restore my devices** (b4a): makes this browser one of your devices, with its own keys, using a
+  recovery code (a new device), a passkey (the backed-up browser comes back) or a device code; your
+  workspaces then arrive as after a pairing.
+- **Use the recovery code** (b4a): enters the code again on a browser already restored with it, so the
+  workspaces that did not arrive are added.
+- **Start over with an empty cloud space** (b4b): makes this browser the first device of a new, empty
+  set of your devices on this cloud; the old documents stay stored and unreadable to it.
+- **Delete old cloud space** (b4b): deletes from the server the rooms and backups your
+  account had before Start over; devices keep their copies.
+
+### 17.12 Cannot be designed as written: answered (architect, reconciliation 2026-12-15)
+
+1. **The recovery member in My devices. Decided (R4):** `recovery: true` is not a device; drawn under
+   the list, not counted, no sync state, no rename, Remove only; an app before b4 shows a device named
+   "Recovery code". 17.2.
+2. **"Made" and "Used" days. Decided (R4):** from the sealed devices list entry (`made`, `used`,
+   `used_for`); keyring entries carry no time; the server learns nothing. 17.2.
+3. **Grouping. Decided (R2):** 5-5-5-5-6, no check characters (26 is fixed by ADR zway; the relay's
+   answer is the check); parsing accepts any grouping. 17.3, 17.5.
+4. **New and Remove order; frozen group. Decided (R4):** New saves first, then removes the members that
+   existed when the form opened, one `NewEpoch`, deletes their records; Remove deletes the record (ADR
+   zway decision 4 stands). Make and New greyed in a frozen group (a recovery member and a frozen group
+   cannot coexist). Residual: a removed device that synced the list knows `backup_write` and can delete
+   or replace the current record (debt entry, security document §8). 17.3.
+5. **Linking the code's record. Decided (R1):** `BackupLink` with the write key kept in the sealed
+   devices list; a desktop without a session leaves the code unlinked, the next signed-in device links
+   it. 17.6.
+6. **Leave on the last device. Decided (R4):** Leave first runs Remove, then leaves; the check counts
+   devices. 17.3 says what the person reads.
+7. **Throttling. Decided (R5):** none on backup reads (2^128; criterion 31d: 100 wrong codes do not
+   lock the real code); an a1 per-source refusal shows the not-connected line. 17.5.
+8. **A restore cut off during `reconcile`. Decided (R5):** the recovery keys stay in memory and the
+   browser retries while the tab is open; afterwards other online devices add it, or the code is entered
+   again in the same group (idempotent). 17.5's "Use the recovery code".
+9. **Criterion 33 without a passkey prompt. Decided (R1):** the browser keeps the passkey record's
+   write key in a sealed `backup-keys` record (it allows link, replace, delete, never reading); no
+   dialog. 17.6.
+10. **Passkey restore. Decided (R6):** the same device (old row, 0096 criterion 36); a code restore is a
+    new device. Synced passkeys giving two live copies: an existing residual, debt entry. 17.6.
+11. **Start over. Moved to b4b (lead); Frage bg64 A (2026-12-15):** the old data stays the account's until Delete old cloud space; whether the account's link moves to the
+    new group (architect §5, these notes) or stays on the old group (PO 32d's default) is settled there.
+    No b4a code depends on it.
+12. **The recovery member in shared workspaces. Decided (R8):** other makers cannot tell it from a
+    device; one more participant without a name; nothing hidden in code. 17.9.
+13. **Criterion 31's "signs in and chooses". Decided (R5):** the signed-out entry in My devices stays;
+    PO wording only (31b).
+
+Wording the architect hands to the product owner (R7, R9): 31d (i) and (iii), 32a (the reason in the
+Restore row's tooltip, the full text after "I have none of these"), 33a ("without asking the passkey;
+a backup made before this slice is listed after its next use").
+
+### 17.13 Keyboard, focus, screen reader; components
+
+| Control | Keys | Name, role, announcement | PR |
+|---|---|---|---|
+| Make / New recovery code | Enter or Space opens step 1; focus on the code display | button; greyed with its reason as `aria-description` | b4a |
+| Code display | not a Tab stop after the first focus; the screen reader's reading cursor moves group by group | `ul` named "Recovery code" with one `li` per group named by its characters spelled ("7 K Q D 2"); digits 0 and 1 cannot be confused with letters (no O, I, L) | b4a |
+| Copy, Save as text file | Enter or Space | "Copy recovery code" (hidden "Copied" for 2 s) / "Save as text file" | b4a |
+| Step 1 | Tab: Copy, Save as text file, Cancel, Next; Escape = Cancel | the form `role="group"` named "Make a recovery code"; the sentence read after the code | b4a |
+| Step 2 | field autofocus; Enter = Save code when enabled; Escape = Back | field "Type your recovery code"; the mismatch `AlertLine` assertive once, `aria-invalid` | b4a |
+| Saving | the form read only | "Saving..." polite once; done: focus on New recovery code, no announcement | b4a |
+| Recovery code row | Remove is one Tab stop (the armed action of amendment 14) | row named by `row_name`; "Removing" `aria-busy` | b4a |
+| Restore my devices | Enter or Space opens the form; focus in the code field | button with its tooltip as `aria-description` | b4a |
+| Restore form | Tab: field, Use a passkey, Use a device code, I have none of these, Cancel, Restore; Escape (not busy) = Cancel | `role="group"` "Restore my devices"; progress polite once per step; outcomes assertive once | b4a |
+| Use a device code | Enter or Space; the focus goes to Join…'s field | button, tooltip as `aria-description` | b4a |
+| I have none of these | Enter; focus on the honest text (`tabindex="-1"`) | the text is the group's name, read once | b4a |
+| Use the recovery code | Enter or Space opens the code field, focus in it | the status line polite once; the button | b4a |
+| Start over, Delete old cloud space | the typed-name variant's keys (field focused, Enter acts only when it matches, Escape closes, focus back) | as 15.13 | b4b |
+
+Hit targets 28px (36 coarse). Nothing colour-only. `LoaderCircle` static under reduced motion. **244px
+panel**: the code display and the field take 17 then 12 characters per line at 14px mono (about 160px
+plus padding), buttons full width or sized to their labels, rows wrap; the Recovery code row is a 40px
+row. **Both themes**: the code display uses the field surface and `--toolbar-icon` of 0096 §3, the
+honest text `--toolbar-icon`, the destructive buttons `--destructive`; no new token.
+
+Reused: Inline form box (§17), the 0096 code display, text field §11 (two-line form), icon button with
+Copy (5.1), outline and destructive `Button`, the armed action, `AlertLine`, the typed-name variant
+(`TypedNameConfirm`, b4b), the fresh sign-in of 15.6 (b4b), Join… and its pairing, the device row look,
+`AccountStatus`. New components: **`RecoveryCodeForm`** (steps 1 and 2), **`RecoveryCodeRow`**,
+**`RestoreForm`** (the ways and the honest text; b4b adds Start over), **`OldSpaceRow`** (b4b). No new
+element in `docs/ui-elements.md`. Into `docs/design-system.md` when built: a row "Recovery code and
+Restore my devices (`yccg` b4)" beside "My devices and the sync switch".
+
+### 17.14 Review checklist
+
+**b4a.** Make a recovery code on a browser and on a desktop: greyed reasons (plain address, "Sign in to
+make a recovery code." on a required cloud after the grace without a session, a refusal state, a frozen
+group, not connected); step 1 display 5-5-5-5-6 on two lines in 244px and one line where wider, both
+themes, Copy, the text file (name, content, desktop save dialog), the sentence (and the second one for
+New); step 2 with the screen's code hidden, a mismatch, paste, Back shows the same code; Save and the
+row on every device of the group; Save failing (the same code retried, the code not working before
+Save); closed early at each step and by reload (no member, no record, the old code still works). New
+recovery code (the old code then gets the one "does not work" text; two devices at once leave two
+rows), Remove (armed, the code restores nothing), Leave on the last device with a code (the row goes
+first; refused: the device stays). Fresh signed-in browser: the Account block row and its tooltip, the
+form, restore by code with lower case, spaces, hyphens, dots, underscores, O/0, I/L/1, U, a first
+character above 7, too few, too many, a pasted file; a wrong, removed and replaced code (one text); 100
+wrong codes then the right one works; server gone, plain address in the record, another tab restored
+first; progress, new row, "Used ... for ...", workspaces arriving, focus on the own row, the Restore
+row gone; a restore cut off (the line, Use the recovery code, the line leaving when another device adds
+it). Signed out and login off: the My devices entry where Restore with passkey stood, one Restore my devices
+at a time. Passkey: no dialog and no line when linking, at a new backup, at a session start; restore by
+Use a passkey in the form (the old row returns; no passkey way without WebAuthn PRF). I have none of these: the text, the three
+ways still there, nothing else. Desktop: no Restore my devices anywhere. Keyboard-only run; the code
+read group by group by a screen reader; coarse targets; both themes.
+
+**b4b.** Start over: typed name, fresh sign-in outcomes, end state, Old cloud space, its deletion and
+the old devices' alert (Frage bg64 A).
+
+### 17.15 Open UX questions (each with a default)
+
+- **CLOUD-RESTORE-ORDER:** code, passkey, device code (17.4) / passkey first. Default: code first. (b4a)
+- **CLOUD-RECOVERY-CHECK:** retype the whole code (17.3) / retype one group / a checkbox "I wrote it
+  down". Default: the whole code. (b4a)
+- **CLOUD-RECOVERY-PRINT:** Copy and Save as text file, no Print (17.3) / also Print with a print-only
+  layout. Default: no Print. (b4a)
+- **CLOUD-RECOVERY-USED:** a used code shows as "Used <day> for <device>" on the row (17.9) / an
+  `AlertLine` with OK on every other device. Default: the row; the customer dislikes notices, and the
+  row stays visible where the code is managed. (b4a)
+- **CLOUD-START-OVER-CONFIRM:** the typed-name variant with the display name and a fresh sign-in (17.7)
+  / the destructive Inline confirm without typing. Default: typed name and fresh sign-in (the act cuts
+  this browser off from all old documents). (b4b)
+
+CLOUD-RESTORE-ONE-ENTRY was the customer question Frage zjm7, answered A (17.16).
+
+### 17.16 Customer questions (answered)
+
+- **Frage bg64 (CLOUD-START-OVER): A** (2026-12-15; defined in `specification.md`): the old data stays the account's; 17.7 and 17.8 (b4b).
+- **Frage zjm7 (CLOUD-RESTORE-ONE-ENTRY): A** (2026-12-15; defined in `specification.md`): Restore with passkey moves into Restore my devices; 17.1, 17.4, 17.6, 17.11 (b4a).

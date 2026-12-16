@@ -394,8 +394,8 @@ What a required login means, for the three kinds of device:
 Linking is one-way in this step (a link ends when its room or its account is deleted) and one
 account links at most one device group; a room that belongs to another account answers "linked to
 another account" and a second group "this account already links a device group". A backup written
-by a device needs its account (a ticket or a linked group is not enough: a backup connection proves
-no identity) after the grace; reading one never does.
+by a device needs its account (a ticket, or a browser's own sign-in: a backup connection proves
+no identity) after the grace; reading one never does. Since PR b4a the app sends that ticket with every backup write, delete and link.
 
 **Linking from the app's side.** Open the web app at the cloud's address, sign in (Share tab, Account
 block) and press **Link to my account**. It is there only in a browser or a signed-in desktop that is a device
@@ -529,7 +529,9 @@ restart) finishes it; the start line is `account <id>: deletion finished`. A del
 are told their rooms were deleted (a device group's room too: My devices says "The account your devices belong to was deleted on this cloud. Every device keeps its work as local files.", OK lets the device go of the dead group, and the same words come whoever deleted the account, also while the deletion still runs); with login `optional` they stay members of other people's rooms
 until the admins of those rooms remove them, and on a `required` cloud after the grace period they are
 refused until their group is linked to an account again. Every deletion has an audit line
-(`account-deleted`, with who did it). Backups of an account will be deleted with it from PR b4 on.
+(`account-deleted`, with who did it). The backups linked to the account (see "The recovery code and restoring
+your devices") are deleted with it, after its rooms and before the account itself; the dry run lists them as `backup <short id>  <size>` lines and its sentence counts them ("... and 2 backups"). A backup that could not
+be deleted keeps the account in state `deleting`, like a room.
 
 **Allowing a refused sign-in.** `admin identities` lists the refused sign-ins of the last 24 hours with the
 four-character reference the person was shown. If a person has no account only because your cloud does not
@@ -546,6 +548,44 @@ The cloud has **no per-source rate limit on `/api`** (known gap, `docs/technical
 `GET /api/me` or `POST /api/ticket` in a flood can keep that queue full, so sign-ins and tickets answer 503 for as long
 as it lasts, while the relay and the devices of a linked group keep syncing. Rate-limit `/api` per source at your
 reverse proxy (for example nginx `limit_req` on `location /api/`).
+
+### The recovery code and restoring your devices
+
+A person can make **one recovery code** for their device group (Share tab, My devices, "Make a recovery code", in the
+browser and in the desktop app). It is 26 characters (128 random bits) shown once and typed again to confirm it was
+written down; Curvyo keeps it nowhere. The cloud stores one thing for it: a sealed record under an id derived from the
+code (`backups/<id>`, up to 4,096 bytes, the same kind of file a passkey backup is). With the code, a **fresh browser**
+(no keys, no device group) can join the person's devices with no other device online ("Restore my devices"; the desktop
+app does not restore in this step); the workspaces are added to the browser by the recovery identity the code derives, and
+then arrive as after a pairing. A login alone never unlocks anything: signing in shows "Restore my devices" and the three
+ways (the code, a passkey, one of the person's devices), and the sentence "Your documents are encrypted. Without a passkey,
+your recovery code or one of your devices, they cannot be opened: not by signing in, not by the cloud admin."
+
+What you, the operator, see and can do:
+
+- **See:** that a record exists (its id, its size, its times) and, for a signed-in account that listed it, which account it
+  belongs to (`accounts/links.json` `backups`, the audit line `backup-linked account=... backup=...`); `admin accounts` counts
+  the bytes in SIZE and `admin delete-account` (dry run) lists the records as `backup <short id>  <size>`; the account itself
+  sees the ids and sizes in `GET /api/account`. Whether a record is a recovery record or a passkey backup is not stated, but
+  its size and a restore's traffic can hint it; you never see the code. A restore shows in the traffic: a read of a stored
+  id, then the recovery member in the group room adding a new device, from one address, so you can tell that and when a
+  code was probably used. A record read carries no login ticket, so the read alone names no account.
+- **Cannot:** read or open a record, restore anyone, or reset a person's keys. A record that you delete makes its code stop
+  working (the app then says "This code does not work on this server"); the person makes a new one from any of their devices.
+  Deleting an account deletes its linked records.
+- **Limits:** at most 64 backups are listed under one account. A restore reads a record by its id: a code is guessed with
+  2^128 attempts, so reads are not rate limited beyond the cloud's per-source connection limits (`limits.unauthenticated_per_source`).
+- **No rollback past this version:** `accounts/links.json` gains a `backups` list with the first linked record, and a
+  server of an earlier version refuses that file at start (it knows no `backups` key). The data format stays 3; to go back
+  to an earlier server, restore the data directory from a backup made before the upgrade.
+- **A required login:** a browser that restores signs in first only on a cloud whose login is `required` and past the grace; the
+  code is the credential otherwise. The ticket of a signed-in browser also lists the person's passkey backup and recovery
+  record under their account (once per session, silently).
+- **Removing:** "Remove" in My devices, "New recovery code", and Leave on the last device delete the old record. A device that
+  was removed from the group earlier can still delete the current record (a known gap in `docs/technical-debt.md`); the
+  code then stops working until the person makes a new one.
+
+Where the code can leak outside Curvyo (the clipboard after Copy, the saved text file) is in the security document, 5.5.
 
 ## Finding the cloud
 
@@ -719,7 +759,7 @@ run against the real proxies by the nightly workflow `.github/workflows/proxy-ex
 | room ids, member public keys and the whole keyring (roles, membership changes, invite ids and expiries) | the content of any record, snapshot or presence message |
 | record sizes and times, envelope headers (kind, epoch, key id, signer) | names of documents, devices or workspaces |
 | connection times and counts, and client addresses (in memory for the limits; never logged or stored) | the pairing code, any key |
-| that passkey backups exist, their sizes and times | what a backup holds |
+| that passkey backups and recovery code records exist, their ids, sizes and times, and which account listed them; whether a record is a passkey's or a code's is not stated, but its size and a restore's traffic can hint it | what a backup holds, the recovery code |
 | anyone who reaches the address: the cloud's `name`, protocols, login mode and `public_url` (`/.well-known/curvyo-cloud`), the web app's version | anything stored |
 
 The full list, per file and per party, is the security document

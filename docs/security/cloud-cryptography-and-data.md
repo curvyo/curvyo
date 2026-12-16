@@ -37,8 +37,8 @@ code that carries each fact. Where the code and an ADR disagree, the disagreemen
 |---|---|---|---|---|---|---|
 | C1 | XChaCha20-Poly1305 AEAD | key 32 bytes, nonce 24 bytes, tag 16 bytes appended to the ciphertext | `chacha20poly1305` 0.11, no default features | envelopes (E1), key wraps (E2), pairing seals (E6), backup record (E9), desktop key file (E16) | Built | `curvyo-crypto-core/src/aead.rs` `seal`, `open`; test vector draft-irtf-cfrg-xchacha-03 A.3.1 in the same file; desktop key file `curvyo-storage-io/src/credentials.rs` `read_file`, `write_file` |
 | C2 | X25519 | RFC 7748, clamped scalar; an all-zero shared secret is refused (`BadPublicKey`) | `curve25519-dalek` 5 (`MontgomeryPoint`), not `x25519-dalek` (ADR 0031 decision 13 note) | key wraps (E2); Noise `KK` (Planned) | Built | `curvyo-crypto-core/src/agreement.rs` `public_key`, `shared_secret`; RFC 7748 §5.2 and §6.1 vectors there |
-| C3 | Ed25519 | RFC 8032; verification is `verify_strict` (no malleable signatures, no small-order keys) | `ed25519-dalek` 3 | identity signatures: keyring entries, signed envelopes, relay admission proof, pairing hello, backup writes, invite claims | Built | `curvyo-crypto-core/src/identity.rs` `IdentityKeys::sign`, `verify` |
-| C4 | HKDF-SHA-256 | RFC 5869; salts and info strings per use in §3 | `hkdf` 0.13, `sha2` 0.11 | wrap key and nonce, invite key, backup keys, pairing keys, check words; recovery code (Planned) | Built | `wrap.rs` `derive`; `invite.rs` `InviteKey::from_seed`; `backup.rs` `BackupKeys::derive`; `pair_channel.rs` `PairStart::finish`, `PairChannel::check_words` |
+| C3 | Ed25519 | RFC 8032; verification is `verify_strict` (no malleable signatures, no small-order keys) | `ed25519-dalek` 3 | identity signatures: keyring entries, signed envelopes, relay admission proof, pairing hello, backup writes, backup links (PR b4a), invite claims | Built | `curvyo-crypto-core/src/identity.rs` `IdentityKeys::sign`, `verify` |
+| C4 | HKDF-SHA-256 | RFC 5869; salts and info strings per use in §3 | `hkdf` 0.13, `sha2` 0.11 | wrap key and nonce, invite key, backup keys, pairing keys, check words; recovery code (Built, PR b4a) | Built | `wrap.rs` `derive`; `invite.rs` `InviteKey::from_seed`; `backup.rs` `BackupKeys::derive`; `pair_channel.rs` `PairStart::finish`, `PairChannel::check_words` |
 | C5 | SHA-256 | FIPS 180-4 | `sha2` 0.11 (crypto-core), `ring` 0.17 (connector) | `key_id`, keyring entry hash, identity fingerprint, PRF input, connector token hash, SPKI pin, job text hash; stream tag (Planned) | Built | `keys.rs` `EpochKey::key_id`; `keyring/entry.rs`; `identity.rs` `Identity::fingerprint`; `curvyo-connector-io/src/token.rs` `Token::sha256_hex`; `spki.rs` `SpkiHash::of_spki_der`; `curvyo-connector-core/src/assembly.rs` `Assembly::finish` |
 | C6 | SHA-512 | FIPS 180-4 | `sha2` 0.11 | CPace generator and ISK; backup write message | Built | `pake.rs`; `backup.rs` `write_message` |
 | C7 | CPace | draft-irtf-cfrg-cpace-21 on ristretto255 with SHA-512 (§7, §8.3); `DSI = "CPaceRistretto255"`, `DSI_ISK = "CPaceRistretto255_ISK"`; generator string `lv_cat(DSI, PRS, zpad, CI, sid)` with `zpad` = (128 − 1 − len(prepend_len(PRS)) − len(prepend_len(DSI))) zero bytes, hashed with SHA-512 and mapped by RFC 9496 §4.3.4; scalar = 32 passed-in bytes with the top 4 bits cleared, reduced mod the group order, zero refused; `ISK = SHA-512(lv_cat(DSI_ISK, sid, K) ‖ transcript)`; ADa and ADb empty; the joiner is the initiator | hand-written on `curve25519-dalek` ristretto255 | device pairing (ADR 0040 decision 4) | Built | `curvyo-crypto-core/src/pake.rs` `generator_string`, `calculate_generator`, `CpaceParty::new`, `CpaceParty::isk`; draft vectors A.1 to A.3, B.3 in the same file |
@@ -86,9 +86,10 @@ Every label below is used verbatim as bytes. No two uses share a label.
 | `curvyo-connector-channel-v1` | Noise prologue prefix | C15 | Planned | ADR 0070 |
 | `curvyo-stream-tag-v1` | prefix of the stream tag hash | C5 | Planned | ADR 17n3 decision 1 |
 | `curvyo-delete-room-v1` | prefix of the `DeleteRoom` signature message: `"curvyo-delete-room-v1" ‖ room [16] ‖ nonce [32]`, 21 + 16 + 32 = 69 bytes | C3 | Built (PR a4 task Q3) | `curvyo-sync-core/src/relay/delete.rs` `DELETE_TAG`, `delete_room_message` |
-| `curvyo-backup-link-v1` | prefix of the `BackupLink` signature message | C3 | Planned | ADR zway decision 5 |
+| `curvyo-backup-link-v1` | prefix of the `BackupLink` signature message | C3 | Built (PR b4a) | ADR zway decision 5 |
 | `curvyo-link-v1` | prefix of the `Link` signature message: `"curvyo-link-v1" ‖ room [16] ‖ account [16] ‖ kind u8 ‖ nonce [32]` (nonce = the connection's `Challenge` nonce), 14 + 16 + 16 + 1 + 32 = 79 bytes, signed by the connection's admitted identity (Ed25519, `curvyo_crypto_core::verify`); the account is the account of the connection's ticket | C3 | Built (PR b2a, sync-core commit) | `curvyo-sync-core/src/relay/link.rs` `LINK_TAG`, `link_message`; ADR zway note 2026-12-14 |
-| `curvyo-recovery-v1` | HKDF salt of the recovery code; infos `identity`, `wrap`, `id`, `write` | C4 | Planned | ADR zway decision 4 |
+| `curvyo-recovery-v1` | HKDF salt of the recovery code; infos `identity`, `wrap`, `id`, `write` | C4 | Built (PR b4a) | ADR zway decision 4 |
+| `curvyo-restore-seeds-v1` | HKDF info prefix of a restore session's seeds: `"curvyo-restore-seeds-v1" ‖ room [16] ‖ session u32` (big endian), no salt, IKM the restore's 64-byte pool; 64 bytes out, the first 32 the nonce seed, the last 32 the entropy seed | C4 | Built (PR b4a, architect review R1) | `recovery_code.rs` `RESTORE_SEEDS_LABEL`, `restore_session_seeds` |
 | `curvyo.fontblob1` | 16-byte stream id of font blobs (not a key label; a fixed id inside sealed records) | none | Built | `curvyo-sync-core/src/library_blob.rs` `BLOB_STREAM_ID` |
 
 ## 3. Keys and secrets
@@ -169,8 +170,10 @@ constant time. Memory only, wiped on drop. Built: `pair_channel.rs` `PairStart::
 "required"`, `residentKey: "required"`, PRF extension) to evaluate the PRF on
 SHA-256(`"curvyo-backup-v1"`). From the 32-byte output: HKDF-SHA-256(salt `"curvyo-backup-v1"`)
 with info `wrap` (32 bytes, record key), `id` (16 bytes, record id), `write` (64 bytes, entropy of
-an Ed25519 write key whose public key the relay pins on the first put). Never stored; derived at
-each use. Built: `curvyo-crypto-core/src/backup.rs`; `frontend/src/lib/keyBackup.ts`; ADR 0040
+an Ed25519 write key whose public key the relay pins on the first put). The PRF output and the
+wrap key are never stored and are derived at each use; since PR b4a the browser keeps the record id
+and the write entropy (80 bytes, record `backup-keys`, E9), which link, replace and delete the
+record but cannot read it. Built: `curvyo-crypto-core/src/backup.rs`; `frontend/src/lib/keyBackup.ts`; ADR 0040
 decision 13.
 
 **K12 Relay challenge nonce.** 32 bytes from the server's `getrandom` for each admission
@@ -206,13 +209,41 @@ app in E18; public value, integrity-relevant. Printed as 8 groups of 4 upper-cas
 
 Planned (cloud epic):
 
-**P1 Recovery code** (ADR zway decision 4). 128 random bits shown once as 26 Crockford
-characters. HKDF-SHA-256(IKM the 16 code bytes, salt `"curvyo-recovery-v1"`) with info
-`identity` (64 bytes: entropy of the recovery identity, K1 format), `wrap` (32), `id` (16),
-`write` (64: entropy of the record's Ed25519 write key). The recovery identity is a device-group
-admin; the backup record v1 (E9) under `id` holds its entropy. Stored nowhere by Curvyo; the maker
-keeps the code. Rotation: "New recovery code" removes the old recovery identity (`RemoveMember`,
-`NewEpoch`) and deletes its record.
+**P1 Recovery code** (Built in PR b4a; ADR zway decision 4 and its note of 2026-12-15;
+`curvyo-crypto-core/src/recovery_code.rs`, `curvyo-sync-core/src/recovery_code.rs`). 16 random bytes
+(128 bits) from `crypto.getRandomValues` in the page (the browser and the desktop's webview run the same
+code, `frontend/src/hooks/useRecoveryCode.ts`), shown as 26 Crockford characters (the alphabet
+`0123456789ABCDEFGHJKMNPQRSTVWXYZ`: no I, L, O, U; the 128 bits are written big endian in 26 symbols of 5
+bits, so the first symbol is `0` to `7`) in groups of 5, 5, 5, 5 and 6 joined by `-`. There are no check
+characters: the relay's answer (no record, or a record that does not open) is the check. A typed code is
+read by `RecoveryCode::parse`: `-`, `.`, `_` and every white space character are dropped anywhere, case is
+folded, `O` reads as `0`, `I` and `L` as `1`; anything else, a length other than 26 and a first symbol above
+`7` is one `Malformed` that never says where. HKDF-SHA-256 (C4; IKM the 16 code bytes, salt `"curvyo-recovery-v1"`)
+gives four outputs, one info string each: `identity` (64 bytes: the entropy of the recovery identity, K1
+format), `wrap` (32: the record's wrap key), `id` (16: the record id) and `write` (64: the entropy of the
+record's Ed25519 write key). The recovery identity is an admin member of the device group. In a synced
+workspace room it is added by `reconcile` like any group member, so only by a device of the group that is
+an admin of that room, with the role admin, or `Member` in a room whose admin set was restored (ADR 0041
+decision 4; `curvyo-sync-core/src/devices.rs` `workspace_actions`); in a workspace another maker shared in
+which none of the person's devices is an admin it is not added. It is not a device (the devices list
+marks it `recovery: true`, My devices draws it under the list and does not count it). The backup record
+v1 (E6) under `id` holds its entropy, the group room, the server address and the label `Recovery code`.
+Curvyo stores the code nowhere (5.5 says where it can be and for how long). One code per group is the
+rule of the interface (a Proposal); two devices that press "New recovery code" at once leave two codes,
+each of which can be removed. "New recovery code" saves the new record and member first, then removes the
+recovery members that existed when its form opened (`RemoveMember`, one `NewEpoch`) and deletes their
+records with their write keys; "Remove" does the same without a new code; Leave on the last device removes
+the code first. A restore builds one client session for the group room and one for each workspace room in
+each pass; each takes its nonce and entropy seeds from the `curvyo-restore-seeds-v1` derivation (2.1) over
+64 fresh bytes of the page with its own session number, so no two sessions of one restore share a seed and
+no wrap ephemeral seals two epoch keys (architect review R1). The session number is a `u32` raised with
+`checked_add`: past its last value no session is built and the restore fails, so no number is taken twice
+(architect follow-up F1; in practice a restore builds 1 + 7 × rooms sessions). The restore's group session
+writes only the `AddMember` of the new device and the code's `used` and `used_for` fields; it never renews the
+group key (`DeviceGroupGlue::join_for_restore`, architect review S1). The device the `AddMember` adds is the
+public identity of the browser's own stored identity entropy (K1; `IdentityKeys::from_entropy` of the 64 bytes
+of the IndexedDB record `identity`, E9), the same identity the browser's group session afterwards connects
+with. What is wiped and what cannot be is 5.5 item 4.
 
 **P2 Cloud session token** (ADR k68q decision 5). 32 random bytes, base64url without padding.
 Browser: cookie `__Host-curvyo-session` (`HttpOnly; Secure; SameSite=Strict; Path=/`). Desktop
@@ -498,8 +529,7 @@ was closed before it learned of it learns it again on its next connect.
 **Planned, relay protocol 4** (ADR 17n3 decision 2, zway decision 1, m3wr decision 1; tag numbers
 are assigned when built and entered here; `Nack` reason `full` (3) and `Usage` (relay tag `0x91`,
 `used u64 ‖ quota u64`, the room's own quota) and `DeleteRoom` (`0x11`) with refusal reason 12 `deleted` are Built, see above): `Hello` gains `streams`; `Fetch`, `Push` with `tag
-[16]`, `SnapshotPart` with `tag`, `BlobPut{tag, envelope ≤ 64 KiB}`, `BlobGet`, `Blob`, `Ticket{bytes [32]}`, `Link`, `BackupLink{signature over
-"curvyo-backup-link-v1" ‖ account id ‖ nonce}`, `ChannelOpen{target}`, `ChannelMsg{channel,
+[16]`, `SnapshotPart` with `tag`, `BlobPut{tag, envelope ≤ 64 KiB}`, `BlobGet`, `Blob`, `Ticket{bytes [32]}`, `Link`, `ChannelOpen{target}`, `ChannelMsg{channel,
 bytes}`, `ChannelClose{channel, reason}`. Stream tag = first 16 bytes of
 SHA-256(`"curvyo-stream-tag-v1"` ‖ room id [16] ‖ stream id [16]).
 
@@ -557,6 +587,19 @@ Protocol 4 `Welcome` (tag `0x82`, Planned, ADR m3wr decision 3, fixed 2026-12-09
 A protocol 3 connection receives the 24-byte `Welcome` unchanged. Every admitted member of a linked
 room receives `owner` (§6).
 
+Built (PR b4a, sync-core; ADR zway decision 5, architect reconciliation 2026-12-15; protocol stays 4;
+`curvyo-sync-core/src/frame/codec_client.rs` tag `BACKUP_LINK`, golden `frames_v4_backup_link.bin`):
+client `BackupLink` tag `0x15`, body `signature [64]`, sent on a backup connection that began with `Ticket`
+and `BackupBegin{id}` and was answered by `Challenge{nonce}`, in place of `BackupPut` and `BackupDelete`. The
+signature is Ed25519 of the record's write key over the 85 bytes `"curvyo-backup-link-v1" ‖ account [16] ‖ id
+[16] ‖ nonce [32]`, `account` being the owner of the connection's ticket (`curvyo-crypto-core/src/backup.rs`
+`link_message`), verified against the write key the relay pinned at the record's first put. Answers:
+`BackupDone`; `Refused{login-required}` for a connection without an owner; `Refused{unknown}` for an id
+without a record; `Refused{forbidden}` for a signature that does not verify; `Refused{too-large}` for a
+65th record of one account (`BACKUPS_PER_ACCOUNT_MAX`). A put never links; a delete drops the link with the
+record; a `BackupLink` of another account moves the link to that account. The record's bytes are never
+touched by a link.
+
 ### E5 Pairing messages v1 (Built; ADR 0040 decision 4; `pair_channel.rs`)
 
 Each `version u8 (1) ‖ kind u8 ‖ body`, inside `PairMsg`:
@@ -589,6 +632,20 @@ bytes)`. Nonce: 24 random bytes (`keyBackup.ts` `sealNonce`). Write message sign
 key: `"curvyo-backup-write-v1" ‖ op u8 (1 put, 2 delete) ‖ id [16] ‖ challenge nonce [32] ‖
 SHA-512(record)` (empty record for delete). The relay keeps at most 4,096 bytes per record
 (`BACKUP_RECORD_MAX`).
+
+Built in PR b4a: a recovery code's record is the same record: keys of the K11 shape (wrap, id, write) come
+from the code (P1),
+the plaintext holds the recovery identity's entropy and the label `Recovery code`, and a restore refuses a
+record whose identity is not the one the code derives (constant-time comparison, `RecoveryCodeKeys::check`).
+The nonce of a recovery record is 24 fresh bytes (`WasmRecoveryMake.record_put`, `crypto.getRandomValues`).
+The devices list (sealed in the group room, so the server never sees it; **cleartext at rest** on every device of
+the group: `devices/devices.loro` in the desktop's data directory, 5.3, and IndexedDB `curvyo-workspaces` `group`
+in a browser, 5.2) keeps for the recovery member the optional entry fields `recovery` (true), `made`, `used` (Unix seconds), `used_for` (64 hex, the member id of the
+device the last restore added), `backup_id` (32 hex) and `backup_write` (128 hex, the write entropy), so any
+device of the group can link or delete the record without the code. So the record's write key lies in clear
+in each device's data directory and in every backup of it: whoever reads that directory can delete, replace or
+move the listing of the recovery record, never read it (§8). `devices_list_v1_recovery` is the golden file and
+the list's `DEVICES_LIST_FORMAT_VERSION` stays 1 (readers ignore unknown fields).
 
 ### E7 Server files (Built; ADR 0031 decision 11, ADR rz9m decision 1, ADR 1zr0 decision 7; `curvyo-sync-server/src/store.rs`, `room_files.rs`, `snapshot_file.rs`, `backup_file.rs`)
 
@@ -629,6 +686,13 @@ associated data = the 41 header bytes before the nonce. Plaintext: `count u32 �
 IndexedDB object `{format_version: 1, name, iv: 12 bytes, ciphertext}`; C12 under K3, associated
 data = UTF-8 `name`. A record that does not open is reported as unreadable and never overwritten.
 
+Built in PR b4a: the record `backup-keys` holds 80 bytes, the passkey backup's record id `[16]` then its
+write entropy `[64]` (`frontend/src/lib/backupLinks.ts`, `key_backup_writer_bytes`). It lets the browser link,
+replace or delete that record without asking the passkey and never read it (the wrap key stays derived from
+the passkey's PRF output, which this browser does not keep). It sits sealed beside `identity` under K3, so
+whoever can read it already holds the identity record. It is removed with the backup mark (Remove backup, Leave
+my devices, a removed device) and is written again at the next Back up or passkey restore.
+
 ### E10 Connector records (Built; ADR 0035, ADR 0071)
 
 - App credential store `connector/<profile id>`: JSON `{"format": 1, "spki_sha256": "<64 hex>",
@@ -659,7 +723,7 @@ data = UTF-8 `name`. A record that does not open is reported as unreadable and n
 | `<room hex>/keyring.log` | signed keyring entries | public by design (ADR 0008 §10) | member identities (public keys), roles, membership history, invite ids and expiries, wraps (sealed) | as long as the room | `DeleteRoom` by an admin of the room (Built, PR a4 task Q3; the whole `<room hex>/` directory is removed); the admin socket's `delete-room` (Built, task Q4); account deletion (Built in PR b2b, §7.1: each room linked to the account) |
 | `<room hex>/log` | records after the snapshot | envelopes sealed; header clear (E1) | per record: kind, epoch, key id, room id, sender peer id, signer if signed, size, sequence, time of arrival (file times) | until a snapshot covers them (`prune_log`) | as above |
 | `<room hex>/snapshot`, `snapshot.part/` | signed snapshot parts | sealed | sizes (padded to 64 KiB), signer, time | replaced by the next snapshot | as above |
-| `backups/<id hex>` | passkey backup records | sealed (E6) | that a backup exists, write key, size, times | until a signed delete | `BackupDelete` |
+| `backups/<id hex>` | passkey backup records and, since PR b4a, recovery code records (the same file, E6) | sealed (E6) | that a backup exists, its public write key, size, times; whether it belongs to a passkey or a code is not stated, but the size and a restore's traffic can hint it (the label is 13 bytes for `Recovery code`, the server address is its own; §6) | until a signed delete | `BackupDelete`; deleting the account deletes the linked ones |
 | `.healthz` | empty probe | none | nothing | removed at once | itself |
 | standard output | log lines | clear | lifecycle events and counts, the public URL, and on a failed store write the file's path (which holds the room id) and the error; never a client address or a message body (`curvyo-sync-server/src/log.rs`, `hub.rs` `write_failed`) | the operator's log system | the operator's |
 | `curvyo-data.toml` (Built in PR a1; format 2 Built in PR a4 task Q3; format 3 Built in PR b1 task B1.0) | `format = <n>\n`: 1 in PR a1 to a3 (marker only); 2 in PR a4 (declares `tombstones/` and `accounts/accounts.json` with instance settings only, each created at its first write; ADR rz9m note 2026-12-13); **3 from PR b1** (declares, beside format 2, the accounts inside `accounts/accounts.json`, `accounts/sessions.json` and `accounts/audit.log`, the directory `accounts/` with mode `0700` and the three files with mode `0600`, each created at its first write; ADR rz9m note 2026-12-14): a directory marked 1 or 2 is migrated at the start, under the lock, by rewriting the marker (temp file, `fsync`, rename, directory `fsync`) and nothing else (no file rewritten, copied or added, no mode changed; 1 to 3 is that one write because the steps between write nothing else), and the start prints `data directory migrated from format <n> to format 3: only its marker was rewritten`; a directory without a marker that holds rooms or `backups/` is the pre-marker layout, opened as is and marked 3 (`data directory opened as is, format 3`); a marker above 3 is refused before anything is written (`this data directory was written by a newer Curvyo cloud (format <n>)`); Planned: 4 from slice c (tags) | clear | the format | permanent | none (ADR rz9m decision 1) |
@@ -669,6 +733,7 @@ data = UTF-8 `name`. A record that does not open is reported as unreadable and n
 | `accounts/audit.log` (Built in PR b1, `accounts_store::append_audit`, `curvyo-account-core::audit`; first written by the first audited event; mode `0600`) | UTF-8, one `\n`-ended line per event: `<YYYY-MM-DDTHH:MM:SSZ> event=<word>` then only that event's keys in the order `account=<32 hex>`, `provider=<id>`, `source=<IpAddr>`, `reason=<word>`, `ref=<REF>`, `key=<setting>`; built events: `settings-set key=<setting> by=<32 hex>|operator` (the admin socket or, from PR b2b, an admin in the browser changed a setting, quotas included; `by` as in the row of PR b2b), the sign-in events join with the sign-in itself (golden `audit_v1_lines.txt`); every value is hex, an address, a configured id or a fixed word, so nothing is escaped; each append opens the file (read and append, `O_CREAT`, mode `0600`; it reads the last byte for the torn-tail check), writes the line in one call, `sync_data`, closes, so a renamed file is never written again and the operator rotates by rename; a tail without a final `\n` gets one first; for a setting change, a sign-in (account, session) and a sign-out the line is appended before the change it records, and a failed append changes nothing; three things in memory do not wait for the append and stand when it fails (the failure is logged): the entry of the list of refused sign-ins (the answer is still `refused`), the count of a failed callback toward the throttle, and a throttle's block (only its `signin-throttled` line is then missing) | clear | sign-ins, failures, admin actions, quota changes, addresses | operator's rotation | operator's |
 | Built in PR b2a, changes to the three files above (ADR k68q note 2026-12-14 (b2); data format stays 3) | `accounts.json`: as the row above. `sessions.json`: at load every `admin_until` that is set becomes the start time (not `null`), so no right is active and `/api/me` says `renew`. `audit.log`: keys `room=<32 hex>`, `kind=group|room`, `by=<32 hex>|operator` after b1's; events `room-linked` (account, room, kind; appended by the hub before `links.json` is written), `account-disabled`, `account-enabled`, `account-quota` (account, by; `by=operator` over the admin socket), `signin-refused reason=disabled`, `settings-set key=grace_days` and `key=grace_end` (golden `audit_v1_lines.txt`); appends of the accounts task and the hub are serialised by one mutex (`accounts_store::append_audit`), each one write; Built in PR b2b: every `settings-set` line gains `by=` after `key=` (`operator` over the admin socket, the admin's account id in the browser), so the trail names who switched `login` or changed a quota; `account-deleted` (account, by; the first step of a deletion), `account-delete-refused` (account, provider, source, reason `not-fresh`\|`other-account`), `account-allowed` (account, provider, ref, by); `by` is the acting admin's account id, the account itself, or `operator` | clear | an account's status and quota; who linked which room and when; who disabled or enabled whom | as above | as above |
 | `accounts/links.json` (Built in PR b2a; written by the hub, `curvyo-sync-server/src/links_store.rs`, `hub_links.rs` `write_links`; text `curvyo-account-core/src/links_file.rs`, golden `links_v1_two.json`; declared by data format 3, ADR rz9m note 2026-12-14 (b2)) | pretty JSON as above, one link per line: `{ "room": "<32 hex>", "account": "<32 hex>", "kind": "group" }`; `format` 1; `links` sorted by room; `kind` `"group"` or `"room"`; at most one `group` per account and one link per room (anything else is a damaged file and stops the start); created at the first link; mode `0600` in `accounts/` mode `0700`, same temporary-file rule (a leftover is removed at the start). Write order: the hub appends the `room-linked` line, then writes the whole file (temporary file, `fsync`, rename, directory `fsync`); a failed append or write undoes the link in memory, the requester of a `Link` is told `LinkDone{store}`, the hub keeps running and the next change writes the file again. At the start links of tombstoned or absent rooms are dropped and the file is rewritten without them | clear | which room ids belong to which account and which one is an account's device group (criterion 30) | until the room or the account is deleted | room deletion, account deletion |
+| `accounts/links.json`, the `backups` list (Built in PR b4a; `curvyo-account-core/src/links_file.rs` `BackupLink`, `encode_file`; golden `links_v1_backups.json`) | the same file gains `"backups": [` one `{ "backup": "<32 hex>", "account": "<32 hex>" }` per line, sorted by record; the key is written only while a backup link exists (a file of room links alone keeps its bytes) and a file without it reads as none; written with the same temporary-file rule and the `backup-linked account=<hex> backup=<hex>` audit line (`audit.log`) | clear | which backup record ids belong to which account (not what they hold; whether one is a passkey's or a code's is not stated, the size and a restore's traffic can hint it) | until the record is deleted or the account is deleted | `BackupDelete` (drops the link), account deletion: after the account's rooms, each linked record's file is deleted, then `links.json` is written once, then `accounts.json` loses the account; a record that could not be deleted keeps the account listed as `deleting` |
 | `tombstones/<room hex>` (Built, format 2, PR a4 task Q3; `curvyo-sync-server/src/store.rs` `TOMBSTONES`, `Store::delete_room`) | a zero-length file named by the room id's 32 lowercase hex digits; the directory `tombstones/` (default mode, created by the server) exists only after the first deletion; the server never removes a tombstone | clear | that a room id was deleted | permanent | none |
 | Planned room `blobs/`, per-stream snapshot directories | sealed thumbnails and per-stream snapshots | sealed; stream tag clear | which records form one document (Frage bk1e A), sizes, times | until replaced or room deletion | room deletion |
 | `admin.sock` (Built, PR a4 task Q4; `curvyo-sync-server/src/admin_socket.rs`) | a Unix stream socket file, mode `0600` (`SOCKET_MODE`), owned by the user the server runs as; exists while the server runs (removed at shutdown, a stale one is removed at the next start under the lock); `admin.sock.d/` (mode `0700`) exists only for the moment between binding and the rename | clear (the socket never leaves the machine and carries no key) | nothing a connection to it does not show: room ids, sizes, counts, times (see below) | while the server runs | the server, at shutdown |
@@ -721,10 +786,12 @@ wrong command line, a `--confirm` that is not the room id, which is refused befo
 |---|---|---|---|
 | IndexedDB `curvyo-keys`, `records` | `identity`, `room:<hex>` | K1, K2 | sealed by K3 (E9) |
 | IndexedDB `curvyo-keys`, `wrap` | `aes-gcm-256` | K3 | non-extractable |
-| IndexedDB `curvyo-workspaces`, `files` | `<id>|e|<path>`, `<id>|m|<name>`, `<id>|d|<document>`, `<id>|i`, `w|<id>`, `group` | synced workspaces' documents, share files, index, names; the device group record | **cleartext** at rest, as local files on a desktop (ADR 0008 §7) |
+| IndexedDB `curvyo-workspaces`, `files` | `<id>|e|<path>`, `<id>|m|<name>`, `<id>|d|<document>`, `<id>|i`, `w|<id>`, `group` | synced workspaces' documents, share files, index, names; the device group record, whose devices list holds, since PR b4a, the recovery record's id and write entropy (`backup_id`, `backup_write`, E6) | **cleartext** at rest, as local files on a desktop (ADR 0008 §7) |
 | localStorage | `curvyo.share-server`, `curvyo.share-name`, `curvyo.share-labels` | server address (on a cloud's origin the origin's own relay address, a2), device name, other participants' labels | cleartext |
 | localStorage | `curvyo.cloud-signed-in` | the text `1`, set while this browser was signed in to the cloud of its origin; read to say "Your sign-in has ended." after a session ended; no name, no token (`frontend/src/lib/account.ts` `SIGNED_IN_FLAG`; Built in PR b1) | cleartext |
 | localStorage | `curvyo.cloud-signed-in-provider` | the id of the OpenID provider of the last session of this browser (`[a-z0-9-]`, at most 32 characters; never a name, a token or a subject), kept so "Sign in again" goes straight to that provider (`frontend/src/lib/account.ts` `PROVIDER_FLAG`; Built in PR b2a) | cleartext |
+| IndexedDB `curvyo-keys`, `records` | `backup-keys` | the passkey backup's record id and write entropy (E9, PR b4a) | sealed by K3 |
+| localStorage | `curvyo.restore-partly` | the room (32 hex) of a group this browser joined by a recovery code while some workspaces had not yet received it; removed when they have arrived (PR b4a; `frontend/src/hooks/useRestoreDevices.ts`) | cleartext |
 
 Clearing the origin's site data deletes all of it (`technical-debt.md` "A passkey backup is tied to
 one web origin and one server address").
@@ -736,7 +803,9 @@ credential store, E8), `devices/group.json`, `devices/keyring.log`, `devices/dev
 `devices/library.loro` (device group, ADR 0040, 0062: cleartext local state), synced workspace
 folders with `.curvyo-workspace/share.json`, `keyring.log`, `list.loro`, `index.json` (ADR 0037)
 and the documents in **cleartext** (ADR 0008 §7). Secrets live in the OS credential store (K1, K2,
-K17). The session bearer of a signed-in cloud (P2, 7.2) lives **only** there, under the account name
+K17), with one exception since PR b4a: `devices/devices.loro` holds the recovery record's id and write
+entropy in clear (`backup_id`, `backup_write`, E6), so whoever reads this directory or a backup of it can
+delete, replace or move the listing of the recovery record, but not read it (§8). The session bearer of a signed-in cloud (P2, 7.2) lives **only** there, under the account name
 `cloud-session:<origin>`, never in this directory.
 
 ### 5.4 Connector state directory (Built)
@@ -747,6 +816,66 @@ decision 6), `jobs/<job id>.gcode` (job texts in **cleartext**, `0600`) and `job
 `lock`. Directory `0700`. Nothing of it leaves the host except over an authenticated connection
 to an owner.
 
+### 5.5 Where a recovery code can go outside Curvyo (Built in PR b4a)
+
+Curvyo writes a recovery code to no log, no `console` call, no error text, no `localStorage`, no
+IndexedDB record and no URL, and sends it to no server (the server learns only the record id derived from it,
+5.1). Where it is in memory, and for how long, exactly:
+
+1. **Make** (`hooks/useRecoveryCode.ts`, `WasmRecoveryMake`). The 16 bytes are drawn in the page and handed to
+   the wasm object, which keeps them as a `RecoveryCode` (wiped on drop) until the form closes (Save done,
+   Cancel, Escape, a reload, the device leaving its group). The grouped text is one JavaScript string in the
+   form's state (`MakeForm.code`) while the form is open, and the retyped text is another (`MakeForm.typed`);
+   the form state is set to `null` at the close, which only releases the strings to the garbage collector:
+   JavaScript strings cannot be wiped, so how long their bytes stay in the page's heap is the engine's.
+   A save that fails keeps the same code in the form for the retry. Each text that crosses between the page
+   and wasm is a copy that is not wiped: `grouped()` returns a new JavaScript string (made from a wiped Rust
+   string), and `matches` (the retyped text), `recovery_code_file` (the file's text) and `recovery_code_spelled`
+   each take a JavaScript string that wasm-bindgen copies into wasm memory, where it is freed after the call
+   but not wiped. Make derives the keys through the same `RecoveryCode::keys` as a restore, so the
+   `hkdf` crate's unwiped pseudorandom key and output blocks of item 4 apply here too.
+2. **Copy.** The grouped text goes to the operating system's clipboard (`navigator.clipboard.writeText`) and
+   stays there until something else is copied. Curvyo never clears it. Where the system keeps a clipboard
+   history or synchronises the clipboard (Windows clipboard history and the cloud clipboard, macOS Universal
+   Clipboard, desktop clipboard managers, the clipboard of a remote desktop session), the code goes there too.
+3. **Save as text file.** The file `curvyo-recovery-code-<cloud>.txt` (UTF-8, LF; the lines `Curvyo recovery
+   code`, `Server: <host>`, `Code: <grouped code>`, `Made: <day>` and one sentence) is written in clear: in
+   the browser as a download into the browser's download folder, on the desktop through the system save
+   dialog (starting in the Documents folder) by the command `save_recovery_code_file`, which keeps no copy and
+   does not log. The desktop writes a new temporary file beside the chosen one, created with mode `0600` on
+   Unix only (Linux, macOS), `sync_all`, then renames it over the chosen name (the directory is not
+   `fsync`ed); on Windows the file gets the default access rights of the folder it is saved in. Wherever the person saves it, every backup, synchronised folder and cloud drive that copies
+   that folder holds it too. Curvyo keeps no record of where it went and cannot delete it.
+4. **Restore** (`hooks/useRestoreDevices.ts`, `WasmRecoveryRestore`). The typed text is in the form's state
+   (regrouped as typed, `MakeForm.typed` likewise in step 2 of Make) until the form closes or the restore fails
+   and the person edits it: JavaScript strings, never wiped, released to the garbage collector. It crosses into
+   wasm on every change of the text for the field's reading (`recovery_code_regroup` and
+   `recovery_code_normalise`, each a copy in wasm memory that is freed after the call but not wiped) and once
+   at Restore. `WasmRecoveryRestore.open` takes the code text, the browser's 64 identity bytes and the 64-byte
+   pool as owned copies in wasm memory and wipes those three copies before it returns (`Zeroizing`); the page
+   zero-fills its own `Uint8Array`s of the identity and the pool right after the call (`fill(0)`). Not wiped:
+   the JavaScript string of the code, the identity bytes' hex string the key store answer carries, and the
+   by-value stack copies of the 64-byte arrays inside the call (moved arrays leave their bytes in freed stack
+   slots of the wasm memory until they are overwritten). The wasm object parses the code and keeps the derived
+   recovery identity and record keys until the restore ends (done, failed, or given up): they are then dropped,
+   which wipes them (`Zeroizing`, `IdentityKeys` wipe on drop; the identity's entropy and the session seeds in
+   `SyncSeeds`, architect review R2; the pool, `Zeroizing`; each session's entropy seed in `curvyo-sync-core`
+   `Entropy` and its nonce seed in `NonceStream`, both wiped on drop; the HMAC and SHA-256 state of every
+   HKDF over the code or the pool, by `sha2`'s `zeroize` feature, which wipes the SHA-256 cores and block
+   buffers an `Hmac` is made of, architect follow-up F1), and the page frees the object. Not wiped inside each of these HKDF
+   calls (the `hkdf` crate, architect follow-up G1): the pseudorandom key `Hkdf::new` extracts (for the
+   derivation from the code it stands for the whole code) and the output blocks `expand` keeps while it
+   runs, plain arrays that are dropped without being wiped and stay in freed wasm memory until they are
+   overwritten. Every end of a
+   restore also closes its connection (UX review b4a Major 5). Time bound: the group step may take up to
+   `RESTORE_MS` (30 seconds) before the browser is added (then the restore fails and the keys go); a restore
+   that was cut off afterwards keeps the keys in the wasm memory of the open tab while it retries: at most
+   seven passes over the rooms left (the first and six more), each room up to 20 seconds (`ROOM_MS`), 10
+   seconds between passes (`RETRY_MS`), so at most 30 s + 7 × 20 s × the rooms left + 60 s; a closed tab
+   drops them with the page.
+5. **Print, screenshot, shoulder.** The screen shows the code in step 1 of Make only; no screenshot or print
+   advice is given and there is no Print button; the file prints.
+
 ## 6. What each party can see
 
 | Party | Sees | Does not see |
@@ -756,7 +885,8 @@ to an owner.
 | Same, Built in PR b2a | which room ids belong to which account and which is its device group (`links.json`); per room linked to an account, the other accounts whose device group room shares a member identity with its keyring (from the public keyrings, shown in the operator's `admin disable` table and, from PR b2b, to an admin in the browser by `GET /api/admin/rooms`, §7.1); account status and quota; who linked, disabled, enabled or deleted what and when (`audit.log`); which connection carried which account, by ticket or by the device group room it names (memory only; Frage n3zg A, which adds no file, field or audit line) | names of documents, workspaces, devices or makers; content; the ticket after its use |
 | Same, Built in PR b2b | to an admin signed in within 12 hours (§7.1): every account's display name, provider, days of creation and last sign-in, rooms, bytes, quota, status and live sessions; per room of an account the short id (8 hex digits), size, last write day, member count, connections online, other accounts that share a member, members without an account; the refused sign-ins of the last 24 hours with reference, provider, reason and display name (**not** the subject); the settings, the room counts and the configured providers and `[[admin]]` entries (never a secret) | names of documents, workspaces, devices or makers; content; the full room id; the provider's subject of a refused sign-in |
 | Same, Built in PR b2a, the client side | per room connection: that the connection's device names a device group room (`DeviceGroup`), and, from a browser with a session, a one-use ticket of an account; the times of the ticket requests (no audit line is written). A device names its group only to the relay the group lives on (equal normalized server address), never to a LAN relay or another cloud, which would learn a stable id that ties all of one maker's devices together (architect review S1) | the browser's cookie value, the person's name, anything in a document |
-| Same, Planned additions | account ↔ room and backup links; with stream tags which records form one document, documents per workspace, each one's size, edit and open times, thumbnail sizes (ADR 17n3 decision 9); channel open times and sizes to connectors | document content, names, thumbnails, Recent, G-code, job names |
+| Same, Built in PR b4a | which backup record ids belong to which account (`links.json` `backups`, the `backup-linked` audit line, the operator's `admin accounts` size, and `GET /api/account`, which answers the signed-in account its records as `backups: [{id, bytes}]`, criterion 33 c); that a record was read by id and when, from which source address (a read carries no ticket, so the read alone names no account); a wrong code's id has no record and gets the same `unknown` as any id not stored (31d); the id and public write key of every recovery record, and the recovery member's public key in the group keyring. A code restore shows as a sequence: a read of a stored id, then the recovery member admitted to the group room, its `AddMember` of a new identity and that identity's first `Hello`, from one source address, so the server can tell that and when a code was probably used. Never the code, the wrap key, the identity entropy, the write entropy, the made and used days; whether a record is a passkey's or a code's is not stated, but its size (the label is 13 bytes for `Recovery code`, with the server's own address) and a restore's traffic can hint it | the code, any private key, the made and used days |
+| Same, Planned additions | with stream tags which records form one document, documents per workspace, each one's size, edit and open times, thumbnail sizes (ADR 17n3 decision 9); channel open times and sizes to connectors | document content, names, thumbnails, Recent, G-code, job names |
 | Reverse proxy / ingress (ADR 49wc; the server reads only its `X-Forwarded-For`, and only when the proxy is listed, Built in PR a1) | everything the server sees, plus every request's headers, the session cookie, bearer tokens and relay tickets in transit, the OpenID authorization code in the callback | content (sealed end to end), keys |
 | Network observer between browser or app and the proxy (TLS) | addresses, server name (SNI), sizes, timing | anything inside TLS |
 | Network observer on a plain HTTP hop (Built today: a relay on a LAN address over `ws://`; Planned: only on a hop to a server the operator bound to a non-loopback address without encrypting that hop, see §12.3 X5) | everything the server sees, plus cookies, tokens, tickets and codes in transit | content (sealed), keys, the pairing code (CPace) |
@@ -1086,14 +1216,24 @@ eypw A. "Stopped by" names the decision.
 | Compromised OpenID provider | issue an ID token for any subject of that provider, hence sign in as any of its accounts, including admins named by subject or group | read content or unlock keys; reach another provider's accounts | identity = (issuer, subject) (ADR k68q decision 4); end-to-end keys independent of login (ADR zway) |
 | Stolen device key of a linked device group (Built in PR b2a, Frage n3zg A) | act as that device without a session: sync, write, create rooms charged to the account, pair, and (DEV-ROLE A) add identities of its own to the group, which act for the account too | send `Link`, call `/api`, obtain a session or a ticket, administer; read what is sealed after its removal; stay after "Remove device" (on a required cloud after the grace its other connections close at once) | ADR zway note "Frage n3zg answered A", ADR 0040 decision 8, ADR k68q decision 5. **Residual after a disable (architect review R2):** a disable ends the key's open connections and its owner within 1 s, so a device that names its group is refused `account-disabled`; but a holder who leaves out `DeviceGroup` still enters, without an owner, every room it is a member of that is not linked to the disabled account, wherever connections without an owner are admitted (login `off` or `optional`, or a required cloud during the grace). Only "Remove device" ends that, in a frozen group (ADR 0040 Frage 146) nothing does until the group is dissolved. After the grace on a required cloud a connection without an owner is `login-required`. The honest app always names its group, so criterion 34 holds for it; the residual is the thief's choice to stay anonymous |
 | Co-maker who adds another maker's device key to his own linked group (Built in PR b2a) | nothing for that device: it names its own group | make that device act for his account, take its owner away, or have it refused by disabling his own account | `DeviceGroup` (ADR zway note "Frage n3zg answered A") |
-| Thief of the desktop's key store entry (same-user malware, an unlocked stolen computer; Built in PR b3) | call the bearer routes as the account until the session ends (30 days at most): `/api/me`, `/api/account`, tickets (hence `Link` and a genesis charged to that account), list and end sessions, sign out everywhere | administer (an app session never holds admin rights), delete the account (browser only, fresh sign-in), read content or unlock keys (those are K1/K2, not the login), use the token at another origin (the entry is bound to its origin) | ADR k68q note b3; the sessions list and Sign out everywhere, a disable (all in 7.2) |
+| Thief of the desktop's key store entry (same-user malware, an unlocked stolen computer; Built in PR b3) | call the bearer routes as the account until the session ends (30 days at most): `/api/me`, `/api/account` (which also lists the ids and sizes of the account's backup records, PR b4a), tickets (hence `Link` and a genesis charged to that account), list and end sessions, sign out everywhere | administer (an app session never holds admin rights), delete the account (browser only, fresh sign-in), read content or unlock keys (those are K1/K2, not the login), use the token at another origin (the entry is bound to its origin) | ADR k68q note b3; the sessions list and Sign out everywhere, a disable (all in 7.2) |
 | Process that receives the loopback redirect or reads the code (a proxy that logs `Location`, the browser's history; Built in PR b3) | nothing beyond making that one sign-in fail | redeem the code without the verifier (S256), after 60 seconds or a second time | RFC 7636 PKCE and `app_code.rs` single use (7.2); RFC 8252 section 8.1 |
 | Another local user of the same computer (Built in PR b3) | read the loopback port, the `state` and the challenge from the process list (on Linux they are in the argument list of the program that opens the browser); make the desktop's sign-in fail with a forged request (a denial only, counted by the throttle); **residual:** lure the person into opening a start address he made with his own challenge and port, which, where the provider signs the person in silently, gives him an app session of that person | bind the app's port (Linux `SO_REUSEPORT` needs the same user, Windows refuses another account's reuse), redeem the app's own code (no verifier), obtain admin rights or delete the account | PKCE; app sessions are never admin; the session shows as "Desktop app" in the sessions list and is revoked there. Recorded as `technical-debt.md` "A desktop sign-in link can be replayed by another user of a shared computer" |
 | Malicious web page in the person's browser (Built in PR b3) | navigate to a start address; send requests to a guessed loopback port | call any bearer route (it has no token, and no CORS preflight is ever granted), end or answer the app's sign-in (it does not know the `state`) | 7.2 bearer rule and listener |
 | Stolen browser profile | act as that browser device; use its session until it ends | survive removal from My devices; keep a session after "Sign out everywhere" or a disable | ADR 0040 §8 removal and rotation, ADR k68q decision 5 |
 | Stolen connector host | read job texts and token hashes, run jobs while enrolled | read documents; stay in the machine room after removal or rotation; edit logs unnoticed by owner apps (Planned) | ADR m3wr decisions 5, 6 |
 | Removed member (device or person) | keep local copies | read records after the rotation, connect, open a channel | ADR 0031 decision 6a, ADR m3wr decision 5; residual: withholding cloud and stolen owner device with no honest owner online |
-| Recovery code or passkey holder | everything an admin device of the group can | survive removal of that entry in My devices | ADR zway decision 4, ADR 0040 decision 13 |
+| Recovery code or passkey holder (Built in PR b4a) | everything an admin of the device group can, also with a linked group and no sign-in: restore a device; read every synced workspace in which the group's identities are added; add identities to the group and to those workspaces; remove the person's devices (each then loses the group and its workspaces); delete every room in which the recovery member is an admin (`DeleteRoom`), the group room included; start a new key epoch (`NewEpoch`); make a new code or remove the code, which locks the person out of the code they hold; rewrite the devices list, its `used` and `used_for` fields included | survive "New recovery code" or "Remove" by another device (a passkey: removal of the backup); hide the identity it adds from the group's keyring (the new keyring entry stays visible to every device; the Recovery code row's "Used ... for ..." is only what the list says, which the holder can rewrite) | ADR zway decision 4 (the recovery member is a group admin; a narrower role is the ADR zway note 2026-12-15 (S5) and a debt entry), ADR 0040 decision 13 |
+| Server with the whole data directory, the person's session, 10 tickets and every `/api` answer, and no code (Built in PR b4a; criterion 31d) | read every file; call `/api` as the person; open relay connections as the account | open any record, snapshot, wrap or backup record; become a member of a room (a ticket owner is not a member); find a record by guessing (2^128 ids); learn the code, its keys, the identity or write entropy (none is stored; the record id and the public keys are stored by design) | 128-bit code, AEAD (E6), keyring admission; test `curvyo-sync-server/tests/acceptance_yccg_b4_no_key_at_rest.rs` |
+| Stolen code plus the person's session (Built in PR b4a) | the above plus what the session allows (link, tickets, sessions list) | delete the account or start over without a fresh provider sign-in | ADR k68q decision 8 item 6 |
+| Malicious server swapping or withholding a recovery record (Built in PR b4a) | withhold it (the restore answers "This code does not work on this server"), serve the same id's record | forge or alter a record (AEAD with the id in the associated data), make a code open another group (the record must hold the identity the code derives) | E6, `RecoveryCodeKeys::check` |
+| Replay of an old recovery record after "New recovery code" (Built in PR b4a) | serve the old code's record to the old code | make the old identity a member again (the relay answers `removed`); with a colluding relay: old epochs only | `RemoveMember` and `NewEpoch`, ADR 0040 decision 8 |
+| Online guesser of codes (Built in PR b4a) | ask for any number of record ids, within the per-source connection limits every connection has (ADR 17n3 decision 6; there is no limit per code or per id: a guess costs the guesser the same as the real code; 100 wrong codes do not lock the real one) | find a record (2^128 ids) | the code's entropy |
+| Reader of the clipboard history or of a clipboard-sync account (Built in PR b4a) | read a code the person copied (5.5 item 2) | use it after "New recovery code" or "Remove" | the person's care, rotation |
+| Reader of the saved recovery text file: another user of the computer, a cloud drive or a backup that holds it (Built in PR b4a) | read the code, the server's address and the day (5.5 item 3) | use it after "New recovery code" or "Remove" | the person's care, rotation |
+| A device that was removed from the group and kept the synced devices list (Built in PR b4a; residual, debt entry "A removed device can delete or replace the current recovery record") | delete or replace the current recovery record with the `backup_write` it read from the list (the code then fails until "New recovery code") | open the record or read the code; restore a device with it; rejoin the group | relay `removed`, the keyring; residual: the write key is in the list's sealed entry |
+| Reader of a device's data directory or of a backup of it (another user of the computer, a backup or cloud drive that copies it; Built in PR b4a) | read the recovery record's id and write entropy from the cleartext devices list (`devices/devices.loro`, IndexedDB `group`; 5.2, 5.3); with them delete or replace the recovery record (the code then fails until "New recovery code") and, with a session of any account, move its listing to that account | read the record or the code; restore a device with it | none beyond the operating system's file permissions; debt entry "A device's data directory holds the recovery record's write key in clear" |
+| An account that holds a record's write key (Built in PR b4a; residual) | move the record's listing to its own account with `BackupLink` (the relay checks the write key, not who made the record); after a move the first account's deletion no longer deletes the record; replace the record by a put or delete it (the write key signs both) | read the record or restore with it (the record stays readable only by its code) | the write key stays with the devices of the group |
 | Network loss, cloud restart, token expiry, removal, rotation during a job | stop new commands from the affected side | abort, pause or alter a started job | ADR m3wr decision 7 (J1 to J16) |
 
 ## 9. Known gaps
@@ -1128,6 +1268,21 @@ Each has its entry in `docs/technical-debt.md`:
 - The OpenID crate's `rsa` 0.9 is under advisory RUSTSEC-2023-0071 and a `cargo deny` ignore
   (not exploitable by signature verification, which uses no private key; release-blocking):
   "`openidconnect` pulls `rsa` 0.9 under a `cargo deny` ignore".
+- No restore without a code, a passkey or a device (criterion 32): a person who has none of the three, whatever
+  the login says, cannot open the documents; "Start over" is not built in PR b4a (it waits for PR b4b): "No key
+  recovery for encrypted cloud sync".
+- A removed device that synced the devices list knows the recovery record's write key and can delete or replace
+  the record; a signed-in account that holds a write key can move the record's listing: "A removed device can
+  delete or replace the current recovery record" and "An account that holds a record's write key can move its
+  listing".
+- The recovery code's text lives in JavaScript strings, and in the wasm copies of them made at each crossing,
+  that are not wiped (5.5 items 1 and 4).
+- The recovery record's write key is in clear in each device's data directory (5.3, E6): "A device's data
+  directory holds the recovery record's write key in clear".
+- The recovery member is a full group admin, not a member that may only add (§8, ADR zway note 2026-12-15):
+  "The recovery member is a group admin".
+- A lost or replaced recovery record is noticed only at a restore (architect review S4): "A lost recovery record
+  is not noticed until the code is used".
 - Update records are not padded (sizes visible): accepted metadata per ADR 0008 §10, no entry.
 
 ## 10. Keeping this document true
@@ -1150,8 +1305,8 @@ Code and ADR text that disagree, as found on 2026-12-08. The code is what §2 to
    seed and a counter (`nonce.rs`). ADR 0031 decision 6 decided this; ADR 0008 carries no note.
 2. **ADR 0008 decision 9** (a per-user sync key exported once as a recovery key) is not built;
    key recovery today is the device group (ADR 0040) and the passkey backup (ADR 0040 decision 13),
-   and the recovery code is Planned (ADR zway decision 4). The debt entry "No key recovery for
-   encrypted cloud sync" still describes decision 9.
+   and the recovery code is Built (PR b4a, P1; ADR zway decision 4). The debt entry "No key recovery for
+   encrypted cloud sync" says what is left.
 3. **ADR 0008 decision 7** names only the OS keychain for key custody; the browser keeps keys in
    IndexedDB under a non-extractable AES-GCM key (ADR 0040 decision 9, C12). ADR 0008 carries no
    note.
@@ -1307,9 +1462,9 @@ network or not Curvyo's traffic).
 | 1 | Relay socket, desktop app | `frontend/src/hooks/useDevices.ts`, `useCollaboration.ts`, `lib/backgroundWorkspace.ts`; address form `curvyo-sync-core/src/server_address.rs` | relay, cloud | `wss://`, or `ws://` to loopback only; a bare `host:port` is read as `wss://` | **complies (Built, a0)**: a stored plain address is never dialled | `server_address.rs:102` `check_encrypted`; `lib/openRelaySocket.ts:28`; migration after the same-cloud room probe (`client/probe.rs:53`, ADR 7xv5 decisions 3, 4) |
 | 2 | Relay socket, browser | same files | relay, cloud | `wss://` from an https page (the browser's rule); `ws://` to loopback only | **complies (Built, a0)** | as 1 |
 | 3 | Device pairing (CPace) | `curvyo-sync-core/src/pairing/`, `curvyo-crypto-core/src/pair_channel.rs`, over the relay socket | relay, other device | the relay socket of 1 (messages sealed by K10) | **complies (Built, a0)**: `PairOpener::new` and `PairJoiner::new` refuse before any frame (`pairing/opener.rs:68`, `pairing/joiner.rs:62`) | as 1 |
-| 4 | Passkey backup, recovery restore | `frontend/src/lib/keyBackup.ts` | relay | its own relay socket | **complies (Built, a0)**: `lib/keyBackup.ts` `runExchange` opens through the rule; a plain address is never written into a record (`curvyo-editor-wasm/src/wasm_backup.rs`); a record that names a plain address makes the restore ask for the `wss://` address in "Change address..." (`hooks/useKeyBackup.ts`), the proof being a read of the same backup record at the typed server (it holds no keyring yet, so the room probe cannot apply; a read creates nothing) | `frontend/tests/plainAddressUi.test.ts`, `lib/plainRestore.ts` |
+| 4 | Passkey backup, recovery restore | `frontend/src/lib/keyBackup.ts` | relay | its own relay socket | **complies (Built, a0)**: `lib/keyBackup.ts` `runPort` (and `runExchange` over it, for the recovery code's record read, put, delete and link too) opens through the rule; a plain address is never written into a record (`curvyo-editor-wasm/src/wasm_backup.rs`); a record that names a plain address makes the restore ask for the `wss://` address in "Change address..." (`hooks/useKeyBackup.ts`), the proof being a read of the same backup record at the typed server (it holds no keyring yet, so the room probe cannot apply; a read creates nothing) | `frontend/tests/plainAddressUi.test.ts`, `lib/plainRestore.ts` |
 | 5 | Invite links | `curvyo-sync-core/src/invite_link.rs` | (carries an address) | may name `ws://<LAN>` | **complies (Built, a0)**: refused on parse with "Ask for a new invite." (`invite_link.rs:91`) | none |
-| 6 | Cloud web app, `/.well-known`, `/api` | `curvyo-sync-server/src/web.rs`, `web_response.rs`, `well_known.rs`, `headers.rs` (Built in a2); `api.rs`, `api_oidc.rs`, `cookies.rs` (Built in b1, ADR 1zr0 decision 2, ADR k68q note 2026-12-14) | browser, app | plain HTTP on the server's port (loopback by default, 7); `https://` at the proxy | **complies (Built, a2)**: the server has no TLS and answers a TLS handshake with no TLS record (`tests/web_socket.rs` `a_tls_handshake_gets_no_tls_answer`); every answer carries the CSP with `connect-src 'self' blob: https://models.curvyo.org` and HSTS behind an `https` `public_url` (headers below) | **Built (a2)**: the page asks its own origin for `/.well-known/curvyo-cloud` by a relative path, and only when `check_encrypted` accepts the origin's relay address (`https`, or `http` on loopback) and the page is a secure context (`frontend/src/lib/cloudOrigin.ts` `originAddress`, `asksWellKnown`; `hooks/useCloudOrigin.ts`); a `public_url` the rule refuses is never followed; every other-origin URL in the built `dist/` is on a reviewed list (`frontend/scripts/distOrigins.ts`, a CI step after the build). **Built (b2a)**: the page also calls `POST /api/ticket` (a relative path, JSON, body `{}`, one per relay socket of a browser with a session; `frontend/src/lib/relayCredentialState.ts`) and `GET /api/account` (the linked device group room of the signed-in account; `hooks/useAccount.ts`), both on its own origin with the session cookie |
+| 6 | Cloud web app, `/.well-known`, `/api` | `curvyo-sync-server/src/web.rs`, `web_response.rs`, `well_known.rs`, `headers.rs` (Built in a2); `api.rs`, `api_oidc.rs`, `cookies.rs` (Built in b1, ADR 1zr0 decision 2, ADR k68q note 2026-12-14) | browser, app | plain HTTP on the server's port (loopback by default, 7); `https://` at the proxy | **complies (Built, a2)**: the server has no TLS and answers a TLS handshake with no TLS record (`tests/web_socket.rs` `a_tls_handshake_gets_no_tls_answer`); every answer carries the CSP with `connect-src 'self' blob: https://models.curvyo.org` and HSTS behind an `https` `public_url` (headers below) | **Built (a2)**: the page asks its own origin for `/.well-known/curvyo-cloud` by a relative path, and only when `check_encrypted` accepts the origin's relay address (`https`, or `http` on loopback) and the page is a secure context (`frontend/src/lib/cloudOrigin.ts` `originAddress`, `asksWellKnown`; `hooks/useCloudOrigin.ts`); a `public_url` the rule refuses is never followed; every other-origin URL in the built `dist/` is on a reviewed list (`frontend/scripts/distOrigins.ts`, a CI step after the build). **Built (b2a)**: the page also calls `POST /api/ticket` (a relative path, JSON, body `{}`, one per relay socket of a browser with a session; `frontend/src/lib/relayCredentialState.ts`) and `GET /api/account` (the linked device group room of the signed-in account; `hooks/useAccount.ts`), both on its own origin with the session cookie; **Built (b4a)**: `GET /api/account` also answers `backups: [{id, bytes}]`, the ids (32 hex) and sizes of the backup records linked to the account (criterion 33 c; the page does not show them) |
 | 7 | Relay and HTTP listener | `curvyo-sync-server/src/config.rs` `DEFAULT_LISTEN` | anyone | plain HTTP and WebSocket on `127.0.0.1:8787` by default (`config.rs:10`) | **complies (Built, a0)**; an address the operator sets on purpose is used, the hop is then X5 | none (ADR 7xv5 decision 5) |
 | 8 | Proxy or ingress to server | operator's proxy (ADR 49wc decision 6); examples `docs/guides/proxy-examples/` (Built in a2) | proxy | plain HTTP | complies on loopback (X1): every example sets `listen = "127.0.0.1:8787"` and puts the proxy on the same host, in the server's network namespace (`network_mode: "service:cloud"`) or in its pod; beyond a non-loopback bind the hop's encryption is outside Curvyo's control and the operator's responsibility (X5) | none in code; guide states it; the examples are linted in the gate (`curvyo-sync-server/tests/proxy_examples.rs`) and run nightly (`proxy-examples.yml`, harness `tests/proxy_harness.rs`) |
 | 9 | Metrics | Planned `metrics.listen` (ADR rz9m decision 5) | Prometheus | plain HTTP | as 7 | same rule; scrape through the sidecar or the mesh |
@@ -1581,12 +1736,24 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `curvyo-crypto-core/src/backup.rs` | `CONTEXT` | `b"curvyo-backup-v1"` |
 | `curvyo-crypto-core/src/backup.rs` | `WRITE_CONTEXT` | `b"curvyo-backup-write-v1"` |
 | `curvyo-crypto-core/src/backup.rs` | `NONCE_LEN` | `24` |
+| `curvyo-crypto-core/src/backup.rs` | `LINK_CONTEXT` | `b"curvyo-backup-link-v1"` |
+| `curvyo-crypto-core/src/recovery_code.rs` | `RECOVERY_CODE_CONTEXT` | `b"curvyo-recovery-v1"` |
+| `curvyo-crypto-core/src/recovery_code.rs` | `RECOVERY_CODE_BYTES` | `16` |
+| `curvyo-crypto-core/src/recovery_code.rs` | `RECOVERY_CODE_CHARS` | `26` |
+| `curvyo-crypto-core/src/recovery_code.rs` | `RECOVERY_CODE_GROUPS` | `[5, 5, 5, 5, 6]` |
+| `curvyo-crypto-core/src/recovery_code.rs` | `INFO_IDENTITY` | `b"identity"` |
+| `curvyo-crypto-core/src/recovery_code.rs` | `INFO_WRAP` | `b"wrap"` |
+| `curvyo-crypto-core/src/recovery_code.rs` | `INFO_ID` | `b"id"` |
+| `curvyo-crypto-core/src/recovery_code.rs` | `INFO_WRITE` | `b"write"` |
+| `curvyo-crypto-core/src/recovery_code.rs` | `RECOVERY_CODE_LABEL` | `"Recovery code"` |
+| `curvyo-crypto-core/src/recovery_code.rs` | `RESTORE_SEEDS_LABEL` | `b"curvyo-restore-seeds-v1"` |
+| `curvyo-sync-core/src/relay/backups.rs` | `BACKUPS_PER_ACCOUNT_MAX` | `64` |
 | `curvyo-crypto-core/src/pair_channel.rs` | `CONTEXT` | `b"curvyo-pair-v1"` |
 | `curvyo-crypto-core/src/pair_channel.rs` | `PAIR_MESSAGE_VERSION` | `1` |
 | `curvyo-crypto-core/src/pair_channel.rs` | `KIND_SHARE` | `1` |
 | `curvyo-crypto-core/src/pair_channel.rs` | `KIND_CONFIRM` | `2` |
 | `curvyo-crypto-core/src/pair_channel.rs` | `KIND_WELCOME` | `3` |
-| `curvyo-crypto-core/src/pair_code.rs` | `ALPHABET` | `b"0123456789ABCDEFGHJKMNPQRSTVWXYZ"` |
+| `curvyo-crypto-core/src/crockford.rs` | `ALPHABET` | `b"0123456789ABCDEFGHJKMNPQRSTVWXYZ"` |
 | `curvyo-crypto-core/src/pair_code.rs` | `SLOT_CHARS` | `3` |
 | `curvyo-crypto-core/src/pair_code.rs` | `SECRET_CHARS` | `5` |
 | `curvyo-crypto-core/src/pair_code.rs` | `PAIR_SLOTS` | `1 << 15` |

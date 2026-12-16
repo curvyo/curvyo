@@ -1271,24 +1271,93 @@ before the first collaboration story ships.
 
 ## No key recovery for encrypted cloud sync
 
-Note 2026-12-08: the per-user sync key of ADR 0008 §9 described here is not built; key recovery
-today is the device group and the passkey backup (ADR 0040), the recovery code is planned (ADR
-zway); `docs/security/cloud-cryptography-and-data.md`, Discrepancies 2.
+Note 2026-12-15 (PR b4a): the per-user sync key of ADR 0008 §9 is not built and stays unbuilt. Recovery is the
+device group (ADR 0040), the passkey backup (ADR 0040 decision 13) and, since PR b4a, the recovery code (ADR zway
+decision 4; `docs/security/cloud-cryptography-and-data.md` P1). A fresh browser opens the documents with one of
+those three or by pairing with an online device; a login never unlocks.
 
-The per-user sync key lives in the OS keychain with a one-time exported
-recovery key and no escrow
-([ADR 0008](adr/0008-end-to-end-encryption-of-sync-and-collaboration.md) §9).
-A user who loses both has blobs on the server that nobody, us included, can
-decrypt. The design that stops us reading the data is the same design that
-stops us helping. The same recovery key now also covers the device identity
-keys of [ADR 0010](adr/0010-document-keyring-admins-and-revocation.md) §1, so
-losing it costs standing as a participant and an admin as well as readable
-blobs — see the admin-freeze entry above.
+What stays true: a person who has lost every device, has no passkey with a backup and has no recovery code (or
+never made one) has blobs on the server that nobody, the operator included, can decrypt. The design that stops us
+reading the data is the design that stops us helping. The honest sentence is on screen where the person asks
+("Restore my devices", "I have none of these").
 
-**Resolution:** none available without weakening the guarantee. What is
-actionable is UX: the recovery-key export must be impossible to skip past
-accidentally and the consequence must be stated at setup, not in a FAQ. A UX
-story owns that wording, alongside ADR 0007's keychain-fallback message.
+What is open:
+
+- "Start over with an empty cloud space" and "Old cloud space" are not built (PR b4b, after Frage bg64 answered
+  A: the old data stays the account's until deleted after a fresh sign-in). Until then a person with none of the
+  three ways has no way forward in the app.
+- The desktop app cannot restore from a code (the browser can); a desktop in no group gets its keys by pairing.
+- The code's text lives in JavaScript strings that cannot be wiped (security document 5.5), and the clipboard and
+  the saved text file can carry it outside Curvyo.
+
+**Resolution:** none available without weakening the guarantee. The recovery code, the passkey backup and pairing
+are the ways; their wording must stay in front of the person at the moment of need (the Restore row's tooltip, the
+text behind "I have none of these", and the sentence of "Make a recovery code").
+
+## A removed device can delete or replace the current recovery record
+
+The recovery member's devices-list entry carries the record's write entropy (`backup_write`) so that any device of
+the group can delete or link the record without the code. A device that was removed from the group and had
+synced the list earlier still knows it. It cannot open the record or restore anything (the relay answers
+`removed`), but it can delete the record or put another one (a record that does not hold the code's identity is
+refused by the restore), after which the code fails with "This code does not work on this server" until a device
+makes a new code. Residual of ADR zway decision 4 and of the architect's reconciliation 2026-12-15 R4; the security
+document §8 row "A device that was removed from the group and kept the synced devices list".
+
+**Resolution:** a write key that a removed device cannot know: re-derive the record's write key from the epoch key and
+rotate the record at each `NewEpoch`, or keep the write entropy out of the list and let only the code hold it (which
+would stop a device from removing the record without the code). Neither is built; the cost is a changed record
+format (a dqvc feature level) and an ADR.
+
+## An account that holds a record's write key can move its listing
+
+`BackupLink` is proven by the record's write key and the connection's ticket owner, not by who made the record. A
+signed-in account that holds a record's write key (a device of the group that linked it, or a removed device that
+kept it) can link the record to its own account, which moves the listing: the record then counts against that
+account's 64 records and is deleted with that account instead of the first one. It cannot read the record or restore
+with it. Wording of the architect's reconciliation R1 and the security document §8 row "An account that holds a
+record's write key".
+
+**Resolution:** none planned; the effect is on the listing and on which account's deletion removes the record. A
+check against the group's own account (the relay knows the group link) could refuse a move to an account whose group
+differs; it needs the record to name its group, which it does not (the server cannot read it).
+
+## A device's data directory holds the recovery record's write key in clear
+
+The devices list is cleartext at rest on every device of the group (`devices/devices.loro` on the desktop,
+IndexedDB `curvyo-workspaces` `group` in a browser), and since PR b4a it holds the recovery record's id and write
+entropy (`backup_id`, `backup_write`). Whoever reads a device's data directory or a backup of it can delete or replace
+the recovery record (the code then fails until "New recovery code") or, with a session of any account, move its
+listing. It cannot read the record or restore with it. Architect review of b4a (2026-12-15) R3 b; the security
+document 5.2, 5.3 and the §8 row "Reader of a device's data directory".
+
+**Resolution:** keep `backup_write` in the credential store (desktop) and the sealed key store (browser) instead of
+the list, and hand it to a new device at pairing; or the write key of the entry "A removed device can delete or replace
+the current recovery record". Either changes how devices learn the key; not built.
+
+## The recovery member is a group admin
+
+The recovery identity is an admin of the device group (ADR zway decision 4), so a holder of the code can do everything
+an admin device can: remove the person's devices, delete every room in which it is an admin, start a new epoch, make
+or remove the code, rewrite the devices list (the security document §8 row "Recovery code or passkey holder"). It
+needs only to add a device to the group and, while no device is online, to the workspaces. Architect review of b4a
+(2026-12-15) S5; ADR zway note 2026-12-15 (b4a review).
+
+**Resolution:** a keyring role "may AddMember only" (no `RemoveMember`, `DeleteRoom`, `SetRole`, `NewEpoch`), which
+the relay's admission and every replica's keyring replay enforce. It is a keyring format change (a dqvc feature level)
+and a relay admission change; not built.
+
+## A lost recovery record is not noticed until the code is used
+
+A recovery record that the server lost, that a removed device deleted or replaced, or whose listing moved to an
+account that was deleted makes the code fail with "This code does not work on this server", but only when someone
+types the code. No device checks that the record still exists, so the person learns it at the worst moment. Architect
+review of b4a (2026-12-15) S4.
+
+**Resolution:** any device of the group reads its `backup_id` now and then (`BackupGet`, no ticket) and, on `unknown`
+or on a record whose identity is not the code's, shows on the Recovery code row "This code no longer works, make a new
+one"; with "Remove device", offer "New recovery code" when the code was made before the removal. Needs a background
+read in the group glue and a row state (UX notes 17); not built in b4a.
 
 ## Late joiners depend on a client-produced snapshot
 
@@ -3609,14 +3678,6 @@ source keeps it full, so sign-ins and ticket requests answer 503 `busy` while it
 do not wait on it). Today the operator rate-limits `/api` at the reverse proxy (`docs/guides/sync-server.md`, "Busy cloud"). Fix: a
 per-source budget in `curvyo-sync-server` for the routes that reach the task, like the relay's limits against strangers.
 
-## b2a: a key backup write carries no login ticket
-
-`frontend/src/lib/keyBackup.ts` opens its own socket and sends no `Ticket`. On a cloud that requires a login a backup write is
-admitted only for a connection with a ticket owner after the grace (a backup connection proves no identity); a backup read never
-needs one. Until the restore slice (b4) makes the write path part of its own flow, a passkey backup made after the grace on a
-required cloud is closed without a frame. Fix: `relayCredentials.prepare(address)` before `runExchange` and a `ticket_frame` bridge in
-`curvyo-editor-wasm` that sends the frame first.
-
 ## Sign out everywhere does not close the account's ticketed relay connections
 
 A relay connection keeps the account of the ticket it was opened with until it closes. Sign out and Sign out everywhere end the session
@@ -3675,11 +3736,45 @@ record; the key store cannot keep a deleted record, so a durable mark would be a
 
 ## b3: the opener's own device name, the alert after Sign out
 
-- **The pairing opener never stores its own name** (UX third pass, older than b3): the device that opened a pairing does not put its label into the group, so its peers list it as "A device" and, after a restart, its own row reads "A device this device". Store the opener's label in the group when the pairing starts (a group-format feature with a level, not a story bump).
+- **The pairing opener never stores its own name** (UX third pass, older than b3; the cause found and fixed for new groups in
+  the b4a third UX pass): the device that opened a pairing created its group and added the peer before the first
+  connection, and at `Online` the pending add ran before the own name, so the name waited for an entry nobody writes.
+  `went_online` now writes the own name first (`the_opener_stores_its_own_name_when_it_adds_a_device_before_it_was_online`).
+  A group created before that change keeps its missing name ("A device", and "A device this device" after a restart);
+  a creator with no list entry could write it after a resume (the genesis author), which needs the page to pass the
+  device name on a resume.
 - **The group alert leaves for about 0.28 s after a voluntary Sign out and returns** (seen once, +1636 to +1918 ms): a screen reader may announce it twice. The cause is not found in code (the access state is cleared by the revive and set again by the next refusal); a steady alert needs the revive to keep the last access state until the new one is known.
 - **A signed-in desktop can see the group's sign-in alert for about 0.4 s** (UX fourth pass, one run of three): when a dial without a ticket is refused before the Server row turns Connected, the session answer ends the hiding while the group still holds the refusal, until the ticket dial is admitted; a screen reader announces the alert once. Fix: keep the alert hidden while the desktop is signed in and the group is `login-required`, until the next dial result.
 - **The ticket dial after a late session answer waits for the group's own reconnect delay** (UX fourth pass: 2.2 s and 5 s after `/api/me`): when the session turns signed in and the group was not refused, nothing dials at once.
 - **When a voluntary Sign out returns an unlinked desktop group to "Login required" is not fixed**: seen 0.4 s and 1.6 s after Sign out (second and third UX pass) and not within 15 s (fourth pass); `ux-notes.md` 16.6 says so. Decide with "Sign out everywhere does not close the account's ticketed relay connections".
+
+## b4a: what the UX fixes leave (`yccg-cloud` b4a UX fixes, 2026-12-16)
+
+- **A backup read's socket without a close frame** (UX review b4a Major 5): 84 of about 100 wrong-code reads in
+  Chromium sent no close frame and stayed open until the proxy cut them. Reading the code found no path that skips
+  the close; `runPort` now closes the socket before it calls the port and survives a port that throws. Repeat the 100
+  wrong codes in a browser and count the open sockets; if they stay, the server should also drop a backup connection
+  some seconds after its answer.
+- **Backspace right after a hyphen of the code field** deletes nothing visible: the regroup puts the hyphen back
+  (`recovery_code_text::regroup`). A deletion of only a separator should delete the character before it.
+- **"Sign in and delete" ignores a press that follows the last typed character within 400 ms** (UX third pass, N5):
+  the typed-name confirm's guard (`TYPED_GUARD_MS`, ux-notes 15.8) counts from the moment the field matched and gives
+  no sign that it swallowed the press; a quick typist may press twice. A short busy look on the swallowed press, or a
+  guard that starts at the last keystroke only for Enter, would answer it; not changed in the b4a fixes.
+- **b4a: secret identity entropy and a public identity share one parameter name and one JavaScript type at the wasm boundary** (architect follow-up 2, 2026-12-16): a code restore once passed the secret where the public key was meant (found by the UX run before any release, fixed in `RecoveryRestoreGlue::new`). Rename to `identity_entropy` and `peer_identity` and give the page branded TypeScript types; a Rust newtype cannot cross wasm-bindgen.
+- **b4a: what the fourth UX pass leaves** (`yccg-cloud` b4a UX fixes, fourth pass, 2026-12-16, run `b4/ux4`):
+  (m8) a cut-off restore shows "<name> was added to your devices." for ~1.5 s on the restoring browser once the network is
+  back (BR6, an existing device): the cut keeps `learned` false only until the first `Online`, and the second catch-up
+  after the cut finds the earlier members again; (m10) "Not connected" ~0.2 s after a passkey restore and a pairing join
+  (N6's quiet rule covers the code restore only); (m11) the Recovery code row in Participants carries the maker's "AD"
+  avatar.
+- **Observed in the b4a fourth pass, probably not from this story**: offline browsers stay drawn "Browser, Online" on others
+  for minutes (BR1 network off; A closed shown "navi Online" on BR2); after the desktop's restart every browser, also Pixel
+  BR1 (named Ada), is its own "A device, Admin, 1 device" in Participants; Leave on the last device ends with the alert "You
+  were removed from this workspace." at +4.1 s.
+- **b4a: another maker sees a recovery code as one more unnamed admin** (UX fifth pass M8, 2026-12-16, run `b4/ux5`; decided so in the architect's b4 pass): in a shared workspace where the code's owner is an admin, the other maker's devices show the code as "A device · Admin, offline" and count it ("Shared, 4 people" instead of 3) while the code exists; the owner's own devices read "Recovery code" and do not count it, because only they can read the owner's sealed devices list. A marker every member of the room can read needs a keyring entry field (format and relay admission change), to decide together with the narrower role of the entry "The recovery member is a group admin".
+- **b4a: small notice limits of the fifth UX pass**: after a long offline time a browser reads "Not connected" for about 11 s until the device group's back-off dials (the "added" notices follow then); two devices with the same default name give two identical "Chrome on Linux was added" lines.
+
 ## The setup assistant has gaps in its first version (`3q0n` slice 1b)
 
 - **Homing numbers are not in the reviewed table.** `$24`, `$25` and `$27` (250 / 500 / 1000 mm/min seek, 10 / 25 / 100 feed, 1 / 2 / 5 mm pull-off) are the architect's cautious **(Proposal)** around GRBL's defaults, one set for every class; the customer reviews them with the table (S5) before slice 1b is accepted.
