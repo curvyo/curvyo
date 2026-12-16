@@ -3,6 +3,9 @@
 Concept decisions, 2026-12-15, architect. Every one is **needs-customer** and **(Proposal)**. None becomes a file under
 `docs/adr/` before the spike has passed and the Fragen are answered. The spec is [specification.md](specification.md).
 
+Revised 2026-12-16 by the lead after the customer's answers (v003, j9h1, w2m7, ph7q, 2sqz, ete8) and a review he passed
+on; each decision carries its revision as a dated paragraph. The architect reads these again before any becomes an ADR.
+
 Builds on or touches:
 - [0035](../../docs/adr/0035-machine-connector-protocol.md): the protocol; a job is text.
 - [0064](../../docs/adr/0064-laser-job-builder-and-output-writers.md): the laser writers; they would move (note needed).
@@ -42,6 +45,13 @@ Options:
   job tool table beside it (number, description, speed) and a machine config.
 - If the spike's K2 hits (Curvyo-shaped data needed), A collapses into C.
 
+**Revision 2026-12-16 (Frage ete8 A).** The split at the writer holds for **every** family, not only G-code. Two
+decisions are kept apart: where writers live (all in the connector repository, one family at a time) and what the
+canonical form covers (the G-code families only). Each other family gets a job type of its own beside its writers; no
+type is shared between families (ADR 0097 stands). One formats crate with a module per family **(Proposal)**; a split
+into several crates needs its own ADR and a reason. The existing CNC writer is extracted as it is (`rules.rs`,
+`writer.rs`), never rewritten.
+
 ## C2: The canonical form is RS274/NGC input blocks, typed in the crate, with an exact text form (needs-customer, Frage j9h1)
 
 **Context.**
@@ -71,6 +81,16 @@ Options:
 - The subset and E1 to E4 are a published interface, so changing them is a new major (ADR e7py rules).
 - Kill criterion K3 guards the extension list.
 
+**Revision 2026-12-16.**
+- The typed program is the model and names what happens (move, dwell, drill cycle, tool change, laser power, output
+  change, probe ...); the RS274/NGC text is its spelling. One instruction is one block, so the block index is shared. A
+  written program parses back equal; foreign text is normalised, so "round-trip" no longer means byte for byte for it.
+- A line → block map does not make a restart safe. The translator also marks **restart points**: none inside a tool
+  change or a probe; an expanded drill cycle begins again at its first line. Which point is used follows from what the
+  controller acknowledged and may still hold in its planner. That rule is per controller kind, lives in the connector
+  (today GRBL's, `machine/restart.rs`) and is not part of the canonical form.
+- K3 is a report to the customer, no automatic kill.
+
 ## C3: One translator crate in the connector repository, linked by app and connector (needs-customer, Fragen w2m7, ph7q)
 
 **Context.**
@@ -97,6 +117,12 @@ Options:
 - Curvyo's export depends on a crate it does not own. This is the same trade as vectrace.
 - The connector's wasm32 check now covers the translator too.
 
+**Revision 2026-12-16.** Frage ph7q is A: the repository is `curvyo/machine-connector`. Linking one crate into two
+programs gives three ages (app, connector, machine database), so three numbers, two of which exist: the canonical
+version in the header line, the crate's release tag (pinned by the app, reported by the connector) and the database
+`schema` (ADR 5wxg). A dialect key the linked crate does not know is refused with "needs a newer Curvyo" (or
+connector) at export and at send; no fallback to another dialect. No fourth number.
+
 ## C4: Outputs are logical `M62` to `M68` in a job and a message outside one (needs-customer, Frage 2sqz)
 
 **Context.**
@@ -121,6 +147,17 @@ Options:
 - Today's `AirOut` becomes the first entry of the map.
 - Relays and PWM need no new wire concept beyond one owner-only `SetOutput` message.
 - Cameras are not outputs (785t).
+
+**Revision 2026-12-16 (Frage 2sqz, the customer's correction, and the review).**
+- The hook is a full target of the map, not a fallback: a program the connector calls (his USB-HID relay on a Raspberry
+  Pi). The connector ships no relay or PWM driver.
+- `M66` leaves the subset: it waits on an input and is no output.
+- Each mapped output has a timing class, **with the motion** (controller pin, coolant word) or **between moves** (hook:
+  after the `ok` of a `G4 P0`, as qg91 criterion 49 does today, so the machine stands still). Two classes; a finer list
+  (immediate, before the next move, after the move, best effort) was offered by the review and not taken: nothing needs
+  the other two yet.
+- Each hook-mapped output has a safe value the connector sets at job end, abort, alarm, a lost link and its own start
+  (qg91 criterion 54 today). A controller pin's behaviour on alarm or reset is the controller's and unverified.
 
 ## C5: Canonical G-code arrives with the first non-GRBL controller that takes jobs (needs-customer, with Frage v003)
 
