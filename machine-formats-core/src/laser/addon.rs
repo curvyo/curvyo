@@ -73,4 +73,3 @@ impl FlowState {
         self.last.is_some()
     }
 }
-

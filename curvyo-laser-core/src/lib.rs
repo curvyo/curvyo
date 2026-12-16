@@ -258,11 +258,11 @@ pub mod job {
     pub use crate::job_timeline::{
         Head, Timeline, duration_text, estimate_text, length_text, lengths_text, readout_text,
     };
+    pub use crate::job_write::{extension, file_type, name, write, write_frame, write_with_air};
+    pub use crate::job_write_addon::{AirOut, block_flow, marker_line};
     pub use crate::job_write_canonical::{
         config as canonical_config, to_program as canonical_program, write_canonical,
     };
-    pub use crate::job_write::{extension, file_type, name, write, write_frame, write_with_air};
-    pub use crate::job_write_addon::{AirOut, block_flow, marker_line};
     pub use crate::job_write_frame::FRAME_FEED;
     pub use crate::job_write_grbl::{coordinate, s_value};
     pub use crate::output_settings::{

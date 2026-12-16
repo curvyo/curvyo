@@ -90,3 +90,105 @@ fn the_ramp_is_only_written_for_a_machine_in_laser_mode() {
         );
     }
 }
+
+/// SPIKE (bkdk stage 1): the ramp's squares as a canonical program through the extracted laser
+/// writer, against `ramp_job`. Prints both texts side by side; asserts the classified diff.
+#[test]
+fn spike_ramp_through_the_canonical_writer() {
+    use machine_formats_core::program::{
+        Axes, ChangeNumbers, Instruction, JobMode, MachineConfig, Mm, MmMin, PerMille, Positioning,
+        Program,
+    };
+    for (count, first, last, s_max) in [
+        (10, 5.0, 50.0, 1000_u16),
+        (4, 10.0, 40.0, 255),
+        (7, 1.0, 9.0, 255),
+    ] {
+        let r = recipe(count, first, last);
+        let gap = 2.0;
+        let old = ramp_job(&r, u32::from(s_max), gap).unwrap();
+        let columns = r.axis(Side::Columns);
+        let cell = r.cell().as_mm();
+        let speed = f64::from(r.cell_values(0, 0).settings.speed.get());
+        let header = old
+            .lines()
+            .next()
+            .unwrap()
+            .trim_start_matches("; ")
+            .to_owned();
+        let mut body = vec![
+            Instruction::SpindleOff,
+            Instruction::LaserArm { dynamic: true },
+        ];
+        let (mut x, y) = (0.0, 0.0);
+        for column in 0..columns.count() {
+            // invariant: percent at most 100
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let power = PerMille((columns.value(column).number() * 10.0).round() as u16);
+            for (px, py) in [(x + cell, y), (x + cell, y + cell), (x, y + cell), (x, y)] {
+                body.push(Instruction::Feed {
+                    to: Axes::xy(px, py),
+                    feed: Some(MmMin(speed)),
+                    power: Some(power),
+                });
+            }
+            if column + 1 < columns.count() {
+                x += cell + gap;
+                body.push(Instruction::Traverse(Axes::xy(x, y)));
+            }
+        }
+        body.push(Instruction::SpindleOff);
+        body.push(Instruction::End);
+        let program = Program {
+            mode: JobMode::Laser,
+            home: false,
+            positioning: Positioning::RelativeFrom {
+                x: Mm(0.0),
+                y: Mm(0.0),
+            },
+            header: vec![header],
+            body,
+        };
+        let config = MachineConfig {
+            dialect: "grbl".to_owned(),
+            change: ChangeNumbers {
+                change_height: Mm(0.0),
+                spin_up: 0.0,
+                probe: None,
+            },
+            air: None,
+            laser_s_max: s_max,
+        };
+        let new = String::from_utf8(machine_formats_core::laser::write(&program, &config)).unwrap();
+        let s_old: Vec<&str> = old.lines().filter_map(|l| l.split(" S").nth(1)).collect();
+        let s_new: Vec<&str> = new.lines().filter_map(|l| l.split(" S").nth(1)).collect();
+        assert_eq!(s_old, s_new, "the same S per square");
+        // What differs is spelling only, except the end: drop the no-op zero words of G91, the
+        // added `G17` and the repeated modal `F`; then the old text has `S0` and `G90` more.
+        let norm = |text: &str| -> Vec<String> {
+            let mut seen_f = false;
+            text.lines()
+                .filter(|l| *l != "G17")
+                .map(|l| {
+                    let words: Vec<&str> = l
+                        .split(' ')
+                        .filter(|w| *w != "X0.000" && *w != "Y0.000")
+                        .filter(|w| {
+                            if w.starts_with('F') {
+                                let keep = !seen_f;
+                                seen_f = true;
+                                keep
+                            } else {
+                                true
+                            }
+                        })
+                        .collect();
+                    words.join(" ")
+                })
+                .collect()
+        };
+        let (mut a, b) = (norm(&old), norm(&new));
+        assert_eq!(a.split_off(a.len() - 2), ["S0", "G90"]);
+        assert_eq!(a, b);
+    }
+}

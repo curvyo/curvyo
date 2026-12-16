@@ -326,7 +326,11 @@ fn log_expansion(cycle: &CanonicalDrill) {
             theirs.len()
         )
     };
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
         let _ = f.write_all(format!("drill {status}\n").as_bytes());
     }
 }

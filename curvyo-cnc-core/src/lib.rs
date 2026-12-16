@@ -114,8 +114,9 @@ pub use face::{Raster, RasterSpan, face_item, work_area_item};
 pub use flat_options::{Area, FlatOptions, RasterAngle, Style};
 pub use gcode::{
     FRAME_FEED_MM_MIN, FrameHeader, FrameShape, GcodeHeader, MAX_LINE, OutputFormat, SetupWrite,
-    WrittenHold, frame_outline, move_lines, number, write_frame, write_gcode, write_gcode_changer,
-    write_gcode_changer_raised, write_gcode_changer_within, write_gcode_setup, written, canonical_config, to_program, write_canonical,
+    WrittenHold, canonical_config, frame_outline, move_lines, number, to_program, write_canonical,
+    write_frame, write_gcode, write_gcode_changer, write_gcode_changer_raised,
+    write_gcode_changer_within, write_gcode_setup, written,
 };
 pub use item_form::{
     Circle, FORM_TOLERANCE_MM, MIN_POLYGON_SIDES, Rectangle, circle, rectangle, regular_polygon,
