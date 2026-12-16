@@ -239,7 +239,7 @@ The slices:
 
 ## Customer questions
 
-**Frage v003 (SCOPE): How far does the "canonical interface" go?**
+**Frage v003 (SCOPE): How far does the "canonical interface" go? Answered B, subject to a talk about what B means (customer, 2026-12-16); open as Frage ete8 below.**
 - A. Part: the G-code writers move into one shared crate in the connector repository. Generators stay in Curvyo. Plotters,
   embroidery and Ruida stay their own formats. All of it lands with the first non-GRBL controller that takes jobs.
 - B. Everything: one typed machine language for all families (plotters, embroidery, Ruida too), and generators in the
@@ -249,7 +249,7 @@ The slices:
   write their own dialects.
 - Default if unanswered: only the spike, after #685; nothing else is built.
 
-**Frage j9h1 (CANON): What do other programs send to the connector?**
+**Frage j9h1 (CANON): What do other programs send to the connector? Answered A (customer, 2026-12-16).**
 - A. RS274/NGC text, a LinuxCNC-spelled subset with at most four declared Curvyo extensions (laser power, logical outputs,
   tool change by need, header); the same program is typed inside the crate.
 - B. NIST canonical machining functions as a typed JSON stream (loses canned cycles; a third party must convert its
@@ -257,26 +257,45 @@ The slices:
 - C. Plain RS274/NGC without extensions; lasers and outputs keep the dialect text.
 - Recommendation and default: **A**.
 
-**Frage w2m7 (SDCARD): Where does the dialect translation live, so that download for SD-card machines keeps working?**
+**Frage w2m7 (SDCARD): Where does the dialect translation live, so that download for SD-card machines keeps working? Answered A (customer, 2026-12-16).**
 - A. One pure crate in the connector repository (MIT OR Apache-2.0), linked by the app (export, also offline) and by the
   connector (streaming). The moved code is relicensed like the connector under ADR 72h7.
 - B. Only in the running connector; export through it or `curvyoctl`.
 - C. It stays in Curvyo.
 - Recommendation and default: **A**.
 
-**Frage ph7q (REPONAME): Which repository is the connector's?** Both `curvyo/connector` (ADR 72h7, 2026-12-14) and
+**Frage ph7q (REPONAME): Which repository is the connector's? Answered A (customer, 2026-12-16: "`curvyo/connector` no longer exists").** At the time of asking both `curvyo/connector` (ADR 72h7, 2026-12-14) and
 `curvyo/machine-connector` (2026-12-15) exist and are empty.
 - A. `curvyo/machine-connector`; ADR 72h7 gets an amendment; `curvyo/connector` is archived.
 - B. `curvyo/connector` as decided; `machine-connector` is deleted.
 - C. Both: the translator crate in `machine-connector`, the server in `connector` (more releases, more bumps).
 - Recommendation and default: **A**, the newer name and his own words.
 
-**Frage 2sqz (OUTPUTS): How do relays, PWM, lights and air reach the machine?**
+**Frage 2sqz (OUTPUTS): How do relays, PWM, lights and air reach the machine? Answered A with a correction (customer, 2026-12-16).**
+His words, translated: `M62` to `M68` is one selectable possibility, but other relays and PWMs must also connect directly
+to the connector; his laser cutter has no free relay, so he would plug a USB-HID relay into a Raspberry Pi. The connector
+only calls a program as a hook, configurable; or `M62` to `M68`. Reading of the lead **(Proposal)**: a job names a logical
+output; per machine each logical output is set to either a controller output (`M62` to `M68` on that controller) or a
+connector hook (a program the connector calls, as the add-on hooks of ADR gy9m do); the connector ships no relay or PWM
+driver of its own.
 - A. Inside a job as `M62` to `M68` with logical outputs, mapped per machine to a controller pin, a coolant word or a
   connector hook; switching by hand outside a job is one protocol message.
 - B. Only protocol messages; the connector switches at operation boundaries from a list beside the job.
 - C. Only inside the job.
 - Recommendation and default: **A**: synchronised with motion where the controller can, a hand switch otherwise.
+
+**Frage ete8 (SCOPE-B): What does "everything" mean?** Three steps lie between a drawing and a machine: (1) the generator
+makes moves from the document (CAM strategies, fills, tabs, stitch planning); (2) the writer turns moves into the machine's
+language (a G-code dialect, HPGL, Ruida bytes, a stitch file); (3) the transport sends it.
+- A. All writers of all families move (2 and 3 in the connector repository): Curvyo sends canonical moves for lasers, mills,
+  plotters, Ruida-class lasers and, if it fits, embroidery; the generators (1) stay in Curvyo. Machine knowledge is in one
+  place; Curvyo keeps CAM, tools and preview.
+- B. The generators move too (1, 2 and 3): Curvyo sends shapes and operations, the connector does CAM. Preview, tool
+  library and materials then need the connector or a second copy.
+- C. Only the G-code writers (the earlier option v003 A).
+- Recommendation: **A**, family by family, G-code first, each family only when its canonical moves need no more than a few
+  declared extensions (embroidery is the doubtful one and is judged in the spike's write-up, not assumed).
+- Default if unanswered: the spike covers G-code only; nothing else is decided.
 
 ## Out of scope
 
