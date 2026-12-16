@@ -364,8 +364,8 @@ because laser-core reads document-core's `StoredDither`.
       `c59_restore_original_is_the_imported_picture`, `c29_make_editable_burns_the_same_dots`;
       `curvyo-editor-wasm/tests/acceptance_0135_tester.rs`
       `c27_a_pick_writes_the_dither_in_every_operation_in_one_step_and_says_so`,
-      `c1_c54_c59_restore_original_gives_the_0123_dots_byte_for_byte`,
-      `c59_restore_original_keeps_strength_dither_and_the_tone_fields` (now: dither back to
+      `c1_c54_c59_restore_original_then_expert_floyd_gives_the_0123_dots_byte_for_byte` (renamed for `cb8k` criterion 49),
+      `c59_restore_original_goes_to_laser_auto_at_strength_50_and_keeps_the_tone_fields` (renamed for `cb8k` criterion 49) (now: dither back to
       Floyd-Steinberg, operation untouched), `c29_make_editable_keeps_the_dots_byte_for_byte_for_every_preset`.
       A picture burning the operation's dither (move the mode to the picture, or test the operation's
       dither on a gradient leaf): `acceptance_0135_tester.rs` `screen_case` (`c42_*`, `c43_*`),
