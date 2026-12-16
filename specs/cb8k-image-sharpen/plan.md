@@ -138,7 +138,7 @@ Implementer, 2026-12-15. Method and numbers: `adrs.md` L3, L4, L5, L6; `ux-notes
 - Laser (auto) goldens and `laser_auto_mask`: byte-identical natively and on `wasm32-unknown-unknown`
   (`cargo test --target wasm32-unknown-unknown -p curvyo-laser-core --test adjust_goldens` with
   `wasm-bindgen-test-runner`).
-- Open from slice 1: AC 7's real colour photo (step 0 c) is still unmeasured.
+- Open from slice 1: AC 7's real colour photo (step 0 c), measured in slice 5.
 
 ## Changed `0135` tests (as "Changes to 0135" lists)
 - `curvyo-editor-wasm/tests/acceptance_0135_tester.rs` `c1_the_group_shows_...`: strip keys in the new order
