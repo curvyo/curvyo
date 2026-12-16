@@ -149,9 +149,30 @@ fn reference(preset: Preset, s: u8, a: &Analysis, interval_um: i64) -> Vec<Manua
             if a.noise_tenths > 30 {
                 out.push(denoise(10, 40, 70, 50));
             }
-            out.push(levels(2, 20, Target::Median(50, 42)));
-            out.push(lc(100, 10, 90));
-            out.push(sharpen(40, 200, 0, 0));
+            // `specs/cb8k` slice 5 (Frage y9kv A): the table holds from Strength 0 to 50; from 50
+            // to 100 the values run on to the strong-detail end.
+            let m = |v0: i64, v50: i64, v100: i64| {
+                if s <= 50 {
+                    map(v0, 2 * v50 - v0, s)
+                } else {
+                    v50 + ((v100 - v50) * (i64::from(s) - 50) * 2 + 50).div_euclid(100)
+                }
+            };
+            let (b, w) = clip_points(h, m(2, 11, 3));
+            out.push(ManualStep::Levels {
+                black_pct: b as u8,
+                white_pct: w as u8,
+                gamma_centi: gamma_for(median(h), b, w, m(50, 46, 78)) as u16,
+            });
+            out.push(ManualStep::LocalContrast {
+                radius_um: k_interval(m(100, 100, 30), interval_um, 100, 200, 20_000) as u32,
+                amount_pct: m(10, 50, 60) as u16,
+            });
+            out.push(ManualStep::Sharpen {
+                radius_um: k_interval(1, interval_um, 10, 50, 5_000) as u32,
+                amount_pct: m(40, 120, 250) as u16,
+                threshold_pct: m(0, 0, 2) as u8,
+            });
         }
         Preset::Graphics => {
             out.push(denoise(20, 60, 90, 70));

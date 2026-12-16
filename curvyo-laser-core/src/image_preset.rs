@@ -237,11 +237,7 @@ impl Preset {
                 if analysis.noise_tenths > 30 {
                     steps.push(denoise(10, 40, 70, 50));
                 }
-                steps.extend([
-                    levels(2, 20, Target::Median(50, 42)),
-                    local(100, 10, 90),
-                    sharpen(40, 200, 0, 0),
-                ]);
+                steps.extend(photo_steps(s, analysis, interval_um));
                 steps
             }
             Self::Graphics => vec![
@@ -277,6 +273,44 @@ impl Preset {
             Self::Expert | Self::LaserAuto => Vec::new(),
         }
     }
+}
+
+/// Photo's Levels, Local contrast and Sharpen at Strength `s` (`specs/0135` criterion 32;
+/// `specs/cb8k` slice 5, Frage y9kv): the `0135` numbers from Strength 0 to 50, then on to the
+/// strong-detail end at 100 (customer portraits, `tests/fixtures/portraits/`): Levels clips 1.1 to
+/// 0.3 % and aims the median at 46 to 78 % (shadows lifted), Local contrast Radius 100 to 30 x the
+/// Interval and Amount 50 to 60 % (mid-scale clarity), Sharpen Amount 120 to 250 %, Threshold 0 to
+/// 2 % (flat areas keep their grain).
+fn photo_steps(s: i64, analysis: &Analysis, interval_um: u32) -> [ManualStep; 3] {
+    let w = |v0: i64, v50: i64, v100: i64| {
+        if s <= 50 {
+            v0 + round_half_up((v50 - v0) * s, 50)
+        } else {
+            v50 + round_half_up((v100 - v50) * (s - 50), 50)
+        }
+    };
+    let um = |kind: StepKind, factor: i64| {
+        let spec = kind.fields()[0];
+        to_u32(spec.clamped(factor * i64::from(interval_um)))
+    };
+    let target = w(50, 46, 78);
+    [
+        levels_step(
+            &analysis.histogram,
+            w(2, 11, 3),
+            Target::Median(target, target),
+            &|t, _| t,
+        ),
+        ManualStep::LocalContrast {
+            radius_um: um(StepKind::LocalContrast, w(100, 100, 30)),
+            amount_pct: to_u16(w(10, 50, 60)),
+        },
+        ManualStep::Sharpen {
+            radius_um: um(StepKind::Sharpen, 1),
+            amount_pct: to_u16(w(40, 120, 250)),
+            threshold_pct: to_u8(w(0, 0, 2)),
+        },
+    ]
 }
 
 /// `n / d` rounded half up (towards +infinity at a half), `d > 0`.
@@ -343,8 +377,10 @@ mod tests {
         };
         assert_eq!(amount(sharpen(0)), 40);
         assert_eq!(amount(sharpen(50)), 120);
-        assert_eq!(amount(sharpen(100)), 200);
         assert_eq!(amount(sharpen(33)), 93, "40 + round(52.8)");
+        // `specs/cb8k` slice 5: from Strength 50 on to the strong-detail end.
+        assert_eq!(amount(sharpen(75)), 185, "120 + round(65)");
+        assert_eq!(amount(sharpen(100)), 250);
     }
 
     #[test]
@@ -403,17 +439,28 @@ mod tests {
     fn levels_clip_the_percentiles_and_aim_the_median() {
         // A ramp: percentile 2 % is grey 5, 98 % is grey 250; the median 127 stretches to 127.
         let a = analysis(0);
-        let ManualStep::Levels {
-            black_pct,
-            white_pct,
-            gamma_centi,
-        } = Preset::Photo.derive(100, &a, 100)[0]
-        else {
-            panic!("Levels first");
+        let levels = |preset: Preset| {
+            preset
+                .derive(100, &a, 100)
+                .into_iter()
+                .find_map(|step| match step {
+                    ManualStep::Levels {
+                        black_pct,
+                        white_pct,
+                        gamma_centi,
+                    } => Some((black_pct, white_pct, gamma_centi)),
+                    _ => None,
+                })
+                .unwrap()
         };
+        let (black_pct, white_pct, gamma_centi) = levels(Preset::DotRaster);
         assert_eq!((black_pct, white_pct), (2, 98));
-        // ln(127/255) / ln(0.42) = 0.80.
-        assert!((79..=81).contains(&gamma_centi), "{gamma_centi}");
+        // ln(127/255) / ln(0.45) = 0.87.
+        assert!((86..=88).contains(&gamma_centi), "{gamma_centi}");
+        // Photo at 100 (`specs/cb8k` slice 5): clip 0.3 %, median at 78 %, ln(0.498) / ln(0.78).
+        let (black_pct, white_pct, gamma_centi) = levels(Preset::Photo);
+        assert_eq!((black_pct, white_pct), (0, 100));
+        assert!((280..=282).contains(&gamma_centi), "{gamma_centi}");
         assert_eq!(gamma_for(0, 50), 100);
         assert_eq!(gamma_for(128, 50), 99);
     }

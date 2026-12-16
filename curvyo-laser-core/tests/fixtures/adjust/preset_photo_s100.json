@@ -18,26 +18,26 @@
   {
     "enabled": true,
     "fields": {
-      "black_pct": 25,
-      "gamma_centi": 77,
-      "white_pct": 71
+      "black_pct": 15,
+      "gamma_centi": 233,
+      "white_pct": 75
     },
     "kind": "levels"
   },
   {
     "enabled": true,
     "fields": {
-      "amount_pct": 90,
-      "radius_um": 10000
+      "amount_pct": 60,
+      "radius_um": 3000
     },
     "kind": "local_contrast"
   },
   {
     "enabled": true,
     "fields": {
-      "amount_pct": 200,
+      "amount_pct": 250,
       "radius_um": 100,
-      "threshold_pct": 0
+      "threshold_pct": 2
     },
     "kind": "sharpen"
   }
