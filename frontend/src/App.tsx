@@ -59,7 +59,7 @@ import { createCursorPosition } from "@/lib/cursorPosition";
 import { useWorkbenches } from "@/hooks/useWorkbenches";
 import type { WorkbenchContext } from "@/workbenches/builtin";
 import "@/workbenches/builtin";
-import { activeKind, workbenchEntry } from "@/workbenches/registry";
+import { activeKind, kindOptions, workbenchEntry } from "@/workbenches/registry";
 import { HistoryPreviewFrame, HistoryPreviewLine } from "@/components/HistoryPreview";
 import { ViewOnlyLine } from "@/components/ViewOnlyLine";
 import { useViewOnly } from "@/lib/viewOnlyStore";
@@ -889,6 +889,19 @@ function Editor() {
           showPageFrames
           onToggleOperationsView={operationTools.toggleView}
           onToggleToolpathView={output.toggleRoute}
+          addPage={{
+            kinds: kindOptions(workbenches.list),
+            profilesOf: (kind) => workbenches.familyProfiles[kind] ?? workbenches.profiles,
+            onAdd: (kind, profile) => {
+              if (workbenches.addPage(kind, profile)) {
+                // Focus lands on the new page's row when the page list is on screen.
+                requestAnimationFrame(() => {
+                  const rows = document.querySelectorAll<HTMLElement>("[data-page-name]");
+                  rows[rows.length - 1]?.focus();
+                });
+              }
+            },
+          }}
         />
         <CollaborationPill
           view={collab.view}

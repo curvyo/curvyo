@@ -23,10 +23,12 @@ impl Session {
     /// The slot where Add page puts the next page (`specs/7v46-add-page-plus` criteria 1 to 3,
     /// 17; ADR items 1 to 3): the rectangle `add_page_origin` gives for a page of the last page's
     /// size, among the pages `pages_json` draws, in mm and in screen pixels as a row of
-    /// `pages_json`. `null` without a page and in a view-only document.
+    /// `pages_json`. `null` without a page, in a view-only document and while a page or object
+    /// drag runs (UX notes §2: the plus returns at the release, in the new slot).
     #[must_use]
     pub fn add_page_slot_json(&self) -> String {
-        if self.document.is_view_only() {
+        if self.document.is_view_only() || self.page_drag.is_some() || self.select.drag_in_flight()
+        {
             return "null".to_owned();
         }
         let pages = self

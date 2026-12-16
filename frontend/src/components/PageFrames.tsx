@@ -1,5 +1,5 @@
 import { ListTree, Route } from "lucide-react";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useBarBox } from "@/hooks/useBarBox";
 import type { WasmSession } from "@/lib/editorSession";
 import { OPERATIONS_VIEW_NAME, TOOLPATH_VIEW_NAME, PAGE_LABEL_TOP, operationsToggle, readPages, toolpathToggle } from "@/lib/pages";
@@ -12,14 +12,19 @@ import { GLYPH, ICON_PX } from "@/components/ui/looks";
 import { KindChip } from "@/components/KindChip";
 import { pagesTick, perfPagesCommitted, perfPagesTick, perfRender, perfStart } from "@/lib/perfProbe";
 import { watchSession } from "@/lib/sessionWatch";
+import { AddPagePlus, type AddPageSource } from "@/components/AddPagePlus";
+import { readSlot } from "@/lib/addPagePlus";
 /** Screen-sized page chrome above the un-clipped drawing. Geometry comes from Rust. */
 export function PageFrames({
   getSession,
   dropTarget = null,
   onToggleOperationsView,
   onToggleToolpathView,
+  addPage,
 }: {
   getSession: () => WasmSession | null;
+  /** The Add page plus at the next slot (`specs/7v46-add-page-plus`); absent: no plus. */
+  addPage?: AddPageSource;
   /** The laser page a canvas drag of objects is over (its badge is no refusal): frame cue. */
   dropTarget?: string | null;
   /** The Operations view toggle of a laser page's label (`specs/0111` criterion 15). */
@@ -29,9 +34,13 @@ export function PageFrames({
 }) {
   perfRender("PageFrames");
   const [json, setJson] = useState("[]");
+  const [slotJson, setSlotJson] = useState("null");
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const frame = useRef<HTMLDivElement | null>(null);
   useLayoutEffect(() => perfPagesCommitted(), [json]);
   useEffect(() => {
     let previous = "";
+    let previousSlot = "null";
     return watchSession(getSession, (session) => {
       const probeStart = perfStart();
       perfPagesTick(true);
@@ -41,17 +50,32 @@ export function PageFrames({
         previous = next;
         setJson(next);
       }
+      // The slot is read in the same tick, so pan and zoom move the plus with the frames.
+      const slot = session?.add_page_slot_json() ?? "null";
+      if (slot !== previousSlot) {
+        previousSlot = slot;
+        setSlotJson(slot);
+      }
+      const el = frame.current;
+      if (el) setSize((old) => (old.width === el.clientWidth && old.height === el.clientHeight ? old : { width: el.clientWidth, height: el.clientHeight }));
       perfPagesTick(false);
       pagesTick(probeStart, changed);
     });
   }, [getSession]);
   const pages = readPages(json);
   const [root] = useBarBox();
+  const setFrame = useCallback(
+    (el: HTMLDivElement | null) => {
+      frame.current = el;
+      root(el);
+    },
+    [root],
+  );
   // The play bar and the rings belong to the active page while its Toolpath view is pressed.
   const route = pages.find((page) => page.active && page.toolpathView === true);
   return (
     <div
-      ref={root}
+      ref={setFrame}
       className="pointer-events-none absolute inset-0 overflow-hidden"
       data-page-frames=""
     >
@@ -121,6 +145,14 @@ export function PageFrames({
         </div>
       ))}
       <UserOriginMarks getSession={getSession} />
+      {addPage && (
+        <AddPagePlus
+          slot={readSlot(slotJson)}
+          view={size}
+          activeId={pages.find((page) => page.active)?.id ?? ""}
+          source={addPage}
+        />
+      )}
       {route ? (
         <>
           <RingLabels getSession={getSession} />
