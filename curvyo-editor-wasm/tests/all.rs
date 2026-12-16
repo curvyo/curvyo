@@ -388,6 +388,8 @@ mod acceptance_0158_slice6_tester;
 mod acceptance_0172_slice5_tester;
 #[path = "acceptance_0172_tester.rs"]
 mod acceptance_0172_tester;
+#[path = "acceptance_7v46_slot.rs"]
+mod acceptance_7v46_slot;
 #[path = "acceptance_advanced_selection_tester.rs"]
 mod acceptance_advanced_selection_tester;
 #[path = "acceptance_cb8k_tester.rs"]
