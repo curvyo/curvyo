@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use curvyo_document_core::{NodeId, ObjectSnapshot, ViewTransform};
+use curvyo_document_core::{Affine, NodeId, ObjectSnapshot, ViewTransform};
 use curvyo_render_core::DrawList;
 use curvyo_ui_core::LiveEdit;
 
@@ -24,7 +24,54 @@ pub(super) struct DragSwap {
     unghosted: std::collections::HashSet<NodeId>,
 }
 
+/// How a Select drag moves the dot pictures the Operations look caches for the committed page
+/// (`specs/7v46` ADR item 6): per picture node, `moved placement ∘ committed placement⁻¹` in
+/// document mm. Empty without a drag and for every export, which never read it.
+#[derive(Debug, Default, Clone)]
+pub(in crate::session) struct PictureDrag {
+    /// The map of each moved image or picture clone.
+    pub(in crate::session) deltas: HashMap<NodeId, Affine>,
+    /// Whether the drag copies: the originals' dots stay and moved copies are added.
+    pub(in crate::session) copy: bool,
+}
+
+/// What places `object` on the page: an image's placement, a picture clone's composed matrix.
+fn placement_of(object: &ObjectSnapshot) -> Option<Affine> {
+    match object {
+        ObjectSnapshot::Image(image) => Some(image.placement),
+        ObjectSnapshot::Clone(clone) if clone.is_picture() => Some(clone.chain.composed),
+        _ => None,
+    }
+}
+
 impl DragSwap {
+    /// The map of the dot pictures this frame's moved images and picture clones, against
+    /// `committed` (the objects as the document holds them).
+    pub(super) fn picture_drag(&self, committed: &[ObjectSnapshot]) -> PictureDrag {
+        let mut drag = PictureDrag {
+            copy: self.copy,
+            ..PictureDrag::default()
+        };
+        let before: HashMap<NodeId, Affine> = self
+            .moved
+            .iter()
+            .filter(|moved| placement_of(moved).is_some())
+            .filter_map(|moved| {
+                let was = committed.iter().find(|o| o.id() == moved.id())?;
+                Some((moved.id(), placement_of(was)?))
+            })
+            .collect();
+        for moved in &self.moved {
+            let (Some(now), Some(was)) = (placement_of(moved), before.get(&moved.id())) else {
+                continue;
+            };
+            if let Some(back) = was.inverse() {
+                drag.deltas.insert(moved.id(), now.compose(back));
+            }
+        }
+        drag
+    }
+
     /// Whether the frame has nothing in flight.
     pub(super) fn is_empty(&self) -> bool {
         self.moved.is_empty()

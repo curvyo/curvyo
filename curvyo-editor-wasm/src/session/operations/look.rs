@@ -24,6 +24,7 @@ use super::held_overlay::LookedOverlay;
 use super::index::IndexedLeaf;
 use super::look_overlay::{ChipRows, own_overlay};
 use super::look_picture::{picture_clone_leaves, picture_overlay};
+use crate::session::drag_swap::PictureDrag;
 
 /// What a leaf is drawn as on the output page.
 #[derive(Debug, Clone, PartialEq)]
@@ -320,7 +321,8 @@ impl Session {
         objects: &[ObjectSnapshot],
         view: ViewTransform,
     ) -> Option<(Vec<ObjectSnapshot>, DrawList)> {
-        let (artwork, overlay) = self.operation_looked_parts(objects, view)?;
+        let (artwork, overlay) =
+            self.operation_looked_parts(objects, view, &PictureDrag::default())?;
         Some((artwork, overlay.into_list()))
     }
 
@@ -330,6 +332,7 @@ impl Session {
         &self,
         objects: &[ObjectSnapshot],
         view: ViewTransform,
+        drag: &PictureDrag,
     ) -> Option<(Vec<ObjectSnapshot>, LookedOverlay)> {
         // A plotter, embroidery or CNC page draws its items as they are, with its chips.
         let Some(active) = self.active_operations() else {
@@ -353,7 +356,7 @@ impl Session {
         // Raster items of Image operations show their dots (`specs/0123` criterion 20); the Dots
         // look draws no hatch, an Engrave of the same item still hatches it.
         let dots = if operations_view {
-            self.preview_raster_objects(view)
+            self.preview_raster_objects(view, drag)
         } else {
             Vec::new()
         };

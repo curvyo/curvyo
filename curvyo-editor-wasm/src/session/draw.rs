@@ -258,6 +258,8 @@ impl Session {
         } else {
             Cow::Borrowed(&render[..])
         };
+        // The Operations look's dot pictures follow the moved images (`specs/7v46`).
+        let picture_drag = swap.picture_drag(&render);
         if !swap.is_empty() {
             swap.apply_to(artwork_objects.to_mut());
         }
@@ -334,7 +336,7 @@ impl Session {
             self.unsupported_width_shown.set(false);
         }
         // An adjusted picture draws its look (`specs/0135` criterion 15).
-        if let Some(looked) = self.adjusted_artwork(&artwork_objects) {
+        if let Some(looked) = self.adjusted_artwork(&artwork_objects, &picture_drag) {
             artwork_objects = Cow::Owned(looked);
         }
         // The Trace tool washes the images it traces (`specs/0025-raster-trace` criteria 2, 68).
@@ -355,7 +357,7 @@ impl Session {
         // (`0101` criterion 18); "View: Drawn" leaves the artwork as it is.
         // The pill cells the pointer can hit are the ones this frame draws (`specs/0165`).
         self.forget_pill_cells();
-        match self.operation_looked_parts(&artwork_objects, view) {
+        match self.operation_looked_parts(&artwork_objects, view, &picture_drag) {
             Some((looked, overlay)) => {
                 list.extend(self.artwork_list(&looked, &guides, view, self.visible_rect()));
                 // A family page's held effects are copied once, from where they are held.

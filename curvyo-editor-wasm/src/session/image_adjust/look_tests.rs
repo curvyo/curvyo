@@ -97,3 +97,31 @@ fn only_the_looks_drawn_last_wait_newest_first() {
         "{newest:?}"
     );
 }
+
+/// `specs/7v46` criterion 23: while a Select drag moves an adjusted image its look is not made
+/// again (no tick is queued per pointer move); the held look is drawn at the moved frame.
+#[test]
+fn a_drag_keeps_the_adjusted_look_and_queues_no_new_one() {
+    use curvyo_document_core::Point;
+    let mut s = Session::new(290_138);
+    let image = place(&s, &half_clear_png());
+    s.selection.set(&[image]);
+    assert!(s.add_adjust_step("levels"));
+    assert!(s.edit_adjust_field(0, "black_pct", 40.0).unwrap());
+    drawn_pictures(&mut s);
+    finish_ticks(&s);
+    let looked = drawn_pictures(&mut s);
+    s.set_tool(crate::session::Tool::Select);
+    s.pointer_down(Point::new(14.0, 12.0), false);
+    for step in 1..=3 {
+        s.pointer_hover(Point::new(14.0 + f64::from(step) * 3.0, 12.0), false, false);
+        let during = drawn_pictures(&mut s);
+        let moved = s.draw_list().images[0].corners[0].x;
+        assert!(
+            (moved - (10.0 + f64::from(step) * 3.0)).abs() < 0.01,
+            "moved: {moved}"
+        );
+        assert!(!s.ticks_pending(), "no new look is queued at move {step}");
+        assert_eq!(during[0].0, looked[0].0, "the held look stays drawn");
+    }
+}

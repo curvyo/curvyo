@@ -18,6 +18,7 @@ use curvyo_laser_core::settings::Interval;
 use super::super::Session;
 use super::job_cache::PageJob;
 use super::raster_picture::{RasterPicture, picture_of};
+use crate::session::drag_swap::PictureDrag;
 
 /// The pale opacity of a raster item the play bar's head has not reached (`0029` UX P7: 35 %).
 const PALE: f64 = 0.35;
@@ -259,15 +260,34 @@ impl Session {
 
     /// The Operations view's dot pictures as image objects in document mm, with the items they
     /// stand for (`specs/0123` criterion 20: always the dots, never the hatch).
+    ///
+    /// The cached pictures are made for the committed page, so a Select drag in flight (`drag`)
+    /// moves them by its map instead of remaking them (`specs/7v46` criteria 21, 23).
     pub(in crate::session) fn preview_raster_objects(
         &self,
         view: ViewTransform,
+        drag: &PictureDrag,
     ) -> Vec<curvyo_document_core::ObjectSnapshot> {
         let origin = self.laser_page_origin().unwrap_or(Point::new(0.0, 0.0));
-        self.preview_pictures(view)
-            .iter()
-            .map(|p| curvyo_document_core::ObjectSnapshot::Image(p.object(origin, Opacity::OPAQUE)))
-            .collect()
+        let image = |p: &RasterPicture, delta| {
+            curvyo_document_core::ObjectSnapshot::Image(p.object_moved(
+                origin,
+                Opacity::OPAQUE,
+                delta,
+            ))
+        };
+        let mut out = Vec::new();
+        for p in self.preview_pictures(view).iter() {
+            let delta = drag.deltas.get(&p.node).copied();
+            // A copy drag leaves the original's dots where they are and adds the moved copy.
+            if drag.copy || delta.is_none() {
+                out.push(image(p, None));
+            }
+            if delta.is_some() {
+                out.push(image(p, delta));
+            }
+        }
+        out
     }
 
     /// The Operations view's pictures at `view`'s preview step, rebuilt when the page, the
