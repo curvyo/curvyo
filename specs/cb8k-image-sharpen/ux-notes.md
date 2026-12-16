@@ -116,11 +116,13 @@ vetoed at the demo. E1 to E7 are deltas for the product owner.
   does not need to look prettier"). The Select view shows what will burn as grey; the Operations view shows the dots.
 - **What makes it clear.** No tip and no notice; both are forbidden.
   - The imported picture is selected. Its Style tab shows Laser (auto) pressed, the kind's dither pressed and "From
-    preset Laser (auto) · Photo".
+    preset Laser (auto) · Photo". **Superseded by slice 4 (§8, E12):** the Style tab shows the read-only pointer
+    "Laser (auto) · Stucki"; the block itself is the picture's open row in its Image operation.
   - **Restore original** is enabled at once: one press gives the colour picture back (Expert, Floyd-Steinberg).
   - **Before and after** shows the original beside the dots. It is one press away and never opens by itself.
 - **Known cost.** A maker on the Operations tab sees grey without the reason in view, because selection switches no
-  tab (`0135` P3). One press on the Style tab shows it.
+  tab (`0135` P3). One press on the Style tab shows it. **Slice 4 (§8):** once the picture is in an Image
+  operation, its row there shows the preset and the dither in its summary line, so the reason is in view.
 - **Other pages (Proposal, E4).** `adjust_target` (`curvyo-editor-wasm/src/session/image_adjust/picture.rs`) checks
   only "one image selected", not the page kind. A colour photo on a print-and-cut, design or embroidery page must
   not turn grey. Laser (auto) is therefore the start only for a picture imported or pasted onto a **laser page**;
@@ -172,3 +174,267 @@ Spec deltas:
 - **E6** `0135` §3.1: the Dither strip moves when the Expert row opens or closes.
 - **E7** `0135` §16 ("no automatic preset guess") and P29 ("a new picture's dither is Floyd-Steinberg") are
   withdrawn by criterion 27 for laser pages.
+
+## 8. Slice 4: the picture block moves to the laser side (Frage g4m3 A, 2026-12-16)
+
+ux-engineer, 2026-12-16. **The customer decided Frage g4m3 A.** The whole picture block leaves the Style tab
+and moves onto the Image operation in the Operations tab of the laser page. The block is today's Adjustments
+group (`AdjustmentsGroup.tsx`): Preset with Laser (auto), Strength, the Remove background toggle, the picture's
+Dither strip and the step Value fields.
+- **Data stays per picture.** `0135` Frage 272 A and Frage 283 B stay valid. Clones keep their own settings.
+- **Reason.** The customer picked a dither on a drawing page and nothing visibly changed. The dots show only on
+  the laser page and in the job. The operation's own Dither strip also looked like the same control.
+- **Nothing new is added**: no colour, no token, no component and no shortcut.
+
+**(Proposal)** items can be vetoed at the demo. P10 to P21 and E8 to E15 continue §7.
+
+### 8.1 Pictures part of the unfolded Image row
+
+- **Place (P10).** The **Pictures part** is the last part of an unfolded Image row's body.
+  - It comes after the lower part (Bidirectional fill, Scan angle, Overscanning, Z offset).
+  - It opens with a hairline and the sub-heading **"Pictures"**, in the "Tabs" sub-heading look: the 14 px Image
+    kind glyph and 12 px semibold ink.
+  - Operation-wide settings stay above it. Opening or folding a picture therefore moves nothing above the part.
+- **When it shows.** Only while the operation holds at least one raster leaf: an own image, a linked clone, a
+  clone member or a member of a placed page (`0123` criterion 46). Otherwise it is absent, not disabled.
+- **Width (P11).** The part spans the whole content column, the width the Style tab gives the group today
+  (measured 256 px with an overlay scrollbar). It cancels the body's 12 px indent, its 4 px right padding and the
+  row's 2 x 4 px padding.
+  - The Operations list is its own scroller (`OperationsSection.tsx`, `overflow-y-auto`). It takes the panel
+    body's scrollbar style (`scrollbar-width: thin`, as `.properties-panel-body`), so the part is never narrower
+    than the Style tab's group (Proposal). Verify at build that add toolbar row 1 and the toggle fit, as there.
+  - The unfolded row's 3 px `--accent` bar ends at the part's hairline. The row ground continues to the end of
+    the part.
+  - Why: the body is only 232 px wide (256 − 8 − 12 − 4). Several sizes need more:
+    - add toolbar row 1: 252 px;
+    - the Remove background toggle and Make editable: 256 px;
+    - step bodies: 228 px.
+  - At full width every slice 1 to 3 size stays exactly as built, and nothing is re-flowed.
+- **Picture list.** `role="list"` named "Pictures in <operation name>".
+  - **Order**: as in the Layers tab, top first. Pictures reached through a placed page follow, in that page's
+    Layers order.
+  - **Row (40 px, the Materials row height).**
+    - Line 1: `ChevronRight`/`ChevronDown` 12 px, 4 px, the Layers Image kind glyph 16 px, 4 px, then the name.
+      The name is 13 px ink, the Layers row name (file name without folder, or the given name). It truncates,
+      with the whole name as tooltip only when cut.
+    - Line 2: the **summary**, 12 px muted (§8.4).
+    - No thumbnail (P12): the Layers rows have none either, and opening a row selects the picture on the canvas,
+      where its handles show which one it is.
+    - Open look: `ChevronDown` and the name in semibold. The ground does not change, because the row ground is
+      already the selected operation's.
+    - A clone row is a row of its own (it has its own override and its own place). So is the same picture in a
+      second placement.
+  - **Unreadable picture** (`0123` criterion 36): no chevron. Line 2 reads "Cannot be read", 12 px muted with
+    `TriangleAlert` 12 px. A press only selects it.
+- **Open block.** An open row shows under it the Adjustments group as built (`0135` §3, `cb8k` §1 to §4 and
+  slice 3), with three changes:
+  - the group is named "Adjustments of <picture name>";
+  - **row 2, the state line, is gone** ("Not engraved yet", "Numbers for Image 1, 0.10 mm"). Inside an operation
+    the picture is engraved, and its numbers are this operation's (§8.3);
+  - for a clone, the `0057` override row **Adjustments**, Original's | Own, is the first line under the header
+    (P13; it moves out of the Style tab's clone block, `0135` §9 otherwise unchanged).
+- **One open at a time (P14).** Opening a row folds the open one in the same frame, as operation rows do
+  (`0111` 6.1). This keeps the row at most one block tall, even with 50 pictures.
+- **Stored results line.** The line "Stored results 120 MB of 512 MB" counts the whole document. It moves to the
+  last line of the Pictures part and appears once, not once per block.
+- **Many pictures.** The picture rows are part of the unfolded row, which stays one window item of variable
+  height (`0111` 6.1). Fifty folded rows are 2000 px. No inner windowing.
+
+### 8.2 Which row is open; selection (P15)
+
+**Opening a row**:
+- A press on a folded row, or Enter, Space or Right on it, opens the row.
+- It also **selects that picture's placement on the canvas**: the image, the clone, or the placed page that holds
+  it. So the canvas handles, Crop on the canvas and Before and after all refer to the open picture.
+- A press on the open row, or Left on it, folds it. The selection stays.
+- Opening and folding are session state. They are never saved and are no history step.
+
+**Selecting on the canvas** (or in Layers):
+- It never unfolds an operation row and never switches tabs (`0135` P3, `0111` 6.1).
+- When **the unfolded row is an Image operation** and exactly one of its pictures is selected (an image or a
+  clone, not a placed page with several), that picture's row opens, the others fold, and the row scrolls into
+  view (nearest).
+- Any other selection leaves the picture rows as they are.
+
+**When an Image row unfolds**, the row that opens is chosen in this order:
+1. the selected picture of this operation;
+2. otherwise the picture open there last in this session;
+3. otherwise, when the operation has exactly one picture, that picture;
+4. otherwise none.
+
+**Crop on the canvas** is absent (hidden, not disabled) for a picture reached through a placed page. Its Crop
+fields work. On the laser page the placed page is selected as a whole, so its member has no crop frame there.
+
+### 8.3 One picture in several Image operations (P16)
+
+The picture has a row in every Image operation that holds it. All those rows edit the same registers, so an edit
+in one is shown in the others at once.
+
+Inside a row, **this operation's Interval** is used:
+- for the derived rows and their numbers;
+- for Make editable (criterion 29);
+- for the operation the Before and after pane opens with. Its Operation strip is preselected to this operation.
+
+The canvas look still uses the first Image operation (`0135` criterion 60, unchanged).
+
+### 8.4 The summary
+
+One text is used in three places: the picture row's line 2, the Style tab pointer (§8.6) and the accessible name.
+- **Format**: "<Preset> · <dither short name>", with the visible preset cell name and the dither short names of
+  the Image row's line 3.
+  - Examples: "Laser (auto) · Stucki", "Photo · Jarvis", "Dot raster · Halftone", "Grey 10–35 %".
+  - Expert adds the number of manual steps when it has any: "Expert · Floyd · 3 steps".
+- **Clone prefix**: "Original's · " or "Own · ".
+- **Remove background** on under Laser (auto) adds " · No background".
+- **Out of date**: an Out of date AI result puts the 12 px `TriangleAlert` before the line, as a folded step's
+  line 2 does.
+- **Overflow**: the line ends in an ellipsis, with the whole text as tooltip.
+
+### 8.5 The operation's own Dither (gradient fills)
+
+- **Unchanged** as built (`ImageSettingsGroup.tsx`, `0135` §10, P30). It is shown only while the operation holds
+  a gradient fill. It is the last part of the Image settings, under the label **"Dither for gradient fills"**
+  (12 px muted). That label is also the strip's accessible name.
+- **The two strips are never adjacent** (P17). Between the operation's strip and any picture's strip lie:
+  - the lower part (Bidirectional fill, Scan angle, Overscanning);
+  - a hairline;
+  - the "Pictures" sub-heading;
+  - the picture's own row.
+
+  The picture's strip sits in a group named after the picture. Its strip stays unlabelled, with the accessible
+  name "Dither" (`0135` P28).
+- An operation with only pictures shows no operation Dither at all, as today. So the common case has exactly one
+  Dither strip per picture.
+
+### 8.6 Style tab: the read-only pointer (P18)
+
+**When it shows.** Exactly one image or image clone is selected, with the Select tool, on a drawing, sketch or
+laser page, while the **document has at least one laser page**. The Style tab then shows, where the Adjustments
+group was (after the clone block of a clone):
+
+| Row | Content |
+|---|---|
+| Heading, 28 px | "Adjustments", 14 px semibold. No buttons |
+| Line 1, 16 px | The summary (§8.4), 13 px ink. Ellipsis, whole text as tooltip |
+| Line 2, 16 px | 12 px muted, where it burns: "Image 1 on Laser 1". On that laser page itself: "Image 1". In several operations: " and 2 more" is added. In none: **"Not in an Image operation"** |
+| Jump, 4 px down | Outline text button, 256 x 28, no tooltip. **"Show on laser page"** on a drawing or sketch page; **"Show in Operations"** on the laser page. Accessible name "Show in Image 1 on Laser 1". Absent while the picture is in no Image operation |
+
+**The group** is `role="group"` "Adjustments". It has no editable control: the block lives only on the laser side.
+
+**The jump.** Its target is the first Image operation that holds the picture, in page order and then in
+Operations-list order. Laser pages only, reached through the picture itself, a clone of it or a placed page. One
+press does all of this, with no history step:
+1. activates that page (row "Page activation");
+2. shows the Operations tab;
+3. selects and unfolds the row, folding any other row (a row press);
+4. opens the picture's row;
+5. selects the placement on that page;
+6. scrolls the row into view (nearest);
+7. puts the focus on the picture row. The ring shows only for the keyboard.
+
+The jump does not pan or zoom. "Show in Operations" on the laser page does steps 2 to 4, 6 and 7; the selection is
+already there.
+
+**Not in an Image operation.** No button and no tip. On a laser page the Select bar's Image kind button already
+assigns the picture. On a drawing page the picture burns once a laser page places that page.
+
+**No laser page in the document**: the pointer is absent only while the picture's adjustments are at their
+defaults (the test that greys Restore original). The Style tab of such an image looks as it did before `0135` (the
+greyed style headers, `GreyedStyleHeaders`). A picture with adjustments (pasted from a laser page, or its laser page
+deleted) still shows the pointer with its summary and "Not in an Image operation". The canvas shows it adjusted
+(`0135` criterion 15), so the reason must stay in view.
+
+**Other selections.** Several images, or an image together with paths, show no pointer (as before: no group).
+Plotter, embroidery and CNC pages show no pointer either.
+
+### 8.7 Keyboard and focus (P19)
+
+**Route to a picture block.** There is no Operations-tab chord (no new chord):
+1. the Operations tab button in the strip;
+2. Tab to the row list;
+3. Up or Down to the Image row, then Enter to unfold it;
+4. Tab through the body: the set, the Image settings, the gradient Dither strip (one stop), the lower part;
+5. the **picture list, one Tab stop** (roving; the stop is the open row, else the first);
+6. Up, Down, Home and End move between pictures. Enter, Space or Right opens, Left folds;
+7. Tab enters the open block in `0135` §13 order, as amended by `cb8k`. The Strength slider is gone (slice 3):
+   - the header buttons;
+   - for a clone, the override pill;
+   - the Preset strip, then the Dither strip;
+   - the Strength field;
+   - the Remove background toggle, its state-row buttons and the licence disclosure;
+   - the dither mode's fields;
+   - Make editable;
+   - the add toolbar, then the step list;
+   - the fields of each open step body.
+8. After the block's last control, Tab goes to the next operation row's list stop. Shift+Tab reverses all of it.
+
+**Escape**, innermost first. Each level stops the key from reaching the next:
+1. In a field: the field reverts (its own rule).
+2. With the Model consent open: Cancel. The focus goes to the toggle or to Run (`cb8k` §3).
+3. On an armed trash: it disarms.
+4. Anywhere else in the block: the **focus goes to the picture row**, and the row stays open.
+5. On a picture row: the focus goes to the operation row (the body's existing rule, `OperationBody`).
+
+The Crop bar and the Before and after pane keep their own Escape, which applies while the focus is in them.
+
+**Focus after a change.** When the picture whose row or block holds the focus leaves the operation (unassigned,
+deleted, an undo), the focus goes to the next picture row. Failing that it goes to the previous one, and with no
+picture left (the part is gone) to the operation row.
+
+**Consent cancel triggers** (`cb8k` §3, `0135` §8) gain: folding the picture row, opening another picture's row
+(another selection) and folding the operation row.
+
+### 8.8 Empty states
+
+| State | Shows |
+|---|---|
+| Image operation without items | Neither the Pictures part nor the operation Dither (as built) |
+| Only gradient fills | The operation Dither with its label. No Pictures part |
+| Only pictures | The Pictures part. No operation Dither |
+| Pictures, none open | The rows with their summaries. Nothing under them but the Stored results line when it applies |
+| Picture cannot be read | Its row, not openable (§8.1). The check line of `0123` criterion 36 as built |
+| Style tab, picture in no Image operation | The pointer with "Not in an Image operation" and no button |
+| Style tab, no laser page in the document | No pointer while the adjustments are at their defaults; otherwise the pointer with "Not in an Image operation" (§8.6) |
+
+### 8.9 Unchanged from slices 1 to 3
+
+- The Value fields everywhere, and Strength as one Value field (criterion 29).
+- The 1000 ms picture wait and the live picture with no blank or flicker (criterion 30, `lib/pictureWait.ts`).
+- The Preset strip rows, the Expert row, Laser (auto), the Remove background toggle and its states, and the
+  Laser grey step.
+- The undo steps and their names. Header buttons, Copy and Paste adjustments, Restore original and the Before and
+  after pane, except that the pane opens with the row's operation (§8.3).
+
+### 8.10 Proposals and spec deltas (slice 4)
+
+Proposals:
+- P10: the Pictures part last in the body.
+- P11: it runs the full column width, and the accent bar ends at it.
+- P12: no thumbnail.
+- P13: the clone override row moves into the block.
+- P14: one picture open at a time.
+- P15: the selection rules of §8.2.
+- P16: the row's operation's Interval.
+- P17: the two strips separated.
+- P18: the pointer and the jump.
+- P19: the focus and Escape order.
+- P20: no pointer without a laser page while the adjustments are at their defaults.
+- P21: Crop on the canvas absent for placed-page members.
+
+Spec deltas for the product owner:
+- **E8** `0135` criterion 1 and §2, `cb8k` criteria 19 to 24 and 29: the group is the open picture row of the
+  Image row's Pictures part. The Style tab shows the read-only pointer of §8.6.
+- **E9** `0135` criteria 11, 29 and 60: inside a row, the derived numbers, Make editable and the Before and after
+  default use that row's operation. The state line goes. "Not engraved yet" becomes the pointer's "Not in an Image
+  operation".
+- **E10** `0135` §9 and criterion 9: the Adjustments override row sits in the clone's picture block, not in the
+  Style tab clone block.
+- **E11** `0135` criterion 63 and `cb8k` §3: the consent also cancels on folding the picture or operation row.
+- **E12** `cb8k` §5 and criterion 27: what makes Laser (auto) visible is the Image row's open picture, not the
+  Style tab. The "Known cost" (grey without the reason in view) is resolved once the picture is in an Image
+  operation.
+- **E13** `0135` §13: the keyboard route is §8.7.
+- **E14** Without a laser page in the document, a picture whose adjustments are at their defaults has the Style tab
+  of before `0135`. With adjustments it shows the pointer.
+- **E15** A picture on a laser page that is in no Image operation cannot be adjusted until it is assigned. That
+  follows from g4m3 A; see the open point in the report.

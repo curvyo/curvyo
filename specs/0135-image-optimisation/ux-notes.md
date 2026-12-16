@@ -52,6 +52,11 @@ the gradient fills it holds.
 
 ## 2. Where the adjustments live
 
+**Placement superseded (2026-12-16, Frage g4m3 A):** `specs/cb8k-image-sharpen/ux-notes.md` §8 (slice 4) moves the
+whole group into the Pictures part of the unfolded Image row on the laser page; the Style tab keeps only a
+read-only pointer with a jump. The data stays on the picture (Frage 272 A, 283 B). The bullets below describe the
+placement before slice 4; the group's contents (section 3 onwards) stay valid as amended there.
+
 - **Style tab of the selected image** (P1). Exactly one image object (or one image clone) selected,
   Select tool: the Style tab shows the Adjustments group (section 3), after the clone block of a clone
   (section 9). The Style tab is no longer dimmed for an image (E1). Several images selected: no
