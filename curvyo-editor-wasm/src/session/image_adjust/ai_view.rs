@@ -52,6 +52,22 @@ pub struct AiBodyView {
     pub size_refused: bool,
     /// The refusal of the last Run (a limit), an alert line.
     pub refusal: Option<String>,
+    /// Downloading, Running, Out of date or Failed: the folded block shows the row (`specs/cb8k`
+    /// criterion 46); the view's `busy_rows` carries it to the host.
+    #[serde(skip)]
+    pub busy: bool,
+}
+
+/// A model state the row failed on: the host unreachable, the model withdrawn, no storage or a
+/// checksum failure (`specs/cb8k` Proposal P26).
+const fn failed(state: ModelState) -> bool {
+    matches!(
+        state,
+        ModelState::Unreachable
+            | ModelState::Withdrawn
+            | ModelState::NoStorage
+            | ModelState::Checksum
+    )
 }
 
 /// The Remove background toggle of Laser (auto) (`specs/cb8k` criteria 21 to 23, `ux-notes.md`
@@ -150,6 +166,15 @@ impl crate::session::Session {
             None => String::new(),
         };
         let host = MODEL_HOST.trim_start_matches("https://");
+        let refusal = self
+            .image_adjust
+            .ai
+            .refusal
+            .as_ref()
+            .filter(|(r, _)| *r == row)
+            .map(|(_, text)| text.clone());
+        let busy =
+            progress.is_some() || out_of_date.is_some() || failed(model_state) || refusal.is_some();
         Some((
             AiBodyView {
                 model: kind.key(),
@@ -164,13 +189,8 @@ impl crate::session::Session {
                 out_of_date,
                 size_line,
                 size_refused,
-                refusal: self
-                    .image_adjust
-                    .ai
-                    .refusal
-                    .as_ref()
-                    .filter(|(r, _)| *r == row)
-                    .map(|(_, text)| text.clone()),
+                refusal,
+                busy,
             },
             folded,
         ))

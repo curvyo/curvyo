@@ -30,6 +30,8 @@ mod slice3_tests;
 #[cfg(test)]
 mod slice4_tests;
 #[cfg(test)]
+mod slice6_tests;
+#[cfg(test)]
 pub(in crate::session) mod tests;
 mod view;
 
@@ -397,12 +399,21 @@ impl super::Session {
         done
     }
 
-    /// Restore original (criterion 59): one step "Restore original", the Dither back to
-    /// Floyd-Steinberg; on a clone its own adjustments become empty.
+    /// Restore original (`specs/cb8k` criterion 49, Frage gtga B): one step "Restore original"
+    /// to the Laser (auto) start, Strength 50, the dither of the original's detected kind and an
+    /// empty stack (Crop and Remove background gone); on a clone that follows, its own set with
+    /// the same values (the marker Own). `false` while the picture already is so.
     pub fn restore_original_adjustments(&mut self) -> bool {
         self.image_adjust.held_strength = None;
-        self.adjust_target()
-            .is_some_and(|target| self.document.restore_original(target).unwrap_or(false))
+        let Some(target) = self.adjust_target() else {
+            return false;
+        };
+        let start = curvyo_ui_core::laser_auto_start(self.original_analysis(target).as_ref());
+        self.document
+            .batch(curvyo_document_core::RESTORE_ORIGINAL_COMMIT_LABEL, |d| {
+                d.edit_image_adjustments(target, &start)
+            })
+            .unwrap_or(false)
     }
 
     /// Own on the clone's Adjustments override row (criterion 9): a full copy of the original's

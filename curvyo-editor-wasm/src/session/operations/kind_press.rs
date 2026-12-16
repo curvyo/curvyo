@@ -13,6 +13,7 @@ use serde::Serialize;
 use super::super::Session;
 use super::ActiveOperations;
 use super::assign::target_keys;
+use super::auto_start::write_auto_starts;
 use super::view_json::{KindView, kind_view};
 
 /// The six kinds in bar order (criterion 1; `specs/0123` criterion 47: Image last).
@@ -59,15 +60,25 @@ impl Session {
         } else {
             last_of_kind(&active.operations, kind)
         };
+        // A picture at default adjustments entering an Image operation starts on Laser (auto)
+        // in the same step (`specs/cb8k` criterion 48).
+        let starts = self.auto_starts(&selection, Some(kind.as_str()));
         let written = if let Some(at) = reuse {
             let keys = target_keys(&selection, &list, at, &leaves, true);
             let (id, name) = (active.operations[at].id, active.operations[at].name.clone());
             let summary = self.targets_summary(&selection.targets);
             let changed =
                 self.recording_named_counting(format!("Assign to {name}"), summary, |this| {
-                    this.document
-                        .set_operation_members(id, &keys, true)
-                        .unwrap_or(false)
+                    this.document.batch(
+                        curvyo_document_core::ASSIGN_TO_OPERATION_COMMIT_LABEL,
+                        |d| {
+                            let done = d.set_operation_members(id, &keys, true).unwrap_or(false);
+                            if done {
+                                write_auto_starts(d, &starts);
+                            }
+                            done
+                        },
+                    )
                 });
             if !changed {
                 return None;
@@ -89,9 +100,18 @@ impl Session {
             let summary = self.targets_summary(&selection.targets);
             let added =
                 self.recording_named_counting(format!("Assign to {name}"), summary, |this| {
-                    this.document
-                        .add_operation(active.manufacturing, &new, index, &keys)
-                        .ok()
+                    this.document.batch(
+                        curvyo_document_core::ASSIGN_TO_OPERATION_COMMIT_LABEL,
+                        |d| {
+                            let added = d
+                                .add_operation(active.manufacturing, &new, index, &keys)
+                                .ok();
+                            if added.is_some() {
+                                write_auto_starts(d, &starts);
+                            }
+                            added
+                        },
+                    )
                 });
             let Some(id) = added else {
                 // Never silently nothing (`specs/0028` UX review).

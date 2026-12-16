@@ -16,6 +16,7 @@
 pub mod account_app_text;
 pub mod account_text;
 pub mod address_text;
+mod advanced_changed;
 mod align_commit;
 mod align_labels;
 mod align_plan;
@@ -116,6 +117,7 @@ mod history_notice;
 mod hit_test;
 mod hit_test_object;
 mod image_adjust_ai;
+mod image_adjust_auto;
 mod image_adjust_copy;
 mod image_adjust_edit;
 mod image_adjust_points;
@@ -387,6 +389,7 @@ pub mod workspace_text;
 pub mod workspace_tree_text;
 mod yielded_handles;
 
+pub use advanced_changed::advanced_changed;
 pub use align_commit::{
     AlignInput, AlignOutcome, AlignReference, BoxedUnits, align_page, align_reference,
     align_selection, distribute_page, distribute_reference, distribute_selection, page_object_ids,
@@ -580,6 +583,7 @@ pub use image_adjust_ai::{
     paused_line, ready_line, remove_result, result_refusal, run_label, running_line, storage_line,
     store_result, stored_line, upscale_line,
 };
+pub use image_adjust_auto::{is_at_start, is_default_adjustments, laser_auto_start};
 pub use image_adjust_copy::CopiedAdjustments;
 pub use image_adjust_edit::{
     CURVE_ORDER_TEXT, LEVELS_ORDER_TEXT, PICK_INTERVAL_UM, STRENGTH_RANGE_TEXT, add_step,

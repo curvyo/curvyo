@@ -57,6 +57,10 @@ fn engraved(operations: usize) -> (Session, NodeId) {
             .unwrap();
         let _ = s.edit_operation_option(op, "interval", *interval);
     }
+    // The states start from the untouched original (`specs/cb8k` criteria 48, 50).
+    if operations > 0 {
+        assert!(s.document.restore_original(image).unwrap());
+    }
     s.selection.set(&[image]);
     (s, image)
 }

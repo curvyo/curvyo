@@ -124,7 +124,7 @@ impl Session {
         };
         let id = self.selected_adjust_picture().filter(|_| page_fits)?;
         let shown = self.document.shown_adjustments(id).ok()?;
-        if !self.has_laser_page() && !shown.adjustments.is_restorable() {
+        if !self.has_laser_page() && curvyo_ui_core::is_default_adjustments(&shown.adjustments) {
             return None;
         }
         let (summary, stale) = self.picture_summary(id)?;

@@ -48,7 +48,25 @@ pub(super) fn place(s: &Session, w: f64, h: f64) -> NodeId {
         .unwrap()[0]
 }
 
+/// A new Image operation with `items`, its pictures back at default adjustments: since
+/// `specs/cb8k` criterion 48 the assignment starts them on Laser (auto), and the `0135` tests
+/// start from the untouched original (criterion 50). `untouched_image_op` keeps the start.
 pub(super) fn image_op(s: &mut Session, items: &[NodeId], interval: f64) -> NodeId {
+    let id = untouched_image_op(s, items, interval);
+    for &item in items {
+        let auto = s.document.shown_adjustments(item).is_ok_and(|shown| {
+            shown.owner == curvyo_document_core::AdjustOwner::Image
+                && shown.adjustments.preset.as_deref() == Some("laser_auto")
+        });
+        if auto {
+            assert!(s.document.restore_original(item).unwrap());
+        }
+    }
+    id
+}
+
+/// A new Image operation with `items` as the Select bar's Image button makes it (Shift held).
+pub(super) fn untouched_image_op(s: &mut Session, items: &[NodeId], interval: f64) -> NodeId {
     s.selection.set(items);
     let id = s.press_operation_kind("image", true).unwrap();
     s.selection.set(&[]);
@@ -111,7 +129,9 @@ fn c1_a_new_picture_shows_expert_and_an_empty_stack() {
     assert_eq!(view.add_tone[2].name, "Add Laser grey");
     assert_eq!(view.add_tone[3].name, "Add Levels");
     assert_eq!(view.add_geometry.len(), 5);
-    assert!(!view.restore_enabled);
+    // `cb8k` criterion 49: Restore original goes to the Laser (auto) start, which an untouched
+    // picture is not.
+    assert!(view.restore_enabled);
     assert_eq!(view.clone_row, None);
 }
 
@@ -323,30 +343,47 @@ fn c29_make_editable_burns_the_same_dots() {
     assert_eq!(s.take_adjust_notice(), None, "one operation");
 }
 
-/// Criterion 59: Restore original gives the `0123` dots back in one step. Superseded by the
-/// Dither on the picture (2026-11-20): the picture's Dither goes back to Floyd-Steinberg, the
-/// operation is untouched (its Threshold applies to gradient fills only); a stored Dither alone
-/// enables it.
+/// Criterion 59: Restore original in one step. Superseded by the Dither on the picture
+/// (2026-11-20; the operation is untouched, its Threshold applies to gradient fills only) and by
+/// `cb8k` criteria 49 and 50 (Frage gtga B): Restore goes to Laser (auto), Strength 50, the
+/// kind's dither and no steps, greyed while so; the `0123` dots are Expert with Floyd-Steinberg
+/// and no steps.
 #[test]
 fn c59_restore_original_is_the_imported_picture() {
     let (mut s, image, op) = engraved();
     assert!(s.set_operation_dither(op, "threshold"));
     s.selection.set(&[image]);
     let plain = dots(&s);
+    assert!(s.pick_adjust_preset("laser_auto"));
+    let auto = dots(&s);
+    let _ = s.undo();
     s.pick_adjust_preset("line_art");
     s.add_adjust_step("denoise");
     assert_ne!(dots(&s), plain);
     assert!(s.restore_original_adjustments());
     assert_eq!(undo_label(&mut s), "Restore original");
-    assert!(dots(&s) == plain, "the 0123 dots at Floyd-Steinberg");
+    assert!(
+        dots(&s) == auto,
+        "the dots of a Laser (auto) pick at Strength 50"
+    );
     let view = s.adjustments_view().unwrap();
-    assert_eq!(view.dither.dither, "floyd_steinberg");
+    assert!(view.presets[0].pressed, "Laser (auto)");
+    assert_eq!(view.strength.as_ref().unwrap().value, 50);
+    assert_eq!(view.steps.len(), 0, "no steps");
     assert!(!view.restore_enabled);
     assert!(!s.restore_original_adjustments(), "nothing to restore");
+    // Criterion 50: Expert, Floyd-Steinberg and no steps burn the `0123` dots.
+    assert!(s.pick_adjust_preset("expert"));
+    let _ = s.set_picture_dither("floyd_steinberg");
+    assert_eq!(
+        s.adjustments_view().unwrap().dither.dither,
+        "floyd_steinberg"
+    );
+    assert!(dots(&s) == plain, "the 0123 dots at Floyd-Steinberg");
     assert!(s.set_picture_dither("jarvis"));
     assert!(
         s.adjustments_view().unwrap().restore_enabled,
-        "a Dither alone is something to restore"
+        "a changed Dither is something to restore"
     );
 }
 

@@ -731,6 +731,10 @@ fn c59_c66_results_no_step_and_no_undo_refers_to_are_dropped_at_save() {
     assert!(fx3.s.add_adjust_step("remove_background"));
     run(&mut fx3.s, 0);
     assert!(fx3.s.restore_original_adjustments());
+    // `specs/cb8k` criteria 49, 50: Restore goes to Laser (auto) with no steps; Expert with
+    // Floyd-Steinberg then burns the 0123 dots.
+    assert!(fx3.s.pick_adjust_preset("expert"));
+    let _ = fx3.s.set_picture_dither("floyd_steinberg");
     assert_eq!(moves(&mut fx3.s), plain, "the dots of 0123 again");
 }
 

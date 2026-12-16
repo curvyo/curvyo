@@ -4,7 +4,7 @@
 
 use curvyo_document_core::ObjectSnapshot;
 
-use super::tests::{dots, engraved, image_op, laser_page, undo_label};
+use super::tests::{dots, engraved, laser_page, undo_label, untouched_image_op};
 use crate::session::Session;
 
 const GOLDENS: [(&str, &[u8], &str, &str); 4] = [
@@ -222,7 +222,7 @@ fn c27_a_new_picture_on_a_laser_page_starts_on_laser_auto() {
             format!("From preset Laser (auto) \u{b7} {kind}")
         );
         assert!(!view.background.unwrap().pressed, "{name}: toggle off");
-        image_op(&mut s, &[image], 0.1);
+        untouched_image_op(&mut s, &[image], 0.1);
         s.selection.set(&[image]);
         let auto = dots(&s);
         let key = match kind {

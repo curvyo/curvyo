@@ -157,8 +157,15 @@ pub struct AddButtonView {
 /// The Adjustments group of the selected picture.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct AdjustmentsView {
-    /// Whether Restore original is enabled (greyed, never hidden, criterion 59).
+    /// Whether Restore original is enabled: greyed, never hidden, while the picture already is
+    /// at the Laser (auto) start (`specs/cb8k` criterion 49).
     pub restore_enabled: bool,
+    /// The Advanced disclosure's description while folded, "Changed: Preset, Dither, 3 steps";
+    /// `None` when the hidden part is what Laser (auto) gives (`specs/cb8k` criterion 43).
+    pub changed: Option<String>,
+    /// The stack rows of an AI step that is Downloading, Running, Out of date or Failed, in stack
+    /// order: the folded view shows them (`specs/cb8k` criterion 46, Proposal P26).
+    pub busy_rows: Vec<usize>,
     /// Whether Paste adjustments is enabled (greyed until a Copy, criterion 10).
     pub paste_enabled: bool,
     /// The Crop row the Crop bar edits (its "Crop on the canvas" pressed); `None` while closed.
@@ -255,6 +262,7 @@ impl crate::session::Session {
         let auto = preset == Preset::LaserAuto;
         let entries = &shown.adjustments.steps;
         let stale = self.stale_rows(&registers);
+        let start = curvyo_ui_core::laser_auto_start(self.original_analysis(target).as_ref());
         let add = |band: Band| {
             StepKind::ALL
                 .into_iter()
@@ -265,8 +273,30 @@ impl crate::session::Session {
                 })
                 .collect::<Vec<_>>()
         };
+        let steps: Vec<StepRowView> = (0..entries.len())
+            .filter(|&i| {
+                !auto
+                    || entries[i]
+                        .step()
+                        .is_none_or(|s| s.kind != StepKind::RemoveBackground.key())
+            })
+            .map(|i| self.step_row(target, entries, i, &registers, &stale))
+            .collect();
+        let busy_rows: Vec<usize> = steps
+            .iter()
+            .filter(|row| matches!(&row.body, Some(StepBodyView::Ai(body)) if body.busy))
+            .filter_map(|row| row.index)
+            .collect();
+        let kind_dither =
+            curvyo_ui_core::laser_auto_start(self.picture_analysis(target).as_ref()).dither;
         Some(AdjustmentsView {
-            restore_enabled: shown.adjustments.is_restorable(),
+            restore_enabled: !curvyo_ui_core::is_at_start(&shown.adjustments, &start),
+            changed: curvyo_ui_core::advanced_changed(
+                !auto,
+                kind_dither != Some(registers.dither.stored()),
+                steps.len() - busy_rows.len(),
+            ),
+            busy_rows,
             paste_enabled: self.can_paste_adjustments(),
             crop_bar_row: self.crop_bar_row(),
             before_after_open: self.image_adjust.pane.open,
@@ -310,15 +340,7 @@ impl crate::session::Session {
             } else {
                 [add(Band::Geometry), add(Band::Mask)].concat()
             },
-            steps: (0..entries.len())
-                .filter(|&i| {
-                    !auto
-                        || entries[i]
-                            .step()
-                            .is_none_or(|s| s.kind != StepKind::RemoveBackground.key())
-                })
-                .map(|i| self.step_row(target, entries, i, &registers, &stale))
-                .collect(),
+            steps,
             clone_row: match shown.owner {
                 AdjustOwner::Image => None,
                 AdjustOwner::CloneFollowing => Some("original"),

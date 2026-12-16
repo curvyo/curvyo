@@ -9,6 +9,7 @@ mod all_material;
 #[cfg(test)]
 mod all_material_tests;
 mod assign;
+mod auto_start;
 pub(in crate::session) mod burns;
 mod commands;
 pub(in crate::session) mod family_effects;

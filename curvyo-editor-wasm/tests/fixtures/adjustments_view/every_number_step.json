@@ -57,6 +57,8 @@
   ],
   "background": null,
   "before_after_open": false,
+  "busy_rows": [],
+  "changed": "Changed: Preset, Dither, 9 steps",
   "clone_row": null,
   "crop_bar_row": 0,
   "derived": null,

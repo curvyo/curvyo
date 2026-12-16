@@ -279,4 +279,17 @@ impl crate::session::Session {
         let analysis = cache.analysis(&leaf.asset, &pixels, &registers.geometry_steps());
         Some((*analysis).clone())
     }
+
+    /// The picture analysis of picture `id`'s original, before any step (what Laser (auto)
+    /// detects once its stack is empty, `specs/cb8k` criteria 48, 49); `None` when its bytes
+    /// cannot be read.
+    pub(in crate::session) fn original_analysis(
+        &self,
+        id: NodeId,
+    ) -> Option<curvyo_image_core::Analysis> {
+        let leaf = self.picture_leaf(id)?;
+        let pixels = self.job_pixels(&leaf.asset)?;
+        let analysis = self.adjust_pictures().analysis(&leaf.asset, &pixels, &[]);
+        Some((*analysis).clone())
+    }
 }
