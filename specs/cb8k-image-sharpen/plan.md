@@ -391,12 +391,22 @@ selection never unfolds an operation row or switches tabs.
   the group, auto-open for Expert, folding cancels a step row's consent (AC 41 to 47); existing
   renders open Advanced first (AC 51).
 
+- [x] 43. Customer bug 2026-12-16 (criterion 48 amendment): a selected linked clone of an image
+  that follows an original at default adjustments starts on Laser (auto) as its own set in the
+  assignment's one step (`operations/auto_start.rs`); the original is untouched. Paths that put a
+  picture into an Image operation: the Select bar's Image press (`kind_press.rs`), tick, drag
+  onto a row and number key (`assign.rs` `write_targets`); Place on…, a selection drop, a page
+  drag and Paste assign nothing. Kept exclusions: Own clone, clone of an adjusted original,
+  second assignment, placed-page frame and members, cloned-group members (no own register).
+  Tests: `acceptance_cb8k_tester.rs` `c48_a_placed_clone_…`, `c48_a_clone_already_assigned_…`;
+  `slice6_tests.rs` `c48_what_does_not_start_on_laser_auto` now expects the clone's own start.
+
 ## Decisions (Proposal)
 - P23. The interval of the operation entered is moot for criterion 48: Laser (auto) resolves to
   Photo, Graphics, Black & white or Line art, whose dithers have no mm field; the pick uses
   `PICK_INTERVAL_UM`.
 - P24. Criterion 48 reaches the image leaves of a selected group too (the group rule assigns
-  them); a placed page's members and clones never.
+  them); a placed page's members never. Clones: see task 43.
 - P25. A picture whose bytes cannot be read: Restore and the assignment write Laser (auto),
   Strength 50 and the Floyd-Steinberg defaults (no kind to resolve).
 - P26. "Failed" (criterion 46) is a row whose model state is Unreachable, Withdrawn, No storage or
