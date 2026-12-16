@@ -83,7 +83,7 @@ test("slice 3, criteria 47, 63, 65: one row of each AI step with its model state
   assert.ok(denoise.consent?.startsWith("Downloads the AI denoise model (ffdnet-color, "));
   assert.equal(mask.modelReady, true);
   assert.equal(mask.stored, null);
-  assert.equal(view.storedResults, null);
+  assert.ok(!("storedResults" in view), "`cb8k` criterion 32: the Stored results line is the Pictures part's");
 });
 
 test("the Curves path starts and ends at the end points and stays inside the graph", () => {

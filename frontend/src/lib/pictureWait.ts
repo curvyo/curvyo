@@ -83,6 +83,9 @@ export const PICTURE_ON_CHANGE = {
   restoreOriginal: "now",
   ownAdjustments: "now",
   followOriginal: "now",
+  // `specs/cb8k` slice 4: opening another picture row, or the pointer's jump, switches the picture.
+  setPictureRowOpen: "now",
+  showInOperations: "now",
 } as const satisfies Record<string, PictureOnChange>;
 
 /** A view that holds an adjusted picture (the Before and after pane's): while `hold` (the picture

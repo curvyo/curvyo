@@ -132,6 +132,7 @@ function opRow(name: string, family: boolean) {
     itemPath: null,
     burn: null,
     itemBurn: null,
+    pictures: null,
     thread: null,
     body: family ? { family: "embroidery", kind: "tatami", fields: {} } : null,
   };

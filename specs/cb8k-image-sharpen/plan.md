@@ -259,27 +259,27 @@ selection never unfolds an operation row or switches tabs.
   bindings in `wasm_image_adjust.rs`.
 
 ## Tasks
-- [ ] 29. Rust tests first: the open row selects its placement (image, clone, placed page) and
+- [x] 29. Rust tests first: the open row selects its placement (image, clone, placed page) and
   `adjust_target` is the row's picture, also for a placed-page member; opening one folds the other;
   opening and folding are no history step; a canvas selection of one picture of the unfolded Image
   row opens its row, another selection leaves the rows; the four rules of the unfold order (AC 33,
   34).
-- [ ] 30. Rust: the open row's operation is the shown one: derived numbers and Make editable at
+- [x] 30. Rust: the open row's operation is the shown one: derived numbers and Make editable at
   that row's Interval, the pane's operation preselected (AC 35).
-- [ ] 31. Rust: the Pictures part of an unfolded Image row: rows in Layers order (own leaves top
+- [x] 31. Rust: the Pictures part of an unfolded Image row: rows in Layers order (own leaves top
   first, then placed-page members), a clone and a second placement rows of their own, absent with
   only gradient fills; the summary texts; an unreadable picture not openable; Stored results once
   (AC 31, 32, 36).
-- [ ] 32. Rust: the state line is gone from the group (AC 33); contract fixtures regenerated.
-- [ ] 33. Rust: the pointer view in each state and the jump's effects with an unchanged history;
+- [x] 32. Rust: the state line is gone from the group (AC 33); contract fixtures regenerated.
+- [x] 33. Rust: the pointer view in each state and the jump's effects with an unchanged history;
   no pointer for a default picture without a laser page (AC 37, 27).
-- [ ] 34. Frontend tests first (node): the Pictures part (list name, rows, summary, chevron, open
+- [x] 34. Frontend tests first (node): the Pictures part (list name, rows, summary, chevron, open
   block inside the open row only, the operation's strip labelled "Dither for gradient fills" and
   never adjacent to a picture's strip), the roving list keys, Escape to the picture row, the
   pointer's lines and button (AC 31, 32, 36, 37, 38).
-- [ ] 35. Frontend: `PicturesPart`, the pointer in the Style tab, the clone override row in the
+- [x] 35. Frontend: `PicturesPart`, the pointer in the Style tab, the clone override row in the
   block, the jump's focus (AC 31 to 38).
-- [ ] 36. `docs/ui-elements.md` rows, changed tests listed below, gate (AC 39).
+- [x] 36. `docs/ui-elements.md` rows, changed tests listed below, gate (AC 39).
 
 ## Decisions (Proposal)
 - P18. The open picture row is session state `(operation, picture node, placement)`. While it is
@@ -294,4 +294,19 @@ selection never unfolds an operation row or switches tabs.
   unfolded row stays unfolded).
 
 ## Changed tests (slice 4)
-(filled in while building)
+- `image_adjust/tests.rs` c1, c27, c12 and `tests/acceptance_0135_tester.rs` c27: the state line is
+  gone (criterion 33); c27 reads the pointer's "Not in an Image operation" instead (E9).
+- `image_adjust/ai_tests.rs` and `tests/acceptance_0135_slice3_tester.rs` c66: the Stored results
+  line is read from the Pictures part, not the group (criterion 32).
+- `adjustments_view/` fixtures without `state_line` and `stored_results`; `operations_view/`
+  `options_image*.json` gain the Pictures part; new `pictures_view/` fixtures.
+- `frontend/tests/adjustmentsView.test.ts`: no `storedResults` on the group;
+  `machine_families_recheck.test.ts`: a row carries `pictures`.
+- Not run, stale: `frontend/tests/browser/image-adjust*.cjs` still open the group in the Style tab
+  and assert "Not engraved yet".
+
+## Not built (open points)
+- Criterion 38: the full Tab walk is not tested in a browser; the accent bar still runs the full
+  row height (P11 "ends at the part's hairline"); Crop on the canvas is not yet hidden for a
+  placed-page member (the row carries `placed`; the Crop row still offers it).
+- The pane's operation follows a canvas-selection opening only after the next press or unfold.

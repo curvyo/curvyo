@@ -105,6 +105,7 @@ import { appVersion, fileCommandTooltip } from "@/lib/editorSession";
 import { TRACE_INFO_TITLE } from "@/lib/traceText";
 import { isTauri, PLATFORM } from "@/platform/host";
 import { Button } from "@/components/ui/button";
+import { PicturesContext } from "@/lib/picturesContext";
 
 interface PropertiesPanelProps {
   sketch: SketchApi;
@@ -832,7 +833,6 @@ export function PropertiesPanel({
                         clones={editor.clones}
                         adjust={adjust}
                         sketchInstance={sketchInstance}
-                        onToggleBeforeAfter={onToggleBeforeAfter}
                         onReturnFocus={returnFocus}
                       />
                     </ColourBlocksContext.Provider>
@@ -848,6 +848,7 @@ export function PropertiesPanel({
                 </>
               )
             ) : doc.view.content === "operations" ? (
+              <PicturesContext.Provider value={{ adjust, onToggleBeforeAfter, onReturnFocus: returnFocus }}>
               <OperationsSection
                 api={operations}
                 selectionCount={editor.selectionCount}
@@ -900,6 +901,7 @@ export function PropertiesPanel({
                   />
                 }
               />
+              </PicturesContext.Provider>
             ) : doc.view.content === "fixtures" ? (
               <FixturesTab api={fixtures} />
             ) : doc.view.content === "tools" && manufacturing ? (
