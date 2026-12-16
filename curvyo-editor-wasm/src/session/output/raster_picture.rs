@@ -50,8 +50,20 @@ impl RasterPicture {
     /// The picture as an image object in document mm (the page's corner at `origin`), drawn
     /// with `opacity`.
     pub(in crate::session) fn object(&self, origin: Point, opacity: Opacity) -> ImageSnapshot {
-        let placement = Affine::translation(curvyo_document_core::Vec2::new(origin.x, origin.y))
+        self.object_moved(origin, opacity, None)
+    }
+
+    /// [`RasterPicture::object`] moved by `delta`, a drag's map of the picture's item from where
+    /// it was committed to where the drag has it (document mm).
+    pub(in crate::session) fn object_moved(
+        &self,
+        origin: Point,
+        opacity: Opacity,
+        delta: Option<Affine>,
+    ) -> ImageSnapshot {
+        let page = Affine::translation(curvyo_document_core::Vec2::new(origin.x, origin.y))
             .compose(self.placement);
+        let placement = delta.map_or(page, |delta| delta.compose(page));
         let mut image = ImageSnapshot::new(self.node, self.asset.clone(), placement);
         image.shown_opacity = opacity;
         image

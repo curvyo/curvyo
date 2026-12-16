@@ -8,6 +8,7 @@ mod burn_engrave_tests;
 mod burn_tests;
 mod clip_tests;
 mod clone_raster_tests;
+mod drag_picture_tests;
 mod export_tests;
 mod focus_tests;
 mod frame_tests;

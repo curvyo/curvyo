@@ -15,6 +15,7 @@ use curvyo_laser_core::adjust::{
 };
 
 use super::picture::UNASSIGNED_INTERVAL_UM;
+use crate::session::drag_swap::PictureDrag;
 
 /// The most pixels of a picture's canvas look (Proposal): the first halving of the working image
 /// with at most 1 Mpx, so a look costs a quarter of the exact picture's adjustment.
@@ -116,6 +117,7 @@ impl crate::session::Session {
     pub(in crate::session) fn adjusted_artwork(
         &self,
         objects: &[ObjectSnapshot],
+        drag: &PictureDrag,
     ) -> Option<Vec<ObjectSnapshot>> {
         let adjusted = |image: &ImageSnapshot| image.adjustments.is_adjusted();
         let any = objects.iter().any(|object| match object {
@@ -136,7 +138,7 @@ impl crate::session::Session {
         for object in &mut out {
             let owner = object.id();
             match object {
-                ObjectSnapshot::Image(image) => self.look_image_into(owner, image, &mut used),
+                ObjectSnapshot::Image(image) => self.look_image_into(owner, image, drag, &mut used),
                 ObjectSnapshot::Clone(clone) => {
                     let Some(picture) = clone.chain.picture.as_ref() else {
                         continue;
@@ -144,7 +146,7 @@ impl crate::session::Session {
                     let mut leaves = picture.to_vec();
                     for leaf in &mut leaves {
                         if let ObjectSnapshot::Image(image) = leaf {
-                            self.look_image_into(owner, image, &mut used);
+                            self.look_image_into(owner, image, drag, &mut used);
                         }
                     }
                     clone.chain.picture = Some(Arc::from(leaves));
@@ -172,12 +174,18 @@ impl crate::session::Session {
 
     /// Points `image` (drawn for object `owner`) at its look when it is made, else at its last
     /// look; queues the look when it is not made yet.
-    fn look_image_into(&self, owner: NodeId, image: &mut ImageSnapshot, used: &mut Drawn) {
+    fn look_image_into(
+        &self,
+        owner: NodeId,
+        image: &mut ImageSnapshot,
+        drag: &PictureDrag,
+        used: &mut Drawn,
+    ) {
         if !image.adjustments.is_adjusted() {
             return;
         }
         let look = &self.image_adjust.look;
-        let Some(key) = self.look_key(owner, image) else {
+        let Some(key) = self.look_key(owner, image, drag) else {
             look.shown.borrow_mut().remove(&image.id);
             return;
         };
@@ -203,7 +211,16 @@ impl crate::session::Session {
     }
 
     /// The content key of `image`'s look, drawn for `owner`; `None` when no step runs.
-    fn look_key(&self, owner: NodeId, image: &ImageSnapshot) -> Option<AdjustKey> {
+    ///
+    /// While a Select drag moves the image, the key is the one of its committed place: the held
+    /// look is drawn at the moved frame and none is queued per pointer move (`specs/7v46`
+    /// criterion 23, ADR item 8). A copy drag keeps the moved copy's own key.
+    fn look_key(
+        &self,
+        owner: NodeId,
+        image: &ImageSnapshot,
+        drag: &PictureDrag,
+    ) -> Option<AdjustKey> {
         let mut adjustments = image.adjustments.clone();
         if let Some((held, strength)) = self.held_adjust_strength()
             && (held == owner || held == image.id)
@@ -215,7 +232,13 @@ impl crate::session::Session {
             .get(&owner)
             .copied()
             .unwrap_or(UNASSIGNED_INTERVAL_UM);
-        let corners = image.corners();
+        let committed = (!drag.copy)
+            .then(|| drag.deltas.get(&owner).and_then(|delta| delta.inverse()))
+            .flatten();
+        let corners = committed.map_or_else(
+            || image.corners(),
+            |back| image.corners().map(|c| back.apply_point(c)),
+        );
         let content = (
             image.asset.clone(),
             format!("{adjustments:?} {corners:?}"),
