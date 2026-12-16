@@ -31,7 +31,7 @@ pub struct SummaryFacts {
     pub no_background: bool,
 }
 
-/// "<Preset> · <dither>", Expert with " · <n> steps", a clone's prefix, " · No background":
+/// `"<Preset> · <dither>"`, Expert with `" · <n> steps"`, a clone's prefix, " · No background":
 /// "Laser (auto) · Stucki", "Own · Expert · Floyd · 3 steps".
 #[must_use]
 pub fn picture_summary(facts: SummaryFacts) -> String {
