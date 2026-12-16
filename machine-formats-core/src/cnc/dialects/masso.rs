@@ -3,7 +3,7 @@
 //! are not listed, so they are not written.
 
 use super::Dialect;
-use crate::gcode::rules::{
+use crate::cnc::rules::{
     ArcWords, ChangeStyle, CommentStyle, DrillStyle, DwellUnit, LengthOffset, Rules, UNITS,
 };
 

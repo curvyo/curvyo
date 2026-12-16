@@ -1,7 +1,7 @@
 //! Mach3: `G43 H<n>` after `M6`, a dwell with a decimal point, and a header note on it.
 
 use super::Dialect;
-use crate::gcode::rules::{
+use crate::cnc::rules::{
     ArcWords, ChangeStyle, CommentStyle, DrillStyle, DwellUnit, LengthOffset, RESET, Rules, UNITS,
 };
 

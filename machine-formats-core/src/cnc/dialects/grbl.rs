@@ -1,9 +1,7 @@
 //! GRBL 1.1 (criterion 12): the manual tool change, a plain drill, no preamble reset.
 
 use super::Dialect;
-use crate::gcode::rules::{
-    ArcWords, ChangeStyle, CommentStyle, DrillStyle, DwellUnit, Rules, UNITS,
-};
+use crate::cnc::rules::{ArcWords, ChangeStyle, CommentStyle, DrillStyle, DwellUnit, Rules, UNITS};
 
 pub(super) const FACTS: Dialect = Dialect {
     key: "grbl",

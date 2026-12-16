@@ -1,0 +1,13 @@
+[package]
+name = "machine-formats-core"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "SPIKE (bkdk stage 1, never merged): the machine writers behind a typed canonical program."
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

@@ -1101,6 +1101,7 @@ dependencies = [
  "curvyo-geometry-core",
  "curvyo-library-core",
  "libm",
+ "machine-formats-core",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -4022,6 +4023,10 @@ checksum = "6a1b95cd5421ec55b445b5ae102f5ea0e768de1f82bd3001e11f426c269c3aea"
 dependencies = [
  "libc",
 ]
+
+[[package]]
+name = "machine-formats-core"
+version = "0.0.0"
 
 [[package]]
 name = "markup5ever"

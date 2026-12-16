@@ -19,7 +19,7 @@ use super::rules::{ChangeStyle, Rules};
 /// What one dialect is, in data: its stored key, its words, its file and its rules. Every
 /// capability a caller needs is a field here, never a comparison with a dialect.
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Dialect {
+pub struct Dialect {
     /// The stored spelling.
     pub key: &'static str,
     /// The Output row's word.
@@ -91,7 +91,7 @@ impl OutputFormat {
     ];
 
     /// The dialect's facts: the one exhaustive match over the formats.
-    pub(crate) const fn facts(self) -> &'static Dialect {
+    pub const fn facts(self) -> &'static Dialect {
         match self {
             Self::Grbl => &grbl::FACTS,
             Self::GrblM3 => &grblm3::FACTS,
@@ -200,6 +200,3 @@ impl OutputFormat {
         self.facts().hardware.is_some()
     }
 }
-
-#[cfg(test)]
-mod tests;

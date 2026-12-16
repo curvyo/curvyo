@@ -1,6 +1,6 @@
 //! The writer of the move lines: what is written so far and what the controller holds.
 
-use super::{DwellUnit, Rules, WorkPoint, number, text};
+use super::{DwellUnit, Rules, number, text};
 
 /// `value` as a whole number: half away from zero, never negative.
 pub(super) fn whole(value: f64) -> String {
@@ -69,8 +69,8 @@ impl Writer {
     /// written start to the centre.
     pub(super) fn arc(
         &mut self,
-        to: WorkPoint,
-        centre: WorkPoint,
+        to: [f64; 3],
+        centre: [f64; 2],
         clockwise: bool,
         feed: Option<f64>,
     ) {
@@ -78,14 +78,14 @@ impl Writer {
         let start = [self.at[0].unwrap_or(0), self.at[1].unwrap_or(0)];
         #[allow(clippy::cast_precision_loss)] // exact: micrometres far below 2^53
         let mm = |v: i64| v as f64 / 1000.0;
-        let end = [um(to.x()), um(to.y())];
-        let offset = [um(centre.x() - mm(start[0])), um(centre.y() - mm(start[1]))];
+        let end = [um(to[0]), um(to[1])];
+        let offset = [um(centre[0] - mm(start[0])), um(centre[1] - mm(start[1]))];
         self.out.push_str(if clockwise { "G2" } else { "G3" });
         self.word('X', end[0]);
         self.word('Y', end[1]);
         self.word('I', offset[0]);
         self.word('J', offset[1]);
-        let z = um(to.z());
+        let z = um(to[2]);
         if Some(z) != self.at[2] {
             self.word('Z', z);
             self.at[2] = Some(z);

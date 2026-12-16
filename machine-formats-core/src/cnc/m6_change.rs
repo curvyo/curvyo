@@ -4,11 +4,10 @@
 
 use super::Writer;
 use super::rules::LengthOffset;
-use crate::tool_change::ToolChange;
-use crate::tool_runs::ToolRun;
+use crate::program::{ChangeNumbers, JobTool};
 
 /// `T<number> M6` and its offset: the first tool's load before the first cut.
-pub(super) fn load(w: &mut Writer, number: usize, offset: LengthOffset) {
+pub(super) fn load(w: &mut Writer, number: u32, offset: LengthOffset) {
     w.line(&format!("T{number} M6"));
     match offset {
         LengthOffset::None => {}
@@ -22,16 +21,16 @@ pub(super) fn load(w: &mut Writer, number: usize, offset: LengthOffset) {
 /// the change, a rapid back to safe height.
 pub(super) fn write(
     w: &mut Writer,
-    change: &ToolChange,
-    run: &ToolRun,
+    change: &ChangeNumbers,
+    tool: &JobTool,
     safe: f64,
     offset: LengthOffset,
 ) {
     w.line("M5");
     w.motion(true, [None, None, Some(safe)], None);
-    load(w, run.number, offset);
-    w.line(&format!("M3 S{}", run.tool.rpm.get()));
-    w.dwell(change.spin_up.get());
+    load(w, tool.number, offset);
+    w.line(&format!("M3 S{}", tool.speed));
+    w.dwell(change.spin_up);
     w.at[2] = None;
     w.motion(true, [None, None, Some(safe)], None);
 }

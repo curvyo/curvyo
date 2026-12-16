@@ -5,6 +5,7 @@
 //! and one line rule for all of them.
 
 mod canned;
+mod canonical;
 mod changer_write;
 mod chords;
 mod dialects;
@@ -33,6 +34,7 @@ use crate::tools::{Tool, ToolKind};
 use crate::units::{FeedMmMin, Rpm};
 use crate::work::WorkPoint;
 
+pub use canonical::{config as canonical_config, to_program, write_canonical};
 pub use dialects::OutputFormat;
 pub use frame::{FRAME_FEED_MM_MIN, FrameHeader, FrameShape, frame_outline, write_frame};
 pub use header::GcodeHeader;
@@ -53,6 +55,8 @@ pub fn write_gcode(
     format: OutputFormat,
     rpm: Rpm,
 ) -> String {
+    #[cfg(debug_assertions)]
+    canonical::check_parity(job, header, rpm);
     write(job, header, format, rpm, None, None)
 }
 

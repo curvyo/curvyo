@@ -3,7 +3,7 @@
 //! instead of msec" is ticked, so the file writes milliseconds and says so in its header.
 
 use super::Dialect;
-use crate::gcode::rules::{
+use crate::cnc::rules::{
     ArcWords, ChangeStyle, CommentStyle, DrillStyle, DwellUnit, LengthOffset, RESET, Rules, UNITS,
 };
 

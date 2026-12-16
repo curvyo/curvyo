@@ -6,7 +6,7 @@ use super::dialects::OutputFormat;
 
 /// How a tool change is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ChangeStyle {
+pub enum ChangeStyle {
     /// A manual change: a pause with its comment (criterion 75). `stop` is the controller's pause
     /// word; `probe` whether its probe words (`G38.2`, `G10 L20`) are the same as GRBL's, else
     /// the probe steps and their clip pauses are left out whatever the profile stores.
@@ -22,7 +22,7 @@ pub(crate) enum ChangeStyle {
 
 /// The tool length offset after `T<n> M6`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum LengthOffset {
+pub enum LengthOffset {
     /// None: the controller's tool change handles it (grblHAL).
     None,
     /// `G43`: the loaded tool's (`LinuxCNC`).
@@ -33,7 +33,7 @@ pub(crate) enum LengthOffset {
 
 /// How a Drill is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum DrillStyle {
+pub enum DrillStyle {
     /// Rapids and plunges (criterion 38).
     Plain,
     /// `G98` with `G81` or `G83` (criterion 87).
@@ -42,7 +42,7 @@ pub(crate) enum DrillStyle {
 
 /// How the dwell's `P` is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum DwellUnit {
+pub enum DwellUnit {
     /// Seconds.
     Seconds,
     /// Seconds with a decimal point: Mach reads a `P` without one as milliseconds.
@@ -55,7 +55,7 @@ pub(crate) enum DwellUnit {
 
 /// How a comment line is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CommentStyle {
+pub enum CommentStyle {
     /// `(text)`.
     Parens,
     /// `;text` to the end of the line.
@@ -64,7 +64,7 @@ pub(crate) enum CommentStyle {
 
 /// How an arc move is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ArcWords {
+pub enum ArcWords {
     /// `G2` and `G3` with incremental `I J` and the Z word of a helix: GRBL, GRBL M3, GRBL-STM,
     /// grblHAL and `LinuxCNC`, each with the quote recorded in `specs/bn46-*/plan.md`.
     Helical,
@@ -77,7 +77,7 @@ pub(crate) enum ArcWords {
 
 /// One dialect's rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Rules {
+pub struct Rules {
     /// The lines after the header, before the first tool.
     pub preamble: &'static [&'static str],
     /// The tool change.
@@ -98,11 +98,11 @@ pub(crate) struct Rules {
 
 /// The modal reset after the units line: no cutter compensation, no tool length offset, no
 /// canned cycle.
-pub(crate) const RESET: &str = "G40 G49 G80";
+pub const RESET: &str = "G40 G49 G80";
 /// The units, distance, plane and feed mode of every dialect.
-pub(crate) const UNITS: &str = "G21 G90 G17 G94";
+pub const UNITS: &str = "G21 G90 G17 G94";
 
 /// The rules of `format`.
-pub(crate) const fn rules(format: OutputFormat) -> Rules {
+pub const fn rules(format: OutputFormat) -> Rules {
     format.facts().rules
 }

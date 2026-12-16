@@ -5,56 +5,28 @@ use std::fmt::Write as _;
 
 use super::Writer;
 use super::number;
-use crate::drill::PECK_CLEAR_MM;
-use crate::job_moves::{DrillCycle, Move, MoveKind};
-use crate::units::FeedMmMin;
+use crate::program::DrillCycle;
 
-/// The cycle of the Drill whose moves start at `start` in `moves`; returns the index after them.
+/// The cycle `cycle` (its holes found by the caller from the generator's moves).
 #[allow(clippy::many_single_char_names)] // the G-code's own letters
-pub(super) fn write(
-    w: &mut Writer,
-    moves: &[Move],
-    start: usize,
-    cycle: DrillCycle,
-    safe: f64,
-) -> usize {
-    let operation = moves[start].operation;
-    let end = moves[start..]
-        .iter()
-        .position(|m| m.operation != operation)
-        .map_or(moves.len(), |n| start + n);
-    let ops = &moves[start..end];
-    // The holes: each one's first plunge.
-    let mut holes: Vec<(f64, f64)> = Vec::new();
-    for (k, m) in ops.iter().enumerate() {
-        let first = k == 0 || ops[k - 1].kind != MoveKind::Plunge;
-        // A hole's pecks share its point; the next hole is at least a drill apart.
-        let new_hole = holes
-            .last()
-            .is_none_or(|&(x, y)| (x - m.to.x()).hypot(y - m.to.y()) > 1e-6);
-        if m.kind == MoveKind::Plunge && first && new_hole {
-            holes.push((m.to.x(), m.to.y()));
-        }
-    }
-    let feed = ops
-        .iter()
-        .find(|m| m.kind == MoveKind::Plunge)
-        .and_then(|m| m.feed)
-        .map(FeedMmMin::get);
+pub(super) fn write(w: &mut Writer, cycle: &DrillCycle) {
+    let holes: Vec<(f64, f64)> = cycle.holes.iter().map(|&(x, y)| (x.0, y.0)).collect();
+    let feed = cycle.feed.map(|f| f.0);
+    let safe = cycle.clear.0;
     let Some((&(x, y), rest)) = holes.split_first() else {
-        return end;
+        return;
     };
     // Over the first hole at safe height: `G98` returns there between holes.
     w.motion(true, [None, None, Some(safe)], None);
     w.motion(true, [Some(x), Some(y), None], None);
-    let depth = number(-cycle.depth.get());
-    let r = number(PECK_CLEAR_MM);
-    let mut line = if cycle.peck.get() > 0.0 {
+    let depth = number(cycle.bottom.0);
+    let r = number(cycle.retract.0);
+    let mut line = if let Some(peck) = cycle.peck {
         format!(
             "G98 G83 X{} Y{} Z{depth} R{r} Q{}",
             number(x),
             number(y),
-            number(cycle.peck.get())
+            number(peck.0)
         )
     } else {
         format!("G98 G81 X{} Y{} Z{depth} R{r}", number(x), number(y))
@@ -76,5 +48,4 @@ pub(super) fn write(
     // After `G80` the Z is the controller's: always write the safe height.
     w.at[2] = None;
     w.motion(true, [None, None, Some(safe)], None);
-    end
 }

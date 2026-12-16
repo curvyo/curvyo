@@ -1,7 +1,7 @@
 //! Mach4: as Mach3 without the dwell header note.
 
 use super::Dialect;
-use crate::gcode::rules::{
+use crate::cnc::rules::{
     ArcWords, ChangeStyle, CommentStyle, DrillStyle, DwellUnit, LengthOffset, RESET, Rules, UNITS,
 };
 

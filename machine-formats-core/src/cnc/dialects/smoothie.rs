@@ -4,9 +4,7 @@
 //! probe words are GRBL's (`G38.2`, `G10 L20 P0`).
 
 use super::Dialect;
-use crate::gcode::rules::{
-    ArcWords, ChangeStyle, CommentStyle, DrillStyle, DwellUnit, Rules, UNITS,
-};
+use crate::cnc::rules::{ArcWords, ChangeStyle, CommentStyle, DrillStyle, DwellUnit, Rules, UNITS};
 
 pub(super) const FACTS: Dialect = Dialect {
     key: "smoothie",

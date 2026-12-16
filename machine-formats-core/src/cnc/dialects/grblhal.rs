@@ -1,7 +1,7 @@
 //! grblHAL (criteria 84, 86): `M6` handled by the controller, no length offset.
 
 use super::Dialect;
-use crate::gcode::rules::{
+use crate::cnc::rules::{
     ArcWords, ChangeStyle, CommentStyle, DrillStyle, DwellUnit, LengthOffset, RESET, Rules, UNITS,
 };
 

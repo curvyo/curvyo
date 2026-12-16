@@ -3,27 +3,25 @@
 
 use std::f64::consts::TAU;
 
-use super::Writer;
-use crate::profile_toolpath::FLATTEN_TOLERANCE_MM;
-use crate::work::WorkPoint;
+use super::{FLATTEN_TOLERANCE_MM, Writer};
 
 impl Writer {
     /// `G1` lines from the written position to `to` along the arc around `centre`; the last line
     /// ends exactly on `to`.
     pub(super) fn chords(
         &mut self,
-        to: WorkPoint,
-        centre: WorkPoint,
+        to: [f64; 3],
+        centre: [f64; 2],
         clockwise: bool,
         feed: Option<f64>,
     ) {
         #[allow(clippy::cast_precision_loss)] // exact: micrometres far below 2^53
         let mm = |v: Option<i64>| v.unwrap_or(0) as f64 / 1000.0;
         let from = [mm(self.at[0]), mm(self.at[1]), mm(self.at[2])];
-        let (cx, cy) = (centre.x(), centre.y());
+        let (cx, cy) = (centre[0], centre[1]);
         let r = (from[0] - cx).hypot(from[1] - cy);
         let a0 = (from[1] - cy).atan2(from[0] - cx);
-        let a1 = (to.y() - cy).atan2(to.x() - cx);
+        let a1 = (to[1] - cy).atan2(to[0] - cx);
         let mut sweep = if clockwise {
             -(a0 - a1).rem_euclid(TAU)
         } else {
@@ -41,13 +39,13 @@ impl Writer {
             #[allow(clippy::cast_precision_loss)]
             let t = k as f64 / n as f64;
             let target = if k == n {
-                [to.x(), to.y(), to.z()]
+                to
             } else {
                 let a = a0 + sweep * t;
                 [
                     cx + r * a.cos(),
                     cy + r * a.sin(),
-                    from[2] + (to.z() - from[2]) * t,
+                    from[2] + (to[2] - from[2]) * t,
                 ]
             };
             self.motion(false, target.map(Some), feed);

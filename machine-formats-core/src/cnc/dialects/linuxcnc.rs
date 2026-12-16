@@ -1,7 +1,7 @@
 //! `LinuxCNC`: `G43` after `M6` and blending within the flattening tolerance.
 
 use super::Dialect;
-use crate::gcode::rules::{
+use crate::cnc::rules::{
     ArcWords, ChangeStyle, CommentStyle, DrillStyle, DwellUnit, LengthOffset, RESET, Rules, UNITS,
 };
 
