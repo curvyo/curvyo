@@ -126,7 +126,7 @@ jobs:
     name: frontend
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -235,7 +235,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v4
         with:
@@ -296,7 +296,7 @@ jobs:
       matrix:
         os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest","windows-latest","macos-latest"]' || '["ubuntu-latest"]') }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The debug build of the whole workspace (about 500 test binaries) fills the runner's disk;
       # rust-lld then dies with SIGBUS ("ld terminated with signal 7") while it writes a binary.
@@ -391,7 +391,7 @@ jobs:
     outputs:
       crates: ${{ steps.list.outputs.crates }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install the pinned Rust toolchain
         run: rustup show
       - id: list
@@ -409,7 +409,7 @@ jobs:
     name: dependency edges (sync)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install the pinned Rust toolchain
         run: rustup show
       - name: Assert the curvyo dependencies of crypto-core, account-core, sync-core and sync-server
@@ -450,7 +450,7 @@ jobs:
     name: dependency edges (image models)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install the pinned Rust toolchain
         run: rustup show
       - name: Assert who depends on curvyo-imageai-core
@@ -524,7 +524,7 @@ jobs:
       matrix:
         crate: ${{ fromJSON(needs.discover-core-crates.outputs.crates) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install the pinned Rust toolchain
         run: rustup show
@@ -609,7 +609,7 @@ jobs:
       # factor; locally it is unset (1.0) and the spec values apply unchanged.
       CURVYO_BUDGET_FACTOR: "1.6"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install the pinned Rust toolchain
         run: rustup show
@@ -698,7 +698,7 @@ jobs:
     name: boolean golden results (wasm32)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install the pinned Rust toolchain
         run: rustup show
@@ -740,7 +740,7 @@ jobs:
     name: cargo deny
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install the pinned Rust toolchain
         run: rustup show
@@ -761,7 +761,7 @@ jobs:
     name: cargo doc
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install Tauri's Linux system libraries
         run: |
