@@ -1068,6 +1068,9 @@ export interface EditorSession {
   clipboardHeld: () => HeldCopy;
   /** An item of the canvas menu's Edit group, the act of its key (`0178`). */
   pressEditItem: (act: EditAct) => void;
+  /** The canvas menu opens over the canvas (Select and Node tools, `0178`): ends the right
+   * press and keeps the point a Paste from the menu lands at. */
+  onCanvasMenuOpen: (event: { clientX: number; clientY: number; button: number }) => void;
   onKeyUp: (event: React.KeyboardEvent<HTMLDivElement>) => void;
   /** New and Close: swaps in a brand-new, empty session. Resolves once it is attached. */
   newProject: () => Promise<void>;
@@ -3223,6 +3226,20 @@ export function useEditorSession(
     ],
   );
 
+  /** Where the canvas menu was opened by a right press, in canvas pixels; `null` from the keys. */
+  const menuPointRef = useRef<{ x: number; y: number } | null>(null);
+  const onCanvasMenuOpen = useCallback(
+    (event: { clientX: number; clientY: number; button: number }) => {
+      // Shift+F10 and the Menu key open the menu with button 0: no point, Paste acts as Ctrl+V.
+      menuPointRef.current = event.button === 2 ? canvasPoint(event) : null;
+      // The right press reached the tool as a press and its release goes to the menu: ending it
+      // keeps the session from ignoring the menu's items as keys during a drag. A right-click
+      // changes no selection (`0178` criterion 7), so nothing is lost.
+      onPointerCancelRef.current();
+    },
+    [canvasPoint],
+  );
+  const onPointerCancelRef = useRef<() => void>(() => {});
   const onPointerCancel = useCallback(() => {
     markPressRef.current = null;
     pencilRef.current.reset();
@@ -3232,6 +3249,7 @@ export function useEditorSession(
     syncFromSession();
   }, [syncFromSession]);
 
+  onPointerCancelRef.current = onPointerCancel;
   const dismissEditHint = useCallback(() => setEditHint(null), []);
   const closeWidthEntry = useCallback(() => {
     setWidthEntry(null);
@@ -3442,6 +3460,12 @@ export function useEditorSession(
       const letter = act === "copy" ? "c" : act === "duplicate" ? "d" : "v";
       if (act === "copy") {
         session.set_copy_marker(newCopyMarker());
+      }
+      // Ctrl+V centres the paste on the pointer over the canvas (`0175` A1); the pointer left the
+      // canvas for the menu, so the menu's Paste lands where the menu was opened.
+      const menuPoint = menuPointRef.current;
+      if (letter === "v" && menuPoint) {
+        session.pointer_hover(menuPoint.x, menuPoint.y, false, false, false);
       }
       const outcome = session.key_down(
         letter,
@@ -3964,6 +3988,7 @@ export function useEditorSession(
     afterClipboardPaste,
     clipboardHeld,
     pressEditItem,
+    onCanvasMenuOpen,
     onKeyUp,
     newProject,
     openProject,
