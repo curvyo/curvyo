@@ -99,7 +99,7 @@ function GridFields({ row, grid, api, locked }: { row: FixtureRow; grid: NonNull
     ["right", "Right"],
   ];
   return (
-    // Every field fills the row, so nothing leaves the 280 px panel; Origin X over Origin Y
+    // Every field fills the row, so nothing leaves the 290 px panel; Origin X over Origin Y
     // (customer, 2026-11-16).
     <div className="flex flex-col gap-1.5 pb-1">
       <NumberField fill readOnly={locked} label="Spacing" unit="mm" value={grid.spacingMm} onCommit={(mm) => api.setLength(row.id, "spacing_mm", mm)} />

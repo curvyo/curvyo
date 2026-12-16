@@ -162,7 +162,7 @@ interface PropertiesPanelProps {
 /**
  * The right-docked properties panel (`specs/0007-stroke-and-fill-styling` criteria 38, 39;
  * `specs/0051-sidebar-and-no-menu/` criteria 1 to 14): a 32 px strip of icon tabs on the edge next
- * to the canvas and, to its right, the 280 px body, full height down to the status bar, a sibling of
+ * to the canvas and, to its right, the 290 px body, full height down to the status bar, a sibling of
  * the canvas region and never an overlay. The collapse control in the strip hides the body; the
  * strip stays. A hidden body is out of the tab order and the canvas region takes its width; the
  * document does not move on screen because the resize keeps the view's top-left origin.
@@ -589,7 +589,7 @@ export function PropertiesPanel({
             returnFocus();
           }
         }}
-        className="properties-panel flex h-full w-[280px] flex-col overflow-hidden bg-[var(--panel-bg)] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--editor-accent)]"
+        className="properties-panel flex h-full w-[290px] flex-col overflow-hidden bg-[var(--panel-bg)] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--editor-accent)]"
       >
         <AccountStatus text={account.status} />
         <div className="box-content flex h-6 shrink-0 items-center justify-between gap-2 px-3 pt-3 pb-2">

@@ -28,7 +28,9 @@ export function AdjustStrength({ value, onHold, onCancel, onSet, onReturnFocus }
         value={value}
         track={STRENGTH_TRACK}
         unit="%"
-        width={244}
+        // 228 px: the picture block inside an unfolded operation row is narrower than the panel's
+        // column; the field fits beside the list's scrollbar (customer review of slice 6).
+        width={228}
         range={STRENGTH_MESSAGE}
         parse={parseStrength}
         onShow={onHold}

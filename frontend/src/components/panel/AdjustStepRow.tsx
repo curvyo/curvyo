@@ -249,7 +249,7 @@ export function AdjustStepRow(props: RowProps) {
         )}
       </div>
       {props.unfolded && !row.unknown ? (
-        <div data-adjust-body="" className="ml-5 mt-0.5 mb-2 flex w-[228px] flex-wrap gap-1">
+        <div data-adjust-body="" className="ml-4 mt-0.5 mb-1 flex w-[228px] max-w-[calc(100%-16px)] flex-wrap gap-1">
           {row.kind === "levels" ? (
             <LevelsGraph
               row={row}
