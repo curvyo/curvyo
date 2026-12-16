@@ -291,7 +291,9 @@ selection never unfolds an operation row or switches tabs.
 - P20. The summary's Grey has no range ("Laser (auto) · Grey"): the range is the operation's
   (Lowest power to Power), and the pointer has no operation.
 - P21. The jump uses `activate_page_in_place` (no pan) and the reveal of a check button (an
-  unfolded row stays unfolded).
+  unfolded row stays unfolded); the host then selects, scrolls and focuses as a check's button.
+- P22. Inside a row the group uses the row's operation even when the pane picks another; the pane
+  shows its own pick (criterion 35).
 
 ## Changed tests (slice 4)
 - `image_adjust/tests.rs` c1, c27, c12 and `tests/acceptance_0135_tester.rs` c27: the state line is
@@ -306,7 +308,16 @@ selection never unfolds an operation row or switches tabs.
   and assert "Not engraved yet".
 
 ## Not built (open points)
-- Criterion 38: the full Tab walk is not tested in a browser; the accent bar still runs the full
-  row height (P11 "ends at the part's hairline"); Crop on the canvas is not yet hidden for a
-  placed-page member (the row carries `placed`; the Crop row still offers it).
-- The pane's operation follows a canvas-selection opening only after the next press or unfold.
+- Criterion 38: the full Tab walk and the consent cancel on folding (the toggle's unmount
+  dismisses it, as built in slice 2) are not tested in a browser.
+- Criterion 34: a row opened by a canvas selection is not scrolled into view; the output group's
+  check button (`reveal_operation_row`) does not run the unfold order.
+- P11: the accent bar still runs the full row height; Crop on the canvas is not yet hidden for a
+  placed-page member (the row carries `placed`).
+- Criterion 32 deviation (P20): the summary's Grey has no range ("Grey", not "Grey 10–35 %").
+- Cost: `adjust_target` now reads the unfolded Image row's leaves (cached) and statuses on each
+  call; the pointer reads every other laser page's leaves uncached on each sync. Memoise
+  `page_pictures` per drawing read if a CPU-time test or the demo shows it.
+- `operations/view_json.rs` is 505 lines (+6 for the `pictures` field), to justify in the PR.
+- Public API for the architect: `curvyo_laser_core::job::dither_short_name`,
+  `curvyo_ui_core::{picture_summary, SummaryFacts, SummaryOwner}`.

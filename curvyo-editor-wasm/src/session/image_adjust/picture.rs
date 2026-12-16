@@ -174,19 +174,37 @@ impl crate::session::Session {
         found.into_iter().map(|(_, op)| op).collect()
     }
 
-    /// The operation whose Interval the group and Make editable use: the Before and after pick
-    /// when it is one of `operations` (an opened picture row picks its own, `specs/cb8k`
-    /// criterion 35), else the open row's, else the first (criteria 29, 60).
+    /// The operation the Before and after pane shows: its pick when it is one of `operations`,
+    /// else the open picture row's (`specs/cb8k` criterion 35), else the first (criteria 11, 60).
     pub(super) fn shown_operation<'a>(
         &self,
         operations: &'a [PictureOperation],
     ) -> Option<&'a PictureOperation> {
-        let picked = self.image_adjust.pane.operation;
         let row = self.open_picture_row().map(|(op, _)| op);
-        operations
-            .iter()
-            .find(|op| Some(op.id) == picked)
-            .or_else(|| operations.iter().find(|op| Some(op.id) == row))
+        let order = [self.image_adjust.pane.operation, row];
+        Self::first_of(operations, order)
+    }
+
+    /// The operation whose Interval the group and Make editable use: the open picture row's
+    /// (`specs/cb8k` criterion 35), else the pane's pick, else the first (criteria 29, 60).
+    pub(super) fn group_operation<'a>(
+        &self,
+        operations: &'a [PictureOperation],
+    ) -> Option<&'a PictureOperation> {
+        let row = self.open_picture_row().map(|(op, _)| op);
+        let order = [row, self.image_adjust.pane.operation];
+        Self::first_of(operations, order)
+    }
+
+    /// The first of `order` that is one of `operations`, else the first of them.
+    fn first_of(
+        operations: &[PictureOperation],
+        order: [Option<NodeId>; 2],
+    ) -> Option<&PictureOperation> {
+        order
+            .into_iter()
+            .flatten()
+            .find_map(|id| operations.iter().find(|op| op.id == id))
             .or_else(|| operations.first())
     }
 
@@ -194,7 +212,7 @@ impl crate::session::Session {
     pub(super) fn shown_interval_um(&self) -> u32 {
         self.adjust_target().map_or(UNASSIGNED_INTERVAL_UM, |id| {
             let operations = self.picture_operations(id);
-            self.shown_operation(&operations)
+            self.group_operation(&operations)
                 .map_or(UNASSIGNED_INTERVAL_UM, |op| op.interval_um)
         })
     }

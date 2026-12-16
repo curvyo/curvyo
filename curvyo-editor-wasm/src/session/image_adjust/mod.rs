@@ -387,7 +387,7 @@ impl super::Session {
         let done = self.write_adjustments(&write);
         if done {
             let operations = self.picture_operations(target);
-            let shown = self.shown_operation(&operations);
+            let shown = self.group_operation(&operations);
             self.image_adjust.notice = make_editable_notice(
                 operations.len(),
                 shown.map_or("", |op| op.name.as_str()),

@@ -52,6 +52,8 @@ interface StyleSectionProps {
   adjust: AdjustmentsApi;
   /** The Parameters row of a clone of a sketch (`specs/0099-sketch-pages`). */
   sketchInstance: SketchInstanceApi;
+  /** The pointer's jump: the picture's row on the laser page (`specs/cb8k` criterion 37). */
+  onShowPicture: () => void;
   onReturnFocus: () => void;
 }
 
@@ -62,10 +64,10 @@ interface StyleSectionProps {
  * `0043`). Every value comes from the session; every
  * control sends one command back.
  */
-export function StyleSection({ panel, gradient, clones, adjust, sketchInstance, onReturnFocus }: StyleSectionProps) {
+export function StyleSection({ panel, gradient, clones, adjust, sketchInstance, onShowPicture, onReturnFocus }: StyleSectionProps) {
   // `specs/cb8k` slice 4: the group lives on the laser page's Image row; here only its pointer.
   const adjustments = adjust.pointer ? (
-    <AdjustmentsPointer pointer={adjust.pointer} onShow={() => void adjust.showInOperations()} />
+    <AdjustmentsPointer pointer={adjust.pointer} onShow={onShowPicture} />
   ) : null;
   const body = useRef<HTMLDivElement>(null);
   const { focusRequest, panelNotice } = clones;
