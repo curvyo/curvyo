@@ -2,11 +2,23 @@
 // block's view as the group session describes it, the pairing view, and the actions.
 
 import type { AddressChangeApi } from "@/hooks/useAddressChange";
+import type { RecoveryApi } from "@/hooks/useRecoveryCode";
+import type { RestoreApi } from "@/hooks/useRestoreDevices";
 import type { CopyDecision, OfferedWorkspace } from "@/hooks/useSyncedWorkspaces";
 import type { AccessView, GraceView } from "@/lib/cloudAccess";
 import type { LibrarySyncView } from "@/lib/librarySyncView";
 import type { FontFamily } from "@/lib/textText";
+import { syncedDeviceCount } from "@/lib/recoveryCode";
 import { devices_synced_header } from "@/wasm-bindings/curvyo_editor_wasm.js";
+
+/** The recovery code's row under the device list (`specs/yccg-cloud` ux-notes 17.2). */
+export interface RecoveryRow {
+  member: string;
+  /** "Made 15 Dec 2026" or "Used 16 Dec 2026 for Firefox". */
+  line: string;
+  /** The accessible name. */
+  name: string;
+}
 
 /** One synced workspace's line under a row (ux-notes 2.1, criterion 22). */
 export interface DeviceDetail {
@@ -72,6 +84,12 @@ export interface DevicesView {
    * `cloud_access_text::GROUP_DELETED_ALERT`, until OK (b2b UX review M1). */
   deleted?: boolean;
   rows: DeviceRow[];
+  /** The recovery codes of the group, under the list; not devices, not counted. */
+  recovery?: RecoveryRow[];
+  /** Every recovery code member this device has seen, removed or not (hex): workspaces still list it. */
+  codes?: string[];
+  /** The group's admin set was restored (ADR 0040 decision 8): no code can be made. */
+  frozen?: boolean;
   count: string;
   workspaces: GroupWorkspace[];
   /** "Key renewal pending for 2 workspaces", or "" (criterion 27). */
@@ -178,6 +196,8 @@ export interface DevicesApi {
   leftIds: string[];
   /** The member ids of my devices (the own group for the second-admin line), empty without one. */
   ownMembers: string[];
+  /** The recovery codes of the group (hex member ids), also removed ones: no device, no person. */
+  ownCodes: string[];
   /** "Uploading..." or "Stopping..." while a switch runs. */
   switching: "" | "on" | "off" | "leave";
   /** Why the last switch failed, or empty: the switch row shows the alert with Try again. */
@@ -210,6 +230,13 @@ export interface DevicesApi {
   /** Joins the group a passkey backup named, with the restored identity (ADR 0040 decision 13):
    * the joiner's path of pairing, without a pairing. */
   restoreGroup: (server: string, room: string, label: string) => Promise<void>;
+  /** Links every backup record this device holds a write key for to the signed-in account, once
+   * per record, account and session (ux-notes 17.6); silent. `again` forgets what was linked. */
+  linkBackups: (again: boolean) => void;
+  /** The group's recovery code: the row, Make, New, Remove (`specs/yccg-cloud` b4). */
+  recovery: RecoveryApi;
+  /** Restore my devices in a browser without a group. */
+  restore: RestoreApi;
 }
 
 
@@ -218,17 +245,21 @@ export function myDeviceIds(devices: DevicesApi | undefined): Set<string> {
   return new Set(devices?.openSynced && devices.view && !devices.view.removed ? devices.view.rows.map((row) => row.member) : []);
 }
 
-/** "Synced, 2 devices" for a synced workspace every member of which is one of my devices, connected
- * and not receiving (0096 ux-notes 5.3 and 6.1); `undefined` otherwise (the `0095` text stays). */
+/** "Synced, 2 devices" for a synced workspace every member of which is one of my devices or my
+ * recovery code, connected and not receiving (0096 ux-notes 5.3 and 6.1; the code is the maker's
+ * and no device of the count, b4a UX fourth pass M5); `undefined` otherwise (the `0095` text stays). */
 export function syncedHeader(
   devices: DevicesApi | undefined,
   view: { online?: boolean; participants: { self: boolean; member: string }[]; workspace?: { receiving?: string | null } | null },
 ): string | undefined {
-  const mine = myDeviceIds(devices);
-  const allMine = view.participants.length > 0 && view.participants.every((p) => p.self || mine.has(p.member));
-  return mine.size > 0 && allMine && view.online && !view.workspace?.receiving
-    ? devices_synced_header(view.participants.length)
-    : undefined;
+  const count = syncedDeviceCount({
+    mine: myDeviceIds(devices),
+    codes: devices?.ownCodes ?? [],
+    participants: view.participants,
+    online: view.online,
+    receiving: Boolean(view.workspace?.receiving),
+  });
+  return count === undefined ? undefined : devices_synced_header(count);
 }
 
 /**

@@ -10,6 +10,9 @@ import type { CollaborationApi } from "@/hooks/useCollaboration";
 import type { EditorSession } from "@/hooks/useEditorSession";
 import type { WorkspaceApi } from "@/hooks/useWorkspace";
 import { useFontSync } from "@/hooks/useFontSync";
+import { useRecoveryCode } from "@/hooks/useRecoveryCode";
+import { useRestoreDevices } from "@/hooks/useRestoreDevices";
+import { forgetLinks, linkHeldRecords } from "@/lib/backupLinks";
 import { type OfferedWorkspace, useSyncedWorkspaces } from "@/hooks/useSyncedWorkspaces";
 import type { WorkspaceSyncApi } from "@/hooks/useWorkspaceSync";
 import { type DevicesApi, type DevicesView, type LibrarySyncApi, type PairingView, type SyncedFolder, keepLastWord, ownLabelToKeep, plainDevicesView } from "@/lib/devicesApi";
@@ -31,6 +34,7 @@ import { type StallWatch, lookAt, startWatch } from "@/lib/stallWatch";
 import { mintPeerId, wasmLoaded, wasmReady } from "@/lib/editorSession";
 import { addressTexts, useAddressChange } from "@/hooks/useAddressChange";
 import { startGroup } from "@/lib/groupStart";
+import { quietRefusal } from "@/lib/restoreSteps";
 import { prepareGroup, relayCredentials, sessionWatch } from "@/lib/relayCredentialState";
 import { relaySocketFor } from "@/lib/relaySocket";
 import { SyncTransport, type SyncSessionPort } from "@/lib/syncTransport";
@@ -46,6 +50,7 @@ import {
   membership_word,
   devices_synced_folder_refusal,
   normalize_server_address,
+  workspace_not_admitted_text,
 } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 const TICK_MS = 50;
@@ -151,6 +156,7 @@ export function useDevices(
 ): DevicesApi {
   const { getSession } = editor;
   const showNotice = editor.showHistoryNotice;
+  const showQueued = editor.showQueuedNotice;
   const refs = useRef({ collab, workspace, workspaceSync });
   useEffect(() => {
     refs.current = { collab, workspace, workspaceSync };
@@ -227,6 +233,8 @@ export function useDevices(
 
   /** `stopSyncing`, defined below: the background workspaces call it for a deleted room. */
   const stopSyncingRef = useRef<(id: string, name: string) => void>(() => undefined);
+  /** Whether a restore runs or its cut-off line stands, for the notices of the background workspaces. */
+  const restoreStateRef = useRef({ running: false, partly: false });
   const synced = useSyncedWorkspaces({
     group: () => groupRef.current,
     record: recordRef,
@@ -235,7 +243,14 @@ export function useDevices(
     },
     label: () => refs.current.collab.name,
     keys: (room) => refs.current.collab.deviceKeys(room, () => undefined),
-    notice: (text, alert) => showNotice(text, alert ? 8000 : 5000, "canvas", alert ? "alert" : "status"),
+    notice: (text, alert) => {
+      // The relay refuses the rooms a restore has not added this browser to yet: not an alert
+      // while the restore runs or its cut-off line says what is missing (b4a UX review 2, m3).
+      if (alert && quietRefusal(text, wasmLoaded() ? workspace_not_admitted_text() : "", restoreStateRef.current)) {
+        return;
+      }
+      showNotice(text, alert ? 8000 : 5000, "canvas", alert ? "alert" : "status");
+    },
     openId: openWorkspaceId,
     workspaceOpen: () => refs.current.workspace.open,
     openSession: getSession,
@@ -677,7 +692,7 @@ export function useDevices(
           }
         }
         for (let notice = group.take_notice(); notice !== ""; notice = group.take_notice()) {
-          showNotice(notice, 5000, "canvas", "status");
+          showQueued(notice, 5000);
         }
         if (linkPendingRef.current) {
           const word = group.take_link_outcome();
@@ -761,7 +776,7 @@ export function useDevices(
       window.removeEventListener("online", onOnline);
       window.removeEventListener("focus", onFocus);
     };
-  }, [attachGroup, pumpFonts, getSession, persist, readLibrary, reconcileOpen, retryNow, reviveGroup, showNotice]);
+  }, [attachGroup, pumpFonts, getSession, persist, readLibrary, reconcileOpen, retryNow, reviveGroup, showNotice, showQueued]);
 
   /** OK on the deleted-group alert: the dead group is let go, every local file stays. */
   const dismissDeleted = useCallback(() => {
@@ -889,6 +904,16 @@ export function useDevices(
     },
     [askPersist, attachGroup, deviceName, identity],
   );
+
+  const linkBackups = useCallback((again: boolean) => {
+    const group = groupRef.current;
+    if (again) {
+      forgetLinks();
+    }
+    if (group) {
+      void linkHeldRecords(group.server(), group).catch(() => undefined);
+    }
+  }, []);
 
   const pair = useCallback(() => {
     const attempt = pairingRef.current;
@@ -1225,6 +1250,23 @@ export function useDevices(
       }
     },
   });
+  const recovery = useRecoveryCode({
+    group: () => groupRef.current,
+    drain: () => groupTransport.current?.drain(),
+    view,
+    plainGroup: address.groupPlain !== "",
+  });
+  const restore = useRestoreDevices({
+    identity,
+    deviceName,
+    server: collab.server,
+    view,
+    restoreGroup,
+    onProgress: () => syncedRef.current.networkBack(),
+  });
+  useEffect(() => {
+    restoreStateRef.current = { running: restore.running, partly: restore.cutOff };
+  });
   const openId = collab.view.workspace && !collab.view.workspace.joining ? collab.view.workspace.id : "";
   const openSynced = view !== null && openId !== "" && view.workspaces.some((w) => w.id === openId && w.on);
   const otherNames = view ? view.rows.filter((row) => !row.own).map((row) => row.label) : [];
@@ -1262,6 +1304,7 @@ export function useDevices(
     stopSyncing,
     leftIds: view ? view.workspaces.filter((w) => w.left).map((w) => w.id) : [],
     ownMembers: view && !view.removed ? view.rows.map((row) => row.member).filter((m) => m !== "") : [],
+    ownCodes: view && !view.removed ? (view.codes ?? []) : [],
     switching,
     switchFailure,
     otherNames,
@@ -1278,6 +1321,9 @@ export function useDevices(
     browserLines,
     library,
     restoreGroup,
+    linkBackups,
+    recovery,
+    restore,
     address,
   };
 }

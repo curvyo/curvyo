@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { EMPTY_QUEUE, lineEnded, offerLine, otherTookSlot, type QueuedLine } from "@/lib/noticeQueue";
 import { refuseViewOnly } from "@/lib/viewOnlyStore";
 import { useBusyWindow } from "@/hooks/useRailCommands";
 import {
@@ -53,6 +54,9 @@ export interface HistoryApi {
     kind?: "status" | "alert",
     at?: { x: number; y: number },
   ) => void;
+  /** Shows a status about the group (a device added or removed, "Back online."): it never replaces
+   * another of its kind, each one waits and is shown its full time (b4a UX fourth pass, M7). */
+  showQueuedNotice: (text: string, ms?: number) => void;
   /** Re-reads the names of the next undo and redo. Call after any change of the session. */
   refresh: () => void;
   /** Runs an undo or redo from a button; `source` says where the notice shows. */
@@ -132,6 +136,22 @@ export function useHistory(
   }, [onChange, onApplied]);
   useBusyWindow(busy);
 
+  const queue = useRef(EMPTY_QUEUE);
+  const putLine = useCallback((line: QueuedLine) => {
+    counter.current += 1;
+    setNotice({ id: counter.current, text: line.text, ms: line.ms, source: "canvas", kind: "status" });
+  }, []);
+  const showQueuedNotice = useCallback(
+    (text: string, ms?: number) => {
+      const offer = offerLine(queue.current, { text, ms: ms ?? noticeDurationMs(text) }, Date.now());
+      queue.current = offer.queue;
+      if (offer.show) {
+        putLine(offer.show);
+      }
+    },
+    [putLine],
+  );
+
   const showNotice = useCallback(
     (
       text: string,
@@ -140,6 +160,7 @@ export function useHistory(
       kind: "status" | "alert" = "status",
       at?: { x: number; y: number },
     ) => {
+      queue.current = otherTookSlot(queue.current);
       counter.current += 1;
       setNotice({ id: counter.current, text, ms: ms ?? noticeDurationMs(text), source, kind, at });
     },
@@ -154,9 +175,18 @@ export function useHistory(
       return undefined;
     }
     const id = notice.id;
-    const timer = window.setTimeout(() => setNotice((current) => (current?.id === id ? null : current)), notice.ms);
+    const timer = window.setTimeout(() => {
+      // What waits in the queue follows the notice that ended.
+      const next = lineEnded(queue.current, Date.now());
+      queue.current = next.queue;
+      if (next.show) {
+        putLine(next.show);
+      } else {
+        setNotice((current) => (current?.id === id ? null : current));
+      }
+    }, notice.ms);
     return () => window.clearTimeout(timer);
-  }, [notice]);
+  }, [notice, putLine]);
 
   /** A record that could not be written back after an undo or redo (`specs/0028` ux-notes 13). */
   const showMaterialFailure = useCallback(
@@ -365,6 +395,7 @@ export function useHistory(
     busy,
     names,
     showNotice,
+    showQueuedNotice,
     refresh,
     press,
     wipe,

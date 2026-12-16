@@ -19,10 +19,13 @@ import { addressTexts } from "@/hooks/useAddressChange";
 import type { CollaborationApi } from "@/hooks/useCollaboration";
 import type { DevicesApi } from "@/hooks/useDevices";
 import type { MakeWorkspaceApi } from "@/hooks/useMakeWorkspace";
+import { useKeyBackup } from "@/hooks/useKeyBackup";
+import { restoreEntry } from "@/lib/recoveryCode";
 import type { MembershipApi } from "@/hooks/useMembership";
 import { useServerDelete } from "@/hooks/useServerDelete";
 import type { WorkspaceSyncApi } from "@/hooks/useWorkspaceSync";
 import { myDeviceIds } from "@/lib/devicesApi";
+import { ENTER_A_NAME, foreignParticipants, recoveryMemberIds, sessionNeeded } from "@/lib/recoveryCode";
 import type { GraceView } from "@/lib/cloudAccess";
 import { cloudLineOf } from "@/lib/cloudLine";
 import { frozenWarning } from "@/lib/frozenWarning";
@@ -123,6 +126,15 @@ function MakeWorkspaceBlock({ make }: { make: MakeWorkspaceApi }) {
  */
 export function ShareTab({ account, link, collab, onReturnFocus, workspace, desktop, makeWorkspace, visible, devices, membership }: ShareTabProps) {
   const { view } = collab;
+  // The passkey backup is the page's one (its Use a passkey sits in the Restore form too), and
+  // Restore my devices has one entry: the Account block's row or My devices (ux-notes 17.1).
+  const backup = useKeyBackup(devices);
+  const restoreWhere = restoreEntry({
+    desktop,
+    inGroup: devices?.view != null && !devices.view.removed,
+    signedIn: account?.view?.me.signedIn === true,
+    accountLinked: typeof account?.view?.linkedGroup === "string",
+  });
   const workspaceView = view.workspace ?? null;
   // A render body: the module may not be loaded yet.
   const server = normalizedAddress(collab.server);
@@ -161,13 +173,13 @@ export function ShareTab({ account, link, collab, onReturnFocus, workspace, desk
         : collab.reach === "unreachable"
         ? "Cannot reach the server."
         : collab.name === ""
-          ? "Enter a name."
+          ? ENTER_A_NAME
           : "";
   // My own devices among the participants of a synced workspace (0096 ux-notes 6.1).
   const myDevices = myDeviceIds(devices);
-  const others = view.participants.filter((p) => !p.self && !myDevices.has(p.member)).map((p) => p.label);
+  const others = foreignParticipants(view.participants, myDevices, devices?.ownCodes ?? []).map((p) => p.label);
   const participantList =
-    view.participants.length > 0 ? <ParticipantList view={view} myDevices={myDevices} membership={membership} /> : null;
+    view.participants.length > 0 ? <ParticipantList view={view} myDevices={myDevices} codes={recoveryMemberIds(devices?.view)} membership={membership} /> : null;
   // A stored plain address is a standing state of the workspace block, above the people.
   const plainNotice =
     devices && devices.address.workspacePlain !== "" ? (
@@ -258,7 +270,19 @@ export function ShareTab({ account, link, collab, onReturnFocus, workspace, desk
             serverField
           )
         )}
-        {account ? <AccountBlock account={account} link={link} address={desktop ? server : ""} grace={browserGrace(devices)} groupDeleted={devices?.view?.deleted === true} /> : null}
+        {account ? <AccountBlock account={account} link={link} address={desktop ? server : ""} grace={browserGrace(devices)}
+            groupDeleted={devices?.view?.deleted === true}
+            restore={
+              restoreWhere === "account" && devices?.restore
+                ? {
+                    api: devices.restore,
+                    backup,
+                    server: collab.server,
+                    joinFocus: () => document.querySelector<HTMLElement>("[data-join-open]")?.click(),
+                  }
+                : undefined
+            }
+          /> : null}
         <SettingField
           key={collab.name}
           label="Name shown to others"
@@ -362,6 +386,13 @@ export function ShareTab({ account, link, collab, onReturnFocus, workspace, desk
           onReturnFocus={onReturnFocus}
           frozenWarning={devices.openSynced ? frozenWarning(membership.frozen) : ""}
           cloudLine={cloudLine}
+          backup={backup}
+          restoreWhere={restoreWhere}
+          sessionNeeded={sessionNeeded({
+            login: account?.view?.login,
+            signedIn: account?.view?.me.signedIn === true,
+            graceRunning: devices.view?.grace != null,
+          })}
         />
       ) : null}
 

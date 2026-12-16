@@ -14,6 +14,10 @@ import { GraceLine } from "@/components/panel/CloudAccessLines";
 import { DeleteAccountForm } from "@/components/panel/DeleteAccountForm";
 import { WaitingRow } from "@/components/panel/DesktopSignIn";
 import { LinkRow, LinkedWord } from "@/components/panel/LinkRow";
+import { RestoreFormView, RestoreOpener } from "@/components/panel/RestoreForm";
+import { restoreOpenerHidden } from "@/lib/restoreSteps";
+import type { KeyBackupApi } from "@/hooks/useKeyBackup";
+import type { RestoreApi } from "@/hooks/useRestoreDevices";
 import { SessionsSection } from "@/components/panel/SessionList";
 import type { AccountApi, AccountView } from "@/hooks/useAccount";
 import type { LinkApi } from "@/hooks/useLinkAccount";
@@ -44,6 +48,9 @@ interface ViewProps {
   onDelete?: (name: string, refocus: () => void) => void;
   /** Link to my account: the row, the word "Linked" and the group's name (ux-notes 15.2). */
   link?: LinkApi;
+  /** Restore my devices in a fresh signed-in browser (`specs/yccg-cloud` ux-notes 17.4): the row and
+   * its form at the Link row's slot; absent where the entry is My devices' or there is none. */
+  restore?: { api: RestoreApi; backup: KeyBackupApi; server: string; joinFocus: () => void };
   /** The cloud's grace for a signed-out browser (ux-notes 15.4): its end and Rust's sentence. */
   grace?: { view: GraceView; text: string } | null;
   /** My devices shows the deleted group: its alert says the account is gone, so the block adds
@@ -157,6 +164,7 @@ export function AccountBlockView({
   link,
   grace,
   groupDeleted,
+  restore,
 }: ViewProps) {
   const text = accountTexts();
   const me = view.me;
@@ -202,6 +210,13 @@ export function AccountBlockView({
             </p>
           </div>
           {link?.shown ? <LinkRow link={link} name={view.name} /> : null}
+          {restore ? (
+            restore.api.form && restore.api.form.where === "account" ? (
+              <RestoreFormView restore={restore.api} backup={restore.backup} server={restore.server} joinFocus={restore.joinFocus} />
+            ) : restoreOpenerHidden(restore.api.running, restore.api.joinedStatus) ? null : (
+              <RestoreOpener restore={restore.api} where="account" />
+            )
+          ) : null}
           {me.admin && !view.app ? (
             <a
               href="/#admin"
@@ -258,8 +273,10 @@ export function AccountBlock({
   grace,
   groupDeleted,
   address = "",
+  restore,
 }: {
   account: AccountApi;
+  restore?: ViewProps["restore"];
   link?: LinkApi;
   grace?: ViewProps["grace"];
   groupDeleted?: boolean;
@@ -325,6 +342,7 @@ export function AccountBlock({
       onDelete={account.deleteAccount}
       onCancel={account.cancel}
       sessions={{ address, ended: account.check }}
+      restore={restore}
     />
   );
 }

@@ -515,6 +515,11 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
     downloadText("curvyo-formats.toml", String(args?.text));
     return true;
   },
+  // The browser downloads the recovery code's text file; the desktop asks its save dialog.
+  save_recovery_code_file: (args) => {
+    downloadText(String(args?.name), String(args?.text));
+    return true;
+  },
   // The browser has no system fonts (`specs/0074-text-objects` criterion 16); its Curvyo fonts
   // are the files added in this browser, kept in IndexedDB (`specs/0075-font-library`
   // criterion 28).

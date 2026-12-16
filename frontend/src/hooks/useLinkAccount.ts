@@ -20,6 +20,7 @@ import {
   onLinkTick,
   openLink,
 } from "@/lib/linkAccount";
+import { linkDue, linkRunKey } from "@/lib/recoveryCode";
 import { relayCredentials } from "@/lib/relayCredentialState";
 import type { WasmSession } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
@@ -62,6 +63,8 @@ export function useLinkAccount(account: AccountApi, devices: DevicesApi, getSess
   const shown = linkShown(facts);
   const seen = useRef(0);
   const { check } = account;
+  /** The key the backup records were last linked under (`linkRunKey`). */
+  const lastLinked = useRef("");
 
   // The relay's answer to the group's `Link`.
   const outcome = devices.linkOutcome;
@@ -72,7 +75,9 @@ export function useLinkAccount(account: AccountApi, devices: DevicesApi, getSess
     seen.current = outcome.id;
     setState((now) => onLinkOutcome(now, outcome.word));
     if (outcome.word === "done") {
-      // The account's linked group changed: the word "Linked" and the cascade follow.
+      // The account's linked group changed: the word "Linked" and the cascade follow, and the
+      // backup records are linked again (ux-notes 17.6, "at Link to my account").
+      lastLinked.current = "";
       check();
     }
   }, [outcome, check]);
@@ -85,6 +90,25 @@ export function useLinkAccount(account: AccountApi, devices: DevicesApi, getSess
       linkRooms(getSession());
     }
   }, [linked, getSession]);
+
+  // The backup records the device holds join the account (UX review b4a Major 1): at Link to my
+  // account, once per signed-in session of a linked group, after a code was made or replaced.
+  const runKey = linkRunKey({
+    signedIn: facts.signedIn,
+    linked,
+    online: devices.view?.online === true,
+    room: facts.groupRoom,
+    codes: devices.recovery.rows.map((row) => row.member),
+  });
+  const { linkBackups } = devices;
+  useEffect(() => {
+    if (linkDue(runKey, lastLinked.current)) {
+      // A new key after Link to my account forgets what this session linked before.
+      const again = lastLinked.current === "";
+      lastLinked.current = runKey;
+      linkBackups(again);
+    }
+  }, [runKey, linkBackups]);
 
   // An answer that does not come in 30 s.
   const running = state.phase === "linking";

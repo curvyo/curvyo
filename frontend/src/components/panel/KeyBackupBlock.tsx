@@ -12,7 +12,6 @@ import { addressTexts } from "@/hooks/useAddressChange";
 import { useArm } from "@/hooks/useArm";
 import type { KeyBackupApi } from "@/hooks/useKeyBackup";
 import { key_backup_text } from "@/wasm-bindings/curvyo_editor_wasm.js";
-import { Button } from "@/components/ui/button";
 import { AlertLine } from "@/components/ui/notice";
 
 /** The busy line or the last run's sentence. */
@@ -88,38 +87,6 @@ export function KeyBackupRow({
       {backup.backedUp ? <ArmLines arm={arm} /> : null}
       <BackupLines backup={backup} />
     </div>
-  );
-}
-
-/** Restore with passkey, on a browser without a group; `reason` disables it like Join. */
-export function RestoreButton({
-  backup,
-  server,
-  reason,
-  reasonId,
-}: {
-  backup: KeyBackupApi;
-  server: string;
-  reason: string;
-  reasonId: string;
-}) {
-  if (!backup.available) {
-    return null;
-  }
-  const blocked = reason !== "" || backup.busy !== "";
-  return (
-    <Button icon={KeyRound}
-      aria-disabled={blocked}
-      aria-describedby={reason ? reasonId : undefined}
-       className="min-w-[176px]"
-      onClick={() => {
-        if (!blocked) {
-          backup.restore(server);
-        }
-      }}
-    >
-{key_backup_text("restore")}
-</Button>
   );
 }
 

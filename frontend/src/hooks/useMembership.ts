@@ -12,6 +12,7 @@ import type { WorkspaceApi } from "@/hooks/useWorkspace";
 import type { WorkspaceSyncApi } from "@/hooks/useWorkspaceSync";
 import type { DevicesApi } from "@/lib/devicesApi";
 import { readWorkspaceEnded } from "@/lib/endedMarker";
+import { ownGroupWithCodes, withoutCodeNotices } from "@/lib/recoveryCode";
 import { invoke } from "@/platform/host";
 import { type EndedMarker, parseEnded } from "@/lib/endedRecord";
 import {
@@ -122,17 +123,20 @@ export function useMembership(
   }, []);
 
   // The notices on every change of the share: against the admin set last shown here.
-  const ownGroup = JSON.stringify(devices.ownMembers);
+  const ownCodes = JSON.stringify(devices.ownCodes);
+  const ownGroup = JSON.stringify(ownGroupWithCodes(devices.ownMembers, devices.ownCodes));
   useEffect(() => {
     const session = getSession();
     if (!session || room === "") {
       setNotices([]);
       return;
     }
+    // The recovery codes count as no person in the Participants list and the counts.
+    session.set_recovery_members(ownCodes);
     const all = loadMembership(storage());
     const state = all[room] ?? EMPTY_ROOM;
     const previous = state.admins ? JSON.stringify(state.admins) : "";
-    const found = parseNotices(session.membership_notices_json(previous, ownGroup));
+    const found = withoutCodeNotices(parseNotices(session.membership_notices_json(previous, ownGroup)), JSON.parse(ownCodes) as string[]);
     const current = JSON.parse(session.share_admin_set_json() || "[]") as string[];
     const own = ownActRef.current;
     ownActRef.current = false;
@@ -158,7 +162,7 @@ export function useMembership(
         showNotice(membership_word(key), 5000, "canvas", "status");
       }
     }
-  }, [view, room, ownGroup, getSession, keep, showNotice]);
+  }, [view, room, ownGroup, ownCodes, getSession, keep, showNotice]);
 
   // A new room starts without a line.
   useEffect(() => setLine(null), [room]);

@@ -190,7 +190,7 @@ export function JoinEntry({
           : (workspace?.joinFolder.refusal ?? "");
   if (!open && !busy && !pairing && phase !== "refused") {
     return (
-      <Button icon={LogIn}  className="w-full" onClick={() => setOpen(true)}>
+      <Button icon={LogIn} data-join-open="" className="w-full" onClick={() => setOpen(true)}>
 {sharing_word("join")}
 </Button>
     );

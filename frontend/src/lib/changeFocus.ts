@@ -17,3 +17,88 @@ export function focusAfterForm(was: boolean, now: boolean, stillPlain: boolean):
 export function focusAfterDeletedAlert(was: boolean, now: boolean): "add" | "" {
   return was && !now ? "add" : "";
 }
+
+/** What the recovery code's focus rule looks at (`specs/yccg-cloud/ux-notes.md` 17.2, 17.3). */
+export interface RecoveryFocus {
+  open: boolean;
+  removing: boolean;
+  leaving: boolean;
+  /** The Recovery code rows shown. */
+  rows: number;
+  /** The last Remove was refused: its line stays, the code too. */
+  refused: boolean;
+  /** A Remove of this device started and its row has not left yet. */
+  pending: boolean;
+}
+
+/**
+ * The Make / New recovery code button takes the focus back: its form closed (Cancel, Escape,
+ * Save), or this device's Remove took the code out. The row leaves with the group's update and the
+ * removal flag ends with the record's deletion, in either order, so a Remove stays `pending` until
+ * the last row left (b4a UX review 2, M1). A refused Remove keeps the code and its line, Leave takes
+ * the code out on its way out of the group, and another device's removal is not this one's to
+ * answer: the focus stays.
+ */
+export function recoveryFocusStep(was: RecoveryFocus, now: Omit<RecoveryFocus, "pending">): { focus: boolean; pending: boolean } {
+  if (was.open && !now.open) {
+    return { focus: true, pending: false };
+  }
+  const pending = (was.pending || (now.removing && !now.leaving)) && !now.refused && !now.leaving;
+  if (pending && was.rows > 0 && now.rows === 0) {
+    return { focus: true, pending: false };
+  }
+  return { focus: false, pending };
+}
+
+/** Where the focus is relative to the own device row. */
+export type FocusSpot = "body" | "own-row" | "other";
+
+/** How long a restored browser keeps looking for its own row (ms). */
+const OWN_ROW_MS = 10_000;
+
+/**
+ * After a restore or a pairing the own row takes the focus (0096 4.4, ux-notes 17.5): the row is
+ * rebuilt when its member arrives and when its workspace lines come, which drops the focus to the
+ * page, so the focus is given again while it is on the page or on the row's Leave and the row's
+ * details button exists. The person moving it elsewhere ends the search (b4a UX review 2, M1).
+ */
+export function ownRowFocus(facts: {
+  pending: boolean;
+  active: FocusSpot;
+  targetExists: boolean;
+  targetIsActive: boolean;
+  /** The target is the details button, not Leave. */
+  targetIsDetails: boolean;
+  elapsedMs: number;
+}): { focus: boolean; pending: boolean } {
+  const { pending, active, targetExists, targetIsActive, targetIsDetails, elapsedMs } = facts;
+  if (!pending || active === "other" || elapsedMs > OWN_ROW_MS) {
+    return { focus: false, pending: false };
+  }
+  if (targetIsActive && targetIsDetails) {
+    return { focus: false, pending: false };
+  }
+  if (targetExists && !targetIsActive && (active === "body" || targetIsDetails)) {
+    return { focus: true, pending: true };
+  }
+  return { focus: false, pending: true };
+}
+
+/**
+ * The focus after the code-only form ("Use the recovery code") closed: the browser is a member
+ * already, so no pairing transition moves the focus, and the form (with the focused Restore) is
+ * gone; the own row takes it as after a first restore (b4a UX review 3, N1). Cancel and Escape
+ * close the form with no restore running and put the focus back on the button themselves.
+ */
+export function focusAfterCodeOnlyForm(was: boolean, now: boolean, running: boolean): "own-row" | "" {
+  return was && !now && running ? "own-row" : "";
+}
+
+/**
+ * The focus after Leave my devices went through: the row and its button are gone, so it goes to
+ * Add device, the first control of My devices in "Only this device" (b4a UX review 3, N4). A removal
+ * from another device shows its alert with OK and is not this device's act.
+ */
+export function focusAfterLeave(wasPaired: boolean, paired: boolean, removed: boolean): "add" | "" {
+  return wasPaired && !paired && !removed ? "add" : "";
+}

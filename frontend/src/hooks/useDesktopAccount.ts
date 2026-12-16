@@ -355,6 +355,9 @@ export function useDesktopAccount(address: string, signals: RecheckSignals): Acc
           busy,
           alert,
           ended: cloud.ended && !me.signedIn,
+          // The recovery code's record write needs a session on a required cloud, as in a browser
+          // (b4a UX review 3, N2): Make is greyed by the same rule.
+          login: cloud.login,
           still,
           signingOut,
           name: me.signedIn ? shownName : "",

@@ -9,14 +9,28 @@ import { useArm } from "@/hooks/useArm";
 import { EntryField } from "@/components/panel/EntryField";
 import { DecisionRow, PickWorkspaces } from "@/components/panel/DeviceChoices";
 import { CloudLineView } from "@/components/panel/CloudOriginParts";
-import { BackupLines, KeyBackupRow, PlainRestoreForm, RestoreButton } from "@/components/panel/KeyBackupBlock";
+import { BackupLines, KeyBackupRow, PlainRestoreForm } from "@/components/panel/KeyBackupBlock";
+import { RecoveryCodeButton, RecoveryCodeForm, RecoveryCodeRows } from "@/components/panel/RecoveryCodeBlock";
+import { PartlyArrived, RestoreFormView, RestoreOpener } from "@/components/panel/RestoreForm";
 import { OpenerBlock } from "@/components/panel/PairingBlocks";
 import { PlainAddressNotice } from "@/components/panel/PlainAddressNotice";
 import type { DevicesApi, DeviceRow } from "@/hooks/useDevices";
 import { addressTexts } from "@/hooks/useAddressChange";
-import { focusAfterDeletedAlert, focusAfterForm } from "@/lib/changeFocus";
+import {
+  type FocusSpot,
+  focusAfterCodeOnlyForm,
+  focusAfterDeletedAlert,
+  focusAfterForm,
+  focusAfterLeave,
+  ownRowFocus,
+  recoveryFocusStep,
+} from "@/lib/changeFocus";
+import { quietNotConnected, restoreOpenerHidden } from "@/lib/restoreSteps";
+import { reasonWithSession, restoreOpenerReason } from "@/lib/recoveryCode";
+import { focusSoon } from "@/lib/focusSoon";
 import type { CloudLine } from "@/lib/cloudLine";
 import { type KeyBackupApi, useKeyBackup } from "@/hooks/useKeyBackup";
+import { wasmLoaded } from "@/lib/editorSession";
 import {
   devices_browser_text,
   devices_removed_alert,
@@ -24,6 +38,7 @@ import {
   key_backup_text,
   library_word,
   membership_word,
+  recovery_code_text,
   sharing_word,
 } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { Button } from "@/components/ui/button";
@@ -47,6 +62,13 @@ interface MyDevicesBlockProps {
   /** On a cloud's origin where nothing of the cloud can work: the line that takes the place of
    * Add device and Restore with passkey (`specs/yccg-cloud/ux-notes.md` 5.2, 5.3). */
   cloudLine?: CloudLine | null;
+  /** The page's passkey backup, when the Share tab owns it (the Restore form uses it too). */
+  backup?: KeyBackupApi;
+  /** Where Restore my devices is offered (`specs/yccg-cloud` ux-notes 17.1): the Account block's row
+   * or here; `none` on a desktop. */
+  restoreWhere?: "account" | "devices" | "none";
+  /** A required cloud after the grace and no session on this device: Make is greyed (17.3). */
+  sessionNeeded?: boolean;
 }
 
 const GLYPH = { size: 16, strokeWidth: 1.5, absoluteStrokeWidth: true, "aria-hidden": true } as const;
@@ -151,7 +173,7 @@ function DeviceRowView({
           <button
             ref={first}
             type="button"
-            data-row-first={row.member || "own"}
+            data-row-first={row.own ? "own" : row.member}
             aria-expanded={open}
             className="flex min-w-0 flex-1 items-center gap-2 rounded-[5px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)]"
             onClick={() => setOpen(!open)}
@@ -180,11 +202,21 @@ function DeviceRowView({
                 {...arm.control}
                 ref={action}
                 type="button"
-                data-row-first={details.length > 0 ? undefined : row.member || "own"}
+                data-row-first={details.length > 0 ? undefined : row.own ? "own" : row.member}
                 aria-label={row.own ? "Leave my devices" : `Remove ${row.label}`}
                 className={`${BUTTON} w-7 ${arm.armed ? ARMED : `${OUTLINE} border-transparent`}`}
                 onClick={() =>
                   arm.press(() => {
+                    if (row.own && devices.recovery && devices.recovery.rows.length > 0) {
+                      // The last device takes the recovery code out first; the device leaves only
+                      // when that went through (ux-notes 17.3).
+                      void devices.recovery.removeBeforeLeave().then((refused) => {
+                        if (refused === "" && devices.leave() === "") {
+                          backup.forget();
+                        }
+                      });
+                      return "";
+                    }
                     const refusal = row.own ? devices.leave() : devices.remove(row.member);
                     if (refusal === "") {
                       if (row.own) {
@@ -225,6 +257,7 @@ function DeviceRowView({
         </ul>
       ) : null}
       <ArmLines arm={arm} />
+      {row.own && devices.recovery?.leaveAlert ? <AlertLine>{devices.recovery.leaveAlert}</AlertLine> : null}
     </li>
   );
 }
@@ -234,11 +267,40 @@ function DeviceRowView({
  * removed alert, the device list, the one-device warning, and Add device with its pairing block
  * (a new device joins by the Join field, `specs/0105` criterion 16).
  */
-export function MyDevicesBlock({ devices: given, server, reason, onReturnFocus, frozenWarning = "", cloudLine = null }: MyDevicesBlockProps) {
-  const backup = useKeyBackup(given);
+export function MyDevicesBlock({
+  devices: given,
+  server,
+  reason,
+  onReturnFocus,
+  frozenWarning = "",
+  cloudLine = null,
+  backup: lifted,
+  restoreWhere = "devices",
+  sessionNeeded = false,
+}: MyDevicesBlockProps) {
+  const ownBackup = useKeyBackup(lifted ? undefined : given);
+  const backup = lifted ?? ownBackup;
+  const recoveryReasonId = useId();
   // A passkey backup is a state of the own row (ADR 0040 decision 13).
-  const devices = backup.backedUp ? { ...given, browserLines: [key_backup_text("backed-up"), ...given.browserLines] } : given;
+  const withBackup = backup.backedUp ? { ...given, browserLines: [key_backup_text("backed-up"), ...given.browserLines] } : given;
+  // The session rule of 17.3 belongs to the Account block's facts, which only the Share tab has.
+  const makeReason = reasonWithSession(
+    given.recovery?.reason ?? "",
+    { plainGroup: given.address.groupPlain !== "", needed: sessionNeeded },
+    wasmLoaded() ? recovery_code_text("sign-in") : "",
+  );
+  const devices =
+    !given.recovery || makeReason === given.recovery.reason
+      ? withBackup
+      : { ...withBackup, recovery: { ...given.recovery, reason: makeReason, open: () => undefined } };
   const { view, pairing } = devices;
+  // The group that just joined has not connected yet: its "Not connected." is not said for that
+  // moment (b4a UX review 3, N6).
+  const quietReason = quietNotConnected(
+    devices.recovery?.reason ?? "",
+    wasmLoaded() ? recovery_code_text("not-connected") : "",
+    (devices.restore?.joinedStatus ?? "") !== "",
+  );
   const block = useRef<HTMLElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   /** Where the focus goes after the next render: a row (member, "own"), or a button. */
@@ -264,6 +326,8 @@ export function MyDevicesBlock({ devices: given, server, reason, onReturnFocus, 
   // else Add device.
   const opened = openerBlock !== null || picking !== "" ? "add" : "";
   const wasOpen = useRef(opened);
+  /** When a restore or pairing made this device a member and its own row has not settled (0 when none). */
+  const ownRowSince = useRef(0);
   const wasPaired = useRef(paired);
   // A change of address that went through takes its notice away: the focus goes to the own row's
   // details button, else to Add device (the rule after a Remove).
@@ -285,13 +349,32 @@ export function MyDevicesBlock({ devices: given, server, reason, onReturnFocus, 
     }
     wasDeleted.current = deletedShown;
   });
+  // "Use the recovery code" closed by a restore: the browser is a member already, so the own row
+  // takes the focus here (b4a UX review 3, N1). After Leave the focus goes to Add device (N4).
+  const codeOnlyOpen = devices.restore?.form?.codeOnly === true;
+  const wasCodeOnly = useRef(codeOnlyOpen);
+  const restoreRunning = devices.restore?.running === true;
+  useEffect(() => {
+    if (focusAfterCodeOnlyForm(wasCodeOnly.current, codeOnlyOpen, restoreRunning) === "own-row") {
+      focusNext.current = "row:own";
+      ownRowSince.current = Date.now();
+    }
+    wasCodeOnly.current = codeOnlyOpen;
+  });
+  useEffect(() => {
+    if (focusAfterLeave(wasPaired.current, paired, view?.removed === true) === "add") {
+      focusNext.current = "add";
+    }
+  });
   useEffect(() => {
     if (wasOpen.current !== "" && opened === "") {
       focusNext.current = wasOpen.current;
     }
-    // A device that just joined my devices by the Join field: its own row.
+    // A device that just joined my devices by the Join field, a code or a passkey: its own row,
+    // and again whenever the row is rebuilt under the page's focus (`ownRowFocus`).
     if (paired && !wasPaired.current) {
       focusNext.current = "row:own";
+      ownRowSince.current = Date.now();
     }
     wasOpen.current = opened;
     wasPaired.current = paired;
@@ -306,10 +389,52 @@ export function MyDevicesBlock({ devices: given, server, reason, onReturnFocus, 
       : null;
     (button ?? row ?? addButton.current)?.focus();
   });
+  // The own row is rebuilt when its member and then its workspace lines arrive: after a restore
+  // the focus is given again while it is on the page (b4a UX review 2, M1).
+  useEffect(() => {
+    if (ownRowSince.current === 0) {
+      return;
+    }
+    const target = block.current?.querySelector<HTMLElement>('[data-row-first="own"]') ?? null;
+    const at = document.activeElement;
+    const active: FocusSpot =
+      !at || at === document.body ? "body" : target?.closest("li")?.contains(at) ? "own-row" : "other";
+    const step = ownRowFocus({
+      pending: true,
+      active,
+      targetExists: target !== null,
+      targetIsActive: target !== null && target === at,
+      targetIsDetails: target?.hasAttribute("aria-expanded") === true,
+      elapsedMs: Date.now() - ownRowSince.current,
+    });
+    if (step.focus) {
+      target?.focus();
+    }
+    if (!step.pending) {
+      ownRowSince.current = 0;
+    }
+  });
+  // The recovery code's form closed or a Remove took the code out: focus on Make / New
+  // recovery code (ux-notes 17.2, 17.3).
+  const recoveryNow = {
+    open: devices.recovery?.form != null,
+    removing: devices.recovery?.removing === true,
+    leaving: devices.recovery?.leaving === true,
+    rows: devices.recovery?.rows.length ?? 0,
+    refused: (devices.recovery?.alert ?? "") !== "",
+  };
+  const wasRecovery = useRef({ ...recoveryNow, pending: false });
+  useEffect(() => {
+    const step = recoveryFocusStep(wasRecovery.current, recoveryNow);
+    if (step.focus) {
+      focusSoon("[data-recovery-open]");
+    }
+    wasRecovery.current = { ...recoveryNow, pending: step.pending };
+  });
   const removed = (member: string) => {
     const index = rows.findIndex((r) => r.member === member);
     const next = rows[index + 1] ?? rows[index - 1];
-    focusNext.current = next ? `row:${next.member || "own"}` : "add";
+    focusNext.current = next ? `row:${next.own ? "own" : next.member}` : "add";
   };
 
   return (
@@ -375,6 +500,16 @@ export function MyDevicesBlock({ devices: given, server, reason, onReturnFocus, 
           ),
         )}
       </ul>
+      {paired && devices.recovery ? <RecoveryCodeRows recovery={devices.recovery} /> : null}
+      {devices.restore?.joinedStatus ? (
+        <span role="status" aria-live="polite" className="sr-only">
+          {devices.restore.joinedStatus}
+        </span>
+      ) : null}
+      {paired && devices.restore ? <PartlyArrived restore={devices.restore} /> : null}
+      {paired && devices.restore?.form?.codeOnly ? (
+        <RestoreFormView restore={devices.restore} backup={backup} server={server} joinFocus={() => undefined} />
+      ) : null}
       {devices.address.groupPlain !== "" ? (
         <PlainAddressNotice scope="group" address={devices.address} shown={devices.address.groupPlain} />
       ) : null}
@@ -421,6 +556,24 @@ export function MyDevicesBlock({ devices: given, server, reason, onReturnFocus, 
           ))
         : null}
       {paired && devices.browser && !openerBlock ? <KeyBackupRow backup={backup} plainReason={plainReason} reasonId={reasonId} /> : null}
+      {paired && devices.recovery && !openerBlock && picking === "" && !cloudLine ? (
+        devices.recovery.form ? (
+          <RecoveryCodeForm recovery={devices.recovery} />
+        ) : (
+          <div className="flex flex-col gap-1">
+            <Tooltip side="top" content={devices.recovery.reason}>
+              <span className="flex">
+                <RecoveryCodeButton recovery={devices.recovery} reasonId={recoveryReasonId} />
+              </span>
+            </Tooltip>
+            {devices.recovery.reason && !quietReason ? (
+              <span id={recoveryReasonId} className="sr-only">
+                {devices.recovery.reason}
+              </span>
+            ) : null}
+          </div>
+        )
+      ) : null}
       {cloudLine ? (
         // Nothing of the cloud works from this page: the one line instead of Add device and
         // Restore with passkey (`specs/yccg-cloud/ux-notes.md` 5.2, 5.3).
@@ -459,13 +612,23 @@ export function MyDevicesBlock({ devices: given, server, reason, onReturnFocus, 
 {sharing_word("add-device")}
 </Button>
           </div>
-          {!paired && devices.browser ? (
+          {!paired && devices.browser && devices.restore ? (
             backup.plainRestore ? (
               <PlainRestoreForm backup={backup} />
+            ) : devices.restore.form && devices.restore.form.where === "devices" ? (
+              <RestoreFormView
+                restore={devices.restore}
+                backup={backup}
+                server={server}
+                joinFocus={() => document.querySelector<HTMLElement>("[data-join-open]")?.click()}
+              />
             ) : (
               <>
-                <RestoreButton backup={backup} server={server} reason={joinReason} reasonId={reasonId} />
-                <BackupLines backup={backup} />
+                {restoreWhere === "devices" && !restoreOpenerHidden(restoreRunning, devices.restore.joinedStatus) ? (
+                  <RestoreOpener restore={devices.restore} where="devices" reason={restoreOpenerReason(joinReason)} />
+                ) : null}
+                {/* The Account block's form shows the passkey's lines itself: one status, not two. */}
+                {devices.restore.form ? null : <BackupLines backup={backup} />}
               </>
             )
           ) : null}

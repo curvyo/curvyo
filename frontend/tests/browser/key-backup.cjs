@@ -5,7 +5,7 @@
 // (`WebAuthn.addVirtualAuthenticator` with `hasPrf: true`: the real PRF evaluation, no seam).
 //
 // R joins D's group, backs its keys up with a passkey, its site data is cleared
-// (`Storage.clearDataForOrigin`), and Restore with passkey brings the same device back into the
+// (`Storage.clearDataForOrigin`), and Restore my devices with Use a passkey brings the same device back into the
 // group without a new pairing and while D is offline (same fingerprint; D sees it once back). The server's backup file holds none
 // of R's names or the group room id. Remove backup deletes it. An authenticator without PRF
 // makes Back up say so and stores nothing.
@@ -253,8 +253,10 @@ function backupFiles(data) {
     await until('R shows Join…', () => shown(page, 'Join…'));
     assert.equal(await devicesList(page).count(), 1);
 
-    step('Restore with passkey brings the same device back into the group, with no other device online');
-    await panel(page).getByRole('button', { name: 'Restore with passkey', exact: true }).click();
+    step('Use a passkey brings the same device back into the group, with no other device online');
+    // Frage zjm7 A: the passkey restore lives in the Restore my devices form.
+    await panel(page).getByRole('button', { name: 'Restore my devices', exact: true }).click();
+    await panel(page).getByRole('button', { name: 'Use a passkey', exact: true }).click();
     await until('R is restored', () => shown(page, 'This device was restored from its passkey backup.'));
     await until('R lists two devices again', async () => (await devicesList(page).count()) === 2, 30000);
     const restored = await devicesList(page).filter({ hasText: 'this device' }).locator('.font-mono').innerText();

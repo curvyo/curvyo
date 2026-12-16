@@ -21,6 +21,7 @@ import {
   membership_role_action_name,
   membership_role_line,
   membership_word,
+  recovery_code_text,
 } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { Tooltip } from "@/components/ui/tooltip";
 
@@ -40,6 +41,7 @@ function focusList(list: HTMLUListElement | null, member: string, slot: "role" |
 function ParticipantRow({
   participant,
   myDevice,
+  code,
   onlyAdmin,
   lastAdmin,
   alone,
@@ -49,6 +51,9 @@ function ParticipantRow({
 }: {
   participant: ShareParticipant;
   myDevice: boolean;
+  /** The participant is my group's recovery code: named so, with no Remove or role action here
+   * (its removal is the Recovery code row's Remove; `ux-notes.md` 17.9). */
+  code: boolean;
   /** This device is the only admin among several participants (criteria 5 and 14). */
   onlyAdmin: boolean;
   /** This device is the room's only admin: Step down is greyed (customer 2026-11-09). */
@@ -60,7 +65,7 @@ function ParticipantRow({
   list: React.RefObject<HTMLUListElement | null>;
 }) {
   const own = participant.self;
-  const label = participant.label;
+  const label = code ? recovery_code_text("row-label") : participant.label;
   const roleArm = useArm(`${participant.member}:role`);
   const actionArm = useArm(`${participant.member}:action`);
   const actionButton = useRef<HTMLButtonElement>(null);
@@ -68,14 +73,14 @@ function ParticipantRow({
   const busy = usePendingLine(participant.pending);
 
   const makeAdmin = participant.canMakeAdmin === true;
-  const roleAction = makeAdmin || participant.canMakeMember === true || participant.canStepDown === true;
+  const roleAction = !code && (makeAdmin || participant.canMakeMember === true || participant.canStepDown === true);
   const frozenText = frozenWarning(membership.frozen);
   const roleLine = busy ?? membership_role_line(participant.admin, participant.online);
   // Greyed, with the reason as tooltip and description; a press does nothing (ux-notes 3.3).
   const roleBlocked = own && lastAdmin;
   const leaveBlocked = onlyAdmin && !membership.personLeave;
   const blocked = membership_word("only-admin-title");
-  const removable = participant.removable && !myDevice;
+  const removable = participant.removable && !myDevice && !code;
 
   const pressRole = () => {
     if (roleBlocked) {
@@ -228,10 +233,13 @@ function PersonGroup({
 export function ParticipantList({
   view,
   myDevices,
+  codes,
   membership,
 }: {
   view: ShareView;
   myDevices: Set<string>;
+  /** The recovery members of my devices group among the participants. */
+  codes: Set<string>;
   membership: MembershipApi;
 }) {
   const list = useRef<HTMLUListElement>(null);
@@ -256,6 +264,7 @@ export function ParticipantList({
       key={participant.fingerprint}
       participant={participant}
       myDevice={myDevices.has(participant.member)}
+      code={codes.has(participant.member)}
       onlyAdmin={onlyAdmin}
       lastAdmin={lastAdmin}
       alone={view.participants.length === 1}
