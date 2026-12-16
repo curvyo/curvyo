@@ -77,14 +77,6 @@ pub enum ArrivalChange {
     },
 }
 
-/// How the group session was started, kept for a retry of a fresh join.
-#[derive(Clone, Copy)]
-struct Seeds {
-    identity: [u8; 64],
-    nonce: [u8; 32],
-    entropy: [u8; 32],
-}
-
 /// The device group of this device.
 // Independent facts of one group (online, removed, files and keys changed); one enum would merge
 // unrelated states.
@@ -93,7 +85,8 @@ pub struct DeviceGroupGlue {
     client: ClientSession,
     server: String,
     room: RoomId,
-    seeds: Seeds,
+    /// How the group session was started, kept for a retry of a fresh join; wiped on drop.
+    seeds: SyncSeeds,
     peer: u64,
     list: DevicesList,
     exported: DocumentVersion,
@@ -129,12 +122,30 @@ pub struct DeviceGroupGlue {
     deleted: bool,
     /// Join retries left, and when the next one is due.
     retries: Option<(u8, Option<Millis>)>,
+    /// A restore's session as the recovery identity: it writes only the `Add` of the restored
+    /// device and the code's `used` fields, never a group key renewal (architect review b4a S1).
+    restoring: bool,
     peers: BTreeMap<ConnectionId, MemberId>,
     last_seen: BTreeMap<MemberId, u64>,
     /// The group members at the last keyring change, for the added, removed and left notices.
     devices_seen: Vec<MemberId>,
+    /// Every recovery code member this session has seen listed: never a device notice (UX
+    /// review b4a Minor 8), also once its list entry is gone.
+    codes_seen: Vec<MemberId>,
+    /// Members added to the keyring whose devices-list entry has not arrived: told as added only
+    /// once the entry shows they are no recovery code (UX review b4a pass 2, m1).
+    pending_added: Vec<MemberId>,
+    /// This device knew the group before it started (a resume) or has been online once: only then
+    /// is a member that appears news. A restore or a pairing learns the group entry by entry, and
+    /// what it finds there is no "added" notice (UX review b4a pass 3, m1).
+    learned: bool,
     /// Devices to add once the session is online: identity and name.
     pending_adds: Vec<(Identity, String)>,
+    /// Added devices that are browsers: their entry is marked with the name (a restore adds only
+    /// browsers).
+    browser_adds: Vec<MemberId>,
+    /// The records of removed recovery codes still to delete, with their write keys.
+    recovery_deletes: Vec<curvyo_crypto_core::BackupWriteKey>,
     /// Paired devices the group refused to add: the opener's pairing ends instead of waiting.
     refused_adds: Vec<MemberId>,
     /// This device's name, written to the list once it can be.
@@ -197,6 +208,24 @@ impl DeviceGroupGlue {
         Ok(glue)
     }
 
+    /// The session of a restore as the recovery identity: as [`join`](Self::join), but it never
+    /// renews the group key; another device of the group does that.
+    ///
+    /// # Errors
+    /// `Crypto`.
+    pub fn join_for_restore(
+        server: &str,
+        room: [u8; 16],
+        label: &str,
+        seeds: &SyncSeeds,
+        peer: u64,
+        now: Millis,
+    ) -> Result<Self, SessionError> {
+        let mut glue = Self::join(server, room, label, seeds, peer, now)?;
+        glue.restoring = true;
+        Ok(glue)
+    }
+
     /// The group as this device saved it (`devices/` and the credential store).
     ///
     /// # Errors
@@ -224,6 +253,7 @@ impl DeviceGroupGlue {
             epoch_keys,
         };
         let mut glue = Self::start(server, room, start, server_seq, seeds, peer, now)?;
+        glue.learned = true;
         glue.list = DevicesList::from_snapshot(peer, list).map_err(|_| SessionError::Ended)?;
         glue.exported = glue.list.version();
         glue.synced = glue.exported.clone();
@@ -237,6 +267,10 @@ impl DeviceGroupGlue {
         glue.library_synced = glue.library_exported.clone();
         glue.library_held = glue.held_entries();
         glue.keys_changed = false;
+        // What this device knew when it stopped is what it saved: a member that is new against it
+        // is news once the group is back, also the first one (b4a UX fourth pass, M7).
+        glue.note_codes();
+        glue.devices_seen = glue.device_ids();
         Ok(glue)
     }
 
@@ -249,12 +283,8 @@ impl DeviceGroupGlue {
         peer: u64,
         now: Millis,
     ) -> Result<Self, SessionError> {
-        let saved = Seeds {
-            identity: seeds.identity,
-            nonce: seeds.nonce,
-            entropy: seeds.entropy,
-        };
-        let mut client = new_client(room, start, since_seq, saved, peer, now)?;
+        let saved = seeds.clone();
+        let mut client = new_client(room, start, since_seq, &saved, peer, now)?;
         client.use_workspace_snapshots();
         // The group room names itself: a device of a linked group acts for its account (Frage
         // n3zg: A), also before it holds a ticket.
@@ -289,10 +319,16 @@ impl DeviceGroupGlue {
             removed: false,
             deleted: false,
             retries: None,
+            restoring: false,
             peers: BTreeMap::new(),
             last_seen: BTreeMap::new(),
             devices_seen: Vec::new(),
+            codes_seen: Vec::new(),
+            pending_added: Vec::new(),
+            learned: false,
             pending_adds: Vec::new(),
+            browser_adds: Vec::new(),
+            recovery_deletes: Vec::new(),
             refused_adds: Vec::new(),
             own_label: None,
             own_browser: false,
@@ -305,6 +341,7 @@ impl DeviceGroupGlue {
             now,
             revision: 1,
         };
+        glue.note_codes();
         glue.pump();
         Ok(glue)
     }
@@ -481,6 +518,22 @@ impl DeviceGroupGlue {
         self.pump();
     }
 
+    /// As [`add_device`](Self::add_device) for a browser (a restore's): its entry carries the
+    /// browser mark with the name, so every device draws it as one before its own session has
+    /// written anything.
+    pub fn add_browser(&mut self, identity: Identity, label: &str) {
+        if !self.browser_adds.contains(&identity.member) {
+            self.browser_adds.push(identity.member);
+        }
+        self.add_device(identity, label);
+    }
+
+    /// Whether the devices list holds an entry for `member`.
+    #[must_use]
+    pub fn lists_device(&self, member: &MemberId) -> bool {
+        self.list.device(&member.0).is_some()
+    }
+
     /// Whether `member` is a member of the group by this device's keyring, and the `AddMember`
     /// left this device (then the opener sends its welcome).
     #[must_use]
@@ -577,9 +630,15 @@ impl DeviceGroupGlue {
     /// the group's only device).
     #[must_use]
     pub fn is_last_device(&self) -> bool {
-        self.client
-            .keyring()
-            .is_none_or(|keyring| !curvyo_sync_core::admin_remains(keyring, &[self.client.me()]))
+        // Recovery codes are admins but not devices (ADR zway decision 4).
+        let codes = self.recovery_listed();
+        let me = self.client.me();
+        self.client.keyring().is_none_or(|keyring| {
+            !keyring
+                .participants()
+                .iter()
+                .any(|p| p.identity.member != me && !codes.contains(&p.identity.member))
+        })
     }
 
     /// The files to write when they changed since the last call.
@@ -634,7 +693,7 @@ impl DeviceGroupGlue {
             epoch_keys: Vec::new(),
         };
         // The session that is replaced never held a key, so it sealed nothing under its seeds.
-        if let Ok(mut client) = new_client(self.room.0, start, 0, self.seeds, self.peer, now) {
+        if let Ok(mut client) = new_client(self.room.0, start, 0, &self.seeds, self.peer, now) {
             client.name_device_group(self.room);
             self.client = client;
             self.retries = Some((left.saturating_sub(1), None));
@@ -651,6 +710,9 @@ impl DeviceGroupGlue {
                 Ok(()) => {
                     self.refused_adds.retain(|m| *m != identity.member);
                     let _ = self.list.set_label(identity.member.0, &label);
+                    if self.browser_adds.contains(&identity.member) {
+                        let _ = self.list.mark_browser(identity.member.0);
+                    }
                     self.files_changed = true;
                 }
                 Err(SessionError::Offline) => self.pending_adds.push((identity, label)),
@@ -721,9 +783,9 @@ impl DeviceGroupGlue {
         }
     }
 
-    /// Renews the group key after a device left by itself (criterion 27).
+    /// Renews the group key after a device left by itself (criterion 27); never in a restore.
     fn reconcile_group(&mut self) {
-        if !self.online {
+        if !self.online || self.restoring {
             return;
         }
         let Some(group) = self.client.keyring() else {
@@ -756,7 +818,7 @@ fn new_client(
     room: [u8; 16],
     start: SessionStart,
     since_seq: u64,
-    seeds: Seeds,
+    seeds: &SyncSeeds,
     peer: u64,
     now: Millis,
 ) -> Result<ClientSession, SessionError> {
@@ -784,6 +846,8 @@ mod font_receive;
 mod fonts;
 #[path = "device_group_library.rs"]
 mod library;
+#[path = "device_group_recovery.rs"]
+mod recovery;
 #[path = "device_group_view.rs"]
 mod view;
 

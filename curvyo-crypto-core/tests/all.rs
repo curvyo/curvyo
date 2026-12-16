@@ -9,6 +9,8 @@
 mod acceptance_0096_tester;
 #[path = "acceptance_0097_tester.rs"]
 mod acceptance_0097_tester;
+#[path = "acceptance_yccg_b4_tester.rs"]
+mod acceptance_yccg_b4_tester;
 #[path = "backup.rs"]
 mod backup;
 #[path = "envelope.rs"]
@@ -25,6 +27,8 @@ mod keyring_join;
 mod keyring_lifecycle;
 #[path = "pairing.rs"]
 mod pairing;
+#[path = "recovery_code.rs"]
+mod recovery_code;
 
 /// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
 /// or as a `[[test]]` of `Cargo.toml`.

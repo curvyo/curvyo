@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "links": [
+    { "room": "0102030405060708090a0b0c0d0e0f10", "account": "00112233445566778899aabbccddeeff", "kind": "group" }
+  ],
+  "backups": [
+    { "backup": "0f0e0d0c0b0a09080706050403020100", "account": "00112233445566778899aabbccddeeff" },
+    { "backup": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3", "account": "ffeeddccbbaa99887766554433221100" }
+  ]
+}

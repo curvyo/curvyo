@@ -517,3 +517,40 @@ fn a_dropped_share_attempt_leaves_the_session_without_a_link() {
     assert!(!net.s(a).has_workspace_link());
     assert_eq!(view(net.s(a))["shared"], false);
 }
+
+/// UX review b4a pass 3, m7: a member the page names a recovery code is no person and no device of
+/// the count ("Shared, 1 person"), and its group heading reads "Recovery code", not "A device".
+#[test]
+fn a_recovery_code_is_neither_counted_nor_called_a_device() {
+    let (mut net, a, _b, _) = joined();
+    let before = view(net.s(a));
+    assert_eq!(before["workspace"]["headerLine"], "Shared, 2 people");
+    let ben = before["participants"][1]["member"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let revision = net.s(a).share_revision();
+    net.s(a).set_recovery_members(std::slice::from_ref(&ben));
+    assert_ne!(
+        net.s(a).share_revision(),
+        revision,
+        "the host reads the view again"
+    );
+    let shown = view(net.s(a));
+    assert_eq!(shown["workspace"]["headerLine"], "Shared, 1 person");
+    assert_eq!(shown["workspace"]["people"], "1 person");
+    assert_eq!(shown["subject"], "Shared, 1 person");
+    let lines: Vec<&str> = shown["people"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["line"].as_str().unwrap())
+        .collect();
+    assert_eq!(lines, ["Anna (you) · Admin · 1 device", "Recovery code"]);
+    assert_eq!(shown["people"][1]["members"][0], ben.as_str());
+    assert_eq!(
+        shown["participants"].as_array().unwrap().len(),
+        2,
+        "its row stays"
+    );
+}

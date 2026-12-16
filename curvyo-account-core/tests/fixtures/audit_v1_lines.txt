@@ -24,3 +24,4 @@
 2026-12-14T08:00:23Z event=account-delete-refused account=00112233445566778899aabbccddeeff provider=keycloak source=203.0.113.7 reason=not-fresh
 2026-12-14T08:00:24Z event=account-delete-refused account=00112233445566778899aabbccddeeff provider=keycloak source=203.0.113.7 reason=other-account
 2026-12-14T08:00:25Z event=account-allowed account=00112233445566778899aabbccddeeff provider=keycloak ref=K7QD by=operator
+2026-12-14T08:00:26Z event=backup-linked account=00112233445566778899aabbccddeeff backup=c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3

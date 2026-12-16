@@ -13,6 +13,7 @@ mod aead;
 mod agreement;
 mod backup;
 mod codec;
+mod crockford;
 mod envelope;
 mod error;
 mod identity;
@@ -23,11 +24,13 @@ mod nonce;
 mod pair_channel;
 mod pair_code;
 mod pake;
+pub mod recovery_code;
 mod wrap;
 
 pub use backup::{
     BACKUP_LABEL_MAX, BACKUP_RECORD_VERSION, BACKUP_SERVER_MAX, BackupContent, BackupId,
-    BackupKeys, BackupOp, backup_prf_input, verify_backup_write,
+    BackupKeys, BackupOp, BackupWriteKey, backup_prf_input, verify_backup_link,
+    verify_backup_write,
 };
 pub use envelope::{
     ENVELOPE_VERSION, EnvelopeHeader, EnvelopeKind, HEADER_LEN, NONCE_LEN, Opened, Sealing, open,
@@ -42,4 +45,7 @@ pub use pair_channel::{
     PAIR_MESSAGE_VERSION, PairChannel, PairHello, PairMessage, PairRole, PairStart,
 };
 pub use pair_code::{PAIR_SLOTS, PairCode, PairSecret};
+pub use recovery_code::{
+    RECOVERY_CODE_LABEL, RESTORE_SEEDS_LABEL, RecoveryCode, RecoveryCodeKeys, restore_session_seeds,
+};
 pub use wrap::{WRAP_LEN, Wrap, unwrap_epoch_key, wrap_epoch_key};

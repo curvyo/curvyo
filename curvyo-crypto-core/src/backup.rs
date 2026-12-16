@@ -1,5 +1,5 @@
-//! The passkey backup of a browser device (ADR 0040 decision 13): the keys a passkey's PRF output
-//! gives, and the sealed backup record v1 the relay keeps under an opaque id.
+//! The sealed backup record v1 the relay keeps under an opaque id (ADR 0040 decision 13), with the
+//! keys that seal it: from a passkey's PRF output here, from a recovery code in `recovery_code.rs`.
 //!
 //! The browser asks its passkey to evaluate the PRF on [`backup_prf_input`]; the 32-byte output
 //! is all [`BackupKeys::derive`] needs. Nothing here touches `WebAuthn`: the relay sees the record
@@ -26,6 +26,8 @@ const CONTEXT: &[u8] = b"curvyo-backup-v1";
 /// The signing context of a backup write; never the relay's `"curvyo-relay-v1"`, so neither
 /// signature passes as the other.
 const WRITE_CONTEXT: &[u8] = b"curvyo-backup-write-v1";
+/// The signing context of a `BackupLink` (ADR zway decision 5); never a write's or the relay's.
+const LINK_CONTEXT: &[u8] = b"curvyo-backup-link-v1";
 const NONCE_LEN: usize = 24;
 
 /// The input every browser asks its passkey's PRF to evaluate: SHA-256 of `"curvyo-backup-v1"`.
@@ -73,36 +75,38 @@ impl fmt::Debug for BackupContent {
     }
 }
 
-/// The keys one passkey's PRF output gives: the record's wrap key, its id and its write key.
+/// The keys one passkey's PRF output or one recovery code gives: the record's wrap key, its id
+/// and its write key.
 pub struct BackupKeys {
     wrap: Zeroizing<[u8; 32]>,
+    writer: BackupWriteKey,
+}
+
+/// A record's id and write key without its wrap key: enough to delete or link the record, never
+/// to read it. A device keeps it (a browser's `backup-keys`, the recovery member's devices-list
+/// entry) to manage a record it cannot open.
+#[derive(Clone)]
+pub struct BackupWriteKey {
     id: BackupId,
     write: IdentityKeys,
 }
 
-impl BackupKeys {
-    /// HKDF-SHA-256 over the PRF output with salt `"curvyo-backup-v1"` and one info string per
-    /// key (`wrap`, `id`, `write`); the same passkey always gives the same keys.
+impl fmt::Debug for BackupWriteKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BackupWriteKey")
+            .field("id", &self.id)
+            .field("write", &"[secret]")
+            .finish()
+    }
+}
+
+impl BackupWriteKey {
+    /// The write key of record `id` from its 64 bytes of write entropy (the HKDF `write` output).
     #[must_use]
-    pub fn derive(prf_output: &[u8; 32]) -> Self {
-        let hkdf = Hkdf::<Sha256>::new(Some(CONTEXT), prf_output);
-        let mut wrap = Zeroizing::new([0; 32]);
-        let mut id = [0; 16];
-        let mut write = Zeroizing::new([0; 64]);
-        // invariant: every length here is far below HKDF-SHA-256's 8,160-byte limit.
-        for (info, out) in [
-            (&b"wrap"[..], wrap.as_mut_slice()),
-            (&b"id"[..], id.as_mut_slice()),
-            (&b"write"[..], write.as_mut_slice()),
-        ] {
-            if hkdf.expand(info, out).is_err() {
-                unreachable!("HKDF output lengths are fixed and small");
-            }
-        }
+    pub fn from_parts(id: BackupId, write_entropy: &[u8; 64]) -> Self {
         Self {
-            wrap,
-            id: BackupId(id),
-            write: IdentityKeys::from_entropy(&write),
+            id,
+            write: IdentityKeys::from_entropy(write_entropy),
         }
     }
 
@@ -116,6 +120,72 @@ impl BackupKeys {
     #[must_use]
     pub fn write_key(&self) -> MemberId {
         self.write.identity().member
+    }
+
+    /// The 64 bytes [`BackupWriteKey::from_parts`] takes back.
+    #[must_use]
+    pub fn entropy(&self) -> Zeroizing<[u8; 64]> {
+        self.write.to_entropy()
+    }
+
+    /// The write key's signature over `op` on this record with the relay's `nonce` and the
+    /// record bytes (empty for a delete).
+    #[must_use]
+    pub fn sign_write(&self, op: BackupOp, nonce: &[u8; 32], record: &[u8]) -> [u8; 64] {
+        self.write.sign(&write_message(op, self.id, nonce, record))
+    }
+
+    /// The write key's signature that links this record to `account` (ADR zway decision 5),
+    /// over the relay's `nonce`.
+    #[must_use]
+    pub fn sign_link(&self, account: &[u8; 16], nonce: &[u8; 32]) -> [u8; 64] {
+        self.write.sign(&link_message(account, self.id, nonce))
+    }
+}
+
+impl BackupKeys {
+    /// HKDF-SHA-256 over the PRF output with salt `"curvyo-backup-v1"` and one info string per
+    /// key (`wrap`, `id`, `write`); the same passkey always gives the same keys.
+    #[must_use]
+    pub fn derive(prf_output: &[u8; 32]) -> Self {
+        let hkdf = Hkdf::<Sha256>::new(Some(CONTEXT), prf_output);
+        let mut wrap = Zeroizing::new([0; 32]);
+        let mut id = [0; 16];
+        let mut write = Zeroizing::new([0; 64]);
+        expand(&hkdf, b"wrap", wrap.as_mut_slice());
+        expand(&hkdf, b"id", &mut id);
+        expand(&hkdf, b"write", write.as_mut_slice());
+        Self::from_parts(wrap, BackupId(id), &write)
+    }
+
+    /// The keys from already derived parts (a recovery code's derivation).
+    pub(crate) fn from_parts(
+        wrap: Zeroizing<[u8; 32]>,
+        id: BackupId,
+        write_entropy: &[u8; 64],
+    ) -> Self {
+        Self {
+            wrap,
+            writer: BackupWriteKey::from_parts(id, write_entropy),
+        }
+    }
+
+    /// The record id.
+    #[must_use]
+    pub fn id(&self) -> BackupId {
+        self.writer.id
+    }
+
+    /// The public write key the relay pins on the first put.
+    #[must_use]
+    pub fn write_key(&self) -> MemberId {
+        self.writer.write_key()
+    }
+
+    /// The id and write key alone.
+    #[must_use]
+    pub fn writer(&self) -> &BackupWriteKey {
+        &self.writer
     }
 
     /// Seals `content` as backup record v1: version ‖ nonce ‖ XChaCha20-Poly1305 ciphertext,
@@ -180,15 +250,23 @@ impl BackupKeys {
     /// record bytes (empty for a delete).
     #[must_use]
     pub fn sign_write(&self, op: BackupOp, nonce: &[u8; 32], record: &[u8]) -> [u8; 64] {
-        self.write.sign(&write_message(op, self.id, nonce, record))
+        self.writer.sign_write(op, nonce, record)
     }
 
     fn associated_data(&self) -> Vec<u8> {
         let mut data = Vec::with_capacity(CONTEXT.len() + 1 + 16);
         data.extend_from_slice(CONTEXT);
         data.push(BACKUP_RECORD_VERSION);
-        data.extend_from_slice(&self.id.0);
+        data.extend_from_slice(&self.id().0);
         data
+    }
+}
+
+/// One HKDF-SHA-256 expansion of a fixed, small length.
+pub(crate) fn expand(hkdf: &Hkdf<Sha256>, info: &[u8], out: &mut [u8]) {
+    // invariant: every length here is far below HKDF-SHA-256's 8,160-byte limit.
+    if hkdf.expand(info, out).is_err() {
+        unreachable!("HKDF output lengths are fixed and small");
     }
 }
 
@@ -206,6 +284,31 @@ pub fn verify_backup_write(
     signature: &[u8; 64],
 ) -> Result<(), CryptoError> {
     verify(write_key, &write_message(op, id, nonce, record), signature)
+}
+
+/// Checks a `BackupLink`'s signature: `write_key` linked record `id` to `account` over the
+/// relay's `nonce`.
+///
+/// # Errors
+/// `BadSignature`.
+pub fn verify_backup_link(
+    write_key: &MemberId,
+    account: &[u8; 16],
+    id: BackupId,
+    nonce: &[u8; 32],
+    signature: &[u8; 64],
+) -> Result<(), CryptoError> {
+    verify(write_key, &link_message(account, id, nonce), signature)
+}
+
+/// `"curvyo-backup-link-v1"` ‖ account ‖ id ‖ nonce: 85 bytes.
+fn link_message(account: &[u8; 16], id: BackupId, nonce: &[u8; 32]) -> Vec<u8> {
+    let mut message = Vec::with_capacity(LINK_CONTEXT.len() + 16 + 16 + 32);
+    message.extend_from_slice(LINK_CONTEXT);
+    message.extend_from_slice(account);
+    message.extend_from_slice(&id.0);
+    message.extend_from_slice(nonce);
+    message
 }
 
 /// `"curvyo-backup-write-v1"` ‖ op ‖ id ‖ nonce ‖ SHA-512(record).
@@ -257,6 +360,36 @@ mod tests {
         let keys = BackupKeys::derive(&[1; 32]);
         assert_ne!(keys.id().0.as_slice(), &keys.wrap[..16]);
         assert_ne!(keys.write_key().0, *keys.wrap);
+    }
+
+    #[test]
+    fn a_write_key_alone_signs_as_the_full_keys_do() {
+        let keys = BackupKeys::derive(&[1; 32]);
+        let alone = BackupWriteKey::from_parts(keys.id(), &keys.writer().entropy());
+        assert_eq!(alone.write_key(), keys.write_key());
+        assert_eq!(
+            alone.sign_write(BackupOp::Delete, &[4; 32], &[]),
+            keys.sign_write(BackupOp::Delete, &[4; 32], &[])
+        );
+        assert!(!format!("{alone:?}").contains(&format!("{:?}", alone.entropy()[0])));
+    }
+
+    #[test]
+    fn a_link_signature_names_the_account_the_record_and_the_challenge() {
+        let keys = BackupKeys::derive(&[1; 32]);
+        assert_eq!(link_message(&[2; 16], keys.id(), &[3; 32]).len(), 85);
+        let signature = keys.writer().sign_link(&[2; 16], &[3; 32]);
+        let check = |account: &[u8; 16], id, nonce: &[u8; 32]| {
+            verify_backup_link(&keys.write_key(), account, id, nonce, &signature)
+        };
+        assert_eq!(check(&[2; 16], keys.id(), &[3; 32]), Ok(()));
+        assert!(check(&[9; 16], keys.id(), &[3; 32]).is_err());
+        assert!(check(&[2; 16], BackupId([0; 16]), &[3; 32]).is_err());
+        assert!(check(&[2; 16], keys.id(), &[4; 32]).is_err());
+        let put = keys.sign_write(BackupOp::Put, &[3; 32], &[]);
+        assert!(
+            verify_backup_link(&keys.write_key(), &[2; 16], keys.id(), &[3; 32], &put).is_err()
+        );
     }
 
     #[test]

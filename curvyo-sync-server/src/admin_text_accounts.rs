@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use curvyo_account_core::{Effective, InstanceSettings, Login, LoginOff, SettingKey, UnixTime};
 
 use crate::admin_text::{approximate, utc_minute};
-use crate::admin_wire::{AccountRow, IdentityRow, LinkedRoom, RoomCounts};
+use crate::admin_wire::{AccountRow, IdentityRow, LinkedBackup, LinkedRoom, RoomCounts};
 
 /// The most characters of a name in a table; a longer one ends in `...`.
 const NAME_SHOWN: usize = 24;
@@ -346,14 +346,27 @@ pub(crate) fn rooms_table(rooms: &[LinkedRoom]) -> Vec<String> {
 }
 
 /// The dry run of `admin delete-account`: the rooms, what would go and the command that deletes.
-pub(crate) fn delete_dry_run(account: &str, name: &str, rooms: &[LinkedRoom]) -> String {
+pub(crate) fn delete_dry_run(
+    account: &str,
+    name: &str,
+    rooms: &[LinkedRoom],
+    backups: &[LinkedBackup],
+) -> String {
     let mut lines = if rooms.is_empty() {
         Vec::new()
     } else {
         rooms_table(rooms)
     };
+    // The backup records are listed by id and size only; their content is sealed.
+    lines.extend(backups.iter().map(|backup| {
+        format!(
+            "backup {}  {}",
+            short(&backup.id),
+            approximate(backup.bytes)
+        )
+    }));
     let who = shown_name(name);
-    let what = match rooms {
+    let mut what = match rooms {
         [] => who,
         [one] => format!("{who} and this room ({})", approximate(one.bytes)),
         many => format!(
@@ -362,6 +375,7 @@ pub(crate) fn delete_dry_run(account: &str, name: &str, rooms: &[LinkedRoom]) ->
             approximate(many.iter().map(|r| r.bytes).sum())
         ),
     };
+    what.push_str(&backups_phrase(backups.len() as u64));
     lines.push(format!(
         "Nothing was deleted. To delete {what}, run: admin delete-account {} --confirm {account}",
         short(account)
@@ -369,11 +383,20 @@ pub(crate) fn delete_dry_run(account: &str, name: &str, rooms: &[LinkedRoom]) ->
     lines.join("\n")
 }
 
+/// What a count of backup records adds to a sentence: nothing, ` and 1 backup`, ` and n backups`.
+fn backups_phrase(n: u64) -> String {
+    match n {
+        0 => String::new(),
+        1 => " and 1 backup".to_owned(),
+        n => format!(" and {n} backups"),
+    }
+}
+
 /// The answer to `admin delete-account --confirm`: what was deleted, or what is left.
 pub(crate) fn deleted_text(
     account: &str,
     name: &str,
-    (rooms, bytes, failed): (u64, u64, u64),
+    (rooms, bytes, backups, failed): (u64, u64, u64, u64),
 ) -> String {
     let who = format!("{} ({})", shown_name(name), short(account));
     let amount = |n: u64| {
@@ -391,11 +414,12 @@ pub(crate) fn deleted_text(
             approximate(bytes)
         );
     }
+    let backups = backups_phrase(backups);
     if rooms == 0 {
-        return format!("Deleted {who}. No room was linked to it.");
+        return format!("Deleted {who}{backups}. No room was linked to it.");
     }
     format!(
-        "Deleted {who} and {} ({}). Their devices are told when they connect.",
+        "Deleted {who} and {} ({}){backups}. Their devices are told when they connect.",
         amount(rooms),
         approximate(bytes)
     )

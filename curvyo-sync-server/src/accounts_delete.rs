@@ -10,16 +10,18 @@
 //! 3. the gate without the account: the hub closes its ticketed connections, those of its rooms
 //!    and those of the device group it links, and drops its tickets;
 //! 4. each linked room is deleted by the hub (the tombstone is that room's commit point; its link
-//!    goes with it);
-//! 5. with no room failed, `accounts.json` without the account.
+//!    goes with it), then every backup record linked to the account (its file; the links file
+//!    once, after the last file);
+//! 5. with nothing failed, `accounts.json` without the account.
 //!
 //! A start finds every `deleting` account and does steps 3 to 5 again once the hub runs
 //! (`account <id>: deletion finished`); a room that could not be deleted leaves the account
-//! `deleting` and listed, and Delete tries again. Backups join in a later slice.
+//! `deleting` and listed, and Delete tries again.
 
 use std::net::IpAddr;
 
 use curvyo_account_core::audit::{Actor, DeleteRefusal, Event};
+use curvyo_account_core::links_file::BackupRef;
 use curvyo_account_core::{
     AccountId, AccountStatus, AccountsFile, ProviderId, SessionKind, SessionToken,
 };
@@ -28,7 +30,7 @@ use tokio::sync::oneshot::{self, Sender};
 
 use crate::accounts_store;
 use crate::accounts_task::AccountsTask;
-use crate::admin_wire::{ErrorWord, Reply, Request};
+use crate::admin_wire::{ErrorWord, LinkedBackup, Reply, Request};
 use crate::hub::ToHub;
 
 /// What a deletion did.
@@ -38,7 +40,9 @@ pub(crate) struct Deleted {
     pub(crate) rooms: u64,
     /// The bytes they stored.
     pub(crate) bytes: u64,
-    /// The rooms that could not be deleted; the account stays while there are any.
+    /// The linked backup records deleted.
+    pub(crate) backups: u64,
+    /// The rooms (or the backups, as one) that could not be deleted; the account stays while there are any.
     pub(crate) failed: u64,
     /// Whether the account's record is gone.
     pub(crate) removed: bool,
@@ -144,6 +148,7 @@ impl AccountsTask {
         let mut done = Deleted {
             rooms: 0,
             bytes: 0,
+            backups: 0,
             failed: 0,
             removed: false,
         };
@@ -162,6 +167,10 @@ impl AccountsTask {
                 Some(Reply::Error(ErrorWord::UnknownRoom)) => {}
                 _ => done.failed += 1,
             }
+        }
+        match self.delete_backups(id) {
+            Some(count) => done.backups = count,
+            None => done.failed += 1,
         }
         if done.failed == 0 {
             done.removed = self.remove_account(id);
@@ -190,6 +199,36 @@ impl AccountsTask {
         let (reply, answer) = oneshot::channel();
         self.hub.send(ToHub::OwnerRooms { account, reply }).ok()?;
         answer.blocking_recv().ok()
+    }
+
+    /// Step 4's backups: the hub deletes the records linked to `account` and writes the links.
+    fn delete_backups(&self, account: AccountId) -> Option<u64> {
+        let (reply, answer) = oneshot::channel();
+        self.hub
+            .send(ToHub::DeleteBackups { account, reply })
+            .ok()?;
+        answer.blocking_recv().ok()?
+    }
+
+    /// The backup records linked to `account` as the operator's view lists them.
+    pub(crate) fn account_backups(&self, account: AccountId) -> Vec<LinkedBackup> {
+        let (reply, answer) = oneshot::channel();
+        if self
+            .hub
+            .send(ToHub::AccountBackups { account, reply })
+            .is_err()
+        {
+            return Vec::new();
+        }
+        answer
+            .blocking_recv()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(id, bytes)| LinkedBackup {
+                id: BackupRef(id.0).to_string(),
+                bytes,
+            })
+            .collect()
     }
 
     fn delete_room(&self, room: RoomId) -> Option<Reply> {
@@ -241,6 +280,7 @@ impl AccountsTask {
                 name,
                 rooms: done.rooms,
                 bytes: done.bytes,
+                backups: done.backups,
                 failed: done.unfinished(),
             },
             Err(word) => Reply::Error(word),
@@ -254,6 +294,7 @@ impl AccountsTask {
                 account: id.to_string(),
                 name: a.display_name.clone(),
                 rooms: self.account_rooms(id),
+                backups: self.account_backups(id),
             },
             None => Reply::Error(ErrorWord::UnknownAccount),
         }

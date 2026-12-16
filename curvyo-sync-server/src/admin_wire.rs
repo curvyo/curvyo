@@ -7,7 +7,9 @@ use curvyo_sync_core::RoomId;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-pub(crate) use crate::admin_wire_accounts::{AccountRow, IdentityRow, LinkedRoom, RoomCounts};
+pub(crate) use crate::admin_wire_accounts::{
+    AccountRow, IdentityRow, LinkedBackup, LinkedRoom, RoomCounts,
+};
 use crate::admin_wire_accounts::{
     effective_json, login_from_word, parse_effective, parse_key, parse_settings, parse_value,
     settings_json, value_json,
@@ -307,14 +309,17 @@ pub(crate) enum Reply {
         account: String,
         name: String,
         rooms: Vec<LinkedRoom>,
+        /// The backup records linked to it (ids and sizes), which its deletion deletes too.
+        backups: Vec<LinkedBackup>,
     },
-    /// An account was deleted: its rooms and bytes; `failed` rooms could not be deleted, and the
-    /// account then stays.
+    /// An account was deleted: its rooms and bytes and the backup records; `failed` rooms or
+    /// backups could not be deleted, and the account then stays.
     AccountDeleted {
         account: String,
         name: String,
         rooms: u64,
         bytes: u64,
+        backups: u64,
         failed: u64,
     },
     /// A refused sign-in was allowed: the account that was created.

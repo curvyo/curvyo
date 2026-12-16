@@ -120,8 +120,9 @@ fn answer_text(shown: &Shown, reply: Reply, names: &BTreeMap<String, String>) ->
                 account,
                 name,
                 rooms,
+                backups,
             },
-        ) => (delete_dry_run(&account, &name, &rooms), 2),
+        ) => (delete_dry_run(&account, &name, &rooms, &backups), 2),
         (
             Shown::AccountDeleted,
             Reply::AccountDeleted {
@@ -129,10 +130,11 @@ fn answer_text(shown: &Shown, reply: Reply, names: &BTreeMap<String, String>) ->
                 name,
                 rooms,
                 bytes,
+                backups,
                 failed,
             },
         ) => (
-            deleted_text(&account, &name, (rooms, bytes, failed)),
+            deleted_text(&account, &name, (rooms, bytes, backups, failed)),
             i32::from(failed > 0),
         ),
         (Shown::Allow(reference), Reply::Allowed { name, provider, .. }) => {

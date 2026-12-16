@@ -162,7 +162,7 @@ impl Store {
             StoreOp::Backup(backup) => backup_file::write(&self.root, backup),
             StoreOp::DropBackup { id } => backup_file::delete(&self.root, *id),
             // The link table's file is written by the hub, which owns it (the b2 server commit).
-            StoreOp::Links | StoreOp::Read { .. } => Ok(()),
+            StoreOp::Links | StoreOp::BackupLinks | StoreOp::Read { .. } => Ok(()),
         }
     }
 

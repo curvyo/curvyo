@@ -54,6 +54,14 @@ pub fn devices_synced_folder_refusal(code: &str) -> String {
     texts::synced_folder_refusal_text(code).to_owned()
 }
 
+/// The alert a workspace's room gives a device it did not admit (the page keeps it quiet while a
+/// restore has not added the browser yet).
+#[wasm_bindgen]
+#[must_use]
+pub fn workspace_not_admitted_text() -> String {
+    curvyo_ui_core::share_text::NOT_ADMITTED_WORKSPACE_NOTICE.to_owned()
+}
+
 /// The words of the joiner's waiting line.
 #[wasm_bindgen]
 #[must_use]

@@ -48,7 +48,9 @@ impl TransportAction {
 }
 
 /// The fresh bytes a session needs from the host: the device's identity entropy (from the
-/// credential store) and two seeds of 32 bytes from the platform's random source.
+/// credential store) and two seeds of 32 bytes from the platform's random source. Wiped on drop
+/// (architect review b4a R2): a recovery identity's entropy passes through here.
+#[derive(Clone)]
 pub struct SyncSeeds {
     /// The device identity's 64 bytes.
     pub identity: [u8; 64],
@@ -57,6 +59,22 @@ pub struct SyncSeeds {
     /// Seeds keys, invite secrets and jitter.
     pub entropy: [u8; 32],
 }
+
+impl zeroize::Zeroize for SyncSeeds {
+    fn zeroize(&mut self) {
+        self.identity.zeroize();
+        self.nonce.zeroize();
+        self.entropy.zeroize();
+    }
+}
+
+impl Drop for SyncSeeds {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(self);
+    }
+}
+
+impl zeroize::ZeroizeOnDrop for SyncSeeds {}
 
 /// Where a join stands (UX notes §2.5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

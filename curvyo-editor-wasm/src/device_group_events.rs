@@ -107,10 +107,13 @@ impl DeviceGroupGlue {
     /// The session is admitted: what waited for the connection is written and exported.
     fn went_online(&mut self) {
         self.online = true;
+        self.learned = true;
         self.retries = None;
         self.bump();
-        self.write_pending();
+        // The own name first: once the pending devices are admitted the group is more than this
+        // device, and its name would wait for an entry nobody writes (UX review b4a pass 3, m6).
         self.write_own_label();
+        self.write_pending();
         self.export_library();
         self.flush_font_blobs();
     }
@@ -206,6 +209,8 @@ impl DeviceGroupGlue {
         match self.list.import_updates(bytes) {
             Ok(()) => {
                 self.files_changed = true;
+                self.note_codes();
+                self.settle_added();
                 self.bump();
                 self.write_own_label();
             }
@@ -235,6 +240,7 @@ impl DeviceGroupGlue {
 
     fn keyring_changed(&mut self) {
         let before = std::mem::take(&mut self.devices_seen);
+        self.note_codes();
         self.files_changed = true;
         self.keys_changed = true;
         self.bump();
@@ -247,13 +253,23 @@ impl DeviceGroupGlue {
                 .map(|e| e.author)
                 .collect()
         });
-        for member in after.iter().filter(|m| !before.contains(m)) {
-            if *member != self.client.me() && !before.is_empty() {
-                let label = self.label_of(member);
-                self.notices.push_back(texts::device_added_notice(&label));
+        // A recovery code is a member, not a device: its admission and removal are no notice. What
+        // a device finds while it learns the group (before `learned`) is told as nothing: a
+        // restore after a New reads the old code's admission and removal entry by entry (b4a UX
+        // fourth pass, M6).
+        let codes = self.codes_seen.clone();
+        for member in after
+            .iter()
+            .filter(|m| !before.contains(m) && !codes.contains(m))
+        {
+            if *member != self.client.me() && !before.is_empty() && self.learned {
+                self.pending_added.push(*member);
             }
         }
-        for member in before.iter().filter(|m| !after.contains(m)) {
+        for member in before
+            .iter()
+            .filter(|m| self.learned && !after.contains(m) && !codes.contains(m))
+        {
             let label = self.label_of(member);
             self.notices.push_back(if left.contains(member) {
                 texts::device_left_notice(&label)
@@ -262,6 +278,8 @@ impl DeviceGroupGlue {
             });
         }
         self.devices_seen = after;
+        self.pending_added.retain(|m| self.devices_seen.contains(m));
+        self.settle_added();
     }
 }
 

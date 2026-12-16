@@ -119,6 +119,10 @@ impl ClientFrame {
                 out.push(kind.tag());
                 out.extend_from_slice(signature);
             }
+            Self::BackupLink { signature } => {
+                out.push(tag::BACKUP_LINK);
+                out.extend_from_slice(signature);
+            }
         }
         out
     }
@@ -208,6 +212,9 @@ impl ClientFrame {
             },
             tag::LINK => Self::Link {
                 kind: LinkKind::from_tag(reader.u8()?)?,
+                signature: reader.array()?,
+            },
+            tag::BACKUP_LINK => Self::BackupLink {
                 signature: reader.array()?,
             },
             _ => return Err(FrameError::Malformed),

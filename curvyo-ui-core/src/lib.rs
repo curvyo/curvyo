@@ -277,6 +277,7 @@ pub mod preset_record;
 pub mod preset_values;
 mod preview_faces;
 mod preview_sample;
+pub mod recovery_code_text;
 mod recovery_prune;
 mod recovery_record;
 mod recovery_schedule;

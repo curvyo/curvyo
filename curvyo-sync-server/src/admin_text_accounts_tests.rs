@@ -330,7 +330,12 @@ fn delete_account_and_allow_answer_in_the_notes_words() {
         also_used_by: vec!["ben".to_owned()],
         without_account,
     };
-    let text = delete_dry_run(id, "marc", &[room(412_000_000, 1), room(1_000_000_000, 0)]);
+    let text = delete_dry_run(
+        id,
+        "marc",
+        &[room(412_000_000, 1), room(1_000_000_000, 0)],
+        &[],
+    );
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(
         lines[0],
@@ -345,21 +350,23 @@ fn delete_account_and_allow_answer_in_the_notes_words() {
         )
     );
     assert_eq!(
-        delete_dry_run(id, "marc", &[]),
+        delete_dry_run(id, "marc", &[], &[]),
         format!(
             "Nothing was deleted. To delete marc, run: admin delete-account 9c2e41d0 --confirm {id}"
         )
     );
-    assert!(delete_dry_run(id, "marc", &[room(5_000, 0)]).contains("marc and this room (5 kB)"));
+    assert!(
+        delete_dry_run(id, "marc", &[room(5_000, 0)], &[]).contains("marc and this room (5 kB)")
+    );
     assert_eq!(
-        deleted_text(id, "marc", (3, 1_400_000_000, 0)),
+        deleted_text(id, "marc", (3, 1_400_000_000, 0, 0)),
         "Deleted marc (9c2e41d0) and 3 rooms (1.4 GB). Their devices are told when they connect."
     );
     assert_eq!(
-        deleted_text(id, "marc", (0, 0, 0)),
+        deleted_text(id, "marc", (0, 0, 0, 0)),
         "Deleted marc (9c2e41d0). No room was linked to it."
     );
-    assert!(deleted_text(id, "marc", (2, 10, 1)).contains("the account stays"));
+    assert!(deleted_text(id, "marc", (2, 10, 0, 1)).contains("the account stays"));
     assert_eq!(
         allowed_text("K7QD", "marc", "keycloak"),
         "Allowed K7QD: an account for marc (keycloak) was created. They sign in again."

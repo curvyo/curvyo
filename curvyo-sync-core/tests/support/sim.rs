@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use curvyo_crypto_core::keyring::{Role, decode_log, encode_log};
-use curvyo_crypto_core::{EpochKey, Identity};
+use curvyo_crypto_core::{EpochKey, Identity, IdentityKeys};
 use curvyo_document_core::{Document, DocumentVersion, pack, unpack};
 use curvyo_sync_core::{
     ClientFrame, ClientOutput, ClientSession, ConnectionId, Gate, InviteSecret, LinkKind,
@@ -71,6 +71,8 @@ pub struct Client {
     pub device_group: Option<RoomId>,
     /// Presents a ticket the hub never issued (a used or expired one).
     pub bad_ticket: bool,
+    /// The identity its sessions use instead of `device(device)` (a recovery identity).
+    pub identity: Option<IdentityKeys>,
     sessions_started: u64,
 }
 
@@ -98,6 +100,7 @@ impl Client {
             link_goal: None,
             bad_ticket: false,
             device_group: None,
+            identity: None,
             sessions_started: 0,
         }
     }
@@ -181,6 +184,13 @@ impl Net {
         self.clients.len() - 1
     }
 
+    /// A client whose sessions use `identity`; `device` only seeds its peer ids and entropy.
+    pub fn add_client_as(&mut self, device: u8, identity: IdentityKeys) -> usize {
+        let i = self.add_client(device);
+        self.clients[i].identity = Some(identity);
+        i
+    }
+
     fn config(
         &mut self,
         i: usize,
@@ -192,7 +202,10 @@ impl Net {
         let client = &mut self.clients[i];
         SessionConfig {
             room,
-            identity: device(client.device),
+            identity: client
+                .identity
+                .clone()
+                .unwrap_or_else(|| device(client.device)),
             peer_id: client.peer_id(),
             nonce_seed: seed(client.device, salt),
             entropy_seed: seed(client.device, salt.wrapping_add(1)),

@@ -1,6 +1,10 @@
 //! The text of `accounts/links.json` (ADR k68q note 2026-12-14 (b2), ADR rz9m note): which room is
 //! linked to which account, pretty JSON with two-space indent and a final newline, sorted by room.
 //!
+//! The file also lists backup records under an account (`backups`, ADR k68q note 2026-12-15):
+//! a record id and an account, nothing of the record. A file without the key reads as none, and
+//! none is written without the key, so a file of rooms alone keeps its bytes.
+//!
 //! The relay (the hub) owns the file; this module is only its text.
 
 use std::collections::BTreeSet;
@@ -12,6 +16,24 @@ use crate::ids::{AccountId, hex, unhex};
 
 /// The file's `format` number.
 pub const LINKS_FORMAT: u32 = 1;
+
+/// A backup record as the account files name it: its 16-byte id, 32 lower-case hex digits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct BackupRef(pub [u8; 16]);
+
+impl BackupRef {
+    /// The record id of 32 lower-case hex digits; `None` for anything else.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        unhex(text).map(Self)
+    }
+}
+
+impl fmt::Display for BackupRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&hex(&self.0))
+    }
+}
 
 /// A room as the account files name it: 16 bytes, 32 lower-case hex digits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -62,6 +84,24 @@ pub struct Link {
     pub kind: LinkKind,
 }
 
+/// One backup record listed under `account`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BackupLink {
+    /// The record.
+    pub backup: BackupRef,
+    /// The account.
+    pub account: AccountId,
+}
+
+/// Everything the file holds.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct LinksFile {
+    /// The room links, sorted by room.
+    pub rooms: Vec<Link>,
+    /// The backup links, sorted by record.
+    pub backups: Vec<BackupLink>,
+}
+
 /// Why a links file is refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum LinksFileError {
@@ -83,15 +123,34 @@ struct Record {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct BackupRecord {
+    backup: String,
+    account: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct File {
     format: u32,
     links: Vec<Record>,
+    #[serde(default)]
+    backups: Vec<BackupRecord>,
 }
 
-/// The file's text, the links sorted by room, written by hand so that every byte is here.
+/// The file's text for room links alone.
 #[must_use]
 pub fn encode(links: &[Link]) -> String {
-    let mut sorted = links.to_vec();
+    encode_file(&LinksFile {
+        rooms: links.to_vec(),
+        backups: Vec::new(),
+    })
+}
+
+/// The file's text, the links sorted by room and by record, written by hand so that every byte
+/// is here; the `backups` key only when there is a backup link.
+#[must_use]
+pub fn encode_file(file: &LinksFile) -> String {
+    let mut sorted = file.rooms.clone();
     sorted.sort_by_key(|l| l.room);
     let records: Vec<String> = sorted
         .iter()
@@ -109,7 +168,23 @@ pub fn encode(links: &[Link]) -> String {
     } else {
         format!("[\n{}\n  ]", records.join(",\n"))
     };
-    format!("{{\n  \"format\": {LINKS_FORMAT},\n  \"links\": {list}\n}}\n")
+    let mut backups = file.backups.clone();
+    backups.sort_by_key(|l| l.backup);
+    let tail = if backups.is_empty() {
+        String::new()
+    } else {
+        let lines: Vec<String> = backups
+            .iter()
+            .map(|l| {
+                format!(
+                    "    {{ \"backup\": \"{}\", \"account\": \"{}\" }}",
+                    l.backup, l.account
+                )
+            })
+            .collect();
+        format!(",\n  \"backups\": [\n{}\n  ]", lines.join(",\n"))
+    };
+    format!("{{\n  \"format\": {LINKS_FORMAT},\n  \"links\": {list}{tail}\n}}\n")
 }
 
 /// The links in a file's text, sorted by room.
@@ -118,6 +193,14 @@ pub fn encode(links: &[Link]) -> String {
 /// See [`LinksFileError`]: an unknown or missing key, another `format` or `kind`, a room or an
 /// account that is not hex, a room twice, or two `group` links of one account.
 pub fn decode(text: &str) -> Result<Vec<Link>, LinksFileError> {
+    decode_file(text).map(|file| file.rooms)
+}
+
+/// The room and backup links in a file's text, each sorted.
+///
+/// # Errors
+/// As [`decode`], and a backup record that is not hex or is listed twice.
+pub fn decode_file(text: &str) -> Result<LinksFile, LinksFileError> {
     let damaged = |what: &str| LinksFileError::Damaged(format!("a link's {what}"));
     let file: File =
         serde_json::from_str(text).map_err(|e| LinksFileError::Damaged(e.to_string()))?;
@@ -146,5 +229,21 @@ pub fn decode(text: &str) -> Result<Vec<Link>, LinksFileError> {
         links.push(link);
     }
     links.sort_by_key(|l| l.room);
-    Ok(links)
+    let mut backups = Vec::new();
+    let mut seen = BTreeSet::new();
+    for record in file.backups {
+        let link = BackupLink {
+            backup: BackupRef::parse(&record.backup).ok_or_else(|| damaged("backup"))?,
+            account: AccountId::parse(&record.account).ok_or_else(|| damaged("account"))?,
+        };
+        if !seen.insert(link.backup) {
+            return Err(damaged("backup (twice)"));
+        }
+        backups.push(link);
+    }
+    backups.sort_by_key(|l| l.backup);
+    Ok(LinksFile {
+        rooms: links,
+        backups,
+    })
 }

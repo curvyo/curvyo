@@ -10,8 +10,9 @@ pub const BACKED_UP_LINE: &str = "Keys backed up with a passkey. Clearing site d
 pub const BACK_UP_LABEL: &str = "Back up with passkey";
 /// The button that removes the backup.
 pub const REMOVE_LABEL: &str = "Remove backup";
-/// The button on a browser without a group that restores this device.
-pub const RESTORE_LABEL: &str = "Restore with passkey";
+
+/// The passkey way of the Restore my devices form (Frage zjm7: the button above stays too).
+pub const USE_PASSKEY: &str = "Use a passkey";
 
 /// While the browser waits for the passkey.
 pub const WAITING: &str = "Waiting for the passkey...";

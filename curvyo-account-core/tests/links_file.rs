@@ -4,7 +4,8 @@
 
 use curvyo_account_core::AccountId;
 use curvyo_account_core::links_file::{
-    LINKS_FORMAT, Link, LinkKind, LinksFileError, RoomRef, decode, encode,
+    BackupLink, BackupRef, LINKS_FORMAT, Link, LinkKind, LinksFile, LinksFileError, RoomRef,
+    decode, decode_file, encode, encode_file,
 };
 
 const TWO: &str = include_str!("fixtures/links_v1_two.json");
@@ -79,4 +80,52 @@ fn two_group_rooms_of_different_accounts_are_fine() {
         "\"account\": \"ffeeddccbbaa99887766554433221100\", \"kind\": \"group\"",
     );
     assert_eq!(decode(&text).unwrap().len(), 2);
+}
+
+const BACKUPS: &str = include_str!("fixtures/links_v1_backups.json");
+
+#[test]
+fn backup_links_are_the_golden_file_sorted_by_record_and_a_file_without_them_is_unchanged() {
+    let file = decode_file(BACKUPS).unwrap();
+    assert_eq!(file.rooms.len(), 1);
+    assert_eq!(file.backups.len(), 2);
+    assert_eq!(encode_file(&file), BACKUPS);
+    let backwards = LinksFile {
+        rooms: file.rooms.clone(),
+        backups: vec![file.backups[1], file.backups[0]],
+    };
+    assert_eq!(encode_file(&backwards), BACKUPS, "written sorted by record");
+    assert_eq!(decode(BACKUPS).unwrap(), file.rooms, "rooms read as before");
+    // No backups: no key, so the older golden file keeps its bytes.
+    let two = decode_file(TWO).unwrap();
+    assert_eq!(two.backups, []);
+    assert_eq!(encode_file(&two), TWO);
+}
+
+#[test]
+fn a_damaged_backup_entry_is_refused() {
+    let one = BackupLink {
+        backup: BackupRef([1; 16]),
+        account: AccountId::parse(MARC).unwrap(),
+    };
+    let text = encode_file(&LinksFile {
+        rooms: Vec::new(),
+        backups: vec![one],
+    });
+    assert_eq!(decode_file(&text).unwrap().backups, [one]);
+    let twice = text.replace(
+        "    { \"backup\": \"01010101010101010101010101010101\"",
+        "    { \"backup\": \"01010101010101010101010101010101\", \"account\": \"00112233445566778899aabbccddeeff\" },\n    { \"backup\": \"01010101010101010101010101010101\"",
+    );
+    for bad in [
+        twice,
+        text.replace("01010101010101010101010101010101", "0101"),
+        text.replace(MARC, "zz"),
+        text.replace("\"backup\":", "\"x\": 1, \"backup\":"),
+    ] {
+        assert!(
+            matches!(decode_file(&bad), Err(LinksFileError::Damaged(_))),
+            "{bad}"
+        );
+    }
 }

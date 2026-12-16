@@ -248,7 +248,8 @@ impl AccountsTask {
         json!({ "accounts": accounts })
     }
 
-    /// `GET /api/admin/rooms?account=`: the biggest first, ids cut to 8 hex digits.
+    /// `GET /api/admin/rooms?account=`: the biggest first, ids cut to 8 hex digits; then the
+    /// account's backup records, id (8 hex digits) and size only.
     fn rooms_json(&self, id: AccountId) -> Answer {
         if self.file.accounts.get(&id).is_none() {
             return Answer::error(ErrorWord::UnknownAccount.word());
@@ -269,7 +270,14 @@ impl AccountsTask {
                 })
             })
             .collect();
-        Answer::ok(json!({ "rooms": rooms }))
+        let backups: Vec<Value> = self
+            .account_backups(id)
+            .into_iter()
+            .map(|backup| {
+                json!({"id": backup.id.get(..8).unwrap_or(&backup.id), "bytes": backup.bytes})
+            })
+            .collect();
+        Answer::ok(json!({ "rooms": rooms, "backups": backups }))
     }
 
     /// `GET /api/admin/identities`: the refused sign-ins, without the provider's subject.

@@ -345,12 +345,17 @@ fn replies_survive_their_own_line() {
             account: HEX.to_owned(),
             name: "marc".to_owned(),
             rooms: Vec::new(),
+            backups: vec![LinkedBackup {
+                id: HEX.to_owned(),
+                bytes: 140,
+            }],
         },
         Reply::AccountDeleted {
             account: HEX.to_owned(),
             name: "marc".to_owned(),
             rooms: 3,
             bytes: 9,
+            backups: 2,
             failed: 1,
         },
         Reply::Allowed {

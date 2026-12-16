@@ -235,6 +235,8 @@ mod credits_derived;
 mod dash_format;
 #[path = "devices_list_0096.rs"]
 mod devices_list_0096;
+#[path = "devices_list_recovery_code.rs"]
+mod devices_list_recovery_code;
 #[path = "dimension_format.rs"]
 mod dimension_format;
 #[path = "document_background.rs"]

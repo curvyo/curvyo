@@ -112,6 +112,13 @@ impl WasmKeyBackup {
     }
 }
 
+impl WasmKeyBackup {
+    /// The wrapper of an exchange built by another module.
+    pub(crate) fn from_exchange(exchange: BackupExchange) -> Self {
+        Self { exchange }
+    }
+}
+
 fn failure_kind(outcome: &BackupOutcome) -> String {
     match outcome {
         BackupOutcome::Refused(reason) => format!(
@@ -128,7 +135,7 @@ fn failure_kind(outcome: &BackupOutcome) -> String {
     }
 }
 
-/// A fixed word of the backup by key: `backed-up`, `back-up`, `remove`, `restore`, `waiting`,
+/// A fixed word of the backup by key: `backed-up`, `back-up`, `remove`, `waiting`,
 /// `working`, `stored`, `removed`, `restored`, or an
 /// outcome kind (`no-prf`, `cancelled`, ...); empty for another key.
 #[wasm_bindgen]
@@ -138,7 +145,6 @@ pub fn key_backup_text(key: &str) -> String {
         "backed-up" => texts::BACKED_UP_LINE,
         "back-up" => texts::BACK_UP_LABEL,
         "remove" => texts::REMOVE_LABEL,
-        "restore" => texts::RESTORE_LABEL,
         "waiting" => texts::WAITING,
         "working" => texts::WORKING,
         "stored" => texts::STORED_NOTICE,

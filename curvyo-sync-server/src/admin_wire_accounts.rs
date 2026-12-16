@@ -72,6 +72,16 @@ pub(crate) struct LinkedRoom {
     pub(crate) without_account: u64,
 }
 
+/// One backup record linked to an account, as the operator's view lists it: its id and size,
+/// nothing of its content (sealed, the server cannot read it).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct LinkedBackup {
+    /// The 32 lowercase hex digits of the record's id.
+    pub(crate) id: String,
+    /// The bytes it stores.
+    pub(crate) bytes: u64,
+}
+
 /// One line of `identities`: a refused sign-in of the last 24 hours.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct IdentityRow {
