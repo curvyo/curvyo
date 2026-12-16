@@ -328,8 +328,9 @@ selection never unfolds an operation row or switches tabs.
 - [x] Preview harness `curvyo-laser-core/tests/photo_preview.rs` (`#[ignore]`, `PREVIEW_DIR`):
   each portrait at 600 px, Laser (auto) and Photo at Strength 0, 50, 100, original grey,
   adjusted grey and Jarvis dots side by side (criterion 40).
-- [x] `image_preset::photo_steps`: the `0135` numbers on 0 to 50, then on to the strong end
-  (criterion 40); S0 and S50 byte-identical (goldens unchanged).
+- [x] `image_preset_photo::photo_steps` (own module, `image_preset.rs` stays below 500 lines):
+  the `0135` numbers on 0 to 50, then on to the strong end (criterion 40); S0 and S50
+  byte-identical (goldens unchanged).
 - [x] `preset_quality.rs`: shadows lifted and more detail at 100 than at 50 on a 200 px
   portrait (criterion 40, 0.3 s in debug); criterion 7 on both colour portraits.
 
@@ -337,8 +338,13 @@ selection never unfolds an operation row or switches tabs.
 - Today's 100 end was darker than 50: the median target 42 % on a light-background portrait
   (median 177, mostly background) gave Gamma 0.12 and crushed hair and sweater. The strong end
   aims the median at 78 % (Gamma 0.50 light, 1.75 wall, 0.63 grey portrait).
-- The 10 mm CLAHE tiles at 0.1 mm were too coarse for clarity; 3 mm (30 x Interval) brings out
-  skin, hair and knit; Amount 60 % (not 90) keeps the flat background from going blotchy.
+- Lead review of the first tune (median 78 %, Gamma free, CLAHE 30 x at 60 %): the wall
+  portrait washed out (Gamma 1.75, dark hair light grey). Now the Gamma above Strength 50 stays at
+  or below max(Gamma at 50, 0.85): wall 0.85, light 0.50 and grey 0.63 unchanged. A cap of 1.25
+  still washed the hair out; 0.85 keeps its depth.
+- CLAHE at 30 x Interval also lifted dark hair (each small tile is equalised on its own) and left
+  blotches in the flat background; 50 x Interval at Amount 50 % keeps hair dark and the
+  background calmer while skin, freckles and knit stay crisp.
 - A three-point mapping (0, 50, 100) for Photo only, so S0 and S50 keep their bytes; the other
   presets stay linear.
 - Criterion 7 on a real colour photo (step 0 c): Laser grey 0.4 mm, 60 % moves the two colour
@@ -347,5 +353,6 @@ selection never unfolds an operation row or switches tabs.
 ## Changed tests (slice 5)
 - `adjust/preset_photo_s100.{json,txt}` regenerated; S0 and S50 unchanged.
 - `acceptance_0135_tester.rs` c31_to_c37: the Photo reference runs on above Strength 50.
-- `image_preset` unit tests: Sharpen 250 at 100 and 185 at 75; Levels at 100 checked on Dot
-  raster (2/98 clip) and on Photo (0/100, Gamma 2.81).
+- Unit tests: the Photo Strength test moved to `image_preset_photo` (two pieces, the Gamma cap);
+  the Levels test at 100 checks Dot raster's 2/98 clip; the Stretch test moved to
+  `image_preset_levels`.

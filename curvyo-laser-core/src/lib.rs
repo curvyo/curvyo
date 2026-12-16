@@ -36,6 +36,7 @@ mod image_dither;
 mod image_picture_kind;
 mod image_preset;
 mod image_preset_levels;
+mod image_preset_photo;
 mod job_analysis;
 mod job_analysis_lines;
 mod job_analysis_text;

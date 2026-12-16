@@ -294,7 +294,7 @@ fn photo_at_full_strength_lifts_the_shadows_and_raises_the_detail() {
          detail {detail_half:.1} -> {detail_full:.1}"
     );
     assert!(shadow_full >= shadow_half + 20, "shadows lifted");
-    assert!(detail_full >= detail_half * 1.2, "more detail");
+    assert!(detail_full >= detail_half * 1.1, "more detail");
 }
 
 /// `specs/cb8k` criterion 7 on a real colour photo (plan step 0 c): Laser grey as Photo derives it

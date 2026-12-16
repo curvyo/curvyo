@@ -7,6 +7,7 @@ use crate::image_adjust_fields::{ManualStep, StepKind};
 use crate::image_picture_kind::{PictureKind, is_coloured, picture_kind};
 pub use crate::image_preset_levels::stretch_points;
 use crate::image_preset_levels::{Target, levels_step};
+use crate::image_preset_photo::photo_steps;
 use crate::operation_image_options::{Dither, ImageEdit};
 
 /// The preset of a picture (criterion 25), in the strip's order.
@@ -275,44 +276,6 @@ impl Preset {
     }
 }
 
-/// Photo's Levels, Local contrast and Sharpen at Strength `s` (`specs/0135` criterion 32;
-/// `specs/cb8k` slice 5, Frage y9kv): the `0135` numbers from Strength 0 to 50, then on to the
-/// strong-detail end at 100 (customer portraits, `tests/fixtures/portraits/`): Levels clips 1.1 to
-/// 0.3 % and aims the median at 46 to 78 % (shadows lifted), Local contrast Radius 100 to 30 x the
-/// Interval and Amount 50 to 60 % (mid-scale clarity), Sharpen Amount 120 to 250 %, Threshold 0 to
-/// 2 % (flat areas keep their grain).
-fn photo_steps(s: i64, analysis: &Analysis, interval_um: u32) -> [ManualStep; 3] {
-    let w = |v0: i64, v50: i64, v100: i64| {
-        if s <= 50 {
-            v0 + round_half_up((v50 - v0) * s, 50)
-        } else {
-            v50 + round_half_up((v100 - v50) * (s - 50), 50)
-        }
-    };
-    let um = |kind: StepKind, factor: i64| {
-        let spec = kind.fields()[0];
-        to_u32(spec.clamped(factor * i64::from(interval_um)))
-    };
-    let target = w(50, 46, 78);
-    [
-        levels_step(
-            &analysis.histogram,
-            w(2, 11, 3),
-            Target::Median(target, target),
-            &|t, _| t,
-        ),
-        ManualStep::LocalContrast {
-            radius_um: um(StepKind::LocalContrast, w(100, 100, 30)),
-            amount_pct: to_u16(w(10, 50, 60)),
-        },
-        ManualStep::Sharpen {
-            radius_um: um(StepKind::Sharpen, 1),
-            amount_pct: to_u16(w(40, 120, 250)),
-            threshold_pct: to_u8(w(0, 0, 2)),
-        },
-    ]
-}
-
 /// `n / d` rounded half up (towards +infinity at a half), `d > 0`.
 pub(crate) const fn round_half_up(n: i64, d: i64) -> i64 {
     (2 * n + d).div_euclid(2 * d)
@@ -322,11 +285,11 @@ pub(crate) fn to_u8(v: i64) -> u8 {
     u8::try_from(v.clamp(0, 255)).unwrap_or(u8::MAX)
 }
 
-fn to_u16(v: i64) -> u16 {
+pub(crate) fn to_u16(v: i64) -> u16 {
     u16::try_from(v.clamp(0, i64::from(u16::MAX))).unwrap_or(u16::MAX)
 }
 
-fn to_u32(v: i64) -> u32 {
+pub(crate) fn to_u32(v: i64) -> u32 {
     u32::try_from(v.clamp(0, i64::from(u32::MAX))).unwrap_or(u32::MAX)
 }
 
@@ -359,28 +322,6 @@ mod tests {
         }
         assert_eq!(Preset::Expert.derive(50, &analysis(0), 100), Vec::new());
         assert_eq!(Preset::Expert.dither_edits(100), Vec::new());
-    }
-
-    #[test]
-    fn strength_moves_each_field_from_gentle_to_strong() {
-        let a = analysis(0);
-        let sharpen = |s| {
-            Preset::Photo
-                .derive(s, &a, 100)
-                .into_iter()
-                .find(|st| st.kind() == StepKind::Sharpen)
-                .unwrap()
-        };
-        let amount = |st: ManualStep| match st {
-            ManualStep::Sharpen { amount_pct, .. } => amount_pct,
-            _ => unreachable!(),
-        };
-        assert_eq!(amount(sharpen(0)), 40);
-        assert_eq!(amount(sharpen(50)), 120);
-        assert_eq!(amount(sharpen(33)), 93, "40 + round(52.8)");
-        // `specs/cb8k` slice 5: from Strength 50 on to the strong-detail end.
-        assert_eq!(amount(sharpen(75)), 185, "120 + round(65)");
-        assert_eq!(amount(sharpen(100)), 250);
     }
 
     #[test]
@@ -420,22 +361,6 @@ mod tests {
     }
 
     #[test]
-    fn stretch_takes_the_half_percent_ends_and_keeps_two_apart() {
-        // A ramp of 1,024 pixels: 0.5 % is grey 1 (0 %), 99.5 % is grey 254 (100 %).
-        assert_eq!(stretch_points(&analysis(0).histogram), (0, 100));
-        let flat = GreyPlane {
-            width: 4,
-            height: 4,
-            grey: vec![128; 16],
-        };
-        assert_eq!(
-            stretch_points(&Analysis::of_plane(&flat).histogram),
-            (50, 52),
-            "a flat picture: Black 50 %, White 2 above"
-        );
-    }
-
-    #[test]
     fn levels_clip_the_percentiles_and_aim_the_median() {
         // A ramp: percentile 2 % is grey 5, 98 % is grey 250; the median 127 stretches to 127.
         let a = analysis(0);
@@ -457,10 +382,6 @@ mod tests {
         assert_eq!((black_pct, white_pct), (2, 98));
         // ln(127/255) / ln(0.45) = 0.87.
         assert!((86..=88).contains(&gamma_centi), "{gamma_centi}");
-        // Photo at 100 (`specs/cb8k` slice 5): clip 0.3 %, median at 78 %, ln(0.498) / ln(0.78).
-        let (black_pct, white_pct, gamma_centi) = levels(Preset::Photo);
-        assert_eq!((black_pct, white_pct), (0, 100));
-        assert!((280..=282).contains(&gamma_centi), "{gamma_centi}");
         assert_eq!(gamma_for(0, 50), 100);
         assert_eq!(gamma_for(128, 50), 99);
     }

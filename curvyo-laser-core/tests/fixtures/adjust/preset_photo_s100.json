@@ -19,7 +19,7 @@
     "enabled": true,
     "fields": {
       "black_pct": 15,
-      "gamma_centi": 233,
+      "gamma_centi": 88,
       "white_pct": 75
     },
     "kind": "levels"
@@ -27,8 +27,8 @@
   {
     "enabled": true,
     "fields": {
-      "amount_pct": 60,
-      "radius_um": 3000
+      "amount_pct": 50,
+      "radius_um": 5000
     },
     "kind": "local_contrast"
   },
