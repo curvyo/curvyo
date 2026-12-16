@@ -91,6 +91,13 @@ Options:
   (today GRBL's, `machine/restart.rs`) and is not part of the canonical form.
 - K3 is a report to the customer, no automatic kill.
 
+**Revision 2026-12-16, second review.**
+- The translator marks restart **candidates** only. A candidate becomes a restart point when the connector releases it
+  at run time from position, homing, work offset, tool and length, a known way out of the material and a rebuildable
+  state, with today's restart logic reused. No candidate where the start position is not given by the program (`G91`).
+- The job mode (`laser` or `spindle`, today's `JobMode`) is a required part of the canonical job: a field of the typed
+  program and a word of the header line E1. It decides what `S`, `M3` and `M4` mean; the parser never guesses it.
+
 ## C3: One translator crate in the connector repository, linked by app and connector (needs-customer, Fragen w2m7, ph7q)
 
 **Context.**
@@ -158,6 +165,13 @@ Options:
   the other two yet.
 - Each hook-mapped output has a safe value the connector sets at job end, abort, alarm, a lost link and its own start
   (qg91 criterion 54 today). A controller pin's behaviour on alarm or reset is the controller's and unverified.
+
+**Revision 2026-12-16, second review.**
+- "Between moves" rests on one function of each controller link, "wait until motion is complete", never on `G4 P0`
+  for all. GRBL's is the dwell and its `ok` (ADR gy9m). It is a function per link, no trait, until a second controller
+  kind has one (CLAUDE.md §5). A controller kind without a verified one takes no hook-mapped output inside a job.
+- An output change on a hook where the machine may not stop (beam on, cut in progress) is refused with its block at
+  send and at export; a warning is not enough.
 
 ## C5: Canonical G-code arrives with the first non-GRBL controller that takes jobs (needs-customer, with Frage v003)
 

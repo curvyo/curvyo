@@ -114,9 +114,15 @@ without the model changing.
 
 **Declared Curvyo extensions.** Places where the text means something RS274/NGC does not say. Four today; a fifth is
 reported to the customer with the reason (K3), never added silently.
-- **E1** A header line `(curvyo canonical 1)`, the version of the form (see "Versions").
-- **E2** Laser: `M3` means constant power and `M4` dynamic power, as in GRBL laser mode. `S` is per mille of the
-  machine's maximum, and the translator scales it to the controller's `S` range. NIST has no laser concept.
+- **E1** A header line `(curvyo canonical 1 laser)` or `(curvyo canonical 1 spindle)`: the version of the form (see
+  "Versions") and the **job mode**. The mode is a required part of every canonical job, today's wire `JobMode {laser,
+  spindle}` carried on: a field of the typed program and this word in the text. The parser never guesses it from the
+  words; text without it is refused.
+- **E2** The mode decides what `S`, `M3` and `M4` mean. `spindle`: `S` is revolutions per minute, `M3` clockwise, `M4`
+  counter-clockwise, as RS274/NGC says. `laser`: `M3` is constant power and `M4` dynamic power, as in GRBL laser mode;
+  `S` is per mille of the machine's maximum, and the translator scales it to the controller's `S` range. NIST has no
+  laser concept. In the typed program these are different instructions (spindle, laser power), so they cannot be mixed
+  up there.
 - **E3** `M62` to `M65`, `M67` and `M68` take **logical** output numbers, which the machine config maps (point 4).
 - **E4** `T<n> M6` means "this tool next". The translator or the connector picks the strategy: a native `M6`, a
   host-managed hold with the guide of #685, or a file split. This replaces today's per-dialect `ChangeStyle` choice made at
@@ -127,20 +133,33 @@ are kept apart:
 - **Source block:** the index of the instruction in the canonical program. It is the instruction id.
 - **Output line:** what the controller was sent. The translator returns a map from output line to source block (today's
   `move_lines` does this for CNC).
-- **Restart point:** a block at which a job may begin again. The translator marks them; the map carries the mark.
-  - A move, and a drill cycle as a whole, is one: an expanded `G83` begins again at its first line, which drills the
-    hole again from the top through air.
-  - There is none **inside** a tool change or a probe. The restart point is the block before it, and the connector asks
-    for the tool and its length again (the guide of #685) and probes again; it never assumes the interrupted step ended.
-  - An output change is one; the restart sets every output to its state at that block before the first move.
+- **Restart candidate:** a block at which a job *could* begin again. The translator marks candidates from the program
+  alone; the map carries the mark. A candidate is no promise.
+  - A move, and a drill cycle as a whole, is a candidate: an expanded `G83` could begin again at its first line.
+  - There is none **inside** a tool change or a probe. The candidate is the block before it.
+  - A block whose start position the program does not give (after `G91`, or a job written from the head position) is
+    no candidate; today's rule "Starts at the head position" (0118 criterion 38) carried on.
+- **Restart point:** a candidate the **connector has released** for this machine, now. Only a released point is offered.
 
-Which restart point is used depends on **what the controller did**, never on the map alone: the last acknowledged line,
-less what may still sit in the controller's planner (today's `restart_line` and `machine/restart.rs`, built on GRBL's
-planner blocks), then back to the nearest restart point. That rule is per controller kind and lives in the connector,
-outside the canonical form. A controller that cannot say what it executed gets the start of the operation, or no restart.
-After an alarm, a reset or a lost link the machine state is unknown and today's rules stay (0118 criteria 38 and 39:
-refused with "Alarm", "Not homed" or "Work offset changed" until the machine is homed and stands on the same offset);
-canonical changes nothing there.
+The connector releases a candidate at run time, with today's restart logic reused, never from the map alone:
+- **What the controller did:** the last acknowledged line, less what may still sit in the controller's planner (today's
+  `restart_line` and `machine/restart.rs`, built on GRBL's planner blocks), then back to the nearest candidate. A
+  controller that cannot say what it executed gets the start of the operation, or no restart.
+- **Where the machine is:** homed since connect, the same work offset, the state not Alarm (today's refusals of 0118
+  criteria 38 and 39: "Alarm", "Not homed", "Work offset changed"). After an alarm, a reset or a lost link nothing is
+  released until that holds again.
+- **Can it get there:** a way from where the tool stands to the candidate's start. Today's restart travels there with
+  the laser off, which is right for a laser. A mill interrupted with the tool in the material (in a cut, in a drill
+  cycle) must first retract straight up to the job's safe height; where no such way is known, nothing is released. That
+  today's restart handles a spindle job this way is **unverified**; the spike reads it and says so.
+- **Which tool, how long:** the tool in the spindle and its length offset must be the ones the candidate expects, or
+  the connector asks for the tool and its length again (the guide of #685) and probes again. It never assumes an
+  interrupted change or probe ended.
+- **What is switched on:** spindle, laser mode, coolant and every output are set to their state at that block before the
+  first move (today's rebuilt modal state, plus the outputs). A state that cannot be rebuilt refuses the restart with
+  its word, as today.
+
+These rules are per controller kind and job mode and live in the connector, outside the canonical form.
 
 Further:
 - Modal state at instruction N: a canonical interpreter of the subset, which is today's `modal::before` generalised from
@@ -204,10 +223,14 @@ the `gcode` module: the same idea, in one place.
 - **When an output switches.** A line the controller has acknowledged is not a move it has finished, so the two kinds
   of mapping differ, and the config says which one an output has. Two classes, no more **(Proposal)**:
   - **with the motion:** a controller pin or coolant word; the controller switches it in step with its own planner.
-  - **between moves:** a hook. The connector never fires it on sending a line. As today (qg91 criterion 49) the writer
-    puts `G4 P0` before the marker, the connector holds the marker until that dwell's `ok`, then runs the hook, so the
-    machine stands still for it. A hook can therefore not switch in the middle of a cut; a job that needs that on a
-    hook-mapped output gets a warning at send and at export.
+  - **between moves:** a hook. The connector never fires it on sending a line: it first waits until the controller has
+    finished every move before the block, then runs the hook, so the machine stands still for it. How "finished" is
+    known is the **controller link's own** (one function per controller kind, "wait until motion is complete"), never
+    one rule for all. For GRBL it is today's way (qg91 criterion 49, ADR gy9m): `G4 P0` before the marker, the hook after
+    that dwell's `ok`. A controller kind without a verified way takes no hook-mapped output inside a job.
+  - A hook cannot switch while the tool works. An output change on a hook-mapped output at a place where the machine
+    may not stop (the beam is on across it, or a cut is in progress) is **refused** with its block at send and at
+    export, never passed with a warning. Today's writer already puts the air marker only where the laser is off.
 - **When things go wrong.** Each hook-mapped output has a safe value (off unless the config says otherwise). The
   connector sets it when a job ends, is aborted or stops on an alarm, when the controller's link is lost, and once at
   its own start (today: `end` after every job with its result, and `end stopped` at start, qg91 criterion 54). This
@@ -253,8 +276,9 @@ hard, or is it the **new protocol**? (Order as the review of 2026-12-16 proposed
 **Stage 2: the text form, the wire and the restart.**
 4. The text writer and parser of the subset with E1 to E4; a written program parses back equal.
 5. **Resume.** On the virtual GRBL, interrupt three fixtures (`two_parts`, `tool_change`, a laser raster) at every
-   output line, so also **inside** an expanded drill cycle, a tool change and a probe. Restart at the restart point and
-   compare with today's `restart_line` and `modal::before` on the dialect text. Once more with the machine state unknown
+   output line, so also **inside** an expanded drill cycle, a tool change and a probe. Restart at the released restart
+   point and compare with today's `restart_line` and `modal::before` on the dialect text. Read what today's restart does
+   for a spindle job stopped in the material, and write it down. Once more with the machine state unknown
    (alarm, reset): the restart must be refused or ask exactly as today.
 6. **Cost.** Thread CPU time (CLAUDE.md §5) of canonical write, parse and translate, against today's write, on the largest
    laser raster fixture and on `cnc_grbl_adaptive`.
@@ -265,6 +289,12 @@ the virtual GRBL and the modal interpreter, and what is compared is what the mac
 power, the tool at every move, the outputs at every move. A difference only in comments, blanks or word order is listed
 and allowed after the move; a difference in what the machine does is K1.
 
+This compare exists only where an interpreter exists: the GRBL family (GRBL, GRBL M3, GRBL-STM and grblHAL as far as the
+virtual GRBL reads its words). The virtual GRBL does not read a canned cycle or a native `T<n> M6`, so for LinuxCNC,
+Mach3, Mach4, Masso, UCCNC, Duet, Smoothie and the generic dialect the goldens stay the only measure, byte for byte,
+and a byte difference there is K1 until someone has looked at it. Tests against those controllers themselves come with
+the slice that lets each take jobs.
+
 **Kill criteria.**
 
 | # | Criterion | What happens if it hits |
@@ -272,7 +302,7 @@ and allowed after the move; a difference in what the machine does is K1.
 | K1 | What the machine does differs (a move, a feed, power, a tool, an output), and the dialect table plus the config cannot fix it | the idea dies; 1n95 stays as is |
 | K2 | Parity needs Curvyo-shaped data beyond the job tool table and `ops` (operation settings, role, material, tool library) | the G-code writers stay in the app |
 | K3 | The text needs a fifth extension | no automatic kill: the customer gets the list and the reason, and decides between one more extension and keeping the typed crate API only (text for foreign programs dropped) |
-| K4 | Restart by restart point is worse than today's for any interrupted line: an earlier point than needed, a different modal state, or a restart offered inside a tool change or probe | resume stays on dialect text |
+| K4 | Restart by restart point is worse than today's for any interrupted line: an earlier point than needed, a different modal state, a restart offered inside a tool change or probe, or one offered where today's is refused | resume stays on dialect text |
 | K5 | The canonical path costs more than 2x today's write | the app passes the typed program in process; text is only for foreign programs |
 
 A real machine needs more than the virtual GRBL shows: interrupts inside expanded steps on hardware are a criterion of
@@ -406,6 +436,8 @@ language (a G-code dialect, HPGL, Ruida bytes, a stitch file); (3) the transport
 - Inferred, not read: NIST expands canned cycles into feeds (chapter 4 has no cycle function); v3 has no `M62` to `M68`
   (section 3.6 lists none; Table 7's body not seen).
 - What a controller output does on alarm, reset or a lost link, per controller and board.
+- That `G4 P0` and its `ok` mean "every earlier move is finished" on any controller but GRBL (for GRBL: ADR gy9m); and
+  how today's restart leaves the material in a spindle job.
 - The review of 2026-12-16 is a second reading, passed on by the customer; its two code findings were checked on main
   (`rules.rs`, `writer.rs`, `modal.rs`, `machine/restart.rs` exist as it says), nothing more.
 - Per board: grblHAL `M62` to `M68` and native `M6`; controller words beyond today's dialect files; laser `S` scale on
