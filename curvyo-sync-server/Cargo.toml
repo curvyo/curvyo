@@ -33,7 +33,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws"] }
 # The `Challenge` nonces of the handshake (the relay rules take entropy from their caller).
-getrandom = "0.3"
+getrandom = "0.4"
 # The web app's files are streamed from disk in chunks (`web_response.rs`); `axum` re-exports the
 # `Body` trait of this crate but not its `Frame`. Already in the tree through `axum`.
 http-body = "1"
