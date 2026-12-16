@@ -7,6 +7,11 @@ impl WasmSession {
     pub fn pages_json(&self) -> String {
         self.session.pages_json()
     }
+    /// The slot where Add page puts the next page, as JSON (`specs/7v46-add-page-plus`): mm and
+    /// screen pixels like a `pages_json` row; `null` without a page and in a view-only document.
+    pub fn add_page_slot_json(&self) -> String {
+        self.session.add_page_slot_json()
+    }
     /// What the rulers count from: the active page's origin corner, as
     /// `"<x>,<y>,<corner>"` with the corner's global position in millimetres
     /// (`specs/0090-grid` criterion 17). The host repaints the rulers when it changes.

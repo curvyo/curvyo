@@ -336,7 +336,7 @@ pub(crate) fn next_page_origin(pages: &[Page], size: DocumentSize) -> Point {
 /// criterion 29, ADR 0051 §7): the Add page place, or the start of a new row below the lowest
 /// page when that place shares area with a page or lies closer to it than that page's gap.
 /// Existing pages never move.
-pub(crate) fn add_page_origin(pages: &[Page], size: DocumentSize) -> Point {
+pub fn add_page_origin(pages: &[Page], size: DocumentSize) -> Point {
     let origin = next_page_origin(pages, size);
     let new = Rect::of(origin, size);
     let crowded = pages

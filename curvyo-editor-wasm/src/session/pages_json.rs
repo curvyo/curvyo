@@ -20,6 +20,38 @@ impl Session {
             "drawable": owner.is_some_and(|id| self.sketch_has_geometry(id)),
         })
     }
+    /// The slot where Add page puts the next page (`specs/7v46-add-page-plus` criteria 1 to 3,
+    /// 17; ADR items 1 to 3): the rectangle `add_page_origin` gives for a page of the last page's
+    /// size, among the pages `pages_json` draws, in mm and in screen pixels as a row of
+    /// `pages_json`. `null` without a page and in a view-only document.
+    #[must_use]
+    pub fn add_page_slot_json(&self) -> String {
+        if self.document.is_view_only() {
+            return "null".to_owned();
+        }
+        let pages = self
+            .document_preview()
+            .map_or_else(|| self.shown_pages(), |p| p.pages.clone());
+        let Some(last) = pages.last() else {
+            return "null".to_owned();
+        };
+        let size = last.size;
+        let origin = curvyo_document_core::add_page_origin(&pages, size);
+        let view = self.view();
+        let (x, y) = view.document_to_screen(origin);
+        serde_json::json!({
+            "x": origin.x,
+            "y": origin.y,
+            "width": size.width.as_mm(),
+            "height": size.height.as_mm(),
+            "screenX": x,
+            "screenY": y,
+            "screenWidth": size.width.as_mm() * view.scale(),
+            "screenHeight": size.height.as_mm() * view.scale(),
+        })
+        .to_string()
+    }
+
     /// Page rows and screen rectangles, formatted for the host.
     #[must_use]
     pub fn pages_json(&self) -> String {

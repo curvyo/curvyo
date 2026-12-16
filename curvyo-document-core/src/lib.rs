@@ -107,7 +107,7 @@ mod workspace_plan;
 pub use page_grid::{GridMode, GridScale, OriginCorner, PageGrid, PageGridError};
 pub use page_kind::PageKind;
 pub use page_moves::PageContents;
-pub use pages::{ADD_SKETCH_PAGE_COMMIT_LABEL, FIRST_PAGE_ID, Page, PageError};
+pub use pages::{ADD_SKETCH_PAGE_COMMIT_LABEL, FIRST_PAGE_ID, Page, PageError, add_page_origin};
 #[cfg(test)]
 mod dash_fit_format_tests;
 mod dimension_codec;
