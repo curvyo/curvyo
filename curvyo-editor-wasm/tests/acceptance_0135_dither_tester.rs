@@ -283,7 +283,11 @@ fn c67_two_pictures_with_two_presets_in_one_operation_each_burn_their_own_dots()
     assert!(s.pick_adjust_preset("photo"));
     select(&mut s, b);
     assert!(s.pick_adjust_preset("black_white"));
-    assert_eq!(dither_of(&s, a)["mode"], "atkinson", "A keeps its own dither");
+    assert_eq!(
+        dither_of(&s, a)["mode"],
+        "atkinson",
+        "A keeps its own dither"
+    );
     assert_eq!(dither_of(&s, b)["mode"], "threshold");
     let g = gcode(&mut s);
     let dots_a = dots(&g, 20.0, 0.5, 16);
