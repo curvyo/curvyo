@@ -1497,21 +1497,230 @@ points a to f are those of criterion 40)
 - **Still not seen** (needs eyes in the app): the first dial of an open synced workspace, window raise and attention, the 10-minute ask ending, throttled sign-in, coarse targets, a real
   screen reader, the panel in dark theme, a release build; and the Major 1 fix itself (cloud down at start, back later; `/api/me` held 20 s).
 
-**b4 Restore my devices**
-- B4.1 `curvyo-crypto-core::backup`: recovery-code derivation (128 bits, 26 Crockford characters,
-  HKDF salt `curvyo-recovery-v1`, infos `identity`, `wrap`, `id`, `write`), vectors; constants named
-  for the check. Criterion 31.
-- B4.2 `curvyo-sync-core` and `curvyo-document-core`: restore steps (read the record, connect as the
-  recovery identity, `AddMember` of the new device, `reconcile`, forget keys), "New recovery code"
-  rotation, the optional devices-list field `recovery: true` (readers ignore it; implementer
-  confirms `format_version` stays 1); simulator tests including a server with the whole data
-  directory but no code. Criteria 31, 33, 34.
-- B4.3 `BackupLink` frame, the account's backup list, deletion with the account; passkey backup
-  stored under the account in addition to the anonymous id. Criterion 33.
-- B4.4 (B-UI) "Make a recovery code", "Restore my devices", the honest unlock text, "Start over with
-  an empty cloud space" behind its confirm, "Recovery code" row. Criteria 31, 32.
-- B4.5 Docs; debt "No key recovery for encrypted cloud sync" rewritten; security document P1 and the
-  recovery labels to Built.
+**b4 Restore my devices** (split 2026-12-15 into b4a and b4b; architect pass and its "Reconciliation
+2026-12-15", ADR zway note 2026-12-15)
+
+*b4a "Restore my devices"* (criteria 31 a to d, 32 a and b, 33 a to d, 34; browser restore only, one code
+per group (Proposal), the `0096` "Restore with passkey" button stays, Frage zjm7)
+- [x] B4.1 `curvyo-crypto-core`: `recovery_code.rs` (new): `RecoveryCode` from 16 caller bytes, the
+  26-symbol Crockford text (128-bit big endian, first symbol `0` to `7`), `parse` (any grouping;
+  separators `-`, `.`, `_`, Unicode whitespace; case folded; `O` to `0`, `I`/`L` to `1`; one `Malformed`),
+  the 5-5-5-5-6 display; HKDF-SHA-256 salt `curvyo-recovery-v1`, infos `identity` 64, `wrap` 32, `id` 16,
+  `write` 64; `RecoveryCodeKeys` (recovery identity, record keys, `check` of the opened record's
+  identity); named constants for Appendix A; secrets wiped on drop, `Debug` redacted. `crockford.rs`
+  (moved alphabet and symbol reading of `pair_code.rs`). `backup.rs`: `BackupWriteKey` (id and write
+  key without the wrap key: delete and link by a device that holds `backup_write`), the `BackupLink`
+  signature (`curvyo-backup-link-v1`). Vectors `recovery_code_v1.json`, golden `recovery_record_v1.bin`.
+  Criteria 31a, 31d, 33a.
+- [x] B4.2 `curvyo-sync-core` and `curvyo-document-core`: `sync-core/recovery_code.rs` (new, pure): the
+  restore as state (read record, check identity and server, act as the recovery identity, `AddMember`
+  of the new device in the group, only the `Add` of it in each workspace `reconcile` plans, forget the
+  keys), finishing a cut-off restore by entering the code again, Make refused in a frozen group,
+  New/Remove (`RemoveMember` of the recovery members present when the form opened, one `NewEpoch`,
+  old record deleted with `backup_write`), the last device's Leave removing the code first. `backup.rs`:
+  exchanges from keys, delete and link with a `BackupWriteKey`; the client frame `BackupLink` (tag
+  `0x15`, golden bytes). `document-core/devices_list.rs`: the optional recovery member fields
+  (`recovery`, `made`, `used`, `used_for`, `backup_id`, `backup_write`), format stays 1, old readers
+  ignore them. Simulator: a whole restore (group, relay, fresh device), a cut-off restore finished,
+  a removed device or recovery member not re-admitted, a relay holding everything but the code opens
+  nothing, 100 wrong codes then the real one. Criteria 31a to d, 34.
+- [x] B4.3 `curvyo-sync-core` relay and `curvyo-sync-server`, `curvyo-account-core`: the relay side of
+  `BackupLink` (pinned write key, owner, answers `BackupDone`, `login-required`, `unknown`,
+  `forbidden`; a put never links, a delete drops the link, 64 per account), `links.json` `backups`,
+  the account's backup list and count, deletion of linked backups with the account, the ticket on
+  backup writes (the server side takes a ticketed write and tests it; the client sending the ticket stays
+  with the debt "b2a: a key backup write carries no login ticket" and B4.4). Criteria 33a to d, 31d.
+- [x] B4.4 (B-UI) browser and desktop: Make, New and Remove recovery code (desktop too), the "Recovery
+  code" row, Restore my devices in a fresh browser (code field, Use a device code, I have none of
+  these with the honest text, no Start over), the passkey `backup-keys` record and linking without a
+  prompt. Criteria 31a to c, 32a and b, 33a and b.
+- [x] B4.5 Docs: guide, security document (P1, recovery labels and `curvyo-backup-link-v1` to Built,
+  5.5 and the §8 rows), debt "No key recovery for encrypted cloud sync" rewritten, the residual of a
+  removed device holding `backup_write`. Criteria 31d, 33c.
+
+*b4a build notes (implementer, 2026-12-15)*
+- Customer answers recorded by the lead: Frage zjm7 **A** (the 0096 "Restore with passkey" button left My devices;
+  "Use a passkey" is only in the Restore my devices form; `key_backup_text::RESTORE_LABEL` and its wasm key `restore`
+  are removed; the browser script `frontend/tests/browser/key-backup.cjs` presses Restore my devices, then Use a passkey);
+  Frage bg64 A (b4b, not built).
+- Rust: `curvyo-ui-core/src/recovery_code_text.rs` (the words, `normalise`, `paste_text`, the file text);
+  `curvyo-editor-wasm`: `device_group_recovery.rs` (the recovery member: not a row, not counted, not a last-device
+  blocker; admit, remove, queue of record deletes, list entry), `recovery_restore_glue.rs` (the restore as one
+  transport port over the group room as the recovery identity and each workspace room in turn; tests
+  `recovery_restore_glue_tests.rs`), `wasm_recovery_code.rs` (the bindings: `WasmRecoveryMake`,
+  `WasmRecoveryRestore`, `ticket_frame`, `key_backup_writer_bytes`, `link_stored`), `curvyo-app/src/recovery_code_file.rs`
+  (the desktop save dialog).
+- Frontend: `lib/recoveryCode.ts` and `lib/restoreSteps.ts` (pure rules, `tests/yccg_b4_recovery_code.test.ts`),
+  `lib/backupLinks.ts` (`backup-keys`, ticketed writes, linking held records once per account and session),
+  `hooks/useRecoveryCode.ts`, `hooks/useRestoreDevices.ts`, `components/panel/RecoveryCodeBlock.tsx`, `RestoreForm.tsx`,
+  wiring in `MyDevicesBlock`, `AccountBlock`, `ShareTab`, `useKeyBackup`.
+- Deviations from the notes: the cut-off line leaves when every synced workspace has a detail line on this device's own
+  row (a heuristic for "arrived"), not by a per-workspace state; a record naming a plain address in a code restore is
+  refused as "does not work" (Make never writes one; the 3.6 form is for passkey records); Copy is a labelled button
+  ("Copy" / "Copied") not an icon-only one. Not run here: any browser or app session (see the implementer's report).
+
+*b4b "Start over"* (criteria 32 c and d) waits for Frage bg64: Start over with an empty cloud space,
+its confirm, the account's group link after a fresh sign-in, Old cloud space.
+
+*b4a review fixes (implementer, 2026-12-15; architect security review R1 to R3, S1 to S10)*
+- [x] R1: every restore session takes its seeds from `curvyo_crypto_core::restore_session_seeds` (HKDF-SHA-256, info
+  `RESTORE_SEEDS_LABEL` ‖ room ‖ session number) with a counter raised for the group join and each room of each pass
+  (`recovery_restore_glue.rs` `seeds`). Tests `every_session_of_a_restore_has_seeds_of_its_own` (red first),
+  `restore_seeds_differ_by_room_and_session`. Pairing and the passkey restore build their sessions from host seeds per
+  session; the group glue's join retry reuses its seeds only for a session that was never admitted (no wrap sealed).
+- [x] R2: `SyncSeeds` is `Clone`, `Zeroize` and wiped on drop (`ZeroizeOnDrop`); the group glue keeps a `SyncSeeds`
+  instead of its `Copy` `Seeds`; the restore's pool is `Zeroizing`. Test `seeds_are_wiped_on_drop` (red first: did not
+  compile). New dependency edge `zeroize` 1 for `curvyo-editor-wasm` (already in the lock, MIT/Apache-2.0).
+- [x] R3 a to k: security document K11, P1, E6, 5.1, 5.2, 5.3, 5.5 items 1 and 4, §6, §8 (code holder, data
+  directory reader, write-key account, guesser, bearer thief), §9, §12 row 6, C3, 2.1, Appendix A; server guide.
+- [x] S1 `DeviceGroupGlue::join_for_restore` (no `rotate()`), test `a_restore_session_never_renews_the_group_key`
+  (fails without the mode). S2 no `Ticket` on backup reads (`useRestoreDevices.ts`, `useKeyBackup.ts` restore and the
+  plain-address probe). S3 kept: criterion 33 c names ids and sizes, so `GET /api/account` keeps `backups: [{id,
+  bytes}]`, now documented. S7 the save command suggests only a base name and writes a new temporary file with mode
+  `0600`, then renames (tests in `recovery_code_file.rs`). S8 `RecoveryCode::ct_eq`, `PartialEq` only in the crate's
+  unit tests. S9 the typed text crosses into wasm once per change (`useMemo`), not per render.
+- [x] S6: `recovery_restore_glue.rs` split (`recovery_restore_rooms.rs`: the workspace passes), `wasm_recovery_code.rs`
+  split (`wasm_recovery_restore.rs`, `wasm_recovery_code_words.rs`); module docs fixed. `recovery_restore_glue_tests.rs`
+  (520 lines) stays one test file: one rig for all restore tests. `device_group_glue.rs` was over 500 before b4a.
+- [x] S4 not built (a background read and a row state): debt entry "A lost recovery record is not noticed until the
+  code is used". S5: ADR zway note 2026-12-15 (b4a review) and debt "The recovery member is a group admin". S10: guide
+  "No rollback past this version". R3 b: debt "A device's data directory holds the recovery record's write key in clear".
+
+*b4a UX fixes (implementer, 2026-12-16; UX review of the running app and browsers `b4/ux/review.md`, architect
+follow-up F1)*
+- [x] B1 (criterion 31 c, 17.5 end state): `WasmRecoveryRestore.open` read the page's 64 secret identity bytes as the
+  public encoding (`Identity::from_bytes`), so the member the restore added was not the browser, whose group session
+  was then refused `NotAMember`. `RecoveryRestoreGlue::new` now takes the stored 64 bytes and derives the public
+  identity (`IdentityKeys::from_entropy`), as `WasmDeviceGroup.join` does. The earlier glue test built the device as a
+  public identity itself, so the wasm boundary's conversion was never under test. Test
+  `reload::the_member_a_code_restore_adds_is_the_browser_its_stored_group_resumes_as` (red first): restore with A
+  offline, the browser's group joined and later resumed only from what the page persists, online, own row a browser,
+  the workspace's key arrives, A's row "Online" with the browser glyph and "Used ... for Firefox". d6ef9c2ff (seeds)
+  was not involved.
+- [x] Major 1 (17.6): `linkHeldRecords` runs through `DevicesApi.linkBackups` from `useLinkAccount` whenever
+  `linkRunKey` (signed in, the group the account's, online, the code members) differs from the last one linked: at
+  Link to my account, once per session, after Make or New. Tests `linkRunKey`/`linkDue` (TS) and
+  `a_code_made_while_signed_in_is_linked_to_the_account_by_its_list_entry` (glue, `Backups::links`).
+- [x] Major 5: every end of a restore closes its connection (`every_end_of_a_restore_closes_its_connection`, green
+  at once: the glue already queued `Close`); `runPort` now closes its socket before it calls the port and survives a
+  port that throws. The browser's 84 reads without a close frame were not reproduced by reading; debt entry.
+- [x] Major 2 to 4: focus back on the opener (`focusSoon`, `focusBackToRecoveryButton`; own row found as
+  `data-row-first="own"`, which a paired own row never had); `RecoveryCodeField` (two 20 px lines, `CODE_FIELD`);
+  `recovery_code_text::regroup` keeps the caret after the same characters, a caret at a group's end before its hyphen,
+  a foreign character and a 27th one visible and named in the line under the field (`codeFieldLine`); tests in
+  `recovery_code_text.rs` and the TS file.
+- [x] Minor 1 to 11: code display two nowrap halves, the third hyphen only on one line (container query); Copy an
+  icon button with a hidden "Copied" status; Restore, Save code with Tooltip and `aria-description`, Use a device code
+  with `aria-description`; the field takes the focus on an outcome; 27th character named; a pasted file becomes its
+  code line in step 2 too; Leave's refusal under the own row, cleared at the next Leave; no device notice for a code
+  member (`codes_seen`, test `making_and_removing_the_code_shows_no_device_notice`); the restored browser's glyph
+  follows from B1 (it marks itself a browser once it connects); one passkey status (My devices hides its line while
+  the restore form is open); Make hidden during the workspace pick. Minor 9's own row "A device": existing debt.
+- [x] F1: `Entropy` wipes its seed on drop (`zeroize` now a direct dependency of `curvyo-sync-core`, already in the
+  tree); `sha2`'s `zeroize` feature (SHA-256 cores and block buffers of every `Hmac`/`Hkdf`); `open` takes owned code,
+  identity and pool and wipes them, the page zero-fills its arrays; session numbers `checked_add`. Security document
+  P1, 5.5 items 3 and 4.
+- Not seen in the review (still to look at in a browser): frozen-group, login-required and plain-address greyed
+  reasons; login-required and account-disabled outcomes; a record naming a plain address; two devices pressing New at
+  once; 244 px; a dark theme; a real screen reader; everything after a code restore (B1): time to the first
+  workspace, the own row with focus, "Use the recovery code", "Some workspaces have not arrived".
+
+*b4a UX fixes, second pass (implementer, 2026-12-16; review `b4/ux2/review.md`)*
+- [x] M1 (17.2, 17.5): `recoveryFocusStep` keeps a Remove `pending` until the last Recovery code row left, in either
+  order of the group update and the end of the removal flag (the old rule needed both in one render); `ownRowFocus`
+  gives the focus to the own row again while it is on the page (the row is rebuilt when its member and then its
+  workspace lines arrive) and moves it from Leave to the details button once that exists; the person moving the focus
+  or 10 s end it. Code and passkey restore both go through the `paired` transition of `MyDevicesBlock`. Tests
+  `tests/yccg_b4a_ux2.test.ts`, written first; the effects in `MyDevicesBlock` are covered by `tsc` only.
+- [x] M2, m1, m5 (17.3, 17.9): the recovery member is not a device. `codes_seen` is filled at every list import and at
+  construction (not only at a keyring change), and `take_out` notes the members before it removes them; an added member
+  without a list entry yet waits in `pending_added` and is told only when its entry shows it is no code (a restoring
+  browser met the code before the list arrived: "A device was added"); `removed_but_present` skips every known code, so
+  neither "Removal incomplete, 0 of 2 workspaces" nor "A device is still in ..." appear. Tests (red first)
+  `removing_the_code_member_is_no_device_removal_for_lines_or_notices` (restored browser and maker) and
+  `the_makers_remove_shows_no_removal_lines`.
+- [x] M3 (17.3): `sessionNeeded` (login required, signed out, no grace running; the Account block's `login` is now in
+  `AccountView`) and `reasonWithSession` (after the plain-address cause, before every other) in `MyDevicesBlock`, which
+  also swaps `open` for a no-op. The desktop's view has no `login`: its own refusal state still greys Make.
+- [x] M4 (17.1, 17.4): `restoreOpenerReason` drops "Enter a name." (the restore uses the device name, the browser's
+  default label as pairing does); `RestoreOpener` is never hidden and greys with the other reasons.
+- [x] m2, m3: `partlyShown(..., running)` (the cut-off line is drawn only after the run ended); `quietRefusal` swallows
+  the relay's "not a participant of this workspace" alert while a restore runs or its cut-off flag stands (new wasm
+  function `workspace_not_admitted_text`, so the page compares the text and does not copy it).
+- [x] m4: cause: a background room refused before the restore added this browser is retried after `RETRY_MS`
+  (30 s). `restoreWake` calls `syncedRef.networkBack()` (clears the retry times) at the first look after joining, when
+  the restore adds a room and when it ends, so the remaining rooms start at once.
+- [x] m7 (17.9): `recoveryMemberIds(devices.view)`, the devices list's `recovery` field, names the participant
+  "Recovery code" (`recovery_code_text("row-label")`) on the maker's own devices and takes away its Remove and its role
+  action (Make member or Step down would break the code the same way); other makers see what they saw.
+- [ ] m6, Minor 9 (second half): not fixed, debt entry extended. `the_makers_own_row_keeps_its_name_after_a_restore_while_it_was_offline`
+  pins that the glue keeps A's name through a restore, so the restore does not make it worse there.
+- [x] UX notes 17.3: the sentence says the third hyphen is not drawn at the break.
+- Not seen (review "Not seen", still to look at in a browser): frozen-group and plain-address reasons; account-disabled
+  outcome; opening a restored document in a browser (no surface in this build); two devices pressing New at once; dark
+  theme; a real screen reader; the desktop save dialog; on Xvfb a double mouse press on the armed Leave did nothing and
+  the first "Sign in and delete" press did not leave the page within 15 s. New to look at after this pass: focus after
+  Remove, a code restore and a passkey restore; no cut-off line or red alert during a restore; Restore my devices on a
+  fresh browser with no name; Make greyed on a required cloud when signed out; "Recovery code" in the Participants list.
+
+*b4a UX fixes, third pass (implementer, 2026-12-16; review `b4/ux3/review.md`)*
+- [x] N1 (17.5): the own row takes the focus when the code-only form ("Use the recovery code") closes with a restore
+  running (`focusAfterCodeOnlyForm`; Cancel and Escape keep their own rule). Tests `tests/yccg_b4a_ux3.test.ts`; the
+  effect in `MyDevicesBlock` is covered by `tsc` only.
+- [x] m1 (17.9): cause: the keyring reaches a browser that learns a group for the first time entry by entry, before the
+  devices list, so every earlier device (not only the code) was an addition after the first entry. The earlier fix
+  (`pending_added`, `codes_seen`) dealt only with the code. `DeviceGroupGlue.learned` (true after a resume or the first
+  `Online`): nothing is queued as added before. Test `a_restoring_browser_does_not_announce_the_members_it_finds` (red
+  first; a later device is still told).
+- [x] m5 on the maker (17.9): the page drops the notices about a recovery code (`withoutCodeNotices`) and counts the
+  codes into the maker's group (`ownGroupWithCodes`, so "All admins are your own computers" can show); the view lists
+  `codes` (every code this session has seen, also removed; `admit_recovery` notes it at once). Test
+  `the_view_names_the_codes_it_has_seen_also_after_their_removal`.
+- [x] N2 (17.3): the desktop's `AccountView` carries `login` (the host's answer already had it), so `sessionNeeded` greys
+  Make there too. `tsc` only for the view.
+- [x] m7 rest (17.9): `Session::set_recovery_members` (wasm `set_recovery_members`, called from `useMembership` with the
+  view's `codes`): a code stays a Participants row but is no person in "Shared, N people" (File tab, pill, subject),
+  and its group heading reads "Recovery code". Test `a_recovery_code_is_neither_counted_nor_called_a_device`.
+- [x] N3: the restore writes the browser's kind with its name (`DeviceGroupGlue::add_browser`), and writes a missing entry
+  of a member that an earlier, cut-off restore added. Test `the_restore_writes_the_kind_of_the_browser_it_adds` (red first).
+- [x] N4 (0096 rule after a Remove): after Leave the focus goes to Add device (`focusAfterLeave`); ux-notes 17.10 names no
+  control for it.
+- [x] N6 (17.5): the opener is not drawn while a restore runs or the joined status stands (`restoreOpenerHidden`, Account
+  block and My devices); the hidden joined status leaves after 5 s (`JOINED_STATUS_MS`; 17.5 names no time); the greyed Make
+  does not say "Not connected." for the moment after joining (`quietNotConnected`, a screen-reader line only).
+- [x] m6: cause: the opener's group is created and the peer added before the first connection; at `Online` the pending add
+  ran before the own name, so the group was two devices and the name waited for an entry nobody writes. `went_online`
+  writes the own name first. Test `the_opener_stores_its_own_name_when_it_adds_a_device_before_it_was_online` (red first).
+  Groups created before this change keep a missing name (debt entry).
+- [ ] N5: not changed: the first press fell inside the typed-name confirm's 400 ms guard (15.8), which counts from the
+  moment the field matched; the second press works. Debt entry (no feedback while the guard runs).
+- Not seen: everything above in a browser or the real app.
+
+*b4a UX fixes, fourth pass (implementer, 2026-12-16; review `b4/ux4/review.md`)*
+- [x] M5: cause: `syncedHeader` and the Share tab's `others` treated the recovery code, a participant of the maker's own
+  workspace, as a foreign person, so "Synced, 2 devices" fell back to "Shared, 2 people". One rule in `recoveryCode.ts`
+  (`foreignParticipants`, `ownDeviceCount`, `syncedDeviceCount`): my devices and my codes (also removed ones) are the
+  maker's, the count has no code. Used by `syncedHeader` and `ShareTab`. The pill, subject and "Shared, N people" were
+  already without codes (`set_recovery_members`). Tests `tests/yccg_b4a_ux4_notices.test.ts` (no code, a code, a code
+  with restored browsers, a removed code in history, a really shared workspace; red first against the old rule).
+- [x] M6: cause: `keyring_changed` told a removal it found before `learned`; a browser restoring after a New reads the old
+  code's admission and removal as it learns the group (the old code has no list entry any more, so `codes_seen` does not
+  name it). Removals now need `learned` too. Test `a_restoring_browser_announces_no_removal_it_finds_while_learning_the_group`
+  (red first).
+- [x] M7: cause (two parts). (1) `resume` left `devices_seen` empty, so the first member added while the device was closed
+  was never told (`!before.is_empty()`); now `resume` seeds it from the saved keyring (and `codes_seen` from the saved
+  list). Test `a_device_that_was_closed_while_others_were_added_is_told_after_it_resumes` (red first: only the second of
+  two was told). (2) "Back online." and the device notices shared one slot, the later replacing the earlier within
+  0.1 s: `noticeQueue.ts` queues the group statuses (device notices, the sync status notices), each shown its full time;
+  `showQueuedNotice` in `useHistory`; undo, refusals and alerts still replace. ux-notes has no combined line, so none.
+  Regression or older: the empty `devices_seen` after `resume`, the single slot and "Back online." exist on `origin/main`
+  (older); new here are `learned` and `pending_added`, which delay "added" until the list entry arrives, and the second
+  device in the same catch-up (the queue covers both).
+- Known limits that ship (Minor, debt entries): m8 cut-off restore shows "<name> was added" ~1.5 s; m10 "Not connected"
+  ~0.2 s after a passkey restore and a pairing join; m11 the Recovery code row has the maker's avatar; offline browsers
+  drawn Online for minutes; after a desktop restart browsers drawn as their own person; Leave on the last device alerts
+  "You were removed from this workspace." at +4.1 s. m9 (notices replacing each other) is covered by the queue.
+- Not seen: everything above in a browser or the real app.
 
 #### b1 tester notes (tester, 2026-12-13)
 
@@ -2287,3 +2496,21 @@ Verified by tests only (no browser); the focus effects are covered by the pure r
 - [x] **S10** not buildable without a protocol change (the relay sends one reason for the own and the room's account; each session sees only its own refusal): debt entry in `docs/technical-debt.md`.
 - [x] **N10** a failed delete reads the accounts again. Not done: **N11** (focus to the section heading after the Allow row leaves), **N12** (the canvas alert and `AlertLine` both announce; it is 7.5's pattern),
   **N13** (`enable` of an account without rooms; the `enable` reply carries no room count, so it needs a wire field).
+
+#### b4a: the restore fault of the first UX pass (lead, 2026-12-16)
+
+Before commit `608bd0a3e` a code restore in the browser read the page's 64 secret identity bytes as a
+public key (`Identity::from_bytes` in `WasmRecoveryRestore.open`): the member added was not the browser,
+and the browser's identity entropy went into the group keyring as a "public" key. Nothing released did
+this; it happened only in the review's local data (`target/b4-try/`, discarded). Kept out of the security
+document on purpose (architect follow-up 2): it describes no shipped behaviour. No committed fixture holds
+such bytes (checked by the architect). Follow-up worth doing: name the two meanings apart at the wasm
+boundary (`identity_entropy`, `peer_identity`) with branded TypeScript types.
+
+#### b4a UX fixes, fifth pass (lead, 2026-12-16)
+
+The fifth pass (run `b4/ux5`) saw M5, M6 and M7 fixed and the smoke clean. Its one new Major, M8 (another
+maker sees the owner's recovery code as an unnamed admin and counts it), is the behaviour the architect's
+pass decided; it ships as a known limit with a debt entry and is named in the PR. Two Minors (m12, m13)
+are debt lines.
+

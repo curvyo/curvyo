@@ -321,3 +321,12 @@ decision 7) and exception X2 (discovery in clear, confirmed, decision 8).
   bearer (JSON, no `Origin`), `GET /api/sessions` and `POST /api/sessions/revoke` (no address or device label
   stored). Desktop: the host makes every `/api` call, token in the OS key store only (ADR 0090's `AccessToken`), no
   new crate or dependency. ADR 7xv5 X1 and ADR zway unchanged. No customer question.
+- 2026-12-15, PR b4 pre-build pass (architect): ADR zway, k68q and rz9m notes 2026-12-15 (b4). Recovery code in
+  `curvyo-crypto-core/src/recovery_code.rs` (26 Crockford symbols as a 128-bit number, no check symbol, HKDF labels
+  as decided, vectors computed independently); record = backup record v1; restore as the recovery identity with
+  only the `Add` of the new device; "New recovery code" and "Remove" delete the old record with the write key kept
+  in the devices-list entry; `BackupLink` (`0x15`) as zway decision 5, with no passkey prompt (the browser keeps its
+  record's write key in its sealed key store); backups in `links.json` and in the account deletion; devices list `recovery: true` is not a dqvc feature (own
+  `format_version` 1, optional-field rule of ADR 0040 decision 1); protocol 4, data format 3, no dependency.
+  Proposed split b4a (recovery code, passkey under the account, honest text) and b4b (Start over). Customer
+  questions drafted: the old data at Start over, desktop restore, one code per group.

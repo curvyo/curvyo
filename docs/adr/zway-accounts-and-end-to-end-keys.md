@@ -290,3 +290,72 @@ chooses" bullet. Everything else in that note stands.
   4, nothing released). Two consequences to say at the demo: a stolen device key alone reaches the account's
   storage until "Remove device" or a disable, and on a linked group the relay does not itself require a login
   for a restore (the app asks for it).
+
+## Note 2026-12-15 (`yccg-cloud` PR b4, architect pre-build pass)
+
+Refines decisions 4, 5 and 7 for criteria 31 to 33 (reconciled with ux-notes 17 the same day). No new crate or
+dependency; one new client frame (`BackupLink`, decided in decision 5); relay protocol stays 4 (unreleased);
+backup record v1, the backup file v1 and the devices list `format_version` 1 are unchanged.
+
+- **Decision 4, the code exactly.** 16 bytes from the page's `crypto.getRandomValues` (browser and desktop webview),
+  passed into `curvyo-crypto-core/src/recovery_code.rs`. Text: the 16 bytes as one unsigned 128-bit big-endian
+  integer in Crockford base 32, most significant symbol first, exactly 26 symbols, so the first is `0` to `7`; no
+  check symbol **(Proposal)**: the relay's `unknown` is the check. Typed input reads as the pairing code's (`-` and
+  whitespace ignored, case folded, `I`/`L` → `1`, `O` → `0`, `U` and anything else refused), plus "exactly 26
+  symbols, the first at most `7`". HKDF-SHA-256, IKM the 16 bytes, salt `"curvyo-recovery-v1"`, infos `identity`
+  (64), `wrap` (32), `id` (16), `write` (64), as decided; no stretching (128 uniform bits). The recovery record is
+  backup record v1 with the derived identity entropy, the group room, the server and the label `Recovery code`;
+  on opening, the identity in the record must equal the derived one. Vectors: `curvyo-crypto-core/tests/fixtures/
+  recovery_code_v1.json` (bytes `00…0f` → `00041061050R3GG28A1C60T3GF`, computed independently of the Rust code).
+- **Decision 4, Make.** Refused in a frozen group (a third admin would make both earlier removals take effect and
+  drop the making device, ADR 0040 decision 8). Order at Save: record put (and `BackupLink` with a ticket), then
+  `AddMember{admin}` and the devices-list entry, then `reconcile`; Save again with the same code is idempotent.
+- **Decision 4, Restore.** The restoring browser connects as the recovery identity with its own credentials (a
+  ticket if signed in, else `DeviceGroup`), never sends `Link` there, writes `AddMember` of its new identity in the
+  group room and, in each workspace room where the recovery identity is a member, carries out only the `Add` of its
+  new identity that `reconcile` plans (everything else is left to the group's devices). The record's server must be
+  the origin's relay address. The code is not used up by a restore **(Proposal)**. A wrong, removed or replaced code
+  gets one answer (criterion 31a). Cut off during `reconcile`, the restore retries from memory while the tab is open,
+  and the code may be entered again on a browser already in the same group to finish (only the workspace adds). A
+  passkey restore stays the same device (ADR 0040 decision 13, `0096` criterion 36). No throttle on backup reads.
+- **Decision 4, the recovery member's devices-list entry** (optional keys, format 1): `label` `"Recovery code"`,
+  `recovery: true`, `made`, `used`, `used_for` (sealed days and the device the last restore added, for the row),
+  `backup_id` and `backup_write` (the record's id and write entropy, so any group device can link and delete it).
+  Code drawn and shown first, nothing written until the person retyped it and pressed Save (ux-notes 17.3).
+- **Decision 4, "New recovery code" and "Remove":** as decided, the old member is removed (`RemoveMember`,
+  `NewEpoch`) and **its record deleted** with `backup_write`; New removes only the members that existed when its
+  form opened. Residual (debt entry): a removed device that synced the devices list can delete or replace the
+  current record, so the code fails until "New recovery code". Make and New are refused in a frozen group; the last
+  device's Leave first removes the code.
+- **Decision 5, `BackupLink` exactly:** client tag `0x15`, body `signature [64]`, sent after `Challenge` on a
+  connection opened `Ticket` → `BackupBegin{id}`; message `"curvyo-backup-link-v1" ‖ account [16] ‖ id [16] ‖
+  nonce [32]` (85 bytes), checked against the pinned write key; answers `BackupDone`, `Refused{login-required}` (no
+  owner), `unknown`, `forbidden`. Record bytes untouched; a put never links; `BackupDelete` drops the link; a link
+  by another account moves it; at most 64 linked backups per account (Proposal). No passkey prompt: a browser keeps
+  its passkey record's id and write entropy in its sealed key store (`backup-keys`, from b4 on), the recovery record's
+  are in the devices list; a signed-in device links at "Link to my account", after a backup or code write, and once
+  per record and account per session. A passkey backup made before b4 is linked at its next use. The links live in
+  `accounts/links.json` (`backups`), written by the hub.
+- **Decision 6:** an account deletion deletes its linked backups in the hub's step with its rooms (ADR k68q note
+  2026-12-15 (b4)).
+- **Decision 7:** unchanged in substance; "which backup ids an account holds" is now a stored fact, also for a
+  passkey record never used for a restore.
+- Criterion 32's "Start over with an empty cloud space" (b4b, after the customer's answer on the old data): the
+  account's `group` link becomes a `room` link after a fresh provider sign-in, nothing is deleted, the browser
+  starts a new group (revises ADR 0040 decision 9's Proposal that a browser cannot start one). File-level guide:
+  the b4 pre-build pass.
+
+## Note 2026-12-15 (`yccg-cloud` PR b4a, architect security review)
+
+- **The recovery member's role, option not taken in b4a:** a keyring role "may AddMember only" (no `RemoveMember`,
+  `DeleteRoom`, `SetRole`, `NewEpoch`). A restore needs only to add the new browser to the group and, when no device
+  is online, to the workspaces; such a role would keep a holder of the code from removing the person's devices,
+  deleting rooms, starting an epoch or replacing the code. Not taken in b4a because it changes the keyring format (a
+  new role every replica must replay, a dqvc feature level) and the relay's admission, and because today only admins
+  add, so the recovery member must be an admin for the case "all devices lost". Recorded as the debt entry "The
+  recovery member is a group admin"; the security document §8 lists what the admin role allows.
+- **Restore sessions:** every client session a restore builds (the group's and each workspace's in each pass) takes
+  its seeds from `restore_session_seeds` (HKDF-SHA-256, info `"curvyo-restore-seeds-v1" ‖ room ‖ session number`)
+  over the page's 64 fresh bytes, so no two share a seed; the group session in a restore never renews the group key.
+- **Backup reads carry no ticket:** a read needs no login, so the app sends none, and the server does not learn the
+  account of a record id at read time. Writes, deletes and links keep the ticket.

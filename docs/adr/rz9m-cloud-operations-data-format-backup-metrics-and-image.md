@@ -207,3 +207,9 @@ local address is one setting.
   with defaults when absent. The number stays 3 and nothing is migrated: format 3 was never released (the release
   block of ADR k68q decision 8), so its declaration is fixed at the first release that ships it. A b1 build refuses
   a b2 `accounts.json` as damaged (`required`, unknown keys), which no release can meet.
+
+## Note 2026-12-15 (`yccg-cloud` PR b4, architect pre-build pass)
+
+- Decision 1: `accounts/links.json` gains the `backups` array (ADR k68q note 2026-12-15 (b4)); `backups/<id hex>`
+  is unchanged and now also holds recovery-code records, which the server cannot tell from passkey records. Data
+  format stays 3 (unreleased), nothing is migrated.

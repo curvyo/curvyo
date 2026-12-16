@@ -622,3 +622,17 @@ b3 pre-build pass. No new crate or dependency; data format 3 stays unreleased, s
 - Residual (recorded as debt): another user of a shared computer who lures the person into opening a start URL with
   his own port and challenge gets an app session of that person when the provider signs in silently; it holds no
   admin rights, cannot delete the account, and shows as `app` in the sessions list.
+
+## Note 2026-12-15 (`yccg-cloud` PR b4, architect pre-build pass)
+
+- Decision 1, `accounts/links.json`: gains `"backups": [{"backup": "<32 hex>", "account": "<32 hex>"}]`, sorted by
+  backup id, absent read as empty, `format` stays 1 (unreleased); links of backup files that are gone are dropped at
+  load. Audit event `backup-linked` (keys `account`, then `backup=<32 hex>`), appended by the hub before the write.
+- Decision 5, deletion order: step 4 is "the hub deletes every linked room (tombstones) and every linked backup
+  file, then writes `links.json` once"; the rest is unchanged, a crash still leaves `deleting` for the start.
+- Decision 7: `GET /api/account` gains `"backups": n` (a count, no ids; Proposal).
+- Decision 10: a backup connection presents a ticket like a room connection when the device holds a session (fixes
+  the debt "b2a: a key backup write carries no login ticket"); a backup read still needs none.
+- For b4b only, after the customer's answer: `POST /api/account/start-over` with the fresh-sign-in rule of decision
+  8 item 6 (`Intent::StartOver`), which turns the account's `group` link into a `room` link (audit
+  `group-released`) and deletes nothing.
