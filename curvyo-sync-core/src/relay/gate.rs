@@ -332,6 +332,12 @@ impl Relay {
         out
     }
 
+    /// The account of the ticket `connection` presented, which a backup connection acts for.
+    #[must_use]
+    pub fn ticket_owner(&self, connection: ConnectionId) -> Option<Owner> {
+        self.access.tickets.get(&connection).copied()
+    }
+
     /// Whether `connection` may write a backup now: a required cloud asks for an owner after the
     /// grace (reading one is never asked, criterion 29). The hub closes a refused one without a
     /// frame.

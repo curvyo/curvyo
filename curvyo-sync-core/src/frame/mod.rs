@@ -290,6 +290,15 @@ pub enum ClientFrame {
         /// nonce`, with the nonce of this connection's own `Challenge`.
         signature: [u8; 64],
     },
+    /// Links the backup record of the connection's `BackupBegin` to the account of its ticket
+    /// (protocol 4, ADR zway decision 5), in place of a put or delete. The record's bytes stay as
+    /// they are.
+    BackupLink {
+        /// The pinned write key's signature (`curvyo_crypto_core::verify_backup_link`) over
+        /// `"curvyo-backup-link-v1" ‖ account ‖ id ‖ nonce`, with the nonce of the backup
+        /// connection's `Challenge`.
+        signature: [u8; 64],
+    },
 }
 
 /// A frame the relay sends to a client.

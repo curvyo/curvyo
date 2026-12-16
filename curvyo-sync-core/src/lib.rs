@@ -21,6 +21,7 @@ mod library_blob;
 mod library_stream;
 mod membership;
 mod pairing;
+mod recovery_code;
 mod relay;
 mod server_address;
 mod time;
@@ -57,14 +58,20 @@ pub use pairing::{
     CHECK_WORD_COUNT, PAIR_WRONG_TRIES, PairEvent, PairFailure, PairJoiner, PairOpener, PairOutput,
     PairingError, check_word,
 };
+pub use recovery_code::{
+    RecoveryCodeError, RecoveryCodeRestore, RestoreDone, RestorePlans, RestoreRecord,
+    may_make_recovery_code, recovery_code_admission, recovery_code_removals,
+    recovery_codes_before_leave, restore_plans,
+};
 pub use relay::{
-    ADMISSION_MS, BACKUP_RECORD_MAX, Backups, Bytes, FAILED_PROOF_WINDOW_MS, FAILED_PROOFS, Gate,
-    IndexEntry, LimitConfig, Limits, Login, MemoryStore, Owner, PAIR_JOINS_PER_SLOT,
-    PAIR_MESSAGE_MAX, PAIR_SLOT_LIFETIME_MS, PAIR_SLOTS_PER_SERVER, PairSlots, Quotas,
-    RECORD_BURST, RECORDS_PER_SECOND, REFUSAL_MS, REFUSED_HELLO_WAIT_MS, ROOM_QUOTA_DEFAULT, Relay,
-    RelayOutput, RestoreError, RoomIndex, RoomLink, RoomLog, STAGED_BYTES_MAX, SnapshotIndex,
-    Source, StoreOp, StoredBackup, StoredRead, StoredRecord, StoredRoom, StreamTag,
-    UNAUTHENTICATED_PER_SOURCE, UNAUTHENTICATED_TOTAL, USAGE_INTERVAL_MS,
+    ADMISSION_MS, BACKUP_RECORD_MAX, BACKUPS_PER_ACCOUNT_MAX, Backups, Bytes,
+    FAILED_PROOF_WINDOW_MS, FAILED_PROOFS, Gate, IndexEntry, LimitConfig, Limits, Login,
+    MemoryStore, Owner, PAIR_JOINS_PER_SLOT, PAIR_MESSAGE_MAX, PAIR_SLOT_LIFETIME_MS,
+    PAIR_SLOTS_PER_SERVER, PairSlots, Quotas, RECORD_BURST, RECORDS_PER_SECOND, REFUSAL_MS,
+    REFUSED_HELLO_WAIT_MS, ROOM_QUOTA_DEFAULT, Relay, RelayOutput, RestoreError, RoomIndex,
+    RoomLink, RoomLog, STAGED_BYTES_MAX, SnapshotIndex, Source, StoreOp, StoredBackup, StoredRead,
+    StoredRecord, StoredRoom, StreamTag, UNAUTHENTICATED_PER_SOURCE, UNAUTHENTICATED_TOTAL,
+    USAGE_INTERVAL_MS,
 };
 pub use server_address::{
     NOT_ENCRYPTED_TEXT, PlainAddress, check_encrypted, is_loopback_host, normalize_server_address,

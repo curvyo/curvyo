@@ -14,6 +14,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use curvyo_account_core::{AccountId, Secret, Tickets, TokenHash};
+use curvyo_crypto_core::BackupId;
 use curvyo_sync_core::{
     Backups, Bytes, ClientFrame, ConnectionId, Gate, Owner, PairSlots, Quotas, Relay, RelayOutput,
     RoomId, RoomLink, Source, StoreOp,
@@ -104,6 +105,22 @@ pub(crate) enum ToHub {
         /// The answer.
         reply: oneshot::Sender<AccountUsage>,
     },
+    /// The ids and sizes of the backup records linked to an account.
+    AccountBackups {
+        /// The account.
+        account: AccountId,
+        /// The answer.
+        reply: oneshot::Sender<Vec<(BackupId, u64)>>,
+    },
+    /// The deletion of an account's linked backup records (`accounts_delete.rs` step 4): the
+    /// files, then `accounts/links.json` once. Answers how many were deleted, `None` when a write
+    /// failed (the account stays `deleting`).
+    DeleteBackups {
+        /// The account.
+        account: AccountId,
+        /// The answer.
+        reply: oneshot::Sender<Option<u64>>,
+    },
     /// How many rooms there are and how many have no account.
     RoomCounts {
         /// The answer.
@@ -157,6 +174,8 @@ pub(crate) struct Hub {
     tickets: Tickets,
     /// What `accounts/links.json` holds now.
     written_links: BTreeMap<RoomId, RoomLink>,
+    /// The backup links `accounts/links.json` holds now.
+    written_backup_links: BTreeMap<BackupId, Owner>,
     /// Connections that have sent nothing yet.
     fresh: BTreeSet<ConnectionId>,
     /// Pairing connections.
@@ -174,13 +193,14 @@ mod links;
 #[path = "hub_route.rs"]
 mod route;
 
-pub(crate) use links::{AccountUsage, RoomView, records};
+pub(crate) use links::{AccountUsage, RoomView, links_file_of};
 use route::{Route, op_room, route};
 
 impl Hub {
     pub(crate) fn new(relay: Relay, backups: Backups, store: Store, log: Log) -> Self {
         Self {
             written_links: relay.links().clone(),
+            written_backup_links: backups.links().clone(),
             tickets: Tickets::default(),
             relay,
             pairing: PairSlots::new(),
@@ -259,6 +279,12 @@ impl Hub {
             ToHub::AccountUsage { account, reply } => {
                 let _ = reply.send(self.account_usage(account));
             }
+            ToHub::AccountBackups { account, reply } => {
+                let _ = reply.send(self.backups.listed(owner_of(account)));
+            }
+            ToHub::DeleteBackups { account, reply } => {
+                let _ = reply.send(self.delete_backups(account));
+            }
             ToHub::RoomCounts { reply } => {
                 let _ = reply.send(self.room_counts());
             }
@@ -335,7 +361,8 @@ impl Hub {
                 // frame (the connection's version is not known to read a reason).
                 vec![RelayOutput::Close { connection }]
             } else {
-                self.backups.receive(connection, bytes, entropy)
+                let owner = self.relay.ticket_owner(connection);
+                self.backups.receive_as(connection, owner, bytes, entropy)
             }
         } else {
             self.relay
@@ -416,7 +443,7 @@ impl Hub {
     /// One store write of the relay; a deletion's last step failing is logged, the deletion
     /// stands (ADR 17n3 decision 7).
     fn apply_store(&mut self, op: &StoreOp) -> Result<(), StoreError> {
-        if matches!(op, StoreOp::Links) {
+        if matches!(op, StoreOp::Links | StoreOp::BackupLinks) {
             return self.write_links();
         }
         if let StoreOp::Delete { room } = op {
@@ -441,6 +468,17 @@ impl Hub {
         error: &StoreError,
     ) -> Result<Vec<RelayOutput>, HubError> {
         self.log.line(&format!("a store write failed: {error}"));
+        if matches!(op, StoreOp::BackupLinks) {
+            // The backup links go back to what the file holds; the connection is closed without
+            // its answer, so the client reads a failure and tries again.
+            self.backups =
+                std::mem::take(&mut self.backups).with_links(self.written_backup_links.clone());
+            return Ok(self
+                .backup_connections
+                .iter()
+                .map(|&connection| RelayOutput::Close { connection })
+                .collect());
+        }
         if matches!(op, StoreOp::Links) {
             // The link change goes back; the requester of a `Link` is told `store`.
             return Ok(self.relay.links_failed());
@@ -449,7 +487,9 @@ impl Hub {
             let on_disk = self.store.rescan(room)?;
             return Ok(self.relay.store_failed(room, on_disk));
         }
-        self.backups = Backups::restore(self.store.backups()?);
+        // What the files hold is the truth: the records as stored, the links as written.
+        self.backups =
+            Backups::restore(self.store.backups()?).with_links(self.written_backup_links.clone());
         Ok(self
             .backup_connections
             .iter()

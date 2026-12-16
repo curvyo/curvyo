@@ -1,7 +1,8 @@
-//! The client side of one passkey backup exchange with the relay (ADR 0040 decision 13): read,
-//! write or delete the record a passkey's PRF output names, over one connection.
+//! The client side of one backup exchange with the relay (ADR 0040 decision 13, ADR zway
+//! decisions 4 and 5): one read, write, delete or link of a passkey's or a recovery code's
+//! record over one connection.
 
-use curvyo_crypto_core::{BackupContent, BackupKeys, BackupOp, CryptoError};
+use curvyo_crypto_core::{BackupContent, BackupKeys, BackupOp, BackupWriteKey, CryptoError};
 
 use crate::frame::{ClientFrame, RefusalReason, RelayFrame};
 
@@ -10,7 +11,7 @@ use crate::frame::{ClientFrame, RefusalReason, RelayFrame};
 pub enum BackupOutcome {
     /// The record was read and opened.
     Read(BackupContent),
-    /// The record is stored (put) or gone (delete).
+    /// The record is stored (put), gone (delete) or linked (link).
     Done,
     /// The relay refused: `Unknown` means no backup for this passkey on this server.
     Refused(RefusalReason),
@@ -20,16 +21,15 @@ pub enum BackupOutcome {
     Failed,
 }
 
-#[derive(Debug)]
 enum Request {
-    Read,
-    Put(Vec<u8>),
-    Delete,
+    Read(BackupKeys),
+    Put(BackupWriteKey, Vec<u8>),
+    Delete(BackupWriteKey),
+    Link(BackupWriteKey, [u8; 16]),
 }
 
 /// One exchange: the first frame to send, the answers to the relay's frames, the outcome.
 pub struct BackupExchange {
-    keys: BackupKeys,
     request: Request,
     outcome: Option<BackupOutcome>,
 }
@@ -38,7 +38,14 @@ impl BackupExchange {
     /// Reads the record of the passkey whose PRF output is `prf_output`.
     #[must_use]
     pub fn read(prf_output: &[u8; 32]) -> Self {
-        Self::new(prf_output, Request::Read)
+        Self::read_keys(BackupKeys::derive(prf_output))
+    }
+
+    /// Reads the record these keys name and opens it (a recovery code's record, ADR zway
+    /// decision 4); the caller checks what it holds.
+    #[must_use]
+    pub fn read_keys(keys: BackupKeys) -> Self {
+        Self::new(Request::Read(keys))
     }
 
     /// Stores `content` sealed with `nonce` (24 fresh bytes) as the passkey's record.
@@ -52,34 +59,50 @@ impl BackupExchange {
     ) -> Result<Self, CryptoError> {
         let keys = BackupKeys::derive(prf_output);
         let record = keys.seal(content, nonce)?;
-        Ok(Self {
-            keys,
-            request: Request::Put(record),
-            outcome: None,
-        })
+        Ok(Self::put_sealed(keys.writer().clone(), record))
+    }
+
+    /// Stores `record`, already sealed by the keys `writer` belongs to, under its id.
+    #[must_use]
+    pub fn put_sealed(writer: BackupWriteKey, record: Vec<u8>) -> Self {
+        Self::new(Request::Put(writer, record))
     }
 
     /// Deletes the passkey's record.
     #[must_use]
     pub fn delete(prf_output: &[u8; 32]) -> Self {
-        Self::new(prf_output, Request::Delete)
+        Self::delete_with(BackupKeys::derive(prf_output).writer().clone())
     }
 
-    fn new(prf_output: &[u8; 32], request: Request) -> Self {
+    /// Deletes the record `writer` names; the write key alone suffices (an old recovery code's
+    /// record, deleted by any group device with its `backup_write`).
+    #[must_use]
+    pub fn delete_with(writer: BackupWriteKey) -> Self {
+        Self::new(Request::Delete(writer))
+    }
+
+    /// Links the record `writer` names to `account`, the owner of the ticket the connection
+    /// presented first (ADR zway decision 5); the record's bytes stay as they are.
+    #[must_use]
+    pub fn link(writer: BackupWriteKey, account: [u8; 16]) -> Self {
+        Self::new(Request::Link(writer, account))
+    }
+
+    fn new(request: Request) -> Self {
         Self {
-            keys: BackupKeys::derive(prf_output),
             request,
             outcome: None,
         }
     }
 
-    /// The frame that opens the connection.
+    /// The frame that opens the connection (after a `Ticket`, if the caller sends one).
     #[must_use]
     pub fn first_frame(&self) -> Vec<u8> {
-        let id = self.keys.id();
-        match self.request {
-            Request::Read => ClientFrame::BackupGet { id },
-            Request::Put(_) | Request::Delete => ClientFrame::BackupBegin { id },
+        match &self.request {
+            Request::Read(keys) => ClientFrame::BackupGet { id: keys.id() },
+            Request::Put(writer, _) | Request::Delete(writer) | Request::Link(writer, _) => {
+                ClientFrame::BackupBegin { id: writer.id() }
+            }
         }
         .encode()
     }
@@ -90,36 +113,39 @@ impl BackupExchange {
             return None;
         }
         let frame = RelayFrame::decode(bytes);
-        let (answer, outcome) = match (&self.request, frame) {
-            (_, Ok(RelayFrame::Refused { reason })) => (None, BackupOutcome::Refused(reason)),
-            (Request::Read, Ok(RelayFrame::BackupRecord { record })) => {
-                let outcome = self
-                    .keys
-                    .open(&record)
-                    .map_or(BackupOutcome::Damaged, BackupOutcome::Read);
-                (None, outcome)
-            }
-            (Request::Put(record), Ok(RelayFrame::Challenge { nonce })) => {
+        let outcome = match (&self.request, frame) {
+            (_, Ok(RelayFrame::Refused { reason })) => BackupOutcome::Refused(reason),
+            (Request::Read(keys), Ok(RelayFrame::BackupRecord { record })) => keys
+                .open(&record)
+                .map_or(BackupOutcome::Damaged, BackupOutcome::Read),
+            (Request::Put(writer, record), Ok(RelayFrame::Challenge { nonce })) => {
                 let frame = ClientFrame::BackupPut {
-                    write_key: self.keys.write_key(),
-                    signature: self.keys.sign_write(BackupOp::Put, &nonce, record),
+                    write_key: writer.write_key(),
+                    signature: writer.sign_write(BackupOp::Put, &nonce, record),
                     record: record.clone(),
                 };
                 return Some(frame.encode());
             }
-            (Request::Delete, Ok(RelayFrame::Challenge { nonce })) => {
+            (Request::Delete(writer), Ok(RelayFrame::Challenge { nonce })) => {
                 let frame = ClientFrame::BackupDelete {
-                    signature: self.keys.sign_write(BackupOp::Delete, &nonce, &[]),
+                    signature: writer.sign_write(BackupOp::Delete, &nonce, &[]),
                 };
                 return Some(frame.encode());
             }
-            (Request::Put(_) | Request::Delete, Ok(RelayFrame::BackupDone)) => {
-                (None, BackupOutcome::Done)
+            (Request::Link(writer, account), Ok(RelayFrame::Challenge { nonce })) => {
+                let frame = ClientFrame::BackupLink {
+                    signature: writer.sign_link(account, &nonce),
+                };
+                return Some(frame.encode());
             }
-            _ => (None, BackupOutcome::Damaged),
+            (
+                Request::Put(..) | Request::Delete(_) | Request::Link(..),
+                Ok(RelayFrame::BackupDone),
+            ) => BackupOutcome::Done,
+            _ => BackupOutcome::Damaged,
         };
         self.outcome = Some(outcome);
-        answer
+        None
     }
 
     /// The connection ended: an exchange without an answer failed.

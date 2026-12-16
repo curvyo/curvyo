@@ -59,6 +59,10 @@ mod acceptance_yccg_b2b_pages;
 mod acceptance_yccg_b2b_tester;
 #[path = "acceptance_yccg_b3_tester.rs"]
 mod acceptance_yccg_b3_tester;
+#[path = "acceptance_yccg_b4_backup_links.rs"]
+mod acceptance_yccg_b4_backup_links;
+#[path = "acceptance_yccg_b4_tester.rs"]
+mod acceptance_yccg_b4_tester;
 #[path = "accounts_socket.rs"]
 mod accounts_socket;
 #[path = "admin_socket.rs"]

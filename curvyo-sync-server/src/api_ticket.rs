@@ -70,7 +70,8 @@ pub(crate) async fn ticket(state: &AppState, headers: &HeaderMap, body: Body) ->
     )
 }
 
-/// `GET /api/account`: the rooms and bytes linked to the session's account and its group room.
+/// `GET /api/account`: the rooms and bytes linked to the session's account, its group room and
+/// the ids and sizes of the backup records listed under it (nothing else of them).
 pub(crate) async fn account(state: &AppState, headers: &HeaderMap) -> Response {
     let account = match session_account(state, headers).await {
         Ok(account) => account,
@@ -93,6 +94,9 @@ pub(crate) async fn account(state: &AppState, headers: &HeaderMap) -> Response {
             "rooms": usage.rooms,
             "bytes": usage.bytes,
             "linked_group": usage.linked_group.map(crate::store::room_hex),
+            "backups": usage.backups.iter().map(|(id, bytes)| {
+                json!({"id": curvyo_account_core::links_file::BackupRef(id.0).to_string(), "bytes": bytes})
+            }).collect::<Vec<_>>(),
         }),
     )
 }

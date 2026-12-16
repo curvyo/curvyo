@@ -4,9 +4,7 @@
 use core::fmt;
 
 use crate::CryptoError;
-
-/// Crockford's base-32 alphabet: digits and capitals without I, L, O and U.
-const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+use crate::crockford::{symbol, symbol_value};
 /// The characters of the slot part (15 bits).
 const SLOT_CHARS: usize = 3;
 /// The characters of the secret part (25 bits).
@@ -115,7 +113,7 @@ impl fmt::Display for PairCode {
 fn symbols(value: u32, count: usize) -> Vec<char> {
     (0..count)
         .rev()
-        .map(|place| char::from(ALPHABET[((value >> (5 * place)) & 31) as usize]))
+        .map(|place| symbol((value >> (5 * place)).to_le_bytes()[0]))
         .collect()
 }
 
@@ -124,20 +122,6 @@ fn number(values: &[u8]) -> u32 {
     values
         .iter()
         .fold(0, |acc, &value| (acc << 5) | u32::from(value))
-}
-
-/// The value of one typed character, with Crockford's folding.
-fn symbol_value(character: char) -> Option<u8> {
-    let folded = match character.to_ascii_uppercase() {
-        'I' | 'L' => '1',
-        'O' => '0',
-        other => other,
-    };
-    let byte = u8::try_from(folded).ok()?;
-    ALPHABET
-        .iter()
-        .position(|&symbol| symbol == byte)
-        .and_then(|index| u8::try_from(index).ok())
 }
 
 #[cfg(test)]

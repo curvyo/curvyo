@@ -10,6 +10,9 @@
 //! know it drops it when it renames the device, which shows that device as a computer again. The
 //! same holds for `left` (ADR 0041 decision 3, optional, `false` when absent): the maker left the
 //! workspace; written with `on: false`, so a build that does not know it reads a switch-off.
+//! The recovery member's optional fields (ADR zway decision 4) are described in
+//! `devices_list_fields`; a build that predates them shows that row as a device named
+//! "Recovery code" and drops them if it renames it (no build offers that rename).
 
 use std::collections::HashMap;
 
@@ -18,6 +21,9 @@ use loro::{
     ValueOrContainer, VersionVector,
 };
 
+use crate::devices_list_fields::{
+    DeviceEntry, RecoveryCodeEntry, device_entry, device_value, flag, hex, string_field, unhex,
+};
 use crate::document::DocumentVersion;
 
 /// The devices list format this build writes and the newest it reads.
@@ -27,8 +33,6 @@ const ROOT: &str = "group";
 const DEVICES: &str = "devices";
 const WORKSPACES: &str = "workspaces";
 const KEY_FORMAT_VERSION: &str = "format_version";
-const KEY_LABEL: &str = "label";
-const KEY_BROWSER: &str = "browser";
 const KEY_NAME: &str = "name";
 const KEY_ON: &str = "on";
 const KEY_LEFT: &str = "left";
@@ -48,17 +52,6 @@ pub enum DevicesListError {
     /// The list was written by a newer build.
     #[error("the devices list was written by a newer version")]
     FormatTooNew,
-}
-
-/// One paired device.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DeviceEntry {
-    /// The device's member id (its ed25519 public key).
-    pub member: [u8; 32],
-    /// The name the maker gave it.
-    pub label: String,
-    /// Whether it is the app in a browser (it marks itself, ADR 0040 decision 1).
-    pub browser: bool,
 }
 
 /// One workspace the group knows, switched on or off.
@@ -181,7 +174,7 @@ impl DevicesList {
         self.check_format()
     }
 
-    /// Sets the label of the device `member`, adding it if absent.
+    /// Sets the label of the device `member`, adding it if absent; its other fields stay.
     ///
     /// # Errors
     /// [`DevicesListError::EmptyLabel`], [`DevicesListError::Encode`].
@@ -189,8 +182,14 @@ impl DevicesList {
         if label.trim().is_empty() {
             return Err(DevicesListError::EmptyLabel);
         }
-        let browser = self.device(&member).is_some_and(|d| d.browser);
-        self.write_device(member, label, browser)
+        let mut entry = self.device(&member).unwrap_or(DeviceEntry {
+            member,
+            label: String::new(),
+            browser: false,
+            recovery_code: None,
+        });
+        label.clone_into(&mut entry.label);
+        self.write_device(&entry)
     }
 
     /// Marks the listed device `member` as a browser; nothing when it is not listed (yet).
@@ -199,23 +198,61 @@ impl DevicesList {
     /// [`DevicesListError::Encode`].
     pub fn mark_browser(&self, member: [u8; 32]) -> Result<(), DevicesListError> {
         match self.device(&member) {
-            Some(device) if !device.browser => self.write_device(member, &device.label, true),
+            Some(mut device) if !device.browser => {
+                device.browser = true;
+                self.write_device(&device)
+            }
             _ => Ok(()),
         }
     }
 
-    fn write_device(
+    /// Lists the recovery member `member` under `label` with `fields` (ADR zway decision 4),
+    /// replacing what the list held for it.
+    ///
+    /// # Errors
+    /// [`DevicesListError::EmptyLabel`], [`DevicesListError::Encode`].
+    pub fn set_recovery_code(
         &self,
         member: [u8; 32],
         label: &str,
-        browser: bool,
+        fields: RecoveryCodeEntry,
     ) -> Result<(), DevicesListError> {
-        let mut value = HashMap::new();
-        value.insert(KEY_LABEL.to_owned(), LoroValue::from(label));
-        if browser {
-            value.insert(KEY_BROWSER.to_owned(), LoroValue::from(true));
+        if label.trim().is_empty() {
+            return Err(DevicesListError::EmptyLabel);
         }
-        self.write(DEVICES, &hex(&member), value)
+        self.write_device(&DeviceEntry {
+            member,
+            label: label.to_owned(),
+            browser: false,
+            recovery_code: Some(fields),
+        })
+    }
+
+    /// Records that a restore with the recovery member `member` added the device `used_for` at
+    /// `used` (Unix seconds); nothing when `member` is no listed recovery member.
+    ///
+    /// # Errors
+    /// [`DevicesListError::Encode`].
+    pub fn mark_recovery_code_used(
+        &self,
+        member: [u8; 32],
+        used: u64,
+        used_for: [u8; 32],
+    ) -> Result<(), DevicesListError> {
+        let Some(mut entry) = self.device(&member) else {
+            return Ok(());
+        };
+        let Some(code) = entry.recovery_code.as_mut() else {
+            return Ok(());
+        };
+        code.used = Some(used);
+        code.used_for = Some(used_for);
+        self.write_device(&entry)
+    }
+
+    fn write_device(&self, entry: &DeviceEntry) -> Result<(), DevicesListError> {
+        let value = device_value(entry).ok_or(DevicesListError::Encode)?;
+        self.write(DEVICES, &hex(&entry.member), value)
     }
 
     /// Removes the device `member`; nothing when it is not listed.
@@ -275,21 +312,24 @@ impl DevicesList {
         Ok(())
     }
 
-    /// Every listed device, sorted by member id.
+    /// Every listed device, the recovery member included, sorted by member id.
     #[must_use]
     pub fn devices(&self) -> Vec<DeviceEntry> {
         let mut out: Vec<DeviceEntry> = entries(&self.doc.get_map(DEVICES))
             .into_iter()
-            .filter_map(|(key, fields)| {
-                Some(DeviceEntry {
-                    member: unhex(&key)?,
-                    label: string_field(&fields, KEY_LABEL)?,
-                    browser: matches!(fields.get(KEY_BROWSER), Some(LoroValue::Bool(true))),
-                })
-            })
+            .filter_map(|(key, fields)| device_entry(&key, &fields))
             .collect();
         out.sort_by_key(|device| device.member);
         out
+    }
+
+    /// The listed recovery members (normally one), sorted by member id.
+    #[must_use]
+    pub fn recovery_codes(&self) -> Vec<DeviceEntry> {
+        self.devices()
+            .into_iter()
+            .filter(|device| device.recovery_code.is_some())
+            .collect()
     }
 
     /// The entry of the device `member`, if it is listed.
@@ -320,7 +360,7 @@ impl DevicesList {
                     id: unhex(&key)?,
                     name: string_field(&fields, KEY_NAME)?,
                     on,
-                    left: matches!(fields.get(KEY_LEFT), Some(LoroValue::Bool(true))),
+                    left: flag(&fields, KEY_LEFT),
                 })
             })
             .collect();
@@ -361,13 +401,6 @@ fn entries(map: &LoroMap) -> Vec<(String, HashMap<String, LoroValue>)> {
     out
 }
 
-fn string_field(fields: &HashMap<String, LoroValue>, key: &str) -> Option<String> {
-    match fields.get(key) {
-        Some(LoroValue::String(text)) => Some(text.to_string()),
-        _ => None,
-    }
-}
-
 /// The list's `format_version` must be one this build reads.
 fn check_format(doc: &LoroDoc) -> Result<(), DevicesListError> {
     match doc.get_map(ROOT).get(KEY_FORMAT_VERSION) {
@@ -404,31 +437,4 @@ fn writes_newer_format(doc: &LoroDoc, before: &VersionVector) -> bool {
                     }) if key == KEY_FORMAT_VERSION && *version > DEVICES_LIST_FORMAT_VERSION
                 )
         })
-}
-
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write;
-    bytes.iter().fold(String::new(), |mut out, byte| {
-        // Writing to a `String` never fails.
-        let _ = write!(out, "{byte:02x}");
-        out
-    })
-}
-
-/// The bytes of lower-case hex text of exactly `N` bytes; `None` for any other text.
-fn unhex<const N: usize>(text: &str) -> Option<[u8; N]> {
-    if text.len() != 2 * N {
-        return None;
-    }
-    let mut out = [0; N];
-    let digit = |c: u8| match c {
-        b'0'..=b'9' => Some(c - b'0'),
-        b'a'..=b'f' => Some(c - b'a' + 10),
-        _ => None,
-    };
-    let (pairs, _) = text.as_bytes().as_chunks::<2>();
-    for (place, [high, low]) in out.iter_mut().zip(pairs) {
-        *place = (digit(*high)? << 4) | digit(*low)?;
-    }
-    Some(out)
 }

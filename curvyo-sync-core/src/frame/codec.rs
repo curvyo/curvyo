@@ -29,6 +29,7 @@ pub(in crate::frame) mod tag {
     pub(in crate::frame) const TICKET: u8 = 0x12;
     pub(in crate::frame) const LINK: u8 = 0x13;
     pub(in crate::frame) const DEVICE_GROUP: u8 = 0x14;
+    pub(in crate::frame) const BACKUP_LINK: u8 = 0x15;
     pub(in crate::frame) const CHALLENGE: u8 = 0x81;
     pub(in crate::frame) const WELCOME: u8 = 0x82;
     pub(in crate::frame) const RELAY_KEYRING: u8 = 0x83;

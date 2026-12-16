@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use curvyo_crypto_core::MemberId;
 
-pub use backups::{BACKUP_RECORD_MAX, Backups, StoredBackup};
+pub use backups::{BACKUP_RECORD_MAX, BACKUPS_PER_ACCOUNT_MAX, Backups, StoredBackup};
 pub use bodies::{
     IndexEntry, RoomIndex, SnapshotIndex, StoredRead, StoredRecord, StoredRoom, StreamTag,
 };
@@ -139,6 +139,10 @@ pub enum StoreOp {
     },
     /// Store or replace a passkey backup (ADR 0040 decision 13).
     Backup(StoredBackup),
+    /// The backup links changed (`BackupLink`, a delete of a linked record, an account's
+    /// deletion): the server writes [`Backups::links`] with the room links. A failed write
+    /// reads the backups again and puts the links the file holds back.
+    BackupLinks,
     /// Delete a passkey backup.
     DropBackup {
         /// Its id.

@@ -33,6 +33,22 @@ impl Session {
         self.sync.as_ref().map_or(0, |s| s.revision)
     }
 
+    /// Names the recovery codes of this device's group (hex member ids): they stay rows of the
+    /// Participants list but count as no person, and their group heading is "Recovery code".
+    pub fn set_recovery_members(&mut self, members: &[String]) {
+        let codes: Vec<MemberId> = members
+            .iter()
+            .filter_map(|h| super::sync::unhex::<32>(h).map(MemberId))
+            .collect();
+        if codes == self.code_members {
+            return;
+        }
+        self.code_members = codes;
+        if let Some(link) = self.sync.as_mut() {
+            link.revision = link.revision.wrapping_add(1);
+        }
+    }
+
     /// The Share tab and the pill: whether the document is shared, the server, the connection,
     /// the join phase and the participants (own row first, then by member id).
     #[must_use]
@@ -54,13 +70,21 @@ impl Session {
         let is_admin = keyring.and_then(|k| k.role(&link.client.me())) == Some(Role::Admin);
         let participants = participant_rows(link, is_admin);
         let shared = link.join.is_none_or(|j| j == JoinPhase::Done) && link.ended.is_none();
+        let is_code = |row: &Value| {
+            row["member"]
+                .as_str()
+                .and_then(super::sync::unhex::<32>)
+                .is_some_and(|m| self.code_members.contains(&MemberId(m)))
+        };
+        // A recovery code is no person and no device of the count.
+        let counted = participants.iter().filter(|p| !is_code(p)).count();
         let online_people = participants
             .iter()
-            .filter(|p| p["online"].as_bool() == Some(true))
+            .filter(|p| !is_code(p) && p["online"].as_bool() == Some(true))
             .count();
         let join = join_json(link);
-        let workspace = workspace_json(link, participants.len(), state, is_admin, &participants);
-        let people = people_json(link, &participants);
+        let workspace = workspace_json(link, counted, state, is_admin, &participants);
+        let people = people_json(link, &participants, &is_code);
         let blocked = super::sync_storage::blocked_state(link);
         json!({
             "shared": shared,
@@ -75,7 +99,7 @@ impl Session {
                 .as_ref()
                 .map_or_else(|| state.pill_text().to_owned(), |b| b.state.clone()),
             "pillName": pill_name(online_people, state, blocked.as_ref().map(|b| b.state.as_str())),
-            "subject": share_subject(shared, participants.len(), state),
+            "subject": share_subject(shared, counted, state),
             "epoch": keyring.map(|k| k.current_epoch().number),
             "admin": is_admin,
             "online": link.online,
@@ -226,8 +250,14 @@ pub(super) fn device_labels(link: &SyncLink, rows: &[Value]) -> Vec<String> {
 
 /// The participant rows grouped by person for display (`specs/0105` criterion 14): each
 /// person's line and its devices' member ids, by the label each device sealed.
-fn people_json(link: &SyncLink, rows: &[Value]) -> Value {
-    let labels = device_labels(link, rows);
+fn people_json(link: &SyncLink, rows: &[Value], is_code: &dyn Fn(&Value) -> bool) -> Value {
+    let all_labels = device_labels(link, rows);
+    // The recovery codes are people of their own kind, after the people: one heading each.
+    let (codes, rows_labels): (Vec<_>, Vec<_>) = rows
+        .iter()
+        .zip(&all_labels)
+        .partition(|(row, _)| is_code(row));
+    let (rows, labels): (Vec<&Value>, Vec<&String>) = rows_labels.into_iter().unzip();
     let devices: Vec<curvyo_ui_core::sharing_text::PersonDevice<'_>> = rows
         .iter()
         .zip(&labels)
@@ -237,7 +267,7 @@ fn people_json(link: &SyncLink, rows: &[Value]) -> Value {
             admin: row["admin"].as_bool() == Some(true),
         })
         .collect();
-    curvyo_ui_core::sharing_text::group_people(&devices)
+    let mut people: Vec<Value> = curvyo_ui_core::sharing_text::group_people(&devices)
         .into_iter()
         .map(|person| {
             json!({
@@ -250,7 +280,15 @@ fn people_json(link: &SyncLink, rows: &[Value]) -> Value {
                     .collect::<Vec<_>>(),
             })
         })
-        .collect()
+        .collect();
+    people.extend(codes.iter().map(|(row, _)| {
+        json!({
+            "line": curvyo_ui_core::recovery_code_text::ROW_LABEL,
+            "you": false,
+            "members": [row["member"].clone()],
+        })
+    }));
+    Value::Array(people)
 }
 
 /// The shared workspace as the Share tab's Workspace block and the File tab's header line show

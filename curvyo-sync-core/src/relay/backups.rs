@@ -1,19 +1,31 @@
-//! The relay's passkey backups (ADR 0040 decision 13): sealed records under opaque ids, read by
-//! id and written only with the write key the first put pinned, each write signed over a fresh
-//! challenge so a captured write cannot be replayed.
+//! The relay's backup records, a passkey's or a recovery code's (ADR 0040 decision 13, ADR zway
+//! decision 4): sealed records under opaque ids, read by id, written only with the write key the
+//! first put pinned, each write signed over a fresh challenge so a captured write cannot be replayed.
 //!
 //! A backup connection sends one request and is closed after the answer. The relay never opens a
 //! record: it holds the id, the write key, the bytes and their size.
+//!
+//! A `BackupLink` (ADR zway decision 5) ties a record to the account of the ticket the connection
+//! presented first: the pinned write key signs the account, the id and this connection's nonce.
+//! The link is plain data (an id and an owner), never touches the record's bytes, is not charged
+//! to a quota, is kept by a later put and dropped by a delete. Reading needs no login (the app
+//! sends no ticket on a read) and an id that is not stored and one that is not linked to anyone
+//! are answered alike.
 
 use std::collections::BTreeMap;
 
-use curvyo_crypto_core::{BackupId, BackupOp, MemberId, verify_backup_write};
+use curvyo_crypto_core::{BackupId, BackupOp, MemberId, verify_backup_link, verify_backup_write};
 
+use super::gate::Owner;
 use super::{RelayOutput, StoreOp};
 use crate::frame::{ClientFrame, ConnectionId, FrameError, RefusalReason, RelayFrame};
 
 /// The largest backup record the relay keeps: 4 KiB, far above backup record v1 (Proposal).
 pub const BACKUP_RECORD_MAX: usize = 4096;
+
+/// The most records one account links (Proposal, ADR zway note 2026-12-15): 64 times the record
+/// cap is far below any quota, so linked records are not charged to one.
+pub const BACKUPS_PER_ACCOUNT_MAX: usize = 64;
 
 /// One stored backup.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +42,8 @@ pub struct StoredBackup {
 #[derive(Debug, Default)]
 pub struct Backups {
     stored: BTreeMap<BackupId, StoredBackup>,
+    /// The account each linked record is listed under.
+    links: BTreeMap<BackupId, Owner>,
     /// A write's id and the challenge nonce it must sign, by connection.
     writes: BTreeMap<ConnectionId, (BackupId, [u8; 32])>,
 }
@@ -40,8 +54,57 @@ impl Backups {
     pub fn restore(stored: Vec<StoredBackup>) -> Self {
         Self {
             stored: stored.into_iter().map(|b| (b.id, b)).collect(),
+            links: BTreeMap::new(),
             writes: BTreeMap::new(),
         }
+    }
+
+    /// The same backups with the links the server stored; a link of a record that is not stored
+    /// is dropped.
+    #[must_use]
+    pub fn with_links(mut self, links: impl IntoIterator<Item = (BackupId, Owner)>) -> Self {
+        self.links = links
+            .into_iter()
+            .filter(|(id, _)| self.stored.contains_key(id))
+            .collect();
+        self
+    }
+
+    /// Every link, by record id: what the server writes to `accounts/links.json`.
+    #[must_use]
+    pub fn links(&self) -> &BTreeMap<BackupId, Owner> {
+        &self.links
+    }
+
+    /// The records linked to `owner` with their sizes in bytes, ascending by id.
+    #[must_use]
+    pub fn listed(&self, owner: Owner) -> Vec<(BackupId, u64)> {
+        self.links
+            .iter()
+            .filter(|(_, linked)| **linked == owner)
+            .filter_map(|(id, _)| Some((*id, self.stored.get(id)?.record.len() as u64)))
+            .collect()
+    }
+
+    /// Drops every record linked to `owner` (its account is deleted); the store ops to carry out
+    /// (the record files, then the link table once).
+    pub fn drop_owner(&mut self, owner: Owner) -> Vec<StoreOp> {
+        let ids: Vec<BackupId> = self
+            .links
+            .iter()
+            .filter(|(_, linked)| **linked == owner)
+            .map(|(id, _)| *id)
+            .collect();
+        let mut ops = Vec::with_capacity(ids.len() + 1);
+        for id in ids {
+            self.stored.remove(&id);
+            self.links.remove(&id);
+            ops.push(StoreOp::DropBackup { id });
+        }
+        if !ops.is_empty() {
+            ops.push(StoreOp::BackupLinks);
+        }
+        ops
     }
 
     /// The number of stored backups.
@@ -50,11 +113,22 @@ impl Backups {
         self.stored.len()
     }
 
-    /// Handles one message of a backup connection; `entropy` is the challenge nonce if this
-    /// message opens a write.
+    /// Handles one message of a backup connection without an owner; see [`Self::receive_as`].
     pub fn receive(
         &mut self,
         connection: ConnectionId,
+        bytes: &[u8],
+        entropy: [u8; 32],
+    ) -> Vec<RelayOutput> {
+        self.receive_as(connection, None, bytes, entropy)
+    }
+
+    /// Handles one message of a backup connection whose redeemed ticket stands for `owner`;
+    /// `entropy` is the challenge nonce if this message opens a write.
+    pub fn receive_as(
+        &mut self,
+        connection: ConnectionId,
+        owner: Option<Owner>,
         bytes: &[u8],
         entropy: [u8; 32],
     ) -> Vec<RelayOutput> {
@@ -96,8 +170,16 @@ impl Backups {
                     finish(connection, RelayFrame::BackupDone, &mut out);
                 }),
             (Some((id, nonce)), ClientFrame::BackupDelete { signature }) => {
-                self.delete(id, &nonce, &signature).map(|op| {
-                    out.push(RelayOutput::Store(op));
+                self.delete(id, &nonce, &signature).map(|ops| {
+                    out.extend(ops.into_iter().map(RelayOutput::Store));
+                    finish(connection, RelayFrame::BackupDone, &mut out);
+                })
+            }
+            (Some((id, nonce)), ClientFrame::BackupLink { signature }) => {
+                self.link(owner, id, &nonce, &signature).map(|changed| {
+                    if changed {
+                        out.push(RelayOutput::Store(StoreOp::BackupLinks));
+                    }
                     finish(connection, RelayFrame::BackupDone, &mut out);
                 })
             }
@@ -144,13 +226,44 @@ impl Backups {
         Ok(StoreOp::Backup(stored))
     }
 
-    /// Checks and carries out a delete; the store op to carry out.
+    /// Checks and carries out a link; whether the link table changed. No owner is
+    /// `login-required` (before the id is looked at, so it tells nothing about it), an id not
+    /// stored `unknown`, a signature that is not the pinned key's over this owner, id and
+    /// connection `forbidden`; a link of another account moves the record to the new owner.
+    fn link(
+        &mut self,
+        owner: Option<Owner>,
+        id: BackupId,
+        nonce: &[u8; 32],
+        signature: &[u8; 64],
+    ) -> Result<bool, RefusalReason> {
+        let owner = owner.ok_or(RefusalReason::LoginRequired)?;
+        let stored = self.stored.get(&id).ok_or(RefusalReason::Unknown)?;
+        verify_backup_link(&stored.write_key, &owner.0, id, nonce, signature)
+            .map_err(|_| RefusalReason::Forbidden)?;
+        if self.links.get(&id) == Some(&owner) {
+            return Ok(false);
+        }
+        let held = self
+            .links
+            .values()
+            .filter(|linked| **linked == owner)
+            .count();
+        if held >= BACKUPS_PER_ACCOUNT_MAX {
+            return Err(RefusalReason::TooLarge);
+        }
+        self.links.insert(id, owner);
+        Ok(true)
+    }
+
+    /// Checks and carries out a delete; the store ops to carry out (the link goes with the
+    /// record).
     fn delete(
         &mut self,
         id: BackupId,
         nonce: &[u8; 32],
         signature: &[u8; 64],
-    ) -> Result<StoreOp, RefusalReason> {
+    ) -> Result<Vec<StoreOp>, RefusalReason> {
         let stored = self.stored.get(&id).ok_or(RefusalReason::Unknown)?;
         verify_backup_write(
             &stored.write_key,
@@ -162,7 +275,11 @@ impl Backups {
         )
         .map_err(|_| RefusalReason::Forbidden)?;
         self.stored.remove(&id);
-        Ok(StoreOp::DropBackup { id })
+        let mut ops = vec![StoreOp::DropBackup { id }];
+        if self.links.remove(&id).is_some() {
+            ops.push(StoreOp::BackupLinks);
+        }
+        Ok(ops)
     }
 
     fn refuse(&mut self, connection: ConnectionId, reason: RefusalReason) -> Vec<RelayOutput> {

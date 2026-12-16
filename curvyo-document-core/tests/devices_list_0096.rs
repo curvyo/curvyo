@@ -27,6 +27,7 @@ fn device(member: [u8; 32], label: &str) -> DeviceEntry {
         member,
         label: label.to_owned(),
         browser: false,
+        recovery_code: None,
     }
 }
 
@@ -265,6 +266,7 @@ fn the_browser_mark_is_an_optional_field_old_readers_ignore() {
             member: B,
             label: "Firefox on Linux".to_owned(),
             browser: true,
+            recovery_code: None,
         })
     );
     assert_eq!(list.device(&C), None, "an unlisted device is not added");

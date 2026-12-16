@@ -622,6 +622,9 @@ pub struct Session {
     packed: Option<DocumentVersion>,
     /// What the recovery copy has been handed (`recovery.rs`).
     recovery: recovery::Handoff,
+    /// The recovery codes of this device's group, as the page names them: members of a shared
+    /// workspace that are no person and no device (UX review b4a pass 3, m7).
+    code_members: Vec<curvyo_crypto_core::MemberId>,
     minter: AnchorIdMinter,
     pen: PenTool,
     node: NodeTool,
@@ -950,6 +953,7 @@ impl Session {
             saved: document.version(),
             packed: None,
             recovery: recovery::Handoff::default(),
+            code_members: Vec::new(),
             document,
             peer,
             sync: None,
@@ -1113,6 +1117,7 @@ impl Session {
             saved: document.version(),
             packed: None,
             recovery: recovery::Handoff::default(),
+            code_members: Vec::new(),
             document,
             peer,
             sync: None,

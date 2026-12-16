@@ -26,7 +26,9 @@ chacha20 = { version = "0.10", default-features = false, features = ["cipher"] }
 hkdf = { version = "0.13", default-features = false }
 # Hashes of keyring entries, fingerprints and `key_id`. MIT OR Apache-2.0. Not the workspace's
 # 0.10: the 0.11 line is what `ed25519-dalek` 3 and `hkdf` 0.13 use.
-sha2 = { version = "0.11", default-features = false }
+# `zeroize`: the SHA-256 state (and so the HMAC and HKDF state keyed by a recovery code's PRK or a
+# restore's pool) is wiped on drop (architect follow-up b4a F1); it turns on `digest/zeroize`.
+sha2 = { version = "0.11", default-features = false, features = ["zeroize"] }
 # Identity signatures (ADR 0010 §1). BSD-3-Clause.
 ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"] }
 # X25519 wrap agreement (ADR 0010 §6) through `MontgomeryPoint::mul_clamped`. BSD-3-Clause.

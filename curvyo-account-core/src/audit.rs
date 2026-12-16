@@ -4,7 +4,7 @@
 use std::net::IpAddr;
 
 use crate::ids::{AccountId, ProviderId, Reference};
-use crate::links_file::{LinkKind, RoomRef};
+use crate::links_file::{BackupRef, LinkKind, RoomRef};
 use crate::refused::Reason;
 use crate::session::SessionKind;
 use crate::settings::SettingKey;
@@ -172,6 +172,13 @@ pub enum Event {
         /// What kind of link.
         kind: LinkKind,
     },
+    /// A backup record was linked to an account (or moved to it): its id, nothing of its content.
+    BackupLinked {
+        /// The account.
+        account: AccountId,
+        /// The record's id.
+        backup: BackupRef,
+    },
     /// An account was disabled.
     AccountDisabled {
         /// The account.
@@ -311,6 +318,9 @@ pub fn line(time: UnixTime, event: &Event) -> String {
             "room-linked account={account} room={room} kind={}",
             kind.word()
         ),
+        Event::BackupLinked { account, backup } => {
+            format!("backup-linked account={account} backup={backup}")
+        }
         Event::AccountDisabled { account, by } => {
             format!("account-disabled account={account} by={by}")
         }

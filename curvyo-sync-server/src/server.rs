@@ -390,7 +390,18 @@ async fn scan(data: PathBuf) -> Result<(Store, Relay, Backups, Loaded), ServerEr
             Relay::restore_index(rooms)?.with_tombstones(store.tombstones().iter().copied());
         let backups = Backups::restore(crate::backup_file::load(&data)?);
         let loaded = load(&data)?;
-        relay = with_stored_links(relay, &data)?;
+        let stored = links_store::load_links(&data)?;
+        let (relay_links, backup_links) = (stored.rooms.len(), stored.backups.len());
+        relay = with_stored_links(relay, &stored.rooms);
+        let backups = backups.with_links(stored.backups.iter().map(|link| {
+            (
+                curvyo_crypto_core::BackupId(link.backup.0),
+                owner_of(link.account),
+            )
+        }));
+        if relay.links().len() != relay_links || backups.links().len() != backup_links {
+            links_store::save_links(&data, &crate::hub::links_file_of(&relay, &backups))?;
+        }
         relay.set_quotas(quotas_of(&loaded.settings));
         Ok((store, relay, backups, loaded))
     })
@@ -398,10 +409,9 @@ async fn scan(data: PathBuf) -> Result<(Store, Relay, Backups, Loaded), ServerEr
     .map_err(|_| ServerError::Panicked)?
 }
 
-/// The relay with the links of `accounts/links.json`; a link whose room is gone or tombstoned is
-/// dropped and the file rewritten without it.
-fn with_stored_links(relay: Relay, data: &std::path::Path) -> Result<Relay, ServerError> {
-    let stored = links_store::load_links(data)?;
+/// The relay with the room links of `accounts/links.json`; a link whose room is gone or
+/// tombstoned is dropped (the caller rewrites the file without it).
+fn with_stored_links(relay: Relay, stored: &[curvyo_account_core::links_file::Link]) -> Relay {
     let present: Vec<(RoomId, RoomLink)> = stored
         .iter()
         .filter(|link| relay.room(&RoomId(link.room.0)).is_some())
@@ -415,11 +425,7 @@ fn with_stored_links(relay: Relay, data: &std::path::Path) -> Result<Relay, Serv
             )
         })
         .collect();
-    let relay = relay.with_links(present);
-    if relay.links().len() != stored.len() {
-        links_store::save_links(data, &crate::hub::records(relay.links()))?;
-    }
-    Ok(relay)
+    relay.with_links(present)
 }
 
 /// Tells the hub every second, so pairing slots expire without traffic (ADR 0040 decision 3).

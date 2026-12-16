@@ -78,6 +78,7 @@ mod gpu_variant;
 mod gpu_vertex;
 #[cfg(target_arch = "wasm32")]
 mod gpu_vertex_upload;
+mod recovery_restore_glue;
 #[cfg(target_arch = "wasm32")]
 mod wasm_account;
 #[cfg(target_arch = "wasm32")]
@@ -90,6 +91,7 @@ mod wasm_api;
 mod wasm_background;
 #[cfg(target_arch = "wasm32")]
 mod wasm_background_writer;
+pub use recovery_restore_glue::{RecoveryRestoreGlue, Stage as RestoreStage};
 #[cfg(target_arch = "wasm32")]
 mod wasm_backup;
 #[cfg(target_arch = "wasm32")]
@@ -216,6 +218,12 @@ mod wasm_properties_panel;
 mod wasm_recognise;
 #[cfg(target_arch = "wasm32")]
 mod wasm_recovery;
+#[cfg(target_arch = "wasm32")]
+mod wasm_recovery_code;
+#[cfg(target_arch = "wasm32")]
+mod wasm_recovery_code_words;
+#[cfg(target_arch = "wasm32")]
+mod wasm_recovery_restore;
 #[cfg(target_arch = "wasm32")]
 mod wasm_render;
 #[cfg(target_arch = "wasm32")]

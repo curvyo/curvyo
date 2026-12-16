@@ -8,7 +8,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use curvyo_account_core::audit::{Actor, DeleteRefusal, Event, Failure, Limit, line};
 use curvyo_account_core::jwks::{JWKS_REFRESH_MIN, JwksRefresh, jwk_allowed};
-use curvyo_account_core::links_file::{LinkKind, RoomRef};
+use curvyo_account_core::links_file::{BackupRef, LinkKind, RoomRef};
 use curvyo_account_core::refused::{REFUSED_KEPT, REFUSED_WINDOW, Reason, RefusedList};
 use curvyo_account_core::{AccountId, ProviderId, Reference, Seconds, SettingKey, UnixTime};
 use serde_json::json;
@@ -306,6 +306,10 @@ fn b2_events() -> Vec<Event> {
             provider: kc(),
             reference: reference("k7qd"),
             by: Actor::Operator,
+        },
+        Event::BackupLinked {
+            account: marc,
+            backup: BackupRef([0xc3; 16]),
         },
     ]
 }

@@ -21,6 +21,10 @@ mod acceptance_0116_fonts_tester;
 mod acceptance_0116_tester;
 #[path = "acceptance_yccg_a0_tester.rs"]
 mod acceptance_yccg_a0_tester;
+#[path = "acceptance_yccg_b4_tester.rs"]
+mod acceptance_yccg_b4_tester;
+#[path = "backup_links.rs"]
+mod backup_links;
 #[path = "backups.rs"]
 mod backups;
 #[path = "devices_reconcile.rs"]
@@ -39,6 +43,8 @@ mod pairing;
 mod probe;
 #[path = "protocol_fallback.rs"]
 mod protocol_fallback;
+#[path = "recovery_code.rs"]
+mod recovery_code;
 #[path = "relay_delete.rs"]
 mod relay_delete;
 #[path = "relay_gate.rs"]
@@ -65,6 +71,8 @@ mod sim_membership;
 mod sim_offline;
 #[path = "sim_quota.rs"]
 mod sim_quota;
+#[path = "sim_recovery_code.rs"]
+mod sim_recovery_code;
 #[path = "sim_removal.rs"]
 mod sim_removal;
 #[path = "workspace_relay.rs"]

@@ -25,6 +25,12 @@ impl DeviceGroupGlue {
             .keyring()
             .map(Keyring::participants)
             .unwrap_or_default();
+        // The recovery code is a member, not a device: it is drawn under the list.
+        let codes = self.recovery_listed();
+        let participants: Vec<_> = participants
+            .into_iter()
+            .filter(|p| !codes.contains(&p.identity.member))
+            .collect();
         let mut ordered: Vec<_> = participants.iter().collect();
         ordered.sort_by_key(|p| p.identity.member != me);
         for participant in ordered {
@@ -86,10 +92,6 @@ impl DeviceGroupGlue {
             .map(|w| serde_json::json!({"id": hex(&w.id), "name": w.name, "on": w.on, "left": w.left}))
             .collect();
         let devices = participants.len().max(1);
-        let is_admin = self
-            .client
-            .keyring()
-            .is_some_and(|k| k.role(&me) == Some(curvyo_crypto_core::keyring::Role::Admin));
         let renewals = facts.iter().filter(|f| f.rotate_pending).count();
         serde_json::json!({
             "room": hex(&self.room.0),
@@ -97,15 +99,34 @@ impl DeviceGroupGlue {
             "removed": self.removed,
             "deleted": self.deleted,
             "rows": rows,
+            "recovery": self
+                .recovery_rows(offset_minutes)
+                .iter()
+                .map(|r| serde_json::json!({"member": hex(&r.member.0), "line": r.line, "name": r.name}))
+                .collect::<Vec<_>>(),
+            "codes": self.codes_hex(),
+            "frozen": self.client.keyring().is_some_and(Keyring::admin_set_restored),
             "count": texts::devices_count_text(devices),
             "workspaces": workspaces,
             "renewal": if renewals > 0 { texts::key_renewal_pending_text(renewals) } else { String::new() },
             "alerts": alerts,
-            "admin": is_admin,
+            "admin": self.is_admin(),
             "access": self.cloud.access_json(None, self.client.waiting()),
             "grace": self.cloud.grace_json(),
         })
         .to_string()
+    }
+
+    /// Whether this device is an admin of the group.
+    fn is_admin(&self) -> bool {
+        self.client.keyring().is_some_and(|k| {
+            k.role(&self.client.me()) == Some(curvyo_crypto_core::keyring::Role::Admin)
+        })
+    }
+
+    /// Every recovery code this session has seen, removed or not (workspaces still list the member).
+    fn codes_hex(&self) -> Vec<String> {
+        self.codes_seen.iter().map(|m| hex(&m.0)).collect()
     }
 
     /// Line 3 of the own row and its detail lines while the cloud refuses this device: the
@@ -156,6 +177,10 @@ impl DeviceGroupGlue {
             let Some(id) = unhex32(member) else {
                 continue;
             };
+            // A removed recovery code is not a device (UX review b4a pass 2, M2).
+            if self.codes_seen.contains(&MemberId(id)) {
+                continue;
+            }
             if keyring.was_removed(&MemberId(id)) {
                 let label = self
                     .list

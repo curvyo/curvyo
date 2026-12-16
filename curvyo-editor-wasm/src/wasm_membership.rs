@@ -76,6 +76,13 @@ impl WasmSession {
             .membership_notices_json(previous.as_deref(), &group)
     }
 
+    /// Names the recovery codes of this device's group (a JSON array of hex member ids): the
+    /// Share tab counts them as no person and heads them "Recovery code".
+    pub fn set_recovery_members(&mut self, members_json: &str) {
+        let members = hex_list(members_json).unwrap_or_default();
+        self.session.set_recovery_members(&members);
+    }
+
     /// Whether the maker may leave the open synced workspace from all their devices.
     pub fn person_leave_allowed(&self, group: &WasmDeviceGroup) -> bool {
         group

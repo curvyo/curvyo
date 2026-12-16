@@ -21,7 +21,9 @@ pub(super) fn op_room(op: &StoreOp) -> Option<RoomId> {
         | StoreOp::DropStagedParts { room }
         | StoreOp::Delete { room }
         | StoreOp::Read { room, .. } => Some(*room),
-        StoreOp::Backup(_) | StoreOp::DropBackup { .. } | StoreOp::Links => None,
+        StoreOp::Backup(_) | StoreOp::DropBackup { .. } | StoreOp::BackupLinks | StoreOp::Links => {
+            None
+        }
     }
 }
 

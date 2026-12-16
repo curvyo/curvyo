@@ -9,9 +9,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use curvyo_account_core::audit::{self, Event};
-use curvyo_account_core::links_file::{Link, LinkKind, RoomRef};
+use curvyo_account_core::links_file::{BackupLink, BackupRef, Link, LinkKind, LinksFile, RoomRef};
 use curvyo_account_core::{AccountId, TokenHash, UnixTime};
-use curvyo_sync_core::{Bytes, Gate, Millis, Owner, RoomId, RoomLink};
+use curvyo_crypto_core::BackupId;
+use curvyo_sync_core::{Backups, Bytes, Gate, Millis, Owner, Relay, RoomId, RoomLink, StoreOp};
 use tokio::sync::oneshot;
 
 use super::{Hub, HubError};
@@ -23,7 +24,7 @@ use crate::login_gate::{account_of, owner_of};
 use crate::store::StoreError;
 
 /// What an account's linked rooms add up to, for `/api/account`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AccountUsage {
     /// The linked rooms.
     pub(crate) rooms: u64,
@@ -31,6 +32,9 @@ pub(crate) struct AccountUsage {
     pub(crate) bytes: u64,
     /// The account's device group room.
     pub(crate) linked_group: Option<RoomId>,
+    /// The backup records listed under the account: id and size, ascending by id. They are not
+    /// charged to the quota.
+    pub(crate) backups: Vec<(BackupId, u64)>,
 }
 
 /// One linked room as the disable warning shows it (no name of a document or device exists on the
@@ -93,6 +97,7 @@ impl Hub {
             rooms: rooms.len() as u64,
             bytes,
             linked_group,
+            backups: self.backups.listed(owner),
         }
     }
 
@@ -191,20 +196,56 @@ impl Hub {
     /// first, then the file (synced before it returns). `written_links` is what the file holds.
     pub(super) fn write_links(&mut self) -> Result<(), StoreError> {
         let current = self.relay.links().clone();
+        let current_backups = self.backups.links().clone();
         let data = self.store.root().to_owned();
         for (room, link) in &current {
             if self.written_links.get(room) != Some(link) {
                 audit_link(&data, *room, *link)?;
             }
         }
-        links_store::save_links(&data, &records(&current))?;
+        for (backup, owner) in &current_backups {
+            if self.written_backup_links.get(backup) != Some(owner) {
+                audit_backup_link(&data, *backup, *owner)?;
+            }
+        }
+        links_store::save_links(&data, &links_file_of(&self.relay, &self.backups))?;
         self.written_links = current;
+        self.written_backup_links = current_backups;
         Ok(())
+    }
+
+    /// Deletes every backup record linked to `account`, then writes the links once (step 4 of
+    /// `accounts_delete.rs`); how many were deleted, `None` when a file or the links could not be
+    /// written. A crash between the two leaves links of absent files, which the next start drops;
+    /// a crash before leaves the rest linked, and the resumed deletion deletes them.
+    pub(super) fn delete_backups(&mut self, account: AccountId) -> Option<u64> {
+        let ops = self.backups.drop_owner(owner_of(account));
+        let count = ops
+            .iter()
+            .filter(|op| matches!(op, StoreOp::DropBackup { .. }))
+            .count() as u64;
+        for op in &ops {
+            if let Err(error) = self.apply_store(op) {
+                self.log.line(&format!(
+                    "a deleted account's backup could not be removed: {error}"
+                ));
+                self.reload_backups();
+                return None;
+            }
+        }
+        Some(count)
+    }
+
+    /// Reads the backups from their files again with the links the file holds.
+    fn reload_backups(&mut self) {
+        if let Ok(stored) = self.store.backups() {
+            self.backups = Backups::restore(stored).with_links(self.written_backup_links.clone());
+        }
     }
 }
 
 /// The links as the file lists them.
-pub(crate) fn records(links: &BTreeMap<RoomId, RoomLink>) -> Vec<Link> {
+fn records(links: &BTreeMap<RoomId, RoomLink>) -> Vec<Link> {
     links
         .iter()
         .map(|(room, link)| Link {
@@ -213,6 +254,21 @@ pub(crate) fn records(links: &BTreeMap<RoomId, RoomLink>) -> Vec<Link> {
             kind: kind_of(*link),
         })
         .collect()
+}
+
+/// Everything `accounts/links.json` holds for the relay's links and the backups' links.
+pub(crate) fn links_file_of(relay: &Relay, backups: &Backups) -> LinksFile {
+    LinksFile {
+        rooms: records(relay.links()),
+        backups: backups
+            .links()
+            .iter()
+            .map(|(id, owner)| BackupLink {
+                backup: BackupRef(id.0),
+                account: account_of(*owner),
+            })
+            .collect(),
+    }
 }
 
 /// What a link makes of its room.
@@ -230,6 +286,15 @@ fn audit_link(data: &Path, room: RoomId, link: RoomLink) -> Result<(), StoreErro
         account: account_of(link.owner),
         room: RoomRef(room.0),
         kind: kind_of(link),
+    };
+    accounts_store::append_audit(data, &audit::line(clock::now(), &event))
+}
+
+/// Appends the `backup-linked` line of one link: the account and the record's id.
+fn audit_backup_link(data: &Path, backup: BackupId, owner: Owner) -> Result<(), StoreError> {
+    let event = Event::BackupLinked {
+        account: account_of(owner),
+        backup: BackupRef(backup.0),
     };
     accounts_store::append_audit(data, &audit::line(clock::now(), &event))
 }

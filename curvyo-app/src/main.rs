@@ -85,6 +85,7 @@ mod raster;
 mod raw_ipc;
 mod recent_documents;
 mod recovery;
+mod recovery_code_file;
 mod settings_file;
 mod state;
 mod stitch_fonts;
@@ -183,6 +184,7 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         formats::export_formats_file,
         settings_file::pick_settings_file,
         settings_file::save_settings_file,
+        recovery_code_file::save_recovery_code_file,
         extensions_file::read_extensions_file,
         extensions_file::write_extensions_file,
         preferences_file::read_preferences_file,

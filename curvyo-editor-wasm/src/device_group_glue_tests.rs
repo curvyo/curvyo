@@ -217,6 +217,50 @@ fn remove_and_leave_end_the_device_and_renew_the_key() {
     );
 }
 
+/// Architect review b4a S1: a restore's session as the recovery identity writes no group key
+/// renewal, even where a departed device still holds the current key; a device's session does.
+#[test]
+fn a_restore_session_never_renews_the_group_key() {
+    let mut net = Net::new();
+    let a = net.add(
+        DeviceGroupGlue::create(SERVER, ROOM, "Desktop", &seeds(1), 11, Millis(net.now)).unwrap(),
+    );
+    net.run(500);
+    net.devices[a].0.add_device(identity(2), "Laptop");
+    net.devices[a].0.add_device(identity(3), "Pad");
+    net.run(200);
+    let c = net
+        .add(DeviceGroupGlue::join(SERVER, ROOM, "Pad", &seeds(3), 13, Millis(net.now)).unwrap());
+    net.run(1_000);
+    // A goes offline for good; C leaves, so it still holds the current key.
+    let (_, a_connection) = net.devices.remove(a);
+    if let Some(connection) = a_connection {
+        let out = net.relay.disconnect(connection);
+        net.route(out);
+    }
+    let c = c - 1;
+    net.devices[c].0.leave().unwrap();
+    net.run(500);
+    net.devices.remove(c);
+    let restore = net.add(
+        DeviceGroupGlue::join_for_restore(SERVER, ROOM, "R", &seeds(2), 12, Millis(net.now))
+            .unwrap(),
+    );
+    net.run(2_000);
+    let keyring = net.devices[restore].0.keyring().unwrap();
+    assert!(net.devices[restore].0.is_online());
+    let epoch = keyring.current_epoch();
+    assert!(keyring.holds(&identity(3).member, epoch), "no renewal");
+    // The same identity as a device renews the key.
+    net.devices.remove(restore);
+    let device = net.add(
+        DeviceGroupGlue::join(SERVER, ROOM, "Laptop", &seeds(2), 14, Millis(net.now)).unwrap(),
+    );
+    net.run(2_000);
+    let keyring = net.devices[device].0.keyring().unwrap();
+    assert!(!keyring.holds(&identity(3).member, keyring.current_epoch()));
+}
+
 /// PR #281 review: a removed device paired again with the same identity is added back as an
 /// admin (it hung at "Pairing ..." while `AddMember` refused the removed identity) and joins;
 /// both list both again and B can remove A's other devices like any group device.
