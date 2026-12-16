@@ -211,6 +211,8 @@ Answered: **A**, customer 2026-12-16.
 - C: not now.
 Recommendation: A (no new control; Strength is meant for this). Answered: **A**, customer 2026-12-16. Next: slice 5, the Photo recipe's Strength 100 end retuned (Levels median target, Local contrast radius and amount, Sharpen) against a portrait the customer supplies with a usable licence; the competitor screenshot is a visual reference only and is not committed.
 
+**Customer review 2026-12-16 (#703):** the Preset cell reads "Black & white" (was "Black and white"; the full name and the detected kind keep "Black and white") so the strip is less cramped, and Photo's dither is **Atkinson** (was Jarvis); Laser (auto) on a photo follows.
+
 ### Answered and superseded
 
 - Frage ge32: answered **B** on 2026-12-15 ("YAGNI, raus damit"): the Deblur step (Richardson-Lucy) was removed with its code.

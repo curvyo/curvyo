@@ -369,7 +369,7 @@ fn c27_c32_to_c37_each_preset_writes_its_dither_and_fields() {
             })
             .unwrap()
     };
-    assert_eq!(mode(Preset::Photo), Dither::Jarvis);
+    assert_eq!(mode(Preset::Photo), Dither::Atkinson);
     assert_eq!(mode(Preset::Graphics), Dither::Ordered);
     assert_eq!(mode(Preset::BlackWhite), Dither::Threshold);
     assert_eq!(mode(Preset::LineArt), Dither::Threshold);

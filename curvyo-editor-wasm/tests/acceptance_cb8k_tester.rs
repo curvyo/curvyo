@@ -34,7 +34,7 @@ fn golden(name: &str) -> Vec<u8> {
 
 /// The four goldens of criterion 18 with the kind word and dither each should give.
 const KINDS: [(&str, &str, &str); 4] = [
-    ("photo", "Photo", "jarvis"),
+    ("photo", "Photo", "atkinson"),
     ("graphic", "Graphics", "ordered"),
     ("pen", "Line art", "threshold"),
     ("kind_stamp", "Black and white", "threshold"),

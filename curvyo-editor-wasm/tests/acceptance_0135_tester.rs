@@ -365,7 +365,7 @@ fn c1_the_group_shows_for_exactly_one_image_and_a_new_picture_is_expert_with_no_
     // `specs/cb8k` E5: the cell reads "Dot raster", not "Dots".
     assert_eq!(cells[6], "Dot raster");
     assert_eq!(
-        v["presets"][1]["tooltip"], "Photo (detailed) · Dither: Jarvis",
+        v["presets"][1]["tooltip"], "Photo (detailed) · Dither: Atkinson",
         "criterion 25 example"
     );
     let adds: Vec<&str> = v["add_tone"]

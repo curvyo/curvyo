@@ -12,7 +12,7 @@ const GOLDENS: [(&str, &[u8], &str, &str); 4] = [
         "photo",
         include_bytes!("../../../../curvyo-image-core/tests/fixtures/adjust/photo.png"),
         "Photo",
-        "jarvis",
+        "atkinson",
     ),
     (
         "graphic",
@@ -100,7 +100,7 @@ fn c19_c20_laser_auto_picks_its_kind_and_make_editable_keeps_the_dots() {
     let view = s.adjustments_view().unwrap();
     assert_eq!(view.presets[0].key, "laser_auto");
     assert!(view.presets[0].pressed);
-    assert_eq!(view.dither.dither, "jarvis", "a ramp is a photo");
+    assert_eq!(view.dither.dither, "atkinson", "a ramp is a photo");
     let derived = view.derived.unwrap();
     assert_eq!(derived.line, "From preset Laser (auto) \u{b7} Photo");
     assert!(view.background.is_some(), "the toggle under Laser (auto)");
@@ -110,7 +110,7 @@ fn c19_c20_laser_auto_picks_its_kind_and_make_editable_keeps_the_dots() {
     assert!(s.make_adjust_editable());
     let view = s.adjustments_view().unwrap();
     assert!(view.presets.iter().any(|p| p.key == "expert" && p.pressed));
-    assert_eq!(view.dither.dither, "jarvis", "the dither is kept");
+    assert_eq!(view.dither.dither, "atkinson", "the dither is kept");
     assert_eq!(
         view.steps.last().map(|r| r.kind),
         Some("remove_background"),

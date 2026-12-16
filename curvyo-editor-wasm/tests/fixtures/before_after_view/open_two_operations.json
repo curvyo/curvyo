@@ -4,8 +4,8 @@
       "height": 40,
       "placement": [
         8.0,
-        -0.0,
         0.0,
+        -0.0,
         4.0,
         10.0,
         10.0
@@ -47,6 +47,6 @@
       "pressed": false
     }
   ],
-  "subject": "Photo 1 · Image 1 · Jarvis · 0.10 mm",
+  "subject": "Photo 1 · Image 1 · Atkinson · 0.10 mm",
   "view": "split"
 }

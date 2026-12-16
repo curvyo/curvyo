@@ -42,7 +42,7 @@ fn a_preset_pick_writes_the_pictures_dither() {
     assert_eq!(
         DitherSettings::read(photo.dither.as_ref()).0,
         DitherSettings {
-            mode: Dither::Jarvis,
+            mode: Dither::Atkinson,
             ..current
         }
     );
@@ -72,7 +72,7 @@ fn laser_auto_picks_the_dither_of_its_kind_and_make_editable_keeps_the_mask() {
     assert_eq!(photo.preset.as_deref(), Some("laser_auto"));
     assert_eq!(
         DitherSettings::read(photo.dither.as_ref()).0.mode,
-        Dither::Jarvis
+        Dither::Atkinson
     );
     let line = pick_preset_for(Preset::LaserAuto, &pen, current, 100);
     let read = DitherSettings::read(line.dither.as_ref()).0;

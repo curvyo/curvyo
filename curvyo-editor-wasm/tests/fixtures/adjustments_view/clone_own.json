@@ -137,7 +137,7 @@
       "name": "Photo (detailed)",
       "open_group": false,
       "pressed": false,
-      "tooltip": "Photo (detailed) · Dither: Jarvis"
+      "tooltip": "Photo (detailed) · Dither: Atkinson"
     },
     {
       "cell": "Graphics",
@@ -148,7 +148,7 @@
       "tooltip": "Graphics (flat areas) · Dither: Ordered"
     },
     {
-      "cell": "Black and white",
+      "cell": "Black & white",
       "key": "black_white",
       "name": "Black and white (hard edges)",
       "open_group": false,
