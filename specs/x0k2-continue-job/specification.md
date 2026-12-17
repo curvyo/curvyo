@@ -1,6 +1,6 @@
 # Continue job: bring an interrupted job back to work in one guided flow
 
-Status: Draft (2026-12-17; Fragen 7hac, ckph and nwj8 open, each with a default)
+Status: Draft (2026-12-17; Fragen nwj8, ckph and 7hac answered A; `adrs.md` and `ux-notes.md` pending)
 Priority: Should (Proposal)
 Origin: Customer, 2026-12-17 (translated, complete): A machine can stop for many reasons: the connector crashes, the emergency stop was pressed, the workpiece flew off, a cutter broke, or (later, an AI camera detection) milling cannot go on. The operator repairs things, and then the machine has to be started again. The idea: go back to the home reference to make sure the workpiece is where it should be, then continue from that point. It must be as simple as possible to operate; it is stupid to do it all by hand and then step forward through the program. Cutting something again is not bad on a mill, nothing more is removed. On a laser it matters, it gets darker, so a laser must continue quite precisely where it stopped. A thread cut twice is bad; it must be done in one go, but that part is lost anyway when the machine stops. The product owner's four gaps (below) and the one-flow shape are Proposals the customer accepted as the story's content; every other choice marked **(Proposal)** is vetoable at the demo.
 
@@ -15,7 +15,7 @@ Today an interrupted job has one button, **Restart from line n** (`0132` criteri
 
 Goal: after the repair, the operator presses **Continue job** once and is led through only the steps that are needed, then the job carries on at the right place. No hand work, no stepping through the program.
 
-**One-line meaning (Proposal, to confirm, Frage nwj8):** *Continue job* brings an interrupted job back to work: it checks that the machine, the tool and the workpiece are where the job expects them (asking only for what it cannot prove), proposes the place to start again, and runs the job on from there.
+**One-line meaning (Frage nwj8 A, customer 2026-12-17):** *Continue job* brings an interrupted job back to work: it checks that the machine, the tool and the workpiece are where the job expects them (asking only for what it cannot prove), proposes the place to start again, and runs the job on from there.
 
 **Where to start again (Proposal):**
 - **Laser and any burn job:** the exact line, as today (a few segments near the stop may burn twice, none is skipped). No "earlier".
@@ -105,24 +105,15 @@ Criteria are numbered across slices. **Slice 1 is the smallest useful one.** Tes
 
 (To be filled in by ux-engineer before Ready.) Open for UX: the flow as a tool with options bar and canvas marker (Proposal above), the step list when only one step is needed, and the change to W78.
 
+## Answered questions
+
+- **Frage nwj8 (K0X2-MEANING): A** (customer 2026-12-17). The one-line meaning stands as written: "Continue job brings an interrupted job back to work: it checks that the machine, the tool and the workpiece are where the job expects them (asking only for what it cannot prove), proposes the place to start again, and runs the job on from there."
+- **Frage ckph (K0X2-REPLACE): A** (customer 2026-12-17). Continue job replaces **Restart from line**; the old button, its confirm and its fixed entry go in the same PR, the safety rules a to d of `0132` criterion 12 stay inside Continue job.
+- **Frage 7hac (K0X2-NOHOME): A** (customer 2026-12-17). On a machine without limit switches the operator sets the work zero again and confirms the workpiece (slice 4); shown as "Position is your word". Not needed after a connector crash with an unchanged position.
+
 ## Open questions
 
-**Frage nwj8 (K0X2-MEANING): The one-line meaning of Continue job.**
-Text: "Continue job brings an interrupted job back to work: it checks that the machine, the tool and the workpiece are where the job expects them (asking only for what it cannot prove), proposes the place to start again, and runs the job on from there."
-- A: confirmed as written.
-- B: changed (say how).
-Recommendation: A. Default if unanswered: A, nothing is built before it is answered (`feedback_confirm_operation_meaning`).
-
-**Frage ckph (K0X2-REPLACE): One button or two.** Continue job replaces **Restart from line** (accepted behaviour of `0132` criterion 12 and `0118` criteria 38, 39 is changed: the old button, its confirm and its fixed entry go; the safety rules a to d stay inside Continue job).
-- A: Continue job replaces it (one way, old code deleted in the same PR).
-- B: both stay: Restart from line for the fast case, Continue job for the guided one.
-Recommendation: A, one way is simpler for the operator and the laser entry is the same line. Default if unanswered: A.
-
-**Frage 7hac (K0X2-NOHOME): Machines without limit switches.** Home cannot prove the machine. What does Continue job offer?
-- A: The operator sets the work zero again and confirms the workpiece (slice 4): that is the proof, shown honestly as "Position is your word". Not needed after a connector crash with an unchanged position.
-- B: No Continue job on such machines (as today: no restart).
-- C: As A, plus the operator first drives the head to a point they named earlier (a "Park position" or own point of `3q0n` slice 4c) and confirms it, as a reference before setting zero.
-Recommendation: A. C is more work and the operator zeroes anyway. Default if unanswered: A.
+None.
 
 ## Not verified (assumed about code and other specs)
 
