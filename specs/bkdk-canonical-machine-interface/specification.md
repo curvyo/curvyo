@@ -1,6 +1,6 @@
 # Canonical machine interface: one G-code language into the connector, dialects in one place
 
-Status: Draft (concept, 2026-12-15, revised 2026-12-16; spike done 2026-12-17, see "Spike results"; nothing buildable before Frage mhd0 is answered)
+Status: Draft (concept, 2026-12-15, revised 2026-12-16; spike done 2026-12-17, see "Spike results"; Frage mhd0 answered B; the concept is being revised for it, nothing buildable yet)
 Priority: Could (Should once a second live G-code controller kind is scheduled)
 Origin: Customer, 2026-12-15 ("only an idea for now: plan it in theory, refine it, play it through, carry it out later if it fits"). The measurements are the architect's; every design choice below is **(Proposal)**.
 
@@ -370,6 +370,12 @@ shape keeps both: Curvyo builds the typed program and the linked crate writes th
 the wire, as today. Canonical text is an **input for foreign programs only**; the connector translates it with the same
 crate. A foreign raster is plain `G1 S` blocks, so four extensions suffice. Restart stays as it is.
 
+**Decided 2026-12-17 (Frage mhd0 B).** The customer chose canonical text as the one wire format, for Curvyo too. The
+three hits become work to do before slice 1, no longer reasons to stop: the raster extension E5 is accepted; restart
+points must be finer than a block inside a raster line and a drill cycle, so that no restart lands earlier than
+today's; the text must come down in size (number spelling). The paragraph above stays as the record of the
+recommendation that was not taken. The sections "The canonical form", "Resume" and "Slices" are revised next.
+
 **Found on the way, not part of this concept (Frage zgx8).** Today's restart is offered for spindle jobs and enters as
 for a laser (`curvyo-connector-core/src/restart.rs`, `entry`): `M5 M9`, then the travel `G1 X Y ... S0`; Z moves first
 only when the target is higher than the tool. A mill stopped in the material therefore travels sideways at depth with
@@ -491,7 +497,7 @@ language (a G-code dialect, HPGL, Ruida bytes, a stitch file); (3) the transport
   declared extensions (embroidery is the doubtful one and is judged in the spike's write-up, not assumed).
 - Default if unanswered: the spike covers G-code only; nothing else is decided.
 
-**Frage mhd0 (WIRE): What does Curvyo itself send to the connector? Open (asked 2026-12-17, after the spike).**
+**Frage mhd0 (WIRE): What does Curvyo itself send to the connector? Answered B (customer, 2026-12-17), against the recommendation: canonical text for everyone, Curvyo included.**
 - A. Dialect text as today, written in the app by the shared formats crate. Canonical RS274/NGC text is only what
   foreign programs send; the connector translates it with the same crate. Four extensions, restart unchanged.
 - B. Canonical text for everyone, Curvyo included: needs the fifth extension (raster), restart points finer than a
@@ -501,7 +507,7 @@ language (a G-code dialect, HPGL, Ruida bytes, a stitch file); (3) the transport
   showed to be costly.
 - Default if unanswered: nothing is built.
 
-**Frage zgx8 (MILL-RESTART): What happens to "Restart from line" for mill jobs until it can leave the material safely? Open (asked 2026-12-17).**
+**Frage zgx8 (MILL-RESTART): What happens to "Restart from line" for mill jobs until it can leave the material safely? Answered A (customer, 2026-12-17): the fix is built; until it is tried on a machine, restart is refused for mill jobs.**
 - A. A fix now: before the travel the restart retracts straight up to the machine's safe height, and the spindle gets
   its spin-up dwell before the first cut. Until that is built and tried on a machine, B applies.
 - B. Restart is refused for spindle jobs ("Restart is not available for mill jobs yet").
