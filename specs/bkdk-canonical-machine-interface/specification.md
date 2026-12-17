@@ -572,6 +572,14 @@ language (a G-code dialect, HPGL, Ruida bytes, a stitch file); (3) the transport
 - C. Leave it as it is.
 - Recommendation: **A**. Default if unanswered: nothing changes (C), because it changes accepted behaviour.
 
+**Frage 3drq (CONFIG): Whose machine config does the connector translate with? Open (asked 2026-12-17).**
+- A. The app pushes the config built from its machine profile to the connector, per machine. A foreign program then
+  works on every machine Curvyo has set up, and on no other.
+- B. Every job carries its config. A foreign program must know the change heights and the `S` maximum itself.
+- C. The connector owns the config and the app edits it there (1n95 row 5's direction). Foreign programs work
+  everywhere; this changes accepted behaviour and the profile.
+- Recommendation and default: **A**; nothing is built before slice 1.
+
 ## Out of scope
 
 - Generators, materials, tools, test grids and anything of the document in the connector (1n95 stands).
