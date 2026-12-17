@@ -65,24 +65,19 @@ impl Axes {
 }
 
 /// How coordinates are given to the controller.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Positioning {
     /// Absolute work coordinates (`G90`).
     Absolute,
-    /// Relative to where the head stands at the start, which is at `from` in the program's
-    /// coordinates (`G91`; spec 0118 criterion 38, "starts at the head position").
-    RelativeFrom {
-        /// The head's start in program coordinates.
-        x: Mm,
-        /// The head's start in program coordinates.
-        y: Mm,
-    },
+    /// Relative to where the head stands at the start (`G91`; spec 0118 criterion 38): the
+    /// program's coordinates count from that point.
+    Relative,
 }
 
 /// A logical output (spec bkdk E3): the machine config maps it to a controller word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LogicalOutput {
-    /// The air pump.
+    /// The air pump (logical output 0).
     AirPump,
 }
 
@@ -97,36 +92,39 @@ pub struct RasterRun {
     pub power: PerMille,
 }
 
-/// A drill cycle: plain or peck (RS274/NGC `G81`/`G83` with `G98`).
-#[derive(Debug, Clone, PartialEq)]
-pub struct DrillCycle {
-    /// The holes in order.
-    pub holes: Vec<(Mm, Mm)>,
+/// One hole of a drill cycle (RS274/NGC `G98 G81` or `G98 G83`, one block per hole).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DrillHole {
+    /// The hole's X.
+    pub x: Mm,
+    /// The hole's Y.
+    pub y: Mm,
     /// The hole bottom (negative Z).
     pub bottom: Mm,
     /// The peck; `None` drills in one plunge (`G81`).
     pub peck: Option<Mm>,
     /// The retract plane `R`.
     pub retract: Mm,
-    /// How far above the depth reached a peck re-enters at rapid.
-    pub reentry: Mm,
-    /// The initial level the head returns to between holes (`G98`).
-    pub clear: Mm,
     /// The plunge feed.
     pub feed: Option<MmMin>,
-    /// SPIKE FINDING: the generator's own expansion of the cycle into moves (only
-    /// `Traverse`/`Feed`). A dialect without canned cycles writes these; the writer cannot
-    /// expand the cycle itself without the generator's peck pattern and keep-out routing.
-    pub expanded: Vec<Instruction>,
 }
 
-impl DrillCycle {
-    /// The cycle as rapids and plunges, the way a dialect without canned cycles runs it: per
-    /// hole over it at `clear`, down to `retract`, per peck a plunge to the next depth, back up
-    /// to `retract` and down to `reentry` above the depth reached; the last peck at the
-    /// bottom; then back to `clear`. The pecks are whole micrometres, as the generator's.
+impl DrillHole {
+    /// Whether `other` belongs to the same cycle (same depth, peck, plane and feed).
     #[must_use]
-    pub fn expand(&self) -> Vec<Instruction> {
+    pub fn same_cycle(&self, other: &Self) -> bool {
+        self.bottom == other.bottom
+            && self.peck == other.peck
+            && self.retract == other.retract
+            && self.feed == other.feed
+    }
+
+    /// The hole as rapids and plunges, the way a dialect without canned cycles runs it: over it
+    /// at `clear`, down to the retract plane, per peck a plunge to the next depth, back up to the
+    /// plane and down to `reentry` above the depth reached; the last peck at the bottom; then
+    /// back to `clear`. The pecks are whole micrometres, as the generator's.
+    #[must_use]
+    pub fn expand(&self, clear: f64, reentry: f64) -> Vec<Instruction> {
         #[allow(clippy::cast_possible_truncation)] // invariant: depths far below 2^53 µm
         let um = |v: f64| (v * 1000.0).round() as i64;
         let d = um(-self.bottom.0);
@@ -143,43 +141,36 @@ impl DrillCycle {
             out.push(-self.bottom.0);
             out
         };
-        let mut moves = Vec::new();
-        for &(x, y) in &self.holes {
-            let at = |z: f64| Axes::xyz(x.0, y.0, z);
-            moves.push(Instruction::Traverse(at(self.clear.0)));
-            moves.push(Instruction::Traverse(at(self.retract.0)));
-            let mut reached: Option<f64> = None;
-            for &depth in &depths {
-                if let Some(reached) = reached {
-                    moves.push(Instruction::Traverse(at(self.retract.0)));
-                    moves.push(Instruction::Traverse(at(self.reentry.0 - reached)));
-                }
-                moves.push(Instruction::Feed {
-                    to: at(-depth),
-                    feed: self.feed,
-                    power: None,
-                });
-                reached = Some(depth);
+        let at = |z: f64| Axes::xyz(self.x.0, self.y.0, z);
+        let mut moves = vec![
+            Instruction::Traverse(at(clear)),
+            Instruction::Traverse(at(self.retract.0)),
+        ];
+        let mut reached: Option<f64> = None;
+        for &depth in &depths {
+            if let Some(reached) = reached {
+                moves.push(Instruction::Traverse(at(self.retract.0)));
+                moves.push(Instruction::Traverse(at(reentry - reached)));
             }
-            moves.push(Instruction::Traverse(at(self.clear.0)));
+            moves.push(Instruction::Feed {
+                to: at(-depth),
+                feed: self.feed,
+                power: None,
+            });
+            reached = Some(depth);
         }
+        moves.push(Instruction::Traverse(at(clear)));
         moves
     }
 }
 
-/// One instruction of the canonical program.
+/// One instruction of the canonical program: one block of its text.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Instruction {
     /// A comment line.
     Comment(String),
-    /// SPIKE FINDING: a line the maker typed into the profile (header and footer program
-    /// lines, placeholders already filled), written as typed.
-    Verbatim(String),
     /// A rapid move (`G0`).
     Traverse(Axes),
-    /// SPIKE FINDING: a rapid in Z that is always written, even when Z is already there (the
-    /// CNC end's `G0 Z<safe>`).
-    Retract(Mm),
     /// A feed move (`G1`); `power` is the laser's while it moves, `None` with the laser off.
     Feed {
         /// The target.
@@ -202,70 +193,57 @@ pub enum Instruction {
         /// The feed.
         feed: Option<MmMin>,
     },
-    /// SPIKE FINDING: a raster line: one feed move whose power changes along the way. The
-    /// stretches of equal *controller* power merge, which only the writer knows (S scale).
+    /// EXTENSION E5: a raster line, one feed move whose power changes along the way; stretches
+    /// of equal *controller* power merge (only the translator knows the S scale), a dark stretch
+    /// is a travel under constant power (`M3`).
     RasterLine {
         /// The feed.
         feed: MmMin,
         /// The stretches in order.
         runs: Vec<RasterRun>,
     },
-    /// A dwell.
+    /// A dwell in seconds.
     Dwell(f64),
-    /// A drill cycle.
-    Drill(DrillCycle),
-    /// "This tool next" (spec bkdk E4); the strategy is the machine config's. `clear` is the
-    /// height the head retracts to around the change.
+    /// One hole of a drill cycle.
+    Drill(DrillHole),
+    /// "This tool next" (spec bkdk E4); the strategy and its heights are the machine config's.
     ToolChange {
         /// The job tool table's number.
         tool: u32,
-        /// The retract height.
-        clear: Mm,
-        /// SPIKE FINDING: the machine safe Z this change's moves are raised to (S9-C4, the
-        /// editor's per-job raise over a clamp); `None` keeps the strategy's own.
-        raise: Option<Mm>,
     },
     /// The spindle on clockwise at `rpm`.
     SpindleOn(u32),
     /// The spindle (or laser) off.
     SpindleOff,
-    /// SPIKE: the laser armed at power 0, constant (`M3`) or dynamic (`M4`) power.
+    /// The laser armed at power 0, constant (`M3`) or dynamic (`M4`) power (E2).
     LaserArm {
         /// Dynamic power (GRBL laser mode `M4`).
         dynamic: bool,
     },
-    /// SPIKE FINDING: air assist wanted with the burns that follow: switched on before the
-    /// next burn, off at once when no longer wanted (today's `M8`/`M9` of a laser block).
+    /// Air assist (`M8`/`M9`); the laser translator switches it on with the next burn.
     AirAssist(bool),
-    /// A logical output set to a percent.
+    /// A logical output set to a percent (`M67 E<n> Q<percent>`, E3).
     Output {
         /// Which output.
         output: LogicalOutput,
         /// The percent.
         percent: u8,
     },
-    /// Every output this program set goes back to off (the spelling may be nothing).
-    OutputsOff,
-    /// A pause with a comment.
+    /// A pause with a comment (`M0 (text)`).
     Pause(String),
-    /// The program's end.
+    /// The program's end (`M2`).
     End,
 }
 
 /// A canonical program.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Program {
-    /// The job mode (required).
+    /// The job mode (required, E1).
     pub mode: JobMode,
-    /// SPIKE FINDING: home the machine before the program (GRBL `$H`); not RS274/NGC.
-    pub home: bool,
     /// How coordinates are written.
     pub positioning: Positioning,
     /// The header comment lines.
     pub header: Vec<String>,
-    /// The top of the stock in work X and Y: job data a strategy may touch (scenario D's
-    /// default touch point is its centre).
-    pub stock: Option<crate::cnc::change::StockTop>,
     /// The instructions.
     pub body: Vec<Instruction>,
 }
@@ -311,8 +289,8 @@ pub enum ChangeStrategy {
         /// The dwell after the spindle starts again, seconds.
         spin_up: f64,
     },
-    /// The machine's tool-change description (`specs/3q0n` slice 7): machine positions, holds
-    /// for the guide, the probe on a plate or sensor.
+    /// The machine's tool-change description (`specs/3q0n` slice 7). Scenario D's touch point
+    /// is resolved (the stock's centre) before it gets here: PER-JOB data in the config.
     Described {
         /// The description.
         setup: crate::cnc::change::ChangeSetup,
@@ -327,6 +305,9 @@ pub enum ChangeStrategy {
         z_top: f64,
         /// The dwell after the spindle starts again, seconds.
         spin_up: f64,
+        /// PER-JOB: the machine safe Z of each change raised over a clamp (S9-C4), by the
+        /// change's index (0 is the first change).
+        raised: Vec<Option<crate::cnc::change::MachineZ>>,
     },
 }
 
@@ -350,7 +331,7 @@ pub enum AirDrive {
 /// The machine config: data, never a Curvyo document type.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MachineConfig {
-    /// The dialect's key (`grbl`, `linuxcnc`, ...); read per job mode.
+    /// The writer and dialect (`mill-grbl`, `laser-grblhal`, ...).
     pub dialect: String,
     /// The tool-change strategy; `None` for a machine without tools (a laser).
     pub change: Option<ChangeStrategy>,
@@ -358,4 +339,25 @@ pub struct MachineConfig {
     pub air: Option<AirDrive>,
     /// The controller's `S` at full laser power.
     pub laser_s_max: u16,
+    /// The maker's header lines, placeholders `{tool}`, `{rpm}`, `{s_max}` unfilled: written
+    /// after the preamble.
+    pub program_header: Vec<String>,
+    /// The maker's footer lines, written before the end.
+    pub program_footer: Vec<String>,
+    /// Home the machine before the job (GRBL `$H`).
+    pub home_first: bool,
+    /// The safe height above work zero: tool changes retract to it, a canned cycle starts there.
+    pub clear_z: f64,
+    /// How far above the depth reached a peck re-enters at rapid (`G83`'s controller value).
+    pub peck_reentry: f64,
+}
+
+/// `{name}` in `line` replaced by each value.
+#[must_use]
+pub fn fill(line: &str, values: &[(&str, String)]) -> String {
+    let mut out = line.to_owned();
+    for (name, value) in values {
+        out = out.replace(&format!("{{{name}}}"), value);
+    }
+    out
 }

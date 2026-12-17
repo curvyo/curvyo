@@ -105,9 +105,7 @@ pub fn write_gcode_setup(
         header,
         format,
         rpm,
-        canonical::StrategySource::Described(setup),
-        &NO_RAISE,
-        stock,
+        canonical::StrategySource::Described(setup, stock),
     );
     written
 }
@@ -206,9 +204,7 @@ pub fn write_gcode_changer_within(
         header,
         format,
         rpm,
-        canonical::StrategySource::Changer(changer, z_top),
-        raised,
-        stock,
+        canonical::StrategySource::Changer(changer, z_top, raised),
     );
     Ok(written)
 }

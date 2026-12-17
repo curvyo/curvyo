@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use super::addon::{FlowState, end_lines};
 use crate::program::{
     AirDrive, Axes, Instruction, JobMode, LogicalOutput, MachineConfig, Mm, MmMin, Positioning,
-    Program, RasterRun,
+    Program, RasterRun, fill,
 };
 
 /// The longest comment line, in characters (Proposal).
@@ -67,9 +67,17 @@ pub fn write(program: &Program, config: &MachineConfig) -> Result<Vec<u8>, Write
         return Err(WriteError::OtherMode(index));
     }
     let mut out = Writer::new(program, config);
-    out.header(program);
-    for instruction in &program.body {
+    out.header(program, config);
+    // The outputs go back to off after the program's last laser-off (the drive's end lines).
+    let last_off = program
+        .body
+        .iter()
+        .rposition(|i| matches!(i, Instruction::SpindleOff));
+    for (index, instruction) in program.body.iter().enumerate() {
         out.step(instruction);
+        if Some(index) == last_off {
+            out.outputs_off();
+        }
     }
     Ok(out.text.into_bytes())
 }
@@ -78,11 +86,9 @@ pub fn write(program: &Program, config: &MachineConfig) -> Result<Vec<u8>, Write
 fn spelled(i: &Instruction) -> bool {
     match i {
         Instruction::Comment(_)
-        | Instruction::Verbatim(_)
         | Instruction::SpindleOff
         | Instruction::LaserArm { .. }
         | Instruction::Output { .. }
-        | Instruction::OutputsOff
         | Instruction::AirAssist(_)
         | Instruction::RasterLine { .. }
         | Instruction::End => true,
@@ -91,8 +97,7 @@ fn spelled(i: &Instruction) -> bool {
             (to.x.is_some() && to.y.is_some())
                 || (to.x.is_none() && to.y.is_none() && to.z.is_some())
         }
-        Instruction::Retract(_)
-        | Instruction::Arc { .. }
+        Instruction::Arc { .. }
         | Instruction::Dwell(_)
         | Instruction::Drill(_)
         | Instruction::ToolChange { .. }
@@ -106,6 +111,8 @@ fn spelled(i: &Instruction) -> bool {
 struct Writer<'a> {
     /// How the Air pump's flow is written.
     air: Option<&'a AirDrive>,
+    /// The maker's footer lines.
+    footer: &'a [String],
     s_max: u16,
     text: String,
     relative: bool,
@@ -127,10 +134,11 @@ impl<'a> Writer<'a> {
     fn new(program: &Program, config: &'a MachineConfig) -> Self {
         let (relative, at) = match program.positioning {
             Positioning::Absolute => (false, PointUm { x: 0, y: 0 }),
-            Positioning::RelativeFrom { x, y } => (true, point(x, y)),
+            Positioning::Relative => (true, PointUm { x: 0, y: 0 }),
         };
         Self {
             air: config.air.as_ref(),
+            footer: &config.program_footer,
             s_max: config.laser_s_max,
             text: String::with_capacity(64 * program.body.len() + 4096),
             relative,
@@ -167,16 +175,31 @@ impl<'a> Writer<'a> {
         self.line(line.trim_end());
     }
 
-    fn header(&mut self, program: &Program) {
+    fn header(&mut self, program: &Program, config: &MachineConfig) {
         for line in &program.header {
             self.comment(line);
         }
-        if program.home {
+        if config.home_first {
             self.line("$H");
         }
         self.line("G21");
         self.line(if self.relative { "G91" } else { "G90" });
         self.line("G17");
+        let values = [("s_max", self.s_max.to_string())];
+        for line in &config.program_header {
+            self.text.push_str(&fill(line, &values));
+            self.text.push('\n');
+        }
+    }
+
+    fn outputs_off(&mut self) {
+        if let Some(air) = self.air
+            && self.flow.wrote()
+        {
+            for line in end_lines(air) {
+                self.line(&line);
+            }
+        }
     }
 
     fn feed_word(&mut self, feed: u32, always: bool) -> String {
@@ -304,7 +327,6 @@ impl<'a> Writer<'a> {
     fn step(&mut self, instruction: &Instruction) {
         match instruction {
             Instruction::Comment(text) => self.comment(text),
-            Instruction::Verbatim(text) => self.line(text),
             Instruction::SpindleOff => {
                 self.line("M5");
                 self.laser_on = false;
@@ -322,13 +344,11 @@ impl<'a> Writer<'a> {
                 output: LogicalOutput::AirPump,
                 percent,
             } => self.flow_lines(*percent),
-            Instruction::OutputsOff => {
-                if let Some(air) = self.air
-                    && self.flow.wrote()
-                {
-                    for line in end_lines(air) {
-                        self.line(&line);
-                    }
+            Instruction::End => {
+                let values = [("s_max", self.s_max.to_string())];
+                for line in self.footer {
+                    self.text.push_str(&fill(line, &values));
+                    self.text.push('\n');
                 }
             }
             Instruction::AirAssist(wanted) => {

@@ -1,7 +1,7 @@
 //! SPIKE: a writer refuses the other job mode and a key that names no writer of its own.
 
 use machine_formats_core::program::{
-    Axes, ChangeStrategy, Instruction, JobMode, MachineConfig, Mm, MmMin, PerMille, Positioning,
+    Axes, ChangeStrategy, Instruction, JobMode, MachineConfig, MmMin, PerMille, Positioning,
     Program,
 };
 use machine_formats_core::{cnc, laser};
@@ -9,10 +9,8 @@ use machine_formats_core::{cnc, laser};
 fn program(mode: JobMode, body: Vec<Instruction>) -> Program {
     Program {
         mode,
-        home: false,
         positioning: Positioning::Absolute,
         header: Vec::new(),
-        stock: None,
         body,
     }
 }
@@ -23,6 +21,11 @@ fn config(key: &str) -> MachineConfig {
         change: Some(ChangeStrategy::NativeM6 { spin_up: 1.0 }),
         air: None,
         laser_s_max: 1000,
+        program_header: Vec::new(),
+        program_footer: Vec::new(),
+        home_first: false,
+        clear_z: 5.0,
+        peck_reentry: 0.2,
     }
 }
 
@@ -47,11 +50,7 @@ fn a_burn_in_a_spindle_program_is_refused() {
 
 #[test]
 fn a_tool_change_in_a_laser_program_is_refused() {
-    let change = Instruction::ToolChange {
-        tool: 1,
-        clear: Mm(5.0),
-        raise: None,
-    };
+    let change = Instruction::ToolChange { tool: 1 };
     let p = program(JobMode::Laser, vec![Instruction::SpindleOff, change]);
     assert_eq!(
         laser::write(&p, &config("laser-grbl")),

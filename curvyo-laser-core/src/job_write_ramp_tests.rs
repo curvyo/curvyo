@@ -140,13 +140,8 @@ fn spike_ramp_through_the_canonical_writer() {
         body.push(Instruction::End);
         let program = Program {
             mode: JobMode::Laser,
-            home: false,
-            positioning: Positioning::RelativeFrom {
-                x: Mm(0.0),
-                y: Mm(0.0),
-            },
+            positioning: Positioning::Relative,
             header: vec![header],
-            stock: None,
             body,
         };
         let config = MachineConfig {
@@ -154,6 +149,11 @@ fn spike_ramp_through_the_canonical_writer() {
             change: None,
             air: None,
             laser_s_max: s_max,
+            program_header: Vec::new(),
+            program_footer: Vec::new(),
+            home_first: false,
+            clear_z: 0.0,
+            peck_reentry: 0.0,
         };
         let new = String::from_utf8(machine_formats_core::laser::write(&program, &config).unwrap())
             .unwrap();

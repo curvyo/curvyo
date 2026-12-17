@@ -26,7 +26,7 @@ pub fn write_frame(program: &Program) -> Result<Vec<u8>, FrameError> {
     }
     let (relative, home) = match program.positioning {
         Positioning::Absolute => (false, (0, 0)),
-        Positioning::RelativeFrom { x, y } => (true, (um(x), um(y))),
+        Positioning::Relative => (true, (0, 0)),
     };
     let mut text = String::with_capacity(64 * program.body.len() + 256);
     // The old rule cleans and cuts the value after the label, not the whole line.

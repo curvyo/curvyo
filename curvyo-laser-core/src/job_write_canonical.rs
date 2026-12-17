@@ -1,7 +1,6 @@
 //! SPIKE (spec bkdk stage 1): a laser job converted into the canonical program and machine config,
 //! written by `machine-formats-core`, and the parity check against today's GRBL writer.
 
-use curvyo_library_core::fill;
 use machine_formats_core::laser;
 use machine_formats_core::program::{
     AirDrive, Axes, Instruction, JobMode, LogicalOutput, MachineConfig, Mm, MmMin, PerMille,
@@ -19,8 +18,19 @@ fn mm(um: i64) -> Mm {
     Mm(um as f64 / 1000.0)
 }
 
-fn xy(job: &Job, page: PointUm) -> Axes {
+/// The machine point of `page`, counted from the head's start under a relative start.
+fn placed(job: &Job, page: PointUm) -> PointUm {
     let m = job.machine_point(page);
+    if job.start.relative() {
+        let home = job.machine_point(job.home);
+        PointUm::new(m.x - home.x, m.y - home.y)
+    } else {
+        m
+    }
+}
+
+fn xy(job: &Job, page: PointUm) -> Axes {
+    let m = placed(job, page);
     Axes {
         x: Some(mm(m.x)),
         y: Some(mm(m.y)),
@@ -43,22 +53,11 @@ pub fn to_program(job: &Job) -> Program {
         header.push(format!("{} {}", index + 1, block.name));
     }
     let positioning = if job.start.relative() {
-        let home = job.machine_point(job.home);
-        Positioning::RelativeFrom {
-            x: mm(home.x),
-            y: mm(home.y),
-        }
+        Positioning::Relative
     } else {
         Positioning::Absolute
     };
-    let values = [("s_max", job.machine.max_power.get().to_string())];
-    let program = &job.machine.program;
-    let mut body: Vec<Instruction> = program
-        .header
-        .iter()
-        .map(|line| Instruction::Verbatim(fill(line, &values)))
-        .collect();
-    body.push(Instruction::SpindleOff);
+    let mut body = vec![Instruction::SpindleOff];
     body.push(Instruction::LaserArm {
         dynamic: job.machine.laser_mode,
     });
@@ -109,7 +108,7 @@ pub fn to_program(job: &Job) -> Program {
                 let runs = sweep
                     .runs()
                     .map(|run| {
-                        let to = job.machine_point(run.to);
+                        let to = placed(job, run.to);
                         RasterRun {
                             x: mm(to.x),
                             y: mm(to.y),
@@ -139,24 +138,15 @@ pub fn to_program(job: &Job) -> Program {
         }
     }
     body.push(Instruction::SpindleOff);
-    body.push(Instruction::OutputsOff);
     body.push(Instruction::AirAssist(false));
     if let Some(last) = last {
         body.push(Instruction::Traverse(xy(job, last.to)));
     }
-    body.extend(
-        program
-            .footer
-            .iter()
-            .map(|line| Instruction::Verbatim(fill(line, &values))),
-    );
     body.push(Instruction::End);
     Program {
         mode: JobMode::Laser,
-        home: job.start.homes(),
         positioning,
         header,
-        stock: None,
         body,
     }
 }
@@ -181,6 +171,11 @@ pub fn config(job: &Job, air: Option<&AirOut>) -> MachineConfig {
             },
         }),
         laser_s_max: job.machine.max_power.get(),
+        program_header: job.machine.program.header.clone(),
+        program_footer: job.machine.program.footer.clone(),
+        home_first: job.start.homes(),
+        clear_z: 0.0,
+        peck_reentry: 0.0,
     }
 }
 
@@ -198,19 +193,24 @@ pub(crate) fn check_frame_parity(job: &Job, ring: &[PointUm], feed: u32, old: &[
     let relative = job.start.relative();
     let home = job.machine_point(job.home);
     let positioning = if relative {
-        Positioning::RelativeFrom {
-            x: mm(home.x),
-            y: mm(home.y),
-        }
+        Positioning::Relative
     } else {
         Positioning::Absolute
     };
     let back = relative.then_some(home);
+    let shift = |p: PointUm| {
+        if relative {
+            PointUm::new(p.x - home.x, p.y - home.y)
+        } else {
+            p
+        }
+    };
     let body = ring
         .iter()
         .copied()
         .chain(ring.first().copied())
         .chain(back)
+        .map(shift)
         .map(|p| Instruction::Feed {
             to: Axes {
                 x: Some(mm(p.x)),
@@ -223,13 +223,11 @@ pub(crate) fn check_frame_parity(job: &Job, ring: &[PointUm], feed: u32, old: &[
         .collect();
     let program = Program {
         mode: JobMode::Laser,
-        home: false,
         positioning,
         header: vec![
             format!("Curvyo frame: {}", job.name),
             format!("Machine: {}", job.machine.name),
         ],
-        stock: None,
         body,
     };
     let new = laser::write_frame(&program).unwrap_or_else(|e| panic!("{e:?}"));

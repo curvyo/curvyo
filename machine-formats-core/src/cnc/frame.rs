@@ -24,7 +24,11 @@ pub fn write_frame(program: &Program) -> Result<String, WriteError> {
     text.push_str("G21 G90 G17\nM5\n");
     for (index, instruction) in program.body.iter().enumerate() {
         match instruction {
-            Instruction::Retract(z) => {
+            Instruction::Traverse(Axes {
+                x: None,
+                y: None,
+                z: Some(z),
+            }) => {
                 let _ = writeln!(text, "G0 Z{}", number(z.0));
             }
             Instruction::Feed {

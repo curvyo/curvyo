@@ -22,7 +22,9 @@ use rules::{ArcWords, DrillStyle, DwellUnit, Rules};
 pub use text::{MAX_LINE, number, written};
 use writer::Writer;
 
-use crate::program::{Axes, ChangeStrategy, Instruction, JobMode, JobTool, MachineConfig, Program};
+use crate::program::{
+    Axes, ChangeStrategy, Instruction, JobMode, JobTool, MachineConfig, Program, fill,
+};
 use change::{Occasion, Scenario};
 use change_steps::ChangeNumbers;
 
@@ -87,7 +89,7 @@ pub fn write(
         feed: None,
         rules,
     };
-    let mut state = State::new(program, strategy);
+    let mut state = State::new(strategy, config);
     for line in &program.header {
         w.out.push_str(&text::comment(rules.comment, line));
         w.out.push('\n');
@@ -104,8 +106,39 @@ pub fn write(
     for line in rules.preamble {
         w.line(line);
     }
-    for (index, instruction) in program.body.iter().enumerate() {
-        state.write_one(&mut w, program, index, instruction, tools);
+    // `{tool}` and `{rpm}` are the program's first tool and first spindle speed.
+    for i in &program.body {
+        match i {
+            Instruction::ToolChange { tool } if state.values[0].1.is_empty() => {
+                state.values[0].1 = tool.to_string();
+            }
+            Instruction::SpindleOn(rpm) if state.values[1].1.is_empty() => {
+                state.values[1].1 = rpm.to_string();
+            }
+            _ => {}
+        }
+    }
+    for line in &config.program_header {
+        w.line(&fill(line, &state.values));
+    }
+    let body = &program.body;
+    let mut index = 0;
+    while index < body.len() {
+        if let (Instruction::Drill(first), DrillStyle::Canned) = (&body[index], rules.drill) {
+            // One canned cycle per run of holes of the same depth, peck, plane and feed.
+            let mut holes = vec![*first];
+            while let Some(Instruction::Drill(next)) = body.get(index + holes.len()) {
+                if !first.same_cycle(next) {
+                    break;
+                }
+                holes.push(*next);
+            }
+            index += holes.len();
+            state.canned(&mut w, &holes);
+            continue;
+        }
+        state.write_one(&mut w, program, index, &body[index], tools);
+        index += 1;
     }
     let holds = state.ctx.map(|c| c.holds).unwrap_or_default();
     Ok(Written {
@@ -128,6 +161,13 @@ fn is_laser(i: &Instruction) -> bool {
 /// What the writer tracks across instructions besides the controller's modal state.
 struct State<'a> {
     strategy: &'a ChangeStrategy,
+    config: &'a MachineConfig,
+    /// The placeholders of the maker's lines.
+    values: [(&'static str, String); 2],
+    /// Changes of the changer written so far.
+    changes_done: usize,
+    /// The last instruction was `M5`: a Z-only rapid after it is always written.
+    spindle_stopped: bool,
     /// The described or changer strategy's context.
     ctx: Option<change::Ctx<'a>>,
     /// The tool in the spindle: `None` before the program's first change.
@@ -142,14 +182,14 @@ struct State<'a> {
 }
 
 impl<'a> State<'a> {
-    fn new(program: &'a Program, strategy: &'a ChangeStrategy) -> Self {
+    fn new(strategy: &'a ChangeStrategy, config: &'a MachineConfig) -> Self {
         let ctx = match strategy {
             ChangeStrategy::Described { setup, spin_up } => Some(change::Ctx {
                 setup: setup.clone(),
                 changer: None,
                 raised: None,
                 z_top: 0.0,
-                stock: program.stock.as_ref(),
+                stock: None,
                 spin_up: *spin_up,
                 holds: Vec::new(),
             }),
@@ -157,12 +197,13 @@ impl<'a> State<'a> {
                 changer,
                 z_top,
                 spin_up,
+                ..
             } => Some(change::Ctx {
                 setup: changer.as_sensor_setup(),
                 changer: Some(changer),
                 raised: None,
                 z_top: *z_top,
-                stock: program.stock.as_ref(),
+                stock: None,
                 spin_up: *spin_up,
                 holds: Vec::new(),
             }),
@@ -170,6 +211,10 @@ impl<'a> State<'a> {
         };
         Self {
             strategy,
+            config,
+            values: [("tool", String::new()), ("rpm", String::new())],
+            changes_done: 0,
+            spindle_stopped: false,
             ctx,
             loaded: None,
             lines: Vec::new(),
@@ -224,23 +269,28 @@ impl<'a> State<'a> {
             self.motion_done(&w.out);
             return;
         }
+        let stopped = std::mem::take(&mut self.spindle_stopped);
         match instruction {
             Instruction::Comment(text) => {
                 let line = text::comment(w.rules.comment, text);
                 w.line(&line);
             }
-            Instruction::Verbatim(text) => w.line(text),
             Instruction::Pause(text) => {
                 let line = text::comment(w.rules.comment, text);
                 w.line(&line);
                 w.line(w.rules.pause);
             }
-            Instruction::Traverse(to) => {
-                w.motion(true, axes(to), None);
+            Instruction::Traverse(Axes {
+                x: None,
+                y: None,
+                z: Some(z),
+            }) if stopped => {
+                // The retract after the spindle stops is always written.
+                w.line(&format!("G0 Z{}", number(z.0)));
                 self.motion_done(&w.out);
             }
-            Instruction::Retract(z) => {
-                w.line(&format!("G0 Z{}", number(z.0)));
+            Instruction::Traverse(to) => {
+                w.motion(true, axes(to), None);
                 self.motion_done(&w.out);
             }
             Instruction::Feed { to, feed, .. } => {
@@ -269,28 +319,24 @@ impl<'a> State<'a> {
                 self.motion_done(&w.out);
             }
             Instruction::Dwell(seconds) => w.dwell(*seconds),
-            Instruction::Drill(cycle) => {
-                if w.rules.drill == DrillStyle::Canned {
-                    // A skipped first motion (the reference run's) is one of the cycle's.
-                    self.skip_next = false;
-                    canned::write(w, cycle);
-                    self.line_count += w.out[self.counted..].matches('\n').count();
-                    self.counted = w.out.len();
-                    let n = cycle.expanded.len() + self.skipped;
-                    self.skipped = 0;
-                    self.lines.extend(std::iter::repeat_n(self.line_count, n));
-                } else {
-                    for m in &cycle.expanded {
-                        self.write_one(w, program, index, m, tools);
-                    }
+            Instruction::Drill(hole) => {
+                // A dialect without canned cycles (canned ones are grouped by `write`).
+                for m in hole.expand(self.config.clear_z, self.config.peck_reentry) {
+                    self.write_one(w, program, index, &m, tools);
                 }
             }
-            Instruction::ToolChange { tool, clear, raise } => {
-                self.tool_change(w, program, index, *tool, clear.0, *raise, tools);
+            Instruction::ToolChange { tool } => {
+                self.tool_change(w, program, index, *tool, tools);
             }
             Instruction::SpindleOn(rpm) => w.line(&format!("M3 S{rpm}")),
-            Instruction::SpindleOff => w.line("M5"),
+            Instruction::SpindleOff => {
+                w.line("M5");
+                self.spindle_stopped = true;
+            }
             Instruction::End => {
+                for line in &self.config.program_footer {
+                    w.line(&fill(line, &self.values));
+                }
                 for line in w.rules.end {
                     w.line(line);
                 }
@@ -299,9 +345,28 @@ impl<'a> State<'a> {
             Instruction::LaserArm { .. }
             | Instruction::AirAssist(_)
             | Instruction::Output { .. }
-            | Instruction::OutputsOff
             | Instruction::RasterLine { .. } => {}
         }
+    }
+
+    /// One canned cycle over `holes`; every motion of their expansion reads the line after it.
+    fn canned(&mut self, w: &mut Writer, holes: &[crate::program::DrillHole]) {
+        // A skipped first motion (the reference run's) is one of the cycle's.
+        self.skip_next = false;
+        self.spindle_stopped = false;
+        canned::write(w, holes, self.config.clear_z);
+        self.line_count += w.out[self.counted..].matches('\n').count();
+        self.counted = w.out.len();
+        let n: usize = holes
+            .iter()
+            .map(|h| {
+                h.expand(self.config.clear_z, self.config.peck_reentry)
+                    .len()
+            })
+            .sum::<usize>()
+            + self.skipped;
+        self.skipped = 0;
+        self.lines.extend(std::iter::repeat_n(self.line_count, n));
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -311,13 +376,13 @@ impl<'a> State<'a> {
         program: &Program,
         index: usize,
         tool: u32,
-        clear: f64,
-        raise: Option<crate::program::Mm>,
         tools: &[JobTool],
     ) {
+        let clear = self.config.clear_z;
         let entry = tools.iter().find(|t| t.number == tool);
         let previous = self.loaded.replace(tool);
-        let first = targets(&program.body[index + 1..]).next();
+        let (c, r) = (self.config.clear_z, self.config.peck_reentry);
+        let first = targets(&program.body[index + 1..], c, r).next();
         let Some(old) = previous else {
             // The program's first tool.
             match self.strategy {
@@ -333,7 +398,7 @@ impl<'a> State<'a> {
                         // spindle starts; the head returns over the second motion, which takes
                         // the first's place.
                         w.line("G49");
-                        let second = targets(&program.body[index + 1..]).nth(1);
+                        let second = targets(&program.body[index + 1..], c, r).nth(1);
                         write_change_at(w, ctx, Occasion::Reference, entry, second, clear);
                         if second.is_some() {
                             self.skip_next = true;
@@ -365,11 +430,13 @@ impl<'a> State<'a> {
                     write_change_at(w, ctx, Occasion::Change, entry, first, clear);
                 }
             }
-            ChangeStrategy::Changer { .. } => {
+            ChangeStrategy::Changer { raised, .. } => {
+                let raise = raised.get(self.changes_done).copied().flatten();
+                self.changes_done += 1;
                 if let (Some(ctx), Some(old)) =
                     (self.ctx.as_mut(), tools.iter().find(|t| t.number == old))
                 {
-                    ctx.raised = raise.and_then(|z| change::MachineZ::new(z.0));
+                    ctx.raised = raise;
                     change::write_changer_change(w, ctx, old, entry, first, clear);
                 }
             }
@@ -391,19 +458,20 @@ fn write_change_at(
 fn is_motion(i: &Instruction) -> bool {
     matches!(
         i,
-        Instruction::Traverse(_)
-            | Instruction::Feed { .. }
-            | Instruction::Arc { .. }
-            | Instruction::Retract(_)
+        Instruction::Traverse(_) | Instruction::Feed { .. } | Instruction::Arc { .. }
     )
 }
 
 /// The X and Y of the motions of `body` in order, a drill's expansion included.
-fn targets(body: &[Instruction]) -> impl Iterator<Item = (f64, f64)> + '_ {
+fn targets(
+    body: &[Instruction],
+    clear: f64,
+    reentry: f64,
+) -> impl Iterator<Item = (f64, f64)> + '_ {
     body.iter()
-        .flat_map(|i| match i {
-            Instruction::Drill(cycle) => cycle.expanded.iter().collect::<Vec<_>>(),
-            other => vec![other],
+        .flat_map(move |i| match i {
+            Instruction::Drill(hole) => hole.expand(clear, reentry),
+            other => vec![other.clone()],
         })
         .filter_map(|i| match i {
             Instruction::Traverse(to)

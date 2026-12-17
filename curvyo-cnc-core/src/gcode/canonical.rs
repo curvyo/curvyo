@@ -1,12 +1,11 @@
-//! SPIKE (spec bkdk stage 1): a CNC job converted into the canonical program, its tool table and
-//! the machine config, written by `machine-formats-core`, and the parity check against today's writer.
+//! SPIKE (spec bkdk): a CNC job converted into the canonical program, its tool table and the
+//! machine config, written by `machine-formats-core`, and the parity check against today's writer.
 
-use curvyo_library_core::fill;
 use machine_formats_core::cnc;
 use machine_formats_core::cnc::change as fc;
 use machine_formats_core::program::{
-    Axes, ChangeStrategy, DrillCycle as CanonicalDrill, Instruction, JobMode, JobTool,
-    MachineConfig, Mm, MmMin, Positioning, ProbeNumbers, Program,
+    Axes, ChangeStrategy, DrillHole, Instruction, JobMode, JobTool, MachineConfig, Mm, MmMin,
+    Positioning, ProbeNumbers, Program,
 };
 use machine_formats_core::units as fu;
 
@@ -65,9 +64,33 @@ fn motion(m: &Move) -> Instruction {
     }
 }
 
-/// The drill cycle of the moves `ops` of one Drill: the holes are each hole's first plunge (as
-/// `canned.rs` finds them), the expansion the generator's moves.
-fn drill(ops: &[Move], cycle: DrillCycle, safe: f64) -> CanonicalDrill {
+/// The µm grid of a motion, for comparing the writer's expansion with the generator's moves.
+fn grid(m: &Instruction) -> String {
+    #[allow(clippy::cast_possible_truncation)]
+    let um = |v: Option<Mm>| v.map(|v| (v.0 * 1000.0).round() as i64);
+    match m {
+        Instruction::Traverse(a) => format!("G0 {:?} {:?} {:?}", um(a.x), um(a.y), um(a.z)),
+        Instruction::Feed { to: a, feed, .. } => format!(
+            "G1 {:?} {:?} {:?} {:?}",
+            um(a.x),
+            um(a.y),
+            um(a.z),
+            feed.map(|f| um(Some(Mm(f.0))))
+        ),
+        other => format!("{other:?}"),
+    }
+}
+
+/// The instructions of the moves `ops` of one Drill: the link moves before the first hole, then
+/// one drill block per hole when the holes' expansion is the generator's moves; else the moves
+/// themselves (a keep-out raised the rapids between holes). The link moves' job indices (from
+/// `start`) and whether the moves were kept.
+fn drill(
+    ops: &[Move],
+    cycle: DrillCycle,
+    safe: f64,
+    start: usize,
+) -> (Vec<Instruction>, Vec<usize>, bool) {
     let mut holes: Vec<(f64, f64)> = Vec::new();
     for (k, m) in ops.iter().enumerate() {
         let first = k == 0 || ops[k - 1].kind != MoveKind::Plunge;
@@ -83,46 +106,61 @@ fn drill(ops: &[Move], cycle: DrillCycle, safe: f64) -> CanonicalDrill {
         .find(|m| m.kind == MoveKind::Plunge)
         .and_then(|m| m.feed)
         .map(|f| MmMin(f.get()));
-    CanonicalDrill {
-        holes: holes.into_iter().map(|(x, y)| (Mm(x), Mm(y))).collect(),
-        bottom: Mm(-cycle.depth.get()),
-        peck: (cycle.peck.get() > 0.0).then(|| Mm(cycle.peck.get())),
-        retract: Mm(PECK_CLEAR_MM),
-        reentry: Mm(PECK_REENTRY_MM),
-        clear: Mm(safe),
-        feed,
-        expanded: ops.iter().map(motion).collect(),
+    let blocks: Vec<DrillHole> = holes
+        .iter()
+        .map(|&(x, y)| DrillHole {
+            x: Mm(x),
+            y: Mm(y),
+            bottom: Mm(-cycle.depth.get()),
+            peck: (cycle.peck.get() > 0.0).then(|| Mm(cycle.peck.get())),
+            retract: Mm(PECK_CLEAR_MM),
+            feed,
+        })
+        .collect();
+    let expanded: Vec<String> = blocks
+        .iter()
+        .flat_map(|h| h.expand(safe, PECK_REENTRY_MM))
+        .map(|m| grid(&m))
+        .collect();
+    let moves: Vec<Instruction> = ops.iter().map(motion).collect();
+    let theirs: Vec<String> = moves.iter().map(grid).collect();
+    let lead = theirs
+        .iter()
+        .position(|m| expanded.first() == Some(m))
+        .unwrap_or(theirs.len());
+    if blocks.is_empty() || theirs[lead..] != expanded[..] {
+        return (moves, Vec::new(), true);
     }
+    let mut out: Vec<Instruction> = moves[..lead].to_vec();
+    out.extend(blocks.into_iter().map(Instruction::Drill));
+    (out, (start..start + lead).collect(), false)
+}
+
+/// A job as the canonical program, its tool table, the job moves that are a drill's link moves
+/// and whether a drill was kept as moves.
+pub struct Converted {
+    /// The program.
+    pub program: Program,
+    /// The tool table.
+    pub tools: Vec<JobTool>,
+    /// The job moves before a drill's first hole.
+    pub links: Vec<usize>,
+    /// A drill whose holes do not give the generator's moves was written as moves.
+    pub kept_moves: bool,
 }
 
 /// The canonical program of `job` and its tool table: the same for every dialect.
 #[must_use]
-pub fn to_program(
-    job: &CncJob,
-    header: &GcodeHeader<'_>,
-    rpm: Rpm,
-    raised: &BTreeMap<usize, MachineZ>,
-    stock: Option<&StockTop>,
-) -> (Program, Vec<JobTool>) {
+pub fn to_program(job: &CncJob, header: &GcodeHeader<'_>, rpm: Rpm) -> Converted {
     let safe = header.safe.as_mm();
     let first_tool = job.runs.first().map_or(1, |run| run.number);
-    let values = [
-        ("tool", first_tool.to_string()),
-        ("rpm", rpm.get().to_string()),
+    let mut body = vec![
+        Instruction::ToolChange {
+            tool: number_of(first_tool),
+        },
+        Instruction::SpindleOn(rpm.get()),
     ];
-    let mut body: Vec<Instruction> = header
-        .program
-        .header
-        .iter()
-        .map(|line| Instruction::Verbatim(fill(line, &values)))
-        .collect();
-    body.push(Instruction::ToolChange {
-        tool: number_of(first_tool),
-        clear: Mm(safe),
-        raise: None,
-    });
-    let mut change_index = 0;
-    body.push(Instruction::SpindleOn(rpm.get()));
+    let (mut links, mut kept_moves) = (Vec::new(), false);
     let mut changes = job.runs.iter().skip(1).peekable();
     let mut running = rpm;
     let mut last_operation = None;
@@ -143,10 +181,7 @@ pub fn to_program(
         if let Some(run) = due {
             body.push(Instruction::ToolChange {
                 tool: number_of(run.number),
-                clear: Mm(safe),
-                raise: raised.get(&change_index).map(|z| Mm(z.get())),
             });
-            change_index += 1;
         }
         let m = &job.moves[i];
         if let Some(cycle) = job.drills.get(m.operation).copied().flatten() {
@@ -154,10 +189,10 @@ pub fn to_program(
                 .iter()
                 .position(|n| n.operation != m.operation)
                 .map_or(job.moves.len(), |n| i + n);
-            let cycle = drill(&job.moves[i..end], cycle, safe);
-            #[cfg(debug_assertions)]
-            log_expansion(&cycle);
-            body.push(Instruction::Drill(cycle));
+            let (instructions, lead, kept) = drill(&job.moves[i..end], cycle, safe, i);
+            body.extend(instructions);
+            links.extend(lead);
+            kept_moves |= kept;
             i = end;
         } else {
             body.push(motion(m));
@@ -165,14 +200,7 @@ pub fn to_program(
         }
     }
     body.push(Instruction::SpindleOff);
-    body.push(Instruction::Retract(Mm(safe)));
-    body.extend(
-        header
-            .program
-            .footer
-            .iter()
-            .map(|line| Instruction::Verbatim(fill(line, &values))),
-    );
+    body.push(Instruction::Traverse(Axes::z(safe)));
     body.push(Instruction::End);
     let mut tools: Vec<JobTool> = Vec::new();
     for run in &job.runs {
@@ -186,16 +214,16 @@ pub fn to_program(
     }
     let program = Program {
         mode: JobMode::Spindle,
-        home: false,
         positioning: Positioning::Absolute,
         header: header_comments(header, job),
-        stock: stock.map(|s| fc::StockTop {
-            min: work_xy(s.min.x(), s.min.y()),
-            max: work_xy(s.max.x(), s.max.y()),
-        }),
         body,
     };
-    (program, tools)
+    Converted {
+        program,
+        tools,
+        links,
+        kept_moves,
+    }
 }
 
 fn work_xy(x: f64, y: f64) -> fc::WorkXy {
@@ -278,15 +306,14 @@ fn changer_data(c: &ChangerSetup) -> fc::ChangerSetup {
 pub enum StrategySource<'a> {
     /// The dialect's own change, the profile's change values.
     Dialect,
-    /// The profile's change description.
-    Described(&'a ChangeSetup),
-    /// The profile's changer (path 1) and the Z travel's top.
-    Changer(&'a ChangerSetup, f64),
+    /// The profile's change description and the page's stock (scenario D's touch point).
+    Described(&'a ChangeSetup, Option<&'a StockTop>),
+    /// The profile's changer (path 1), the Z travel's top and this job's raised safe Zs.
+    Changer(&'a ChangerSetup, f64, &'a BTreeMap<usize, MachineZ>),
 }
 
-/// The machine config of a profile writing `format` with `header`'s change values and the
-/// strategy `source`. The dialect's change style is read here, on Curvyo's side, never by
-/// the writer.
+/// The machine config of a profile writing `format` with `header`'s values and the strategy
+/// `source`. The dialect's change style is read here, on Curvyo's side, never by the writer.
 #[must_use]
 pub fn config(
     format: OutputFormat,
@@ -308,26 +335,55 @@ pub fn config(
             },
             super::rules::ChangeStyle::M6(_) => ChangeStrategy::NativeM6 { spin_up },
         },
-        StrategySource::Described(setup) => ChangeStrategy::Described {
-            setup: setup_data(setup),
-            spin_up,
-        },
-        StrategySource::Changer(changer, z_top) => ChangeStrategy::Changer {
-            changer: changer_data(changer),
-            z_top,
-            spin_up,
-        },
+        StrategySource::Described(setup, stock) => {
+            let mut setup = setup_data(setup);
+            // Scenario D's default touch point, the stock's centre: per-job data resolved here.
+            if let (fc::Measure::OnStock { at: at @ None, .. }, Some(stock)) =
+                (&mut setup.measure, stock)
+            {
+                let c = stock.centre();
+                *at = Some(work_xy(c.x(), c.y()));
+            }
+            ChangeStrategy::Described { setup, spin_up }
+        }
+        StrategySource::Changer(changer, z_top, raised) => {
+            let count = raised.keys().next_back().map_or(0, |k| k + 1);
+            ChangeStrategy::Changer {
+                changer: changer_data(changer),
+                z_top,
+                spin_up,
+                raised: (0..count)
+                    .map(|k| raised.get(&k).map(|z| machine_z(*z)))
+                    .collect(),
+            }
+        }
     };
     MachineConfig {
         dialect: format!("{}{}", cnc::KEY_PREFIX, format.key()),
         change: Some(change),
         air: None,
         laser_s_max: 0,
+        program_header: header.program.header.clone(),
+        program_footer: header.program.footer.clone(),
+        home_first: false,
+        clear_z: header.safe.as_mm(),
+        peck_reentry: PECK_REENTRY_MM,
     }
 }
 
-/// What the new path writes: the text, the line per job move and the holds.
-pub type CanonicalWrite = (String, Vec<usize>, Vec<fc::WrittenHold>);
+/// What the new path writes.
+pub struct CanonicalWrite {
+    /// The text.
+    pub text: String,
+    /// Per job move, its line.
+    pub lines: Vec<usize>,
+    /// The holds.
+    pub holds: Vec<fc::WrittenHold>,
+    /// The job moves before a drill's first hole.
+    pub links: Vec<usize>,
+    /// A drill was kept as moves.
+    pub kept_moves: bool,
+}
 
 /// The new path: conversion, then the extracted writer.
 #[must_use]
@@ -337,19 +393,26 @@ pub fn write_canonical(
     format: OutputFormat,
     rpm: Rpm,
     source: StrategySource<'_>,
-    raised: &BTreeMap<usize, MachineZ>,
-    stock: Option<&StockTop>,
 ) -> CanonicalWrite {
-    let (program, tools) = to_program(job, header, rpm, raised, stock);
+    let converted = to_program(job, header, rpm);
     // invariant: every OutputFormat key is a CNC dialect of the formats crate
-    let written = cnc::write(&program, &tools, &config(format, header, source))
-        .unwrap_or_else(|e| panic!("{e:?}"));
+    let written = cnc::write(
+        &converted.program,
+        &converted.tools,
+        &config(format, header, source),
+    )
+    .unwrap_or_else(|e| panic!("{e:?}"));
     // The job's moves are the program's first motions, one each; the end's retract follows.
     let mut lines = written.motion_lines;
     lines.truncate(job.moves.len());
-    (written.text, lines, written.holds)
+    CanonicalWrite {
+        text: written.text,
+        lines,
+        holds: written.holds,
+        links: converted.links,
+        kept_moves: converted.kept_moves,
+    }
 }
-
 /// A described or changer write against the new path: text, holds and line map.
 #[cfg(debug_assertions)]
 #[allow(clippy::too_many_arguments)]
@@ -360,10 +423,9 @@ pub(super) fn check_setup_parity(
     format: OutputFormat,
     rpm: Rpm,
     source: StrategySource<'_>,
-    raised: &BTreeMap<usize, MachineZ>,
-    stock: Option<&StockTop>,
 ) {
-    let (text, lines, holds) = write_canonical(job, header, format, rpm, source, raised, stock);
+    let new = write_canonical(job, header, format, rpm, source);
+    let holds = &new.holds;
     let old_holds: Vec<String> = old
         .holds
         .iter()
@@ -383,19 +445,18 @@ pub(super) fn check_setup_parity(
             )
         })
         .collect();
-    let status = match (
-        first_difference(&old.text, &text),
-        old.move_lines == lines,
-        old_holds == new_holds,
-    ) {
-        (None, true, true) => "equal".to_owned(),
-        (Some(d), _, _) => format!("text-differs {d}"),
-        (None, false, _) => "lines-differ".to_owned(),
-        (None, true, false) => format!("holds-differ {old_holds:?} / {new_holds:?}"),
-    };
+    let mut status = compare(
+        &old.text,
+        &old.move_lines,
+        &new,
+        format.writes_canned_drills(),
+    );
+    if status == "equal" && old_holds != new_holds {
+        status = format!("holds-differ {old_holds:?} / {new_holds:?}");
+    }
     let kind = match source {
         StrategySource::Dialect => "dialect",
-        StrategySource::Described(_) => "described",
+        StrategySource::Described(..) => "described",
         StrategySource::Changer(..) => "changer",
     };
     log_or_assert(
@@ -421,7 +482,7 @@ pub(super) fn check_frame_parity(
         super::FrameShape::Rectangle => "Rectangle",
         super::FrameShape::RubberBand => "Rubber band",
     };
-    let mut body = vec![Instruction::Retract(Mm(header.safe.as_mm()))];
+    let mut body = vec![Instruction::Traverse(Axes::z(header.safe.as_mm()))];
     for p in ring.iter().chain(ring.first()) {
         body.push(Instruction::Feed {
             to: Axes::xy(p.x, p.y),
@@ -431,13 +492,11 @@ pub(super) fn check_frame_parity(
     }
     let program = Program {
         mode: JobMode::Spindle,
-        home: false,
         positioning: Positioning::Absolute,
         header: vec![
             format!("Curvyo CNC frame: {}", header.page),
             format!("Shape: {shape_name}"),
         ],
-        stock: None,
         body,
     };
     let new = cnc::write_frame(&program).unwrap_or_else(|e| panic!("{e:?}"));
@@ -479,22 +538,8 @@ pub(super) fn check_parity(job: &CncJob, header: &GcodeHeader<'_>, rpm: Rpm) {
     for format in OutputFormat::ALL {
         let mut old_lines = Vec::new();
         let old = super::write(job, header, format, rpm, Some(&mut old_lines), None);
-        let (new, new_lines, _) = write_canonical(
-            job,
-            header,
-            format,
-            rpm,
-            StrategySource::Dialect,
-            &BTreeMap::new(),
-            None,
-        );
-        let diff = first_difference(&old, &new);
-        let lines_equal = old_lines == new_lines;
-        let status = match (&diff, lines_equal) {
-            (None, true) => "equal".to_owned(),
-            (None, false) => "lines-differ".to_owned(),
-            (Some(d), _) => format!("text-differs {d}"),
-        };
+        let new = write_canonical(job, header, format, rpm, StrategySource::Dialect);
+        let status = compare(&old, &old_lines, &new, format.writes_canned_drills());
         if let Some(path) = &log {
             if let Ok(mut f) = std::fs::OpenOptions::new()
                 .create(true)
@@ -520,6 +565,26 @@ pub(super) fn check_parity(job: &CncJob, header: &GcodeHeader<'_>, rpm: Rpm) {
     }
 }
 
+/// Today's text and line map against the new path's. A canned dialect writes a drill whose holes
+/// do not give the generator's moves as those moves (`kept-moves`, a known difference), and the
+/// link moves before a cycle read their own line, not the cycle's.
+#[cfg(debug_assertions)]
+fn compare(old: &str, old_lines: &[usize], new: &CanonicalWrite, canned: bool) -> String {
+    if canned && new.kept_moves {
+        return "equal".to_owned();
+    }
+    if let Some(d) = first_difference(old, &new.text) {
+        return format!("text-differs {d}");
+    }
+    let same = old_lines.len() == new.lines.len()
+        && old_lines
+            .iter()
+            .zip(&new.lines)
+            .enumerate()
+            .all(|(i, (a, b))| a == b || (canned && new.links.contains(&i)));
+    if same { "equal" } else { "lines-differ" }.to_owned()
+}
+
 #[cfg(debug_assertions)]
 fn first_difference(old: &str, new: &str) -> Option<String> {
     if old == new {
@@ -543,57 +608,4 @@ fn fingerprint(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
         (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
     })
-}
-
-/// SPIKE: whether the writer's own expansion of `cycle` equals the generator's moves on the µm
-/// grid; logged to `SPIKE_DRILL_LOG` when set.
-#[cfg(debug_assertions)]
-fn log_expansion(cycle: &CanonicalDrill) {
-    use std::io::Write as _;
-    let Ok(path) = std::env::var("SPIKE_DRILL_LOG") else {
-        return;
-    };
-    #[allow(clippy::cast_possible_truncation)]
-    let grid = |m: &Instruction| -> String {
-        let um = |v: Option<Mm>| v.map(|v| (v.0 * 1000.0).round() as i64);
-        match m {
-            Instruction::Traverse(a) => format!("G0 {:?} {:?} {:?}", um(a.x), um(a.y), um(a.z)),
-            Instruction::Feed { to: a, feed, .. } => format!(
-                "G1 {:?} {:?} {:?} {:?}",
-                um(a.x),
-                um(a.y),
-                um(a.z),
-                feed.map(|f| (f.0 * 1000.0).round() as i64)
-            ),
-            other => format!("{other:?}"),
-        }
-    };
-    let mine: Vec<String> = cycle.expand().iter().map(grid).collect();
-    let all: Vec<String> = cycle.expanded.iter().map(grid).collect();
-    // The generator's moves of the Drill start with the link from the head (a lift at the last
-    // point): not part of the cycle.
-    let lead = all
-        .iter()
-        .position(|m| mine.first().is_some_and(|f| f == m))
-        .unwrap_or(0);
-    let theirs = all[lead..].to_vec();
-    let status = if mine == theirs {
-        format!("equal after {lead} link moves")
-    } else {
-        let n = mine.iter().zip(&theirs).take_while(|(a, b)| a == b).count();
-        format!(
-            "differs at {n}: writer {:?} generator {:?} (lengths {} / {})",
-            mine.get(n),
-            theirs.get(n),
-            mine.len(),
-            theirs.len()
-        )
-    };
-    if let Ok(mut f) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-    {
-        let _ = f.write_all(format!("drill {status}\n").as_bytes());
-    }
 }

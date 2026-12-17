@@ -5,14 +5,17 @@ use std::fmt::Write as _;
 
 use super::Writer;
 use super::number;
-use crate::program::DrillCycle;
+use crate::program::DrillHole;
 
-/// The cycle `cycle` (its holes found by the caller from the generator's moves).
+/// One cycle over `holes` (all of the same depth, peck, plane and feed) from the initial level
+/// `safe`.
 #[allow(clippy::many_single_char_names)] // the G-code's own letters
-pub(super) fn write(w: &mut Writer, cycle: &DrillCycle) {
-    let holes: Vec<(f64, f64)> = cycle.holes.iter().map(|&(x, y)| (x.0, y.0)).collect();
+pub(super) fn write(w: &mut Writer, holes: &[DrillHole], safe: f64) {
+    let Some(cycle) = holes.first().copied() else {
+        return;
+    };
+    let holes: Vec<(f64, f64)> = holes.iter().map(|h| (h.x.0, h.y.0)).collect();
     let feed = cycle.feed.map(|f| f.0);
-    let safe = cycle.clear.0;
     let Some((&(x, y), rest)) = holes.split_first() else {
         return;
     };
