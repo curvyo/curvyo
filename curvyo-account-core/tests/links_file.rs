@@ -16,6 +16,7 @@ fn link(room: &str, kind: LinkKind) -> Link {
         room: RoomRef::parse(room).unwrap(),
         account: AccountId::parse(MARC).unwrap(),
         kind,
+        old: false,
     }
 }
 
@@ -107,6 +108,7 @@ fn a_damaged_backup_entry_is_refused() {
     let one = BackupLink {
         backup: BackupRef([1; 16]),
         account: AccountId::parse(MARC).unwrap(),
+        old: false,
     };
     let text = encode_file(&LinksFile {
         rooms: Vec::new(),
@@ -126,6 +128,93 @@ fn a_damaged_backup_entry_is_refused() {
         assert!(
             matches!(decode_file(&bad), Err(LinksFileError::Damaged(_))),
             "{bad}"
+        );
+    }
+}
+
+const OLD_SPACE: &str = include_str!("fixtures/links_v1_old_space.json");
+
+/// Criteria 32d and 38 (b4b): a link of the old cloud space carries `"old": true` after its other
+/// keys, written only when true; any number of old groups beside one current group.
+#[test]
+fn old_links_are_the_golden_file_and_the_older_files_keep_their_bytes() {
+    let file = decode_file(OLD_SPACE).unwrap();
+    let old: Vec<bool> = file.rooms.iter().map(|l| l.old).collect();
+    assert_eq!(old, [true, true, false, false]);
+    assert_eq!(file.rooms[0].kind, LinkKind::Group);
+    assert_eq!(file.rooms[2].kind, LinkKind::Group);
+    let old: Vec<bool> = file.backups.iter().map(|l| l.old).collect();
+    assert_eq!(old, [true, false]);
+    assert_eq!(encode_file(&file), OLD_SPACE);
+    for older in [TWO, BACKUPS] {
+        let file = decode_file(older).unwrap();
+        assert!(file.rooms.iter().all(|l| !l.old));
+        assert!(file.backups.iter().all(|l| !l.old));
+        assert_eq!(
+            encode_file(&file),
+            older,
+            "no `old` key without an old link"
+        );
+    }
+}
+
+#[test]
+fn two_old_groups_of_one_account_are_fine_but_two_current_ones_are_not() {
+    let second_old = OLD_SPACE.replacen(
+        "\"kind\": \"room\", \"old\": true",
+        "\"kind\": \"group\", \"old\": true",
+        1,
+    );
+    assert_ne!(second_old, OLD_SPACE);
+    let file = decode_file(&second_old).unwrap();
+    assert_eq!(
+        file.rooms
+            .iter()
+            .filter(|l| l.kind == LinkKind::Group && l.old)
+            .count(),
+        2
+    );
+    let two_current = OLD_SPACE.replacen(
+        "\"1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b\", \"account\": \"00112233445566778899aabbccddeeff\", \"kind\": \"room\"",
+        "\"1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b\", \"account\": \"00112233445566778899aabbccddeeff\", \"kind\": \"group\"",
+        1,
+    );
+    assert_ne!(two_current, OLD_SPACE);
+    assert!(matches!(
+        decode_file(&two_current),
+        Err(LinksFileError::Damaged(_))
+    ));
+}
+
+#[test]
+fn old_false_null_and_an_old_that_is_not_a_flag_are_damaged() {
+    for (from, to) in [
+        (
+            "\"kind\": \"group\", \"old\": true",
+            "\"kind\": \"group\", \"old\": null",
+        ),
+        (
+            "\"00112233445566778899aabbccddeeff\", \"old\": true }",
+            "\"00112233445566778899aabbccddeeff\", \"old\": null }",
+        ),
+        (
+            "\"kind\": \"group\", \"old\": true",
+            "\"kind\": \"group\", \"old\": false",
+        ),
+        (
+            "\"kind\": \"group\", \"old\": true",
+            "\"kind\": \"group\", \"old\": 1",
+        ),
+        (
+            "\"00112233445566778899aabbccddeeff\", \"old\": true }",
+            "\"00112233445566778899aabbccddeeff\", \"old\": false }",
+        ),
+    ] {
+        let text = OLD_SPACE.replacen(from, to, 1);
+        assert_ne!(text, OLD_SPACE, "{from}");
+        assert!(
+            matches!(decode_file(&text), Err(LinksFileError::Damaged(_))),
+            "{text}"
         );
     }
 }

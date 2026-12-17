@@ -309,6 +309,7 @@ mod snapping;
 mod speed_pressure;
 mod split;
 mod stack_plan;
+pub mod start_over_text;
 mod stroke_area;
 mod stroke_to_path_plan;
 mod style_edit;

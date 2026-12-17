@@ -24,6 +24,7 @@ mod session;
 mod sessions_file;
 mod settings;
 pub mod signin;
+pub mod start_over;
 pub mod throttle;
 mod ticket;
 mod time;

@@ -5,6 +5,10 @@
 //! a record id and an account, nothing of the record. A file without the key reads as none, and
 //! none is written without the key, so a file of rooms alone keeps its bytes.
 //!
+//! A link of the account's old cloud space (criterion 32d, architect b4b pass 1.1) carries
+//! `"old": true` after its other keys; the key is written only when true, so a file without old
+//! links keeps its bytes, and `"old": false` and `"old": null` are damaged files.
+//!
 //! The relay (the hub) owns the file; this module is only its text.
 
 use std::collections::BTreeSet;
@@ -56,7 +60,7 @@ impl fmt::Display for RoomRef {
 /// What a link makes of the room.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinkKind {
-    /// The account's device group room (at most one per account).
+    /// A device group room of the account: at most one current per account, any number old.
     Group,
     /// Any other room of the account.
     Room,
@@ -82,6 +86,8 @@ pub struct Link {
     pub account: AccountId,
     /// Group or plain room.
     pub kind: LinkKind,
+    /// Whether the link belongs to the account's old cloud space (set aside by Start over).
+    pub old: bool,
 }
 
 /// One backup record listed under `account`.
@@ -91,6 +97,8 @@ pub struct BackupLink {
     pub backup: BackupRef,
     /// The account.
     pub account: AccountId,
+    /// Whether the link belongs to the account's old cloud space.
+    pub old: bool,
 }
 
 /// Everything the file holds.
@@ -119,6 +127,8 @@ struct Record {
     room: String,
     account: String,
     kind: String,
+    #[serde(default, deserialize_with = "present_flag")]
+    old: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -126,6 +136,8 @@ struct Record {
 struct BackupRecord {
     backup: String,
     account: String,
+    #[serde(default, deserialize_with = "present_flag")]
+    old: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -156,10 +168,11 @@ pub fn encode_file(file: &LinksFile) -> String {
         .iter()
         .map(|l| {
             format!(
-                "    {{ \"room\": \"{}\", \"account\": \"{}\", \"kind\": \"{}\" }}",
+                "    {{ \"room\": \"{}\", \"account\": \"{}\", \"kind\": \"{}\"{} }}",
                 l.room,
                 l.account,
-                l.kind.word()
+                l.kind.word(),
+                old_key(l.old)
             )
         })
         .collect();
@@ -177,8 +190,10 @@ pub fn encode_file(file: &LinksFile) -> String {
             .iter()
             .map(|l| {
                 format!(
-                    "    {{ \"backup\": \"{}\", \"account\": \"{}\" }}",
-                    l.backup, l.account
+                    "    {{ \"backup\": \"{}\", \"account\": \"{}\"{} }}",
+                    l.backup,
+                    l.account,
+                    old_key(l.old)
                 )
             })
             .collect();
@@ -187,11 +202,33 @@ pub fn encode_file(file: &LinksFile) -> String {
     format!("{{\n  \"format\": {LINKS_FORMAT},\n  \"links\": {list}{tail}\n}}\n")
 }
 
+/// The `old` key of a link of the old cloud space; nothing for a current one.
+fn old_key(old: bool) -> &'static str {
+    if old { ", \"old\": true" } else { "" }
+}
+
+/// A key that is there must be a bool: `null` is damaged like `false` (an absent key is `None`).
+fn present_flag<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<bool>, D::Error> {
+    bool::deserialize(deserializer).map(Some)
+}
+
+/// The flag of a record's `old` key: absent is current, `true` old, `false` damaged.
+fn old_flag(old: Option<bool>) -> Result<bool, LinksFileError> {
+    match old {
+        None => Ok(false),
+        Some(true) => Ok(true),
+        Some(false) => Err(LinksFileError::Damaged("a link's old (false)".to_owned())),
+    }
+}
+
 /// The links in a file's text, sorted by room.
 ///
 /// # Errors
 /// See [`LinksFileError`]: an unknown or missing key, another `format` or `kind`, a room or an
-/// account that is not hex, a room twice, or two `group` links of one account.
+/// account that is not hex, a room twice, `"old": false`, or two current `group` links of one
+/// account.
 pub fn decode(text: &str) -> Result<Vec<Link>, LinksFileError> {
     decode_file(text).map(|file| file.rooms)
 }
@@ -219,11 +256,12 @@ pub fn decode_file(text: &str) -> Result<LinksFile, LinksFileError> {
                 "room" => LinkKind::Room,
                 _ => return Err(damaged("kind")),
             },
+            old: old_flag(record.old)?,
         };
         if !rooms.insert(link.room) {
             return Err(damaged("room (twice)"));
         }
-        if link.kind == LinkKind::Group && !groups.insert(link.account) {
+        if link.kind == LinkKind::Group && !link.old && !groups.insert(link.account) {
             return Err(damaged("account (two group rooms)"));
         }
         links.push(link);
@@ -235,6 +273,7 @@ pub fn decode_file(text: &str) -> Result<LinksFile, LinksFileError> {
         let link = BackupLink {
             backup: BackupRef::parse(&record.backup).ok_or_else(|| damaged("backup"))?,
             account: AccountId::parse(&record.account).ok_or_else(|| damaged("account"))?,
+            old: old_flag(record.old)?,
         };
         if !seen.insert(link.backup) {
             return Err(damaged("backup (twice)"));

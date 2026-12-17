@@ -314,7 +314,11 @@ impl Rig {
 }
 
 fn link(owner: Owner, group: bool) -> RoomLink {
-    RoomLink { owner, group }
+    RoomLink {
+        owner,
+        group,
+        old: false,
+    }
 }
 
 fn done(outcome: LinkOutcome) -> RelayFrame {
@@ -1175,4 +1179,109 @@ fn an_unknown_account_is_refused_like_a_disabled_one() {
         sends(&out, conn),
         vec![refused(RefusalReason::AccountDisabled)]
     );
+}
+
+fn old_link(owner: Owner, group: bool) -> RoomLink {
+    RoomLink {
+        owner,
+        group,
+        old: true,
+    }
+}
+
+const NEW_GROUP: RoomId = RoomId([0xd7; 16]);
+
+/// Criterion 32d (b4b, architect pass 1.3): Start over marks every current link old; the old
+/// group's device still acts for the account after the grace, its room made without a ticket is
+/// old, its `Link{group}` is `linked-account`; the browser's new group links as the one current
+/// group; a second Start over adds to the same old space.
+#[test]
+fn start_over_sets_the_links_aside_and_the_old_group_keeps_acting_for_the_account() {
+    let mut rig = Rig::new(open_for(&[A, B]));
+    let group = rig.room_of(A, 1, ROOM);
+    rig.link(group, 1, ROOM, A, LinkKind::Group);
+    rig.room_of(A, 1, OTHER);
+    rig.relay.set_gate(required_for(&[A, B]), NOW);
+    assert_eq!(rig.relay.start_over(A), 2);
+    assert_eq!(rig.relay.start_over(A), 0, "a second press marks nothing");
+    assert_eq!(rig.relay.links()[&ROOM], old_link(A, true));
+    assert_eq!(rig.relay.links()[&OTHER], old_link(A, false));
+    assert_eq!(rig.relay.old_rooms(A), vec![ROOM, OTHER]);
+
+    // The old desktop: admitted after the grace, its new room belongs to the old space.
+    let (conn, out) = rig.enter_named(1, OTHER, ROOM, AFTER_GRACE);
+    assert!(matches!(sends(&out, conn)[0], RelayFrame::Welcome { .. }));
+    let (conn, out) = rig.enter_named(1, THIRD, ROOM, AFTER_GRACE);
+    assert!(matches!(sends(&out, conn)[0], RelayFrame::Welcome { .. }));
+    assert_eq!(rig.relay.links()[&THIRD], old_link(A, false));
+    // Linking an old room again: the group is `linked-account`, a room `done`, no write.
+    let admin = rig.enter(Some(A), 1, ROOM, AFTER_GRACE).0;
+    let out = rig.link(admin, 1, ROOM, A, LinkKind::Group);
+    assert_eq!(sends(&out, admin), vec![done(LinkOutcome::LinkedAccount)]);
+    assert_eq!(stores(&out), vec![]);
+    let admin = rig.enter(Some(A), 1, OTHER, AFTER_GRACE).0;
+    let out = rig.link(admin, 1, OTHER, A, LinkKind::Room);
+    assert_eq!(sends(&out, admin), vec![done(LinkOutcome::Done)]);
+    assert_eq!(stores(&out), vec![]);
+    assert_eq!(rig.relay.links()[&OTHER], old_link(A, false));
+    // Another account cannot take an old room.
+    let thief = rig.enter(Some(B), 1, OTHER, AFTER_GRACE).0;
+    let out = rig.link(thief, 1, OTHER, B, LinkKind::Room);
+    assert_eq!(sends(&out, thief), vec![done(LinkOutcome::LinkedRoom)]);
+
+    // The browser founds its new group with the session's ticket, then links it.
+    let (browser, out) = rig.enter(Some(A), 7, NEW_GROUP, AFTER_GRACE);
+    assert!(matches!(
+        sends(&out, browser)[0],
+        RelayFrame::Welcome { .. }
+    ));
+    assert_eq!(rig.relay.links()[&NEW_GROUP], link(A, false));
+    let out = rig.link(browser, 7, NEW_GROUP, A, LinkKind::Group);
+    assert_eq!(sends(&out, browser), vec![done(LinkOutcome::Done)]);
+    assert_eq!(rig.relay.links()[&NEW_GROUP], link(A, true));
+    // The old group's device still names the account; it never becomes current again.
+    let (conn, out) = rig.enter_named(1, OTHER, ROOM, AFTER_GRACE);
+    assert!(matches!(sends(&out, conn)[0], RelayFrame::Welcome { .. }));
+
+    // A second Start over: the new group joins the one old space.
+    assert_eq!(rig.relay.start_over(A), 1);
+    assert_eq!(rig.relay.old_rooms(A), vec![ROOM, OTHER, THIRD, NEW_GROUP]);
+    // The deletion takes the old device groups first (architect b4b S1).
+    assert_eq!(
+        rig.relay.old_rooms_groups_first(A),
+        vec![ROOM, NEW_GROUP, OTHER, THIRD]
+    );
+    assert_eq!(rig.relay.owner_rooms(A).len(), 4);
+}
+
+/// The old space still counts against the owner's quota (criterion 32d point 2), and the
+/// server's undo after a failed write puts the table back exactly.
+#[test]
+fn old_rooms_keep_counting_and_replace_links_undoes_a_start_over() {
+    let mut rig = Rig::new(open_for(&[A]));
+    rig.room_of(A, 1, ROOM);
+    let second = rig.room_of(A, 2, OTHER);
+    let before = rig.relay.links().clone();
+    rig.relay.start_over(A);
+    let used = rig.relay.room(&ROOM).unwrap().stored_bytes().0
+        + rig.relay.room(&OTHER).unwrap().stored_bytes().0;
+    rig.relay
+        .set_owner_quotas(BTreeMap::from([(A, Bytes(used + 10))]));
+    let (fresh, _) = rig.enter(Some(A), 3, THIRD, NOW);
+    let out = rig.at(
+        fresh,
+        &ClientFrame::Push {
+            client_id: 1,
+            kind: RecordKind::Update,
+            envelope: update(THIRD, 100),
+        },
+        NOW,
+    );
+    assert!(
+        matches!(sends(&out, fresh)[0], RelayFrame::Nack { .. }),
+        "the old rooms use up the quota"
+    );
+    let _ = second;
+    rig.relay.replace_links(before.clone());
+    assert_eq!(rig.relay.links(), &before);
 }

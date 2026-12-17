@@ -83,6 +83,17 @@ pub(crate) enum DeleteAnswer {
     Failed,
 }
 
+/// What a fresh sign-in says about an act on an account.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Fresh {
+    /// The account is not enabled: nothing is done.
+    Disabled,
+    /// A fresh sign-in of the account's own identity: the act goes ahead.
+    Confirmed,
+    /// Refused: `auth_time` not fresh, or another identity than the account's.
+    Refused(DeleteRefusal),
+}
+
 /// The fresh sign-in's identity: (issuer, subject); `None` when `auth_time` was not fresh.
 pub(crate) type Who = Option<(String, String)>;
 
@@ -231,7 +242,9 @@ impl AccountsTask {
             .collect()
     }
 
-    fn delete_room(&self, room: RoomId) -> Option<Reply> {
+    /// The hub deletes `room` as the operator's `delete-room` does: its tombstone is the commit
+    /// point, its link goes with it.
+    pub(crate) fn delete_room(&self, room: RoomId) -> Option<Reply> {
         let (reply, answer) = oneshot::channel();
         self.hub
             .send(ToHub::Admin {
@@ -334,28 +347,40 @@ impl AccountsTask {
         source: IpAddr,
         who: Who,
     ) -> DeleteAnswer {
-        let Some(account) = self.file.accounts.get(&id).filter(|a| a.enabled()) else {
-            return DeleteAnswer::Failed;
+        let reason = match self.fresh_refusal(id, who) {
+            Fresh::Disabled => return DeleteAnswer::Failed,
+            Fresh::Confirmed => None,
+            Fresh::Refused(reason) => Some(reason),
         };
-        let refusal = match who {
-            None => Some((DeleteRefusal::NotFresh, DeleteAnswer::NotFresh)),
-            Some((issuer, subject)) if account.issuer != issuer || account.subject != subject => {
-                Some((DeleteRefusal::OtherAccount, DeleteAnswer::OtherAccount))
-            }
-            Some(_) => None,
-        };
-        if let Some((reason, answer)) = refusal {
+        if let Some(reason) = reason {
             self.audit(&Event::AccountDeleteRefused {
                 account: id,
                 provider,
                 source,
                 reason,
             });
-            return answer;
+            return match reason {
+                DeleteRefusal::NotFresh => DeleteAnswer::NotFresh,
+                DeleteRefusal::OtherAccount => DeleteAnswer::OtherAccount,
+            };
         }
         match self.delete_account(id, Actor::Account(id)) {
             Ok(done) if done.complete() => DeleteAnswer::Deleted,
             _ => DeleteAnswer::Failed,
+        }
+    }
+
+    /// Whether a fresh sign-in of `who` confirms an act on `id`.
+    pub(crate) fn fresh_refusal(&self, id: AccountId, who: Who) -> Fresh {
+        let Some(account) = self.file.accounts.get(&id).filter(|a| a.enabled()) else {
+            return Fresh::Disabled;
+        };
+        match who {
+            None => Fresh::Refused(DeleteRefusal::NotFresh),
+            Some((issuer, subject)) if account.issuer != issuer || account.subject != subject => {
+                Fresh::Refused(DeleteRefusal::OtherAccount)
+            }
+            Some(_) => Fresh::Confirmed,
         }
     }
 }

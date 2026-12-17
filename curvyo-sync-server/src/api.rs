@@ -11,6 +11,7 @@ use axum::http::header::{
 };
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
+use curvyo_account_core::audit::FreshAct;
 use curvyo_account_core::{Login, Secret, SessionKind};
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
@@ -95,6 +96,18 @@ pub(crate) async fn route(
                 return forbidden();
             }
             crate::api_delete::start(&state, source, &headers, body).await
+        }
+        (Method::POST, "/api/account/start-over") => {
+            if !csrf_ok(&state, &headers) {
+                return forbidden();
+            }
+            crate::api_old_space::start(&state, source, &headers, body, FreshAct::StartOver).await
+        }
+        (Method::POST, "/api/account/delete-old") => {
+            if !csrf_ok(&state, &headers) {
+                return forbidden();
+            }
+            crate::api_old_space::start(&state, source, &headers, body, FreshAct::DeleteOld).await
         }
         (Method::POST, "/api/ticket") => {
             if !csrf_ok(&state, &headers) {

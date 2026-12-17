@@ -9,8 +9,8 @@ use curvyo_ui_core::recovery_code_text as texts;
 use wasm_bindgen::prelude::*;
 use zeroize::Zeroizing;
 
-use crate::recovery_restore_glue::{RecoveryRestoreGlue, Stage};
-use crate::session::{TransportAction, hex, unhex};
+use crate::recovery_restore_glue::RecoveryRestoreGlue;
+use crate::session::{TransportAction, unhex};
 use crate::wasm_devices::cloud_arguments;
 use crate::wasm_recovery_code::millis;
 use crate::wasm_sync::SyncAction;
@@ -101,14 +101,7 @@ impl WasmRecoveryRestore {
     /// `reading`, `group`, `workspaces`, `done` or `failed`.
     #[must_use]
     pub fn stage(&self) -> String {
-        match self.glue.stage() {
-            Stage::Reading => "reading",
-            Stage::Group => "group",
-            Stage::Workspaces => "workspaces",
-            Stage::Done => "done",
-            Stage::Failed => "failed",
-        }
-        .to_owned()
+        self.glue.stage().word().to_owned()
     }
 
     /// Why the restore failed, as a kind word; empty while it did not.
@@ -139,10 +132,7 @@ impl WasmRecoveryRestore {
     /// The group room (hex) this browser joins, once the record was read.
     #[must_use]
     pub fn group_room(&self) -> String {
-        self.glue
-            .group_room()
-            .map(|room| hex(&room.0))
-            .unwrap_or_default()
+        self.glue.group_room_text()
     }
 
     /// Bumped whenever the stage changes.

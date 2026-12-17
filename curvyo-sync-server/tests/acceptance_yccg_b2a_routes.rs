@@ -171,7 +171,7 @@ async fn the_account_route_counts_rooms_and_names_the_group() {
     assert_eq!(reply.header("cache-control"), Some("no-store"));
     assert_eq!(
         reply.json(),
-        json!({"rooms": 0, "bytes": 0, "linked_group": null, "backups": []})
+        json!({"rooms": 0, "bytes": 0, "linked_group": null, "backups": [], "old": null})
     );
     let reply = browser.post("/api/account", "{}").await;
     assert_eq!(reply.status, 404, "a POST is not a route");

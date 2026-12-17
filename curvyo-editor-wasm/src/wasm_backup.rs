@@ -150,6 +150,7 @@ pub fn key_backup_text(key: &str) -> String {
         "stored" => texts::STORED_NOTICE,
         "removed" => texts::REMOVED_NOTICE,
         "restored" => texts::RESTORED_NOTICE,
+        "join-failed" => texts::JOIN_FAILED,
         other => texts::outcome_text(other),
     }
     .to_owned()

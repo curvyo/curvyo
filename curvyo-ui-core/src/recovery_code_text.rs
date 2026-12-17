@@ -67,6 +67,10 @@ pub const READING: &str = "Reading the backup...";
 pub const ADDING: &str = "Adding this browser to your devices...";
 /// The hidden status at the end.
 pub const JOINED_STATUS: &str = "This browser joined your devices.";
+/// The member was added, but this browser could not open or store the group (UX review b4b
+/// pass 4, M1): the restore says so instead of "joined". The device list keeps the added row; the
+/// same code adds nothing again and joins (criterion 31).
+pub const JOIN_FAILED: &str = "Not joined: this browser could not open your devices here, and the device list may already name it. Restore again with the same code.";
 /// The line after a restore that was cut off.
 pub const PARTLY_ARRIVED: &str = "Some workspaces have not arrived on this browser.";
 /// Its button.

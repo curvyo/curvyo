@@ -15,9 +15,25 @@ pub const NEEDS_NEWER_WORD: &str = "Needs a newer Curvyo";
 /// The line of an app that is older than the cloud (criterion 41).
 pub const NEEDS_NEWER_CURVYO: &str =
     "This cloud requires a newer Curvyo. Update this app. Your work stays on this device.";
-/// The alert of My devices when the cloud deleted the device group's own room with its account
-/// (`ux-notes.md` 7.5 for the group room, b2b UX review M1; Proposal). Every device keeps its work.
-pub const GROUP_DELETED_ALERT: &str = "The account your devices belong to was deleted on this cloud. Every device keeps its work as local files.";
+/// The alert of My devices when the cloud deleted the device group's own room, with its account
+/// or with the account's old cloud space: one text true for both (`ux-notes.md` 7.5, 17.9 U5;
+/// Proposal). Every device keeps its work.
+pub const GROUP_DELETED_ALERT: &str =
+    "The cloud space of your devices was deleted. Every device keeps its work as local files.";
+/// The same alert on a browser: the sentence about local files is true of a desktop only, a
+/// browser keeps no work as files it can reach (`ux-notes.md` 17.9 U5, UX review b4b M4).
+pub const GROUP_DELETED_BROWSER_ALERT: &str = "The cloud space of your devices was deleted.";
+
+/// The alert of My devices for a deleted group on `desktop` or in a browser.
+#[must_use]
+pub const fn group_deleted_alert(desktop: bool) -> &'static str {
+    if desktop {
+        GROUP_DELETED_ALERT
+    } else {
+        GROUP_DELETED_BROWSER_ALERT
+    }
+}
+
 /// The reason of a control that makes a new room once the cloud refused one.
 pub const REQUIRES_LOGIN_REASON: &str = "This cloud requires a login.";
 
@@ -203,7 +219,15 @@ mod tests {
     fn the_deleted_group_has_one_alert_and_the_deleted_state_word() {
         assert_eq!(
             GROUP_DELETED_ALERT,
-            "The account your devices belong to was deleted on this cloud. Every device keeps its work as local files."
+            "The cloud space of your devices was deleted. Every device keeps its work as local files."
+        );
+        assert_eq!(
+            group_deleted_alert(true),
+            "The cloud space of your devices was deleted. Every device keeps its work as local files."
+        );
+        assert_eq!(
+            group_deleted_alert(false),
+            "The cloud space of your devices was deleted."
         );
         assert_eq!(
             crate::cloud_storage_text::DELETED_STATE,

@@ -91,6 +91,8 @@ mod wasm_api;
 mod wasm_background;
 #[cfg(target_arch = "wasm32")]
 mod wasm_background_writer;
+#[cfg(target_arch = "wasm32")]
+mod wasm_start_over;
 pub use recovery_restore_glue::{RecoveryRestoreGlue, Stage as RestoreStage};
 #[cfg(target_arch = "wasm32")]
 mod wasm_backup;

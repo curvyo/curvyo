@@ -11,8 +11,11 @@
 //! to a quota, is kept by a later put and dropped by a delete. Reading needs no login (the app
 //! sends no ticket on a read) and an id that is not stored and one that is not linked to anyone
 //! are answered alike.
+//!
+//! A link may belong to the account's old cloud space (criterion 32d): it stays listed under the
+//! account until that space is deleted, and a `BackupLink` of the same account leaves it old.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use curvyo_crypto_core::{BackupId, BackupOp, MemberId, verify_backup_link, verify_backup_write};
 
@@ -44,6 +47,8 @@ pub struct Backups {
     stored: BTreeMap<BackupId, StoredBackup>,
     /// The account each linked record is listed under.
     links: BTreeMap<BackupId, Owner>,
+    /// The linked records of an old cloud space (always linked).
+    old: BTreeSet<BackupId>,
     /// A write's id and the challenge nonce it must sign, by connection.
     writes: BTreeMap<ConnectionId, (BackupId, [u8; 32])>,
 }
@@ -55,17 +60,30 @@ impl Backups {
         Self {
             stored: stored.into_iter().map(|b| (b.id, b)).collect(),
             links: BTreeMap::new(),
+            old: BTreeSet::new(),
             writes: BTreeMap::new(),
         }
     }
 
     /// The same backups with the links the server stored; a link of a record that is not stored
-    /// is dropped.
+    /// is dropped, and so is the old mark of a record no longer linked.
     #[must_use]
     pub fn with_links(mut self, links: impl IntoIterator<Item = (BackupId, Owner)>) -> Self {
         self.links = links
             .into_iter()
             .filter(|(id, _)| self.stored.contains_key(id))
+            .collect();
+        self.old.retain(|id| self.links.contains_key(id));
+        self
+    }
+
+    /// The same backups with these linked records marked old (the server's file); an id that is
+    /// not linked is ignored.
+    #[must_use]
+    pub fn with_old(mut self, old: impl IntoIterator<Item = BackupId>) -> Self {
+        self.old = old
+            .into_iter()
+            .filter(|id| self.links.contains_key(id))
             .collect();
         self
     }
@@ -76,12 +94,30 @@ impl Backups {
         &self.links
     }
 
-    /// The records linked to `owner` with their sizes in bytes, ascending by id.
+    /// The linked records that belong to an old cloud space.
+    #[must_use]
+    pub fn old(&self) -> &BTreeSet<BackupId> {
+        &self.old
+    }
+
+    /// Every record linked to `owner`, old ones included, with their sizes in bytes, ascending by
+    /// id: what the account's deletion deletes.
     #[must_use]
     pub fn listed(&self, owner: Owner) -> Vec<(BackupId, u64)> {
+        self.listed_where(owner, |_| true)
+    }
+
+    /// The records linked to `owner` that are not old, with their sizes, ascending by id.
+    #[must_use]
+    pub fn current_listed(&self, owner: Owner) -> Vec<(BackupId, u64)> {
+        self.listed_where(owner, |id| !self.old.contains(id))
+    }
+
+    /// The records linked to `owner` for which `keep` holds, with their sizes.
+    fn listed_where(&self, owner: Owner, keep: impl Fn(&BackupId) -> bool) -> Vec<(BackupId, u64)> {
         self.links
             .iter()
-            .filter(|(_, linked)| **linked == owner)
+            .filter(|(id, linked)| **linked == owner && keep(id))
             .filter_map(|(id, _)| Some((*id, self.stored.get(id)?.record.len() as u64)))
             .collect()
     }
@@ -99,6 +135,7 @@ impl Backups {
         for id in ids {
             self.stored.remove(&id);
             self.links.remove(&id);
+            self.old.remove(&id);
             ops.push(StoreOp::DropBackup { id });
         }
         if !ops.is_empty() {
@@ -229,7 +266,8 @@ impl Backups {
     /// Checks and carries out a link; whether the link table changed. No owner is
     /// `login-required` (before the id is looked at, so it tells nothing about it), an id not
     /// stored `unknown`, a signature that is not the pinned key's over this owner, id and
-    /// connection `forbidden`; a link of another account moves the record to the new owner.
+    /// connection `forbidden`; a link of another account moves the record to the new owner, as a
+    /// current link; a record already linked to this owner (old or not) is left as it is.
     fn link(
         &mut self,
         owner: Option<Owner>,
@@ -253,6 +291,7 @@ impl Backups {
             return Err(RefusalReason::TooLarge);
         }
         self.links.insert(id, owner);
+        self.old.remove(&id);
         Ok(true)
     }
 
@@ -275,6 +314,7 @@ impl Backups {
         )
         .map_err(|_| RefusalReason::Forbidden)?;
         self.stored.remove(&id);
+        self.old.remove(&id);
         let mut ops = vec![StoreOp::DropBackup { id }];
         if self.links.remove(&id).is_some() {
             ops.push(StoreOp::BackupLinks);
@@ -291,6 +331,46 @@ impl Backups {
             },
             RelayOutput::Close { connection },
         ]
+    }
+
+    /// Marks every current backup link of `owner` old; how many it marked.
+    pub fn start_over(&mut self, owner: Owner) -> u64 {
+        let current: Vec<BackupId> = self
+            .links
+            .iter()
+            .filter(|(id, linked)| **linked == owner && !self.old.contains(id))
+            .map(|(id, _)| *id)
+            .collect();
+        let marked = current.len() as u64;
+        self.old.extend(current);
+        marked
+    }
+
+    /// The records of `owner`'s old cloud space with their sizes in bytes, ascending by id.
+    #[must_use]
+    pub fn old_listed(&self, owner: Owner) -> Vec<(BackupId, u64)> {
+        self.listed_where(owner, |id| self.old.contains(id))
+    }
+
+    /// Drops every record of `owner`'s old cloud space; the store ops to carry out (the record
+    /// files, then the link table once).
+    pub fn drop_old(&mut self, owner: Owner) -> Vec<StoreOp> {
+        let ids: Vec<BackupId> = self
+            .old_listed(owner)
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        let mut ops = Vec::with_capacity(ids.len() + 1);
+        for id in ids {
+            self.stored.remove(&id);
+            self.links.remove(&id);
+            self.old.remove(&id);
+            ops.push(StoreOp::DropBackup { id });
+        }
+        if !ops.is_empty() {
+            ops.push(StoreOp::BackupLinks);
+        }
+        ops
     }
 }
 

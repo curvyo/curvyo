@@ -280,3 +280,89 @@ fn links_come_back_at_restore_only_for_records_that_are_stored() {
     assert_eq!(restored.links().len(), 1);
     assert_eq!(restored.links().get(&id), Some(&ALICE));
 }
+
+/// Criterion 32d (b4b): Start over marks the account's backup links old; a second one marks
+/// nothing; the same account's `BackupLink` leaves an old record old, another account's moves it
+/// as current; deleting the old space drops exactly the old records.
+#[test]
+fn start_over_sets_the_backups_aside_and_drop_old_takes_only_them() {
+    let mut relay = Backups::default();
+    for p in 1..=3 {
+        put(&mut relay, 1, None, p);
+    }
+    let [one, two, three] = [1, 2, 3].map(|p| BackupKeys::derive(&prf(p)).id());
+    link(&mut relay, 2, Some(ALICE), 1);
+    link(&mut relay, 3, Some(ALICE), 2);
+    link(&mut relay, 4, Some(BOB), 3);
+    assert_eq!(relay.start_over(ALICE), 2);
+    assert_eq!(relay.start_over(ALICE), 0, "nothing current is left");
+    assert_eq!(relay.old().len(), 2);
+    assert_eq!(relay.current_listed(ALICE), []);
+    assert_eq!(
+        relay.listed(ALICE).len(),
+        2,
+        "still listed under the account"
+    );
+    assert_eq!(
+        relay
+            .old_listed(ALICE)
+            .iter()
+            .map(|(id, _)| *id)
+            .collect::<Vec<_>>(),
+        {
+            let mut ids = vec![one, two];
+            ids.sort();
+            ids
+        }
+    );
+    // The same account links an old record again: nothing changes, nothing is written.
+    assert_eq!(
+        link(&mut relay, 5, Some(ALICE), 1),
+        (BackupOutcome::Done, vec![])
+    );
+    assert!(relay.old().contains(&one));
+    // Another account takes the second one: current for it.
+    link(&mut relay, 6, Some(BOB), 2);
+    assert!(!relay.old().contains(&two));
+    assert_eq!(relay.current_listed(BOB).len(), 2);
+    // A new record of the account after Start over is current.
+    put(&mut relay, 7, None, 4);
+    link(&mut relay, 8, Some(ALICE), 4);
+    let four = BackupKeys::derive(&prf(4)).id();
+    assert_eq!(relay.current_listed(ALICE).len(), 1);
+    let ops = relay.drop_old(ALICE);
+    assert_eq!(
+        ops,
+        [StoreOp::DropBackup { id: one }, StoreOp::BackupLinks],
+        "the file, then the link table"
+    );
+    assert_eq!(relay.drop_old(ALICE), []);
+    assert_eq!(relay.links().get(&four), Some(&ALICE));
+    assert_eq!(relay.links().get(&three), Some(&BOB));
+    assert!(relay.old().is_empty());
+}
+
+#[test]
+fn the_old_marks_come_back_at_restore_and_go_with_a_delete_or_the_account() {
+    let mut relay = Backups::default();
+    put(&mut relay, 1, None, 1);
+    put(&mut relay, 2, None, 2);
+    let [one, two] = [1, 2].map(|p| BackupKeys::derive(&prf(p)).id());
+    let stored: Vec<curvyo_sync_core::StoredBackup> = [1, 2]
+        .map(|p| curvyo_sync_core::StoredBackup {
+            id: BackupKeys::derive(&prf(p)).id(),
+            write_key: BackupKeys::derive(&prf(p)).write_key(),
+            record: record_of(&mut relay, p),
+        })
+        .to_vec();
+    let mut restored = Backups::restore(stored)
+        .with_links([(one, ALICE), (two, ALICE)])
+        .with_old([one, BackupKeys::derive(&prf(9)).id()]);
+    assert_eq!(restored.old().iter().copied().collect::<Vec<_>>(), [one]);
+    let (outcome, _) = run(&mut restored, 3, None, BackupExchange::delete(&prf(1)));
+    assert_eq!(outcome, BackupOutcome::Done);
+    assert!(restored.old().is_empty(), "the mark goes with the record");
+    restored.start_over(ALICE);
+    assert_eq!(restored.drop_owner(ALICE).len(), 2);
+    assert!(restored.old().is_empty() && restored.links().is_empty());
+}

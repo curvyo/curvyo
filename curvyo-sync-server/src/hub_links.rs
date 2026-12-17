@@ -26,15 +26,34 @@ use crate::store::StoreError;
 /// What an account's linked rooms add up to, for `/api/account`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AccountUsage {
-    /// The linked rooms.
+    /// The linked rooms, old ones included.
+    pub(crate) rooms: u64,
+    /// The bytes they store (the account's storage, old rooms included).
+    pub(crate) bytes: u64,
+    /// The account's current device group room.
+    pub(crate) linked_group: Option<RoomId>,
+    /// The current backup records listed under the account: id and size, ascending by id. They
+    /// are not charged to the quota.
+    pub(crate) backups: Vec<(BackupId, u64)>,
+    /// The account's old cloud space; `None` when it has no old link.
+    pub(crate) old: Option<OldUsage>,
+}
+
+/// What an account's old cloud space adds up to (criterion 32d point 3): numbers, no names, no
+/// room ids.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct OldUsage {
+    /// The old rooms.
     pub(crate) rooms: u64,
     /// The bytes they store.
     pub(crate) bytes: u64,
-    /// The account's device group room.
-    pub(crate) linked_group: Option<RoomId>,
-    /// The backup records listed under the account: id and size, ascending by id. They are not
-    /// charged to the quota.
-    pub(crate) backups: Vec<(BackupId, u64)>,
+    /// The newest modification time over the old rooms' files, Unix seconds; 0 when unknown.
+    pub(crate) last_write: u64,
+    /// The old backup records.
+    pub(crate) backups: u64,
+    /// The old device groups' rooms: a browser in one of them is still the account's (UX review
+    /// b4b M1). The account's own ids, shown to the account only.
+    pub(crate) groups: Vec<RoomId>,
 }
 
 /// One linked room as the disable warning shows it (no name of a document or device exists on the
@@ -78,27 +97,53 @@ impl Hub {
         Ok(())
     }
 
-    /// The rooms and bytes of `account`, and its group room.
+    /// The rooms and bytes of `account`, its current group room, its current backups and its
+    /// old cloud space.
     pub(super) fn account_usage(&self, account: AccountId) -> AccountUsage {
         let owner = owner_of(account);
         let rooms = self.relay.owner_rooms(owner);
-        let bytes = rooms
-            .iter()
-            .filter_map(|room| self.relay.room(room))
-            .map(|log| log.stored_bytes().0)
-            .sum();
         let linked_group = self
             .relay
             .links()
             .iter()
-            .find(|(_, link)| link.owner == owner && link.group)
+            .find(|(_, link)| link.owner == owner && link.group && !link.old)
             .map(|(room, _)| *room);
         AccountUsage {
             rooms: rooms.len() as u64,
-            bytes,
+            bytes: self.bytes_of(&rooms),
             linked_group,
-            backups: self.backups.listed(owner),
+            backups: self.backups.current_listed(owner),
+            old: self.old_usage(owner),
         }
+    }
+
+    /// What `rooms` store together.
+    pub(super) fn bytes_of(&self, rooms: &[RoomId]) -> u64 {
+        rooms
+            .iter()
+            .filter_map(|room| self.relay.room(room))
+            .map(|log| log.stored_bytes().0)
+            .sum()
+    }
+
+    /// The numbers of `owner`'s old cloud space; `None` when it has no old link.
+    fn old_usage(&self, owner: Owner) -> Option<OldUsage> {
+        let rooms = self.relay.old_rooms(owner);
+        let backups = self.backups.old_listed(owner).len() as u64;
+        if rooms.is_empty() && backups == 0 {
+            return None;
+        }
+        Some(OldUsage {
+            rooms: rooms.len() as u64,
+            bytes: self.bytes_of(&rooms),
+            last_write: rooms
+                .iter()
+                .filter_map(|room| self.store.last_activity(*room))
+                .max()
+                .unwrap_or(0),
+            backups,
+            groups: self.relay.old_group_rooms(owner),
+        })
     }
 
     /// How many rooms there are and how many have no account.
@@ -194,12 +239,14 @@ impl Hub {
 
     /// Writes `accounts/links.json` for the relay's link table: the audit line of each new link
     /// first, then the file (synced before it returns). `written_links` is what the file holds.
+    /// A link whose `old` mark alone changed gets no line (Start over writes its own).
     pub(super) fn write_links(&mut self) -> Result<(), StoreError> {
         let current = self.relay.links().clone();
         let current_backups = self.backups.links().clone();
         let data = self.store.root().to_owned();
+        let same = |a: &RoomLink, b: &RoomLink| a.owner == b.owner && a.group == b.group;
         for (room, link) in &current {
-            if self.written_links.get(room) != Some(link) {
+            if !self.written_links.get(room).is_some_and(|w| same(w, link)) {
                 audit_link(&data, *room, *link)?;
             }
         }
@@ -211,6 +258,7 @@ impl Hub {
         links_store::save_links(&data, &links_file_of(&self.relay, &self.backups))?;
         self.written_links = current;
         self.written_backup_links = current_backups;
+        self.written_backup_old = self.backups.old().clone();
         Ok(())
     }
 
@@ -220,15 +268,20 @@ impl Hub {
     /// a crash before leaves the rest linked, and the resumed deletion deletes them.
     pub(super) fn delete_backups(&mut self, account: AccountId) -> Option<u64> {
         let ops = self.backups.drop_owner(owner_of(account));
+        self.drop_backups(&ops)
+    }
+
+    /// Carries out the drops of backup records (each file, then the links once); how many records
+    /// were dropped, `None` when a write failed (the backups are read again from the files).
+    pub(super) fn drop_backups(&mut self, ops: &[StoreOp]) -> Option<u64> {
         let count = ops
             .iter()
             .filter(|op| matches!(op, StoreOp::DropBackup { .. }))
             .count() as u64;
-        for op in &ops {
+        for op in ops {
             if let Err(error) = self.apply_store(op) {
-                self.log.line(&format!(
-                    "a deleted account's backup could not be removed: {error}"
-                ));
+                self.log
+                    .line(&format!("a deleted backup could not be removed: {error}"));
                 self.reload_backups();
                 return None;
             }
@@ -237,9 +290,11 @@ impl Hub {
     }
 
     /// Reads the backups from their files again with the links the file holds.
-    fn reload_backups(&mut self) {
+    pub(super) fn reload_backups(&mut self) {
         if let Ok(stored) = self.store.backups() {
-            self.backups = Backups::restore(stored).with_links(self.written_backup_links.clone());
+            self.backups = Backups::restore(stored)
+                .with_links(self.written_backup_links.clone())
+                .with_old(self.written_backup_old.clone());
         }
     }
 }
@@ -252,6 +307,7 @@ fn records(links: &BTreeMap<RoomId, RoomLink>) -> Vec<Link> {
             room: RoomRef(room.0),
             account: account_of(link.owner),
             kind: kind_of(*link),
+            old: link.old,
         })
         .collect()
 }
@@ -266,6 +322,7 @@ pub(crate) fn links_file_of(relay: &Relay, backups: &Backups) -> LinksFile {
             .map(|(id, owner)| BackupLink {
                 backup: BackupRef(id.0),
                 account: account_of(*owner),
+                old: backups.old().contains(id),
             })
             .collect(),
     }

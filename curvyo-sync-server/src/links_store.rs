@@ -58,6 +58,7 @@ mod tests {
             room: RoomRef([room; 16]),
             account: AccountId([7; 16]),
             kind,
+            old: false,
         }
     }
 

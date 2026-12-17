@@ -77,8 +77,10 @@ impl Relay {
     }
 
     /// The outcome of linking `room` to `owner` as `kind`, and whether the link table changed:
-    /// another account's room is `linked-room`, a second group of one account `linked-account`;
-    /// a `group` link never goes back to `room`; an unchanged link is `done` without a write.
+    /// another account's room is `linked-room`, a second current group of one account
+    /// `linked-account`; a `group` link never goes back to `room`; an unchanged link is `done`
+    /// without a write. A room of the owner's old cloud space stays old: `Link{group}` is
+    /// `linked-account` (the account has moved on), `Link{room}` `done` without a write.
     fn link_room(
         &mut self,
         connection: ConnectionId,
@@ -90,16 +92,26 @@ impl Relay {
         if existing.is_some_and(|link| link.owner != owner) {
             return (LinkOutcome::LinkedRoom, false);
         }
+        if existing.is_some_and(|link| link.old) {
+            let outcome = match kind {
+                LinkKind::Group => LinkOutcome::LinkedAccount,
+                LinkKind::Room => LinkOutcome::Done,
+            };
+            return (outcome, false);
+        }
         let group = kind == LinkKind::Group || existing.is_some_and(|link| link.group);
-        let other_group = self
-            .access
-            .links
-            .iter()
-            .any(|(other, link)| link.owner == owner && link.group && *other != room);
+        let other_group =
+            self.access.links.iter().any(|(other, link)| {
+                link.owner == owner && link.group && !link.old && *other != room
+            });
         if group && other_group {
             return (LinkOutcome::LinkedAccount, false);
         }
-        let wanted = RoomLink { owner, group };
+        let wanted = RoomLink {
+            owner,
+            group,
+            old: false,
+        };
         if existing == Some(wanted) {
             return (LinkOutcome::Done, false);
         }

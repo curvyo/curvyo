@@ -14,7 +14,7 @@ use curvyo_account_core::Secret;
 use curvyo_account_core::callback::{self, auth_time_ok, iat_ok, subject_ok};
 use curvyo_account_core::claims::Claims;
 use curvyo_account_core::jwks::{JwksRefresh, jwk_allowed};
-use curvyo_account_core::transaction::{Intent, Transaction};
+use curvyo_account_core::transaction::Transaction;
 use openidconnect::core::{
     CoreAuthDisplay, CoreAuthPrompt, CoreClaimName, CoreClaimType, CoreClientAuthMethod,
     CoreErrorResponseType, CoreGenderClaim, CoreGrantType, CoreJsonWebKey, CoreJsonWebKeySet,
@@ -281,8 +281,9 @@ impl Ready {
                 move || nonce,
             )
             .set_pkce_challenge(challenge);
-        if matches!(transaction.intent, Intent::Delete(_)) {
-            // A deletion needs the person's sign-in now, not a session the provider still holds.
+        if transaction.intent.fresh_account().is_some() {
+            // A deletion or an act on the old cloud space needs the person's sign-in now, not a
+            // session the provider still holds.
             request = request
                 .add_prompt(CoreAuthPrompt::Login)
                 .set_max_age(Duration::ZERO);
@@ -324,7 +325,7 @@ impl Ready {
             Some(n) if transaction.nonce.matches_text(n.secret()) => Ok(()),
             _ => Err("the nonce is not the one sent".to_owned()),
         };
-        let fresh = matches!(transaction.intent, Intent::Delete(_));
+        let fresh = transaction.intent.fresh_account().is_some();
         let verifier = |keys: &CoreJsonWebKeySet| self.verifier(keys, fresh);
         let claims = match id_token.claims(&verifier(&self.current_keys()), nonce) {
             Err(ClaimsVerificationError::SignatureVerification(

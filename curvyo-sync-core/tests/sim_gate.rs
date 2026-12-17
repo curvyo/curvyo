@@ -68,7 +68,8 @@ fn a_ticketed_share_is_linked_and_an_unticketed_join_is_admitted() {
         net.relay.links()[&ROOM],
         RoomLink {
             owner: A,
-            group: false
+            group: false,
+            old: false
         }
     );
     let secret = net.invite(a, 3600);
@@ -249,7 +250,8 @@ fn link_answers_are_events_and_the_session_goes_on() {
         net.relay.links()[&ROOM],
         RoomLink {
             owner: A,
-            group: true
+            group: true,
+            old: false
         }
     );
 
@@ -266,7 +268,8 @@ fn link_answers_are_events_and_the_session_goes_on() {
         net.relay.links()[&OTHER_ROOM],
         RoomLink {
             owner: A,
-            group: false
+            group: false,
+            old: false
         }
     );
 
@@ -510,7 +513,8 @@ fn a_linked_groups_device_works_without_a_ticket_after_the_grace() {
         net.relay.links()[&OTHER_ROOM],
         RoomLink {
             owner: A,
-            group: false
+            group: false,
+            old: false
         }
     );
 

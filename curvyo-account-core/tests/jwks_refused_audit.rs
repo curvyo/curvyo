@@ -6,7 +6,7 @@ use std::net::IpAddr;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use curvyo_account_core::audit::{Actor, DeleteRefusal, Event, Failure, Limit, line};
+use curvyo_account_core::audit::{Actor, DeleteRefusal, Event, Failure, FreshAct, Limit, line};
 use curvyo_account_core::jwks::{JWKS_REFRESH_MIN, JwksRefresh, jwk_allowed};
 use curvyo_account_core::links_file::{BackupRef, LinkKind, RoomRef};
 use curvyo_account_core::refused::{REFUSED_KEPT, REFUSED_WINDOW, Reason, RefusedList};
@@ -314,12 +314,44 @@ fn b2_events() -> Vec<Event> {
     ]
 }
 
+/// The events of slice b4b (Start over and the old cloud space), after those of b2 and b4a.
+fn b4b_events() -> Vec<Event> {
+    let marc = AccountId::parse("00112233445566778899aabbccddeeff").unwrap();
+    let kc = || ProviderId::new("keycloak").unwrap();
+    vec![
+        Event::StartedOver {
+            account: marc,
+            rooms: 3,
+            backups: 1,
+        },
+        Event::OldSpaceDeleted {
+            account: marc,
+            rooms: 3,
+            backups: 1,
+        },
+        Event::FreshSigninRefused {
+            act: FreshAct::StartOver,
+            account: marc,
+            provider: kc(),
+            source: "203.0.113.7".parse().unwrap(),
+            reason: DeleteRefusal::NotFresh,
+        },
+        Event::FreshSigninRefused {
+            act: FreshAct::DeleteOld,
+            account: marc,
+            provider: kc(),
+            source: "2001:db8::1".parse().unwrap(),
+            reason: DeleteRefusal::OtherAccount,
+        },
+    ]
+}
+
 /// Criterion 39: the exact lines, keys in order, each ended by `\n`, nothing but fixed words,
 /// hex, addresses and configured ids.
 #[test]
 fn the_audit_lines_are_the_golden_file() {
     let golden = include_str!("fixtures/audit_v1_lines.txt");
-    let lines: String = [events(), b2_events()]
+    let lines: String = [events(), b2_events(), b4b_events()]
         .concat()
         .iter()
         .enumerate()

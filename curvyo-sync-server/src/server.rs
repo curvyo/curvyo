@@ -393,12 +393,20 @@ async fn scan(data: PathBuf) -> Result<(Store, Relay, Backups, Loaded), ServerEr
         let stored = links_store::load_links(&data)?;
         let (relay_links, backup_links) = (stored.rooms.len(), stored.backups.len());
         relay = with_stored_links(relay, &stored.rooms);
-        let backups = backups.with_links(stored.backups.iter().map(|link| {
-            (
-                curvyo_crypto_core::BackupId(link.backup.0),
-                owner_of(link.account),
-            )
-        }));
+        let backups = backups
+            .with_links(stored.backups.iter().map(|link| {
+                (
+                    curvyo_crypto_core::BackupId(link.backup.0),
+                    owner_of(link.account),
+                )
+            }))
+            .with_old(
+                stored
+                    .backups
+                    .iter()
+                    .filter(|link| link.old)
+                    .map(|link| curvyo_crypto_core::BackupId(link.backup.0)),
+            );
         if relay.links().len() != relay_links || backups.links().len() != backup_links {
             links_store::save_links(&data, &crate::hub::links_file_of(&relay, &backups))?;
         }
@@ -421,6 +429,7 @@ fn with_stored_links(relay: Relay, stored: &[curvyo_account_core::links_file::Li
                 RoomLink {
                     owner: owner_of(link.account),
                     group: link.kind == curvyo_account_core::links_file::LinkKind::Group,
+                    old: link.old,
                 },
             )
         })

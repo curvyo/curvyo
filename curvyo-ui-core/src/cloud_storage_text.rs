@@ -156,10 +156,35 @@ pub fn delete_confirm(name: &str, own_devices: usize, others: &[&str]) -> String
     format!("Delete {name} from the server? {deleted} Every device keeps its copy as local files.")
 }
 
-/// The alert of a device that learns of the deletion (UX notes 7.5).
+/// The sentence of [`deleted_alert`] that is true of a desktop only: a browser keeps no files
+/// the person can reach (UX review b4b N1, `ux-notes.md` 17.9 M4).
+const KEEPS_FILES: &str = " Your copy stays here as local files.";
+
+/// The alert of a device that learns of the deletion (UX notes 7.5), as a desktop reads it.
 #[must_use]
 pub fn deleted_alert(name: &str) -> String {
-    format!("{name} was deleted on the server. Your copy stays here as local files.")
+    format!("{name} was deleted on the server.{KEEPS_FILES}")
+}
+
+/// The alert of a device that learns of the deletion on `desktop` or in a browser, which keeps
+/// no files and says only the first sentence.
+#[must_use]
+pub fn deleted_alert_for(name: &str, desktop: bool) -> String {
+    if desktop {
+        deleted_alert(name)
+    } else {
+        format!("{name} was deleted on the server.")
+    }
+}
+
+/// `text` as the host reads it: a browser's form of a [`deleted_alert`] drops the sentence about
+/// local files, every other text is unchanged.
+#[must_use]
+pub fn for_host(text: &str, desktop: bool) -> String {
+    match text.strip_suffix(KEEPS_FILES) {
+        Some(first) if !desktop => first.to_owned(),
+        _ => text.to_owned(),
+    }
 }
 
 /// The failure when the server did not answer in 30 s.
@@ -275,6 +300,18 @@ mod tests {
             deleted_alert("Box job"),
             "Box job was deleted on the server. Your copy stays here as local files."
         );
+        assert_eq!(deleted_alert_for("Box job", true), deleted_alert("Box job"));
+        assert_eq!(
+            deleted_alert_for("Box job", false),
+            "Box job was deleted on the server."
+        );
+        let desktop_text = deleted_alert("Box job");
+        assert_eq!(for_host(&desktop_text, true), desktop_text);
+        assert_eq!(
+            for_host(&desktop_text, false),
+            "Box job was deleted on the server."
+        );
+        assert_eq!(for_host("Other text.", false), "Other text.");
         assert_eq!(
             delete_timeout("Box job"),
             "Could not delete Box job from the server: the server did not answer in time."

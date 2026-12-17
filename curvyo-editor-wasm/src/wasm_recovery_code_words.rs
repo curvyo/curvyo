@@ -50,6 +50,7 @@ pub fn recovery_code_text(key: &str) -> String {
         "reading" => texts::READING,
         "adding" => texts::ADDING,
         "joined" => texts::JOINED_STATUS,
+        "join-failed" => texts::JOIN_FAILED,
         "partly" => texts::PARTLY_ARRIVED,
         "use-again" => texts::USE_CODE_AGAIN,
         "not-connected" => texts::NOT_CONNECTED,

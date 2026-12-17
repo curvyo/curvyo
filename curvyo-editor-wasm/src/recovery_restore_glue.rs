@@ -41,6 +41,20 @@ pub enum Stage {
     Failed,
 }
 
+impl Stage {
+    /// The word `WasmRecoveryRestore.stage()` answers the page.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Reading => "reading",
+            Self::Group => "group",
+            Self::Workspaces => "workspaces",
+            Self::Done => "done",
+            Self::Failed => "failed",
+        }
+    }
+}
+
 /// What the next connection presents: who, the ticket, nothing to link.
 type Presented = (Who, Option<([u8; 16], [u8; 32])>);
 
@@ -59,6 +73,10 @@ pub struct RecoveryRestoreGlue {
     stage: Stage,
     error: Option<RecoveryCodeError>,
     group: Option<DeviceGroupGlue>,
+    /// The group room once the record was read; kept after the end, where the group session and
+    /// its keys are gone, because the page joins it then (UX review b4b pass 4, M1). Not a secret:
+    /// the relay knows it.
+    room: Option<DocumentId>,
     group_asked: bool,
     marked: bool,
     ids: Vec<[u8; 16]>,
@@ -113,6 +131,7 @@ impl RecoveryRestoreGlue {
             stage: Stage::Reading,
             error: None,
             group: None,
+            room: None,
             group_asked: false,
             marked: false,
             ids: Vec::new(),
@@ -160,10 +179,19 @@ impl RecoveryRestoreGlue {
         self.revision
     }
 
-    /// The group room as hex once the record was read: where this browser joins.
+    /// The group room once the record was read, also after the end: where this browser joins.
     #[must_use]
     pub fn group_room(&self) -> Option<DocumentId> {
-        self.group.as_ref().map(|g| DocumentId(g.room()))
+        self.room
+    }
+
+    /// The group room as the page reads it (`WasmRecoveryRestore.group_room()`): hex, empty
+    /// before the record was read.
+    #[must_use]
+    pub fn group_room_text(&self) -> String {
+        self.group_room()
+            .map(|room| crate::session::hex(&room.0))
+            .unwrap_or_default()
     }
 
     // The record read: the backup exchange over its own socket.
@@ -246,6 +274,7 @@ impl RecoveryRestoreGlue {
                 let (who, ticket) = self.presented;
                 group.prepare(who, ticket, None);
                 self.group = Some(group);
+                self.room = Some(room);
                 self.stage = Stage::Group;
                 self.revision = self.revision.wrapping_add(1);
             }
@@ -258,7 +287,7 @@ impl RecoveryRestoreGlue {
         self.end(Stage::Failed);
     }
 
-    /// Drops every key and ends in `stage`.
+    /// Drops every key and ends in `stage`; the group room stays for the page.
     fn end(&mut self, stage: Stage) {
         self.restore = None;
         self.group = None;

@@ -11,6 +11,7 @@ mod guard;
 mod limits;
 mod link;
 mod memory_store;
+mod old_space;
 mod owner;
 mod pair_slots;
 mod quota;

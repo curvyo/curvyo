@@ -590,3 +590,24 @@ fn the_format_character_table_drops_exactly_the_boundary_list() {
         );
     }
 }
+
+/// b4b: a deletion, a Start over and a deletion of the old cloud space need a fresh sign-in; an
+/// ordinary or a desktop's sign-in does not.
+#[test]
+fn the_three_fresh_intents_name_their_account() {
+    let id = AccountId([4; 16]);
+    for intent in [
+        Intent::Delete(id),
+        Intent::StartOver(id),
+        Intent::DeleteOld(id),
+    ] {
+        assert_eq!(intent.fresh_account(), Some(id), "{intent:?}");
+    }
+    assert_eq!(Intent::SignIn.fresh_account(), None);
+    let app = Intent::App {
+        port: 1,
+        state: [0; 32],
+        challenge: [0; 32],
+    };
+    assert_eq!(app.fresh_account(), None);
+}
