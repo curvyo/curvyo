@@ -11,7 +11,7 @@ use std::sync::Arc;
 use common::sha256_hex;
 use curvyo_connector_core::{
     ControllerCommand, Entry, ErrorCode, Event, Item, JobResult, ListEntry, ListLog, Machine,
-    Message, Millimetres, Options, Output, Peer, Role, StartRule, State, StopPoint,
+    Message, Millimetres, Options, Output, Peer, Role, StartRule, State, StopPoint, TravelBox,
 };
 use uuid::Uuid;
 
@@ -281,10 +281,14 @@ fn another_ready_job_comes_before_not_homed() {
     assert_eq!(out.commands, []);
 }
 
-const MILL: &str = "Restart is not available for mill jobs yet";
+/// A mill job: spindle on with a dwell, a feed of 800, Z -2 at line 28.
+fn mill_text() -> String {
+    "G21\nG90\nG17\nM3 S12000\nG4 P2\nG0 X10 Y5 Z5\nG1 Z-2 F300\n".to_owned()
+        + &"G1 X20 Y5 F800\n".repeat(40)
+}
 
-/// The same interrupted job, written for a spindle machine.
-fn ready_mill(text: &str) -> Machine {
+/// The same interrupted job, written for a spindle machine; `homed` as the controller reports it.
+fn ready_mill(text: &str, homed: bool) -> Machine {
     let mut machine = Machine::new(Options::default());
     machine.handle(Event::ControllerConnected);
     let mut entry = entry(text, 43, [0.0; 3]);
@@ -297,41 +301,72 @@ fn ready_mill(text: &str) -> Machine {
         machine: mm([-50.0, -50.0, 0.0]),
         offset: mm([0.0; 3]),
     });
-    machine.handle(Event::Homed);
+    if homed {
+        machine.handle(Event::Homed);
+    }
     machine
 }
 
-#[test]
-fn a_mill_job_carries_the_mill_cause_before_every_other() {
-    let text = text();
-    let mut machine = ready_mill(&text);
-    assert_eq!(cause(&machine).as_deref(), Some(MILL));
-    machine.handle(Event::Alarm { text: "x".into() });
-    assert_eq!(cause(&machine).as_deref(), Some(MILL), "before the state");
-    let head = "G21\nG91\nM4 S0\n".to_owned() + &"G1 X1 Y0 F600 S500\n".repeat(41);
-    assert_eq!(
-        cause(&ready_mill(&head)).as_deref(),
-        Some(MILL),
-        "before the job text"
-    );
+fn entry_of(out: &Output) -> Vec<String> {
+    let [ControllerCommand::StartAt { entry, .. }] = out.commands.as_slice() else {
+        panic!("{:?}", out.commands)
+    };
+    entry.clone()
+}
+
+const MILL_ENTRY: [&str; 10] = [
+    "M5",
+    "M9",
+    "G21 G90 G17 G94",
+    "G53 G0 Z{top}",
+    "G1 X20.000 Y5.000 F3000 S0",
+    "S12000 M3",
+    "G4 P2",
+    "G1 Z-2.000 F800",
+    "G21 G90 G17 G94",
+    "G1 F800",
+];
+
+fn mill_entry(top: &str) -> Vec<String> {
+    MILL_ENTRY
+        .map(|l| l.replace("{top}", top))
+        .into_iter()
+        .collect()
 }
 
 #[test]
-fn restart_from_line_is_refused_for_a_mill_job_and_sends_nothing() {
-    let text = text();
-    let mut machine = ready_mill(&text);
+fn a_homed_mill_restart_retracts_below_the_top_of_travel_and_drops_the_old_refusal() {
+    let mut machine = ready_mill(&mill_text(), true);
+    assert_eq!(cause(&machine), None);
     let out = accepted(&mut machine);
-    assert_eq!(errors(&out), [(ErrorCode::WrongState, MILL.to_owned())]);
+    assert_eq!(errors(&out), []);
+    assert_eq!(entry_of(&out), mill_entry("-2.000"));
+    assert_eq!(machine.state(), State::Running);
+}
+
+#[test]
+fn the_retract_stops_two_millimetres_below_the_z_top_the_controller_named() {
+    let mut machine = ready_mill(&mill_text(), true);
+    machine.handle(Event::Travel(Some(TravelBox {
+        min: [-400.0, -300.0],
+        max: [0.0, 0.0],
+        z: Some([-80.0, -1.5]),
+    })));
+    assert_eq!(entry_of(&accepted(&mut machine)), mill_entry("-3.500"));
+}
+
+#[test]
+fn an_unhomed_mill_restart_carries_not_homed_and_is_refused_sending_nothing() {
+    let mut machine = ready_mill(&mill_text(), false);
+    assert_eq!(cause(&machine).as_deref(), Some("Not homed"));
+    let out = accepted(&mut machine);
+    assert_eq!(
+        errors(&out),
+        [(ErrorCode::HomeRequired, "Home the machine first".into())]
+    );
     assert_eq!(out.commands, []);
     assert_eq!(machine.state(), State::Idle);
     assert!(interrupted(&machine).is_some(), "the entry stays listed");
-}
-
-#[test]
-fn a_laser_job_has_no_mill_cause() {
-    let text = text();
-    let machine = ready(Machine::new(Options::default()), &text);
-    assert_eq!(cause(&machine), None);
 }
 
 fn accepted(machine: &mut Machine) -> Output {

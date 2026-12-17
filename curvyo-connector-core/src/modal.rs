@@ -46,6 +46,11 @@ pub(crate) struct Modal {
     pub(crate) flood: bool,
     /// X, Y and Z in work millimetres; `None` while the text has not given it.
     pub(crate) position: [Option<f64>; 3],
+    /// The seconds of the last `G4 P` that directly followed a spindle start (`M3`/`M4`): the
+    /// spin-up the job's own text waits for.
+    pub(crate) spin_up: Option<f64>,
+    /// The line just taken started the spindle, so a `G4 P` right after it is the spin-up.
+    started: bool,
 }
 
 impl Default for Modal {
@@ -65,6 +70,8 @@ impl Default for Modal {
             mist: false,
             flood: false,
             position: [None; 3],
+            spin_up: None,
+            started: false,
         }
     }
 }
@@ -97,6 +104,15 @@ fn code(value: &str) -> Option<u16> {
     let whole = tenths.round();
     let plain = (tenths - whole).abs() < 1e-9 && (0.0..=9_999.0).contains(&whole);
     plain.then(|| format!("{whole:.0}").parse().ok()).flatten()
+}
+
+/// The seconds of a line that is only `G4 P<seconds>` (GRBL's dwell).
+fn dwell(words: &[(char, &str)]) -> Option<f64> {
+    let is_g4 = |(l, v): &(char, &str)| *l == 'G' && code(v) == Some(40);
+    let only = words.iter().all(|(l, _)| matches!(l, 'G' | 'P' | 'N'));
+    let p = words.iter().find(|(l, _)| *l == 'P')?;
+    let seconds = number(p.1)?;
+    (only && words.iter().any(is_g4) && seconds.is_finite() && seconds >= 0.0).then_some(seconds)
 }
 
 /// The word as the stripped line spells it, for the cause.
@@ -135,8 +151,14 @@ impl Modal {
     /// Applies one M word.
     fn m(&mut self, value: &str) -> Result<(), ()> {
         match code(value).ok_or(())? {
-            30 => self.spindle = Spindle::Constant,
-            40 => self.spindle = Spindle::Dynamic,
+            30 => {
+                self.spindle = Spindle::Constant;
+                self.started = true;
+            }
+            40 => {
+                self.spindle = Spindle::Dynamic;
+                self.started = true;
+            }
             50 => self.spindle = Spindle::Off,
             70 => self.mist = true,
             80 => self.flood = true,
@@ -161,6 +183,10 @@ impl Modal {
             };
         }
         let words = words(line).ok_or_else(|| refuse(line.to_owned()))?;
+        let follows_start = std::mem::take(&mut self.started);
+        if follows_start && let Some(seconds) = dwell(&words) {
+            self.spin_up = Some(seconds);
+        }
         let mut axes: [Option<f64>; 3] = [None; 3];
         for (letter, value) in words {
             let word = || spelled(letter, value);
@@ -373,5 +399,17 @@ mod tests {
         ] {
             assert_eq!(distance_word(none), None, "{none}");
         }
+    }
+
+    #[test]
+    fn the_dwell_straight_after_a_spindle_start_is_the_spin_up() {
+        let m = before("M3 S1000\nG4 P2.5\nG0 X1 Y1\nX", 4).unwrap();
+        assert_eq!(m.spin_up, Some(2.5));
+        let apart = before("M3 S1000\nG0 X1 Y1\nG4 P2\nX", 4).unwrap();
+        assert_eq!(apart.spin_up, None, "a dwell not right after the start");
+        let none = before("G0 X1 Y1\nG4 P2\nX", 3).unwrap();
+        assert_eq!(none.spin_up, None);
+        let last = before("M4 S1\nG4 P3\nG0 X1 Y1\nM4 S2\nG4 P1.5\nX", 6).unwrap();
+        assert_eq!(last.spin_up, Some(1.5), "the last start wins");
     }
 }

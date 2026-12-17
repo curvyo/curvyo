@@ -161,7 +161,7 @@ export function restartCause(entry: LinkEntry, row: ListEntry): string | null {
   }
   if (status.state.name === "NoController") return status.detail ?? "No controller";
   const cause = row.restart_cause ?? null;
-  const fromText = cause !== null && (cause.startsWith("Cannot rebuild") || cause === "Starts at the head position" || cause === "Restart is not available for mill jobs yet");
+  const fromText = cause !== null && (cause.startsWith("Cannot rebuild") || cause === "Starts at the head position");
   if (!fromText && status.state.name === "AwaitingLocalStart") return waitingText(status, entry.session);
   return cause;
 }
