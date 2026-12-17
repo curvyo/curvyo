@@ -57,6 +57,13 @@ marquee, row drag onto the canvas), so a dragged page frame never passes over it
 release in the new slot. If the plus stops being drawn while the picker is open, the picker closes
 and focus goes to the canvas.
 
+**Placement in view (lead, 2026-12-17, Proposal):** at the usual zoom the slot starts past the
+view's right edge (the page gap is about 30 mm), so a plus centred in the slot was never seen. The
+plus is centred in the part of the slot that is in view; when none of it is, it sits in the gap
+after the last page, 8 px from that page's edge, vertically centred on the slot's part in view
+(`plusBox`, `edgeBefore` in `frontend/src/lib/addPagePlus.ts`). Hidden only when neither the gap nor
+the slot is in view.
+
 ## 3. The picker (criteria 6 to 9)
 
 Radix `DropdownMenu` anchored to the plus, `modal={false}` (wheel and pinch keep reaching the

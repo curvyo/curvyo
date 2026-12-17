@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   chosenMachine,
+  edgeBefore,
   firstKind,
   machineOfKind,
   pickerTarget,
@@ -41,6 +42,33 @@ test("a slot outside the view hides the plus; one partly in view keeps it", () =
   assert.equal(plusBox(slot({ screenY: 800 }), false, view), null);
   assert.notEqual(plusBox(slot({ screenX: 900 }), false, view), null);
   assert.equal(plusBox(null, false, view), null);
+});
+
+test("a slot running past the view's edge puts the plus in its part in view, never before the slot", () => {
+  // The slot starts 60 px before the right edge: the plus is centred in those 60 px.
+  assert.deepEqual(plusBox(slot({ screenX: 940, screenY: 0, screenWidth: 800, screenHeight: 1200 }), false, view), { left: 950, top: 380, size: 40 });
+  // Only 20 px in view and no page before: the plus starts at the slot.
+  assert.equal(plusBox(slot({ screenX: 980, screenWidth: 800 }), false, view)?.left, 980);
+  // A slot that starts left of the view: centred in the part in view.
+  assert.equal(plusBox(slot({ screenX: -500, screenWidth: 700 }), false, view)?.left, 80);
+});
+
+test("with the slot past the view, the plus sits in the gap after the last page", () => {
+  // Page ends at 900, slot starts at 1100 (out of a 1000 px view): the plus is beside the page.
+  const s = slot({ screenX: 1100, screenY: 0, screenWidth: 800, screenHeight: 1200 });
+  assert.deepEqual(plusBox(s, false, view, 900), { left: 960, top: 380, size: 40 });
+  // A gap too narrow for the plus: it keeps 8 px from the page and runs past the view's edge.
+  assert.equal(plusBox(s, false, view, 970)?.left, 978);
+  // Page edge past the view too: hidden.
+  assert.equal(plusBox(s, false, view, 1000), null);
+});
+
+test("the edge before the slot is the nearest page to its left in the same row", () => {
+  const s = slot({ screenX: 500, screenY: 100, screenWidth: 300, screenHeight: 400 });
+  const page = (x: number, y: number) => ({ screenX: x, screenY: y, screenWidth: 300, screenHeight: 400 });
+  assert.equal(edgeBefore(s, [page(0, 100), page(150, 100)]), 450);
+  assert.equal(edgeBefore(s, [page(150, 600)]), 500);
+  assert.equal(edgeBefore(s, []), 500);
 });
 
 test("no slot reads as no plus (no page, view-only, a drag in flight)", () => {

@@ -38,11 +38,14 @@ const ITEM =
 export function AddPagePlus({
   slot,
   view,
+  before,
   activeId,
   source,
 }: {
   slot: AddPageSlot | null;
   view: { width: number; height: number };
+  /** The right edge of the page the slot follows (`edgeBefore`), in screen px. */
+  before: number;
   /** The active page: another one becoming active closes the picker. */
   activeId: string;
   source: AddPageSource;
@@ -50,7 +53,7 @@ export function AddPagePlus({
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const coarse = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
-  const box = plusBox(slot, coarse, view);
+  const box = plusBox(slot, coarse, view, before);
   const shown = box !== null;
   // Another page becoming active, or the plus not being drawn, closes the picker.
   const [seen, setSeen] = useState(activeId);
