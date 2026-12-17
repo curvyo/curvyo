@@ -128,7 +128,26 @@ pub fn write_rows(read: &SettingsTable, wanted: &SettingsTable) -> WriteRows {
             Err(_) => skipped.push(change.key),
         }
     }
+    order_for_controller(&mut rows);
     WriteRows { rows, skipped }
+}
+
+/// Moves the rows that a GRBL controller only accepts in a certain order (the rest stay in key
+/// order): `$22` (homing cycle) on goes before `$20=1` (soft limits), because `$20=1` is refused
+/// with `error:10` while homing is off; `$20=0` goes before `$22=0`.
+fn order_for_controller(rows: &mut [SettingWrite]) {
+    let find = |rows: &[SettingWrite], n: u16| rows.iter().position(|r| r.key.number() == Some(n));
+    let on = |row: &SettingWrite| row.value.as_text().number().is_some_and(|v| v != 0.0);
+    let (Some(soft), Some(homing)) = (find(rows, 20), find(rows, 22)) else {
+        return;
+    };
+    match (on(&rows[soft]), on(&rows[homing])) {
+        // Homing on first, then soft limits on.
+        (true, true) if homing > soft => rows[soft..=homing].rotate_right(1),
+        // Soft limits off first, then homing off.
+        (false, false) if homing < soft => rows[homing..=soft].rotate_left(1),
+        _ => {}
+    }
 }
 
 #[cfg(test)]
@@ -180,6 +199,45 @@ mod tests {
         assert_eq!(out.rows[1].base.as_ref().unwrap().as_str(), "500");
         assert!(out.rows[0].base.is_none());
         assert_eq!(out.skipped, [SettingKey::of(300)]);
+    }
+
+    fn keys_of(read: &SettingsTable, wanted: &SettingsTable) -> Vec<String> {
+        let rows = write_rows(read, wanted).rows;
+        rows.iter().map(|r| r.key.as_str().to_owned()).collect()
+    }
+
+    /// GRBL refuses `$20=1` (error:10) while `$22` is 0, so homing on goes first.
+    #[test]
+    fn enabling_homing_and_soft_limits_sends_homing_first() {
+        let read = table(&[(20, "0"), (22, "0"), (110, "500")]);
+        let wanted = table(&[(20, "1"), (22, "1"), (110, "600")]);
+        assert_eq!(keys_of(&read, &wanted), ["$22", "$20", "$110"]);
+    }
+
+    /// Soft limits off goes before homing off (key order already does).
+    #[test]
+    fn disabling_soft_limits_and_homing_sends_soft_limits_first() {
+        let read = table(&[(20, "1"), (22, "1")]);
+        let wanted = table(&[(20, "0"), (22, "0")]);
+        assert_eq!(keys_of(&read, &wanted), ["$20", "$22"]);
+    }
+
+    #[test]
+    fn every_other_pair_of_the_two_keeps_key_order() {
+        let read = table(&[(20, "0"), (22, "1"), (110, "500")]);
+        assert_eq!(keys_of(&read, &table(&[(20, "1"), (22, "1")])), ["$20"]);
+        // Soft limits on with homing going off: no reorder, the controller answers as today.
+        let read = table(&[(20, "0"), (22, "1")]);
+        assert_eq!(
+            keys_of(&read, &table(&[(20, "1"), (22, "0")])),
+            ["$20", "$22"]
+        );
+        // Soft limits off while homing goes on.
+        let read = table(&[(20, "1"), (22, "0")]);
+        assert_eq!(
+            keys_of(&read, &table(&[(20, "0"), (22, "1")])),
+            ["$20", "$22"]
+        );
     }
 
     #[test]
