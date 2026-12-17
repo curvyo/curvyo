@@ -473,3 +473,90 @@ fn c145_engagement_and_leave_keep_their_ranges() {
         Clearing::Plunge
     );
 }
+
+/// SPIKE (bkdk stage 2, K5): thread CPU time of today's write, of the program built and written,
+/// and of the program built, written as canonical text, parsed and written, on the adaptive job.
+/// Run in release: `cargo test --release -p curvyo-cnc-core --test all spike_cost -- --ignored
+/// --nocapture`.
+#[test]
+#[ignore = "SPIKE timing: release only"]
+fn spike_cost_adaptive() {
+    use curvyo_cnc_core::{
+        GcodeHeader, OutputFormat, StrategySource, ToolChange, build_job, canonical_config,
+        to_program, write_gcode,
+    };
+    use machine_formats_core::{cnc, text};
+    let op = golden_op(Clearing::Adaptive);
+    let safe = Length::from_mm(5.0);
+    let job = build_job(std::slice::from_ref(&op), Length::from_mm(H), safe);
+    let change = ToolChange::default_for(safe, Length::from_mm(60.0));
+    let lines = curvyo_library_core::ProgramLines::default();
+    let header = GcodeHeader {
+        page: "cnc_grbl_adaptive.nc",
+        tool: &op.tool,
+        safe,
+        change: &change,
+        program: &lines,
+    };
+    let format = OutputFormat::Grbl;
+    let rpm = op.tool.rpm;
+    let config = canonical_config(format, &header, StrategySource::Dialect);
+    let today = || write_gcode(&job, &header, format, rpm);
+    let typed = || {
+        let c = to_program(&job, &header, rpm);
+        cnc::write(&c.program, &c.tools, &config).unwrap().text
+    };
+    let via_text = || {
+        let c = to_program(&job, &header, rpm);
+        let t = text::write(&c.program).unwrap();
+        let p = text::parse(&t).unwrap();
+        cnc::write(&p.program, &c.tools, &config).unwrap().text
+    };
+    assert_eq!(today(), typed());
+    assert_eq!(today(), via_text());
+    let program = to_program(&job, &header, rpm).program;
+    let written = text::write(&program).unwrap();
+    let w = spike_cpu(|| text::write(&program).unwrap());
+    let r = spike_cpu(|| {
+        let _ = std::hint::black_box(text::parse(&written).unwrap());
+        String::new()
+    });
+    let build = spike_cpu(|| {
+        let _ = std::hint::black_box(to_program(&job, &header, rpm));
+        String::new()
+    });
+    println!(
+        "SPIKE cost adaptive parts: build {build:?}, text write {w:?}, parse {r:?}, text {} bytes",
+        written.len()
+    );
+    let (a, b, c) = (spike_cpu(today), spike_cpu(typed), spike_cpu(via_text));
+    println!(
+        "SPIKE cost adaptive ({} moves, {} bytes): today {a:?}, typed {b:?} ({:.2}x), via text {c:?} ({:.2}x)",
+        job.moves.len(),
+        today().len(),
+        b.as_secs_f64() / a.as_secs_f64(),
+        c.as_secs_f64() / a.as_secs_f64()
+    );
+}
+
+/// The least thread CPU time of one call of `work` over batches of at least 50 ms.
+fn spike_cpu(work: impl Fn() -> String) -> std::time::Duration {
+    let now = || {
+        let t = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
+        std::time::Duration::new(
+            u64::try_from(t.tv_sec).unwrap(),
+            u32::try_from(t.tv_nsec).unwrap(),
+        )
+    };
+    let mut best = std::time::Duration::MAX;
+    for _ in 0..5 {
+        let start = now();
+        let mut n = 0_u32;
+        while now() - start < std::time::Duration::from_millis(50) {
+            std::hint::black_box(work());
+            n += 1;
+        }
+        best = best.min((now() - start) / n);
+    }
+    best
+}

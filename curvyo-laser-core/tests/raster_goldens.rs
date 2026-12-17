@@ -692,3 +692,58 @@ fn criterion_27_the_job_burns_the_dots_of_the_clipped_goldens() {
         );
     }
 }
+
+/// SPIKE (bkdk stage 2, K5): thread CPU time of today's write, of the program built and written,
+/// and of the program built, written as canonical text, parsed and written, on the largest raster
+/// golden. Run in release with `--ignored --nocapture`.
+#[test]
+#[ignore = "SPIKE timing: release only"]
+fn spike_cost_raster() {
+    use curvyo_laser_core::job::{canonical_config, canonical_program, write as write_today};
+    use machine_formats_core::{laser, text};
+    let input = ramp_page(options(|s| {
+        s.dither = Dither::Grey;
+        s.lowest_power_tenths = 100;
+    }))
+    .input;
+    let job = build_job(&input, &[], &mut PlanCache::default()).job;
+    let format = input.machine.values.output_format;
+    let config = canonical_config(&job, job.air.as_ref());
+    let today = || write_today(format, &job);
+    let typed = || laser::write(&canonical_program(&job), &config).unwrap();
+    let via_text = || {
+        let t = text::write(&canonical_program(&job)).unwrap();
+        laser::write(&text::parse(&t).unwrap().program, &config).unwrap()
+    };
+    assert_eq!(today(), typed());
+    assert_eq!(today(), via_text());
+    let (a, b, c) = (spike_cpu(today), spike_cpu(typed), spike_cpu(via_text));
+    println!(
+        "SPIKE cost raster_grey_m4 ({} bytes): today {a:?}, typed {b:?} ({:.2}x), via text {c:?} ({:.2}x)",
+        today().len(),
+        b.as_secs_f64() / a.as_secs_f64(),
+        c.as_secs_f64() / a.as_secs_f64()
+    );
+}
+
+/// The least thread CPU time of one call of `work` over batches of at least 50 ms.
+fn spike_cpu(work: impl Fn() -> Vec<u8>) -> std::time::Duration {
+    let now = || {
+        let t = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
+        std::time::Duration::new(
+            u64::try_from(t.tv_sec).unwrap(),
+            u32::try_from(t.tv_nsec).unwrap(),
+        )
+    };
+    let mut best = std::time::Duration::MAX;
+    for _ in 0..5 {
+        let start = now();
+        let mut n = 0_u32;
+        while now() - start < std::time::Duration::from_millis(50) {
+            std::hint::black_box(work());
+            n += 1;
+        }
+        best = best.min((now() - start) / n);
+    }
+    best
+}
