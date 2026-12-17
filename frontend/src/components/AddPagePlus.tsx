@@ -4,6 +4,7 @@ import { createElement, type KeyboardEvent, useEffect, useReducer, useRef, useSt
 import { Tooltip } from "@/components/ui/tooltip";
 import { storeKind } from "@/components/panel/AddPageGroup";
 import {
+  type AddMachine,
   type AddPageSlot,
   type AddRow,
   boxHeight,
@@ -17,14 +18,13 @@ import {
   rememberedRow,
   rowPx,
 } from "@/lib/addPagePlus";
-import type { MachineProfileRow } from "@/hooks/useWorkbenches";
 import { glyphOf } from "@/workbenches/iconNames";
 import type { PageKindEntry } from "@/workbenches/registry";
 
-/** What the plus needs of the Add page panel: the same kinds and machine lists its group uses. */
+/** What the plus needs of the Add page panel: the panel's kinds and the maker's own machines. */
 export interface AddPageSource {
   kinds: PageKindEntry[];
-  profilesOf: (kind: string) => MachineProfileRow[];
+  profilesOf: (kind: string) => AddMachine[];
   /** Adds a page of `kind` with the machine `profile` (empty for none). */
   onAdd: (kind: string, profile: string) => void;
   /** Shows the slot whole (`show_add_page_slot`): the room in px the box needs on screen. */

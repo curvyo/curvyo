@@ -148,6 +148,13 @@ scroll. The tallest box is 406 px fine and 534 px coarse (8 + 72 + 6 + 440 + 8 =
 - **Placement (mockup, Proposal for the clamping):** the box's top-left corner lies on the slot's
   top-left corner, so its top is level with the last page's top, as in the mockup. When that
   corner is outside `V`, the box moves right and down just enough to lie inside `V`. The plus is centred horizontally in the box.
+- **Slot past the view's right edge (Proposal, customer 2026-12-17):** when the slot starts past the
+  view's right edge and the last page is in view, the box stands in the gap after that page, 8 px
+  from it, as far right as the view allows (8 px inside the edge). It is never drawn over a page: with
+  no room beside the page, or too little height, the plus is alone; with the last page out of view
+  too, nothing is drawn.
+- **After "fit slot"** the slot is kept clear of the tool rail (128 px) and the floating top toolbar
+  (64 px from the canvas top), so the whole plus row shows.
 - **Follows** the slot in the same tick: pan, zoom, add, resize, delete, reorder, drag end, undo,
   redo (criterion 30). There is no animation.
 - **When the slot is too small even after the fit** (a very small window), the plus stays alone. The
@@ -179,9 +186,7 @@ One flat list, never a menu or popup. Order:
    "Add <Kind> page, machine <name>" (for example "Add Laser page, machine Ortur LM3"; spec
    criterion 33), because the glyph is the only visible sign of the kind.
 
-**(Proposal)** "Configured" means the machines the Machines tab lists for that family (built-ins
-not hidden and the maker's own). Mockup A shows no Plotter row, which would also fit "the maker's
-own only"; the customer decides at the demo. A kind with no configured machine has **no row**. A kind whose workbench is not
+**(Proposal, customer 2026-12-17: "if there is no machine, it does not show")** "Configured" means the maker's own machines only: the Machines tab's rows with `builtin` false (`machines_view_json`), of the section whose process is the kind's id; the row id is the profile id `add_page_of_kind` takes (the Machines tab's own Add page passes it). The predefined machines do not get rows. With no own machine the list is Drawing and Sketch. A kind with no own machine has **no row**. A kind whose workbench is not
 registered or is switched off has no rows (criterion 29). Rows follow the library live: a machine
 added, renamed or deleted in the Machines tab changes its row in the same frame.
 

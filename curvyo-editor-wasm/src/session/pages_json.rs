@@ -57,8 +57,15 @@ impl Session {
     /// Shows the Add page slot whole (`specs/7v46-add-page-plus` criteria 5, 36; UX notes §2): a
     /// view change only, no history step. A slot that is on screen at least `min_width` x
     /// `min_height` px keeps the zoom (it is moved into view, zooming out only when it must);
-    /// a smaller one is fitted as Fit page fits a page, with a 24 px margin.
-    pub fn show_add_page_slot(&mut self, min_width: f64, min_height: f64) {
+    /// a smaller one is fitted as Fit page fits a page. `free_left` and `free_top` (CSS px from the
+    /// canvas's top-left corner) keep the tool rail and the top toolbar clear.
+    pub fn show_add_page_slot(
+        &mut self,
+        min_width: f64,
+        min_height: f64,
+        free_left: f64,
+        free_top: f64,
+    ) {
         let Ok(slot) = serde_json::from_str::<serde_json::Value>(&self.add_page_slot_json()) else {
             return;
         };
@@ -76,9 +83,9 @@ impl Session {
         let min = curvyo_document_core::Point::new(x, y);
         let max = curvyo_document_core::Point::new(x + w, y + h);
         if sw >= min_width && sh >= min_height {
-            self.viewport.show_area(min, max, 24.0, 24.0);
+            self.viewport.show_area(min, max, free_left, free_top);
         } else {
-            self.viewport.fit_area(min, max, 24.0, 24.0);
+            self.viewport.fit_area(min, max, free_left, free_top);
         }
     }
 

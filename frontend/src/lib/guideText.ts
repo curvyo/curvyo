@@ -30,7 +30,7 @@ export function templateOutcome(outcome: string): { notice: string } | { error: 
 }
 
 /** The left edge of the canvas area right of the tool rail, CSS pixels, when no bar is laid out. */
-const RAIL_FREE_LEFT_PX = 128;
+export const RAIL_FREE_LEFT_PX = 128;
 
 /** The space kept between the bar overlay and what is fitted under it, CSS pixels. */
 const BAR_GAP_PX = 12;
