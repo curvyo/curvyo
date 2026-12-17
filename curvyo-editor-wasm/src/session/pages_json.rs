@@ -54,6 +54,34 @@ impl Session {
         .to_string()
     }
 
+    /// Shows the Add page slot whole (`specs/7v46-add-page-plus` criteria 5, 36; UX notes §2): a
+    /// view change only, no history step. A slot that is on screen at least `min_width` x
+    /// `min_height` px keeps the zoom (it is moved into view, zooming out only when it must);
+    /// a smaller one is fitted as Fit page fits a page, with a 24 px margin.
+    pub fn show_add_page_slot(&mut self, min_width: f64, min_height: f64) {
+        let Ok(slot) = serde_json::from_str::<serde_json::Value>(&self.add_page_slot_json()) else {
+            return;
+        };
+        let get = |key: &str| slot[key].as_f64();
+        let (Some(x), Some(y), Some(w), Some(h), Some(sw), Some(sh)) = (
+            get("x"),
+            get("y"),
+            get("width"),
+            get("height"),
+            get("screenWidth"),
+            get("screenHeight"),
+        ) else {
+            return;
+        };
+        let min = curvyo_document_core::Point::new(x, y);
+        let max = curvyo_document_core::Point::new(x + w, y + h);
+        if sw >= min_width && sh >= min_height {
+            self.viewport.show_area(min, max, 24.0, 24.0);
+        } else {
+            self.viewport.fit_area(min, max, 24.0, 24.0);
+        }
+    }
+
     /// Page rows and screen rectangles, formatted for the host.
     #[must_use]
     pub fn pages_json(&self) -> String {
