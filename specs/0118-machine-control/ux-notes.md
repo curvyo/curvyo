@@ -389,7 +389,7 @@ ux-engineer, 2026-11-25. Covers criteria 38 and 39 with `0132` criteria 12 and 1
 **Enabled, and its causes (criteria 8, 38; `0132` 12 a; W68).** Greyed in place (`aria-disabled`, 40%, reachable by Left/Right in the row, two-line tooltip "Restart from line 1,234" / cause, sr-only description). First cause wins; causes the owner cannot clear from this app come before those one press clears:
 1. "Connection lost" and the status-read text (the status is stale);
 2. the NoController text;
-3. from the job text, never changing: "Starts at the head position" (a `G91` job, criterion 38), "Cannot rebuild the state before line 1,234: <word>" (rule d);
+3. from the job text, never changing: "Restart is not available for mill jobs yet" (a spindle job, criterion 38, first of all), "Starts at the head position" (a `G91` job, criterion 38), "Cannot rebuild the state before line 1,234: <word>" (rule d);
 4. the machine is busy (the motion causes of W31): "Homing", "Jogging", "Framing", "A job is running" (Running, Paused), the waiting texts ("Waiting for the start at the machine", "Waiting for Marc to confirm", "Phone waits for Marc to confirm", "Home requested by Phone", "Frame requested by Phone"), "Sending" (Receiving), **"Another job is ready"** (a held Ready job: the restart takes the current-job place);
 5. "Alarm"; "Controller state: <word>" (Door, Check, Sleep);
 6. "Laser mode is off ($32=0)" (the `0125` text);

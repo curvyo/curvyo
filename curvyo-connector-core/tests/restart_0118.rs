@@ -281,6 +281,59 @@ fn another_ready_job_comes_before_not_homed() {
     assert_eq!(out.commands, []);
 }
 
+const MILL: &str = "Restart is not available for mill jobs yet";
+
+/// The same interrupted job, written for a spindle machine.
+fn ready_mill(text: &str) -> Machine {
+    let mut machine = Machine::new(Options::default());
+    machine.handle(Event::ControllerConnected);
+    let mut entry = entry(text, 43, [0.0; 3]);
+    entry.mode = Some(curvyo_connector_core::JobMode::Spindle);
+    machine.restore(vec![Item {
+        entry,
+        text: Arc::from(text),
+    }]);
+    machine.handle(Event::MachinePosition {
+        machine: mm([-50.0, -50.0, 0.0]),
+        offset: mm([0.0; 3]),
+    });
+    machine.handle(Event::Homed);
+    machine
+}
+
+#[test]
+fn a_mill_job_carries_the_mill_cause_before_every_other() {
+    let text = text();
+    let mut machine = ready_mill(&text);
+    assert_eq!(cause(&machine).as_deref(), Some(MILL));
+    machine.handle(Event::Alarm { text: "x".into() });
+    assert_eq!(cause(&machine).as_deref(), Some(MILL), "before the state");
+    let head = "G21\nG91\nM4 S0\n".to_owned() + &"G1 X1 Y0 F600 S500\n".repeat(41);
+    assert_eq!(
+        cause(&ready_mill(&head)).as_deref(),
+        Some(MILL),
+        "before the job text"
+    );
+}
+
+#[test]
+fn restart_from_line_is_refused_for_a_mill_job_and_sends_nothing() {
+    let text = text();
+    let mut machine = ready_mill(&text);
+    let out = accepted(&mut machine);
+    assert_eq!(errors(&out), [(ErrorCode::WrongState, MILL.to_owned())]);
+    assert_eq!(out.commands, []);
+    assert_eq!(machine.state(), State::Idle);
+    assert!(interrupted(&machine).is_some(), "the entry stays listed");
+}
+
+#[test]
+fn a_laser_job_has_no_mill_cause() {
+    let text = text();
+    let machine = ready(Machine::new(Options::default()), &text);
+    assert_eq!(cause(&machine), None);
+}
+
 fn accepted(machine: &mut Machine) -> Output {
     msg(
         machine,

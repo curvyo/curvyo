@@ -87,7 +87,9 @@ fn interrupted(plan: &ChangePlan, homed: bool) -> Machine {
             bytes: text.len() as u64,
             sha256: sha256_hex(&text),
             dialect: Dialect::Gcode,
-            mode: Some(JobMode::Spindle),
+            // A mill job's restart is refused for now (`specs/0118` criterion 38, Frage zgx8 A);
+            // the plan rules under test do not read the mode, so the entry is written as a laser's.
+            mode: Some(JobMode::Laser),
             sent_by: "Laptop".into(),
             run_next_by: None,
             interrupted_at: Some(25),

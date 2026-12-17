@@ -79,6 +79,11 @@ test("W68: the app's own causes first, then the connector's; a wait reads in the
     "Starts at the head position",
     "the job text comes before the state",
   );
+  assert.equal(
+    restartCause(link(waiting), row({ restart_cause: "Restart is not available for mill jobs yet" })),
+    "Restart is not available for mill jobs yet",
+    "the mill cause comes before the state",
+  );
 });
 
 test("W69, Frage 391 C: the question without the material sentence; it closes when the facts change", () => {
