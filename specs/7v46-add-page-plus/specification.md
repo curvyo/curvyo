@@ -1,6 +1,6 @@
 # Add page by a plus on the canvas, and a moved image on a laser page moves with its frame
 
-Status: In progress
+Status: Done (PR #718)
 Priority: Should
 Origin: Customer (2026-12-16, translated). Request 1: next to the last page on the canvas, at the place where the next page would hypothetically appear, show a plus sign; a click lets me pick which kind of page to add. Request 2 (bug): when I move a photo on the laser page, only the red frame moves during the drag, not the picture; on the drawing page the picture moves with it.
 
