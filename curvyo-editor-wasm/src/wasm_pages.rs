@@ -14,8 +14,15 @@ impl WasmSession {
     }
     /// Shows the Add page slot whole: a press on the plus while its list is hidden
     /// (`specs/7v46-add-page-plus` criterion 36). A view change only.
-    pub fn show_add_page_slot(&mut self, min_width: f64, min_height: f64) {
-        self.session.show_add_page_slot(min_width, min_height);
+    pub fn show_add_page_slot(
+        &mut self,
+        min_width: f64,
+        min_height: f64,
+        free_left: f64,
+        free_top: f64,
+    ) {
+        self.session
+            .show_add_page_slot(min_width, min_height, free_left, free_top);
     }
     /// What the rulers count from: the active page's origin corner, as
     /// `"<x>,<y>,<corner>"` with the corner's global position in millimetres

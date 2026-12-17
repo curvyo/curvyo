@@ -10,6 +10,7 @@ import {
   encodeRow,
   listRoom,
   listTarget,
+  ownMachines,
   plusBox,
   plusGlyph,
   plusLayout,
@@ -91,15 +92,34 @@ const kinds = [
   { id: "drawing", label: "Drawing", icon: "pencil", workbench: "drawing" },
   { id: "sketch", label: "Sketch", icon: "ruler", workbench: "sketch" },
   { id: "curvyo.laser", label: "Laser", icon: "zap", workbench: "manufacturing" },
-  { id: "curvyo.plotter", label: "Plotter", icon: "slice", workbench: "manufacturing" },
+  { id: "curvyo.cutter", label: "Plotter", icon: "slice", workbench: "manufacturing" },
   { id: "curvyo.embroidery", label: "Embroidery", icon: "spool", workbench: "manufacturing" },
 ];
-const machine = (id: string, name = id) => ({ id, name, width: 1, height: 1, builtin: true, chosen: false });
+const machine = (id: string, name = id) => ({ id, name });
 const lists: Record<string, ReturnType<typeof machine>[]> = {
   "curvyo.laser": [machine("l1", "Ortur LM3"), machine("l2", "Glowforge Pro")],
   "curvyo.embroidery": [machine("e1", "Bernina 570")],
 };
 const profilesOf = (kind: string) => lists[kind] ?? [];
+
+test("only the maker's own machines of the kind's section become machines (29, Proposal)", () => {
+  const row = (id: string, builtin: boolean) => ({ id, name: `N ${id}`, builtin }) as never;
+  const sections = [
+    { process: "curvyo.laser", rows: [row("generic-laser", true), row("my-ortur", false)] },
+    { process: "curvyo.cutter", rows: [row("cricut", true), row("silhouette", true)] },
+    { process: "curvyo.embroidery", rows: [row("own-1", false), row("own-2", false)] },
+  ] as never;
+  assert.deepEqual(ownMachines(sections, "curvyo.laser"), [{ id: "my-ortur", name: "N my-ortur" }]);
+  assert.deepEqual(ownMachines(sections, "curvyo.cutter"), []);
+  assert.deepEqual(ownMachines(sections, "curvyo.embroidery").map((m) => m.id), ["own-1", "own-2"]);
+  assert.deepEqual(ownMachines(sections, "curvyo.cnc"), []);
+  assert.deepEqual(ownMachines(undefined, "curvyo.laser"), []);
+  // With no own machine at all the list is Drawing and Sketch.
+  const none = buildRows(kinds, (kind) => ownMachines(sections, kind).filter(() => false));
+  assert.deepEqual(none.map((r) => r.text), ["Drawing", "Sketch"]);
+  // The row's machine id is the profile id the add takes.
+  assert.equal(buildRows(kinds, (kind) => ownMachines(sections, kind))[2].machine?.id, "my-ortur");
+});
 
 test("the rows: Drawing, Sketch, then a row per machine in kind order; no row for a kind without machines (29, 39)", () => {
   const rows = buildRows(kinds, profilesOf);
@@ -118,7 +138,7 @@ test("the marked row: the remembered one, else its kind's first row, else Drawin
   // The machine is gone: the kind's first row.
   assert.equal(rememberedRow(rows, { kind: "curvyo.laser", profile: "gone" })?.text, "Ortur LM3");
   // The kind has no row any more, or nothing is stored: Drawing.
-  assert.equal(rememberedRow(rows, { kind: "curvyo.plotter", profile: "p1" })?.text, "Drawing");
+  assert.equal(rememberedRow(rows, { kind: "curvyo.cutter", profile: "p1" })?.text, "Drawing");
   assert.equal(rememberedRow(rows, null)?.text, "Drawing");
   assert.equal(rememberedRow([], null), null);
 });
@@ -164,6 +184,25 @@ test("the box hides whole when the slot in view is too narrow or too low (36)", 
   assert.notEqual(plusLayout(slot({ screenX: 100, screenY: 20, screenWidth: 500, screenHeight: 310 }), false, view, 90, 7)?.box, null);
   // Only the part in view counts: 142 px of the slot lie inside the view's right inset.
   assert.equal(plusLayout(slot({ screenX: 850, screenY: 20, screenWidth: 500, screenHeight: 700 }), false, view, 800, 7)?.box, null);
+});
+
+test("a slot past the view's right edge keeps the box beside the last page, inside the view (29, 30)", () => {
+  // The last page ends at 700; the slot starts at 1100, past a 1000 px view: the box is as far right as
+  // the view allows (8 px from the edge) and 8 px or more from the page.
+  const past = slot({ screenX: 1100, screenY: 20, screenWidth: 500, screenHeight: 700 });
+  const layout = plusLayout(past, false, view, 700, 7);
+  assert.deepEqual(layout?.box, { left: 760, top: 20, width: 232, height: 310 });
+  assert.deepEqual(layout?.plus, { left: 768, top: 28, width: 216, height: 64, size: 64 });
+  // The gap is 8 px past the page edge at the least: a page ending at 760 leaves just room (768..992 is 224).
+  assert.equal(plusLayout(past, false, view, 752, 7)?.box?.left, 760);
+  // No room beside the page (it ends at 800): the plus alone, never a box over the page.
+  assert.equal(plusLayout(past, false, view, 800, 7)?.box, null);
+  // Page out of view too: nothing is drawn.
+  assert.equal(plusLayout(past, false, view, 1000, 7), null);
+  // Too low for the box: the plus alone.
+  assert.equal(plusLayout(slot({ screenX: 1100, screenY: 20, screenWidth: 500, screenHeight: 200 }), false, view, 700, 7)?.box, null);
+  // A slot that starts in view and runs past the edge: the box at the slot's corner, as before.
+  assert.equal(plusLayout(slot({ screenX: 600, screenY: 20, screenWidth: 900, screenHeight: 700 }), false, view, 590, 7)?.box?.left, 600);
 });
 
 test("more than 10 rows do not make the box taller than 10 rows (39)", () => {

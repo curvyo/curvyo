@@ -56,16 +56,17 @@ fn criteria_5_and_36_show_add_page_slot_is_a_view_change_only() {
     let small = slot(&s);
     let (pages, undo) = (s.pages_json().matches("\"id\"").count(), s.undo_len());
     assert!(small["screenWidth"].as_f64().unwrap() < 176.0);
-    s.show_add_page_slot(192.0, 306.0);
+    s.show_add_page_slot(192.0, 306.0, 24.0, 64.0);
     let big = slot(&s);
     assert!(big["screenWidth"].as_f64().unwrap() >= 192.0, "{big}");
     assert!(big["screenHeight"].as_f64().unwrap() >= 306.0, "{big}");
-    // The slot lies inside the view with its 24 px margin.
+    // The slot lies inside the view with its 24 px margin and below the toolbar.
     let (x, y) = (
         big["screenX"].as_f64().unwrap(),
         big["screenY"].as_f64().unwrap(),
     );
-    assert!(x >= 23.9 && y >= 23.9, "{big}");
+    // The top toolbar's room (`free_top` 64 px) is kept free too.
+    assert!(x >= 23.9 && y >= 63.9, "{big}");
     assert!(x + big["screenWidth"].as_f64().unwrap() <= 1000.0 - 23.9);
     assert!(y + big["screenHeight"].as_f64().unwrap() <= 800.0 - 23.9);
     assert_eq!(s.undo_len(), undo, "no history step");
@@ -90,7 +91,7 @@ fn criterion_5_a_large_slot_past_the_edge_pans_without_zoom() {
     s.add_page();
     let before = slot(&s);
     let scale = before["screenWidth"].as_f64().unwrap() / before["width"].as_f64().unwrap();
-    s.show_add_page_slot(10.0, 10.0);
+    s.show_add_page_slot(10.0, 10.0, 24.0, 64.0);
     let after = slot(&s);
     let after_scale = after["screenWidth"].as_f64().unwrap() / after["width"].as_f64().unwrap();
     assert!(

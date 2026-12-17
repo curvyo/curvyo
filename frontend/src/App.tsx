@@ -1,4 +1,6 @@
 import { readPages } from "@/lib/pages";
+import { ownMachines } from "@/lib/addPagePlus";
+import { RAIL_FREE_LEFT_PX } from "@/lib/guideText";
 import { usePlaceOn } from "@/hooks/usePlaceOn";
 import { useSketch } from "@/hooks/useSketch";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -908,11 +910,12 @@ function Editor() {
           }}
           addPage={{
             onShowSlot: (room) => {
-              editor.getSession()?.show_add_page_slot(room.width, room.height);
+              // The slot stays clear of the tool rail and the floating top toolbar (64 px from the canvas top).
+              editor.getSession()?.show_add_page_slot(room.width, room.height, RAIL_FREE_LEFT_PX, 64);
               editor.sync();
             },
             kinds: kindOptions(workbenches.list),
-            profilesOf: (kind) => workbenches.familyProfiles[kind] ?? workbenches.profiles,
+            profilesOf: (kind) => ownMachines(workbenches.machines.view?.sections, kind),
             onAdd: (kind, profile) => {
               if (workbenches.addPage(kind, profile)) {
                 // Focus lands on the new page's row when the page list is on screen.

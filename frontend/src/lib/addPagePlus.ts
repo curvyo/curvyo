@@ -3,6 +3,7 @@
 // without a browser; the row list is built from the same kinds and machine lists the panel's
 // Add page group uses.
 import type { MachineProfileRow } from "@/hooks/useWorkbenches";
+import type { MachineSection } from "@/lib/machinesView";
 import type { PageKindEntry } from "@/workbenches/registry";
 
 /** The place Add page puts the next page: mm and screen px (`add_page_slot_json`). */
@@ -93,20 +94,35 @@ export function hasMachine(kind: PageKindEntry): boolean {
   return kind.workbench === "manufacturing";
 }
 
+/** A machine an Add page row can add with: its profile id (what `add_page_of_kind` takes) and name. */
+export interface AddMachine {
+  id: string;
+  name: string;
+}
+
+/** The maker's own machines of the kind `process` (Proposal, customer: "if there is no machine, it
+ * does not show"): the Machines tab's rows with `builtin === false` of the section whose process is
+ * the kind's id. A row's id is the profile id the Machines tab's own Add page passes. */
+export function ownMachines(sections: MachineSection[] | undefined, process: string): AddMachine[] {
+  return (sections ?? [])
+    .filter((s) => s.process === process)
+    .flatMap((s) => s.rows.filter((r) => !r.builtin).map((r) => ({ id: r.id, name: r.name })));
+}
+
 /** One row of the Add page list: a kind, or a kind with one of its machines. */
 export interface AddRow {
   /** Unique within the list: the kind, or kind and machine id. */
   key: string;
   kind: PageKindEntry;
   /** The machine this row adds with; `null` for Drawing and Sketch. */
-  machine: MachineProfileRow | null;
+  machine: AddMachine | null;
   /** The row's text: the kind word, or the machine name only. */
   text: string;
 }
 
 /** The rows of the list (criterion 29): the kinds in their order, a kind without a machine as one
  * row, an output kind as one row per configured machine (none for an empty list). */
-export function buildRows(kinds: PageKindEntry[], profilesOf: (kind: string) => MachineProfileRow[]): AddRow[] {
+export function buildRows(kinds: PageKindEntry[], profilesOf: (kind: string) => AddMachine[]): AddRow[] {
   return kinds.flatMap((kind): AddRow[] =>
     hasMachine(kind)
       ? profilesOf(kind.id).map((m) => ({ key: `${kind.id}\u0000${m.id}`, kind, machine: m, text: m.name }))
@@ -169,7 +185,8 @@ export interface PlusLayout {
 /** The plus and, when the slot has room, the box around it (criteria 29, 30, 36). The box shows
  * only when the part of the slot at least 8 px inside the view's edges is at least 232 px wide and as high as the
  * box; its top-left corner lies on the slot's, moved right and down just enough to lie inside that
- * part. Otherwise the plus is drawn alone (as `plusBox`). */
+ * part. A slot the view cuts off at its right edge keeps the box in the gap after the last page
+ * (`before`), clamped inside the view. Otherwise the plus is drawn alone (as `plusBox`). */
 export function plusLayout(
   slot: AddPageSlot | null,
   coarse: boolean,
@@ -180,12 +197,18 @@ export function plusLayout(
   const alone = plusBox(slot, coarse, view, before);
   if (alone === null || slot === null) return null;
   const tile = { ...alone, width: alone.size, height: alone.size };
-  const x0 = Math.max(slot.screenX, BOX_INSET_PX);
-  const x1 = Math.min(slot.screenX + slot.screenWidth, view.width - BOX_INSET_PX);
   const y0 = Math.max(slot.screenY, BOX_INSET_PX);
   const y1 = Math.min(slot.screenY + slot.screenHeight, view.height - BOX_INSET_PX);
   const height = boxHeight(rows, coarse);
-  if (rows === 0 || x1 - x0 < BOX_WIDTH_PX || y1 - y0 < height) return { plus: tile, box: null };
+  if (rows === 0 || y1 - y0 < height) return { plus: tile, box: null };
+  const right = view.width - BOX_INSET_PX;
+  const slotEnd = slot.screenX + slot.screenWidth;
+  let x0 = Math.max(slot.screenX, BOX_INSET_PX);
+  // A slot the view cuts off at its right edge: the box stands in the gap after the last page,
+  // 8 px from it, as far right as the view allows (customer 2026-12-17: it must not vanish).
+  if (slotEnd > right && right - x0 < BOX_WIDTH_PX) x0 = Math.max(Math.min(before + PLUS_GAP_PX, slot.screenX), BOX_INSET_PX);
+  const x1 = Math.min(slotEnd, right);
+  if (x1 - x0 < BOX_WIDTH_PX) return { plus: tile, box: null };
   const left = Math.min(Math.max(slot.screenX, x0), x1 - BOX_WIDTH_PX);
   const top = Math.min(Math.max(slot.screenY, y0), y1 - height);
   const size = plusPx(coarse);
