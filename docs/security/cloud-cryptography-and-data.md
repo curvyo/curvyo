@@ -734,6 +734,7 @@ my devices, a removed device) and is written again at the next Back up or passke
 | Built in PR b2a, changes to the three files above (ADR k68q note 2026-12-14 (b2); data format stays 3) | `accounts.json`: as the row above. `sessions.json`: at load every `admin_until` that is set becomes the start time (not `null`), so no right is active and `/api/me` says `renew`. `audit.log`: keys `room=<32 hex>`, `kind=group|room`, `by=<32 hex>|operator` after b1's; events `room-linked` (account, room, kind; appended by the hub before `links.json` is written), `account-disabled`, `account-enabled`, `account-quota` (account, by; `by=operator` over the admin socket), `signin-refused reason=disabled`, `settings-set key=grace_days` and `key=grace_end` (golden `audit_v1_lines.txt`); appends of the accounts task and the hub are serialised by one mutex (`accounts_store::append_audit`), each one write; Built in PR b2b: every `settings-set` line gains `by=` after `key=` (`operator` over the admin socket, the admin's account id in the browser), so the trail names who switched `login` or changed a quota; `account-deleted` (account, by; the first step of a deletion), `account-delete-refused` (account, provider, source, reason `not-fresh`\|`other-account`), `account-allowed` (account, provider, ref, by); `by` is the acting admin's account id, the account itself, or `operator` | clear | an account's status and quota; who linked which room and when; who disabled or enabled whom | as above | as above |
 | `accounts/links.json` (Built in PR b2a; written by the hub, `curvyo-sync-server/src/links_store.rs`, `hub_links.rs` `write_links`; text `curvyo-account-core/src/links_file.rs`, golden `links_v1_two.json`; declared by data format 3, ADR rz9m note 2026-12-14 (b2)) | pretty JSON as above, one link per line: `{ "room": "<32 hex>", "account": "<32 hex>", "kind": "group" }`; `format` 1; `links` sorted by room; `kind` `"group"` or `"room"`; at most one `group` per account and one link per room (anything else is a damaged file and stops the start); created at the first link; mode `0600` in `accounts/` mode `0700`, same temporary-file rule (a leftover is removed at the start). Write order: the hub appends the `room-linked` line, then writes the whole file (temporary file, `fsync`, rename, directory `fsync`); a failed append or write undoes the link in memory, the requester of a `Link` is told `LinkDone{store}`, the hub keeps running and the next change writes the file again. At the start links of tombstoned or absent rooms are dropped and the file is rewritten without them | clear | which room ids belong to which account and which one is an account's device group (criterion 30) | until the room or the account is deleted | room deletion, account deletion |
 | `accounts/links.json`, the `backups` list (Built in PR b4a; `curvyo-account-core/src/links_file.rs` `BackupLink`, `encode_file`; golden `links_v1_backups.json`) | the same file gains `"backups": [` one `{ "backup": "<32 hex>", "account": "<32 hex>" }` per line, sorted by record; the key is written only while a backup link exists (a file of room links alone keeps its bytes) and a file without it reads as none; written with the same temporary-file rule and the `backup-linked account=<hex> backup=<hex>` audit line (`audit.log`) | clear | which backup record ids belong to which account (not what they hold; whether one is a passkey's or a code's is not stated, the size and a restore's traffic can hint it) | until the record is deleted or the account is deleted | `BackupDelete` (drops the link), account deletion: after the account's rooms, each linked record's file is deleted, then `links.json` is written once, then `accounts.json` loses the account; a record that could not be deleted keeps the account listed as `deleting` |
+| Built in PR b4b, changes to `accounts/links.json` and `accounts/audit.log` (`curvyo-account-core/src/links_file.rs`, `audit.rs`; ADR k68q note 2026-12-16; data format stays 3 and `format` stays 1: no build of either has been released, so no tag exists) | `links.json`: a link of the account's old cloud space (§7.3) carries the key `"old": true` after its other keys, in a room link and in a backup link alike; the key is written only when true, so a file without old links keeps its bytes; `"old": false`, `"old": null` and any other value are a damaged file that stops the start; at most one **current** `group` link per account (a second one without `old` is a damaged file), any number of old `group` links; a file written by an older build is read as it was (no key is no old link); golden `curvyo-account-core/tests/fixtures/links_v1_old_space.json` (the two older goldens keep their bytes: decoded and encoded they are byte-equal); a build before PR b4b refuses the new key (`deny_unknown_fields`). `write_links` writes no `room-linked` or `backup-linked` line for a change of `old` alone. `audit.log`: three events, keys in this order: `start-over account=<32 hex> rooms=<n> backups=<n>` (the hub, before `links.json` is written; `n` is the number of room links and of backup links being marked old; written only when something is marked), `old-space-deleted account=<32 hex> rooms=<n> backups=<n>` (before any old room or record is deleted; step 2 of §7.3), `fresh-signin-refused act=start-over\|delete-old account=<32 hex> provider=<id> source=<IpAddr> reason=not-fresh\|other-account` (the sign-in of either act was refused; the existing `account-delete-refused` is unchanged); golden `audit_v1_lines.txt` has one line of each at its end | clear | which of an account's links were its current ones before a Start over and when the person started over (so that, and when, the person lost every key of that space); the size and the last write time of the old space; never a name, never which old room was which workspace (the old device groups' room ids are in `GET /api/account` only, answered to the account itself, and are in `links.json` as before) | until the old space or the account is deleted | Delete old cloud space (§7.3), account deletion (§7.1: old and current links alike) |
 | `tombstones/<room hex>` (Built, format 2, PR a4 task Q3; `curvyo-sync-server/src/store.rs` `TOMBSTONES`, `Store::delete_room`) | a zero-length file named by the room id's 32 lowercase hex digits; the directory `tombstones/` (default mode, created by the server) exists only after the first deletion; the server never removes a tombstone | clear | that a room id was deleted | permanent | none |
 | Planned room `blobs/`, per-stream snapshot directories | sealed thumbnails and per-stream snapshots | sealed; stream tag clear | which records form one document (Frage bk1e A), sizes, times | until replaced or room deletion | room deletion |
 | `admin.sock` (Built, PR a4 task Q4; `curvyo-sync-server/src/admin_socket.rs`) | a Unix stream socket file, mode `0600` (`SOCKET_MODE`), owned by the user the server runs as; exists while the server runs (removed at shutdown, a stale one is removed at the next start under the lock); `admin.sock.d/` (mode `0700`) exists only for the moment between binding and the rename | clear (the socket never leaves the machine and carries no key) | nothing a connection to it does not show: room ids, sizes, counts, times (see below) | while the server runs | the server, at shutdown |
@@ -867,7 +868,10 @@ IndexedDB record and no URL, and sends it to no server (the server learns only t
    derivation from the code it stands for the whole code) and the output blocks `expand` keeps while it
    runs, plain arrays that are dropped without being wiped and stay in freed wasm memory until they are
    overwritten. Every end of a
-   restore also closes its connection (UX review b4a Major 5). Time bound: the group step may take up to
+   restore also closes its connection (UX review b4a Major 5). Kept after the end, until the page frees the object: the group
+   room id (16 bytes, no secret: the relay and every member know it), which the page reads to join the group with the browser's
+   own identity once the restore is done (UX review b4b fourth pass, M1), the stage, the error and the count of workspaces left;
+   no key, seed or code. Time bound: the group step may take up to
    `RESTORE_MS` (30 seconds) before the browser is added (then the restore fails and the keys go); a restore
    that was cut off afterwards keeps the keys in the wasm memory of the open tab while it retries: at most
    seven passes over the rooms left (the first and six more), each room up to 20 seconds (`ROOM_MS`), 10
@@ -886,6 +890,7 @@ IndexedDB record and no URL, and sends it to no server (the server learns only t
 | Same, Built in PR b2b | to an admin signed in within 12 hours (§7.1): every account's display name, provider, days of creation and last sign-in, rooms, bytes, quota, status and live sessions; per room of an account the short id (8 hex digits), size, last write day, member count, connections online, other accounts that share a member, members without an account; the refused sign-ins of the last 24 hours with reference, provider, reason and display name (**not** the subject); the settings, the room counts and the configured providers and `[[admin]]` entries (never a secret) | names of documents, workspaces, devices or makers; content; the full room id; the provider's subject of a refused sign-in |
 | Same, Built in PR b2a, the client side | per room connection: that the connection's device names a device group room (`DeviceGroup`), and, from a browser with a session, a one-use ticket of an account; the times of the ticket requests (no audit line is written). A device names its group only to the relay the group lives on (equal normalized server address), never to a LAN relay or another cloud, which would learn a stable id that ties all of one maker's devices together (architect review S1) | the browser's cookie value, the person's name, anything in a document |
 | Same, Built in PR b4a | which backup record ids belong to which account (`links.json` `backups`, the `backup-linked` audit line, the operator's `admin accounts` size, and `GET /api/account`, which answers the signed-in account its records as `backups: [{id, bytes}]`, criterion 33 c); that a record was read by id and when, from which source address (a read carries no ticket, so the read alone names no account); a wrong code's id has no record and gets the same `unknown` as any id not stored (31d); the id and public write key of every recovery record, and the recovery member's public key in the group keyring. A code restore shows as a sequence: a read of a stored id, then the recovery member admitted to the group room, its `AddMember` of a new identity and that identity's first `Hello`, from one source address, so the server can tell that and when a code was probably used. Never the code, the wrap key, the identity entropy, the write entropy, the made and used days; whether a record is a passkey's or a code's is not stated, but its size (the label is 13 bytes for `Recovery code`, with the server's own address) and a restore's traffic can hint it | the code, any private key, the made and used days |
+| Same, Built in PR b4b | that an account started over (`start-over`, with the number of its room and backup links marked old) and when, which is also the fact that the person had no key left for that space at that moment; which room and backup ids are the account's old cloud space (`links.json`), their number, total size and the time of the last write (Unix seconds, the newest file modification of the old rooms; `GET /api/account` answers the signed-in account `old`: rooms, bytes, last write, backups, and the room ids of its old device groups (UX fixes round 1, M1); the operator's `admin accounts` size still counts old links); when the old space was deleted (`old-space-deleted`); the refused fresh sign-ins of both acts with the browser's address (`fresh-signin-refused`). The relay cannot tell which group a ticketed connection belongs to, so a room or backup an old device adds with its own sign-in after a Start over is a current link | names of documents, workspaces, devices or makers; which old room was which workspace; content; any key |
 | Same, Planned additions | with stream tags which records form one document, documents per workspace, each one's size, edit and open times, thumbnail sizes (ADR 17n3 decision 9); channel open times and sizes to connectors | document content, names, thumbnails, Recent, G-code, job names |
 | Reverse proxy / ingress (ADR 49wc; the server reads only its `X-Forwarded-For`, and only when the proxy is listed, Built in PR a1) | everything the server sees, plus every request's headers, the session cookie, bearer tokens and relay tickets in transit, the OpenID authorization code in the callback | content (sealed end to end), keys |
 | Network observer between browser or app and the proxy (TLS) | addresses, server name (SNI), sizes, timing | anything inside TLS |
@@ -1156,7 +1161,7 @@ step 3, and to every reconnect from then on (first `deleted` by the gate while t
 tombstone). It says nothing of who deleted the account: the admin in the browser, the person after a fresh sign-in and
 the operator at the admin socket look the same to a device. A device that hears it for its **device group's room**
 (`WasmDeviceGroup::deleted`): shows the state word "Deleted on the server" on its row and on each synced workspace and
-one alert in My devices, "The account your devices belong to was deleted on this cloud. Every device keeps its work as
+one alert in My devices, "The cloud space of your devices was deleted. Every device keeps its work as
 local files." with **OK** (once also as a canvas alert), instead of any sign-in state; ends the session (nothing is
 dialled again; a start of the app asks once more and is told again); keeps every local file, workspace and key. **OK**
 lets the device go of the dead group (`remove_device_group`), after which it is "Only
@@ -1200,6 +1205,123 @@ route does not ask for; disabling oneself would end his sessions and refuse his 
 operator's `admin enable`. Enable and quota of one's own account stay possible. There is no "last admin" rule: admins are
 configuration entries, not accounts, and the operator's socket can always enable an account.
 
+### 7.3 Start over and the old cloud space (Built in PR b4b; criteria 32c and 32d, ADR k68q note 2026-12-16, ADR zway note 2026-12-16)
+
+**What the two acts do, in one place.** Start over with an empty cloud space does **not** delete anything. It
+marks every link the account holds at that moment (its `group` link, every `room` link, every backup link) as
+**old**; together the old links are the account's **old cloud space**. The browser that asked then founds a new
+device group, which becomes the account's one current `group` link. The old rooms and backup records stay stored
+and counted to the account's storage; the old group's devices keep syncing and keep acting for the account, also
+where a login is required, until the old space is deleted. Delete old cloud space deletes every room and backup
+record of the old space from the server. Neither act changes any key: no key is opened, reset, rotated or
+re-keyed by the server or by the browser's Start over (a key that is lost stays lost; the old documents can still
+be opened by whatever holds their keys: a passkey, a recovery code or an old device). A repeated Start over marks
+the then-current links old too, and they join the same old space (one old space per account). An old room link changes only by deletion; an old backup link by deletion or by the move of §8 "An account that
+holds a record's write key" (it then becomes that account's current link, and Delete old cloud space no longer deletes it).
+
+**The two routes** (`curvyo-sync-server/src/api_old_space.rs`, `accounts_old_space.rs`, `api_fresh.rs`; `api.rs` dispatch).
+Both are `POST`, under `/api`, for a **browser session only** (`me(token, SessionKind::Browser)`):
+
+| | `POST /api/account/start-over` | `POST /api/account/delete-old` |
+|---|---|---|
+| Body | exactly `{"name": "<typed display name>"}` (`deny_unknown_fields`, at most `BODY_MAX` = 1,024 bytes) | the same |
+| Needs | `Content-Type: application/json`, `Origin` equal to the public URL's origin (`csrf_ok`), the session cookie | the same |
+| `200` | `{"location": "<provider authorization URL>"}` and a transaction cookie (as `/api/account/delete`) | the same |
+| `400` | `{"error":"invalid"}` (not exactly one key `name`, not JSON, too long); `{"error":"name"}` (not the display name, case-sensitive) | the same |
+| `401` | `{"error":"signed-out"}` (no cookie session of an enabled account) | the same |
+| `403` | `{"error":"forbidden"}` (content type or `Origin`) | the same |
+| `404` | `{"error":"not-found"}` for any `Authorization` header (an app session's bearer) and with login off | the same |
+| `409` | `{"error":"none"}` (the account has no room link, no backup link and no old space); `{"error":"full"}` (below) | `{"error":"none"}` (no old link) |
+| `429`, `503` | `{"outcome":"throttled","wait":<s>}` with `Retry-After` (the sign-in start throttle); `{"outcome":"unreachable"}` (provider not configured or not reachable); `{"error":"busy"}` with `Retry-After: 1` | the same |
+
+Neither route is in `bearer_route`, so a desktop's app session gets the `404` of a path that does not exist. The
+provider is asked for a new login (`prompt=login`, `max_age=0`) and the callback acts only when `auth_time` is within
+`AUTH_TIME_MAX_AGE` = 300 s **and** the identity is the account's own (issuer, subject). When `auth_time` is not within 300 s or the identity
+is another, it appends `fresh-signin-refused` (`reason=not-fresh|other-account`) and changes nothing. An account that is no longer
+enabled gets `failed` and a quota without headroom gets `full`, both with no line and nothing changed. The callback sets or clears no session cookie; only
+`#delete=deleted` of an account deletion clears it. It answers with a `303` whose fragment holds, keys in this order, only these words:
+`#start-over=<outcome>&provider=<id>[&wait=<s>]` with the outcomes `done`, `other-account`, `not-fresh`, `full`,
+`failed`, `unreachable`, `incomplete`, `throttled` (with `&wait=`); `#delete-old=<outcome>&provider=<id>[&wait=<s>]` with `deleted`,
+`other-account`, `not-fresh`, `failed`, `unreachable`, `incomplete`, `throttled`. `provider` is the configured provider id, empty for `throttled`. A callback whose transaction is not found (cookie
+missing or expired) cannot tell the act and answers `#signin=incomplete&provider=`. The page reads the fragment once and removes it.
+
+**Quota headroom.** Start over is refused `full` (at the start, and again in the callback before anything is written) when
+the account has a quota and the quota less the bytes of every room linked to the account, old ones included (backup records are not counted), is below
+`START_OVER_HEADROOM` = 1,048,576 bytes (1 MiB; `curvyo-account-core/src/start_over.rs`). The headroom is the room the new
+group needs for its keyring, its devices list and its first snapshot. The smallest quota an admin can set
+(`QUOTA_MIN` = 1,000,000 bytes) is below the headroom, so such an account always gets `full`
+(`docs/technical-debt.md`). An account without a quota is never refused `full`.
+
+**Start over, the order** (`accounts_old_space.rs` `start_over`, `hub_old_space.rs`):
+
+| Step | What | A failure or a crash right after it leaves |
+|---|---|---|
+| 1 | the callback: `auth_time` within 300 s and identity the account's, else `fresh-signin-refused act=start-over ...` and `not-fresh` or `other-account`; account enabled, else `failed` with no line; headroom, else `full` with no line | nothing changed |
+| 2 | the hub appends `start-over account=<id> rooms=<n> backups=<n>` | nothing changed (a line without effect); outcome `failed` |
+| 3 | the hub marks the links old in memory (`Relay::start_over`, `Backups::start_over`) and writes `accounts/links.json` once (temporary file, `fsync`, rename, directory `fsync`) | a failed write: the hub puts back what the file holds, outcome `failed`, nothing changed. If the write fails after the rename (the directory sync), the file already holds the marks: the next change of any link writes the unmarked table again, a restart before that comes up in state S; either state is consistent and loses nothing (`docs/technical-debt.md`). A crash after the rename: the old space is set aside and the account has no current group (state S, below) |
+| 4 | `#start-over=done`; the browser founds its group (below) | before the group's first connection: state S. The first connection done and the keys not yet stored (the page closed between): one **current** room, linked to the account, that no device holds, counted to its storage; a later Start over sets it aside, an account deletion deletes it. Keys stored and the `Link` not sent: this browser holds its group, the account has no current group, and the Account block offers b2a's "Link to my account" |
+
+With no current link (state S, or a second press) step 3 marks nothing and the outcome is still `done`. No
+connection is closed, no session ends, and the gate does not change.
+
+**Founding the new group** (the browser; `frontend/src/hooks/useDevices.ts`, `useStartOver.ts`). The browser creates a new device
+group exactly as a first start does: a new room id and new random keys, this browser its first device and admin. Its first connection
+carries the session's ticket (as every signed-in browser's socket does), so the cloud links the group's room to the account as a
+current `room` link and, on a cloud that requires a login, admits it. After the group's `Welcome` the browser stores its keys and files and
+waits for that; a failed write ends the founding as "the cloud could not save it" with no `Link`, and the retry writes what was not written again; only after both writes succeeded does it send `Link{group}`, which the relay answers `LinkDone{done}` and makes the account's one current
+`group` link (`linked-account` if the account already has a current group). It does this only on the return `#start-over=done`, or on
+the press of "Start with an empty cloud space" (state S), and only while the account has no current group and this browser holds no device group other than the one its own failed founding made (the retry waits for that group again; a group the cloud refused is let go and a new one is founded). "Start with an empty cloud space" asks for no confirm and no fresh sign-in: it touches nothing old, and linking a group to an
+account that has no current group is the ordinary `Link`. If two browsers of an account in state S both continue, the second `Link` is
+refused `linked-account` (`docs/technical-debt.md`).
+
+**State S, "set aside, not started":** `GET /api/account` answers `old` non-null and `linked_group` null.
+
+**What the relay does with old links** (`curvyo-sync-core/src/relay/old_space.rs`, `link.rs`, `gate.rs`, `owner.rs`):
+
+| Case | Rule |
+|---|---|
+| a device that names its old group | `owner_at_proof` is unchanged: it still acts for the account, also on a required cloud past the grace |
+| `Link{group}` for a room whose link is old and of the same owner | answered `LinkDone{linked-account}`, nothing written (the account has moved on) |
+| `Link{room}` for a room whose link is old and of the same owner | answered `LinkDone{done}`, nothing written; the link stays old |
+| `Link` for a room linked to another owner | `LinkDone{linked-room}`, as before |
+| `Link` on a connection without a ticket | `forbidden`: a device of the old group that is not signed in cannot link anything, so it cannot make its group current again |
+| `BackupLink` of a new record when the account lists 64 records, old ones included | refused `too-large`: old records count against `BACKUPS_PER_ACCOUNT_MAX` until Delete old cloud space |
+| a room created by a connection **without** a ticket whose owner comes from an old group link | linked `old` (it goes with the old space) |
+| a room or a backup record created by a connection **with** a ticket | linked current: the relay cannot tell which group a ticketed connection belongs to (a known gap, §9) |
+| the owner's quota (`owner_cap`) | sums every link of the owner, old ones included; backups stay uncharged |
+
+**Delete old cloud space, the order** (`accounts_old_space.rs` `delete_old_space`). The accounts task runs one act at a time, so
+Start over, Delete old cloud space and Delete my account never interleave.
+
+| Step | What | A failure or a crash right after it leaves |
+|---|---|---|
+| 1 | the callback checks as above (`act=delete-old`); the hub lists the old rooms and counts the old backup records; none: outcome `deleted` | nothing changed |
+| 2 | `audit.log`: `old-space-deleted account=<id> rooms=<n> backups=<n>` | a failed append changes nothing; outcome `failed` |
+| 3 | each old room, the old device group rooms first so that the old devices cannot keep making rooms while the rest is deleted, then the others in ascending id order, is deleted by the hub as an account deletion deletes a room (ADR 17n3 decision 7: the tombstone is the room's commit point, its link goes with it, `links.json` follows, the sealed directory is removed); a room already gone counts as done; every connection to a tombstoned room, any member's, gets `Refused{deleted}` | the rooms not reached stay old, linked, counted and listed; the outcome is `failed`; pressing again deletes the rest (no "deleting" status, no resume at start) |
+| 4 | the hub deletes every old backup record: each record's file, then `links.json` once | a crash between: links of absent files are dropped at the next start; before: they stay old and listed |
+| 5 | outcome `deleted` when nothing failed, else `failed` | |
+
+The page treats `deleted` while `GET /api/account` still names an old space as `failed`. What is deleted: the old group's room and
+every old room (workspaces and machine rooms the account had linked; a room shared with other makers is deleted **for every
+member**), their tombstones stay, and every old backup record (so the old group's recovery code and passkey backups restore nothing
+afterwards). What is not: the account, its sessions, its current links, rooms of other accounts in which old devices are members,
+rooms that were never linked to the account. Devices keep their local copies of everything. A device of the old group that
+connects afterwards hears `Refused{deleted}` for its group's room and shows the group alert "The cloud space of your devices was deleted.
+Every device keeps its work as local files." on a desktop, "The cloud space of your devices was deleted." in a browser, which keeps no work as files it can reach (the same word as for an account deletion, so the text is true for both); on a cloud that
+requires a login its connections now have no owner: during the grace they are told its end, after it they are refused
+`login-required` in rooms they still use, until the device signs in.
+Delete my account after a Start over deletes old and current links alike (§7.1 is unchanged).
+
+**What the browser shows.** `GET /api/account` answers the signed-in account (cookie or bearer) `rooms` and `bytes` (every link, old
+ones included), `linked_group` (the **current** group's room, `null` in state S and after Start over until the browser's `Link{group}` is
+done), `backups` (the current records only) and `old`: `null`, or `{"rooms": n, "bytes": n, "last_write": <Unix seconds, 0 when
+unknown>, "backups": n, "groups": ["<32 hex>", ...]}` (no names; `groups` is the room ids of the account's old **device groups**, ascending,
+and no other room id: it is the account's own data, shown to the signed-in account only, so that a browser whose own group is one of them
+knows it still acts for the account and shows "Linked" and no Link row; the page never shows an id; `rooms` counts them too, and `rooms` 0
+with `backups` above 0 is "key backups only"). Any signed-in browser
+of the account shows the "Old cloud space" row while `old` is non-null, also a browser of an old group. The desktop shows nothing of
+this (it holds an app session, which the two routes refuse).
+
 ## 8. Threat model
 
 Moved here from `specs/yccg-cloud/adrs.md` on 2026-12-08 and revised for Fragen kvpe B and
@@ -1234,6 +1356,13 @@ eypw A. "Stopped by" names the decision.
 | A device that was removed from the group and kept the synced devices list (Built in PR b4a; residual, debt entry "A removed device can delete or replace the current recovery record") | delete or replace the current recovery record with the `backup_write` it read from the list (the code then fails until "New recovery code") | open the record or read the code; restore a device with it; rejoin the group | relay `removed`, the keyring; residual: the write key is in the list's sealed entry |
 | Reader of a device's data directory or of a backup of it (another user of the computer, a backup or cloud drive that copies it; Built in PR b4a) | read the recovery record's id and write entropy from the cleartext devices list (`devices/devices.loro`, IndexedDB `group`; 5.2, 5.3); with them delete or replace the recovery record (the code then fails until "New recovery code") and, with a session of any account, move its listing to that account | read the record or the code; restore a device with it | none beyond the operating system's file permissions; debt entry "A device's data directory holds the recovery record's write key in clear" |
 | An account that holds a record's write key (Built in PR b4a; residual) | move the record's listing to its own account with `BackupLink` (the relay checks the write key, not who made the record); after a move the first account's deletion no longer deletes the record; replace the record by a put or delete it (the write key signs both) | read the record or restore with it (the record stays readable only by its code) | the write key stays with the devices of the group |
+| Thief of a browser session cookie, without the provider login (Built in PR b4b) | start either act up to the provider redirect; in state S found a group of its own and link it as the account's current group (the ordinary `Link` of b2a, which needs no fresh sign-in; a later Start over sets it aside) | start over or delete the old space: the callback needs a provider login of the account's own identity within 300 s; open any key of the old data: the thief's group has new keys of its own | ADR k68q decision 8 item 6, `AUTH_TIME_MAX_AGE` |
+| Holder of an app session, a desktop's bearer (Built in PR b4b) | nothing on these routes: the `404` of a path that does not exist | start over, delete the old space | `bearer_route` list |
+| Cross-site page (Built in PR b4b) | nothing | send either request with the session cookie | `csrf_ok` (JSON content type and `Origin`), `SameSite` |
+| Holder of the session and of the provider account (Built in PR b4b) | start over (it sets aside and deletes nothing; old devices keep working); then delete the old space: every old room for every member and every old backup, while devices keep local copies | read anything; delete another account's rooms | the provider login; residual as criterion 36 |
+| Thief of a device of the old group after a Start over (Built in PR b4b; residual) | sync the old rooms and create rooms (linked old when made without a ticket) charged to the account, also on a required cloud, until Delete old cloud space; the new browser cannot remove that device from the old group | reach the new group or its rooms | Delete old cloud space tombstones the old group, after which its connections have no owner; known gap in §9 |
+| Other makers in a room that was shared from the old space (Built in PR b4b) | lose the room on the server when its owner deletes the old space (they keep their local copies; the room can be shared again as a new room) | be asked first | the confirm's wording, as for an account deletion |
+| Operator, after a Start over (Built in PR b4b) | everything in §6, including that the person started over and when | open old rooms or backups: no key was changed or given to the server | end-to-end sealing; the server stores only the flag and the lines |
 | Network loss, cloud restart, token expiry, removal, rotation during a job | stop new commands from the affected side | abort, pause or alter a started job | ADR m3wr decision 7 (J1 to J16) |
 
 ## 9. Known gaps
@@ -1269,8 +1398,18 @@ Each has its entry in `docs/technical-debt.md`:
   (not exploitable by signature verification, which uses no private key; release-blocking):
   "`openidconnect` pulls `rsa` 0.9 under a `cargo deny` ignore".
 - No restore without a code, a passkey or a device (criterion 32): a person who has none of the three, whatever
-  the login says, cannot open the documents; "Start over" is not built in PR b4a (it waits for PR b4b): "No key
-  recovery for encrypted cloud sync".
+  the login says, cannot open the documents; since PR b4b "Start over with an empty cloud space" sets the old
+  documents aside and starts a new, empty group (§7.3), the old documents stay unreadable to that person and to the
+  operator: "No key recovery for encrypted cloud sync".
+- Start over (PR b4b): rooms that were never linked to the account (made before a sign-in on a cloud without a
+  login, and missed by the link cascade) are not in the old space: after a Start over they are unreachable and counted
+  to nobody, as before; the admin sees them among the rooms without an account and deletes them with `delete-room`.
+  A room or a backup record that a device of the old group adds with its own sign-in after a Start over is a current
+  link, because the relay cannot tell which group a ticketed connection belongs to. Old identities stay members of other
+  accounts' rooms. A group whose genesis was accepted but whose keys the browser never stored leaves one counted current
+  room (§7.3, step 4). Two browsers of an account in state S that both continue: the second `Link` is refused
+  `linked-account`. The smallest admin quota is below the 1 MiB headroom, so such an account always gets `full`.
+  Entries in `docs/technical-debt.md`.
 - A removed device that synced the devices list knows the recovery record's write key and can delete or replace
   the record; a signed-in account that holds a write key can move the record's listing: "A removed device can
   delete or replace the current recovery record" and "An account that holds a record's write key can move its
@@ -1464,7 +1603,7 @@ network or not Curvyo's traffic).
 | 3 | Device pairing (CPace) | `curvyo-sync-core/src/pairing/`, `curvyo-crypto-core/src/pair_channel.rs`, over the relay socket | relay, other device | the relay socket of 1 (messages sealed by K10) | **complies (Built, a0)**: `PairOpener::new` and `PairJoiner::new` refuse before any frame (`pairing/opener.rs:68`, `pairing/joiner.rs:62`) | as 1 |
 | 4 | Passkey backup, recovery restore | `frontend/src/lib/keyBackup.ts` | relay | its own relay socket | **complies (Built, a0)**: `lib/keyBackup.ts` `runPort` (and `runExchange` over it, for the recovery code's record read, put, delete and link too) opens through the rule; a plain address is never written into a record (`curvyo-editor-wasm/src/wasm_backup.rs`); a record that names a plain address makes the restore ask for the `wss://` address in "Change address..." (`hooks/useKeyBackup.ts`), the proof being a read of the same backup record at the typed server (it holds no keyring yet, so the room probe cannot apply; a read creates nothing) | `frontend/tests/plainAddressUi.test.ts`, `lib/plainRestore.ts` |
 | 5 | Invite links | `curvyo-sync-core/src/invite_link.rs` | (carries an address) | may name `ws://<LAN>` | **complies (Built, a0)**: refused on parse with "Ask for a new invite." (`invite_link.rs:91`) | none |
-| 6 | Cloud web app, `/.well-known`, `/api` | `curvyo-sync-server/src/web.rs`, `web_response.rs`, `well_known.rs`, `headers.rs` (Built in a2); `api.rs`, `api_oidc.rs`, `cookies.rs` (Built in b1, ADR 1zr0 decision 2, ADR k68q note 2026-12-14) | browser, app | plain HTTP on the server's port (loopback by default, 7); `https://` at the proxy | **complies (Built, a2)**: the server has no TLS and answers a TLS handshake with no TLS record (`tests/web_socket.rs` `a_tls_handshake_gets_no_tls_answer`); every answer carries the CSP with `connect-src 'self' blob: https://models.curvyo.org` and HSTS behind an `https` `public_url` (headers below) | **Built (a2)**: the page asks its own origin for `/.well-known/curvyo-cloud` by a relative path, and only when `check_encrypted` accepts the origin's relay address (`https`, or `http` on loopback) and the page is a secure context (`frontend/src/lib/cloudOrigin.ts` `originAddress`, `asksWellKnown`; `hooks/useCloudOrigin.ts`); a `public_url` the rule refuses is never followed; every other-origin URL in the built `dist/` is on a reviewed list (`frontend/scripts/distOrigins.ts`, a CI step after the build). **Built (b2a)**: the page also calls `POST /api/ticket` (a relative path, JSON, body `{}`, one per relay socket of a browser with a session; `frontend/src/lib/relayCredentialState.ts`) and `GET /api/account` (the linked device group room of the signed-in account; `hooks/useAccount.ts`), both on its own origin with the session cookie; **Built (b4a)**: `GET /api/account` also answers `backups: [{id, bytes}]`, the ids (32 hex) and sizes of the backup records linked to the account (criterion 33 c; the page does not show them) |
+| 6 | Cloud web app, `/.well-known`, `/api` | `curvyo-sync-server/src/web.rs`, `web_response.rs`, `well_known.rs`, `headers.rs` (Built in a2); `api.rs`, `api_oidc.rs`, `cookies.rs` (Built in b1, ADR 1zr0 decision 2, ADR k68q note 2026-12-14) | browser, app | plain HTTP on the server's port (loopback by default, 7); `https://` at the proxy | **complies (Built, a2)**: the server has no TLS and answers a TLS handshake with no TLS record (`tests/web_socket.rs` `a_tls_handshake_gets_no_tls_answer`); every answer carries the CSP with `connect-src 'self' blob: https://models.curvyo.org` and HSTS behind an `https` `public_url` (headers below) | **Built (a2)**: the page asks its own origin for `/.well-known/curvyo-cloud` by a relative path, and only when `check_encrypted` accepts the origin's relay address (`https`, or `http` on loopback) and the page is a secure context (`frontend/src/lib/cloudOrigin.ts` `originAddress`, `asksWellKnown`; `hooks/useCloudOrigin.ts`); a `public_url` the rule refuses is never followed; every other-origin URL in the built `dist/` is on a reviewed list (`frontend/scripts/distOrigins.ts`, a CI step after the build). **Built (b2a)**: the page also calls `POST /api/ticket` (a relative path, JSON, body `{}`, one per relay socket of a browser with a session; `frontend/src/lib/relayCredentialState.ts`) and `GET /api/account` (the linked device group room of the signed-in account; `hooks/useAccount.ts`), both on its own origin with the session cookie; **Built (b4a)**: `GET /api/account` also answers `backups: [{id, bytes}]`, the ids (32 hex) and sizes of the backup records linked to the account (criterion 33 c; the page does not show them); **Built (b4b)**: `GET /api/account` also answers `old` (the account's old cloud space: counts, bytes, the last write day and the room ids of its old device groups, no names; §7.3), and the page calls `POST /api/account/start-over` and `POST /api/account/delete-old` (relative paths, JSON `{"name": ...}`, the session cookie, the same origin; the answer is a provider authorization URL the page navigates to, as for `POST /api/account/delete`) |
 | 7 | Relay and HTTP listener | `curvyo-sync-server/src/config.rs` `DEFAULT_LISTEN` | anyone | plain HTTP and WebSocket on `127.0.0.1:8787` by default (`config.rs:10`) | **complies (Built, a0)**; an address the operator sets on purpose is used, the hop is then X5 | none (ADR 7xv5 decision 5) |
 | 8 | Proxy or ingress to server | operator's proxy (ADR 49wc decision 6); examples `docs/guides/proxy-examples/` (Built in a2) | proxy | plain HTTP | complies on loopback (X1): every example sets `listen = "127.0.0.1:8787"` and puts the proxy on the same host, in the server's network namespace (`network_mode: "service:cloud"`) or in its pod; beyond a non-loopback bind the hop's encryption is outside Curvyo's control and the operator's responsibility (X5) | none in code; guide states it; the examples are linted in the gate (`curvyo-sync-server/tests/proxy_examples.rs`) and run nightly (`proxy-examples.yml`, harness `tests/proxy_harness.rs`) |
 | 9 | Metrics | Planned `metrics.listen` (ADR rz9m decision 5) | Prometheus | plain HTTP | as 7 | same rule; scrape through the sidecar or the mesh |
@@ -1870,6 +2009,7 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `curvyo-account-core/src/session.rs` | `SESSIONS_PER_ACCOUNT_MAX` | `100` |
 | `curvyo-account-core/src/transaction.rs` | `TRANSACTION_LIFETIME` | `Seconds(600)` |
 | `curvyo-account-core/src/transaction.rs` | `TRANSACTIONS_MAX` | `10_000` |
+| `curvyo-account-core/src/start_over.rs` | `START_OVER_HEADROOM` | `Bytes(1024 * 1024)` |
 | `curvyo-account-core/src/callback.rs` | `IAT_FUTURE` | `Seconds(60)` |
 | `curvyo-account-core/src/callback.rs` | `AUTH_TIME_MAX_AGE` | `Seconds(300)` |
 | `curvyo-account-core/src/callback.rs` | `IAT_PAST` | `Seconds(600)` |

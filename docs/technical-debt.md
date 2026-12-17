@@ -3772,7 +3772,7 @@ record; the key store cannot keep a deleted record, so a durable mark would be a
   for minutes (BR1 network off; A closed shown "navi Online" on BR2); after the desktop's restart every browser, also Pixel
   BR1 (named Ada), is its own "A device, Admin, 1 device" in Participants; Leave on the last device ends with the alert "You
   were removed from this workspace." at +4.1 s.
-- **b4a: another maker sees a recovery code as one more unnamed admin** (UX fifth pass M8, 2026-12-16, run `b4/ux5`; decided so in the architect's b4 pass): in a shared workspace where the code's owner is an admin, the other maker's devices show the code as "A device · Admin, offline" and count it ("Shared, 4 people" instead of 3) while the code exists; the owner's own devices read "Recovery code" and do not count it, because only they can read the owner's sealed devices list. A marker every member of the room can read needs a keyring entry field (format and relay admission change), to decide together with the narrower role of the entry "The recovery member is a group admin".
+- **b4a: another maker sees a recovery code as one more unnamed admin** (UX fifth pass M8, 2026-12-16, run `b4/ux5`; decided so in the architect's b4 pass): in a shared workspace where the code's owner is an admin, the other maker's devices show the code as "A device · Admin, offline" and count it ("Shared, 4 people" instead of 3) while the code exists; the owner's own devices read "Recovery code" and do not count it, because only they can read the owner's sealed devices list. A marker every member of the room can read needs a keyring entry field (format and relay admission change), to decide together with the narrower role of the entry "The recovery member is a group admin". Same family, seen in b4b UX pass 5 (minor 3, 2026-12-17): a desktop whose workspaces hold only my own devices reads "Shared, 3 people", then "Shared, 4 people" after browsers restored by a recovery code, while the File tab says "Synced, 4 devices": a restored browser that has no name yet shows as a person ("A device · Admin · 1 device"), and the notice "A device is now an admin" appears. The header subject is `share_subject(shared, counted)` (`sync_view.rs`, devices without codes); it should use the `syncedHeader` rule when every participant is one of my own devices. Not a b4b story; no code yet.
 - **b4a: small notice limits of the fifth UX pass**: after a long offline time a browser reads "Not connected" for about 11 s until the device group's back-off dials (the "added" notices follow then); two devices with the same default name give two identical "Chrome on Linux was added" lines.
 
 ## The setup assistant has gaps in its first version (`3q0n` slice 1b)
@@ -4063,3 +4063,90 @@ statements were not re-read from the documentation pages while building.
 socket is down is dropped. `config.g` is read back after the rename and compared (S10c-C4), but the rename itself is the connector's own host file, not the board's SD.
 
 (6) **S10c-C2 shows the other file's value in the detail line only**, not in the value cell (the cell stays `config.g`'s value, which the diff and the hash compare against).
+
+## b4b: what Start over and the old cloud space leave (`yccg-cloud` PR b4b, ADR k68q and zway notes 2026-12-16)
+
+- **Two browsers in state S can both continue.** When the old space is set aside and no browser has founded the new group yet,
+  every signed-in browser of the account that holds no group offers "Start with an empty cloud space". Both may found a group; the
+  second `Link{group}` is refused `linked-account` and that browser keeps a group the account does not use (b2a's Link row shows
+  and says why). Nothing is lost, the person removes the extra group's device. The loser's Link row says so (`LINK_REFUSED_FOUNDING_LOST`). Resolution: an account-wide claim of the
+  continuation (a relay frame), only if it is ever met.
+- **The smallest quota an admin can set is below the Start over headroom.** `QUOTA_MIN` is 1,000,000 bytes and
+  `START_OVER_HEADROOM` is 1 MiB (1,048,576 bytes), so an account with that quota always gets `full` and cannot start over, whatever it
+  stores. The text names Delete old cloud space and the cloud admin. Resolution: a larger `QUOTA_MIN`, or a headroom that is a
+  fraction of the quota.
+- **A device of the old group keeps acting for the account until the old space is deleted.** A stolen old device can sync the old
+  rooms and create rooms charged to the account; a room or a backup it adds with its own sign-in (a ticket) after a Start over is
+  linked current, because the relay cannot tell which group a ticketed connection belongs to. Delete old cloud space ends it.
+- **Rooms never linked to an account are not in the old space.** Rooms made before a sign-in on a cloud without a login and missed by
+  the link cascade are unreachable after a Start over and counted to nobody, as before; the admin deletes them with `delete-room`.
+- **The founding cannot say "full".** The browser cannot tell a genesis the quota refused from any other refusal and shows "the
+  cloud could not save it" (there is no `NotStarted::Full` until the founding can tell); the headroom check at the start makes it rare.
+  After a founding that connected but whose `Link` was refused the Account block shows b2a's Link row without a line of its own
+  (the refusal word is the link hook's, which did not ask).
+- **`replace_private` cannot tell "not written" from "written, directory not synced"** (architect b4b F1). It renames the file and
+  then syncs the directory, and a failure of that last sync returns an error after the new file is in place. Every undo-on-failure
+  path (`links_failed`, Start over's marks, b2a's link write, the room deletion of ADR k68q) then undoes in memory a change that may
+  already be on disk; after a restart the file wins. Either state is consistent and loses nothing. Resolution: a distinct error
+  after the rename, which the callers treat as written.
+- **Restore my devices in state S puts the browser into the old group** (architect b4b F2; decided in the UX fixes round 1,
+  ux-notes 17.9). The browser joins the old group and now reads "Linked" with no Link row (`old.groups` of `GET /api/account`);
+  the continuation hides (`inGroup`), so the only way to an empty start is Leave my devices, then state S's button. No hint on the
+  surface says so (no hint labels). Resolution, if people get lost: offer the continuation to a browser of an old group and make
+  it leave that group first.
+- **`curvyo-sync-server/src/hub.rs` is 527 lines** (limit about 500, CLAUDE.md section 5; it was 516 before b4b, which
+  added the old-space routing). Resolution: move the account messages into `hub_links.rs` or a new
+  `hub_account.rs`.
+- **`curvyo-sync-core/tests/relay_gate.rs` is 1,287 lines** (1,178 before b4b, which added the old-space cases); split it by topic (gate, link, owner) when it is next touched.
+- **A browser keeps its workspace files only in its storage after the group alert** (UX review b4b M4, older than b4b, b2b). After
+  OK on "The cloud space of your devices was deleted." a browser's File tab shows no workspace, while IndexedDB still holds the
+  documents. The alert no longer promises local files in a browser; there is no way to reach or download them. Resolution: a
+  "Download my workspaces" path from the browser's storage, or keeping the workspace listed as local.
+- **After a failed founding the browser shows itself as a device of an unlinked group** (UX review b4b minor 7). The retry waits again
+  for that group, so Restore my devices is gone and the old code cannot be tried without a reload. Resolution: drop the group at the
+  failure when it was never linked, or keep Restore in the form beside the retry.
+- **The Delete confirm in an old-group browser does not say that this browser's own devices may be in it** (minor 8, design question).
+  The server cannot tell, the client could (`old.groups` holds its group). Resolution: a sentence of its own in
+  `delete_old_space_confirm_with_lists` when the browser's group is old.
+- **Other open browsers keep a stale Account block after a Delete old cloud space** (minor 9). A browser of the deleted old group re-reads
+  at its group alert (third pass, minor 3); a browser in no group keeps the "Old cloud space" row until a press (409 `none`, which re-reads) or a reload. Resolution: a re-read on a timer or a push; not worth a poll for a rare act.
+- **Sentences that promise local files can show in a browser** (UX review b4b second pass, N1). Fixed: the per-room alert. Left: the
+  Delete from server confirm ("Every device keeps its copy as local files."), "Your account was deleted. Every device keeps its work as
+  local files." and the account deletion's confirm. Resolution: browser forms with the `desktop` switch, as `deleted_alert_for`.
+- **A stale Link with a current group says "Ask your cloud admin." next to an Old cloud space row** (minor 5). Only reachable with an
+  account answer without `old.groups` (a rewritten answer). Resolution: the refusal reads `LINK_REFUSED_OLD_SPACE` whenever the account
+  names old groups.
+- **Raw exception text on the canvas with a failed key write** (minor 8, older than b4b): `useCollaboration.ts` shows "The device keys are
+  not available: <exception>" beside the correct line. Resolution: map the error to a fixed text.
+- **Background rooms' notices replace each other on the canvas** (UX review b4b third pass, minor 4). Two rooms deleted in the same tick
+  call `showNotice` twice and the canvas has one slot, so only the last shows ("Plotter was deleted on the server." but not Laser's).
+  `showQueuedNotice` queues statuses but has no alert kind. Resolution: queue alert notices too.
+- **Tooltip of the device list size says "them" for one item** (UX review b4b third pass, minor 5). Resolution: a singular form in
+  the Rust text.
+- **The losing browser's group room stays a current room of the account** (UX review b4b fourth pass, minor 2). The founding that
+  lost the race made a group room with the browser's ticket, so the room is linked to the account `room-linked kind=room`; after
+  Leave my devices nobody can open it, the first Delete old cloud space leaves it (it is current), and after the next Start over it
+  is part of the old space, described as "1 workspace" although it is a device list. Leave cannot unlink it: the relay has no unlink,
+  and its `DeleteRoom` on Leave of a last device would change what Leave does for every group (a customer decision). Resolution: a
+  founding refused `linked-account` marks its room old (or links it `group`), so the old space names it truly and deletes it.
+- **A restore that added the browser but could not open the group leaves the added member** (UX review b4b fourth pass, M1). When
+  the join after the restore fails (no answer in 30 s, a refusal, a failed local write) the form says "Not joined: this browser could not
+  open your devices here, and the device list may already name it. Restore again with the same code." (`recovery_code_text::JOIN_FAILED`; a
+  passkey restore `key_backup_text::JOIN_FAILED`). What remains: the browser's member in the group keyring and its device row
+  ("Browser, Not seen yet" on the other devices), counted as a participant of every workspace the restore added it to, and the code's
+  row reads "Used ... for <browser>". It cannot be undone from the browser: the recovery keys are dropped at the end of the restore,
+  and the browser itself is not online in the group. Restoring again with the same code adds nothing and joins the same member;
+  another device can Remove the row. Resolution: keep the recovery identity until the join is confirmed and let it remove the member
+  on failure (a longer key lifetime, security document 5.5).
+- **The devices of a deleted group keep showing each other "Online"** (UX review b4b sixth pass, low). After the group room is
+  deleted, the other devices' rows keep their last seen state ("Online") until a reload; the deleted alert is the only sign. The
+  state is not reset when the room is deleted. Resolution: show "Not seen yet" or nothing for every row of a deleted group.
+- **A second tab can open Join… although it cannot pair** (UX review b4b ninth pass, minor 1). In a tab that does not hold the
+  `curvyo-device` lock, Join… still opens and Connect is not greyed; pressing Connect does nothing and shows no line (no data
+  changes, the pairing code is not used). `JoinerBlock` in `PairingBlocks.tsx` never reads `devices.tabReason`. Resolution: grey
+  Join… and Connect there with "This device is open in another tab." as tooltip and accessible description.
+- **A tab that becomes the device takes the focus** (UX review b4b ninth pass, minor 2). When the holder of the lock closes and a
+  waiting tab becomes the device, focus jumps to its own device row without a user action. Resolution: move no focus on that change.
+- **A second tab looks like an unpaired browser** (UX review b4b ninth pass, minor 3; older than b4b). Under Add device it shows
+  "Pair this device from a desktop device first."; "This device is open in another tab." is only in the Restore tooltip.
+  Resolution: one state of its own for a tab without the lock, with its reason on every greyed entry.
