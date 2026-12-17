@@ -424,6 +424,7 @@ pub(super) fn check_setup_parity(
     rpm: Rpm,
     source: StrategySource<'_>,
 ) {
+    check_round_trip(job, header, rpm);
     let new = write_canonical(job, header, format, rpm, source);
     let holds = &new.holds;
     let old_holds: Vec<String> = old
@@ -505,6 +506,44 @@ pub(super) fn check_frame_parity(
     log_or_assert("cnc-frame", "grbl", header.page, old, &status);
 }
 
+/// The text form of the job's program parses back to the same program, and the parsed program
+/// writes the same GRBL and `LinuxCNC` bytes.
+#[cfg(debug_assertions)]
+fn check_round_trip(job: &CncJob, header: &GcodeHeader<'_>, rpm: Rpm) {
+    use machine_formats_core::text;
+    let converted = to_program(job, header, rpm);
+    let status = match text::write(&converted.program) {
+        Err(e) => format!("unspellable {e:?}"),
+        Ok(written) => match text::parse(&written) {
+            Err(e) => format!("unparsed {e:?}"),
+            Ok(parsed) => match text::same(&converted.program, &parsed.program) {
+                Err(d) => format!("differs {d}"),
+                Ok(()) => {
+                    let bytes = |p: &Program, f: OutputFormat| {
+                        cnc::write(
+                            p,
+                            &converted.tools,
+                            &config(f, header, StrategySource::Dialect),
+                        )
+                        .map(|w| w.text)
+                    };
+                    let same_bytes = [OutputFormat::Grbl, OutputFormat::LinuxCnc]
+                        .into_iter()
+                        .all(|f| bytes(&converted.program, f) == bytes(&parsed.program, f));
+                    if same_bytes { "equal" } else { "bytes-differ" }.to_owned()
+                }
+            },
+        },
+    };
+    log_or_assert(
+        "cnc-roundtrip",
+        "-",
+        header.page,
+        &fingerprint(&format!("{:?}", converted.program)).to_string(),
+        &status,
+    );
+}
+
 #[cfg(debug_assertions)]
 fn log_or_assert(kind: &str, key: &str, page: &str, old: &str, status: &str) {
     use std::io::Write as _;
@@ -535,6 +574,7 @@ fn log_or_assert(kind: &str, key: &str, page: &str, old: &str, status: &str) {
 pub(super) fn check_parity(job: &CncJob, header: &GcodeHeader<'_>, rpm: Rpm) {
     use std::io::Write as _;
     let log = std::env::var("SPIKE_PARITY_LOG").ok();
+    check_round_trip(job, header, rpm);
     for format in OutputFormat::ALL {
         let mut old_lines = Vec::new();
         let old = super::write(job, header, format, rpm, Some(&mut old_lines), None);

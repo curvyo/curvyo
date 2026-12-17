@@ -234,6 +234,36 @@ pub(crate) fn check_frame_parity(job: &Job, ring: &[PointUm], feed: u32, old: &[
     log_or_assert("laser-frame", old, &new);
 }
 
+/// The text form of the job's program parses back to the same program and the same bytes.
+#[cfg(debug_assertions)]
+fn check_round_trip(job: &Job, air: Option<&AirOut>) {
+    use machine_formats_core::text;
+    let program = to_program(job);
+    let status = match text::write(&program) {
+        Err(e) => format!("unspellable {e:?}"),
+        Ok(written) => match text::parse(&written) {
+            Err(e) => format!("unparsed {e:?}"),
+            Ok(parsed) => match text::same(&program, &parsed.program) {
+                Err(d) => format!("differs {d}"),
+                Ok(()) => {
+                    let c = config(job, air);
+                    if laser::write(&program, &c) == laser::write(&parsed.program, &c) {
+                        "equal".to_owned()
+                    } else {
+                        "bytes-differ".to_owned()
+                    }
+                }
+            },
+        },
+    };
+    let ok = status == "equal";
+    log_or_assert(
+        "laser-roundtrip",
+        if ok { b"" } else { status.as_bytes() },
+        if ok { b"" } else { b"x" },
+    );
+}
+
 #[cfg(debug_assertions)]
 fn log_or_assert(kind: &str, old: &[u8], new: &[u8]) {
     use std::io::Write as _;
@@ -264,6 +294,7 @@ fn log_or_assert(kind: &str, old: &[u8], new: &[u8]) {
 pub(crate) fn check_parity(job: &Job, air: Option<&AirOut>, old: &[u8]) {
     use std::io::Write as _;
     let new = write_canonical(job, air);
+    check_round_trip(job, air);
     let status = if new == old {
         "equal".to_owned()
     } else {

@@ -5,4 +5,5 @@
 pub mod cnc;
 pub mod laser;
 pub mod program;
+pub mod text;
 pub mod units;
