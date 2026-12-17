@@ -185,7 +185,10 @@ test("the typed-name confirm: a group named by its sentence, the field, the acti
     onCancel: noop,
     onAct: noop,
   });
-  assert.match(html, /role="group"[^>]*aria-label="Delete marc and their 3 rooms \(1\.4 GB\) from this cloud\?"/);
+  // Named by its first sentence, which the paragraph keeps out of the tree: read once.
+  const id = (html.match(/role="group"[^>]*aria-labelledby="([^"]+)"/) ?? [])[1] ?? "";
+  assert.notEqual(id, "");
+  assert.ok(html.includes(`<span id="${id}" aria-hidden="true">Delete marc and their 3 rooms (1.4 GB) from this cloud?</span>`));
   assert.match(html, /Type marc to delete/);
   const field = (html.match(/<input[^>]*>/) ?? [""])[0];
   assert.match(field, /autocomplete="off"/i);

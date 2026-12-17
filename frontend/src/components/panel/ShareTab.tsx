@@ -15,12 +15,17 @@ import { SettingField } from "@/components/panel/ShareSettingField";
 import { InvitePersonButton, TryAgain, WorkspaceShareBlock, inviteBlocker } from "@/components/panel/WorkspaceShareBlock";
 import type { AccountApi } from "@/hooks/useAccount";
 import type { LinkApi } from "@/hooks/useLinkAccount";
+import { accountTexts } from "@/lib/accountText";
+import { linkButtonShown } from "@/lib/linkAccount";
+import type { StartOverApi } from "@/hooks/useStartOver";
+import { accountHasSpace } from "@/lib/startOver";
 import { addressTexts } from "@/hooks/useAddressChange";
 import type { CollaborationApi } from "@/hooks/useCollaboration";
 import type { DevicesApi } from "@/hooks/useDevices";
 import type { MakeWorkspaceApi } from "@/hooks/useMakeWorkspace";
 import { useKeyBackup } from "@/hooks/useKeyBackup";
 import { restoreEntry } from "@/lib/recoveryCode";
+import { groupDrawn } from "@/lib/restoreSteps";
 import type { MembershipApi } from "@/hooks/useMembership";
 import { useServerDelete } from "@/hooks/useServerDelete";
 import type { WorkspaceSyncApi } from "@/hooks/useWorkspaceSync";
@@ -61,6 +66,8 @@ interface ShareTabProps {
   account?: AccountApi;
   /** Link to my account in that block (`specs/yccg-cloud` b2). */
   link?: LinkApi;
+  /** Start over, the continuation and the Old cloud space row (`specs/yccg-cloud` b4b). */
+  startOver?: StartOverApi;
   collab: CollaborationApi;
   onReturnFocus: () => void;
   /** The open workspace's sharing; absent while none is open and in the browser without one. */
@@ -124,16 +131,16 @@ function MakeWorkspaceBlock({ make }: { make: MakeWorkspaceApi }) {
  * workspace with its Sync switch, Invite person and people, Make a workspace for a file outside
  * one, My devices, and the one Join entry. Nothing here shares a single document.
  */
-export function ShareTab({ account, link, collab, onReturnFocus, workspace, desktop, makeWorkspace, visible, devices, membership }: ShareTabProps) {
+export function ShareTab({ account, link, startOver, collab, onReturnFocus, workspace, desktop, makeWorkspace, visible, devices, membership }: ShareTabProps) {
   const { view } = collab;
   // The passkey backup is the page's one (its Use a passkey sits in the Restore form too), and
   // Restore my devices has one entry: the Account block's row or My devices (ux-notes 17.1).
   const backup = useKeyBackup(devices);
   const restoreWhere = restoreEntry({
     desktop,
-    inGroup: devices?.view != null && !devices.view.removed,
+    inGroup: groupDrawn(devices?.view, devices?.joining === true),
     signedIn: account?.view?.me.signedIn === true,
-    accountLinked: typeof account?.view?.linkedGroup === "string",
+    accountLinked: accountHasSpace(account?.view?.linkedGroup, account?.view?.old),
   });
   const workspaceView = view.workspace ?? null;
   // A render body: the module may not be loaded yet.
@@ -270,7 +277,7 @@ export function ShareTab({ account, link, collab, onReturnFocus, workspace, desk
             serverField
           )
         )}
-        {account ? <AccountBlock account={account} link={link} address={desktop ? server : ""} grace={browserGrace(devices)}
+        {account ? <AccountBlock account={account} link={link} startOver={startOver} address={desktop ? server : ""} grace={browserGrace(devices)}
             groupDeleted={devices?.view?.deleted === true}
             restore={
               restoreWhere === "account" && devices?.restore
@@ -278,6 +285,7 @@ export function ShareTab({ account, link, collab, onReturnFocus, workspace, desk
                     api: devices.restore,
                     backup,
                     server: collab.server,
+                    reason: devices.tabReason,
                     joinFocus: () => document.querySelector<HTMLElement>("[data-join-open]")?.click(),
                   }
                 : undefined
@@ -379,6 +387,9 @@ export function ShareTab({ account, link, collab, onReturnFocus, workspace, desk
       )}
 
       {devices ? (
+        // Hidden, not unmounted, while the new group is being started (Start with an empty cloud
+        // space): nothing of it shows or takes the focus before the link is confirmed.
+        <div className={startOver?.held ? "hidden" : "contents"} data-held={startOver?.held || undefined}>
         <MyDevicesBlock
           devices={devices}
           server={server}
@@ -388,12 +399,14 @@ export function ShareTab({ account, link, collab, onReturnFocus, workspace, desk
           cloudLine={cloudLine}
           backup={backup}
           restoreWhere={restoreWhere}
+          leaveDescription={linkButtonShown(link?.state.alert ?? null) ? "" : accountTexts().leaveAfterFoundingLost}
           sessionNeeded={sessionNeeded({
             login: account?.view?.login,
             signedIn: account?.view?.me.signedIn === true,
             graceRunning: devices.view?.grace != null,
           })}
         />
+        </div>
       ) : null}
 
       {cloudLine ? null : (

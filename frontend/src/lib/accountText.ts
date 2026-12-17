@@ -35,6 +35,10 @@ export interface AccountTexts {
   linkedTooltip: string;
   linkRefusedOtherAccount: string;
   linkRefusedOtherGroup: string;
+  linkRefusedOldSpace: string;
+  linkRefusedFoundingLost: string;
+  /** Leave my devices' accessible description after a lost founding (b4b pass 4, minor 1). */
+  leaveAfterFoundingLost: string;
   linkStoreFailed: string;
   linkTimeout: string;
   sessionEndedSync: string;
@@ -69,13 +73,16 @@ export function accountAppTexts(): AccountAppTexts {
 }
 
 /** The sentence under the Link row for the answer or failure that ended it. */
-export function linkAlertText(alert: LinkAlert): string {
+export function linkAlertText(alert: LinkAlert, accountHasNoGroup = false): string {
   const t = accountTexts();
   switch (alert) {
     case "linked-room":
       return t.linkRefusedOtherAccount;
     case "linked-account":
-      return t.linkRefusedOtherGroup;
+      // No current group on the account: "other devices" would be false, the group is its old space.
+      return accountHasNoGroup ? t.linkRefusedOldSpace : t.linkRefusedOtherGroup;
+    case "founding-lost":
+      return t.linkRefusedFoundingLost;
     case "store":
       return t.linkStoreFailed;
     case "timeout":

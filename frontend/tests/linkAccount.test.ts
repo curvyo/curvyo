@@ -10,6 +10,7 @@ import {
   type LinkFacts,
   afterAsk,
   cancelLink,
+  inOldGroup,
   isLinked,
   linkGuardPassed,
   linkShown,
@@ -99,9 +100,37 @@ test("only the failures that may pass offer Try again", () => {
   assert.equal(offersTryAgain("not-connected"), true);
   assert.equal(offersTryAgain("linked-room"), false);
   assert.equal(offersTryAgain("linked-account"), false);
+  assert.equal(offersTryAgain("founding-lost"), false);
 });
 
 test("the next press clears the last alert", () => {
   const failed = onLinkOutcome(afterAsk("", true, 0), "store");
   assert.equal(openLink(failed).alert, null);
+});
+
+test("a browser of an old group reads as before Start over: no Link row, offered nothing (UX review b4b M1)", () => {
+  const old = { ...FACTS, linkedGroup: "cd".repeat(16), oldGroups: [GROUP] };
+  assert.equal(inOldGroup(old), true);
+  assert.equal(linkShown(old), false, "the old group still acts for the account");
+  assert.equal(isLinked(old), false, "no cascade of its rooms as the account's current ones");
+  // The account has no current group (state S, restored with the old code): still no Link row.
+  assert.equal(linkShown({ ...old, linkedGroup: null }), false);
+  // Another group's id, no group, a signed-out page: nothing changes.
+  assert.equal(inOldGroup({ ...old, oldGroups: ["ef".repeat(16)] }), false);
+  assert.equal(linkShown({ ...old, oldGroups: ["ef".repeat(16)] }), true);
+  assert.equal(inOldGroup({ ...old, signedIn: false }), false);
+  assert.equal(inOldGroup({ ...old, groupRoom: "" }), false);
+  // A group that is the account's current one is linked, not old.
+  assert.equal(inOldGroup({ ...old, linkedGroup: GROUP }), false);
+});
+
+test("the founding's refusal shows in the Link row although no press of the row asked for it", () => {
+  for (const word of ["linked-room", "linked-account", "store"]) {
+    // The founding's `linked-account` is its own alert: the browser lost the race to another's group.
+    const alert = word === "linked-account" ? "founding-lost" : word;
+    assert.deepEqual(onLinkOutcome(IDLE_LINK, word, true), { phase: "idle", alert, asked: null, settled: false });
+    assert.equal(onLinkOutcome(IDLE_LINK, word), IDLE_LINK, "without a founding an unasked answer is ignored");
+  }
+  assert.equal(onLinkOutcome(IDLE_LINK, "done", true), IDLE_LINK, "done is the founding's own link, not a row's");
+  assert.equal(onLinkOutcome(IDLE_LINK, "", true), IDLE_LINK);
 });

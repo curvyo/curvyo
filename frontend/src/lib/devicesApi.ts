@@ -7,6 +7,8 @@ import type { RestoreApi } from "@/hooks/useRestoreDevices";
 import type { CopyDecision, OfferedWorkspace } from "@/hooks/useSyncedWorkspaces";
 import type { AccessView, GraceView } from "@/lib/cloudAccess";
 import type { LibrarySyncView } from "@/lib/librarySyncView";
+import type { DeviceTab, RestoreJoin } from "@/lib/restoreSteps";
+import type { FoundResult } from "@/lib/startOver";
 import type { FontFamily } from "@/lib/textText";
 import { syncedDeviceCount } from "@/lib/recoveryCode";
 import { devices_synced_header } from "@/wasm-bindings/curvyo_editor_wasm.js";
@@ -178,6 +180,11 @@ export interface DevicesApi {
   /** "Link to my account" for this device's group: `""` when asked (the answer is
    * `linkOutcome`), else why not (`not-admin`, `not-member`, `ended`). */
   linkGroup: () => string;
+  /** Founds this browser's new group at Start over and waits for its first connection and its stored
+   * keys; the `Link` follows (`specs/yccg-cloud` ux-notes 17.7). */
+  startGroup: () => Promise<FoundResult>;
+  /** It is known whether this browser is in a group (the saved one was read, or there is none). */
+  groupKnown: boolean;
   /** The relay's answer to the last `linkGroup` (`done`, `linked-room`, `linked-account`,
    * `store`); `id` counts up so the same word twice is two answers. */
   linkOutcome: { id: number; word: string } | null;
@@ -221,6 +228,10 @@ export interface DevicesApi {
   /** Why this device cannot pair now beyond the server's reason ("" when it can): another tab
    * runs this browser's device, or a browser without a group cannot start one. */
   pairReason: string;
+  /** Whether this tab holds the browser's device lock; only that tab restores, joins or founds
+   * (criterion 39), and `tabReason` is the other-tab sentence while it does not (`""` otherwise). */
+  deviceTab: DeviceTab;
+  tabReason: string;
   /** The tab's Server setting is a stored plain address: what would dial it is greyed with R1. */
   plainServer: boolean;
   /** The browser's own-row lines: the loss sentence, persistence, the storage it holds. */
@@ -228,8 +239,12 @@ export interface DevicesApi {
   /** The per-user libraries' sync (`specs/0116-library-sync`). */
   library: LibrarySyncApi;
   /** Joins the group a passkey backup named, with the restored identity (ADR 0040 decision 13):
-   * the joiner's path of pairing, without a pairing. */
-  restoreGroup: (server: string, room: string, label: string) => Promise<void>;
+   * the joiner's path of pairing, without a pairing. `joined` once the group is online and stored
+   * here, `failed` otherwise (UX review b4b pass 4, M1). */
+  restoreGroup: (server: string, room: string, label: string) => Promise<RestoreJoin>;
+  /** A restore attached its group and waits until it is online and stored: the panel draws it only
+   * after (UX review b4b pass 5, M1). */
+  joining: boolean;
   /** Links every backup record this device holds a write key for to the signed-in account, once
    * per record, account and session (ux-notes 17.6); silent. `again` forgets what was linked. */
   linkBackups: (again: boolean) => void;

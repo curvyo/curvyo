@@ -23,6 +23,7 @@ import {
   typed as withTyped,
 } from "@/lib/recoveryCode";
 import { isTauri, invoke } from "@/platform/host";
+import { settleStep } from "@/lib/leaveRoute";
 import {
   WasmRecoveryMake,
   type WasmDeviceGroup,
@@ -238,10 +239,21 @@ export function useRecoveryCode(deps: {
       return refused(refusal);
     }
     const started = Date.now();
-    while (!g.recovery_settled() && Date.now() - started < SETTLE_MS) {
+    const look = () =>
+      settleStep({ settled: g.recovery_settled(), gone: g.deleted() || g.removed(), elapsedMs: Date.now() - started, limitMs: SETTLE_MS });
+    let step = look();
+    while (step === "wait") {
       await new Promise((resolve) => window.setTimeout(resolve, 100));
+      step = look();
     }
-    if (!g.recovery_settled()) {
+    if (step === "gone") {
+      // The room was deleted meanwhile: nothing will be acknowledged and no record can be told; the
+      // Leave goes on and forgets the group here (pass 5, M2).
+      setRemoving(false);
+      setLeaving(false);
+      return "";
+    }
+    if (step === "fail") {
       return refused(recovery_code_text("leave-failed"));
     }
     await deleteQueued(g);

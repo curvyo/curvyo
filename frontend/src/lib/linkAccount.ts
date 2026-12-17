@@ -13,7 +13,7 @@ export type LinkPhase = "idle" | "confirm" | "linking";
 
 /** The alert under the row: the two words of the relay's refusal, its store failure, and the
  * two ways no answer comes. The alert stays until the next press or a reload. */
-export type LinkAlert = "linked-room" | "linked-account" | "store" | "timeout" | "not-connected";
+export type LinkAlert = "linked-room" | "linked-account" | "founding-lost" | "store" | "timeout" | "not-connected";
 
 export interface LinkState {
   phase: LinkPhase;
@@ -33,6 +33,20 @@ export interface LinkFacts {
   groupRoom: string;
   /** The account's linked group room from `GET /api/account`: `null` none, `undefined` unknown. */
   linkedGroup: string | null | undefined;
+  /** The room ids of the account's old device groups (`old.groups` of `GET /api/account`). */
+  oldGroups?: readonly string[];
+}
+
+/** Whether this device's group is one of the account's old device groups (set aside by Start over,
+ * not deleted): it still acts for the account, so it reads as linked and is offered no Link
+ * (`ux-notes.md` 17.9, UX review b4b M1). */
+export function inOldGroup(facts: LinkFacts): boolean {
+  return (
+    facts.signedIn &&
+    facts.groupRoom !== "" &&
+    facts.linkedGroup !== facts.groupRoom &&
+    (facts.oldGroups ?? []).includes(facts.groupRoom)
+  );
 }
 
 /** Whether this device's group is the account's linked group: the word "Linked" shows. */
@@ -42,9 +56,9 @@ export function isLinked(facts: LinkFacts): boolean {
 
 /** Whether the Link row shows: a signed-in browser or desktop in a device group that is not the
  * account's linked group (the desktop signs in since b3, ux-notes 16.6). Not without a group, not
- * before the cloud answered. */
+ * before the cloud answered, not in an old group of the account. */
 export function linkShown(facts: LinkFacts): boolean {
-  return facts.signedIn && facts.groupRoom !== "" && facts.linkedGroup !== undefined && !isLinked(facts);
+  return facts.signedIn && facts.groupRoom !== "" && facts.linkedGroup !== undefined && !isLinked(facts) && !inOldGroup(facts);
 }
 
 /** The press on the button: the confirm opens (a previous alert goes). */
@@ -75,16 +89,23 @@ export function afterAsk(answer: string, online: boolean, now: number): LinkStat
 }
 
 /** The relay's answer to the `Link` (the word of `take_link_outcome`). `done` settles the link;
- * the others show their alert. An empty word is no answer. */
-export function onLinkOutcome(state: LinkState, word: string): LinkState {
-  if (state.phase !== "linking") {
+ * the others show their alert. An empty word is no answer. `founding`: the answer is to the `Link`
+ * of the founding of a new group, which no press of the row asked for. */
+export function onLinkOutcome(state: LinkState, word: string, founding = false): LinkState {
+  // The founding of a new group sends its own `Link`: its refusal belongs to the Link row, which
+  // shows once the hold ends (UX review b4b second pass, minor 1).
+  if (state.phase !== "linking" && !(founding && word !== "done")) {
     return state;
   }
   switch (word) {
     case "done":
       return { phase: "idle", alert: null, asked: null, settled: true };
-    case "linked-room":
     case "linked-account":
+      // The `Link` of the browser's own fresh group lost to another browser's: the account's group
+      // is no old cloud space of this browser, and nobody has to be asked (UX review b4b third
+      // pass, minor 2).
+      return { phase: "idle", alert: founding ? "founding-lost" : word, asked: null, settled: false };
+    case "linked-room":
     case "store":
       return { phase: "idle", alert: word, asked: null, settled: false };
     default:
@@ -98,6 +119,13 @@ export function onLinkTick(state: LinkState, now: number): LinkState {
     return { phase: "idle", alert: "timeout", asked: null, settled: false };
   }
   return state;
+}
+
+/** Whether the Link row draws its button: not after a lost founding, where a Link can only be
+ * refused again; its line stays, and Leave my devices takes the focus and carries the description
+ * of what it does (UX review b4b pass 4, minor 1). */
+export function linkButtonShown(alert: LinkAlert | null): boolean {
+  return alert !== "founding-lost";
 }
 
 /** Whether an alert offers Try again: the two that are the cloud's own "no" do not. */

@@ -23,6 +23,7 @@ import { type ChangeSteps, changeAddress } from "@/lib/addressChange";
 import { backupProof } from "@/lib/plainRestore";
 import { invoke } from "@/platform/host";
 import { addressRefusal } from "@/lib/relaySocket";
+import { deviceTabRule, groupDrawn } from "@/lib/restoreSteps";
 import {
   WasmKeyBackup,
   address_change_problem,
@@ -111,7 +112,9 @@ const NO_DEVICES = {
   browser: false,
   view: null,
   deviceName: "",
-  restoreGroup: () => Promise.resolve(),
+  restoreGroup: () => Promise.resolve("failed"),
+  deviceTab: "mine",
+  joining: false,
 } as unknown as DevicesApi;
 
 export function useKeyBackup(given: DevicesApi | undefined): KeyBackupApi {
@@ -233,8 +236,14 @@ export function useKeyBackup(given: DevicesApi | undefined): KeyBackupApi {
   const plainRef = useRef<PlainRestore | null>(null);
   const prfRef = useRef<Uint8Array | null>(null);
   const checkingRef = useRef<AbortController | null>(null);
+  const shownRef = useRef(false);
+  const tabRef = useRef(devices.deviceTab);
+  const joiningRef = useRef(false);
   useEffect(() => {
     plainRef.current = plain;
+    shownRef.current = groupDrawn(devices.view, devices.joining);
+    tabRef.current = devices.deviceTab;
+    joiningRef.current = devices.joining === true;
   });
   const endPlain = useCallback(() => {
     checkingRef.current?.abort();
@@ -252,7 +261,10 @@ export function useKeyBackup(given: DevicesApi | undefined): KeyBackupApi {
         const address = normalize_server_address(server);
         // A browser in a group keeps its identity: nothing is overwritten.
         const group = await invoke<GroupRecord | null>("read_device_group").catch(() => null);
-        if (group) {
+        // A tab that does not hold the device lock never restores: "paired already", as for a group
+        // that is drawn (UX review b4b pass 8, M1).
+        const rule = deviceTabRule({ lock: tabRef.current, stored: group !== null, drawn: shownRef.current, joining: joiningRef.current });
+        if (!rule.offered || rule.retry === "paired") {
           return { text: key_backup_text("in-group"), alert: true };
         }
         const asked = await askPasskey();
@@ -294,7 +306,10 @@ export function useKeyBackup(given: DevicesApi | undefined): KeyBackupApi {
         await writeMark({ server: groupServer, credential: Array.from(asked.credential) });
         await keepWriter(asked.prf, groupServer);
         setBackedUp(true);
-        await restoreGroup(groupServer, outcome.room, outcome.label);
+        // "Restored" only once the group is attached and stored (UX review b4b pass 4, M1).
+        if ((await restoreGroup(groupServer, outcome.room, outcome.label)) !== "joined") {
+          return { text: key_backup_text("join-failed"), alert: true };
+        }
         return { text: key_backup_text("restored"), alert: false };
       });
     },
@@ -326,11 +341,16 @@ export function useKeyBackup(given: DevicesApi | undefined): KeyBackupApi {
         },
         commit: async (address) => {
           try {
+            if (tabRef.current !== "mine") {
+              return { ok: false, what: "" };
+            }
             await browserKeyStore.save("identity", fromHex(pending.identity));
             await writeMark({ server: pending.readFrom, credential: Array.from(pending.credential) });
             await keepWriter(prf, address);
             setBackedUp(true);
-            await restoreGroup(address, pending.room, pending.label);
+            if ((await restoreGroup(address, pending.room, pending.label)) !== "joined") {
+              return { ok: false, what: "" };
+            }
             return { ok: true };
           } catch {
             return { ok: false, what: "" };

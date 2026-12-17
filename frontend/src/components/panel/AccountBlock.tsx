@@ -2,7 +2,7 @@
 // 14.1 to 14.9, criteria 22 to 27): the provider buttons, the outcome lines, the signed-in
 // person with Sign out and the armed Sign out everywhere. Every sentence is `account_text`'s.
 
-import { CircleUserRound, LogOut, ShieldCheck } from "lucide-react";
+import { CircleUserRound, LogOut, RotateCcw, ShieldCheck } from "lucide-react";
 import { type Ref, useEffect, useRef } from "react";
 
 import { ARMED, MUTED } from "@/components/panel/devicesUi";
@@ -14,8 +14,11 @@ import { GraceLine } from "@/components/panel/CloudAccessLines";
 import { DeleteAccountForm } from "@/components/panel/DeleteAccountForm";
 import { WaitingRow } from "@/components/panel/DesktopSignIn";
 import { LinkRow, LinkedWord } from "@/components/panel/LinkRow";
+import { OldSpaceRow } from "@/components/panel/OldSpaceRow";
 import { RestoreFormView, RestoreOpener } from "@/components/panel/RestoreForm";
 import { restoreOpenerHidden } from "@/lib/restoreSteps";
+import type { StartOverApi } from "@/hooks/useStartOver";
+import { startOverTexts } from "@/lib/startOverText";
 import type { KeyBackupApi } from "@/hooks/useKeyBackup";
 import type { RestoreApi } from "@/hooks/useRestoreDevices";
 import { SessionsSection } from "@/components/panel/SessionList";
@@ -50,9 +53,12 @@ interface ViewProps {
   link?: LinkApi;
   /** Restore my devices in a fresh signed-in browser (`specs/yccg-cloud` ux-notes 17.4): the row and
    * its form at the Link row's slot; absent where the entry is My devices' or there is none. */
-  restore?: { api: RestoreApi; backup: KeyBackupApi; server: string; joinFocus: () => void };
+  restore?: { api: RestoreApi; backup: KeyBackupApi; server: string; joinFocus: () => void; reason?: string };
   /** The cloud's grace for a signed-out browser (ux-notes 15.4): its end and Rust's sentence. */
   grace?: { view: GraceView; text: string } | null;
+  /** Start over, the continuation and the Old cloud space row (`specs/yccg-cloud` b4b, ux-notes 17.7,
+   * 17.8); absent where there is none (the desktop). */
+  startOver?: StartOverApi;
   /** My devices shows the deleted group: its alert says the account is gone, so the block adds
    * no "Your sign-in has ended." under it (b2b UX review M6). */
   groupDeleted?: boolean;
@@ -150,6 +156,32 @@ function SignOutEverywhere({ onAct, busy }: { onAct: () => void; busy: boolean }
   );
 }
 
+/** State S and the retry after a failed start: Start with an empty cloud space, no confirm (ux-notes 17.7). */
+function ContinueRow({ startOver }: { startOver: StartOverApi }) {
+  const text = startOverTexts();
+  return (
+    <div className="flex flex-col gap-1">
+      <Button
+        icon={RotateCcw}
+        data-start-empty=""
+        className="w-full min-w-0 justify-start"
+        busy={startOver.starting}
+        aria-disabled={startOver.starting || startOver.tabReason !== "" || undefined}
+        tooltip={startOver.tabReason || text.startEmptyTooltip}
+        aria-description={startOver.tabReason || text.startEmptyTooltip}
+        onClick={() => {
+          if (!startOver.starting && startOver.tabReason === "") {
+            startOver.continueEmpty();
+          }
+        }}
+      >
+        {startOver.starting ? text.starting : text.startEmpty}
+      </Button>
+      {startOver.notStarted !== "" && !startOver.starting ? <AlertLine>{startOver.notStarted}</AlertLine> : null}
+    </div>
+  );
+}
+
 /** The block as drawn from its view (the hook's, or a test's). */
 export function AccountBlockView({
   view,
@@ -165,12 +197,13 @@ export function AccountBlockView({
   grace,
   groupDeleted,
   restore,
+  startOver,
 }: ViewProps) {
   const text = accountTexts();
   const me = view.me;
   const signedIn = me.signedIn;
   const rowAlert = view.alert && alertHome(view.alert, view.providers) === null ? view.alert : null;
-  const linked = link?.linked === true;
+  const linked = link?.linked === true || link?.oldGroup === true;
   const group = me.signedIn ? account_signed_in_group(view.name, me.provider, me.admin, linked) : undefined;
   return (
     <section
@@ -209,14 +242,22 @@ export function AccountBlockView({
               {linked ? <LinkedWord /> : null}
             </p>
           </div>
-          {link?.shown ? <LinkRow link={link} name={view.name} /> : null}
+          {startOver?.continuation ? <ContinueRow startOver={startOver} /> : null}
+          {link?.shown && !startOver?.continuation ? <LinkRow link={link} name={view.name} /> : null}
           {restore ? (
             restore.api.form && restore.api.form.where === "account" ? (
-              <RestoreFormView restore={restore.api} backup={restore.backup} server={restore.server} joinFocus={restore.joinFocus} />
+              <RestoreFormView
+                restore={restore.api}
+                backup={restore.backup}
+                server={restore.server}
+                joinFocus={restore.joinFocus}
+                startOver={startOver}
+              />
             ) : restoreOpenerHidden(restore.api.running, restore.api.joinedStatus) ? null : (
-              <RestoreOpener restore={restore.api} where="account" />
+              <RestoreOpener restore={restore.api} where="account" reason={restore.reason} />
             )
           ) : null}
+          {startOver && startOver.returnAlert !== "" ? <AlertLine>{startOver.returnAlert}</AlertLine> : null}
           {me.admin && !view.app ? (
             <a
               href="/#admin"
@@ -236,6 +277,7 @@ export function AccountBlockView({
             <SignOutEverywhere onAct={onSignOutEverywhere} busy={view.signingOut} />
           </div>
           {rowAlert ? <AlertLine>{alertText(rowAlert, view.providers, view.cloud)}</AlertLine> : null}
+          {startOver?.oldRow ? <OldSpaceRow startOver={startOver} /> : null}
           {sessions ? <SessionsSection address={sessions.address} ended={sessions.ended} /> : null}
           {onDelete && !view.app ? <DeleteAccountForm view={view} onDelete={onDelete} /> : null}
         </div>
@@ -274,7 +316,9 @@ export function AccountBlock({
   groupDeleted,
   address = "",
   restore,
+  startOver,
 }: {
+  startOver?: StartOverApi;
   account: AccountApi;
   restore?: ViewProps["restore"];
   link?: LinkApi;
@@ -343,6 +387,7 @@ export function AccountBlock({
       onCancel={account.cancel}
       sessions={{ address, ended: account.check }}
       restore={restore}
+      startOver={startOver}
     />
   );
 }

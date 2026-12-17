@@ -209,6 +209,8 @@ test("every provider button names its provider for the focus rules (S1)", async 
 const LINK = {
   shown: true,
   linked: false,
+  oldGroup: false,
+  accountHasNoGroup: false,
   admin: true,
   state: { phase: "idle", alert: null, asked: null, settled: false },
   open: noop,
@@ -257,6 +259,7 @@ test("the cloud's own noes and the failures each have their text, Try again only
   const cases: [string, string, boolean][] = [
     ["linked-room", "Not linked: these devices belong to another account on this cloud. Sign in with that account.", false],
     ["linked-account", "Not linked: this account already has other devices on this cloud. Ask your cloud admin.", false],
+    ["founding-lost", "Not linked: another browser of this account linked its new devices first.", false],
     ["store", "Could not link: the cloud could not save it. Try again.", true],
     ["timeout", "Could not link: the server did not answer in time.", true],
     ["not-connected", "Not connected. Try again when connected.", true],
@@ -278,6 +281,21 @@ test("linked: the row is gone, the provider line says Linked and the group's nam
   const admin = (await render(signedIn({}, true), { link: { ...LINK, shown: false, linked: true } })).replaceAll("<!-- -->", "");
   assert.match(admin, /Keycloak \u00b7 Admin \u00b7 <span[^>]*>Linked<\/span>/);
   assert.match(admin, /aria-label="Signed in as Marc with Keycloak, admin, devices linked"/);
+});
+
+test("an old-group browser reads linked and is offered no Link (UX review b4b M1)", async () => {
+  const html = (await render(signedIn(), { link: { ...LINK, shown: false, linked: false, oldGroup: true } })).replaceAll("<!-- -->", "");
+  assert.ok(!html.includes("Link to my account"));
+  assert.match(html, /Keycloak \u00b7 <span[^>]*>Linked<\/span>/);
+  assert.match(html, /aria-label="Signed in as Marc with Keycloak, devices linked"/);
+});
+
+test("a refusal with no current group on the account never sends the maker to the admin", async () => {
+  const html = await render(signedIn(), {
+    link: { ...LINK, shown: true, accountHasNoGroup: true, state: { phase: "idle", alert: "linked-account", asked: null, settled: false } },
+  });
+  assert.ok(html.includes("Not linked: these devices are part of your old cloud space, which this account keeps."));
+  assert.ok(!html.includes("Ask your cloud admin") && !html.includes("other devices"));
 });
 
 test("signed out during a grace: the line above the provider buttons, once polite", async () => {

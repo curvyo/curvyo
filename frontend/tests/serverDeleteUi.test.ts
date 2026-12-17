@@ -174,7 +174,9 @@ test("a device that learns of the deletion: one alert with OK; the device that a
     "WorkspaceShareBlock",
     blockProps({ deleted: { requested: false, alert } }),
   );
-  assert.match(html, new RegExp(`<p role="alert"[^>]*>.*${alert}`));
+  // The tests run as a browser: the sentence about local files is a desktop's (UX review b4b N1).
+  assert.match(html, /<p role="alert"[^>]*>.*Box job was deleted on the server\.<\/span>/);
+  assert.ok(!html.includes("local files"));
   assert.match(html, /<button[^>]*>(?:(?!<\/button>).)*OK<\/button>/s);
   html = await render("WorkspaceShareBlock", blockProps({ deleted: { requested: true, alert } }));
   assert.ok(!html.includes(alert));

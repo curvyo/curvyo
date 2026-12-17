@@ -20,9 +20,11 @@ import {
   sharing_invite_blocker,
   sharing_word,
   sharing_workspace_state,
+  sync_text_for_host,
   workspace_not_added_text,
   workspace_uploading_text,
 } from "@/wasm-bindings/curvyo_editor_wasm.js";
+import { isTauri } from "@/platform/host";
 import { Button } from "@/components/ui/button";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import { AlertLine } from "@/components/ui/notice";
@@ -181,7 +183,7 @@ export function WorkspaceShareBlock({
   const synced = linked || devices?.on === true;
   const othersIn = linked && others.length > 0;
   const switching = sharing || (devices !== undefined && devices.switching !== "");
-  const deletedAlert = view.deleted != null && !askedHere(view.deleted, serverDelete.state.phase) ? view.deleted.alert : "";
+  const deletedAlert = view.deleted != null && !askedHere(view.deleted, serverDelete.state.phase) ? sync_text_for_host(view.deleted.alert, isTauri) : "";
   // Before OK the Share tab says what the File tab says: "Deleted on the server".
   // The state word of a cloud that refused this device ("Login required") takes the place too.
   const state = deletedAlert ? view.stateLine : view.access ? view.access.word : sharing ? devices_text("sharing-header") : sharing_workspace_state(synced, othersIn);
