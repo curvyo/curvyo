@@ -108,7 +108,8 @@ data from manufacturing equipment. Current model: 2.8 ([model.mtconnect.org](htt
 2026-12-07). The XML schemas carry an AMT copyright with a BSD-style licence. The model documentation is AMT copyright,
 redistributable only unmodified, and points implementers to the "MTConnect Implementer License or IP Policy".
 "MTConnect" is a registered trademark of AMT. **Relation to OPC UA:** OPC 30070-1 models MTConnect in OPC UA, and
-umati's [umatiConnect](https://github.com/umati/connect) (Apache-2.0) bridges OPC 40501 and MTConnect both ways.
+umati's [umatiConnect](https://codeberg.org/umati/connect) (Apache-2.0) bridges OPC 40501 and MTConnect both ways
+(see "umati connect" below).
 
 **What it would mean for Curvyo.** Northbound only. An SHDR adapter is the smallest step of all four topics. A
 proposed mapping **(Proposal)**:
@@ -150,18 +151,77 @@ brochure says the standards are published "with no license fee"
 **What "umati-ready" asks.** No label or certification of that name was found. A partner "provide[s] machines or
 software which implement OPC UA specifications that are endorsed by umati", following the community's guidelines on
 security, access management and configuration ([partners](https://umati.org/partners/)); joining is by e-mail, and
-fees were not found. Tools: [Sample-Server](https://github.com/umati/Sample-Server) (open62541, MPL-2.0),
-[umatiGateway](https://github.com/umati/umatiGateway) (Apache-2.0: subscribes to an OPC UA server and publishes JSON
-over MQTT to the demo dashboard [umati.app](https://umati.app)), umatiConnect (above).
+fees were not found. Tools (the umati organisation on [Codeberg](https://codeberg.org/umati), mirrored to GitHub):
+Sample-Server (open62541, MPL-2.0), [umatiGateway](https://codeberg.org/umati/umatiGateway) (Apache-2.0: subscribes to
+an OPC UA server and publishes JSON over MQTT to the demo dashboard [umati.app](https://umati.app)), umati connect
+(below).
 
 **What it would mean for Curvyo.** Technically nothing beyond OPC UA: an umati machine is an OPC UA server with the
 endorsed companion specs. Showing a machine on umati.app means sending its data over MQTT to an outside broker, which is
 data leaving the machine (1n95 and R-SYS-007 exclude telemetry). A hobby or small-shop machine gains visibility at
 trade-fair demos and the umati community's tools; it gains no function.
 
-**Effort: large** (it is OPC UA's effort, plus the guidelines). **Dependencies:** as OPC UA.
+**Recommendation: no OPC UA server of our own (Proposal).** This guide first said "not for us now" without knowing
+umati connect. That changes the picture in one point: umati is now **reachable without writing OPC UA**, through an
+MTConnect adapter plus umati connect (next section). Our own OPC UA server stays not for us.
 
-**Recommendation: not for us now (Proposal)**; it follows OPC UA if that is ever built.
+## umati connect
+
+**What it is.** [umati connect](https://codeberg.org/umati/connect) ("umatiConnect") is a "bidirectional data bridge
+between umati OPC UA for Machine Tools (UA4MT) and MTConnect". It is the result of a research project of the
+VDW-Forschungsinstitut and the IFW (Institute of Production Engineering and Machine Tools) of Leibniz University
+Hannover, kept in the umati organisation on Codeberg. Two separate programs:
+- **`mtc2umati`** (C#, .NET 9): reads an MTConnect agent's XML stream over HTTP (`/current`) and serves the values as an
+  OPC UA server (`opc.tcp://…:5440`) with the OPC 40501-1 Machine Tools model (plus 40001-1, 40001-3, CNC 40502 and
+  ISA-95 job control NodeSets). Three modes: only standard variables; MTConnect-only variables added into the model;
+  or kept in a separate "MTConnect" folder. Validated by connecting reference machines to the VDW umati showcase
+  through umatiGateway (report, as of 2025-06-26).
+- **`umati2mtc`** (Python 3.11): takes the JSON that umatiGateway publishes over MQTT from an OPC UA4MT server, maps it,
+  and sends SHDR to the MTConnect C++ agent (2.5) for MTConnect dashboards.
+
+**Configuration model.** One Excel mapping table (`mapping/mapping.xlsx`, one sheet per vendor) maps MTConnect data
+items to OPC UA nodes; a `config.json` per program names the MTConnect source (address, port, namespace), the sheet,
+the information model (a NodeSet2 XML per machine, made with UaModeller) and the mode. Mandatory OPC UA values with
+no MTConnect source are filled from static values in the table. A new machine means: a NodeSet2 model, a mapping
+sheet, and code in `DataConversion` for special conversions. It is **not a driver or adapter framework**: its machine
+side is only MTConnect (or umatiGateway's MQTT JSON), never a controller. Examples exist for Mazak (MTConnect 1.3) and
+DMG Mori machines.
+
+**Reads only.** Both directions copy state values; neither sends a command to a machine. "Bidirectional" means the two
+translation directions, not control.
+
+**Activity and releases.** Apache-2.0 (README and `LICENSE`); created 2025-09-17 on Codeberg, with history from
+2025-02; one tag `v1.0.0` (2025-10-01), no release entries. The research code was written by three people from
+2025-02 to 2025-09; since then the commits are dependency updates by the umati bot and CI fixes (last 2026-12-14). The
+README calls the scope "limited to OPC UA for Machine Tools"; the report calls `mtc2umati` "prototype software".
+
+**Which side for Curvyo.** Northbound, one step beyond the MTConnect adapter of question candidate 1 B:
+
+```text
+connector --(member client, Status)--> SHDR adapter --> MTConnect agent (cppagent)
+          --> mtc2umati --> OPC UA 40501-1 server --> umatiGateway --> MQTT --> umati.app or a shop's MES
+```
+
+Everything right of the SHDR adapter is off the shelf and run by the shop. It touches `Status` only, through the
+adapter; not the machine config, the canonical job text or hooks.
+
+**What it does not give.** No jobs, no control, no motion; no laser (OPC 40530), plotter or embroidery model: a laser
+would appear as a "machine tool" with many mandatory values static. No Rust code for us to reuse.
+
+**Fit for our machines.** Low to medium, and only for a shop that already runs OPC UA or umati tools. A GRBL mill fits
+the Machine Tools model reasonably; a laser, a plotter or an embroidery machine poorly.
+
+**Effort: small for us, medium for the shop.** For us only the SHDR adapter of candidate 1 B, plus a NodeSet2 model and
+a mapping sheet for a Curvyo machine (no code in umati connect, unless a value needs a conversion). The shop runs three
+more programs (cppagent, `mtc2umati` on .NET 9, and umatiGateway if it wants MQTT or umati.app).
+
+**Dependencies and licence.** None in Curvyo: separate programs. umati connect is Apache-2.0; `mtc2umati` uses the OPC
+Foundation's UA-.NETStandard stack (now MIT) and ClosedXML (MIT); `umati2mtc` uses paho-mqtt, pandas and openpyxl.
+umati is a registered trademark of the VDW, so "umati" in a product name or claim needs their rules.
+
+**Recommendation: watch; adopt as the route to OPC UA and umati only if candidate 1 B is built (Proposal).** It makes
+our own OPC UA server (candidate 1 C) unnecessary for monitoring. Its research-prototype state and its Machine-Tools-only
+model are why it is a route to document, not one to promise.
 
 ## raydriver daemon
 
@@ -225,9 +285,8 @@ while RayForge runs on another computer on the network.
 - **1n95's "Python, so a reference to read and to port from, not a library to link" is out of date for the drivers.**
   raygeo is Rust (MIT, on crates.io, with feature flags to leave out the daemon and Python). For 1n95 slices H to J
   (Ruida, Epilog, xTool) linking raygeo's drivers becomes an option beside porting them. The customer accepted
-  "port" with the 1n95 concept (PR #690), so a change is his: question candidate 3. Its size, its `tokio` stack and
-  the drivers' maturity (Ruida marked buggy, xTool M2 "not yet validated against physical hardware") weigh against
-  linking.
+  "port" with the 1n95 concept (PR #690), so a change is his: question candidate 3, weighed in "Synergies with
+  raygeo" below.
 
 **Fit for the customer's machines.** It covers the same GRBL-family lasers and adds Marlin, Smoothie and Ruida. It has
 no plotter (HPGL, GPGL), no embroidery and no mill dialect handling beyond streaming what it is given.
@@ -242,18 +301,79 @@ to any ported code. The protocol could be implemented without any of their code.
 **Recommendation: neither now; watch (Proposal).** The customer talks to the RayForge author himself (1n95); the
 answer decides the route. Question candidate 2.
 
+## Synergies with raygeo
+
+The customer asked (2026-12-17) whether the 1n95 drivers for Ruida, Epilog and xTool can share work with raygeo now
+that it is Rust. Read as code at commit `2e9e36e` (2026-12-16) of [raygeo](https://github.com/rayforge-org/raygeo).
+
+**What raygeo is, as code.**
+- **One crate** (`raygeo`, about 229,000 lines of Rust, plus a proc-macro helper `prof-macros`). Geometry, sketcher,
+  CAD and image import, tracing, CNC toolpaths, the job model (`Ops`), the machine encoders, the drivers, the daemon
+  and the Python bindings all sit in it. Cargo features remove the Python bindings (`python`), the daemon
+  (`remote-daemon`), mDNS, OS serial ports, host networking and the xTool M2 session. **No feature or crate separates
+  the drivers from the geometry**, and none removes `tokio`.
+- **Devices and transports.** GRBL (and a simple GRBL), Marlin, Smoothieware, OctoPrint, ESP3D and FluidNC; **Ruida**
+  over UDP, TCP and USB (`src/driver/ruida/`, 3,381 lines); **Epilog** as an LPD print job, a PCL5 body with PJL
+  envelope, raster part and HPGL vector part (`src/driver/epilog/` 718 lines, encoder `src/ops/convert/epilog.rs` 941);
+  **xTool D1** over its HTTP API with WebSocket job events (1,392); **xTool M2** over TLS WebSocket (1,088, "not yet
+  validated against physical hardware" in the README). Ruida's job encoder is `src/ops/convert/ruida.rs` (914).
+- **Encoding against I/O.** The Ruida wire codec (`src/driver/ruida/codec.rs`, 2,063 lines: rpascript commands, 7-bit
+  packing, the swizzle, checksums, reply framing; a port of the Ruida Protocol Analyzer's tables) is pure `std`, with
+  no async, socket, thread or clock. The Ruida and Epilog **job encoders** are pure too, but they take raygeo's own job
+  type `Ops` (with its `State`, `MoveCmd`, `SectionType`), not a neutral one. Sessions and transports are `async` on
+  `tokio` and dial through one "connector seam" (`driver::core::connector`). raygeo's CI checks
+  `wasm32-unknown-unknown` with `--no-default-features`.
+- **Tests.** No Rust `#[test]` in `src/`: all tests are Python (pytest) through the bindings, against emulators. Ruida
+  has golden files (`tests/driver/ruida/golden/`: `job.rds`, `job.hex`, `live.*`, `transcript.cglu`), described as
+  the encoder's transcript and the analyzer's wire bytes; not stated as captures of a real controller.
+- **Dependencies.** `cargo metadata` (resolution only, nothing built): 262 crates in the normal tree with default
+  features, **227 with `--no-default-features`**, `tokio`, `rayon`, `nalgebra`, font and PDF crates among them. Every
+  licence is permissive or offers a permissive choice; the ones a policy must allow are MPL-2.0 (`serialport`, already
+  allowed in Curvyo's `deny.toml`), `Apache-2.0 AND ISC` (`ring`, default features only), and two dual licences taken
+  as MIT (`unescaper` MIT OR GPL-3.0-only, `r-efi`). `cargo deny` itself was not run.
+- **API stability.** 75 versions on crates.io from 1.68.0-beta1 (2026-10-31) to 2.9.3 (2026-12-10), about eleven a
+  week; 2.0.0 on 2026-11-27 when raydriver was merged in. No changelog file; 115 commits since 2.0.0, none marked as
+  breaking. The API is Python-first (types stubbed for Python, Rust docs thin).
+- **People and rules.** Almost every commit since 2026-06 is by one author, Samuel Abels (RayForge's author); a bus
+  factor of one. MIT licence with a `NOTICE` for adapted code; no CLA or DCO found (no `CONTRIBUTING` file; 4 of the
+  last 50 commits carry a sign-off).
+
+**The options, against our rules (CLAUDE.md §5, §6; bkdk: writers in `curvyo/machine-formats`).**
+
+| | What | For | Against |
+|---|---|---|---|
+| A | **Port**, as 1n95 says: job formats into the formats crate (`*-core`, pure, wasm32), device links into a connector `-io` crate; S-RF1 attribution | fits every rule; our tests and goldens; no new tree; we choose what to take | we write and keep about 3,000 to 5,000 lines; fixes do not flow back by themselves |
+| B | **Depend on raygeo** from a connector `-io` crate | their fixes arrive with a bump | 227 crates for a few thousand lines; `tokio` into a connector that has none; the encoders need their `Ops`, so a second job model beside bkdk's job types and a conversion into it; in a `-core` crate it would bring threads (`rayon`) and an async runtime, against §6; eleven releases a week to follow; tests only in Python |
+| C | **Share below the code**: protocol notes, their analyzer's capture format (JSONL) and emulator outputs as reference for our golden files, fixes and captures sent upstream | cheap; useful in any case; helps both | not shared code |
+| D | **Ask the author to split** the encoders and codecs into a small pure crate both projects use (std only, no `tokio`, a neutral job input) | one place for the protocol knowledge, as the customer wishes | needs his interest; the hard part is a neutral job type that is neither raygeo's `Ops` nor ours |
+
+**What would have to be true for B:** the drivers reachable without the geometry (a crate of their own, or a feature
+that also drops `tokio` and `rayon`); Rust-level tests and goldens; a release line with semver discipline and a
+changelog; more than one maintainer, or an acceptable fork plan. Today none of the four holds.
+
+**What would have to be true for D:** the author wants it; the split crate takes a small neutral job description (moves,
+power, speed, layers) and returns bytes, with no I/O, no async and no clock, builds for `wasm32-unknown-unknown` and
+carries the golden files as Rust tests; it is MIT or MIT OR Apache-2.0 and released by tag with semver. Then the
+formats crate depends on it for Ruida and Epilog, and only the device links stay ours.
+
+**Recommendation (Proposal): A with C now, D offered.** Port as 1n95 says, take raygeo's Ruida codec and Epilog
+encoder as the reading source, use C from the first day (their emulator and analyzer to make reference byte streams,
+checked against real controllers before they become goldens; fixes and captures sent upstream). Put D to the author
+in the customer's own talk with him (1n95); if he agrees, D replaces A for the encoders. B only if raygeo is split
+first, which is D. Question candidate 3.
+
 ## Comparison
 
-| | OPC UA | MTConnect | umati | raydriver daemon |
-|---|---|---|---|---|
-| Kind | protocol and information models | read-only reporting standard | community and brand for OPC UA companion specs | a project's remote machine driver |
-| Direction for Curvyo | northbound (southbound only for industrial CNCs, state only) | northbound | northbound | both: a competitor to the connector |
-| Carries jobs or motion | job orders (40001-3), no motion, no G-code | no | as OPC UA | yes: G-code jobs, jog, home |
-| Touches | `Status`, `Welcome`, service tasks, database entry | `Status` | as OPC UA | the whole protocol; dialect and config ownership (bkdk) |
-| Fit for hobby and small shop | low | medium (small shops with monitoring) | low | high overlap |
-| Effort | large | small | large | medium for either link |
-| Licence | Rust crates MPL-2.0 | agent Apache-2.0; model AMT copyright | standards free of fee; tools Apache-2.0 and MPL-2.0 | MIT |
-| Recommendation (Proposal) | watch; bridge later on demand | adapter later, as a member client | not for us now | neither now; watch |
+| | OPC UA | MTConnect | umati | umati connect | raydriver daemon |
+|---|---|---|---|---|---|
+| Kind | protocol and information models | read-only reporting standard | community and brand for OPC UA companion specs | research bridge MTConnect ↔ OPC UA Machine Tools | a project's remote machine driver |
+| Direction for Curvyo | northbound (southbound only for industrial CNCs, state only) | northbound | northbound | northbound, behind an MTConnect adapter | both: a competitor to the connector |
+| Carries jobs or motion | job orders (40001-3), no motion, no G-code | no | as OPC UA | no | yes: G-code jobs, jog, home |
+| Touches | `Status`, `Welcome`, service tasks, database entry | `Status` | as OPC UA | `Status`, through the adapter | the whole protocol; dialect and config ownership (bkdk) |
+| Fit for hobby and small shop | low | medium (small shops with monitoring) | low | low to medium (mills; lasers poorly) | high overlap |
+| Effort | large | small | large | small for us beyond the adapter; medium for the shop | medium for either link |
+| Licence | Rust crates MPL-2.0 | agent Apache-2.0; model AMT copyright | standards free of fee; tools Apache-2.0 and MPL-2.0 | Apache-2.0 (C#, Python) | MIT |
+| Recommendation (Proposal) | watch; bridge later on demand | adapter later, as a member client | no OPC UA server of our own; reachable through umati connect | watch; the route to OPC UA and umati if 1 B is built | neither now; watch |
 
 ## Question candidates
 
@@ -262,11 +382,13 @@ For the lead to put to the customer when it fits; ids are given when asked. None
 **Question candidate 1: northbound reporting to shop systems.** Should a Curvyo-connected machine report its state to
 shop software?
 - A: not now.
-- B: an MTConnect SHDR bridge as a separate program that pairs as a member client, after 1n95 slice B (small).
+- B: an MTConnect SHDR bridge as a separate program that pairs as a member client, after 1n95 slice B (small). With
+  umati connect run by the shop, the same bridge also reaches OPC UA (Machine Tools model) and umati.
 - C: an OPC UA server for the machine (40001-1 plus 40530 or a 40501-1 subset; large; feeding umati.app on top would be
   data leaving the machine and a decision of its own).
 
-Recommendation A until a user asks; B first when one does. Default if unanswered: A.
+Recommendation A until a user asks; B first when one does (umati connect makes C unnecessary for monitoring). Default
+if unanswered: A.
 
 **Question candidate 2: how RayForge and the Curvyo connector relate.**
 - A: neither speaks the other's protocol; watch, and wait for the customer's talk with the RayForge author.
@@ -280,11 +402,15 @@ Recommendation A, with D as the route if the author is interested. Default if un
 
 **Question candidate 3: RayForge's driver code for 1n95 slices H to J (Ruida, Epilog, xTool).** Only when slice H is
 scheduled.
-- A: port from RayForge's code with the S-RF1 attribution, as 1n95 says.
-- B: link the `raygeo` crate's drivers (MIT, Rust) with default features off.
+- A: port from raygeo's code with the S-RF1 attribution, as 1n95 says, plus sharing below the code (protocol notes,
+  reference byte streams from their emulator and analyzer, fixes and captures sent upstream).
+- B: depend on the `raygeo` crate from a connector `-io` crate (227 crates even without default features, `tokio`,
+  their own job type).
+- C: ask the RayForge author to split the encoders and codecs into a small pure crate both projects use; until he
+  agrees, A.
 
-Recommendation A (one stack, no `tokio` driver layer beside the connector's own; their Ruida and xTool code is marked
-buggy or unvalidated). Default if unanswered: A.
+Recommendation C, which means A now and a shared crate if the author wants one (see "Synergies with raygeo"). Default
+if unanswered: A.
 
 ## Not verified
 
@@ -306,6 +432,15 @@ buggy or unvalidated). Default if unanswered: A.
 - raydriver: whether `rayforge-org/rayforge` and `barebaric/rayforge` (1n95's source) are the same repository moved;
   the full message fields of protocol version 1; how safety limits work inside a hosted session; which machines it has
   been run against.
+- umati connect: not run. Whether `mtc2umati` reads an agent that serves MTConnect 2.x (its examples use the 1.3
+  namespace); whether its OPC UA server has security beyond the defaults in `umatiConnect.Server.Config.xml`; who
+  maintains it now (the bot updates dependencies; no human commit since 2026-06-24); whether a laser model under OPC
+  40530 is planned; the VDW's rules for the "umati" trademark.
+- raygeo: not built and not run; `cargo deny` not run on its tree (licences from `cargo metadata` only); whether its
+  Ruida goldens match a real controller; how complete each device driver is beyond its size and its Python tests;
+  whether any recent release broke the Rust API (no changelog; commit subjects only); whether the author would split a
+  pure crate; the line estimate for a port (3,000 to 5,000) is from the sizes of the codec, encoders and transports,
+  not from a plan.
 - Every state mapping above is a proposal, not checked against a running agent, client or dashboard.
 
 ## Sources
@@ -320,11 +455,18 @@ buggy or unvalidated). Default if unanswered: A.
 - MTConnect: [model.mtconnect.org](https://model.mtconnect.org/),
   [MTConnectStreams 2.0 schema](https://schemas.mtconnect.org/schemas/MTConnectStreams_2.0.xsd),
   [cppagent](https://github.com/mtconnect/cppagent).
+- umati connect: [codeberg.org/umati/connect](https://codeberg.org/umati/connect) (README, `LICENSE`,
+  `documentation/umatiConnect_Report.md`, `mtc2umati/mtc2umati/config.json`, `mtc2umati.csproj`, commit history and tags
+  through the Codeberg API); [UA-.NETStandard](https://github.com/OPCFoundation/UA-.NETStandard) (licence).
 - umati: [umati.org](https://umati.org/), [partners](https://umati.org/partners/),
   [VDW on umati](https://vdw.de/en/technology-and-standardization/umati-universal-machine-technology-interface),
-  [github.com/umati](https://github.com/umati), [umati.app](https://umati.app).
+  [codeberg.org/umati](https://codeberg.org/umati), [github.com/umati](https://github.com/umati) (mirrors),
+  [umati.app](https://umati.app).
 - Rust OPC UA: [async-opcua](https://github.com/FreeOpcUa/async-opcua), [opcua](https://github.com/locka99/opcua),
   [open62541 bindings](https://github.com/HMIProject/open62541).
 - raydriver: [rayforge-org/raydriver](https://github.com/rayforge-org/raydriver) (README, `docs/daemon.md`),
   [rayforge-org/raygeo](https://github.com/rayforge-org/raygeo),
   [RayForge](https://github.com/rayforge-org/rayforge) (README, `website/docs/machine/remote.md`).
+- raygeo as code: [rayforge-org/raygeo](https://github.com/rayforge-org/raygeo) at `2e9e36e` (`Cargo.toml`,
+  `Cargo.lock`, `src/driver/`, `src/ops/convert/`, `tests/driver/`, `docs/wasm.md`, `NOTICE`, `AGENTS.md`, history);
+  [crates.io versions](https://crates.io/crates/raygeo/versions).
