@@ -76,7 +76,7 @@ test("no other caller of InlinePickList passes the new group, symbol or chosen-r
     const calls = text.split("<InlinePickList").slice(1);
     for (const call of calls) {
       const head = call.split("/>")[0];
-      const studio = /\/(QrContentGroup|QrEntriesRow)\.tsx$/.test(file.pathname);
+      const studio = /\/(QrContentGroup|QrEntriesRow|AddPagePlus|PageLabelControls)\.tsx$/.test(file.pathname);
       if (!studio) {
         assert.ok(!/\b(group|selected|listClassName):/.test(head), `${file.pathname} draws the new rows`);
         assert.ok(!/\blistClassName=/.test(head), `${file.pathname} sets the list class`);

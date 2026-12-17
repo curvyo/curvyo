@@ -11,6 +11,7 @@ import { SMALL_GLYPH } from "@/components/ui/looks";
 import { type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import type { AddPageSource } from "@/components/AddPagePlus";
+import type { PageLabelActions } from "@/components/PageFrames";
 import { PageFrames } from "@/components/PageFrames";
 import { FixtureLabels } from "@/components/FixtureLabels";
 import { PickOverlay } from "@/components/PickOverlay";
@@ -89,6 +90,8 @@ interface CanvasProps {
   onToggleToolpathView?: (page: string) => void;
   /** The Add page plus at the next page's place (`specs/7v46-add-page-plus`). */
   addPage?: AddPageSource;
+  /** The machine button, Rename and Delete of the page labels (`specs/7v46-add-page-plus`). */
+  pageLabels?: PageLabelActions;
 }
 
 /**
@@ -115,6 +118,7 @@ export function Canvas({
   onToggleOperationsView,
   onToggleToolpathView,
   addPage,
+  pageLabels,
 }: CanvasProps) {
   const penCue = usePenCue(editor);
   // The Focus point mode (`specs/0118` W57): a primary click sends a go to point and selects
@@ -361,7 +365,7 @@ export function Canvas({
         />
 
       </NodeContextMenu>
-      {showPageFrames && <PageFrames getSession={editor.getSession} dropTarget={editor.moveBadges.dropTarget} onToggleOperationsView={onToggleOperationsView} onToggleToolpathView={onToggleToolpathView} addPage={addPage} />}
+      {showPageFrames && <PageFrames getSession={editor.getSession} dropTarget={editor.moveBadges.dropTarget} onToggleOperationsView={onToggleOperationsView} onToggleToolpathView={onToggleToolpathView} addPage={addPage} labels={pageLabels} />}
       {showPageFrames && <PlacedPageTags getSession={editor.getSession} />}
       {showPageFrames && <FixtureLabels getSession={editor.getSession} />}
       {showPageFrames && <PickOverlay getSession={editor.getSession} />}
