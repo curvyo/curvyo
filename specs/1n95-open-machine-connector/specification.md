@@ -160,6 +160,9 @@ about page already use) lists RayForge, `raygeo` and `ruida-pa` with their MIT t
 files in its review guide; the MIT notice stays in files that are ported and later changed. No RayForge text enters the
 CC0 database repository.
 
+RayForge's own remote path, the raydriver daemon (`rayforge-org/raydriver` archived; it lives on in `rayforge-org/raygeo`, Rust, MIT), and how it compares with
+this connector: [connector-neighbour-standards.md](../../docs/guides/connector-neighbour-standards.md) (2026-12-17).
+
 ## Slices (ordered)
 
 A slice is one PR the customer can try end to end. Invisible parts are commits on the same branch.
