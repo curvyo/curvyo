@@ -5,8 +5,8 @@ Concept decisions, 2026-12-15, architect. Every one is **needs-customer** and **
 [specification.md](specification.md).
 
 Revised 2026-12-16 by the lead after the customer's answers (v003, j9h1, w2m7, ph7q, 2sqz, ete8) and two reviews, and
-2026-12-17 by the architect after the spike and Frage mhd0 B. Each decision below is the current one; what each
-revision changed is in git history.
+2026-12-17 by the architect after the spike and Frage mhd0 B, and again on 2026-12-17 after Frage 3drq C (C7 new; C3
+and C5 amended). Each decision below is the current one; what each revision changed is in git history.
 
 Builds on or touches:
 - [0035](../../docs/adr/0035-machine-connector-protocol.md): the protocol; a job is text.
@@ -20,7 +20,16 @@ Builds on or touches:
 - [5wxg](../../docs/adr/5wxg-machine-database-in-connector-core-synchronised-by-release.md): unchanged; the database gains
   the dialect key and the outputs as data.
 - [e7py](../../docs/adr/e7py-open-connector-protocol.md): the format `rs274ngc`, the block-keyed change plan and the
-  machine config message are minor additions.
+  machine config messages are minor additions.
+- [0038](../../docs/adr/0038-machine-profile-records.md) and
+  [0039](../../docs/adr/0039-machine-profile-copy-in-the-project-file.md): the profile record and its page copy; for a
+  connected machine they hold a copy of the connector's config (C7).
+- [hg07](../../docs/adr/hg07-program-lines-in-the-machine-profile.md),
+  [5r7c](../../docs/adr/5r7c-tool-change-description-sequence-and-tool-length.md),
+  [qyhc](../../docs/adr/qyhc-atc-sequence-and-tool-change-pane.md): program lines, tool-change and changer descriptions
+  in the profile record; their home moves to the connector for a connected machine (C7, notes needed in slice 1b).
+- [rgmg](../../docs/adr/rgmg-linuxcnc-live-controller-and-file-settings-sources.md): decision 5's `file_base` rule,
+  reused for the config's `base`.
 
 ## C1: Split at the writer, not at the generator (needs-customer, Fragen v003, ete8)
 
@@ -111,8 +120,9 @@ Options:
 - The moved code is relicensed as the connector's (MIT OR Apache-2.0, 72h7 decision 3) **(Proposal)**. The authorship
   check of 2026-12-15 over `cnc-core/src/gcode` and `laser-core/src/job_write*` gives one human author plus AI
   co-authors.
-- Three ages, three numbers: the canonical version in the E1 line, the crate's release tag (pinned by the app, reported
-  by the connector) and the database `schema` (ADR 5wxg). No fourth number.
+- Four ages, four numbers: the canonical version in the E1 line, the crate's release tag (pinned by the app, reported
+  by the connector), the database `schema` (ADR 5wxg) and the machine config's `format` (C7). The fourth was added on
+  2026-12-17 with Frage 3drq C: a config the connector stores outlives a build, so it must say what it holds.
 - Dialect keys name one writer each: `mill-<dialect>`, `laser-grbl`, `laser-grblhal`. A key the linked crate does not
   know is refused with "needs a newer Curvyo" (or connector) at export and at send; no fallback to another dialect.
 
@@ -120,8 +130,8 @@ Options:
 - A dialect fix costs a PR there, a tag and a bump in the app and in the connector; version negotiation (e7py) makes the
   order free.
 - Curvyo's export depends on a crate it does not own. This is the same trade as vectrace.
-- The machine config is a type of the crate that app and connector share. Whose copy the connector translates with is
-  open (spec, "What lives where"); proposal: the app pushes it per machine.
+- The machine config is a type of the crate that app and connector share. The connector holds it and translates with
+  it (C7).
 
 ## C4: Outputs are logical `M62` to `M68` in a job and a message outside one (needs-customer, Frage 2sqz)
 
@@ -170,8 +180,8 @@ Options:
 
 Options:
 - **A. Everything in one slice with live LinuxCNC jobs; dialect text stays accepted (chosen).** In that slice the writers
-  move, the format `rs274ngc` is added, the app sends canonical text to every G-code controller and the change plan is
-  keyed by blocks.
+  move, the format `rs274ngc` is added and the change plan is keyed by blocks; the app sends canonical text to every
+  migrated machine from slice 1b on (amendment below).
 - B. Move the writers and add the format now, before any second controller. Lost: an invisible PR (CLAUDE.md §4).
 - C. Curvyo keeps dialect text for GRBL and sends canonical only to the others. Lost: Frage mhd0 B chose one format for
   Curvyo's jobs.
@@ -181,8 +191,13 @@ Options:
 **Decision.**
 - `SubmitChangePlan` gains block keys as a minor addition.
 - Dialect text stays accepted as the format `gcode`: per controller kind, in that controller's own dialect, never
-  translated, checked by the existing line rules and restarted like translated text. Curvyo itself no longer sends it
-  once slice 1 lands.
+  translated, checked by the existing line rules and restarted like translated text.
+- Amended 2026-12-17 (Frage 3drq C, **Proposal**): Curvyo sends canonical text only to a machine whose connector holds
+  a machine config (C7), and dialect text written by the crate from its profile to every other. No connector holds one
+  before slice 1b, so in slice 1 Curvyo's own jobs stay dialect text and keep their header lines and change
+  descriptions; from slice 1b on Curvyo sends canonical text to every migrated machine. A connector holding no config
+  translates canonical text from other senders with its controller kind's defaults. The end state is still Frage
+  mhd0 B; only the order changes.
 
 **Consequences.**
 - Two inputs in the connector (canonical and dialect text), one restart path.
@@ -219,3 +234,58 @@ Options:
 - No promise of one interpreter for every controller.
 - The candidate/released distinction and the rules are the connector's, per controller kind and job mode, outside the
   canonical form.
+
+## C7: The connector owns the machine config it translates with (needs-customer, Frage 3drq C)
+
+**Context.**
+- With Frage mhd0 B the connector translates every G-code job, Curvyo's too, so it needs the values the translator
+  reads: dialect key, tool-change strategy and its numbers, output map, header and footer lines, "home first", peck
+  re-entry, and an `S` maximum where the controller reports none.
+- Today these values are the app's: the profile record and its page copy hold the program lines (ADR hg07), the
+  tool-change description (5r7c) and the changer (qyhc), as dqvc features in the project. 3q0n S3-C8 says editing them
+  involves no connector write.
+- The protocol already serves shared connector data to every client: `GetAddons` and `GetServiceTasks` are any paired
+  client's, push on change, and are written by owners. `GetConfig` and `ApplyConfig` are an owner's and replace all of
+  `connector.toml` (`access.rs`, `message.rs`). A connector serves one controller today; 0177 (Draft) adds several.
+
+Options:
+- A. The app pushes a config built from its profile, per machine. Lost: two clients on one machine push two configs
+  and the last one wins unseen; a foreign program works only where Curvyo set the machine up.
+- B. Every job carries its config. Lost: a foreign program must know heights and the `S` maximum; every job repeats
+  them.
+- **C. The connector holds the config, every client reads it there, owners edit it there (chosen, customer
+  2026-12-17).**
+
+**Decision.**
+- For a machine connected through a connector, the connector is the home of its machine config. Two clients on one
+  machine see one config; that is the reason for C.
+- The config is a type of the formats crate with its own `format` number, read 1 to N, written at the lowest format
+  that holds it, an unknown field refused, never dropped; a connector keeps a newer stored config untouched and
+  translates nothing with it (spec, "Versions") **(Proposal)**.
+- Values the controller reports (travel, `$30`, laser mode, rapid, acceleration) stay out of the config and keep coming
+  through `Welcome` and `SettingsRead`; the config has an `S` maximum only for a kind that reports none, so 3q0n S1-C12's
+  one value stands **(Proposal)**.
+- Three messages on the `GetServiceTasks` pattern **(Proposal)**: `GetMachineConfig` (any paired client; push on every
+  change), `MachineConfig { config, base }`, `SetMachineConfig { config, base }` (owner; `admin.log`; refused with
+  `InvalidConfig` and the field for a position or number only, never for a header or footer line (3q0n S3-C2), or
+  with a new code `ConfigChanged` when `base` is stale, the `file_base` rule of rgmg).
+  Stored in the state directory, not in `connector.toml`. Keyed per machine when 0177 lands.
+- The app keeps a copy in the profile record for download. When connected, the connector's config replaces the copy
+  without asking; offline, a connected machine's copy is read-only, so no edit is lost; download from it never blocks.
+  A machine without a connector keeps its config in the profile as today (Frage w2m7 A).
+- Owners edit, members read (3q0n Frage qytx B). Not lockable.
+- Migration is slice 1b, not slice 1: at the first connect an owner's app offers its profile once; when the connector
+  already holds a different config the owner picks, the connector's being the default. Until a machine is migrated,
+  Curvyo sends it dialect text from the profile (C5 amendment).
+
+**Consequences.**
+- Revises accepted behaviour of 3q0n in slice 1b: S3-C1, S3-C2, S3-C3, S3-C6, S3-C7, S3-C8, S7-C1, S7-C2, S7-C4,
+  S7-C24, S7-C25, S9-C1, S9-C3, S9-C4, S9-C22 (spec, "Machine config"). 3q0n is amended in slice 1b's PR.
+- ADRs hg07, 5r7c and qyhc get a note in slice 1b: for a connected machine the record holds a copy. ADRs 0038 and 0039
+  keep their mechanism; the dqvc features `laser.program_lines`, `cnc.program_lines`, `cnc.tool_change` and
+  `cnc.tool_changer` stay, so project files and `format_version` do not change.
+- 1n95's "the profile is the maker's intent" is narrowed to the generators; its row 5 (the connection) points the same
+  way and stays its own decision.
+- C3 gains a fourth version number; e7py gains three messages and one error code as minors.
+- The app's checks that need the page (a change route against the fixtures, 3q0n S9-C3, S9-C4) run on the copy before
+  send; the connector checks only what it knows (positions against its travel).
