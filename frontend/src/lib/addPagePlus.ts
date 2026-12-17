@@ -27,27 +27,58 @@ export const PLUS_COARSE_PX = 48;
 /** Under this many pixels the plus is not drawn, so it never covers a neighbour page (§1.1). */
 export const PLUS_MIN_PX = 24;
 
+/** The plus keeps this many pixels from the page before its slot. */
+export const PLUS_GAP_PX = 8;
+
 /** Where and how large the plus is drawn, `null` when it is not: `min(40 px, the slot's shorter
- * side)`, hidden under 24 px and when the slot lies outside the view (`0098` §5 for the rule). */
+ * side)`, hidden under 24 px (`0098` §5 for the rule). `before` is the screen x of the right edge
+ * of the page the slot follows in its row (the slot's own x for none): the plus may sit in the
+ * gap after that page, so at a zoom where the slot lies past the view's right edge it stays
+ * beside the last page (customer 2026-12-17: "next to the page"). Hidden when neither the gap nor
+ * the slot is in view. */
 export function plusBox(
   slot: AddPageSlot | null,
   coarse: boolean,
   view: { width: number; height: number },
+  before: number = slot?.screenX ?? 0,
 ): { left: number; top: number; size: number } | null {
   if (slot === null) return null;
   const size = Math.min(coarse ? PLUS_COARSE_PX : PLUS_PX, slot.screenWidth, slot.screenHeight);
   if (!(size >= PLUS_MIN_PX)) return null;
+  const slotEnd = slot.screenX + slot.screenWidth;
+  const low = Math.min(before + PLUS_GAP_PX, slot.screenX);
   const outside =
-    slot.screenX + slot.screenWidth <= 0 ||
-    slot.screenY + slot.screenHeight <= 0 ||
-    slot.screenX >= view.width ||
-    slot.screenY >= view.height;
+    slotEnd <= 0 || slot.screenY + slot.screenHeight <= 0 || low >= view.width || slot.screenY >= view.height;
   if (outside) return null;
   return {
-    left: slot.screenX + (slot.screenWidth - size) / 2,
-    top: slot.screenY + (slot.screenHeight - size) / 2,
+    left: Math.max(low, Math.min(centredInView(slot.screenX, slotEnd, view.width, size), view.width - size, slotEnd - size)),
+    top: Math.max(slot.screenY, Math.min(centredInView(slot.screenY, slot.screenY + slot.screenHeight, view.height, size), view.height - size, slot.screenY + slot.screenHeight - size)),
     size,
   };
+}
+
+/** The start of a `size` box centred in the part of `[start, end]` inside `[0, view]`; the view's
+ * far edge when that part is empty (the range lies past it). */
+function centredInView(start: number, end: number, view: number, size: number): number {
+  const low = Math.max(start, 0);
+  const high = Math.min(end, view);
+  return high > low ? (low + high - size) / 2 : view - size;
+}
+
+/** The right edge of the page `slot` follows in its row: the largest right edge left of the slot
+ * among the pages beside it; the slot's own x for none. */
+export function edgeBefore(
+  slot: AddPageSlot | null,
+  pages: { screenX: number; screenY: number; screenWidth: number; screenHeight: number }[],
+): number {
+  if (slot === null) return 0;
+  let edge = -Infinity;
+  for (const p of pages) {
+    const right = p.screenX + p.screenWidth;
+    const beside = p.screenY < slot.screenY + slot.screenHeight && p.screenY + p.screenHeight > slot.screenY;
+    if (beside && right <= slot.screenX + 0.5 && right > edge) edge = right;
+  }
+  return edge === -Infinity ? slot.screenX : edge;
 }
 
 /** The glyph size of a plus of `size` px: 24, or 20 under 32 px, 16 under 28 px. */

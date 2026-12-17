@@ -13,7 +13,7 @@ import { KindChip } from "@/components/KindChip";
 import { pagesTick, perfPagesCommitted, perfPagesTick, perfRender, perfStart } from "@/lib/perfProbe";
 import { watchSession } from "@/lib/sessionWatch";
 import { AddPagePlus, type AddPageSource } from "@/components/AddPagePlus";
-import { readSlot } from "@/lib/addPagePlus";
+import { edgeBefore, readSlot } from "@/lib/addPagePlus";
 /** Screen-sized page chrome above the un-clipped drawing. Geometry comes from Rust. */
 export function PageFrames({
   getSession,
@@ -149,6 +149,7 @@ export function PageFrames({
         <AddPagePlus
           slot={readSlot(slotJson)}
           view={size}
+          before={edgeBefore(readSlot(slotJson), pages)}
           activeId={pages.find((page) => page.active)?.id ?? ""}
           source={addPage}
         />
