@@ -627,6 +627,9 @@ no longer one: the formats crate has a repository of its own, and the connector 
 
 **785t** (PR #697): see point 4. No camera word in G-code.
 
+**Neighbouring standards**: OPC UA, MTConnect, umati and RayForge's raydriver daemon, and where each would meet the
+connector, are in [connector-neighbour-standards.md](../../docs/guides/connector-neighbour-standards.md) (2026-12-17).
+
 ## Customer questions
 
 **Frage v003 (SCOPE): How far does the "canonical interface" go? Answered B, then made precise by Frage ete8 A (customer, 2026-12-16): all writers of all families, not the generators.**
