@@ -38,7 +38,7 @@ As a maker placing a photo on a laser page I want to see the picture move under 
 
 ### Adding
 
-10. Given the picker, when the maker picks Drawing, then a drawing page "Page N" exists at the slot of criterion 1, with the size of the last drawing page, as `0098` criterion 2. Picking Sketch gives "Sketch N" as criterion 3 of `0098`. Picking Laser gives "Laser N" with the machine profile chosen under Frage b84g, as criterion 4 of `0098`. The command is the existing `add_page_of_kind` (`curvyo-editor-wasm/src/session/pages.rs`); the plus adds no second way to create a page.
+10. Given the picker, when the maker picks Drawing, then a drawing page "Page N" exists at the slot of criterion 1, with the size of the last drawing page, as `0098` criterion 2. Picking Sketch gives "Sketch N" as criterion 3 of `0098`. Picking Laser gives "Laser N" with the machine profile chosen under Frage b84g (decided A: the machine last picked), as criterion 4 of `0098`. The command is the existing `add_page_of_kind` (`curvyo-editor-wasm/src/session/pages.rs`); the plus adds no second way to create a page.
 11. Given a kind whose page has another size than the last page (a laser page of 400 x 300 mm after an A4 drawing page), then the new page starts at the plus's slot origin, as `add_page_origin` computes for its own size: the page may start at a different position than the plus centre, and never overlaps a neighbour (`0109`).
 12. Given a page added from the plus, then one undo removes it (with a laser page's machine data) and one redo restores it: a single history step named "Add page", "Add sketch page" or "Add laser page", as in `0098` criteria 2 to 4.
 13. Given a page added from the plus, then it is the active page, the tools and tabs follow its kind in the same frame (`0098` criterion 8), the page list marks it, and focus lands on its row as the panel's Add does. The view does not jump: pan and zoom stay as they were (tolerance 0), unless the new page lies outside the view, then it is brought into view (the customer clicked a point on screen and expects to see the result; Proposal).
@@ -81,6 +81,7 @@ Plus, for request 1: the Add page code is `PagesBlock.tsx` and `AddPageGroup.tsx
 - C: The plus opens the panel's Add page group with the Kind preselected (no canvas picker).
 - Recommendation: A (fewest clicks; same rule as `0098` criterion 4 "last pick").
 - Default if unanswered: A.
+- **Decided: A** (customer, 2026-12-17).
 
 ## Out of scope
 

@@ -1,6 +1,6 @@
 # Plan: Add page plus and the image drag on a laser page (7v46)
 
-Branch `story/add-page-plus`. Decisions: `adrs.md`; look: `ux-notes.md`. Frage b84g: default A.
+Branch `story/add-page-plus`. Decisions: `adrs.md`; look: `ux-notes.md`. Frage b84g: decided A (customer, 2026-12-17).
 
 ## Affected crates and modules
 
