@@ -32,12 +32,15 @@ Part C, rework after the customer's feedback of 2026-12-17 (criteria 1, 2, 4, 5,
 6 to 8 replaced by 29 to 34; Frage cgkx A; `ux-notes.md` wins over the criteria text where they differ):
 - [x] C1 (5, 36, 51) `Session::show_add_page_slot` (view change only, no history step) and its wasm call; Rust
   tests in `acceptance_7v46_slot.rs`.
-- [ ] C2 (1, 2, 4, 29, 30, 36) `addPagePlus.ts`: 64/72 px plus, `plusLayout` (plus and list block, room rule,
-  hide whole), unit tests.
-- [ ] C3 (32, 37, 39, 40) `shownMachine` (stored per kind, then chosen, then first), key
-  `curvyo.addPage.machine.<kind>` shared by `AddPageGroup`; unit tests.
-- [ ] C4 (29 to 39, 51, 10, 14) `AddPagePlus.tsx` without Radix: plus, list, roving Tab stop, machine line with
-  `InlinePickList`.
+- [x] C2 (1, 2, 4, 29, 30, 36) `addPagePlus.ts`: 64/72 px plus; `plusLayout` returns the plus and, with room, the
+  232 px box (`boxHeight` = 8 + P + 6 + min(n, 10) x r + 8, room rule, top-left placement clamped into the
+  part of the slot in view, hide whole); unit tests. Reworked 2026-12-17 to the approved mockup.
+- [x] C3 (29, 32, 38, 39, 51) `buildRows` (Drawing, Sketch, one row per configured machine, kind order, no row
+  for a kind without machines) and `rememberedRow` (exact row, else the kind's first row, else Drawing);
+  key `curvyo.addPage.row` (kind + machine); `curvyo.addPage.machine.<kind>` removed, `AddPageGroup` back
+  to `main` except the exported kind key; unit tests.
+- [x] C4 (29 to 39, 51, 10, 14) `AddPagePlus.tsx` without Radix: box with the plus, flat scrolling row list
+  (10 rows at most), roving Tab stop, one press adds.
 - [ ] C5 (41, 46) `labelControls` pure function (hide order of UX notes §7.2), unit tests.
 - [ ] C6 (41 to 49) page label: machine button, Rename, armed Delete (`useDeleteArm`), read-only text only.
 - [ ] C7 (all, browser) smoke check in the headless browser.
@@ -56,8 +59,8 @@ and `npx tsc -b --noEmit`. Criteria 15, 16: no export or format code is touched.
 | 23 | `image_adjust/look_tests.rs::a_drag_keeps_the_adjusted_look_*` |
 | 2, 3 | `tests/acceptance_7v46_slot.rs` (1 to 14 pages, wrap, delete) |
 | 20 | `tests/acceptance_7v46_budget.rs` (nightly; asserts in release) |
-| 1, 2, 4, 29, 30, 36 (layout) | `frontend/tests/addPagePlus.test.ts` |
-| 32, 33 (rules), 37, 39, 40 | `frontend/tests/addPagePlus.test.ts` |
+| 1, 2, 4, 29, 30, 36 (layout, box height, room rule) | `frontend/tests/addPagePlus.test.ts` |
+| 29, 32, 38, 39, 51 (row list, order, remembered row) | `frontend/tests/addPagePlus.test.ts` |
 | 5, 36, 51 (view) | `tests/acceptance_7v46_slot.rs::criteria_5_and_36_*` |
 | 41, 46 (hide order) | `frontend/tests/pageLabelControls.test.ts` |
 | 31, 33 to 35, 38, 42 to 45, 47 to 49 | browser smoke check (see report) |
