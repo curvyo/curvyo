@@ -305,7 +305,12 @@ impl<'a> State<'a> {
                 feed,
             } => {
                 let feed = feed.map(|f| f.0);
-                let [x, y, z] = axes(to).map(|v| v.unwrap_or(0.0));
+                // An axis the target leaves out stays where the head is (a foreign text may leave
+                // out Z; Curvyo's moves always name all three).
+                #[allow(clippy::cast_precision_loss)] // exact: µm far below 2^53
+                let held = |k: usize| w.at[k].map_or(0.0, |um| um as f64 / 1000.0);
+                let t = axes(to);
+                let [x, y, z] = [0, 1, 2].map(|k| t[k].unwrap_or_else(|| held(k)));
                 let climbs = w.at[2] != Some(text::micrometres(z));
                 match w.rules.arcs {
                     ArcWords::Helical => w.arc([x, y, z], [cx.0, cy.0], *clockwise, feed),
