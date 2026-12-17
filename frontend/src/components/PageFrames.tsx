@@ -236,7 +236,6 @@ export function PageFrames({
           slot={readSlot(slotJson)}
           view={size}
           before={edgeBefore(readSlot(slotJson), pages)}
-          activeId={pages.find((page) => page.active)?.id ?? ""}
           source={addPage}
         />
       )}

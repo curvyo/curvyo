@@ -1,21 +1,20 @@
 // The Add page plus and its list (`specs/7v46-add-page-plus` criteria 1, 2, 4, 29, 30, 32, 36, 37,
-// 40): size, hide and room rules, the machine a row shows and the keys of the list.
+// 38, 39, 51): size, hide and room rules, the rows, the remembered row and the keys of the list.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  chosenMachine,
+  boxHeight,
+  buildRows,
+  decodeRow,
   edgeBefore,
-  firstKind,
-  blockHeight,
-  listHeight,
+  encodeRow,
   listRoom,
   listTarget,
-  machineOfKind,
   plusBox,
   plusGlyph,
   plusLayout,
-  shownMachine,
   readSlot,
+  rememberedRow,
   type AddPageSlot,
 } from "../src/lib/addPagePlus.ts";
 
@@ -26,7 +25,7 @@ const slot = (over: Partial<AddPageSlot> = {}): AddPageSlot => ({
   ...over,
 });
 
-test("the plus is 64 px (72 coarse) and centred in the slot", () => {
+test("the plus alone is 64 px (72 coarse) and centred in the slot", () => {
   assert.deepEqual(plusBox(slot(), false, view), { left: 218, top: 268, size: 64 });
   assert.equal(plusBox(slot(), true, view)?.size, 72);
 });
@@ -92,80 +91,98 @@ const kinds = [
   { id: "drawing", label: "Drawing", icon: "pencil", workbench: "drawing" },
   { id: "sketch", label: "Sketch", icon: "ruler", workbench: "sketch" },
   { id: "curvyo.laser", label: "Laser", icon: "zap", workbench: "manufacturing" },
+  { id: "curvyo.plotter", label: "Plotter", icon: "slice", workbench: "manufacturing" },
+  { id: "curvyo.embroidery", label: "Embroidery", icon: "spool", workbench: "manufacturing" },
 ];
-const machine = (id: string, chosen: boolean) => ({ id, name: id, width: 1, height: 1, builtin: true, chosen });
+const machine = (id: string, name = id) => ({ id, name, width: 1, height: 1, builtin: true, chosen: false });
+const lists: Record<string, ReturnType<typeof machine>[]> = {
+  "curvyo.laser": [machine("l1", "Ortur LM3"), machine("l2", "Glowforge Pro")],
+  "curvyo.embroidery": [machine("e1", "Bernina 570")],
+};
+const profilesOf = (kind: string) => lists[kind] ?? [];
 
-test("the remembered kind is focused first; a missing or unoffered one gives Drawing", () => {
-  assert.equal(firstKind(kinds, "curvyo.laser"), "curvyo.laser");
-  assert.equal(firstKind(kinds, "curvyo.plotter"), "drawing");
-  assert.equal(firstKind(kinds, null), "drawing");
+test("the rows: Drawing, Sketch, then a row per machine in kind order; no row for a kind without machines (29, 39)", () => {
+  const rows = buildRows(kinds, profilesOf);
+  assert.deepEqual(rows.map((r) => r.text), ["Drawing", "Sketch", "Ortur LM3", "Glowforge Pro", "Bernina 570"]);
+  assert.deepEqual(rows.map((r) => r.kind.id), ["drawing", "sketch", "curvyo.laser", "curvyo.laser", "curvyo.embroidery"]);
+  assert.deepEqual(rows.map((r) => r.machine?.id ?? null), [null, null, "l1", "l2", "e1"]);
+  assert.equal(new Set(rows.map((r) => r.key)).size, rows.length);
+  assert.deepEqual(buildRows(kinds, () => []).map((r) => r.text), ["Drawing", "Sketch"]);
+  assert.deepEqual(buildRows(kinds.slice(0, 1), profilesOf).map((r) => r.text), ["Drawing"]);
 });
 
-test("a kind with a machine takes the chosen one, else the first; others take none", () => {
-  const list = [machine("a", false), machine("b", true)];
-  assert.equal(chosenMachine(list)?.id, "b");
-  assert.equal(chosenMachine([machine("a", false)])?.id, "a");
-  assert.equal(chosenMachine([]), null);
-  assert.equal(machineOfKind(kinds[2], () => list)?.id, "b");
-  assert.equal(machineOfKind(kinds[0], () => list), null);
+test("the marked row: the remembered one, else its kind's first row, else Drawing (32, 51)", () => {
+  const rows = buildRows(kinds, profilesOf);
+  assert.equal(rememberedRow(rows, { kind: "curvyo.laser", profile: "l2" })?.text, "Glowforge Pro");
+  assert.equal(rememberedRow(rows, { kind: "sketch", profile: "" })?.text, "Sketch");
+  // The machine is gone: the kind's first row.
+  assert.equal(rememberedRow(rows, { kind: "curvyo.laser", profile: "gone" })?.text, "Ortur LM3");
+  // The kind has no row any more, or nothing is stored: Drawing.
+  assert.equal(rememberedRow(rows, { kind: "curvyo.plotter", profile: "p1" })?.text, "Drawing");
+  assert.equal(rememberedRow(rows, null)?.text, "Drawing");
+  assert.equal(rememberedRow([], null), null);
 });
 
-test("the machine a row shows: the remembered one, else the chosen, else the first (criterion 40)", () => {
-  const list = [machine("a", false), machine("b", true), machine("c", false)];
-  assert.equal(shownMachine(list, "c")?.id, "c");
-  assert.equal(shownMachine(list, "gone")?.id, "b");
-  assert.equal(shownMachine(list, null)?.id, "b");
-  assert.equal(shownMachine([machine("a", false)], null)?.id, "a");
-  assert.equal(shownMachine([], "a"), null);
-  assert.equal(machineOfKind(kinds[2], () => list, (kind) => (kind === "curvyo.laser" ? "a" : null))?.id, "a");
+test("the remembered row is stored as kind and machine and read back (32)", () => {
+  assert.deepEqual(decodeRow(encodeRow({ kind: "curvyo.laser", profile: "l1" })), { kind: "curvyo.laser", profile: "l1" });
+  assert.deepEqual(decodeRow(encodeRow({ kind: "drawing", profile: "" })), { kind: "drawing", profile: "" });
+  assert.equal(decodeRow(null), null);
+  assert.equal(decodeRow("drawing"), null);
 });
 
-test("the list's height: box, a row per kind, a line per output kind; the block adds the plus and the reserve", () => {
-  assert.equal(listHeight(3, 1, false), 6 + 108 + 24);
-  assert.equal(listHeight(3, 1, true), 6 + 132 + 36);
-  // 64 + 4 + 138 + 84 = 290 (UX notes §3.1)
-  assert.equal(blockHeight(3, 1, false), 290);
-  assert.equal(blockHeight(3, 0, false), 64 + 4 + 114);
-  assert.deepEqual(listRoom(3, 1, false), { width: 192, height: 306 });
+test("the box height: padding, plus, gap, at most 10 rows (UX notes §3.1)", () => {
+  assert.equal(boxHeight(7, false), 8 + 64 + 6 + 224 + 8);
+  assert.equal(boxHeight(12, false), 406);
+  assert.equal(boxHeight(10, false), 406);
+  assert.equal(boxHeight(2, false), 8 + 64 + 6 + 64 + 8);
+  assert.equal(boxHeight(12, true), 534);
+  assert.equal(boxHeight(1, true), 8 + 72 + 6 + 44 + 8);
+  assert.deepEqual(listRoom(7, false), { width: 248, height: 310 + 16 });
 });
 
 const SLOT_BIG = slot({ screenX: 100, screenY: 20, screenWidth: 500, screenHeight: 700 });
 
-test("with room, the plus and the list are one block centred in the slot (criteria 2, 29, 30)", () => {
-  const layout = plusLayout(SLOT_BIG, false, view, 90, 3, 1);
-  // Inset 8 px: x 108..592 (centre 350), y 28..712 (height 684, block 290: top 225).
-  assert.deepEqual(layout?.plus, { left: 318, top: 225, size: 64 });
-  assert.deepEqual(layout?.list, { left: 262, top: 293, width: 176, height: 138 });
-  // The plus is centred on the slot horizontally.
-  assert.equal((layout?.plus.left ?? 0) + 32, SLOT_BIG.screenX + SLOT_BIG.screenWidth / 2);
+test("with room, the box lies at the slot's top-left and holds the plus (2, 29, 30)", () => {
+  const layout = plusLayout(SLOT_BIG, false, view, 90, 7);
+  assert.deepEqual(layout?.box, { left: 100, top: 20, width: 232, height: 310 });
+  // The plus is the box's inner width wide, 64 px high, 8 px inside.
+  assert.deepEqual(layout?.plus, { left: 108, top: 28, width: 216, height: 64, size: 64 });
 });
 
-test("the list hides whole when the slot is too narrow or too low (criterion 36)", () => {
-  const narrow = plusLayout(slot({ screenX: 100, screenY: 20, screenWidth: 191, screenHeight: 700 }), false, view, 90, 3, 1);
-  assert.equal(narrow?.list, null);
+test("the box moves right and down into the part of the slot in view (29)", () => {
+  // The slot starts 50 px left of and 40 px above the view.
+  const layout = plusLayout(slot({ screenX: -50, screenY: -40, screenWidth: 500, screenHeight: 700 }), false, view, -60, 7);
+  assert.deepEqual(layout?.box, { left: 8, top: 8, width: 232, height: 310 });
+});
+
+test("the box hides whole when the slot in view is too narrow or too low (36)", () => {
+  const narrow = plusLayout(slot({ screenX: 100, screenY: 20, screenWidth: 231, screenHeight: 700 }), false, view, 90, 7);
+  assert.equal(narrow?.box, null);
   assert.equal(narrow?.plus.size, 64);
-  assert.equal(plusLayout(slot({ screenX: 100, screenY: 20, screenWidth: 192, screenHeight: 700 }), false, view, 90, 3, 1)?.list?.width, 176);
-  assert.equal(plusLayout(slot({ screenX: 100, screenY: 20, screenWidth: 500, screenHeight: 305 }), false, view, 90, 3, 1)?.list, null);
-  assert.notEqual(plusLayout(slot({ screenX: 100, screenY: 20, screenWidth: 500, screenHeight: 306 }), false, view, 90, 3, 1)?.list, null);
+  assert.equal(plusLayout(slot({ screenX: 100, screenY: 20, screenWidth: 232, screenHeight: 700 }), false, view, 90, 7)?.box?.width, 232);
+  assert.equal(plusLayout(slot({ screenX: 100, screenY: 20, screenWidth: 500, screenHeight: 309 }), false, view, 90, 7)?.box, null);
+  assert.notEqual(plusLayout(slot({ screenX: 100, screenY: 20, screenWidth: 500, screenHeight: 310 }), false, view, 90, 7)?.box, null);
+  // Only the part in view counts: 142 px of the slot lie inside the view's right inset.
+  assert.equal(plusLayout(slot({ screenX: 850, screenY: 20, screenWidth: 500, screenHeight: 700 }), false, view, 800, 7)?.box, null);
 });
 
-test("only the part of the slot in view counts for the room", () => {
-  // The slot runs 100 px past the right edge: 150 px in view, under 192.
-  assert.equal(plusLayout(slot({ screenX: 850, screenY: 20, screenWidth: 500, screenHeight: 700 }), false, view, 800, 3, 1)?.list, null);
+test("more than 10 rows do not make the box taller than 10 rows (39)", () => {
+  assert.equal(plusLayout(SLOT_BIG, false, view, 90, 40)?.box?.height, 406);
+  // 406 high is the room: a slot 405 px high is too low, 406 fits.
+  assert.equal(plusLayout(slot({ screenX: 100, screenY: 20, screenWidth: 500, screenHeight: 405 }), false, view, 90, 40)?.box, null);
+  assert.notEqual(plusLayout(slot({ screenX: 100, screenY: 20, screenWidth: 500, screenHeight: 406 }), false, view, 90, 40)?.box, null);
 });
 
-test("a coarse pointer makes every row 44 px, the lines 36 and the plus 72", () => {
-  assert.equal(blockHeight(3, 1, true), 72 + 4 + (6 + 132 + 36) + 100);
-  const layout = plusLayout(slot({ screenX: 100, screenY: 20, screenWidth: 500, screenHeight: 700 }), true, view, 90, 3, 1);
+test("a coarse pointer makes the plus 72 px and the rows 44 px high", () => {
+  const layout = plusLayout(SLOT_BIG, true, view, 90, 7);
   assert.equal(layout?.plus.size, 72);
-  assert.equal(layout?.list?.height, 174);
+  assert.equal(layout?.box?.height, 8 + 72 + 6 + 308 + 8);
 });
 
-test("with no machine kind the block has no reserve; no kind gives the plus alone; no slot gives nothing", () => {
-  assert.equal(blockHeight(2, 0, false), 64 + 4 + 6 + 72);
-  assert.equal(plusLayout(SLOT_BIG, false, view, 90, 0, 0)?.list, null);
-  assert.equal(plusLayout(null, false, view, 0, 3, 1), null);
-  assert.equal(plusLayout(slot({ screenX: 1000 }), false, view, 1000, 3, 1), null);
+test("no rows give the plus alone; no slot gives nothing", () => {
+  assert.equal(plusLayout(SLOT_BIG, false, view, 90, 0)?.box, null);
+  assert.equal(plusLayout(null, false, view, 0, 7), null);
+  assert.equal(plusLayout(slot({ screenX: 1000 }), false, view, 1000, 7), null);
 });
 
 test("Up and Down move between the buttons and stop at the ends; Home and End jump", () => {

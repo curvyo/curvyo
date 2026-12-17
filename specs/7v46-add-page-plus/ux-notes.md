@@ -139,7 +139,7 @@ The box is the plus and a flat list in one surface, from the approved mockup
 The box height is `H = 8 + P + 6 + min(n, 10) x r + 8`, with `n` the number of rows (§3.3).
 Examples on a fine pointer: Drawing, Sketch and five machines (mockup A, `n` = 7):
 8 + 64 + 6 + 224 + 8 = 310 px. Twelve rows (mockup B): 8 + 64 + 6 + 320 + 8 = 406 px, and two rows
-scroll. The tallest box is 406 px fine and 526 px coarse (8 + 72 + 6 + 440 + 8).
+scroll. The tallest box is 406 px fine and 534 px coarse (8 + 72 + 6 + 440 + 8 = 534).
 
 - **Room.** Let `V` be the part of the slot that lies in view at least 8 px inside the view's
   edges. The box shows only when `V` is at least 232 px wide and `H` px high. Otherwise the plus is drawn alone, as in §2

@@ -1,6 +1,7 @@
 // The Add page plus on the canvas (`specs/7v46-add-page-plus`): the slot the session names, the
 // pixel rules of the control and the kind the picker offers first. Pure, so the rules are tested
-// without a browser; `AddPageGroup` shares the stored kind and the machine rule.
+// without a browser; the row list is built from the same kinds and machine lists the panel's
+// Add page group uses.
 import type { MachineProfileRow } from "@/hooks/useWorkbenches";
 import type { PageKindEntry } from "@/workbenches/registry";
 
@@ -87,92 +88,111 @@ export function plusGlyph(size: number): { size: number; stroke: number } {
   return size >= 56 ? { size: 32, stroke: 2 } : size >= 32 ? { size: 24, stroke: 1.5 } : { size: size < 28 ? 16 : 20, stroke: 1.5 };
 }
 
-/** The machine the panel's group would preselect for a kind's list: the `chosen` one, else the
- * first; empty for a kind without a list. */
-export function chosenMachine(list: MachineProfileRow[]): MachineProfileRow | null {
-  return list.find((p) => p.chosen) ?? list[0] ?? null;
-}
-
-/** The machine a kind's row shows and adds with (criterion 40): the one remembered for the kind
- * (`curvyo.addPage.machine.<kind>`) while the list still has it, else the `chosen` one, else the
- * first; `null` for an empty list. */
-export function shownMachine(list: MachineProfileRow[], stored: string | null): MachineProfileRow | null {
-  return list.find((p) => p.id === stored) ?? chosenMachine(list);
-}
-
-/** The kind the list (and the group) focuses first: the stored one if it is offered, else Drawing. */
-export function firstKind(kinds: PageKindEntry[], stored: string | null): string {
-  return kinds.some((k) => k.id === stored) ? (stored as string) : "drawing";
-}
-
 /** Whether a kind's page has a machine (every output kind). */
 export function hasMachine(kind: PageKindEntry): boolean {
   return kind.workbench === "manufacturing";
 }
 
-/** What a row adds for `kind`: its shown machine (null for a kind without one or an empty list). */
-export function machineOfKind(
-  kind: PageKindEntry,
-  profilesOf: (id: string) => MachineProfileRow[],
-  storedOf: (id: string) => string | null = () => null,
-): MachineProfileRow | null {
-  return hasMachine(kind) ? shownMachine(profilesOf(kind.id), storedOf(kind.id)) : null;
+/** One row of the Add page list: a kind, or a kind with one of its machines. */
+export interface AddRow {
+  /** Unique within the list: the kind, or kind and machine id. */
+  key: string;
+  kind: PageKindEntry;
+  /** The machine this row adds with; `null` for Drawing and Sketch. */
+  machine: MachineProfileRow | null;
+  /** The row's text: the kind word, or the machine name only. */
+  text: string;
 }
 
-/** The sizes of the Add page list (UX notes §3.1), px: fine pointer, coarse pointer. */
-export const LIST_WIDTH_PX = 176;
-export const LIST_GAP_PX = 4;
-export const LIST_BOX_PX = 6;
-export const LIST_INSET_PX = 8;
-const kindRowPx = (coarse: boolean) => (coarse ? 44 : 36);
-const machineLinePx = (coarse: boolean) => (coarse ? 36 : 24);
-const reservePx = (coarse: boolean) => (coarse ? 100 : 84);
-
-/** The height of the list box: border and padding, a row per kind, a machine line per output kind. */
-export function listHeight(kinds: number, outputs: number, coarse: boolean): number {
-  return LIST_BOX_PX + kinds * kindRowPx(coarse) + outputs * machineLinePx(coarse);
+/** The rows of the list (criterion 29): the kinds in their order, a kind without a machine as one
+ * row, an output kind as one row per configured machine (none for an empty list). */
+export function buildRows(kinds: PageKindEntry[], profilesOf: (kind: string) => MachineProfileRow[]): AddRow[] {
+  return kinds.flatMap((kind): AddRow[] =>
+    hasMachine(kind)
+      ? profilesOf(kind.id).map((m) => ({ key: `${kind.id}\u0000${m.id}`, kind, machine: m, text: m.name }))
+      : [{ key: kind.id, kind, machine: null, text: kind.label }],
+  );
 }
 
-/** The room the block needs on screen: the plus, the gap, the list and the reserve for an open
- * machine list (only when some kind has a machine). */
-export function blockHeight(kinds: number, outputs: number, coarse: boolean): number {
-  const plus = coarse ? PLUS_COARSE_PX : PLUS_PX;
-  return plus + LIST_GAP_PX + listHeight(kinds, outputs, coarse) + (outputs > 0 ? reservePx(coarse) : 0);
+/** What is remembered of the last row pressed: its kind and machine id ("" for none). */
+export interface StoredRow {
+  kind: string;
+  profile: string;
 }
 
-/** The plus and, when the slot has room, the list under it (criteria 29, 30, 36). The list shows
- * only when the part of the slot in view, inset by 8 px, is at least 176 px wide and holds the whole
- * block; otherwise the plus is drawn alone (as `plusBox`). The block is centred in that part and the
- * reserve lies under the list, so an open machine list never moves the rows above it. */
+/** The marked row (criterion 32): the remembered one while it exists, else the first row of its
+ * kind, else Drawing, else the first row; `null` for no rows. */
+export function rememberedRow(rows: AddRow[], stored: StoredRow | null): AddRow | null {
+  const exact = rows.find((r) => r.kind.id === stored?.kind && (r.machine?.id ?? "") === stored.profile);
+  return exact ?? rows.find((r) => r.kind.id === stored?.kind) ?? rows.find((r) => r.kind.id === "drawing") ?? rows[0] ?? null;
+}
+
+/** The storage form of a row: `kind|machine id`. */
+export function encodeRow(row: StoredRow): string {
+  return `${row.kind}|${row.profile}`;
+}
+
+/** The row a stored string names; `null` for none or a malformed one. */
+export function decodeRow(text: string | null): StoredRow | null {
+  if (text === null) return null;
+  const at = text.indexOf("|");
+  return at < 0 ? null : { kind: text.slice(0, at), profile: text.slice(at + 1) };
+}
+
+/** The sizes of the Add page box (UX notes §3.1), px. */
+export const BOX_WIDTH_PX = 232;
+export const BOX_PAD_PX = 8;
+export const BOX_GAP_PX = 6;
+export const BOX_MAX_ROWS = 10;
+export const BOX_INSET_PX = 8;
+export const rowPx = (coarse: boolean) => (coarse ? 44 : 32);
+const plusPx = (coarse: boolean) => (coarse ? PLUS_COARSE_PX : PLUS_PX);
+
+/** The box's height: padding, the plus, the gap, at most 10 rows, padding. */
+export function boxHeight(rows: number, coarse: boolean): number {
+  return 2 * BOX_PAD_PX + plusPx(coarse) + BOX_GAP_PX + Math.min(rows, BOX_MAX_ROWS) * rowPx(coarse);
+}
+
+/** The room on screen a slot needs for the box (the box plus 8 px each side):
+ * `show_add_page_slot` keeps the zoom when the slot already has it. */
+export function listRoom(rows: number, coarse: boolean): { width: number; height: number } {
+  return { width: BOX_WIDTH_PX + 2 * BOX_INSET_PX, height: boxHeight(rows, coarse) + 2 * BOX_INSET_PX };
+}
+
+export interface PlusLayout {
+  /** The plus button: the box's inner width wide inside the box, a square tile alone. */
+  plus: { left: number; top: number; width: number; height: number; size: number };
+  /** The box when the slot has room, else `null` (the plus alone). */
+  box: { left: number; top: number; width: number; height: number } | null;
+}
+
+/** The plus and, when the slot has room, the box around it (criteria 29, 30, 36). The box shows
+ * only when the part of the slot at least 8 px inside the view's edges is at least 232 px wide and as high as the
+ * box; its top-left corner lies on the slot's, moved right and down just enough to lie inside that
+ * part. Otherwise the plus is drawn alone (as `plusBox`). */
 export function plusLayout(
   slot: AddPageSlot | null,
   coarse: boolean,
   view: { width: number; height: number },
   before: number,
-  kinds: number,
-  outputs: number,
-): { plus: { left: number; top: number; size: number }; list: { left: number; top: number; width: number; height: number } | null } | null {
+  rows: number,
+): PlusLayout | null {
   const alone = plusBox(slot, coarse, view, before);
   if (alone === null || slot === null) return null;
-  const x0 = Math.max(slot.screenX, 0) + LIST_INSET_PX;
-  const x1 = Math.min(slot.screenX + slot.screenWidth, view.width) - LIST_INSET_PX;
-  const y0 = Math.max(slot.screenY, 0) + LIST_INSET_PX;
-  const y1 = Math.min(slot.screenY + slot.screenHeight, view.height) - LIST_INSET_PX;
-  const need = blockHeight(kinds, outputs, coarse);
-  if (kinds === 0 || x1 - x0 < LIST_WIDTH_PX || y1 - y0 < need) return { plus: alone, list: null };
-  const size = coarse ? PLUS_COARSE_PX : PLUS_PX;
-  const top = y0 + (y1 - y0 - need) / 2;
-  const centre = (x0 + x1) / 2;
+  const tile = { ...alone, width: alone.size, height: alone.size };
+  const x0 = Math.max(slot.screenX, BOX_INSET_PX);
+  const x1 = Math.min(slot.screenX + slot.screenWidth, view.width - BOX_INSET_PX);
+  const y0 = Math.max(slot.screenY, BOX_INSET_PX);
+  const y1 = Math.min(slot.screenY + slot.screenHeight, view.height - BOX_INSET_PX);
+  const height = boxHeight(rows, coarse);
+  if (rows === 0 || x1 - x0 < BOX_WIDTH_PX || y1 - y0 < height) return { plus: tile, box: null };
+  const left = Math.min(Math.max(slot.screenX, x0), x1 - BOX_WIDTH_PX);
+  const top = Math.min(Math.max(slot.screenY, y0), y1 - height);
+  const size = plusPx(coarse);
   return {
-    plus: { left: centre - size / 2, top, size },
-    list: { left: centre - LIST_WIDTH_PX / 2, top: top + size + LIST_GAP_PX, width: LIST_WIDTH_PX, height: listHeight(kinds, outputs, coarse) },
+    plus: { left: left + BOX_PAD_PX, top: top + BOX_PAD_PX, width: BOX_WIDTH_PX - 2 * BOX_PAD_PX, height: size, size },
+    box: { left, top, width: BOX_WIDTH_PX, height },
   };
-}
-
-/** The size on screen a slot needs for the list to show (the room rule plus the 8 px insets):
- * `show_add_page_slot` keeps the zoom when the slot already has it. */
-export function listRoom(kinds: number, outputs: number, coarse: boolean): { width: number; height: number } {
-  return { width: LIST_WIDTH_PX + 2 * LIST_INSET_PX, height: blockHeight(kinds, outputs, coarse) + 2 * LIST_INSET_PX };
 }
 
 /** Where focus goes in the list for `key` from button `index` of `count`: Up and Down move, Home

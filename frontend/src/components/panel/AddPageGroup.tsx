@@ -7,11 +7,10 @@ import { Tooltip } from "@/components/ui/tooltip";
 import type { MachineProfileRow } from "@/hooks/useWorkbenches";
 import type { PageKindEntry } from "@/workbenches/registry";
 import { glyphOf } from "@/workbenches/iconNames";
-import { shownMachine } from "@/lib/addPagePlus";
 import { SEGMENT_ITEM, SEGMENT_STRIP } from "@/components/ui/looks";
 
 /** Where the kind last added on this computer is kept (UX notes §2, per OS user, not the file);
- * the canvas plus's picker reads and writes it too (`specs/7v46-add-page-plus` criterion 9). */
+ * the canvas Add page box writes it too, so the group starts on the same kind. */
 const KIND_KEY = "curvyo.addPage.kind";
 
 export function storedKind(): string | null {
@@ -27,26 +26,6 @@ export function storeKind(kind: string) {
     window.localStorage.setItem(KIND_KEY, kind);
   } catch {
     // Unreadable storage: the next group starts with Drawing.
-  }
-}
-
-/** The machine last picked for a kind, the panel's group and the canvas list share it
- * (`specs/7v46-add-page-plus` criterion 40); per user on this computer, not in the project file. */
-const machineKey = (kind: string) => `curvyo.addPage.machine.${kind}`;
-
-export function storedMachine(kind: string): string | null {
-  try {
-    return window.localStorage.getItem(machineKey(kind));
-  } catch {
-    return null;
-  }
-}
-
-export function storeMachine(kind: string, profile: string) {
-  try {
-    window.localStorage.setItem(machineKey(kind), profile);
-  } catch {
-    // Unreadable storage: the next list starts with the chosen machine.
   }
 }
 
@@ -84,13 +63,13 @@ export function AddPageGroup({
   );
   const listOf = (id: string) => familyProfiles?.[id] ?? laserProfiles;
   const profiles = listOf(kind);
-  const chosenOf = (id: string) => shownMachine(listOf(id), storedMachine(id))?.id ?? "";
+  const chosenOf = (id: string) => {
+    const list = listOf(id);
+    return (list.find((p) => p.chosen) ?? list[0])?.id ?? "";
+  };
   const [picked, setPicked] = useState<Record<string, string>>({});
   const profile = picked[kind] ?? chosenOf(kind);
-  const setProfile = (id: string) => {
-    storeMachine(kind, id);
-    setPicked((old) => ({ ...old, [kind]: id }));
-  };
+  const setProfile = (id: string) => setPicked((old) => ({ ...old, [kind]: id }));
   const kindRow = useRef<HTMLDivElement>(null);
   const machineRow = useRef<HTMLDivElement>(null);
   const entry = kinds.find((k) => k.id === kind);
