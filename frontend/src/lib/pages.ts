@@ -76,3 +76,69 @@ export const PAGE_LABEL_GAP = 4;
  * frame, so it moves with its page and is never pushed into the frame (customer 2026-12; this
  * replaces `specs/0164` F50's "below the bar" placement). */
 export const PAGE_LABEL_TOP = -(PAGE_LABEL_HEIGHT + PAGE_LABEL_GAP);
+
+/** What the page label draws of the controls after the view toggles (`specs/7v46-add-page-plus`
+ * criterion 41, UX notes §7.2). `machine` is `null` for none, else the width of its text in px (0:
+ * the glyph alone). */
+export interface LabelControls {
+  machine: { text: number } | null;
+  rename: boolean;
+  remove: boolean;
+}
+
+const NAME_FLOOR = 36;
+const LABEL_GAP = 6;
+const TOGGLE_PX = 24;
+/** The machine button's room besides its text: 4 + 16 + 4 + text + 4 + 12 + 4. */
+const MACHINE_FRAME = 44;
+const MACHINE_TEXT_MAX = 160;
+const MACHINE_TEXT_FLOOR = 48;
+/** The frame width from which the label draws the controls at all (the word of the chip shows). */
+export const LABEL_CONTROLS_MIN_WIDTH = 96;
+
+/**
+ * Which controls fit in a frame `width` px wide, by the fixed hide order: the name keeps a floor of
+ * 36 px, then the machine text shrinks to 48 px, then Delete goes, then Rename, then the machine
+ * button keeps its glyph only, then no control (a drawing or sketch page skips the machine steps).
+ * Pure: `chip` is the kind chip's width, `toggles` the number of view toggles, `machineText` the
+ * measured machine name (`null` on a page without a machine).
+ */
+export function labelControls({
+  width,
+  chip,
+  toggles,
+  machineText,
+  canDelete,
+  coarse,
+}: {
+  width: number;
+  chip: number;
+  toggles: number;
+  machineText: number | null;
+  canDelete: boolean;
+  coarse: boolean;
+}): LabelControls {
+  const none: LabelControls = { machine: null, rename: false, remove: false };
+  if (width < LABEL_CONTROLS_MIN_WIDTH) return none;
+  const button = coarse ? 32 : 24;
+  const base = NAME_FLOOR + LABEL_GAP + chip + toggles * (LABEL_GAP + TOGGLE_PX);
+  const full = machineText === null ? 0 : Math.min(Math.ceil(machineText), MACHINE_TEXT_MAX);
+  const floor = Math.min(full, MACHINE_TEXT_FLOOR);
+  const control = LABEL_GAP + button;
+  const machineAt = (text: number) => (machineText === null ? 0 : LABEL_GAP + MACHINE_FRAME + text);
+  // Each step: the controls it keeps and the smallest width it needs.
+  const steps: { machine: boolean; rename: boolean; remove: boolean }[] = [
+    { machine: machineText !== null, rename: true, remove: canDelete },
+    { machine: machineText !== null, rename: true, remove: false },
+    { machine: machineText !== null, rename: false, remove: false },
+  ];
+  for (const step of steps) {
+    const rest = (step.rename ? control : 0) + (step.remove ? control : 0);
+    const need = base + (step.machine ? machineAt(floor) : 0) + rest;
+    if (width < need) continue;
+    const text = step.machine ? Math.min(full, width - (base + machineAt(0) + rest)) : 0;
+    return { machine: step.machine ? { text } : null, rename: step.rename, remove: step.remove };
+  }
+  if (machineText !== null && width >= base + LABEL_GAP + button) return { machine: { text: 0 }, rename: false, remove: false };
+  return none;
+}

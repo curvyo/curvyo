@@ -1,3 +1,4 @@
+import { readPages } from "@/lib/pages";
 import { usePlaceOn } from "@/hooks/usePlaceOn";
 import { useSketch } from "@/hooks/useSketch";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -889,7 +890,27 @@ function Editor() {
           showPageFrames
           onToggleOperationsView={operationTools.toggleView}
           onToggleToolpathView={output.toggleRoute}
+          pageLabels={{
+            profilesOf: (kind) => workbenches.familyProfiles[kind] ?? workbenches.profiles,
+            // The page becomes active, then takes the machine: one history step "Pick profile".
+            pickMachine: (page, profile) => {
+              documentPanel.pageAction("activate", page);
+              workbenches.output.pick(profile);
+            },
+            rename: (page, name) => documentPanel.pageAction("rename", page, name),
+            remove: (page) => {
+              const session = editor.getSession();
+              const count = () => (session ? readPages(session.pages_json()).length : 0);
+              const before = count();
+              documentPanel.pageAction("delete", page);
+              return count() < before;
+            },
+          }}
           addPage={{
+            onShowSlot: (room) => {
+              editor.getSession()?.show_add_page_slot(room.width, room.height);
+              editor.sync();
+            },
             kinds: kindOptions(workbenches.list),
             profilesOf: (kind) => workbenches.familyProfiles[kind] ?? workbenches.profiles,
             onAdd: (kind, profile) => {
