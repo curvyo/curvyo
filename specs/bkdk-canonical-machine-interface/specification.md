@@ -1,6 +1,6 @@
 # Canonical machine interface: one G-code language into the connector, dialects in one place
 
-Status: Draft (concept, 2026-12-15, revised 2026-12-16; nothing buildable. The spike runs since 2026-12-17 on branch `spike/canonical-gcode`)
+Status: Draft (concept, 2026-12-15, revised 2026-12-16; spike done 2026-12-17, see "Spike results"; nothing buildable before Frage mhd0 is answered)
 Priority: Could (Should once a second live G-code controller kind is scheduled)
 Origin: Customer, 2026-12-15 ("only an idea for now: plan it in theory, refine it, play it through, carry it out later if it fits"). The measurements are the architect's; every design choice below is **(Proposal)**.
 
@@ -314,6 +314,70 @@ the slice that lets each take jobs.
 A real machine needs more than the virtual GRBL shows: interrupts inside expanded steps on hardware are a criterion of
 slice 1, not of the spike.
 
+## Spike results (2026-12-17)
+
+Branch `spike/canonical-gcode` (pushed for reference, never merged; 13 commits). Built by one implementer; checked
+there with `cargo nextest` over the four touched crates (2,795 tests) and the wasm32 build of the throwaway crate
+`machine-formats-core`. No full gate, no clippy, no hardware, nothing streamed to the virtual GRBL.
+
+**Stage 1, extracting the writers: it works.**
+- All 92 CNC and 86 laser goldens come out byte for byte the same through the typed program, for all 12 CNC dialects and
+  both laser formats, holds and line map included. No difference of any kind, so the compare of machine behaviour was
+  never needed. **K1 and K2 did not hit.**
+- The new crate depends on no Curvyo crate. Of about 3,900 copied lines about 2,400 are unchanged; the typed program is
+  about 320 new lines; the conversions in `cnc-core` and `laser-core` are about 330 and 230 lines.
+- The tool-change strategy (manual pause, native `M6`, described sequence, changer) and its numbers now come from the
+  machine config; the dialect table keeps spellings only. The stock top and a per-change raise are job data and sit in
+  the program.
+- Dialect keys name one writer each: `mill-<dialect>` (12) and `laser-grbl`, `laser-grblhal`. Bare `grbl` meant two.
+- Debts found: Curvyo's own texts moved into the crate with the strategies ("Tool change: T2 ...", a sentence naming the
+  Curvyo connector); the strategies' step lists also carry the rows of the app's change guide; the flattening tolerance
+  is copied; frames keep their own writers (the job writer assumes the head starts at work zero).
+- Cost of the typed path against today's write, thread CPU time: 1.53x (`cnc_grbl_adaptive`, 284 to 433 µs) and 1.28x
+  (grey raster, 17 to 22 µs).
+
+**Stage 2, the text form: it works as a format, and three criteria hit.**
+- A written program parses back equal for the program of every golden job (4,778 CNC jobs, 369 laser jobs), and the
+  parsed program writes the same bytes. A hand-written LinuxCNC-style file translates to `mill-grbl` (manual change,
+  expanded pecks) and `mill-linuxcnc` (`T2 M6`, `G43`, `G83`); it needs the E1 line.
+- **K3 hit: a fifth extension.** Seven of the eight instructions without an RS274 spelling went away: spelled with
+  subset words (positioning, retract, drill cycles, air assist) or moved to the config (the maker's header and footer
+  lines, `$H`, safe height, outputs off). The raster line did not: stretches merge only after the `S` scaling, and a dark
+  stretch is a travel under `M3` but `G1 S0` under `M4`. It became `(curvyo raster N)`.
+- **K4 hit: restart by block is coarser than today's.** Every output line interrupted:
+
+  | Fixture | lines | same | earlier than today | offered where today refuses | both refuse |
+  |---|---|---|---|---|---|
+  | `two_parts` | 97 | 75 | 0 | 1 | 21 |
+  | tool change | 148 | 91 | 34 (32 inside a drill hole, 2 inside the change) | 1 | 22 |
+  | grey raster | 266 | 32 | 210 (inside a raster line) | 0 | 24 |
+
+  Where both restart at the same line the state is the same every time. "Earlier" is the cost of a whole drill hole or
+  a whole raster line being one candidate; today restarts in the middle of a line. Per the criterion: **restart stays
+  on the dialect text.** The line → block map stays useful for showing which operation a line belongs to.
+- **K5 hit by the letter: 13.96x and 5.46x** for build + write text + parse + write dialect. In absolute terms that is
+  3.96 ms for the largest CNC golden and 95 µs for the raster, in unoptimised spike code; the text is 340 KB against the
+  dialect's 128 KB. The ratio was a poor criterion: the time does not matter, the size might. Per the criterion the app
+  passes the typed program in process, and text is for foreign programs.
+- Subset corrections the spike made: `G38.2` and `G10 L20` are written by the change strategy and refused in a program;
+  coolant and counter-clockwise spindle have no instruction in spindle mode yet; `G98` takes its return height from the
+  config, which differs for a foreign file.
+
+**What the three hits say together (Proposal, Frage mhd0).** The valuable part is stage 1: one crate with all writers,
+linked by the app and the connector. The costly part is making canonical text the wire format for Curvyo's own jobs:
+it needs the fifth extension, finer restart points than a block and a second copy of every job as text. The simple
+shape keeps both: Curvyo builds the typed program and the linked crate writes the dialect text, which is what goes over
+the wire, as today. Canonical text is an **input for foreign programs only**; the connector translates it with the same
+crate. A foreign raster is plain `G1 S` blocks, so four extensions suffice. Restart stays as it is.
+
+**Found on the way, not part of this concept (Frage zgx8).** Today's restart is offered for spindle jobs and enters as
+for a laser (`curvyo-connector-core/src/restart.rs`, `entry`): `M5 M9`, then the travel `G1 X Y ... S0`; Z moves first
+only when the target is higher than the tool. A mill stopped in the material therefore travels sideways at depth with
+the spindle off, and `S M3` comes last without a spin-up dwell. Read in the code, not run.
+
+**Not verified.** Streaming on the virtual GRBL; refusals after an alarm or reset; described tool-change jobs (`G53`,
+probing) in the restart count; strategies on dialects outside the GRBL family (no golden exists); any real controller.
+
 ## Slices (after the spike and the Fragen; each one PR the customer can try)
 
 Order and prerequisites:
@@ -426,6 +490,23 @@ language (a G-code dialect, HPGL, Ruida bytes, a stitch file); (3) the transport
 - Recommendation: **A**, family by family, G-code first, each family only when its canonical moves need no more than a few
   declared extensions (embroidery is the doubtful one and is judged in the spike's write-up, not assumed).
 - Default if unanswered: the spike covers G-code only; nothing else is decided.
+
+**Frage mhd0 (WIRE): What does Curvyo itself send to the connector? Open (asked 2026-12-17, after the spike).**
+- A. Dialect text as today, written in the app by the shared formats crate. Canonical RS274/NGC text is only what
+  foreign programs send; the connector translates it with the same crate. Four extensions, restart unchanged.
+- B. Canonical text for everyone, Curvyo included: needs the fifth extension (raster), restart points finer than a
+  block, and a smaller text.
+- C. No text form at all for now: only the shared crate; foreign programs send dialect text as today.
+- Recommendation: **A**. It keeps the gain (one place for all writers, an open input format) and drops what the spike
+  showed to be costly.
+- Default if unanswered: nothing is built.
+
+**Frage zgx8 (MILL-RESTART): What happens to "Restart from line" for mill jobs until it can leave the material safely? Open (asked 2026-12-17).**
+- A. A fix now: before the travel the restart retracts straight up to the machine's safe height, and the spindle gets
+  its spin-up dwell before the first cut. Until that is built and tried on a machine, B applies.
+- B. Restart is refused for spindle jobs ("Restart is not available for mill jobs yet").
+- C. Leave it as it is.
+- Recommendation: **A**. Default if unanswered: nothing changes (C), because it changes accepted behaviour.
 
 ## Out of scope
 
