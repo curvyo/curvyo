@@ -10,10 +10,20 @@ use super::{
 use crate::admin::Role;
 use crate::assembly::Job;
 use crate::job_list::Item;
-use crate::message::{ErrorCode, JobKind, ListEntry, Message, State};
+use crate::message::{ErrorCode, JobKind, JobMode, ListEntry, Message, State};
 use crate::millimetres::Millimetres;
 use crate::modal::{self, Modal};
 use crate::restart::{self, Now};
+
+/// Why a mill job cannot restart: the entry travels sideways at the depth the tool stopped at.
+const MILL_CAUSE: &str = "Restart is not available for mill jobs yet";
+
+/// Whether the interrupted job drives a spindle. The job's own mode is stored with its entry, so it
+/// stays true when the machine has changed since; the controller's laser mode says nothing here (a
+/// spindle controller reports it on).
+fn mill(item: &Item) -> bool {
+    item.entry.shape().mode == Some(JobMode::Spindle)
+}
 
 /// The restart an interrupted entry offers, computed once from its text.
 #[derive(Debug, Clone)]
@@ -120,6 +130,7 @@ impl Machine {
                 .map(str::to_owned)
         };
         match &plan.modal {
+            _ if mill(item) => Some(MILL_CAUSE.to_owned()),
             Err(cause) => Some(cause.clone()),
             Ok(_) => changes().or_else(|| self.machine_cause(item)),
         }
@@ -166,6 +177,9 @@ impl Machine {
             Self::wrong_state(out);
             return self.refresh_list(out);
         };
+        if mill(item) {
+            return Self::error(out, ErrorCode::WrongState, MILL_CAUSE);
+        }
         if self.refuses_unhomed(out) {
             return;
         }
