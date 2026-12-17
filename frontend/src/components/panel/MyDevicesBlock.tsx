@@ -18,15 +18,18 @@ import type { DevicesApi, DeviceRow } from "@/hooks/useDevices";
 import { addressTexts } from "@/hooks/useAddressChange";
 import {
   type FocusSpot,
+  addFocusTarget,
   focusAfterCodeOnlyForm,
   focusAfterDeletedAlert,
   focusAfterForm,
   focusAfterLeave,
   ownRowFocus,
+  ownRowTarget,
   recoveryFocusStep,
 } from "@/lib/changeFocus";
-import { quietNotConnected, restoreOpenerHidden } from "@/lib/restoreSteps";
-import { reasonWithSession, restoreOpenerReason } from "@/lib/recoveryCode";
+import { leaveRoute } from "@/lib/leaveRoute";
+import { deviceRowsShown, groupDrawn, quietNotConnected, restoreOpenerHidden, uniqueKeys } from "@/lib/restoreSteps";
+import { groupActs, reasonWithSession, restoreOpenerReason } from "@/lib/recoveryCode";
 import { focusSoon } from "@/lib/focusSoon";
 import type { CloudLine } from "@/lib/cloudLine";
 import { type KeyBackupApi, useKeyBackup } from "@/hooks/useKeyBackup";
@@ -35,6 +38,7 @@ import {
   devices_browser_text,
   devices_removed_alert,
   devices_text,
+  group_deleted_alert,
   key_backup_text,
   library_word,
   membership_word,
@@ -46,6 +50,7 @@ import { SECTION_HEADING } from "@/components/ui/looks";
 import { Tooltip } from "@/components/ui/tooltip";
 import { AccessAlert, GraceLine, SignInAgainButton } from "@/components/panel/CloudAccessLines";
 import { AlertLine } from "@/components/ui/notice";
+import { isTauri } from "@/platform/host";
 import { accessAlertQuiet, accessAlertShown } from "@/lib/pairingEnd";
 
 interface MyDevicesBlockProps {
@@ -69,9 +74,13 @@ interface MyDevicesBlockProps {
   restoreWhere?: "account" | "devices" | "none";
   /** A required cloud after the grace and no session on this device: Make is greyed (17.3). */
   sessionNeeded?: boolean;
+  /** Leave my devices' accessible description, set after a lost founding (17.7), else empty. */
+  leaveDescription?: string;
 }
 
 const GLYPH = { size: 16, strokeWidth: 1.5, absoluteStrokeWidth: true, "aria-hidden": true } as const;
+/** The controls a focus may land on: enabled buttons and fields. */
+const ENABLED_CONTROL = 'button:not([aria-disabled="true"]):not([disabled]), input:not([disabled])';
 
 /** The row's state word as one polite status that is always there, empty without a word, so a
  * re-check that blanks the word for one render does not remove the node and announce it again (S6). */
@@ -91,10 +100,15 @@ function DeviceRowView({
   backup,
   onRemoved,
   onReturnFocus,
+  removable,
+  leaveDescription,
 }: {
   row: DeviceRow;
   devices: DevicesApi;
   backup: KeyBackupApi;
+  /** Remove is offered (not on a deleted group, `groupActs`). Leave stays. */
+  removable: boolean;
+  leaveDescription: string;
   /** A Remove went through: the block moves the focus on. */
   onRemoved: (member: string) => void;
   onReturnFocus: () => void;
@@ -136,8 +150,10 @@ function DeviceRowView({
     />
   ) : (
     <p
-      className="truncate text-sm text-[var(--toolbar-icon)]"
+      className="truncate text-sm text-[var(--toolbar-icon)] outline-none"
       title={row.label}
+      tabIndex={row.own && details.length === 0 ? -1 : undefined}
+      data-own-name={row.own && details.length === 0 ? "" : undefined}
       onDoubleClick={() => setRenaming(row.own)}
     >
       {row.label}
@@ -193,7 +209,7 @@ function DeviceRowView({
             {text}
           </>
         )}
-        {row.removing ? (
+        {row.removing || (!row.own && !removable) ? (
           <span aria-hidden className="w-7 shrink-0" />
         ) : (
           <span {...arm.zone} className="flex">
@@ -203,13 +219,21 @@ function DeviceRowView({
                 ref={action}
                 type="button"
                 data-row-first={details.length > 0 ? undefined : row.own ? "own" : row.member}
+                data-leave-own={row.own ? "" : undefined}
                 aria-label={row.own ? "Leave my devices" : `Remove ${row.label}`}
+                aria-description={row.own && leaveDescription !== "" ? leaveDescription : undefined}
                 className={`${BUTTON} w-7 ${arm.armed ? ARMED : `${OUTLINE} border-transparent`}`}
                 onClick={() =>
                   arm.press(() => {
-                    if (row.own && devices.recovery && devices.recovery.rows.length > 0) {
+                    if (
+                      row.own &&
+                      devices.recovery &&
+                      leaveRoute({ deleted: devices.view?.deleted === true, removed: devices.view?.removed === true, recoveryRows: devices.recovery.rows.length }) ===
+                        "recovery-first"
+                    ) {
                       // The last device takes the recovery code out first; the device leaves only
-                      // when that went through (ux-notes 17.3).
+                      // when that went through (ux-notes 17.3). A deleted group has no room to tell:
+                      // it leaves at once, below (pass 5, M2).
                       void devices.recovery.removeBeforeLeave().then((refused) => {
                         if (refused === "" && devices.leave() === "") {
                           backup.forget();
@@ -237,15 +261,15 @@ function DeviceRowView({
         )}
       </div>
       <DeviceStateLine word={row.seen} />
-      {lines.map((line) => (
-        <p key={line} className={`${MUTED} pl-12`}>
+      {lines.map((line, i) => (
+        <p key={uniqueKeys(lines)[i]} className={`${MUTED} pl-12`}>
           {line}
         </p>
       ))}
       {open && details.length > 0 ? (
         <ul aria-label={`Workspaces of ${row.label}`} className="flex flex-col pl-6">
-          {details.map((detail) => (
-            <li key={detail.name} className="flex h-6 items-center justify-between gap-2">
+          {details.map((detail, i) => (
+            <li key={uniqueKeys(details.map((d) => d.name))[i]} className="flex h-6 items-center justify-between gap-2">
               <span className="truncate text-sm text-[var(--toolbar-icon)]" title={detail.name}>
                 {detail.name}
               </span>
@@ -276,6 +300,7 @@ export function MyDevicesBlock({
   cloudLine = null,
   backup: lifted,
   restoreWhere = "devices",
+  leaveDescription = "",
   sessionNeeded = false,
 }: MyDevicesBlockProps) {
   const ownBackup = useKeyBackup(lifted ? undefined : given);
@@ -302,21 +327,35 @@ export function MyDevicesBlock({
     (devices.restore?.joinedStatus ?? "") !== "",
   );
   const block = useRef<HTMLElement>(null);
+  /** The founding of a new group hides this block (`ShareTab`): nothing in it takes the focus then. */
+  const held = () => block.current?.closest("[data-held]") != null;
   const addButton = useRef<HTMLButtonElement>(null);
   /** Where the focus goes after the next render: a row (member, "own"), or a button. */
   const focusNext = useRef<string | null>(null);
+  /** The own row's focus target after a restore or pairing: its details button, else its name. */
+  const ownTarget = (): HTMLElement | null => {
+    const details = block.current?.querySelector<HTMLElement>('[data-row-first="own"][aria-expanded]') ?? null;
+    const name = block.current?.querySelector<HTMLElement>("[data-own-name]") ?? null;
+    const kind = ownRowTarget({ details: details !== null, name: name !== null });
+    return kind === "details" ? details : kind === "name" ? name : null;
+  };
 
   const reasonId = useId();
-  const paired = view !== null && !view.removed;
+  // A restore attached the group but it is not online and stored yet: the browser does not look
+  // joined (no own row, no passkey backup, no Leave) and the form keeps its line (pass 5, M1).
+  const joining = devices.joining === true;
+  const paired = groupDrawn(view, joining) && view !== null;
+  // A deleted group keeps its alert only: no recovery code, no passkey (the same rule as the Link row).
+  const offered = groupActs(view);
+  const acts = offered.own && !joining;
   // A group on a stored plain address is never dialled: what would use it is greyed with R1.
   const plainReason = devices.address.groupPlain !== "" ? addressTexts().useWss : "";
-  const joinReason = reason || devices.pairReason || plainReason;
+  // The other-tab reason first, also before "Enter a name.": it holds whatever is typed (UX review b4b pass 8, M1).
+  const joinReason = devices.tabReason || reason || devices.pairReason || plainReason;
   // A browser joins a group but does not start one (ADR 0040 note).
-  const addReason = joinReason || (devices.browser && !paired ? devices_browser_text("cannot-start") : "");
-  const rows: DeviceRow[] =
-    view && view.rows.length > 0
-      ? view.rows
-      : [{ member: "", label: devices.deviceName, fingerprint: "", own: true, seen: "" }];
+  // The browser reason first: it holds in every case, so a typed name cannot swap it (17.7).
+  const addReason = devices.browser && !paired ? devices_browser_text("cannot-start") : joinReason;
+  const rows: DeviceRow[] = deviceRowsShown(view, paired, { member: "", label: devices.deviceName, fingerprint: "", own: true, seen: "" });
   const openerBlock = pairing?.opener ? pairing.view : null;
   // The device just paired by this one, whose workspaces are chosen now (ux-notes 3.1).
   const picking = devices.justPaired;
@@ -356,13 +395,15 @@ export function MyDevicesBlock({
   const restoreRunning = devices.restore?.running === true;
   useEffect(() => {
     if (focusAfterCodeOnlyForm(wasCodeOnly.current, codeOnlyOpen, restoreRunning) === "own-row") {
-      focusNext.current = "row:own";
+      focusNext.current = "own:restored";
       ownRowSince.current = Date.now();
     }
     wasCodeOnly.current = codeOnlyOpen;
   });
   useEffect(() => {
-    if (focusAfterLeave(wasPaired.current, paired, view?.removed === true) === "add") {
+    // A restore whose join failed drops the group it attached: the form's outcome line takes the
+    // focus, not Add device (b4b pass 4, M1).
+    if (focusAfterLeave(wasPaired.current, paired, view?.removed === true) === "add" && !devices.restore?.form) {
       focusNext.current = "add";
     }
   });
@@ -373,7 +414,7 @@ export function MyDevicesBlock({
     // A device that just joined my devices by the Join field, a code or a passkey: its own row,
     // and again whenever the row is rebuilt under the page's focus (`ownRowFocus`).
     if (paired && !wasPaired.current) {
-      focusNext.current = "row:own";
+      focusNext.current = "own:restored";
       ownRowSince.current = Date.now();
     }
     wasOpen.current = opened;
@@ -383,11 +424,26 @@ export function MyDevicesBlock({
       return;
     }
     focusNext.current = null;
-    const button = target === "add" ? addButton.current : null;
-    const row = target.startsWith("row:")
-      ? block.current?.querySelector<HTMLElement>(`[data-row-first="${target.slice(4)}"]`)
-      : null;
-    (button ?? row ?? addButton.current)?.focus();
+    if (held()) {
+      // Hidden while the new group is founded: its focus is the founding's, given once at its end.
+      ownRowSince.current = 0;
+      return;
+    }
+    const row =
+      target === "own:restored"
+        ? ownTarget()
+        : target.startsWith("row:")
+          ? block.current?.querySelector<HTMLElement>(`[data-row-first="${target.slice(4)}"]`)
+          : null;
+    if (row) {
+      row.focus();
+      return;
+    }
+    // Add device, or what is enabled when it is greyed or not drawn (b4b pass 4, minor 4).
+    const enabled = block.current?.querySelector<HTMLElement>(ENABLED_CONTROL) ?? null;
+    const spot = addFocusTarget(addButton.current !== null && addReason === "", enabled !== null);
+    const heading = block.current?.querySelector<HTMLElement>("[data-devices-heading]") ?? null;
+    (spot === "add" ? addButton.current : spot === "first-enabled" ? enabled : heading)?.focus();
   });
   // The own row is rebuilt when its member and then its workspace lines arrive: after a restore
   // the focus is given again while it is on the page (b4a UX review 2, M1).
@@ -395,7 +451,11 @@ export function MyDevicesBlock({
     if (ownRowSince.current === 0) {
       return;
     }
-    const target = block.current?.querySelector<HTMLElement>('[data-row-first="own"]') ?? null;
+    if (held()) {
+      ownRowSince.current = 0;
+      return;
+    }
+    const target = ownTarget();
     const at = document.activeElement;
     const active: FocusSpot =
       !at || at === document.body ? "body" : target?.closest("li")?.contains(at) ? "own-row" : "other";
@@ -449,7 +509,9 @@ export function MyDevicesBlock({
       }
     >
       <div className="flex items-baseline justify-between gap-2">
-        <p className={SECTION_HEADING}>My devices</p>
+        <p className={`${SECTION_HEADING} outline-none`} data-devices-heading="" tabIndex={-1}>
+          My devices
+        </p>
         <span className={MUTED}>{paired ? view.count : devices_text("only-this-device")}</span>
       </div>
       {view?.removed ? (
@@ -468,7 +530,7 @@ export function MyDevicesBlock({
       ) : null}
       {view?.deleted ? (
         <div className="flex flex-col gap-2">
-          <AlertLine>{devices_text("group-deleted")}</AlertLine>
+          <AlertLine>{group_deleted_alert(isTauri)}</AlertLine>
           <Button icon={Check} className="min-w-[60px]" onClick={devices.dismissDeleted}>
             OK
           </Button>
@@ -484,6 +546,8 @@ export function MyDevicesBlock({
               backup={backup}
               onRemoved={removed}
               onReturnFocus={onReturnFocus}
+              removable={offered.remove}
+              leaveDescription={leaveDescription}
             />
           ) : (
             <li key="own" className="flex min-h-[40px] items-center gap-2 py-1">
@@ -500,7 +564,7 @@ export function MyDevicesBlock({
           ),
         )}
       </ul>
-      {paired && devices.recovery ? <RecoveryCodeRows recovery={devices.recovery} /> : null}
+      {paired && devices.recovery ? <RecoveryCodeRows recovery={devices.recovery} removable={offered.remove} /> : null}
       {devices.restore?.joinedStatus ? (
         <span role="status" aria-live="polite" className="sr-only">
           {devices.restore.joinedStatus}
@@ -519,8 +583,8 @@ export function MyDevicesBlock({
         </p>
       ) : null}
       {paired
-        ? (view.alerts ?? []).map((alert) => (
-            <AlertLine key={alert}>
+        ? (view.alerts ?? []).map((alert, i, all) => (
+            <AlertLine key={uniqueKeys(all)[i]}>
               {alert}
             </AlertLine>
           ))
@@ -549,14 +613,14 @@ export function MyDevicesBlock({
         </p>
       ) : null}
       {paired
-        ? devices.syncAlerts.map((alert) => (
-            <AlertLine key={alert}>
+        ? devices.syncAlerts.map((alert, i, all) => (
+            <AlertLine key={uniqueKeys(all)[i]}>
               {alert}
             </AlertLine>
           ))
         : null}
-      {paired && devices.browser && !openerBlock ? <KeyBackupRow backup={backup} plainReason={plainReason} reasonId={reasonId} /> : null}
-      {paired && devices.recovery && !openerBlock && picking === "" && !cloudLine ? (
+      {acts && devices.browser && !openerBlock ? <KeyBackupRow backup={backup} plainReason={plainReason} reasonId={reasonId} /> : null}
+      {acts && devices.recovery && !openerBlock && picking === "" && !cloudLine ? (
         devices.recovery.form ? (
           <RecoveryCodeForm recovery={devices.recovery} />
         ) : (
@@ -598,6 +662,7 @@ export function MyDevicesBlock({
         />
       ) : (
         <div className="flex flex-col gap-1">
+          {offered.add ? (
           <div className="flex flex-wrap gap-2">
             <Button variant="primary" icon={MonitorSmartphone}
               ref={addButton}
@@ -612,6 +677,7 @@ export function MyDevicesBlock({
 {sharing_word("add-device")}
 </Button>
           </div>
+          ) : null}
           {!paired && devices.browser && devices.restore ? (
             backup.plainRestore ? (
               <PlainRestoreForm backup={backup} />
@@ -632,9 +698,9 @@ export function MyDevicesBlock({
               </>
             )
           ) : null}
-          {addReason ? (
+          {addReason && offered.add ? (
             <p id={reasonId} className={MUTED}>
-              {joinReason || (paired ? "" : addReason)}
+              {addReason}
             </p>
           ) : null}
         </div>

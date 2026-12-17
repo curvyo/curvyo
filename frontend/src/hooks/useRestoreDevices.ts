@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { mintPeerId, wasmLoaded, wasmReady } from "@/lib/editorSession";
 import { runPort } from "@/lib/keyBackup";
-import { type RestoreStage, JOINED_STATUS_MS, PARTLY_KEY, restoreKey, restoreStep, restoreWake } from "@/lib/restoreSteps";
+import { type DeviceTab, type RestoreJoin, type RestoreStage, JOINED_STATUS_MS, PARTLY_KEY, restoreKey, restoreStep, restoreTimeoutKey, restoreWake } from "@/lib/restoreSteps";
 import { partlyShown } from "@/lib/recoveryCode";
 import { prepareGroup, sessionWatch } from "@/lib/relayCredentialState";
 import { relaySocketFor } from "@/lib/relaySocket";
@@ -17,6 +17,7 @@ import type { DevicesView } from "@/lib/devicesApi";
 import {
   WasmRecoveryRestore,
   normalize_server_address,
+  devices_browser_text,
   recovery_code_text,
 } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { fieldReading, regrouped } from "@/lib/recoveryCodeField";
@@ -102,11 +103,13 @@ export function useRestoreDevices(deps: {
   /** The cloud's relay address: the Server field. */
   server: string;
   view: DevicesView | null;
-  restoreGroup: (server: string, room: string, label: string) => Promise<void>;
+  restoreGroup: (server: string, room: string, label: string) => Promise<RestoreJoin>;
+  /** Whether this tab holds the browser's device lock: only that tab restores (criterion 39). */
+  tab: DeviceTab;
   /** The restore added a room or ended: the rooms that waited for a retry start at once. */
   onProgress: () => void;
 }): RestoreApi {
-  const { identity, deviceName, server, view, restoreGroup, onProgress } = deps;
+  const { identity, deviceName, server, view, restoreGroup, tab, onProgress } = deps;
   const [running, setRunning] = useState(false);
   const lastKey = useRef<string | null>(null);
   const [form, setForm] = useState<RestoreForm | null>(null);
@@ -161,7 +164,7 @@ export function useRestoreDevices(deps: {
         Date.now() - run.started,
       );
       if (step.kind === "fail") {
-        failWith(step.timeout ? recovery_code_text("timeout") : run.restore.error_text());
+        failWith(step.timeout ? recovery_code_text(restoreTimeoutKey(run.restore.stage() as RestoreStage)) : run.restore.error_text());
       } else if (step.kind === "join") {
         run.joined = true;
         const room = run.restore.group_room();
@@ -169,9 +172,18 @@ export function useRestoreDevices(deps: {
         const missing = run.restore.stage() !== "done" || run.restore.waiting() > 0;
         setFlag(missing ? room : "");
         setFlagRoom(missing ? room : "");
-        void restoreGroup(normalize_server_address(server), room, label);
-        setForm(null);
-        setJoinedStatus(recovery_code_text("joined"));
+        // "Joined" only once the group is attached and stored; otherwise the form says it did not
+        // join and what stays: the device list's new row (UX review b4b pass 4, M1).
+        void restoreGroup(normalize_server_address(server), room, label).then((joined) => {
+          if (joined === "joined") {
+            setForm(null);
+            setJoinedStatus(recovery_code_text("joined"));
+          } else {
+            setFlag("");
+            setFlagRoom("");
+            failWith(recovery_code_text("join-failed"));
+          }
+        });
       } else if (step.kind === "end") {
         setFlag(step.waiting > 0 ? run.restore.group_room() : "");
         setFlagRoom(step.waiting > 0 ? run.restore.group_room() : "");
@@ -201,6 +213,11 @@ export function useRestoreDevices(deps: {
   const restore = useCallback(() => {
     const current = form;
     if (!current || current.busy !== "" || field.reason !== "") {
+      return;
+    }
+    // Another tab runs this browser's device: nothing is read, written or joined here.
+    if (tab !== "mine") {
+      setForm({ ...current, error: devices_browser_text("other-tab") });
       return;
     }
     setForm({ ...current, busy: "reading", error: "" });
@@ -238,7 +255,7 @@ export function useRestoreDevices(deps: {
       transport.current?.attach(run);
       transport.current?.drain();
     })().catch(() => failWith(recovery_code_text("not-connected")));
-  }, [deviceName, failWith, field.reason, form, identity, server, view]);
+  }, [deviceName, failWith, field.reason, form, identity, server, tab, view]);
 
   // The cut-off line: the flag stands for this group and a synced workspace has no line of this device yet.
   const own = view?.rows.find((row) => row.own);
@@ -260,8 +277,16 @@ export function useRestoreDevices(deps: {
     partly,
     running,
     cutOff,
-    open: (where) => setForm({ where, text: "", caret: 0, busy: "", error: "", honest: false, codeOnly: false }),
-    openAgain: () => setForm({ where: "devices", text: "", caret: 0, busy: "", error: "", honest: false, codeOnly: true }),
+    open: (where) => {
+      if (tab === "mine") {
+        setForm({ where, text: "", caret: 0, busy: "", error: "", honest: false, codeOnly: false });
+      }
+    },
+    openAgain: () => {
+      if (tab === "mine") {
+        setForm({ where: "devices", text: "", caret: 0, busy: "", error: "", honest: false, codeOnly: true });
+      }
+    },
     cancel: () => {
       if (form?.busy === "") {
         setForm(null);

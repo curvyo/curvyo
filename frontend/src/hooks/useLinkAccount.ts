@@ -3,7 +3,7 @@
 // room this device administers once the group is linked. The rules are `lib/linkAccount.ts`; the
 // answer is the device group's (`useDevices`); every word is Rust's.
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
 
 import type { AccountApi } from "@/hooks/useAccount";
 import type { DevicesApi } from "@/lib/devicesApi";
@@ -14,6 +14,7 @@ import {
   type LinkState,
   afterAsk,
   cancelLink,
+  inOldGroup,
   isLinked,
   linkShown,
   onLinkOutcome,
@@ -21,6 +22,7 @@ import {
   openLink,
 } from "@/lib/linkAccount";
 import { linkDue, linkRunKey } from "@/lib/recoveryCode";
+import { accountGroupRoom } from "@/lib/restoreSteps";
 import { relayCredentials } from "@/lib/relayCredentialState";
 import type { WasmSession } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
@@ -32,6 +34,12 @@ export interface LinkApi {
   shown: boolean;
   /** This browser's group is the account's: the word "Linked" shows. */
   linked: boolean;
+  /** This browser's group is one of the account's old device groups: it reads as linked, no Link
+   * row (it still acts for the account), and nothing is cascaded for it. */
+  oldGroup: boolean;
+  /** The account has no current device group (`linked_group` is `null`): a refusal "other
+   * devices" cannot be true. */
+  accountHasNoGroup: boolean;
   /** The device is an admin of its group: a member sees the button greyed. */
   admin: boolean;
   state: LinkState;
@@ -51,15 +59,20 @@ function linkRooms(open: WasmSession | null): void {
   }
 }
 
-export function useLinkAccount(account: AccountApi, devices: DevicesApi, getSession: () => WasmSession | null): LinkApi {
+export function useLinkAccount(account: AccountApi, devices: DevicesApi, getSession: () => WasmSession | null,
+  founding: MutableRefObject<boolean>,
+): LinkApi {
   const [state, setState] = useState<LinkState>(IDLE_LINK);
   const view = account.view;
   const facts: LinkFacts = {
     signedIn: view?.me.signedIn === true,
-    groupRoom: devices.view?.removed ? "" : (devices.view?.room ?? ""),
+    // A removed or deleted group is none: its alert stands, and a Link to it could only fail.
+    groupRoom: accountGroupRoom(devices.view, devices.joining),
     linkedGroup: view?.linkedGroup,
+    oldGroups: view?.old?.groups,
   };
   const linked = isLinked(facts);
+  const oldGroup = inOldGroup(facts);
   const shown = linkShown(facts);
   const seen = useRef(0);
   const { check } = account;
@@ -73,14 +86,18 @@ export function useLinkAccount(account: AccountApi, devices: DevicesApi, getSess
       return;
     }
     seen.current = outcome.id;
-    setState((now) => onLinkOutcome(now, outcome.word));
+    setState((now) => onLinkOutcome(now, outcome.word, founding.current));
+    if (founding.current && (outcome.word === "linked-account" || outcome.word === "linked-room")) {
+      // The founding lost: the account is read again so the row's facts are the cloud's now.
+      check();
+    }
     if (outcome.word === "done") {
       // The account's linked group changed: the word "Linked" and the cascade follow, and the
       // backup records are linked again (ux-notes 17.6, "at Link to my account").
       lastLinked.current = "";
       check();
     }
-  }, [outcome, check]);
+  }, [outcome, check, founding]);
 
   // A group that is the account's links the rooms it administers on every connection, and the
   // rooms already open link now.
@@ -139,5 +156,5 @@ export function useLinkAccount(account: AccountApi, devices: DevicesApi, getSess
     setState(afterAsk(answer, online, Date.now()));
   }, [check, linkGroup, online]);
 
-  return { shown, linked, admin: devices.view?.admin === true, state, open, cancel, confirm };
+  return { shown, linked, oldGroup, accountHasNoGroup: view?.linkedGroup === null, admin: devices.view?.admin === true, state, open, cancel, confirm };
 }

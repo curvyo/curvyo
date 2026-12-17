@@ -10,9 +10,9 @@ import { type DiskStep, type DocumentPlace, type SharedScan, parseDiskPlan, pars
 import { prepareSession, sessionWatch } from "@/lib/relayCredentialState";
 import { relaySocketFor } from "@/lib/relaySocket";
 import { SyncTransport } from "@/lib/syncTransport";
-import { invoke } from "@/platform/host";
+import { invoke, isTauri } from "@/platform/host";
 import { type GroupFacts, isSwitchOff, parseEnded } from "@/lib/endedRecord";
-import { WasmSession, devices_no_longer_synced_notice } from "@/wasm-bindings/curvyo_editor_wasm.js";
+import { WasmSession, devices_no_longer_synced_notice, sync_text_for_host } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 /** How often the files, the marker and the disk plan are looked at (ms). */
 const SLOW_MS = 250;
@@ -274,7 +274,7 @@ export class BackgroundWorkspace {
     this.transport.tick();
     for (let notice = this.session.take_sync_notice(); notice !== ""; notice = this.session.take_sync_notice()) {
       const { text, alert } = JSON.parse(notice) as { text: string; alert: boolean };
-      this.host.notice(text, alert);
+      this.host.notice(sync_text_for_host(text, isTauri), alert);
     }
     const keys = this.session.take_key_update();
     if (keys !== "") {

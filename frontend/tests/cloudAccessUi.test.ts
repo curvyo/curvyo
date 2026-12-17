@@ -137,13 +137,16 @@ test("M1: a device group the cloud deleted shows one alert with OK and the state
       ),
     );
   const out = render(devices);
-  assert.ok(out.includes("The account your devices belong to was deleted on this cloud. Every device keeps its work as local files."));
-  assert.equal((out.match(/The account your devices belong to was deleted/g) ?? []).length, 1);
+  // A browser keeps no files it can reach: only the first sentence (UX review b4b M4); the desktop's
+  // alert keeps both (`group_deleted_alert(true)`, covered in Rust).
+  assert.ok(out.includes("The cloud space of your devices was deleted."));
+  assert.ok(!out.includes("local files"));
+  assert.equal((out.match(/The cloud space of your devices was deleted/g) ?? []).length, 1);
   assert.ok(out.includes("Deleted on the server"));
   assert.ok(out.includes(">OK<"));
   assert.ok(!out.includes("Your sign-in has ended") && !out.includes("The cloud admin disabled"));
   const alive = render({ ...devices, view: { ...devices.view, deleted: false } });
-  assert.ok(!alive.includes("The account your devices belong to was deleted"));
+  assert.ok(!alive.includes("The cloud space of your devices was deleted"));
 });
 
 test("M5: OK on the deleted alert moves the focus to Add device, and Add device is there to take it", async () => {

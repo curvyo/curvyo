@@ -51,10 +51,12 @@ import {
   readDeleteStart,
 } from "@/lib/accountDelete";
 import { ACCOUNT_PATH, readLinkedGroup } from "@/lib/relayCredential";
+import { type OldSpace, readOldSpace } from "@/lib/startOver";
 import { onTicketSignedOut, relayCredentials } from "@/lib/relayCredentialState";
 import type { ReplacingKind } from "@/lib/projectText";
 import { accountTexts } from "@/lib/accountText";
 import { getText, jsonPost } from "@/lib/fetchText";
+import { returnRecheckDue, returnRecheckWaitMs } from "@/lib/returnRecheck";
 import {
   account_opening_text,
   account_shown_name,
@@ -89,6 +91,9 @@ export interface AccountView {
   /** The rooms and bytes of `GET /api/account` for the Delete my account sentence; `null` while
    * the cloud has not answered it. */
   usage: AccountUsage | null;
+  /** The account's old cloud space from `GET /api/account` (`specs/yccg-cloud` b4b): `null` none,
+   * `undefined` while unknown (signed out, the desktop, or the cloud did not answer). */
+  old?: OldSpace | null;
   /** "Your account was deleted..." shows above the provider buttons (until the tab is hidden). */
   deleted: boolean;
   /** The outcome under Delete my account that is not a deletion. */
@@ -164,6 +169,17 @@ function takeReturn(): Taken {
   return taken;
 }
 
+/** Whether a sign-in's or a deletion's return still waits for the account's answer: its fragment
+ * is not yet read, or read and not yet dealt with by `check`. */
+function returnPending(dealt: Taken | undefined): boolean {
+  const now = dealt ?? taken;
+  if (now !== undefined) {
+    return now.signIn !== null || now.del !== null;
+  }
+  const hash = typeof window === "undefined" ? "" : window.location.hash;
+  return readReturn(hash) !== null || readDeleteReturn(hash) !== null;
+}
+
 /**
  * The Account block of `place`: nothing unless the page is on a cloud's own origin whose
  * well-known document says login is possible. `reveal` shows the Share tab (and returns whether it
@@ -182,6 +198,7 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
   const [linkedGroup, setLinkedGroup] = useState<string | null | undefined>(undefined);
   const [wish, setWish] = useState<FocusWish>(NO_WISH);
   const [usage, setUsage] = useState<AccountUsage | null>(null);
+  const [old, setOld] = useState<OldSpace | null | undefined>(undefined);
   const [deleted, setDeleted] = useState(false);
   const [deleteAlert, setDeleteAlert] = useState<DeleteAlert | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -192,6 +209,23 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
   const flagRef = useRef(flag);
   // The providers come only with a signed-out answer; a signed-in page keeps the last it saw.
   const [providers, setProviders] = useState<Provider[]>([]);
+
+  // The Share tab opens, retried until the editor session can press it: nothing else renders the
+  // panel again when it only becomes ready (UX review b4b minor 10, third pass).
+  const revealRef = useRef(reveal);
+  useEffect(() => {
+    revealRef.current = reveal;
+  });
+  const askReveal = useCallback(() => {
+    revealing.current = true;
+    const retry = window.setInterval(() => {
+      if (!revealing.current || revealRef.current()) {
+        revealing.current = false;
+        window.clearInterval(retry);
+      }
+    }, 200);
+    window.setTimeout(() => window.clearInterval(retry), 30_000);
+  }, []);
 
   const check = useCallback(() => {
     if (!onCloud) {
@@ -238,9 +272,11 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
         }
         setLinkedGroup(linked.status === 200 ? readLinkedGroup(linked.text) : undefined);
         setUsage(linked.status === 200 ? readAccountUsage(linked.text) : null);
+        setOld(linked.status === 200 ? readOldSpace(linked.text) : undefined);
       } else {
         setLinkedGroup(undefined);
         setUsage(null);
+        setOld(undefined);
       }
       const before = meRef.current;
       meRef.current = read;
@@ -279,7 +315,7 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
           setFlag(false);
         }
         setStatus(step.deleted ? accountTexts().accountDeleted : "");
-        revealing.current = true;
+        askReveal();
         setWish((w) => ({ ...w, heading: true }));
       }
       if (returned !== null) {
@@ -288,11 +324,11 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
         setAlert(outcome);
         setStill("");
         setStatus(read.signedIn ? account_signed_in_status(account_shown_name(read.name)) : "");
-        revealing.current = true;
+        askReveal();
         setWish((w) => ({ ...w, heading: true }));
       }
     })();
-  }, [onCloud]);
+  }, [onCloud, askReveal]);
 
   // A ticket request that found the session gone: this page reads who is signed in again.
   useEffect(() => onTicketSignedOut(check), [check]);
@@ -324,6 +360,30 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
       window.removeEventListener("pageshow", leftPage);
       document.removeEventListener("visibilitychange", hide);
     };
+  }, [check, onCloud]);
+
+  // A return that waits for the answer (no answer under load, a module still compiling): the check
+  // is asked again with a growing wait until the return was dealt with (UX review b4b third pass,
+  // M3); the Share tab and the window focus are not the only askers.
+  useEffect(() => {
+    if (!onCloud) {
+      return undefined;
+    }
+    let attempts = 0;
+    let timer = 0;
+    const tick = () => {
+      const pending = returnPending(back.current);
+      if (!pending) {
+        return;
+      }
+      if (returnRecheckDue(pending, meRef.current !== null)) {
+        check();
+      }
+      timer = window.setTimeout(tick, returnRecheckWaitMs(attempts));
+      attempts += 1;
+    };
+    timer = window.setTimeout(tick, returnRecheckWaitMs(0));
+    return () => window.clearTimeout(timer);
   }, [check, onCloud]);
 
   // A return needs the Share tab; the call is repeated after each render until it is shown.
@@ -453,6 +513,7 @@ export function useAccount(place: CloudPlace, replaceThen: ReplaceThen, reveal: 
           name: me.signedIn ? account_shown_name(me.name) : "",
           linkedGroup: me.signedIn ? linkedGroup : undefined,
           usage: me.signedIn ? usage : null,
+          old: me.signedIn ? old : undefined,
           deleted,
           deleteAlert,
           deleting,

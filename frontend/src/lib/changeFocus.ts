@@ -102,3 +102,29 @@ export function focusAfterCodeOnlyForm(was: boolean, now: boolean, running: bool
 export function focusAfterLeave(wasPaired: boolean, paired: boolean, removed: boolean): "add" | "" {
   return wasPaired && !paired && !removed ? "add" : "";
 }
+
+/**
+ * Where a focus meant for Add device lands (UX review b4b pass 4, minor 4): Add device when it is
+ * drawn and enabled; otherwise (a browser in no group, where it is greyed, or a deleted group's
+ * alert, where it is not drawn) the first enabled control of My devices, and the block's heading
+ * when it has none. Applies to the focus after OK on the deleted alert, after Leave and after the
+ * last Remove.
+ */
+export function addFocusTarget(addEnabled: boolean, enabledControl: boolean): "add" | "first-enabled" | "heading" {
+  if (addEnabled) {
+    return "add";
+  }
+  return enabledControl ? "first-enabled" : "heading";
+}
+
+/**
+ * What takes the focus on the own row after a restore or a pairing (UX review b4b pass 5, minor 2;
+ * ux-notes 17.5 "focus on the own row"): the details button when the row has workspace lines, else
+ * the row's name, never Leave my devices (one press of it only arms it).
+ */
+export function ownRowTarget(has: { details: boolean; name: boolean }): "details" | "name" | "" {
+  if (has.details) {
+    return "details";
+  }
+  return has.name ? "name" : "";
+}

@@ -9,6 +9,7 @@ import {
   deleteBody,
   deleteReturnStep,
   enabledSince,
+  firstSentence,
   nameMatches,
   readAccountUsage,
   readDeleteReturn,
@@ -101,4 +102,11 @@ test("the start answer is the provider's address or one alert", () => {
   assert.deepEqual(readDeleteStart("K", 0, ""), { kind: "alert", alert: { kind: "notConnected" } });
   assert.deepEqual(readDeleteStart("K", 502, "<html>"), { kind: "alert", alert: { kind: "notConnected" } });
   assert.deepEqual(readDeleteStart("K", 500, "oops"), { kind: "alert", alert: { kind: "failed" } });
+});
+
+test("the confirm's group is named by its first sentence only, a number's full stop ends nothing", () => {
+  assert.equal(firstSentence("Start over with an empty cloud space? Your old documents stay."), "Start over with an empty cloud space?");
+  assert.equal(firstSentence("Delete your old cloud space, 4 rooms (1.2 GB)? Rooms you shared go."), "Delete your old cloud space, 4 rooms (1.2 GB)?");
+  assert.equal(firstSentence("One sentence only."), "One sentence only.");
+  assert.equal(firstSentence("No end"), "No end");
 });

@@ -227,3 +227,24 @@ export function syncedDeviceCount(facts: {
   const devices = ownDeviceCount(facts.participants, facts.codes);
   return facts.mine.size > 0 && devices > 0 && onlyMine && facts.online && !facts.receiving ? devices : undefined;
 }
+
+/** Whether the group's own acts (Make a recovery code, Back up with passkey) are offered: not for a
+ * group that is gone, removed or deleted by the cloud. Its alert stands instead, and a reason such
+ * as "Not connected" would be false while the page is connected (UX review b4b third pass, M2). */
+export function groupActsOffered(view: { removed?: boolean; deleted?: boolean } | null | undefined): boolean {
+  return view != null && view.removed !== true && view.deleted !== true;
+}
+
+/** Which acts My devices offers (UX review b4b pass 4, minor 3), one rule for all of them: `own`
+ * the group's own acts (Make a recovery code, Back up with passkey) as `groupActsOffered`;
+ * `remove` Remove <device> and Remove of the recovery code, only in a group that is neither
+ * removed nor deleted; `add` Add device, offered with no group too (a desktop starts one), never
+ * while a deleted group's alert stands (its pairing code would name a dead group). */
+export function groupActs(view: { removed?: boolean; deleted?: boolean } | null | undefined): {
+  own: boolean;
+  remove: boolean;
+  add: boolean;
+} {
+  const own = groupActsOffered(view);
+  return { own, remove: own, add: view?.deleted !== true };
+}

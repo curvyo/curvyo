@@ -85,6 +85,14 @@ export function deleteBody(name: string): string {
   return JSON.stringify({ name });
 }
 
+/** The first sentence of a confirm's text, the group's accessible name: the whole text is the
+ * paragraph inside, so a screen reader reads it once (UX review b4b minor 2). A full stop inside
+ * a number ("1.2 GB") ends nothing: only punctuation followed by a space or the end does. */
+export function firstSentence(text: string): string {
+  const end = text.search(/[.?!](?=\s|$)/);
+  return end < 0 ? text : text.slice(0, end + 1);
+}
+
 /** Whether the typed text names the account: equal after trimming spaces at both ends, exactly
  * otherwise (case, accents and look-alikes count). */
 export function nameMatches(typed: string, name: string): boolean {
@@ -148,7 +156,7 @@ export function readDeleteStart(provider: string, status: number, text: string):
   return { kind: "alert", alert: { kind: "failed" } };
 }
 
-function navigable(location: string): boolean {
+export function navigable(location: string): boolean {
   try {
     const url = new URL(location);
     return url.protocol === "https:" || (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname));

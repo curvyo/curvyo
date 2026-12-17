@@ -4,7 +4,7 @@
 // My devices' entry open the same form.
 
 import { ArchiveRestore, Check, KeyRound, KeySquare, MonitorSmartphone, X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { MUTED } from "@/components/panel/devicesUi";
 import { RecoveryCodeField } from "@/components/panel/RecoveryCodeField";
@@ -13,6 +13,8 @@ import { TEXT_LINK_CLASS } from "@/components/ui/looks";
 import { Button } from "@/components/ui/button";
 import { AlertLine } from "@/components/ui/notice";
 import { Tooltip } from "@/components/ui/tooltip";
+import { StartOverForm } from "@/components/panel/StartOverForm";
+import type { StartOverApi } from "@/hooks/useStartOver";
 import type { KeyBackupApi } from "@/hooks/useKeyBackup";
 import type { RestoreApi } from "@/hooks/useRestoreDevices";
 import { recovery_code_text } from "@/wasm-bindings/curvyo_editor_wasm.js";
@@ -55,16 +57,22 @@ export function RestoreFormView({
   backup,
   server,
   joinFocus,
+  startOver,
 }: {
   restore: RestoreApi;
   backup: KeyBackupApi;
   server: string;
   joinFocus: () => void;
+  /** Start over under the honest text, in the Account block's instance only (ux-notes 17.7). */
+  startOver?: StartOverApi;
 }) {
   const form = restore.form;
   const honest = useRef<HTMLParagraphElement>(null);
   const field = useRef<HTMLTextAreaElement | null>(null);
   const shown = form?.honest === true;
+  // Start over's confirm is open: it has its own Cancel, so this form's row of actions waits
+  // (two Cancel buttons stacked, UX review b4b minor 1).
+  const [confirming, setConfirming] = useState(false);
   useEffect(() => {
     if (shown) {
       honest.current?.focus();
@@ -155,15 +163,18 @@ export function RestoreFormView({
           ) : null}
           {backup.message?.alert ? <AlertLine>{backup.message.text}</AlertLine> : null}
           {form.honest ? (
-            <p
-              ref={honest}
-              tabIndex={-1}
-              role="group"
-              aria-label={recovery_code_text("honest")}
-              className="text-xs text-[var(--toolbar-icon)] outline-none"
-            >
-              {recovery_code_text("honest")}
-            </p>
+            <>
+              <p
+                ref={honest}
+                tabIndex={-1}
+                role="group"
+                aria-label={recovery_code_text("honest")}
+                className="text-xs text-[var(--toolbar-icon)] outline-none"
+              >
+                {recovery_code_text("honest")}
+              </p>
+              {form.where === "account" && startOver?.offered ? <StartOverForm startOver={startOver} onOpenChange={setConfirming} /> : null}
+            </>
           ) : (
             <button type="button" className={`${TEXT_LINK_CLASS} self-start text-xs`} onClick={restore.noneOfThese}>
               {recovery_code_text("none-of-these")}
@@ -171,7 +182,7 @@ export function RestoreFormView({
           )}
         </>
       )}
-      <div className="flex justify-between gap-2">
+      {confirming ? null : <div className="flex justify-between gap-2">
         <Button icon={X} aria-disabled={busy} onClick={cancel}>
           Cancel
         </Button>
@@ -186,7 +197,7 @@ export function RestoreFormView({
             {recovery_code_text("restore")}
           </Button>
         </Tooltip>
-      </div>
+      </div>}
     </div>
   );
 }

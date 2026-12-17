@@ -1,13 +1,13 @@
 import { type LucideIcon, X } from "lucide-react";
-import { type ReactNode, type Ref, useEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/text-field";
-import { enabledSince, nameMatches, typedActAllowed } from "@/lib/accountDelete";
+import { enabledSince, firstSentence, nameMatches, typedActAllowed } from "@/lib/accountDelete";
 import { ignoredKey } from "@/lib/sendArm";
 
 interface TypedNameConfirmProps {
-  /** The sentence, in Rust: it names the act and what it costs; also the group's name. */
+  /** The sentence, in Rust: it names the act and what it costs; its first sentence is also the group's name (the rest is read once, as the paragraph). */
   sentence: string;
   /** Between the sentence and the field: the room table of the admin's Delete. */
   children?: ReactNode;
@@ -52,6 +52,8 @@ export function TypedNameConfirm({
   actionRef,
 }: TypedNameConfirmProps) {
   const [typed, setTyped] = useState("");
+  const first = firstSentence(sentence);
+  const nameId = useId();
   const field = useRef<HTMLInputElement>(null);
   const since = useRef<number | null>(null);
   const matches = nameMatches(typed, name);
@@ -66,7 +68,7 @@ export function TypedNameConfirm({
   return (
     <div
       role="group"
-      aria-label={sentence}
+      aria-labelledby={nameId}
       className={className}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
@@ -76,7 +78,14 @@ export function TypedNameConfirm({
         }
       }}
     >
-      <p className="text-xs leading-4 text-[var(--toolbar-icon)]">{sentence}</p>
+      {/* The group is named by its first sentence, which the paragraph leaves out of the tree: a
+          screen reader says it once, as the name (UX review b4b second pass, minor 7). */}
+      <p className="text-xs leading-4 text-[var(--toolbar-icon)]">
+        <span id={nameId} aria-hidden="true">
+          {first}
+        </span>
+        {sentence.slice(first.length)}
+      </p>
       {children}
       <label className="flex flex-col gap-1 text-xs text-[var(--panel-muted-fg)]">
         {label}
@@ -86,6 +95,7 @@ export function TypedNameConfirm({
           autoComplete="off"
           spellCheck={false}
           dir="auto"
+          className="pointer-coarse:h-9"
           aria-describedby={undefined}
           onChange={(event) => {
             const text = event.target.value;

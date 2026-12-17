@@ -67,6 +67,7 @@ import { useGeneratorPresets } from "@/hooks/useGeneratorPresets";
 import { useSketchInstance } from "@/hooks/useSketchInstance";
 import { TraceInfoPage } from "@/components/panel/TraceInfoPage";
 import { AccountStatus } from "@/components/panel/AccountBlock";
+import { useStartOver } from "@/hooks/useStartOver";
 import { ShareTab } from "@/components/panel/ShareTab";
 import { useAccount } from "@/hooks/useAccount";
 import { quietWhileUnknown } from "@/lib/sessionRecheck";
@@ -218,6 +219,8 @@ export function PropertiesPanel({
   }, [open, setOpen, shareTab, doc]);
   // A browser on a cloud's own origin asks that origin; the desktop asks its Server row's cloud
   // through the host (`specs/yccg-cloud` b3). The other of the two is inert.
+  // True while the founding of a new browser group runs: its `Link` answer is the Link row's.
+  const founding = useRef(false);
   const browserAccount = useAccount(collab.cloud, project.replaceThen, revealShare);
   const desktopAccount = useDesktopAccount(isTauri ? collab.server : "", {
     reach: collab.reach,
@@ -226,7 +229,9 @@ export function PropertiesPanel({
   const account = isTauri ? desktopAccount : browserAccount;
   // Link to my account in the Account block (`specs/yccg-cloud` b2): the group's answer is the
   // devices hook's, the cascade reaches every room session.
-  const link = useLinkAccount(account, devices, editor.getSession);
+  const link = useLinkAccount(account, devices, editor.getSession, founding);
+  // Start over with an empty cloud space and Delete old cloud space (`specs/yccg-cloud` b4b).
+  const startOver = useStartOver(account, isTauri ? undefined : devices, project.replaceThen, revealShare, founding);
   const viewOnly = useViewOnly();
   /** The "Fixture jobs" check: each press expands that section and focuses its pick (`specs/0029` P15). */
   const [fixturePickRequest, setFixturePickRequest] = useState(0);
@@ -591,7 +596,7 @@ export function PropertiesPanel({
         }}
         className="properties-panel flex h-full w-[290px] flex-col overflow-hidden bg-[var(--panel-bg)] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--editor-accent)]"
       >
-        <AccountStatus text={account.status} />
+        <AccountStatus text={account.status || startOver.status} />
         <div className="box-content flex h-6 shrink-0 items-center justify-between gap-2 px-3 pt-3 pb-2">
           {aboutActive ? (
             <h2 className="shrink-0 text-sm font-normal text-[var(--toolbar-icon)]">{aboutTitle}</h2>
@@ -707,6 +712,7 @@ export function PropertiesPanel({
               <ShareTab
                 account={account}
                 link={link}
+                startOver={startOver}
                 collab={collab}
                 desktop={isTauri}
                 makeWorkspace={makeWorkspace}

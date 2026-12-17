@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { LinkApi } from "@/hooks/useLinkAccount";
 import { accountTexts, linkAlertText } from "@/lib/accountText";
-import { linkGuardPassed, offersTryAgain } from "@/lib/linkAccount";
+import { linkButtonShown, linkGuardPassed, offersTryAgain } from "@/lib/linkAccount";
 import { ignoredKey } from "@/lib/sendArm";
 import { account_link_confirm } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
@@ -119,7 +119,7 @@ export function LinkRow({ link, name }: { link: LinkApi; name: string }) {
   return (
     <div className="flex flex-col items-start gap-1">
       {status}
-      {member ? (
+      {!linkButtonShown(alert) ? null : member ? (
         <Tooltip side="left" content={text.linkOnlyAdmin}>
           {control}
         </Tooltip>
@@ -129,7 +129,7 @@ export function LinkRow({ link, name }: { link: LinkApi; name: string }) {
       {alert !== null ? (
         <div className="flex w-full items-start gap-2">
           <OnceAlert id={`link-alert:${alert}`} className="min-w-0 flex-1">
-            {linkAlertText(alert)}
+            {linkAlertText(alert, link.accountHasNoGroup)}
           </OnceAlert>
           {offersTryAgain(alert) ? <TryAgain onPress={link.confirm} /> : null}
         </div>

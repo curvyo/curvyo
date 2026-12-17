@@ -19,18 +19,27 @@ import { fieldReading } from "@/lib/recoveryCodeField";
 import { recovery_code_spelled, recovery_code_text } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 /** The row under the device list while a code exists; not a device, no count, Remove only. */
-export function RecoveryCodeRows({ recovery }: { recovery: RecoveryApi }) {
+export function RecoveryCodeRows({ recovery, removable = true }: { recovery: RecoveryApi; removable?: boolean }) {
   return (
     <>
       {recovery.rows.map((row) => (
-        <RecoveryRow key={row.member} recovery={recovery} row={row} />
+        <RecoveryRow key={row.member} recovery={recovery} row={row} removable={removable} />
       ))}
       {recovery.alert ? <AlertLine>{recovery.alert}</AlertLine> : null}
     </>
   );
 }
 
-function RecoveryRow({ recovery, row }: { recovery: RecoveryApi; row: { member: string; line: string; name: string } }) {
+function RecoveryRow({
+  recovery,
+  row,
+  removable,
+}: {
+  recovery: RecoveryApi;
+  row: { member: string; line: string; name: string };
+  /** Remove is offered (not on a deleted group, `groupActs`). */
+  removable: boolean;
+}) {
   const arm = useArm(`recovery:${row.member}`);
   return (
     <div role="group" aria-label={row.name} aria-busy={recovery.removing || undefined} className="flex min-h-[40px] items-center gap-2 py-1">
@@ -40,6 +49,7 @@ function RecoveryRow({ recovery, row }: { recovery: RecoveryApi; row: { member: 
         <p className="truncate text-sm text-[var(--toolbar-icon)]">{recovery_code_text("row-label")}</p>
         <p className={MUTED}>{row.line}</p>
       </div>
+      {removable ? (
       <span {...arm.zone} className="flex">
         <Tooltip side="left" content="Remove">
           <button
@@ -62,6 +72,9 @@ function RecoveryRow({ recovery, row }: { recovery: RecoveryApi; row: { member: 
           </button>
         </Tooltip>
       </span>
+      ) : (
+        <span aria-hidden className="w-7 shrink-0" />
+      )}
       <ArmLines arm={arm} />
     </div>
   );

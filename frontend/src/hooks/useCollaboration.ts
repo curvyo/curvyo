@@ -16,10 +16,11 @@ import type { AccessView } from "@/lib/cloudAccess";
 import { prepareSession, sessionWatch } from "@/lib/relayCredentialState";
 import { SyncTransport } from "@/lib/syncTransport";
 import { onWorkspaceLinkMoved } from "@/lib/workspaceLink";
-import { invoke } from "@/platform/host";
+import { invoke, isTauri } from "@/platform/host";
 import {
   invite_expiry_text,
   normalize_server_address,
+  sync_text_for_host,
 } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 /** One row of the participant list. */
@@ -328,7 +329,8 @@ export function useCollaboration(editor: EditorSession): CollaborationApi {
         keepLabels(session.share_labels_json());
       }
       for (let notice = session.take_sync_notice(); notice !== ""; notice = session.take_sync_notice()) {
-        const { text, alert } = JSON.parse(notice) as { text: string; alert: boolean };
+        const { text: raw, alert } = JSON.parse(notice) as { text: string; alert: boolean };
+        const text = sync_text_for_host(raw, isTauri);
         if (alert) {
           showNotice(text, 8000, "canvas", "alert");
         } else {
