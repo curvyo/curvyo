@@ -330,3 +330,22 @@ decision 7) and exception X2 (discovery in clear, confirmed, decision 8).
   `format_version` 1, optional-field rule of ADR 0040 decision 1); protocol 4, data format 3, no dependency.
   Proposed split b4a (recovery code, passkey under the account, honest text) and b4b (Start over). Customer
   questions drafted: the old data at Start over, desktop restore, one code per group.
+- 2026-12-16, PR b4b pre-build pass (architect; criteria 32c, 32d, Frage bg64 A): ADR zway, k68q and 0040 notes
+  2026-12-16 (b4b). **The account's group link moves:** at Start over, after a fresh provider sign-in (300 s,
+  `Intent::StartOver`), the hub marks every link the account then holds (group, rooms, backups) **old** in one
+  `links.json` write (key `"old": true`, written only when true; golden `links_v1_old_space.json`; `format` 1 and data
+  format 3, both unreleased); the browser then founds a new group (genesis on its ticketed connection, keys stored,
+  then `Link{group}`), which becomes the account's one current group. The old links are the **old cloud space**: still
+  the account's, still counted to its quota and deleted with the account; one space per account (repeated Start overs
+  join it); an old link never changes back. A device of an old group still acts for the account (Frage n3zg A
+  unchanged), so it notices nothing until "Delete old cloud space"; its `Link{group}` is `linked-account`; a room it
+  creates without a ticket is old. Routes `POST /api/account/start-over` and `POST /api/account/delete-old` (body
+  `{"name"}`, browser session only, never a bearer, CSRF rule, fresh sign-in as Delete my account, fragments
+  `#start-over=` / `#delete-old=`); `GET /api/account` gains `old: {rooms, bytes, last_write, backups} | null` and
+  `linked_group` is the current group only. Delete old cloud space: audit line, each old room tombstoned (shared rooms
+  for every member), then the old backups, then `links.json` once; no `deleting` status, a partial run leaves the rest
+  listed. Audit events `start-over`, `old-space-deleted`, `fresh-signin-refused`. A browser founds a group only at
+  Start over (ADR 0040 decision 9's Proposal, excepted by Frage bg64 A); `MyDevicesBlock`'s "cannot-start" stays for
+  every other case; no relay, protocol or wasm change for it. Start over is refused `full` below 1 MiB of quota
+  headroom **(Proposal)**. Protocol 4, no new crate or dependency. No customer question. Spec and UX wording to change:
+  the b4b pass P1 to P6 and U1 to U7 (handed to the PO and the UX engineer by the lead).

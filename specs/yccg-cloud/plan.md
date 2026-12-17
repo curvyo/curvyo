@@ -1559,8 +1559,102 @@ per group (Proposal), the `0096` "Restore with passkey" button stays, Frage zjm7
   refused as "does not work" (Make never writes one; the 3.6 form is for passkey records); Copy is a labelled button
   ("Copy" / "Copied") not an icon-only one. Not run here: any browser or app session (see the implementer's report).
 
-*b4b "Start over"* (criteria 32 c and d) waits for Frage bg64: Start over with an empty cloud space,
-its confirm, the account's group link after a fresh sign-in, Old cloud space.
+*b4b "Start over with an empty cloud space"* (criteria 30, 32c, 32d, 36, 37, 38, 39; Frage bg64 A; architect
+pre-build pass 2026-12-16 `b4b/architect-pass.md` decisions 1 to 4; three dispatches)
+
+Dispatch 1, core and server:
+- [x] B4b.1 `curvyo-account-core` (32d, 38, 39): `links_file.rs` `old` on `Link` and `BackupLink` (written only
+  when true, after the other keys; `"old": false` damaged; any number of old groups, one current group per
+  account), golden `links_v1_old_space.json`, the two older goldens byte-equal; `transaction.rs`
+  `Intent::StartOver`, `Intent::DeleteOld`, `fresh_account()`; `audit.rs` `StartedOver`, `OldSpaceDeleted`,
+  `FreshSigninRefused {act}` (`FreshAct`), golden lines appended; `start_over.rs` (new) `START_OVER_HEADROOM`
+  1 MiB and `start_over_full` (Proposal).
+- [x] B4b.2 `curvyo-sync-core::relay` (32d): `RoomLink.old`; `relay/old_space.rs` (new: `Relay::start_over`,
+  `old_rooms`, `replace_links`; `Backups::start_over`, `old_listed`, `drop_old`); `link.rs` rule 2 (an old
+  room: `Link{group}` `linked-account`, `Link{room}` `done`, no write; the second-group test counts current
+  groups only); `gate.rs` `link_genesis` rule 3 (unticketed genesis through an old group is old); `backups.rs`
+  old marks (`with_old`, `old`, `current_listed`; a link of the same owner leaves an old record old, another
+  owner's moves it as current; delete and `drop_owner` drop the mark). Tests in `relay_gate.rs` and
+  `backup_links.rs`.
+- [x] B4b.3 `curvyo-sync-server` hub (32d, 38): `hub_old_space.rs` (new: `ToHub::OldSpace(OldSpaceAsk::{StartOver,
+  Rooms, DeleteBackups})`, the `start-over` line, the undo); `hub_links.rs` (`write_links` writes no line for a
+  change of `old` alone, `links_file_of` writes the marks, `account_usage`: `linked_group` current only,
+  `backups` current only, new `old`; `drop_backups` shared by account deletion and old space); `server.rs` reads
+  the marks at start; `api_ticket.rs` `GET /api/account` key `old`.
+- [x] B4b.4 `curvyo-sync-server` routes and steps (32c, 32d, 37, 39): `accounts_old_space.rs` (new: starts,
+  headroom, confirms, steps of pass 3.2 and 3.3); `api_old_space.rs` (new: the two start routes); `api.rs`
+  dispatch (CSRF, not in `bearer_route`); `oidc.rs` `fresh_account()` for `prompt=login`/`max_age=0` and the
+  300 s check; `api_fresh.rs` (new: the fresh callbacks moved out of `api_oidc.rs`, the fragment keys);
+  `accounts_signin.rs` messages; `accounts_delete.rs` `fresh_refusal` shared. Integration tests
+  `curvyo-sync-server/tests/old_space.rs`.
+- [x] B4b.5a `curvyo-ui-core` (32c, 32d): `start_over_text.rs` (new) with tests; `cloud_access_text::
+  GROUP_DELETED_ALERT` new text (U5), the frontend test's expected string with it.
+
+Dispatch 2, wasm glue and frontend (after UX U1 to U7):
+- [x] B4b.5b exports of `start_over_text` in `curvyo-editor-wasm/src/wasm_start_over.rs` (new: one file, so
+  `wasm_account.rs` stays as it is).
+- [x] B4b.6 frontend (32b re-checked, 32c, 32d): `lib/startOver.ts` parses `old` and holds the rules (`lib/account.ts`
+  is unchanged); `hooks/useStartOver.ts`; `useDevices.ts` `startGroup()`; `RestoreForm.tsx` Start over with
+  `TypedNameConfirm` (`StartOverForm.tsx`); `AccountBlock.tsx`, `OldSpaceRow.tsx`. `MyDevicesBlock.tsx` unchanged.
+- [x] B4b.6a `curvyo-account-core` `links_file.rs`: `"old": null` is a damaged file like `"old": false` (test first).
+
+Dispatch 3, docs:
+- [x] B4b.7 security document (architect pass §4: 5.1 rows, 6, new 7.3, 8, 9, 12.4, Appendix A), `docs/guides/sync-server.md`,
+  debt entries (`docs/technical-debt.md`, "b4b: what Start over and the old cloud space leave"). `docs/design-system.md`: no
+  rule changed, no row. Open: the spec `Status:` line when the PR opens.
+
+*b4b review fixes (implementer, 2026-12-17; architect review R1 to R10, S1 to S6, F1, F2; tester findings)*
+- [x] **Tester finding 1** (criterion 32c (2)): `START_OVER_CONFIRM` did not name the button. It is now built with `concat!` from the
+  one spelling of `OLD_SPACE` and `DELETE_OLD_SPACE` and says "in Account, under Old cloud space, press Delete old cloud space (with a new
+  sign-in)"; ux-notes 17.7 follows. **Tester finding 2** (criterion 32d (6)): `start_over_full(true)` is built from `DELETE_OLD_SPACE`
+  ("press Delete old cloud space in Account or ask your cloud admin for more"); ux-notes 17.7 and the text table follow.
+- [x] **R1** `persist` (`useDevices.ts`) reports a failed key or file write and holds what was not written for the next call of the same
+  group; `foundGroup` returns `failed`/`store` and `useStartOver` sends no `Link` (`foundResult`, `startOver.test.ts`).
+- [x] **R2 to R10, S3** security document corrected sentence by sentence against the code (fresh sign-in outcomes, `provider` of the
+  fragment, headroom counts rooms only, the directory-sync window, the retry, the relay table rows, the grace, backup moves, the time
+  of the last write, the cookie-thief row).
+- [x] **S1** the old device group rooms are deleted first (`Relay::old_rooms_groups_first`, test in `relay_gate.rs`). **S2** `Backups`
+  methods moved into `backups.rs` (a pure move; the fields are private again). **S4** a retry whose kept group was refused lets it go and
+  founds anew (`reuseFounded`). **S5** `NotStarted::Full` removed. **S6** `delete_old_with_a_stale_or_foreign_sign_in_deletes_nothing`.
+- [x] **F1, F2** debt entries (`docs/technical-debt.md`). **S7** is the lead's (the PR text justifies `hub.rs`).
+
+*b4b build notes, dispatch 2 (implementer, 2026-12-16)*
+- Wasm: `wasm_start_over.rs` exports `start_over_texts_json` and one function per text function of `start_over_text`;
+  the day of the old space's tooltip is made in Rust (`start_over_old_space_tooltip(rooms, bytes, last_write, offset)`).
+- Frontend: `lib/startOver.ts` (pure: `old` of `GET /api/account`, both fragments, the starts' answers, which control shows
+  when, what a return asks, the founding steps; `tests/startOver.test.ts`), `lib/startOverText.ts` (Rust's words),
+  `hooks/useStartOver.ts` (the two starts, the returns read once and removed, the continuation), `StartOverForm.tsx`,
+  `OldSpaceRow.tsx`, wiring in `AccountBlock`, `RestoreForm`, `ShareTab`, `PropertiesPanel`, `useAccount` (`old`), `useDevices`
+  (`startGroup`, `groupKnown`). `useDevices.startGroup` is exported under that name but the callback is `foundGroup` (the file
+  already imports a `startGroup` from `lib/groupStart`).
+- Deviations from the notes: (1) the continuation after `done` waits for `groupKnown` (the saved group was read) so a browser that
+  has a group never founds a second one; (2) a founding that never connected keeps its group and the continuation stays as the
+  retry (a second press waits for that group again, no second group); (3) the founding cannot report `full` (the browser cannot tell
+  that refusal), it says "the cloud could not save it"; (4) after a founding whose `Link` was refused the Link row shows without
+  its own refusal line (the link hook did not ask); (5) the Restore row shows in state S, so `restoreEntry`'s `accountLinked`
+  is "a current group or an old space" (`accountHasSpace`); (6) a damaged fragment reads as `failed` for both acts (never `done`,
+  never `deleted`). `503 {"error":"busy"}` is the table's `failed`, not "Not connected".
+- Only helper tests: everything with a click or a focus (the confirms and their focus return, "Starting..." and the retry, the
+  focus on Make a recovery code after `done`, the outcome lines after a return, the row's tooltip) is built from the notes and
+  not seen in a browser.
+
+*b4b build notes, dispatch 1 (implementer, 2026-12-16)*
+- Wire as built: `scratchpad/b4b/wire-as-built.md` (for dispatch 2).
+- `Backups` keeps its `links: BackupId -> Owner` and gains a separate `old` set (always a subset of the links),
+  so `links()`/`with_links` and every existing caller stay as they were; `with_old` restores the marks.
+- A second Start over with nothing current writes no `start-over` line and no file (the outcome is `done`);
+  the line records only a Start over that set something aside.
+- `full` at the callback writes no `fresh-signin-refused` line (its reasons are `not-fresh` and
+  `other-account` only).
+- `409 none` for Start over: no room link, no backup link, no old space. Delete old: no old link.
+- The quota headroom uses what the account's links store (`stored_bytes`, old rooms included), the number
+  `GET /api/account` shows as `bytes`. `QUOTA_MIN` (1,000,000) is below the headroom (1,048,576), so the
+  smallest quota always refuses Start over (Proposal; the text names the cloud admin).
+- The session cookie is cleared only by `#delete=deleted` (`Intent::Delete`), never by the two new acts.
+- `hub.rs` is 527 lines (516 before): the new questions are one `ToHub::OldSpace` variant handled in
+  `hub_old_space.rs`. `relay_gate.rs` (a test file) grows by two tests to about 1,300 lines.
+- `BACKUPS_PER_ACCOUNT_MAX` (64) counts old records too (the storage bound stays exact).
+
 
 *b4a review fixes (implementer, 2026-12-15; architect security review R1 to R3, S1 to S10)*
 - [x] R1: every restore session takes its seeds from `curvyo_crypto_core::restore_session_seeds` (HKDF-SHA-256, info
@@ -2514,3 +2608,137 @@ maker sees the owner's recovery code as an unnamed admin and counts it), is the 
 pass decided; it ships as a known limit with a debt entry and is named in the PR. Two Minors (m12, m13)
 are debt lines.
 
+#### b4b UX fixes, first pass (implementer, 2026-12-17; review `b4b/ux1/review.md`: M1 to M4, minors 1 to 11)
+
+- **M1** (cause: `linkShown` compared the browser's group with `linked_group` only, and an old group is neither): `GET /api/account` now
+  answers `old.groups`, the room ids of the account's old device groups (`Relay::old_group_rooms`, `OldUsage.groups`; protocol 4 and the
+  relay frames unchanged). `lib/linkAccount.ts` `inOldGroup`: such a browser reads "Linked", gets no Link row and no cascade of its rooms
+  as current. The F2 case (Restore with the old code in state S) is the same screen; the way to an empty start is Leave my devices, then
+  state S's button (ux-notes 17.9). A stale Link for an old group with no current group reads `LINK_REFUSED_OLD_SPACE`, never "Ask your
+  cloud admin." Security document, wire-as-built, sync-server guide updated for the field.
+- **M2**: `lib/startOver.ts` `continuationState` and `foundingLinked`: "Starting..." from the press (or the first render of the `done`
+  return) until the link is confirmed and the account names the group (5 s at most) or the step failed; the Link row stays away and My
+  devices is hidden (`hidden`, not unmounted); the focus moves after the hold (`focusAfter`). `founded` is now set only on a failure, so a
+  refused link shows b2a's Link row as 17.7 says.
+- **M3**: `NotStarted::KeysNotStored` (wasm reason `keys`): a failed local write, or no key store, is the browser's failure.
+- **M4**: `group_deleted_alert(desktop)`; the browser shows the first sentence only; debt entry for the files a browser keeps.
+- **Minors**: 1 (the Restore form's Cancel row hides while the confirm is open), 2 (`firstSentence` names the confirm group), 3 (the
+  Start over button wraps), 4 (focus after a 401 goes to the first provider button, 14.9), 5 (accepted: Add device needs a name, notes
+  updated), 6 ("2 workspaces and your device list"), 10 (Share tab reveal retried every 200 ms), 11 (typed-name field 36 px on a coarse
+  pointer). Not fixed, with debt entries: 7, 8, 9.
+
+#### b4b UX fixes, second pass (implementer, 2026-12-17; review `b4b/ux2/review.md`: N1, minors 1 to 9)
+
+- **N1**: `cloud_storage_text::deleted_alert_for(name, desktop)` and `for_host(text, desktop)` (tests for both); wasm
+  `sync_text_for_host`; the Share tab alert, the canvas notice and the background rooms' notices read through it. Other "local files"
+  promises that can show in a browser (Delete from server confirm, account deletion line and confirm) are debt entries.
+- **Minor 1**: `onLinkOutcome(state, word, founding)` (pure, tested) takes the founding's refusal as the Link row's alert; the focus goes
+  to `[data-account-link]`. **Minor 2**: `whitespace-normal!` on the Start over button so the button base's `nowrap` cannot win (checked in
+  the built CSS). **Minor 3**: `MyDevicesBlock` takes no focus while `data-held`; `focusWhenThere` focuses at once. **Minor 4**: a deleted
+  group counts as no group for the Link row. **Minor 6**: the browser reason of Add device comes first. **Minor 7**: `TypedNameConfirm` is
+  named by `aria-labelledby` on its (hidden-from-tree) first sentence.
+- **Debt entries**: 5 (needs a rewritten account answer), 8 (raw exception text, older than b4b), 9 (low confidence, 1 of 12 under load).
+
+
+#### b4b UX fixes, third pass (implementer, 2026-12-17; review `b4b/ux3/review.md`: M1 to M3, minors 1 to 5)
+
+- **M1**: `startOver.focusAfterFounding(end)` is the one choice of the focus after the hold (linked `done` to `[data-recovery-open]`,
+  any other word to `[data-account-link]`, a failed step to `[data-start-empty]`); `continueEmpty` assigns it once, so the fall-through
+  that overwrote the success cannot return (test per end). **M2**: `recoveryCode.groupActsOffered(view)`: Make a recovery code and
+  the passkey row show only for a group that is neither removed nor deleted, browser and desktop (the deleted alert stands instead).
+- **M3**: `lib/returnRecheck.ts` (`returnRecheckWaitMs` 1 s doubling to 15 s, `returnRecheckDue`); `useStartOver` and `useAccount` ask
+  `check()` again while their return is pending and the account has not answered, no give-up, until the return is dealt with (the
+  fragment is read once, so a reload ends it). The founding after `done` then needs no Share tab press. `useAccount`'s own reveal
+  retries every 200 ms for 30 s like `useStartOver`'s (its debt entry is gone).
+- **Minor 1**: the Add device line renders `addReason`. **Minor 2**: a new alert `founding-lost` (`LINK_REFUSED_FOUNDING_LOST`) for the
+  founding's `linked-account`, chosen by the founding flag (the only fact that says the browser's own group is brand new), and the
+  account is read again at that refusal. (Proposal; the brief said to choose by the account answer, but an ordinary stale Link
+  with a current group is a different, true "ask your cloud admin" case.) **Minor 3**: `useStartOver` calls `account.check()` when
+  the group's `deleted` flag first shows. **Minor 4**: cause found, debt entry (one notice slot). **Minor 5** (tooltip "them"): not done.
+
+#### b4b UX fixes, fourth pass (implementer, 2026-12-17; review `b4b/ux4/review.md`: M1, minors 1 to 4)
+
+- **M1, a b4a fault fixed here**: a restore by code into a group with no workspace (exactly the new group of Start over) said
+  "joined" and joined nothing. `RecoveryRestoreGlue::end` dropped the group session at `Done`, and with no workspace the page's
+  50 ms tick first saw `done` and read `group_room()` as `""`. The glue now keeps the group room in a field of its own (no secret;
+  keys still dropped at the end, security document 5.5 names what stays); `Stage::word` and `group_room_text` are the words the
+  wasm surface answers. Tests first (`recovery_restore_join_tests.rs`, failed before the fix for 0, 1 and 3 workspaces): the page's
+  reads after `done`, the join from the room string with the stored identity, the first write and a reload resume as a member
+  holding the group key. Frontend: `restoreGroup` answers `joined` only once the group is online and its keys and files are stored
+  (`restoreSteps.restoreJoinStep`, 30 s, test), else drops the group and the form says `recovery_code_text::JOIN_FAILED`; the
+  passkey restore says `key_backup_text::JOIN_FAILED` instead of "restored" (its room comes from the read's answer, not after an
+  end, so it did not have the fault). The added member that a failed join leaves is a debt entry.
+- **Minor 1** (Proposal by the UX engineer, accepted by the lead): after `founding-lost` the Link row draws no button
+  (`linkButtonShown`), its line stays; the focus goes to Leave my devices (`[data-leave-own]`), whose `aria-description` is
+  `account_text::LEAVE_AFTER_FOUNDING_LOST`. **Minor 2**: debt entry (no unlink in the relay). **Minor 3**: `recoveryCode.groupActs`
+  is the one rule: a deleted group offers no Add device, no Remove of a device and no Remove of the recovery code (Leave stays),
+  browser and desktop. **Minor 4**: `changeFocus.addFocusTarget`: a focus meant for Add device lands on it only when it is drawn
+  and enabled, else on the first enabled control of My devices, else its heading.
+
+#### b4b UX fixes, fifth pass (implementer, 2026-12-17; review `b4b/ux5/review.md`: M1, M2, minors 1 to 3)
+
+- **M1**: `useDevices.restoreGroup` (code and passkey ways) sets `joining` from the moment it attaches the group until it answers;
+  `MyDevicesBlock` draws the group only if `restoreSteps.groupDrawn(view, joining)`, so while it waits the restore form keeps
+  "Adding...", and no own row, passkey backup, recovery code, Leave or focus move shows. The pairing-style focus rule fires when
+  the group is drawn (after `joined`). Not the `data-held` hold of Start over: that hides the whole block, the form must stay.
+- **M2**, cause: Leave on a group with a recovery-code row goes `removeBeforeLeave` (writes the removal to the group's room, waits
+  8 s for acknowledgements, then deletes the records over the network). A room the server deleted never acknowledges, so the
+  press ends in the refused line or in the record deletion's wait, and the group is never forgotten; for a group with other
+  devices `glue.leave()` also writes a `RemoveMember` to that room. Not reproduced in a browser here; the path is read from code.
+  Fix: `leaveRoute` (deleted or removed: `local`) and `settleStep` (`gone` ends the wait) in `lib/leaveRoute.ts`; `useDevices.leave`
+  takes no server step for a deleted or removed group and forgets it like the last device's Leave.
+- **Minor 1**: `restoreTimeoutKey`: a timeout at stage `group` (the member add may be written) says `JOIN_FAILED`. The page cannot
+  see whether the group room ever connected, so a drop before the first connection also says it; the wasm side has no accessor.
+- **Minor 2**: `changeFocus.ownRowTarget`: the own row's details button, else its name (`data-own-name`, `tabindex="-1"`), after a
+  restore or a pairing; never Leave.
+- **Minor 3**: debt entry extended (no code).
+
+#### b4b UX fixes, sixth pass (implementer, 2026-12-17; review `b4b/ux6/review.md`: N1, N2, minor)
+
+- **N1**: while a restore holds the group, `MyDevicesBlock` mapped `view.rows` into unpaired `<li key="own">`, so every member drew
+  "<name> this device" under one key and React left orphans. `restoreSteps.deviceRowsShown(view, drawn, placeholder)` is now the one
+  rule: members only when the group is drawn, else the single placeholder; `uniqueKeys` also keys the other lists of the block that
+  can repeat a text (workspace lines, details, alerts). Test `tests/yccg_b4b_ux6.test.ts`.
+- **N2**, cause: the passkey form lives in the Account block (signed in, linked). `restoreEntry` took `inGroup` from "a view exists",
+  true the moment the restore attached the group, so the Account block dropped the form (and its focus) at once; `useLinkAccount`
+  read the same room and drew "Linked". The code way was held only in My devices (`!paired`). Fix: `inGroup` is `groupDrawn(view,
+  joining)` and the link facts use `accountGroupRoom(view, joining)`, so both ways hold the form until `restoreGroup` answers.
+- **Minor**: `recovery_code_text::JOIN_FAILED` says "this browser could not open your devices here, and the device list may already
+  name it. Restore again with the same code." (true with or without a listed row). The passkey sentence was already true in both.
+- **Low**: debt entry (devices of a deleted group keep "Online").
+
+#### b4b UX fixes, seventh pass (implementer, 2026-12-17; review `b4b/ux7/review.md`: N3, minor)
+
+- **N3**, cause: the group tick (`useDevices`) persists every attached group each tick, so a restore's half-joined group wrote its
+  `group` record as soon as it had files, long before it was online. `joinRestored` then dropped the group on "Not joined" but left
+  that record. The code way never reads the record, so its retry joined; the passkey way refused with "paired already" because
+  `restore` returned `in-group` for any record. Decision for both ways: "Not joined" leaves nothing of the group (the record is
+  cleared after the in-flight writes, `persist` is now serialised and skips a group let go), so a reload shows no group (true: the
+  list may name the browser, this browser holds none) and a second press restores anew. `restoreSteps.restoreRetry({stored, shown})`:
+  `paired` only when the group is drawn; a record that is not shown is no pairing. Tests `tests/yccg_b4b_ux7.test.ts`.
+- **Minor**: the `curvyo-device` tab lock effect was not safe to run twice: React's development double run ended the first run
+  before the lock callback set `release`, so the lock leaked and the second run found it taken ("other tab"). The callback now
+  returns at once when its run has ended. Production was unaffected (one run).
+
+#### b4b UX fixes, eighth pass (implementer, 2026-12-17; review `b4b/ux8/review.md`: M1, minors 1 and 2)
+
+- **M1**, cause: a second tab (it does not hold `curvyo-device`) offered Restore my devices enabled and performed it. The passkey way
+  asked `restoreRetry` about this tab's drawn group only (pass 7), the code way never read the record or the lock; the My devices
+  entry also lost the other-tab reason to "Enter a name.". Fix: one pure helper `restoreSteps.deviceTabRule({lock, stored, drawn,
+  joining})` gives `offered`, `reason` (`other-tab`) and `retry` (`paired` for every tab without the lock; the lock holder restores
+  again after a failed join). Every entry is greyed with "This device is open in another tab." in its tooltip and accessible
+  description (the Account row too, and the continuation of state S), and the acting functions refuse again without a button:
+  passkey restore (`useKeyBackup.restore`, answers "paired already"; also its plain-address commit), code restore (`open`, `openAgain`,
+  `restore` in `useRestoreDevices`), `restoreGroup`, Start over's founding (`foundGroup`), `continueEmpty`, Join (`joinDevices`),
+  Add device and `pair`. `joinReason` puts the tab reason before the name reason, so no name is needed for it to show.
+  Tests `tests/yccg_b4b_ux8.test.ts` (every combination).
+- **Minors 1 and 2**: the lock is asked for with `ifAvailable` first (a single tab never waits); a refused tab shows "other" exactly as
+  before and then queues for the lock without `ifAvailable` (aborted in the effect cleanup). It becomes the device when the holder
+  goes (the first tab closed, or the development double run's first run let go), no reload. State rule `deviceTabOnAnswer`.
+- Not changed: a return from the provider dealt with in a second tab still waits for the group to be known (never, there), as before.
+
+#### b4b UX review, ninth pass (lead, 2026-12-17; review `b4b/ux9/review.md`)
+
+Approved. The second tab neither restores, founds, joins nor pairs (click, keyboard, the page's own handlers); the lock is handed
+to a waiting tab when the holder closes. Three minors are entries in `docs/technical-debt.md` (Join… opens in a second tab, the
+focus move when a tab becomes the device, the second tab's look).

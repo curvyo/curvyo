@@ -359,3 +359,18 @@ backup record v1, the backup file v1 and the devices list `format_version` 1 are
   over the page's 64 fresh bytes, so no two share a seed; the group session in a restore never renews the group key.
 - **Backup reads carry no ticket:** a read needs no login, so the app sends none, and the server does not learn the
   account of a record id at read time. Writes, deletes and links keep the ticket.
+
+## Note 2026-12-16 (`yccg-cloud` PR b4b, architect pre-build pass; Frage bg64 A)
+
+- **Decision 2 / criterion 30, "an account links one device group"** now reads "one **current** device group". At
+  "Start over with an empty cloud space" every link the account holds (its group, its rooms, its backup records) is
+  marked old (`links.json` `"old": true`) and the browser's new group becomes the current one by an ordinary
+  genesis and `Link{group}`. The old links form the account's **old cloud space**: counted to its quota, deleted
+  with the account or by "Delete old cloud space" (fresh sign-in), never turned back into current links.
+- **Frage n3zg A applies to old groups unchanged:** a connection naming an old group whose keyring lists it acts
+  for the account, so old devices keep working until the old space is deleted. Relay rules: `Link{group}` for an
+  old group of the same owner is `linked-account`, `Link{room}` for an old room `done` without a change; a genesis
+  by an unticketed connection whose owner comes from an old group is linked old; a `BackupLink` leaves an old link
+  as it is. What a ticketed connection of an old device adds is current (the relay cannot tell its group).
+- Residual: a stolen old-group device acts for the account after Start over until "Delete old cloud space"
+  (the person no longer holds an admin key of the old group to remove it). Security document §8.

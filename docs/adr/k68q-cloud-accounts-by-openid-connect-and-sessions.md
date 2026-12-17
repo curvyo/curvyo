@@ -636,3 +636,26 @@ b3 pre-build pass. No new crate or dependency; data format 3 stays unreleased, s
 - For b4b only, after the customer's answer: `POST /api/account/start-over` with the fresh-sign-in rule of decision
   8 item 6 (`Intent::StartOver`), which turns the account's `group` link into a `room` link (audit
   `group-released`) and deletes nothing.
+
+## Note 2026-12-16 (`yccg-cloud` PR b4b, architect pre-build pass)
+
+- **Supersedes the last bullet of the note of 2026-12-15 (b4)** (`group-released`, the group link turned into a
+  `room` link): the link moves and the old links are marked old (ADR zway note 2026-12-16).
+- Decision 8 item 6 (fresh sign-in, `auth_time` within 300 s, the account's own issuer and subject) covers three
+  intents: `Delete`, `StartOver`, `DeleteOld` (`Intent::fresh_account()`). Routes `POST /api/account/start-over` and
+  `POST /api/account/delete-old`: body exactly `{"name": "<display name>"}`; browser session only (not in the bearer
+  list, so an `Authorization` header is the 404 of an unknown path); the CSRF rule of decision 7; the start and
+  callback throttles unchanged; answers `200 {"location"}` (or `begin`'s throttled answer), `400 invalid|name`, `401`, `409 none` (no link at all /
+  no old link), `409 full` (start over only, quota headroom below 1 MiB, **Proposal**), `503`. The callback neither
+  ends nor replaces the session. Fragments `#start-over=<outcome>&provider=<id>[&wait=<s>]` and
+  `#delete-old=<outcome>&provider=<id>[&wait=<s>]`.
+- Decision 1, `accounts/links.json`: optional `"old": true` on a room link and a backup link (written only when
+  true; `false` is damaged); at most one non-old `group` link per account; `format` 1, data format 3 (unreleased).
+- Decision 5: "Delete old cloud space" runs account deletion's step 4 on the old links only (audit line
+  `old-space-deleted`, each old room's tombstone, then the old backup files, then `links.json` once), with no
+  `deleting` status; the account, its sessions and its current links stay. Account deletion is unchanged (it
+  deletes every link, old included).
+- Decision 7: `GET /api/account` gains `"old": null | {"rooms", "bytes", "last_write", "backups"}`;
+  `linked_group` is the current group; `backups` lists the current records. Audit events `start-over account rooms
+  backups` (hub, before the write), `old-space-deleted account rooms backups`, `fresh-signin-refused act account
+  provider source reason`.

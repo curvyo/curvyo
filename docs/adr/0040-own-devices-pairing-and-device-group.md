@@ -412,3 +412,13 @@ question as asked: How does a browser get its keys back after its data was clear
 - C: No backup in slice 1; a cleared browser is paired again from the desktop. Decide later.
 - Recommendation: A. It gives recovery and browser-alone use now and keeps the way to accounts open.
 - Default if unanswered: C (adds nothing on the server that would be hard to take back).
+
+## Note 2026-12-16 (`specs/yccg-cloud` PR b4b, architect)
+
+Decision 9's "A browser joins a group but cannot start one (Proposal)" gets one exception, decided by the
+customer with Frage bg64 A (`specs/yccg-cloud` criterion 32d): after "Start over with an empty cloud space" a
+signed-in browser founds a new device group (`DeviceGroupGlue::create`, genesis on its ticketed connection) and is
+its first admin. Nothing else changes: in every other case Add device stays greyed with "Pair this device from a
+desktop device first." in a browser without a group, and a workspace still starts on a desktop (`0096`
+criterion 38) until `specs/yccg-cloud` criterion 44 revises it in slice c. The relay never enforced the rule; it is
+the UI's.

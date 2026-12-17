@@ -1069,7 +1069,7 @@ locally by any of them.
 | `login-required`, browser, group not linked, whose session ended (criterion 42) | Sign in again | 15.5 | 15.5 |
 | `login-required`, desktop, group not linked, grace ended | Login required | "This cloud requires a login. Add a browser at cloud.lan as a device and choose Link to my account there. Your work stays on this device." | "This cloud requires a login to keep syncing Box job. Your work stays on this device." (the way out is in My devices) |
 | `account-disabled` | Account disabled | "The cloud admin disabled the account your devices belong to. Your work stays on this device. Ask your cloud admin." | "Box job is closed on this cloud: the account it belongs to is disabled. Your copy stays here." (the device cannot tell whose account; it never guesses a name) |
-| `deleted` (an account deletion deleted the room, also while it runs) | Deleted on the server | "The account your devices belong to was deleted on this cloud. Every device keeps its work as local files." with OK, in the 7.5 shape; the device stops dialling the room; after OK it is "Only this device" and Add device starts a new group | 7.5 (exists) |
+| `deleted` (an account deletion deleted the room, also while it runs; since b4b also Delete old cloud space, 17.9) | Deleted on the server | "The cloud space of your devices was deleted. Every device keeps its work as local files." on the desktop, "The cloud space of your devices was deleted." in a browser (b4b text, 17.9 U5 and M4; before: "The account your devices belong to was deleted on this cloud. ...") with OK, in the 7.5 shape; the device stops dialling the room; after OK it is "Only this device" and Add device starts a new group | 7.5 (exists) |
 | `Refused{protocol}` (criterion 41) | Needs a newer Curvyo | "This cloud requires a newer Curvyo. Update this app. Your work stays on this device." | the same sentence once, in My devices only |
 
 A device of a **linked group** is never in the `login-required` rows (15.0): it is owned. A room
@@ -1960,8 +1960,11 @@ actions, no confirm sentences in the Share tab), 0096 criterion 36; `plan.md` B4
 rules of the head of these notes and of 14 to 16. Texts: new module
 `curvyo-ui-core::recovery_code_text` (one responsibility: the words of the recovery code and of
 restoring; not `recovery_text`, which is the File tab's autosave Recovery block of `0136`), additions
-to `account_text` (b4b) and `key_backup_text`; every name in 17.11. **(Proposal)** marks a reversible
-choice of these notes.
+to `key_backup_text`, and for b4b the new module `curvyo-ui-core::start_over_text` (architect b4b
+pass §5 B4b.5; `account_text` is 631 lines) and one changed text in `cloud_access_text`; every name in
+17.11. b4b follows the architect's **b4b pass of 2026-12-16** (`adrs.md` note 2026-12-16): the
+account's link moves to the new group, everything linked before is the old cloud space. **(Proposal)**
+marks a reversible choice of these notes.
 
 **Two PRs (lead, 2026-12-15).** Every subsection and row below is marked **b4a** or **b4b**; the
 implementer of b4a builds only what is marked b4a.
@@ -1989,11 +1992,18 @@ passkey restore is **Use a passkey**, one of the ways of **Restore my devices** 
 |---|---|---|
 | Share tab, My devices, a paired device (browser **and** desktop), any login mode | the **Recovery code row** directly under the device list while a code exists (17.2); the button **Make a recovery code** / **New recovery code** under the passkey row (browser) or the sync lines (desktop), above Add device (17.3) | b4a |
 | Share tab, Account block, **browser**, signed in, the account has a linked device group (`GET /api/account`), this browser is in no device group | the row **Restore my devices** at the Link row's slot (under the provider line, above Sign out); its form opens in place (17.4) | b4a |
+| the same, signed in with a browser session, the account has **no current group but an old cloud space** (`linked_group` null, `old` non-null: state S, 17.7) | the same row, and above it **Start with an empty cloud space** (17.7) | b4b |
 | Share tab, My devices, a **browser** in no device group, in every other case (signed out, login off, the account not linked) | **Restore my devices** under Add device, where the 0096 **Restore with passkey** stood (that button is gone, Frage zjm7 A); the same form opens in place. **One Restore my devices at a time**: while the Account block shows the row, My devices shows no restore entry | b4a |
-| Account block, browser, after Start over | the **Old cloud space** row with **Delete old cloud space** (17.8) | b4b |
+| Account block, browser, signed in with a browser session, while `GET /api/account` names an old cloud space (`old` non-null), in any browser of the account (in the new group, in no group, or in an old group) | the **Old cloud space** row with **Delete old cloud space** (17.8) | b4b |
 | Every other device of the group | the Recovery code row (made, used) and the restored device's row (17.9); nothing else | b4a |
-| Desktop app | the Recovery code row, Make, New and Remove; **no Restore my devices**, no honest text, no Start over, no Old cloud space (17.10) | b4a |
+| Desktop app | the Recovery code row, Make, New and Remove; **no Restore my devices**, no honest text, no Start over, no Start with an empty cloud space, no Old cloud space row, also when its app session's account has an old space (17.10) | b4a, b4b |
 | Server console, `admin` command | nothing new (backups are counted in `admin accounts` SIZE already) **(Proposal)** | |
+
+**Another tab of the same browser** (criterion 39: two tabs are one device; b4b pass 8): a tab that does not hold the `curvyo-device`
+lock shows every entry above (Restore my devices in the Account row and in My devices, Start with an empty cloud space, Join) greyed,
+with "This device is open in another tab." as tooltip and accessible description, also when no device name is stored; the acting
+functions refuse as well, and a passkey restore there answers "paired already". The tab queues for the lock and becomes the device
+when the holder goes, without a reload.
 
 ### 17.2 The Recovery code row (states; b4a)
 
@@ -2166,7 +2176,14 @@ device", the default name a browser takes when it joins by a device code, its ow
 Recovery code row reads "Used <today> for <this browser's name>" (the restoring browser writes `used`
 and `used_for`), and the workspaces arrive as after a pairing; none opens by itself. The Account
 block's Restore my devices row leaves (the browser is now in the account's linked group). Focus on the
-own row (0096 4.4); the hidden status **"This browser joined your devices."** once; no visible notice.
+own row (0096 4.4: its details button when it has workspace lines, else its name, never Leave my devices; fifth pass, minor 2); the hidden status **"This browser joined your devices."** once; no visible notice.
+The end state and the hidden status come only once the group is online here and its keys and files are
+stored (fourth pass, M1); until then the form keeps "Adding this browser to your devices..." (at most 30 s). Until then My devices draws nothing of the group: no own row, no Back up with passkey, no Make a recovery code, no Leave, no focus move (fifth pass, M1; `restoreSteps.groupDrawn`); the passkey way holds the same way behind its "Talking to the server..." line, the form (and its focus) staying where it is; the Account block reads no "Linked" and no Link row until the join answered (sixth pass, N2; `restoreEntry` takes `groupDrawn`, `accountGroupRoom`). The holding draws no member row at all, only the one placeholder (N1; `deviceRowsShown`). A restore that ran out of time while this browser was being added says the not-joined line, not "Nothing changed." (minor 1; `restoreTimeoutKey`).
+**Not joined** (the browser may have been added; the group did not open or was not stored here; true whether or not the device list names it): the form's
+outcome line **"Not joined: this browser could not open your devices here, and the device list may already name
+it. Restore again with the same code."** (`recovery_code_text::JOIN_FAILED`; the same code then adds nothing and
+joins); the passkey way says **"Not joined: this device has its key back from the passkey, but could not
+open your devices here. Restore again."** (`key_backup_text::JOIN_FAILED`).
 
 **Outcomes** (`AlertLine` under the field, assertive once, the field keeps its text and takes the
 focus, `aria-invalid`; Restore is the retry):
@@ -2230,44 +2247,181 @@ The three ways stay above it: pairing with an online device is still offered by 
 person said they have none, so the surface never carries it as a warning; the reason is in the Restore
 row's tooltip (R8). **In b4a nothing follows the text.**
 
-**b4b (Frage bg64 A, 2026-12-15)**: under the text the destructive outline `Button` **Start over with an
-empty cloud space** (`RotateCcw`, full width). It opens the **typed-name variant** of b2b
-(`TypedNameConfirm`, reused) in place of the button, with the account's display name **(Proposal,
-17.15 CLOUD-START-OVER-CONFIRM)**:
+**b4b (Frage bg64 A, 2026-12-15; architect b4b pass §1 to §3)**: under the text the destructive outline
+`Button` **Start over with an empty cloud space** (`RotateCcw`, full width). **Only in the Account
+block's form** (architect §2.3, U4): browser (never the desktop, 17.10), signed in with a browser
+session, the account enabled, this browser in no device group (a removed one included), and `GET
+/api/account` names a current group (`linked_group` non-null; the architect's §2.3 also allows an old
+space alone, which is state S, where **Start with an empty cloud space** does the same without a second
+fresh sign-in, so Start over is not shown there); the form is the one of the Account block's
+Restore my devices row. The **My devices restore entry** (signed out, login off, account not linked)
+shows the honest text with nothing under it, as in b4a: Start over needs the account. In **state S**
+(below) the form's honest text has nothing under it either: the continuation above the form does it.
 
-> **Start over with an empty cloud space? Your old documents stay stored on this cloud, encrypted, until
-> you delete them. This browser cannot open them, and nobody can, unless a passkey, your recovery code or
-> one of your old devices turns up. This browser becomes the first of your new devices.**
+The button opens the **typed-name variant** of b2b (`TypedNameConfirm`, reused) in place of the
+button, with the account's display name **(Proposal, 17.15 CLOUD-START-OVER-CONFIRM)**; sentence
+(`start_over_text::START_OVER_CONFIRM`; it covers criterion 32c (1) and (2), U1):
 
-Field "Type marc to confirm", **Cancel** and **Sign in and start over** (destructive; disabled reason
-"Type marc to confirm."). The press runs the unsaved-changes check and the fresh sign-in of 15.6 with a
-start-over intent; the return reads `#start-over=<outcome>`:
+> **Start over with an empty cloud space? Your old documents stay stored on this cloud, encrypted. This
+> browser cannot open them, and nobody can, not the cloud admin either, unless a passkey, your recovery
+> code or one of your old devices turns up. They count to your account's storage until you delete them:
+> in Account, under Old cloud space, press Delete old cloud space (with a new sign-in). This browser
+> becomes the first of your new devices.**
 
-| Outcome | The browser shows |
-|---|---|
-| done | My devices: this browser as the one device of a new group (own row with fingerprint), Add device enabled, Make a recovery code; the Account block: "Keycloak · Linked" and the **Old cloud space** row (17.8); focus on **Make a recovery code** (a focus move, not a notice) **(Proposal)**; no notice |
-| another account, not fresh, unreachable, did not complete, failed | 15.6's sentences with "Nothing changed." in place of "Nothing was deleted." under the confirm's button |
+Field "Type marc to confirm", **Cancel** and **Sign in and start over** (destructive; `aria-disabled`
+until the field equals the display name as 15.6, reason "Type marc to confirm."). Escape and Cancel
+close it with nothing changed, focus back on Start over (criterion 32c (4)).
+
+**The press** runs the unsaved-changes check, then `POST /api/account/start-over` with the typed name,
+then the fresh sign-in of 15.6 ("Opening Keycloak..."). **Refused at the start** (no redirect): the
+sentence under **Sign in and start over**, the confirm stays open with its text, focus stays on the
+button, which is the retry (14.2's start-time rule); `AlertLine` assertive once.
+
+**Every outcome** (one sentence each, the tone of 15.6 with **"Nothing changed."** in place of
+"Nothing was deleted."; names in 17.11). After a return (`#start-over=<outcome>&provider=<id>[&wait=<s>]`,
+read once, then removed, as `#delete=`) the confirm is gone with the reload: the sentence is an
+`AlertLine` under **Restore my devices** in the Account block (assertive once), focus on the Account
+heading, as 15.6.
+
+| Outcome | At the start (409, 429, 503, no answer) | On the return | Text |
+|---|---|---|---|
+| **done** | | `done` | no sentence: the continuation runs at once (below), then the end state |
+| **cancelled sign-in** (the person left the provider, the transaction ran out) | | `incomplete` | "Sign-in did not complete. Nothing changed." |
+| **wrong person signed in** at the provider | | `other-account` | "You signed in as another account. Nothing changed." (the session stays the old one) |
+| **refused** (the provider did not ask again: `auth_time` older than 300 s; the audit's `fresh-signin-refused`) | | `not-fresh` | "Keycloak did not ask for your sign-in again. Nothing changed." |
+| **throttled** | 429 `throttled` | `throttled&wait=` | "Too many sign-in attempts from this network. Try again in 4 minutes. Nothing changed." (minutes as 14.3) |
+| **unreachable** (the provider) | 503 `unreachable` | `unreachable` | "Cannot reach Keycloak. Nothing changed." |
+| **not connected** (the cloud did not answer the start) | no answer | | "Not connected. Try again when connected." (`devices_text::NOT_CONNECTED`) |
+| **full** (a quota, and less than 1 MiB of it left; architect §3.1, **Proposal**) | 409 `full` | `full` | with an old space: **"Your account's storage on this cloud is full: press Delete old cloud space in Account or ask your cloud admin for more. Nothing changed."**; without one: **"Your account's storage on this cloud is full: ask your cloud admin for more. Nothing changed."** |
+| **failed** (the links write failed and was undone; a 400, a 503 busy, any other answer, a damaged fragment) | other | `failed` | "Could not start over. Nothing changed." |
+| **signed out** (401: no browser session of an enabled account) | 401 | | no sentence of its own: the Account block turns to 14.3's signed-out state with "Your sign-in has ended." (`account_text::SESSION_ENDED`); the block that offered Start over is gone, so "Nothing changed." would name an act no longer on screen |
+| `none` (409: the account has no link at all; not reachable from a correct screen) | 409 `none` | | no sentence: the app reads `GET /api/account` again and the Account block shows what it now says (the Restore row leaves) |
+
+No reason or status sits on the surface before an outcome: the reason for Start over is the honest
+text the person asked for, the storage detail is in the Old cloud space row's tooltip (17.8).
+
+**Start with an empty cloud space: the continuation (state S and after `done`).** State S, "set aside,
+not started" (architect §3.4, criterion 32d 5): the account has an old space and no current group, and
+this browser holds no group (the browser died or lost the connection between the server marking the
+old space and the founding of the new group; or the founding was refused). Then the Account block shows,
+at the Link row's slot, the outline `Button` **Start with an empty cloud space** (`RotateCcw`, full
+width) **(Proposal, U3)**, under it the **Restore my devices** row unchanged (a code or passkey of the old
+group still restores into the old group), and the **Old cloud space** row (17.8). Its tooltip and
+`aria-description`: "Makes this browser the first of your new devices. Your old cloud space stays as it
+is." **No confirm and no fresh sign-in** (architect §2.2 (b)): it touches nothing old, and linking a
+group to an account without a current group is b2a's ordinary link. It is the only place besides the
+`done` return where a browser founds a group (architect §2.1, §2.2); every other browser in no group
+keeps Add device greyed (below). The label differs from **Start over with an empty cloud space** on
+purpose: that one sets the old space aside and asks for the typed name; this one only starts.
+
+The **`done` return** runs the same continuation by itself, without a press (it is the second half of
+the act the person confirmed); a browser that already holds a group by then (another tab) does nothing
+more. **Running** (both ways): the button reads **"Starting..."** with `LoaderCircle`, `aria-busy`, read
+only, the hidden `role="status"` "Starting..." polite once; it stays so through the group's first
+connection, the stored keys and `LinkDone{done}` (architect §2.1 order).
+**The hold (UX fixes round 1, M2):** "Starting..." holds from the press, or from the first render of the
+`done` return (so no render shows state S's button before it), until the link is confirmed **and the
+account's answer names the new group** (at most 5 s more), or the step failed. Offline it holds until
+the 30 s failure. Meanwhile **nothing else of the new group is on screen or focused**: no Link row, and
+My devices (Make a recovery code, Leave my devices, the device row) is hidden, not unmounted; the focus
+moves once, at the end (`lib/startOver.ts` `continuationState`, `foundingLinked`; tests in
+`tests/startOver.test.ts`). **Done**: the button and the
+Restore my devices row leave; My devices: this browser as the one device of a new group (own row with
+fingerprint), Add device **enabled once "Name shown to others" holds a name** (the existing name rule: its
+greyed reason is "Enter a name."; a name is the person's, so none is made up here, UX review b4b minor 5),
+Make a recovery code; the Account block: "Keycloak · Linked" and the
+**Old cloud space** row (17.8); focus on **Make a recovery code** (a focus move, not a notice)
+**(Proposal)**; no notice. **Not started** (no connection, no answer in 30 s, the genesis refused):
+`AlertLine` under the button, assertive once, **"This browser could not start your new devices: not
+connected. Your old cloud space stays as it is."** (or "... the server did not answer in time. ...",
+"... your account's storage on this cloud is full. ...", "... the cloud could not save it. ..."); a local
+write that failed is the browser's own failure and has its own sentence, **"This browser could not store the
+keys of your new devices, so nothing was linked. Your old cloud space stays as it is."**
+(`NotStarted::KeysNotStored`, wasm reason `keys`; UX review b4b M3); the button is the retry, focus on it. **Keys stored, link not sent or refused**: the browser is in its new
+group, so the Account block shows b2a's **Link to my account** row (15.2) with its own refusal line of
+15.2 under it; no new text. **Lost the founding race** (the `Link` refused `linked-account`, alert
+`founding-lost`; fourth pass, minor 1, **Proposal** by the UX engineer, accepted by the lead): the row draws
+**no Link to my account** button (a press could only be refused again), only its line "Not linked: another
+browser of this account linked its new devices first."; the focus goes to **Leave my devices** (the own
+row's icon in My devices), whose `aria-description` is **"Leaves these new devices, so this browser can
+join your account's devices with their recovery code, a passkey or a device code."**
+(`account_text::LEAVE_AFTER_FOUNDING_LOST`; no visible hint).
+
+**What stays unchanged (architect §2.1, §2.4).** `MyDevicesBlock`'s rule stands: **Add device is
+greyed** with "Pair this device from a desktop device first." (`devices_text::BROWSER_CANNOT_START`)
+for a browser in no group **in every case, state S included**; the only ways a browser founds a group
+are the `done` return and the press of **Start with an empty cloud space**, both in the Account block.
+After either, the browser is paired and Add device is enabled by the existing rule. The new group starts
+empty: the browser still starts no workspace (`0096` criterion 38) and adds a desktop with Add device.
+The **desktop** has no Start over, no continuation and no Old cloud space row (17.10).
 
 Nothing is deleted, opened, reset or re-keyed by Start over: the old documents stay the account's
-until **Delete old cloud space** (17.8). Whether the account's link moves to the new group is settled
-when b4b is built (17.12 item 11).
+until **Delete old cloud space** (17.8). The account's link moves to the new group (architect b4b pass
+§1, U2; 17.12 item 11), so the new group syncs where a login is required; a repeated Start over adds
+the then-current links to the same one old space.
 
 ### 17.8 Old cloud space: deleting it later (b4b)
 
-**Where**: the Account block, signed in, browser, after a Start over and until the old space is
-deleted, a row above Sessions: line 1 **"Old cloud space"** (14px), the action at the right **Delete
-old cloud space** (destructive outline, `Trash2`, sized to its label; the row wraps in 244px). The
-rooms and bytes are the label's tooltip ("4 rooms, 1.2 GB. Stored until you delete them."), not a line.
+**Where**: the Account block, browser, signed in with a browser session, **while `GET /api/account`
+names an old space** (`old` non-null; U6), in **any** browser of the account, not only the one that
+started over (criterion 32d 3); a row above Sessions: line 1 **"Old cloud space"** (14px), the action
+at the right **Delete old cloud space** (destructive outline, `Trash2`, sized to its label; the row
+wraps in 244px). The numbers are the tooltip of the label and of the button, and the button's
+`aria-description`, never a line (customer rule): **"4 rooms, 1.2 GB, last changed 3 Dec 2026. Stored
+until you delete them."** (`old.rooms`, `old.bytes`, `old.last_write` as a local-zone day, 16.9 item 9;
+`last_write` 0: "4 rooms, 1.2 GB. Stored until you delete them."; no rooms, only key backups: "Key
+backups only. Stored until you delete them."). No names, no room ids (the server has none). A browser
+**of an old group** also sees the row (it knows its group is old from `old.groups`); its own group
+goes with the deletion, and the confirm's sentence already says the devices keep their copies.
+**Counting (UX fixes round 1, minor 6):** the cloud's `rooms` includes the old device groups' own rooms, so
+the tooltip and the confirm count what the person knows: **"2 workspaces and your device list"**
+(`old_space_tooltip_with_lists`, `delete_old_space_confirm_with_lists`; `lists` = `old.groups.length`, the
+rest of `rooms` are workspaces; several lists read "3 device lists"; only a list: "Your device list"). With
+no lists known the cloud's word stays ("4 rooms"). No ids and no names in either text. Desktop:
+no row (17.10).
 
-**Confirm**: typed-name variant, sentence (Rust, numbers from `GET /api/account`):
+**Confirm**: typed-name variant, sentence (Rust, `start_over_text::delete_old_space_confirm(rooms,
+bytes, backups)`, numbers from `GET /api/account` `old`; U6 adds the backups):
 
 > **Delete your old cloud space, 4 rooms (1.2 GB)? Rooms you shared are deleted for everyone in them.
-> Devices that still hold them keep their copies as local files. This cannot be undone.**
+> Its key backups are deleted too: old recovery codes and passkey backups stop working. Devices that
+> still hold the rooms keep their copies as local files. This cannot be undone.**
 
-Field "Type marc to confirm", **Cancel**, **Sign in and delete**; the fresh sign-in and the outcomes of
-15.6 (`#delete-old=<outcome>`, "Nothing was deleted." texts unchanged). Done: the row leaves, focus on
-the Account heading; no notice. A device of the old group that turns up later sees 15.4's `deleted`
-alert.
+(1 room: "..., 1 room (2.1 MB)? A room you shared is deleted for everyone in it. ..."; no backups: the
+third sentence goes; no rooms: "Delete your old cloud space? Its key backups are deleted too: old
+recovery codes and passkey backups stop working. This cannot be undone.") Field "Type marc to confirm",
+**Cancel**, **Sign in and delete** (destructive, reason "Type marc to confirm."); Escape and Cancel
+close it, focus back on Delete old cloud space. The press runs the unsaved-changes check, `POST
+/api/account/delete-old` and the fresh sign-in of 15.6.
+
+**Outcomes** (`#delete-old=<outcome>&provider=<id>[&wait=<s>]`; the texts of 15.6, "Nothing was
+deleted." unchanged, reused from `account_text`). Start-time refusals under **Sign in and delete**, the
+confirm stays (as 17.7); return sentences in an `AlertLine` under **Delete old cloud space**, assertive
+once, focus on the Account heading:
+
+| Outcome | Text |
+|---|---|
+| **done** (`deleted`, and `GET /api/account` then says `old` null) | no sentence: the row leaves, focus on the Account heading; no notice |
+| **cancelled sign-in** (`incomplete`) | "Sign-in did not complete. Nothing was deleted." |
+| **wrong person signed in** (`other-account`) | "You signed in as another account. Nothing was deleted." |
+| **refused** (`not-fresh`) | "Keycloak did not ask for your sign-in again. Nothing was deleted." |
+| **throttled** (429 at the start, `throttled&wait=`) | "Too many sign-in attempts from this network. Try again in 4 minutes. Nothing was deleted." |
+| **unreachable** (503 at the start, `unreachable`) | "Cannot reach Keycloak. Nothing was deleted." |
+| **not connected** (no answer at the start) | "Not connected. Try again when connected." |
+| **failed or interrupted** (`failed`; also `deleted` while `GET /api/account` still names an old space) | **"Could not delete all of your old cloud space. Try again to delete what is left."** (`start_over_text::DELETE_OLD_FAILED`; the app cannot tell "nothing" from "part", so the sentence is true for both) |
+| **full** | does not apply (deleting needs no headroom) |
+| **signed out** (401) | as 17.7: 14.3's signed-out state, "Your sign-in has ended."; no sentence of its own |
+| `none` (409: no old space any more, e.g. deleted in another tab) | no sentence: `GET /api/account` again, the row leaves |
+
+**Interrupted** (architect §3.3 step 3 to 4: some rooms tombstoned, others not; the browser closed
+during the provider step changes nothing): **what is left stays in the row**, with the smaller numbers
+in its tooltip, and the next press, again with the typed name and a fresh sign-in (the customer rule
+for destructive acts), deletes the rest. No "Deleting" state and no resume by itself **(Proposal,
+architect)**: the row is the reminder.
+
+**Done**: the row leaves, focus on the Account heading; no notice. Devices of an old group that turn up
+later see the **group alert** of 17.9 (U5), with no word about an account; the workspace rooms show
+7.5's per-room alert; the new group sees nothing.
 
 ### 17.9 What the other devices see (b4a unless marked)
 
@@ -2278,7 +2432,53 @@ alert.
 | a restore by code | a **new device row** (the restored browser's name, its fingerprint, "Online"), and the Recovery code row reads **"Used 16 Dec 2026 for Firefox"**: a code someone else used shows on every device, as a state that stays until the next use or code. No alert, no notice **(Proposal, 17.15 CLOUD-RECOVERY-USED)** |
 | a restore by passkey | the backed-up browser's old row comes back "Online" (R6) |
 | the code removed | the row leaves |
-| Start over (b4b; another device of the old group, if one exists) | nothing until the old space is deleted (Frage bg64 A), then 15.4's `deleted` alert |
+| Start over (b4b; another device of the old group, if one exists) | **nothing** until the old space is deleted (Frage bg64 A, architect §1.4): it keeps syncing and acting for the account, also on a cloud that requires a login; no state word, no line. **A signed-in browser of an old group reads as before** (UX fixes round 1, M1): its Account block keeps "Linked" and offers no **Link to my account**, because `GET /api/account` names the account's old device groups (`old.groups`, room ids the page never shows) and the browser's own group is one of them. If a Link is still pressed for it (a stale page) and the account has no current group, the refusal reads "Not linked: these devices are part of your old cloud space, which this account keeps." (`account_text::LINK_REFUSED_OLD_SPACE`), never "Ask your cloud admin." **A deleted group** (its alert stands) offers neither **Make a recovery code** nor **Back up with passkey**, browser and desktop, as the Link row is not offered (third pass, M2): no greyed button with "Not connected." while connected. Nor **Add device**, **Remove** of another device or **Remove** of the recovery code (fourth pass, minor 3; one rule, `groupActs`); Leave my devices stays and works at its second press: no recovery-code removal and no server step, it forgets the group and its keys here like OK does and says nothing (fifth pass, M2; `leaveRoute`); a group whose room answers `deleted` while the code is being removed leaves the same way. **Focus after OK on the deleted alert, after Leave and after the last Remove** (fourth pass, minor 4): Add device when it is drawn and enabled, else the first enabled control of My devices, else the block's heading "My devices" (`tabindex="-1"`); never a greyed Add device. The browser that **lost the founding race** (its new group's `Link` refused `linked-account`) reads "Not linked: another browser of this account linked its new devices first." (`LINK_REFUSED_FOUNDING_LOST`), no word of an old cloud space or the admin (minor 2); no Link button, focus on Leave my devices (17.7, fourth pass). |
+| Delete old cloud space (b4b; a device of an old group, at once or when it turns up) | the **group alert** (desktop: both sentences of U5; browser: the first sentence only) in My devices, the 15.4 `deleted` shape (`AlertLine` with OK, state word "Deleted on the server"), text **changed** (U5, below); every old workspace room shows 7.5's per-room alert ("Box job was deleted on the server. Your copy stays here as local files."); after OK the device is in no group: a desktop's Add device starts a new group, a **browser's Add device stays greyed** ("Pair this device from a desktop device first.") and, signed in, it is offered Restore my devices and Start over in the Account block like any browser in no group. On a cloud that requires a login its connections now have no owner: in rooms of other accounts it still uses, 15.4's `login-required` rows apply until it signs in |
+| Delete old cloud space (b4b; another maker's device in a shared old room) | 7.5's per-room alert, as for an account deletion |
+
+**The group alert after a deletion (U5, b4b, Proposal).** The device cannot tell an account deletion
+from the deletion of an old space (both are one `Refused{deleted}` on its group room), so the one text
+must be true for both; "The account your devices belong to was deleted on this cloud." is false after
+Delete old cloud space. It becomes, for both causes:
+
+> **The cloud space of your devices was deleted. Every device keeps its work as local files.**
+
+**Platform (UX fixes round 1, M4).** The second sentence is true on the desktop only: a browser keeps no
+work as files the person can reach. A **desktop** shows both sentences; a **browser** shows only **"The
+cloud space of your devices was deleted."** (`GROUP_DELETED_BROWSER_ALERT`; `group_deleted_alert(desktop)`
+picks, wasm `group_deleted_alert`). That a browser's old workspace files stay in its storage after OK and
+cannot be reached is older than b4b (b2b) and is a debt entry, not built here.
+
+**Per-room alert in a browser (UX fixes round 2, N1).** The same holds for 7.5's per-room alert: a
+**desktop** reads "Box job was deleted on the server. Your copy stays here as local files.", a **browser**
+only **"Box job was deleted on the server."** (`cloud_storage_text::deleted_alert_for(name, desktop)`; wasm
+`sync_text_for_host(text, desktop)` maps the session's text for the Share tab alert, the canvas notice and
+the background rooms' notices). Other sentences that promise local files and can show in a browser are
+debt entries (no change here): the Delete from server confirm, the account deletion's state line and
+confirm.
+
+**Round 2 rules.** (a) A link refused after Start with an empty cloud space shows the Link row with its
+refusal line and the focus on **Link to my account** (17.7). (b) A browser whose group alert `deleted`
+stands is offered no Link to my account. (c) A browser in no group reads "Pair this device from a desktop
+device first." under Add device in every case, a typed name included. (d) The typed-name confirm's group
+is named by its first sentence, which the paragraph leaves out of the accessibility tree: it is read once.
+(e) At the end of the "Starting..." hold the focus goes straight to Make a recovery code (or Start with an
+empty cloud space after a failure, Link to my account after a refusal); nothing in My devices takes focus
+while it is hidden.
+
+**F2 (state S, Restore with the old code; architect F2, UX review b4b M1).** The browser joins the old group:
+it shows "Linked", no Link row, no Start over (it is in a group) and no continuation (the group it holds is
+not new). The way to an empty start is **Leave my devices** (My devices, existing control and confirm): the
+browser is then in no group and state S shows **Start with an empty cloud space** again. The screen gives no
+extra hint for it (customer rule: no hint labels); the Account block's Old cloud space row stays, so the
+old space is never hidden. A device of an old group that leaves while it is the last one removes that group's
+recovery code first, as for any last device.
+
+Name: **`curvyo-ui-core::cloud_access_text::GROUP_DELETED_ALERT`**, the same name with the new text
+(the wasm key `group-deleted` is unchanged). It stays in `cloud_access_text`, not `start_over_text`:
+it is a refusal word any device shows for either cause, and that module's one responsibility is the
+words of a cloud refusing a device (17.11). "Cloud space" is the term of the Old cloud space row, so
+the person who deleted it meets the same word on an old device. 15.4's row reads the new text.
 
 **Other makers** of a shared workspace cannot tell the recovery member from a device (its entry is
 sealed in the maker's group, R8): they see one more participant without a name, as any device of the
@@ -2290,7 +2490,10 @@ Make a recovery code, the row, Remove and New recovery code: as the browser (the
 device where the maker keeps everything); the text file through the system save dialog. **No restore
 on the desktop in b4** (lead): no Restore my devices in My devices or in the b3 Account block, no
 honest text, no Start over, no Old cloud space. A desktop in no group gets keys by pairing (Join… with a
-device code), as today.
+device code), as today. **b4b**: the routes take only a browser session (architect §3.1; an app
+session's bearer gets a 404), so the desktop shows no Start over, no Start with an empty cloud space and
+no Old cloud space row, also when its account has an old space or is in state S; a desktop of an old
+group keeps syncing until the old space is deleted, then shows 17.9's group alert.
 
 ### 17.11 Text names
 
@@ -2325,12 +2528,41 @@ device code), as today.
 **Dropped** (reconciliation): `CODE_REMOVED` (one text, R4), `throttled(wait)` (no throttle, R5).
 
 `key_backup_text` (b4a): new `USE_PASSKEY` "Use a passkey"; **`RESTORE_LABEL` "Restore with passkey"
-goes** (Frage zjm7 A: the button leaves My devices); the other texts unchanged. `account_text` (**b4b**): `START_OVER`
-(Start over with an empty cloud space), `start_over_confirm` (17.7's sentence), `SIGN_IN_AND_START_OVER`, `start_over_outcome(outcome)` ("... Nothing changed."), and
-`OLD_SPACE` (Old cloud space), `old_space_tooltip(rooms, bytes)`, `DELETE_OLD_SPACE`,
-`delete_old_space_confirm(rooms, bytes)`; reused `type_to_confirm(name)`, `SIGN_IN_AND_DELETE`, 15.6's
-outcomes. Reused: `devices_text::NOT_CONNECTED`, `BROWSER_CANNOT_START`, `IN_GROUP`,
-`cloud_text::COPIED`, 15.4's group lines, 3.6's texts, `day_text` in the local-zone form of 16.9 item 9.
+goes** (Frage zjm7 A: the button leaves My devices); the other texts unchanged. Reused (b4a):
+`devices_text::NOT_CONNECTED`, `BROWSER_CANNOT_START`, `IN_GROUP`, `cloud_text::COPIED`, 15.4's group
+lines, 3.6's texts, `day_text` in the local-zone form of 16.9 item 9.
+
+`curvyo-ui-core::start_over_text` (new, **b4b**; one responsibility: the words of Start over and of
+the old cloud space; not `account_text`, which is 631 lines, U7; numbers, days and the provider passed
+in, sizes from `cloud_storage_text::size_text`, rooms counted as `account_text`'s "1 room" / "4 rooms"):
+
+| Name | Text | Where |
+|---|---|---|
+| `START_OVER` | Start over with an empty cloud space | the honest text's button |
+| `START_OVER_CONFIRM` | Start over with an empty cloud space? Your old documents stay stored on this cloud, encrypted. This browser cannot open them, and nobody can, not the cloud admin either, unless a passkey, your recovery code or one of your old devices turns up. They count to your account's storage until you delete them: in Account, under Old cloud space, press Delete old cloud space (with a new sign-in). This browser becomes the first of your new devices. | confirm |
+| `SIGN_IN_AND_START_OVER` | Sign in and start over | confirm |
+| `START_OVER_OTHER_ACCOUNT`, `START_OVER_INCOMPLETE`, `START_OVER_FAILED` | You signed in as another account. Nothing changed. / Sign-in did not complete. Nothing changed. / Could not start over. Nothing changed. | outcomes |
+| `start_over_not_fresh(provider)`, `start_over_unreachable(provider)`, `start_over_throttled(seconds)` | Keycloak did not ask for your sign-in again. Nothing changed. / Cannot reach Keycloak. Nothing changed. / Too many sign-in attempts from this network. Try again in 4 minutes. Nothing changed. (built on `account_text::throttled_text_for_wait`) | outcomes |
+| `start_over_full(has_old)` | Your account's storage on this cloud is full: press Delete old cloud space in Account or ask your cloud admin for more. Nothing changed. / (no old space) Your account's storage on this cloud is full: ask your cloud admin for more. Nothing changed. | outcome `full` |
+| `START_EMPTY`, `START_EMPTY_TOOLTIP` | Start with an empty cloud space / Makes this browser the first of your new devices. Your old cloud space stays as it is. | state S, Account block |
+| `STARTING` | Starting... | the continuation, busy |
+| `not_started(reason)` | This browser could not start your new devices: not connected. Your old cloud space stays as it is. (reasons: not connected / the server did not answer in time / the cloud could not save it); **`KeysNotStored`** (UX fixes round 1, M3): This browser could not store the keys of your new devices, so nothing was linked. Your old cloud space stays as it is. | the continuation, refused |
+| `OLD_SPACE` | Old cloud space | row line 1 |
+| `old_space_tooltip_with_lists(rooms, lists, bytes, last_write)` (and `delete_old_space_confirm_with_lists`) | 2 workspaces and your device list, 1.2 GB, last changed 3 Dec 2026. Stored until you delete them. (the forms of the two functions below when `lists` is 0) | row tooltip, confirm |
+| `old_space_tooltip(rooms, bytes, last_write)` | 4 rooms, 1.2 GB, last changed 3 Dec 2026. Stored until you delete them. (no day when 0; no rooms: Key backups only. Stored until you delete them.) | row tooltip, button `aria-description` |
+| `DELETE_OLD_SPACE` | Delete old cloud space | row action |
+| `delete_old_space_confirm(rooms, bytes, backups)` | 17.8's sentence (1 room, no backups and no rooms forms) | confirm |
+| `DELETE_OLD_FAILED` | Could not delete all of your old cloud space. Try again to delete what is left. | outcome `failed`, interrupted |
+
+Reused in b4b: `account_text::type_to_confirm(name)`, `type_to_confirm_reason(name)`,
+`SIGN_IN_AND_DELETE`, `CANCEL`, `opening_text(provider)`, `SESSION_ENDED`, and for Delete old cloud
+space 15.6's `DELETE_OTHER_ACCOUNT`, `delete_not_fresh`, `delete_unreachable`, `DELETE_INCOMPLETE`,
+`delete_throttled` unchanged; `devices_text::NOT_CONNECTED`, `BROWSER_CANNOT_START` (Add device,
+unchanged); the 15.2 Link texts. **Changed text, same name:** `cloud_access_text::GROUP_DELETED_ALERT`
+"The cloud space of your devices was deleted. Every device keeps its work as local files." (17.9, U5), now for the desktop only; `GROUP_DELETED_BROWSER_ALERT` "The cloud space of your devices was deleted." and `group_deleted_alert(desktop)` pick (M4). New in `account_text`: `LINK_REFUSED_OLD_SPACE` (17.9).
+Exports in `curvyo-editor-wasm/src/wasm_account.rs` (architect B4b.5). **Dropped** from the b4a draft:
+the `account_text` names `start_over_confirm`, `start_over_outcome(outcome)`, `old_space_tooltip(rooms,
+bytes)`, `delete_old_space_confirm(rooms, bytes)` (now in `start_over_text`, with the day and backups).
 
 **One-line meaning of each new operation:**
 - **Make a recovery code** (b4a): adds to your devices a member that only a 26-character code can act
@@ -2344,10 +2576,13 @@ outcomes. Reused: `devices_text::NOT_CONNECTED`, `BROWSER_CANNOT_START`, `IN_GRO
   workspaces then arrive as after a pairing.
 - **Use the recovery code** (b4a): enters the code again on a browser already restored with it, so the
   workspaces that did not arrive are added.
-- **Start over with an empty cloud space** (b4b): makes this browser the first device of a new, empty
-  set of your devices on this cloud; the old documents stay stored and unreadable to it.
-- **Delete old cloud space** (b4b): deletes from the server the rooms and backups your
-  account had before Start over; devices keep their copies.
+- **Start over with an empty cloud space** (b4b): sets everything your account has on this cloud aside
+  as its old cloud space and makes this browser the first device of a new, empty set of your devices,
+  linked to the account; the old documents stay stored, counted and unreadable to it.
+- **Start with an empty cloud space** (b4b): finishes a Start over that set the old space aside but
+  made no new devices yet; touches nothing old.
+- **Delete old cloud space** (b4b): deletes from the server every room and key backup of your old cloud
+  space, shared rooms for every member; devices keep their copies.
 
 ### 17.12 Cannot be designed as written: answered (architect, reconciliation 2026-12-15)
 
@@ -2378,9 +2613,14 @@ outcomes. Reused: `devices_text::NOT_CONNECTED`, `BROWSER_CANNOT_START`, `IN_GRO
    dialog. 17.6.
 10. **Passkey restore. Decided (R6):** the same device (old row, 0096 criterion 36); a code restore is a
     new device. Synced passkeys giving two live copies: an existing residual, debt entry. 17.6.
-11. **Start over. Moved to b4b (lead); Frage bg64 A (2026-12-15):** the old data stays the account's until Delete old cloud space; whether the account's link moves to the
-    new group (architect §5, these notes) or stays on the old group (PO 32d's default) is settled there.
-    No b4a code depends on it.
+11. **Start over. Decided (architect b4b pass, 2026-12-16; Frage bg64 A):** the account's link moves
+    to the new group; everything linked to the account before (its group, room and backup links) is
+    marked old and is the account's **old cloud space**, one per account (a repeated Start over adds to
+    it), until Delete old cloud space. The new group therefore syncs where a login is required, and
+    Start over is offered wherever the Account block's form shows the honest text with an account that
+    has a current group (PO 32d's "until then not offered" falls away); with an old space and no
+    current group (state S) the continuation Start with an empty cloud space takes its place. 17.7,
+    17.8.
 12. **The recovery member in shared workspaces. Decided (R8):** other makers cannot tell it from a
     device; one more participant without a name; nothing hidden in code. 17.9.
 13. **Criterion 31's "signs in and chooses". Decided (R5):** the signed-out entry in My devices stays;
@@ -2406,7 +2646,11 @@ a backup made before this slice is listed after its next use").
 | Use a device code | Enter or Space; the focus goes to Join…'s field | button, tooltip as `aria-description` | b4a |
 | I have none of these | Enter; focus on the honest text (`tabindex="-1"`) | the text is the group's name, read once | b4a |
 | Use the recovery code | Enter or Space opens the code field, focus in it | the status line polite once; the button | b4a |
-| Start over, Delete old cloud space | the typed-name variant's keys (field focused, Enter acts only when it matches, Escape closes, focus back) | as 15.13 | b4b |
+| Start over with an empty cloud space | Enter or Space opens the typed-name confirm in place; Tab: field, Cancel, Sign in and start over | button; confirm `role="group"` named by its first sentence | b4b |
+| Start over and Delete old cloud space confirms | the typed-name variant's keys (field autofocus, Enter acts only when it matches, Escape and Cancel close with nothing changed, focus back on the opening button) | as 15.13; the greyed action's reason as `aria-description`; a start-time refusal assertive once under the action, focus stays on it | b4b |
+| Return of either act | none: the focus lands on the Account heading (Start over `done`: on Make a recovery code once started) | the outcome `AlertLine` assertive once (17.7, 17.8); `done` and `deleted` announce nothing | b4b |
+| Start with an empty cloud space | one Tab stop above Restore my devices; Enter or Space starts it, no confirm | button with its tooltip as `aria-description`; busy "Starting..." polite once, `aria-busy`; refused: `AlertLine` assertive once, focus stays on the button (the retry) | b4b |
+| Old cloud space row | the label is not a stop; Delete old cloud space is one Tab stop | `role="group"` named "Old cloud space"; the button carries the tooltip (rooms, size, day) as `aria-description` | b4b |
 
 Hit targets 28px (36 coarse). Nothing colour-only. `LoaderCircle` static under reduced motion. **244px
 panel**: the code display and the field take 17 then 12 characters per line at 14px mono (about 160px
@@ -2418,8 +2662,9 @@ Reused: Inline form box (§17), the 0096 code display, text field §11 (two-line
 Copy (5.1), outline and destructive `Button`, the armed action, `AlertLine`, the typed-name variant
 (`TypedNameConfirm`, b4b), the fresh sign-in of 15.6 (b4b), Join… and its pairing, the device row look,
 `AccountStatus`. New components: **`RecoveryCodeForm`** (steps 1 and 2), **`RecoveryCodeRow`**,
-**`RestoreForm`** (the ways and the honest text; b4b adds Start over), **`OldSpaceRow`** (b4b). No new
-element in `docs/ui-elements.md`. Into `docs/design-system.md` when built: a row "Recovery code and
+**`RestoreForm`** (the ways and the honest text; b4b adds Start over in the Account block's instance
+only), **`OldSpaceRow`** (b4b). Start with an empty cloud space is the existing outline `Button` in
+`AccountBlock`, not a new component **(Proposal)**. No new element in `docs/ui-elements.md`. Into `docs/design-system.md` when built: a row "Recovery code and
 Restore my devices (`yccg` b4)" beside "My devices and the sync switch".
 
 ### 17.14 Review checklist
@@ -2445,8 +2690,26 @@ Use a passkey in the form (the old row returns; no passkey way without WebAuthn 
 ways still there, nothing else. Desktop: no Restore my devices anywhere. Keyboard-only run; the code
 read group by group by a screen reader; coarse targets; both themes.
 
-**b4b.** Start over: typed name, fresh sign-in outcomes, end state, Old cloud space, its deletion and
-the old devices' alert (Frage bg64 A).
+**b4b.** Start over only in the Account block's form (signed in with a browser session, no group in
+this browser, the account with a current group); none in the My devices restore entry, none on the
+desktop, none with an app session. The confirm's sentence (unreadable, still stored, counted, how to
+delete), typed name (trimmed ends, exact otherwise), Cancel and Escape change nothing. Every outcome
+of 17.7's table at the start and on the return: cancelled sign-in, another account, not fresh,
+throttled (minutes), provider unreachable, not connected, `full` with and without an old space,
+failed, signed out (14.3's state, no extra sentence; the focus goes to the first provider button, as after Sign out, 14.9). While Start over's confirm is open, the Restore form's own Cancel and Restore row is hidden (one Cancel on screen); the Start over button wraps at 244px; the confirm group is named by its first sentence only and the sentence is read once. `done`: "Starting..." then the new group (own row,
+Add device enabled, Make a recovery code focused), "Keycloak · Linked", the Old cloud space row. State
+S (kill the tab after `done` before the founding; refuse the genesis): the continuation above Restore
+my devices, no confirm, no sign-in, its refusal lines and retry; Add device greyed with "Pair this
+device from a desktop device first." before it in every case. Keys stored but no link: b2a's Link row.
+Old cloud space row in a second browser of the account and in a browser of the old group; its tooltip
+(rooms, size, day; day absent; backups only); no line on the surface. Delete old cloud space: the
+sentence (1 room, no backups, no rooms forms), every outcome of 17.8's table, an interrupted deletion
+(the row stays with smaller numbers, another press with typed name and sign-in deletes the rest),
+done (row gone, focus on the Account heading). Old devices: nothing after Start over (also on a
+required cloud), after the deletion the group alert "The cloud space of your devices was deleted. ..."
+(never "the account ... was deleted"), 7.5's per-room alerts, a browser's Add device greyed after OK.
+Keyboard-only run; screen reader for the confirms, the busy state and the outcomes; 244px; coarse
+targets; both themes.
 
 ### 17.15 Open UX questions (each with a default)
 

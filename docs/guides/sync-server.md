@@ -429,7 +429,7 @@ save on the device, and what changed waits and is sent when the cloud admits the
 | the same, the browser's session ended | Sign in again | "Your sign-in has ended. Changes wait on this device until you sign in again." and the button **Sign in again** (the provider of the ended session; none known: the focus goes to the Account block) |
 | the same, the desktop app | Login required | "This cloud requires a login. Sign in to this cloud and choose Link to my account. Your work stays on this device." |
 | the account was disabled | Account disabled | "The cloud admin disabled the account your devices belong to." (a shared workspace of another account: "<name> is closed on this cloud: the account it belongs to is disabled.") |
-| the account was deleted (by the cloud admin, by the person, or at the admin command; also while the deletion still runs) | Deleted on the server | "The account your devices belong to was deleted on this cloud. Every device keeps its work as local files." with **OK**; after OK this device is alone again and Add device starts a new group |
+| the account was deleted (by the cloud admin, by the person, or at the admin command; also while the deletion still runs), or the person deleted their old cloud space | Deleted on the server | "The cloud space of your devices was deleted. Every device keeps its work as local files." with **OK**; after OK this device is alone again and Add device starts a new group |
 | the cloud speaks a newer protocol | Needs a newer Curvyo | "This cloud requires a newer Curvyo. Update this app." |
 
 While a **grace period** runs, a device with no owner syncs the rooms it has and shows the day it
@@ -526,7 +526,7 @@ on his row); he uses **Delete my account** like anybody else. If the server cann
 state `deleting` (the Accounts table says "Deleting" and offers only Delete, the retry), its rooms are refused `deleted`, which
 its devices show at once as "Deleted on the server", and running the command again (or a
 restart) finishes it; the start line is `account <id>: deletion finished`. A deleted account's devices
-are told their rooms were deleted (a device group's room too: My devices says "The account your devices belong to was deleted on this cloud. Every device keeps its work as local files.", OK lets the device go of the dead group, and the same words come whoever deleted the account, also while the deletion still runs); with login `optional` they stay members of other people's rooms
+are told their rooms were deleted (a device group's room too: My devices says "The cloud space of your devices was deleted." (a desktop adds "Every device keeps its work as local files."), OK lets the device go of the dead group, and the same words come whoever deleted the account, also while the deletion still runs, and when a person deletes their old cloud space, see "Start over and the old cloud space"); with login `optional` they stay members of other people's rooms
 until the admins of those rooms remove them, and on a `required` cloud after the grace period they are
 refused until their group is linked to an account again. Every deletion has an audit line
 (`account-deleted`, with who did it). The backups linked to the account (see "The recovery code and restoring
@@ -548,6 +548,43 @@ The cloud has **no per-source rate limit on `/api`** (known gap, `docs/technical
 `GET /api/me` or `POST /api/ticket` in a flood can keep that queue full, so sign-ins and tickets answer 503 for as long
 as it lasts, while the relay and the devices of a linked group keep syncing. Rate-limit `/api` per source at your
 reverse proxy (for example nginx `limit_req` on `location /api/`).
+
+### Start over and the old cloud space
+
+A person who has lost every key of their documents (no passkey, no recovery code, no device) can **Start over with an empty
+cloud space** (Share tab, Account, in a browser that holds no device group, behind "Restore my devices", "I have none of these").
+It needs the person's display name typed and a fresh sign-in at the provider (the same two checks as **Delete my account**:
+a browser session, not the desktop app's; `auth_time` within 300 seconds and the account's own identity). Start over
+**deletes nothing**: every room and backup record the account has on your cloud at that moment becomes the account's **old cloud
+space**. It stays stored, **keeps counting to the account's quota**, and cannot be opened by that browser or by you. The browser
+then founds a new, empty device group, which becomes the account's one current group. Devices of the old group keep working
+exactly as before, also on a cloud that requires a login, until the old space is deleted. A repeated Start over adds to the same
+old space.
+
+The person deletes the old space with **Delete old cloud space** (Account, from any signed-in browser of the account; again
+the typed name and a fresh sign-in). It deletes every old room from the server, **shared rooms for every member** (they keep
+their local copies and can share the room again as a new one), and every old backup record, so the old recovery code and passkey
+backups stop working. The devices of the old group are told "The cloud space of your devices was deleted. Every device keeps
+its work as local files." If some rooms could not be deleted (a full or read-only disk) they stay old and listed and the person
+presses again. You cannot do either act for a person; to remove the old rooms yourself use `delete-room` (rooms of an account
+are listed in the admin view) or delete the account, which deletes old and current links alike.
+
+What you see and can do:
+
+- **Quota:** the old space counts to the account's storage (`admin accounts` SIZE, the admin view). Start over is refused with
+  "Your account's storage on this cloud is full: ..." when the account has a quota and less than 1 MiB (1,048,576 bytes) of it is
+  left; the person is told to delete the old space or ask you for more. A quota of 1,000,000 bytes (the smallest you can set) is
+  below that, so such an account always gets this answer: set a larger quota (`docs/technical-debt.md`).
+- **Audit lines** in `accounts/audit.log`: `start-over account=<id> rooms=<n> backups=<n>` (the number of room and backup links that
+  were set aside; written before `accounts/links.json` is), `old-space-deleted account=<id> rooms=<n> backups=<n>` (the first step of
+  deleting the old space), and `fresh-signin-refused act=start-over|delete-old account=<id> provider=<id> source=<ip>
+  reason=not-fresh|other-account` (the sign-in of either act did not count; nothing changed). A line `start-over` also tells you that,
+  and when, a person had no key left.
+- **Data:** `accounts/links.json` marks the links of the old space with `"old": true`; the data format stays 3. A server of an
+  earlier build refuses that file at start (it knows no `old` key); to go back to an earlier server, restore the data directory from a
+  backup made before the upgrade.
+- **Cannot:** open an old room or backup, or tell which old room was which workspace. Rooms that were never linked to an account are
+  not part of any old space.
 
 ### The recovery code and restoring your devices
 
