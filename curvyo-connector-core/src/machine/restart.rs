@@ -15,9 +15,6 @@ use crate::millimetres::Millimetres;
 use crate::modal::{self, Modal};
 use crate::restart::{self, Now};
 
-/// Why a mill job cannot restart: the entry travels sideways at the depth the tool stopped at.
-const MILL_CAUSE: &str = "Restart is not available for mill jobs yet";
-
 /// Whether the interrupted job drives a spindle. The job's own mode is stored with its entry, so it
 /// stays true when the machine has changed since; the controller's laser mode says nothing here (a
 /// spindle controller reports it on).
@@ -47,6 +44,10 @@ impl Plan {
         })
     }
 }
+
+/// How far below the top of the Z travel a retract without a change plan stops: the top is where
+/// the limit switch trips, and a homed GRBL stands its pull-off (`$27`, 1 mm as shipped) below it.
+const TOP_CLEARANCE: Millimetres = Millimetres(2.0);
 
 impl Machine {
     /// Computes the plan of every interrupted entry again (an entry came, or the planner size).
@@ -118,7 +119,27 @@ impl Machine {
                 .err()
                 .map(str::to_owned)
         };
-        state.or_else(word).or_else(laser).or_else(position)
+        // A spindle restart retracts in machine coordinates (`G53`), so the machine must be homed;
+        // a Stop-and-same-place proof is enough for a laser only.
+        let homed = || (mill(item) && !self.homed).then(|| "Not homed".to_owned());
+        state
+            .or_else(word)
+            .or_else(laser)
+            .or_else(position)
+            .or_else(homed)
+    }
+
+    /// The machine Z a spindle restart retracts to: the job's change plan's safe Z, else
+    /// [`TOP_CLEARANCE`] below the top of the Z travel the controller named (the top is 0 for
+    /// GRBL's `[-$132, 0]` when it has not).
+    fn retract_z(&self, job_id: Uuid) -> Millimetres {
+        self.change_plans.get(&job_id).map_or_else(
+            || {
+                let top = self.travel.and_then(|t| t.z).map_or(0.0, |[_, top]| top);
+                Millimetres(top - TOP_CLEARANCE.0)
+            },
+            |plan| plan.safe_z,
+        )
     }
 
     /// The first cause that refuses a restart of `item` now; `None` when it would run.
@@ -130,7 +151,6 @@ impl Machine {
                 .map(str::to_owned)
         };
         match &plan.modal {
-            _ if mill(item) => Some(MILL_CAUSE.to_owned()),
             Err(cause) => Some(cause.clone()),
             Ok(_) => changes().or_else(|| self.machine_cause(item)),
         }
@@ -177,14 +197,12 @@ impl Machine {
             Self::wrong_state(out);
             return self.refresh_list(out);
         };
-        if mill(item) {
-            return Self::error(out, ErrorCode::WrongState, MILL_CAUSE);
-        }
         if self.refuses_unhomed(out) {
             return;
         }
-        // Every position of a plan is a machine position: a planned job restarts homed only.
-        if !self.homed && self.change_plans.contains_key(&job_id) {
+        // Every position of a plan is a machine position, and a spindle restart retracts in
+        // machine coordinates: both restart homed only.
+        if !self.homed && (self.change_plans.contains_key(&job_id) || mill(item)) {
             return Self::error(out, ErrorCode::HomeRequired, "Home the machine first");
         }
         if let Some(cause) = self.restart_cause(plan, item) {
@@ -245,10 +263,15 @@ impl Machine {
             .zip(self.wco)
             .map(|(machine, offset)| machine[2].0 - offset[2].0);
         let [x, y, _] = modal.position;
+        let entry = if held.job.mode == Some(JobMode::Spindle) {
+            restart::mill_entry(modal, self.retract_z(job_id))
+        } else {
+            restart::entry(modal, z_now)
+        };
         let start = ControllerCommand::StartAt {
             job_id,
             from_line: line,
-            entry: restart::entry(modal, z_now),
+            entry,
             target: [
                 Millimetres(x.unwrap_or_default()),
                 Millimetres(y.unwrap_or_default()),
