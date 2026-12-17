@@ -59,6 +59,9 @@ pub struct Written {
     pub motion_lines: Vec<usize>,
     /// The `M0` holds of a described or changer strategy, for the guide.
     pub holds: Vec<WrittenHold>,
+    /// Per instruction (source block), its first and last output line, from 1 (first greater
+    /// than last: it wrote nothing). The holes of one canned cycle share the cycle's lines.
+    pub blocks: Vec<(usize, usize)>,
 }
 
 /// The program in the config's dialect and change strategy.
@@ -123,7 +126,10 @@ pub fn write(
     }
     let body = &program.body;
     let mut index = 0;
+    let mut blocks = Vec::with_capacity(body.len());
+    let mut lines = LineCount::default();
     while index < body.len() {
+        let start = lines.now(&w.out) + 1;
         if let (Instruction::Drill(first), DrillStyle::Canned) = (&body[index], rules.drill) {
             // One canned cycle per run of holes of the same depth, peck, plane and feed.
             let mut holes = vec![*first];
@@ -135,9 +141,13 @@ pub fn write(
             }
             index += holes.len();
             state.canned(&mut w, &holes);
+            // The cycle is one restart candidate: each hole's block is the whole cycle.
+            let last = lines.now(&w.out);
+            blocks.extend(std::iter::repeat_n((start, last), holes.len()));
             continue;
         }
         state.write_one(&mut w, program, index, &body[index], tools);
+        blocks.push((start, lines.now(&w.out)));
         index += 1;
     }
     let holds = state.ctx.map(|c| c.holds).unwrap_or_default();
@@ -145,7 +155,24 @@ pub fn write(
         text: w.out,
         motion_lines: state.lines,
         holds,
+        blocks,
     })
+}
+
+/// Counts the lines of a growing text without counting it twice.
+#[derive(Default)]
+pub(crate) struct LineCount {
+    counted: usize,
+    lines: usize,
+}
+
+impl LineCount {
+    /// The lines of `out` so far.
+    pub(crate) fn now(&mut self, out: &str) -> usize {
+        self.lines += out[self.counted..].matches('\n').count();
+        self.counted = out.len();
+        self.lines
+    }
 }
 
 fn is_laser(i: &Instruction) -> bool {

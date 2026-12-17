@@ -1096,6 +1096,7 @@ dependencies = [
 name = "curvyo-cnc-core"
 version = "0.1.0"
 dependencies = [
+ "curvyo-connector-core",
  "curvyo-document-core",
  "curvyo-extension-core",
  "curvyo-geometry-core",
@@ -1397,6 +1398,7 @@ dependencies = [
 name = "curvyo-laser-core"
 version = "0.1.0"
 dependencies = [
+ "curvyo-connector-core",
  "curvyo-document-core",
  "curvyo-extension-core",
  "curvyo-geometry-core",

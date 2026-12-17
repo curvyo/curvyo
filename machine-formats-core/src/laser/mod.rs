@@ -7,4 +7,4 @@ mod grbl;
 
 pub use frame::{FrameError, write_frame};
 
-pub use grbl::{KEYS, WriteError, coordinate, s_value, write};
+pub use grbl::{KEYS, WriteError, coordinate, s_value, write, write_mapped};

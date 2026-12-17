@@ -318,3 +318,26 @@ fn frame_words_only(text: &str) -> bool {
         })
     })
 }
+
+#[path = "support/spike_restart.rs"]
+mod spike_restart;
+
+/// SPIKE (bkdk stage 2, K4): `cnc_grbl_two_parts.nc` interrupted at every line.
+#[test]
+fn spike_restart_two_parts() {
+    let ops = two_parts();
+    let safe = curvyo_document_core::Length::from_mm(5.0);
+    let job = curvyo_cnc_core::build_job(&ops, curvyo_document_core::Length::from_mm(150.0), safe);
+    let change =
+        curvyo_cnc_core::ToolChange::default_for(safe, curvyo_document_core::Length::from_mm(60.0));
+    let lines = curvyo_library_core::ProgramLines::default();
+    let header = curvyo_cnc_core::GcodeHeader {
+        page: "Two parts",
+        tool: &ops[0].tool,
+        safe,
+        change: &change,
+        program: &lines,
+    };
+    let counts = spike_restart::counts(&job, &header, ops[0].tool.rpm);
+    println!("SPIKE restart two_parts: {counts:#?}");
+}

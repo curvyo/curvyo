@@ -57,6 +57,18 @@ pub enum WriteError {
 /// # Errors
 /// [`WriteError`] for an unknown key, a spindle program or a spindle instruction.
 pub fn write(program: &Program, config: &MachineConfig) -> Result<Vec<u8>, WriteError> {
+    write_mapped(program, config).map(|(bytes, _)| bytes)
+}
+
+/// [`write`] and, per instruction, its first and last output line (from 1; first greater than
+/// last: it wrote nothing).
+///
+/// # Errors
+/// As [`write`].
+pub fn write_mapped(
+    program: &Program,
+    config: &MachineConfig,
+) -> Result<(Vec<u8>, Vec<(usize, usize)>), WriteError> {
     if !KEYS.contains(&config.dialect.as_str()) {
         return Err(WriteError::UnknownDialect(config.dialect.clone()));
     }
@@ -73,13 +85,17 @@ pub fn write(program: &Program, config: &MachineConfig) -> Result<Vec<u8>, Write
         .body
         .iter()
         .rposition(|i| matches!(i, Instruction::SpindleOff));
+    let mut blocks = Vec::with_capacity(program.body.len());
+    let mut lines = crate::cnc::LineCount::default();
     for (index, instruction) in program.body.iter().enumerate() {
+        let first = lines.now(&out.text) + 1;
         out.step(instruction);
         if Some(index) == last_off {
             out.outputs_off();
         }
+        blocks.push((first, lines.now(&out.text)));
     }
-    Ok(out.text.into_bytes())
+    Ok((out.text.into_bytes(), blocks))
 }
 
 /// Whether the laser spelling has the instruction.

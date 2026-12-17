@@ -747,3 +747,55 @@ fn spike_cpu(work: impl Fn() -> Vec<u8>) -> std::time::Duration {
     }
     best
 }
+
+/// SPIKE (bkdk stage 2, K4): `raster_grey_m4.gcode` interrupted at every line.
+#[test]
+fn spike_restart_raster() {
+    use curvyo_connector_core::spike_restart::{View, compare};
+    use curvyo_laser_core::job::{canonical_config, canonical_program};
+    use machine_formats_core::{laser, restart};
+    let input = ramp_page(options(|s| {
+        s.dither = Dither::Grey;
+        s.lowest_power_tenths = 100;
+    }))
+    .input;
+    let job = build_job(&input, &[], &mut PlanCache::default()).job;
+    let program = canonical_program(&job);
+    let config = canonical_config(&job, job.air.as_ref());
+    let (bytes, blocks) = laser::write_mapped(&program, &config).unwrap();
+    let text = String::from_utf8(bytes).unwrap();
+    assert_eq!(
+        text.as_bytes(),
+        write(input.machine.values.output_format, &job)
+    );
+    let candidates = restart::candidates(&program);
+    let states = restart::states(&program, &[], &config);
+    let counts = compare(
+        &text,
+        &blocks,
+        &candidates,
+        |b| {
+            let s = &states[b];
+            Some(View {
+                position: s.position,
+                feed: s.feed,
+                power: s.power,
+                spindle: s.spindle,
+                coolant: s.coolant,
+            })
+        },
+        |b| match &program.body[b] {
+            machine_formats_core::program::Instruction::Drill(_) => "drill",
+            machine_formats_core::program::Instruction::RasterLine { .. } => "raster line",
+            machine_formats_core::program::Instruction::ToolChange { .. } => "tool change",
+            machine_formats_core::program::Instruction::Traverse(_)
+            | machine_formats_core::program::Instruction::Feed { .. }
+            | machine_formats_core::program::Instruction::Arc { .. } => "motion",
+            _ => "other",
+        },
+    );
+    println!(
+        "SPIKE restart raster_grey_m4 ({:?}): {counts:#?}",
+        program.positioning
+    );
+}

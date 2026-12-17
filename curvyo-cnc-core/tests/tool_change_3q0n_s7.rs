@@ -421,3 +421,24 @@ fn s7_c01_the_page_copy_holds_the_description_and_a_damaged_one_reads_as_none() 
     other.values.change_setup = Some(setup(Scenario::Manual));
     assert!(curvyo_cnc_core::differs(&other, &record));
 }
+
+#[path = "support/spike_restart.rs"]
+mod spike_restart;
+
+/// SPIKE (bkdk stage 2, K4): `cnc_grbl_tool_change.nc` interrupted at every line.
+#[test]
+fn spike_restart_tool_change() {
+    let ops = tool_change();
+    let safe = Length::from_mm(5.0);
+    let job = build_job(&ops, Length::from_mm(150.0), safe);
+    let change = ToolChange::default_for(safe, Length::from_mm(60.0));
+    let header = GcodeHeader {
+        page: "Tool changes",
+        tool: &ops[0].tool,
+        safe,
+        change: &change,
+        program: &curvyo_library_core::ProgramLines::default(),
+    };
+    let counts = spike_restart::counts(&job, &header, job.runs[0].tool.rpm);
+    println!("SPIKE restart tool_change: {counts:#?}");
+}

@@ -59,6 +59,7 @@ mod settings_table;
 mod settings_text;
 mod settings_units;
 pub mod smoothie_config;
+pub mod spike_restart;
 mod test_pattern;
 pub mod virtual_grbl;
 
