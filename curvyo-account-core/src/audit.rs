@@ -219,6 +219,38 @@ pub enum Event {
         /// Why.
         reason: DeleteRefusal,
     },
+    /// A person started over (criterion 32d): every link the account held became its old cloud
+    /// space; written before the links file.
+    StartedOver {
+        /// The account.
+        account: AccountId,
+        /// The room links marked old.
+        rooms: u64,
+        /// The backup links marked old.
+        backups: u64,
+    },
+    /// The deletion of an account's old cloud space began (its first step).
+    OldSpaceDeleted {
+        /// The account.
+        account: AccountId,
+        /// The old rooms to delete.
+        rooms: u64,
+        /// The old backup records to delete.
+        backups: u64,
+    },
+    /// A Start over or a deletion of the old cloud space was refused after the fresh sign-in.
+    FreshSigninRefused {
+        /// Which act.
+        act: FreshAct,
+        /// The account the act was for.
+        account: AccountId,
+        /// The provider the person signed in with.
+        provider: ProviderId,
+        /// The client address.
+        source: IpAddr,
+        /// Why.
+        reason: DeleteRefusal,
+    },
     /// An admin allowed a refused sign-in: its identity got an account.
     AccountAllowed {
         /// The new account.
@@ -232,7 +264,27 @@ pub enum Event {
     },
 }
 
-/// Why a person's deletion of their own account was refused.
+/// An act on the account's old cloud space that needs a fresh sign-in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FreshAct {
+    /// Start over with an empty cloud space.
+    StartOver,
+    /// Delete old cloud space.
+    DeleteOld,
+}
+
+impl FreshAct {
+    /// The audit word.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::StartOver => "start-over",
+            Self::DeleteOld => "delete-old",
+        }
+    }
+}
+
+/// Why a person's deletion of their own account (or a fresh act) was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeleteRefusal {
     /// The ID token's `auth_time` is missing or not within the last 300 s.
@@ -254,6 +306,7 @@ impl DeleteRefusal {
 
 /// The line of `event` at `time`, with its final newline.
 #[must_use]
+#[allow(clippy::too_many_lines)] // one flat arm per event: the table of the log's lines
 pub fn line(time: UnixTime, event: &Event) -> String {
     let head = format!("{} event=", time.utc_text());
     let tail = match event {
@@ -340,6 +393,27 @@ pub fn line(time: UnixTime, event: &Event) -> String {
             reason,
         } => format!(
             "account-delete-refused account={account} provider={provider} source={source} reason={}",
+            reason.word()
+        ),
+        Event::StartedOver {
+            account,
+            rooms,
+            backups,
+        } => format!("start-over account={account} rooms={rooms} backups={backups}"),
+        Event::OldSpaceDeleted {
+            account,
+            rooms,
+            backups,
+        } => format!("old-space-deleted account={account} rooms={rooms} backups={backups}"),
+        Event::FreshSigninRefused {
+            act,
+            account,
+            provider,
+            source,
+            reason,
+        } => format!(
+            "fresh-signin-refused act={} account={account} provider={provider} source={source} reason={}",
+            act.word(),
             reason.word()
         ),
         Event::AccountAllowed {

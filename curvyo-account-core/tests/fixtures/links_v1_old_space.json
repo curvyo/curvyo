@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "links": [
+    { "room": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a", "account": "00112233445566778899aabbccddeeff", "kind": "group", "old": true },
+    { "room": "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b", "account": "00112233445566778899aabbccddeeff", "kind": "room", "old": true },
+    { "room": "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a", "account": "00112233445566778899aabbccddeeff", "kind": "group" },
+    { "room": "1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b", "account": "00112233445566778899aabbccddeeff", "kind": "room" }
+  ],
+  "backups": [
+    { "backup": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3", "account": "00112233445566778899aabbccddeeff", "old": true },
+    { "backup": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4", "account": "00112233445566778899aabbccddeeff" }
+  ]
+}

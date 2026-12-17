@@ -40,6 +40,19 @@ pub const LINK_REFUSED_OTHER_ACCOUNT: &str =
 /// `linked-account`: this account has another device group.
 pub const LINK_REFUSED_OTHER_GROUP: &str =
     "Not linked: this account already has other devices on this cloud. Ask your cloud admin.";
+/// `linked-account` while the account has no current device group: the browser's group is the
+/// account's old cloud space (`ux-notes.md` 17.9, UX review b4b M1). The Link row is not offered
+/// there; this is the sentence if a press still gets the refusal.
+pub const LINK_REFUSED_OLD_SPACE: &str =
+    "Not linked: these devices are part of your old cloud space, which this account keeps.";
+/// `linked-account` to the `Link` of a browser's own fresh group (Start over): another browser of
+/// the account founded and linked its group first. True whatever the account answer says, and it
+/// offers no "ask your cloud admin" (UX review b4b third pass, minor 2).
+pub const LINK_REFUSED_FOUNDING_LOST: &str =
+    "Not linked: another browser of this account linked its new devices first.";
+/// The accessible description of Leave my devices once the founding was lost (UX review b4b pass
+/// 4, minor 1): the focus goes there, and this says what it does and why.
+pub const LEAVE_AFTER_FOUNDING_LOST: &str = "Leaves these new devices, so this browser can join your account's devices with their recovery code, a passkey or a device code.";
 /// `store`: the server could not save the link.
 pub const LINK_STORE_FAILED: &str = "Could not link: the cloud could not save it. Try again.";
 /// No answer to a link within 30 s.
@@ -353,6 +366,17 @@ mod tests {
             LINK_REFUSED_OTHER_GROUP,
             "Not linked: this account already has other devices on this cloud. Ask your cloud admin."
         );
+        assert_eq!(
+            LINK_REFUSED_OLD_SPACE,
+            "Not linked: these devices are part of your old cloud space, which this account keeps."
+        );
+        assert!(!LINK_REFUSED_OLD_SPACE.contains("admin"));
+        assert_eq!(
+            LINK_REFUSED_FOUNDING_LOST,
+            "Not linked: another browser of this account linked its new devices first."
+        );
+        assert!(!LINK_REFUSED_FOUNDING_LOST.contains("admin"));
+        assert!(!LINK_REFUSED_FOUNDING_LOST.contains("old cloud space"));
         assert_eq!(
             LINK_STORE_FAILED,
             "Could not link: the cloud could not save it. Try again."

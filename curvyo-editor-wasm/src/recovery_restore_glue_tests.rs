@@ -39,6 +39,8 @@ struct Rig {
     a_conn: Option<ConnectionId>,
     ws: ClientSession,
     ws_conn: Option<ConnectionId>,
+    /// A's sessions of further synced workspaces, each with its connection (`act` number 10 + i).
+    more: Vec<(ClientSession, Option<ConnectionId>)>,
     restore: Option<RecoveryRestoreGlue>,
     r_conn: Option<ConnectionId>,
     /// The browser after the restore: its own group session and a workspace session.
@@ -79,6 +81,7 @@ impl Rig {
             a_conn: None,
             ws,
             ws_conn: None,
+            more: Vec::new(),
             restore: None,
             r_conn: None,
             b: None,
@@ -126,6 +129,10 @@ impl Rig {
                     self.a.received(&bytes, now);
                 } else if Some(connection) == self.ws_conn {
                     self.ws.received(&bytes, now);
+                } else if let Some((session, _)) =
+                    self.more.iter_mut().find(|(_, c)| *c == Some(connection))
+                {
+                    session.received(&bytes, now);
                 } else if Some(connection) == self.r_conn
                     && let Some(restore) = self.restore.as_mut()
                 {
@@ -172,6 +179,26 @@ impl Rig {
                     ClientOutput::Send(bytes) => self.act(4, TransportAction::Send(bytes)),
                     ClientOutput::Close => self.act(4, TransportAction::Close),
                     ClientOutput::Event(_) => {}
+                }
+            }
+        }
+        for i in 0..self.more.len() {
+            while !self.a_off {
+                let out = self.more[i].0.drain();
+                if out.is_empty() {
+                    break;
+                }
+                moved = true;
+                let who = 10 + u8::try_from(i).unwrap();
+                for output in out {
+                    match output {
+                        ClientOutput::Connect => {
+                            self.act(who, TransportAction::Connect(SERVER.to_owned()));
+                        }
+                        ClientOutput::Send(bytes) => self.act(who, TransportAction::Send(bytes)),
+                        ClientOutput::Close => self.act(who, TransportAction::Close),
+                        ClientOutput::Event(_) => {}
+                    }
                 }
             }
         }
@@ -230,6 +257,11 @@ impl Rig {
                             b_ws.connected(now);
                         }
                     }
+                    w if w >= 10 => {
+                        let (session, slot) = &mut self.more[usize::from(w - 10)];
+                        *slot = Some(connection);
+                        session.connected(now);
+                    }
                     _ => {
                         self.r_conn = Some(connection);
                         if let Some(r) = self.restore.as_mut() {
@@ -244,6 +276,7 @@ impl Rig {
                     1 => self.ws_conn,
                     3 => self.b_conn,
                     4 => self.b_ws_conn,
+                    w if w >= 10 => self.more[usize::from(w - 10)].1,
                     _ => self.r_conn,
                 };
                 if let Some(connection) = connection {
@@ -257,6 +290,7 @@ impl Rig {
                     1 => &mut self.ws_conn,
                     3 => &mut self.b_conn,
                     4 => &mut self.b_ws_conn,
+                    w if w >= 10 => &mut self.more[usize::from(w - 10)].1,
                     _ => &mut self.r_conn,
                 };
                 if let Some(connection) = slot.take() {
@@ -275,6 +309,9 @@ impl Rig {
             if !self.a_off {
                 self.a.tick(now);
                 self.ws.tick(now);
+                for (session, _) in &mut self.more {
+                    session.tick(now);
+                }
             }
             if let Some(r) = self.restore.as_mut() {
                 r.tick(now);
@@ -313,6 +350,11 @@ impl Rig {
         self.ws
             .admit_device(group, keys.identity().identity(), Role::Admin)
             .unwrap();
+        for (session, _) in &mut self.more {
+            session
+                .admit_device(group, keys.identity().identity(), Role::Admin)
+                .unwrap();
+        }
         self.run(1_000);
     }
 
@@ -598,3 +640,6 @@ fn seeds_are_wiped_on_drop() {
 
 #[path = "recovery_restore_reload_tests.rs"]
 mod reload;
+
+#[path = "recovery_restore_join_tests.rs"]
+mod join;

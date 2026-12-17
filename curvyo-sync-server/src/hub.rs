@@ -140,6 +140,8 @@ pub(crate) enum ToHub {
         /// The answer.
         reply: oneshot::Sender<Vec<RoomId>>,
     },
+    /// Start over and the old cloud space (`hub_old_space.rs`).
+    OldSpace(OldSpaceAsk),
     /// What every account's linked rooms add up to, as (rooms, bytes).
     AccountTotals {
         /// The answer.
@@ -176,6 +178,8 @@ pub(crate) struct Hub {
     written_links: BTreeMap<RoomId, RoomLink>,
     /// The backup links `accounts/links.json` holds now.
     written_backup_links: BTreeMap<BackupId, Owner>,
+    /// The backup links of an old cloud space `accounts/links.json` holds now.
+    written_backup_old: BTreeSet<BackupId>,
     /// Connections that have sent nothing yet.
     fresh: BTreeSet<ConnectionId>,
     /// Pairing connections.
@@ -189,11 +193,14 @@ pub(crate) struct Hub {
 mod admin;
 #[path = "hub_links.rs"]
 mod links;
+#[path = "hub_old_space.rs"]
+mod old_space;
 
 #[path = "hub_route.rs"]
 mod route;
 
 pub(crate) use links::{AccountUsage, RoomView, links_file_of};
+pub(crate) use old_space::{OldSpaceAsk, OldSpaceRooms};
 use route::{Route, op_room, route};
 
 impl Hub {
@@ -201,6 +208,7 @@ impl Hub {
         Self {
             written_links: relay.links().clone(),
             written_backup_links: backups.links().clone(),
+            written_backup_old: backups.old().clone(),
             tickets: Tickets::default(),
             relay,
             pairing: PairSlots::new(),
@@ -294,6 +302,7 @@ impl Hub {
             ToHub::OwnerRooms { account, reply } => {
                 let _ = reply.send(self.owner_room_ids(account));
             }
+            ToHub::OldSpace(ask) => self.old_space(ask),
             ToHub::AccountTotals { reply } => {
                 let _ = reply.send(self.account_totals());
             }
@@ -471,8 +480,9 @@ impl Hub {
         if matches!(op, StoreOp::BackupLinks) {
             // The backup links go back to what the file holds; the connection is closed without
             // its answer, so the client reads a failure and tries again.
-            self.backups =
-                std::mem::take(&mut self.backups).with_links(self.written_backup_links.clone());
+            self.backups = std::mem::take(&mut self.backups)
+                .with_links(self.written_backup_links.clone())
+                .with_old(self.written_backup_old.clone());
             return Ok(self
                 .backup_connections
                 .iter()
@@ -488,8 +498,9 @@ impl Hub {
             return Ok(self.relay.store_failed(room, on_disk));
         }
         // What the files hold is the truth: the records as stored, the links as written.
-        self.backups =
-            Backups::restore(self.store.backups()?).with_links(self.written_backup_links.clone());
+        self.backups = Backups::restore(self.store.backups()?)
+            .with_links(self.written_backup_links.clone())
+            .with_old(self.written_backup_old.clone());
         Ok(self
             .backup_connections
             .iter()

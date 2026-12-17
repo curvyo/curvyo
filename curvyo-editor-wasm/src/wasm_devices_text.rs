@@ -150,7 +150,7 @@ pub fn devices_browser_text(key: &str) -> String {
 
 /// A fixed text of My devices and the switch by `key` (`sync-failed`, `not-connected`,
 /// `not-admin-here`, `sharing`, `stopping`, `sharing-header`, `share-stalled`, `try-again`,
-/// `only-this-device`, `group-deleted`); empty for an unknown key.
+/// `only-this-device`); empty for an unknown key.
 #[wasm_bindgen]
 #[must_use]
 pub fn devices_text(key: &str) -> String {
@@ -164,10 +164,25 @@ pub fn devices_text(key: &str) -> String {
         "share-stalled" => texts::SHARE_STALLED,
         "try-again" => texts::TRY_AGAIN,
         "only-this-device" => return texts::devices_count_text(1),
-        "group-deleted" => curvyo_ui_core::cloud_access_text::GROUP_DELETED_ALERT,
         _ => "",
     }
     .to_owned()
+}
+
+/// The alert of a deleted device group: a desktop keeps its work as local files, a browser says
+/// only that the cloud space was deleted (`ux-notes.md` 17.9 U5).
+#[wasm_bindgen]
+#[must_use]
+pub fn group_deleted_alert(desktop: bool) -> String {
+    curvyo_ui_core::cloud_access_text::group_deleted_alert(desktop).to_owned()
+}
+
+/// A sync alert or notice as the host reads it: a browser drops the sentence about local files
+/// (`ux-notes.md` 17.9 M4, UX review b4b N1); other texts are unchanged.
+#[wasm_bindgen]
+#[must_use]
+pub fn sync_text_for_host(text: &str, desktop: bool) -> String {
+    curvyo_ui_core::cloud_storage_text::for_host(text, desktop)
 }
 
 /// "1 document", "14 documents".

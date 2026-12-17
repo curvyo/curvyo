@@ -6,7 +6,7 @@
 
 use std::net::IpAddr;
 
-use curvyo_account_core::audit::{self, Event, Failure, Limit};
+use curvyo_account_core::audit::{self, Event, Failure, FreshAct, Limit};
 use curvyo_account_core::claims::{Claims, Filters};
 use curvyo_account_core::throttle::{Gate, Start};
 use curvyo_account_core::transaction::{Intent, Transaction};
@@ -18,6 +18,7 @@ use tokio::sync::oneshot::Sender;
 
 use crate::accounts_app::Redeem;
 use crate::accounts_delete::{Confirm, DeleteStart};
+use crate::accounts_old_space::{OldSpaceConfirm, OldSpaceStart};
 use crate::accounts_sessions::{Revoke, SessionRow};
 use crate::accounts_store;
 use crate::accounts_task::AccountsTask;
@@ -70,6 +71,16 @@ pub(crate) enum Message {
     },
     /// The fresh sign-in of a deletion came back.
     DeleteConfirm(Confirm),
+    /// A person asks to start over or to delete the old cloud space: a browser session and the
+    /// typed name.
+    OldSpaceStart {
+        act: FreshAct,
+        token: SessionToken,
+        name: String,
+        reply: Sender<OldSpaceStart>,
+    },
+    /// The fresh sign-in of a Start over or a Delete old cloud space came back.
+    OldSpaceConfirm(OldSpaceConfirm),
     /// The enabled account a live session token of this channel names (`POST /api/ticket`,
     /// `GET /api/account`).
     Session {
@@ -195,6 +206,15 @@ impl AccountsTask {
                 let _ = reply.send(self.delete_start(&token, &name));
             }
             Message::DeleteConfirm(confirm) => self.delete_confirmed(confirm),
+            Message::OldSpaceStart {
+                act,
+                token,
+                name,
+                reply,
+            } => {
+                let _ = reply.send(self.old_space_start(act, &token, &name));
+            }
+            Message::OldSpaceConfirm(confirm) => self.old_space_confirmed(confirm),
             Message::Session { token, kind, reply } => {
                 let _ = reply.send(self.me(&token, kind).map(|(_, account)| account));
             }

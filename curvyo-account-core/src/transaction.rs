@@ -19,6 +19,12 @@ pub enum Intent {
     /// asks the provider to sign the person in again, and the callback checks `auth_time` and the
     /// identity before anything is deleted.
     Delete(AccountId),
+    /// The fresh sign-in that confirms Start over for this account (criterion 32d): checked as
+    /// [`Intent::Delete`], then the account's links become its old cloud space.
+    StartOver(AccountId),
+    /// The fresh sign-in that confirms deleting this account's old cloud space (criterion 32d):
+    /// checked as [`Intent::Delete`].
+    DeleteOld(AccountId),
     /// The sign-in of a desktop app: the callback sends the browser back to `127.0.0.1:<port>`
     /// with the app's `state` and a one-time code that only the verifier of `challenge` redeems.
     App {
@@ -29,6 +35,20 @@ pub enum Intent {
         /// The S256 challenge of the app's verifier.
         challenge: [u8; 32],
     },
+}
+
+impl Intent {
+    /// The account of a sign-in that must be fresh (a login within the last 300 s, ADR k68q
+    /// decision 8 item 6): a deletion, a Start over or the deletion of the old cloud space.
+    #[must_use]
+    pub fn fresh_account(self) -> Option<AccountId> {
+        match self {
+            Self::Delete(account) | Self::StartOver(account) | Self::DeleteOld(account) => {
+                Some(account)
+            }
+            Self::SignIn | Self::App { .. } => None,
+        }
+    }
 }
 
 /// What the callback needs of the sign-in that was started.

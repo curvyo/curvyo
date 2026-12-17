@@ -41,6 +41,9 @@ pub const STORED_NOTICE: &str = "Keys backed up with a passkey.";
 pub const REMOVED_NOTICE: &str = "Backup removed from the server.";
 /// The notice after a restore.
 pub const RESTORED_NOTICE: &str = "This device was restored from its passkey backup.";
+/// The passkey gave this device its key, but the group did not open or was not stored here (UX
+/// review b4b pass 4, M1): said instead of [`RESTORED_NOTICE`].
+pub const JOIN_FAILED: &str = "Not joined: this device has its key back from the passkey, but could not open your devices here. Restore again.";
 
 /// The answer to an ended exchange by the outcome's kind (`refused-unknown` and so on); empty
 /// for a kind without words.

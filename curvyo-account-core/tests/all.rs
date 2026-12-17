@@ -2,6 +2,8 @@
 
 #[path = "acceptance_yccg_b3_tester.rs"]
 mod acceptance_yccg_b3_tester;
+#[path = "acceptance_yccg_b4b_tester.rs"]
+mod acceptance_yccg_b4b_tester;
 #[path = "accounts_file.rs"]
 mod accounts_file;
 #[path = "app_signin.rs"]

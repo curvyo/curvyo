@@ -49,8 +49,12 @@ pub struct Gate {
 pub struct RoomLink {
     /// The account whose storage the room counts against.
     pub owner: Owner,
-    /// Whether the room is the account's device group (at most one per account).
+    /// Whether the room is a device group of the account (at most one current per account).
     pub group: bool,
+    /// Whether the link belongs to the account's old cloud space (criterion 32d): it still counts
+    /// against the account and its group still names the account's devices, but it never becomes
+    /// current again.
+    pub old: bool,
 }
 
 /// A link change whose store write is being carried out, which a failed write undoes.
@@ -155,7 +159,8 @@ impl Access {
     }
 
     /// A genesis creates a room: it needs an owner on a required cloud (also in the grace), and
-    /// an owner links it. Returns whether the room was linked.
+    /// an owner links it; old when the owner comes from an old group link the connection named
+    /// without a ticket (it belongs to that group's space). Returns whether the room was linked.
     pub(super) fn link_genesis(
         &mut self,
         connection: ConnectionId,
@@ -168,11 +173,18 @@ impl Access {
                 Ok(false)
             };
         };
+        let old = !self.tickets.contains_key(&connection)
+            && self
+                .groups
+                .get(&connection)
+                .and_then(|group| self.links.get(group))
+                .is_some_and(|link| link.old && link.owner == owner);
         self.links.insert(
             room,
             RoomLink {
                 owner,
                 group: false,
+                old,
             },
         );
         self.linking = Some(Linking {

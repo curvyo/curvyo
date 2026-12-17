@@ -15,11 +15,10 @@ use curvyo_account_core::audit::Failure;
 use curvyo_account_core::callback::{CallbackError, Query};
 use curvyo_account_core::claims::Filters;
 use curvyo_account_core::transaction::{Intent, Transaction};
-use curvyo_account_core::{AccountId, ProviderId, Reference, Secret, TokenHash};
+use curvyo_account_core::{ProviderId, Reference, Secret, TokenHash};
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::accounts_delete::{Confirm, DeleteAnswer, Who};
 use crate::accounts_signin::{CallbackAnswer, Message, SignIn, SignInAnswer, StartAnswer};
 use crate::api::{BODY_MAX, ask, invalid, json, session_token, with_cookies, with_header};
 use crate::clock;
@@ -189,7 +188,7 @@ fn params(query: &str) -> Params {
 }
 
 /// How a callback ended, for the fragment.
-enum Outcome {
+pub(crate) enum Outcome {
     Ok,
     Refused(Reference),
     Unreachable,
@@ -197,13 +196,17 @@ enum Outcome {
     Incomplete,
     /// A desktop's sign-in: the one-time code for the redirect to the app.
     Code(Secret),
-    /// A deletion: the account and its rooms are gone.
+    /// A deletion: the account and its rooms are gone (or the old cloud space is).
     Deleted,
-    /// A deletion: the person signed in as another identity.
+    /// A Start over: the account's links are its old cloud space now.
+    StartedOver,
+    /// A fresh act: the person signed in as another identity.
     OtherAccount,
-    /// A deletion: the provider did not sign the person in again just now.
+    /// A fresh act: the provider did not sign the person in again just now.
     NotFresh,
-    /// A deletion: something could not be stored or deleted.
+    /// A Start over: the quota leaves less than the headroom.
+    Full,
+    /// A fresh act: something could not be stored or deleted.
     Failed,
 }
 
@@ -226,7 +229,7 @@ pub(crate) async fn callback(
                 if let Some(token) = session {
                     cookies_out.push(cookies::session_set(&token.to_text()));
                 }
-                if matches!(outcome, Outcome::Deleted) {
+                if matches!(outcome, Outcome::Deleted) && matches!(intent, Intent::Delete(_)) {
                     cookies_out.push(cookies::session_clear());
                 }
                 (Some(provider), outcome, intent)
@@ -301,17 +304,19 @@ async fn finish(
                 let app = Some(challenge);
                 sign_in(state, source, &provider, &ready, (claims, None, app)).await
             }
-            Intent::Delete(account) => {
+            Intent::Delete(_) | Intent::StartOver(_) | Intent::DeleteOld(_) => {
                 let who = Some((ready.issuer_text().to_owned(), claims.subject));
-                (delete(state, source, (account, provider), who).await, None)
+                let outcome = crate::api_fresh::confirm(state, source, (intent, provider), who);
+                (outcome.await, None)
             }
         },
         // The provider did not sign the person in again just now (`auth_time`).
         Err(ExchangeError::NotFresh) => {
-            let Intent::Delete(account) = intent else {
+            if intent.fresh_account().is_none() {
                 return (Outcome::Incomplete, None);
-            };
-            (delete(state, source, (account, provider), None).await, None)
+            }
+            let outcome = crate::api_fresh::confirm(state, source, (intent, provider), None);
+            (outcome.await, None)
         }
         Err(ExchangeError::Unreachable(_)) => {
             fail(state, source, &provider, Failure::ProviderError, false).await;
@@ -340,33 +345,6 @@ async fn exchange(
         Ok(Err(_)) | Err(_) => Err(ExchangeError::Unreachable(
             crate::oidc_http::HttpError::Timeout,
         )),
-    }
-}
-
-/// Hands the identity of a fresh sign-in (or none, when it was not fresh) to the accounts task,
-/// which deletes only for the account's own identity.
-async fn delete(
-    state: &AppState,
-    source: IpAddr,
-    (account, provider): (AccountId, ProviderId),
-    who: Who,
-) -> Outcome {
-    let answer = ask(state, |reply| {
-        Message::DeleteConfirm(Confirm {
-            account,
-            provider,
-            source,
-            who,
-            reply,
-        })
-    })
-    .await;
-    match answer {
-        Some(DeleteAnswer::Deleted) => Outcome::Deleted,
-        Some(DeleteAnswer::OtherAccount) => Outcome::OtherAccount,
-        Some(DeleteAnswer::NotFresh) => Outcome::NotFresh,
-        Some(DeleteAnswer::Failed) => Outcome::Failed,
-        None => Outcome::Incomplete,
     }
 }
 
@@ -411,8 +389,8 @@ async fn sign_in(
 }
 
 /// The `303` to `<public_url>/#signin=<outcome>&provider=<id>[&ref=<REF>|&wait=<s>]` (for a
-/// deletion `#delete=<outcome>&provider=<id>[&wait=<s>]`): keys in that order, only our own
-/// words, a configured id, a random reference and a number.
+/// fresh act `#delete=`, `#start-over=` or `#delete-old=` `<outcome>&provider=<id>[&wait=<s>]`):
+/// keys in that order, only our own words, a configured id, a random reference and a number.
 fn redirect(
     state: &AppState,
     (intent, provider): (Intent, Option<&ProviderId>),
@@ -434,14 +412,13 @@ fn redirect(
         Outcome::Throttled(wait) => ("throttled", format!("&wait={wait}")),
         Outcome::Incomplete => ("incomplete", String::new()),
         Outcome::Deleted => ("deleted", String::new()),
+        Outcome::StartedOver => ("done", String::new()),
         Outcome::OtherAccount => ("other-account", String::new()),
         Outcome::NotFresh => ("not-fresh", String::new()),
+        Outcome::Full => ("full", String::new()),
         Outcome::Failed => ("failed", String::new()),
     };
-    let key = match intent {
-        Intent::SignIn | Intent::App { .. } => "signin",
-        Intent::Delete(_) => "delete",
-    };
+    let key = crate::api_fresh::fragment_key(intent);
     let base = state
         .identity
         .1

@@ -63,6 +63,8 @@ mod acceptance_yccg_b3_tester;
 mod acceptance_yccg_b4_backup_links;
 #[path = "acceptance_yccg_b4_tester.rs"]
 mod acceptance_yccg_b4_tester;
+#[path = "acceptance_yccg_b4b_tester.rs"]
+mod acceptance_yccg_b4b_tester;
 #[path = "accounts_socket.rs"]
 mod accounts_socket;
 #[path = "admin_socket.rs"]
@@ -77,6 +79,8 @@ mod binary;
 mod data_dir_format_1;
 #[path = "delete_socket.rs"]
 mod delete_socket;
+#[path = "old_space.rs"]
+mod old_space;
 #[path = "pairing_socket.rs"]
 mod pairing_socket;
 #[path = "probe_socket.rs"]
