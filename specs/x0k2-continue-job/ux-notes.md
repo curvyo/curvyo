@@ -58,7 +58,7 @@ Nothing that is already done is undone: a finished Home stays a fact of the mach
   - A mistaken press is undone by doing the step. A measured tool has the right length, and reference confirms on an unmoved workpiece send the job unshifted and unturned (within 0.01 mm, `adrs.md` X13).
 
 The mode does **not** end on:
-- a page change (the markers follow the active page, section 6);
+- a page change to a page of the same machine (the markers follow the active page, section 6); a change to a page of another machine ends it, because the job list with Stop belongs to the machine in view (amended 2026-12-18 after the review of slice 1);
 - opening the Machine pane;
 - Stop, an alarm or a lost connection. The steps follow the status (section 8). Ending would only make the operator press Continue job again.
 
@@ -441,7 +441,7 @@ Recommendation was **A**; default if unanswered was **A**.
 
 - **X1** Continue job takes Restart's place, glyph `ListRestart`, as a toggle with `aria-pressed`; owner only.
 - **X2** The flow is a canvas mode: the Continue bar replaces the tool's bar (the Operation bar), and the markers sit on the canvas. Nothing opens in the footer except the `bjx3` checklist and the tool measurement rows in the guide's place.
-- **X3** The mode ends on Cancel, Escape, a second press, a tool pick, leaving the Operations tab and the row leaving. It does not end on a page change, the Machine pane, Stop, an alarm or a lost connection.
+- **X3** The mode ends on Cancel, Escape, a second press, a tool pick, leaving the Operations tab and the row leaving. It does not end on a page change within the same machine (a page of another machine ends it, amended 2026-12-18), the Machine pane, Stop, an alarm or a lost connection.
 - **X4** A proven Machine step, and a proven mill Workpiece step without reference points, is not shown. A step open at the opening stays in place, done or not, to the end.
 - **X5** Steps use the tool-change guide's glyphs (disc, spinner, `Check`, `TriangleAlert`). Buttons have a 400 ms guard.
 - **X6** Without homing: "Position unknown", then "Position is your word" with the You chip and no tick.
