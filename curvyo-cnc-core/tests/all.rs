@@ -31,6 +31,8 @@ mod acceptance_bn46_tester;
 mod acceptance_cac8_tester;
 #[path = "acceptance_t049_tester.rs"]
 mod acceptance_t049_tester;
+#[path = "acceptance_x0k2_slice1_tester.rs"]
+mod acceptance_x0k2_slice1_tester;
 #[path = "bn46_followups.rs"]
 mod bn46_followups;
 #[path = "bn46_operations.rs"]
@@ -49,6 +51,8 @@ mod machine_differences_cac8;
 mod material_goldens;
 #[path = "material_records.rs"]
 mod material_records;
+#[path = "pass_starts_x0k2.rs"]
+mod pass_starts_x0k2;
 #[path = "program_lines_3q0n.rs"]
 mod program_lines_3q0n;
 #[path = "slice13_clearing.rs"]
