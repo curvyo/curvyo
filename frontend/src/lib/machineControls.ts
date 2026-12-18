@@ -148,11 +148,33 @@ export function positionReadout(status: StatusMessage | null | undefined, withZ 
   return withZ ? `X ${shown(p[0])} Y ${shown(p[1])} Z ${shown(p[2])}` : `X ${shown(p[0])} Y ${shown(p[1])}`;
 }
 
-/** Why Restart from line is greyed, the first cause that applies (`specs/0118` W68); `null` when a
- * press opens the confirm. The app adds only what the connector cannot know (the connection and
- * the status read) and its own words for a wait; every other cause is the connector's, sent with
- * the row, so the app greys with the rule the connector refuses with. */
-export function restartCause(entry: LinkEntry, row: ListEntry): string | null {
+/** The word of the Continue bar's Machine step (`specs/x0k2-continue-job` ux-notes 2, 9): a state one
+ * press clears. Only a mill has it, and only while the machine is not homed, in alarm or homing;
+ * the connector keeps refusing with those causes. `null` when the machine needs nothing. */
+export type MachineStep = "Not homed" | "Alarm" | "Homing";
+
+export function machineStep(entry: LinkEntry, row: ListEntry, mill: boolean): MachineStep | null {
+  const status = entry.status;
+  if (!stepApplies(entry, mill) || entry.lost || status === null || status === undefined) return null;
+  if (status.state.name === "Homing") return "Homing";
+  if (status.state.name === "Alarm") return "Alarm";
+  return row.restart_cause === "Not homed" ? "Not homed" : null;
+}
+
+/** Whether the machine has a Machine step: one that homes, laser and mill alike (`$22` as the
+ * controller reported it); where it did not say, a mill as before. A machine that cannot home keeps
+ * "Not homed" and "Alarm" as causes until slice 4. */
+function stepApplies(entry: LinkEntry, mill: boolean): boolean {
+  const homing = entry.controller?.settings?.homing;
+  return homing === true || (homing == null && mill);
+}
+
+/** Why Continue job is greyed, the first cause that applies (`specs/x0k2-continue-job` ux-notes 9,
+ * rewriting `specs/0118` W68); `null` when a press opens the Continue bar. The app adds only what
+ * the connector cannot know (the connection and the status read) and its own words for a wait;
+ * every other cause is the connector's, sent with the row, so the app greys with the rule the
+ * connector refuses with. "Not homed" and "Alarm" of a mill are the bar's Machine step, no cause. */
+export function continueCause(entry: LinkEntry, row: ListEntry, mill: boolean): string | null {
   const status = entry.status;
   if (entry.lost) return "Connection lost";
   if (status === null || status === undefined) {
@@ -163,7 +185,10 @@ export function restartCause(entry: LinkEntry, row: ListEntry): string | null {
   const cause = row.restart_cause ?? null;
   const fromText = cause !== null && (cause.startsWith("Cannot rebuild") || cause === "Starts at the head position");
   if (!fromText && status.state.name === "AwaitingLocalStart") return waitingText(status, entry.session);
-  return cause;
+  const step = machineStep(entry, row, mill);
+  // The step takes the causes it clears; every other cause (a changed offset, a tool change) stays.
+  const cleared = cause === null || cause === "Alarm" || cause === "Not homed";
+  return (step === "Alarm" || step === "Not homed") && cleared ? null : cause;
 }
 
 /** Why Set origin here is greyed, the first cause that applies (`specs/0118` W40); `null` when a
@@ -288,7 +313,7 @@ export function controlsLine(entry: LinkEntry, own: OwnPress = NO_PRESS): Contro
     return { ...pressed({ text: `Not started: ${entry.discarded}`, failure: false }), muted: true };
   }
   // Another app's restart ended before its line: muted, it answers no press here (`specs/0118` W74).
-  if (status.state.name === "Idle" && status.detail?.startsWith("Not started: Restart from line") === true) {
+  if (status.state.name === "Idle" && status.detail?.startsWith("Not started: Continue from line") === true) {
     return entry.stoppedHere ? null : { ...pressed({ text: status.detail, failure: false }), muted: true };
   }
   const line = jobStateLine(status, held, entry.session, countUnit(entry.controller));

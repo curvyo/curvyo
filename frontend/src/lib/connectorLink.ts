@@ -529,6 +529,8 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
         stepUm?: number | null;
         /** The tool-change plan of a CNC job with a description (`specs/3q0n` slice 7). */
         changePlan?: unknown;
+        /** The job map of a CNC job: its passes and tools by line (`specs/x0k2-continue-job` X1). */
+        jobMap?: unknown;
       },
       settleSend: (accepted: boolean) => void,
       timedOut?: () => void,
@@ -557,7 +559,7 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
       try {
         answer = await host.invoke<PageSendAnswer>(
           "connector_send_page_job",
-          { profileId, address, name: job.name, start, dialect: job.dialect, mode: job.mode ?? null, stepUm: job.stepUm ?? null, changePlan: job.changePlan ?? null },
+          { profileId, address, name: job.name, start, dialect: job.dialect, mode: job.mode ?? null, stepUm: job.stepUm ?? null, changePlan: job.changePlan ?? null, jobMap: job.jobMap ?? null },
           job.bytes,
         );
       } catch {

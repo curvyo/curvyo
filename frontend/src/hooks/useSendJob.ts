@@ -97,9 +97,9 @@ export function useSendJob(editor: JobExportEditor): SendApi {
     if (!session) return;
     const job = session.send_job();
     if (!job) return;
-    const { bytes, name, profile_id: profile, address: to, token, dialect, mode, step_um: stepUm, plan_json: planJson } = job;
+    const { bytes, name, profile_id: profile, address: to, token, dialect, mode, step_um: stepUm, plan_json: planJson, map_json: mapJson } = job;
     sync();
-    await linkStore.sendPage(profile, to, { token, name, bytes, start, dialect, mode: mode ?? null, stepUm: stepUm ?? null, changePlan: planJson ? JSON.parse(planJson) : null }, (accepted) => {
+    await linkStore.sendPage(profile, to, { token, name, bytes, start, dialect, mode: mode ?? null, stepUm: stepUm ?? null, changePlan: planJson ? JSON.parse(planJson) : null, jobMap: mapJson ? JSON.parse(mapJson) : null }, (accepted) => {
       const now = getSession();
       if (!now) return;
       if (accepted) {

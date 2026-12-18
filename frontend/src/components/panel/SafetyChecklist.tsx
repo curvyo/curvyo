@@ -29,7 +29,7 @@ export function SafetyBlock({
   groupProps,
 }: {
   notice: SafetyNotice;
-  /** A sentence above the heading (Restart from line's question); it names the group with it. */
+  /** A sentence above the heading (Continue job's question); it names the group with it. */
   sentence?: string;
   /** Extra classes of the hazard list: the footer variant caps its height there. */
   listClass?: string;
@@ -77,13 +77,20 @@ export function SafetyBlock({
   );
 }
 
+/** Whether `node` is in the Continue bar (`[data-context-bar]`), whose Home, Earlier and Later act on
+ * the same flow and must not cancel the checklist. */
+function inBar(node: Node): boolean {
+  const element = node instanceof Element ? node : node.parentElement;
+  return element?.closest("[data-context-bar]") != null;
+}
+
 /**
  * The checklist before a start (`specs/bjx3-safety-notices` ux-notes 2): the block with the tick
  * "Don't show this again" and Cancel / "Confirm and start". It scrolls into view and focuses
  * Cancel; Confirm ignores presses for 400 ms and a held key; it closes on Cancel, Escape, a press
  * outside and focus leaving, and has no timeout. `pointer` tells how Confirm was pressed. The same
  * component serves every start (`adrs.md` S5): `action` is its label ("Confirm and start",
- * "Confirm and pulse"), `sentence` the question above it (Restart from line), `footer` the variant
+ * "Confirm and pulse"), `sentence` the question above it (Continue job), `footer` the variant
  * above the Machine controls toolbar, whose hazard list scrolls inside on a short window (SU19).
  */
 export function SafetyChecklist({
@@ -92,6 +99,7 @@ export function SafetyChecklist({
   actionName,
   sentence,
   footer = false,
+  cause = null,
   onCancel,
   onConfirm,
 }: {
@@ -101,6 +109,8 @@ export function SafetyChecklist({
   actionName?: string;
   sentence?: string;
   footer?: boolean;
+  /** Why Confirm is greyed (Continue job's Machine step or a cause that applies by now); `null` when it acts. */
+  cause?: string | null;
   onCancel: (pointer: boolean) => void;
   onConfirm: (tick: boolean, pointer: boolean) => void;
 }) {
@@ -118,7 +128,7 @@ export function SafetyChecklist({
     box.current?.scrollIntoView({ block: "start" });
     cancel.current?.focus({ preventScroll: true });
     const outside = (event: PointerEvent) => {
-      if (box.current !== null && !box.current.contains(event.target as Node)) latestCancel.current(true);
+      if (box.current !== null && !box.current.contains(event.target as Node) && !inBar(event.target as Node)) latestCancel.current(true);
     };
     document.addEventListener("pointerdown", outside, true);
     return () => document.removeEventListener("pointerdown", outside, true);
@@ -139,7 +149,7 @@ export function SafetyChecklist({
         },
         onBlur: (event) => {
           const next = event.relatedTarget as Node | null;
-          if (next !== null && !event.currentTarget.contains(next)) onCancel(true);
+          if (next !== null && !inBar(next) && !event.currentTarget.contains(next)) onCancel(true);
         },
       }}
     >
@@ -153,13 +163,15 @@ export function SafetyChecklist({
         </Button>
         <button
           type="button"
+          aria-disabled={cause !== null || undefined}
+          aria-description={cause ?? undefined}
           className="flex h-7 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-[5px] border border-[var(--armed-accent)] bg-white px-3 text-xs text-[var(--armed-accent)] outline-none hover:bg-[var(--armed-accent)] hover:text-white focus-visible:bg-[var(--armed-accent)] focus-visible:text-white focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] focus-visible:ring-offset-1 active:bg-[var(--armed-accent)] active:text-white pointer-coarse:h-9"
           aria-label={actionName}
           onKeyDown={(event) => {
             if (ignoredKey(event.key, event.repeat)) event.preventDefault();
           }}
           onClick={(event) => {
-            if (performance.now() - opened.current >= CONFIRM_GUARD_MS) onConfirm(tick, event.detail > 0);
+            if (cause === null && performance.now() - opened.current >= CONFIRM_GUARD_MS) onConfirm(tick, event.detail > 0);
           }}
         >
           {action}

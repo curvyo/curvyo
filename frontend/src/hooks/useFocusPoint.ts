@@ -104,8 +104,12 @@ export function useFocusPoint(
   useEffect(() => {
     if (active && ring !== null) showRing(ring[0], ring[1]);
   }, [active, ring?.[0], ring?.[1], showRing]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Only the end of the mode clears the ring: not a pad that mounts with the mode off, whose
+  // clear would take another mode's ring (the Continue job's entry marker).
+  const wasActive = useRef(false);
   useEffect(() => {
-    if (!active) clearRing();
+    if (wasActive.current && !active) clearRing();
+    wasActive.current = active;
   }, [active, clearRing]);
   useEffect(() => {
     press = (x, y) => {
