@@ -133,6 +133,7 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
                         rapid: None,
                         acceleration: None,
                         travel_z: None,
+                        homing: None,
                     }),
                 }),
                 mode: None,
@@ -167,6 +168,7 @@ fn g19_settings_write_null_for_a_value_the_controller_did_not_report() {
         rapid: None,
         acceleration: None,
         travel_z: None,
+        homing: None,
     };
     assert_eq!(
         serde_json::to_string(&settings).unwrap(),

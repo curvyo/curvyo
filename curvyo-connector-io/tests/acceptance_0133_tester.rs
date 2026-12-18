@@ -1219,7 +1219,7 @@ fn final_status(r: &Rig) -> Message {
 
 /// The goldens protocol 1 re-cut (`specs/0159` criterion 94): jobs and controllers carry their
 /// dialect and mode, the close names protocol 1, `connector.toml` format 2 is valid.
-const PROTOCOL_ONE_RECUTS: [&str; 8] = [
+const PROTOCOL_ONE_RECUTS: [&str; 10] = [
     "launch_0169/bad_serial_port.issue.txt",
     "config_failures.txt",
     "messages/submit_job.json",
@@ -1228,6 +1228,9 @@ const PROTOCOL_ONE_RECUTS: [&str; 8] = [
     "messages/welcome.json",
     "messages/welcome_grbl.json",
     "errors/unsupported_protocol.json",
+    // x0k2 (Frage ckph A): Continue job replaced Restart from line, its log line with it.
+    "admin_restart.log",
+    "jobs_restart.log",
 ];
 
 #[test]

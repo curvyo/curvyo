@@ -125,15 +125,21 @@ impl ChangePlan {
         if self.changes.iter().any(sensor) {
             return Some("The tool length is measured again at the change: start the job over");
         }
-        let inside = self.changes.iter().any(|c| {
+        let inside = self
+            .spans()
+            .any(|(first, last)| (first..=last).contains(&line));
+        inside.then_some("The restart line lies inside a tool change")
+    }
+
+    /// The lines of each change, first to last: its holds and measuring lines.
+    pub(crate) fn spans(&self) -> impl Iterator<Item = (u32, u32)> + '_ {
+        self.changes.iter().map(|c| {
             let holds = c.holds.iter().map(|h| h.line);
             let measure = c.measure.iter().flat_map(|m| [m.first, m.last]);
-            let (first, last) = holds
+            holds
                 .chain(measure)
-                .fold((u32::MAX, 0), |(lo, hi), l| (lo.min(l), hi.max(l)));
-            (first..=last).contains(&line)
-        });
-        inside.then_some("The restart line lies inside a tool change")
+                .fold((u32::MAX, 0), |(lo, hi), l| (lo.min(l), hi.max(l)))
+        })
     }
 
     /// The change and hold whose `M0` is `line`.

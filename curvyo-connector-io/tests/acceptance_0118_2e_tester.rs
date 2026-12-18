@@ -613,7 +613,7 @@ mod hub_part {
         assert!(error_of(&answers).is_none(), "{answers:?}");
         let jobs = std::fs::read_to_string(dir.path().join("jobs.log")).unwrap_or_default();
         assert!(
-            jobs.contains(&format!("Restart from line {n}")),
+            jobs.contains(&format!("Continue from line {n}")),
             "jobs.log: {jobs:?}"
         );
         assert!(
@@ -623,15 +623,15 @@ mod hub_part {
         let admin = std::fs::read_to_string(dir.path().join("admin.log")).unwrap_or_default();
         assert!(
             admin.contains("sign.gcode"),
-            "admin_restart.log names the job: {admin:?}"
+            "admin.log names the job: {admin:?}"
         );
         assert!(
             admin.contains(&n.to_string()),
-            "admin_restart.log names the line: {admin:?}"
+            "admin.log names the line: {admin:?}"
         );
         assert!(
             admin.contains("Laptop"),
-            "admin_restart.log names the owner: {admin:?}"
+            "admin.log names the owner: {admin:?}"
         );
     }
 }

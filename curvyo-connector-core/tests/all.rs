@@ -41,6 +41,8 @@ mod acceptance_3q0n_s6_tester;
 mod acceptance_3q0n_s7_tester;
 #[path = "acceptance_3q0n_s9_tester.rs"]
 mod acceptance_3q0n_s9_tester;
+#[path = "acceptance_x0k2_slice1_tester.rs"]
+mod acceptance_x0k2_slice1_tester;
 #[path = "addons_qg91.rs"]
 mod addons_qg91;
 #[path = "calibrate_3q0n_s11.rs"]
@@ -57,6 +59,8 @@ mod changer_member_resume_3q0n_s9;
 mod chunk_assembly;
 #[path = "confirming_machine.rs"]
 mod confirming_machine;
+#[path = "continue_job_x0k2.rs"]
+mod continue_job_x0k2;
 #[path = "duet_3q0n_s10c.rs"]
 mod duet_3q0n_s10c;
 #[path = "fire_3q0n_s12.rs"]
@@ -71,6 +75,8 @@ mod golden_0169;
 mod golden_0174;
 #[path = "golden_admin_0128.rs"]
 mod golden_admin_0128;
+#[path = "golden_continue_x0k2.rs"]
+mod golden_continue_x0k2;
 #[path = "golden_list_0132.rs"]
 mod golden_list_0132;
 #[path = "golden_messages.rs"]

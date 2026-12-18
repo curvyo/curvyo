@@ -4,6 +4,7 @@ mod arrival;
 mod change;
 mod confirm;
 mod controls;
+mod entry_plan;
 mod event;
 mod fire;
 mod focus;
@@ -11,6 +12,7 @@ mod frame;
 mod home;
 mod hook_arm;
 mod interrupt;
+mod job_map;
 mod jog;
 mod list;
 mod move_path;
@@ -26,7 +28,7 @@ mod zero;
 pub use confirm::{Confirmation, Confirms, Peer, People, StartRule};
 pub use event::{ControllerCommand, Event};
 pub use hook_arm::HookDisarmCause;
-pub use list::ListLog;
+pub use list::{EntryKind, ListLog};
 
 use std::time::Duration;
 
@@ -40,11 +42,11 @@ use crate::message::{
     Dialect, ErrorCode, JobKind, JobMode, Message, Progress, RejectReason, State,
 };
 use crate::millimetres::Millimetres;
+use entry_plan::Plan;
 use focus::FocusRun;
 use frame::FrameRun;
 use jog::JogRun;
 use list::Transfer;
-use restart::Plan;
 
 /// Settings of the machine.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -184,6 +186,8 @@ pub struct Machine {
     /// The tool-change plans by job id: of the held job, of jobs waiting in the list and of
     /// interrupted ones (`specs/3q0n` S7, ADR bnmk); a plan goes with its job.
     change_plans: std::collections::BTreeMap<Uuid, crate::change_guide::ChangePlan>,
+    /// The job maps by job id, kept like the change plans (`specs/x0k2-continue-job` adrs X1).
+    job_maps: std::collections::BTreeMap<Uuid, crate::job_map::JobMap>,
     /// The guide of the running job: one per run, from its plan.
     guide: Option<crate::change_guide::Guide>,
     /// Where the last change ended, from the guide that ended it (S9-C19).
@@ -240,6 +244,7 @@ impl Machine {
             change_hold: None,
             hook_arm: None,
             change_plans: std::collections::BTreeMap::new(),
+            job_maps: std::collections::BTreeMap::new(),
             guide: None,
             stopped_at: None,
         }

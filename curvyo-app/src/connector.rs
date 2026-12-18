@@ -509,10 +509,27 @@ pub(crate) fn connector_command(
     rename_all_fields = "camelCase"
 )]
 pub(crate) enum ListCall {
-    Move { job_id: Uuid, from: u32, to: u32 },
-    Remove { job_id: Uuid },
-    RunNext { job_id: Uuid, on: bool },
-    Restart { job_id: Uuid, line: u32 },
+    Move {
+        job_id: Uuid,
+        from: u32,
+        to: u32,
+    },
+    Remove {
+        job_id: Uuid,
+    },
+    RunNext {
+        job_id: Uuid,
+        on: bool,
+    },
+    Restart {
+        job_id: Uuid,
+        line: u32,
+    },
+    /// Continue an interrupted job at an entry point (`specs/x0k2-continue-job` adrs X4).
+    Continue {
+        job_id: Uuid,
+        line: u32,
+    },
 }
 
 impl ListCall {
@@ -522,6 +539,7 @@ impl ListCall {
             Self::Remove { job_id } => Message::RemoveJob { job_id },
             Self::RunNext { job_id, on } => Message::SetRunNext { job_id, on },
             Self::Restart { job_id, line } => Message::RestartFromLine { job_id, line },
+            Self::Continue { job_id, line } => Message::ContinueJob { job_id, line },
         }
     }
 }
@@ -573,8 +591,12 @@ pub(crate) fn connector_list_command(
         Ok(opened) => opened,
         Err(e) => return ListAnswer::Failed { error: e.into() },
     };
-    if let ListCall::Restart { job_id, line } = call {
-        return crate::connector_restart::restart_from_line(&mut connection, job_id, line);
+    if let ListCall::Restart { job_id, .. } | ListCall::Continue { job_id, .. } = call {
+        return crate::connector_restart::restart_from_line(
+            &mut connection,
+            job_id,
+            &call.message(),
+        );
     }
     match connection.command(&call.message(), job_state(&status)) {
         Ok(_) => ListAnswer::Done,

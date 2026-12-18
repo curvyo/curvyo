@@ -167,6 +167,8 @@ fn interrupted_machine(require_home: bool, homed: bool) -> Machine {
         dialect: curvyo_connector_core::Dialect::Gcode,
         mode: Some(curvyo_connector_core::JobMode::Laser),
         run_next_by: None,
+        map: None,
+        change_plan: None,
         interrupted_at: Some(43),
         stop: Some(StopPoint {
             machine_position: mm([-100.0, -100.0, 0.0]),

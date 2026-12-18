@@ -150,14 +150,14 @@ fn a_stopped_job_restarts_from_its_line_and_both_logs_say_so() {
     assert_eq!(progress(&hub), Some((44, Some(25), false)));
     let jobs = read(&dir, "jobs.log");
     assert!(
-        jobs.contains("\tsign.gcode\tRestart from line 25: Laptop\t"),
+        jobs.contains("\tsign.gcode\tContinue from line 25: Laptop\t"),
         "{jobs}"
     );
     assert!(jobs.contains("\tsign.gcode\tCompleted\t"), "{jobs}");
     let admin = read(&dir, "admin.log");
     assert!(
         admin.contains(&format!(
-            "\trestart-from-line\tLaptop\tsign.gcode\t{} line 25",
+            "\tcontinue-job\tLaptop\tsign.gcode\t{} line 25 proposed",
             id()
         )),
         "{admin}"

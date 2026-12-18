@@ -54,13 +54,14 @@ pub(crate) fn answer(frame: &Message, job_id: Uuid) -> Option<ListAnswer> {
     }
 }
 
-/// Sends `RestartFromLine { job_id, line }` on `connection` and waits for its answer.
+/// Sends `message`, a `RestartFromLine` or `ContinueJob` of `job_id`, on `connection` and waits
+/// for its answer.
 pub(crate) fn restart_from_line(
     connection: &mut Connection,
     job_id: Uuid,
-    line: u32,
+    message: &Message,
 ) -> ListAnswer {
-    if let Err(e) = connection.send(&Message::RestartFromLine { job_id, line }) {
+    if let Err(e) = connection.send(message) {
         return ListAnswer::Failed { error: e.into() };
     }
     let until = Instant::now() + RESTART_WAIT;
