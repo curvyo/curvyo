@@ -2,7 +2,7 @@
 //! 19): the page's G-code under the laser export's name rule, refused while a check blocks; the
 //! same bytes go to the connector of the page's user profile.
 
-use curvyo_cnc_core::{GcodeHeader, OutputFormat, write_gcode};
+use curvyo_cnc_core::{GcodeHeader, OutputFormat, move_lines, write_gcode};
 
 use crate::session::machines::UNTESTED_ON_HARDWARE;
 
@@ -23,6 +23,9 @@ pub struct CncExport {
     /// The tool-change plan the connector's guide runs from, when the page's profile has a
     /// description and its dialect writes it (`specs/3q0n` slice 7).
     pub plan: Option<curvyo_connector_core::change_guide::ChangePlan>,
+    /// Where each operation's passes start, for the connector's entry points; only read when the
+    /// job is sent (`specs/x0k2-continue-job` adrs X1).
+    pub map: Option<curvyo_connector_core::JobMap>,
 }
 
 impl Session {
@@ -30,6 +33,11 @@ impl Session {
     /// Export. Nothing is written to the project, so an export is no history step.
     #[must_use]
     pub fn cnc_export(&self) -> Option<CncExport> {
+        self.cnc_written(false)
+    }
+
+    /// [`Self::cnc_export`], with the job map when `with_map` (it writes the lines of the moves).
+    fn cnc_written(&self, with_map: bool) -> Option<CncExport> {
         let page = self.active_cnc()?;
         let job = self.cnc_job(&page, super::job::CncBuild::Export);
         // A description that fails its check writes no job file (S7-C4).
@@ -72,16 +80,24 @@ impl Session {
                 .or_else(|| {
                     super::tool_change::written(&page, &travel, job_moves, &header, format, rpm)
                 });
-        let (text, plan) = match described {
-            Some(w) => (w.text, Some(w.plan)),
-            None => (write_gcode(job_moves, &header, format, rpm), None),
+        let (text, plan, written_lines) = match described {
+            Some(w) => (w.text, Some(w.plan), Some(w.move_lines)),
+            None => (write_gcode(job_moves, &header, format, rpm), None, None),
         };
+        let map = with_map
+            .then(|| {
+                let lines =
+                    written_lines.unwrap_or_else(|| move_lines(job_moves, &header, format, rpm));
+                super::job_map::job_map(&page, &job, job_moves, &lines)
+            })
+            .flatten();
         Some(CncExport {
             bytes: text.into_bytes(),
             page: page.page.name.clone(),
             file_type: file_type_line(format),
             extension: format.extension(),
             plan,
+            map,
         })
     }
 
@@ -108,7 +124,7 @@ impl Session {
         {
             return None;
         }
-        let export = self.cnc_export()?;
+        let export = self.cnc_written(true)?;
         let state = &mut self.manufacturing.cnc;
         state.sent = Some(String::from_utf8_lossy(&export.bytes).into_owned());
         let token = state.next_send;
@@ -122,6 +138,7 @@ impl Session {
             shape: SendShape::SPINDLE,
             step_um: None,
             plan: export.plan,
+            map: export.map,
         })
     }
 }
