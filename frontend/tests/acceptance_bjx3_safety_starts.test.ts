@@ -1,5 +1,5 @@
 // `specs/bjx3-safety-notices` slices 2 to 4 in the front end: which presses open the checklist
-// (16 to 24), the footer and Restart variants (13.2, 13.3), the focus pulse memory (20, 23), the
+// (16 to 24), the footer and Continue variants (13.2, 13.3), the focus pulse memory (20, 23), the
 // CNC and plotter rows of the Machines tab in their fixed order (26 to 29, 33, 34), and the wasm
 // texts (25, 32, 35, 37; needs `npm run build:wasm`).
 
@@ -101,20 +101,20 @@ test("16, 20, 24: the footer variant keeps the slice 1 order and names its actio
   assert.doesNotMatch(html, /role="status"|role="alert"|aria-live|title=/, "no notice after any press (SU29)");
 });
 
-test("22: Restart from line is one block: the question above the checklist, a named action", async () => {
+test("22: Continue job is one block: the question above the checklist, a named action", async () => {
   const html = await render("/src/components/panel/SafetyChecklist.tsx", "SafetyChecklist", {
     notice: cnc,
-    sentence: "Restart Box.gcode from line 1,234 of 9,876?",
-    actionName: "Confirm and start from line 1,234",
+    sentence: "Continue Box.gcode from line 1,234 of 9,876?",
+    actionName: "Confirm and start: continue from line 1,234",
     onCancel: noop,
     onConfirm: noop,
   });
   assert.match(html, /aria-labelledby="([^"]+) ([^"]+)"/, "the group is named by the question and the heading");
-  assert.ok(html.indexOf("Restart Box.gcode") < html.indexOf("CNC safety"), "the question comes first");
-  assert.match(html, /aria-label="Confirm and start from line 1,234"[^>]*>Confirm and start</);
+  assert.ok(html.indexOf("Continue Box.gcode") < html.indexOf("CNC safety"), "the question comes first");
+  assert.match(html, /aria-label="Confirm and start: continue from line 1,234"[^>]*>Confirm and start</);
   const jobList = source("components/panel/JobList.tsx");
-  assert.match(jobList, /sentence=\{restartQuestion\(confirmRow\)\}/);
-  assert.match(jobList, /confirmRestart\(confirmRow\)/, "the block's Confirm is the one Restart press");
+  assert.match(jobList, /sentence=\{continueQuestion\(checklistRow/);
+  assert.match(jobList, /confirmContinue\(checklistRow/, "the block's Confirm is the one Continue press");
 });
 
 test("16, 21, 28, 33: the footer wires Start, hides the Frame row, keeps Stop; the pulse's checklist replaces the pad in the Jog tab", () => {
@@ -124,7 +124,7 @@ test("16, 21, 28, 33: the footer wires Start, hides the Frame row, keeps Stop; t
   const tab = source("components/machinePane/JogTab.tsx");
   assert.match(tab, /asking !== null && notice1 !== null \? \(\s*<SafetyChecklist/, "the pad is replaced, its mode lives on");
   assert.doesNotMatch(controls, /<JogPad/, "S4-C1: the footer draws no pad");
-  assert.match(controls, /<JobList model=\{model\} family=\{machine\} compact=\{asking !== null\}/);
+  assert.match(controls, /<JobList model=\{model\} family=\{machine\} profileId=\{profileId\} address=\{address\} mill=\{controls === "cnc"\} compact=\{asking !== null\}/);
   const stop = controls.slice(controls.indexOf('key: "stop"'));
   assert.match(stop.slice(0, 400), /onCloseAsk\(\);\s+model\.command\("stop"\)/, "21: Stop closes the checklist and stops");
   const home = controls.slice(controls.indexOf('key: "home"'), controls.indexOf('key: "home"') + 300);

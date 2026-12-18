@@ -135,7 +135,7 @@ export function useCalibrate(
     async (action: { name: string; text: string; dialect: string; mode: string }) => {
       const answer = await invoke<PageSendAnswer>(
         "connector_send_page_job",
-        { profileId, address, name: action.name, start: true, dialect: action.dialect, mode: action.mode, stepUm: null, changePlan: null },
+        { profileId, address, name: action.name, start: true, dialect: action.dialect, mode: action.mode, stepUm: null, changePlan: null, jobMap: null },
         new TextEncoder().encode(action.text),
       ).catch((): PageSendAnswer => ({ kind: "failed", error: { kind: "other", message: "Connector error" } }));
       const took = answer.kind === "resolved" && answer.resolution.kind === "accepted" && answer.start?.kind === "started";
