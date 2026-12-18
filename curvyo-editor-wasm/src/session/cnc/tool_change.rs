@@ -22,6 +22,8 @@ pub(in crate::session) struct ChangeWritten {
     pub text: String,
     /// The plan for the connector's guide.
     pub plan: ChangePlan,
+    /// Per move of the job, the line of `text` that writes it.
+    pub move_lines: Vec<usize>,
 }
 
 /// The stock's top in work coordinates, for scenario D.
@@ -69,6 +71,7 @@ pub(in crate::session) fn written(
     let out = write_gcode_setup(job, header, setup, stock.as_ref(), format, rpm);
     Some(ChangeWritten {
         plan: plan_of(setup, stock.as_ref(), &out),
+        move_lines: out.move_lines,
         text: out.text,
     })
 }

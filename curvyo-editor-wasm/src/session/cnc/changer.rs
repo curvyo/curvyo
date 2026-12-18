@@ -88,6 +88,7 @@ pub(in crate::session) fn written(
     .ok()?;
     Some(ChangeWritten {
         plan: plan_of(changer, &tools(job), &out, raised),
+        move_lines: out.move_lines,
         text: out.text,
     })
 }

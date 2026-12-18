@@ -55,6 +55,9 @@ pub struct SentJobFile {
     /// The tool-change plan of a CNC job with a description (`specs/3q0n` slice 7); `None`
     /// otherwise.
     pub plan: Option<curvyo_connector_core::change_guide::ChangePlan>,
+    /// The job map of a CNC job: where its passes start (`specs/x0k2-continue-job` adrs X1);
+    /// `None` otherwise.
+    pub map: Option<curvyo_connector_core::JobMap>,
 }
 
 /// The one send in flight, the next token and the link to the connector.
@@ -238,6 +241,7 @@ impl Session {
             shape: SendShape::LASER,
             step_um: None,
             plan: None,
+            map: None,
         })
     }
 
