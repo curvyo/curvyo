@@ -1,0 +1,122 @@
+# The connector without a machine
+
+How to run `curvyo-connector-server` against a simulated controller, to try sending, jogging,
+settings and **Continue job** without a laser or a mill. Sending to a connector works in the
+desktop app only. The serial port of a real machine is covered by
+[connector-serial-linux.md](connector-serial-linux.md), the service by
+[connector-service-linux.md](connector-service-linux.md).
+
+There are two simulators. The machine simulator shows the machine and runs real firmware; the
+built-in virtual GRBL needs nothing but this repository.
+
+## 1. Start a simulator
+
+### The machine simulator (`machsim-app`)
+
+Its own repository, [curvyo/machine-simulations](https://github.com/curvyo/machine-simulations)
+(AGPL-3.0, Linux only, run as a separate program). Build it once in its checkout:
+
+```bash
+scripts/build_grblhal.sh
+cargo build --release
+```
+
+Start it and set up a machine a sender drives:
+
+```bash
+target/release/machsim-app
+```
+
+1. **Start server** (`Enter`).
+2. **Machine**: pick one, for example `longmill 30`.
+3. **Controller**: grblHAL.
+4. **Play**: "Nothing: a sender connects", and ask for a serial device.
+5. **Open**. The strip "Connect your sender to" shows the TCP address and the serial device
+   (a path such as `/dev/pts/7`), each with a Copy button.
+
+The same without the start screen, on a fixed port and with a serial device; the server prints
+`tcp 127.0.0.1:5000` and `pty /dev/pts/<n>`, and `machsim-app` in a second terminal shows it:
+
+```bash
+target/release/machsim-server --live --machine probe-router --job probe-demo --tcp 127.0.0.1:5000 --pty
+```
+
+These steps are taken from the simulator's README as of 2026-12-17; they were not run for this
+guide.
+
+### The built-in virtual GRBL
+
+A GRBL 1.1 on a pseudo-terminal, part of this repository. As a router:
+
+```bash
+cargo run -p curvyo-connector-io --example grbl_virtual -- --real-time
+```
+
+It prints `Virtual GRBL 1.1 on /dev/pts/<n>`. `--real-time` runs it at the wall clock; without it
+the machine is as fast as the host. `--probe-z <mm>` puts a probe plate's top at that machine Z.
+As a laser:
+
+```bash
+cargo run -p curvyo-connector-io --example grbl_pty
+```
+
+## 2. Start the connector against it
+
+With the serial device the simulator named (for a mill with `--spindle`, for a laser without):
+
+```bash
+cargo run -p curvyo-connector-server --bin curvyo-connector-server -- --serial /dev/pts/7 --spindle --pair --state-dir /tmp/curvyo-connector-sim
+```
+
+The connector prints, for the virtual GRBL:
+
+```text
+Curvyo connector 0.1.0, protocol 1
+Listening on 0.0.0.0:7447
+Key fingerprint: 5A78 BE95 4297 B145 E6BB 0607 D1A8 B94D
+Pairing code: FBEG-M03J, valid for 10 minutes
+Serial port /dev/pts/7, 115200 baud
+GRBL 1.1h on /dev/pts/7: laser mode off, max power 12000, travel 300 x 300 mm
+```
+
+- `--bin curvyo-connector-server` is needed: the package holds three programs.
+- `--state-dir` names a folder of its own. The run flags are refused when the state folder
+  already holds a `connector.toml`, which is the case once the desktop app has started its own
+  connector (ADR 0107).
+- `--listen 127.0.0.1:7448` picks another address when port 7447 is taken by that connector.
+- An empty line on the terminal is the start press for a job that waits for the start at the
+  machine; the line `pair` prints a new pairing code.
+
+Over TCP instead of a serial device there are no run flags: the controller is set in a
+`connector.toml` with `kind = "grbl-tcp"`, `host` and `port`
+([connector-service-linux.md](connector-service-linux.md#network-machines-grbl-tcp-read-this-first)).
+The serial device is the shorter way for a simulator.
+
+## 3. Pair the app
+
+In the desktop app, Machine tab, group **Connector**: enter the connector's address
+(`127.0.0.1:7447`), the pairing code under **Code**, and press **Pair**. **Paired with** then
+names the connector and **Controller** the machine it found.
+
+## What trips people up
+
+- `cargo run -p curvyo-connector-server` alone ends with "could not determine which binary to
+  run": add `--bin curvyo-connector-server`.
+- The pseudo-terminal path changes with every start of the simulator; start the connector again
+  with the new one.
+- A pairing code is valid for 10 minutes.
+- The machine simulator has no limit switches yet: with the homing cycle switched on (`$22`),
+  `$H` may not finish, and GRBL asks for a homing after `$22` is switched on. Leave `$20` and
+  `$22` off for the simulator when that blocks.
+- The machine in Curvyo and the controller's settings are two things until
+  `specs/cac8-machine-follows-the-controller` is built: after a change of the travel (`$130` to
+  `$132`), press Read to take it into the profile.
+
+## Without any simulator
+
+`--fake-controller` attaches a controller that moves nothing and only plays lines
+(`--fake-lines-per-second <n>`, `--fake-alarm-at-line <n>`):
+
+```bash
+cargo run -p curvyo-connector-server --bin curvyo-connector-server -- --fake-controller --pair --state-dir /tmp/curvyo-connector-fake
+```

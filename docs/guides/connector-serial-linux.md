@@ -67,4 +67,5 @@ cap: `--homing-timeout <seconds>`, 10 to 3600 (with `--serial`).
 
 `cargo run -p curvyo-connector-io --example grbl_pty` starts a GRBL 1.1 simulator on a
 pseudo-terminal and prints its path; `curvyo-connector-server --serial <that path>` runs against it
-as against a laser.
+as against a laser. The whole way, with the machine simulator and the pairing, is in
+[connector-without-a-machine.md](connector-without-a-machine.md).
