@@ -124,6 +124,9 @@ for every caller was rejected: today the refusal of these words is what keeps a 
 sensor job, also after a crash. bkdk's canonical interpreter replaces `modal` later; this extension is small and goes
 with it.
 
+**Departure (2026-12-17, architect review of slice 1):** the scoped rebuild keeps `G43.1` refused until slice 3, which
+is the first to write it, and takes `G10` only as `L2` or `L20`.
+
 **Consequences.** X3 and X5's stored change plan land in one commit, never apart. Laser restarts without a reference
 shift stay byte for byte (criterion 6 golden); a shifted or turned one sends the same lines with X and Y rewritten
 (X11, X12; criteria 25, 30).
