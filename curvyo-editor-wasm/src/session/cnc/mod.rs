@@ -22,6 +22,7 @@ mod flat_view;
 mod frame;
 pub(in crate::session) mod held_view;
 pub(in crate::session) mod job;
+mod job_map;
 mod job_run;
 mod map_tiles;
 pub(in crate::session) mod material;

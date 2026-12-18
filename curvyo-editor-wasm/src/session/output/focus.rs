@@ -92,6 +92,11 @@ impl Session {
     /// placed where the head goes on the bed (the bed mirror's inverse, so with User origin at the
     /// shifted place, as the frame's head ring, W49, W59); whether the page has a mapping.
     pub fn set_focus_ring(&mut self, x_mm: f64, y_mm: f64) -> bool {
+        // A CNC page places a work position as the head ring does (the Continue job entry marker).
+        if let Some(place) = self.cnc_frame_head_place(x_mm, y_mm) {
+            self.output.focus_ring = Some(FrameHead(place));
+            return true;
+        }
         let Some(job) = self.laser_job() else {
             return false;
         };

@@ -54,6 +54,10 @@ pub struct WasmSentJob {
     /// `undefined` otherwise.
     #[wasm_bindgen(getter_with_clone)]
     pub plan_json: Option<String>,
+    /// The job map of a CNC job as JSON, where its passes start (`specs/x0k2-continue-job`
+    /// adrs X1); `undefined` otherwise.
+    #[wasm_bindgen(getter_with_clone)]
+    pub map_json: Option<String>,
 }
 
 #[wasm_bindgen]
@@ -281,6 +285,7 @@ impl WasmSession {
                 .plan
                 .as_ref()
                 .and_then(|p| serde_json::to_string(p).ok()),
+            map_json: job.map.as_ref().and_then(|m| serde_json::to_string(m).ok()),
         })
     }
 

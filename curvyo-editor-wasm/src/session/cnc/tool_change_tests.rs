@@ -143,6 +143,65 @@ fn s7_c02_a_page_with_a_description_writes_the_new_order_and_one_without_writes_
     assert_eq!(s.cnc_export().unwrap().bytes, before.bytes);
 }
 
+/// `specs/x0k2-continue-job` adrs X1: a sent CNC job carries the map of its operations with their
+/// T numbers and the line of each pass start, on the lines of the sent text (the change's `M0`
+/// lies between the operations of the two tools); an export carries none.
+#[test]
+fn x0k2_a_sent_job_carries_the_map_of_its_operations_and_pass_starts() {
+    for described in [false, true] {
+        let mut s = two_tool_page();
+        if described {
+            describe(&mut s, Some(setup(Measure::None)), None);
+        }
+        s.set_send_link("paired");
+        let id = s.save_cnc_profile([9; 16], 1).unwrap();
+        s.set_machine_value(&id, "connector", "127.0.0.1:7447", 2)
+            .unwrap();
+        s.set_send_link("paired");
+        assert!(
+            s.cnc_export().unwrap().map.is_none(),
+            "export carries no map"
+        );
+        let sent = s.cnc_send_job().unwrap();
+        let map = sent.map.expect("a sent job has a map");
+        let text = String::from_utf8(sent.bytes).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert!(map.fits(lines.len()), "{map:?}");
+        assert_eq!(map.operations.len(), 2, "{map:?}");
+        assert_eq!(
+            map.operations.iter().map(|o| o.tool).collect::<Vec<_>>(),
+            [1, 2]
+        );
+        for op in &map.operations {
+            assert_ne!(op.name, "");
+            for &line in &op.passes {
+                let at = lines[usize::try_from(line).unwrap() - 1];
+                assert!(
+                    at.starts_with("G1") || at.starts_with("G2") || at.starts_with("G3"),
+                    "{at}"
+                );
+            }
+        }
+        let first_of_second = map.operations[1].passes[0];
+        let m0 = lines
+            .iter()
+            .position(|l| *l == "M0")
+            .map(|i| u32::try_from(i + 1).unwrap());
+        if described {
+            assert!(
+                m0.is_some_and(|m0| m0 < first_of_second),
+                "the change lies before op 2"
+            );
+        }
+        assert!(
+            map.operations[0]
+                .passes
+                .iter()
+                .all(|&l| l < first_of_second)
+        );
+    }
+}
+
 #[test]
 fn s7_c07_s7_c04_a_description_that_cannot_be_done_writes_no_job_file() {
     let mut s = two_tool_page();
