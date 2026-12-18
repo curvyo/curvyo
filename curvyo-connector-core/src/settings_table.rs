@@ -187,6 +187,7 @@ impl ControllerSettings {
         let size = |n| table.positive(n);
         Self {
             laser_mode: table.number(32).map(|v| v != 0.0),
+            homing: None,
             s_max: table
                 .number(30)
                 .filter(|v| *v >= 0.0)

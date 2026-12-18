@@ -31,7 +31,7 @@ enum Kind {
     Motion,
     /// `MoveJob`, `RemoveJob`, `SetRunNext`: the job list.
     List,
-    /// `MoveJob`, `RestartFromLine`, `AddServiceTask`, `EditServiceTask`, `RemoveServiceTask`: only an
+    /// `MoveJob`, `RestartFromLine`, `ContinueJob`, `AddServiceTask`, `EditServiceTask`, `RemoveServiceTask`: only an
     /// owner reorders, restarts or changes the maintenance tasks (`GetServiceTasks` and
     /// `MarkServiceDone` are any paired client's).
     OwnerList,
@@ -68,6 +68,7 @@ fn kind(message: &Message) -> Kind {
         Message::ArmJog | Message::DisarmJog | Message::GetJogArm => Kind::Arm,
         Message::MoveJob { .. }
         | Message::RestartFromLine { .. }
+        | Message::ContinueJob { .. }
         | Message::AddServiceTask { .. }
         | Message::EditServiceTask { .. }
         | Message::RemoveServiceTask { .. } => Kind::OwnerList,
@@ -91,6 +92,7 @@ fn kind(message: &Message) -> Kind {
         | Message::JogArm { .. }
         | Message::SubmitJob { .. }
         | Message::SubmitChangePlan { .. }
+        | Message::SubmitJobMap { .. }
         | Message::JobChunk { .. }
         | Message::Start { .. }
         | Message::Pause
@@ -298,6 +300,13 @@ mod tests {
                 },
             ),
             (
+                "ContinueJob",
+                Message::ContinueJob {
+                    job_id: id,
+                    line: 12,
+                },
+            ),
+            (
                 "SetRunNext",
                 Message::SetRunNext {
                     job_id: id,
@@ -405,6 +414,7 @@ mod tests {
             "MoveJob: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
             "RemoveJob: Maintenance Maintenance PairingRequired yes yes PairingRequired yes",
             "RestartFromLine: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
+            "ContinueJob: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
             "SetRunNext: Maintenance Maintenance PairingRequired yes yes PairingRequired yes",
             "LockSettings: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
             "UnlockSettings: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",

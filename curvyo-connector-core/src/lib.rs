@@ -35,6 +35,7 @@ mod input_config;
 mod input_event;
 mod input_restart;
 mod job_list;
+mod job_map;
 mod jog;
 mod jog_arm;
 mod jog_devices;
@@ -105,6 +106,7 @@ pub use job_list::{
     Chain, Dropped, End, Entry, Item, JobList, MAX_BYTES, MAX_ENTRIES, Restored, StopPoint,
     StoredCurrent, StoredList, next as chain_next, restore,
 };
+pub use job_map::{JobMap, MapOperation};
 pub use jog::{
     EDGE, Feed, JOG_DEAD_MAN, JogAxis, JogDirection, JogStep, TravelBox, ZeroAxes, clamp,
 };
@@ -128,12 +130,12 @@ pub use launch::{
 };
 pub use machine::HookDisarmCause;
 pub use machine::{
-    Confirmation, Confirms, ControllerCommand, Event, ListLog, Machine, Options, Output, Peer,
-    People, StartRule,
+    Confirmation, Confirms, ControllerCommand, EntryKind, Event, ListLog, Machine, Options, Output,
+    Peer, People, StartRule,
 };
 pub use message::{
-    ControllerInfo, ControllerSettings, Dialect, ErrorCode, JobKind, JobMode, JobResult, ListEntry,
-    Message, Progress, RejectReason, RowNote, State, WriteReason,
+    ControllerInfo, ControllerSettings, Dialect, EntryPoint, ErrorCode, JobKind, JobMode,
+    JobResult, ListEntry, Message, Progress, RejectReason, RowNote, State, WriteReason,
 };
 pub use millimetres::Millimetres;
 pub use modal::distance_word;

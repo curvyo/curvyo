@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use curvyo_connector_core::change_guide::ChangePlan;
 use curvyo_connector_core::{
-    Dialect, JobKind, JobMode, JobShape, Message, RejectReason, Resolution, SendWatch,
+    Dialect, JobKind, JobMap, JobMode, JobShape, Message, RejectReason, Resolution, SendWatch,
 };
 use curvyo_connector_io::client::{CONNECT_TIMEOUT, DEFAULT_PORT, open_paired_on};
 use curvyo_connector_io::job_send::new_job_id;
@@ -24,7 +24,7 @@ use tauri::{AppHandle, Emitter, State};
 
 use crate::connector::{ConnectorState, load_record};
 use crate::connector_link::{LinkError, reject_name};
-use crate::connector_plan::{refusal_of, submit_plan};
+use crate::connector_plan::{refusal_of, submit_map, submit_plan};
 use crate::connector_start::{StartView, start_own_job, starts_after_send};
 use crate::device_keys::OpenStore;
 use crate::raw_ipc::call_args;
@@ -189,7 +189,14 @@ fn run_send(
     job: ((JobShape, Option<u32>), &str, &str),
     start: bool,
 ) -> PageSendAnswer {
-    run_send_planned(address, default_port, record, held, job, (start, None))
+    run_send_planned(
+        address,
+        default_port,
+        record,
+        held,
+        job,
+        (start, None, None),
+    )
 }
 
 /// `run_send` with the tool-change plan of the job: it goes to the connector on the connection
@@ -201,7 +208,7 @@ fn run_send_planned(
     record: &PairingRecord,
     held: &Pending,
     job: ((JobShape, Option<u32>), &str, &str),
-    (start, plan): (bool, Option<&ChangePlan>),
+    (start, plan, map): (bool, Option<&ChangePlan>, Option<&JobMap>),
 ) -> PageSendAnswer {
     let (shaped, name, text) = job;
     let job_id = watched_job(&held.watch);
@@ -239,6 +246,9 @@ fn run_send_planned(
     let started = match (accepted_on, job_id) {
         (Some(mut connection), Some(id)) => {
             let answer = plan.map(|p| (p, submit_plan(&mut connection, id, p)));
+            if let Some(map) = map {
+                submit_map(&mut connection, id, map);
+            }
             match answer {
                 // Without the guide a tool length sensor cannot store its offset: not started.
                 Some((p, a)) if let Some(reason) = refusal_of(p, a) => {
@@ -289,6 +299,10 @@ struct SendArgs {
     /// the others and from an older page.
     #[serde(default)]
     change_plan: Option<ChangePlan>,
+    /// The job map of a CNC job: where its passes start (`specs/x0k2-continue-job` adrs X1);
+    /// absent for the others and from an older page.
+    #[serde(default)]
+    job_map: Option<JobMap>,
 }
 
 impl SendArgs {
@@ -362,7 +376,7 @@ pub(crate) fn connector_send_page_job(
         &record,
         &held,
         ((args.shape(), args.step_um), &args.name, &text),
-        (args.start, args.change_plan.as_ref()),
+        (args.start, args.change_plan.as_ref(), args.job_map.as_ref()),
     );
     if !matches!(answer, PageSendAnswer::Unresolved { .. }) {
         state

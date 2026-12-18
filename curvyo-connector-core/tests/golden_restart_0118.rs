@@ -23,6 +23,7 @@ fn interrupted(cause: Option<&str>, approximate: bool) -> ListEntry {
         restart_line: Some(1234),
         restart_cause: cause.map(str::to_owned),
         line_approximate: approximate,
+        entry_points: Vec::new(),
     }
 }
 

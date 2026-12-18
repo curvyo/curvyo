@@ -50,6 +50,8 @@ fn item(text: &str, exact: bool) -> Item {
             mode: Some(curvyo_connector_core::JobMode::Laser),
             sent_by: "Phone".into(),
             run_next_by: None,
+            map: None,
+            change_plan: None,
             interrupted_at: Some(40),
             stop: Some(StopPoint {
                 machine_position: Some([-40.0, -20.0, 0.0].map(Millimetres)),
@@ -190,7 +192,7 @@ fn r8_stop_during_the_travel_returns_the_entry_unchanged() {
     assert!(bench.run_until(|b| b.state() == State::Idle, 2_000));
     assert_eq!(
         bench.detail().as_deref(),
-        Some("Not started: Restart from line 26")
+        Some("Not started: Continue from line 26")
     );
     let shown = row(&bench).unwrap();
     assert_eq!(

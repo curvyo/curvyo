@@ -307,6 +307,7 @@ mod tests {
             }),
             acceleration: None,
             travel_z: Some(Millimetres(40.0)),
+            homing: None,
         }
     }
 
@@ -318,6 +319,7 @@ mod tests {
             rapid: None,
             acceleration: None,
             travel_z: None,
+            homing: None,
         }
     }
 

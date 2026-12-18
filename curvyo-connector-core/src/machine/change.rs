@@ -34,6 +34,9 @@ impl Machine {
         };
         if plan.fits(&text) {
             self.change_plans.insert(job_id, plan);
+            if self.list.get(job_id).is_some() {
+                self.plan_all();
+            }
             // The answer: the connector holds the plan and runs the guide.
             out.messages.push(self.status());
         } else {
@@ -45,12 +48,18 @@ impl Machine {
         }
     }
 
-    /// Forgets the plans of jobs that are neither held, nor waiting, nor interrupted.
+    /// Forgets the plans and maps of jobs that are neither held, nor waiting, nor interrupted.
     pub(super) fn prune_plans(&mut self) {
         let known: Vec<Uuid> = self.change_plans.keys().copied().collect();
         for id in known {
             if !self.knows(id) {
                 self.change_plans.remove(&id);
+            }
+        }
+        let mapped: Vec<Uuid> = self.job_maps.keys().copied().collect();
+        for id in mapped {
+            if !self.knows(id) {
+                self.job_maps.remove(&id);
             }
         }
     }

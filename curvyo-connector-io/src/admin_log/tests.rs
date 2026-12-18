@@ -1,4 +1,5 @@
 use super::*;
+use curvyo_connector_core::EntryKind;
 
 #[test]
 fn the_local_configuration_and_the_shutdown_of_0169_have_their_lines() {
@@ -121,19 +122,26 @@ fn a_confirmed_home_is_a_start_confirmed_line_that_names_home() {
     assert_eq!(text, include_str!("../../tests/fixtures/admin_home.log"));
 }
 
-/// `specs/0132` criterion 13 (`specs/0118` adrs R10): a restart from a line names the owner,
-/// the job and the line; a golden of its own.
+/// `specs/x0k2-continue-job` criterion 9: a continue names the owner, the job, the line and
+/// whether it is the proposed entry or earlier; a golden of its own.
 #[test]
-fn a_restart_from_a_line_names_owner_job_and_line() {
+fn a_continue_names_owner_job_line_and_kind() {
     let dir = tempfile::tempdir().unwrap();
     let log = AdminLog::new(dir.path());
     let t = OffsetDateTime::from_unix_timestamp(1_795_014_131).unwrap();
-    let event = AdminEvent::RestartFromLine {
+    let event = |kind| AdminEvent::ContinueJob {
         job_name: "sign.gcode".into(),
         job_id: "67e55044-10b1-426f-9247-bb680e5fe0c8".into(),
         line: 1234,
+        kind,
     };
-    log.append(t, "Laptop", &event).unwrap();
+    log.append(t, "Laptop", &event(EntryKind::Proposed))
+        .unwrap();
+    log.append(t, "Laptop", &event(EntryKind::Earlier(2)))
+        .unwrap();
     let text = std::fs::read_to_string(dir.path().join(ADMIN_LOG_FILE)).unwrap();
-    assert_eq!(text, include_str!("../../tests/fixtures/admin_restart.log"));
+    assert_eq!(
+        text,
+        include_str!("../../tests/fixtures/admin_continue.log")
+    );
 }

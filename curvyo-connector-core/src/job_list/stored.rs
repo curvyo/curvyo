@@ -9,6 +9,8 @@ use uuid::Uuid;
 
 use super::{Entry, Item};
 use crate::assembly::check_whole;
+use crate::change_guide::ChangePlan;
+use crate::job_map::JobMap;
 
 /// The stored form of the current job.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -37,6 +39,47 @@ pub struct StoredList {
 
 /// The format of `jobs/list.json`.
 pub const STORED_FORMAT: u32 = 1;
+
+impl StoredList {
+    /// Reads `list.json`. The job map and the change plan of an entry are read leniently: one
+    /// that does not parse is dropped together with the other (they belong together, adrs X3/X5),
+    /// so the entry still comes back as a job without a map; any other fault is an error.
+    ///
+    /// # Errors
+    /// The file is not a job list.
+    pub fn parse(bytes: &[u8]) -> Result<Self, serde_json::Error> {
+        let mut value: serde_json::Value = serde_json::from_slice(bytes)?;
+        if let Some(root) = value.as_object_mut() {
+            for (key, part) in root.iter_mut() {
+                match (key.as_str(), part) {
+                    ("current", entry) => lenient(entry),
+                    ("waiting", serde_json::Value::Array(entries)) => {
+                        entries.iter_mut().for_each(lenient);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        serde_json::from_value(value)
+    }
+}
+
+/// Drops the map and the plan of one stored entry when either does not parse.
+fn lenient(entry: &mut serde_json::Value) {
+    let Some(fields) = entry.as_object_mut() else {
+        return;
+    };
+    let map_bad = fields
+        .get("map")
+        .is_some_and(|v| serde_json::from_value::<JobMap>(v.clone()).is_err());
+    let plan_bad = fields
+        .get("change_plan")
+        .is_some_and(|v| serde_json::from_value::<ChangePlan>(v.clone()).is_err());
+    if map_bad || plan_bad {
+        fields.remove("map");
+        fields.remove("change_plan");
+    }
+}
 
 /// A job that could not come back, for `admin.log`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -137,6 +180,8 @@ mod tests {
                 mode: Some(crate::message::JobMode::Laser),
                 sent_by: "Phone".into(),
                 run_next_by: None,
+                map: None,
+                change_plan: None,
                 interrupted_at: None,
                 stop: None,
             },

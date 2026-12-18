@@ -79,6 +79,8 @@ mod frame_hub;
 mod frame_service_0118;
 #[path = "golden_frames.rs"]
 mod golden_frames;
+#[path = "grbl_continue_x0k2.rs"]
+mod grbl_continue_x0k2;
 #[path = "grbl_controls_0161.rs"]
 mod grbl_controls_0161;
 #[path = "grbl_focus.rs"]

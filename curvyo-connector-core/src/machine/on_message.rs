@@ -61,12 +61,14 @@ impl Machine {
                 text,
             } => self.chunk(job_id, index, &text, out),
             Message::SubmitChangePlan { job_id, plan } => self.submit_plan(job_id, plan, out),
+            Message::SubmitJobMap { job_id, map } => self.submit_map(job_id, map, out),
             Message::ConfirmChangeRow { row } => self.confirm_row(row, peer, out),
             Message::RetryChange => self.retry_change(out),
             Message::Start { job_id } => self.start(job_id, peer, out),
             Message::RestartFromLine { job_id, line } => {
                 self.restart_from_line(job_id, line, peer, out);
             }
+            Message::ContinueJob { job_id, line } => self.continue_job(job_id, line, peer, out),
             Message::Resume { .. }
                 if self.state == State::Paused
                     && !self.stop_pending

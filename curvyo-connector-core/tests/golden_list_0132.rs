@@ -20,6 +20,7 @@ fn entry(n: u128, name: &str, position: u32) -> ListEntry {
         restart_line: None,
         restart_cause: None,
         line_approximate: false,
+        entry_points: Vec::new(),
     }
 }
 

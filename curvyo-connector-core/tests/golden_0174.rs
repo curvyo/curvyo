@@ -22,6 +22,7 @@ fn ortur() -> ControllerSettings {
         ),
         acceleration: AxisValues::of(Some(Acceleration(2000.0)), Some(Acceleration(1800.0)), None),
         travel_z: None,
+        homing: None,
     }
 }
 
