@@ -63,11 +63,11 @@ test("rights: an owner everything, a member the flag and Remove of its own waiti
   const own = entry(1);
   const other = entry(2, { sent_by: "Tablet" });
   const interrupted = entry(3, { interrupted_at: 5, position: 0 });
-  assert.deepEqual(rights(true, "Laptop", other), { move: true, flag: true, remove: true, restart: false });
-  assert.deepEqual(rights(true, "Laptop", interrupted), { move: false, flag: false, remove: true, restart: false });
-  assert.deepEqual(rights(false, "Phone", own), { move: false, flag: true, remove: true, restart: false });
-  assert.deepEqual(rights(false, "Phone", other), { move: false, flag: false, remove: false, restart: false });
-  assert.deepEqual(rights(false, "Phone", entry(4, { interrupted_at: 5, position: 0 })), { move: false, flag: false, remove: false, restart: false });
+  assert.deepEqual(rights(true, "Laptop", other), { move: true, flag: true, remove: true, continueJob: false });
+  assert.deepEqual(rights(true, "Laptop", interrupted), { move: false, flag: false, remove: true, continueJob: false });
+  assert.deepEqual(rights(false, "Phone", own), { move: false, flag: true, remove: true, continueJob: false });
+  assert.deepEqual(rights(false, "Phone", other), { move: false, flag: false, remove: false, continueJob: false });
+  assert.deepEqual(rights(false, "Phone", entry(4, { interrupted_at: 5, position: 0 })), { move: false, flag: false, remove: false, continueJob: false });
 });
 
 test("the order leaves the interrupted job out; Start takes the first waiting job and names it", () => {

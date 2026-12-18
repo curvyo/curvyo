@@ -33,6 +33,7 @@ import { FixtureLockBar } from "@/components/FixtureLockBar";
 import { selectedLockBar } from "@/lib/fixturesView";
 import { SelectToolbar } from "@/components/SelectToolbar";
 import { publishBarBox } from "@/hooks/useBarBox";
+import { ContinueBar } from "@/components/ContinueBar";
 import { CropBar } from "@/components/CropBar";
 import { CropOverlay } from "@/components/CropOverlay";
 import { WidthEditToggle } from "@/components/WidthEditToggle";
@@ -96,6 +97,7 @@ import { useGradient } from "@/hooks/useGradient";
 import { useOperationTools } from "@/hooks/useOperationTools";
 import { useAdjustments } from "@/hooks/useAdjustments";
 import { useCropBar } from "@/hooks/useCropBar";
+import { continueFlow, useContinueFlow } from "@/lib/continueFlow";
 import { useBeforeAfter } from "@/hooks/useBeforeAfter";
 import { usePaneExclusion } from "@/hooks/usePaneExclusion";
 import { BeforeAfterPane } from "@/components/beforeAfter/BeforeAfterPane";
@@ -313,6 +315,30 @@ function Editor() {
     output.view?.frame ?? { enabled: false, cause: "Nothing to frame" },
     output.view?.start?.value === "head_position",
   );
+  // The Continue job mode ends when another tool is picked (`specs/x0k2-continue-job` ux-notes 1); its bar
+  // replaces the Select bar while it is open.
+  const continuing = useContinueFlow() !== null;
+  const toolWas = useRef(editor.tool);
+  useEffect(() => {
+    if (toolWas.current !== editor.tool && editor.tool !== "select") continueFlow.end();
+    toolWas.current = editor.tool;
+  }, [editor.tool]);
+  // Opening the flow switches to Select and closes the bars that would sit beside its own; opening
+  // one of them (Crop, Recognise, Tiling) while it is open ends it.
+  const barOpen = editor.recognise.open || editor.tiling.open || cropBar.view != null;
+  const barWas = useRef({ continuing: false, barOpen: false });
+  useEffect(() => {
+    const was = barWas.current;
+    barWas.current = { continuing, barOpen };
+    if (continuing && !was.continuing) {
+      if (editor.tool !== "select") editor.setTool("select");
+      if (editor.recognise.open) editor.recognise.leave();
+      if (editor.tiling.open) editor.tiling.cancel();
+      if (cropBar.view) cropBar.close();
+    } else if (continuing && barOpen && !was.barOpen) {
+      continueFlow.end();
+    }
+  }, [continuing, barOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   const jogPageProfile = output.view?.controls === "full" ? (output.view.send?.profileId ?? null) : null;
   // The Settings block and the Materials section (`specs/0028-material-test-library`).
   const operationSettings = useOperationSettings(editor);
@@ -395,11 +421,12 @@ function Editor() {
           ) : null}
           {editor.tool === "select" && editor.tiling.open ? <TilingBar tiling={editor.tiling} /> : null}
           {/* A selected fixture, job or set, has the Lock bar (`specs/0113` criteria 31, 32). */}
-          {editor.tool === "select" && !gridBar && !editor.recognise.open && !editor.tiling.open && selectedLock ? (
+          {editor.tool === "select" && !gridBar && !continuing && !editor.recognise.open && !editor.tiling.open && selectedLock ? (
             <FixtureLockBar row={selectedLock.row} setName={selectedLock.setName} api={fixtures} onReturnFocus={() => editor.containerRef.current?.focus()} />
           ) : null}
           {cropBar.view ? <CropBar api={cropBar} onReturnFocus={() => editor.containerRef.current?.focus()} /> : null}
-          {editor.tool === "select" && !editor.simplify.view.open && !editor.smallPaths.view.open && !editor.smartSimplify.view.open && !cropBar.view && !gridBar && !cutBar && !editor.recognise.open && !editor.tiling.open && !fixtures.view?.selected ? (
+          <ContinueBar frame={jogFrame} pageProfile={output.view?.send?.profileId ?? null} onReturnFocus={() => editor.containerRef.current?.focus()} />
+          {editor.tool === "select" && !continuing && !editor.simplify.view.open && !editor.smallPaths.view.open && !editor.smartSimplify.view.open && !cropBar.view && !gridBar && !cutBar && !editor.recognise.open && !editor.tiling.open && !fixtures.view?.selected ? (
             <SelectToolbar
               reduce={{ simplifyEnabled: editor.direction.reverseEnabled, simplify: editor.simplify.open, smallPathsEnabled: editor.selectionCount > 0, smallPaths: editor.smallPaths.open, smartEnabled: editor.direction.reverseEnabled, smart: editor.smartSimplify.open, cleanUpShown: editor.cleanUp.shown, cleanUp: editor.cleanUp.press }}
               direction={{

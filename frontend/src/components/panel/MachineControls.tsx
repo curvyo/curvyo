@@ -103,7 +103,7 @@ function MachineControlsFor({ profileId, address, family, profile, frame, cnc = 
       ) : paired ? (
         <>
           <Warnings model={model} profile={profile} offsetTold={controls === "full"} />
-          <ControlsBody model={model} profileId={profileId} family={family} frame={frame} cnc={cnc} controls={controls} />
+          <ControlsBody model={model} profileId={profileId} address={address} family={family} frame={frame} cnc={cnc} controls={controls} />
         </>
       ) : null}
     </section>
@@ -149,6 +149,7 @@ interface Ask {
 function ControlsBody({
   model,
   profileId,
+  address,
   family: machine,
   frame,
   cnc,
@@ -157,6 +158,7 @@ function ControlsBody({
   model: MachineControlsModel;
   family: string;
   profileId: string;
+  address: string;
   frame: FramePage;
   cnc: NonNullable<Props["cnc"]> | null;
   controls: NonNullable<Props["controls"]>;
@@ -271,7 +273,7 @@ function ControlsBody({
           idle={model.entry.busy === null}
         />
       ) : null}
-      <JobList model={model} family={machine} compact={asking !== null} />
+      <JobList model={model} family={machine} profileId={profileId} address={address} mill={controls === "cnc"} compact={asking !== null} />
       <p role="status" className="sr-only">
         {polite}
       </p>
