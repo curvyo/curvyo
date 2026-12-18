@@ -224,10 +224,14 @@ pub struct ControllerSettings {
     /// The travel of Z (GRBL `$132`); left out when not reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub travel_z: Option<Millimetres>,
+    /// Whether the machine homes (GRBL `$22`); left out when not reported. A machine that cannot
+    /// home has no Machine step in Continue job.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub homing: Option<bool>,
 }
 
 /// One job of the connector's job list (`specs/0132`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ListEntry {
     /// The job.
     pub job_id: Uuid,
@@ -256,6 +260,32 @@ pub struct ListEntry {
     /// An interrupted job's line was stored up to a second before a crash; left out when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub line_approximate: bool,
+    /// An interrupted job: the entry points a continue may begin at, the proposed one first, then
+    /// each earlier one (`specs/x0k2-continue-job` adrs X2); absent when none can.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub entry_points: Vec<EntryPoint>,
+}
+
+/// One place an interrupted job may be continued at.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EntryPoint {
+    /// The job line it begins at.
+    pub line: u32,
+    /// The work X and Y of the move to it, in the text's coordinates.
+    pub at: [crate::millimetres::Millimetres; 2],
+    /// The operation's name, for a point the job map names.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operation: Option<String>,
+    /// Which pass of the operation it starts, from 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pass: Option<u32>,
+    /// How many passes the operation has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passes: Option<u32>,
+    /// Set on the earliest point only: a tool change precedes it, so Earlier ends at the first
+    /// cut of this tool and not at the start of the job; left out when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub after_change: bool,
 }
 
 /// The code of an `Error` message.
@@ -499,6 +529,15 @@ pub enum Message {
         /// The plan.
         plan: crate::change_guide::ChangePlan,
     },
+    /// The job map of a mill job (`specs/x0k2-continue-job` adrs X1): its operations and where
+    /// each pass starts; sent like the plan, after the job is ready and before `Start` or while
+    /// it waits in the list. An older connector answers `UnknownType`.
+    SubmitJobMap {
+        /// The held or waiting job.
+        job_id: Uuid,
+        /// The map.
+        map: crate::job_map::JobMap,
+    },
     /// An owner confirms a You row of the guide; Measure and Release are the Resume of their
     /// hold. Logged in `admin.log`.
     ConfirmChangeRow {
@@ -631,6 +670,15 @@ pub enum Message {
     /// Restarts the interrupted job from `line`, the restart line the app showed (owner only,
     /// `specs/0118` 38, `specs/0132` 12).
     RestartFromLine {
+        /// The job.
+        job_id: Uuid,
+        /// The line the owner confirmed.
+        line: u32,
+    },
+    /// Continues the interrupted job at `line`, one of the entry points the app was shown (owner
+    /// only, `specs/x0k2-continue-job` adrs X4). `RestartFromLine` is the same for the proposed
+    /// entry.
+    ContinueJob {
         /// The job.
         job_id: Uuid,
         /// The line the owner confirmed.

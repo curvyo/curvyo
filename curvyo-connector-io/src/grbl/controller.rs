@@ -311,7 +311,7 @@ impl GrblController {
                     }),
                     port: Some(self.port.clone()),
                     baud: self.baud,
-                    settings: Some(self.settings.to_wire()),
+                    settings: Some(self.settings.to_welcome()),
                 });
                 self.notices.push(format!(
                     "GRBL {} on {}: {}",

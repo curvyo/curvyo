@@ -765,6 +765,8 @@ fn restored_jobs_wait_in_order_nothing_starts_and_an_interrupted_job_cannot_be_s
             mode: Some(curvyo_connector_core::JobMode::Laser),
             sent_by: "Phone".into(),
             run_next_by: None,
+            map: None,
+            change_plan: None,
             interrupted_at: interrupted,
             stop: None,
         },

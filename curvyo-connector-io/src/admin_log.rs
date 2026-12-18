@@ -4,7 +4,7 @@
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
-use curvyo_connector_core::Role;
+use curvyo_connector_core::{EntryKind, Role};
 use time::OffsetDateTime;
 
 use crate::job_log::{append_private, log_time};
@@ -85,14 +85,17 @@ pub enum AdminEvent {
         /// The new value.
         on: bool,
     },
-    /// An owner restarted an interrupted job from a line (`specs/0132` criterion 13).
-    RestartFromLine {
+    /// An owner continued an interrupted job at a line (`specs/0132` criterion 13,
+    /// `specs/x0k2-continue-job` criterion 9).
+    ContinueJob {
         /// The job's name.
         job_name: String,
         /// The job's id.
         job_id: String,
         /// The line.
         line: u32,
+        /// The proposed entry, or how many steps earlier.
+        kind: EntryKind,
     },
     /// A stored job did not come back after a restart: its name, then its id and the cause.
     JobDropped {
@@ -318,14 +321,18 @@ impl AdminEvent {
                 job_name.clone(),
                 format!("{job_id} {}", if *on { "on" } else { "off" }),
             ),
-            Self::RestartFromLine {
+            Self::ContinueJob {
                 job_name,
                 job_id,
                 line,
+                kind,
             } => (
-                "restart-from-line",
+                "continue-job",
                 job_name.clone(),
-                format!("{job_id} line {line}"),
+                match kind {
+                    EntryKind::Proposed => format!("{job_id} line {line} proposed"),
+                    EntryKind::Earlier(n) => format!("{job_id} line {line} earlier by {n}"),
+                },
             ),
             Self::JobDropped { job_name, detail } => {
                 ("job-dropped", job_name.clone(), detail.clone())

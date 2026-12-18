@@ -25,7 +25,7 @@ impl Machine {
             return;
         };
         let job_id = held.job.job_id;
-        let mut entry = entry_of(held);
+        let mut entry = self.carried(entry_of(held));
         entry.interrupted_at = Some(held.line);
         entry.stop = Some(StopPoint {
             machine_position: self.mpos,

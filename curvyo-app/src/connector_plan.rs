@@ -4,7 +4,7 @@
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::change_guide::{ChangePlan, MeasureKind};
-use curvyo_connector_core::{ErrorCode, Message};
+use curvyo_connector_core::{ErrorCode, JobMap, Message};
 use curvyo_connector_io::Uuid;
 use curvyo_connector_io::client::Connection;
 use curvyo_connector_io::frames::Frame;
@@ -43,7 +43,22 @@ pub(crate) fn submit_plan(
         job_id,
         plan: plan.clone(),
     };
-    if connection.send(&message).is_err() {
+    send_and_read(connection, &message)
+}
+
+/// Sends `map` for `job_id` on `connection` (`specs/x0k2-continue-job` adrs X1): the connector
+/// takes it or not, and a job without it only loses Earlier, so the answer is not acted on.
+pub(crate) fn submit_map(connection: &mut Connection, job_id: Uuid, map: &JobMap) {
+    let message = Message::SubmitJobMap {
+        job_id,
+        map: map.clone(),
+    };
+    let _answer = send_and_read(connection, &message);
+}
+
+/// Sends `message` and reads the answer to it.
+fn send_and_read(connection: &mut Connection, message: &Message) -> PlanAnswer {
+    if connection.send(message).is_err() {
         return PlanAnswer::Refused(ErrorCode::WrongState);
     }
     let until = Instant::now() + PLAN_WAIT;

@@ -136,6 +136,16 @@ impl Settings {
         ControllerSettings::from_table(&self.to_table())
     }
 
+    /// [`Self::to_wire`] for the `Welcome` and the status of the machine: with whether it homes
+    /// (`$22`), which Continue job's Machine step needs and a settings read does not carry.
+    #[must_use]
+    pub fn to_welcome(&self) -> ControllerSettings {
+        ControllerSettings {
+            homing: self.homing_enabled(),
+            ..self.to_wire()
+        }
+    }
+
     /// The terminal's identify line after "GRBL 1.1h on /dev/ttyUSB0: " (UX notes section 10).
     #[must_use]
     pub fn summary(&self) -> String {
@@ -166,6 +176,14 @@ mod tests {
         s.set(130, "406.400");
         s.set(131, "304.8");
         s.set(13, "0");
+        assert_eq!(s.to_welcome().homing, None);
+        s.set(22, "1");
+        assert_eq!(s.to_welcome().homing, Some(true));
+        assert_eq!(
+            s.to_wire().homing,
+            None,
+            "a settings read does not carry it"
+        );
         assert_eq!(s.laser_mode(), Some(true));
         assert_eq!(s.s_max(), Some(1000));
         assert_eq!(s.travel(), Some([406.4, 304.8]));

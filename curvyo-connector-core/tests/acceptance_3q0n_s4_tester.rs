@@ -70,6 +70,7 @@ fn settings() -> ControllerSettings {
         }),
         acceleration: None,
         travel_z: Some(Millimetres(40.0)),
+        homing: None,
     }
 }
 
@@ -81,6 +82,7 @@ fn bare() -> ControllerSettings {
         rapid: None,
         acceleration: None,
         travel_z: None,
+        homing: None,
     }
 }
 

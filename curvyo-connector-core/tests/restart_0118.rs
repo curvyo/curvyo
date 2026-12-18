@@ -10,8 +10,9 @@ use std::sync::Arc;
 
 use common::sha256_hex;
 use curvyo_connector_core::{
-    ControllerCommand, Entry, ErrorCode, Event, Item, JobResult, ListEntry, ListLog, Machine,
-    Message, Millimetres, Options, Output, Peer, Role, StartRule, State, StopPoint, TravelBox,
+    ControllerCommand, Entry, EntryKind, ErrorCode, Event, Item, JobResult, ListEntry, ListLog,
+    Machine, Message, Millimetres, Options, Output, Peer, Role, StartRule, State, StopPoint,
+    TravelBox,
 };
 use uuid::Uuid;
 
@@ -44,6 +45,8 @@ fn entry(text: &str, acked: u32, offset: [f64; 3]) -> Entry {
         mode: Some(curvyo_connector_core::JobMode::Laser),
         sent_by: "Phone".into(),
         run_next_by: None,
+        map: None,
+        change_plan: None,
         interrupted_at: Some(acked),
         stop: Some(StopPoint {
             machine_position: mm([-100.0, -100.0, 0.0]),
@@ -421,10 +424,11 @@ fn an_owner_restarts_the_entry_moves_to_its_line_then_runs_as_a_job() {
         );
         assert_eq!(
             out.list_log,
-            [ListLog::Restarted {
+            [ListLog::Continued {
                 job_id: id(),
                 name: "sign.gcode".into(),
                 line: 28,
+                kind: EntryKind::Proposed,
                 by: "Laptop".into(),
             }]
         );
@@ -543,7 +547,7 @@ fn back_unchanged(machine: &Machine, out: &Output, expected: Option<&str>) {
 #[test]
 fn stop_before_the_line_returns_the_entry_on_both_machines() {
     let text = text();
-    let not_started = "Not started: Restart from line 28";
+    let not_started = "Not started: Continue from line 28";
     let mut machine = ready(Machine::new(Options::default()), &text);
     accepted(&mut machine);
     let out = msg(&mut machine, Message::Stop, &member());
@@ -614,7 +618,7 @@ fn under_local_press_the_restart_waits_for_enter_and_stop_discards_it() {
     accepted(&mut machine);
     let out = msg(&mut machine, Message::Stop, &owner());
     assert_eq!(out.commands, []);
-    back_unchanged(&machine, &out, Some("Not started: Restart from line 28"));
+    back_unchanged(&machine, &out, Some("Not started: Continue from line 28"));
 }
 
 #[test]

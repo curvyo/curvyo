@@ -82,7 +82,7 @@ impl LogResult {
             Self::FocusPulse(client) => format!("Focus pulse: {}", clean(client)),
             Self::Discarded => "Discarded".to_owned(),
             Self::Added(line) => format!("Added line: {}", clean(line)),
-            Self::Restart { line, by } => format!("Restart from line {line}: {}", clean(by)),
+            Self::Restart { line, by } => format!("Continue from line {line}: {}", clean(by)),
         }
     }
 }

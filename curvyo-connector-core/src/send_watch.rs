@@ -293,6 +293,7 @@ mod tests {
             restart_line: None,
             restart_cause: None,
             line_approximate: false,
+            entry_points: Vec::new(),
         };
         let list = |current, waiting| Message::JobList {
             current,

@@ -317,3 +317,5 @@ mod tests_c7;
 mod tests_s11;
 #[cfg(test)]
 mod tests_s4b;
+#[cfg(test)]
+mod tests_x0k2;

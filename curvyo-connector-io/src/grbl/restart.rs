@@ -182,7 +182,7 @@ impl GrblController {
         self.events
             .push(Event::HomingEnabled(self.settings.homing_enabled()));
         if let Some(info) = self.info.as_mut() {
-            info.settings = Some(self.settings.to_wire());
+            info.settings = Some(self.settings.to_welcome());
         }
         if before != now {
             let notice = match now {

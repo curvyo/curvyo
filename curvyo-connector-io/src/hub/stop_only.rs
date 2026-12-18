@@ -26,12 +26,14 @@ fn refused_by_stop_only(message: &Message) -> bool {
             | Message::Probe { .. }
             | Message::SubmitJob { .. }
             | Message::SubmitChangePlan { .. }
+            | Message::SubmitJobMap { .. }
             | Message::JobChunk { .. }
             | Message::Start { .. }
             | Message::Pause
             | Message::Resume { .. }
             | Message::Unlock
             | Message::RestartFromLine { .. }
+            | Message::ContinueJob { .. }
             | Message::ConfirmChangeRow { .. }
             | Message::RetryChange
     )

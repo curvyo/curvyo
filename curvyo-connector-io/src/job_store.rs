@@ -55,7 +55,7 @@ pub fn load(state_dir: &Path) -> Loaded {
         remove_texts(&dir, &HashMap::new());
         return loaded;
     };
-    let stored: StoredList = match serde_json::from_slice(&bytes) {
+    let stored: StoredList = match StoredList::parse(&bytes) {
         Ok(list) => list,
         Err(e) => {
             loaded.list_dropped = Some(e.to_string());
@@ -214,6 +214,8 @@ mod tests {
             mode: Some(curvyo_connector_core::JobMode::Laser),
             sent_by: "Phone".into(),
             run_next_by: None,
+            map: None,
+            change_plan: None,
             interrupted_at: None,
             stop: None,
         }
@@ -254,6 +256,34 @@ mod tests {
                 .join(format!("{}.gcode", Uuid::from_u128(9)))
                 .exists()
         );
+    }
+
+    /// A map or plan that does not parse costs the entry its map and plan, never the list.
+    #[test]
+    fn a_corrupt_map_keeps_every_job() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("jobs")).unwrap();
+        let mut list = serde_json::to_value(StoredList {
+            format: 1,
+            current: None,
+            waiting: vec![entry(1, "G0 X1\n"), entry(2, "G0 X1\n")],
+        })
+        .unwrap();
+        list["waiting"][0]["map"] = serde_json::json!({ "operations": "nope" });
+        fs::write(dir.path().join("jobs").join(LIST_FILE), list.to_string()).unwrap();
+        for n in 1..=2 {
+            fs::write(
+                dir.path()
+                    .join("jobs")
+                    .join(format!("{}.gcode", Uuid::from_u128(n))),
+                "G0 X1\n",
+            )
+            .unwrap();
+        }
+        let loaded = load(dir.path());
+        assert!(loaded.list_dropped.is_none());
+        assert_eq!(loaded.restored.items.len(), 2);
+        assert!(loaded.restored.items[0].entry.map.is_none());
     }
 
     #[test]

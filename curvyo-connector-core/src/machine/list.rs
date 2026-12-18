@@ -16,6 +16,26 @@ pub(super) struct Transfer {
     pub(super) sender: String,
 }
 
+/// Where a continue began relative to the entry the app proposed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntryKind {
+    /// The proposed entry.
+    Proposed,
+    /// This many steps earlier than the proposed entry.
+    Earlier(u32),
+}
+
+impl EntryKind {
+    /// The kind of the entry at `index` in the list of points (0 is the proposed one).
+    pub(super) fn at(index: usize) -> Self {
+        match u32::try_from(index) {
+            Ok(0) => Self::Proposed,
+            Ok(n) => Self::Earlier(n),
+            Err(_) => Self::Earlier(u32::MAX),
+        }
+    }
+}
+
 /// What a list change leaves for `admin.log` (`specs/0132` L6).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ListLog {
@@ -41,14 +61,17 @@ pub enum ListLog {
         /// The new value.
         on: bool,
     },
-    /// An owner restarted an interrupted job from a line (`specs/0132` criterion 13).
-    Restarted {
+    /// An owner continued an interrupted job at a line (`specs/0132` criterion 13,
+    /// `specs/x0k2-continue-job` criterion 9).
+    Continued {
         /// The job.
         job_id: Uuid,
         /// Its name.
         name: String,
         /// The line.
         line: u32,
+        /// The proposed entry, or how many steps earlier.
+        kind: EntryKind,
         /// The owner.
         by: String,
     },
@@ -184,6 +207,8 @@ impl Machine {
                     sha256,
                     sent_by: transfer.sender,
                     run_next_by: None,
+                    map: None,
+                    change_plan: None,
                     interrupted_at: None,
                     stop: None,
                     dialect: job.dialect,
@@ -412,11 +437,16 @@ impl Machine {
 
     /// Takes every listed job out (a machine that is rebuilt hands them on).
     pub fn take_list(&mut self) -> Vec<Item> {
-        std::mem::take(&mut self.list).into_items()
+        let mut items = std::mem::take(&mut self.list).into_items();
+        for item in &mut items {
+            item.entry = self.carried(item.entry.clone());
+        }
+        items
     }
 
     /// Puts back the jobs a restart found (never the current one): nothing starts.
     pub fn restore(&mut self, items: Vec<Item>) {
+        self.adopt(&items);
         for item in items {
             self.list.push(item);
         }
@@ -456,6 +486,8 @@ pub(super) fn entry_of(held: &Held) -> Entry {
         sha256: held.sha256.clone(),
         sent_by: held.people.sent_by.clone(),
         run_next_by: None,
+        map: None,
+        change_plan: None,
         interrupted_at: None,
         stop: None,
         dialect: held.job.dialect,
