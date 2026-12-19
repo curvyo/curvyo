@@ -90,6 +90,8 @@ fn interrupted(plan: &ChangePlan, homed: bool) -> Machine {
             mode: Some(JobMode::Spindle),
             sent_by: "Laptop".into(),
             run_next_by: None,
+            map: None,
+            change_plan: None,
             interrupted_at: Some(25),
             stop: Some(StopPoint {
                 machine_position: Some(mm([-100.0, -100.0, -5.0])),

@@ -9,6 +9,15 @@ Most entries are costs an accepted ADR chose to pay; some are shortcuts a featur
 (each names its slice). An entry is removed when its resolution lands, or stays with the note that
 it is accepted for good.
 
+## A grblHAL job has no released entry point after its first canned drill (`specs/x0k2-continue-job` slice 1, adrs X3, 2026-12-17)
+
+Continue job rebuilds the state before a pass start with the words of Curvyo's own change and probe lines (`G53`, `G38.2`,
+`G10`, `G43.1`, `G49`, `M6`, `T`); the canned cycles `G81`, `G83` and `G98` that a grblHAL job writes for Drill are still
+refused, in the strict and the scoped rebuild alike. So after the first canned drill of such a job no entry point is
+released and Continue job offers the cause "Cannot rebuild the state before line n: G81" (a job without a canned cycle,
+GRBL included, is not affected). Resolution: bkdk's canonical interpreter replaces `modal`, or the scoped rebuild learns the
+retract and the cycle state.
+
 ## The Machine pane's Settings tab is slice 1 only (`specs/3q0n` slice 1, ADR fv64 and me2y, 2026-12-13)
 
 Accepted gaps: (1) `curvyoctl settings` names the connector with `--connector <name>` (the other

@@ -5,7 +5,6 @@ import { type KeyboardEvent, type PointerEvent as ReactPointer, useEffect, useId
 import { ARMED_DESTRUCTIVE_BUTTON, GLYPH, ICON_BUTTON, SMALL } from "@/components/workbench/machineStyles";
 import { SymbolButton } from "@/components/workbench/SymbolButton";
 import { Tooltip } from "@/components/ui/tooltip";
-import { RestartConfirm } from "@/components/panel/RestartConfirm";
 import { SafetyChecklist } from "@/components/panel/SafetyChecklist";
 import { ARM_TRASH, ARM_ZONE, useDeleteArm } from "@/hooks/useDeleteArm";
 import { type MachineControlsModel } from "@/hooks/useMachineControls";
@@ -15,7 +14,6 @@ import {
   type ListEntry,
   addedAnnouncement,
   armHolds,
-  confirmHolds,
   countsLine,
   dragDecision,
   dropGap,
@@ -28,16 +26,13 @@ import {
   movedAnnouncement,
   moveTo,
   ordered,
-  restartAt,
-  restartLabel,
-  restartName,
-  restartQuestion,
   rights,
   rowText,
   showsSendingRow,
 } from "@/lib/jobList";
-import { formatCount } from "@/lib/connectorText";
-import { restartCause } from "@/lib/machineControls";
+import { continueFlow, useContinueFlow } from "@/lib/continueFlow";
+import { CONTINUE_LABEL, confirmActionName, continueCall, continueName, continueQuestion, entryLine, flowHolds } from "@/lib/continueJob";
+import { continueCause, machineStep } from "@/lib/machineControls";
 import { ignoredKey } from "@/lib/sendArm";
 import { AlertLine } from "@/components/ui/notice";
 
@@ -56,11 +51,18 @@ const ON_BUTTON = ICON_BUTTON.replace(
 export function JobList({
   model,
   family,
+  profileId,
+  address,
+  mill,
   compact = false,
 }: {
   model: MachineControlsModel;
-  /** The page's family key: its safety checklist, when due, replaces the Restart confirm. */
+  /** The page's family key: its safety checklist, when due, joins the Continue bar's Start. */
   family: string;
+  profileId: string;
+  address: string;
+  /** A mill page: its Continue bar has an Entry step (`specs/x0k2-continue-job` ux-notes 5). */
+  mill: boolean;
   /** A start checklist shows above the toolbar: at most two waiting rows (`specs/bjx3` SU18). */
   compact?: boolean;
 }) {
@@ -87,19 +89,24 @@ export function JobList({
   const removal = useRef<{ id: string; before: ListEntry[]; focused: boolean } | null>(null);
   // This app's send has been under way since the last list: that list is its result.
   const sent = useRef(false);
-  // The open restart confirm and the line it names; the restart waiting for its answer (W69, W71).
-  const [confirm, setConfirm] = useState<{ id: string; line: number } | null>(null);
-  const [restarting, setRestarting] = useState<string | null>(null);
-  const focusRestart = (id: string) =>
-    requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-row="${id}"] [data-restart]`)?.focus());
+  // The Continue job flow of this page's machine, and the continue waiting for its answer (ux-notes 1, 7).
+  const flow = useContinueFlow();
+  const open = flow !== null && flow.profileId === profileId ? flow : null;
+  const [continuing, setContinuing] = useState<string | null>(null);
+  const focusContinue = (id: string) =>
+    requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-row="${id}"] [data-continue]`)?.focus());
+  // The flow ends when its row leaves the list or is continued by another app (ux-notes 1).
   useEffect(() => {
-    if (confirm === null) return;
-    const row = (list?.waiting ?? []).find((e) => e.job_id === confirm.id);
-    if (!confirmHolds(row, confirm.line, row === undefined ? null : restartCause(entry, row))) {
-      setConfirm(null);
-      focusRestart(confirm.id);
-    }
-  }, [list, entry.status, entry.lost]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (open === null) return;
+    if (!flowHolds((list?.waiting ?? []).find((e) => e.job_id === open.jobId))) continueFlow.end();
+  }, [list, open?.jobId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Leaving the Operations tab or the page's machine ends it: Stop must stay in view.
+  useEffect(
+    () => () => {
+      if (continueFlow.get()?.profileId === profileId) continueFlow.end();
+    },
+    [profileId],
+  );
   useEffect(() => {
     if (entry.sendingName !== null) sent.current = true;
   }, [entry.sendingName]);
@@ -152,28 +159,30 @@ export function JobList({
       return "";
     });
 
-  const cancelRestart = () => {
-    if (confirm === null) return;
-    const id = confirm.id;
-    setConfirm(null);
-    focusRestart(id);
+  const closeFlow = () => {
+    if (open === null) return;
+    const id = open.jobId;
+    continueFlow.end();
+    focusContinue(id);
   };
-  const confirmRestart = (row: ListEntry) => {
-    // The press reads the last status again: a cause that applies by now sends nothing (W69).
-    if (restartCause(entry, row) !== null || pending.current) return cancelRestart();
-    setConfirm(null);
-    setRestarting(row.job_id);
+  const confirmContinue = (row: ListEntry, line: number) => {
+    // The press reads the last status again: a cause that applies by now sends nothing (ux-notes 7).
+    if ((continueCause(entry, row, mill) ?? machineStep(entry, row, mill)) !== null || pending.current) return;
+    setContinuing(row.job_id);
     pending.current = true;
-    void listPress({ kind: "restart", jobId: row.job_id, line: restartAt(row) }).then((kind) => {
+    void listPress(continueCall(row, line)).then((kind) => {
       pending.current = false;
-      setRestarting(null);
-      // Accepted, the head moves next: the focus goes to Stop (W72); refused, it stays on Restart.
+      setContinuing(null);
+      // Accepted, the head moves next: the bar closes and the focus goes to Stop (W72); refused, the bar stays.
       if (kind === "done") {
+        continueFlow.end();
         document.querySelector<HTMLElement>('[role="toolbar"][aria-label="Machine"] button[aria-label="Stop"]')?.focus();
-      } else focusRestart(row.job_id);
+      }
     });
   };
-  const confirmRow = confirm === null ? undefined : rows.find((e) => e.job_id === confirm.id);
+  const flowRow = open === null ? undefined : rows.find((e) => e.job_id === open.jobId);
+  // With a safety notice due the Start step is the checklist block here, not the bar's end.
+  const checklistRow = flowRow !== undefined && notice !== null ? flowRow : undefined;
 
   const rowKeys = (event: KeyboardEvent, row: ListEntry, at: number) => {
     const can = rights(owner, me, row);
@@ -306,30 +315,28 @@ export function JobList({
           <span>The list changed</span>
         </AlertLine>
       ) : null}
-      {confirmRow !== undefined && notice !== null ? (
+      {checklistRow !== undefined && open !== null && notice !== null ? (
         // One block, one press (`specs/bjx3-safety-notices` ux-notes 13.3): the question above the checklist.
         <SafetyChecklist
-          key={confirmRow.job_id}
+          key={checklistRow.job_id}
           notice={notice}
-          sentence={restartQuestion(confirmRow)}
-          actionName={`Confirm and start from line ${formatCount(restartAt(confirmRow))}`}
-          onCancel={cancelRestart}
+          sentence={continueQuestion(checklistRow, entryLine(checklistRow, open.back))}
+          actionName={confirmActionName(entryLine(checklistRow, open.back))}
+          cause={continueCause(entry, checklistRow, mill) ?? machineStep(entry, checklistRow, mill)}
+          onCancel={closeFlow}
           onConfirm={(tick) => {
             if (tick) safety.hide(notice);
-            confirmRestart(confirmRow);
+            confirmContinue(checklistRow, entryLine(checklistRow, open.back));
           }}
         />
-      ) : confirmRow !== undefined ? (
-        <RestartConfirm key={confirmRow.job_id} row={confirmRow} onCancel={cancelRestart} onConfirm={() => confirmRestart(confirmRow)} />
       ) : null}
       <div
         ref={box}
         role="grid"
         aria-label="Job list"
-        className={`relative flex flex-col overflow-y-auto overflow-x-hidden ${confirmRow !== undefined || compact ? "max-h-[80px]" : "max-h-[164px]"}`}
+        className={`relative flex flex-col overflow-y-auto overflow-x-hidden ${checklistRow !== undefined || compact ? "max-h-[80px]" : "max-h-[164px]"}`}
       >
         {rows.map((row, at) => {
-          if (row.job_id === confirmRow?.job_id) return null;
           const can = rights(owner, me, row);
           const interrupted = row.interrupted_at != null;
           const isSelected = !interrupted && row.job_id === selected;
@@ -385,12 +392,13 @@ export function JobList({
                 ) : null}
                 <span className="truncate text-[var(--panel-muted-fg)]">{countsLine(row, me)}</span>
               </div>
-              {can.restart ? (
-                <RestartButton
+              {can.continueJob ? (
+                <ContinueButton
                   row={row}
-                  cause={restartCause(entry, row)}
-                  busy={restarting === row.job_id}
-                  onPress={() => setConfirm({ id: row.job_id, line: restartAt(row) })}
+                  cause={continueCause(entry, row, mill)}
+                  busy={continuing === row.job_id}
+                  pressed={open?.jobId === row.job_id}
+                  onPress={() => (open?.jobId === row.job_id ? closeFlow() : continueFlow.begin({ profileId, address, family, jobId: row.job_id, mill }))}
                 />
               ) : !interrupted && can.flag ? (
                 <Tooltip side="top" content="Run next automatically">
@@ -459,18 +467,18 @@ export function JobList({
   );
 }
 
-/** Restart from line in the interrupted row (`specs/0118` W67, W68, W71): greyed in place with its
- * cause, busy until the connector's answer. */
-function RestartButton({ row, cause, busy, onPress }: { row: ListEntry; cause: string | null; busy: boolean; onPress: () => void }) {
-  const label = restartLabel(row);
-  const enabled = cause === null && !busy;
+/** Continue job in the interrupted row (`specs/x0k2-continue-job` ux-notes 1, 9): a toggle that is
+ * pressed while its flow is open, greyed in place with its cause, busy until the connector's answer.
+ * An open flow can always be closed. */
+function ContinueButton({ row, cause, busy, pressed, onPress }: { row: ListEntry; cause: string | null; busy: boolean; pressed: boolean; onPress: () => void }) {
+  const enabled = (cause === null && !busy) || pressed;
   const causeId = useId();
   const tip =
-    cause === null ? (
-      label
+    cause === null || pressed ? (
+      CONTINUE_LABEL
     ) : (
       <>
-        <div>{label}</div>
+        <div>{CONTINUE_LABEL}</div>
         <div className="text-muted-foreground">{cause}</div>
       </>
     );
@@ -479,12 +487,13 @@ function RestartButton({ row, cause, busy, onPress }: { row: ListEntry; cause: s
       <button
         type="button"
         tabIndex={-1}
-        data-restart
-        aria-label={restartName(row)}
+        data-continue
+        aria-label={continueName(row)}
+        aria-pressed={pressed}
         aria-disabled={!enabled || undefined}
         aria-busy={busy || undefined}
-        aria-describedby={cause === null ? undefined : causeId}
-        className={`${ICON_BUTTON} aria-disabled:opacity-40 aria-disabled:hover:bg-transparent`}
+        aria-describedby={cause === null || pressed ? undefined : causeId}
+        className={`${pressed ? ON_BUTTON : ICON_BUTTON} aria-disabled:opacity-40 aria-disabled:hover:bg-transparent`}
         onKeyDown={(event) => {
           if (ignoredKey(event.key, event.repeat)) event.preventDefault();
         }}
@@ -493,7 +502,7 @@ function RestartButton({ row, cause, busy, onPress }: { row: ListEntry; cause: s
         }}
       >
         {busy ? <LoaderCircle {...GLYPH} className="animate-spin" /> : <ListRestart {...GLYPH} />}
-        {cause === null ? null : (
+        {cause === null || pressed ? null : (
           <span id={causeId} className="sr-only">
             {cause}
           </span>

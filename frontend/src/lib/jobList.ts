@@ -13,12 +13,27 @@ export interface ListEntry {
   position: number;
   run_next?: boolean;
   interrupted_at?: number | null;
-  /** An interrupted job: the line a restart begins at (`specs/0118` 39); absent when none can. */
+  /** An interrupted job: the proposed entry line of a continue (`specs/0118` 39); absent when none can. */
   restart_line?: number | null;
-  /** An interrupted job: the connector's cause that refuses a restart now; absent when it runs. */
+  /** An interrupted job: the connector's cause that refuses a continue now; absent when it runs. */
   restart_cause?: string | null;
+  /** An interrupted job: the entry points a continue may begin at, the proposed one first, then
+   * each earlier one (`specs/x0k2-continue-job` adrs X2); absent when none can. */
+  entry_points?: EntryPoint[];
   /** The line was stored up to a second before a crash: "near line" (`specs/0118` W66). */
   line_approximate?: boolean;
+}
+
+/** One place an interrupted job may be continued at: its line, the work XY of the move to it and,
+ * for a job with a map, the operation and pass it starts. */
+export interface EntryPoint {
+  line: number;
+  at: [number, number];
+  operation?: string | null;
+  pass?: number | null;
+  passes?: number | null;
+  /** Set on the earliest point only: a tool change precedes it, so Earlier ends at the tool's first cut. */
+  after_change?: boolean;
 }
 
 /** The connector's `JobList` message. */
@@ -37,15 +52,16 @@ export type ListCall =
   | { kind: "move"; jobId: string; from: number; to: number }
   | { kind: "remove"; jobId: string }
   | { kind: "runNext"; jobId: string; on: boolean }
-  | { kind: "restart"; jobId: string; line: number };
+  | { kind: "restart"; jobId: string; line: number }
+  | { kind: "continue"; jobId: string; line: number };
 
 /** What the app's role lets it do with a row (Frage 257 A; UX notes section 3). */
 export interface Rights {
   move: boolean;
   flag: boolean;
   remove: boolean;
-  /** Restart from line: an owner's, on an interrupted job that offers a line (`specs/0118` W67). */
-  restart: boolean;
+  /** Continue job: an owner's, on an interrupted job that offers a line (`specs/x0k2-continue-job` X1). */
+  continueJob: boolean;
 }
 
 /** The sender as a row says it: "this app" for the app's own job. */
@@ -58,8 +74,8 @@ export function countsLine(entry: ListEntry, me: string | null): string {
   return `${formatCount(entry.lines)} lines, ${formatSize(entry.bytes)}, ${senderText(entry.sent_by, me)}`;
 }
 
-/** The one line number of an interrupted job (`specs/0118` W65): where a restart begins, the
- * same in the row, the button, the confirm and the state line; the stored line when none can. */
+/** The one line number of an interrupted job (`specs/0118` W65): the proposed entry of a continue,
+ * the same in the row and the bar; the stored line when none can. */
 export function restartAt(entry: ListEntry): number {
   return entry.restart_line ?? entry.interrupted_at ?? 0;
 }
@@ -68,29 +84,6 @@ export function restartAt(entry: ListEntry): number {
 export function interruptedLine(entry: ListEntry): string {
   const where = entry.line_approximate === true ? "near" : "at";
   return `Interrupted ${where} line ${formatCount(restartAt(entry))}`;
-}
-
-/** Restart's tooltip: "Restart from line 1,234". */
-export function restartLabel(entry: ListEntry): string {
-  return `Restart from line ${formatCount(restartAt(entry))}`;
-}
-
-/** Restart's accessible name: "Restart sign.gcode from line 1,234". */
-export function restartName(entry: ListEntry): string {
-  return `Restart ${entry.name} from line ${formatCount(restartAt(entry))}`;
-}
-
-/** The confirm's sentence (Frage 391 C, customer 2026-11-25): "Restart sign.gcode from line 1,234
- * of 4,000?", the name cut at 40 characters as "Start <name>". */
-export function restartQuestion(entry: ListEntry): string {
-  const name = entry.name.length > 40 ? `${entry.name.slice(0, 37)}...` : entry.name;
-  return `Restart ${name} from line ${formatCount(restartAt(entry))} of ${formatCount(entry.lines)}?`;
-}
-
-/** Whether an open restart confirm still holds (`specs/0118` W69): its row is listed with the line
- * it named and no cause greys Restart; else it closes without sending. */
-export function confirmHolds(row: ListEntry | undefined, line: number, cause: string | null): boolean {
-  return row !== undefined && restartAt(row) === line && cause === null;
 }
 
 /** The 400 ms in which the confirm's action ignores presses (`specs/0118` W69, `sendArm.ts`). */
@@ -108,7 +101,7 @@ export function rowText(entry: ListEntry, total: number): string {
 }
 
 /** What a viewer may do with a row: an owner everything, a member the flag and Remove of its own
- * waiting job, nothing on an interrupted one but Remove and Restart for an owner. */
+ * waiting job, nothing on an interrupted one but Remove and Continue job for an owner. */
 export function rights(owner: boolean, me: string | null, entry: ListEntry): Rights {
   const interrupted = entry.interrupted_at != null;
   const own = me !== null && entry.sent_by === me;
@@ -116,7 +109,7 @@ export function rights(owner: boolean, me: string | null, entry: ListEntry): Rig
     move: owner && !interrupted,
     flag: !interrupted && (owner || own),
     remove: owner || (own && !interrupted),
-    restart: owner && interrupted && entry.restart_line != null,
+    continueJob: owner && interrupted && entry.restart_line != null,
   };
 }
 

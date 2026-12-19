@@ -153,6 +153,8 @@ export interface ControllerSettings {
   /** `$120` to `$122` in mm/s². */
   acceleration?: { x?: number; y?: number; z?: number };
   travel_z?: number;
+  /** `$22`: whether the machine homes; absent when the controller did not say (`specs/x0k2-continue-job`). */
+  homing?: boolean | null;
 }
 
 /** Why the connector could not be used (`LinkError` of the host). */

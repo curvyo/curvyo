@@ -14,6 +14,8 @@ pub use rights::{Action, may};
 pub use stored::{Dropped, Restored, STORED_FORMAT, StoredCurrent, StoredList, restore};
 
 use crate::assembly::JobShape;
+use crate::change_guide::ChangePlan;
+use crate::job_map::JobMap;
 use crate::machine::Peer;
 use crate::message::{Dialect, JobKind, JobMode, ListEntry};
 use crate::millimetres::Millimetres;
@@ -69,6 +71,14 @@ pub struct Entry {
     /// protocol 1) and for the other dialects.
     #[serde(default, skip_serializing_if = "is_laser_or_none")]
     pub mode: Option<JobMode>,
+    /// The job map the app sent with a mill job (`specs/x0k2-continue-job` adrs X5): where its
+    /// passes start, so Earlier survives a connector restart.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map: Option<JobMap>,
+    /// The tool-change plan of the job, kept so a restart after a crash knows the spans of its
+    /// changes (adrs X5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change_plan: Option<ChangePlan>,
 }
 
 const fn gcode() -> Dialect {
@@ -115,6 +125,7 @@ impl Entry {
             restart_line: None,
             restart_cause: None,
             line_approximate: false,
+            entry_points: Vec::new(),
         }
     }
 }
@@ -292,6 +303,8 @@ mod tests {
                 mode: Some(crate::message::JobMode::Laser),
                 sent_by: "Phone".into(),
                 run_next_by: None,
+                map: None,
+                change_plan: None,
                 interrupted_at: interrupted,
                 stop: None,
             },

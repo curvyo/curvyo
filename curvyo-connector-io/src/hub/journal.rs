@@ -110,16 +110,17 @@ impl Hub {
                 };
                 self.append_admin(inner, by, &event);
             }
-            ListLog::Restarted {
+            ListLog::Continued {
                 job_id,
                 name,
                 line,
+                kind,
                 by,
             } => {
-                // The terminal and both logs name the line the restart begins at (R10).
+                // The terminal and both logs name the line the continue begins at (R10).
                 inner.job_name.clone_from(name);
                 let _ = inner.notices.send(format!(
-                    "Restart {name} from line {} by {by}",
+                    "Continue {name} from line {} by {by}",
                     curvyo_connector_core::count(*line)
                 ));
                 let people = log_people(inner.machine.people());
@@ -128,17 +129,18 @@ impl Hub {
                     by: by.clone(),
                 };
                 self.append_job_line(inner, name, &result, &people);
-                let event = AdminEvent::RestartFromLine {
+                let event = AdminEvent::ContinueJob {
                     job_name: name.clone(),
                     job_id: job_id.to_string(),
                     line: *line,
+                    kind: *kind,
                 };
                 self.append_admin(inner, by, &event);
             }
             ListLog::RestartReturned { name, line, .. } => {
                 inner.restart_returned = true;
                 let _ = inner.notices.send(format!(
-                    "Not started: Restart {name} from line {}",
+                    "Not started: Continue {name} from line {}",
                     curvyo_connector_core::count(*line)
                 ));
             }

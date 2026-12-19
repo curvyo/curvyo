@@ -121,6 +121,7 @@ impl Session {
             shape,
             step_um,
             plan: None,
+            map: None,
         })
     }
 }

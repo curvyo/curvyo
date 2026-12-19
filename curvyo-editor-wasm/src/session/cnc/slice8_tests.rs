@@ -49,6 +49,16 @@ fn c98_the_head_ring_stands_at_the_work_position() {
 }
 
 #[test]
+fn x0k2_the_entry_ring_shows_on_a_cnc_page_and_hides_the_play_head() {
+    let (mut s, _) = own_page();
+    assert!(!s.frame_head_shown());
+    assert!(s.set_focus_ring(50.0, 100.0));
+    assert!(s.frame_head_shown());
+    assert!(s.clear_focus_ring());
+    assert!(!s.frame_head_shown());
+}
+
+#[test]
 fn c100_the_connection_group_replaces_the_connector_field() {
     let (mut s, id) = own_page();
     let row = machine_row(&s, &id);

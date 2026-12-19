@@ -4,6 +4,7 @@ import { type KeyboardEvent, useEffect, useRef, useSyncExternalStore } from "rea
 import { GLYPH } from "@/components/workbench/machineStyles";
 import { SymbolButton } from "@/components/workbench/SymbolButton";
 import { useFocusMode } from "@/hooks/useFocusPoint";
+import { useContinueFlow } from "@/lib/continueFlow";
 import { type MachineControlsModel } from "@/hooks/useMachineControls";
 import { type FramePage } from "@/hooks/useFramePage";
 import { FRAME_SHAPES, frameSlot, headPlace, nextShape } from "@/lib/frameControls";
@@ -29,19 +30,21 @@ export function FrameRow({ model, frame }: { model: MachineControlsModel; frame:
   const { head, clearHead, relative } = frame;
   // While the Focus point mode is on, the ring shows the head at its work position (W59).
   const focusing = useFocusMode();
+  // So it does while the Continue job flow is open, which puts the head where it is (ux-notes 6).
+  const continuing = useContinueFlow() !== null;
   // The Jog tab draws the head while it shows (`specs/3q0n` S4-C11): the ring is not cleared here.
   const jogShown = useSyncExternalStore(subscribeMachinePane, machinePaneState, machinePaneState).shown === "jog";
   useEffect(() => {
     if (!framing) first.current = null;
     else if (first.current === null && status?.position) first.current = [status.position[0], status.position[1]];
     const at = status?.position ?? null;
-    const place = framing && sent ? headPlace(status, relative, first.current) : focusing && at !== null ? { x: at[0], y: at[1] } : null;
+    const place = framing && sent ? headPlace(status, relative, first.current) : (focusing || continuing) && at !== null ? { x: at[0], y: at[1] } : null;
     if (place === null) {
       if (!jogShown) clearHead();
     } else {
       head(place.x, place.y);
     }
-  }, [status, framing, sent, relative, head, clearHead, focusing, jogShown]);
+  }, [status, framing, sent, relative, head, clearHead, focusing, continuing, jogShown]);
   useEffect(() => clearHead, [clearHead]);
   const move = (event: KeyboardEvent, at: number) => {
     const to = FRAME_SHAPES.findIndex((s) => s.value === nextShape(shape, event.key));

@@ -40,7 +40,7 @@ impl Machine {
             .map(|h| {
                 let started =
                     matches!(self.state, State::Running | State::Paused) || self.waits_for_resume();
-                let mut entry = entry_of(h);
+                let mut entry = self.carried(entry_of(h));
                 entry.stop = started.then(|| StopPoint {
                     machine_position: self.mpos,
                     work_offset: self.wco,
@@ -57,7 +57,7 @@ impl Machine {
         StoredList {
             format: STORED_FORMAT,
             current,
-            waiting: waiting.map(|i| i.entry.clone()).collect(),
+            waiting: waiting.map(|i| self.carried(i.entry.clone())).collect(),
         }
     }
 
