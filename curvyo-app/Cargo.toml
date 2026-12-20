@@ -83,6 +83,13 @@ curvyo-ui-core = { path = "../curvyo-ui-core", version = "0.1.0" }
 # sends the requests this crate builds and keeps the answers for the session.
 curvyo-library-core = { path = "../curvyo-library-core", version = "0.1.0" }
 
+# Material, tool, palette and machine-profile records and the online-font check are read on
+# every platform, so these two are not Linux-only.
+# The machine profile record names and limits (ADR 0038 §1, §3).
+curvyo-laser-core = { path = "../curvyo-laser-core", version = "0.1.0" }
+# `curvyo-text-core`'s engine for SVG texts and online fonts.
+curvyo-text-core = { path = "../curvyo-text-core", version = "0.1.0" }
+
 [target.'cfg(windows)'.dependencies]
 # The COM ports for the connector's Serial port pick (`specs/0169`, ADR 0107 decision 10): the
 # `serial` feature brings `serialport` (MPL-2.0, locked, in `deny.toml`) without opening a port.
@@ -98,13 +105,6 @@ curvyo-connector-io = { path = "../curvyo-connector-io", version = "0.1.0", defa
 # (`specs/0024-svg-import-export`, no second SVG parser) and draws it with `kurbo`'s stroker and our
 # own small fill (`src/raster.rs`); no new crate, no gdk-pixbuf or librsvg decoding.
 curvyo-svg-core = { path = "../curvyo-svg-core", version = "0.1.0" }
-# Its texts are matched and laid out as Import SVG does it (`curvyo-ui-core`'s font matching and
-# text conversion, `curvyo-text-core`'s engine; `FontKind` of `curvyo-document-core`), with the
-# fonts the page lists, read through `curvyo-storage-io`; no new crate.
-curvyo-text-core = { path = "../curvyo-text-core", version = "0.1.0" }
-# The machine profile record names and limits (ADR 0038 §1, §3): which file names are records and
-# how much of each is read; the commands parse nothing.
-curvyo-laser-core = { path = "../curvyo-laser-core", version = "0.1.0" }
 kurbo.workspace = true
 # The Import button's GTK3 file chooser with our preview pane (`specs/0087-image-clipboard-and-drop`
 # adrs.md decision 6): MIT, already in the tree under Tauri at this version, safe API only.

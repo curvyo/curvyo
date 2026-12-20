@@ -804,10 +804,11 @@ jobs:
           rustup target add aarch64-unknown-linux-gnu
 
       # CI tools, not workspace dependencies (`Cargo.lock` stays as it is).
-      - name: Install the aarch64 linker
+      # `ring` compiles C for the target, so the cross C headers come too.
+      - name: Install the aarch64 linker and C headers
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu libc6-dev-arm64-cross
 
       - uses: Swatinem/rust-cache@v2
 
