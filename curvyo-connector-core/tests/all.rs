@@ -41,6 +41,8 @@ mod acceptance_3q0n_s6_tester;
 mod acceptance_3q0n_s7_tester;
 #[path = "acceptance_3q0n_s9_tester.rs"]
 mod acceptance_3q0n_s9_tester;
+#[path = "acceptance_kf5v_tester.rs"]
+mod acceptance_kf5v_tester;
 #[path = "addons_qg91.rs"]
 mod addons_qg91;
 #[path = "calibrate_3q0n_s11.rs"]

@@ -23,6 +23,8 @@ mod acceptance_3q0n_s2_tester;
 mod acceptance_3q0n_s4c_tester;
 #[path = "acceptance_3q0n_s6_tester.rs"]
 mod acceptance_3q0n_s6_tester;
+#[path = "acceptance_kf5v_tester.rs"]
+mod acceptance_kf5v_tester;
 #[path = "analyse_0174.rs"]
 mod analyse_0174;
 #[path = "calibrate_3q0n_s11.rs"]
