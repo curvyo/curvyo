@@ -4,6 +4,8 @@ Status: Draft (needs architect notes and UX notes before Ready; Fragen 554 and 5
 Priority: Should
 Origin: Customer (Frage 551 CONNECTOR-MULTI, answered A on 2026-12-06 after `docs/2026-12-06-production-gap-analysis.md`): one connector serves several machines, one pairing and one port per computer. Nothing is in the field, so no compatibility is kept beyond reading an old `connector.toml`.
 
+Update 2026-12-21: `specs/crx6-connector-three-ways` slice 1 builds the one-machine Setup form in the app that slice 2 here extends. The "format 4" in this spec is stale: the connector's `CONFIG_FORMAT` is already 9, so the architect picks the next level.
+
 ## User value
 
 As a maker with a laser, a plotter and an embroidery machine on one workshop PC I want one connector for the whole computer, so that I pair once, see all my machines and run jobs on several of them at the same time (`R-MFG-011`, `specs/0064-machine-connector/`).
