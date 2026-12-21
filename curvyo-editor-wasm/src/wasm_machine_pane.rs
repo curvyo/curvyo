@@ -145,6 +145,20 @@ impl WasmSession {
         self.session.machine_points_view_json(id, link, homed)
     }
 
+    /// The Jog tab's Go to position row of `id` (`specs/kf5v`): `typed` is the three fields' texts
+    /// as a JSON array, `status` the last `Status` message and `speed` the Speed text.
+    pub fn machine_goto_json(
+        &self,
+        id: &str,
+        link: &str,
+        typed: &str,
+        status: &str,
+        speed: &str,
+    ) -> String {
+        self.session
+            .machine_goto_json(id, link, typed, status, speed)
+    }
+
     /// The legs of Go to or Lower Z: `{"legs","z_up"}` or `{"error"}`; `request` is
     /// `{"row"|"own","lower"}` and `head` `{"at":[x,y,z],"homed"}`.
     pub fn machine_points_go_json(&self, id: &str, request: &str, head: &str) -> String {
