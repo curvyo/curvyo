@@ -355,6 +355,9 @@ export function useWorkbenches(editor: EditorSession) {
       /** The legs of Go to or Lower Z, or why there are none. */
       pointsGo: (id: string, request: string, head: string) =>
         getSession()?.machine_points_go_json(id, request, head) ?? "null",
+      /** The Go to position row of `id` (`specs/kf5v`): fields, refusals and the legs; `typed` is the three texts as JSON. */
+      goto: (id: string, link: string, typed: string, status: string, speed: string) =>
+        getSession()?.machine_goto_json(id, link, typed, status, speed) ?? "null",
       /** An own point: add, rename, move (Set from here) and delete; `{}` or `{ error }`. */
       pointsOwn: (id: string, change: OwnChange) => {
         const now = Date.now();

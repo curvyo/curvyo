@@ -51,12 +51,16 @@ export interface MachinePoints {
   /** What the connector answered (a failed call is `{ kind: "failed" }`), `null` when nothing was sent. */
   set: (key: string, how: SetHow) => Promise<PointsAnswer | null>;
   go: (target: GoTarget, lower: boolean) => Promise<void>;
+  /** Go to position: sends the legs of the typed fields as one held path. */
+  goPosition: (legs: unknown[]) => Promise<void>;
   own: (change: OwnChange) => string | null;
   /** The head's machine position from the last status, `null` before one. */
   head: [number, number, number] | null;
 }
 
 const KEEP_MS = 100;
+/** The name Go to position runs under: the row's words are "Going to position" and "Go to position stopped". */
+export const POSITION = "position";
 
 export function useMachinePoints(
   profileId: string,
@@ -151,6 +155,24 @@ export function useMachinePoints(
     [],
   );
 
+  /** Sends `legs` as one held path and follows it; `to` is the point a Lower Z may follow. */
+  const start = useCallback(
+    async (legs: unknown[], next: Going, to: GoTarget | null) => {
+      target.current = to;
+      sawJogging.current = false;
+      setGoing(next);
+      const done = await invoke<CommandAnswer>("connector_path_hold", { profileId, address, legs }).catch(
+        (): CommandAnswer => ({ kind: "failed", error: { kind: "other", message: "Connector error" } }),
+      );
+      if (done.kind !== "done") {
+        setGoing(null);
+        const words = done.kind === "outsideTravel" ? "Outside the travel" : done.kind === "wrongState" ? "The machine is busy" : done.kind === "homeRequired" ? "Home first" : "The connector did not take it";
+        setFailure(goFailure(next.name, words));
+      }
+    },
+    [profileId, address],
+  );
+
   const go = useCallback(
     async (to: GoTarget, lower: boolean) => {
       if (!enabled || going !== null) return;
@@ -164,19 +186,20 @@ export function useMachinePoints(
         setFailure(goFailure(to.name, answer.error ?? "Not available"));
         return;
       }
-      target.current = to;
-      sawJogging.current = false;
-      setGoing({ name: to.name, zUp: answer.z_up, lowering: lower });
-      const done = await invoke<CommandAnswer>("connector_path_hold", { profileId, address, legs: answer.legs }).catch(
-        (): CommandAnswer => ({ kind: "failed", error: { kind: "other", message: "Connector error" } }),
-      );
-      if (done.kind !== "done") {
-        setGoing(null);
-        const words = done.kind === "outsideTravel" ? "Outside the travel" : done.kind === "wrongState" ? "The machine is busy" : done.kind === "homeRequired" ? "Home first" : "The connector did not take it";
-        setFailure(goFailure(to.name, words));
-      }
+      await start(answer.legs, { name: to.name, zUp: answer.z_up, lowering: lower }, to);
     },
-    [enabled, going, arrived, machines, profileId, address, head, homed],
+    [enabled, going, arrived, machines, profileId, head, homed, start],
+  );
+
+  /** Go to position (`specs/kf5v`): the legs the session computed from the typed fields. */
+  const goPosition = useCallback(
+    async (legs: unknown[]) => {
+      if (!enabled || going !== null) return;
+      setFailure(null);
+      setArrived(null);
+      await start(legs, { name: POSITION, zUp: false, lowering: false }, null);
+    },
+    [enabled, going, start],
   );
 
   // The path lives on keep-alives; it ends when the connector's state leaves Jogging.
@@ -208,5 +231,5 @@ export function useMachinePoints(
     [machines, profileId],
   );
 
-  return { view, failure, going, arrived: standing, busy, read, set, go, own, head };
+  return { view, failure, going, arrived: standing, busy, read, set, go, goPosition, own, head };
 }

@@ -73,6 +73,9 @@ export interface EntryFieldProps {
   /** The placeholder is a value worked out from others, drawn in `--field-derived-fg` (an empty
    * head feed shows the machine's, `specs/qg91-machine-heads`). */
   derivedPlaceholder?: boolean;
+  /** The field is marked invalid from outside (a refusal the form shows itself, such as a target
+   * outside the travel); the field's own refusals work as before. */
+  flagged?: boolean;
 }
 
 /**
@@ -116,6 +119,7 @@ export function EntryField({
   compact = false,
   range,
   derivedPlaceholder = false,
+  flagged = false,
 }: EntryFieldProps) {
   const messageId = useId();
   const display = mixed ? "" : shown;
@@ -187,7 +191,7 @@ export function EntryField({
         align={align}
         compact={compact}
         derivedPlaceholder={derivedPlaceholder}
-        invalid={invalid !== null}
+        invalid={invalid !== null || flagged}
         inputClassName="style-field"
         inputRef={(node) => {
           input.current = node;

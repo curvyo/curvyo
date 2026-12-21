@@ -20,6 +20,7 @@ import {
   addDefaults,
   coordsText,
   foldRows,
+  isPositionFailure,
   pointCause,
   readLabel,
 } from "@/lib/machinePointsView";
@@ -233,7 +234,7 @@ export function PointsSection({ points, model }: Props) {
           <span>{HOMING_OFF_NOTE}</span>
         </p>
       ) : null}
-      {points.failure !== null ? (
+      {points.failure !== null && !isPositionFailure(points.failure) ? (
         <p role="alert" className="flex items-start gap-1 text-xs text-[var(--destructive)] [overflow-wrap:anywhere]">
           <CircleAlert {...SMALL} className="mt-0.5 shrink-0" />
           <span>{points.failure}</span>

@@ -5,6 +5,7 @@ import { CircleAlert, House, LockOpen, Square } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { DevicesSection } from "@/components/machinePane/DevicesSection";
+import { GoToRow } from "@/components/machinePane/GoToRow";
 import { JogPad } from "@/components/machinePane/JogPad";
 import { PointsSection } from "@/components/machinePane/PointsSection";
 import { ProbeSection } from "@/components/machinePane/ProbeSection";
@@ -15,9 +16,10 @@ import { SECTION_HEADING } from "@/components/ui/looks";
 import { SMALL } from "@/components/workbench/machineStyles";
 import { type PulseGate, focusMode, useFocusMode } from "@/hooks/useFocusPoint";
 import { type FramePage } from "@/hooks/useFramePage";
+import { useGoToPosition } from "@/hooks/useGoToPosition";
 import { useJogDevices } from "@/hooks/useJogDevices";
 import { useJogTyped } from "@/hooks/useJogTyped";
-import { useMachinePoints } from "@/hooks/useMachinePoints";
+import { POSITION, useMachinePoints } from "@/hooks/useMachinePoints";
 import { useMachineControls } from "@/hooks/useMachineControls";
 import { useProbe } from "@/hooks/useProbe";
 import { useSafetyNotices } from "@/hooks/useSafetyNotices";
@@ -33,6 +35,7 @@ import {
   stateLine,
   unlockCause,
 } from "@/lib/machineJogView";
+import { isPositionFailure } from "@/lib/machinePointsView";
 import { afterHoming, controlsLine, footerNotice, homeButton, jogCause, pausePending } from "@/lib/machineControls";
 import { pulseAsks } from "@/lib/safetyStart";
 import { isTauri } from "@/platform/host";
@@ -80,7 +83,12 @@ function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId
   const notice = footerNotice(entry, isTauri);
   const paired = isTauri && entry.link === "paired";
   const ownJog = status?.state.name === "Jogging";
-  const cause = notice?.text ?? jogCause(entry, ownJog);
+  const goingPosition = points.going?.name === POSITION;
+  const cause = notice?.text ?? (goingPosition ? "Going to position" : jogCause(entry, ownJog));
+  // Go to position (`specs/kf5v`): the typed fields, and why its button is greyed.
+  const go = useGoToPosition(profileId, workbenches, points, status, values.speed);
+  const goingName = points.going?.name ?? null;
+  const goCause = goingName !== null ? `Going to ${goingName}` : !isTauri ? "Not available in the browser" : (notice?.text ?? jogCause(entry, false) ?? (paired ? null : "Not connected"));
   // The connector's own jog device, read only (slice 6): its name while it is armed.
   const hook = hookArmed(status, paired) ? (entry.paired?.connectorName ?? "") : null;
   // The safety checklist of a focus pulse takes the pad's place (UX 6.4).
@@ -137,7 +145,7 @@ function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId
     setSpoken(words ?? "");
   }, [status, entry.held]);
   const line = controlsLine(entry, model.own);
-  const failure = line?.failure === true ? line.text : null;
+  const failure = line?.failure === true ? line.text : isPositionFailure(points.failure) ? points.failure : null;
   const home = homeButton(entry);
   const unlock = unlockCause(entry, cause);
   const idle = entry.busy === null;
@@ -243,6 +251,7 @@ function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId
               />
             </div>
           )}
+          {go.view.available ? <GoToRow go={go} cause={goCause} moving={goingPosition} narrow={narrow} onReturnFocus={onReturnFocus} /> : null}
           {failure !== null ? (
             <p data-line-failure className="flex items-start gap-1 text-xs text-[var(--destructive)] [overflow-wrap:anywhere]">
               <CircleAlert {...SMALL} className="mt-0.5 shrink-0" />
@@ -261,7 +270,7 @@ function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId
         {failure ?? ""}
       </p>
       <footer className="flex h-11 shrink-0 items-center justify-between gap-2 border-t border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] px-3 text-xs text-[var(--toolbar-icon)]">
-        <span data-jog-state>{notice?.text ?? stateLine(entry, cause)}</span>
+        <span data-jog-state>{go.line ?? notice?.text ?? stateLine(entry, cause)}</span>
         {devices.anyArmed || hook !== null ? (
           <span className="flex flex-1 items-center gap-3 font-semibold">
             {devices.anyArmed ? (
