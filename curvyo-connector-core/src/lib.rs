@@ -28,6 +28,7 @@ mod focus;
 mod frame_text;
 pub mod gcode_line;
 mod gcode_words;
+mod go_position;
 mod handshake;
 pub mod ini;
 mod input_config;
@@ -92,6 +93,7 @@ pub use focus::{
 pub use frame_text::{
     FrameMoves, NotAFrame, check as check_frame, check_in as check_frame_in, check_spindle,
 };
+pub use go_position::{Here, PositionError, SAME_PLACE, position_legs, travel_and_homing};
 pub use handshake::{Handshake, Outcome, PROTOCOL_VERSION};
 pub use input_config::{InputConfig, MAX_INPUTS, check_inputs, input_environment};
 pub use input_event::{
@@ -137,8 +139,8 @@ pub use millimetres::Millimetres;
 pub use modal::distance_word;
 pub use move_path::{Leg, MAX_LEGS, PathError, check_path};
 pub use points::{
-    AxesPick, GoError, GoTarget, Head, PointError, PointKey, PointSet, PointsTable, UnknownPoint,
-    go_legs, line as point_line, lower_leg, lower_legs, read_points,
+    AxesPick, FALLBACK_FEED, GoError, GoTarget, Head, PointError, PointKey, PointSet, PointsTable,
+    UnknownPoint, go_legs, line as point_line, lower_leg, lower_legs, read_points,
 };
 pub use probe::{
     LIMIT_MARGIN_MM, MAX_FEED, MAX_TRAVEL_MM, MIN_TRAVEL_MM, ProbeRefusal, ProbeResult, ProbeSign,
