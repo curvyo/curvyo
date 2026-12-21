@@ -78,7 +78,7 @@ async function renderTab(open: string | null, rows: Array<[string, string, boole
     follow: null,
   };
   const props = {
-    workbenches: { machines: { predefined: () => [], view, sizeApi: () => ({}) }, addPage: noop },
+    workbenches: { machines: { predefined: () => [], view }, addPage: noop },
     onReturnFocus: noop,
   };
   const element = react.createElement(

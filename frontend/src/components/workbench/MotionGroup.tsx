@@ -1,15 +1,9 @@
-import { CircleAlert, Cpu } from "lucide-react";
 import { useState } from "react";
 
 import { EntryField } from "@/components/panel/EntryField";
-import { Button } from "@/components/ui/button";
 import { SECTION_HEADING } from "@/components/ui/looks";
-import { useLinkEntry } from "@/hooks/useLinkEntry";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
-import type { LinkEntry } from "@/lib/connectorLink";
 import type { MachineRow, MotionValue } from "@/lib/machinesView";
-import { readCause, readJson, readStatusText, type ReadAnswer, refusalText } from "@/lib/readFromMachine";
-import { invoke, isTauri } from "@/platform/host";
 
 const STATE_WORDS: Record<string, string> = {
   read: "From machine",
@@ -107,10 +101,9 @@ function Pair({
 }
 
 /**
- * The Motion group of a maker's laser (`specs/0174` UX 1, 2): Rapid and Acceleration with the
- * state of each value, and Read from machine at the heading's right. Reading changes the record
- * only through the session's `read_machine_of`; this button writes no `$` setting (the Machine pane's
- * Settings tab does, `specs/3q0n`).
+ * The Motion group of a maker's laser (`specs/0174` UX 1): Rapid and Acceleration with the state
+ * of each value. What the controller reports comes in through Take from machine (`specs/cac8`),
+ * not from a button here.
  */
 export function MotionGroup({
   row,
@@ -122,12 +115,6 @@ export function MotionGroup({
   onReturnFocus: () => void;
 }) {
   const motion = row.motion;
-  const address = row.connection?.connector_address.trim() ?? "";
-  const live = isTauri && !row.builtin && address !== "";
-  const entry: LinkEntry = useLinkEntry(row.id, address, live, false);
-  const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState("");
-  const [announce, setAnnounce] = useState("");
   if (motion === undefined) return null;
   if (row.builtin) {
     const lines: [string, MotionValue, string][] = [
@@ -148,56 +135,9 @@ export function MotionGroup({
       </section>
     );
   }
-  const cause = readCause(entry);
-  const press = async () => {
-    if (cause !== null || busy) return;
-    setBusy(true);
-    setFailure("");
-    const answer = await invoke<ReadAnswer>("connector_read_settings", { profileId: row.id, address }).catch(
-      (): ReadAnswer => ({ kind: "failed", message: "" }),
-    );
-    setBusy(false);
-    const refusal = refusalText(answer);
-    if (refusal !== null) {
-      setFailure(refusal);
-      return;
-    }
-    if (answer.kind === "read") {
-      workbenches.machines.readFromMachine(row.id, readJson(answer.settings));
-      setAnnounce(readStatusText(answer.settings));
-    }
-  };
   return (
     <section aria-label="Motion" className="flex flex-col gap-2">
-      <div className="flex h-7 items-center justify-between">
-        <h3 className={SECTION_HEADING}>Motion</h3>
-        {live ? (
-          <Button
-            size="bar"
-            icon={Cpu}
-            busy={busy}
-            aria-disabled={cause !== null ? true : undefined}
-            aria-description={cause ?? undefined}
-            tooltip={
-              cause === null ? undefined : (
-                <>
-                  <div>Read from machine</div>
-                  <div className="text-muted-foreground">{cause}</div>
-                </>
-              )
-            }
-            onClick={() => void press()}
-          >
-            Read from machine
-          </Button>
-        ) : null}
-      </div>
-      {failure ? (
-        <p role="alert" className="flex items-start gap-1 text-xs text-[var(--field-invalid)]">
-          <CircleAlert size={12} strokeWidth={1.5} absoluteStrokeWidth aria-hidden className="mt-0.5 shrink-0" />
-          {failure}
-        </p>
-      ) : null}
+      <h3 className={SECTION_HEADING}>Motion</h3>
       <Pair row={row} label="Rapid" quantity="Rapid" unit="mm/min" values={motion.rapid} workbenches={workbenches} onReturnFocus={onReturnFocus} />
       <Pair
         row={row}
@@ -208,9 +148,6 @@ export function MotionGroup({
         workbenches={workbenches}
         onReturnFocus={onReturnFocus}
       />
-      <span role="status" className="sr-only">
-        {announce}
-      </span>
     </section>
   );
 }

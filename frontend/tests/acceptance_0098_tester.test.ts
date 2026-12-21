@@ -244,7 +244,7 @@ test("AC15: a maker's laser is edited in the Machines tab (rename, delete), Gene
       follow: null,
     };
     return render("/src/components/workbench/MachinesTab.tsx", "MachinesTab", {
-      workbenches: { machines: { predefined: () => [], view, sizeApi: () => ({}) } },
+      workbenches: { machines: { predefined: () => [], view } },
       onReturnFocus: noop,
     });
   };

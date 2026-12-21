@@ -17,7 +17,7 @@ export interface MachineField {
   choices?: string[];
   /** A pick's rows: the value, its name and the muted detail (`0160` UX 24.1: "PES", "Brother"). */
   rows?: { id: string; name: string; detail: string; status?: string; selected?: boolean }[];
-  /** `read` after a Read from machine, `entered` after a hand edit over a read value (LQ14 A). */
+  /** `read` for a value taken from the machine, `entered` after a hand edit over a taken value (LQ14 A). */
   state?: "read" | "entered";
 }
 
@@ -160,6 +160,8 @@ export interface MachinesView {
 export interface MachinePicker {
   family: MachineSection["family"];
   id: string | null;
+  /** The connector address of the machine's record, empty for a built-in or none. */
+  address?: string;
   name: string;
   state: "differs" | "missing" | null;
   profiles: { id: string; name: string; detail: string; chosen: boolean }[];
