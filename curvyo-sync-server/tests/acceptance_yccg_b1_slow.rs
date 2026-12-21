@@ -8,7 +8,6 @@ mod support;
 
 use std::time::{Duration, Instant};
 
-use serde_json::json;
 use support::oidc_cloud::{Browser, Cloud, Entry};
 use support::oidc_provider::Provider;
 
@@ -39,23 +38,17 @@ async fn a_hanging_token_endpoint_ends_within_ten_seconds() {
     );
 }
 
-/// A provider that was down at the start is read again by the first sign-in start after ten
-/// seconds, and the log says it is reachable again.
+/// A provider that was down at the start is read again by the next sign-in start, without a
+/// restart (criterion 25): a sign-in start always reads it now (`Look::Recheck`; the 10 s pause of
+/// `RETRY_AFTER` holds only for cached reads), and the log says it is reachable again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_provider_that_was_down_at_start_is_read_again_after_ten_seconds() {
+async fn a_provider_that_was_down_at_start_is_read_again_by_the_next_sign_in() {
     let mut provider = Provider::start().await;
     provider.stop().await;
     let cloud = Cloud::start(&[Entry::new("test", &provider)], ADMIN).await;
     let mut browser = cloud.browser();
     tokio::time::sleep(Duration::from_millis(500)).await;
     provider.restart().await;
-    let early = browser.start("test").await;
-    assert_eq!(
-        (early.status, early.json()),
-        (503, json!({"outcome": "unreachable"})),
-        "not tried again within ten seconds"
-    );
-    tokio::time::sleep(Duration::from_millis(10_200)).await;
     assert_eq!(
         browser.signin("test").await.fragment(),
         "signin=ok&provider=test"
