@@ -291,23 +291,24 @@ fn two_hundred_stroked_items_with_stroke_build_within_three_times_path_and_60_ms
     check("0166 22 (a) against Path", took, path_took * 3);
 }
 
-/// `specs/0166` criterion 22 (a) on Engrave (slice 2, the limits of `adrs.md` B9 applied to the
-/// two hatches of Both; Proposal): within 3 x the job with Path and at most 60 ms.
+/// `specs/0166` criterion 22 (a) on Engrave (slice 2, the two hatches of Both): at most 60 ms.
+/// The limit of 3 x the job with Path is dropped for Both (customer, Frage BOTH-RATIO A,
+/// 2026-12-21): Optimise (`specs/0174`) made both jobs about four times slower.
 #[test]
-fn two_hundred_stroked_items_engraved_with_both_build_within_three_times_path_and_60_ms() {
+fn two_hundred_stroked_items_engraved_with_both_build_within_60_ms() {
     use curvyo_laser_core::settings::Burn;
     let path = stroked_page(OperationKind::Engrave, Burn::Path);
     let both = stroked_page(OperationKind::Engrave, Burn::Both);
-    let (built, path_took) =
-        cpu_time::cpu_time_of(|| build_job(&path, &[], &mut PlanCache::default()));
-    let path_moves = built.job.moves.len();
+    let path_moves = build_job(&path, &[], &mut PlanCache::default())
+        .job
+        .moves
+        .len();
     let (built, took) = cpu_time::cpu_time_of(|| build_job(&both, &[], &mut PlanCache::default()));
     assert!(
         built.job.moves.len() > path_moves * 2,
         "two hatches per item"
     );
     check("0166 22 (a) Engrave Both", took, Duration::from_millis(60));
-    check("0166 22 (a) Engrave Both against Path", took, path_took * 3);
 }
 
 #[test]
