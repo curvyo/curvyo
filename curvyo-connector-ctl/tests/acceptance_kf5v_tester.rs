@@ -473,16 +473,39 @@ fn kf5v_c09_homed_a_target_outside_the_travel_is_refused_with_no_bytes_and_the_w
     assert!(near(r.machine.pos(), here));
 }
 
-#[test]
-fn kf5v_c10_homing_on_and_not_homed_is_refused_with_home_first_and_sends_nothing() {
+/// A rig with homing on, never homed: a fresh machine with `$22=1` powers up in Alarm.
+fn unhomed_rig() -> Rig {
     let mut s = GrblSettings::default();
     s.set(22, "1").unwrap();
-    let mut r = rig_with(s, &PRE);
+    rig_with(s, &PRE)
+}
+
+#[test]
+fn kf5v_c10_homing_on_and_not_homed_is_refused_with_home_first_and_sends_nothing() {
+    // The state is checked before homing: unlocked (Idle) but not homed.
+    let mut r = unhomed_rig();
+    let mut app = owner_app(&mut r);
+    app.send(&Message::Unlock).unwrap();
+    until_real(|| status(&mut app) == (State::Idle, false));
     let mark = r.machine.bytes().len();
     let ran = r.marc.run(&["goto", "--x", "-5"]);
     assert_ne!(ran.code, 0, "{ran:?}");
     let text = format!("{}{}", ran.out, ran.err);
     assert!(text.contains("Home first"), "{text}");
+    assert!(jogs(&lines_after(&r.machine.bytes(), mark)).is_empty());
+}
+
+#[test]
+fn kf5v_c10_a_fresh_machine_with_homing_on_is_in_alarm_and_is_refused_with_alarm_and_sends_nothing()
+{
+    let mut r = unhomed_rig();
+    let mut app = owner_app(&mut r);
+    assert_eq!(status(&mut app).0, State::Alarm);
+    let mark = r.machine.bytes().len();
+    let ran = r.marc.run(&["goto", "--x", "-5"]);
+    assert_ne!(ran.code, 0, "{ran:?}");
+    let text = format!("{}{}", ran.out, ran.err);
+    assert!(text.contains("Alarm"), "{text}");
     assert!(jogs(&lines_after(&r.machine.bytes(), mark)).is_empty());
 }
 

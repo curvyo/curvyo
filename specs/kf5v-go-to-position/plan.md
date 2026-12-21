@@ -17,6 +17,7 @@ One slice, all criteria. Branch `story/go-to-position`. ADR notes GP1 to GP7, UX
 - [x] 4. wasm session view and legs: row enabling per role and state, refusal line, invalid axis, no Z field without Z (AC 1, 8 to 11, 17)
 - [x] 5. Frontend row, hook, tests (AC 1, 2, 6, 11, 12, 13), design-system rows
 - [x] 6. Gate on the touched crates
+- [x] 7. Review round 2026-12-21: refused text is never sent (remembered per field, button greys with "Not a number"); Enter presses only where the button acts and keeps the focus in its field; no doubled `aria-describedby`; Home says "Going to position" during this move; ctl test sets up an unlocked machine for "Home first" plus one for "Alarm"; spec 8/10 order and UX notes words (AC 2, 8, 10, 11)
 
 ## Where the code differs from spec or ADR (reported, no criterion bent)
 - The status carries no controller kind, so `Here` has none; a controller that takes no paths answers `NotForController` and its words reach the failure line (GP4 says the same: the connector decides).

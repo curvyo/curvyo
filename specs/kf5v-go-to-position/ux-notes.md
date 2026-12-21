@@ -39,7 +39,7 @@ One 32 px line, `role="group"`, with `aria-label="Go to position"`. Left to righ
   - Measured from `StepBlock`'s Step field (112 px holds "Step", "1.000" and "mm"): an 88 px field with the inside "X" and no unit leaves about 60 px of text, which holds "−120.000". With an inside "mm" it would leave about 40 px, too little, so the unit is not inside.
   - From 440 px of pane width: 3 × 88 + 8 + 8 + 72 = 352 px.
   - Under 440 px: Go to shows its glyph only (28 x 28; name and tooltip unchanged), so 3 × 88 + 8 + 8 + 28 = 308 px. That fits the 320 px inside the Move section at 360 px. The fields never shrink.
-  - A value longer than the field ("−1,234.567") scrolls inside it, as in every `EntryField`.
+  - A value longer than the field ("−1234.567890") scrolls inside it, as in every `EntryField`.
   - A laser without Z has two fields.
 - **Not prefilled; empty by default** (Frage 4r3x A, an empty axis stays). There is no placeholder. A field prefilled with the current position would be a snapshot that goes stale with the next jog, and Go would then send the head back. A placeholder with the position would read like a value. The readout directly above shows where the head is.
 - **The typed values stay** after a Go to, a Stop and a tab switch. They are kept per machine in the session and dropped on reload (criterion 17, session state). So the maker can change one axis and go again **(Proposal)**. To make an axis stay, empty its field. There is no Clear button.
@@ -49,7 +49,7 @@ One 32 px line, `role="group"`, with `aria-label="Go to position"`. Left to righ
 - Work coordinates in **millimetres**, as the readout and every Jog tab field (criterion 3). Neither the document unit nor inch is used.
 - **Accepted:** any finite number, negative included ("-3", "−3", "12.5"; the decimal separator is `EntryField`'s). An empty field is valid and means "stay".
 - **Shown after a commit** with 3 decimals and the minus as U+2212 ("−3.000"), as the Points list. The value sent is the typed one, not the rounded display.
-- **These fields get their own messages.** `StepBlock`'s `MESSAGES` refuse everything but positive numbers, and these fields must not. Text that is not a finite number is refused in the field with **"Not a number"** (criterion 11). The field keeps its previous value, and nothing is sent.
+- **These fields get their own messages.** `StepBlock`'s `MESSAGES` refuse everything but positive numbers, and these fields must not. Text that is not a finite number is refused in the field with **"Not a number"** (criterion 11); a comma ("1,5") and typed units ("5 mm") are refused the same way, as in Step and Speed. The field keeps its previous value, and nothing is sent.
 
 ## 4. Go to, Enter and the guard
 
@@ -66,7 +66,7 @@ The Go to button is greyed by the bar rule: `aria-disabled`, 40 %, Tab stop and 
 2. A controller kind without paths: "Not for <name> yet" (Smoothieware, Duet, LinuxCNC). A plotter has no Machine pane.
 3. "A job is running": Running, Paused, Receiving, AwaitingLocalStart. This also covers **the tool-change hold** (GP4 `ChangeHold`, as `3q0n` 7.10).
 4. "Homing", "Framing", "Focus point", "Pulse", "Jogging", "Going to <name>" (a Points Go to), "Going to position" (this row's own motion, see section 6).
-5. "The machine is in Alarm". "Controller state: Door." (and Check, Sleep) in the connector's words.
+5. "Alarm" (the Jog tab's own word, `jogCause`); "Sending" (Receiving) and "Testing" (no status read yet) and "Not connected" are the Jog tab's words too, in that order after the connection causes. "The machine is in Alarm" is not used. "Controller state: Door." (and Check, Sleep) in the connector's words.
 6. "No position from the machine": no status, or a status without both positions (GP2).
 7. **"Nothing typed"**: every field is empty (criterion 2) **(Proposal** wording).
 8. **"Home first"**: `$22=1` and not homed since connect (`3q0n` S4c-C12). The Move heading's "Not homed" already says the state.
@@ -91,7 +91,7 @@ The Go to button is greyed by the bar rule: `aria-disabled`, 40 %, Tab stop and 
   - A laser shows "Going to position" only, unless it has a motorised Z.
 - **Others greyed:** the pad, Home, Unlock, every Points Go to, Set, Make active and Clear are greyed with "Going to position" (`3q0n` 7.10's "Going to <name>").
 - **The polite region** (6.5) says "Going to position" once at the start and the state after it, never per leg.
-- **Canvas:** the head ring and the dashed `--editor-accent` line to the target, as Go to point draws them (`3q0n` 7.13). The target is the converted machine position.
+- **Canvas: not built.** The head ring and the dashed `--editor-accent` line to the target, as Go to point draws them (`3q0n` 7.13), are not part of the story; no criterion names them. Listed under Later in the specification.
 - **Stop:** the footer's Stop (or the Operations Stop) ends it with `0x85`. No further leg is sent (GP5) and nothing is queued. The row returns to its plain look, the head stays where it stopped, and the readout shows where. A Stop by the maker shows no failure line.
 - **Lost connection, missing keep-alive, an alarm or a controller error during the move:** the failure line "Go to position stopped: <words>." (`role="alert"`).
 - **Arrival:** nothing is shown (criterion 13). The button returns, and the readout shows the typed numbers.

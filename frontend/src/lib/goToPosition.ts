@@ -81,5 +81,27 @@ export function keepTyped(profileId: string, typed: GoTyped): void {
   kept.set(profileId, typed);
 }
 
+/** Which fields hold text the session refused ("5o"): they are never sent, whatever else is typed. */
+export type GoRefused = [boolean, boolean, boolean];
+
+export const NONE_REFUSED: GoRefused = [false, false, false];
+
+/** The refusal of one field set or cleared; the other fields keep theirs. */
+export function withRefused(refused: GoRefused, axis: number, on: boolean): GoRefused {
+  const next = [...refused] as GoRefused;
+  next[axis] = on;
+  return next;
+}
+
+/** The greyed cause a refused field gives the button: the text of the field's own refusal. */
+export function refusedCause(refused: GoRefused): string | null {
+  return refused.some(Boolean) ? "Not a number" : null;
+}
+
+/** Enter in a field presses Go to only where the button itself would act (the Jog tab's cause). */
+export function enterPresses(why: string | null): boolean {
+  return why === null;
+}
+
 /** The text of the row's tooltip for a greyed button: the name, then the cause (a `withCause` line). */
 export const GO_NAME = "Go to position";
