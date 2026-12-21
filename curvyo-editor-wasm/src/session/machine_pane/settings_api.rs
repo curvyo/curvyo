@@ -1,10 +1,9 @@
 //! The Settings tab's calls on the session for one profile: read, write, edit, load, save.
 
 use super::{
-    BTreeSet, Busy, CNC_NAMES, ControllerSettings, Family, LASER_NAMES, Link, ProgramView, Read,
-    ReadAnswer, Session, SettingKey, SettingText, SettingsModel, WriteAnswer, WriteOutcome,
-    entry_of, failure_of, fill_json, limit_field_json, locks, program_view, read_text, same, view,
-    write_rows, write_text,
+    BTreeSet, Busy, CNC_NAMES, Family, LASER_NAMES, Link, ProgramView, Read, ReadAnswer, Session,
+    SettingKey, SettingText, SettingsModel, WriteAnswer, WriteOutcome, entry_of, failure_of,
+    limit_field_json, locks, program_view, read_text, same, view, write_rows, write_text,
 };
 
 impl Session {
@@ -28,9 +27,9 @@ impl Session {
         model.failure = Some(message.to_owned());
     }
 
-    /// Takes a read answer (`{"settings":..,"table":..}`): the table is kept, the profile's
-    /// fields follow it through the "Read from machine" fill, and edits that now equal the
-    /// controller's value are dropped. False when the answer is not one.
+    /// Takes a read answer (`{"settings":..,"table":..}`): the table is kept and edits that now
+    /// equal the controller's value are dropped; the profile is not touched (`specs/cac8`: the
+    /// differences show and Take from machine takes them). False when the answer is not one.
     pub fn machine_settings_take_read(&mut self, id: &str, answer: &str, now_ms: i64) -> bool {
         let Ok(answer) = serde_json::from_str::<ReadAnswer>(answer) else {
             return false;
@@ -73,7 +72,6 @@ impl Session {
         }
         self.pane_model(id).forget_ended();
         self.apply_proposals(id);
-        self.read_machine_of(id, &fill_json(&answer.settings), now_ms);
         true
     }
 
@@ -83,7 +81,6 @@ impl Session {
         let Ok(answer) = serde_json::from_str::<WriteAnswer>(answer) else {
             return false;
         };
-        let settings = ControllerSettings::from_table(&answer.table);
         let (failure, refused) = failure_of(&answer.results);
         let model = self.pane_model(id);
         model.busy = None;
@@ -132,7 +129,6 @@ impl Session {
         self.apply_proposals(id);
         if fresh {
             self.test_run_read_taken(id);
-            self.read_machine_of(id, &fill_json(&settings), now_ms);
         }
         true
     }

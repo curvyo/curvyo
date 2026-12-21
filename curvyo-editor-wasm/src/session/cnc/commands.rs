@@ -114,6 +114,7 @@ impl Session {
             values: active.copy.values.clone(),
             shape: curvyo_library_core::MachineShape::default(),
             points: curvyo_library_core::ReferencePoints::default(),
+            travel_taken: None,
             fixture_sets: Vec::new(),
         };
         let id = profile.id.clone();
