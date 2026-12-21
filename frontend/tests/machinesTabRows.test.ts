@@ -53,7 +53,7 @@ async function renderTab(open: string[] = ["p0", "p1"], keep: string[] = ["p0", 
     ],
     follow: null,
   };
-  const props = { workbenches: { machines: { predefined: () => [], view, sizeApi: () => ({}) }, addPage: noop }, onReturnFocus: noop };
+  const props = { workbenches: { machines: { predefined: () => [], view }, addPage: noop }, onReturnFocus: noop };
   const element = react.createElement(tooltip.TooltipProvider as never, null, react.createElement(loaded.MachinesTab as never, props as never));
   return dom.renderToString(element as never);
 }

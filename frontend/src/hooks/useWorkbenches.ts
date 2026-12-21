@@ -426,11 +426,8 @@ export function useWorkbenches(editor: EditorSession) {
       probeEnd: (id: string) => void run((session) => session.machine_probe_end(id)),
       /** How many settings of `id` differ from the controller (the toggle's pending dot). */
       settingsChanged: (id: string) => getSession()?.machine_settings_changed(id) ?? 0,
-      /** A command on the session's Settings model; the machines view follows (the profile's own
-       * fields take what a read or write found). */
+      /** A command on the session's Settings model; the machines view follows. */
       withSession: run,
-      /** Read from machine (`specs/0174`): the controller's numbers as JSON, one step. */
-      readFromMachine: (id: string, json: string) => run((session) => session.read_machine_of(id, json, Date.now())) ?? false,
       duplicate: (id: string) => run((session) => session.duplicate_machine(id, randomBytes(), Date.now())) ?? "",
       /** Add head to laser machine `id` (`specs/qg91-machine-heads`): one step, whether it was added. */
       addHead: (id: string) => run((session) => session.add_machine_head(id, randomBytes(), Date.now())) ?? false,
@@ -443,15 +440,13 @@ export function useWorkbenches(editor: EditorSession) {
       /** The Connection group of laser machine `id`: a library write without a step; the notice. */
       setConnection: (id: string, address: string, port: string, baud: number) =>
         run((session) => session.set_machine_connection_of(id, address, port, baud, Date.now())) ?? "",
-      /** The size offer of laser machine `id` (`specs/0131`), read on every render. */
-      sizeApi: (id: string) => ({
-        sizeOffer: (x: number, y: number): [number, number] | null => {
-          const offer = getSession()?.machine_size_offer_of(id, x, y);
-          return offer !== undefined && offer.length === 2 ? [offer[0], offer[1]] : null;
-        },
-        sizeReported: (x: number, y: number): boolean => getSession()?.machine_size_reported_of(id, x, y) ?? false,
-        useSize: (x: number, y: number) => run((session) => session.use_machine_size_of(id, x, y, Date.now())) ?? false,
-      }),
+      /** The block "Differs from machine" of the active page (`id` empty) or of machine `id`
+       * from the controller's settings (`specs/cac8`), read on every render: nothing is sent. */
+      differences: (id: string, settingsJson: string) => getSession()?.machine_differences_json(id, settingsJson) ?? "null",
+      /** Take from machine on the active page (`id` empty) or machine `id`: one step, nothing is
+       * sent to the controller. Whether anything changed. */
+      takeFromMachine: (id: string, settingsJson: string) =>
+        run((session) => session.take_from_machine(id, settingsJson, Date.now())) ?? false,
       remove: (id: string) => run((session) => session.delete_machine(id)) ?? false,
       follow: () => run((session) => session.follow_machine()) ?? false,
       keep: () => {

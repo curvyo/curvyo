@@ -103,7 +103,7 @@ test("P1 2, P2 12: the Machines tab words a built-in's values and puts Add page 
     localStorage: { getItem: () => JSON.stringify(["c0", "c1"]), setItem: () => undefined },
   };
   const html = await render("/src/components/workbench/MachinesTab.tsx", "MachinesTab", {
-    workbenches: { machines: { predefined: () => [], view, sizeApi: () => ({}) }, addPage: noop },
+    workbenches: { machines: { predefined: () => [], view }, addPage: noop },
     onReturnFocus: noop,
   });
   assert.match(html, /Size<\/span><span[^>]*>600 × 400 mm/);

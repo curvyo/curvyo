@@ -19,6 +19,7 @@ import { fieldClass, GLYPH, iconButtonClass, SECTION_HEADING, SMALL_GLYPH } from
 import { CncSafeRange } from "@/components/panel/CncSafeRange";
 import { Tooltip } from "@/components/ui/tooltip";
 import { MachineBody } from "@/components/workbench/MachineBody";
+import { MachineDifferences } from "@/components/workbench/MachineDifferences";
 import { DuePill } from "@/components/workbench/MaintenanceGroup";
 import { HistoryFolds } from "@/lib/historyFolds";
 import { SafetyNoticesView } from "@/components/workbench/SafetyNoticesView";
@@ -75,11 +76,14 @@ export function MachineGroup({
   onOpenMachines: () => void;
   onReturnFocus: () => void;
 }) {
+  const section = useRef<HTMLElement>(null);
+  /** Focus after Take from machine: the profile button, as after Reset from profile. */
+  const focusProfile = () => section.current?.querySelector<HTMLElement>("[data-machine-profile] button")?.focus();
   return (
-    <section aria-label="Machine" className="flex flex-col gap-1">
+    <section ref={section} aria-label="Machine" className="flex flex-col gap-1">
       <h3 className={SECTION_HEADING}>Machine</h3>
       <div className="flex items-center gap-1">
-        <div className="min-w-0 flex-1">
+        <div data-machine-profile="" className="min-w-0 flex-1">
           <InlinePickList
             label={picker.name}
             className={PICK}
@@ -198,6 +202,7 @@ export function MachineGroup({
           </Tooltip>
         </div>
       ) : null}
+      <MachineDifferences machineId="" profileId={picker.id} address={picker.address ?? ""} place="page" workbenches={workbenches} onFocusTarget={focusProfile} />
       {picker.state === "differs" ? (
         <div className="flex items-center justify-between gap-2 text-xs text-[var(--panel-muted-fg)]">
           <span>Differs from profile</span>

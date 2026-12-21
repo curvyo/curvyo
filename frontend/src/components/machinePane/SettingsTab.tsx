@@ -7,6 +7,7 @@ import { Fragment, useEffect, useRef } from "react";
 
 import { ProgramGroup } from "@/components/machinePane/ProgramGroup";
 import { SettingRowView } from "@/components/machinePane/SettingRows";
+import { MachineDifferences } from "@/components/workbench/MachineDifferences";
 import { Button } from "@/components/ui/button";
 import { AlertLine } from "@/components/ui/notice";
 import { SECTION_HEADING } from "@/components/ui/looks";
@@ -164,6 +165,16 @@ export function SettingsTab({
         >
           Save settings to a file…
         </Button>
+      </div>
+      <div className="shrink-0 px-3">
+        <MachineDifferences
+          machineId={row.id}
+          profileId={row.id}
+          address={address}
+          place="settings"
+          workbenches={workbenches}
+          onFocusTarget={() => read.current?.focus()}
+        />
       </div>
       {view.member ? (
         <p className="flex shrink-0 items-center gap-1 px-3 pt-2 text-xs text-[var(--panel-muted-fg)]">

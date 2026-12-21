@@ -4,6 +4,7 @@ import { RAIL_FREE_LEFT_PX } from "@/lib/guideText";
 import { usePlaceOn } from "@/hooks/usePlaceOn";
 import { useSketch } from "@/hooks/useSketch";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { DifferenceStatus } from "@/components/workbench/MachineDifferences";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Canvas } from "@/components/Canvas";
@@ -693,6 +694,8 @@ function Editor() {
     // component that renders one without it throws (`frontend/tests/tooltipProvider.test.ts`).
     <TooltipProvider>
     <div className="flex h-screen w-screen flex-col overflow-clip" data-scroll-lock="">
+      {/* The one polite line of the block "Differs from machine" (`specs/cac8` UX 8). */}
+      <DifferenceStatus />
       <div className="flex min-h-0 flex-1">
         {/* The canvas area: the drawing, and the font preview beside it or over it
          * (`specs/0077-font-preview`). */}

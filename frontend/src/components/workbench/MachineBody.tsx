@@ -17,7 +17,6 @@ import { ConnectorAddons } from "@/components/workbench/ConnectorAddons";
 import { HeadsGroup } from "@/components/workbench/HeadsGroup";
 import { MaintenanceGroup, MaintenanceNote } from "@/components/workbench/MaintenanceGroup";
 import { MachinePaneToggle } from "@/components/workbench/MachinePaneToggle";
-import { MachineSizeOffer } from "@/components/workbench/MachineSizeOffer";
 import { MotionGroup } from "@/components/workbench/MotionGroup";
 import { ARM_TRASH, ARM_ZONE, type DeleteArm } from "@/hooks/useDeleteArm";
 import { useAddonsSlot } from "@/hooks/useLinkEntry";
@@ -486,7 +485,6 @@ export function MachineBody({
    * 2026-12 P2 12). */
   onAddPage: () => void;
 }) {
-  const number = (key: string) => Number(row.fields.find((f) => f.key === key)?.value ?? "0");
   const addons = useAddonsSlot(row.id);
   return (
     // One 228 px body column (UX review 2026-12 P2 11): pairs 112 + 4 + 112, a work area's Name
@@ -512,18 +510,6 @@ export function MachineBody({
           ) : (
             <FieldView row={row} field={line.fields[0]} width={228} workbenches={workbenches} onReturnFocus={onReturnFocus} />
           )}
-          {line.fields.some((f) => f.key === "height") && row.connection ? (
-            <MachineSizeOffer
-              profileId={row.id}
-              address={row.connection.connector_address.trim()}
-              unit="mm"
-              api={workbenches.machines.sizeApi(row.id)}
-              width={number("width")}
-              height={number("height")}
-              onFocusProfile={() => {}}
-              onUsed={() => {}}
-            />
-          ) : null}
         </div>
       ))}
       {row.heads ? (
