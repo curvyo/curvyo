@@ -15,7 +15,7 @@ use crate::oidc::{DiscoveryFailure, Ready};
 use crate::oidc_http::{CALL_TIMEOUT, HttpError, Transport};
 use crate::public_url::PublicUrl;
 
-/// A provider that failed is tried again by a sign-in start after this long.
+/// A provider that failed is tried again by a cached read (`Look::Cached`) after this long.
 const RETRY_AFTER: Duration = Duration::from_secs(10);
 
 /// Where a provider is in its discovery.
