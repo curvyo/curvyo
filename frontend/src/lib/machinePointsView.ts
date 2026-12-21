@@ -146,6 +146,11 @@ export function goFailure(name: string, words: string): string {
   return `Go to ${name} stopped: ${text}.`;
 }
 
+/** A failure of Go to position: it shows in the Move section, not under the points. */
+export function isPositionFailure(text: string | null): boolean {
+  return text?.startsWith("Go to position stopped") === true;
+}
+
 /** The sentence of a write that did not go out. */
 export function writeFailure(key: string, outcome: { result: string; text?: string }): string | null {
   switch (outcome.result) {
