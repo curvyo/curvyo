@@ -129,6 +129,15 @@ and Take writes only the page copy, as 0131 does.
 all exist. Values reported by the controller are never machine config (bkdk C7). Slice 2 needs no code beyond MS1,
 since `SettingsWritten` already feeds the stored values, so **slices 1 and 2 are one PR**.
 
+**2026-12-21 (implementer, review fixes).** (a) A `$30` below the spindle minimum is skipped by Take, not clamped:
+a row that Take cannot clear would break criterion 2 ("no row is left after Take"), so no row is shown for it either.
+(b) A smaller Z travel pulls the safe height and the change height down with it (MS3), so the block shows "Safe
+height" and "Change height" rows next to "Z travel" whenever the take moves them, in the same text style
+("30 -> 8 mm"). (c) The shared comparison (`lengths_apart`, `sizes_apart`, `area_after`) lives in
+`curvyo-document-core` next to `PRESET_MATCH_TOLERANCE`; each family keeps its own take and differences.
+(d) The CNC read input holds the profile's own unit types (`FeedMmMin`, `AccelMmS2`, `Rpm`, `Length`); the session
+converts and rounds the controller's numbers once, so what no profile value can hold is "not reported".
+
 **MS7: Slice 4 is a second record in bkdk 1b's store.**
 - **Store.** `tool-table.json` sits beside `machine-config.json` and uses the same store code in `-io`: one type
   instantiated for two records, with a separate `base` per record.
