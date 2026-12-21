@@ -35,7 +35,7 @@ fn s1b_c13_cnc_without_answers_is_format_14_without_a_shape_key() {
     let t = text(&user());
     assert!(t.contains("\"format_version\": 14"), "{t}");
     assert!(!t.contains("shape"));
-    assert_eq!(RECORD_FORMAT_VERSION, 19);
+    assert_eq!(RECORD_FORMAT_VERSION, 20);
     let back = read(&t).unwrap();
     assert!(back.shape.is_empty());
     assert_eq!(text(&back), t);
@@ -72,7 +72,7 @@ fn s1b_c13_cnc_answers_round_trip_in_every_spelling() {
     );
     // a build that does not know format 18 skips it as newer
     assert_eq!(
-        read(&t.replace("\"format_version\": 15", "\"format_version\": 20")),
+        read(&t.replace("\"format_version\": 15", "\"format_version\": 21")),
         Err(RecordError::Newer)
     );
     // only "unknown" answers still make a record with answers (the maker said it)

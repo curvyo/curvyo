@@ -229,7 +229,7 @@ pub use manufacturing::{
     MOTORISED_Z_ON_COMMIT_LABEL, ManufacturingError, ManufacturingSnapshot, NewOutputPage,
     PICK_PROFILE_COMMIT_LABEL, PageAnchor, PageCorner, PlacementSnapshot, ProfileChange,
     ProfileSets, RESET_PROFILE_COMMIT_LABEL, SAVE_AS_PROFILE_COMMIT_LABEL,
-    USE_MACHINE_SIZE_COMMIT_LABEL,
+    TAKE_FROM_MACHINE_COMMIT_LABEL, USE_MACHINE_SIZE_COMMIT_LABEL,
 };
 pub use manufacturing_fixture_commands::{
     ADD_CLAMP_COMMIT_LABEL, ADD_GRID_COMMIT_LABEL, ADD_HOLDER_COMMIT_LABEL, ADD_SCREW_COMMIT_LABEL,
@@ -434,7 +434,7 @@ pub use document::{CURRENT_FORMAT_VERSION, Document, DocumentVersion};
 pub use document_background::{BackgroundPaint, DocumentBackground};
 pub use document_presets::{
     DocumentPreset, PRESET_MATCH_TOLERANCE, PresetError, PresetGroup, PresetList, PresetReason,
-    PresetSubject, checked_name,
+    PresetSubject, area_after, checked_name, lengths_apart, sizes_apart,
 };
 pub use document_size::{
     DocumentSizeError, MAX_DOCUMENT_MM, MIN_DOCUMENT_MM, validated_document_side,

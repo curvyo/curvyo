@@ -177,7 +177,7 @@ pub fn check_rows(rows: &[SettingWrite]) -> Result<(), SettingError> {
 
 impl ControllerSettings {
     /// What the typed subset of the table holds: laser mode, `$30`, travel, rates, accelerations
-    /// (the one parse the profile's fill rule and the table share, `specs/0174` J13).
+    /// (the one parse the profile's take and the table share, `specs/0174` J13).
     #[must_use]
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // clamped just before
     pub fn from_table(table: &SettingsTable) -> Self {

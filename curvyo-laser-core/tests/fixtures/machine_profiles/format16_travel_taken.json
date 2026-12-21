@@ -1,0 +1,34 @@
+{
+  "format_version": 16,
+  "id": "6f1c2a4e-9b3d-4c1a-8e2f-0a1b2c3d4e5f",
+  "kind": "laser",
+  "modified": 0,
+  "name": "Ortur LM3",
+  "work_area_mm": {
+    "width": 400.0,
+    "height": 300.0
+  },
+  "origin": "bottom_left",
+  "max_feed_mm_per_min": 6000,
+  "max_power": 1000,
+  "laser_mode": true,
+  "motorised_z": false,
+  "air_assist": false,
+  "output_format": "grbl",
+  "default_power_pct": 10.0,
+  "default_speed_mm_min": 1000,
+  "focus_pulse": false,
+  "focus_pulse_power_permille": 10,
+  "focus_pulse_length_ms": 300,
+  "heads": [],
+  "travel_taken_mm": [
+    300.0,
+    400.0
+  ],
+  "connection": {
+    "connector_address": "",
+    "controller_port": "",
+    "baud_rate": 115200
+  },
+  "fixture_sets": []
+}

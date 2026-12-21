@@ -35,8 +35,6 @@ mod acceptance_0118_2d_tester;
 mod acceptance_0121_tester;
 #[path = "acceptance_0123_tester.rs"]
 mod acceptance_0123_tester;
-#[path = "acceptance_0131_tester.rs"]
-mod acceptance_0131_tester;
 #[path = "acceptance_0135_slice2_tester.rs"]
 mod acceptance_0135_slice2_tester;
 #[path = "acceptance_0135_tester.rs"]
@@ -69,6 +67,8 @@ mod acceptance_3q0n_s12_tester;
 mod acceptance_3q0n_s1b_tester;
 #[path = "acceptance_3q0n_s3_tester.rs"]
 mod acceptance_3q0n_s3_tester;
+#[path = "acceptance_cac8_tester.rs"]
+mod acceptance_cac8_tester;
 #[path = "acceptance_cb8k_tester.rs"]
 mod acceptance_cb8k_tester;
 #[path = "acceptance_qg91_tester.rs"]
@@ -109,14 +109,14 @@ mod laser_output_goldens;
 mod lbrn2_read;
 #[path = "machine_addons_qg91.rs"]
 mod machine_addons_qg91;
+#[path = "machine_differences_cac8.rs"]
+mod machine_differences_cac8;
 #[path = "machine_heads_qg91.rs"]
 mod machine_heads_qg91;
 #[path = "machine_heads_watts_qg91.rs"]
 mod machine_heads_watts_qg91;
 #[path = "machine_profile_records.rs"]
 mod machine_profile_records;
-#[path = "machine_size_offer_0131.rs"]
-mod machine_size_offer_0131;
 #[path = "material_pick_0146.rs"]
 mod material_pick_0146;
 #[path = "material_records_v2.rs"]

@@ -182,7 +182,9 @@ pub enum MachineStep {
 }
 
 impl MachineStep {
-    const fn label(self) -> &'static str {
+    /// The commit label of the step.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
         match self {
             Self::Edit => EDIT_MACHINE_COMMIT_LABEL,
             Self::Add => ADD_MACHINE_COMMIT_LABEL,

@@ -17,6 +17,51 @@ use crate::units::{DocumentSize, Length, Tolerance};
 /// the selected state and of the "no two presets alike" rule.
 pub const PRESET_MATCH_TOLERANCE: Tolerance = Tolerance::from_mm(0.01);
 
+/// Whether two lengths differ by more than [`PRESET_MATCH_TOLERANCE`].
+#[must_use]
+pub fn lengths_apart(a: Length, b: Length) -> bool {
+    (a.as_mm() - b.as_mm()).abs() > PRESET_MATCH_TOLERANCE.as_mm()
+}
+
+/// Whether two sizes differ on either side by more than [`PRESET_MATCH_TOLERANCE`].
+#[must_use]
+pub fn sizes_apart(a: DocumentSize, b: DocumentSize) -> bool {
+    lengths_apart(a.width, b.width) || lengths_apart(a.height, b.height)
+}
+
+/// The work area after a take of the controller's `travel` (`specs/cac8` MS3), and whether it
+/// followed the travel: a following area (no travel `taken` before, or equal to `area`) becomes
+/// the travel; an own one keeps each side, capped at the travel.
+#[must_use]
+pub fn area_after(
+    area: DocumentSize,
+    taken: Option<DocumentSize>,
+    travel: DocumentSize,
+) -> (DocumentSize, bool) {
+    if taken.is_none_or(|taken| !sizes_apart(taken, area)) {
+        let next = if sizes_apart(area, travel) {
+            travel
+        } else {
+            area
+        };
+        return (next, true);
+    }
+    let cap = |side: Length, limit: Length| {
+        if side.as_mm() - limit.as_mm() > PRESET_MATCH_TOLERANCE.as_mm() {
+            limit
+        } else {
+            side
+        }
+    };
+    (
+        DocumentSize::new(
+            cap(area.width, travel.width),
+            cap(area.height, travel.height),
+        ),
+        false,
+    )
+}
+
 /// The longest preset name, in characters.
 const MAX_NAME_CHARS: usize = 24;
 

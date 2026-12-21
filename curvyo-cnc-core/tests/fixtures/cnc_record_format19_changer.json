@@ -1,0 +1,76 @@
+{
+  "format_version": 19,
+  "id": "0b5f6c2e-9d4a-4c1b-8e7f-1a2b3c4d5e6f",
+  "kind": "cnc",
+  "modified": 1700000000000,
+  "name": "My router",
+  "output_format": "grbl",
+  "work_area_mm": {
+    "width": 300.0,
+    "height": 300.0
+  },
+  "z_travel_mm": 60.0,
+  "spindle_min_rpm": 0,
+  "spindle_max_rpm": 12000,
+  "max_rate_mm_min": [
+    500.0,
+    500.0,
+    500.0
+  ],
+  "acceleration_mm_s2": [
+    10.0,
+    10.0,
+    10.0
+  ],
+  "safe_height_mm": 5.0,
+  "connection": {
+    "connector_address": "",
+    "controller_port": "",
+    "baud_rate": 115200
+  },
+  "fixture_sets": [],
+  "change_height_mm": 30.0,
+  "spin_up_s": 3.0,
+  "probe": false,
+  "probe_plate_mm": 10.0,
+  "probe_feed_mm_min": 50.0,
+  "probe_distance_mm": 25.0,
+  "changer": {
+    "drawbar_dwell_s": 1.5,
+    "drawbar_word": "M8",
+    "max_probe_travel_mm": 55.0,
+    "path": "written",
+    "pockets": [
+      {
+        "at_mm": [
+          -100.0,
+          -20.0
+        ],
+        "pick_z_mm": -30.0,
+        "tool": 1
+      },
+      {
+        "at_mm": [
+          -120.0,
+          -20.0
+        ],
+        "pick_z_mm": -30.0,
+        "tool": 2
+      }
+    ],
+    "probe_feed_mm_min": 50.0,
+    "route_mm": [
+      [
+        -60.0,
+        -10.0
+      ]
+    ],
+    "safe_z_mm": -5.0,
+    "sensor_at_mm": [
+      -30.0,
+      -40.0
+    ],
+    "sensor_top_z_mm": -50.0,
+    "spin_down_s": 3.0
+  }
+}

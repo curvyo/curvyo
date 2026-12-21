@@ -67,7 +67,7 @@ fn c11_a_build_that_does_not_know_the_format_skips_and_never_overwrites() {
     // its own. Modelled with the one after this build's: it is `Newer`, never read, never shown.
     let text = with_heads(20);
     assert!(text.contains("\"format_version\": 11"));
-    let beyond = text.replacen("\"format_version\": 11", "\"format_version\": 16", 1);
+    let beyond = text.replacen("\"format_version\": 11", "\"format_version\": 17", 1);
     assert_eq!(
         read_record(&record_file_name(ID), &beyond),
         Err(RecordError::Newer)

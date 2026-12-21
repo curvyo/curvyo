@@ -90,6 +90,10 @@ pub struct CncProfile {
     /// The named points of the machine (record format 17): on the record only, never copied to a
     /// page (`specs/3q0n` slice 4c).
     pub points: curvyo_library_core::ReferencePoints,
+    /// The travel the last Take from machine put into the profile (record format 20): on the
+    /// record only, never copied to a page, and kept out of `CncValues` so a page does not
+    /// differ from its profile by it (`specs/cac8` MS3).
+    pub travel_taken: Option<DocumentSize>,
     /// The named fixture sets, as a laser profile holds them (`specs/0161-cnc-output` criterion
     /// 22, ADR 0060); never on a built-in.
     pub fixture_sets: Vec<curvyo_document_core::FixtureSetRecord>,

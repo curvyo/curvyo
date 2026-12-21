@@ -170,7 +170,7 @@ fn laser_record_11_round_trips_a_heads_spot() {
             "{bad}"
         );
     }
-    let newer = text.replacen("\"format_version\": 11", "\"format_version\": 16", 1);
+    let newer = text.replacen("\"format_version\": 11", "\"format_version\": 17", 1);
     assert_eq!(read_record(&name, &newer), Err(RecordError::Newer));
 }
 

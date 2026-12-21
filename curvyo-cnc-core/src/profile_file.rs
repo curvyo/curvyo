@@ -10,11 +10,13 @@ use curvyo_library_core::{
 use serde::{Deserialize, Serialize};
 
 use crate::gcode::OutputFormat;
-use crate::profile::{CncProfile, CncValues};
+use crate::profile::{CncProfile, CncValues, WORK_AREA_MM};
 use crate::tool_change::ToolChange;
 use crate::units::{AccelMmS2, FeedMmMin, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
 
-/// The record format this build reads up to: 19 adds `changer`, the tool changer (`specs/3q0n`
+/// The record format this build reads up to: 20 adds `travel_taken_mm`, the travel `[x, y]` the
+/// last Take from machine put into the profile (`specs/cac8` MS3), written only when set (otherwise
+/// as 19 or below) and damaged below 20. 19 adds `changer`, the tool changer (`specs/3q0n`
 /// slice 9, ADR qyhc), written only when there is one (otherwise as 18 or below) and damaged below
 /// 19. 18 adds `change_setup`, the tool-change description
 /// (`specs/3q0n` slice 7, ADR 5r7c), written only when there is one (otherwise as 17 or below) and
@@ -31,7 +33,9 @@ use crate::units::{AccelMmS2, FeedMmMin, PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
 /// `specs/hhhm-cnc-materials` criterion 10, `adrs.md` MR9; 12 added the dialects' output formats,
 /// `specs/0161-cnc-output` criterion 93, `adrs.md` CN38; 11 added the tool change and probe
 /// values, 10 the fixture sets; ADR 0097 §4: a family's version moves on its own).
-pub const RECORD_FORMAT_VERSION: u64 = 19;
+pub const RECORD_FORMAT_VERSION: u64 = 20;
+/// The record format of the travel last taken from the machine.
+const TRAVEL_FORMAT: u64 = 20;
 /// The record format of the tool-change description.
 const SETUP_FORMAT: u64 = 18;
 const CHANGER_FORMAT: u64 = 19;
@@ -124,6 +128,9 @@ struct RecordJson {
     /// From format 19 on, written when there is a changer (`specs/3q0n` slice 9).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     changer: Option<serde_json::Value>,
+    /// From format 20 on, written when set: the travel last taken from the machine, in mm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    travel_taken_mm: Option<[f64; 2]>,
     /// From format 16 on, written when not empty (ADR hg07).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     program_header: Option<Vec<String>>,
@@ -275,6 +282,17 @@ pub fn read_record(
             curvyo_library_core::ReferencePoints::read(list).ok_or(RecordError::Damaged)?
         }
     };
+    let travel_taken = match json.travel_taken_mm {
+        None => None,
+        Some(_) if version < TRAVEL_FORMAT => return Err(RecordError::Damaged),
+        Some([x, y]) => {
+            let side = |mm: f64| mm.is_finite() && (WORK_AREA_MM.0..=WORK_AREA_MM.1).contains(&mm);
+            if !side(x) || !side(y) {
+                return Err(RecordError::Damaged);
+            }
+            Some(DocumentSize::from_mm(x, y))
+        }
+    };
     let (id, modified, values) = values_of(json, version).ok_or(RecordError::Damaged)?;
     Ok(CncProfile {
         id,
@@ -282,6 +300,7 @@ pub fn read_record(
         values,
         shape,
         points,
+        travel_taken,
         fixture_sets,
     })
 }
@@ -292,8 +311,10 @@ pub fn read_record(
 pub fn write_record(profile: &CncProfile, write_sets: WriteSets) -> String {
     let v = &profile.values;
     pretty(&RecordJson {
-        format_version: if v.changer.is_some() {
-            RECORD_FORMAT_VERSION
+        format_version: if profile.travel_taken.is_some() {
+            TRAVEL_FORMAT
+        } else if v.changer.is_some() {
+            CHANGER_FORMAT
         } else if v.change_setup.is_some() {
             SETUP_FORMAT
         } else if !profile.points.is_empty() {
@@ -339,6 +360,9 @@ pub fn write_record(profile: &CncProfile, write_sets: WriteSets) -> String {
             .as_ref()
             .map(crate::change_setup_file::write_setup),
         changer: v.changer.as_deref().map(crate::changer_file::write_changer),
+        travel_taken_mm: profile
+            .travel_taken
+            .map(|travel| [travel.width.as_mm(), travel.height.as_mm()]),
         program_header: (!v.program.header.is_empty()).then(|| v.program.header.clone()),
         program_footer: (!v.program.footer.is_empty()).then(|| v.program.footer.clone()),
     })

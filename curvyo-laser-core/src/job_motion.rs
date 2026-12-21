@@ -279,7 +279,7 @@ mod tests {
     #[test]
     fn the_limits_follow_the_profile_values_read_from_the_machine() {
         use crate::machine_profile::MachineProfile;
-        use crate::machine_profile_read::{ReadValues, take_read};
+        use crate::machine_profile_read::{ReadValues, take_from_machine};
         let mut p = MachineProfile::generic_laser();
         let ortur = ReadValues {
             rapid_x: Some(20040.0),
@@ -288,7 +288,7 @@ mod tests {
             acceleration_y: Some(1800.0),
             ..ReadValues::default()
         };
-        take_read(&mut p, &ortur);
+        take_from_machine(&mut p, &ortur);
         let l = Limits::of_profile(&p.values);
         assert_eq!((l.rapid_x.get(), l.accel_y.get()), (20040, 1800));
         let t = planned_seconds(&[stroke(0, 0, 100_000, 0, true, 1_000)], &l);
@@ -300,7 +300,7 @@ mod tests {
             acceleration_y: Some(400.0),
             ..ReadValues::default()
         };
-        take_read(&mut p, &grbl11);
+        take_from_machine(&mut p, &grbl11);
         let l = Limits::of_profile(&p.values);
         assert_eq!((l.rapid_y.get(), l.accel_x.get()), (6000, 500));
         let t = planned_seconds(&[stroke(0, 0, 100_000, 0, true, 1_000)], &l);

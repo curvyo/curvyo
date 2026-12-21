@@ -153,7 +153,7 @@ fn s9_c01_the_record_holds_the_changer_as_format_19_and_reads_back() {
         Err(curvyo_cnc_core::RecordError::Damaged),
         "a changer below 19 is damaged"
     );
-    let newer = text.replace("\"format_version\": 19", "\"format_version\": 20");
+    let newer = text.replace("\"format_version\": 19", "\"format_version\": 21");
     assert_eq!(
         curvyo_cnc_core::read_record(&name, &newer, |_| Some(Vec::new())),
         Err(curvyo_cnc_core::RecordError::Newer)

@@ -221,6 +221,7 @@ const DOCUMENT_LEVEL_LABELS: &[&str] = &[
     "air_assist_on",
     "air_assist_off",
     "use_machine_size",
+    "take_from_machine",
     "set_fixture_material",
     "set_start_machine_origin",
     "set_start_head_position",

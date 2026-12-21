@@ -351,7 +351,7 @@ fn c22_the_key_in_a_format_3_record_damages_it_and_format_5_is_newer() {
     let v: Value = serde_json::from_str(&text).unwrap();
     // Format 8 is newer since `0150`.
     // Format 9 is newer since `0118` 2d (adrs P8).
-    assert_eq!(v["format_version"], 16);
+    assert_eq!(v["format_version"], 17);
     assert_eq!(
         read_record(&file_name_of(&text), &text).unwrap_err(),
         RecordError::Newer

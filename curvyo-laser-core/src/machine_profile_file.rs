@@ -22,10 +22,12 @@ use crate::material::PowerPercent;
 use crate::record_envelope::{EnvelopeError, open, pretty, record_id};
 use values::{
     addon_values, default_values, focus_values, head_values, names, output_values,
-    power_test_values, read_marks,
+    power_test_values, read_marks, travel_values,
 };
 
-/// The record format this build reads up to: 14 adds `points`, the named points of the machine
+/// The record format this build reads up to: 16 adds `travel_taken_mm`, the travel `[x, y]` the
+/// last Take from machine put into the profile (`specs/cac8` MS3), written only when set (otherwise
+/// the record is written as 15 or below as before) and damaged below 16. 14 adds `points`, the named points of the machine
 /// in machine millimetres (`specs/3q0n` slice 4c, ADR sznq), written only when there are points
 /// (otherwise the record is written as 13, 12 or 11 as before) and damaged in an older record.
 /// 13 adds `program_header` and `program_footer`, the
@@ -53,8 +55,10 @@ use values::{
 /// home of a set: every set, fixture and job carries its record `id`, sets and fixtures carry
 /// `locked`, and a set has no `active`. Formats 5 to 7 are still read (the missing values at their
 /// defaults) and not rewritten on read; formats 1 to 4 are older and skipped (ADR 0060 §3).
-pub const RECORD_FORMAT_VERSION: u64 = 15;
-/// The record format of the power test results.
+pub const RECORD_FORMAT_VERSION: u64 = 16;
+/// The record format of the travel last taken from the machine.
+const RECORD_FORMAT_TRAVEL: u64 = 16;
+/// The record format of the power test results, the last one before the travel taken.
 const RECORD_FORMAT_POWER_TEST: u64 = 15;
 /// The record format of the named points: the last one before the power test.
 const RECORD_FORMAT_NO_POWER_TEST: u64 = 14;
@@ -181,6 +185,9 @@ struct RecordJson {
     /// Format 15 on, written when any reading exists: ten readings in watts, `null` for a gap.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     power_curve: Option<Vec<Option<f64>>>,
+    /// Format 16 on, written when set: the travel last taken from the machine, `[x, y]` in mm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    travel_taken_mm: Option<[f64; 2]>,
     /// Format 13 on, written when not empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     program_header: Option<Vec<String>>,
@@ -263,6 +270,7 @@ pub fn read_record(file_name: &str, text: &str) -> Result<MachineProfile, Record
         }
     };
     let power_test = power_test_values(version, &record)?;
+    let travel_taken = travel_values(version, record.travel_taken_mm)?;
     let program = match (record.program_header.take(), record.program_footer.take()) {
         (None, None) => ProgramLines::default(),
         _ if version < RECORD_FORMAT_PROGRAM => return Err(RecordError::Damaged),
@@ -314,6 +322,7 @@ pub fn read_record(file_name: &str, text: &str) -> Result<MachineProfile, Record
         points,
         power_test,
         fixture_sets,
+        travel_taken,
         read_from_machine,
         entered_over_read,
     })
@@ -327,8 +336,10 @@ pub fn read_record(file_name: &str, text: &str) -> Result<MachineProfile, Record
 #[must_use]
 pub fn write_record(profile: &MachineProfile) -> String {
     let record = RecordJson {
-        format_version: if !profile.power_test.is_empty() {
-            RECORD_FORMAT_VERSION
+        format_version: if profile.travel_taken.is_some() {
+            RECORD_FORMAT_TRAVEL
+        } else if !profile.power_test.is_empty() {
+            RECORD_FORMAT_POWER_TEST
         } else if !profile.points.is_empty() {
             RECORD_FORMAT_NO_POWER_TEST
         } else if !profile.values.program.is_empty() {
@@ -376,6 +387,9 @@ pub fn write_record(profile: &MachineProfile) -> String {
             .iter()
             .any(Option::is_some)
             .then(|| profile.power_test.curve.to_vec()),
+        travel_taken_mm: profile
+            .travel_taken
+            .map(|travel| [travel.width.as_mm(), travel.height.as_mm()]),
         program_header: (!profile.values.program.header.is_empty())
             .then(|| profile.values.program.header.clone()),
         program_footer: (!profile.values.program.footer.is_empty())

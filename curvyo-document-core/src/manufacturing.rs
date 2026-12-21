@@ -71,8 +71,12 @@ pub const EDIT_PULSE_LENGTH_COMMIT_LABEL: &str = "edit_pulse_length";
 /// The label of the page picking another head of its machine (`specs/qg91-machine-heads`).
 pub const PICK_HEAD_COMMIT_LABEL: &str = "pick_head";
 
-/// The label of the copy and page taking the size the controller reports (`specs/0131`).
+/// The label of the copy and page taking the size the controller reports (`specs/0131`). No
+/// longer written since `specs/cac8`; the steps of older documents still carry it.
 pub const USE_MACHINE_SIZE_COMMIT_LABEL: &str = "use_machine_size";
+
+/// The label of the copy and page taking the values the controller reports (`specs/cac8`).
+pub const TAKE_FROM_MACHINE_COMMIT_LABEL: &str = "take_from_machine";
 
 /// Which change writes the machine profile copy; each is one history step with its own label.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,8 +111,8 @@ pub enum ProfileChange {
         /// The new state.
         on: bool,
     },
-    /// Use machine size: the work area the controller reports (`specs/0131`).
-    UseMachineSize,
+    /// Take from machine: the values the controller reports (`specs/cac8`).
+    TakeFromMachine,
     /// The Focus pulse switch, to `on` (`specs/0118` 35 a).
     FocusPulse {
         /// The new state.
@@ -141,7 +145,7 @@ impl ProfileChange {
             Self::MotorisedZ { on: false } => MOTORISED_Z_OFF_COMMIT_LABEL,
             Self::AirAssist { on: true } => AIR_ASSIST_ON_COMMIT_LABEL,
             Self::AirAssist { on: false } => AIR_ASSIST_OFF_COMMIT_LABEL,
-            Self::UseMachineSize => USE_MACHINE_SIZE_COMMIT_LABEL,
+            Self::TakeFromMachine => TAKE_FROM_MACHINE_COMMIT_LABEL,
             Self::FocusPulse { on: true } => FOCUS_PULSE_ON_COMMIT_LABEL,
             Self::FocusPulse { on: false } => FOCUS_PULSE_OFF_COMMIT_LABEL,
             Self::EditPulsePower => EDIT_PULSE_POWER_COMMIT_LABEL,

@@ -420,7 +420,7 @@ pub use machine_profile::{
     MachineProfile, OriginCorner, OutputFormat, PowerValue, ProfileValues, PulseMs, PulsePermille,
     clamp_acceleration, clamp_address, clamp_baud, clamp_default_power, clamp_default_speed,
     clamp_feed, clamp_name, clamp_port, clamp_power, clamp_rapid, clamp_work_area, clamp_work_side,
-    edit_max_feed, grouped, is_valid_work_side, machine_size_offer, save_as_name,
+    edit_max_feed, grouped, is_valid_work_side, save_as_name,
 };
 pub use machine_profile_addons::{
     Addon, AddonError, AirPump, AnalogOutput, Drive, FlowPercent, HookAddonId, MAX_ADDONS,
@@ -435,7 +435,9 @@ pub use machine_profile_file::{
 };
 pub use machine_profile_heads::{Head, HeadError, MAX_HEADS, OpticalPower, add_head};
 pub use machine_profile_pulse::{clamp_pulse_length, clamp_pulse_power};
-pub use machine_profile_read::{ReadField, ReadOutcome, ReadValues, take_read};
+pub use machine_profile_read::{
+    Amount, Difference, ReadField, ReadOutcome, ReadValues, differences, take_from_machine,
+};
 pub use machine_profile_sets::{
     MAX_RECORD_FIXTURES, MAX_RECORD_JOBS, MAX_RECORD_SETS, MAX_RECORD_SLOTS, MAX_RECORD_TARGETS,
     read_fixture_sets, write_fixture_sets,
