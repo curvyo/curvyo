@@ -2,6 +2,8 @@
 //! the state each operation's numbers are in through the laser rule, and the writes of Use
 //! material, Own numbers, Edit settings and Reset to material, each one step.
 
+use std::collections::HashMap;
+
 use curvyo_document_core::{NodeId, OperationSnapshot, SettingsStep, SettingsWrite};
 use curvyo_laser_core::library::Material;
 use curvyo_laser_core::operations::OperationKind;
@@ -107,22 +109,39 @@ impl Session {
     /// The operation `id` of the active laser page with its settings, `None` for another page, a
     /// grid row or an unknown kind (those have no settings line).
     pub(in crate::session) fn settings_target(&self, id: NodeId) -> Option<SettingsTarget> {
-        let active = self.active_operations()?;
-        let op = active.operations.iter().find(|op| op.id == id)?;
-        if op.grid {
-            return None;
-        }
-        let kind = OperationKind::parse(op.kind.as_deref()?)?;
-        let read = operation_read(op, kind, self.active_defaults());
+        self.settings_targets(&[id]).pop()
+    }
+
+    /// [`Self::settings_target`] of each of `ids` in their order, the page's operations, copy and
+    /// profile read once for all of them (a read per operation made a view of 145 rows take
+    /// 100 ms).
+    pub(in crate::session) fn settings_targets(&self, ids: &[NodeId]) -> Vec<SettingsTarget> {
+        let Some(active) = self.active_operations() else {
+            return Vec::new();
+        };
+        let by_id: HashMap<NodeId, &OperationSnapshot> =
+            active.operations.iter().map(|op| (op.id, op)).collect();
+        let defaults = self.active_defaults();
         let profile = self.active_profile_id().unwrap_or_default();
-        let state = resolve(&read, kind, self.materials.library().reads(), &profile);
-        Some(SettingsTarget {
-            id,
-            name: op.name.clone(),
-            kind,
-            read,
-            state,
-        })
+        let library = self.materials.library().reads();
+        ids.iter()
+            .filter_map(|id| {
+                let op = by_id.get(id)?;
+                if op.grid {
+                    return None;
+                }
+                let kind = OperationKind::parse(op.kind.as_deref()?)?;
+                let read = operation_read(op, kind, defaults);
+                let state = resolve(&read, kind, library, &profile);
+                Some(SettingsTarget {
+                    id: *id,
+                    name: op.name.clone(),
+                    kind,
+                    read,
+                    state,
+                })
+            })
+            .collect()
     }
 
     /// The default pair of the active laser page's copy (`specs/0150` criterion 1), the built-in
@@ -171,7 +190,7 @@ impl Session {
         let profile = self.active_profile_id().unwrap_or_default();
         let mut writes = Vec::new();
         let mut skipped = Vec::new();
-        for target in ids.iter().filter_map(|&id| self.settings_target(id)) {
+        for target in self.settings_targets(ids) {
             match use_material(found, &profile, target.kind, &target.read) {
                 Ok(stored) => {
                     let set_w = set_watts(found, &profile, target.kind, PickKind::Best);
@@ -200,7 +219,7 @@ impl Session {
         let mut writes = Vec::new();
         let mut skipped: Vec<(String, &'static str)> = Vec::new();
         let mut material_name = String::new();
-        for target in ids.iter().filter_map(|&id| self.settings_target(id)) {
+        for target in self.settings_targets(ids) {
             let SettingsRead::Stored(stored) = &target.read else {
                 continue;
             };
@@ -237,8 +256,8 @@ impl Session {
     /// The writes of Own numbers for `ids`: the operations that point to a material or hold typed
     /// numbers, as [`use_own_numbers`] makes them.
     pub(super) fn own_number_writes(&self, ids: &[NodeId]) -> Vec<SettingsWrite> {
-        ids.iter()
-            .filter_map(|&id| self.settings_target(id))
+        self.settings_targets(ids)
+            .into_iter()
             .filter_map(|target| {
                 let stored = use_own_numbers(&target.read, &target.state, target.kind)?;
                 Some(SettingsWrite {

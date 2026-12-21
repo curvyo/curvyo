@@ -97,9 +97,8 @@ impl Session {
     pub(super) fn all_material_view(&self, pick: &[PickView]) -> Option<AllMaterialView> {
         let manufacturing = self.active_manufacturing()?;
         let targets: Vec<_> = self
-            .all_operation_ids()
+            .settings_targets(&self.all_operation_ids())
             .into_iter()
-            .filter_map(|id| self.settings_target(id))
             .filter(|target| matches!(target.read, SettingsRead::Stored(_)))
             .collect();
         let named = |id: &str| {
