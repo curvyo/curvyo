@@ -101,36 +101,38 @@ pub(crate) struct Parts<'t, 'a> {
 
 /// The thread links in effect of the objects that are written, as attribute values by object:
 /// stroke, then fill (criterion 82). A paint that is off has no colour in the file to carry the link.
+/// The links are read from the snapshots the tree holds, so the export reads the document once.
 fn thread_attributes(
     tree: &Tree<'_>,
     document: &Document,
     written: &[bool],
 ) -> std::collections::HashMap<curvyo_document_core::NodeId, [Option<String>; 2]> {
-    let ids: Vec<curvyo_document_core::NodeId> = (0..written.len())
-        .filter(|&i| written[i])
-        .filter_map(|i| tree.object(i).map(ObjectSnapshot::id))
-        .collect();
     let mut threads: std::collections::HashMap<_, [Option<String>; 2]> =
         std::collections::HashMap::new();
-    for (slot, paint) in [
-        curvyo_document_core::ThreadPaint::Stroke,
-        curvyo_document_core::ThreadPaint::Fill,
-    ]
-    .into_iter()
-    .enumerate()
+    for object in (0..written.len())
+        .filter(|&i| written[i])
+        .filter_map(|i| tree.object(i))
     {
-        for (id, link) in ids.iter().zip(document.thread_links(&ids, paint)) {
+        let style = object.style();
+        for (slot, paint, on) in [
+            (
+                0,
+                curvyo_document_core::ThreadPaint::Stroke,
+                style.stroke.enabled,
+            ),
+            (
+                1,
+                curvyo_document_core::ThreadPaint::Fill,
+                style.fill.paints_solid(),
+            ),
+        ] {
             // A paint that is off has no colour in the file to carry the link (criterion 82).
-            let on = tree
-                .index
-                .get(id)
-                .and_then(|at| tree.object(*at))
-                .is_some_and(|object| match paint {
-                    curvyo_document_core::ThreadPaint::Stroke => object.style().stroke.enabled,
-                    curvyo_document_core::ThreadPaint::Fill => object.style().fill.paints_solid(),
-                });
-            if let (Some(link), true) = (link, on) {
-                threads.entry(*id).or_default()[slot] = Some(crate::svg_thread::encode(&link));
+            if !on {
+                continue;
+            }
+            if let Some(link) = document.thread_link_of(object, paint) {
+                threads.entry(object.id()).or_default()[slot] =
+                    Some(crate::svg_thread::encode(&link));
             }
         }
     }
