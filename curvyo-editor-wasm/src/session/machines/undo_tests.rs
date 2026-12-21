@@ -244,3 +244,42 @@ fn an_undo_after_the_record_changed_elsewhere_leaves_it_with_a_notice() {
     assert!(result.notice.contains("changed since"), "{}", result.notice);
     assert_eq!(s.machine_record_text(&id), kept);
 }
+
+/// A page the document refuses (`specs/cac8` architect A3): no step, the records go back, `false`.
+#[test]
+fn a_refused_page_write_makes_no_step_and_puts_the_records_back() {
+    use curvyo_document_core::{
+        DocumentSize, MachineStep, NodeId, PageAnchor, PageContents, PageCorner,
+    };
+
+    let mut s = page("curvyo.cnc");
+    let id = s
+        .duplicate_machine("generic-grbl-router", [7; 16], 1)
+        .unwrap();
+    let before = field(&s, &id, "z_travel_mm");
+    let steps = s.undo_len();
+    let refused = super::undo::PageWrite {
+        id: NodeId::NONE,
+        map: curvyo_document_core::FixtureParams::new(),
+        size: DocumentSize::from_mm(100.0, 100.0),
+        anchor: PageAnchor::Corner(PageCorner {
+            right: false,
+            bottom: false,
+        }),
+        contents: PageContents::default(),
+    };
+    let _ = writes(&mut s);
+    let written = s.machine_step_with(MachineStep::Edit, None, &[refused], |this| {
+        assert!(
+            this.edit_machine_record(&id, "z_travel_mm", "80", 2)
+                .is_ok()
+        );
+    });
+    assert!(!written, "the page was refused");
+    assert_eq!(s.undo_len(), steps, "no step");
+    assert_eq!(
+        field(&s, &id, "z_travel_mm"),
+        before,
+        "the record is as it was"
+    );
+}

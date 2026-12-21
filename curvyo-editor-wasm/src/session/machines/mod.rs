@@ -5,6 +5,7 @@
 mod addons;
 mod block;
 mod connection;
+mod difference_rows;
 mod edit;
 mod fields;
 mod heads;
@@ -12,6 +13,9 @@ mod hidden;
 #[cfg(test)]
 mod hidden_tests;
 pub(super) mod program;
+mod read_input;
+mod take;
+mod take_subject;
 #[cfg(test)]
 mod tests;
 mod undo;

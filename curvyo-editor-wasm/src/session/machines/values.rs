@@ -3,8 +3,8 @@
 
 use curvyo_document_core::{DocumentSize, Length};
 use curvyo_laser_core::{
-    MachineProfile, OriginCorner, ReadField, ReadValues, clamp_default_power, clamp_default_speed,
-    clamp_power, clamp_work_area, edit_max_feed,
+    MachineProfile, OriginCorner, ReadField, clamp_default_power, clamp_default_speed, clamp_power,
+    clamp_work_area, edit_max_feed,
 };
 
 /// The typed number of `text`, thousands commas allowed.
@@ -125,16 +125,6 @@ pub(super) fn edit_laser(
             v.focus_pulse.length = limited.value;
             limited.notice
         }
-        // Use machine size (`specs/0131` criterion 2 in the Machines tab): "W×H" in mm.
-        "work_area" => {
-            let (w, h) = text.split_once('x').ok_or_else(String::new)?;
-            let area = clamp_work_area(DocumentSize::new(
-                Length::from_mm(typed(w)?),
-                Length::from_mm(typed(h)?),
-            ));
-            p.work_area = area.value;
-            area.notice
-        }
         "rapid_x" | "rapid_y" => {
             let limited = curvyo_laser_core::clamp_rapid(typed(text)?).ok_or_else(String::new)?;
             *(if key == "rapid_x" {
@@ -155,10 +145,10 @@ pub(super) fn edit_laser(
             *slot = Some(limited.value);
             limited.notice
         }
-        // Read from machine (`specs/0174`): the controller's numbers as JSON, taken by core.
-        "read_from_machine" => {
-            let read: ReadValues = serde_json::from_str(text).map_err(|_| String::new())?;
-            curvyo_laser_core::take_read(&mut p, &read);
+        // Take from machine (`specs/cac8`): the controller's settings as JSON, taken by core.
+        "take_from_machine" => {
+            let settings = super::read_input::reported(text).ok_or_else(String::new)?;
+            curvyo_laser_core::take_from_machine(&mut p, &super::read_input::laser_read(&settings));
             return Ok((p, None));
         }
         _ => return Err(String::new()),
@@ -178,7 +168,7 @@ fn hand_field(key: &str) -> Option<ReadField> {
         "acceleration_y" => ReadField::AccelerationY,
         "laser_mode" => ReadField::LaserMode,
         "max_power" => ReadField::MaxPower,
-        "width" | "height" | "work_area" => ReadField::WorkArea,
+        "width" | "height" => ReadField::WorkArea,
         _ => return None,
     })
 }

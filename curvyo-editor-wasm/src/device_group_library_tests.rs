@@ -587,7 +587,7 @@ fn damaged_and_newer_texts_are_skipped_with_a_notice() {
         "{ not json".to_owned(),
         machine_text(P1, "ZQX-MACH-7731", 9).replacen(
             "\"format_version\": 11",
-            "\"format_version\": 16",
+            "\"format_version\": 17",
             1,
         ),
     ] {

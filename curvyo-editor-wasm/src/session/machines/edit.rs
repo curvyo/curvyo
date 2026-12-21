@@ -119,19 +119,9 @@ impl Session {
                 None
             }
             Family::Cnc => {
-                let mut p = self.user_cnc(id)?;
-                let values = super::values::edit_cnc(p.values.clone(), key, text)?;
-                if values == p.values {
+                if !self.edit_cnc_record(id, key, text, now_ms)? {
                     return Ok(None);
                 }
-                p.values = values;
-                p.modified = now_ms;
-                let write = LibraryWrite::Write {
-                    id: p.id.clone(),
-                    text: crate::session::cnc::write_record(&p),
-                };
-                self.manufacturing.cnc.put(p);
-                self.manufacturing.machine.queue(write);
                 None
             }
         };
@@ -154,6 +144,47 @@ impl Session {
             pages,
         });
         Ok(notice)
+    }
+
+    /// The CNC record `id` with the field `key` set from `text`, or with the controller's settings
+    /// taken (`take_from_machine`, `specs/cac8`; the travel taken lives on the record, so this is
+    /// no `edit_cnc` arm). Whether the record changed.
+    fn edit_cnc_record(
+        &mut self,
+        id: &str,
+        key: &str,
+        text: &str,
+        now_ms: i64,
+    ) -> Result<bool, String> {
+        let mut p = self.user_cnc(id)?;
+        let (values, taken) = if key == "take_from_machine" {
+            let settings = super::read_input::reported(text).ok_or_else(String::new)?;
+            let (mut values, mut taken) = (p.values.clone(), p.travel_taken);
+            curvyo_cnc_core::machine_read::take_from_machine(
+                &mut values,
+                &mut taken,
+                &super::read_input::cnc_read(&settings),
+            );
+            (values, taken)
+        } else {
+            (
+                super::values::edit_cnc(p.values.clone(), key, text)?,
+                p.travel_taken,
+            )
+        };
+        if values == p.values && taken == p.travel_taken {
+            return Ok(false);
+        }
+        p.travel_taken = taken;
+        p.values = values;
+        p.modified = now_ms;
+        let write = LibraryWrite::Write {
+            id: p.id.clone(),
+            text: crate::session::cnc::write_record(&p),
+        };
+        self.manufacturing.cnc.put(p);
+        self.manufacturing.machine.queue(write);
+        Ok(true)
     }
 
     fn user_plotter(&self, id: &str) -> Result<curvyo_cutter_core::CutterProfile, String> {

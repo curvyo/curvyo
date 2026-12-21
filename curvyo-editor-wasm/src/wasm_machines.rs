@@ -95,30 +95,19 @@ impl WasmSession {
             .unwrap_or_default()
     }
 
-    /// The size offer of laser machine `id` for the reported travel, `[w, h]` mm or empty.
-    pub fn machine_size_offer_of(&self, id: &str, x_mm: f64, y_mm: f64) -> Vec<f64> {
+    /// The block "Differs from machine" of the active page (`id` empty) or of machine `id`, from
+    /// the controller's settings as the connector reported them (`Welcome.controller.settings`
+    /// as JSON): `{"reported":true,"rows":[{key,name,text,spoken}]}`, or `null` when there is
+    /// nothing to show (`specs/cac8`).
+    pub fn machine_differences_json(&self, id: &str, settings_json: &str) -> String {
+        self.session.machine_differences_json(id, settings_json)
+    }
+
+    /// Take from machine on the active page (`id` empty) or machine `id`: one undo step, nothing
+    /// is sent to the controller. Whether anything changed.
+    pub fn take_from_machine(&mut self, id: &str, settings_json: &str, now_ms: f64) -> bool {
         self.session
-            .machine_size_offer_of(id, x_mm, y_mm)
-            .map(Vec::from)
-            .unwrap_or_default()
-    }
-
-    /// Whether the reported travel is usable for laser machine `id`'s offer row.
-    pub fn machine_size_reported_of(&self, id: &str, x_mm: f64, y_mm: f64) -> bool {
-        self.session.machine_size_reported_of(id, x_mm, y_mm)
-    }
-
-    /// Use machine size on laser machine `id`: one step. Whether it changed.
-    pub fn use_machine_size_of(&mut self, id: &str, x_mm: f64, y_mm: f64, now_ms: f64) -> bool {
-        self.session
-            .use_machine_size_of(id, x_mm, y_mm, millis(now_ms))
-    }
-
-    /// Read from machine on laser machine `id`: the controller's numbers as JSON
-    /// (`rapid_x`, `rapid_y`, `acceleration_x`, `acceleration_y`, `laser_mode`, `s_max`,
-    /// `travel`), one step. Whether it changed.
-    pub fn read_machine_of(&mut self, id: &str, read_json: &str, now_ms: f64) -> bool {
-        self.session.read_machine_of(id, read_json, millis(now_ms))
+            .take_from_machine_of(id, settings_json, millis(now_ms))
     }
 
     /// Renames machine `id`. Whether it changed.

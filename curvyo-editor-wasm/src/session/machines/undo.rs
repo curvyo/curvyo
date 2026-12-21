@@ -2,7 +2,10 @@
 //! edit, add, duplicate, rename and delete is one document step with the generalised root marker,
 //! and the record texts around it go into the library journal for the undo to write back.
 
-use curvyo_document_core::{Direction, MachineStep};
+use curvyo_document_core::{
+    Direction, DocumentSize, FixtureParams, MachineStep, NodeId, PageAnchor, PageContents,
+    ProfileChange,
+};
 use curvyo_laser_core::LibraryWrite;
 
 use super::super::Session;
@@ -18,6 +21,37 @@ fn edit_name(label: &str) -> String {
         (None, _) => String::new(),
     };
     format!("Edit {lowered}")
+}
+
+/// A page copy a step writes with the record edits (`specs/cac8`): the copy's map, the page size
+/// and the corner the page keeps.
+pub(super) struct PageWrite {
+    /// The page's manufacturing node.
+    pub(super) id: NodeId,
+    /// The copy as stored on the page.
+    pub(super) map: FixtureParams,
+    /// The page size after the write.
+    pub(super) size: DocumentSize,
+    /// The point the page keeps when it is resized.
+    pub(super) anchor: PageAnchor,
+    /// What the page holds, carried with the resize.
+    pub(super) contents: PageContents,
+}
+
+/// Writes every page of `pages` in the open batch; whether every write was accepted (a page
+/// the document refuses, or an unknown one, is `false`; the pages before it stay written).
+fn write_pages(d: &curvyo_document_core::Document, pages: &[PageWrite]) -> bool {
+    pages.iter().all(|page| {
+        d.set_manufacturing_profile(
+            page.id,
+            &page.map,
+            page.size,
+            page.anchor,
+            ProfileChange::TakeFromMachine,
+            &page.contents,
+        )
+        .is_ok()
+    })
 }
 
 impl Session {
@@ -46,6 +80,30 @@ impl Session {
         name: Option<String>,
         body: impl FnOnce(&mut Self) -> R,
     ) -> R {
+        self.machine_step_inner(step, name, &[], body).0
+    }
+
+    /// As [`Session::machine_step`], with the page copies `pages` written in the same step, so
+    /// one undo restores the pages and the records (`specs/cac8` criterion 4). A step is made
+    /// when only a page changed too. `false` when the document refused a page: no step is made
+    /// and the records `body` changed are put back.
+    pub(super) fn machine_step_with(
+        &mut self,
+        step: MachineStep,
+        name: Option<String>,
+        pages: &[PageWrite],
+        body: impl FnOnce(&mut Self),
+    ) -> bool {
+        self.machine_step_inner(step, name, pages, body).1
+    }
+
+    fn machine_step_inner<R>(
+        &mut self,
+        step: MachineStep,
+        name: Option<String>,
+        pages: &[PageWrite],
+        body: impl FnOnce(&mut Self) -> R,
+    ) -> (R, bool) {
         let before = self.machine_texts();
         let result = body(self);
         let after = self.machine_texts();
@@ -72,7 +130,20 @@ impl Session {
             }
         }
         let Some(last) = records.last().map(|r| r.id.clone()) else {
-            return result;
+            let mut written = true;
+            if !pages.is_empty() {
+                let write = |this: &mut Self| {
+                    this.document
+                        .batch(ProfileChange::TakeFromMachine.label(), |d| {
+                            write_pages(d, pages)
+                        })
+                };
+                written = match name {
+                    Some(name) => self.recording_named(name, write),
+                    None => self.recording_unguarded(write),
+                };
+            }
+            return (result, written);
         };
         let names: Vec<String> = records
             .iter()
@@ -86,16 +157,37 @@ impl Session {
             record.name = name;
         }
         let modified = super::super::materials::now_ms(self);
-        let commit = |this: &mut Self| this.document.commit_machine_edit(step, &last, modified);
-        match name {
+        let commit = |this: &mut Self| {
+            if pages.is_empty() {
+                this.document.commit_machine_edit(step, &last, modified);
+                return true;
+            }
+            this.document.batch(step.label(), |d| {
+                let written = write_pages(d, pages);
+                if written {
+                    d.commit_machine_edit(step, &last, modified);
+                }
+                written
+            })
+        };
+        let written = match name {
             Some(name) => self.recording_named(name, commit),
             None => self.recording_unguarded(commit),
+        };
+        if !written {
+            // The page was refused: no step, so the records go back as they were.
+            let _ = self.revert_machine_edit_records(
+                Direction::Undo,
+                "Take from machine",
+                &mut records,
+            );
+            return (result, false);
         }
         if let Some(target) = self.history.stack.undo_target() {
             self.library_journal
                 .record(target.step, RecordKind::MachineEdit, records, Vec::new());
         }
-        result
+        (result, true)
     }
 
     /// Sets the field `key` of the maker's machine `id` from the typed `text` (`on`/`off` for a

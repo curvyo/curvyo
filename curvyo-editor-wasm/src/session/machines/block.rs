@@ -49,9 +49,19 @@ impl Session {
                     .collect()
             })
             .unwrap_or_default();
+        // The connector address of the record the copy came from: where the block's controller
+        // settings come from (`specs/cac8`); empty for a built-in and for a family without a block.
+        let address = section
+            .filter(|_| matches!(family, Family::Laser | Family::Cnc))
+            .zip(id.as_deref())
+            .and_then(|(s, id)| s.rows.iter().find(|r| r.id == id))
+            .and_then(|r| r.connection.as_ref())
+            .map(|c| c.connector_address.trim().to_owned())
+            .unwrap_or_default();
         Some(json!({
             "family": super::family_key(family),
             "id": id,
+            "address": address,
             "name": name,
             "state": state,
             "profiles": profiles,

@@ -33,8 +33,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use curvyo_connector_core::ini::SettingsFile;
 use curvyo_connector_core::{
-    ControllerSettings, SettingKey, SettingLock, SettingResult, SettingText, SettingsSource,
-    SettingsTable, WriteOutcome, entry_of, read_text, same, write_rows, write_text,
+    SettingKey, SettingLock, SettingResult, SettingText, SettingsSource, SettingsTable,
+    WriteOutcome, entry_of, read_text, same, write_rows, write_text,
 };
 use serde::Deserialize;
 
@@ -122,7 +122,6 @@ pub struct MachinePane {
 /// What a read answer carries (the app's `ReadAnswer::Read` without its tag).
 #[derive(Deserialize)]
 struct ReadAnswer {
-    settings: ControllerSettings,
     #[serde(default)]
     table: SettingsTable,
     #[serde(default)]
@@ -226,19 +225,6 @@ impl SettingsModel {
             .cloned()
             .collect()
     }
-}
-
-fn fill_json(settings: &ControllerSettings) -> String {
-    serde_json::json!({
-        "rapid_x": settings.rapid.and_then(|r| r.x).map(|v| v.0),
-        "rapid_y": settings.rapid.and_then(|r| r.y).map(|v| v.0),
-        "acceleration_x": settings.acceleration.and_then(|a| a.x).map(|v| v.0),
-        "acceleration_y": settings.acceleration.and_then(|a| a.y).map(|v| v.0),
-        "laser_mode": settings.laser_mode,
-        "s_max": settings.s_max,
-        "travel": settings.travel.map(|t| [t[0].0, t[1].0]),
-    })
-    .to_string()
 }
 
 /// "$110: error:3, invalid statement. Write stopped; $120, $121 not written."

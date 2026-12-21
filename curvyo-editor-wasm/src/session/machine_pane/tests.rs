@@ -379,32 +379,60 @@ fn s1_c11_save_and_load_follow_the_golden() {
     );
 }
 
-/// S1-C12: a read and a write fill the laser profile through the "Read from machine" rule, so the
-/// profile has one value, and a hand edit of the profile wins until the next read.
+/// S1-C12 as `specs/cac8` amended it: a read and a write do not change the profile (Frage 0bj4
+/// B, Frage 5e5q A); the controller's numbers show as differences and Take from machine takes them.
 #[test]
-fn s1_c12_read_and_write_update_the_profile_fields() {
+fn s1_c12_read_and_write_leave_the_profile_and_show_differences() {
     let (mut s, id) = session();
-    let rapid = |s: &Session| {
-        let view = s.machines_view_json();
-        let v: Value = serde_json::from_str(&view).unwrap();
-        v.to_string()
+    let profile = |s: &Session| s.machines_view_json();
+    let settings_of = |text: &str| {
+        let table = curvyo_connector_core::read_text(text).table;
+        serde_json::to_string(&curvyo_connector_core::ControllerSettings::from_table(
+            &table,
+        ))
+        .unwrap()
     };
-    let before = rapid(&s);
+    let before = profile(&s);
     s.machine_settings_take_read(&id, &answer(ORTUR), 5);
-    let after_read = rapid(&s);
-    assert_ne!(
-        before, after_read,
-        "the profile took the controller's numbers"
+    assert_eq!(before, profile(&s), "a read leaves the profile as it was");
+    let rows: Value =
+        serde_json::from_str(&s.machine_differences_json(&id, &settings_of(ORTUR))).unwrap();
+    let names: Vec<&str> = rows["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        names.contains(&"Rapid X") && names.contains(&"Work area"),
+        "{names:?}"
     );
-    assert!(after_read.contains("20040"), "rapid x");
-    assert!(after_read.contains("410"), "bed size");
-    // A write answer with a new rate updates the profile again.
+    // A write answer with a new rate changes the controller's value, not the profile.
     let changed = ORTUR.replace("$110=20040.000", "$110=15000.000");
     let table = curvyo_connector_core::read_text(&changed).table;
     let written =
         serde_json::json!({"results": [{"key": "$110", "result": "written"}], "table": table});
     s.machine_settings_take_written(&id, &written.to_string(), 6);
-    assert!(rapid(&s).contains("15000"));
+    assert_eq!(before, profile(&s), "a write leaves the profile as it was");
+    let settings = settings_of(&changed);
+    let rows: Value = serde_json::from_str(&s.machine_differences_json(&id, &settings)).unwrap();
+    let rapid = rows["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["name"] == "Rapid X")
+        .unwrap();
+    assert!(
+        rapid["text"].as_str().unwrap().contains("15,000"),
+        "{rapid}"
+    );
+    assert!(s.take_from_machine_of(&id, &settings, 7));
+    assert!(profile(&s).contains("15000"));
+    let rows: Value = serde_json::from_str(&s.machine_differences_json(&id, &settings)).unwrap();
+    assert!(
+        rows["rows"].as_array().unwrap().is_empty(),
+        "no row is left after Take"
+    );
 }
 
 /// S1-C13: a member sees every value as text (no editing), no Write and no Load, and keeps Read

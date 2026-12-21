@@ -21,6 +21,8 @@ mod acceptance_3q0n_s1b_tester;
 mod acceptance_3q0n_s3_tester;
 #[path = "acceptance_3q0n_s4b_tester.rs"]
 mod acceptance_3q0n_s4b_tester;
+#[path = "acceptance_cac8_tester.rs"]
+mod acceptance_cac8_tester;
 #[path = "acceptance_s4h2_envelope.rs"]
 mod acceptance_s4h2_envelope;
 #[path = "acceptance_s4h2_tester.rs"]
@@ -574,8 +576,6 @@ mod history_tab_session;
 mod into_slot_golden;
 #[path = "machine_profile.rs"]
 mod machine_profile;
-#[path = "machine_size_offer_0131.rs"]
-mod machine_size_offer_0131;
 #[path = "marker_panel_session.rs"]
 mod marker_panel_session;
 #[path = "merged_slices_interplay.rs"]
@@ -718,6 +718,8 @@ mod style_panel_session;
 mod svg_export_golden;
 #[path = "svg_export_property.rs"]
 mod svg_export_property;
+#[path = "take_from_machine_cac8.rs"]
+mod take_from_machine_cac8;
 #[path = "test_grid_block_session.rs"]
 mod test_grid_block_session;
 #[path = "test_grid_materials_view_contract.rs"]
