@@ -137,7 +137,8 @@ fn c25_b_the_materials_group_with_200_materials() {
     let s = page_of_a_thousand();
     let (text, took) = cpu_time::cpu_time_of(|| s.cnc_view_json());
     let view: Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(view["materials"].as_array().unwrap().len(), 200);
+    // The nine read-only starters come first (`specs/hhhm-cnc-materials` criterion 3).
+    assert_eq!(view["materials"].as_array().unwrap().len(), 9 + 200);
     check(
         "hhhm 25 (b): the Materials group with 200 materials",
         took,
