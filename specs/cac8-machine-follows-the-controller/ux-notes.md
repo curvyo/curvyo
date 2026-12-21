@@ -79,7 +79,7 @@ The machine has a connector, is paired, and the last `Welcome`, `SettingsRead` o
 
 - **Controller without settings:** nothing shows. There is no row, no place, no notice and no error. That is not a fault of the machine.
 - **The kept place.** As `0131` V3 did, the 28 px place stays while the machine is reported. It stays whether or not anything differs, and through the press. So the place under the pointer is empty after Take, and nothing slides into it. The rows under line 1 leave, and what follows the block moves up by their height, below the pointer. The place appears and leaves only when a controller with settings arrives or leaves, never because of a press **(Proposal**, the accepted `0131` precedent).
-- **Page and the other differences state.** The Machine group's state slot can hold "Differs from profile" or "Not in your machines" (`ux-unify` 4.1) and this block together. The existing state row comes first, then this block.
+- **Page and the other differences state.** The Machine group's state slot can hold "Differs from profile" or "Not in your machines" (`ux-unify` 4.1) and this block together. The block comes first, then the existing state row. **Amended 2026-12-21 (UX review):** the block stands above the state row, so a Take, which makes the block leave, slides nothing under the pointer: the state row keeps its place.
 
 ## 4. Take from machine
 
