@@ -11,6 +11,7 @@ mod correction_view;
 mod devices;
 mod enabling;
 mod file_source;
+mod go_position;
 mod jog;
 mod locks;
 mod points;
@@ -289,6 +290,8 @@ mod devices_tests;
 mod file_source_firmware_tests;
 #[cfg(test)]
 mod file_source_tests;
+#[cfg(test)]
+mod go_position_tests;
 #[cfg(test)]
 mod jog_tests;
 #[cfg(test)]

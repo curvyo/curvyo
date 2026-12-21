@@ -366,7 +366,7 @@ mod tests {
     #[test]
     fn a_target_equal_to_the_position_is_no_leg() {
         let legs = go(typed(Some(10.004), Some(20.0), Some(-2.0)), &here()).unwrap();
-        assert!(legs.is_empty());
+        assert_eq!(legs, Vec::<Leg>::new());
     }
 
     #[test]
