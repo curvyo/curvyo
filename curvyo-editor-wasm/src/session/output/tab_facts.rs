@@ -122,6 +122,7 @@ impl Session {
             fixture_material: job.input.fixture_material.as_deref(),
             max_feed: job.input.machine.values.max_feed,
         };
+        let defaults = self.active_defaults();
         operations
             .iter()
             .map(|op| {
@@ -130,6 +131,7 @@ impl Session {
                         || {
                             let block = self.operation_block(
                                 op,
+                                defaults,
                                 std::iter::empty(),
                                 (&[], &[], &[]),
                                 &mut super::leaf_burn::LeafBurns::none(),
@@ -163,6 +165,7 @@ impl Session {
         let fixture_material = read_output_settings(&manufacturing).fixture_material;
         let block = self.operation_block(
             op,
+            copy.read.copy.values.defaults,
             std::iter::empty(),
             (&[], &[], &[]),
             &mut super::leaf_burn::LeafBurns::none(),
