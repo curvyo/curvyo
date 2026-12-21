@@ -398,7 +398,9 @@ fn criterion_37d_the_first_read_works_a_third_of_a_tick() {
         "160,000 dots are more than the first read works"
     );
     assert!(!s.advance_job(), "one tick works the other 60,000");
-    assert!(s.advance_job(), "the next builds the job");
+    assert!(!s.advance_job(), "the next builds the moves");
+    assert!(s.job_pending(), "the views still read the last job");
+    assert!(s.advance_job(), "the next times, gates and holds the job");
     assert!(!s.job_pending());
 }
 
@@ -523,7 +525,8 @@ fn criterion_7_the_canvas_reuses_the_working_image_the_job_decoded() {
 }
 
 /// Criterion 37 (d) in ticks: a tick that reads a new pending input works only that share, and
-/// the job is built in a tick of its own after the last share (architect review S7, nit).
+/// the job is built in two ticks of its own after the last share, its moves and then its timing
+/// and gate (architect review S7, nit; with 1,000 pictures each half takes about a frame).
 #[test]
 fn criterion_37d_each_tick_works_one_share_or_builds() {
     let mut s = laser_page();
@@ -537,11 +540,12 @@ fn criterion_37d_each_tick_works_one_share_or_builds() {
     assert_eq!(s.edit_operation_option(op, "interval", 0.1), Ok(true));
     let _ = rows(&s);
     assert_eq!(s.edit_operation_option(op, "gamma", 1.5), Ok(true));
-    let ticks: Vec<bool> = (0..5).map(|_| s.advance_job()).collect();
+    let ticks: Vec<bool> = (0..6).map(|_| s.advance_job()).collect();
     assert_eq!(
         ticks,
-        [false, false, false, true, false],
-        "the first read's 100,000 dots, 300,000, the other 80,000, the build, nothing"
+        [false, false, false, false, true, false],
+        "the first read's 100,000 dots, 300,000, the other 80,000, the moves, the rest of the \
+         build, nothing"
     );
 }
 

@@ -77,6 +77,10 @@ pub(in crate::session) struct JobCache {
     /// Whether the pending job's sweeps are all held: the next tick builds it, so no tick both
     /// works dots and builds.
     prepared: Cell<bool>,
+    /// The pending job's moves, built by the tick before the one that times, gates and holds it
+    /// (with 1,000 pictures each half takes about a frame's budget, `specs/0123` criterion
+    /// 37 d), tagged with the `pendings` count it was built for.
+    built: RefCell<Option<(u64, Built)>>,
     /// How many pending inputs were read: a tick that reads a new one has worked its share.
     pendings: Cell<u64>,
     /// Whether the views show a stale job in the stale words: the host asks for them once the job
@@ -185,13 +189,19 @@ impl Session {
             return job.clone();
         }
         let pending = cache.pending.borrow_mut().take();
-        let page = match pending {
+        let built = cache
+            .built
+            .borrow_mut()
+            .take()
+            .filter(|(count, _)| *count == cache.pendings.get())
+            .map(|(_, built)| built);
+        let (page, built) = match pending {
             Some((held, held_read, page)) if held == key && Arc::ptr_eq(&held_read, &read) => {
-                Some(page)
+                (Some(page), built)
             }
-            _ => self.page_input(),
+            _ => (self.page_input(), None),
         };
-        let job = page.map(|page| Arc::new(self.build_page_job(page)));
+        let job = page.map(|page| Arc::new(self.build_page_job(page, built)));
         *cache.held.borrow_mut() = Some((key, read, job.clone()));
         cache.stale_words.set(false);
         job
@@ -286,8 +296,9 @@ impl Session {
     }
 
     /// One tick of the host (a `requestAnimationFrame`): works up to 300,000 dots of the
-    /// pending job, or builds it in the tick after its sweeps are all held. Whether the job was
-    /// built by this call, so the host reads the views again.
+    /// pending job; once its sweeps are all held, one tick builds its moves and the next times,
+    /// gates and holds it. Whether the job was finished by this call, so the host reads the
+    /// views again.
     pub fn advance_job(&self) -> bool {
         let cache = &self.output.job;
         let pendings = cache.pendings.get();
@@ -298,6 +309,19 @@ impl Session {
             return false;
         }
         if cache.prepared.get() {
+            if cache.built.borrow().is_none() {
+                let built = cache.pending.borrow().as_ref().map(|(_, _, page)| {
+                    build_job(
+                        &page.input,
+                        self.materials().reads(),
+                        &mut cache.plans.borrow_mut(),
+                    )
+                });
+                if let Some(built) = built {
+                    *cache.built.borrow_mut() = Some((cache.pendings.get(), built));
+                    return false;
+                }
+            }
             let _ = self.laser_job();
             return true;
         }
@@ -319,17 +343,20 @@ impl Session {
         false
     }
 
-    fn build_page_job(&self, page: PageInput) -> PageJob {
+    /// The job of `page`, its moves `built` by an earlier tick when given.
+    fn build_page_job(&self, page: PageInput, built: Option<Built>) -> PageJob {
         let cache = &self.output.job;
         #[cfg(test)]
         cache.builds.set(cache.builds.get() + 1);
         let generation = cache.generation.get().wrapping_add(1);
         cache.generation.set(generation);
-        let built = build_job(
-            &page.input,
-            self.materials().reads(),
-            &mut cache.plans.borrow_mut(),
-        );
+        let built = built.unwrap_or_else(|| {
+            build_job(
+                &page.input,
+                self.materials().reads(),
+                &mut cache.plans.borrow_mut(),
+            )
+        });
         let timeline = Timeline::of(&built.job);
         let gate = gate(&page.input, &built, &timeline, &page.facts);
         PageJob {
