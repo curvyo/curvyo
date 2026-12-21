@@ -6,7 +6,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use curvyo_document_core::{Affine, AssetHash, NodeId, OperationSnapshot};
-use curvyo_laser_core::GENERIC_LASER_ID;
 use curvyo_laser_core::job::{
     BlockInput, BlockSource, CutOutItem, GateFacts, JobInput, LeafGeometry, LeafInput, LeafOutline,
     MachineInput, Ring, read_output_settings,
@@ -15,6 +14,7 @@ use curvyo_laser_core::operations::{
     KindRead, Leaf, LeafStatus, OperationKind, OperationList, leaf_status,
 };
 use curvyo_laser_core::settings::{OperationOptions, read_options, read_settings};
+use curvyo_laser_core::{DefaultNumbers, GENERIC_LASER_ID};
 
 use super::super::Session;
 use super::super::manufacturing::ActiveCopy;
@@ -152,6 +152,7 @@ impl Session {
             let mut burns = LeafBurns::new(objects, None);
             let mut block = self.operation_block(
                 op,
+                copy.read.copy.values.defaults,
                 rows.iter().copied(),
                 (&leaves, &geometry, &statuses),
                 &mut burns,
@@ -213,12 +214,16 @@ impl Session {
     }
 
     /// Operation `op`'s block with no leaves yet: its kind, settings (an absent register read
-    /// from the active copy's pair, `specs/0150` criterion 15), options and grid, ringed with the
+    /// from `defaults`, the active copy's pair, `specs/0150` criterion 15; the caller reads it
+    /// once for all operations, since a page read per operation is quadratic), options and grid, ringed with the
     /// digit 0 (the caller sets the row's digit). An unknown kind's placeholder settings are
     /// never read: its block is damaged.
-    pub(super) fn empty_block(&self, op: &OperationSnapshot) -> BlockInput {
+    pub(super) fn empty_block(
+        &self,
+        op: &OperationSnapshot,
+        defaults: DefaultNumbers,
+    ) -> BlockInput {
         let kind = KindRead::of(op.kind.as_deref());
-        let defaults = self.active_defaults();
         let (settings, options) = kind.known().map_or_else(
             || {
                 (
@@ -327,11 +332,12 @@ impl Session {
     pub(super) fn operation_block(
         &self,
         op: &OperationSnapshot,
+        defaults: DefaultNumbers,
         rows: impl Iterator<Item = usize>,
         (leaves, geometry, statuses): (&[IndexedLeaf], &[Option<LeafGeometry>], &[LeafStatus]),
         burns: &mut LeafBurns<'_>,
     ) -> BlockInput {
-        let mut block = self.empty_block(op);
+        let mut block = self.empty_block(op, defaults);
         burns.set_block(BlockBurns::of(self, op, &block));
         let kind = block.kind;
         let cut_out = kind.known() == Some(OperationKind::CutOut);

@@ -346,7 +346,7 @@ impl Session {
             return Vec::new();
         };
         let operation = &active.operations[at_op];
-        let block = self.empty_block(operation);
+        let block = self.empty_block(operation, self.active_defaults());
         let Some(burns) = BlockBurns::of(self, operation, &block) else {
             return Vec::new();
         };
