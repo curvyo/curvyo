@@ -10,9 +10,13 @@ import {
   currentLeg,
   decodeGoView,
   goingLine,
+  enterPresses,
   keepTyped,
   keptTyped,
+  NONE_REFUSED,
+  refusedCause,
   shownText,
+  withRefused,
 } from "../src/lib/goToPosition.ts";
 import { goFailure, isPositionFailure } from "../src/lib/machinePointsView.ts";
 
@@ -73,7 +77,7 @@ test("c12 a failure of Go to position shows in the Move section, with the connec
 test("c01 c02 the row draws X and Y, Z only where the session says so, and Enter presses Go to", () => {
   const row = source("components/machinePane/GoToRow.tsx");
   assert.match(row, /view\.z \? AXES : AXES\.slice\(0, 2\)/);
-  assert.match(row, /onEnter=\{go\.press\}/);
+  assert.match(row, /if \(enterPresses\(why\)\) go\.press\(\);/);
   assert.match(row, /`\$\{axis\} work position, millimetres`/);
   assert.match(row, /aria-label=\{GO_NAME\}/);
   // Empty by default: no placeholder, no prefilled value.
@@ -92,4 +96,41 @@ test("c05 no new host command: the legs go out with the hold command of Go to po
   const hook = source("hooks/useMachinePoints.ts");
   assert.equal((hook.match(/connector_path_hold/g) ?? []).length, 1);
   assert.doesNotMatch(source("hooks/useGoToPosition.ts"), /invoke\(/);
+});
+
+test("c02 refused text is remembered per field, greys the button and is gone when the field is clear again", () => {
+  assert.equal(refusedCause(NONE_REFUSED), null);
+  const one = withRefused(NONE_REFUSED, 0, true);
+  assert.equal(refusedCause(one), "Not a number");
+  assert.deepEqual(withRefused(one, 1, true), [true, true, false]);
+  assert.equal(refusedCause(withRefused(one, 0, false)), null);
+  assert.equal(NONE_REFUSED.some(Boolean), false, "the shared empty value is never changed");
+});
+
+test("c02 a press does nothing while a field holds refused text, and a field clears it when it closes", () => {
+  const hook = source("hooks/useGoToPosition.ts");
+  assert.match(hook, /now\.refused\.some\(Boolean\)\) return;/);
+  assert.match(hook, /if \(error !== null\) \{\s*setFieldRefused\(axis, true\);/);
+  assert.match(hook, /setFieldRefused\(axis, false\);\s*latest\.current = \{ \.\.\.latest\.current, typed: next \}/);
+  const row = source("components/machinePane/GoToRow.tsx");
+  assert.match(row, /const why = cause \?\? go\.refusedCause \?\? view\.cause;/);
+  assert.match(row, /onClose=\{\(\) => go\.clearRefused\(i\)\}/);
+});
+
+test("c02 Enter presses only where the button acts, then the same field takes the focus again", () => {
+  assert.equal(enterPresses(null), true);
+  for (const cause of ["Connection lost", "Testing", "Alarm", "Not a number", "Going to position"]) assert.equal(enterPresses(cause), false);
+  const row = source("components/machinePane/GoToRow.tsx");
+  assert.match(row, /inputs\.current\[i\] = node;/);
+  assert.match(row, /if \(enterPresses\(why\)\) go\.press\(\);\s*inputs\.current\[i\]\?\.focus\(\);/);
+});
+
+test("c01 the button's description is not read twice when the cause is the refusal line", () => {
+  assert.match(source("components/machinePane/GoToRow.tsx"), /aria-describedby=\{refusal !== null && refusal !== why \? lineId : undefined\}/);
+});
+
+test("c08 Home says Going to position during this move", () => {
+  const tab = source("components/machinePane/JogTab.tsx");
+  assert.match(tab, /const homeCause = goingPosition \? "Going to position" : paired \? home\.cause : cause;/);
+  assert.match(tab, /tooltip=\{withCause\(home\.name \?\? "Home", homeCause\)\}/);
 });

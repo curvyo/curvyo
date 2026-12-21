@@ -147,6 +147,8 @@ function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId
   const line = controlsLine(entry, model.own);
   const failure = line?.failure === true ? line.text : isPositionFailure(points.failure) ? points.failure : null;
   const home = homeButton(entry);
+  // Home waits for a Go to position with the words of that move (UX notes section 6).
+  const homeCause = goingPosition ? "Going to position" : paired ? home.cause : cause;
   const unlock = unlockCause(entry, cause);
   const idle = entry.busy === null;
   const stops = jobButtons(status?.state ?? null, pausePending(status), confirmKind(status, entry.session)).stop && idle && paired;
@@ -189,8 +191,8 @@ function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId
               icon={House}
               busy={home.busy}
               aria-disabled={home.enabled && paired ? undefined : true}
-              aria-description={home.cause ?? undefined}
-              tooltip={withCause(home.name ?? "Home", paired ? home.cause : cause)}
+              aria-description={homeCause ?? undefined}
+              tooltip={withCause(home.name ?? "Home", homeCause)}
               onClick={() => {
                 if (home.enabled && paired) model.command("home");
               }}
