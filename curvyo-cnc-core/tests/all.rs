@@ -27,6 +27,8 @@ mod acceptance_3q0n_s7_tester;
 mod acceptance_3q0n_s9_tester;
 #[path = "acceptance_bn46_tester.rs"]
 mod acceptance_bn46_tester;
+#[path = "acceptance_cac8_tester.rs"]
+mod acceptance_cac8_tester;
 #[path = "acceptance_t049_tester.rs"]
 mod acceptance_t049_tester;
 #[path = "bn46_followups.rs"]
@@ -41,6 +43,8 @@ mod grbl_goldens;
 mod height_map_0161;
 #[path = "keep_out_3q0n_s15.rs"]
 mod keep_out_3q0n_s15;
+#[path = "machine_differences_cac8.rs"]
+mod machine_differences_cac8;
 #[path = "material_goldens.rs"]
 mod material_goldens;
 #[path = "material_records.rs"]

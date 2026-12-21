@@ -299,7 +299,7 @@ fn version(t: &str) -> u64 {
 /// S3-C7: the record is format 16 only with lines, otherwise 15 (answers) or 14; it round trips.
 #[test]
 fn s3_c7_record_numbers_and_round_trip() {
-    assert_eq!(RECORD_FORMAT_VERSION, 19);
+    assert_eq!(RECORD_FORMAT_VERSION, 20);
     let mut shape = MachineShape::default();
     assert!(shape.set("kind", "unknown"));
     let t = text(&profile(ProgramLines::default()));
@@ -337,7 +337,7 @@ fn s3_c7_record_numbers_and_round_trip() {
     }
     let t = text(&profile(lines(&["G54"], &["M9"])));
     assert_eq!(
-        read(&t.replacen("\"format_version\": 16", "\"format_version\": 20", 1)),
+        read(&t.replacen("\"format_version\": 16", "\"format_version\": 21", 1)),
         Err(RecordError::Newer)
     );
     for old in [14, 15] {

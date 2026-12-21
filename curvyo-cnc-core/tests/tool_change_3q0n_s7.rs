@@ -373,7 +373,7 @@ fn s7_c01_the_record_holds_the_description_as_format_18_and_reads_back() {
             Err(curvyo_cnc_core::RecordError::Damaged),
             "a description below 18 is damaged"
         );
-        let newer = text.replace("\"format_version\": 18", "\"format_version\": 20");
+        let newer = text.replace("\"format_version\": 18", "\"format_version\": 21");
         assert_eq!(
             curvyo_cnc_core::read_record(&name, &newer, |_| Some(Vec::new())),
             Err(curvyo_cnc_core::RecordError::Newer)

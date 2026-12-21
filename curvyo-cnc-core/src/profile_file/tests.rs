@@ -237,7 +237,7 @@ fn another_family_a_damaged_and_a_newer_record_are_skipped() {
     assert_eq!(read_text(&name, &cutter), Err(RecordError::OtherFamily));
     let damaged = write_text(&user()).replace("\"grbl\"", "\"fanuc\"");
     assert_eq!(read_text(&name, &damaged), Err(RecordError::Damaged));
-    let newer = write_text(&user()).replace("\"format_version\": 14", "\"format_version\": 20");
+    let newer = write_text(&user()).replace("\"format_version\": 14", "\"format_version\": 21");
     assert_eq!(read_text(&name, &newer), Err(RecordError::Newer));
 }
 

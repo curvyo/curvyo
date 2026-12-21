@@ -208,6 +208,7 @@ pub const OPERATION_NAMES: &[(&str, &str)] = &[
     ("air_assist_on", "Air assist on"),
     ("air_assist_off", "Air assist off"),
     ("use_machine_size", "Use machine size"),
+    ("take_from_machine", "Take from machine"),
     // `specs/0118` slice 2d, ux-notes W60.
     ("focus_pulse_on", "Edit focus pulse"),
     ("focus_pulse_off", "Edit focus pulse"),
@@ -803,6 +804,7 @@ mod tests {
             (dc::AIR_ASSIST_ON_COMMIT_LABEL, "Air assist on"),
             (dc::AIR_ASSIST_OFF_COMMIT_LABEL, "Air assist off"),
             (dc::USE_MACHINE_SIZE_COMMIT_LABEL, "Use machine size"),
+            (dc::TAKE_FROM_MACHINE_COMMIT_LABEL, "Take from machine"),
             (dc::FOCUS_PULSE_ON_COMMIT_LABEL, "Edit focus pulse"),
             (dc::FOCUS_PULSE_OFF_COMMIT_LABEL, "Edit focus pulse"),
             (dc::EDIT_PULSE_POWER_COMMIT_LABEL, "Edit pulse power"),

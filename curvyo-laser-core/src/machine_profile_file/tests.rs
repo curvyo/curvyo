@@ -36,7 +36,7 @@ fn formats_1_to_4_are_older_and_above_11_newer() {
         );
         assert_eq!(read_record(&name, &older), Err(RecordError::Older));
     }
-    let newer = text.replacen("\"format_version\": 11", "\"format_version\": 16", 1);
+    let newer = text.replacen("\"format_version\": 11", "\"format_version\": 17", 1);
     assert_eq!(read_record(&name, &newer), Err(RecordError::Newer));
     let zero = text.replacen("\"format_version\": 11", "\"format_version\": 0", 1);
     assert_eq!(read_record(&name, &zero), Err(RecordError::Damaged));

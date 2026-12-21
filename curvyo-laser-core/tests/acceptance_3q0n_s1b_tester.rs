@@ -55,7 +55,7 @@ fn s1b_c13_laser_answers_round_trip_and_older_formats_refuse_them() {
     assert_eq!(
         read_record(
             &name(),
-            &t.replacen("\"format_version\": 12", "\"format_version\": 16", 1)
+            &t.replacen("\"format_version\": 12", "\"format_version\": 17", 1)
         ),
         Err(RecordError::Newer)
     );

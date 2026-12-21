@@ -200,6 +200,7 @@ impl MachineProfiles {
             fixture_sets: source.fixture_sets,
             read_from_machine: source.read_from_machine,
             entered_over_read: source.entered_over_read,
+            travel_taken: source.travel_taken,
         };
         self.add(profile)
     }
@@ -240,6 +241,8 @@ impl MachineProfiles {
             crate::ReadField::LaserMode => values.laser_mode == profile.values.laser_mode,
             crate::ReadField::MaxPower => values.max_power == profile.values.max_power,
             crate::ReadField::WorkArea => work_area == profile.work_area,
+            // Travels are never marks.
+            crate::ReadField::TravelX | crate::ReadField::TravelY => true,
         };
         profile.read_from_machine.retain(|f| keep(*f));
         profile.entered_over_read.retain(|f| keep(*f));
@@ -262,6 +265,7 @@ impl MachineProfiles {
         profile.work_area = next.work_area;
         profile.read_from_machine = next.read_from_machine;
         profile.entered_over_read = next.entered_over_read;
+        profile.travel_taken = next.travel_taken;
         profile.modified = modified;
         Some(write_of(profile))
     }
@@ -413,7 +417,7 @@ mod tests {
         let (name, text) = record(4, "newer");
         entries.push((
             name,
-            text.replace("\"format_version\": 11", "\"format_version\": 16"),
+            text.replace("\"format_version\": 11", "\"format_version\": 17"),
         ));
         entries.push(("notes.txt".to_owned(), "{".to_owned()));
         let library = MachineProfiles::load(&entries);

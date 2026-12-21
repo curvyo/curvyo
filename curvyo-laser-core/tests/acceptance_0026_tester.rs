@@ -1014,7 +1014,7 @@ fn ac13_a_newer_record_is_skipped_with_its_own_count() {
     let newer = record_with(&p, |m| {
         // Format 7 is current since `0150`; 8 is newer.
         // Format 10 is current since `qg91` (heads); 11 is newer; 11 since `qg91` slice 3 (spot), 12 since `3q0n` (shape), 13 since `3q0n` (program lines), 14 is newer.
-        m.insert("format_version".into(), json!(16));
+        m.insert("format_version".into(), json!(17));
         m.insert("new_thing".into(), json!(true));
     });
     assert_eq!(
@@ -1123,7 +1123,7 @@ fn ac13_a_skipped_newer_record_is_never_overwritten_by_save_as_profile() {
     let newer = record_with(&p, |m| {
         // Format 7 is current since `0150`; 8 is newer.
         // Format 10 is current since `qg91` (heads); 11 is newer; 11 since `qg91` slice 3 (spot), 12 since `3q0n` (shape), 13 since `3q0n` (program lines), 14 is newer.
-        m.insert("format_version".into(), json!(16));
+        m.insert("format_version".into(), json!(17));
     });
     let mut lib = MachineProfiles::load(&[(record_file_name(&p.id), newer)]);
     let write = lib.add(p.clone());

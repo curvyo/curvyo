@@ -1,14 +1,15 @@
-//! Takes a controller read into a profile (`specs/0174` J17, Frage 549 C): Rapid and
-//! Acceleration X and Y, laser mode, max power and the work area from the travel, each marked
-//! "read from the machine" until a hand edit. Pure; nothing here can write a `$` setting.
+//! Takes the controller's reported settings into a profile and says what a take would change
+//! (`specs/0174` J17, `specs/cac8`): Rapid and Acceleration X and Y, laser mode, max power, the
+//! work area from the travel and the travel last taken, each marked "read from the machine"
+//! until a hand edit. Pure; nothing here can write a `$` setting.
 
-use curvyo_document_core::DocumentSize;
+use curvyo_document_core::{DocumentSize, Length, area_after, lengths_apart, sizes_apart};
 
 use crate::machine_profile::{
-    Acceleration, FeedRate, MachineProfile, PowerValue, is_valid_work_side,
+    Acceleration, FeedRate, MachineProfile, PowerValue, ProfileValues, is_valid_work_side,
 };
 
-/// A profile field a read can set.
+/// A profile field a take can set or a difference can name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ReadField {
     /// Rapid along X (`$110`).
@@ -25,11 +26,15 @@ pub enum ReadField {
     MaxPower,
     /// The work area (`$130`, `$131`).
     WorkArea,
+    /// The travel of X last taken (`$130`); a difference only, never a mark.
+    TravelX,
+    /// The travel of Y last taken (`$131`); a difference only, never a mark.
+    TravelY,
 }
 
 impl ReadField {
-    /// Every field, in record order.
-    pub const ALL: [Self; 7] = [
+    /// The fields a record can mark as read from the machine, in record order.
+    pub const MARKED: [Self; 7] = [
         Self::RapidX,
         Self::RapidY,
         Self::AccelerationX,
@@ -50,19 +55,20 @@ impl ReadField {
             Self::LaserMode => "laser_mode",
             Self::MaxPower => "max_power",
             Self::WorkArea => "work_area",
+            Self::TravelX => "travel_x",
+            Self::TravelY => "travel_y",
         }
     }
 
-    /// The field a stored name spells.
+    /// The markable field a stored name spells; a travel is never marked.
     #[must_use]
     pub fn parse(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|f| f.name() == name)
+        Self::MARKED.into_iter().find(|f| f.name() == name)
     }
 }
 
 /// What the controller reported, as plain numbers; `None` for what it did not report.
-#[derive(Debug, Clone, Copy, PartialEq, Default, serde::Deserialize)]
-#[serde(default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct ReadValues {
     /// `$110` in mm/min.
     pub rapid_x: Option<f64>,
@@ -80,13 +86,39 @@ pub struct ReadValues {
     pub travel: Option<[f64; 2]>,
 }
 
-/// What a read did.
+/// What a take did.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct ReadOutcome {
-    /// The fields the read set (a value equal to the old one still counts: it is now "read").
+    /// The fields the take set (a value equal to the old one still counts: it is now "read").
     pub taken: Vec<ReadField>,
-    /// The values left alone, each named ("$110 not reported", "$30=0 out of range").
-    pub skipped: Vec<String>,
+}
+
+/// A value of a difference row, in the unit its field has.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Amount {
+    /// The work area.
+    Size(DocumentSize),
+    /// A travel.
+    Length(Length),
+    /// A rapid rate in mm/min.
+    Rate(FeedRate),
+    /// An acceleration in mm/s².
+    Acceleration(Acceleration),
+    /// The S value of full power.
+    Power(PowerValue),
+    /// Laser mode on or off.
+    Mode(bool),
+}
+
+/// One field where Curvyo's machine differs from the controller: what a take would change.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Difference {
+    /// The field.
+    pub field: ReadField,
+    /// What the profile holds now.
+    pub curvyo: Amount,
+    /// What the take would write.
+    pub machine: Amount,
 }
 
 /// The whole number of `v` when it fits `min..=max`.
@@ -98,89 +130,148 @@ fn whole(v: f64, min: u32, max: u32) -> Option<u64> {
 }
 
 /// Takes `read` into `profile`: every reported value in range is set and marked; an absent or
-/// out-of-range one leaves the field and its mark as they were (criterion 9). Never touches the
-/// connection, the origin or any other value.
-pub fn take_read(profile: &mut MachineProfile, read: &ReadValues) -> ReadOutcome {
+/// out-of-range one leaves the field and its mark as they were (criterion 9). The work area
+/// follows the travel unless it is smaller on purpose, and the travel taken is remembered.
+/// Never touches the connection, the origin or any other value.
+pub fn take_from_machine(profile: &mut MachineProfile, read: &ReadValues) -> ReadOutcome {
     let mut out = ReadOutcome::default();
-    let mut take = |field: ReadField, ok: bool, label: &str, reported: bool| {
-        if ok {
-            out.taken.push(field);
-        } else if reported {
-            out.skipped.push(format!("{label} out of range"));
-        } else {
-            out.skipped.push(format!("{label} not reported"));
-        }
-        ok
-    };
     let v = &mut profile.values;
     let rapid = |x: Option<f64>| x.and_then(|x| whole(x, FeedRate::MIN, FeedRate::MAX));
     let accel = |x: Option<f64>| x.and_then(|x| whole(x, Acceleration::MIN, Acceleration::MAX));
-    let (rx, ry) = (rapid(read.rapid_x), rapid(read.rapid_y));
-    if take(
-        ReadField::RapidX,
-        rx.is_some(),
-        "$110",
-        read.rapid_x.is_some(),
-    ) {
-        v.rapid_x = rx.and_then(FeedRate::new);
+    if let Some(rate) = rapid(read.rapid_x).and_then(FeedRate::new) {
+        v.rapid_x = Some(rate);
+        out.taken.push(ReadField::RapidX);
     }
-    if take(
-        ReadField::RapidY,
-        ry.is_some(),
-        "$111",
-        read.rapid_y.is_some(),
-    ) {
-        v.rapid_y = ry.and_then(FeedRate::new);
+    if let Some(rate) = rapid(read.rapid_y).and_then(FeedRate::new) {
+        v.rapid_y = Some(rate);
+        out.taken.push(ReadField::RapidY);
     }
-    let (ax, ay) = (accel(read.acceleration_x), accel(read.acceleration_y));
-    if take(
-        ReadField::AccelerationX,
-        ax.is_some(),
-        "$120",
-        read.acceleration_x.is_some(),
-    ) {
-        v.acceleration_x = ax.and_then(Acceleration::new);
+    if let Some(a) = accel(read.acceleration_x).and_then(Acceleration::new) {
+        v.acceleration_x = Some(a);
+        out.taken.push(ReadField::AccelerationX);
     }
-    if take(
-        ReadField::AccelerationY,
-        ay.is_some(),
-        "$121",
-        read.acceleration_y.is_some(),
-    ) {
-        v.acceleration_y = ay.and_then(Acceleration::new);
+    if let Some(a) = accel(read.acceleration_y).and_then(Acceleration::new) {
+        v.acceleration_y = Some(a);
+        out.taken.push(ReadField::AccelerationY);
     }
     if let Some(on) = read.laser_mode {
-        take(ReadField::LaserMode, true, "$32", true);
         v.laser_mode = on;
-    } else {
-        take(ReadField::LaserMode, false, "$32", false);
+        out.taken.push(ReadField::LaserMode);
     }
-    let power = read.s_max.and_then(|s| PowerValue::new(u64::from(s)));
-    if take(
-        ReadField::MaxPower,
-        power.is_some(),
-        "$30",
-        read.s_max.is_some(),
-    ) {
-        v.max_power = power.unwrap_or(v.max_power);
+    if let Some(power) = read.s_max.and_then(|s| PowerValue::new(u64::from(s))) {
+        v.max_power = power;
+        out.taken.push(ReadField::MaxPower);
     }
-    let area = read
+    let travel = read
         .travel
-        .filter(|t| t.iter().all(|&side| is_valid_work_side(side)));
-    if take(
-        ReadField::WorkArea,
-        area.is_some(),
-        "$130/$131",
-        read.travel.is_some(),
-    ) && let Some([w, h]) = area
-    {
-        profile.work_area = DocumentSize::from_mm(w, h);
+        .filter(|t| t.iter().all(|&side| is_valid_work_side(side)))
+        .map(|[w, h]| DocumentSize::from_mm(w, h));
+    if let Some(travel) = travel {
+        let (area, followed) = area_after(profile.work_area, profile.travel_taken, travel);
+        profile.work_area = area;
+        profile.travel_taken = Some(travel);
+        // A work area the maker made smaller on purpose is not "from the machine".
+        if followed {
+            out.taken.push(ReadField::WorkArea);
+        }
     }
     for field in &out.taken {
         profile.entered_over_read.remove(field);
         profile.read_from_machine.insert(*field);
     }
     out
+}
+
+/// The rows of the work area and the travel last taken, between `profile` and its `taken` copy.
+fn area_rows(profile: &MachineProfile, taken: &MachineProfile) -> Vec<Difference> {
+    let mut rows = Vec::new();
+    if sizes_apart(profile.work_area, taken.work_area) {
+        rows.push(Difference {
+            field: ReadField::WorkArea,
+            curvyo: Amount::Size(profile.work_area),
+            machine: Amount::Size(taken.work_area),
+        });
+    }
+    if let (Some(before), Some(after)) = (profile.travel_taken, taken.travel_taken) {
+        for (field, old, new) in [
+            (ReadField::TravelX, before.width, after.width),
+            (ReadField::TravelY, before.height, after.height),
+        ] {
+            if lengths_apart(old, new) {
+                rows.push(Difference {
+                    field,
+                    curvyo: Amount::Length(old),
+                    machine: Amount::Length(new),
+                });
+            }
+        }
+    }
+    rows
+}
+
+/// The rows of rates, accelerations, power and mode where `now` and `next` values differ.
+fn value_rows(now: &ProfileValues, next: &ProfileValues) -> Vec<Difference> {
+    let rates = [
+        (
+            ReadField::RapidX,
+            now.rapid_x_or_max(),
+            next.rapid_x_or_max(),
+        ),
+        (
+            ReadField::RapidY,
+            now.rapid_y_or_max(),
+            next.rapid_y_or_max(),
+        ),
+    ]
+    .map(|(field, a, b)| (a != b).then_some((field, Amount::Rate(a), Amount::Rate(b))));
+    let accelerations = [
+        (
+            ReadField::AccelerationX,
+            now.acceleration_x_or_default(),
+            next.acceleration_x_or_default(),
+        ),
+        (
+            ReadField::AccelerationY,
+            now.acceleration_y_or_default(),
+            next.acceleration_y_or_default(),
+        ),
+    ]
+    .map(|(field, a, b)| {
+        (a != b).then_some((field, Amount::Acceleration(a), Amount::Acceleration(b)))
+    });
+    let power = (now.max_power != next.max_power).then_some((
+        ReadField::MaxPower,
+        Amount::Power(now.max_power),
+        Amount::Power(next.max_power),
+    ));
+    let mode = (now.laser_mode != next.laser_mode).then_some((
+        ReadField::LaserMode,
+        Amount::Mode(now.laser_mode),
+        Amount::Mode(next.laser_mode),
+    ));
+    rates
+        .into_iter()
+        .chain(accelerations)
+        .chain([power, mode])
+        .flatten()
+        .map(|(field, curvyo, machine)| Difference {
+            field,
+            curvyo,
+            machine,
+        })
+        .collect()
+}
+
+/// Where the profile differs from `read`: the fields `take_from_machine` would change, in the
+/// order of the block (work area, travel, rates, accelerations, power, mode). Empty after a
+/// take by construction.
+#[must_use]
+pub fn differences(profile: &MachineProfile, read: &ReadValues) -> Vec<Difference> {
+    let mut taken = profile.clone();
+    take_from_machine(&mut taken, read);
+    let mut rows = area_rows(profile, &taken);
+    rows.extend(value_rows(&profile.values, &taken.values));
+    rows
 }
 
 impl MachineProfile {
@@ -211,9 +302,8 @@ mod tests {
     #[test]
     fn a_read_fills_and_marks_every_reported_field() {
         let mut p = MachineProfile::generic_laser();
-        let out = take_read(&mut p, &ortur());
+        let out = take_from_machine(&mut p, &ortur());
         assert_eq!(out.taken.len(), 7);
-        assert_eq!(out.skipped.len(), 0);
         assert_eq!(p.values.rapid_x, FeedRate::new(20040));
         assert_eq!(p.values.acceleration_y, Acceleration::new(1800));
         assert_eq!(p.values.max_power.get(), 1000);
@@ -225,7 +315,7 @@ mod tests {
     #[test]
     fn a_second_read_with_other_values_replaces_them() {
         let mut p = MachineProfile::generic_laser();
-        take_read(&mut p, &ortur());
+        take_from_machine(&mut p, &ortur());
         let grbl11 = ReadValues {
             rapid_x: Some(6000.0),
             rapid_y: Some(6000.0),
@@ -235,7 +325,7 @@ mod tests {
             s_max: Some(255),
             travel: Some([300.0, 200.0]),
         };
-        take_read(&mut p, &grbl11);
+        take_from_machine(&mut p, &grbl11);
         assert_eq!(p.values.rapid_y, FeedRate::new(6000));
         assert_eq!(p.values.acceleration_x, Acceleration::new(500));
     }
@@ -243,12 +333,12 @@ mod tests {
     #[test]
     fn a_hand_edit_clears_its_mark_and_the_next_read_replaces_it() {
         let mut p = MachineProfile::generic_laser();
-        take_read(&mut p, &ortur());
+        take_from_machine(&mut p, &ortur());
         p.values.acceleration_y = Acceleration::new(1500);
         p.entered_by_hand(ReadField::AccelerationY);
         assert!(!p.read_from_machine.contains(&ReadField::AccelerationY));
         assert_eq!(p.read_from_machine.len(), 6);
-        take_read(&mut p, &ortur());
+        take_from_machine(&mut p, &ortur());
         assert_eq!(p.values.acceleration_y, Acceleration::new(1800));
         assert!(p.read_from_machine.contains(&ReadField::AccelerationY));
     }
@@ -260,20 +350,20 @@ mod tests {
         let mut p = MachineProfile::generic_laser();
         p.entered_by_hand(ReadField::MaxPower);
         assert!(p.entered_over_read.is_empty(), "never read: no line");
-        take_read(&mut p, &ortur());
+        take_from_machine(&mut p, &ortur());
         p.entered_by_hand(ReadField::MaxPower);
         assert!(p.entered_over_read.contains(&ReadField::MaxPower));
-        take_read(&mut p, &ortur());
+        take_from_machine(&mut p, &ortur());
         assert!(p.entered_over_read.is_empty());
         assert!(p.read_from_machine.contains(&ReadField::MaxPower));
     }
 
     #[test]
-    fn absent_and_out_of_range_values_keep_field_and_mark_and_are_named() {
+    fn absent_and_out_of_range_values_keep_field_and_mark() {
         let mut p = MachineProfile::generic_laser();
-        take_read(&mut p, &ortur());
+        take_from_machine(&mut p, &ortur());
         let before = p.clone();
-        let out = take_read(
+        let out = take_from_machine(
             &mut p,
             &ReadValues {
                 rapid_x: Some(0.0),
@@ -284,9 +374,6 @@ mod tests {
             },
         );
         assert_eq!(out.taken.len(), 0);
-        assert!(out.skipped.contains(&"$110 out of range".to_owned()));
-        assert!(out.skipped.contains(&"$111 not reported".to_owned()));
-        assert!(out.skipped.contains(&"$130/$131 out of range".to_owned()));
         assert_eq!(p, before);
     }
 }

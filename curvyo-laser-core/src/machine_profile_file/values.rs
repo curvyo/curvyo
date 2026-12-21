@@ -4,9 +4,10 @@ use super::{
     Addon, AddonJson, BTreeSet, DefaultNumbers, FeedRate, FocusPulse, Head, HeadJson, OutputFormat,
     PowerPercent, RECORD_FORMAT_ADDONS, RECORD_FORMAT_DEFAULTS, RECORD_FORMAT_HEADS,
     RECORD_FORMAT_MOTION, RECORD_FORMAT_OUTPUT, RECORD_FORMAT_POWER_TEST, RECORD_FORMAT_PULSE,
-    RECORD_FORMAT_SETS, RECORD_FORMAT_SPOT, ReadField, RecordError, RecordJson, read_addons,
-    read_heads,
+    RECORD_FORMAT_SETS, RECORD_FORMAT_SPOT, RECORD_FORMAT_TRAVEL, ReadField, RecordError,
+    RecordJson, read_addons, read_heads,
 };
+use crate::machine_profile::is_valid_work_side;
 
 /// Air assist and the output format of a record of `version` (ADR 0065 §3): format 5 has
 /// neither key and reads off and GRBL; format 6 has both, with a known output format.
@@ -174,5 +175,21 @@ pub(super) fn power_test_values(
         Ok(test)
     } else {
         Err(RecordError::Damaged)
+    }
+}
+
+/// The travel taken of a record of `version`: a key below format 16 or a side outside the work
+/// area range is damaged.
+pub(super) fn travel_values(
+    version: u64,
+    stored: Option<[f64; 2]>,
+) -> Result<Option<curvyo_document_core::DocumentSize>, RecordError> {
+    match stored {
+        None => Ok(None),
+        Some(_) if version < RECORD_FORMAT_TRAVEL => Err(RecordError::Damaged),
+        Some([x, y]) if is_valid_work_side(x) && is_valid_work_side(y) => {
+            Ok(Some(curvyo_document_core::DocumentSize::from_mm(x, y)))
+        }
+        Some(_) => Err(RecordError::Damaged),
     }
 }

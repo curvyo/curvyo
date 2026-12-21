@@ -454,7 +454,7 @@ fn s12_c11_a_format_14_record_with_results_or_a_bad_curve_is_damaged() {
         );
     }
     // newer record: refused as Newer, never read
-    let newer = text.replacen("\"format_version\": 15", "\"format_version\": 16", 1);
+    let newer = text.replacen("\"format_version\": 15", "\"format_version\": 17", 1);
     assert!(read_record(&record_file_name(&p.id), &newer).is_err());
 }
 

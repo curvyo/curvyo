@@ -37,6 +37,7 @@ mod job_moves;
 mod job_passes;
 mod job_pocket;
 mod keep_out;
+pub mod machine_read;
 mod manifest;
 mod material;
 mod material_calc;

@@ -53,6 +53,7 @@ impl Builtin {
             },
             shape: curvyo_library_core::MachineShape::default(),
             points: curvyo_library_core::ReferencePoints::default(),
+            travel_taken: None,
             fixture_sets: Vec::new(),
         }
     }

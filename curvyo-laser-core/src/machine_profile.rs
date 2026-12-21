@@ -1,7 +1,7 @@
 //! The laser machine profile record with its limits and the built-in (ADR 0038 §2, §4, §5;
 //! `specs/0026-machine-profile` criteria 1, 2, 3 and 9; `specs/0150` criteria 1 and 2).
 
-use curvyo_document_core::{DocumentSize, Length, PRESET_MATCH_TOLERANCE};
+use curvyo_document_core::{DocumentSize, Length};
 use serde::{Deserialize, Serialize};
 
 use crate::material::{Passes, PowerPercent, Settings};
@@ -389,6 +389,10 @@ pub struct MachineProfile {
     /// What the power test found (record format 15): on the record only, never copied to a page
     /// and not a project feature, since nothing in a job reads it (`specs/3q0n` S12-C4, C11).
     pub power_test: crate::power_curve::PowerTest,
+    /// The travel (`$130`, `$131`) the last Take from machine put into the profile (record format
+    /// 16): on the record only, never copied to a page and not a project feature. It tells a work
+    /// area that follows the machine from one the maker made smaller on purpose (`specs/cac8` MS3).
+    pub travel_taken: Option<DocumentSize>,
     /// The named fixture sets (record format 5, ADR 0060): the sets a pick or a reset copies
     /// into the page, in order; empty for the built-in.
     pub fixture_sets: Vec<curvyo_document_core::FixtureSetRecord>,
@@ -416,6 +420,7 @@ impl MachineProfile {
             fixture_sets: Vec::new(),
             read_from_machine: std::collections::BTreeSet::new(),
             entered_over_read: std::collections::BTreeSet::new(),
+            travel_taken: None,
         }
     }
 
@@ -714,21 +719,6 @@ pub fn is_valid_name(name: &str) -> bool {
 #[must_use]
 pub fn is_valid_work_side(mm: f64) -> bool {
     mm.is_finite() && (MIN_WORK_MM..=MAX_WORK_MM).contains(&mm)
-}
-
-/// The size the connected machine reports (`$130`, `$131` in mm) as an offer for the page of
-/// work area `page` (`specs/0131`): `Some` when both sides are finite and within
-/// [`MIN_WORK_MM`]`..=`[`MAX_WORK_MM`] and either differs from `page` by more than
-/// [`PRESET_MATCH_TOLERANCE`]; otherwise `None`.
-#[must_use]
-pub fn machine_size_offer(page: DocumentSize, reported: [f64; 2]) -> Option<DocumentSize> {
-    if !reported.into_iter().all(is_valid_work_side) {
-        return None;
-    }
-    let tolerance = PRESET_MATCH_TOLERANCE.as_mm();
-    let differs = (reported[0] - page.width.as_mm()).abs() > tolerance
-        || (reported[1] - page.height.as_mm()).abs() > tolerance;
-    differs.then(|| DocumentSize::from_mm(reported[0], reported[1]))
 }
 
 /// "<base> copy", then "<base> copy 2", "<base> copy 3", ... until `taken` refuses it; the base
