@@ -159,14 +159,26 @@ impl Document {
         ids.iter()
             .map(|id| {
                 let object = read.index.get(id).map(|at| &read.objects[*at])?;
-                let source = match object {
-                    ObjectSnapshot::Clone(clone) => clone.chain.style_source,
-                    _ => *id,
-                };
-                let link = read_link(&self.style_meta_of(source)?, paint)?;
-                link.in_effect(object.style(), paint).then_some(link)
+                self.thread_link_of(object, paint)
             })
             .collect()
+    }
+
+    /// The link in effect on `paint` of `object`, a snapshot the caller already holds (no read
+    /// of the whole document), `None` where there is none: a clone reads the node its style
+    /// comes from (ADR 0016 section 3).
+    #[must_use]
+    pub fn thread_link_of(
+        &self,
+        object: &ObjectSnapshot,
+        paint: ThreadPaint,
+    ) -> Option<ThreadLink> {
+        let source = match object {
+            ObjectSnapshot::Clone(clone) => clone.chain.style_source,
+            _ => object.id(),
+        };
+        let link = read_link(&self.style_meta_of(source)?, paint)?;
+        link.in_effect(object.style(), paint).then_some(link)
     }
 }
 
