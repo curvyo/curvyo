@@ -3,6 +3,7 @@
 
 use std::path::PathBuf;
 
+use curvyo_connector_core::Millimetres;
 use curvyo_connector_io::pairing_code::normalise;
 
 use crate::error::CtlError;
@@ -100,6 +101,13 @@ pub enum Command {
         /// The sub-verb.
         verb: PointsVerb,
     },
+    /// `goto`: the head to typed work coordinates.
+    Goto {
+        /// `--connector`.
+        connector: Option<String>,
+        /// `--x`, `--y`, `--z` in work millimetres; an axis left out stays.
+        typed: [Option<Millimetres>; 3],
+    },
     /// `hook`: enable or remove the connector's input hook.
     Hook {
         /// `--connector`.
@@ -153,6 +161,7 @@ fn shape(command: &str) -> Option<(&'static [&'static str], &'static [&'static s
             &["--all", "--write", "--yes"],
             usize::MAX,
         ),
+        "goto" => (&["--connector", "--x", "--y", "--z"], &[], usize::MAX),
         "hook" => (&["--connector", "--id", "--arg"], &[], usize::MAX),
         "jog" => (&["--connector"], &[], usize::MAX),
         "points" => (
@@ -203,6 +212,17 @@ fn hook_or_jog(command: &str, line: &Line) -> Result<Command, CtlError> {
             connector,
             verb: JogVerb::parse(&line.positionals)?,
         }
+    })
+}
+
+/// The `goto` command of a split line.
+fn goto_command(line: &Line) -> Result<Command, CtlError> {
+    Ok(Command::Goto {
+        connector: line.value("--connector"),
+        typed: crate::goto::parse(
+            &line.positionals,
+            &[line.value("--x"), line.value("--y"), line.value("--z")],
+        )?,
     })
 }
 
@@ -440,6 +460,7 @@ pub fn parse(words: &[String]) -> Result<Command, CtlError> {
         }
         "logout" => Command::Logout(line.first()),
         "points" => points_command(&line)?,
+        "goto" => goto_command(&line)?,
         "hook" | "jog" => hook_or_jog(command, &line)?,
         "settings" => settings_command(&line)?,
         _ => Command::Whoami(line.first()),

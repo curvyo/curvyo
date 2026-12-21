@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::millimetres::Millimetres;
 
-pub use go::{GoError, GoTarget, Head, go_legs, lower_leg, lower_legs};
+pub use go::{FALLBACK_FEED, GoError, GoTarget, Head, go_legs, lower_leg, lower_legs};
 pub use line::{PointError, line};
 pub use text::read_points;
 

@@ -215,7 +215,7 @@ fn read(owner: &mut Owner) -> Result<PointsTable, CtlError> {
     }
 }
 
-fn settings(owner: &mut Owner) -> Result<SettingsTable, CtlError> {
+pub(crate) fn settings(owner: &mut Owner) -> Result<SettingsTable, CtlError> {
     match ask(owner, &Message::ReadSettings)? {
         Message::SettingsRead { table, .. } => Ok(table),
         other => Err(CtlError::refused(format!("unexpected answer: {other:?}"))),
@@ -291,8 +291,8 @@ fn write(
     Ok((text, failed))
 }
 
-/// The head's machine position from a fresh status.
-fn position(owner: &mut Owner) -> Result<[f64; 3], CtlError> {
+/// A fresh status of the controller.
+pub(crate) fn status(owner: &mut Owner) -> Result<Message, CtlError> {
     owner
         .connection
         .send(&Message::GetStatus)
@@ -300,16 +300,21 @@ fn position(owner: &mut Owner) -> Result<[f64; 3], CtlError> {
     let deadline = Instant::now() + connect::ANSWER;
     loop {
         match owner.connection.recv(deadline) {
-            Ok(Frame::Core(Message::Status {
-                machine_position, ..
-            })) => {
-                return machine_position
-                    .map(|m| m.map(|v| v.0))
-                    .ok_or_else(|| CtlError::refused("the head's position is not known yet"));
-            }
+            Ok(Frame::Core(status @ Message::Status { .. })) => return Ok(status),
             Ok(_) => {}
             Err(e) => return Err(CtlError::refused(format!("{e}"))),
         }
+    }
+}
+
+/// The head's machine position from a fresh status.
+fn position(owner: &mut Owner) -> Result<[f64; 3], CtlError> {
+    match status(owner)? {
+        Message::Status {
+            machine_position: Some(m),
+            ..
+        } => Ok(m.map(|v| v.0)),
+        _ => Err(CtlError::refused("the head's position is not known yet")),
     }
 }
 
@@ -324,7 +329,10 @@ fn rates(table: &SettingsTable) -> [Option<Feed>; 3] {
 }
 
 /// Sends the path and keeps it alive until the connector says the head stands.
-fn run_path(owner: &mut Owner, legs: Vec<curvyo_connector_core::Leg>) -> Result<(), CtlError> {
+pub(crate) fn run_path(
+    owner: &mut Owner,
+    legs: Vec<curvyo_connector_core::Leg>,
+) -> Result<(), CtlError> {
     let who = owner.entry.name.clone();
     owner
         .connection

@@ -33,6 +33,8 @@ mod ctl_owner_0128;
 mod ctl_setup_0128;
 #[path = "duet_3q0n_s10c.rs"]
 mod duet_3q0n_s10c;
+#[path = "goto_kf5v.rs"]
+mod goto_kf5v;
 #[path = "hook_jog_3q0n_s6.rs"]
 mod hook_jog_3q0n_s6;
 #[path = "linuxcnc_3q0n_s10a.rs"]

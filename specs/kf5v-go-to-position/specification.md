@@ -1,6 +1,6 @@
 # Go to position: type X, Y and Z as absolute work coordinates and send the head there
 
-Status: Ready (2026-12-20)
+Status: In progress
 Priority: Should
 Origin: Customer, 2026-12-17 (translated): "What I still miss: when jogging we cannot enter absolute coordinates. That is missing, we need it." **Frage 4r3x (GOTO): A**, confirmed one-line meaning: the operator types X, Y and Z as absolute work coordinates (axes left empty stay), and the head travels there at the jog feed; on a mill Z goes first when it goes up and last when it goes down. Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 Requirements: extends R-MFG-017 (jog), R-MFG-LASER-003 and R-MFG-CNC-006 context; no new id (Proposal).

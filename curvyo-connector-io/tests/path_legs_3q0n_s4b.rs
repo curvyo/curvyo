@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use curvyo_connector_core::virtual_grbl::{GrblSettings, VirtualGrbl};
 use curvyo_connector_core::{
-    Event, Feed, JogAxis, JogDirection, JogStep, Leg, Machine, Message, Millimetres, Options,
-    PatternAxes, Peer, State, test_pattern,
+    Event, Feed, Here, JogAxis, JogDirection, JogStep, Leg, Machine, Message, Millimetres, Options,
+    PatternAxes, Peer, State, position_legs, test_pattern,
 };
 use curvyo_connector_io::controller::Controller;
 use curvyo_connector_io::grbl::{GrblController, Timing};
@@ -338,4 +338,60 @@ fn s4b_c09_a_reset_with_grbl_s_alarm_3_ends_a_path_and_a_held_jog() {
         assert_eq!(jog_lines(&rig.log[mark..]), 0, "path {path}");
         assert_eq!(rig.at(), stands, "path {path}");
     }
+}
+
+/// The work zero is at machine (-10, -10, -5), the head at work (-20, -10, -5): `typed` work
+/// coordinates through `position_legs` run as a path, and the lines and the end are checked.
+fn goto(typed: [Option<f64>; 3]) -> (Vec<String>, [f64; 3], String) {
+    let mut rig = Rig::new(true);
+    let message = rig.machine.status();
+    let here = Here::of_status(&message, None, None).unwrap();
+    let legs = position_legs(typed.map(|t| t.map(Millimetres)), &here, Feed(3000.0)).unwrap();
+    let mark = rig.log.len();
+    rig.app(Message::MovePath { legs });
+    rig.until_ended(60_000);
+    assert_eq!(rig.state(), State::Idle);
+    assert_eq!(rig.detail(), None);
+    assert!(!rig.overlapped && rig.grbl.faults.is_empty());
+    // The status requests (`?`) are real-time bytes between the lines.
+    let text = String::from_utf8_lossy(&rig.log[mark..]).replace('?', "");
+    let jog = text
+        .lines()
+        .filter(|l| l.starts_with("$J="))
+        .map(str::to_owned)
+        .collect();
+    (jog, rig.at(), text)
+}
+
+#[test]
+fn kf5v_c4_a_z_that_goes_down_is_the_second_line_and_one_that_goes_up_the_first() {
+    let (jog, end, text) = goto([Some(0.0), Some(0.0), Some(-8.0)]);
+    assert_eq!(jog.len(), 2, "{jog:?}");
+    assert!(
+        jog[0].contains("X-10.000 Y-10.000") && !jog[0].contains('Z'),
+        "{jog:?}"
+    );
+    assert!(
+        jog[1].contains("Z-13.000") && !jog[1].contains('X'),
+        "{jog:?}"
+    );
+    assert!(
+        (0..3).all(|i| (end[i] - [-10.0, -10.0, -13.0][i]).abs() < 1e-3),
+        "{end:?}"
+    );
+    assert!(!text.contains("M3") && !text.contains("M4"), "{text}");
+    let (jog, end, _) = goto([Some(0.0), None, Some(2.0)]);
+    assert_eq!(jog.len(), 2, "{jog:?}");
+    assert!(
+        jog[0].contains("Z-3.000") && !jog[0].contains('X'),
+        "{jog:?}"
+    );
+    assert!(
+        jog[1].contains("X-10.000") && !jog[1].contains('Z'),
+        "{jog:?}"
+    );
+    assert!(
+        (0..3).all(|i| (end[i] - [-10.0, -20.0, -3.0][i]).abs() < 1e-3),
+        "{end:?}"
+    );
 }

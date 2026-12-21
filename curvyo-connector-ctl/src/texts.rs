@@ -57,6 +57,10 @@ Points (owner):
   points go <row> [--raise <mm>]     move the head to a row
   points clear G92                   clear the temporary offset
 
+Go to position (owner):
+  goto [--x <mm>] [--y <mm>] [--z <mm>]
+                                     move the head to work coordinates
+
 Jog device at the connector (owner):
   hook add <name> [--arg <n>]...     enable an installed input hook by name
   hook remove <id>                   remove it; its token stops working
@@ -88,7 +92,7 @@ pub struct CommandHelp {
 }
 
 /// Every command's own help.
-pub const COMMANDS: [CommandHelp; 23] = [
+pub const COMMANDS: [CommandHelp; 24] = [
     CommandHelp {
         name: "analyse",
         usage: "Usage: curvyoctl analyse <file> [--accel <x>,<y>] [--rapid <mm/min>]",
@@ -245,6 +249,15 @@ pub const COMMANDS: [CommandHelp; 23] = [
             "arm      allow jogging until 10 minutes pass without one; at the connector only",
             "disarm   stop it moving the machine (owner)",
             "status   armed or not, and how long it stays armed (owner)",
+            "--connector <name>   a name from this computer's list",
+        ],
+    },
+    CommandHelp {
+        name: "goto",
+        usage: "Usage: curvyoctl goto [--connector <name>] [--x <mm>] [--y <mm>] [--z <mm>]",
+        sentence: "Move the head to work coordinates, laser off, Z up first on a mill.",
+        options: &[
+            "--x --y --z   the work position in mm; an axis left out stays (one at least)",
             "--connector <name>   a name from this computer's list",
         ],
     },
