@@ -45,7 +45,7 @@ Setup: desktop instances A and B (each its own data directory and credential sto
 
 7. Given a file F outside any workspace, then the Share tab shows one line "Sharing works on workspaces." and one button "Make a workspace for this file".
 8. Given the button, then an inline confirm names the new folder `<F's parent>/<F's name>/` and says the file moves there; if that folder exists the name gets " 2", " 3"; it is never F's current parent folder. Given Confirm, then the folder is created, F (saved first if it had unsaved changes, with no change lost) is moved into it, the folder opens as a Local workspace with F still open at its new path, and the Workspace block offers Invite person. Given Cancel, nothing changes on disk.
-9. Given the browser, then the button is not offered and the line says that workspaces are made in the desktop app.
+9. Given the browser, then the button is not offered and the line of criterion 7 stands alone (until 2026-12-22 it said that workspaces are made in the desktop app; since `specs/yccg-cloud` criterion 44 a browser makes them too).
 
 ### Starting to share (ONE-SWITCH A as amended on PR #298)
 

@@ -464,7 +464,8 @@ group and no old cloud space, and which holds no group itself, founds a device g
 and is its first device and admin; "Make a recovery code" follows at once. With the exception of 2026-12-16
 (Start over) these are the only two ways a browser founds a group; in every other case Add device stays greyed
 with "Pair this device from a desktop device first." (criterion 44 a's refusal stands for login off and for a
-browser that has not used the action and cannot; where the action is offered, that reason names it instead).
+browser that has not used the action and cannot; where the action is offered, that reason names it instead, and
+where the Account block shows Restore my devices it names that, 2026-12-22, Proposal).
 
 - **How (Proposal):** a fresh provider sign-in checked by the server (ADR k68q note 2026-12-21: intent `Found`,
   route `POST /api/account/found`, which refuses when the account has a current group link or an old space and

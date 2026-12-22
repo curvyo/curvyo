@@ -586,6 +586,34 @@ What you see and can do:
 - **Cannot:** open an old room or backup, or tell which old room was which workspace. Rooms that were never linked to an account are
   not part of any old space.
 
+### Start in this browser
+
+A person who signs in from a browser and has no device yet (no desktop app) can press **Start in this browser** (Share tab,
+Account). It shows only to a browser that holds no device group, on an account that has no device group and no old cloud space. After a
+confirm the person signs in at the provider again (a browser session, not the desktop app's; `auth_time` within 300 seconds and
+the account's own identity, as for Start over, but no name is typed, because nothing is overwritten). The browser then founds a new device group, is its first
+device, and offers to make a recovery code at once. Until the person makes a code, backs up with a passkey or adds another device, only that
+browser holds the keys: when its site data is cleared, neither the person nor you can open what it synced.
+
+What you see and can do:
+
+- **Rooms:** one new room linked to the account (`room-linked`), then linked as its device group, with one member. When two browsers of one account
+  start at the same moment one of them wins; the other deletes its own empty room (you see its tombstone in `tombstones/`) and shows the person
+  "Restore my devices".
+- **Audit lines** in `accounts/audit.log`: `fresh-signin-refused act=found account=<id> provider=<id> source=<ip>
+  reason=not-fresh|other-account` when the second sign-in did not count; nothing changed then. One that failed at the provider, or was refused as too many attempts, writes
+  `signin-failed` or `signin-throttled` like any sign-in. An accepted one writes no line of its own; the founding then writes `room-linked ... kind=room` and `room-linked ... kind=group`.
+- **Quota:** it is refused when the account has a quota and less than 1 MiB (1,048,576 bytes) of it is left, as Start over is; the person
+  is told to ask you for more. The smallest quota you can set (1,000,000 bytes) is below that.
+- **An empty room can stay:** if the page closes or the network drops in the moment between making the room and storing its keys, or the browser that lost the race cannot delete its room, an empty room of
+  a few kilobytes stays linked to the account and nobody can open it. The person starts again and gets a new one. Remove the left one with
+  `delete-room` if you want to; it goes with the account otherwise.
+- **A link cannot start it:** the page asks the server (`POST /api/account/confirmed`) whether this browser's own sign-in confirmed the act, so an
+  address such as `https://cloud.example.org/#found=done` sent to a person starts nothing. One exception: opened in the same browser session within 5 minutes of the
+  person's own accepted sign-in for this, before the page used it, it finishes what the person asked for. An address with another outcome can show a false line ("You signed in as
+  another account. Nothing changed. ..."), but changes nothing. The answer is kept in memory for 5 minutes; after a
+  restart of the server in that time the person signs in once more.
+
 ### The recovery code and restoring your devices
 
 A person can make **one recovery code** for their device group (Share tab, My devices, "Make a recovery code", in the

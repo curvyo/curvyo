@@ -697,7 +697,8 @@ Corrects and completes the note of 2026-12-21. **(Proposal)**, no stored format,
   provider, does not carry it unless the provider is on the cloud's own site; it cannot rely on knowing whose browser
   it answers. A request of the returned page carries it. The confirmation
   exists only after a start this session made and a fresh sign-in of its own account, so a link opened in any tab or
-  window, a link timed after a cancelled press, or a page signed in as another account by then all get `409`.
+  window, a link timed after a cancelled press, or a page signed in as another account by then all get `409`. The one exception is
+  the residual under "Limits".
 - **Rejected:** (a) a time mark in `sessionStorage`: after a cancelled press the mark lies there for its lifetime and
   a link in that tab passes; it fails with storage off; it does not notice another account. (b) A random value given
   at the start and repeated in the fragment: closes the cancelled press, but still needs `sessionStorage`, puts a
@@ -706,4 +707,8 @@ Corrects and completes the note of 2026-12-21. **(Proposal)**, no stored format,
   not checked, so a new session proves no login; it would also need a new field in `sessions.json`.
 - **Limits, stated for the audit.** `auth_time` is checked at the callback; the page may take the confirmation up to
   300 s later, so a founding can start up to 600 s after the login. The server does not enforce that a group is
-  founded only this way: the genesis and `Link{group}` ask for a ticket, not for a confirmation (as since b2a).
+  founded only this way: the genesis and `Link{group}` ask for a ticket, not for a confirmation (as since b2a). A link opened in
+  the session that just confirmed the act, within the 300 s and before the page took the confirmation, takes it and founds the group
+  that person asked for. Whoever holds the session's cookie can take it too; the page then gets `409`. A retry of the page founds without
+  asking `confirmed` again for less than 300 s after its `200`; the page alone keeps that time and binds the retry to the provider and
+  display name `GET /api/me` answers, not to an account id.
