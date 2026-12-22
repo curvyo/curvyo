@@ -15,6 +15,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::connector::{load_record, record_name};
 use crate::connector_local_run::{self as run, Deps, LocalProcess};
+use crate::connector_setup::SetupView;
 use crate::device_keys::OpenStore;
 
 /// The one local connector's folder inside the data directory (ADR 0107 decision 3).
@@ -80,6 +81,19 @@ pub(crate) fn connector_local_settings(app: AppHandle) -> Option<LocalSettings> 
     let dir = state_dir(&app).ok()?;
     let config = config_file::load(&dir).ok()??;
     Some(LocalSettings::from_config(&config))
+}
+
+/// The text rows of this computer's file when its controller is of a family the form does not
+/// edit (`specs/crx6` criterion 7) or a fixed machine's frozen values (criterion 12); `None` for a form that can be edited or no file.
+#[tauri::command(async)]
+#[allow(clippy::needless_pass_by_value)]
+pub(crate) fn connector_local_other_kind(app: AppHandle) -> Option<SetupView> {
+    let dir = state_dir(&app).ok()?;
+    let config = config_file::load(&dir).ok()??;
+    match crate::connector_setup::owner_view(&config, Vec::new()) {
+        view @ (SetupView::Text { .. } | SetupView::Fixed { .. }) => Some(view),
+        _ => None,
+    }
 }
 
 /// How the connector stands: read from the file, the lock and a pinned `Hello`.

@@ -37,6 +37,7 @@ mod connector_restart;
 mod connector_send;
 mod connector_service;
 mod connector_settings;
+mod connector_setup;
 mod connector_start;
 mod device_keys;
 mod devices;
@@ -268,6 +269,9 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         connector_probe::connector_probe,
         connector::connector_list_command,
         connector_service::connector_service_command,
+        connector_setup::connector_setup_read,
+        connector_setup::connector_setup_apply,
+        connector_setup::connector_setup_first,
         connector::connector_watch,
         connector::connector_unwatch,
         cloud_discover::cloud_discover_start,
@@ -288,6 +292,7 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         connector_discover::connector_discover_stop,
         connector_local::connector_local_ports,
         connector_local::connector_local_settings,
+        connector_local::connector_local_other_kind,
         connector_local::connector_local_status,
         connector_local::connector_local_start,
         connector_local::connector_local_stop,
