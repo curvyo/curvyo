@@ -1,10 +1,11 @@
 // The `beforeDevCommand` of `curvyo-app/tauri.conf.json`: makes the dev server and the connector
 // program ready for `cargo tauri dev`, and leaves nothing behind when the dev run ends normally.
 //
-//   1. `npm run build:wasm` (what `npm run dev` did through `predev`), always. Port 1420 free:
-//      starts Vite as a direct child and ends it with this script (SIGINT, SIGTERM, SIGHUP, exit).
-//      Port 1420 answered by this project's Vite (a left-over of a killed run): reuses it. Held by anything else: fails with a line naming the port.
-//   2. Once Vite listens: `cargo build -p curvyo-connector-server` for the dev profile, so the
+//   1. Port 1420 free: starts Vite at once (Tauri waits only 180 s for it) and ends it with this
+//      script (SIGINT, SIGTERM, SIGHUP, exit, stdin closed). Answered by this project's Vite (a
+//      left-over of a killed run): reuses it. Held by anything else: fails with a line naming the port.
+//   2. `npm run build:wasm` (what `npm run dev` did through `predev`), always, while Vite serves.
+//   3. Then `cargo build -p curvyo-connector-server` for the dev profile, so the
 //      binary lands in `target/debug` next to the dev app (ADR 0107 decision 1). A failed build
 //      prints a line and the dev run goes on; only the connector Start then says "not found".
 
@@ -68,12 +69,29 @@ async function waitForVite(child) {
 function buildConnector() {
   say("tauri-dev: building curvyo-connector-server (dev profile)");
   const program = path.join(repoRoot, "target", "debug", `curvyo-connector-server${process.platform === "win32" ? ".exe" : ""}`);
-  const build = spawn("cargo", ["build", "-p", "curvyo-connector-server"], { cwd: repoRoot, stdio: "inherit" });
+  const build = start("cargo", ["build", "-p", "curvyo-connector-server"], repoRoot);
   build.once("error", (e) => say(`tauri-dev: connector build did not start (${e.message}); ${existsSync(program) ? "the older build is used" : "the Connector Start will not find the program"}`));
   build.once("exit", (code) => {
     if (code === 0) say("tauri-dev: connector build finished");
     else say(`tauri-dev: connector build failed (exit ${code}); the dev run goes on, ${existsSync(program) ? "the older build is used" : "the Connector Start will not find the program"}`);
   });
+  return build;
+}
+
+/** Starts a child in its own process group (unix), so `endTree` reaches what it started (npm, bash, cargo). */
+function start(command, args, cwd) {
+  const windows = process.platform === "win32";
+  return spawn(command, args, { cwd, stdio: ["ignore", "inherit", "inherit"], detached: !windows, shell: windows && command === "npm" });
+}
+
+function endTree(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  try {
+    if (process.platform === "win32") child.kill("SIGTERM");
+    else process.kill(-child.pid, "SIGTERM");
+  } catch {
+    // already gone
+  }
 }
 
 async function main() {
@@ -81,24 +99,22 @@ async function main() {
   say(plan.line);
   if (plan.action === "fail") process.exit(1);
 
-  let vite = null;
-  let wasm = null;
+  const children = [];
   const stop = (code) => process.exit(code);
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => stop(0));
-  process.on("exit", () => {
-    for (const child of [vite, wasm]) if (child && child.exitCode === null) child.kill("SIGTERM");
-  });
+  process.on("exit", () => children.forEach(endTree));
+  // Tauri ends the dev run by ending this command and holds our stdin as a pipe, so a `cargo tauri
+  // dev` that gave up or was hard-killed (no signal reaches us) closes it. Watched from the first
+  // moment: a wasm build may run for minutes, and nothing of it may outlive the dev run.
+  process.stdin.on("end", () => stop(0));
+  process.stdin.on("error", () => stop(0));
+  process.stdin.resume();
 
-  // What `npm run dev` did through `predev`; a reused Vite serves the wasm built here.
-  wasm = spawn("npm", ["run", "build:wasm"], { cwd: frontend, stdio: "inherit", shell: process.platform === "win32" });
-  const wasmCode = await new Promise((resolve) => wasm.once("exit", (code) => resolve(code)));
-  if (wasmCode !== 0) {
-    say("tauri-dev: npm run build:wasm failed");
-    process.exit(1);
-  }
+  // Vite first: Tauri waits only 180 s for the dev server, a cold wasm build takes longer.
   if (plan.action === "start") {
     const viteBin = path.join(frontend, "node_modules", "vite", "bin", "vite.js");
-    vite = spawn(process.execPath, [viteBin], { cwd: frontend, stdio: "inherit" });
+    const vite = start(process.execPath, [viteBin], frontend);
+    children.push(vite);
     vite.once("exit", (code) => {
       say(`tauri-dev: Vite ended (exit ${code})`);
       process.exit(code ?? 1);
@@ -108,12 +124,18 @@ async function main() {
       stop(1);
     }
   }
-  buildConnector();
-  // Stay alive. Tauri ends the dev run by ending this command and holds our stdin as a pipe, so
-  // a hard-killed `cargo tauri dev` (no signal reaches us) closes it: that ends Vite too.
-  process.stdin.on("end", () => stop(0));
-  process.stdin.on("error", () => stop(0));
-  process.stdin.resume();
+  // What `npm run dev` did through `predev`. Vite already serves; it reloads the page when the
+  // module changes, so a window that opened earlier shows the old module until the line below.
+  say("tauri-dev: building the wasm module (a window that opens before the next line may show an import error; the page reloads)");
+  const wasm = start("npm", ["run", "build:wasm"], frontend);
+  children.push(wasm);
+  const wasmCode = await new Promise((resolve) => wasm.once("exit", (code) => resolve(code)));
+  if (wasmCode !== 0) {
+    say("tauri-dev: npm run build:wasm failed");
+    process.exit(1);
+  }
+  say("tauri-dev: wasm module is up to date");
+  children.push(buildConnector());
 }
 
 await main();
