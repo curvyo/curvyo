@@ -20,6 +20,7 @@ import {
   type SetupAnswer,
   type SetupView,
   applyCause,
+  failureShown,
   failureText,
   fieldIssue,
   freshForm,
@@ -27,6 +28,7 @@ import {
   mergeDraft,
   readFailureText,
   slotText,
+  windowClosedOf,
 } from "@/lib/connectorSetup";
 import { invoke } from "@/platform/host";
 
@@ -64,6 +66,8 @@ export interface ConnectorSetupModel {
   slot: string;
   changed: boolean;
   applying: boolean;
+  /** Test answered with the setup window already closed: the form is read-only (UX notes 13.3). */
+  windowClosed: boolean;
   /** Why Apply is greyed, `null` when it is not. */
   cause: string | null;
   failure: string | null;
@@ -235,6 +239,7 @@ export function useConnectorSetup(params: Params): ConnectorSetupModel {
   const firstSetup = !paired;
   const changed = baseline !== null && formsDiffer(form, baseline);
   const issue = [...refusedKeys][0] ?? issueOf(form, true);
+  const windowClosed = !paired && windowClosedOf(maintenance);
   return {
     view,
     readFailure,
@@ -248,8 +253,9 @@ export function useConnectorSetup(params: Params): ConnectorSetupModel {
     slot: slotText({ maintenance: firstSetup, changed }),
     changed,
     applying,
-    cause: applyCause({ issue, stateName, linkLost }),
-    failure,
+    windowClosed,
+    cause: applyCause({ issue, stateName, linkLost, windowClosed }),
+    failure: failureShown(failure, windowClosed),
     failedIssue,
     setRefused,
     apply,

@@ -1,5 +1,5 @@
 import { ArrowDownToLine, Crosshair, FilePlus2, MoveVertical, Plus, RefreshCw, ToggleRight, Trash2, Wind, X, Zap } from "lucide-react";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, useRef, useState } from "react";
 
 import { InlinePickList } from "@/components/InlinePickList";
 import { EntryField } from "@/components/panel/EntryField";
@@ -10,6 +10,7 @@ import { buttonClass, GLYPH, SECTION_HEADING } from "@/components/ui/looks";
 import { ToggleButton } from "@/components/ui/toggle-button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ConnectorGroup } from "@/components/workbench/ConnectorGroup";
+import { type PickRequest } from "@/hooks/usePickedTest";
 import { ConnectorFind } from "@/components/workbench/ConnectorFind";
 import { ConnectorProgram } from "@/components/workbench/ConnectorProgram";
 import { AddOnsGroup } from "@/components/workbench/AddOnsGroup";
@@ -254,6 +255,9 @@ function ConnectionGroup({
   onCommit: (address: string, port: string, baud: number) => string;
 }) {
   const [notice, setNotice] = useState("");
+  // The address of a picked "not set up yet" row, handed once to the Connector group.
+  const [pick, setPick] = useState<PickRequest | null>(null);
+  const picks = useRef(0);
   const addons = useAddonsSlot(row.id);
   const { connector_address: address, controller_port: port, baud_rate: baud } = connection;
   const commit = (a: string, p: string, b: number) => {
@@ -279,7 +283,13 @@ function ConnectionGroup({
     <section aria-label="Connection" className="mt-1 flex flex-col gap-2">
       <h3 className={SECTION_HEADING}>Connection</h3>
       {canFind(isTauri, PLATFORM) ? (
-        <ConnectorFind field={addressField(196)} onPick={(next) => commit(next, port, baud)} />
+        <ConnectorFind
+          field={addressField(196)}
+          onPick={(next, test) => {
+            commit(next, port, baud);
+            if (test) setPick({ address: next, id: ++picks.current });
+          }}
+        />
       ) : (
         addressField(228)
       )}
@@ -292,7 +302,13 @@ function ConnectionGroup({
         onAddress={(next) => commit(next, port, baud)}
       />
       {notice ? <p className="text-[11px] text-[var(--panel-muted-fg)]">{notice}</p> : null}
-      <ConnectorGroup profileId={row.id} address={address.trim()} machine={{ name: row.name, family }} />
+      <ConnectorGroup
+        profileId={row.id}
+        address={address.trim()}
+        machine={{ name: row.name, family }}
+        pick={pick}
+        onPickTaken={() => setPick(null)}
+      />
       <ConnectorAddons addons={addons} usesHook={row.addons?.air_pump?.drive === "hook"} />
     </section>
   );

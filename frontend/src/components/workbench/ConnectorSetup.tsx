@@ -1,5 +1,5 @@
 import { CircleAlert, Lock, LoaderCircle, RefreshCw } from "lucide-react";
-import { type RefObject, useId } from "react";
+import { type RefObject, useEffect, useId } from "react";
 
 import { InlinePickList } from "@/components/InlinePickList";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -31,8 +31,13 @@ export function ConnectorSetup({
   fingerprint,
   firstRow,
   testButton,
+  focusFirst = false,
+  onFocusedFirst,
 }: {
   model: ConnectorSetupModel;
+  /** The pick's Test answered maintenance mode: the focus goes to the form's first row once. */
+  focusFirst?: boolean;
+  onFocusedFirst?: () => void;
   /** The key a connector in maintenance mode showed; shown just above the slot. */
   fingerprint: string | null;
   /** Where the focus goes after a successful Apply or Cancel: the form's first row. */
@@ -63,6 +68,8 @@ export function ConnectorSetup({
           fingerprint={fingerprint}
           firstRow={firstRow}
           testButton={testButton}
+          focusFirst={focusFirst}
+          onFocusedFirst={onFocusedFirst}
         />
       ) : null}
     </section>
@@ -120,8 +127,12 @@ function Fields({
   fingerprint,
   firstRow,
   testButton,
+  focusFirst,
+  onFocusedFirst,
 }: {
   model: ConnectorSetupModel;
+  focusFirst: boolean;
+  onFocusedFirst: (() => void) | undefined;
   /** A fixed machine: its frozen values as text, and why. */
   fixed: Extract<SetupView, { kind: "fixed" }> | null;
   fingerprint: string | null;
@@ -130,10 +141,20 @@ function Fields({
 }) {
   const { form, setForm, ports } = model;
   const locked = model.applying;
+  // A closed setup window: the form stays as it is, read-only in place (UX notes 13.3).
+  const readOnly = locked || model.windowClosed;
   const failureId = useId();
+  // The form mounts after Test's answer, so the focus waits for it here (as after an Apply).
+  useEffect(() => {
+    if (!focusFirst) return;
+    firstRow.current?.querySelector<HTMLElement>("input")?.focus({ preventScroll: true });
+    onFocusedFirst?.();
+    // Only a new request counts.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusFirst]);
   return (
     <div ref={firstRow} tabIndex={-1} className="flex flex-col gap-1 outline-none" aria-busy={locked || undefined}>
-      <div inert={locked || undefined} className="contents">
+      <div inert={readOnly || undefined} className="contents">
       {fixed === null ? null : (
         <>
           <TextRows rows={fixed.rows} />

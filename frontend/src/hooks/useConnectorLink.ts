@@ -35,6 +35,8 @@ export interface ConnectorLinkModel {
   maintenance: boolean;
   /** What a connector in maintenance mode showed at the last test (`specs/crx6` criterion 6). */
   maintenanceInfo: { fingerprint: string; closesInS: number; ports: string[] } | null;
+  /** Why the last Test could not use the connector; `null` when it reached one. */
+  readError: LinkError | null;
   /** The connection dropped (the link line says "Connection lost"). */
   lost: boolean;
   keyChanged: { stored: string; presented: string } | null;
@@ -211,6 +213,7 @@ export function useConnectorLink(profileId: string | null, address: string, enab
     noStore: entry.noStore,
     maintenance: entry.maintenance,
     maintenanceInfo: entry.maintenanceInfo,
+    readError: entry.readError,
     lost: entry.lost,
     keyChanged: entry.keyChanged,
     line: entry.lost ? LOST : line,

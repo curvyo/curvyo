@@ -59,11 +59,24 @@ export function applyCause(input: {
   issue: Issue | null;
   stateName: string;
   linkLost: boolean;
+  /** Test answered maintenance mode with the setup window already closed (`specs/crx6` X19). */
+  windowClosed?: boolean;
 }): string | null {
   if (input.linkLost) return NOT_CONNECTED;
+  if (input.windowClosed === true) return WINDOW_CLOSED;
   if (MOVING.includes(input.stateName)) return MACHINE_MOVING;
   if (setupBlocked(input.stateName)) return JOB_RUNNING;
   return input.issue === null ? null : startCause(input.issue);
+}
+
+/** Whether the maintenance answer says the setup window has closed (`closesInS` is 0, ADR 0071). */
+export function windowClosedOf(info: MaintenanceInfo | null): boolean {
+  return info !== null && info.closesInS <= 0;
+}
+
+/** The failure line under the slot: the press's own, else the closed window's words at once. */
+export function failureShown(failure: string | null, windowClosed: boolean): string | null {
+  return failure ?? (windowClosed ? WINDOW_CLOSED : null);
 }
 
 /** The draft after the setup was read again: a row that still equals the old baseline takes the

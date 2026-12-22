@@ -15,7 +15,7 @@ import {
 } from "../src/lib/connectorDiscover.ts";
 import { focusAfterLoss } from "../src/lib/pickFocus.ts";
 
-const entry = (name: string, address: string, proto = 1, local = false): Discovered => ({ name, address, proto, local });
+const entry = (name: string, address: string, proto = 1, local = false): Discovered => ({ name, address, proto, local, setupOpen: false });
 const found = (entries: Discovered[], rest: Partial<Found> = {}): Found => ({
   available: true,
   reason: null,

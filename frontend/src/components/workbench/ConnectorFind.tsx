@@ -4,20 +4,29 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { InlinePickList } from "@/components/InlinePickList";
 import { SymbolButton } from "@/components/workbench/SymbolButton";
 import { GLYPH } from "@/components/workbench/machineStyles";
-import { type FindSession, type Found, addressOfRow, createFindSession, noteOf, rowsOf } from "@/lib/connectorDiscover";
+import {
+  type FindSession,
+  type Found,
+  addressOfRow,
+  createFindSession,
+  noteOf,
+  rowsOf,
+  runsTestOnPick,
+} from "@/lib/connectorDiscover";
 import { invoke } from "@/platform/host";
 
 interface Props {
   /** The Connector address field, 196 wide beside the button. */
   field: ReactNode;
-  /** A pick fills the Connector address. */
-  onPick: (address: string) => void;
+  /** A pick fills the Connector address; `test` is set for a "not set up yet" row, whose Test the Connector group runs. */
+  onPick: (address: string, test: boolean) => void;
 }
 
 /**
  * The Find connectors button and its Discovered list (`specs/0173` slice 3, UX notes section 5):
  * the host searches the local network only while the list is open, the list is read every 500 ms,
- * and every way of closing it ends the search. A pick fills the address and pairs nothing.
+ * and every way of closing it ends the search. A pick fills the address and pairs nothing; the pick
+ * of a "not set up yet" row also runs Test connection (`specs/crx6` slice 4).
  */
 export function ConnectorFind({ field, onPick }: Props) {
   const [found, setFound] = useState<Found | null>(null);
@@ -63,8 +72,9 @@ export function ConnectorFind({ field, onPick }: Props) {
         onPick={(id) => {
           const address = addressOfRow(found, id);
           if (address === null) return;
-          onPick(address);
-          focusPairing(wrap.current);
+          const test = runsTestOnPick(found, id);
+          onPick(address, test);
+          if (!test) focusPairing(wrap.current);
         }}
         renderTrigger={({ open: shown, controls, press, onKeyDown, buttonRef }) => (
           <SymbolButton
