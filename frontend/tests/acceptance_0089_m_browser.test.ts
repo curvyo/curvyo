@@ -9,6 +9,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { startVite, stopVite } from "./browser/vite.ts";
 import { crc32, deflateSync, inflateSync } from "node:zlib";
 
 const BROWSER = process.env.CURVYO_E2E_BROWSER;
@@ -349,7 +350,7 @@ test("0089 M in Chromium: Output, the palette row with its tooltip, a Ctrl+click
   writeFileSync(file, THREE);
   let closeAll: () => Promise<void> = async () => undefined;
   try {
-    vite = spawn("npx", ["vite", "--port", String(PORT), "--strictPort"], { cwd: FRONTEND, stdio: "ignore" });
+    vite = startVite(PORT, FRONTEND);
     await waitFor("vite", async () => ((await fetch(ORIGIN)).ok ? true : null));
     const s = await session(profile);
     closeAll = s.close;
@@ -430,7 +431,7 @@ test("0089 M in Chromium: Output, the palette row with its tooltip, a Ctrl+click
     await waitFor("the undo", async () => ((await s.layerRows()).length === before ? true : null), 10_000);
   } finally {
     await closeAll();
-    vite?.kill();
+    await stopVite(vite, PORT);
     rmSync(profile, { recursive: true, force: true });
   }
 });
@@ -456,7 +457,7 @@ test("0089 M in Chromium (ux-notes §26): at 800 x 600 five Multicolour colours 
   writeFileSync(file, FIVE);
   let closeAll: () => Promise<void> = async () => undefined;
   try {
-    vite = spawn("npx", ["vite", "--port", String(PORT), "--strictPort"], { cwd: FRONTEND, stdio: "ignore" });
+    vite = startVite(PORT, FRONTEND);
     await waitFor("vite", async () => ((await fetch(ORIGIN)).ok ? true : null));
     const s = await session(profile);
     closeAll = s.close;
@@ -520,7 +521,7 @@ test("0089 M in Chromium (ux-notes §26): at 800 x 600 five Multicolour colours 
     assert.deepEqual(await swatches(s), [], "no palette row with Pick colours");
   } finally {
     await closeAll();
-    vite?.kill();
+    await stopVite(vite, PORT);
     rmSync(profile, { recursive: true, force: true });
   }
 });

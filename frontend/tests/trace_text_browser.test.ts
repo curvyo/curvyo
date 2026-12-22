@@ -11,6 +11,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { startVite, stopVite } from "./browser/vite.ts";
 
 const BROWSER = process.env.CURVYO_E2E_BROWSER;
 const PORT = 5294;
@@ -186,7 +187,7 @@ test("0091 slice 1 in Chromium: the switch, reading text offline, the text above
   const profile = mkdtempSync(path.join(SCRATCH, "profile-"));
   let closeAll: () => Promise<void> = async () => undefined;
   try {
-    vite = spawn("npx", ["vite", "--port", String(PORT), "--strictPort"], { cwd: FRONTEND, stdio: "ignore" });
+    vite = startVite(PORT, FRONTEND);
     await waitFor("vite", async () => ((await fetch(ORIGIN)).ok ? true : null));
     const s = await session(profile);
     closeAll = s.close;
@@ -249,7 +250,7 @@ test("0091 slice 1 in Chromium: the switch, reading text offline, the text above
     assert.ok(!(await t.statusText()).includes("text line"));
   } finally {
     await closeAll();
-    vite?.kill();
+    await stopVite(vite, PORT);
     rmSync(profile, { recursive: true, force: true });
   }
 });
@@ -262,7 +263,7 @@ test("0091 slice 1 in Chromium: reading and fitting the poster keeps the main th
   const profile = mkdtempSync(path.join(SCRATCH, "profile-"));
   let closeAll: () => Promise<void> = async () => undefined;
   try {
-    vite = spawn("npx", ["vite", "--port", String(PORT), "--strictPort"], { cwd: FRONTEND, stdio: "ignore" });
+    vite = startVite(PORT, FRONTEND);
     await waitFor("vite", async () => ((await fetch(ORIGIN)).ok ? true : null));
     const s = await session(profile);
     closeAll = s.close;
@@ -295,7 +296,7 @@ test("0091 slice 1 in Chromium: reading and fitting the poster keeps the main th
     process.stdout.write(`# poster: ${seconds.toFixed(1)} s to the fitted preview; main-thread long tasks ${long.length}, longest ${Math.max(0, ...long).toFixed(0)} ms, total ${total.toFixed(0)} ms\n`);
   } finally {
     await closeAll();
-    vite?.kill();
+    await stopVite(vite, PORT);
     rmSync(profile, { recursive: true, force: true });
   }
 });
@@ -310,7 +311,7 @@ test("0091 slice 2 in Chromium: Recognise text drawn and honoured in Multicolour
   const profile = mkdtempSync(path.join(SCRATCH, "profile-"));
   let closeAll: () => Promise<void> = async () => undefined;
   try {
-    vite = spawn("npx", ["vite", "--port", String(PORT), "--strictPort"], { cwd: FRONTEND, stdio: "ignore" });
+    vite = startVite(PORT, FRONTEND);
     await waitFor("vite", async () => ((await fetch(ORIGIN)).ok ? true : null));
     const s = await session(profile);
     closeAll = s.close;
@@ -343,7 +344,7 @@ test("0091 slice 2 in Chromium: Recognise text drawn and honoured in Multicolour
     await waitFor("undo", async () => (JSON.stringify(await s.layerRows()) === JSON.stringify(["colour_small.png, image"]) ? true : null));
   } finally {
     await closeAll();
-    vite?.kill();
+    await stopVite(vite, PORT);
     rmSync(profile, { recursive: true, force: true });
   }
 });
@@ -358,7 +359,7 @@ test("0091 slice 2 c24/13 across builds: the editor wasm traces the small colour
   const profile = mkdtempSync(path.join(SCRATCH, "profile-"));
   let closeAll: () => Promise<void> = async () => undefined;
   try {
-    vite = spawn("npx", ["vite", "--port", String(PORT), "--strictPort"], { cwd: FRONTEND, stdio: "ignore" });
+    vite = startVite(PORT, FRONTEND);
     await waitFor("vite", async () => ((await fetch(ORIGIN)).ok ? true : null));
     const s = await session(profile);
     closeAll = s.close;
@@ -422,7 +423,7 @@ test("0091 slice 2 c24/13 across builds: the editor wasm traces the small colour
     );
   } finally {
     await closeAll();
-    vite?.kill();
+    await stopVite(vite, PORT);
     rmSync(profile, { recursive: true, force: true });
   }
 });

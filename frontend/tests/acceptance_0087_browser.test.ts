@@ -448,6 +448,8 @@ const FAKE_HOST = `(() => {
   let next = 1;
   window.__localCalls = [];
   window.__localAnswer = [];
+  window.__palettes = {};
+  window.__kept = {};
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => undefined };
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } },
@@ -459,6 +461,32 @@ const FAKE_HOST = `(() => {
         case "read_local_files":
           window.__localCalls.push({ keys: Object.keys(args), from: args.from });
           return window.__localAnswer;
+        // The palette store (ADR 54aq): the app writes the store marker, its palettes, the choice and the colour history
+        // and reads them back until they stand. A host that keeps none of it makes the app write and read again
+        // without end, so the faked host keeps them as the real one does.
+        case "list_palettes":
+          return Object.entries(window.__palettes).map(([id, text]) => ({ name: id + ".gpl", text }));
+        case "list_legacy_palettes":
+          return [];
+        case "write_palette":
+          window.__palettes[args.id] = args.text;
+          return null;
+        case "remove_palette":
+          delete window.__palettes[args.id];
+          return null;
+        case "read_palette_store_marker":
+        case "read_palette_choice":
+        case "read_colour_history":
+          return window.__kept[cmd] ?? null;
+        case "write_palette_store_marker":
+          window.__kept.read_palette_store_marker = '{ "format_version": 2 }\\n';
+          return null;
+        case "write_palette_choice":
+          window.__kept.read_palette_choice = args.text;
+          return null;
+        case "write_colour_history":
+          window.__kept.read_colour_history = args.text;
+          return null;
         case "font_folder_list":
           return { faces: [], skipped: [] };
         case "system_font_list":
