@@ -262,12 +262,28 @@ jobs:
         working-directory: frontend
         run: npm run build:wasm
 
+      # The runner has no GPU, and Chrome no longer falls back to software WebGL on its own: without
+      # WebGL 2 the app shows only its "no WebGL 2" notice and every browser test times out waiting
+      # for it. A wrapper starts Chrome with SwiftShader; the step fails early if WebGL 2 is still
+      # missing, instead of after 90 minutes of timeouts.
+      - name: Chrome with software WebGL
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/chrome" <<'EOF'
+          #!/bin/sh
+          exec /usr/bin/google-chrome --enable-unsafe-swiftshader --use-angle=swiftshader "$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/chrome"
+          probe='data:text/html,<script>document.title=document.createElement("canvas").getContext("webgl2")?"webgl2-yes":"webgl2-no"</script>'
+          "$RUNNER_TEMP/chrome" --headless=new --no-sandbox --dump-dom "$probe" | tee "$RUNNER_TEMP/probe.html"
+          grep -q webgl2-yes "$RUNNER_TEMP/probe.html"
+
       # The files that drive a browser (the rest runs in the `frontend` job). Every file runs; a
       # failing one does not stop the loop, the step fails at the end with the list.
       - name: Browser tests, one file at a time
         working-directory: frontend
         env:
-          CURVYO_E2E_BROWSER: /usr/bin/google-chrome
+          CURVYO_E2E_BROWSER: ${{ runner.temp }}/chrome
         run: |
           failed=()
           for f in $(grep -l CURVYO_E2E_BROWSER tests/*.test.ts); do
