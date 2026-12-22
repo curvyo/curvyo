@@ -9,6 +9,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { startVite, stopVite } from "./browser/vite.ts";
 import { crc32, deflateSync, inflateSync } from "node:zlib";
 
 
@@ -179,7 +180,7 @@ function rgbPng(width: number, height: number, colour: (x: number, y: number) =>
 async function launch(preload?: string) {
   mkdirSync(SCRATCH, { recursive: true });
   const profile = mkdtempSync(path.join(SCRATCH, "profile-"));
-  const vite = spawn("npx", ["vite", "--port", String(PORT), "--strictPort"], { cwd: FRONTEND, stdio: "ignore" });
+  const vite = startVite(PORT, FRONTEND);
   await waitFor("vite", async () => ((await fetch(ORIGIN)).ok ? true : null));
   const s = await session(profile);
   // The Advanced block starts open unless a test closed it (it is remembered).
@@ -192,7 +193,7 @@ async function launch(preload?: string) {
   await sleep(1500);
   const close = async () => {
     await s.close();
-    vite.kill("SIGTERM");
+    await stopVite(vite, PORT);
     rmSync(profile, { recursive: true, force: true });
   };
   return { s, close };
@@ -552,7 +553,15 @@ test("0089 §27.2 tester: no word Isolate anywhere; Ctrl+hover over a swatch cha
     await sixColours(s);
     await settled(s);
     await sleep(1500);
-    assert.equal(await s.evaluate(`/isolat/i.test(document.body.innerHTML.replace(/<script[\\s\\S]*?<\\/script>/g, ''))`), false, "no Isolate in the DOM");
+    // The words of the page (text and the attributes people read), not its class names: the Tailwind class `isolate` of the
+    // page label (a stacking context) is no UI word.
+    assert.equal(
+      await s.evaluate(`(() => { const body = document.body.cloneNode(true); body.querySelectorAll('script, style').forEach((e) => e.remove());
+        const attrs = [...body.querySelectorAll('*')].flatMap((e) => ['aria-label', 'title', 'placeholder', 'aria-description', 'alt'].map((a) => e.getAttribute(a) ?? ''));
+        return /isolat/i.test(body.textContent + ' ' + attrs.join(' ')); })()`),
+      false,
+      "no Isolate in the DOM",
+    );
     const [cx, , cw, ch] = await canvasRect(s);
     const region = [cx, (await barBottom(s)) + 90, cw, ch - 100];
     const hex = (await hexesOf(s))[2];

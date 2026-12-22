@@ -670,6 +670,8 @@ test("0089 §24.3 (`0114` UX notes §2.3): the Advanced block ends with Corners 
     for (let i = 0; i < 40; i++) {
       await press(s, "Tab", 9);
       const name = (await s.evaluate(`(() => { const e = document.activeElement; if (!e || e === document.body || !e.closest('${BAR}')) return 'end'; const g = e.closest('[role=radiogroup]'); return g ? g.getAttribute('aria-label') : (e.getAttribute('aria-label') || e.textContent.trim()); })()`)) as string;
+      // The first Tab from the canvas lands on the page label's Rename page button (`7v46`), before the Trace bar.
+      if (name === "end" && stops.length === 0 && i === 0) continue;
       if (name === "end") break;
       stops.push(name);
     }
