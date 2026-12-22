@@ -112,6 +112,11 @@ ADR 0071 is unchanged: same window, same addresses, and the first applier become
   parity test with those goldens (ADR 0107 decision 15) must cover it. The split moves code out of `launch.rs`, never
   into it.
 
+> 2026-12-21 (slice 1 review, amends C3): a foreign controller (HPGL, GP-GL, Smoothie, Duet, LinuxCNC) is kept whatever
+> port the settings name; `apply_machine` turns it into GRBL or fake never, not only when the settings name no port. The
+> launch-only keys are `listen` and `advertise`; Require Home and log level are rows of the remote form too, so
+> `apply_machine` writes them as well.
+
 **C4. Which carrier.** If this app's local state directory holds the connector (`Probe::Ours`), the carrier is the file,
 as 0169 built it: it applies at the next start (0169 criterion 7). Otherwise it is `ApplyConfig`, which applies at once.
 Both use the same form and the same type.
@@ -124,6 +129,10 @@ Both use the same form and the same type.
 - It is tested with a table test (criterion 10). It does not go into `launch.rs` (§5 size).
 - Job state is not part of the rule: the connector refuses, and the form keeps the typed values (criterion 8).
 
+> 2026-12-21 (slice 1 review, amends C5): the member line reads "Only an owner changes the connector setup." (the
+> specification's wording; the proposal "Setup needs an owner" above is stale). `setup_access` is the one path for the
+> owner, member and foreground views, and it has no `fixed` parameter before the fixed-machine slice (slice 2) adds it.
+
 **C6. A member's view comes from `Welcome`, with no `GetConfig`.**
 - `Welcome.connector_name` gives the name. `ControllerInfo` gives `port`, `baud` and `mode` (`JobMode::Laser` or
   `Spindle`, as the controller reports it).
@@ -133,6 +142,15 @@ Both use the same form and the same type.
 **C7. Apply and an open session.** `change_config` keeps every session open. With a changed controller it reinstalls
 the link, and watchers get the new `Welcome` (fact 2). The app updates `PairingRecord.connector_name` after a rename,
 as `curvyoctl` updates its known name.
+
+> 2026-12-21 (slice 1 review, amends C7): an `ApplyConfig` identical to the held config writes nothing, neither the
+> file nor a `config-changed` line (`curvyoctl` too). The refusal covers jog, frame, focus and pulse (`machine_moving`,
+> `WrongState`). `ports_dir` in `ServerTiming` is the test seam for criterion 2 (risk 5): the io test server lists it
+> instead of `/dev`.
+>
+> 2026-12-21 (slice 1 review, note): that a remote Apply keeps `listen`, owner and locks is a client-side rule
+> (`apply_machine`), not a hub guarantee. The hub enforces the locks only (xw54); an owner may change `listen` by
+> design, so a hand-made `ApplyConfig` can lock the apps out and a connector's host can repair it.
 
 **Refused.** Everything `job_in_hand` refuses today. In addition, I extend `job_in_hand` to the moving states
 `Jogging`, `Framing`, `Focusing` and `Pulsing`. The reason is that swapping the link mid-move leaves the motion
@@ -191,6 +209,27 @@ decision 6 for locks, and a test pins it.
 **C13. `curvyoctl fixed on|off [<connector>]`.** It sends `GetConfig`, sets the key and sends `ApplyConfig` over the
 owner connection. It needs no message of its own. A remote refusal prints: "The fixed mark is set and lifted only on
 the connector's host: run `curvyoctl fixed` there, or edit `connector.toml`." `get-config` shows the key.
+
+> 2026-12-21 (slice 2 review, amendments to C8 to C13, as built at `e0232b74b`):
+> - **C8.** "Format 10 only for a file that carries `fixed`" holds when the mark is set. Lifting it keeps
+>   `format = 10`, because `with_needed_format` (used by `config_file::store`) never lowers a format (NT4, the same
+>   as `[locks]` and format 5). So an older connector still refuses a file whose mark was lifted. This is accepted.
+> - **C9.** `identity_change` returns `Option<String>`, the dotted path (`name`, `controller.<key>`), not
+>   `&'static str`. The hub checks it only when the mark is unchanged: a set or a lift that `lock_change` accepts
+>   (`curvyoctl` on the host) is taken whole, as C9 says.
+> - **C10.** Leaving `fixed` out of an `ApplyConfig` counts as lifting it (serde default `false`). An app then gets
+>   `LockedAtConnector`, so the check fails closed. The app's `apply_machine(Some(existing))` keeps the key from
+>   `GetConfig`. `curvyoctl apply-config` on the host with a file that has no key lifts the mark, logged as one
+>   `config-changed … fixed` line. This is allowed by C10. In maintenance mode `curvyoctl fixed` cannot run, because
+>   it needs `GetConfig` (owner-only). The host route there is a setup file with `fixed = true`. A first config with
+>   the mark from an app or from `curvyoctl` on another computer is refused (pinned by the io test
+>   `crx6_13_a_first_configuration…`).
+> - **C12.** The refusal is `Failure::File { field, reason }` ("Not started: <field>: fixed to this machine at the
+>   connector"), not `Failure::Invalid`.
+> - **For 0177.** `CONFIG_FORMAT` is 10, so 0177 takes 11. `fixed` moves into each machine's section, as `[locks]`
+>   does, and `identity_change`, `frozen_rows` and `setup_access(…, fixed)` then run per machine. 0177's architect
+>   decides two things: whether adding or removing a machine on a fixed connector is an identity change, and whether
+>   the connector's top-level `name` stays frozen once the machines carry their own names.
 
 ### Slice 2: way 1 rest
 

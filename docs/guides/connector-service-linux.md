@@ -67,6 +67,26 @@ A second computer becomes an owner with `curvyoctl login 192.168.1.20 --code <co
 from `curvyoctl pair --name <any name> --owner` on the first one; the second computer is listed as
 `curvyoctl@<its host name>`.
 
+## A fixed machine
+
+A connector built into one machine (a mill's embedded Linux) can be fixed to it. On the connector's
+own computer run `curvyoctl fixed on`, or put `fixed = true` into `connector.toml` (format 10).
+From then on the connector refuses a change of what it is: its name and the whole `[controller]`
+table except `homing_timeout_s`, that is the kind, the port or host, the baud rate and the Laser or
+Mill flag. The refusal is `InvalidConfig` naming the field ("controller.baud: fixed to this machine
+at the connector"), and the whole message is refused, so nothing is half done.
+
+Everything else stays editable from the Curvyo app (GRBL; other families: `curvyoctl`): Require Home, the homing timeout, the log level
+and every machine parameter (travel, power, rates), so a swapped 40 W head gets its new values with
+no walk to the machine. The app shows the frozen values as text with the line "Fixed to this
+machine at the connector <name> · curvyoctl fixed off".
+
+The mark is set and lifted only on the connector's own computer, with `curvyoctl fixed on|off` or by
+editing the file: the app, also the one on that computer, and `curvyoctl` from another computer are
+refused. Each change is one `config-changed` line in `admin.log`. An older connector refuses the
+file as written by a newer version. A reset deletes the mark with the rest of the state. The app notices a mark set while it is open
+at its next read (Test connection, reconnect). Lifting the mark keeps `format = 10`.
+
 ## Network machines (`grbl-tcp`): read this first
 
 A controller of `kind = "grbl-tcp"` (`host`, `port`; for example an Ortur Laser Master 3 over
