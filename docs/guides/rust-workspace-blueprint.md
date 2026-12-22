@@ -349,6 +349,11 @@ every crate's artifact and assembles the landing page, then
 job summary and records it on push to `main` on branch `metrics/wasm-size`
 (`tools/metrics/wasm_size_report.py`).
 
+**`release.yml`** (Curvyo) — on a `v*` tag or by hand: per platform (Linux x86_64 deb and rpm,
+Windows x86_64 NSIS, macOS arm64 app and dmg) `scripts/build-app.sh` builds the connector program
+and the app installers with it inside (crx6 criterion 19, ADR 0107 decision 1); the bundles are
+uploaded as workflow artifacts only. No GitHub Release, no signing, no secrets.
+
 **`renovate.yml`** — self-hosted Renovate on a daily cron, reading the
 repo-root `renovate.json` (`{"extends": ["config:recommended"]}` is a
 perfectly good starting point).

@@ -57,7 +57,7 @@ app and the frontend. Criteria numbers are those of `specification.md`; `L` numb
   `useLocalConnector`, `ConnectorProgram` (start and copy forms), `ConnectorProgramRows`, the job
   check of the window close (`useLocalJob`, `useJobCheck`, File tab), `Home the machine first`
   (fulfils AC 3 to 5, 7, 8, 18, 19, 23 to 28)
-- [ ] 12. Release packaging, **follow-up for the release workflow** (not verifiable locally):
+- [x] 12. Release packaging (crx6 criterion 19, 2026-12-22; built, see the end of this item):
   `curvyo-app/tauri.release.conf.json` names the sidecar (`bundle.externalBin`
   `binaries/curvyo-connector-server`) and is passed only by the bundling command
   (`tauri build --config tauri.release.conf.json`), so `cargo build`, `cargo nextest` and dev runs
@@ -73,6 +73,14 @@ app and the frontend. Criteria numbers are those of `specification.md`; `L` numb
      must copy the program to `<app data>/connector-bin/<version>/` before the start and run it
      from there; this copy is not built yet (`find_program` takes the app's folder only), so an
      AppImage start reads "connector program not found" until it is.
+  Built: `curvyo-app/tauri.release.conf.json`, `scripts/build-app.sh` (steps 1 to 3, host or
+  `--target`), `.github/workflows/release.yml` (Linux x86_64 deb and rpm, Windows x86_64 NSIS, macOS
+  arm64 app and dmg; workflow artifacts only; no signing, so step 4 is not built; no GitHub Release).
+  Verified on Linux x86_64 (Arch): `scripts/build-app.sh -- --bundles deb` gives a deb whose
+  `usr/bin` holds `curvyo-app` and `curvyo-connector-server` (the release binary). Not verified: rpm,
+  Windows, macOS, the workflow itself (never run on GitHub), AppImage (not built, step 5 open).
+  The dev run (`beforeDevCommand` = `frontend/scripts/tauri-dev.mjs`) builds the connector into
+  `target/debug` beside the dev app; run with `xvfb-run cargo tauri dev` here.
 
 ## Decisions in the build (Proposals, vetoable)
 

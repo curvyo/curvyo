@@ -45,6 +45,8 @@ mod acceptance_3q0n_s9_tester;
 mod acceptance_crx6_slice1_tester;
 #[path = "acceptance_crx6_slice2_tester.rs"]
 mod acceptance_crx6_slice2_tester;
+#[path = "acceptance_crx6_slice3_tester.rs"]
+mod acceptance_crx6_slice3_tester;
 #[path = "acceptance_kf5v_tester.rs"]
 mod acceptance_kf5v_tester;
 #[path = "acceptance_x0k2_slice1_tester.rs"]

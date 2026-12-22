@@ -5,8 +5,8 @@
   "build": {
     "frontendDist": "../frontend/dist",
     "devUrl": "http://localhost:1420",
-    "beforeDevCommand": "npm --prefix ../frontend run dev",
-    "beforeBuildCommand": "npm --prefix ../frontend run build"
+    "beforeDevCommand": { "script": "node scripts/tauri-dev.mjs", "cwd": "../frontend", "wait": false },
+    "beforeBuildCommand": { "script": "npm run build", "cwd": "../frontend" }
   },
   "app": {
     "windows": [

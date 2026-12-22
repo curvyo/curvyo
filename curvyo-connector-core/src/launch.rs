@@ -154,6 +154,9 @@ pub enum LocalStatus {
     StoppedUnexpectedly {
         /// The last line of its output.
         last_line: Option<String>,
+        /// How it ended ("exit code 101", "signal 9"), when the system said.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        exit: Option<String>,
     },
 }
 
@@ -210,9 +213,13 @@ impl LocalStatus {
             }
             Self::OtherOnPort { port } => format!("Another program uses port {port}"),
             Self::NotStarted { cause } => cause.text(),
-            Self::StoppedUnexpectedly { last_line } => {
-                with_line("Stopped unexpectedly", last_line.as_deref())
-            }
+            Self::StoppedUnexpectedly { last_line, exit } => with_line(
+                &exit.as_ref().map_or_else(
+                    || "Stopped unexpectedly".to_owned(),
+                    |exit| format!("Stopped unexpectedly ({exit})"),
+                ),
+                last_line.as_deref(),
+            ),
         }
     }
 
@@ -271,6 +278,8 @@ pub struct Observed {
     pub starting: bool,
     /// The last line of `output.log`.
     pub last_line: Option<String>,
+    /// How the process ended, once it did (see `exit_text`).
+    pub exit: Option<String>,
 }
 
 /// The one closed state from what was observed.
@@ -292,6 +301,7 @@ pub fn decide(o: &Observed) -> LocalStatus {
             },
             (Child::Exited, false) => LocalStatus::StoppedUnexpectedly {
                 last_line: o.last_line.clone(),
+                exit: o.exit.clone(),
             },
             (_, true) => LocalStatus::Starting,
             (_, false) if o.has_file => LocalStatus::NotRunning,
@@ -339,6 +349,7 @@ mod tests {
             child,
             starting,
             last_line: Some("bind failed".into()),
+            exit: Some("exit code 101".into()),
         }
     }
 
@@ -372,7 +383,8 @@ mod tests {
         assert_eq!(
             at(Probe::Silent, Child::Exited, false),
             StoppedUnexpectedly {
-                last_line: Some("bind failed".into())
+                last_line: Some("bind failed".into()),
+                exit: Some("exit code 101".into())
             }
         );
         assert_eq!(
@@ -460,19 +472,33 @@ mod tests {
             "Could not write connector.toml: read-only"
         );
         assert_eq!(failed(Failure::DidNotStop), "Did not stop in 10 s");
+        let stopped = |last_line: Option<&str>, exit: Option<&str>| {
+            LocalStatus::StoppedUnexpectedly {
+                last_line: last_line.map(Into::into),
+                exit: exit.map(Into::into),
+            }
+            .text()
+        };
+        assert_eq!(
+            stopped(Some("boom"), Some("exit code 101")),
+            "Stopped unexpectedly (exit code 101): boom"
+        );
+        assert_eq!(
+            stopped(Some("boom"), Some("signal 9")),
+            "Stopped unexpectedly (signal 9): boom"
+        );
+        assert_eq!(
+            stopped(None, Some("signal 9")),
+            "Stopped unexpectedly (signal 9)"
+        );
+        assert_eq!(stopped(Some("boom"), None), "Stopped unexpectedly: boom");
+        assert_eq!(stopped(None, None), "Stopped unexpectedly");
         assert_eq!(
             LocalStatus::StoppedUnexpectedly {
-                last_line: Some("boom".into())
+                last_line: None,
+                exit: None
             }
-            .text(),
-            "Stopped unexpectedly: boom"
-        );
-        assert_eq!(
-            LocalStatus::StoppedUnexpectedly { last_line: None }.text(),
-            "Stopped unexpectedly"
-        );
-        assert_eq!(
-            LocalStatus::StoppedUnexpectedly { last_line: None }.look(),
+            .look(),
             Look::Failure
         );
     }

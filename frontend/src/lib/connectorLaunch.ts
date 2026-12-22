@@ -521,7 +521,7 @@ export function tomlText(form: Form, profileName: string, place: string): string
 
 /** `LocalView` of the host: the status, its words and how it is drawn. */
 export interface LocalView {
-  status: { kind: StatusKind; port?: number; lastLine?: string | null };
+  status: { kind: StatusKind; port?: number; lastLine?: string | null; exit?: string };
   text: string;
   look: "neutral" | "muted" | "failure";
   alreadyRunning: boolean;

@@ -1,6 +1,6 @@
 # Connector in three ways: on this PC, on a mini PC, built into the machine, each set up from Curvyo
 
-Status: In progress (slices 1 and 2: PR #738; Fragen fy9f and jf5e open with defaults)
+Status: Done (PR #738; criterion 19 checked on Linux only; Fragen fy9f and jf5e open with defaults)
 Priority: Should
 Origin: Customer, 2026-12-21 (product-owner input, translated): the connector is run in three ways and each must be fully set up from Curvyo. (1) On the normal PC: Curvyo starts it and controls it fully, the whole connector can be set from Curvyo, never a manual start. (2) On a mini PC (NUC, Raspberry Pi) at one or two or three machines: from Curvyo he says "the laser hangs here" and does the settings; "I think today I still have to tell the connector what machine it is; that must go from Curvyo too." (3) Installed directly on a machine (embedded Linux on a mill): the connector can be configured to be exactly this machine; parameters can still be changed, but the machine itself does not change. Why parameters stay editable: he swapped a 10 W laser for a 40 W head and the end stops moved; he wants to set that in Curvyo without going to the machine. Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 Requirements: extends R-MFG-011 (connector), R-MFG-016 (machine settings). No new requirement id (Proposal).
@@ -83,6 +83,8 @@ Slices 1 and 2 are Ready. Slice 3's first criterion (18) can be built any time; 
 
 18. Given the app started the connector and it exits unexpectedly (not by Stop, and not by the app closing), then the Status says "Stopped unexpectedly" with the last output line and the exit status (for example exit code 101, or signal 9; exact text per `ux-notes.md`) and **Start** is offered; the app does not start the connector again by itself (test with an injected child and clock, no wall-clock sleeps; SIGKILL and a panic each show a reason).
 19. Given a release build of the app, then the connector binary stands next to the app's executable and Start finds it (`0169` criterion 11 no longer fires on a standard install). **Depends on a release workflow that builds and bundles the sidecar (`0169` plan item 12); not buildable before it.**
+
+**Notes of the build (slice 3).** A connector stopped from outside with a clean exit reads "Stopped unexpectedly (exit code 0)": the app only knows it was not stopped by Stop or by closing. The last output line is shown whole, with no cap.
 
 ## Relation to other stories
 

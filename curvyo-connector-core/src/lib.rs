@@ -20,6 +20,7 @@ mod count;
 mod dialect;
 pub mod dns_sd;
 pub mod duet_config_g;
+mod exit_text;
 pub mod facts;
 mod file_catalogue;
 mod file_model;
@@ -80,6 +81,7 @@ pub use config::{
     check_text, network_address, usb_ids,
 };
 pub use count::count;
+pub use exit_text::exit_text;
 pub use file_catalogue::{
     DUET_CATALOGUE, DUET_CODES, FileEntry, SMOOTHIE_CATALOGUE, duet_words, file_entry_of,
     file_position,

@@ -110,3 +110,53 @@ carries it (C8).
 - Criterion 16's "older connector" is proven on this build with a format 11 file, not with a real older binary.
 - After a refused Apply the form reads the setup again; a fixed view takes the frozen rows from the connector, the
   draft of the other rows stays (`frozenFrom`).
+
+# Slice 3 (criterion 18): the exit status of a crashed connector
+
+Implementer, 2026-12-22, same branch and PR.
+
+## Affected crates/modules
+- `curvyo-connector-core`: new `exit_text.rs` (the words), `launch.rs` (`StoppedUnexpectedly { last_line, exit }`,
+  `Observed.exit`, text).
+- `curvyo-app`: `connector_local_run.rs` keeps the `ExitStatus` seen by `try_wait` (`exit_of`, signal on unix only).
+
+## Tasks
+- [x] 21. Core: `exit_text` and the status texts, table tests (criterion 18).
+- [x] 22. App: keep the exit status; a panic exit (101) and a SIGKILL each give a reason, `Start` launches once and
+  repeated status reads never launch again (criterion 18). Stub programs, no sleeps.
+- [x] 23. Docs: ux-notes section 7 line, 0169 criterion 20 amendment.
+
+## Notes of the build (slice 3)
+- `exit` is skipped in the serialised status when unknown and sent otherwise, so the frontend status type gains the optional
+  `exit?: string`; the frontend shows the text from the core and needs no other change.
+- A connector stopped from outside with a clean exit reads "Stopped unexpectedly (exit code 0)"; the last output line is
+  shown whole, with no cap.
+
+# Slice 3 (criterion 19): the connector program in a release build and in a dev run
+
+Implementer, 2026-12-22, same branch and PR. Design: ADR 0107 decision 1, `0169` plan item 12.
+
+## Affected files
+- `curvyo-app/tauri.conf.json` (`beforeDevCommand`), `curvyo-app/tauri.release.conf.json` (new overlay),
+  `frontend/scripts/tauri-dev.mjs` and `tauriDevPlan.mjs` (new), `frontend/tests/tauriDevPlan.test.ts`.
+- `scripts/build-app.sh`, `.github/workflows/release.yml`, README "Build and run", blueprint workflow list.
+- No Rust, no dependency (the Tauri CLI is a tool).
+
+## Tasks
+- [x] 24. Dev start script and its decision test (criterion 19, dev run).
+- [x] 25. Release overlay, `scripts/build-app.sh`, `release.yml` (criterion 19, release build).
+- [x] 26. README, plan item 12 ticked with what was verified.
+
+## Notes of the build (slice 3)
+- `beforeDevCommand` is now `{ script, cwd: "../frontend" }`. tauri-cli 2.13.1 runs a plain string in the
+  frontend directory it finds, which is the repo root when started from `curvyo-app/` (no `package.json`
+  below it), so the old `npm --prefix ../frontend` read `/home/marc/frontend` and failed there (reproduced).
+  `cwd` is resolved from the app directory, so the start no longer depends on where it is run.
+- Left-over Vite reproduced: with the old command, SIGTERM and SIGKILL of `cargo-tauri` left Vite on
+  `[::1]:1420` and the next `cargo tauri dev` stopped with "Port 1420 is already in use"; SIGINT left nothing.
+  The new script ends Vite on SIGINT/SIGTERM/SIGHUP and when Tauri's pipe to its stdin closes (a SIGKILL).
+- The timeout of the customer was **not reproduced**: with a warm wasm build the old start came up here.
+  Vite listens on `::1` only on this machine; `server.host` is not changed (a dual-stack host would open the
+  dev server to the network, and Tauri's wait uses `localhost`, which reaches `::1`) (Proposal).
+- AppImage is not built and not claimed (`find_program` takes the app's folder only).
+

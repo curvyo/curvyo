@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use curvyo_connector_core::{
     Child as ChildState, ConnectorConfig, ErrorCode, FIXED_REASON, Failure, LocalSettings,
     LocalStatus, Message, Observed, Probe, SET_WITH_CTL, StartStep, decide, decide_start,
-    edits_controller, file_name_for, identity_change, local_address, sidecar_args,
+    edits_controller, exit_text, file_name_for, identity_change, local_address, sidecar_args,
 };
 use curvyo_connector_io::client::{ClientError, connect_on};
 use curvyo_connector_io::config_file::{self, ConfigFileError};
@@ -41,6 +41,8 @@ pub(crate) struct LocalProcess(Mutex<Held>);
 struct Held {
     child: Option<Child>,
     exited: bool,
+    /// How the process ended, once it did.
+    exit: Option<String>,
     starting: bool,
 }
 
@@ -50,12 +52,13 @@ impl LocalProcess {
     }
 
     /// Looks whether the process ended (which also reaps it): its state and the start flag.
-    fn state(&self) -> (ChildState, bool) {
+    fn state(&self) -> (ChildState, bool, Option<String>) {
         self.with(|held| {
             if let Some(child) = &mut held.child
-                && matches!(child.try_wait(), Ok(Some(_)))
+                && let Ok(Some(status)) = child.try_wait()
             {
                 held.exited = true;
+                held.exit = exit_of(status);
             }
             let child = if held.exited {
                 ChildState::Exited
@@ -64,7 +67,7 @@ impl LocalProcess {
             } else {
                 ChildState::None
             };
-            (child, held.starting)
+            (child, held.starting, held.exit.clone())
         })
     }
 
@@ -73,6 +76,7 @@ impl LocalProcess {
             *held = Held {
                 child,
                 exited: false,
+                exit: None,
                 starting: true,
             };
         });
@@ -86,6 +90,15 @@ impl LocalProcess {
     fn forget(&self) {
         self.with(|held| *held = Held::default());
     }
+}
+
+/// How a process ended, in the core's words: its code, or the signal that killed it (unix).
+pub(crate) fn exit_of(status: std::process::ExitStatus) -> Option<String> {
+    #[cfg(unix)]
+    let signal = std::os::unix::process::ExitStatusExt::signal(&status);
+    #[cfg(not(unix))]
+    let signal = None;
+    exit_text(status.code(), signal)
 }
 
 /// Where the program is, how long the app waits and how it keeps the owner's record.
@@ -246,7 +259,7 @@ pub(crate) fn status(
     let loaded = config_file::load(dir);
     let config = loaded.as_ref().ok().and_then(Option::as_ref);
     let port = local_address(config).port();
-    let (child, starting) = process.state();
+    let (child, starting, exit) = process.state();
     let status = decide(&Observed {
         port,
         has_file: config.is_some(),
@@ -254,6 +267,7 @@ pub(crate) fn status(
         child,
         starting,
         last_line: last_line(dir),
+        exit,
     });
     match (status, loaded) {
         (LocalStatus::NotSetUp | LocalStatus::NotRunning, Err(e)) => LocalStatus::NotStarted {
