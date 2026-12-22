@@ -268,8 +268,12 @@ function Editor() {
   };
   const recoveryRef = useRef<RecoveryApi | null>(null);
   const localJob = useLocalJob();
+  const savedRef = useRef<(bytes: Uint8Array) => void>(() => undefined);
+  const discardedRef = useRef<() => Promise<void> | void>(() => undefined);
   const project = useProject({
     editor,
+    onSaved: (bytes) => savedRef.current(bytes),
+    afterDiscard: () => discardedRef.current(),
     localJob,
     panelOpen,
     panel: documentPanel,
@@ -387,6 +391,19 @@ function Editor() {
   const workspaceSync = useWorkspaceSync(editor, project, collab, workspace);
   // My devices: pairing, the device group and synced workspaces (`specs/0096-own-devices-sync`).
   const devices = useDevices(editor, collab, workspace, workspaceSync);
+  // A Save of a workspace document writes its registers into the workspace list in the same step,
+  // and this device's summary into the devices list at once (`specs/yccg-cloud` c1, answer A2).
+  useEffect(() => {
+    discardedRef.current = workspace.reopenDiscarded;
+    savedRef.current = () => {
+      const session = editor.getSession();
+      // The size is the one the save packed, without this device's previews (c1 UX pass 5, N23).
+      if (!session || !session.workspace_record_save(Date.now())) {
+        return;
+      }
+      devices.cloud.writeSummary(session.workspace_id_hex(), session.workspace_summary_json());
+    };
+  });
   // Roles, leave, add back and the notices (`specs/0097-membership-lifecycle`).
   const membership = useMembership(editor, project, collab, workspace, workspaceSync, devices);
 

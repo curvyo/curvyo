@@ -36,7 +36,7 @@ import { mintPeerId, wasmLoaded, wasmReady } from "@/lib/editorSession";
 import { addressTexts, useAddressChange } from "@/hooks/useAddressChange";
 import { startGroup } from "@/lib/groupStart";
 import { type FoundResult, foundReason, foundResult, foundStep, reuseFounded } from "@/lib/startOver";
-import { type DeviceTab, type RestoreJoin, deviceTabOnAnswer, deviceTabRule, quietRefusal, restoreJoinStep } from "@/lib/restoreSteps";
+import { type DeviceTab, type RestoreJoin, deviceTabOnAnswer, deviceTabRule, quietRefusal, quietSavedView, restoreJoinStep, tabGroupView } from "@/lib/restoreSteps";
 import { prepareGroup, relayCredentials, sessionWatch } from "@/lib/relayCredentialState";
 import { relaySocketFor } from "@/lib/relaySocket";
 import { SyncTransport, type SyncSessionPort } from "@/lib/syncTransport";
@@ -124,9 +124,10 @@ export function needsTls(desktop: boolean, address: string, pageProtocol: string
   return !desktop && pageProtocol === "https:" && address.startsWith("ws://");
 }
 
-/** The group as this device saved it, resumed with its keys. */
+/** The group as this device saved it, resumed with its keys and the list version the room
+ * acknowledged: a list change saved but not acknowledged goes out again (c1 UX pass 6, N26). */
 function resumeFrom(saved: GroupPayload, keys: { identity: string; keys: [number, string][] }): WasmDeviceGroup | null {
-  return (
+  const group =
     WasmDeviceGroup.resume(
       saved.server,
       saved.room,
@@ -140,8 +141,9 @@ function resumeFrom(saved: GroupPayload, keys: { identity: string; keys: [number
       random(32),
       mintPeerId(),
       Date.now(),
-    ) ?? null
-  );
+    ) ?? null;
+  group?.set_acknowledged(saved.synced_version ?? "");
+  return group;
 }
 
 function transport(
@@ -265,6 +267,18 @@ export function useDevices(
     recentsChanged: () => refs.current.workspace.reloadRecents(),
     tabServer: () => refs.current.collab.server,
     stopSyncing: (id, name) => stopSyncingRef.current(id, name),
+    firstSummary: (id, json) => {
+      if (json !== "") {
+        groupRef.current?.write_missing_summary(id, json, Date.now());
+      }
+    },
+    summary: (id, json) => {
+      groupRef.current?.write_summary(id, json, Date.now());
+    },
+    adopted: (id) => {
+      recordRef.current.folders = { ...recordRef.current.folders, [id]: "browser" };
+      foldersDirtyRef.current = true;
+    },
   });
   const syncedRef = useRef(synced);
   useEffect(() => {
@@ -524,6 +538,52 @@ export function useDevices(
       cancelled = true;
     };
   }, [attachGroup, deviceTab]);
+
+  // A tab that does not hold the device lock draws the group as this device saved it, read only
+  // and never connected (c1 review R3, UX pass 5): its rows greyed with the other-tab reason, not
+  // "Only this device", Restore my devices or Join, which would make a second device of one
+  // browser. Read again every 10 s, as the device tab writes it.
+  const [otherView, setOtherView] = useState<{ view: DevicesView; server: string } | null>(null);
+  useEffect(() => {
+    // The saved group is drawn only in a tab without the lock (`tabGroupView`).
+    if (deviceTab !== "other") {
+      return undefined;
+    }
+    let cancelled = false;
+    const look = async () => {
+      let server = "";
+      const started = await startGroup({
+        wasmReady,
+        readSaved: () => invoke<GroupPayload | null>("read_device_group").catch(() => null),
+        keys: (saved) => refs.current.collab.deviceKeys(saved.room, () => undefined),
+        resume: resumeFrom,
+        cancelled: () => cancelled,
+        found: (saved) => {
+          server = saved.server;
+        },
+      });
+      if (started.kind !== "group") {
+        if (started.kind === "none") {
+          setOtherView(null);
+        }
+        return;
+      }
+      try {
+        const shown = JSON.parse(started.group.view_json(-new Date().getTimezoneOffset(), "[]")) as DevicesView;
+        if (!cancelled) {
+          setOtherView({ view: shown, server });
+        }
+      } finally {
+        started.group.free();
+      }
+    };
+    void look();
+    const timer = window.setInterval(() => void look(), 10_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [deviceTab]);
 
   /** When the cloud refused the group (login required, account disabled) and it was asked again
    * last (ms), `null` while it admits it. A refused group is asked again at window focus and
@@ -1471,7 +1531,8 @@ export function useDevices(
   const openId = collab.view.workspace && !collab.view.workspace.joining ? collab.view.workspace.id : "";
   const openSynced = view !== null && openId !== "" && view.workspaces.some((w) => w.id === openId && w.on);
   const otherNames = view ? view.rows.filter((row) => !row.own).map((row) => row.label) : [];
-  const shown = view && removedShown ? { ...view, removed: true } : view;
+  const drawn = tabGroupView(deviceTab, view, otherView ? quietSavedView(otherView.view) : null);
+  const shown = drawn && removedShown ? { ...drawn, removed: true } : drawn;
   const plainShown = plainDevicesView(shown, address.groupPlain !== "", address.plainWorkspaceIds, addressTexts().mustChangeShort);
   return {
     view: removedShown && !view
@@ -1524,6 +1585,22 @@ export function useDevices(
     browserLines,
     library,
     restoreGroup,
+    cloud: {
+      server: recordRef.current.server || (deviceTab === "other" ? (otherView?.server ?? "") : ""),
+      group: () => groupRef.current,
+      keys: (room) => refs.current.collab.deviceKeys(room, () => undefined),
+      label: () => refs.current.collab.name,
+      newWorkspaceBlock: (otherTab, signedIn) => groupRef.current?.new_workspace_block(otherTab, signedIn) ?? "",
+      otherKeyHolder: () => (groupRef.current?.other_key_holder() ?? "unknown") as "yes" | "no" | "unknown",
+      writeSummary: (id, json) => groupRef.current?.write_summary(id, json, Date.now()) ?? false,
+      writeMissingSummary: (id, json) => groupRef.current?.write_missing_summary(id, json, Date.now()) ?? false,
+      held: () => new Set(Object.keys(recordRef.current.folders)),
+      folderOf: (id) => recordRef.current.folders[id] ?? "",
+      adopted: (id) => {
+        recordRef.current.folders = { ...recordRef.current.folders, [id]: "browser" };
+        foldersDirtyRef.current = true;
+      },
+    },
     joining,
     startGroup: foundGroup,
     groupKnown,

@@ -48,3 +48,39 @@ export function endWorkspaceLink(session: Leaving | null): void {
     session.leave_sync();
   }
 }
+
+/** A session whose link can leave it for another holder (`WasmSession`). */
+export interface Detaching {
+  has_workspace_link(): boolean;
+  detach_workspace_link(now: number): void;
+  take_workspace_link(): unknown;
+}
+
+let detached: (() => void) | null = null;
+
+/** The editor's transport closes its socket when the editor's link leaves for a background
+ * runner; returns the unsubscribe. */
+export function onWorkspaceLinkDetached(listener: () => void): () => void {
+  detached = listener;
+  return () => {
+    if (detached === listener) {
+      detached = null;
+    }
+  };
+}
+
+/** Takes the shared workspace's link out of `from` for another holder (`specs/yccg-cloud/adrs.md`
+ * note 2026-12-17, S2): its socket closes here first (`drain`, or the editor transport's
+ * listener), and the link keeps its queue. `null` when there is none. */
+export function detachWorkspaceLink(from: Detaching | null, now: number, drain?: () => void): unknown {
+  if (!from?.has_workspace_link()) {
+    return null;
+  }
+  from.detach_workspace_link(now);
+  if (drain) {
+    drain();
+  } else {
+    detached?.();
+  }
+  return from.take_workspace_link() ?? null;
+}

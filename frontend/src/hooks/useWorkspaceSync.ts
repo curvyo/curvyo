@@ -11,15 +11,33 @@ import type { ProjectApi } from "@/hooks/useProject";
 import type { ScannedEntryData, WorkspaceApi } from "@/hooks/useWorkspace";
 import { useSharedTree } from "@/hooks/useSharedTree";
 import { useWorkspaceWriter } from "@/hooks/useWorkspaceWriter";
-import { claimOpenRoom, endedBySwitchOff, openRoomNow, releaseOpenRoom } from "@/lib/backgroundWorkspace";
+import {
+  arriveForOpen,
+  claimRunner,
+  dropForeignMarker,
+  editorOpens,
+  endedBySwitchOff,
+  onOpenUnlinked,
+  openRoomNow,
+  releaseToBackground,
+  runnerHolds,
+  syncedHere,
+} from "@/lib/backgroundWorkspace";
+import { openStep } from "@/lib/workspaceHolder";
+import { readWorkspaceEnded } from "@/lib/endedMarker";
 import { AccessAsk } from "@/lib/accessAsk";
+import { answerBytes } from "@/lib/binaryArgs";
+import { mintPeerId } from "@/lib/editorSession";
+import { openTarget } from "@/lib/openTarget";
 import { relayCredentials } from "@/lib/relayCredentialState";
 import { parseEnded } from "@/lib/endedRecord";
 import { STALL_MS } from "@/lib/stallWatch";
-import { adoptOpenDocument, commitShare, prepareShare } from "@/lib/workspaceShare";
+import { linkAction, markerIncomplete, markerRoomOf, serial, settled } from "@/lib/workspaceResume";
+import { adoptOpenDocument, commitShare, prepareShare, toHex } from "@/lib/workspaceShare";
 import type { WorkspaceAnswer } from "@/lib/workspaceRows";
-import { invoke } from "@/platform/host";
+import { invoke, isTauri } from "@/platform/host";
 import {
+  cloud_list_marker_server,
   invite_link_server,
   invite_link_workspace,
   join_folder_refusal_text,
@@ -28,9 +46,25 @@ import {
   workspace_removed_text,
   devices_no_longer_synced_notice,
   devices_text,
-  type WasmSession,
+  WasmSession,
 } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
+/** A handed link that no session takes goes on in a background holder (released, so the
+ * workspace is no longer the editor's open room). */
+function keepInBackground(handed: unknown): void {
+  const holder = new WasmSession(mintPeerId());
+  holder.attach_workspace_link(handed as never);
+  releaseToBackground(holder, linkName(holder));
+  holder.free();
+}
+
+/** A pause of `ms` milliseconds. */
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+/** How often the link of an opened workspace is tried while opens and closes come between. */
+const LINK_TRIES = 20;
 /** How often the marker's files are written at most (ms). */
 const MARKER_MS = 2000;
 /** How often the session's hand-outs are collected (ms). */
@@ -92,20 +126,19 @@ function folderName(path: string): string {
   return parts[parts.length - 1] ?? path;
 }
 
-/** The workspace id (hex) named by a marker's `share.json`. */
-function markerRoom(shareJson: number[]): string {
-  try {
-    const parsed = JSON.parse(new TextDecoder().decode(new Uint8Array(shareJson))) as { room?: string };
-    return parsed.room ?? "";
-  } catch {
-    return "";
-  }
-}
-
 interface MarkerPayload {
   share_json: number[];
   keyring_log: number[];
   list: number[];
+}
+
+/** The name of the workspace whose link `session` carries, as its Share view says it. */
+function linkName(session: WasmSession): string {
+  try {
+    return (JSON.parse(session.share_view_json()) as { workspace?: { name?: string } }).workspace?.name ?? "";
+  } catch {
+    return "";
+  }
 }
 
 /** The connection state the session's Share view reports. */
@@ -156,37 +189,126 @@ export function useWorkspaceSync(
     }).catch(() => undefined);
   }, []);
 
-  /** A shared workspace whose folder opened reconnects from its marker (criterion 33). */
-  const resume = useCallback(async () => {
-    const session = getSession();
-    if (!session || session.has_workspace_link() || joiningRef.current) {
-      return;
+  /** After a link was handed to the editor's session: the open document's file is read again,
+   * and what the previous holder's writer wrote into it after the document was read goes in as
+   * received records (c1 fix round 8, N22 and N24). */
+  const catchUpOpenFile = useCallback(
+    async (session: WasmSession) => {
+      const path = refs.current.workspace.openPathNow();
+      if (!path) {
+        return;
+      }
+      const bytes = await invoke<ArrayBuffer>("read_workspace_document", { path })
+        .then(answerBytes)
+        .catch(() => null);
+      if (bytes && getSession() === session && session.has_workspace_link()) {
+        session.workspace_merge_open_file(bytes);
+      }
+    },
+    [getSession],
+  );
+
+  /** The editor's session takes a link a background holder handed over. Nothing to take it, or the
+   * workspace was let go meanwhile (`!still()`): it goes on in the background, never dropped, so the
+   * workspace keeps its marker (F1x99, N30). */
+  const takeHanded = useCallback(
+    async (handed: unknown, still: () => boolean) => {
+      const current = await settled(getSession, wait);
+      if (!current || current.has_workspace_link() || !still()) {
+        keepInBackground(handed);
+        return;
+      }
+      current.attach_workspace_link(handed as never);
+      refs.current.collab.drive(current);
+      await catchUpOpenFile(current);
+    },
+    [getSession, catchUpOpenFile],
+  );
+
+  /** One try to link the workspace whose folder is open (criterion 33): `true` when it is linked, a
+   * local one, or cannot be linked now; `false` when another open or close came between, or its
+   * runner moved, so everything is read again. What the folder is comes from its own marker, never
+   * from another workspace that opened meanwhile (c1 fix round 12, N47). */
+  const linkOpen = useCallback(async (): Promise<boolean> => {
+    // An open or close that runs ends first: until then "the open workspace" may be another one's.
+    const ticket = await openTarget.settled();
+    const still = () => openTarget.holds(ticket);
+    let id = openRoomNow();
+    // The session is `null` while a document is being attached: a workspace opened in that moment
+    // waits for it instead of staying unlinked (`specs/yccg-cloud` c1 UX pass 1, finding 12).
+    const session = await settled(getSession, wait);
+    if (id === "" || joiningRef.current) {
+      return true;
     }
     const marker = await invoke<MarkerPayload | null>("workspace_marker_share").catch(() => null);
+    const ended = marker ? null : await readWorkspaceEnded();
+    if (!session || !still()) {
+      return false;
+    }
+    const name = refs.current.workspace.name;
+    const room = marker ? markerRoomOf(marker.share_json) : "";
+    if (isTauri && room !== "" && room !== id) {
+      // The desktop's folder is the room its marker names.
+      id = room;
+      editorOpens(room);
+    }
+    const step = openStep({
+      id,
+      room: marker ? room : null,
+      complete: marker !== null && !markerIncomplete(marker),
+      store: !isTauri,
+      held: runnerHolds(id),
+      synced: ended === null && syncedHere(id),
+    });
+    if (step === "local") {
+      return true;
+    }
+    // The session carries the opened workspace's link already, none, or (after a switch that went
+    // wrong) another workspace's, which goes on in the background (c1 UX pass 4, N18).
+    const linked = getSession();
+    setSharedName(name);
+    if (linked?.has_workspace_link()) {
+      if (linkAction(linked.workspace_id_hex() ?? "", id) === "keep") {
+        return true;
+      }
+      releaseToBackground(linked, linkName(linked));
+    }
+    if (step === "arrive") {
+      if (marker) {
+        // Another workspace's marker (c1 UX pass 5, N20), or one cut short (c1 fix round 7).
+        await dropForeignMarker(id);
+      }
+      // A marker cut short names no server: the workspace arrives on the group's (R3a).
+      const named = marker ? cloud_list_marker_server(Uint8Array.from(marker.share_json)) : "";
+      const server = named !== "" ? named : normalize_server_address(refs.current.collab.server);
+      // Now its runner joins, and the next try claims it; My devices asks again when it cannot.
+      return server === "" || !(await arriveForOpen(id, name, server, refs.current.collab.name));
+    }
+    if (step === "claim") {
+      // A synced workspace held in the background hands its link over with its queue.
+      // The next try finds the link on the session, or goes on without the runner.
+      await claimRunner(id, still, (handed) => takeHanded(handed, still));
+      return false;
+    }
     if (!marker) {
-      return;
+      return false;
     }
-    setSharedName(refs.current.workspace.name);
-    const room = markerRoom(marker.share_json);
-    // A synced workspace held in the background hands over first: its marker is written, its
-    // socket closed (`specs/0096-own-devices-sync`, ADR 0040 decision 7).
-    await claimOpenRoom(room);
-    const fresh = await invoke<MarkerPayload | null>("workspace_marker_share").catch(() => null);
-    if (fresh) {
-      marker.share_json = fresh.share_json;
-      marker.keyring_log = fresh.keyring_log;
-      marker.list = fresh.list;
+    const keys = await refs.current.collab.deviceKeys(room, () => void resumeSerial.current?.());
+    const current = await settled(getSession, wait);
+    if (!keys) {
+      return true;
     }
-    const keys = await refs.current.collab.deviceKeys(room, () => void resumeRef.current());
-    const current = getSession();
-    if (!keys || !current || current.has_workspace_link()) {
-      return;
+    if (!current || !still()) {
+      return false;
+    }
+    if (current.has_workspace_link()) {
+      return true;
     }
     current.resume_workspace(
       new Uint8Array(marker.share_json),
       new Uint8Array(marker.keyring_log),
       new Uint8Array(marker.list),
-      refs.current.workspace.name,
+      name,
       refs.current.collab.name,
       JSON.stringify(keys.keys),
       fromHex(keys.identity),
@@ -195,24 +317,41 @@ export function useWorkspaceSync(
       Date.now(),
     );
     refs.current.collab.drive(current);
-  }, [getSession]);
+    await catchUpOpenFile(current);
+    return true;
+  }, [getSession, catchUpOpenFile, takeHanded]);
 
+  /** Links the open workspace, however its open went. */
+  const resume = useCallback(async () => {
+    for (let tries = 0; tries < LINK_TRIES && !(await linkOpen()); tries += 1);
+  }, [linkOpen]);
 
   const writerNotice = useCallback((text: string) => showHistoryNotice(text, 8000, "canvas", "alert"), [showHistoryNotice]);
   const { pump: pumpWriter, stop: stopWriter } = useWorkspaceWriter(getSession, collab.drive, writingRef, writerNotice);
   useSharedTree(getSession, project, workspace, writingRef);
 
+  // One resume at a time (c1 UX pass 4, N16): two that overlapped made two holders of one room.
+  const resumeSerial = useRef<(() => Promise<void>) | null>(null);
+  resumeSerial.current ??= serial(() => resumeRef.current());
+
+  // My devices finds the open workspace synced and unlinked: its group was known later.
+  useEffect(() => {
+    onOpenUnlinked(() => void resumeSerial.current?.());
+    return () => onOpenUnlinked(null);
+  }, []);
+
   const opened = workspace.open ? workspace.name : "";
+  // Each opening asks again, also of the workspace that was open already (Save to cloud into it).
+  const opens = workspace.opens;
   useEffect(() => {
     if (opened !== "") {
-      void resume();
+      void resumeSerial.current?.();
       return undefined;
     }
     // A closed workspace's waiting records stay in its room: the worker ends.
     stopWriter();
-    releaseOpenRoom();
     return undefined;
-  }, [opened, resume, stopWriter]);
+  }, [opened, opens, stopWriter]);
 
   // A workspace link the cloud refused (login required, account disabled) asks again at window
   // focus and every ten minutes: the ended link is dropped and the marker resumes it
@@ -227,7 +366,7 @@ export function useWorkspaceSync(
       const refused = session !== null && session.has_workspace_link() && session.cloud_access_kind() !== "";
       if (ask.tick(refused, Date.now()) && session !== null) {
         session.drop_ended_link();
-        void resumeRef.current();
+        void resumeSerial.current?.();
       }
     }, 1000);
     return () => {
@@ -240,7 +379,12 @@ export function useWorkspaceSync(
   /** The join's folders and documents, written in order (criterion 28). */
   const writeJoined = useCallback(
     (writes: { kind: string; path: string[]; document: string; bytes: Uint8Array }[]) => {
+      // Aimed at the workspace open now: they never land in the next one (c1 UX pass 5, N20).
+      const ticket = openTarget.ticket();
       writingRef.current = writingRef.current.then(async () => {
+        if (!openTarget.holds(ticket)) {
+          return;
+        }
         const id = joiningRef.current;
         if (id) {
           const answer = await invoke<WorkspaceAnswer>("start_joined_workspace", { id }).catch(
@@ -254,6 +398,9 @@ export function useWorkspaceSync(
           setJoinFolder({ path: "", refusal: "" });
         }
         for (const write of writes) {
+          if (!openTarget.holds(ticket)) {
+            return;
+          }
           if (write.kind === "deleted") {
             // A deleted document's state from the joined snapshot: its kept copy (criterion 40).
             await invoke("write_deleted_document", { document: write.document }, write.bytes).catch(() => undefined);
@@ -297,10 +444,13 @@ export function useWorkspaceSync(
         const ended = Array.from(session.workspace_ended_json());
         const switchedOff =
           id !== "" && endedBySwitchOff(id, session.share_removed_by_hex(), parseEnded(ended)?.left ?? false);
-        void (switchedOff || ended.length === 0
-          ? invoke("clear_workspace_marker_share")
-          : invoke("end_workspace_marker_share", { ended_json: ended })
-        ).catch(() => undefined);
+        // Never into a workspace that is opening meanwhile (c1 UX pass 5, N20).
+        if (openTarget.ticket() !== null) {
+          void (switchedOff || ended.length === 0
+            ? invoke("clear_workspace_marker_share")
+            : invoke("end_workspace_marker_share", { ended_json: ended })
+          ).catch(() => undefined);
+        }
         const left = parseEnded(ended)?.left ?? false;
         if (switchedOff) {
           // Switched off for my devices (0096 ux-notes 6.4): a notice, the copy stays.
@@ -340,7 +490,10 @@ export function useWorkspaceSync(
       if (sharingRef.current || joiningRef.current || now - lastMarkerRef.current < MARKER_MS) {
         return;
       }
-      if (!refs.current.workspace.open) {
+      // The marker names the room of the workspace open now: it is written only there (c1 UX
+      // pass 5, N20), never into a workspace that opened while the write waited its turn.
+      const ticket = openTarget.ticket();
+      if (!refs.current.workspace.open || ticket === null) {
         return;
       }
       const marker = session.take_workspace_marker();
@@ -355,6 +508,9 @@ export function useWorkspaceSync(
       };
       marker.free();
       writingRef.current = writingRef.current.then(async () => {
+        if (!openTarget.holds(ticket)) {
+          return;
+        }
         await invoke("write_workspace_marker_share", { marker: payload }).catch(() => undefined);
         const joined = joinedIndexRef.current;
         if (joined.size > 0) {
@@ -475,6 +631,8 @@ export function useWorkspaceSync(
         // The open document takes its record first, so any Save from now on writes it.
         adoptOpenDocument(getSession(), builder, ws.openPathNow());
         await commitShare(prepared);
+        // The folder's marker names the new id from now on.
+        editorOpens(toHex(prepared.id));
       } finally {
         builder.free();
       }

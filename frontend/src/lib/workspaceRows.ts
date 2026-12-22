@@ -144,7 +144,9 @@ export function probeWith(call: () => Promise<Uint8Array<ArrayBuffer>>): Promise
 
 /** How opening a workspace ended, as the host answers. */
 export type WorkspaceAnswer =
-  | { kind: "opened"; name: string; entries: unknown[] }
+  /** `id`: the workspace's id (hex): the folder's marker names it, the browser's store keys by it
+   * (c1 fix rounds 9 and 12, N39 and N47). */
+  | { kind: "opened"; name: string; entries: unknown[]; id?: string }
   | { kind: "cancelled" }
   | { kind: "refused"; code: string };
 

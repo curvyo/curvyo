@@ -9,6 +9,7 @@ import type { ProjectApi } from "@/hooks/useProject";
 import type { SharedTreeHooks, WorkspaceApi } from "@/hooks/useWorkspace";
 import { type DeletedRow, type DiskStep, type SharedScan, parseDeleted, parseDiskPlan, sharedStates, trashChoice } from "@/lib/sharedTree";
 import { SCAN_MS, type WorkspaceOp, fileNameOf } from "@/lib/workspaceRows";
+import { openTarget } from "@/lib/openTarget";
 import { invoke } from "@/platform/host";
 import {
   type WasmSession,
@@ -109,8 +110,9 @@ export function useSharedTree(
     }
   }, []);
 
-  /** Brings the folder to the list once (criteria 35 to 41). */
-  const tick = useCallback(async () => {
+  /** Brings the folder to the list once (criteria 35 to 41); `ticket` is the open workspace's
+   * when the tick was queued: a step runs only while it holds (c1 UX pass 5, N20). */
+  const tick = useCallback(async (ticket: number | null) => {
     const session = sharedSession(getSession);
     const { workspace: ws } = refs.current;
     if (!session || !ws.open) {
@@ -122,9 +124,12 @@ export function useSharedTree(
       }
       return;
     }
+    if (!openTarget.holds(ticket)) {
+      return;
+    }
     const scan = await invoke<SharedScan>("scan_shared_workspace").catch(() => null);
     const current = sharedSession(getSession);
-    if (!scan || !current) {
+    if (!scan || !current || !openTarget.holds(ticket)) {
       return;
     }
     const plan = parseDiskPlan(current.workspace_disk_plan(JSON.stringify(scan), Date.now(), random(16)));
@@ -135,6 +140,9 @@ export function useSharedTree(
     const receiving: string[][] = [];
     let failed: DiskStep | null = null;
     for (const step of plan.steps) {
+      if (!openTarget.holds(ticket)) {
+        return;
+      }
       const waiting = await runStep(step);
       if (waiting === "failed") {
         failed = step;
@@ -156,7 +164,7 @@ export function useSharedTree(
     }
     failedRef.current = "";
     const index = JSON.stringify(plan.settled);
-    if (index !== indexRef.current) {
+    if (index !== indexRef.current && openTarget.holds(ticket)) {
       indexRef.current = index;
       await invoke("write_workspace_index", { documents: plan.settled }).catch(() => undefined);
     }
@@ -176,8 +184,12 @@ export function useSharedTree(
     if (runningRef.current) {
       return;
     }
+    const ticket = openTarget.ticket();
+    if (ticket === null) {
+      return;
+    }
     runningRef.current = true;
-    writingRef.current = writingRef.current.then(tick).finally(() => {
+    writingRef.current = writingRef.current.then(() => tick(ticket)).finally(() => {
       runningRef.current = false;
     });
   }, [tick, writingRef]);
@@ -207,7 +219,11 @@ export function useSharedTree(
             if (edit(session, { kind: "create-document", path: op.path, document }) !== "") {
               return "not-found";
             }
-            await run(session.workspace_adopt_document(document, bytes ?? new Uint8Array()));
+            const adopted = session.workspace_adopt_document(document, bytes ?? new Uint8Array());
+            // This build knows the new document's bytes: its registers go into the list, so the
+            // workspace row keeps its size (`specs/yccg-cloud` c1 UX pass 1, finding 8).
+            session.workspace_record_document(document, adopted, Date.now());
+            await run(adopted);
             return null;
           }
           case "create-folder":
@@ -252,8 +268,10 @@ export function useSharedTree(
         if (!session) {
           return;
         }
+        // The read and the write belong to the workspace open now (c1 fix round 8, S5).
+        const ticket = openTarget.ticket();
         const bytes = await invoke<ArrayBuffer>("read_workspace_document", { path }).catch(() => null);
-        if (!bytes) {
+        if (!bytes || !openTarget.holds(ticket) || sharedSession(getSession) !== session) {
           return;
         }
         const ws = refs.current.workspace;
@@ -263,6 +281,9 @@ export function useSharedTree(
           return;
         }
         const adopted = session.workspace_adopt_document(document, new Uint8Array(bytes));
+        if (!openTarget.holds(ticket)) {
+          return;
+        }
         await invoke("replace_workspace_document", { path }, adopted).catch(() => undefined);
         ws.showStatus(workspace_added_text(name));
         runTick();

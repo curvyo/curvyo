@@ -10,7 +10,7 @@ import type { LibrarySyncView } from "@/lib/librarySyncView";
 import type { DeviceTab, RestoreJoin } from "@/lib/restoreSteps";
 import type { FoundResult } from "@/lib/startOver";
 import type { FontFamily } from "@/lib/textText";
-import { syncedDeviceCount } from "@/lib/recoveryCode";
+import { foreignParticipants, syncedDeviceCount } from "@/lib/recoveryCode";
 import { devices_synced_header } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 /** The recovery code's row under the device list (`specs/yccg-cloud` ux-notes 17.2). */
@@ -49,6 +49,36 @@ export interface GroupWorkspace {
   on: boolean;
   /** The maker left it from every device (`specs/0097` criterion 16). */
   left: boolean;
+  /** Time, size and documents as the group's list gives them (`specs/yccg-cloud` c1), `null`
+   * when the list has none; each value `null` when unknown. */
+  summary?: { modified: number | null; bytes: number | null; documents: number | null } | null;
+}
+
+/** What the File tab's cloud sections read and write of the device group (`specs/yccg-cloud` c1).
+ * The calls are the group session's; nothing here decides. */
+export interface CloudGroupApi {
+  /** The group's address as stored, `""` in no group. */
+  server: string;
+  /** The group session for a call that needs it; `null` in no group. */
+  group: () => import("@/wasm-bindings/curvyo_editor_wasm.js").WasmDeviceGroup | null;
+  /** This device's identity and a room's epoch keys. */
+  keys: (room: string) => Promise<{ identity: string; keys: [number, string][] } | null>;
+  /** "Name shown to others". */
+  label: () => string;
+  /** Why New workspace is greyed (the words), empty when it may run. */
+  newWorkspaceBlock: (otherTab: boolean, signedIn: boolean) => string;
+  /** Whether another key holder than this device exists (answer A7). */
+  otherKeyHolder: () => "yes" | "no" | "unknown";
+  /** Writes workspace `id`'s summary (answer A2); whether the list changed. */
+  writeSummary: (id: string, json: string) => boolean;
+  /** The first summary of workspace `id` (answer A1), once per run. */
+  writeMissingSummary: (id: string, json: string) => boolean;
+  /** The ids of the workspaces this device holds (the synced folders, the browser's store). */
+  held: () => Set<string>;
+  /** Where workspace `id` is held here (its synced folder, the browser's store), `""` when not. */
+  folderOf: (id: string) => string;
+  /** A workspace this browser made is held here now (its folder is the browser's store). */
+  adopted: (id: string) => void;
 }
 
 /** What a Curvyo family row reads and does for the font sync: whether its toggle reads on and a
@@ -94,6 +124,12 @@ export interface DevicesView {
   frozen?: boolean;
   count: string;
   workspaces: GroupWorkspace[];
+  /** The states that replace line 2 of a workspace row, by workspace id (`specs/yccg-cloud` c1). */
+  rowStates?: Record<string, { text: string; opens: boolean }>;
+  /** The full lines of 7.2 by workspace id: from 90 percent of the room's quota, and a refused write. */
+  storage?: Record<string, { line: string; alert: string }>;
+  /** The worst state of the group room for a cloud section's state line, "" when all is well. */
+  stateWord?: string;
   /** "Key renewal pending for 2 workspaces", or "" (criterion 27). */
   renewal?: string;
   /** Devices still in workspaces this device cannot remove them from (criterion 26). */
@@ -252,6 +288,8 @@ export interface DevicesApi {
   recovery: RecoveryApi;
   /** Restore my devices in a browser without a group. */
   restore: RestoreApi;
+  /** The group's side of the File tab's cloud sections. */
+  cloud: CloudGroupApi;
 }
 
 
@@ -261,20 +299,32 @@ export function myDeviceIds(devices: DevicesApi | undefined): Set<string> {
 }
 
 /** "Synced, 2 devices" for a synced workspace every member of which is one of my devices or my
- * recovery code, connected and not receiving (0096 ux-notes 5.3 and 6.1; the code is the maker's
- * and no device of the count, b4a UX fourth pass M5); `undefined` otherwise (the `0095` text stays). */
+ * recovery code, while the session's one state is settled (0096 ux-notes 5.3 and 6.1; the code is
+ * the maker's and no device of the count, b4a UX fourth pass M5; `specs/yccg-cloud/adrs.md` note
+ * 2026-12-17, S7); `undefined` otherwise (the link's words stay). */
 export function syncedHeader(
   devices: DevicesApi | undefined,
-  view: { online?: boolean; participants: { self: boolean; member: string }[]; workspace?: { receiving?: string | null } | null },
+  view: { participants: { self: boolean; member: string }[]; workspace?: { settled?: boolean } | null },
 ): string | undefined {
   const count = syncedDeviceCount({
     mine: myDeviceIds(devices),
     codes: devices?.ownCodes ?? [],
     participants: view.participants,
-    online: view.online,
-    receiving: Boolean(view.workspace?.receiving),
+    settled: view.workspace?.settled === true,
   });
   return count === undefined ? undefined : devices_synced_header(count);
+}
+
+/** Whether the room's members are matched against my devices (both known) and whether every one
+ * is mine or my recovery code (c1 UX pass 3, N1). */
+export function roomMembership(
+  devices: DevicesApi | undefined,
+  view: { participants: { self: boolean; member: string }[] },
+): { matched: boolean; own: boolean } {
+  const mine = myDeviceIds(devices);
+  const matched = mine.size > 0 && view.participants.length > 0;
+  const own = matched && foreignParticipants(view.participants, mine, devices?.ownCodes ?? []).length === 0;
+  return { matched, own };
 }
 
 /**

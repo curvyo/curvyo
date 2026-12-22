@@ -15,7 +15,7 @@ import { addressRefusal, holdRelaySockets, normalizedAddress, relaySocketFor, op
 import type { AccessView } from "@/lib/cloudAccess";
 import { prepareSession, sessionWatch } from "@/lib/relayCredentialState";
 import { SyncTransport } from "@/lib/syncTransport";
-import { onWorkspaceLinkMoved } from "@/lib/workspaceLink";
+import { onWorkspaceLinkDetached, onWorkspaceLinkMoved } from "@/lib/workspaceLink";
 import { invoke, isTauri } from "@/platform/host";
 import {
   invite_expiry_text,
@@ -85,6 +85,11 @@ export interface WorkspaceShareView {
   id: string;
   name: string;
   headerLine: string;
+  /** The session's one state is settled: online, swept, nothing waiting, refused or received
+   * (`specs/yccg-cloud/adrs.md` note 2026-12-17, S7). */
+  settled?: boolean;
+  /** "Syncing 2 of 5 documents" while online and not settled. */
+  syncingLine?: string;
   receiving: string | null;
   openInWorkspace: boolean;
   documentLine: string;
@@ -356,10 +361,13 @@ export function useCollaboration(editor: EditorSession): CollaborationApi {
     const stopHandOver = onWorkspaceLinkMoved((next) => {
       transport?.handOver(next as unknown as Parameters<SyncTransport["handOver"]>[0]);
     });
+    // The link leaves for a background runner: its close goes out on this socket first.
+    const stopDetach = onWorkspaceLinkDetached(() => transport?.drain());
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("online", onOnline);
       stopHandOver();
+      stopDetach();
       transport?.attach(null);
     };
   }, [showNotice, showQueued, getSession]);

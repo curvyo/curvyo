@@ -11,15 +11,22 @@ import {
   type BackgroundHost,
   type BackgroundWorkspace,
   adoptBackground,
+  announceArrival,
+  setBackgroundHost,
   arriveBackground,
   backgroundWorkspaces,
+  dropForeignMarker,
   openRoomNow,
+  openUnlinked,
+  setKeptWorkspaces,
   resumeBackground,
 } from "@/lib/backgroundWorkspace";
 import { mintPeerId, wasmReady } from "@/lib/editorSession";
 import { ACCESS_RETRY_MS } from "@/lib/cloudAccess";
 import { endedStep } from "@/lib/endedRunner";
+import { HeldSweep } from "@/lib/heldSweep";
 import { RETRY_MS, type SwitchOnResult, UnreachableWorkspaces } from "@/lib/unreachableWorkspaces";
+import { foreignMarker, markerIncomplete, markerRoomOf } from "@/lib/workspaceResume";
 import { commitShare, prepareShare, toHex, type ShareEntry } from "@/lib/workspaceShare";
 import type { RecentWorkspaceData } from "@/lib/workspaceRows";
 import { invoke, isTauri } from "@/platform/host";
@@ -30,6 +37,7 @@ import {
   devices_connect_copy,
   devices_could_not_sync,
   devices_syncing_workspaces,
+  cloud_list_text,
   keyring_is_admin,
 } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
@@ -104,6 +112,13 @@ export interface SyncedWorkspacesDeps {
   tabServer: () => string;
   /** Writes workspace `id` switched off in the devices list (the server deleted its room). */
   stopSyncing: (id: string, name: string) => void;
+  /** The first summary of a workspace whose session is caught up (`specs/yccg-cloud` c1, answer
+   * A1): once per run, only where the devices list names none. */
+  firstSummary: (id: string, summaryJson: string) => void;
+  /** Writes workspace `id`'s summary after an own list commit (criterion 45a, answer A2). */
+  summary: (id: string, summaryJson: string) => void;
+  /** A workspace this browser made is held here (its folder is the browser's store). */
+  adopted: (id: string) => void;
 }
 
 export interface SyncedWorkspacesApi {
@@ -153,6 +168,40 @@ function fromHex(hex: string): Uint8Array {
   return bytes;
 }
 
+/** The summaries of every workspace this page holds whose list it changed itself since the last
+ * look (a save, a document created, deleted, restored or moved in the tree; criterion 45a): one
+ * place, so no list-edit call site can forget it. */
+function ownSummaries(open: string, deps: SyncedWorkspacesDeps): void {
+  const shown = deps.openSession();
+  if (open !== "" && shown && shown.workspace_id_hex() === open) {
+    const json = shown.take_workspace_summary_json();
+    if (json !== "") {
+      deps.summary(open, json);
+    }
+  }
+  for (const runner of backgroundWorkspaces().values()) {
+    if (runner.live && runner.id !== open) {
+      const json = runner.session.take_workspace_summary_json();
+      if (json !== "") {
+        deps.summary(runner.id, json);
+      }
+    }
+  }
+}
+
+/** Whether `session` carries no workspace's link, neither a live one nor one that ended (a room that
+ * refused, was left or was deleted is not dialled again here). */
+function neverLinked(session: WasmSession): boolean {
+  if (session.has_workspace_link()) {
+    return false;
+  }
+  try {
+    return !(JSON.parse(session.share_view_json()) as { ended?: string | null }).ended;
+  } catch {
+    return false;
+  }
+}
+
 /** Resolves once `runner`'s room answered: whether it was admitted. */
 function admitted(runner: BackgroundWorkspace): Promise<"connected" | "refused" | "not-connected"> {
   return new Promise((resolve) => {
@@ -184,6 +233,7 @@ export function useSyncedWorkspaces(deps: SyncedWorkspacesDeps): SyncedWorkspace
   const [progress, setProgress] = useState("");
   /** Workspaces Sync these could not switch on for want of the server; a change re-renders. */
   const unreachableRef = useRef(new UnreachableWorkspaces<OfferedWorkspace>());
+  const sweepRef = useRef(new HeldSweep());
   const [, setUnreachableSeen] = useState(0);
   const unreachableChanged = useCallback(() => setUnreachableSeen((n) => n + 1), []);
   /** Workspaces whose start is on its way or that wait for a retry, by id. */
@@ -212,6 +262,12 @@ export function useSyncedWorkspaces(deps: SyncedWorkspacesDeps): SyncedWorkspace
     [],
   );
 
+  // A runner that takes the editor's link when its workspace closes tells the page as these do.
+  useEffect(() => {
+    setBackgroundHost(host());
+    setKeptWorkspaces((id) => (depsRef.current.record.current.folders[id] ?? "") !== "");
+  }, [host]);
+
   const setDecisionList = useCallback((next: CopyDecision[]) => {
     decisionsRef.current = next;
     setDecisions(next);
@@ -239,18 +295,31 @@ export function useSyncedWorkspaces(deps: SyncedWorkspacesDeps): SyncedWorkspace
   const start = useCallback(
     async (workspace: GroupWorkspace, path: string) => {
       const { record, label } = depsRef.current;
-      const registered = await invoke<string>("register_synced_workspace", { id: workspace.id, path }).catch(() => "");
-      if (registered === "") {
-        return;
+      // The folder is among the recent workspaces already: until its runner started it counts as
+      // arriving, so an open of it at app start waits for the runner (c1 fix round 11, R9).
+      const announced = announceArrival(workspace.id);
+      try {
+        const registered = await invoke<string>("register_synced_workspace", { id: workspace.id, path }).catch(() => "");
+        if (registered === "") {
+          return;
+        }
+        const marker = await invoke<{ share_json: number[]; list: number[] } | null>("workspace_marker_share", {
+          workspace: workspace.id,
+        }).catch(() => null);
+        if (marker && ((!isTauri && foreignMarker(markerRoomOf(marker.share_json), workspace.id)) || markerIncomplete(marker))) {
+          // Another workspace's marker (c1 UX pass 5, N20), or one cut short that cannot resume
+          // (c1 fix round 7): dropped, the workspace arrives again.
+          await dropForeignMarker(workspace.id);
+        } else if (marker) {
+          await resumeBackground(workspace.id, workspace.name, label(), host());
+          return;
+        }
+        // Not joined yet (a try that did not get in, or a copy to connect): arrive.
+        arrivingRef.current.add(workspace.id);
+        await arriveBackground(workspace.id, workspace.name, record.current.server, label(), host());
+      } finally {
+        announced();
       }
-      const marker = await invoke<unknown>("workspace_marker_share", { workspace: workspace.id }).catch(() => null);
-      if (marker) {
-        await resumeBackground(workspace.id, workspace.name, label(), host());
-        return;
-      }
-      // Not joined yet (a try that did not get in, or a copy to connect): arrive.
-      arrivingRef.current.add(workspace.id);
-      await arriveBackground(workspace.id, workspace.name, record.current.server, label(), host());
     },
     [host],
   );
@@ -273,18 +342,24 @@ export function useSyncedWorkspaces(deps: SyncedWorkspacesDeps): SyncedWorkspace
         }
         return;
       }
-      const answer = await invoke<{ kind: string; path?: string }>("create_synced_workspace", {
-        id: workspace.id,
-        synced,
-        name: workspace.name,
-      }).catch((): { kind: string; path?: string } => ({ kind: "refused" }));
-      if (answer.kind !== "picked" || !answer.path) {
-        return;
+      // The folder shows among the recent workspaces at once: it counts as arriving from now on.
+      const announced = announceArrival(workspace.id);
+      try {
+        const answer = await invoke<{ kind: string; path?: string }>("create_synced_workspace", {
+          id: workspace.id,
+          synced,
+          name: workspace.name,
+        }).catch((): { kind: string; path?: string } => ({ kind: "refused" }));
+        if (answer.kind !== "picked" || !answer.path) {
+          return;
+        }
+        record.current.folders = { ...record.current.folders, [workspace.id]: answer.path };
+        recordChanged();
+        depsRef.current.recentsChanged();
+        await start(workspace, answer.path);
+      } finally {
+        announced();
       }
-      record.current.folders = { ...record.current.folders, [workspace.id]: answer.path };
-      recordChanged();
-      depsRef.current.recentsChanged();
-      await start(workspace, answer.path);
     },
     [setDecisionList, start, syncedFolder],
   );
@@ -415,10 +490,27 @@ export function useSyncedWorkspaces(deps: SyncedWorkspacesDeps): SyncedWorkspace
       }
       return;
     }
-    const open = openId() || openRoomNow();
+    const editors = openRoomNow();
+    const open = openId() || editors;
     const now = Date.now();
     const runners = backgroundWorkspaces();
     const list = listed(group);
+    ownSummaries(open, depsRef.current);
+    if (!isTauri && group.is_online()) {
+      // What the last run left (R1, R4): a room to delete, a made workspace the list lacks.
+      sweepRef.current.step(
+        {
+          group,
+          me: depsRef.current.ownMember(),
+          label: depsRef.current.label(),
+          host: host(),
+          frozen: group.new_workspace_block(false, true) === cloud_list_text("frozen-reason"),
+          adopted: depsRef.current.adopted,
+          writeSummary: depsRef.current.summary,
+        },
+        now,
+      );
+    }
     if (unreachable.forget(list.map((w) => w.id))) {
       unreachableChanged();
     }
@@ -428,10 +520,29 @@ export function useSyncedWorkspaces(deps: SyncedWorkspacesDeps): SyncedWorkspace
     }
     for (const workspace of list) {
       const runner = runners.get(workspace.id);
-      if (workspace.id === open || switchingRef.current.has(workspace.id)) {
+      if (workspace.on && workspace.id === open) {
+        const shown = depsRef.current.openSession();
+        if (shown?.sync_online() && shown.workspace_id_hex() === open) {
+          depsRef.current.firstSummary(open, shown.workspace_first_summary_json());
+        }
+      }
+      if (workspace.on && workspace.id === editors && (retryAtRef.current.get(editors) ?? 0) <= now) {
+        // Open, synced and with no link: its folder opened before this device's group or keys were
+        // known (c1 fix round 12, N47), or its runner started beside it (Connect this folder on
+        // the open one, c1 fix round 13, S12) and hands its link over when asked.
+        const session = depsRef.current.openSession();
+        if (session && neverLinked(session)) {
+          retryAtRef.current.set(editors, now + RETRY_MS);
+          openUnlinked();
+        }
+      }
+      if (workspace.id === open || workspace.id === editors || switchingRef.current.has(workspace.id)) {
         continue;
       }
       if (runner) {
+        if (workspace.on && runner.live && runner.state === "connected" && runner.session.sync_online()) {
+          depsRef.current.firstSummary(workspace.id, runner.session.workspace_first_summary_json());
+        }
         if (!runner.live) {
           const { ended, access } = runner.connection;
           const step = endedStep(ended, group.is_online(), access);
@@ -490,7 +601,7 @@ export function useSyncedWorkspaces(deps: SyncedWorkspacesDeps): SyncedWorkspace
         run(workspace.id, () => start(workspace, path));
       }
     }
-  }, [arrive, retryUnreachable, run, start, unreachableChanged]);
+  }, [arrive, host, retryUnreachable, run, start, unreachableChanged]);
 
   const tick = useCallback((now: number) => {
     for (const runner of backgroundWorkspaces().values()) {
@@ -555,18 +666,23 @@ export function useSyncedWorkspaces(deps: SyncedWorkspacesDeps): SyncedWorkspace
       run(id, async () => {
         const { record, recordChanged } = depsRef.current;
         const synced = await syncedFolder();
-        const answer = await invoke<{ kind: string; path?: string }>("create_synced_workspace", {
-          id,
-          synced,
-          name: decision.name,
-        }).catch((): { kind: string; path?: string } => ({ kind: "refused" }));
-        if (answer.kind !== "picked" || !answer.path) {
-          return;
+        const announced = announceArrival(id);
+        try {
+          const answer = await invoke<{ kind: string; path?: string }>("create_synced_workspace", {
+            id,
+            synced,
+            name: decision.name,
+          }).catch((): { kind: string; path?: string } => ({ kind: "refused" }));
+          if (answer.kind !== "picked" || !answer.path) {
+            return;
+          }
+          record.current.folders = { ...record.current.folders, [id]: answer.path };
+          recordChanged();
+          depsRef.current.recentsChanged();
+          await start({ id, name: decision.name, on: true }, answer.path);
+        } finally {
+          announced();
         }
-        record.current.folders = { ...record.current.folders, [id]: answer.path };
-        recordChanged();
-        depsRef.current.recentsChanged();
-        await start({ id, name: decision.name, on: true }, answer.path);
       });
     },
     [run, setDecisionList, start, syncedFolder],

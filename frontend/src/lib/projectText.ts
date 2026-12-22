@@ -37,14 +37,16 @@ export function projectName(fileName: string | null): string {
 }
 
 /** The status line under the name: "File missing" once another program removed the open file
- * (`specs/0095-workspace` criterion 7), "Unsaved changes" while dirty, otherwise whether the
- * project has a saved file to compare with. */
+ * (`specs/0095-workspace` criterion 7), "Unsaved changes" while dirty, `inSync` (the word "In
+ * sync", given only for a cloud document the room has every edit of, `specs/yccg-cloud` ux-notes
+ * 18.14), otherwise whether the project has a saved file to compare with. */
 export function projectStatus(
   fileName: string | null,
   dirty: boolean,
   missing = false,
   deleted = "",
   viewOnly = false,
+  inSync = "",
 ): string {
   if (deleted !== "") {
     return deleted;
@@ -57,6 +59,9 @@ export function projectStatus(
   }
   if (dirty) {
     return "Unsaved changes";
+  }
+  if (inSync !== "") {
+    return inSync;
   }
   return fileName === null ? "Not saved yet" : "No changes since the last save";
 }
@@ -99,6 +104,20 @@ function shortName(name: string, max: number): string {
   }
   const tail = name.slice(-12);
   return `${name.slice(0, max - tail.length - 1)}…${tail}`;
+}
+
+/** The name the browser's title gives the open project: "Box job / Sides / Lid" for a document of
+ * a workspace (`info.path` is its place, "Box job/Sides/Lid.curvyo"), otherwise its file name; the
+ * desktop builds the same title in `title_name` of `curvyo-app` (`specs/0095-workspace` criterion
+ * 11, `specs/yccg-cloud` ux-notes 18.1). */
+export function titleNameOf(fileName: string | null, workspacePath: string | null): string | null {
+  if (workspacePath === null || !workspacePath.includes("/")) {
+    return fileName;
+  }
+  return workspacePath
+    .split("/")
+    .map((part, index, parts) => (index === parts.length - 1 ? part.replace(/\.curvyo$/i, "") : part))
+    .join(" / ");
 }
 
 /** The window title, and the page title in the browser: "Curvyo", "<file> — Curvyo", and a

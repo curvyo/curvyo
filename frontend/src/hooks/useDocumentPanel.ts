@@ -232,10 +232,17 @@ export function useDocumentPanel(editor: EditorHandle): DocumentPanelApi {
   const [local, setLocal] = useState(0);
   const refresh = useCallback(() => setLocal((n) => n + 1), []);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const view = useMemo(
+  const read = useMemo(
     () => readView(getSession()),
     [getSession, syncRevision, local],
   );
+  // While a document is being exchanged there is no session: the File tab stays as it was, so its
+  // lists are not taken from the page (`specs/yccg-cloud` c1 fix round 12, N31).
+  const [shown, setShown] = useState(read);
+  const view = read === INITIAL && shown.activeTab === "file" ? shown : read;
+  if (view !== shown) {
+    setShown(view);
+  }
 
   const setSide = useCallback(
     (side: "width" | "height", text: string): string => {
