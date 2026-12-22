@@ -138,9 +138,11 @@ cd ../curvyo-app && cargo tauri dev           # start the desktop app
 cd .. && scripts/build-app.sh                 # installers for this computer, connector program inside
 ```
 
-`cargo tauri dev` runs `frontend/scripts/tauri-dev.mjs` first. It starts Vite on port 1420 (and ends it
-with the dev run), builds `curvyo-connector-server` for the dev profile so the Connector tab finds it
-in `target/debug`, and prints one line for each. If a Vite of this project is still on port 1420 from a
+`cargo tauri dev` runs `frontend/scripts/tauri-dev.mjs` first. It starts Vite on port 1420 at once (Tauri
+waits only 180 s for it; everything the script starts ends with the dev run), then builds the wasm module,
+then `curvyo-connector-server` for the dev profile so the Connector tab finds it in `target/debug`, and
+prints one line for each. After a cold build the window can open before the wasm module is ready and
+show an import error until the page reloads. If a Vite of this project is still on port 1420 from a
 run that was killed hard, it is reused; if another program holds the port, the start stops and names
 the port. A failed connector build prints a line and the dev run goes on.
 
