@@ -458,7 +458,7 @@ const reenter = async (s: S) => {
   await focusCanvas(s);
   await s.key("s", 83);
   await waitFor("the Trace bar closes", async () => ((await s.evaluate(`!document.querySelector('${BAR}')`)) ? true : null), 10_000);
-  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace').click()`);
+  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace').click()`);
   await waitFor("the Trace bar", async () => ((await s.evaluate(`!!document.querySelector('${BAR}')`)) ? true : null));
   await sleep(1000);
   await setAdvanced(s, true);
@@ -477,8 +477,8 @@ async function twoHalves(s: S, png: Buffer = M1_PNG, name = "m1.png") {
   await sleep(800);
   const box = await pictureBox(s);
   const h = box.y1 - box.y0;
-  await waitFor("Trace offered", async () => ((await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].some((b) => b.textContent === 'Trace')`)) ? true : null), 10_000);
-  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace').click()`);
+  await waitFor("Trace offered", async () => ((await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].some((b) => b.getAttribute('aria-label') === 'Trace')`)) ? true : null), 10_000);
+  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace').click()`);
   await waitFor("the Trace bar", async () => ((await s.evaluate(`!!document.querySelector('${BAR}')`)) ? true : null));
   await sleep(1000);
   await setAdvanced(s, true);

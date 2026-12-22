@@ -305,7 +305,7 @@ async function openOn(s: S, name: string, png: Buffer, failWorker = false) {
   await s.choose("[data-import-button]", file);
   await waitFor("the image row", async () => ((await s.layerRows()).length > before ? true : null));
   if (failWorker) await s.evaluate(`window.__failWorker = true`);
-  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace').click()`);
+  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace').click()`);
   await waitFor("the Trace bar", async () => ((await s.evaluate(`!!document.querySelector('${BAR}')`)) ? true : null));
   await sleep(800);
 }

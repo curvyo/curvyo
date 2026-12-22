@@ -601,7 +601,7 @@ test("0087 tester: a paste in the Trace tool keeps the tool and shows the new im
     await s.evaluate(focusCanvas);
     await s.evaluate(pasteEventOf([{ b64: MARKER.toString("base64"), type: "image/png" }]));
     await waitFor("row", async () => ((await pastedRows(s)) === 1 ? true : null));
-    await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace').click()`);
+    await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace').click()`);
     await waitFor("the Trace bar", async () => ((await s.evaluate(`!!document.querySelector('[role=toolbar][aria-label=Trace]')`)) ? true : null));
     await s.evaluate(focusCanvas);
     await s.evaluate(pasteEventOf([{ b64: PATTERN.toString("base64"), type: "image/png" }]));
@@ -956,7 +956,7 @@ test("0087 tester drop: during the Trace tool the tool stays and the new image i
     await s.evaluate(focusCanvas);
     await s.evaluate(pasteEventOf([{ b64: MARKER.toString("base64"), type: "image/png" }]));
     await waitFor("row", async () => ((await pastedRows(s)) === 1 ? true : null));
-    await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace').click()`);
+    await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace').click()`);
     await waitFor("Trace bar", async () => ((await s.evaluate(`!!document.querySelector('[role=toolbar][aria-label=Trace]')`)) ? true : null));
     await dropAt(s, 600, 400, [{ name: "", type: "image/png", b64: PATTERN.toString("base64") }]);
     await waitFor("dropped", async () => (((await s.layerRows()).filter((r) => r?.includes("Dropped image")).length) === 1 ? true : null));

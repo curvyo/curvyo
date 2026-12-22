@@ -211,7 +211,7 @@ async function openAdvanced(s: S) {
 /** Opens the Trace bar and turns Recognise text on (criterion 17 as amended by Frage 116 B a,
  * 2026-11-01: off by default), which starts the job with text. */
 async function openTrace(s: S) {
-  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace')?.click()`);
+  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace')?.click()`);
   await waitFor("the Trace bar", async () => ((await s.evaluate(`!!document.querySelector('${BAR}')`)) ? true : null), 20_000);
   await openAdvanced(s);
   const pressed = () => s.evaluate(`document.querySelector('${BAR} [aria-label="Recognise text"]')?.getAttribute('aria-pressed')`);
@@ -553,7 +553,7 @@ const textLinesSet = async (s: S) => /(?:(\d+) of )?(\d+) text lines? set/.exec(
 
 /** Opens the Trace bar with Recognise text as stored and waits for its first preview to rest. */
 async function openTraceBar(s: S) {
-  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace')?.click()`);
+  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace')?.click()`);
   await waitFor("the Trace bar", async () => ((await s.evaluate(`!!document.querySelector('${BAR}')`)) ? true : null), 20_000);
 }
 

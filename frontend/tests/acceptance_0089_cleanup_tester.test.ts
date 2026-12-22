@@ -301,7 +301,7 @@ async function openOn(s: S, name: string, png: Buffer, advanced = false) {
   const before = (await s.layerRows()).length;
   await s.choose("[data-import-button]", file);
   await waitFor("the image row", async () => ((await s.layerRows()).length > before ? true : null));
-  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace').click()`);
+  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace').click()`);
   await waitFor("the Trace bar", async () => ((await s.evaluate(`!!document.querySelector('${BAR}')`)) ? true : null));
   await sleep(1000);
   await setAdvanced(s, advanced);
@@ -418,8 +418,8 @@ async function maskedOn(s: S, part: "left" | "outside" = "left") {
   const box = await pictureBox(s);
   await s.evaluate(`document.activeElement?.blur?.()`);
   await s.clickSel(`[role=row][aria-label*="m1.png"]`);
-  await waitFor("Trace offered", async () => ((await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].some((b) => b.textContent === 'Trace')`)) ? true : null), 10_000);
-  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace').click()`);
+  await waitFor("Trace offered", async () => ((await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].some((b) => b.getAttribute('aria-label') === 'Trace')`)) ? true : null), 10_000);
+  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace').click()`);
   await waitFor("the Trace bar", async () => ((await s.evaluate(`!!document.querySelector('${BAR}')`)) ? true : null));
   await sleep(1000);
   await setAdvanced(s, true);
@@ -723,8 +723,8 @@ test("0089 §24.4 with `0114`: the first region changes neither the first row's 
     // Enter the tool with the picture alone: no region.
     await s.evaluate(`document.activeElement?.blur?.()`);
     await s.clickSel(`[role=row][aria-label*="m1.png"]`);
-    await waitFor("Trace offered", async () => ((await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].some((b) => b.textContent === 'Trace')`)) ? true : null), 10_000);
-    await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace').click()`);
+    await waitFor("Trace offered", async () => ((await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].some((b) => b.getAttribute('aria-label') === 'Trace')`)) ? true : null), 10_000);
+    await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace').click()`);
     await waitFor("the Trace bar", async () => ((await s.evaluate(`!!document.querySelector('${BAR}')`)) ? true : null));
     await sleep(1000);
     await setAdvanced(s, true);
