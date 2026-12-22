@@ -208,10 +208,12 @@ test("0024 slice 3 in Chromium: real Inkscape shapes as primitives, a box group,
     assert.equal(count(/^My pie, ellipse$/), 1, "the label wins");
     assert.equal(count(/^Ellipse \S+, ellipse$/), 2, "two whole ellipses with the default name");
     assert.equal(count(/, polygon$/), 4, "four polygons");
-    assert.equal(count(/, star$/), 4, "four stars");
+    // Five since `0145` (criterion 18): the Inkscape star with `inkscape:rounded` is a live star, no longer a path.
+    assert.equal(count(/, star$/), 5, "five stars");
     assert.equal(count(/^Spiral, path$/), 2, "two spirals");
-    // Paths: rx != ry rectangle, rounded, randomized and twisted star, skewed arc, stretched polygon, six faces, two spirals.
-    assert.equal(count(/, path$/), 14, `paths: ${rows.join(" / ")}`);
+    // Paths: rx != ry rectangle, randomized and twisted star (the rounded one is live since `0145`), skewed arc, stretched polygon,
+    // six faces, two spirals.
+    assert.equal(count(/, path$/), 13, `paths: ${rows.join(" / ")}`);
     assert.equal(await s.dialogText(), "", "no dialog");
     await s.tab("History");
     const stepsAfter = (await s.evaluate(`document.body.innerText.split('Import SVG').length`)) as number;

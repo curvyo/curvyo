@@ -205,7 +205,8 @@ test("0088 in Chromium: Recognise text from the Select bar, its bar, the notice 
     assert.equal(b.notice, "", "no success notice");
     assert.equal(b.name, "", "the Select bar is back");
     // The new text is selected (the Select bar shows the group); the History names the step.
-    assert.ok(b.text.includes("Group of 7 objects") || b.text.includes("Stroke to path"), b.text);
+    // Stroke to path is icon-only since 0164, so the bar shows it as a command, not as text.
+    assert.ok(b.text.includes("Group of 7 objects") || b.commands.includes("stroke-to-path"), `${b.text} | ${b.commands.join(", ")}`);
     await tab("History");
     assert.ok(((await s.evaluate(`document.body.innerText`)) as string).includes("Recognise text"), "the History row");
     await tab("Layers");
