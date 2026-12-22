@@ -9,6 +9,7 @@
 )]
 
 pub mod admin_log;
+pub(crate) mod announce;
 pub mod avahi;
 pub mod client;
 pub mod clients;

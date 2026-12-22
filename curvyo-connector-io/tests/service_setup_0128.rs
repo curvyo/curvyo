@@ -39,13 +39,14 @@ fn a1_a2_a_fresh_connector_is_in_maintenance_mode_and_answers_three_messages() {
         panic!("{ports:?}");
     };
     assert!(paths.iter().all(|p| p.starts_with("/dev/")), "{paths:?}");
-    // Nothing was written but the key and the lock.
+    // Nothing was written but the key, the lock and the one `advertise-unavailable` line of a
+    // loopback listen (`specs/0173` criterion 28, `specs/crx6` C16).
     let mut names: Vec<_> = std::fs::read_dir(s.dir.path())
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .collect();
     names.sort();
-    assert_eq!(names, ["identity.pem", "lock"]);
+    assert_eq!(names, ["admin.log", "identity.pem", "lock"]);
 }
 
 #[test]

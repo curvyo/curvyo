@@ -222,6 +222,7 @@ mod search {
                         address: url,
                         proto: txt.proto,
                         local: record.local,
+                        setup_open: false,
                     };
                     roster.add(
                         &label,

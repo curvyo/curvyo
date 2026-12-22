@@ -1,6 +1,5 @@
-//! The supervisor of the controller's thread (addendum D14): it starts the fake's streamer or the
-//! serial thread, and on a new configuration stops and joins the old one before it starts the
-//! new, so a port is never open twice. It also tells the hub when the setup window closed.
+//! Carries each change of the hub's state to the work outside the hub: the controller's thread,
+//! the setup window's close, the DNS-SD record.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -8,6 +7,7 @@ use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
+use crate::announce::Announcer;
 use crate::controller_link::Endpoint;
 use crate::controllers::controller_for;
 use crate::grbl::Timing;
@@ -91,14 +91,17 @@ fn start(hub: &Arc<Hub>, choice: &ControllerChoice) -> Option<Running> {
     Some(Running { thread, stop })
 }
 
-/// Starts the supervisor with the controller `initial`; it ends with `shutdown`, the controller's
-/// thread first. `closes_at` is the window's end as the terminal prints it.
+/// Starts the supervisor with the controller `initial`; on a new configuration it stops and joins
+/// the old controller thread before it starts the new (addendum D14), so a port is never open
+/// twice. It ends with `shutdown`, the controller's thread first. `closes_at` is the window's end
+/// as the terminal prints it.
 #[must_use]
 pub fn spawn(
     hub: Arc<Hub>,
     initial: ControllerChoice,
     timing: Timing,
     closes_at: String,
+    announcer: Arc<Announcer>,
     shutdown: Arc<AtomicBool>,
 ) -> JoinHandle<()> {
     let (requests, received) = channel();
@@ -113,8 +116,13 @@ pub fn spawn(
                     }
                     // The hub installed the new controller already; only its thread changes.
                     current = start(&hub, &controller_for(&config, timing));
+                    announcer.sync(&hub, Instant::now());
                 }
-                Err(RecvTimeoutError::Timeout) => hub.check_window(Instant::now(), &closes_at),
+                Err(RecvTimeoutError::Timeout) => {
+                    let now = Instant::now();
+                    hub.check_window(now, &closes_at);
+                    announcer.sync(&hub, now);
+                }
                 Err(RecvTimeoutError::Disconnected) => break,
             }
         }
