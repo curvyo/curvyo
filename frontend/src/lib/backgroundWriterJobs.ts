@@ -28,9 +28,9 @@ export type WriterRequest =
 export type WriterResponse =
   | { type: "ready" }
   | { type: "need"; document: string }
-  /** `outgoing`: the file's own changes the room lacks (empty for none), sent by the page
-   * with `workspace_send_local` (`specs/0096-own-devices-sync` criterion 14). */
-  | { type: "written"; document: string; bytes: Uint8Array; through: number; created: boolean; outgoing: Uint8Array }
+  /** `unsent`: the file has changes the room has not acknowledged, sent by the page with
+   * `workspace_send_unsent` (`specs/0096-own-devices-sync` criterion 14). */
+  | { type: "written"; document: string; bytes: Uint8Array; through: number; created: boolean; unsent: boolean }
   | { type: "skipped"; document: string; through: number }
   | { type: "failed"; document: string; message?: string }
   | { type: "error"; message: string };
@@ -71,24 +71,38 @@ export class BackgroundWriterLink {
   }
 }
 
-/** The file to write after the worker merged a document: when the file had changes of its own
- * the room lacks (`outgoing`, criterion 14 of `0096`), they are sent through `session` and the
- * file comes back marked synced; if that fails, the worker's file (still marked unsent) is
- * written and the changes go out the next time. */
-export function sendLocal(
-  session: { workspace_send_local(document: string, file: Uint8Array, outgoing: Uint8Array): Uint8Array },
+/** The parts of a workspace session the written file goes through (`WasmSession`). */
+export interface StoredSession {
+  workspace_send_unsent(document: string, file: Uint8Array): void;
+  workspace_mark_stored(document: string, file: Uint8Array): Uint8Array | undefined;
+  workspace_stored_written(document: string): void;
+  workspace_swept(document: string): void;
+}
+
+/** The file to write after the worker merged a document (`specs/yccg-cloud/adrs.md` note
+ * 2026-12-17): when it has changes the room has not acknowledged (`unsent`, criterion 14 of
+ * `0096`) they are sent through `session`; the bytes are not rewritten for that, only the room's
+ * acknowledgement the link holds is joined into them. A failed send leaves them for the next
+ * sweep. */
+export function writtenFile(
+  session: StoredSession,
   document: string,
   file: Uint8Array,
-  outgoing: Uint8Array,
+  unsent: boolean,
   onFailure?: () => void,
 ): Uint8Array {
-  if (outgoing.length === 0) {
-    return file;
+  if (unsent) {
+    try {
+      session.workspace_send_unsent(document, file);
+    } catch {
+      onFailure?.();
+    }
   }
+  // Written and sent: the holder's sweep has this document done.
+  session.workspace_swept(document);
   try {
-    return session.workspace_send_local(document, file, outgoing);
+    return session.workspace_mark_stored(document, file) ?? file;
   } catch {
-    onFailure?.();
     return file;
   }
 }

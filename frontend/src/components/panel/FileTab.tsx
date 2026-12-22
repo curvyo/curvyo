@@ -15,8 +15,9 @@ import { useViewOnly } from "@/lib/viewOnlyStore";
 import { Button } from "@/components/ui/button";
 import { GLYPH, buttonClass } from "@/components/ui/looks";
 import { type JobCheck, JOB_CHECK_SENTENCE } from "@/hooks/useJobCheck";
-import { Eraser, FilePlus, LoaderCircle, FolderOpen, LayoutTemplate, type LucideIcon, Power, Save, SaveAll, X } from "lucide-react";
+import { Download, Eraser, FilePlus, LoaderCircle, FolderOpen, LayoutTemplate, type LucideIcon, Power, Save, SaveAll, X } from "lucide-react";
 import { AlertLine } from "@/components/ui/notice";
+import { cloud_list_text, devices_in_sync_text } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 /** Discard ignores presses for this long after the check appears (a double-click on the button
  * that raised it cannot confirm). */
@@ -48,6 +49,12 @@ interface FileTabProps {
   /** The Workspace section (`specs/0095-workspace` `ux-notes.md` section 1), appended below Export
    * SVG and above Quit; the desktop build only. */
   workspace?: ReactNode;
+  /** The cloud sections (`specs/yccg-cloud` c1 `ux-notes.md` 18), one per cloud, directly below
+   * the Workspace section; absent without a cloud (criterion 62). */
+  cloud?: ReactNode;
+  /** "Download a copy" in the slot beside Save while a cloud document is open in the browser
+   * (`specs/yccg-cloud` criterion 51); absent otherwise. */
+  downloadCopy?: () => void;
   /** Diagnostics at the end of the tab, above the version (`specs/0158-pen-display` slice 0: the
    * Pen probe's button). */
   diagnostics?: ReactNode;
@@ -57,7 +64,7 @@ interface FileTabProps {
 }
 
 /** What the buttons need besides the project. */
-type ButtonProps = Pick<FileTabProps, "project" | "desktop" | "tooltipFor" | "onReturnFocus">;
+type ButtonProps = Pick<FileTabProps, "project" | "desktop" | "tooltipFor" | "onReturnFocus" | "downloadCopy">;
 
 /**
  * The File tab (`specs/0051-sidebar-and-no-menu/` criteria 15, 16, 24 to 26): the project block,
@@ -77,12 +84,14 @@ export function FileTab({
   preferences,
   extensions,
   workspace,
+  cloud,
+  downloadCopy,
   recovery,
   diagnostics,
 }: FileTabProps) {
-  const { info, dirty, check } = project;
+  const { info, dirty, inSync, check } = project;
   const viewOnly = useViewOnly() !== null;
-  const buttonProps = { project, desktop, tooltipFor, onReturnFocus };
+  const buttonProps = { project, desktop, tooltipFor, onReturnFocus, downloadCopy };
   return (
     <div className="flex flex-col">
       {recovery ? <RecoveryBlock recovery={recovery} onReturnFocus={onReturnFocus} /> : null}
@@ -90,6 +99,7 @@ export function FileTab({
         fileName={info.fileName}
         path={info.path}
         dirty={dirty}
+        inSync={inSync ? devices_in_sync_text() : ""}
         missing={info.missing ?? false}
         deleted={info.deletedStatus ?? ""}
         viewOnly={viewOnly}
@@ -109,6 +119,7 @@ export function FileTab({
       {exportSvg}
       {credits}
       {workspace}
+      {cloud}
       {desktop ? (
         <>
           <div
@@ -144,6 +155,7 @@ function ProjectBlock({
   fileName,
   path,
   dirty,
+  inSync,
   missing,
   deleted,
   viewOnly,
@@ -155,6 +167,8 @@ function ProjectBlock({
   fileName: string | null;
   path: string | null;
   dirty: boolean;
+  /** "In sync" for a cloud document the room has every edit of, else empty (18.14). */
+  inSync: string;
   missing: boolean;
   deleted: string;
   desktop: boolean;
@@ -171,7 +185,7 @@ function ProjectBlock({
       ) : (
         name
       )}
-      <p className="text-xs text-[var(--panel-muted-fg)]">{projectStatus(fileName, dirty, missing, deleted, viewOnly)}</p>
+      <p className="text-xs text-[var(--panel-muted-fg)]">{projectStatus(fileName, dirty, missing, deleted, viewOnly, inSync)}</p>
       {failure ? (
         // The failed write of the recovery copy (`specs/0136` criterion 13), until the next success.
         <AlertLine>
@@ -185,7 +199,7 @@ function ProjectBlock({
 /** The buttons: New and Open, Save and Save as, Close and Template. The browser build has no Save
  * as. */
 function Buttons(props: ButtonProps) {
-  const { desktop } = props;
+  const { desktop, downloadCopy, onReturnFocus } = props;
   const button = (command: FileCommandName, label: string, icon: LucideIcon) => (
     <CommandButton command={command} label={label} icon={icon} {...props} />
   );
@@ -197,13 +211,41 @@ function Buttons(props: ButtonProps) {
       </div>
       <div className="flex gap-2">
         {button("save", "Save", Save)}
-        {desktop ? button("save-as", "Save as…", SaveAll) : null}
+        {desktop ? button("save-as", "Save as…", SaveAll) : downloadCopy ? <DownloadCopyButton download={downloadCopy} onReturnFocus={onReturnFocus} /> : null}
       </div>
       <div className="flex gap-2">
         {button("close", "Close", X)}
         <TemplateButton {...props} />
       </div>
     </div>
+  );
+}
+
+/** Download a copy (`specs/yccg-cloud` criterion 51): never dimmed; the open document and its dirty
+ * state stay as they are. */
+function DownloadCopyButton({ download, onReturnFocus }: { download: () => void; onReturnFocus: () => void }) {
+  return (
+    <Tooltip side="left" content={cloud_list_text("download-copy")}>
+      <Button
+        icon={Download}
+        data-file-command="download-copy"
+        aria-label={cloud_list_text("download-copy")}
+        onClick={(event) => {
+          download();
+          if (event.detail > 0) {
+            onReturnFocus();
+          }
+        }}
+        // The tooltip says the accessible name again: it is not also the description, so the
+        // name is read once (c1 UX pass 3, N11).
+        aria-describedby={undefined}
+        // The column's width, as Save and Open…: the short label fits, the tooltip and the
+        // accessible name say the whole act (ux-notes 18.6; c1 UX pass 3, N11).
+        className="w-[118px] min-w-[118px] overflow-hidden"
+      >
+        <span className="truncate">{cloud_list_text("download-label")}</span>
+      </Button>
+    </Tooltip>
   );
 }
 

@@ -213,17 +213,20 @@ function DeviceRowView({
           <span aria-hidden className="w-7 shrink-0" />
         ) : (
           <span {...arm.zone} className="flex">
-            <Tooltip side="left" content={row.own ? "Leave my devices" : "Remove"}>
+            <Tooltip side="left" content={devices.tabReason || (row.own ? "Leave my devices" : "Remove")}>
               <button
                 {...arm.control}
                 ref={action}
                 type="button"
+                aria-disabled={devices.tabReason !== "" || undefined}
                 data-row-first={details.length > 0 ? undefined : row.own ? "own" : row.member}
                 data-leave-own={row.own ? "" : undefined}
                 aria-label={row.own ? "Leave my devices" : `Remove ${row.label}`}
-                aria-description={row.own && leaveDescription !== "" ? leaveDescription : undefined}
+                aria-description={devices.tabReason || (row.own && leaveDescription !== "" ? leaveDescription : undefined)}
                 className={`${BUTTON} w-7 ${arm.armed ? ARMED : `${OUTLINE} border-transparent`}`}
                 onClick={() =>
+                  // The tab without the device lock changes nothing of the group (N27).
+                  devices.tabReason === "" &&
                   arm.press(() => {
                     if (
                       row.own &&
@@ -309,7 +312,8 @@ export function MyDevicesBlock({
   // A passkey backup is a state of the own row (ADR 0040 decision 13).
   const withBackup = backup.backedUp ? { ...given, browserLines: [key_backup_text("backed-up"), ...given.browserLines] } : given;
   // The session rule of 17.3 belongs to the Account block's facts, which only the Share tab has.
-  const makeReason = reasonWithSession(
+  // The tab without the device lock makes no code: its reason is the other-tab sentence (N27).
+  const makeReason = given.tabReason || reasonWithSession(
     given.recovery?.reason ?? "",
     { plainGroup: given.address.groupPlain !== "", needed: sessionNeeded },
     wasmLoaded() ? recovery_code_text("sign-in") : "",
@@ -619,7 +623,9 @@ export function MyDevicesBlock({
             </AlertLine>
           ))
         : null}
-      {acts && devices.browser && !openerBlock ? <KeyBackupRow backup={backup} plainReason={plainReason} reasonId={reasonId} /> : null}
+      {acts && devices.browser && !openerBlock ? (
+        <KeyBackupRow backup={backup} plainReason={devices.tabReason || plainReason} reasonId={reasonId} />
+      ) : null}
       {acts && devices.recovery && !openerBlock && picking === "" && !cloudLine ? (
         devices.recovery.form ? (
           <RecoveryCodeForm recovery={devices.recovery} />

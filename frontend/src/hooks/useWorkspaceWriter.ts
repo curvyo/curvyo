@@ -5,10 +5,14 @@
 
 import { type MutableRefObject, useCallback, useEffect, useRef } from "react";
 
-import { BackgroundWriterLink, type WriterItem, type WriterResponse, sendLocal } from "@/lib/backgroundWriterJobs";
+import { BackgroundWriterLink, type WriterItem, type WriterResponse, writtenFile } from "@/lib/backgroundWriterJobs";
 import { mintPeerId } from "@/lib/editorSession";
 import { type DocumentPlace, parsePlace } from "@/lib/sharedTree";
 import { answerBytes } from "@/lib/binaryArgs";
+import { type SweepFiles, sweepUnsent, writeStoredMarks } from "@/lib/unsentSweep";
+import { openTarget } from "@/lib/openTarget";
+import { settled } from "@/lib/workspaceResume";
+import { reportWritten } from "@/lib/writtenReport";
 import { invoke } from "@/platform/host";
 import type { WasmSession } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
@@ -16,6 +20,11 @@ function random(length: number): Uint8Array {
   const bytes = new Uint8Array(length);
   crypto.getRandomValues(bytes);
   return bytes;
+}
+
+/** A pause of `ms` milliseconds. */
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
 /** A document's file at its place, `null` when there is none. */
@@ -61,6 +70,9 @@ export function useWorkspaceWriter(
   const writerRef = useRef<BackgroundWriterLink | null>(null);
   /** A workspace snapshot being built from the files. */
   const buildingRef = useRef(false);
+  /** A sweep pass on the write chain, and when the last one started (ms). */
+  const sweepingRef = useRef(false);
+  const sweptAtRef = useRef(0);
   const failedRef = useRef(new Set<string>());
 
   /** The worker's answers: it asks for a due document's file and hands back the written bytes.
@@ -87,8 +99,16 @@ export function useWorkspaceWriter(
           return;
         }
         const workspace = session.workspace_id_hex();
+        // Read from the workspace open now only (c1 UX pass 5, N20).
+        const ticket = openTarget.ticket();
+        if (ticket === null) {
+          link.send({ type: "later", document });
+          return;
+        }
         void readPlace(place, document).then((file) => {
-          if (file) {
+          if (!openTarget.holds(ticket)) {
+            link.send({ type: "later", document });
+          } else if (file) {
             link.send({ type: "file", document, workspace, bytes: file }, [file.buffer]);
           } else {
             link.send({ type: "create", document, workspace });
@@ -96,27 +116,38 @@ export function useWorkspaceWriter(
         });
       } else if (answer.type === "written") {
         failedRef.current.delete(answer.document);
+        const ticket = openTarget.ticket();
         writingRef.current = writingRef.current.then(async () => {
-          const session = getSession();
-          if (!session?.workspace_may_write(answer.document)) {
+          // `null` while a document is being attached: the link is with the session that comes.
+          const session = await settled(getSession, wait);
+          if (!openTarget.holds(ticket) || !session?.workspace_may_write(answer.document)) {
+            // Not written (another workspace is opening, maybe cancelled): the records wait again.
+            reportWritten(session, answer, false);
             return;
           }
           const place = parsePlace(session.workspace_document_place(answer.document));
-          const bytes = sendLocal(session, answer.document, answer.bytes, answer.outgoing,
+          const bytes = writtenFile(session, answer.document, answer.bytes, answer.unsent,
             () => notice("A workspace update could not be sent; local changes remain unsent."));
-          if (await writePlace(place, answer.document, bytes, answer.created)) {
-            getSession()?.background_written(answer.document, answer.through);
-          }
+          const wrote = await writePlace(place, answer.document, bytes, answer.created);
+          reportWritten(await settled(getSession, wait), answer, wrote);
         });
       } else if (answer.type === "skipped" && answer.through >= 0) {
         // The open document's session holds these records itself.
         getSession()?.background_written(answer.document, answer.through);
-      } else if (answer.type === "failed" && answer.message && !failedRef.current.has(answer.document)) {
-        failedRef.current.add(answer.document);
-        notice(answer.message);
+      } else if (answer.type === "failed") {
+        // The records stay waiting; what one of them builds on is fetched again (c1 fix round 7).
+        const session = getSession();
+        if (session) {
+          session.background_write_failed(answer.document);
+          drive(session);
+        }
+        if (answer.message && !failedRef.current.has(answer.document)) {
+          failedRef.current.add(answer.document);
+          notice(answer.message);
+        }
       }
     },
-    [getSession, writingRef, notice],
+    [drive, getSession, writingRef, notice],
   );
 
   /** Hands the session's background records to the worker. */
@@ -145,6 +176,7 @@ export function useWorkspaceWriter(
   const buildSnapshot = useCallback(
     async (session: WasmSession) => {
       const wanted = session.workspace_snapshot_documents_json();
+      const ticket = openTarget.ticket();
       buildingRef.current = true;
       try {
         const files: [string, Uint8Array][] = [];
@@ -157,7 +189,12 @@ export function useWorkspaceWriter(
         }
         const current = getSession();
         // The maker opened another document meanwhile: the set changed; the next tick builds anew.
-        if (!current || current.workspace_snapshot_ready() < 0 || current.workspace_snapshot_documents_json() !== wanted) {
+        if (
+          !openTarget.holds(ticket) ||
+          !current ||
+          current.workspace_snapshot_ready() < 0 ||
+          current.workspace_snapshot_documents_json() !== wanted
+        ) {
           return;
         }
         for (const [document, bytes] of files) {
@@ -176,14 +213,46 @@ export function useWorkspaceWriter(
     onWriterAnswerRef.current = onWriterAnswer;
   });
 
+  /** The holder's sweep and stored marks on the write chain (`specs/yccg-cloud/adrs.md` note
+   * 2026-12-17, S1 and S6), at most every 250 ms, one pass at a time. */
+  const sweep = useCallback(
+    (session: WasmSession) => {
+      const now = Date.now();
+      if (sweepingRef.current || now - sweptAtRef.current < 250) {
+        return;
+      }
+      sweepingRef.current = true;
+      sweptAtRef.current = now;
+      const files: SweepFiles = {
+        place: (raw) => parsePlace(raw),
+        read: (place, document) => (place.kind === "unknown" ? Promise.resolve(null) : readPlace(place, document)),
+        write: (place, document, bytes) =>
+          place.kind === "unknown" ? Promise.resolve(false) : writePlace(place, document, bytes, false),
+      };
+      // The files are the open workspace's while the ticket holds (c1 UX pass 5, N20).
+      const ticket = openTarget.ticket();
+      const live = () => getSession() === session && openTarget.holds(ticket);
+      writingRef.current = writingRef.current
+        .then(() => sweepUnsent(session, files, live))
+        .then(() => (live() ? writeStoredMarks(session, files, live) : undefined))
+        .then(() => (live() ? drive(session) : undefined))
+        .catch(() => undefined)
+        .finally(() => {
+          sweepingRef.current = false;
+        });
+    },
+    [drive, getSession, writingRef],
+  );
+
   const pump = useCallback(
     (session: WasmSession) => {
       feedWriter(session);
+      sweep(session);
       if (!buildingRef.current && session.workspace_snapshot_ready() >= 0) {
         void buildSnapshot(session);
       }
     },
-    [buildSnapshot, feedWriter],
+    [buildSnapshot, feedWriter, sweep],
   );
 
   const stop = useCallback(() => {

@@ -28,7 +28,14 @@ import {
 import { invoke, isTauri } from "@/platform/host";
 import { answerBytes } from "@/lib/binaryArgs";
 import type { DeletedRow } from "@/lib/sharedTree";
-import { endWorkspaceLink } from "@/lib/workspaceLink";
+import { storeIndexOf } from "@/lib/cloudList";
+import { openOutside } from "@/lib/openOutside";
+import { editorOpens, releaseToBackground } from "@/lib/backgroundWorkspace";
+import { openTarget } from "@/lib/openTarget";
+import { type WorkspaceSwitchApi, useWorkspaceSwitch } from "@/hooks/useWorkspaceSwitch";
+import { type Place, documentToOpen } from "@/lib/workspaceSwitch";
+import { waitForArrival } from "@/lib/workspaceHolder";
+import { reopenKeptBack } from "@/lib/unsentEdits";
 import {
   WasmWorkspace,
   workspace_copy,
@@ -36,6 +43,20 @@ import {
   workspace_open_refusal,
   workspace_unreadable,
 } from "@/wasm-bindings/curvyo_editor_wasm.js";
+
+/** Whether the synced workspace `room`'s folder holds its marker: the share files, or the ended
+ * record of a share that ended (c1 fix round 9, N39). */
+async function markerWritten(room: string): Promise<boolean> {
+  const share = await invoke<unknown>("workspace_marker_share", { workspace: room }).catch(() => null);
+  if (share) {
+    return true;
+  }
+  return (await invoke<unknown>("workspace_marker_ended", { workspace: room }).catch(() => null)) !== null;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
 
 /** What the action slot under the tree shows (ux-notes section 2, 3.2, 3.3). */
 export type WorkspaceSlot =
@@ -74,6 +95,8 @@ export interface WorkspaceApi {
   thumbnails: ReadonlyMap<string, ThumbnailState>;
   pickWorkspace: () => void;
   openRecent: (index: number) => void;
+  /** Discard's action did not leave the open cloud document: it opens again from its file (N42). */
+  reopenDiscarded: () => Promise<void>;
   removeRecent: (index: number) => void;
   toggleRecent: () => void;
   close: (refocus: () => void) => void;
@@ -133,6 +156,17 @@ export interface WorkspaceApi {
   removedText: string;
   /** Reads the recent workspaces again (a synced workspace arrived, `0096` ux-notes 4.4). */
   reloadRecents: () => void;
+  /** Counts up each time a workspace was opened (also the one that was open already), so the
+   * link of a shared workspace is asked for again (`specs/yccg-cloud` c1 UX pass 1, finding 12). */
+  opens: number;
+  /** Opens the stored workspace `id` (the browser's storage or a synced folder), behind the
+   * unsaved-changes check while another workspace is open. */
+  openById: (id: string, after?: () => void, room?: string) => void;
+  /** The stored workspace's id the section shows (and the cloud list selects), "" when none or
+   * when it was opened another way (`lib/workspaceSwitch.ts`). */
+  openId: string;
+  /** New workspace and Save to cloud go through the one switch (`lib/workspaceSwitch.ts`). */
+  switcher: Pick<WorkspaceSwitchApi, "make" | "cloudSave" | "switching">;
   showRemoved: (text: string) => void;
   dismissRemoved: () => void;
   /** Asks in the action slot: `text`, Cancel and `action`, which runs `run`. */
@@ -196,6 +230,7 @@ export function useWorkspace(editor: EditorSession, project: ProjectApi): Worksp
     setOpenPathState(path);
   }, []);
   const [recents, setRecents] = useState<RecentWorkspaceData[]>([]);
+  const [opens, setOpens] = useState(0);
   const [refusal, setRefusal] = useState("");
   const [showRecent, setShowRecent] = useState(false);
   const [slot, setSlotState] = useState<WorkspaceSlot | null>(null);
@@ -212,6 +247,7 @@ export function useWorkspace(editor: EditorSession, project: ProjectApi): Worksp
   const sharedRef = useRef<SharedTreeHooks | null>(null);
   const [deleted, setDeleted] = useState<readonly DeletedRow[]>([]);
   const [removedText, setRemovedText] = useState("");
+  const [openId, setOpenId] = useState("");
 
 
   const nameRef = useRef(name);
@@ -308,6 +344,8 @@ export function useWorkspace(editor: EditorSession, project: ProjectApi): Worksp
     views.current.clear();
     setDeleted([]);
     setRemovedText("");
+    setOpenId("");
+    editorOpens("");
   }, [forgetThumbnails, setOpenPath, showSlot]);
 
   /** Takes what the host answered to an open. */
@@ -317,11 +355,20 @@ export function useWorkspace(editor: EditorSession, project: ProjectApi): Worksp
         return;
       }
       if (answer.kind === "refused") {
-        setRefusal(workspace_open_refusal(answer.code));
+        const text = workspace_open_refusal(answer.code);
+        setRefusal(text);
+        // With a workspace open the refusal line is not drawn: an open that cannot proceed says
+        // why all the same (c1 fix round 8, N36).
+        if (workspaceRef.current) {
+          alert(text);
+        }
         loadRecents();
         return;
       }
       clearWorkspace();
+      // From here on the editor holds the workspace: no runner starts for it.
+      editorOpens(answer.id ?? "");
+      setOpens((count) => count + 1);
       const workspace = new WasmWorkspace(answer.name);
       workspace.set_scan(JSON.stringify(answer.entries));
       scannedRef.current = answer.entries as ScannedEntryData[];
@@ -333,25 +380,42 @@ export function useWorkspace(editor: EditorSession, project: ProjectApi): Worksp
       refreshView();
       loadRecents();
     },
-    [clearWorkspace, loadRecents, refreshView],
+    [alert, clearWorkspace, loadRecents, refreshView],
   );
+
+  /** Tells the switch that a workspace closed or opened outside it (set once it exists). */
+  const unboundRef = useRef<() => void>(() => undefined);
+  /** Resolves once no switch runs (set once it exists). */
+  const switchEndsRef = useRef<() => Promise<void>>(async () => undefined);
 
   /** Opens a workspace by `ask` (the picker or a recent row); with one open, the check comes
    * first and the open document closes only when another workspace did open. */
   const openBy = useCallback(
-    (ask: () => Promise<WorkspaceAnswer>) => {
+    (ask: () => Promise<WorkspaceAnswer>, after?: () => void) => {
       const run = async () => {
-        let answer: WorkspaceAnswer;
-        try {
-          answer = await ask();
-        } catch {
-          answer = { kind: "refused", code: "not-found" };
+        // The writes queued for the workspace that was open stop, and a save in flight ends,
+        // before the host's open workspace moves, whatever the answer (c1 UX pass 5, N20;
+        // architect review 3, R4).
+        const answer = await openOutside<WorkspaceAnswer>({
+          leave: () => openTarget.leave(),
+          hold: () => projectRef.current.holdForSwitch(),
+          ask,
+          failed: { kind: "refused", code: "not-found" },
+          adopt: async (answer) => {
+            if (answer.kind === "opened" && workspaceRef.current) {
+              releaseToBackground(editorRef.current.getSession(), nameRef.current);
+              await projectRef.current.resetToEmpty();
+            }
+            adopt(answer);
+            if (answer.kind === "opened") {
+              // Opened outside the switch (the desktop's picker or recent list).
+              unboundRef.current();
+            }
+          },
+        });
+        if (answer.kind === "opened") {
+          after?.();
         }
-        if (answer.kind === "opened" && workspaceRef.current) {
-          endWorkspaceLink(editorRef.current.getSession());
-          await projectRef.current.resetToEmpty();
-        }
-        adopt(answer);
       };
       if (workspaceRef.current) {
         projectRef.current.replaceThen("open-workspace", run);
@@ -383,28 +447,42 @@ export function useWorkspace(editor: EditorSession, project: ProjectApi): Worksp
       .catch(() => undefined);
   }, []);
 
+  /** Closes the workspace under the held gate (`specs/yccg-cloud/adrs.md` note 2026-12-17,
+   * decision 6): its link moves or ends, and with `reset` the project empties before a save can
+   * run again (c1 review S3). */
+  const closeHeld = useCallback(
+    async (reset: boolean) => {
+      // Closing a shared workspace disconnects its room (criterion 21); a synced workspace's link
+      // goes on in the background with its queue. A save in flight ends first.
+      const release = await projectRef.current.holdForSwitch();
+      // The writes queued for the closing workspace stop here (c1 UX pass 5, N20).
+      const left = openTarget.leave();
+      try {
+        releaseToBackground(editorRef.current.getSession(), nameRef.current);
+        await invoke("close_workspace").catch(() => undefined);
+        clearWorkspace();
+        setShowRecent(false);
+        unboundRef.current();
+        if (reset) {
+          await projectRef.current.resetToEmpty();
+        }
+      } finally {
+        left();
+        release();
+      }
+      loadRecents();
+    },
+    [clearWorkspace, loadRecents],
+  );
+
   /** Closes the workspace for a join: its link ends, the open document stays open. */
-  const closeNow = useCallback(async () => {
-    // Closing a shared workspace disconnects its room (criterion 21).
-    endWorkspaceLink(editorRef.current.getSession());
-    await invoke("close_workspace").catch(() => undefined);
-    clearWorkspace();
-    setShowRecent(false);
-    loadRecents();
-  }, [clearWorkspace, loadRecents]);
+  const closeNow = useCallback(() => closeHeld(false), [closeHeld]);
 
   const close = useCallback(
     (refocus: () => void) => {
-      projectRef.current.replaceThen(
-        "close-workspace",
-        async () => {
-          await closeNow();
-          await projectRef.current.resetToEmpty();
-        },
-        refocus,
-      );
+      projectRef.current.replaceThen("close-workspace", () => closeHeld(true), refocus);
     },
-    [closeNow],
+    [closeHeld],
   );
 
   // The folder is scanned every 2 s while open: other programs' changes show (criterion 7).
@@ -436,7 +514,7 @@ export function useWorkspace(editor: EditorSession, project: ProjectApi): Worksp
 
   /** Opens the document at `path` in the window (criteria 9, 10, 12). */
   const openDocument = useCallback(
-    async (path: string[]) => {
+    async (path: string[], held = false): Promise<boolean> => {
       const { getSession, sync } = editorRef.current;
       const previous = openPathRef.current;
       const leaving = getSession();
@@ -449,13 +527,14 @@ export function useWorkspace(editor: EditorSession, project: ProjectApi): Worksp
       } catch (code) {
         alert(workspace_failure(String(code)));
         void rescan();
-        return;
+        return false;
       }
       const opened = await projectRef.current.openWorkspaceDocument(
         path,
         fileNameOf(path),
         titleOf(path),
         bytes,
+        held,
       );
       if (!opened) {
         // The row says why from now on (ux-notes section 10).
@@ -463,22 +542,46 @@ export function useWorkspace(editor: EditorSession, project: ProjectApi): Worksp
           const text = probe?.kind === "unreadable" ? workspace_unreadable(probe.code) : workspace_unreadable("damaged");
           setThumbnails((current) => new Map(current).set(pathKey(path), { kind: "unreadable", text }));
         });
-        return;
+        return false;
       }
       setOpenPath(path);
       const saved = views.current.get(pathKey(path));
       const session = getSession();
+      // A record the workspace's writer wrote into the file after it was read here, and reported
+      // written before the link moved to this session, goes in now (c1 fix round 8, N22).
+      if (session?.has_workspace_link()) {
+        const again = await invoke<ArrayBuffer>("read_workspace_document", { path })
+          .then(answerBytes)
+          .catch(() => null);
+        if (again && getSession() === session) {
+          session.workspace_merge_open_file(again);
+        }
+      }
       if (saved && session?.restore_view_text(saved)) {
         sync();
       }
       refreshView();
+      return true;
     },
     [alert, refreshView, rescan, setOpenPath, titleOf],
   );
 
+  const reopenDiscarded = useCallback(
+    () =>
+      reopenKeptBack({
+        switchEnds: () => switchEndsRef.current(),
+        session: () => editorRef.current.getSession(),
+        open: () => openPathRef.current,
+        reopen: (path) => openDocument(path),
+      }),
+    [openDocument],
+  );
+
   const openRow = useCallback(
     (row: WorkspaceRowData, refocus: () => void) => {
-      if (row.kind !== "document" || samePath(row.path, openPathRef.current)) {
+      // A document still arriving has no file yet: the press does nothing (18.3; c1 UX pass 3,
+      // N9), it is no deleted item.
+      if (row.kind !== "document" || row.state === "receiving" || samePath(row.path, openPathRef.current)) {
         return;
       }
       const unreadable = [...thumbnails.entries()].find(
@@ -489,7 +592,7 @@ export function useWorkspace(editor: EditorSession, project: ProjectApi): Worksp
         alert(unreadable[1].text);
         return;
       }
-      projectRef.current.replaceThen("switch", () => openDocument([...row.path]), refocus);
+      projectRef.current.replaceThen("switch", async () => void (await openDocument([...row.path])), refocus);
     },
     [alert, openDocument, thumbnails],
   );
@@ -499,41 +602,92 @@ export function useWorkspace(editor: EditorSession, project: ProjectApi): Worksp
       if (samePath(path, openPathRef.current)) {
         return;
       }
-      projectRef.current.replaceThen("switch", () => openDocument([...path]), refocus);
+      projectRef.current.replaceThen("switch", async () => void (await openDocument([...path])), refocus);
     },
     [openDocument],
   );
 
-  const openStored = useCallback(
-    (id: string, path: readonly string[]) =>
-      new Promise<boolean>((resolve) => {
-        projectRef.current.replaceThen(
-          "switch",
-          async () => {
-            const rows = await invoke<RecentWorkspaceData[]>("recent_workspaces").catch(() => []);
-            const index = rows.findIndex((row) => row.path === id);
-            const answer: WorkspaceAnswer =
-              index < 0
-                ? { kind: "refused", code: "not-found" }
-                : await invoke<WorkspaceAnswer>("open_recent_workspace", { index }).catch(
-                    (): WorkspaceAnswer => ({ kind: "refused", code: "not-found" }),
-                  );
-            if (answer.kind !== "opened") {
-              resolve(false);
-              return;
-            }
-            if (workspaceRef.current) {
-              endWorkspaceLink(editorRef.current.getSession());
-              await projectRef.current.resetToEmpty();
-            }
-            adopt(answer);
-            await openDocument([...path]);
-            resolve(true);
-          },
-          () => resolve(true),
-        );
-      }),
+  /** One switch carries out its open (`lib/workspaceSwitch.ts`): the gate is held while the
+   * workspace that was open is let go, the project empties, the stored workspace is adopted and its
+   * document opens; nothing else opens a stored workspace. */
+  const openPlace = useCallback(
+    async (place: Place, superseded: () => boolean): Promise<{ opened: Place | null; released: boolean }> => {
+      // A cloud row whose workspace still arrives on this device opens once its folder holds the
+      // marker, never as a local workspace before; a later press ends the wait (c1 fix round 9,
+      // N39).
+      if (place.room && (await waitForArrival({ ready: () => markerWritten(place.room ?? ""), superseded, sleep, now: Date.now })) !== "ready") {
+        return { opened: null, released: false };
+      }
+      const release = await projectRef.current.holdForSwitch();
+      let left = () => undefined as void;
+      try {
+        const rows = await invoke<RecentWorkspaceData[]>("recent_workspaces").catch((): RecentWorkspaceData[] => []);
+        const index = storeIndexOf(rows, place.id);
+        // The desktop opens a synced workspace by its folder, also one that fell out of its ten
+        // recent workspaces (c1 fix round 8, N36); the browser's store holds every one.
+        if (index < 0 && !isTauri) {
+          adopt({ kind: "refused", code: "not-found" });
+          return { opened: null, released: false };
+        }
+        // The open makes `place` the target of every unaimed host command: the writes queued
+        // for the workspace that was open stop before it (c1 UX pass 5, N20).
+        left = openTarget.leave();
+        const answer = await (index < 0
+          ? invoke<WorkspaceAnswer>("open_synced_workspace", { folder: place.id })
+          : invoke<WorkspaceAnswer>("open_recent_workspace", { index })
+        ).catch((): WorkspaceAnswer => ({ kind: "refused", code: "not-found" }));
+        if (answer.kind !== "opened") {
+          adopt(answer);
+          return { opened: null, released: false };
+        }
+        const released = workspaceRef.current !== null;
+        if (released) {
+          releaseToBackground(editorRef.current.getSession(), nameRef.current);
+          await projectRef.current.resetToEmpty();
+        }
+        adopt(answer);
+        setOpenId(place.id);
+        // A row press opens the workspace's most recently changed document (ux-notes 18.3, c1
+        // UX pass 5 N19): never an empty project under the workspace's header.
+        const path = place.path ?? documentToOpen(answer.entries as ScannedEntryData[]);
+        if (path === null) {
+          return { opened: { id: place.id, path: null }, released };
+        }
+        const opened = await openDocument([...path], true);
+        return { opened: { id: place.id, path: opened ? path : null }, released };
+      } finally {
+        left();
+        release();
+      }
+    },
     [adopt, openDocument],
+  );
+
+  const switcher = useWorkspaceSwitch(project, {
+    open: openPlace,
+    // The session of the opened document takes the link: the resume is asked for now.
+    bind: () => setOpens((count) => count + 1),
+  });
+  const { press } = switcher;
+  useEffect(() => {
+    unboundRef.current = switcher.closed;
+    switchEndsRef.current = switcher.ends;
+  });
+
+  const openStored = useCallback(
+    (id: string, path: readonly string[]) => press({ id, path: [...path] }, true),
+    [press],
+  );
+
+  const openById = useCallback(
+    (id: string, after?: () => void, room?: string) => {
+      void press({ id, path: null, room }, workspaceRef.current !== null).then((opened) => {
+        if (opened) {
+          after?.();
+        }
+      });
+    },
+    [press],
   );
 
   /** A file moved from `from` to `to`: the open document, the expanded folders and the cut mark
@@ -620,7 +774,7 @@ export function useWorkspace(editor: EditorSession, project: ProjectApi): Worksp
       }
       if (current.mode === "new-document" && answer.op.kind === "create-document") {
         const path = answer.op.path;
-        projectRef.current.replaceThen("switch", () => openDocument(path));
+        projectRef.current.replaceThen("switch", async () => void (await openDocument(path)));
       }
       return "";
     },
@@ -796,6 +950,7 @@ export function useWorkspace(editor: EditorSession, project: ProjectApi): Worksp
     thumbnails,
     pickWorkspace,
     openRecent,
+    reopenDiscarded,
     removeRecent,
     toggleRecent: () => setShowRecent((shown) => !shown),
     close,
@@ -847,6 +1002,10 @@ export function useWorkspace(editor: EditorSession, project: ProjectApi): Worksp
     showAlert: alert,
     removedText,
     reloadRecents: loadRecents,
+    opens,
+    openById,
+    openId,
+    switcher: { make: switcher.make, cloudSave: switcher.cloudSave, switching: switcher.switching },
     showRemoved: setRemovedText,
     dismissRemoved: () => setRemovedText(""),
     ask: (text: string, action: string, run: () => void) => showSlot({ kind: "ask", text, action, run }),

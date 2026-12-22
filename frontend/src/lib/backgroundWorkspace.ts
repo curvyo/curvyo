@@ -3,13 +3,17 @@
 // decision 8 (the session opens and seals, the background writer's worker writes the files), with
 // every host command aimed at it by its id. Every rule is Rust's; this carries bytes and time.
 
-import { BackgroundWriterLink, type WriterItem, type WriterResponse, sendLocal } from "@/lib/backgroundWriterJobs";
+import { BackgroundWriterLink, type WriterItem, type WriterResponse, writtenFile } from "@/lib/backgroundWriterJobs";
 import { answerBytes } from "@/lib/binaryArgs";
 import { mintPeerId, wasmReady } from "@/lib/editorSession";
 import { type DiskStep, type DocumentPlace, type SharedScan, parseDiskPlan, parsePlace } from "@/lib/sharedTree";
 import { prepareSession, sessionWatch } from "@/lib/relayCredentialState";
 import { relaySocketFor } from "@/lib/relaySocket";
 import { SyncTransport } from "@/lib/syncTransport";
+import { type SweepFiles, sweepUnsent, writeStoredMarks } from "@/lib/unsentSweep";
+import { WorkspaceHolders } from "@/lib/workspaceHolder";
+import { detachWorkspaceLink, endWorkspaceLink } from "@/lib/workspaceLink";
+import { reportWritten } from "@/lib/writtenReport";
 import { invoke, isTauri } from "@/platform/host";
 import { type GroupFacts, isSwitchOff, parseEnded } from "@/lib/endedRecord";
 import { WasmSession, devices_no_longer_synced_notice, sync_text_for_host } from "@/wasm-bindings/curvyo_editor_wasm.js";
@@ -55,36 +59,104 @@ interface MarkerPayload {
   list: number[];
 }
 
-/** The background workspaces of this page, by workspace id (hex). */
-const running = new Map<string, BackgroundWorkspace>();
-/** Starts that are on their way, so a claim waits for them. */
-const starting = new Map<string, Promise<unknown>>();
-/** The workspace the editor holds open: it never runs in the background. */
-let openRoom = "";
+/** Who holds which workspace on this page: the editor or one of these runners. */
+const holders = new WorkspaceHolders<BackgroundWorkspace>();
 
-/** The editor opens the workspace `room`: its background session hands over first (its marker
- * written, its socket closed), so one device keeps one connection per workspace. */
-export async function claimOpenRoom(room: string): Promise<void> {
-  openRoom = room;
-  await starting.get(room);
-  const runner = running.get(room);
-  if (runner) {
-    await runner.stop();
-  }
+/** Announces the arrival or start of workspace `id` until the returned function is called. */
+export function announceArrival(id: string): () => void {
+  return holders.announce(id);
 }
 
-/** The editor closed its workspace. */
-export function releaseOpenRoom(): void {
-  openRoom = "";
+/** Whether a runner holds workspace `id` on this device, starts for it or is announced. */
+export function runnerHolds(id: string): boolean {
+  return holders.held(id);
+}
+
+/** The editor, which has the workspace `id` open, takes its background runner's link (its marker
+ * written, its socket closed, its queue kept), so one device keeps one connection and one holder
+ * per workspace (`specs/yccg-cloud/adrs.md` note 2026-12-17, S2): [`WorkspaceHolders.claim`]. An
+ * arrival hands over once its join and its merges into files that were here are written: the
+ * editor's join writes never merge, and a merge in the writer would end with it (R3b). */
+export function claimRunner(id: string, goOn: () => boolean, take: (link: unknown) => Promise<void>): Promise<boolean> {
+  return holders.claim(id, goOn, take);
+}
+
+/** What a runner the editor hands its link to tells the page (My devices registers it). */
+let defaultHost: BackgroundHost = { keys: async () => null, notice: () => undefined, ended: () => undefined };
+
+/** The page's host for runners started from the editor's link. */
+export function setBackgroundHost(host: BackgroundHost): void {
+  defaultHost = host;
+}
+
+/** The editor leaves its workspace (Close workspace, another workspace): a synced workspace's
+ * link moves to a background runner with its queue and goes on (S2); any other link ends, as a
+ * closed shared workspace disconnects its room (`specs/0095-workspace` criterion 21). */
+export function releaseToBackground(session: WasmSession | null, name: string): void {
+  const id = session?.workspace_id_hex() ?? "";
+  if (session && id !== "" && group.listed.has(id) && !holders.runners.has(id)) {
+    const link = detachWorkspaceLink(session, Date.now());
+    if (link) {
+      const holder = new WasmSession(mintPeerId());
+      holder.attach_workspace_link(link as never);
+      holders.runners.set(id, new BackgroundWorkspace(id, name, holder, defaultHost, false));
+      return;
+    }
+  }
+  endWorkspaceLink(session);
+}
+
+/** Drops a foreign marker of the browser workspace `id` (c1 UX pass 5, N20): its share files
+ * and its index go, its documents stay, so the workspace arrives again from its own room and the
+ * documents it holds meet their records there. */
+export async function dropForeignMarker(id: string): Promise<void> {
+  await invoke("clear_workspace_marker_share", { workspace: id }).catch(() => undefined);
+  await invoke("write_workspace_index", { documents: [], workspace: id }).catch(() => undefined);
+}
+
+/** The editor opened the workspace `id` whose marker is missing, cut short or another's: it
+ * arrives from its room as a member, for the editor to claim. Whether it can arrive now. */
+export async function arriveForOpen(id: string, name: string, server: string, label: string): Promise<boolean> {
+  return (await arriveBackground(id, name, server, label, defaultHost, true)) !== null;
+}
+
+/** The folder of workspace `id` opened in the editor, "" when it closed. */
+export function editorOpens(id: string): void {
+  holders.editorOpens(id);
 }
 
 /** The workspace the editor holds open, "" when none. */
 export function openRoomNow(): string {
-  return openRoom;
+  return holders.editor;
+}
+
+let unlinked: (() => void) | null = null;
+
+/** The editor's resume, asked again by My devices when the open workspace is synced and has no
+ * link (its group or its keys came later than its folder opened). */
+export function onOpenUnlinked(resume: (() => void) | null): void {
+  unlinked = resume;
+}
+
+/** My devices found the open workspace synced and without a link. */
+export function openUnlinked(): void {
+  unlinked?.();
 }
 
 /** What My devices last told about its group's list. */
 let group: GroupFacts = { listed: new Set(), switchedOn: new Set(), members: new Set() };
+/** The workspaces My devices keeps on this device. */
+let kept: (id: string) => boolean = () => false;
+
+/** My devices tells how to ask which workspaces it keeps on this device. */
+export function setKeptWorkspaces(keeps: (id: string) => boolean): void {
+  kept = keeps;
+}
+
+/** Whether my devices sync workspace `id` on this device: switched on, and kept here. */
+export function syncedHere(id: string): boolean {
+  return group.switchedOn.has(id) && kept(id);
+}
 
 /** My devices tells which workspaces its group's list names (`on` among them) and its devices. */
 export function setGroupWorkspaces(workspaces: Iterable<{ id: string; on: boolean }>, members: Iterable<string>): void {
@@ -103,15 +175,15 @@ export function endedBySwitchOff(id: string, removedBy: string, left: boolean): 
 
 /** The running background workspaces. */
 export function backgroundWorkspaces(): ReadonlyMap<string, BackgroundWorkspace> {
-  return running;
+  return holders.runners;
 }
 
 /** Starts `id` from its marker (it is on this device already): `null` when it cannot. */
 export function resumeBackground(id: string, name: string, label: string, host: BackgroundHost): Promise<BackgroundWorkspace | null> {
-  return track(id, async () => {
+  return holders.start(id, async () => {
     const marker = await invoke<MarkerPayload | null>("workspace_marker_share", { workspace: id }).catch(() => null);
     const keys = marker ? await host.keys(id) : null;
-    if (!marker || !keys || openRoom === id || running.has(id)) {
+    if (!marker || !keys) {
       return null;
     }
     await wasmReady();
@@ -144,10 +216,11 @@ export function arriveBackground(
   server: string,
   label: string,
   host: BackgroundHost,
+  forEditor = false,
 ): Promise<BackgroundWorkspace | null> {
-  return track(id, async () => {
+  const join = async () => {
     const keys = await host.keys("");
-    if (!keys || openRoom === id || running.has(id)) {
+    if (!keys) {
       return null;
     }
     await wasmReady();
@@ -167,7 +240,8 @@ export function arriveBackground(
       return null;
     }
     return new BackgroundWorkspace(id, name, session, host, true);
-  });
+  };
+  return holders.start(id, join, forEditor);
 }
 
 /** Runs `session`, which shares `id` from a folder that is not open (Sync these): its files are
@@ -175,27 +249,8 @@ export function arriveBackground(
 export function adoptBackground(id: string, name: string, session: WasmSession, host: BackgroundHost): BackgroundWorkspace {
   const runner = new BackgroundWorkspace(id, name, session, host, false);
   runner.held = true;
-  running.set(id, runner);
+  holders.runners.set(id, runner);
   return runner;
-}
-
-async function track(id: string, start: () => Promise<BackgroundWorkspace | null>): Promise<BackgroundWorkspace | null> {
-  const pending = starting.get(id);
-  if (pending) {
-    await pending;
-    return running.get(id) ?? null;
-  }
-  const started = start();
-  starting.set(id, started);
-  try {
-    const runner = await started;
-    if (runner) {
-      running.set(id, runner);
-    }
-    return runner;
-  } finally {
-    starting.delete(id);
-  }
 }
 
 /** One synced workspace held in the background. */
@@ -207,6 +262,8 @@ export class BackgroundWorkspace {
   private readonly transport: SyncTransport;
   private writer: BackgroundWriterLink | null = null;
   private readonly failedDocuments = new Set<string>();
+  /** Documents whose joined container is being merged into a file that was here. */
+  private readonly merging = new Set<string>();
   /** File writes run one after the other. */
   private chain: Promise<void> = Promise.resolve();
   private joining: boolean;
@@ -216,6 +273,7 @@ export class BackgroundWorkspace {
   private scanAt = 0;
   private scanning = false;
   private building = false;
+  private sweeping = false;
   private stopped = false;
   private index = "";
   /** While Share writes the files, the marker and the list are not touched. */
@@ -293,7 +351,13 @@ export class BackgroundWorkspace {
       return;
     }
     this.collectWrites();
+    if (this.givingUp()) {
+      // The editor opened the workspace and takes the link: only the join ends here, and the
+      // cursor goes into the marker with the hand-over.
+      return;
+    }
     this.feedWriter();
+    this.sweep();
     if (!this.building && this.session.workspace_snapshot_ready() >= 0) {
       void this.buildSnapshot();
     }
@@ -308,6 +372,12 @@ export class BackgroundWorkspace {
         this.scanning = false;
       });
     }
+  }
+
+  /** The editor opened this workspace and nothing of a join is left to write: from here on only
+   * the editor writes the files; records not written yet go over with the link. */
+  private givingUp(): boolean {
+    return holders.editor === this.id && !this.joining && this.merging.size === 0;
   }
 
   /** The network is back: reconnect at once. */
@@ -325,8 +395,8 @@ export class BackgroundWorkspace {
     if (this.stopped) {
       return;
     }
-    if (running.get(this.id) === this) {
-      running.delete(this.id);
+    if (holders.runners.get(this.id) === this) {
+      holders.runners.delete(this.id);
     }
     this.writeMarker();
     await this.chain;
@@ -340,6 +410,58 @@ export class BackgroundWorkspace {
     this.session.free();
   }
 
+  /** Resolves once the join and the merges into files that were here are written (R3b), the link
+   * ended, or `goOn` says no. */
+  async joinSettled(goOn: () => boolean): Promise<void> {
+    while (this.live && goOn() && (this.joining || this.merging.size > 0)) {
+      await new Promise((resolve) => window.setTimeout(resolve, 100));
+    }
+    await this.chain;
+  }
+
+  /** Hands the link over to the editor that opens this workspace (S2): the marker is written,
+   * the socket closes, the link with its queue comes out and the session is freed. */
+  async handOff(): Promise<unknown> {
+    if (this.stopped) {
+      return null;
+    }
+    if (holders.runners.get(this.id) === this) {
+      holders.runners.delete(this.id);
+    }
+    this.writeMarker();
+    await this.chain;
+    this.stopped = true;
+    const link = detachWorkspaceLink(this.session, Date.now(), () => this.transport.drain());
+    this.transport.attach(null);
+    this.transport.dispose();
+    this.writer?.stop();
+    this.writer = null;
+    this.session.free();
+    return link;
+  }
+
+  /** The sweep and the stored marks on the write chain (S1, S6), one pass at a time. */
+  private sweep(): void {
+    if (this.sweeping || this.joining) {
+      return;
+    }
+    this.sweeping = true;
+    const files: SweepFiles = {
+      place: (raw) => parsePlace(raw),
+      read: (place, document) => (place.kind === "unknown" ? Promise.resolve(null) : this.read(place, document)),
+      write: (place, document, bytes) => (place.kind === "unknown" ? Promise.resolve(false) : this.write(place, document, bytes, false)),
+    };
+    const live = () => !this.stopped;
+    this.chain = this.chain
+      .then(() => sweepUnsent(this.session, files, live))
+      .then(() => (live() ? writeStoredMarks(this.session, files, live) : undefined))
+      .then(() => this.transport.drain())
+      .catch(() => undefined)
+      .finally(() => {
+        this.sweeping = false;
+      });
+  }
+
   /** Leave my devices here: its own removal goes out, then it stops (criterion 27); the folder
    * stays as a local workspace, so it never reconnects to the room it left. */
   async leave(): Promise<boolean> {
@@ -350,7 +472,7 @@ export class BackgroundWorkspace {
     await this.chain;
     await invoke("clear_workspace_marker_share", { workspace: this.id }).catch(() => undefined);
     this.stopped = true;
-    running.delete(this.id);
+    holders.runners.delete(this.id);
     this.transport.attach(null);
     this.writer?.stop();
     this.session.free();
@@ -447,6 +569,7 @@ export class BackgroundWorkspace {
         this.session.workspace_document_written(write.document);
         if (!created) {
           // A copy holds this document: both histories meet in its file.
+          this.merging.add(write.document);
           this.send([{ document: write.document, seq: 0, kind: "container", bytes: write.bytes }]);
         }
       }
@@ -495,17 +618,29 @@ export class BackgroundWorkspace {
           return;
         }
         const place = parsePlace(this.session.workspace_document_place(answer.document));
-        const bytes = sendLocal(this.session, answer.document, answer.bytes, answer.outgoing,
+        const bytes = writtenFile(this.session, answer.document, answer.bytes, answer.unsent,
           () => this.host.notice("A workspace update could not be sent; local changes remain unsent.", true));
-        if (await this.write(place, answer.document, bytes, answer.created)) {
-          this.session.background_written(answer.document, answer.through);
+        const wrote = await this.write(place, answer.document, bytes, answer.created);
+        reportWritten(this.session, answer, wrote);
+        if (!wrote) {
+          // At once, so the worker has them again before it writes a later record of the document
+          // (it rests between two writes); a hand-over takes them back from it.
+          this.feedWriter();
         }
+        this.merging.delete(answer.document);
       });
     } else if (answer.type === "skipped" && answer.through >= 0) {
+      this.merging.delete(answer.document);
       this.session.background_written(answer.document, answer.through);
-    } else if (answer.type === "failed" && answer.message && !this.failedDocuments.has(answer.document)) {
-      this.failedDocuments.add(answer.document);
-      this.host.notice(answer.message, true);
+    } else if (answer.type === "failed") {
+      this.merging.delete(answer.document);
+      // The records stay waiting; what one of them builds on is fetched again (c1 fix round 7).
+      this.session.background_write_failed(answer.document);
+      this.transport.drain();
+      if (answer.message && !this.failedDocuments.has(answer.document)) {
+        this.failedDocuments.add(answer.document);
+        this.host.notice(answer.message, true);
+      }
     }
   }
 
@@ -518,6 +653,9 @@ export class BackgroundWorkspace {
   }
 
   private write(place: DocumentPlace, document: string, bytes: Uint8Array, created: boolean): Promise<boolean> {
+    if (this.givingUp()) {
+      return Promise.resolve(false);
+    }
     const workspace = this.id;
     const write =
       place.kind === "deleted"

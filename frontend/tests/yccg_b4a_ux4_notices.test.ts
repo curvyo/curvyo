@@ -95,8 +95,7 @@ const count = (members: string[], mine: string[], codes: string[]) =>
     mine: new Set(mine),
     codes,
     participants: members.map((m, i) => ({ member: m, self: i === 0 })),
-    online: true,
-    receiving: false,
+    settled: true,
   });
 
 test("M5: the header counts devices without the code, for every case", () => {
@@ -107,9 +106,10 @@ test("M5: the header counts devices without the code, for every case", () => {
   assert.equal(count([ME, "zz", CODE], [ME], [CODE]), undefined);
 });
 
-test("M5: not connected, receiving or no synced devices gives no header", () => {
-  const base = { mine: new Set([ME]), codes: [], participants: [{ member: ME, self: true }], receiving: false };
-  assert.equal(syncedDeviceCount({ ...base, online: false }), undefined);
-  assert.equal(syncedDeviceCount({ ...base, online: true, receiving: true }), undefined);
-  assert.equal(syncedDeviceCount({ ...base, mine: new Set(), online: true }), undefined);
+test("M5: not settled (offline, receiving, waiting, refused, unswept) or no synced devices gives no header", () => {
+  // `specs/yccg-cloud/adrs.md` note 2026-12-17, S7: the session's one state says settled.
+  const base = { mine: new Set([ME]), codes: [], participants: [{ member: ME, self: true }] };
+  assert.equal(syncedDeviceCount({ ...base, settled: false }), undefined);
+  assert.equal(syncedDeviceCount({ ...base, settled: true }), 1);
+  assert.equal(syncedDeviceCount({ ...base, mine: new Set(), settled: true }), undefined);
 });

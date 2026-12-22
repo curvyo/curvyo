@@ -30,7 +30,7 @@ import { browserDeviceName } from "@/lib/browserDevice";
 import { browserKeyStore, readDeviceKeys, writeRoomKeys } from "@/lib/deviceKeyStore";
 import { recordTextRefusal } from "@/lib/materialHostWrites";
 import { browserPhotoCommands, indexedDbPhotoStore } from "@/lib/materialPhotoStore";
-import { browserWorkspaceCommands, forgetOpenDocument, saveOpenDocument } from "@/platform/browserWorkspaces";
+import { browserWorkspaceCommands, forgetOpenDocument, readOpenDocument, saveOpenDocument } from "@/platform/browserWorkspaces";
 import { detectPlatform, type PlatformKind } from "@/lib/platformKind";
 import type { OpenPayload, SaveOutcome } from "@/lib/projectState";
 import { NOT_AVAILABLE_IN_THIS_WINDOW, roleOf, windowAllows, type WindowRole } from "@/lib/windowRole";
@@ -259,6 +259,19 @@ function pickPaletteFile(limit: number, accept = ".gpl"): Promise<{ name: string
 
 /** Browser Export SVG… (`specs/0024-svg-import-export` criterion 4): one Blob, downloaded as
  * `name`. */
+/** Drops a room's keys from this browser's key store (a New workspace cancelled, a held room
+ * deleted): browser-only, so not a host command. */
+export function removeBrowserRoomKeys(room: string): Promise<void> {
+  return isTauri ? Promise.resolve() : Promise.resolve(browserKeyStore.remove(`room:${room}`)).then(() => undefined);
+}
+
+/** "Download a copy" of an open cloud document, a browser-only action (the desktop's file is on
+ * disk): the current content as a file, the open document and its dirty state untouched
+ * (`specs/yccg-cloud` c1 criterion 51). Not a host command, as `downloadSvg`. */
+export function downloadCopy(bytes: Uint8Array, fileName: string): void {
+  download(Array.from(bytes), fileName || DEFAULT_FILE_NAME);
+}
+
 export function downloadSvg(name: string, text: string): void {
   const url = URL.createObjectURL(new Blob([text], { type: "image/svg+xml" }));
   const link = document.createElement("a");
@@ -330,6 +343,7 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
     forgetOpenDocument();
     return download(bytes, String(args?.fileName ?? DEFAULT_FILE_NAME));
   },
+  read_saved_project: async () => (await readOpenDocument()) ?? Promise.reject("not-found"),
   read_formats_file: () => readStored(FORMATS_KEY),
   write_formats_file: (args) => window.localStorage.setItem(FORMATS_KEY, String(args?.text)),
   set_formats_file_aside: () => {
@@ -581,6 +595,7 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
   set_shared: () => undefined,
   set_view_only: () => undefined,
   write_document_keys: (args) => writeRoomKeys(browserKeys, String(args?.room), args?.keys as [number, string][]),
+  // New workspace's Cancel removes the room's key record (`specs/yccg-cloud` c1, review R3).
   // The browser is a device (`specs/0096-own-devices-sync` criteria 33 to 40): its name defaults
   // to the browser and the system; its synced workspaces live in IndexedDB (`browserWorkspaces`).
   device_host_name: () => browserDeviceName(navigator.userAgent),
@@ -604,6 +619,8 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
   remove_recent_workspace: ws("remove_recent_workspace"),
   pick_workspace: ws("pick_workspace"),
   open_recent_workspace: ws("open_recent_workspace"),
+  // The browser's store holds every workspace: its row press opens by the store's position.
+  open_synced_workspace: () => ({ kind: "refused", code: "not-found" }),
   close_workspace: ws("close_workspace"),
   scan_open_workspace: ws("scan_open_workspace"),
   apply_workspace_op: ws("apply_workspace_op"),
@@ -626,6 +643,7 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
   register_synced_workspace: ws("register_synced_workspace"),
   create_synced_workspace: ws("create_synced_workspace"),
   find_workspace_copy: ws("find_workspace_copy"),
+  forget_workspace: ws("forget_workspace"),
   workspace_summary: ws("workspace_summary"),
   read_device_group: ws("read_device_group"),
   write_device_group: ws("write_device_group"),

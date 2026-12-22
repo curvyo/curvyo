@@ -1073,7 +1073,8 @@ export interface EditorSession {
   onCanvasMenuOpen: (event: { clientX: number; clientY: number; button: number }) => void;
   onKeyUp: (event: React.KeyboardEvent<HTMLDivElement>) => void;
   /** New and Close: swaps in a brand-new, empty session. Resolves once it is attached. */
-  newProject: () => Promise<void>;
+  /** `keepFileTab`: the File tab stays shown when it is (a switch started from it). */
+  newProject: (keepFileTab?: boolean) => Promise<void>;
   /** File → Open / the OS file association: parses `bytes` as a `.curvyo`
    * and swaps it in as the live session.
    * @throws the exact user-facing sentence naming why `bytes` could not
@@ -1090,7 +1091,7 @@ export interface EditorSession {
    * @throws the error dialog's sentence; the open project is untouched. */
   /** `imported`: a LightBurn project went into the current document (`specs/0179`), with the
    * refusal sentence `error` and the `report`. */
-  openFile: (bytes: Uint8Array, fileName: string) => Promise<OpenFileResult>;
+  openFile: (bytes: Uint8Array, fileName: string, keepFileTab?: boolean) => Promise<OpenFileResult>;
   /** The Import button (`specs/0058-bitmap-import` criteria 1 to 5) and Ctrl+V
    * (`specs/0087-image-clipboard-and-drop`): starts an import from `origin` centred on `at`
    * (canvas CSS pixels: the drop point, the pointer of a paste) or, with `null`, on the view
@@ -1122,6 +1123,14 @@ export interface EditorSession {
   /** The bytes of the last `packProject` are written: the project is clean unless it changed
    * since (`specs/0051-sidebar-and-no-menu/` criterion 22). */
   markSaved: () => void;
+}
+
+/** The tab of the panel `session` shows. */
+function shownTab(session: WasmSession): string {
+  const view = session.panel_view();
+  const { active } = view;
+  view.free();
+  return active;
 }
 
 /** Owns one `WasmSession` for the app's lifetime: creates it, attaches
@@ -1711,8 +1720,13 @@ export function useEditorSession(
    * flight. The returned promise rejects if `attach_canvas` does; the
    * session is still published then, as a session without a canvas. */
   const attachSession = useCallback(
-    (session: WasmSession) =>
+    (session: WasmSession, keepFileTab = false) =>
       enqueueSessionTask(async () => {
+        // A switch started from the File tab stays on it: its list is never built anew, so a second
+        // press meets the row it was aimed at (`specs/yccg-cloud` c1 fix round 12, N31 and N46).
+        if (keepFileTab && sessionRef.current && shownTab(sessionRef.current) === "file") {
+          session.press_panel_tab("file");
+        }
         // A shared workspace's link goes on with the next document (`specs/0095-workspace`), and
         // so does the pen window's link (`specs/0158-pen-display` slice 2a criterion 12).
         moveWorkspaceLink(sessionRef.current, session);
@@ -1921,8 +1935,14 @@ export function useEditorSession(
         // them in one redraw (`specs/0092-cooperative-editing` adrs.md decision 3); the panels
         // follow.
         const linked = (state[FRAME_FLAGS] & FRAME_SYNC_LINK) !== 0;
-        if (linked && session.sync_frame_start() && session.take_sync_changed()) {
-          syncFromSessionRef.current();
+        if (linked) {
+          session.sync_frame_start();
+          // The flag is read every frame: a merge outside the frame's import (the open file read
+          // again after a hand-over, a retried record) changes the document too, and the Layers
+          // list follows it (c1 fix round 9, N38).
+          if (session.take_sync_changed()) {
+            syncFromSessionRef.current();
+          }
         }
         if (moving !== null || linked) {
           state = session.frame_state();
@@ -2014,7 +2034,7 @@ export function useEditorSession(
   }, [attachSession, enqueueSessionTask, fitCanvas, onCursorMove, syncEntry, refreshSketch]);
 
   const newProject = useCallback(
-    () => createSession().then(attachSession),
+    (keepFileTab = false) => createSession().then((session) => attachSession(session, keepFileTab)),
     [attachSession],
   );
 
@@ -2085,7 +2105,7 @@ export function useEditorSession(
   }, [syncFromSession]);
 
   const openFile = useCallback(
-    async (bytes: Uint8Array, fileName: string): Promise<OpenFileResult> => {
+    async (bytes: Uint8Array, fileName: string, keepFileTab = false): Promise<OpenFileResult> => {
       // A LightBurn project lands in the current document as a new laser page (`specs/0179`
       // Frage 561 A): the import of the current session, not a new one.
       if (isLbrn2Name(fileName)) {
@@ -2099,7 +2119,7 @@ export function useEditorSession(
       await fontListingReady();
       const session = await openFileSession(bytes, fileName);
       sendFontLists(session);
-      await attachSession(session);
+      await attachSession(session, keepFileTab);
       // An SVG with texts waits for their faces: the text hook loads what the session asks for
       // on every sync (`specs/0024-svg-import-export` criterion 106).
       await untilFacesLoaded((force) => session.continue_open_svg(force), syncFromSession);

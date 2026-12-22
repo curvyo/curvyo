@@ -63,6 +63,9 @@ function hostsOf(text: string): Map<string, string> {
   for (const match of text.matchAll(/\b(?:https?|wss?):\/\/([A-Za-z0-9._-]+)/g)) {
     // Two strings packed together in the wasm data: `https://models.curvyo.orghttps://`.
     const host = match[1].replace(/(?<=\.[a-z]{2,6})https?$/i, "");
+    // A sentence that ends with `wss://.` packed before the next string (`wss://.This`): a host
+    // never starts with a dot, so this is text, not an address (lead, cloud PR c1).
+    if (host.startsWith(".")) continue;
     hosts.set(host, match[0]);
   }
   return hosts;

@@ -88,6 +88,11 @@ async function readMark(): Promise<BackupMark | null> {
   return bytes ? (JSON.parse(new TextDecoder().decode(bytes)) as BackupMark) : null;
 }
 
+/** Whether this browser made a passkey backup (its own mark; answer A7 of `specs/yccg-cloud` 18). */
+export async function ownBackupMarked(): Promise<boolean> {
+  return (await readMark()) !== null;
+}
+
 function writeMark(mark: BackupMark): Promise<void> {
   return browserKeyStore.save(BACKUP_RECORD, new TextEncoder().encode(JSON.stringify(mark)));
 }

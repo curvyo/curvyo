@@ -66,10 +66,10 @@ scope.onmessage = (event) => {
       bytes: written.bytes,
       through: written.through,
       created,
-      outgoing: written.outgoing,
+      unsent: written.unsent,
     };
     written.free();
-    scope.postMessage(reply, [reply.bytes.buffer, reply.outgoing.buffer]);
+    scope.postMessage(reply, [reply.bytes.buffer]);
   } catch (error) {
     scope.postMessage({ type: "error", message: String(error) });
   }

@@ -82,3 +82,11 @@ test("a shared document another member deleted says so (0095 criterion 40)", () 
   assert.equal(projectStatus("a.curvyo", true, false, "Deleted by Ben. Save as to keep it."), "Deleted by Ben. Save as to keep it.");
   assert.equal(projectStatus("a.curvyo", true, false, ""), "Unsaved changes");
 });
+
+test("the browser's title names a workspace document by its place (UX pass 1, finding 10)", async () => {
+  const { titleNameOf } = await import("../src/lib/projectText.ts");
+  assert.equal(titleNameOf("Poster.curvyo", "Box job/Poster.curvyo"), "Box job / Poster");
+  assert.equal(titleNameOf("Lid.curvyo", "Box job/Sides/Lid.curvyo"), "Box job / Sides / Lid");
+  assert.equal(titleNameOf("Untitled.curvyo", null), "Untitled.curvyo");
+  assert.equal(titleNameOf(null, null), null);
+});

@@ -9,15 +9,19 @@ import {
   baseName,
   type ReplacingKind,
   projectTitle,
+  titleNameOf,
 } from "@/lib/projectText";
 import { isMac } from "@/lib/historyText";
+import { answerBytes } from "@/lib/binaryArgs";
 import { createBusyGate } from "@/lib/busyGate";
+import { joinedPack } from "@/lib/joinedPack";
 import { templateOutcome } from "@/lib/guideText";
 import { closePenWindow, downloadSvg, invoke, isTauri, listen, PLATFORM } from "@/platform/host";
 import { withGradientNotice } from "@/hooks/useGradient";
 import { type JobCheck, useJobCheck } from "@/hooks/useJobCheck";
 import type { LocalJobApi } from "@/hooks/useLocalJob";
 import { parseViewOnly } from "@/lib/viewOnly";
+import { UNSENT_POLL_MS, type UnsentKind, initialUnsent, readSessionUnsent, waitForUnsent } from "@/lib/unsentEdits";
 import { isViewOnly, refuseViewOnly, setViewOnly, useViewOnly } from "@/lib/viewOnlyStore";
 import { parseSvgExportAnswer, parseTimedNotice, type SvgExportOptions } from "@/lib/svgExport";
 import {
@@ -106,8 +110,14 @@ export interface ProjectApi {
    * Save as dialog; the pen window waits meanwhile (`specs/0158-pen-display` slice 2a
    * criterion 13). */
   fateOpen: boolean;
-  /** The project has changes that no saved file holds. */
+  /** The project has changes that no saved file holds; for a cloud document, edits that are
+   * unsent (`lib/unsentEdits.ts`, criterion 51 f to j). */
   dirty: boolean;
+  /** The status line of a cloud document reads "In sync" (`ux-notes.md` 18.14). */
+  inSync: boolean;
+  /** Resolves once no edit of the open cloud document is in flight within its grace (18.14: a
+   * trigger waits for the acknowledgement, with nothing shown). */
+  settleUnsent: () => Promise<void>;
   /** The check on screen, or `null`. */
   check: InlineCheck | null;
   /** The running-job check of the window close, or `null` (`specs/0169` criterion 4). */
@@ -145,6 +155,10 @@ export interface ProjectApi {
   save: () => void;
   /** Save, awaited: `"saved"`, `"cancelled"` or `"failed"`. */
   saveNow: () => Promise<"saved" | "cancelled" | "failed">;
+  /** Where Save of a project no file holds goes instead of the host (`specs/yccg-cloud` c1 UX
+   * pass 5, N19: into the open cloud workspace, never a download): `route` answers the save, or
+   * `null` when it does not take it. `null` ends the route. */
+  routeSave: (route: (() => Promise<"saved" | "cancelled" | "failed"> | null) | null) => void;
   /** A workspace action that replaces or ends the open project (`specs/0095-workspace` criteria
    * 9, 17, 21): the unsaved-changes check when needed, then `then`. Cancel calls `refocus`. */
   replaceThen: (
@@ -152,7 +166,9 @@ export interface ProjectApi {
     then: () => Promise<void> | void,
     refocus?: () => void,
     subject?: string,
-  ) => void;
+  ) => boolean;
+  /** Hears each save start (`"started"`) and its outcome; returns the unsubscribe. */
+  watchSaves: (watcher: (event: SaveWatch) => void) => () => void;
   /** Opens a restored recovery copy (`specs/0136-autosave-and-restore` criterion 5) as an unsaved
    * project named `fileName` (`null` for Untitled): dirty, no file, Save asks where. Whether it
    * opened; a refusal raised the error dialog and the open project is untouched. */
@@ -164,9 +180,16 @@ export interface ProjectApi {
     fileName: string,
     title: string,
     bytes: Uint8Array,
+    held?: boolean,
   ) => Promise<boolean>;
   /** Replaces the project by an empty, never-saved one, as Close does after the check. */
   resetToEmpty: () => Promise<void>;
+  /** A workspace switch: waits for a save in flight, then holds the project gate until the
+   * release it resolves to (`specs/yccg-cloud/adrs.md` note 2026-12-17, decision 6). A save
+   * asked meanwhile is refused. */
+  holdForSwitch: () => Promise<() => void>;
+  /** Whether the open project has no unsaved changes now. */
+  isClean: () => boolean;
   /** The open file moved inside the workspace or was removed by another program (criteria 7,
    * 14, 16); the host's path follows the move by itself. */
   setFileState: (fileName: string, title: string, missing: boolean) => void;
@@ -177,6 +200,9 @@ export interface ProjectApi {
    * when a click pressed it (the focus then goes to the canvas). */
   exportSvg: (options: SvgExportOptions, mouse: boolean) => void;
 }
+
+/** A save started, or how it ended. */
+export type SaveWatch = "started" | "saved" | "cancelled" | "failed";
 
 interface ProjectDeps {
   editor: EditorSession;
@@ -192,6 +218,12 @@ interface ProjectDeps {
   /** The job that runs on the connector of this computer: closing asks first
    * (`specs/0169` criterion 4). */
   localJob?: LocalJobApi;
+  /** The bytes of a Save were written and the project marked saved: a workspace document writes
+   * its registers into the workspace list (`specs/yccg-cloud` c1 criterion 45b). */
+  onSaved?: (bytes: Uint8Array) => void;
+  /** Discard's action ran: a cloud document it did not leave is opened again from its file, so
+   * its discarded edits leave the canvas too (`specs/yccg-cloud` c1 fix round 11, N42). */
+  afterDiscard?: () => Promise<void> | void;
 }
 
 const SAVE_FAILED = "This project couldn't be saved.";
@@ -268,6 +300,12 @@ export function useProject(deps: ProjectDeps): ProjectApi {
   const [dirty, setDirty] = useState(false);
   const viewOnly = useViewOnly();
   const dirtyRef = useRef(false);
+  /** The unsent rule's memory and last read (`lib/unsentEdits.ts`). */
+  const unsentRef = useRef(initialUnsent);
+  const unsentKind = useRef<UnsentKind>("none");
+  const [inSync, setInSync] = useState(false);
+  /** `beforeunload` cannot wait: it counts an edit in flight too (18.14). */
+  const [atRisk, setAtRisk] = useState(false);
 
   const [check, setCheckState] = useState<PendingCheck | null>(null);
   const checkRef = useRef<PendingCheck | null>(null);
@@ -282,6 +320,15 @@ export function useProject(deps: ProjectDeps): ProjectApi {
   /** An Open or Save dialog is up, or a write is running: its answer belongs to the project that
    * was open when it started, so nothing that ends that project starts meanwhile. */
   const busy = useRef(createBusyGate()).current;
+  /** Who hears each save start and end (the workspace switch, `lib/workspaceSwitch.ts`). */
+  const saveWatchers = useRef(new Set<(event: SaveWatch) => void>());
+  /** The route of Save for a project no file holds (`routeSave`). */
+  const saveRouteRef = useRef<(() => Promise<"saved" | "cancelled" | "failed"> | null) | null>(null);
+  const tellSave = useCallback((event: SaveWatch) => {
+    for (const watcher of saveWatchers.current) {
+      watcher(event);
+    }
+  }, []);
   const quittingRef = useRef(false);
 
   /** Re-reads the session's dirty flag and, when it changed, tells the host and the page title.
@@ -295,7 +342,12 @@ export function useProject(deps: ProjectDeps): ProjectApi {
     if (changedViewOnly) {
       void invoke("set_view_only", { viewOnly: notice !== null }).catch(() => undefined);
     }
-    const next = depsRef.current.editor.getSession()?.is_dirty() ?? false;
+    const read = readSessionUnsent(depsRef.current.editor.getSession(), unsentRef.current, Date.now());
+    unsentRef.current = read.memory;
+    unsentKind.current = read.kind;
+    setInSync(read.inSync);
+    setAtRisk(read.kind !== "none");
+    const next = read.kind === "unsent";
     if (next === dirtyRef.current) {
       return;
     }
@@ -303,9 +355,19 @@ export function useProject(deps: ProjectDeps): ProjectApi {
     setDirty(next);
     void invoke("set_dirty", { dirty: next }).catch(() => undefined);
     if (!isTauri) {
-      document.title = projectTitle(infoRef.current.fileName, next, isViewOnly());
+      document.title = projectTitle(titleNameOf(infoRef.current.fileName, infoRef.current.path), next, isViewOnly());
     }
   }, []);
+
+  const settleUnsent = useCallback(async () => {
+    await waitForUnsent(
+      () => {
+        refreshDirty();
+        return unsentKind.current;
+      },
+      () => new Promise((resolve) => window.setTimeout(resolve, UNSENT_POLL_MS)),
+    );
+  }, [refreshDirty]);
 
   useEffect(() => {
     // The next frame is scheduled first: a read that throws must not end dirty tracking, without
@@ -330,15 +392,15 @@ export function useProject(deps: ProjectDeps): ProjectApi {
   // The browser's tab title follows the file name too; the desktop host sets the window title.
   useEffect(() => {
     if (!isTauri) {
-      document.title = projectTitle(info.fileName, dirty, viewOnly !== null);
+      document.title = projectTitle(titleNameOf(info.fileName, info.path), dirty, viewOnly !== null);
     }
-  }, [info.fileName, dirty, viewOnly]);
+  }, [info.fileName, info.path, dirty, viewOnly]);
 
   // The one popup the page cannot avoid: reloading or closing it with unsaved changes. It is
   // registered only while dirty, in the desktop build too (a WebView2 reload is seen by no host
   // event), and Quit switches it off first.
   useEffect(() => {
-    if (!dirty) {
+    if (!atRisk) {
       return undefined;
     }
     const onUnload = (event: BeforeUnloadEvent) => {
@@ -350,7 +412,7 @@ export function useProject(deps: ProjectDeps): ProjectApi {
     };
     window.addEventListener("beforeunload", onUnload);
     return () => window.removeEventListener("beforeunload", onUnload);
-  }, [dirty]);
+  }, [atRisk]);
 
   // ---- the actions -------------------------------------------------------------------------
 
@@ -402,22 +464,19 @@ export function useProject(deps: ProjectDeps): ProjectApi {
   );
 
   const openWorkspaceDocument = useCallback(
-    async (path: string[], fileName: string, title: string, bytes: Uint8Array) => {
-      if (!busy.enter()) {
+    async (path: string[], fileName: string, title: string, bytes: Uint8Array, held = false) => {
+      // A switch holds the gate already (`holdForSwitch`) and opens under it.
+      if (!held && !busy.enter()) {
         return false;
       }
       const { editor, onOpenError } = depsRef.current;
-      const inFileTab = depsRef.current.panel.view.activeTab === "file";
       try {
+        // Switching from the tree or the cloud list keeps the File tab shown.
         const opened = await whileBusy(editor, bytes.length, svg_busy_notice(true, fileName), () =>
-          editor.openFile(bytes, fileName),
+          editor.openFile(bytes, fileName, true),
         );
         const workspaceNotice = withGradientNotice(editor.getSession(), opened.notice);
         if (workspaceNotice !== "") editor.showHistoryNotice(workspaceNotice);
-        // A new session starts on its own tab; switching from the tree keeps the File tab.
-        if (inFileTab) {
-          depsRef.current.panel.pressTab("file");
-        }
         // A file shared on its own by an older build opens local, with one notice (`specs/0105`).
         if (opened.notice !== "") {
           editor.showHistoryNotice(opened.notice, 8000);
@@ -426,7 +485,9 @@ export function useProject(deps: ProjectDeps): ProjectApi {
         onOpenError(String(error), OPEN_FILE_TITLE);
         return false;
       } finally {
-        busy.leave();
+        if (!held) {
+          busy.leave();
+        }
       }
       await invoke("confirm_workspace_document_opened", { path }).catch(() => undefined);
       setInfo({ fileName, path: title });
@@ -682,10 +743,10 @@ export function useProject(deps: ProjectDeps): ProjectApi {
     [busy],
   );
 
-  const resetProject = useCallback(async () => {
+  const resetProject = useCallback(async (keepFileTab = false) => {
     // The host hears "clean" only once the new session exists: if the attach fails, the project is
     // still the old one.
-    await depsRef.current.editor.newProject();
+    await depsRef.current.editor.newProject(keepFileTab);
     await invoke("reset_project").catch(() => undefined);
     setInfo({ fileName: null, path: null });
   }, [setInfo]);
@@ -738,27 +799,42 @@ export function useProject(deps: ProjectDeps): ProjectApi {
    * the dialog, `"failed"` after the error dialog was raised. */
   const save = useCallback(
     async (saveAs: boolean): Promise<"saved" | "cancelled" | "failed"> => {
+      // A project no file holds, in an open cloud workspace, is stored there (N19).
+      const routed = !saveAs && !infoRef.current.path ? (saveRouteRef.current?.() ?? null) : null;
+      if (routed) {
+        return routed;
+      }
       if (!busy.enter()) {
         return "cancelled";
       }
       const { editor, onSaveError } = depsRef.current;
+      let outcome: "saved" | "cancelled" | "failed" = "failed";
+      tellSave("started");
       try {
-        let bytes: Uint8Array;
-        try {
-          bytes = editor.packProject();
-        } catch {
+        const suggestedName = infoRef.current.suggestedName ?? null;
+        // A workspace document's file takes part: what the workspace's runner wrote into it stays
+        // (c1 fix round 12, N47).
+        const session = editor.getSession();
+        const replaces = !saveAs && infoRef.current.path !== null && session?.is_workspace_document() === true;
+        const bytes = await joinedPack({
+          read: () =>
+            replaces ? invoke<ArrayBuffer>("read_saved_project").then(answerBytes, () => null) : Promise.resolve(null),
+          join: (file) => session?.workspace_join_file(file) ?? true,
+          pack: async () => {
+            const packed = editor.packProject();
+            // The thumbnail and the page pictures of the library are joined in one pass by the
+            // wasm (`specs/0095` criterion 6, `specs/0137` criterion 2); the host writes the bytes.
+            return editor.withPagePictures(packed, await editor.renderThumbnail());
+          },
+        }).catch(() => null);
+        if (!bytes) {
           onSaveError(SAVE_FAILED);
           return "failed";
         }
-        const suggestedName = infoRef.current.suggestedName ?? null;
-        const thumbnail = await editor.renderThumbnail();
-        // The thumbnail and the page pictures of the library are joined in one pass by the wasm
-        // (`specs/0095` criterion 6, `specs/0137` criterion 2); the host writes the bytes.
-        bytes = await editor.withPagePictures(bytes, thumbnail);
         // Without a path the host's Save as dialog asks where: the pen window waits meanwhile.
         const dialog = saveAs || !infoRef.current.path;
         if (dialog) setDialogOpen(true);
-        const outcome = await invoke<SaveOutcome>("save_project_bytes", {
+        const written = await invoke<SaveOutcome>("save_project_bytes", {
           bytes: Array.from(bytes),
           saveAs,
           fileName: infoRef.current.fileName ?? suggestedName ?? DEFAULT_FILE_NAME,
@@ -766,29 +842,33 @@ export function useProject(deps: ProjectDeps): ProjectApi {
         }).finally(() => {
           if (dialog) setDialogOpen(false);
         });
-        if (outcome.kind === "cancelled") {
-          return "cancelled";
+        if (written.kind === "cancelled") {
+          outcome = "cancelled";
+          return outcome;
         }
-        if (outcome.kind === "failed") {
-          onSaveError(outcome.message);
-          return "failed";
+        if (written.kind === "failed") {
+          onSaveError(written.message);
+          return outcome;
         }
         editor.markSaved();
+        depsRef.current.onSaved?.(bytes);
         refreshDirty();
         // A Save writes the same file: a workspace document keeps its place in the tree (its
         // title), so the tree still knows it is open; Save as names the new file.
-        setInfo({ fileName: outcome.file_name, path: saveAs ? outcome.path : (infoRef.current.path ?? outcome.path) });
+        setInfo({ fileName: written.file_name, path: saveAs ? written.path : (infoRef.current.path ?? written.path) });
         // No notice for a successful save: the title and the clean marker are the feedback
         // (customer rule of 2026-10-31).
-        return "saved";
+        outcome = "saved";
+        return outcome;
       } catch (error) {
         onSaveError(typeof error === "string" ? error : SAVE_FAILED);
         return "failed";
       } finally {
         busy.leave();
+        tellSave(outcome);
       }
     },
-    [busy, refreshDirty, setInfo],
+    [busy, refreshDirty, setInfo, tellSave],
   );
 
   // ---- the check ---------------------------------------------------------------------------
@@ -796,16 +876,26 @@ export function useProject(deps: ProjectDeps): ProjectApi {
   /** The one place that reads the dirty state: a clean project runs the action, a dirty one
    * raises the check in the File tab (criteria 25 to 28). */
   const request = useCallback(
-    (action: Action, origin: Origin) => {
-      // A dialog or a write is running: this action waits for the maker to ask again.
+    function ask(action: Action, origin: Origin): boolean {
+      // A dialog or a write is running: this action waits for the maker to ask again (`false`).
       if (busy.isBusy()) {
-        return;
+        return false;
       }
       // A commit of this very frame counts: the flag is read now, not at the last frame.
       refreshDirty();
+      if (unsentKind.current === "in-flight") {
+        // An edit of a connected cloud document waits for its acknowledgement, at most until its
+        // grace ends, with nothing shown; then the action goes on or the check shows (18.14).
+        void settleUnsent().then(() => {
+          if (!busy.isBusy()) {
+            ask(action, origin);
+          }
+        });
+        return true;
+      }
       if (!dirtyRef.current) {
         void runAction(action);
-        return;
+        return true;
       }
       const { panelOpen, panel } = depsRef.current;
       const inFileTab = panelOpen.isOpen() && panel.view.activeTab === "file";
@@ -822,8 +912,9 @@ export function useProject(deps: ProjectDeps): ProjectApi {
         panelOpen.setOpen(true, false);
         panel.pressTab("file");
       }
+      return true;
     },
-    [busy, refreshDirty, runAction, setCheck],
+    [busy, refreshDirty, runAction, setCheck, settleUnsent],
   );
 
   const saveFromCheck = useCallback(async () => {
@@ -849,8 +940,11 @@ export function useProject(deps: ProjectDeps): ProjectApi {
     if (!pending || busy.isBusy()) {
       return;
     }
+    // A cloud document's edits the room has not had are never sent (criterion 51 h); the rest
+    // is the room's already.
+    depsRef.current.editor.getSession()?.workspace_discard_unsent();
     setCheck(null);
-    void runAction(pending.action);
+    void runAction(pending.action).then(() => depsRef.current.afterDiscard?.());
   }, [busy, runAction, setCheck]);
 
   const cancel = useCallback(() => {
@@ -1028,10 +1122,16 @@ export function useProject(deps: ProjectDeps): ProjectApi {
     };
   }, [request]);
 
+  const routeSave = useCallback((route: (() => Promise<"saved" | "cancelled" | "failed"> | null) | null) => {
+    saveRouteRef.current = route;
+  }, []);
+
   return {
     info,
     fateOpen: check !== null || jobs.check !== null || dialogOpen,
     dirty,
+    inSync,
+    settleUnsent,
     check,
     jobCheck: jobs.check,
     cancelJobCheck: jobs.cancel,
@@ -1050,17 +1150,20 @@ export function useProject(deps: ProjectDeps): ProjectApi {
     exportSvg: (options: SvgExportOptions, mouse: boolean) => void exportSvg(options, mouse),
     save: () => void save(false),
     saveNow: () => save(false),
+    routeSave,
     replaceThen: (ends: ReplacingKind, then: () => Promise<void> | void, refocus?: () => void, subject?: string) =>
       request({ kind: "then", ends, then, subject }, refocus ? { refocus } : "outside"),
     openRecovered,
     openWorkspaceDocument,
-    resetToEmpty: async () => {
-      const inFileTab = depsRef.current.panel.view.activeTab === "file";
-      await resetProject();
-      if (inFileTab) {
-        depsRef.current.panel.pressTab("file");
-      }
+    resetToEmpty: () => resetProject(true),
+    holdForSwitch: () => busy.acquire(),
+    watchSaves: (watcher: (event: SaveWatch) => void) => {
+      saveWatchers.current.add(watcher);
+      return () => {
+        saveWatchers.current.delete(watcher);
+      };
     },
+    isClean: () => readSessionUnsent(depsRef.current.editor.getSession(), unsentRef.current, Date.now()).kind !== "unsent",
     setFileState,
     setDeletedStatus: (text: string) => {
       const current = infoRef.current;

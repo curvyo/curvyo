@@ -50,6 +50,7 @@ import { ExportSvgSection } from "@/components/panel/ExportSvgSection";
 import { FileTab } from "@/components/panel/FileTab";
 import { RecentDocuments } from "@/components/panel/RecentDocuments";
 import { useRecentDocuments } from "@/hooks/useRecentDocuments";
+import { CloudSection } from "@/components/panel/CloudSection";
 import { WorkspaceSection } from "@/components/panel/WorkspaceSection";
 import { HistoryTab } from "@/components/panel/HistoryTab";
 import { LayersTab } from "@/components/panel/LayersTab";
@@ -86,7 +87,10 @@ import type { WorkspaceApi } from "@/hooks/useWorkspace";
 import type { WorkspaceSyncApi } from "@/hooks/useWorkspaceSync";
 import { useMakeWorkspace } from "@/hooks/useMakeWorkspace";
 import type { DevicesApi } from "@/hooks/useDevices";
-import { syncedHeader } from "@/lib/devicesApi";
+import { focusSelectedRow, rowToFocus } from "@/lib/focusRow";
+import { clearCanvasWish, wantCanvasAfterOpen } from "@/lib/openFocus";
+import { roomMembership, syncedHeader } from "@/lib/devicesApi";
+import { cloudHeaderWords, viewIsOpens } from "@/lib/workspaceHeaderWords";
 import type { TraceInfoApi } from "@/hooks/useTraceInfo";
 import { CentreInfoPage } from "@/components/panel/CentreInfoPage";
 import { CncInfoPage } from "@/components/panel/CncInfo";
@@ -104,9 +108,15 @@ import { ColourBlocksContext, useColourBlocks } from "@/hooks/useColourBlocks";
 import { useStylePanel } from "@/hooks/useStylePanel";
 import { appVersion, fileCommandTooltip } from "@/lib/editorSession";
 import { TRACE_INFO_TITLE } from "@/lib/traceText";
-import { isTauri, PLATFORM } from "@/platform/host";
+import { downloadCopy, isTauri, PLATFORM } from "@/platform/host";
+import { downloadCopyOffered, focusAfterOpen } from "@/lib/cloudList";
+import { projectName } from "@/lib/projectText";
+import { useCloudList } from "@/hooks/useCloudList";
+import { useNewWorkspace } from "@/hooks/useNewWorkspace";
+import { useSaveToCloud } from "@/hooks/useSaveToCloud";
 import { Button } from "@/components/ui/button";
 import { PicturesContext } from "@/lib/picturesContext";
+import { openRowOpens } from "@/lib/workspaceSwitch";
 
 interface PropertiesPanelProps {
   sketch: SketchApi;
@@ -324,6 +334,51 @@ export function PropertiesPanel({
       editor.containerRef.current?.focus();
     }
   };
+  /** The keyboard goes to the control `selector` names (the File tab's own controls). */
+  const focusMarked = (selector: string) => {
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus({ focusVisible: true } as FocusOptions));
+  };
+  /** The keyboard goes to the tree row of the open document (ux-notes 18.4, 18.6): the selected
+   * row, waited for until the tree draws it, else the tree's Tab stop (c1 UX pass 2, finding 11). */
+  const focusOpenRow = () => {
+    const rows = () => Array.from(document.querySelectorAll<HTMLElement>('section[aria-label="Workspace"] [role="row"]'));
+    const focus = (row: HTMLElement | undefined) => row?.focus({ focusVisible: true } as FocusOptions);
+    focusSelectedRow(
+      () => {
+        const row = rows().find((r) => r.getAttribute("aria-selected") === "true");
+        return row ? () => focus(row) : null;
+      },
+      () => {
+        const all = rows();
+        focus(all[rowToFocus(all.map((r) => ({ selected: false, tabStop: r.tabIndex === 0 })))]);
+      },
+      (step) => requestAnimationFrame(step),
+    );
+  };
+  // The File tab's cloud sections (`specs/yccg-cloud` c1): their state lives here so that a tab
+  // change does not end a New workspace that is making.
+  const inWorkspaceDocument = workspace.open && workspace.openPath !== null;
+  const signedIn = (account.view as { me?: { signedIn?: boolean } } | null | undefined)?.me?.signedIn === true;
+  const cloudList = useCloudList({ devices: devicesForTabs, workspace, collab, projectInWorkspace: inWorkspaceDocument, signedIn });
+  const newWorkspace = useNewWorkspace({
+    cloud: devices.cloud,
+    taken: () => cloudList.taken(devices.cloud.server),
+    project,
+    workspace,
+    otherTab: devices.tabReason !== "",
+    signedIn,
+    showRecoveryCode: () => {
+      revealShare();
+      devices.recovery.open();
+    },
+    recoveryReason: devices.recovery.reason,
+    room: devices.view?.room ?? "",
+    returnFocus,
+    focusOpenRow,
+    focusHeading: () => focusMarked("[data-new-workspace]"),
+    focusCreate: () => focusMarked("[data-new-create]"),
+  });
+  const saveToCloud = useSaveToCloud({ cloud: devices.cloud, editor, project, workspace, label: () => collab.name, returnFocus, focusOpenRow });
   const picking = panel.view.pickTarget !== "" || background.view.picking;
   const endPick = () => {
     panel.endPick();
@@ -694,14 +749,86 @@ export function PropertiesPanel({
                 }
                 extensions={<ExtensionsGroup workbenches={workbenches} />}
                 diagnostics={<PenDisplaySection />}
+                downloadCopy={
+                  downloadCopyOffered(!isTauri, inWorkspaceDocument)
+                    ? () => {
+                        downloadCopy(editor.packProject(), project.info.fileName ?? "Untitled.curvyo");
+                      }
+                    : undefined
+                }
+                cloud={cloudList.sections.map((section) => (
+                  <CloudSection
+                    key={section.server}
+                    section={section}
+                    browser={!isTauri}
+                    projectName={projectName(project.info.fileName).replace(/\.curvyo$/i, "")}
+                    newWorkspace={newWorkspace}
+                    saveToCloud={saveToCloud}
+                    onOpen={(id, open, keyboard) => {
+                      // A press on the open workspace's row moves the focus into its tree, or
+                      // opens its most recent document when none is open (N48); any other opens the
+                      // workspace from its local copy (the browser's storage, the synced folder),
+                      // behind the unsaved-changes check. While a switch runs, the row still shown
+                      // as open is on its way out: its press is the way back and waits its turn.
+                      if (open && !workspace.switcher.switching) {
+                        const newest = openRowOpens(workspace.openPath, workspace.scanned());
+                        if (newest === null) {
+                          focusOpenRow();
+                        } else {
+                          workspace.openAt(newest, focusOpenRow);
+                        }
+                        return;
+                      }
+                      const folder = isTauri ? devices.cloud.folderOf(id) : id;
+                      if (folder !== "") {
+                        if (focusAfterOpen(keyboard) === "canvas") {
+                          wantCanvasAfterOpen(Date.now());
+                        } else {
+                          clearCanvasWish();
+                        }
+                        // A mouse press ends on the canvas, a key press on the tree (18.3); the
+                        // tree's own first focus runs a frame after the open, so this waits two.
+                          workspace.openById(
+                          folder,
+                          () => {
+                            if (focusAfterOpen(keyboard) === "canvas") {
+                              requestAnimationFrame(() => requestAnimationFrame(returnFocus));
+                            }
+                          },
+                          // The desktop's folder opens once the workspace arrived (N39).
+                          isTauri ? id : undefined,
+                        );
+                      }
+                    }}
+                  />
+                ))}
                 workspace={
-                  // The browser holds synced workspaces only (`specs/0096-own-devices-sync`
-                  // criterion 35): the section is shown once it holds one.
-                  isTauri || workspace.open || workspace.recents.length > 0 ? (
+                  // The browser shows the section while a workspace is open only; its list of
+                  // workspaces is the cloud section (`specs/yccg-cloud` ux-notes 18.1).
+                  isTauri || workspace.open ? (
                     <WorkspaceSection
                       workspace={workspace}
-                      sharedLine={syncedHeader(devicesForTabs, collab.view) ?? collab.view.workspace?.headerLine}
-                      documentLine={collab.view.workspace?.openInWorkspace ? collab.view.workspace.documentLine : undefined}
+                      sharedLine={
+                        // A browser's workspace is always a cloud workspace: the line is the link's
+                        // own state or nothing (c1 UX pass 2, N1; `lib/workspaceHeaderWords.ts`).
+                        // "Synced" only when settled; a room of my devices never says "Shared, n
+                        // people" (c1 UX pass 3, N1 and N2).
+                        (cloudHeaderWords({
+                          openName: isTauri ? (collab.view.workspace?.name ?? workspace.name) : workspace.name,
+                          viewName: collab.view.workspace?.name,
+                          synced: syncedHeader(devicesForTabs, collab.view),
+                          shared: collab.view.workspace?.headerLine,
+                          membersMatched: roomMembership(devicesForTabs, collab.view).matched,
+                          ownRoom: roomMembership(devicesForTabs, collab.view).own,
+                          syncing: collab.view.workspace?.syncingLine,
+                          offline: cloudList.offline,
+                        }) || (isTauri ? undefined : ""))
+                      }
+                      documentLine={
+                        collab.view.workspace?.openInWorkspace && (isTauri || viewIsOpens({ openName: workspace.name, viewName: collab.view.workspace.name }))
+                          ? collab.view.workspace.documentLine
+                          : undefined
+                      }
                       devicesRemoved={devicesForTabs.view?.removed ? devicesForTabs.dismissRemoved : undefined}
                       onReturnFocus={returnFocus}
                     />

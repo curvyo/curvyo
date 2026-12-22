@@ -17,6 +17,7 @@ import {
 import { type RowView, localParts, parseRowView } from "@/lib/recoveryRows";
 import { RecoveryWorkerLink, type RecoveryWorker } from "@/lib/recoveryWriterJobs";
 import { isTauri } from "@/platform/host";
+import { unsentAtRisk } from "@/lib/unsentEdits";
 import type { WasmSession } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import {
   WasmAssembler,
@@ -320,7 +321,10 @@ export function useRecovery({ editor, project, panelOpen, panel }: RecoveryDeps)
         schedule.step();
         current.stepAt = Date.now();
       }
-      const dirty = session.is_dirty();
+      // A cloud workspace document keeps a copy only of edits the room has not acknowledged: the
+      // rest is in the room, and a reload is no crash (c1 fix round 8, N32; the one unsent rule,
+      // `lib/unsentEdits.ts`, round 10).
+      const dirty = unsentAtRisk(session.is_dirty(), session.workspace_unsent_facts());
       if (current.wasDirty && !dirty) {
         // Save wrote the file: the copy goes, the next step is written at once (criterion 3).
         dropCopy(current, session);

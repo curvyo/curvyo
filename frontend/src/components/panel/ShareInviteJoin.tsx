@@ -188,9 +188,23 @@ export function JoinEntry({
         : kind === "workspace" && !workspace
           ? sharing_word("desktop-link")
           : (workspace?.joinFolder.refusal ?? "");
+  // A tab without the device lock joins nothing: the other tab is the device (c1 UX pass 6, N27).
+  const tabReason = devices?.tabReason ?? "";
   if (!open && !busy && !pairing && phase !== "refused") {
     return (
-      <Button icon={LogIn} data-join-open="" className="w-full" onClick={() => setOpen(true)}>
+      <Button
+        icon={LogIn}
+        data-join-open=""
+        className="w-full"
+        aria-disabled={tabReason !== "" || undefined}
+        aria-description={tabReason || undefined}
+        tooltip={tabReason || undefined}
+        onClick={() => {
+          if (tabReason === "") {
+            setOpen(true);
+          }
+        }}
+      >
 {sharing_word("join")}
 </Button>
     );

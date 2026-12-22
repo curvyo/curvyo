@@ -215,17 +215,17 @@ export function ownDeviceCount(participants: readonly { member: string }[], code
 }
 
 /** How many devices a "Synced, N devices" header names, `undefined` when the workspace is not only
- * the maker's, not connected or receiving (0096 ux-notes 5.3 and 6.1). */
+ * the maker's or not settled (0096 ux-notes 5.3 and 6.1; settled is the session's one state:
+ * online, swept, nothing waiting, refused or received, `specs/yccg-cloud/adrs.md` note 2026-12-17). */
 export function syncedDeviceCount(facts: {
   mine: ReadonlySet<string>;
   codes: readonly string[];
   participants: readonly { self: boolean; member: string }[];
-  online: boolean | undefined;
-  receiving: boolean;
+  settled: boolean;
 }): number | undefined {
   const onlyMine = foreignParticipants(facts.participants, facts.mine, facts.codes).length === 0;
   const devices = ownDeviceCount(facts.participants, facts.codes);
-  return facts.mine.size > 0 && devices > 0 && onlyMine && facts.online && !facts.receiving ? devices : undefined;
+  return facts.mine.size > 0 && devices > 0 && onlyMine && facts.settled ? devices : undefined;
 }
 
 /** Whether the group's own acts (Make a recovery code, Back up with passkey) are offered: not for a

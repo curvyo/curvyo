@@ -1,3 +1,4 @@
+import { treeMayTakeFocus } from "@/lib/openFocus";
 import { Check, FilePlus, Folder, FolderOpen, FolderPlus, History, Trash2, Undo2, X } from "lucide-react";
 import { GLYPH } from "@/components/ui/looks";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -10,6 +11,7 @@ import type { WorkspaceApi, WorkspaceSlot } from "@/hooks/useWorkspace";
 import { type RecentWorkspaceData, type WorkspaceRowData, targetFolder } from "@/lib/workspaceRows";
 import { devices_removed_alert, workspace_tree_words_json } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { Button } from "@/components/ui/button";
+import { isTauri } from "@/platform/host";
 import { AlertLine } from "@/components/ui/notice";
 
 /** The fixed words of a shared workspace's tree, formatted in Rust; read on first use, since the
@@ -53,6 +55,11 @@ export function WorkspaceSection({ workspace, sharedLine, documentLine, devicesR
   const sectionRef = useRef<HTMLElement>(null);
   const onFocusRow = useCallback((row: WorkspaceRowData | null) => setFocusedRow(row), []);
   const focusTree = useCallback(() => {
+    // A New workspace form that holds the focus (its making, its keys step) keeps it; after a
+    // mouse press on a cloud row the canvas keeps it (18.8, c1 UX pass 3, N8).
+    if (document.activeElement?.closest("[data-new-workspace-form]") || !treeMayTakeFocus(Date.now())) {
+      return;
+    }
     const row =
       sectionRef.current?.querySelector<HTMLElement>('[role="row"][tabindex="0"]') ??
       sectionRef.current?.querySelector<HTMLElement>("[data-ws-new]");
@@ -105,9 +112,12 @@ export function WorkspaceSection({ workspace, sharedLine, documentLine, devicesR
             <HeaderButton label="New folder" onPress={() => startNew("new-folder")}>
               <FolderPlus {...GLYPH} aria-hidden />
             </HeaderButton>
-            <HeaderButton label="Recent workspaces" pressed={workspace.showRecent} onPress={workspace.toggleRecent}>
-              <History {...GLYPH} aria-hidden />
-            </HeaderButton>
+            {isTauri ? (
+              // The browser's list of workspaces is the cloud section (`specs/yccg-cloud` 18.1).
+              <HeaderButton label="Recent workspaces" pressed={workspace.showRecent} onPress={workspace.toggleRecent}>
+                <History {...GLYPH} aria-hidden />
+              </HeaderButton>
+            ) : null}
             <HeaderButton label="Close workspace" onPress={() => workspace.close(focusTree)}>
               <X {...GLYPH} aria-hidden />
             </HeaderButton>

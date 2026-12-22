@@ -174,3 +174,24 @@ export function accountGroupRoom(
 ): string {
   return groupDrawn(view, joining) && view?.deleted !== true ? (view?.room ?? "") : "";
 }
+
+/** The group a tab draws (c1 review R3, UX pass 5): the live group of the tab holding the device
+ * lock; a tab without the lock draws the group as this browser saved it, read only, so it shows
+ * the group's rows greyed with the other-tab reason and never "Only this device", Restore my
+ * devices or Join, which would make a second device of one browser. */
+export function tabGroupView<V>(lock: DeviceTab, live: V | null, saved: V | null): V | null {
+  return live ?? (lock === "other" ? saved : null);
+}
+
+/** The saved group as a tab without the device lock draws it (c1 UX pass 6, N27): this tab has no
+ * connection of the group, so it says nothing about who is online, how far a device is, or that
+ * the group is offline; the other tab holds the device and its connection. */
+export function quietSavedView<
+  V extends { stateWord?: string; rows: { seen: string; details?: { name: string; state: string }[] }[] },
+>(view: V): V {
+  return {
+    ...view,
+    stateWord: "",
+    rows: view.rows.map((row) => ({ ...row, seen: "", details: (row.details ?? []).map((d) => ({ ...d, state: "" })) })),
+  };
+}

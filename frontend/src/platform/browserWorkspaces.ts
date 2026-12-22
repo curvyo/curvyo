@@ -3,9 +3,12 @@
 // host commands the desktop answers for a folder, so the page runs the same workspace code. One
 // key-value store: entries (folders and documents) under `<id>|e|<path>`, the marker's share files
 // under `<id>|m|<name>`, kept copies of deleted documents under `<id>|d|<document>`, the index
-// under `<id>|i`, and the workspaces' names under `w|<id>`. Paths are arrays of names as on the
-// desktop; nothing here interprets a document.
+// under `<id>|i`, the workspaces' names under `w|<id>`, and a room to delete at the next start
+// under `p|<id>` (a New workspace whose Cancel could not delete its room). Paths are arrays of
+// names as on the desktop; nothing here interprets a document.
 
+import { deletionKey, recordsOf } from "@/lib/workspaceRecords";
+import { foreignMarker, markerRoomOf } from "@/lib/workspaceResume";
 import { container_share_members } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 const DATABASE = "curvyo-workspaces";
@@ -90,6 +93,31 @@ async function put(key: string, value: unknown, name = ""): Promise<void> {
     if (isQuota(error)) {
       for (const listener of fullListeners) {
         listener(name);
+      }
+      throw new StorageFull();
+    }
+    throw error;
+  }
+}
+
+/** Writes `puts` and removes `deletes` in one transaction: all of it or none (a reload or a closed
+ * tab between two writes never leaves a marker torn, `specs/yccg-cloud` c1 fix round 7). */
+async function writeAll(puts: [string, unknown][], deletes: string[]): Promise<void> {
+  const tx = (await db()).transaction(FILES, "readwrite");
+  const done = committed(tx);
+  try {
+    const store = tx.objectStore(FILES);
+    for (const [key, value] of puts) {
+      store.put(value, key);
+    }
+    for (const key of deletes) {
+      store.delete(key);
+    }
+    await done;
+  } catch (error) {
+    if (isQuota(error)) {
+      for (const listener of fullListeners) {
+        listener("");
       }
       throw new StorageFull();
     }
@@ -224,6 +252,25 @@ function bytesArg(args?: Record<string, unknown>): Uint8Array {
   return bytes instanceof Uint8Array ? bytes : new Uint8Array();
 }
 
+/** Removes every record of workspace `id` (`recordsOf`); with `keep` its marker's share files
+ * stay and `p|<id>` marks the room for deletion at the next start. */
+async function forget(id: string, keep: { name: string } | null): Promise<void> {
+  const store = (await db()).transaction(FILES).objectStore(FILES);
+  const keys = (await request(store.getAllKeys())).map(String);
+  const tx = (await db()).transaction(FILES, "readwrite");
+  const done = committed(tx);
+  const files = tx.objectStore(FILES);
+  for (const key of recordsOf(keys, id, keep !== null)) {
+    files.delete(key);
+  }
+  if (keep) {
+    files.put({ id, name: keep.name }, deletionKey(id));
+  } else {
+    files.delete(deletionKey(id));
+  }
+  await done;
+}
+
 /** The marker's three share files of `id`, `null` when it is not shared. */
 async function marker(id: string): Promise<{ share_json: number[]; keyring_log: number[]; list: number[] } | null> {
   const share = await get<Uint8Array>(`${id}|m|share.json`);
@@ -263,7 +310,7 @@ export const browserWorkspaceCommands: Record<string, (args?: Record<string, unk
       return { kind: "refused", code: "not-found" };
     }
     openId = chosen.id;
-    return { kind: "opened", name: chosen.name, entries: await scan(chosen.id) };
+    return { kind: "opened", name: chosen.name, entries: await scan(chosen.id), id: chosen.id };
   },
   close_workspace: () => {
     openId = null;
@@ -285,16 +332,28 @@ export const browserWorkspaceCommands: Record<string, (args?: Record<string, unk
   write_workspace_marker_share: async (args) => {
     const id = workspaceOf(args);
     const given = args?.marker as { share_json: number[]; keyring_log: number[]; list: number[] };
-    await put(`${id}|m|share.json`, Uint8Array.from(given.share_json));
-    await put(`${id}|m|keyring.log`, Uint8Array.from(given.keyring_log));
-    await put(`${id}|m|list.loro`, Uint8Array.from(given.list));
-    await remove(`${id}|m|share.ended.json`);
+    // A browser workspace is stored under its room's id: another room's marker never goes in
+    // (c1 UX pass 5, N20).
+    if (foreignMarker(markerRoomOf(given.share_json), id)) {
+      throw "foreign";
+    }
+    // One transaction: a marker with `share.json` and no list never resumes (W2's F1x68 in the
+    // round 6 kit run, cut by a reload between two writes).
+    await writeAll(
+      [
+        [`${id}|m|share.json`, Uint8Array.from(given.share_json)],
+        [`${id}|m|keyring.log`, Uint8Array.from(given.keyring_log)],
+        [`${id}|m|list.loro`, Uint8Array.from(given.list)],
+      ],
+      [`${id}|m|share.ended.json`],
+    );
   },
   clear_workspace_marker_share: async (args) => {
     const id = workspaceOf(args);
-    for (const name of ["share.json", "keyring.log", "list.loro", "share.ended.json"]) {
-      await remove(`${id}|m|${name}`);
-    }
+    await writeAll(
+      [],
+      ["share.json", "keyring.log", "list.loro", "share.ended.json"].map((name) => `${id}|m|${name}`),
+    );
   },
   // `specs/0097` criteria 15 and 20: the record replaces the share files, the list stays.
   workspace_marker_ended: async (args) => {
@@ -395,6 +454,24 @@ export const browserWorkspaceCommands: Record<string, (args?: Record<string, unk
   pick_synced_folder: () => ({ kind: "picked", path: "browser" }),
 };
 
+/** New workspace's Cancel (`specs/yccg-cloud` c1, architect review R1 and R3), browser-only, so not
+ * a host command: every record of the attempt goes; a room not confirmed deleted keeps its marker
+ * and a `p|<id>` record named `name`. */
+export async function forgetWorkspace(workspace: string, keepForDeletion: boolean, name: string): Promise<void> {
+  await forget(workspace, keepForDeletion ? { name } : null);
+}
+
+/** The rooms a cancelled New workspace could not delete yet (`p|<id>` records), for the next-start
+ * sweep (`lib/heldSweep.ts`). Browser-only, so not a host command. */
+export async function roomDeletions(): Promise<{ id: string; name: string }[]> {
+  return (await below<StoredWorkspace>("p|")).map(([, value]) => value);
+}
+
+/** Forgets every record of such a room once it was deleted, or its workspace was finished. */
+export async function forgetRoomDeletion(workspace: string): Promise<void> {
+  await forget(workspace, null);
+}
+
 /** Save of a workspace document open in the browser writes it into the store; `null` when no
  * workspace document is open (the browser then downloads, as before). */
 export async function saveOpenDocument(bytes: Uint8Array): Promise<{ kind: "saved"; file_name: string; path: string } | null> {
@@ -403,6 +480,12 @@ export async function saveOpenDocument(bytes: Uint8Array): Promise<{ kind: "save
   }
   await writeDocument(openId, openDocument, bytes);
   return { kind: "saved", file_name: openDocument[openDocument.length - 1] ?? "", path: openDocument.join("/") };
+}
+
+/** The file a Save of the open workspace document replaces; `null` when none is open or it has no
+ * file. */
+export async function readOpenDocument(): Promise<ArrayBuffer | null> {
+  return openId && openDocument ? readDocument(openId, openDocument).catch(() => null) : null;
 }
 
 /** The project is no longer the open workspace document (New, Open, a reset). */
