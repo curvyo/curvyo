@@ -2,11 +2,24 @@
 //! invites and removals.
 
 use curvyo_crypto_core::keyring::{Entry, Keyring, Payload, Role};
-use curvyo_crypto_core::{EnvelopeKind, Identity, InviteKey, MemberId};
+use curvyo_crypto_core::{EnvelopeKind, HEADER_LEN, Identity, InviteKey, MemberId, NONCE_LEN};
 
-use super::{ClientSession, Deletion, InviteSecret, OutItem, SessionError, SessionEvent, State};
+use super::{ClientSession, Deletion, InviteSecret, SessionError, SessionEvent, State};
 use crate::frame::{ClientFrame, MAX_MESSAGE_LEN, PROTOCOL_VERSION, RecordKind};
 use crate::time::Millis;
+
+/// A push waiting for the relay's answer.
+pub(super) struct OutItem {
+    pub(super) kind: RecordKind,
+    pub(super) plaintext: Vec<u8>,
+    pub(super) sent: bool,
+    /// The nonce of every envelope sent for it: a catch-up record carrying one of them is this
+    /// push stored with its `Ack` lost (ADR 0031 note 2026-12-17).
+    pub(super) nonces: Vec<[u8; NONCE_LEN]>,
+    /// The cursor when it was sent and may have been stored; `None` while no send of it can be
+    /// in the room (not sent yet, or refused by a `Nack`).
+    pub(super) sent_at: Option<u64>,
+}
 
 impl ClientSession {
     /// Queues an update (`Document::export_updates`) and returns its number; it is sealed under
@@ -33,6 +46,8 @@ impl ClientSession {
                 kind,
                 plaintext,
                 sent: false,
+                nonces: Vec::new(),
+                sent_at: None,
             },
         );
         self.flush()?;
@@ -62,11 +77,13 @@ impl ClientSession {
         self.since_snapshot = (0, 0);
         self.snapshot_asked = false;
         self.snapshot_refused = None;
+        self.snapshot_len = envelope.len() as u64;
         if self.is_online() {
             self.send(&ClientFrame::Snapshot {
                 covers_seq,
                 envelope,
             });
+            self.snapshot_sent();
         } else {
             self.pending_snapshot = Some((covers_seq, envelope));
         }
@@ -102,8 +119,10 @@ impl ClientSession {
         self.snapshot_asked = false;
         self.snapshot_refused = None;
         self.workspace_snapshot = Some(parts.iter().map(|p| p.len() as u64).sum());
+        self.snapshot_len = envelopes.iter().map(|e| e.len() as u64).sum();
         if self.is_online() {
             self.send_parts(covers_seq, envelopes);
+            self.snapshot_sent();
         } else {
             self.pending_parts = Some((covers_seq, envelopes));
         }
@@ -365,6 +384,16 @@ impl ClientSession {
         if !self.is_online() || self.full_hold.is_some() {
             return Ok(());
         }
+        // A picture goes out alone and its answer comes before anything queued after it: the
+        // update that shows it must not be stored while the room refuses the picture, or a member
+        // would build a document whose picture never arrives (`specs/yccg-cloud` c1 UX finding 15).
+        if self
+            .outbox
+            .values()
+            .any(|item| item.sent && item.kind == RecordKind::Asset)
+        {
+            return Ok(());
+        }
         let ids: Vec<u64> = self
             .outbox
             .iter()
@@ -384,13 +413,20 @@ impl ClientSession {
             let Some(envelope) = self.keys.seal(envelope_kind, &plaintext)? else {
                 return Ok(());
             };
+            let nonce = envelope_nonce(&envelope);
             self.send(&ClientFrame::Push {
                 client_id,
                 kind,
                 envelope,
             });
+            let cursor = self.received_cursor();
             if let Some(item) = self.outbox.get_mut(&client_id) {
                 item.sent = true;
+                item.nonces.extend(nonce);
+                item.sent_at.get_or_insert(cursor);
+            }
+            if kind == RecordKind::Asset {
+                break;
             }
         }
         Ok(())
@@ -404,4 +440,11 @@ impl ClientSession {
             self.send(&ClientFrame::Awareness { envelope });
         }
     }
+}
+
+/// The nonce an envelope was sealed with; `None` for bytes too short to be an envelope.
+pub(super) fn envelope_nonce(envelope: &[u8]) -> Option<[u8; NONCE_LEN]> {
+    envelope
+        .get(HEADER_LEN..HEADER_LEN + NONCE_LEN)
+        .and_then(|nonce| nonce.try_into().ok())
 }

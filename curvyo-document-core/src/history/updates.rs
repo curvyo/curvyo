@@ -217,7 +217,7 @@ fn frame(epoch: Option<&str>, updates: &[u8]) -> Vec<u8> {
 }
 
 /// The inverse of [`frame`]; an empty epoch is none.
-fn unframe(bytes: &[u8]) -> Option<(Option<String>, &[u8])> {
+pub(crate) fn unframe(bytes: &[u8]) -> Option<(Option<String>, &[u8])> {
     let (length, rest) = bytes.split_first_chunk::<4>()?;
     let length = usize::try_from(u32::from_le_bytes(*length)).ok()?;
     let epoch = rest.get(..length)?;

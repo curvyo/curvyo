@@ -11,6 +11,15 @@ use crate::frame::{ClientFrame, ConnectionId, RecordKind, RelayFrame};
 use crate::relay::relay_proof_message;
 use crate::time::Millis;
 
+/// A received record waiting to be handed out in order.
+pub(super) struct Incoming {
+    pub(super) seq: u64,
+    pub(super) kind: RecordKind,
+    pub(super) envelope: Vec<u8>,
+    /// The own push it is, when it carries the nonce of an unanswered one.
+    pub(super) own: Option<u64>,
+}
+
 impl ClientSession {
     /// One message from the relay. A message that is not a frame is ignored.
     pub fn received(&mut self, bytes: &[u8], now: Millis) {
@@ -45,7 +54,16 @@ impl ClientSession {
                 if kind == RecordKind::Snapshot {
                     self.first_record = FirstRecord::NotAwaited;
                 }
-                self.pending.push_back((seq, kind, envelope));
+                // In a catch-up an own push stored with its `Ack` lost comes back as a record.
+                let own = (self.state == State::Joined { caught_up: false })
+                    .then(|| self.own_push(&envelope))
+                    .flatten();
+                self.pending.push_back(Incoming {
+                    seq,
+                    kind,
+                    envelope,
+                    own,
+                });
                 self.deliver_pending();
             }
             RelayFrame::Ack { client_id, seq } => self.on_ack(client_id, seq),
@@ -82,7 +100,11 @@ impl ClientSession {
         if self.state == (State::Joined { caught_up: false }) {
             self.adopt_relay_keyring();
         }
-        let resent = self.ponged();
+        let ponged = self.ponged();
+        if ponged.verdict {
+            self.verdict_ponged();
+        }
+        let resent = ponged.ends_catch_up;
         if self.state != (State::Joined { caught_up: false }) {
             return;
         }
@@ -124,6 +146,8 @@ impl ClientSession {
             {
                 self.blocked = None;
             }
+            // What waited behind a picture goes out now.
+            let _ = self.flush();
         }
         if self.pending.is_empty() {
             self.delivered = self.delivered.max(seq);
@@ -270,12 +294,14 @@ impl ClientSession {
         self.link_if_wanted();
         self.after_keyring_change(now);
         if let Start::Share { uploaded, .. } = &mut self.start {
-            // Criterion 1 (b): sharing uploads the sealed state as the first snapshot.
+            // Criterion 1 (b): sharing uploads the sealed state as the first snapshot; its
+            // verdict is the `Pong` after it (`share_verdict`).
             *uploaded = true;
             self.start = Start::Member;
-            self.snapshot_asked = true;
-            let covers_seq = self.cursor();
-            self.event(SessionEvent::SnapshotDue { covers_seq });
+            self.ask_share_snapshot();
+            return;
+        }
+        if self.ask_share_snapshot_again() {
             return;
         }
         self.check_snapshot();
@@ -300,8 +326,8 @@ impl ClientSession {
     /// keys. A record under a key the keyring does not name at all is rejected, never waited
     /// for, so a forged header cannot stall the queue.
     fn deliver_pending(&mut self) {
-        while let Some((seq, kind, envelope)) = self.pending.front() {
-            let (seq, kind) = (*seq, *kind);
+        while let Some(incoming) = self.pending.front() {
+            let (seq, kind, envelope) = (incoming.seq, incoming.kind, &incoming.envelope);
             let named = EnvelopeHeader::parse(envelope).is_ok_and(|h| {
                 self.keys.keyring().is_some_and(|k| {
                     k.epochs()
@@ -312,10 +338,15 @@ impl ClientSession {
             if named && !self.keys.can_open(envelope) {
                 return;
             }
-            let Some((_, _, envelope)) = self.pending.pop_front() else {
+            let Some(Incoming { envelope, own, .. }) = self.pending.pop_front() else {
                 return;
             };
             self.delivered = self.delivered.max(seq);
+            if let Some(client_id) = own.filter(|id| self.outbox.contains_key(id)) {
+                // The push's own record: its answer, never a remote change.
+                self.on_ack(client_id, seq);
+                continue;
+            }
             if kind == RecordKind::Snapshot {
                 self.since_snapshot = (0, 0);
                 self.note_snapshot_part(seq, envelope.len());
@@ -339,6 +370,15 @@ impl ClientSession {
         }
     }
 
+    /// The unanswered own push whose sent envelope carries the nonce of `envelope`.
+    fn own_push(&self, envelope: &[u8]) -> Option<u64> {
+        let nonce = super::outgoing::envelope_nonce(envelope)?;
+        self.outbox
+            .iter()
+            .find(|(_, item)| item.nonces.contains(&nonce))
+            .map(|(client_id, _)| *client_id)
+    }
+
     /// A joiner received its first key.
     fn note_admitted(&mut self) {
         if self.awaiting_admission {
@@ -358,6 +398,14 @@ impl ClientSession {
             self.rejected_shown = true;
             self.event(SessionEvent::UpdateRejected);
         }
+        self.refetch(seq);
+    }
+
+    /// History the record `seq` builds on is missing here (a record that did not import yet, a
+    /// file the background writer could not write): the room is read again from its snapshot as
+    /// for [`Self::record_rejected`], at most once per room head, but nothing was refused, so no
+    /// notice is shown (`specs/yccg-cloud` c1 fix round 8, architect review S2).
+    pub fn refetch(&mut self, seq: u64) {
         if self.state == State::Ended || self.resynced_through.is_some_and(|t| seq <= t) {
             return;
         }
@@ -431,6 +479,7 @@ impl ClientSession {
         }
         if let Some((covers_seq, envelopes)) = self.pending_parts.take() {
             self.send_parts(covers_seq, envelopes);
+            self.snapshot_sent();
         }
         if let Some((covers_seq, envelope)) = self.pending_snapshot.take() {
             self.out.push(ClientOutput::Send(
@@ -440,6 +489,7 @@ impl ClientSession {
                 }
                 .encode(),
             ));
+            self.snapshot_sent();
         }
     }
 }

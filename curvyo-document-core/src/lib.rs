@@ -82,11 +82,13 @@ mod corner_radii_codec;
 mod derived_assets;
 mod devices_list;
 mod devices_list_fields;
+mod devices_list_summaries;
 mod display_unit;
 mod document;
 mod document_background;
 mod document_presets;
 mod document_size;
+mod document_versions;
 mod page_frame;
 mod page_grid;
 mod page_kind;
@@ -97,13 +99,16 @@ mod pages;
 mod placement_commands;
 mod placement_objects;
 mod project_colours;
+mod summary_export;
 mod thread_link;
 mod thread_uses;
 mod workspace_disk_plan;
 mod workspace_list;
+mod workspace_list_summary;
 mod workspace_list_view;
 mod workspace_names;
 mod workspace_plan;
+mod workspace_summary;
 pub use page_grid::{GridMode, GridScale, OriginCorner, PageGrid, PageGridError};
 pub use page_kind::PageKind;
 pub use page_moves::PageContents;
@@ -439,6 +444,7 @@ pub use document_presets::{
 pub use document_size::{
     DocumentSizeError, MAX_DOCUMENT_MM, MIN_DOCUMENT_MM, validated_document_side,
 };
+pub use document_versions::UpdatesEnd;
 pub use drawing_above::TRACE_IMAGE_COMMIT_LABEL;
 pub use drawing_content::DrawingText;
 pub use drawing_insert::{
@@ -586,6 +592,7 @@ pub use style_model::{
     Stroke, Style, StyleParamError,
 };
 pub use styles::{StyleEdit, StyleEditError};
+pub use summary_export::{SUMMARY_EXPORT_WINDOW_MS, SummaryExport};
 pub use template::{LOAD_TEMPLATE_COMMIT_LABEL, TemplateNode};
 pub use text_carrier::{DUPLICATE_TEXT_SHIFT, carrier_curve, text_path_previews};
 pub use text_chars::{CharValues, KERN_X_FACTORS, KERN_Y_FACTORS, TextChars};
@@ -634,6 +641,7 @@ pub use workspace_plan::{
     DOCUMENT_EXTENSION, EntryKind, FileOp, PlanRefusal, Planned, WorkspacePath, WorkspaceTree,
     document_name,
 };
+pub use workspace_summary::{ByteCount, DocumentSummary, WorkspaceSummary};
 
 mod sketch_model;
 pub use sketch_model::{SketchCheckpoint, SketchDelta, SketchEntityRecord, SketchSnapshot};

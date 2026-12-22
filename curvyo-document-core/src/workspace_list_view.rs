@@ -13,8 +13,10 @@ use crate::workspace_list::{
     Created, KEY_AT, KEY_BY, KEY_CREATED, KEY_DELETED, KEY_DOCUMENT, KEY_KIND, KEY_NAME,
     KIND_DOCUMENT, KIND_FOLDER, ListNodeId, WorkspaceList,
 };
+use crate::workspace_list_summary::read_summary;
 use crate::workspace_names::{MAX_ENTRY_NAME_CHARS, check_entry_name, free_entry_name};
 use crate::workspace_plan::EntryKind;
+use crate::workspace_summary::DocumentSummary;
 
 /// One visible entry of the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +31,9 @@ pub struct ListEntry {
     pub path: Vec<String>,
     /// A document's id.
     pub document: Option<[u8; 16]>,
+    /// A document's summary as its saving device wrote it; `None` for a folder and for a document
+    /// no build of `specs/yccg-cloud` c1 or later has saved.
+    pub summary: Option<DocumentSummary>,
 }
 
 /// One entry deleted by a member, as the Deleted list shows it (criterion 40). Entries hidden
@@ -56,6 +61,7 @@ struct NodeRead {
     kind: EntryKind,
     name: String,
     document: Option<[u8; 16]>,
+    summary: Option<DocumentSummary>,
     created: Created,
     deleted: Option<(String, i64)>,
 }
@@ -188,6 +194,7 @@ impl WorkspaceList {
                 kind: read.kind,
                 path: entry_path.clone(),
                 document: read.document,
+                summary: read.summary,
             });
             if read.kind == EntryKind::Folder {
                 self.collect(TreeParentId::Node(id), &entry_path, reads, out);
@@ -230,10 +237,15 @@ fn read_node(list: &WorkspaceList, id: TreeID) -> Option<NodeRead> {
         Some(_) => Some((String::new(), 0)),
         None => None,
     };
+    let summary = match kind {
+        EntryKind::Document => read_summary(|key| meta.get(key)),
+        EntryKind::Folder => None,
+    };
     Some(NodeRead {
         kind,
         name: name.to_string(),
         document,
+        summary,
         created,
         deleted,
     })

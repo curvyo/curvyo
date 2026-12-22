@@ -195,6 +195,34 @@ fn a_record_the_caller_could_not_import_resyncs_from_the_snapshot() {
     assert_eq!(net.clients[b].count(|e| *e == SessionEvent::Resyncing), 1);
 }
 
+/// `specs/yccg-cloud` c1 fix round 8 (S2): a refetch for missing history reads the room again
+/// once per room head like a rejected record, but shows no rejection.
+#[test]
+fn a_refetch_for_missing_history_resyncs_once_per_head_without_a_rejection() {
+    let (mut net, a, b) = pair(8);
+    net.edit(a, |d| rect(d, 20.0, 0.0));
+    net.run(500);
+    let connects = net.clients[b].connect_times.len();
+    let seq = net.clients[b].session().cursor();
+    net.clients[b].session.as_mut().unwrap().refetch(seq);
+    net.pump(b);
+    net.run(3_000);
+    let client = &net.clients[b];
+    assert_eq!(client.count(|e| *e == SessionEvent::UpdateRejected), 0);
+    assert_eq!(client.count(|e| *e == SessionEvent::Resyncing), 1);
+    assert_eq!(client.connect_times.len(), connects + 1, "reconnected once");
+    assert!(snapshot_after_resync(client));
+    assert!(net.converged(&[a, b]));
+    net.clients[b].session.as_mut().unwrap().refetch(seq);
+    net.pump(b);
+    net.run(1_000);
+    assert_eq!(
+        net.clients[b].count(|e| *e == SessionEvent::Resyncing),
+        1,
+        "the same head starts no second one"
+    );
+}
+
 /// `specs/0095-workspace` criterion 41 (Download again): a resync the caller asks for shows no
 /// rejection, reconnects once and reads the room's snapshot again; it can be asked again.
 #[test]

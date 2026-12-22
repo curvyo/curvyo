@@ -75,6 +75,8 @@ mod announce_socket;
 mod backup_socket;
 #[path = "binary.rs"]
 mod binary;
+#[path = "cloud_list_markers.rs"]
+mod cloud_list_markers;
 #[path = "data_dir_format_1.rs"]
 mod data_dir_format_1;
 #[path = "delete_socket.rs"]

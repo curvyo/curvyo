@@ -25,6 +25,28 @@ fn held_push_fits(used: u64, quota: u64, smallest_plaintext: Option<usize>) -> b
         })
 }
 
+/// Which quota a `full` refusal met (ux-notes 18.10 answer A3). `Nack{full}` carries no cause;
+/// the client tells them apart by the room's last `Usage`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FullCause {
+    /// The room's own quota: 7.2's "Box job is full on the server (2 GB)".
+    Room,
+    /// The account's quota or the instance total: "This cloud is full".
+    Cloud,
+}
+
+/// A3's rule: a refusal of `len` stored bytes is the room's when the last `Usage` has
+/// `used + len > quota`, otherwise the cloud's (also with no `Usage` yet: nothing shows the room
+/// is full). The `Usage` may lag up to a minute, so near the room's quota the guess can be wrong
+/// either way (accepted).
+#[must_use]
+pub fn full_cause(usage: Option<(u64, u64)>, len: u64) -> FullCause {
+    match usage {
+        Some((used, quota)) if used.saturating_add(len) > quota => FullCause::Room,
+        _ => FullCause::Cloud,
+    }
+}
+
 impl ClientSession {
     /// A refusal ends the session, but a limit refusal (`Rate`, `Busy`) before admission is
     /// retried with the backoff, and a relay older than this protocol refusing the `Hello` is
@@ -78,16 +100,27 @@ impl ClientSession {
             self.snapshot_asked = false;
             if reason == NackReason::Full {
                 self.blocked = Some(reason);
+                self.full_cause = Some(full_cause(self.usage, self.snapshot_len));
                 self.snapshot_refused = Some(self.usage.map_or(0, |(_, quota)| quota));
             }
+            self.share_snapshot_refused(reason);
             self.event(SessionEvent::NotStored { client_id, reason });
             return;
         }
+        let mut len = None;
         if let Some(item) = self.outbox.get_mut(&client_id) {
             item.sent = false;
+            // The relay did not store it: no record of it can answer it later. No earlier send
+            // of it is in the room either (the catch-up before this send would have matched it),
+            // so its nonces go too and the set stays bounded by reconnects (c1 review S2).
+            item.sent_at = None;
+            item.nonces.clear();
+            len = Some(u64::try_from(item.plaintext.len()).unwrap_or(u64::MAX));
         }
         self.blocked = Some(reason);
         if reason == NackReason::Full {
+            let sealed = len.unwrap_or(0).saturating_add(ENVELOPE_OVERHEAD);
+            self.full_cause = Some(full_cause(self.usage, sealed));
             self.full_hold.get_or_insert(now.plus(FULL_RETRY_MS));
         } else {
             self.retry_nacked.get_or_insert(now.plus(NACK_RETRY_MS));
@@ -154,6 +187,15 @@ mod tests {
         )
         .unwrap();
         assert_eq!(sealed.len() as u64, 40 + ENVELOPE_OVERHEAD);
+    }
+
+    #[test]
+    fn a_full_refusal_is_the_rooms_only_when_the_usage_shows_it() {
+        assert_eq!(full_cause(Some((1_900, 2_000)), 101), FullCause::Room);
+        assert_eq!(full_cause(Some((1_900, 2_000)), 100), FullCause::Cloud);
+        assert_eq!(full_cause(Some((10, 2_000)), 50), FullCause::Cloud);
+        assert_eq!(full_cause(None, 50), FullCause::Cloud, "no usage yet");
+        assert_eq!(full_cause(Some((u64::MAX, 2_000)), 1), FullCause::Room);
     }
 
     #[test]

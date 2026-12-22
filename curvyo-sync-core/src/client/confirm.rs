@@ -15,6 +15,17 @@ struct PingBatch {
     entries: Vec<EntryHash>,
     /// The resend after the catch-up: its `Pong` ends the catch-up.
     ends_catch_up: bool,
+    /// Sent after a share's first snapshot: its `Pong` is the snapshot's verdict.
+    verdict: bool,
+}
+
+/// What a `Pong` closed.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Ponged {
+    /// The catch-up's resend.
+    pub(super) ends_catch_up: bool,
+    /// The wait for a share snapshot's verdict.
+    pub(super) verdict: bool,
 }
 
 /// What an own keyring act waiting for the relay's confirmation does to a participant.
@@ -88,14 +99,20 @@ impl Confirmation {
 impl ClientSession {
     /// Sends a `Ping`; its `Pong` confirms the own entries sent before it.
     pub(super) fn send_ping(&mut self) {
-        self.ping_batch(false);
+        self.ping_batch(false, false);
     }
 
-    fn ping_batch(&mut self, ends_catch_up: bool) {
+    /// Sends the `Ping` whose `Pong` is the verdict on the snapshot sent before it.
+    pub(super) fn send_verdict_ping(&mut self) {
+        self.ping_batch(false, true);
+    }
+
+    fn ping_batch(&mut self, ends_catch_up: bool, verdict: bool) {
         let entries = core::mem::take(&mut self.confirmation.unpinged);
         self.confirmation.pings.push_back(PingBatch {
             entries,
             ends_catch_up,
+            verdict,
         });
         self.send(&ClientFrame::Ping);
     }
@@ -145,11 +162,11 @@ impl ClientSession {
     }
 
     /// A `Pong`: confirms the batch of its `Ping`. An entry the replay of the confirmed
-    /// entries refuses was refused by the relay too: it leaves the local log. Returns whether
-    /// this `Pong` ends the catch-up's resend.
-    pub(super) fn ponged(&mut self) -> bool {
+    /// entries refuses was refused by the relay too: it leaves the local log. Returns what this
+    /// `Pong` closed.
+    pub(super) fn ponged(&mut self) -> Ponged {
         let Some(batch) = self.confirmation.pings.pop_front() else {
-            return false;
+            return Ponged::default();
         };
         let mut known = self.confirmation.confirmed.clone();
         let mut dropped = Vec::new();
@@ -176,7 +193,10 @@ impl ClientSession {
         if !dropped.is_empty() && self.keys.drop_entries(&dropped) {
             self.event(SessionEvent::KeyringChanged);
         }
-        batch.ends_catch_up
+        Ponged {
+            ends_catch_up: batch.ends_catch_up,
+            verdict: batch.verdict,
+        }
     }
 
     /// After the catch-up: sends every local entry the relay lacks, parents first, then one
@@ -223,7 +243,7 @@ impl ClientSession {
             self.send(&ClientFrame::Keyring { entry: bytes });
         }
         self.confirmation.resending = true;
-        self.ping_batch(true);
+        self.ping_batch(true, false);
         true
     }
 

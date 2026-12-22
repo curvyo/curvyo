@@ -4,7 +4,8 @@
 //!
 //! A node's meta holds `kind` (`folder` | `document`), `name` (a register, without extension),
 //! `document` (a document's 16-byte id), `created` (`[unix seconds, 16-byte id]`, written once)
-//! and `deleted` (absent, or `{by, at}`). The shown names and the paths are derived on read
+//! and `deleted` (absent, or `{by, at}`); a document's also the summary registers of
+//! `crate::workspace_list_summary`. The shown names and the paths are derived on read
 //! (`crate::workspace_list_view`); nothing derived is written back.
 
 use std::cell::RefCell;
@@ -447,7 +448,7 @@ impl WorkspaceList {
     }
 
     /// The meta of a node that is shown.
-    fn visible_meta(&self, node: ListNodeId) -> Result<LoroMap, ListError> {
+    pub(crate) fn visible_meta(&self, node: ListNodeId) -> Result<LoroMap, ListError> {
         if self.visible_kind(node).is_none() {
             return Err(ListError::NotFound);
         }
