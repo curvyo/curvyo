@@ -445,7 +445,7 @@ async function withPicks(s: S, n: number) {
 
 // ------------------------------------------------------------------ §25.4: the row, its size, order, maximum and the bar that stays
 
-test("0089 §25.4: the swatch row sits right after the pipette (20 x 20, 4 px radius, cells 24 x 28, 4 px apart), keeps the order of picking, takes 8 at most and ignores the ninth silently", { skip: !BROWSER, timeout: 400_000 }, async () => {
+test("0089 §25.4: the swatch row sits right after the pipette (20 x 20, 5 px radius, cells 24 x 28, 4 px apart), keeps the order of picking, takes 8 at most and ignores the ninth silently", { skip: !BROWSER, timeout: 400_000 }, async () => {
   await withApp(async (s) => {
     await withPicks(s, 0);
     assert.deepEqual(await hexes(s), [], "nothing picked: no swatch");
@@ -482,7 +482,8 @@ test("0089 §25.4: the swatch row sits right after the pipette (20 x 20, 4 px ra
     }
     const inner = JSON.parse((await s.evaluate(`JSON.stringify((() => { const e = document.querySelector('${SWATCH}').firstElementChild; const r = e.getBoundingClientRect(); const c = getComputedStyle(e);
       return { x: r.x, w: r.width, h: r.height, radius: c.borderTopLeftRadius, border: c.borderTopWidth, bg: c.backgroundColor, cursor: getComputedStyle(e.parentElement).cursor }; })())`)) as string) as { x: number; w: number; h: number; radius: string; border: string; bg: string; cursor: string };
-    assert.deepEqual([inner.w, inner.h, inner.radius, inner.border], [20, 20, "4px", "1px"]);
+    // 5 px radius since the 0164 token pass: `docs/ui-elements.md` (radii) drops `rounded-[4px]`, every control has 5 px.
+    assert.deepEqual([inner.w, inner.h, inner.radius, inner.border], [20, 20, "5px", "1px"]);
     assert.equal(inner.bg, `rgb(${stripeRgb(STRIPES[0]).join(", ")})`, "the colour is opaque and exact");
     assert.equal(inner.cursor, "default", "the default arrow, not a hand");
     assert.ok(Math.abs(inner.x - pipette.right - 4) <= 0.5, `the first swatch is 4 px after the pipette: ${inner.x - pipette.right}`);

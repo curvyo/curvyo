@@ -682,8 +682,13 @@ test("0087 tester: several images say how many, the topmost is copied; other sel
     await s.evaluate(focusCanvas);
     await s.key("c", 67, 2);
     await sleep(800);
-    assert.ok(!/copied|Copying|Could not/i.test(await s.statusText()), `no notice: ${await s.statusText()}`);
-    assert.equal(await s.evaluate(`navigator.clipboard.readText()`), "sentinel", "the clipboard is untouched");
+    // Nothing is drawn: the object copy of `0175-editing-basics` (UX notes section 8) says "Copied 1 object." only in the
+    // visually hidden status region, so the screen's notices exclude `.sr-only`.
+    const shown = (await s.evaluate(`[...document.querySelectorAll('[role=status], [role=alert]')].filter((e) => !e.closest('.sr-only')).map((e) => e.textContent).join(' | ')`)) as string;
+    assert.ok(!/copied|Copying|Could not/i.test(shown), `no notice: ${shown}`);
+    // `0175-editing-basics` criterion 2: the copy of objects writes its marker text to the clipboard, so the 0087 text is
+    // replaced by `curvyo-copy:<16 hex digits>` (the object copy of a rectangle; no image is written).
+    assert.match((await s.evaluate(`navigator.clipboard.readText()`)) as string, /^curvyo-copy:[0-9a-f]{16}$/, "the object copy wrote its marker only");
   });
 });
 
@@ -793,7 +798,8 @@ test("0087 tester: a real Ctrl+V of a text-only clipboard says there is nothing 
     await chord(s, "v", 86, ["paste"]);
     const text = await notice(s, "Nothing to paste");
     assert.ok(text.includes("Nothing to paste."), text);
-    assert.equal(text.split(" | ").find((t) => t.startsWith("Nothing"))?.length, 45);
+    // 17 characters since `0087` criterion 5 was amended by `0175-editing-basics` UX note U4 (the old sentence was 45).
+    assert.equal(text.split(" | ").find((t) => t.startsWith("Nothing"))?.length, 17);
     assert.equal(await pastedRows(s), 0);
   });
 });
