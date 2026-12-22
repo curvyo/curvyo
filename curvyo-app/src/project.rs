@@ -371,6 +371,18 @@ pub(crate) async fn save_project_bytes(
     }
 }
 
+/// The file a Save replaces, refused when the project has no path or no file there: the page joins
+/// what a workspace's background writer wrote into it before it packs the document
+/// (`specs/yccg-cloud` c1 fix round 12, N47).
+#[tauri::command]
+#[allow(clippy::unused_async)] // async keeps the read off the main thread
+pub(crate) async fn read_saved_project(app: AppHandle) -> Result<tauri::ipc::Response, String> {
+    let path = app.state::<AppState>().lock_project().path.clone();
+    path.and_then(|path| curvyo_storage_io::read_to_vec(&path).ok())
+        .map(tauri::ipc::Response::new)
+        .ok_or_else(|| "not-found".to_owned())
+}
+
 /// Leaves the application: the page asked, after Discard, a successful Save, or with nothing to
 /// lose. The exit is not held.
 #[tauri::command]

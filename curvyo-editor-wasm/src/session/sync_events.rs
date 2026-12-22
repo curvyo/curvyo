@@ -121,7 +121,7 @@ impl Session {
                     link.remote.push_back((seq, kind, bytes));
                 }
             }
-            SessionEvent::Acked { client_id, .. } => self.sync_acked(client_id),
+            SessionEvent::Acked { client_id, seq } => self.sync_acked(client_id, seq),
             SessionEvent::KeyringChanged => link.keys_changed = true,
             SessionEvent::WaitingForMember => {
                 if link.join.is_some() {
@@ -176,15 +176,15 @@ impl Session {
         }
     }
 
-    /// The relay stored a push: a document update, or the list's.
-    fn sync_acked(&mut self, client_id: u64) {
+    /// The relay stored a push: a document's, or the list's.
+    fn sync_acked(&mut self, client_id: u64, seq: u64) {
         let Some(link) = self.sync.as_mut() else {
             return;
         };
-        if let Some(version) = link.pushed.remove(&client_id) {
-            link.synced = version;
-        } else {
+        if !link.pushed.contains(client_id) {
             self.workspace_list_acked(client_id);
+        } else if let Some(advance) = link.pushed.acked(client_id, seq) {
+            self.stored_advance(advance);
         }
     }
 
@@ -248,6 +248,15 @@ impl Session {
     pub(super) fn record_rejected(&mut self, seq: u64) {
         if let Some(link) = self.sync.as_mut() {
             link.client.record_rejected(seq);
+        }
+        self.sync_pump();
+    }
+
+    /// History a record of the workspace builds on is missing here: the room is read again,
+    /// once per head, without criterion 25's notice (c1 fix round 8, S2).
+    pub(super) fn refetch(&mut self, seq: u64) {
+        if let Some(link) = self.sync.as_mut() {
+            link.client.refetch(seq);
         }
         self.sync_pump();
     }

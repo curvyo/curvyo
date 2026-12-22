@@ -197,3 +197,155 @@ fn the_first_refused_picture_shows_the_full_alert_at_once() {
     }
     assert_eq!(absent, 0, "the alert flickered");
 }
+
+/// Answer A3: a refusal by the instance total while the room's own quota has space is the cloud's:
+/// the alert says the cloud is full, not "Box job is full on the server (2 GB)".
+#[test]
+fn a_cloud_that_is_full_says_so_and_not_the_rooms_size() {
+    let (mut net, a, _, written) = joined();
+    open_document(&mut net, a, 0xa2, &written[0].1);
+    net.run(200);
+    let total = used(&net) + 200;
+    net.relay.set_quotas(Quotas {
+        room: Bytes(2_000_000_000),
+        total: Some(Bytes(total)),
+    });
+    net.run_ticking(61_000);
+    for n in 0..30 {
+        draw_rect(
+            net.s(a),
+            (f64::from(n) * 12.0, 0.0),
+            (f64::from(n) * 12.0 + 10.0, 10.0),
+        );
+    }
+    net.run(2_000);
+    assert_eq!(
+        storage(net.s(a))["alert"],
+        curvyo_ui_core::cloud_list_text::cloud_full_alert("Box job")
+    );
+    assert_eq!(view(net.s(a))["workspace"]["headerLine"], "Server full");
+}
+
+/// c1 UX pass 1, finding 15: a room that refuses this device's writes is told in the device's
+/// facts, which the File tab's rows read for every workspace, not only for the open one.
+#[test]
+fn a_refused_write_is_in_the_facts_of_the_workspace() {
+    let (mut net, a, _, written) = joined();
+    open_document(&mut net, a, 0xa2, &written[0].1);
+    net.run(200);
+    let group = super::device_sync_tests::group();
+    let before = net.s(a).device_facts(&group, true).unwrap();
+    assert_eq!(before.storage_alert, "");
+    let room = used(&net) + 200;
+    net.relay.set_quotas(Quotas {
+        room: Bytes(room),
+        total: None,
+    });
+    net.run_ticking(61_000);
+    for n in 0..30 {
+        draw_rect(
+            net.s(a),
+            (f64::from(n) * 12.0, 0.0),
+            (f64::from(n) * 12.0 + 10.0, 10.0),
+        );
+    }
+    net.run(2_000);
+    let facts = net.s(a).device_facts(&group, true).unwrap();
+    assert!(
+        matches!(facts.state, super::device_facts::OwnState::Full { waiting } if waiting > 0),
+        "{:?}",
+        facts.state
+    );
+    assert_eq!(facts.storage_alert, texts::full_alert("Box job", room));
+}
+
+/// c1 UX pass 1, finding 14: the open workspace's header line says how many changes wait while
+/// the connection is down ("Offline, 1 change waiting"), as the facts count them.
+#[test]
+fn the_header_line_counts_the_changes_waiting_offline() {
+    let (mut net, a, _, written) = joined();
+    open_document(&mut net, a, 0xa2, &written[0].1);
+    net.run(200);
+    net.set_link(a, false);
+    net.run(5_000);
+    draw_rect(net.s(a), (0.0, 0.0), (10.0, 10.0));
+    net.run(1_000);
+    let group = super::device_sync_tests::group();
+    let waiting = match net.s(a).device_facts(&group, true).unwrap().state {
+        super::device_facts::OwnState::Offline { waiting } => waiting,
+        other => panic!("{other:?}"),
+    };
+    assert!(waiting > 0, "a drawn change waits");
+    assert_eq!(
+        view(net.s(a))["workspace"]["headerLine"],
+        curvyo_ui_core::devices_text::sync_state_text(
+            curvyo_ui_core::devices_text::SyncState::Offline(waiting)
+        )
+    );
+}
+
+/// c1 UX pass 2, N2 (stored means acknowledged): Save to cloud into a full room. The adopted file
+/// says nothing is acknowledged, and the session that opens it takes the link with its refused
+/// pushes, so it shows "Server full" and sends nothing twice.
+#[test]
+fn a_document_the_full_room_refused_stays_unacknowledged_in_the_session_that_opens_it() {
+    use super::workspace_tree::ListEdit;
+
+    let (mut net, _, b, _) = joined();
+    net.run(200);
+    let room = used(&net) + 300;
+    net.relay.set_quotas(Quotas {
+        room: Bytes(room),
+        total: None,
+    });
+    net.run_ticking(61_000);
+    let doc = [0x44; 16];
+    let mut big = Session::new(0xa7);
+    for n in 0..60 {
+        draw_rect(
+            &mut big,
+            (f64::from(n) * 12.0, 0.0),
+            (f64::from(n) * 12.0 + 10.0, 10.0),
+        );
+    }
+    let bytes = curvyo_document_core::pack(&big.document, "test").unwrap();
+    let before = net.relay.room(&RoomId(WORKSPACE)).unwrap().head_seq();
+    let stamp = curvyo_document_core::Created {
+        at: 1_800_000_100,
+        id: [3; 16],
+    };
+    net.s(b)
+        .workspace_list_edit(
+            ListEdit::CreateDocument {
+                path: vec!["Big.curvyo".to_owned()],
+                document: doc,
+            },
+            stamp,
+        )
+        .unwrap();
+    let adopted = net.s(b).workspace_adopt_document(doc, &bytes).unwrap();
+    net.run(3_000);
+    assert_eq!(
+        curvyo_document_core::unpack(1, &adopted)
+            .unwrap()
+            .workspace_share()
+            .unwrap()
+            .synced_version,
+        curvyo_document_core::DocumentVersion::never()
+    );
+    open_document(&mut net, b, 0xb3, &adopted);
+    net.run(3_000);
+    assert_eq!(view(net.s(b))["workspace"]["headerLine"], "Server full");
+    // c1 review S5: what the name claims. Once the quota is raised the room holds the list
+    // node and the document's update, each once.
+    net.relay.set_quotas(Quotas {
+        room: Bytes(2_000_000_000),
+        total: None,
+    });
+    net.run_ticking(125_000);
+    assert_eq!(
+        net.relay.room(&RoomId(WORKSPACE)).unwrap().head_seq(),
+        before + 2,
+        "sent once"
+    );
+}

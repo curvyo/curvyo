@@ -107,6 +107,7 @@ impl DeviceGroupGlue {
     /// The session is admitted: what waited for the connection is written and exported.
     fn went_online(&mut self) {
         self.online = true;
+        self.admitted = true;
         self.learned = true;
         self.retries = None;
         self.bump();

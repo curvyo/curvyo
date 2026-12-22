@@ -211,6 +211,8 @@ fn the_facts_name_members_presence_and_state() {
     );
     net.pump();
     net.run(1_000);
+    // "In sync" only after the holder's sweep (note 2026-12-17, S7).
+    super::workspace_state_tests::sweep_all(&mut net, a);
     let facts = net.s(a).device_facts(&group, true).unwrap();
     assert_eq!(facts.name, "Box job");
     assert_eq!(facts.members.len(), 2);
@@ -404,17 +406,21 @@ fn connect_a_copy_from_before_sharing(background: bool) {
         .workspace_share()
         .expect("the copy joins W");
     assert_eq!((record.workspace, record.document), (WORKSPACE, LID));
-    let outgoing = written.outgoing.expect("B's own edit");
+    assert!(written.unsent, "B's own edit");
 
     if background {
-        // Never opened on B: the page sends the edit and writes the file marked synced.
-        let file = net
-            .s(b)
-            .workspace_send_local(LID, &written.bytes, &outgoing)
-            .unwrap();
+        // Never opened on B: the page sends the edit and writes the file unchanged; the room's
+        // `Ack` marks it (stored means acknowledged).
+        net.s(b).workspace_send_unsent(LID, &written.bytes).unwrap();
         net.pump();
         net.run(1_000);
         assert_eq!(objects(net.s(a)), 3, "A sees B's offline edit");
+        assert_eq!(net.s(b).workspace_stored_documents(), vec![LID]);
+        let file = net
+            .s(b)
+            .workspace_mark_stored(LID, &written.bytes)
+            .unwrap()
+            .expect("the acknowledged version");
         let stamped = Session::open(0xc3, &file).unwrap();
         let record = stamped.document.workspace_share().unwrap();
         assert_eq!(record.synced_version, stamped.document.version());

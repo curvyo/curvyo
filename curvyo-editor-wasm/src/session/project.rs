@@ -28,6 +28,10 @@ impl Session {
                 feature: notice.feature,
             });
         }
+        // Records already routed to the open document go into it first: the save releases every
+        // routed record as written (`packed_through`), so the bytes must hold them (c1 UX pass
+        // 6, N24).
+        self.sync_apply_remote();
         // The stored numbers beside material links follow the library (`specs/0028` Frage 187
         // C): a reserved commit, no step, before the version is taken.
         self.refresh_material_numbers_for_save();
@@ -43,14 +47,25 @@ impl Session {
         if let Some(record) = self.workspace_share_record() {
             self.document.set_workspace_share(Some(record));
         }
+        // A record the document does not hold (it builds on history this device lacks) is not
+        // written by this save: it keeps the cursor before it (c1 fix round 7).
         let applied = self.sync.as_ref().and_then(|link| {
             let channel = link.workspace.as_ref()?;
-            channel.unsaved.iter().map(|item| item.seq).max()
+            channel.applied_through()
         });
         let bytes = self.pack(APP_VERSION)?;
         self.packed = Some(version);
+        self.packed_size = Some(bytes.len() as u64);
+        let document = &self.document;
         if let Some(link) = self.sync.as_mut() {
             link.packed_through = applied;
+            if let Some(channel) = link.workspace.as_mut() {
+                // Only an acknowledgement the packed document holds is in the file once it is
+                // written (c1 fix round 8, R1).
+                channel
+                    .marks
+                    .open_packed(|version| document.holds_version(version));
+            }
         }
         Ok(bytes)
     }
@@ -66,6 +81,10 @@ impl Session {
     pub fn mark_saved(&mut self) {
         if let Some(version) = self.packed.take() {
             self.saved = version;
+            self.saved_size = self.packed_size.take();
+        }
+        if let Some(channel) = self.sync.as_mut().and_then(|l| l.workspace.as_mut()) {
+            channel.marks.open_saved();
         }
         if let Some(link) = self.sync.as_mut()
             && let Some(through) = link.packed_through.take()
@@ -73,6 +92,9 @@ impl Session {
         {
             channel.open_saved(through);
         }
+        // A received record the document could not hold is tried again after every save (c1 fix
+        // round 8, N24).
+        self.retry_waiting_records();
     }
 
     /// Whether the document differs from the last save. Read it between events, never inside a

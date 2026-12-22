@@ -33,6 +33,14 @@ pub fn devices_switch_on_line(other_devices: usize) -> String {
     texts::switch_on_line(texts::SyncState::InSync, other_devices)
 }
 
+/// "In sync": the project block's status line of a cloud document whose every edit the room
+/// acknowledged (`specs/yccg-cloud` ux-notes 18.14).
+#[wasm_bindgen]
+#[must_use]
+pub fn devices_in_sync_text() -> String {
+    texts::sync_state_text(texts::SyncState::InSync)
+}
+
 /// The workspace switch's reason where this device is not an admin.
 #[wasm_bindgen]
 #[must_use]

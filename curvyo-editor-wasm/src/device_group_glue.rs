@@ -16,7 +16,7 @@ use curvyo_sync_core::{
 };
 
 use crate::cloud_access::CloudAccess;
-use crate::session::{SyncSeeds, TransportAction};
+use crate::session::{OwnState, SyncSeeds, TransportAction};
 
 use self::fonts::FontSync;
 pub use self::fonts::{FontArrival, FontChange, FontInput};
@@ -117,6 +117,9 @@ pub struct DeviceGroupGlue {
     skipped_snapshot: Option<u64>,
     actions: VecDeque<TransportAction>,
     online: bool,
+    /// The group was online since the page started: its keyring is this session's (the keys step
+    /// reads it offline too, c1 fix round 11, UX pass 9 N44).
+    admitted: bool,
     removed: bool,
     /// The cloud deleted this group's room (an account deletion): terminal, nothing is dialled.
     deleted: bool,
@@ -162,6 +165,8 @@ pub struct DeviceGroupGlue {
     notices: VecDeque<String>,
     /// What this connection knows of the cloud's login rule (`specs/yccg-cloud` b2).
     cloud: CloudAccess,
+    /// The workspaces' summaries in the devices list and when they go out (`yccg-cloud` c1).
+    summaries: summary::SummaryState,
     now: Millis,
     revision: u32,
 }
@@ -255,8 +260,11 @@ impl DeviceGroupGlue {
         let mut glue = Self::start(server, room, start, server_seq, seeds, peer, now)?;
         glue.learned = true;
         glue.list = DevicesList::from_snapshot(peer, list).map_err(|_| SessionError::Ended)?;
-        glue.exported = glue.list.version();
-        glue.synced = glue.exported.clone();
+        // Nothing is known to be in the room until the stored acknowledged version is handed
+        // back (`set_acknowledged`): a change written to `devices.loro` whose push was held or
+        // unanswered at the stop goes out again, never skipped (c1 UX pass 6, N26).
+        glue.exported = DocumentVersion::never();
+        glue.synced = DocumentVersion::never();
         if library.is_empty() {
             glue.library = LibraryList::new(peer);
         } else {
@@ -272,6 +280,17 @@ impl DeviceGroupGlue {
         glue.note_codes();
         glue.devices_seen = glue.device_ids();
         Ok(glue)
+    }
+
+    /// The list version the room acknowledged, as the group's files stored it (`group.json`
+    /// `synced_version`), handed back right after [`resume`](Self::resume): the list's changes
+    /// past it go out once the group is online. An empty or unreadable text keeps "nothing
+    /// acknowledged", so the whole list goes out once (the room's replicas ignore what they hold).
+    pub fn set_acknowledged(&mut self, synced_version: &str) {
+        if let Some(version) = DocumentVersion::from_text(synced_version) {
+            self.exported = version.clone();
+            self.synced = version;
+        }
     }
 
     fn start(
@@ -316,6 +335,7 @@ impl DeviceGroupGlue {
             pushed: BTreeMap::new(),
             actions: VecDeque::new(),
             online: false,
+            admitted: false,
             removed: false,
             deleted: false,
             retries: None,
@@ -338,6 +358,7 @@ impl DeviceGroupGlue {
             newer_library: false,
             notices: VecDeque::new(),
             cloud: CloudAccess::default(),
+            summaries: summary::SummaryState::default(),
             now,
             revision: 1,
         };
@@ -503,6 +524,7 @@ impl DeviceGroupGlue {
             self.retry(left, now);
         }
         self.client.tick(now);
+        self.summaries_tick(now);
         self.export_list();
         self.export_library();
         self.font_tick();
@@ -593,6 +615,22 @@ impl DeviceGroupGlue {
     #[must_use]
     pub fn list_acked(&self) -> bool {
         self.pushed.is_empty() && self.exported == self.list.version()
+    }
+
+    /// The group room's own sync state while a devices-list change waits (`None` when none
+    /// does): offline, any change not acknowledged; online, a push without its answer or a
+    /// change not sent, except a summary the 15 s window holds on purpose **(Proposal)**. The
+    /// list counts as one document.
+    fn list_state(&self) -> Option<OwnState> {
+        if self.removed || self.deleted || self.list_acked() {
+            return None;
+        }
+        if !self.online {
+            return Some(OwnState::Offline { waiting: 1 });
+        }
+        let version = self.list.version();
+        let unsent = version != self.exported && !self.summaries_held(&version);
+        (unsent || !self.pushed.is_empty()).then_some(OwnState::Syncing { done: 0, total: 1 })
     }
 
     /// Removes another device from the group with a key rotation (criterion 23). Its name
@@ -771,7 +809,7 @@ impl DeviceGroupGlue {
     /// Pushes the list's changes since the last push.
     fn export_list(&mut self) {
         let version = self.list.version();
-        if version == self.exported || !self.online {
+        if version == self.exported || !self.online || self.summaries_held(&version) {
             return;
         }
         let Ok(bytes) = self.list.export_updates(&self.exported) else {
@@ -780,6 +818,7 @@ impl DeviceGroupGlue {
         if let Ok(id) = self.client.push(RecordKind::Update, bytes) {
             self.pushed.insert(id, version.clone());
             self.exported = version;
+            self.summaries_exported(self.now);
         }
     }
 
@@ -848,6 +887,8 @@ mod fonts;
 mod library;
 #[path = "device_group_recovery.rs"]
 mod recovery;
+#[path = "device_group_summary.rs"]
+mod summary;
 #[path = "device_group_view.rs"]
 mod view;
 
@@ -856,8 +897,16 @@ mod view;
 mod tests;
 
 #[cfg(test)]
+#[path = "device_group_resume_tests.rs"]
+mod resume_tests;
+
+#[cfg(test)]
 #[path = "device_group_cloud_tests.rs"]
 mod cloud_tests;
+
+#[cfg(test)]
+#[path = "device_group_summary_tests.rs"]
+mod summary_tests;
 
 #[cfg(test)]
 #[path = "device_group_library_tests.rs"]

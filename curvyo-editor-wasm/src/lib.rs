@@ -32,6 +32,9 @@ mod recovery_writer;
 mod stitch_font_glue;
 // The frame generation of `WasmSession`, plain Rust so its unit tests run on the host.
 mod cloud_access;
+pub mod cloud_list_glue;
+#[cfg(test)]
+mod cloud_list_glue_tests;
 #[cfg(any(target_arch = "wasm32", test))]
 mod frame_gate;
 pub mod licences;
@@ -112,6 +115,8 @@ mod wasm_cloud;
 mod wasm_cloud_access;
 #[cfg(target_arch = "wasm32")]
 mod wasm_cloud_admin;
+#[cfg(target_arch = "wasm32")]
+mod wasm_cloud_list;
 #[cfg(target_arch = "wasm32")]
 mod wasm_cnc;
 #[cfg(target_arch = "wasm32")]
@@ -276,6 +281,8 @@ mod wasm_weld;
 mod wasm_window_link;
 #[cfg(target_arch = "wasm32")]
 mod wasm_workspace;
+#[cfg(target_arch = "wasm32")]
+mod wasm_workspace_state;
 #[cfg(target_arch = "wasm32")]
 mod wasm_workspace_sync;
 #[cfg(target_arch = "wasm32")]

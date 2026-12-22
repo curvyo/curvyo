@@ -6,8 +6,6 @@
 //! with a [`WorkspaceChannel`]. Records of the open document are applied as in `0092`; the
 //! others wait for the host's background writer.
 
-use std::collections::BTreeSet;
-
 use curvyo_crypto_core::keyring::decode_log;
 use curvyo_crypto_core::{EpochKey, IdentityKeys};
 use curvyo_document_core::{
@@ -26,7 +24,7 @@ use super::workspace_channel::{Routed, WorkspaceChannel};
 pub use super::workspace_files::MarkerFiles;
 
 /// The link of a shared workspace while it moves from one open document's session to the next.
-pub struct WorkspaceLink(Box<SyncLink>);
+pub struct WorkspaceLink(pub(super) Box<SyncLink>);
 
 /// What Share workspace prepared before the room exists (`WorkspaceShareBuilder`): the
 /// workspace id, the list and the first snapshot's parts.
@@ -193,23 +191,25 @@ impl Session {
         self.sync.as_ref().is_some_and(|l| l.online)
     }
 
-    /// Takes the workspace's link out of this session (the maker switches documents); `None`
-    /// when it carries none or the link has ended (left, removed, refused). Records applied to
-    /// this document but not in its file go back to the background queue.
-    pub fn take_workspace_link(&mut self) -> Option<WorkspaceLink> {
+    /// The link leaves this session for another holder (a background runner, or the editor that
+    /// opens the workspace): its socket closes here and its client reconnects from the next
+    /// holder; its outbox, pushes in flight and marks go with it (note 2026-12-17, S2). Take it
+    /// with [`Session::take_workspace_link`] after the transport carried out the close.
+    pub fn detach_workspace_link(&mut self, now: Millis) {
         if !self.has_workspace_link() {
-            return None;
+            return;
         }
-        self.sync_export();
-        let mut link = self.sync.take()?;
-        self.document.set_live_share(false);
-        if let Some(channel) = link.workspace.as_mut() {
-            channel.switch_stream(None);
+        if let Some(link) = self.sync.as_mut() {
+            link.now = now;
+            link.client.disconnected(now);
+            // The old holder's writer stops: what it was handed goes to the next one (R2).
+            if let Some(channel) = link.workspace.as_mut() {
+                channel.return_handed();
+            }
+            link.actions.clear();
+            link.actions.push_back(super::sync::TransportAction::Close);
         }
-        link.remote.clear();
-        link.pushed.clear();
-        link.packed_through = None;
-        Some(WorkspaceLink(link))
+        self.sync_pump();
     }
 
     /// Gives this session the workspace's link: when its document belongs to the workspace it
@@ -240,7 +240,6 @@ impl Session {
     /// Makes the open document the link's stream when it is a document of the workspace.
     fn bind_workspace_stream(&mut self) {
         let record = self.document.workspace_share();
-        let assets = self.referenced_assets();
         let asset_total = self.document.asset_bytes();
         let version = self.document.version();
         let Some(link) = self.sync.as_mut() else {
@@ -254,24 +253,61 @@ impl Session {
             .filter(|r| r.workspace == channel.workspace)
             .map(|r| r.document);
         let waiting = channel.switch_stream(stream);
-        let synced = record.map_or_else(DocumentVersion::never, |r| r.synced_version);
-        // Pictures placed since the acknowledged version (offline, before a reopen) go out with
-        // the edits: the file does not say which the room holds, so every referenced picture is
-        // sent again; the room's copies are idempotent (ADR 0031 decision 9, Proposal).
+        let mut synced = record.map_or_else(DocumentVersion::never, |r| r.synced_version);
+        // An acknowledgement the file lacks (its document was not open then) counts once the
+        // opened document holds it, here or after its own sent edits went in (c1 fix round 8,
+        // R1).
+        let mut lacking = None;
+        if let Some((mark, unwritten)) = stream.and_then(|id| channel.marks.opened(id)) {
+            if self.document.holds_version(&mark) {
+                synced = self.document.version_join(&synced, &mark);
+            } else {
+                lacking = Some((mark, unwritten));
+            }
+        }
+        let mut exported = synced.clone();
+        if let Some(flying) = stream.and_then(|id| link.pushed.newest(id)) {
+            exported = self.document.version_join(&exported, flying);
+        }
+        // A picture goes out only when the acknowledged version does not show it, the room did not
+        // bring it and none of it is in flight (note 2026-12-17, S5).
         let unsynced = version != synced;
-        link.exported = synced.clone();
+        let mut assets = if unsynced {
+            self.document
+                .at_version(&synced, self.peer.wrapping_add(2))
+                .map(|then| super::sync_records::received_assets(&then))
+                .unwrap_or_default()
+        } else {
+            super::sync_records::received_assets(&self.document)
+        };
+        if let Some(id) = stream {
+            assets.extend(channel.room_assets.get(&id).cloned().unwrap_or_default());
+            assets.extend(link.pushed.assets(id));
+        }
+        link.exported = exported;
         link.synced = synced;
-        link.assets = if unsynced { BTreeSet::new() } else { assets };
+        link.assets = assets;
         link.asset_total = if unsynced { 0 } else { asset_total };
+        link.export_wait = stream.is_some();
+        link.held = false;
+        let mut sent = Vec::new();
         for item in waiting {
             let kind = match item.kind {
                 BackgroundKind::Update => RecordKind::Update,
                 BackgroundKind::Asset => RecordKind::Asset,
                 BackgroundKind::Container => RecordKind::Snapshot,
+                BackgroundKind::Sent => {
+                    sent.push((item.seq, item.bytes));
+                    continue;
+                }
             };
             link.remote.push_back((item.seq, kind, item.bytes));
         }
         link.revision = link.revision.wrapping_add(1);
+        self.apply_own_sent(&sent);
+        if let Some((mark, unwritten)) = lacking {
+            self.opened_mark_lacking(&mark, unwritten);
+        }
     }
 
     /// One opened record of the workspace room: the open document's go to the frame's queue.
@@ -335,6 +371,8 @@ impl Session {
         if version == channel.list_exported {
             return;
         }
+        // Own changes only: an import moves `list_exported` along with the list.
+        channel.summary_due = true;
         let Ok(bytes) = channel.list.export_updates(&channel.list_exported) else {
             return;
         };
@@ -355,6 +393,7 @@ impl Session {
             return false;
         };
         channel.list_synced = version;
+        channel.list_settle();
         channel.marker_changed = true;
         true
     }

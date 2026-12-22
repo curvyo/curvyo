@@ -302,6 +302,8 @@ mod fuse_tests;
 #[cfg(test)]
 mod membership_tests;
 #[cfg(test)]
+mod new_workspace_flow_tests;
+#[cfg(test)]
 mod peer_feature_tests;
 mod pen_layers;
 #[cfg(test)]
@@ -318,17 +320,23 @@ mod svg_export;
 mod svg_import;
 mod sync;
 #[cfg(test)]
+mod sync_acked_tests;
+#[cfg(test)]
 mod sync_cloud_tests;
 mod sync_events;
+#[cfg(test)]
+mod sync_handover_tests;
 mod sync_members;
 mod sync_notices;
 mod sync_presence;
+mod sync_pushes;
 mod sync_records;
 #[cfg(test)]
 mod sync_removal_tests;
 mod sync_storage;
 #[cfg(test)]
 mod sync_storage_tests;
+mod sync_stored;
 #[cfg(test)]
 mod sync_test_support;
 #[cfg(test)]
@@ -417,17 +425,48 @@ mod window_link_share_tests;
 mod window_link_tests;
 #[cfg(test)]
 mod window_link_view_tests;
+mod workspace_attach;
 mod workspace_channel;
+#[cfg(test)]
+mod workspace_discard_tests;
 mod workspace_files;
+#[cfg(test)]
+mod workspace_held_tests;
+#[cfg(test)]
+mod workspace_hold_tests;
+mod workspace_left;
+#[cfg(test)]
+mod workspace_left_tests;
+mod workspace_marks;
 mod workspace_notices;
 #[cfg(test)]
+mod workspace_received_tests;
+#[cfg(test)]
+mod workspace_refetch_tests;
+#[cfg(test)]
 mod workspace_removal_tests;
+mod workspace_retry;
+mod workspace_sends;
+mod workspace_snapshot_route;
+#[cfg(test)]
+mod workspace_stale_tests;
+mod workspace_state;
+#[cfg(test)]
+mod workspace_state_tests;
+mod workspace_summary;
+#[cfg(test)]
+mod workspace_summary_tests;
+mod workspace_sweep;
 mod workspace_sync;
 #[cfg(test)]
 mod workspace_sync_tests;
 mod workspace_tree;
 #[cfg(test)]
 mod workspace_tree_tests;
+#[cfg(test)]
+mod workspace_unsent_snapshot_tests;
+#[cfg(test)]
+mod workspace_unwritten_tests;
 
 use curvyo_document_core::{
     Document, DocumentVersion, NodeId, ObjectSnapshot, OpenError, Point, SaveError,
@@ -513,6 +552,7 @@ pub use svg_import::SvgImportOutcome;
 pub use sync::{SyncSeeds, TransportAction};
 pub use sync::{hex, unhex};
 pub use window_link::{LinkRole, LinkState};
+pub use workspace_summary::MakeVerdict;
 pub use workspace_sync::{
     BackgroundItem, BackgroundKind, DocumentPlace, MarkerFiles, PreparedShare, WorkspaceLink,
     WorkspaceWrite,
@@ -620,6 +660,10 @@ pub struct Session {
     saved: DocumentVersion,
     /// The version that went into the bytes of a save whose write has not been reported yet.
     packed: Option<DocumentVersion>,
+    /// The size of those bytes, and of the bytes of the last save that was written: the
+    /// container without the previews a device adds to its own file (c1 UX pass 5, N23).
+    packed_size: Option<u64>,
+    saved_size: Option<u64>,
     /// What the recovery copy has been handed (`recovery.rs`).
     recovery: recovery::Handoff,
     /// The recovery codes of this device's group, as the page names them: members of a shared
@@ -952,6 +996,8 @@ impl Session {
         Self {
             saved: document.version(),
             packed: None,
+            packed_size: None,
+            saved_size: None,
             recovery: recovery::Handoff::default(),
             code_members: Vec::new(),
             document,
@@ -1116,6 +1162,8 @@ impl Session {
         let mut session = Self {
             saved: document.version(),
             packed: None,
+            packed_size: None,
+            saved_size: None,
             recovery: recovery::Handoff::default(),
             code_members: Vec::new(),
             document,

@@ -4,13 +4,15 @@
 //!
 //! The list stream goes into the list replica, the open document's stream to the editing
 //! session, every other document's stream into the background queue that the host writes into
-//! the files. A snapshot's parts are reassembled here; on a join its streams become file writes.
-//! The marker cursor ([`WorkspaceChannel::persisted_cursor`]) never passes a record that is not
+//! the files. A snapshot's parts are reassembled in `workspace_snapshot_route`; on a join its
+//! streams become file writes. The marker cursor ([`WorkspaceChannel::persisted_cursor`]) never passes a record that is not
 //! in a file yet.
 
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
-use curvyo_document_core::{DocumentVersion, EntryKind, ListNodeId, WorkspaceList};
+use curvyo_document_core::{
+    AssetHash, DocumentVersion, EntryKind, ListNodeId, UpdatesEnd, WorkspaceList,
+};
 use curvyo_sync_core::{RecordKind, SnapshotAssembler, StreamEntry, decode_inner_record};
 
 /// What a background record carries.
@@ -22,6 +24,10 @@ pub enum BackgroundKind {
     Asset,
     /// The document's container bytes from a workspace snapshot, to merge.
     Container,
+    /// Loro updates of this device's own edits of a document left unsaved (c1 UX pass 5, N22):
+    /// pushed, but the room may not have acknowledged them yet, so they never advance a file's
+    /// acknowledged version (c1 UX pass 6, N22).
+    Sent,
 }
 
 /// One record of a document that is not open, waiting to be written into its file.
@@ -104,6 +110,12 @@ pub(super) struct WorkspaceChannel {
     /// Records applied to the open document since its file was last saved; they go back to the
     /// background queue when it is left unsaved.
     pub(super) unsaved: Vec<BackgroundItem>,
+    /// Records of `unsaved` the open document does not hold (they build on history it lacks),
+    /// by sequence and whether it is an own sent edit: a save never counts them as written and
+    /// the workspace is not "Synced" while one waits (`specs/yccg-cloud` c1 fix round 7).
+    pub(super) unapplied: BTreeSet<(u64, bool)>,
+    /// When a record of `unapplied` is tried again next (`workspace_retry`).
+    pub(super) retry_at: Option<curvyo_sync_core::Millis>,
     /// Records of other documents not yet handed to the host.
     pub(super) background: VecDeque<BackgroundItem>,
     /// Records handed to the host and not yet reported written, by document.
@@ -112,7 +124,7 @@ pub(super) struct WorkspaceChannel {
     pub(super) writes: VecDeque<WorkspaceWrite>,
     pub(super) writes_pending: BTreeMap<[u8; 16], u64>,
     /// The snapshot being reassembled and its sequence.
-    assembling: Option<(u64, SnapshotAssembler)>,
+    pub(super) assembling: Option<(u64, SnapshotAssembler)>,
     /// Joining: the first snapshot gives the list and every document as a new file.
     pub(super) joining: bool,
     /// A joined document needs a feature of a newer build (ADR dqvc, sync join): its name and
@@ -127,6 +139,9 @@ pub(super) struct WorkspaceChannel {
     pub(super) snapshot_due: Option<u64>,
     /// Whether the marker's files changed since the host last took them.
     pub(super) marker_changed: bool,
+    /// This device committed a change of the list since the page last took the workspace's
+    /// summary (`yccg-cloud` criterion 45a, ADR 17n3 note 2026-12-17).
+    pub(super) summary_due: bool,
     /// The marker cursor the host last took.
     pub(super) marker_cursor: u64,
     /// The documents' file bytes the host gave for the snapshot being built.
@@ -138,6 +153,17 @@ pub(super) struct WorkspaceChannel {
     /// The labels of other members by the Loro peer of their list replica, learnt from their
     /// presence: a rename or move notice names its author ("Someone" when unknown).
     pub(super) authors: HashMap<u64, String>,
+    /// Acknowledgements not yet in the files.
+    pub(super) marks: super::workspace_marks::StoredMarks,
+    /// What was written into the documents' files on this link, by document, with the highest
+    /// sequence of it (memory only): a file that lacks some of it was written over
+    /// (`workspace_lacking`).
+    pub(super) written: BTreeMap<[u8; 16], (UpdatesEnd, u64)>,
+    /// Pictures the room holds by document, as its asset records and acknowledgements showed
+    /// them this session (memory only): never sent again.
+    pub(super) room_assets: BTreeMap<[u8; 16], BTreeSet<AssetHash>>,
+    /// The holder's sweep of this link (`workspace_sweep`).
+    pub(super) sweep: super::workspace_sweep::Sweep,
 }
 
 impl WorkspaceChannel {
@@ -153,6 +179,8 @@ impl WorkspaceChannel {
             list_synced: version,
             stream: None,
             unsaved: Vec::new(),
+            unapplied: BTreeSet::new(),
+            retry_at: None,
             background: VecDeque::new(),
             handed: BTreeMap::new(),
             writes: VecDeque::new(),
@@ -164,11 +192,16 @@ impl WorkspaceChannel {
             prepared: None,
             snapshot_due: None,
             marker_changed: true,
+            summary_due: false,
             marker_cursor: 0,
             snapshot_documents: Vec::new(),
             me: String::new(),
             notices: Vec::new(),
             authors: HashMap::new(),
+            marks: super::workspace_marks::StoredMarks::default(),
+            written: BTreeMap::new(),
+            room_assets: BTreeMap::new(),
+            sweep: super::workspace_sweep::Sweep::default(),
         }
     }
 
@@ -202,20 +235,26 @@ impl WorkspaceChannel {
             self.unsaved.push(item);
             return Routed::Open(kind, payload.to_vec());
         }
+        if kind == RecordKind::Asset {
+            self.room_holds(header.stream, &[AssetHash::of(payload)]);
+        }
         self.background.push_back(item);
         Routed::Done(true)
     }
 
     /// Imports list changes; `author` is the list peer of the record's sender (none for a
     /// snapshot).
-    fn import_list(&mut self, author: Option<u64>, bytes: &[u8]) -> bool {
+    pub(super) fn import_list(&mut self, author: Option<u64>, bytes: &[u8]) -> bool {
         let before = self.list.entries();
         let deleted_before: HashSet<ListNodeId> =
             self.list.deleted_entries().iter().map(|e| e.node).collect();
         let Ok(report) = self.list.import_updates(bytes) else {
             return false;
         };
+        // Own changes go out at the tick they are made (and a resumed list's before its first
+        // record arrives), so an import moves the export along with the list.
         self.list_exported = self.list.version();
+        self.list_settle();
         self.marker_changed = true;
         self.notices.extend(super::workspace_notices::list_notices(
             &before,
@@ -234,136 +273,15 @@ impl WorkspaceChannel {
         true
     }
 
-    /// One part of a workspace snapshot: its completed streams are routed.
-    fn route_part(&mut self, seq: u64, part: &[u8]) -> Routed {
-        let starts_new = self.assembling.as_ref().is_none_or(|(at, _)| *at != seq);
-        if starts_new {
-            self.assembling = Some((seq, SnapshotAssembler::default()));
-        }
-        let Some((_, assembler)) = self.assembling.as_mut() else {
-            return Routed::Done(false);
-        };
-        let Ok(entries) = assembler.push_part(part) else {
-            self.assembling = None;
-            return Routed::Done(false);
-        };
-        let complete = assembler.is_complete();
-        let mut open: Option<Vec<u8>> = None;
-        let mut fine = true;
-        for entry in entries {
-            match self.snapshot_entry(seq, entry) {
-                Routed::Open(_, bytes) => open = Some(bytes),
-                Routed::Done(ok) => fine &= ok,
-            }
-        }
-        if complete {
-            self.assembling = None;
-            self.joining = false;
-        }
-        match open {
-            Some(bytes) => Routed::Open(RecordKind::Snapshot, bytes),
-            None => Routed::Done(fine),
-        }
-    }
-
-    fn snapshot_entry(&mut self, seq: u64, entry: StreamEntry) -> Routed {
-        if entry.stream == self.workspace {
-            if self.joining {
-                let Ok(list) = WorkspaceList::from_snapshot(self.list_peer, &entry.bytes) else {
-                    return Routed::Done(false);
-                };
-                self.list = list;
-                self.list_exported = self.list.version();
-                self.list_synced = self.list.version();
-                self.marker_changed = true;
-                self.queue_folders();
-                return Routed::Done(true);
-            }
-            return Routed::Done(self.import_list(None, &entry.bytes));
-        }
-        if self.joining {
-            let Some(path) = self.document_path(entry.stream) else {
-                if self.list.tombstoned_documents().contains(&entry.stream) {
-                    self.writes_pending.insert(entry.stream, seq);
-                    self.writes.push_back(WorkspaceWrite::Deleted {
-                        document: entry.stream,
-                        bytes: entry.bytes,
-                    });
-                }
-                return Routed::Done(true);
-            };
-            // The registry of the sender against this build's: a feature this build cannot
-            // work with refuses the join before a byte is written; a `readonly` one opens the
-            // file view only (`Session::open`).
-            if let Err(curvyo_document_core::OpenError::FeatureRequired { feature, since }) =
-                curvyo_document_core::check_recovery_copy(&entry.bytes)
-            {
-                self.refused.get_or_insert((feature, since));
-                return Routed::Done(true);
-            }
-            if let Some((done, _)) = self.received.as_mut() {
-                *done += 1;
-            }
-            self.note_safe_name(entry.stream, &path);
-            self.writes_pending.insert(entry.stream, seq);
-            self.writes.push_back(WorkspaceWrite::Document {
-                path,
-                document: entry.stream,
-                seq,
-                bytes: entry.bytes,
-            });
-            return Routed::Done(true);
-        }
-        let item = BackgroundItem {
-            seq,
-            document: entry.stream,
-            kind: BackgroundKind::Container,
-            bytes: entry.bytes,
-        };
-        if self.stream == Some(entry.stream) {
-            let bytes = item.bytes.clone();
-            self.unsaved.push(item);
-            return Routed::Open(RecordKind::Snapshot, bytes);
-        }
-        self.background.push_back(item);
-        Routed::Done(true)
-    }
-
-    /// Every folder of the list, parents first, as writes; the count of documents to receive.
-    fn queue_folders(&mut self) {
-        let entries = self.list.entries();
-        let documents = entries
-            .iter()
-            .filter(|e| e.kind == EntryKind::Document)
-            .count();
-        self.received = Some((0, documents));
-        for entry in entries {
-            if entry.kind == EntryKind::Folder {
-                self.writes
-                    .push_back(WorkspaceWrite::Folder { path: entry.path });
-            }
+    /// The room holds the whole list when no own push of it waits and every own change went out
+    /// (c1 UX pass 4, N15): what came in came from the room, so the list is acknowledged.
+    pub(super) fn list_settle(&mut self) {
+        if self.list_pushed.is_empty() && self.list.version() == self.list_exported {
+            self.list_synced = self.list.version();
         }
     }
 
     /// The file path of the document `id` as the list places it.
-    /// A document arriving under a name this file system refuses is written under its safe
-    /// name and the maker is told (`specs/0096-own-devices-sync` criterion 15); its id stays.
-    fn note_safe_name(&mut self, id: [u8; 16], path: &[String]) {
-        let Some(node) = self.list.find_document(id) else {
-            return;
-        };
-        let (Some(stored), Some(file)) = (self.list.stored_name(node), path.last()) else {
-            return;
-        };
-        if curvyo_document_core::check_entry_name(&stored).is_err() {
-            let shown = file.strip_suffix(".curvyo").unwrap_or(file);
-            self.notices
-                .push(curvyo_ui_core::devices_text::renamed_file_notice(
-                    &stored, shown,
-                ));
-        }
-    }
-
     pub(super) fn document_path(&self, id: [u8; 16]) -> Option<Vec<String>> {
         let entry = self
             .list
@@ -395,24 +313,96 @@ impl WorkspaceChannel {
         items
     }
 
+    /// The holder changes (c1 fix round 4, R2): records handed to its writer and not reported
+    /// written go back to the front of the queue, for the next holder's writer (a second import
+    /// of them is idempotent).
+    pub(super) fn return_handed(&mut self) {
+        let mut items: Vec<BackgroundItem> = std::mem::take(&mut self.handed)
+            .into_values()
+            .flatten()
+            .chain(self.background.drain(..))
+            .collect();
+        items.sort_by_key(|item| item.seq);
+        self.background = items.into();
+    }
+
+    /// The records handed out for `document` did not reach its file: they go back to the front of
+    /// the queue (c1 fix round 13, R11; a second import of one that did is idempotent).
+    pub(super) fn background_unwritten(&mut self, document: [u8; 16]) {
+        for item in self.handed.remove(&document).into_iter().flatten().rev() {
+            self.background.push_front(item);
+        }
+    }
+
     /// The host wrote `document`'s file with every record up to `through`.
     pub(super) fn background_written(&mut self, document: [u8; 16], through: u64) {
-        if let Some(items) = self.handed.get_mut(&document) {
-            items.retain(|item| item.seq > through);
-            if items.is_empty() {
-                self.handed.remove(&document);
+        self.marks.file_written(document);
+        if let Some(items) = self.handed.remove(&document) {
+            let (written, waiting): (Vec<_>, Vec<_>) =
+                items.into_iter().partition(|item| item.seq <= through);
+            self.in_file(&written);
+            if !waiting.is_empty() {
+                self.handed.insert(document, waiting);
             }
             self.marker_changed = true;
         }
     }
 
+    /// `items` are in their documents' files now. A snapshot's container and a picture are not
+    /// counted: their changes are not read here (ADR 0037 decision 8 keeps that off the page).
+    fn in_file(&mut self, items: &[BackgroundItem]) {
+        for item in items {
+            if matches!(item.kind, BackgroundKind::Update | BackgroundKind::Sent) {
+                let (end, through) = self.written.entry(item.document).or_default();
+                end.add(&item.bytes);
+                *through = (*through).max(item.seq);
+            }
+        }
+    }
+
+    /// The room holds these pictures of `document`.
+    pub(super) fn room_holds(&mut self, document: [u8; 16], assets: &[AssetHash]) {
+        if !assets.is_empty() {
+            self.room_assets
+                .entry(document)
+                .or_default()
+                .extend(assets.iter().cloned());
+        }
+    }
+
+    /// The highest sequence a save of the open document may count as written: every record of
+    /// `unsaved` up to it is in the document, none it does not hold (c1 fix round 7).
+    pub(super) fn applied_through(&self) -> Option<u64> {
+        let below = self.unapplied.iter().map(|(seq, _)| *seq).min();
+        self.unsaved
+            .iter()
+            .map(|item| item.seq)
+            .filter(|seq| below.is_none_or(|lowest| *seq < lowest))
+            .max()
+    }
+
     /// The open document's file was saved with every record applied up to `through`.
     pub(super) fn open_saved(&mut self, through: u64) {
-        let before = self.unsaved.len();
-        self.unsaved.retain(|item| item.seq > through);
-        if self.unsaved.len() != before {
+        let (written, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.unsaved)
+            .into_iter()
+            .partition(|item| item.seq <= through);
+        self.unsaved = waiting;
+        if !written.is_empty() {
+            self.in_file(&written);
             self.marker_changed = true;
         }
+    }
+
+    /// The open document `stream` is left unsaved with `bytes`, its edits the room has taken:
+    /// they wait for its file like a received record (at `seq`, the session's cursor), so the
+    /// background writer writes them in (c1 UX pass 5, N22).
+    pub(super) fn keep_sent(&mut self, stream: [u8; 16], seq: u64, bytes: Vec<u8>) {
+        self.unsaved.push(BackgroundItem {
+            seq,
+            document: stream,
+            kind: BackgroundKind::Sent,
+            bytes,
+        });
     }
 
     /// The open document becomes `stream` (or none): records of the one left unsaved go back to
@@ -420,6 +410,8 @@ impl WorkspaceChannel {
     /// applied to it.
     pub(super) fn switch_stream(&mut self, stream: Option<[u8; 16]>) -> Vec<BackgroundItem> {
         let left: Vec<BackgroundItem> = std::mem::take(&mut self.unsaved);
+        // What the left document did not hold goes to its file's writer with the rest.
+        self.unapplied.clear();
         let mut queue: Vec<BackgroundItem> = self.background.drain(..).chain(left).collect();
         self.stream = stream;
         let mut opened = Vec::new();
@@ -437,7 +429,8 @@ impl WorkspaceChannel {
     }
 
     /// The highest sequence the marker may name: every record up to it is in a file (ADR 0037
-    /// decision 8). `cursor` is the session's.
+    /// decision 8), and so is every own acknowledged push (note 2026-12-17). `cursor` is the
+    /// session's.
     pub(super) fn persisted_cursor(&self, cursor: u64) -> u64 {
         let waiting = self
             .unsaved
@@ -446,6 +439,7 @@ impl WorkspaceChannel {
             .chain(self.handed.values().flatten())
             .map(|item| item.seq)
             .chain(self.writes_pending.values().copied())
+            .chain(self.marks.hold())
             .min();
         let cursor = waiting.map_or(cursor, |seq| cursor.min(seq.saturating_sub(1)));
         if self.joining { 0 } else { cursor }
@@ -459,6 +453,16 @@ impl WorkspaceChannel {
             .chain(self.handed.values().flatten())
             .all(|item| item.seq > covers)
             && self.writes_pending.values().all(|seq| *seq > covers)
+    }
+
+    /// Whether a snapshot covering `covers` may be built now: the files hold every record up to
+    /// it, no own acknowledged change up to it is missing from its file, and the open document
+    /// lacks no record up to it. The relay prunes what a snapshot covers, so one built without a
+    /// change would lose it for every later join (c1 fix round 8, R2).
+    pub(super) fn snapshot_holds(&self, covers: u64) -> bool {
+        self.files_hold(covers)
+            && self.marks.hold().is_none_or(|seq| seq > covers)
+            && self.unapplied.iter().all(|(seq, _)| *seq > covers)
     }
 
     /// Where the document `id` keeps its file: at the list's place, as a kept copy when it is
@@ -497,10 +501,14 @@ impl WorkspaceChannel {
     /// "Receiving 7 of 20" while a join's documents arrive.
     /// Documents whose records wait for their files (queued or with the background writer).
     pub(super) fn waiting_documents(&self) -> usize {
-        let mut documents: std::collections::BTreeSet<[u8; 16]> =
-            self.handed.keys().copied().collect();
+        self.documents_waiting().len()
+    }
+
+    /// The documents whose records wait for their files.
+    pub(super) fn documents_waiting(&self) -> BTreeSet<[u8; 16]> {
+        let mut documents: BTreeSet<[u8; 16]> = self.handed.keys().copied().collect();
         documents.extend(self.background.iter().map(|item| item.document));
-        documents.len()
+        documents
     }
 
     /// The documents the list shows.

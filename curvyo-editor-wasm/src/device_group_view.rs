@@ -52,7 +52,8 @@ impl DeviceGroupGlue {
                 browser,
             );
             let (line, details) = if own {
-                self.refused_lines().unwrap_or_else(|| own_lines(facts))
+                self.refused_lines()
+                    .unwrap_or_else(|| own_lines(facts, self.list_state()))
             } else {
                 (seen.clone(), other_details(facts, &hex(&member.0), &seen))
             };
@@ -85,12 +86,8 @@ impl DeviceGroupGlue {
                 "removing": true,
             }));
         }
-        let workspaces: Vec<serde_json::Value> = self
-            .list
-            .workspaces()
-            .into_iter()
-            .map(|w| serde_json::json!({"id": hex(&w.id), "name": w.name, "on": w.on, "left": w.left}))
-            .collect();
+        let workspaces = self.workspace_rows();
+        let row_states = self.row_states(facts);
         let devices = participants.len().max(1);
         let renewals = facts.iter().filter(|f| f.rotate_pending).count();
         serde_json::json!({
@@ -108,6 +105,9 @@ impl DeviceGroupGlue {
             "frozen": self.client.keyring().is_some_and(Keyring::admin_set_restored),
             "count": texts::devices_count_text(devices),
             "workspaces": workspaces,
+            "rowStates": row_states,
+            "storage": storage_lines(facts),
+            "stateWord": self.state_word(),
             "renewal": if renewals > 0 { texts::key_renewal_pending_text(renewals) } else { String::new() },
             "alerts": alerts,
             "admin": self.is_admin(),
@@ -115,6 +115,84 @@ impl DeviceGroupGlue {
             "grace": self.cloud.grace_json(),
         })
         .to_string()
+    }
+
+    /// The devices list's workspaces as the page's rows read them, with their summaries
+    /// (`specs/yccg-cloud` c1): a row never gets a value the list does not have.
+    fn workspace_rows(&self) -> Vec<serde_json::Value> {
+        self.list
+            .workspaces()
+            .into_iter()
+            .map(|w| {
+                serde_json::json!({
+                    "id": hex(&w.id),
+                    "name": w.name,
+                    "on": w.on,
+                    "left": w.left,
+                    "summary": self.list.summary(&w.id).map(summary_json),
+                })
+            })
+            .collect()
+    }
+
+    /// The states that replace line 2 of a workspace row (`ux-notes.md` 18.3), by workspace id:
+    /// what the cloud refused (15.4) and an arrival in progress; normal syncing stays off the list.
+    fn row_states(&self, facts: &[DeviceFacts]) -> serde_json::Value {
+        let mut states = serde_json::Map::new();
+        for fact in facts {
+            match fact.state {
+                OwnState::Receiving { done, total } => {
+                    states.insert(
+                        fact.id.clone(),
+                        serde_json::json!({
+                            "text": texts::sync_state_text(texts::SyncState::Receiving(done, total)),
+                            "opens": false,
+                        }),
+                    );
+                }
+                // A room that refuses this device's writes: the row says so, and a press opens it.
+                OwnState::Full { .. } | OwnState::CannotStore { .. } => {
+                    states.insert(
+                        fact.id.clone(),
+                        serde_json::json!({
+                            "text": texts::sync_state_text(sync_state(fact.state)),
+                            "opens": true,
+                        }),
+                    );
+                }
+                _ => {}
+            }
+        }
+        if let Some((_, details)) = self.refused_lines() {
+            let word = details.first().and_then(|d| d.get("state")).cloned();
+            if let Some(word) = word {
+                for w in self
+                    .list
+                    .workspaces()
+                    .into_iter()
+                    .filter(|w| w.on && !w.left)
+                {
+                    states.insert(hex(&w.id), serde_json::json!({"text": word, "opens": true}));
+                }
+            }
+        }
+        serde_json::Value::Object(states)
+    }
+
+    /// The worst state of the group room as the cloud section's state line says it (`ux-notes.md`
+    /// 18.2): what the cloud refused, the deleted space, or "Offline"; empty when all is well.
+    fn state_word(&self) -> String {
+        if self.deleted {
+            return curvyo_ui_core::cloud_storage_text::DELETED_STATE.to_owned();
+        }
+        if let Some(access) = self.cloud.access() {
+            return access.word(self.cloud.who()).to_owned();
+        }
+        if self.online || self.removed {
+            String::new()
+        } else {
+            curvyo_ui_core::cloud_list_text::OFFLINE_WORD.to_owned()
+        }
     }
 
     /// Whether this device is an admin of the group.
@@ -193,8 +271,33 @@ impl DeviceGroupGlue {
     }
 }
 
+/// A workspace's summary as the rows read it: each value only when the list has it.
+fn summary_json(summary: curvyo_document_core::WorkspaceSummary) -> serde_json::Value {
+    serde_json::json!({
+        "modified": summary.modified.map(curvyo_document_core::UnixMillis::get),
+        "bytes": summary.bytes.map(|b| b.0),
+        "documents": summary.documents,
+    })
+}
+
+/// The full lines of 7.2 by workspace id, for every workspace room that has one (`ux-notes.md`
+/// 18.2 item 3): the line from 90 percent and the alert of a refused write.
+fn storage_lines(facts: &[DeviceFacts]) -> serde_json::Value {
+    let mut lines = serde_json::Map::new();
+    for fact in facts {
+        if !fact.storage_line.is_empty() || !fact.storage_alert.is_empty() {
+            lines.insert(
+                fact.id.clone(),
+                serde_json::json!({"line": fact.storage_line, "alert": fact.storage_alert}),
+            );
+        }
+    }
+    serde_json::Value::Object(lines)
+}
+
 /// Line 3 of the own row (the worst state wins) and its detail lines (`ux-notes.md` 5.2).
-fn own_lines(facts: &[DeviceFacts]) -> (String, Vec<serde_json::Value>) {
+/// `list`: the group room's own state while a devices-list change waits; it has no detail line.
+fn own_lines(facts: &[DeviceFacts], list: Option<OwnState>) -> (String, Vec<serde_json::Value>) {
     let details = facts
         .iter()
         .map(|f| serde_json::json!({"name": f.name, "state": texts::sync_state_text(sync_state(f.state))}))
@@ -202,6 +305,7 @@ fn own_lines(facts: &[DeviceFacts]) -> (String, Vec<serde_json::Value>) {
     let worst = facts
         .iter()
         .map(|f| f.state)
+        .chain(list)
         .max_by_key(|state| match state {
             OwnState::InSync => 0,
             OwnState::NotAdmin => 1,
@@ -209,6 +313,7 @@ fn own_lines(facts: &[DeviceFacts]) -> (String, Vec<serde_json::Value>) {
             OwnState::Syncing { .. } => 3,
             OwnState::Receiving { .. } => 4,
             OwnState::Offline { .. } => 5,
+            OwnState::Full { .. } | OwnState::CannotStore { .. } => 6,
         });
     let line = worst.map_or_else(String::new, |state| {
         texts::sync_state_text(sync_state(state))
@@ -243,6 +348,8 @@ fn sync_state(state: OwnState) -> texts::SyncState {
         OwnState::Receiving { done, total } => texts::SyncState::Receiving(done, total),
         OwnState::Answer => texts::SyncState::WaitingForAnswer,
         OwnState::NotAdmin => texts::SyncState::NotAdmin,
+        OwnState::Full { waiting } => texts::SyncState::Full(waiting),
+        OwnState::CannotStore { waiting } => texts::SyncState::CannotStore(waiting),
     }
 }
 

@@ -63,14 +63,14 @@ fn workspace_adoption_and_local_send_reject_profiled_documents() {
         Err(SessionError::UnsupportedDocument)
     );
     assert_eq!(
-        net.s(a).workspace_send_local(LEFT, &bytes, b"updates"),
+        net.s(a).workspace_send_unsent(LEFT, &bytes),
         Err(SessionError::UnsupportedDocument)
     );
 }
 
 #[test]
-fn workspace_local_send_checks_outgoing_updates_not_only_file() {
-    use curvyo_document_core::{AnchorId, NewAnchor, Point};
+fn workspace_unsent_send_checks_the_changes_past_the_acknowledged_version() {
+    use curvyo_document_core::{AnchorId, NewAnchor, Point, WorkspaceShareRecord};
     use curvyo_sync_core::SessionError;
     let document = Document::new(31);
     let path = document.create_path(
@@ -80,15 +80,19 @@ fn workspace_local_send_checks_outgoing_updates_not_only_file() {
         ],
         false,
     );
-    let file = pack(&document, "test").unwrap();
     let before = document.version();
     document
         .set_width_point(path, AnchorId::new(31, 3), 0.5, 2.0)
         .unwrap();
-    let outgoing = document.export_updates(&before).unwrap();
+    document.set_workspace_share(Some(WorkspaceShareRecord {
+        workspace: WORKSPACE,
+        document: LEFT,
+        synced_version: before,
+    }));
+    let file = pack(&document, "test").unwrap();
     let (mut net, a, _) = shared_workspace();
     assert_eq!(
-        net.s(a).workspace_send_local(LEFT, &file, &outgoing),
+        net.s(a).workspace_send_unsent(LEFT, &file),
         Err(SessionError::UnsupportedDocument)
     );
 }

@@ -8,10 +8,9 @@
 use std::collections::HashMap;
 
 use curvyo_document_core::{
-    Created, DeletedEntry, DiskOp, DiskState, DocumentVersion, EntryKind, ListEntry, ListError,
-    ListNodeId, ScannedDocument, WorkspaceShareRecord, document_name, pack, plan_disk, unpack,
+    Created, DeletedEntry, DiskOp, DiskState, EntryKind, ListEntry, ListError, ListNodeId,
+    ScannedDocument, document_name, plan_disk,
 };
-use curvyo_sync_core::{RecordKind, SessionError, encode_inner_record};
 
 use super::Session;
 use super::workspace_channel::DocumentPlace;
@@ -239,113 +238,6 @@ impl Session {
             self.sync_pump();
         }
         Some(answer)
-    }
-
-    /// A document joins the shared workspace as `document` (New, Duplicate, Add to workspace):
-    /// the file's bytes with `share.json` v2, and its whole state pushed as the first records of
-    /// its stream, so every member can build its file (criterion 35). Record it in the list
-    /// first ([`Session::workspace_list_edit`]): the list goes out before the document.
-    ///
-    /// # Errors
-    /// `Ended` without a shared workspace or for bytes that do not open.
-    pub fn workspace_adopt_document(
-        &mut self,
-        document: [u8; 16],
-        bytes: &[u8],
-    ) -> Result<Vec<u8>, SessionError> {
-        let workspace = self
-            .workspace_channel()
-            .ok_or(SessionError::Ended)?
-            .workspace;
-        let adopted = unpack(self.peer, bytes).map_err(|_| SessionError::Ended)?;
-        if adopted.has_extended_path_history() {
-            return Err(SessionError::UnsupportedDocument);
-        }
-        adopted.set_workspace_share(Some(WorkspaceShareRecord {
-            workspace,
-            document,
-            synced_version: adopted.version(),
-        }));
-        let updates = adopted
-            .export_updates(&DocumentVersion::never())
-            .map_err(|_| SessionError::Ended)?;
-        let pictures: Vec<Vec<u8>> = crate::background_writer::image_assets(&adopted)
-            .into_iter()
-            .filter_map(|hash| adopted.asset(&hash).map(|bytes| bytes.to_vec()))
-            .collect();
-        let out = pack(&adopted, super::APP_VERSION).map_err(|_| SessionError::Ended)?;
-        self.export_workspace_list();
-        let peer = self.peer;
-        let link = self.sync.as_mut().ok_or(SessionError::Ended)?;
-        for picture in pictures {
-            link.client.push(
-                RecordKind::Asset,
-                encode_inner_record(document, peer, &picture),
-            )?;
-        }
-        link.client.push(
-            RecordKind::Update,
-            encode_inner_record(document, peer, &updates),
-        )?;
-        self.sync_pump();
-        Ok(out)
-    }
-
-    /// Sends `outgoing`, the own changes of the workspace document `document` that the
-    /// background writer found in its `file` (criterion 14: a connected copy's offline edits,
-    /// also of documents never opened here), as records of its stream, with the pictures it
-    /// shows; returns the file marked synced up to them. A push queued while offline goes out
-    /// on the next connection; one still queued when the app closes is not sent again
-    /// **(Proposal)**.
-    ///
-    /// # Errors
-    /// `Ended` without a shared workspace or for a file that does not open; `TooLarge` and the
-    /// other push errors (the caller then writes the writer's file, which still says unsent).
-    pub fn workspace_send_local(
-        &mut self,
-        document: [u8; 16],
-        file: &[u8],
-        outgoing: &[u8],
-    ) -> Result<Vec<u8>, SessionError> {
-        let workspace = self
-            .workspace_channel()
-            .ok_or(SessionError::Ended)?
-            .workspace;
-        let opened = unpack(self.peer, file).map_err(|_| SessionError::Ended)?;
-        if opened.has_extended_path_history() {
-            return Err(SessionError::UnsupportedDocument);
-        }
-        let probe = unpack(self.peer.wrapping_add(1), file).map_err(|_| SessionError::Ended)?;
-        probe
-            .import_updates(outgoing)
-            .map_err(|_| SessionError::UnsupportedDocument)?;
-        if probe.has_extended_path_history() {
-            return Err(SessionError::UnsupportedDocument);
-        }
-        let pictures: Vec<Vec<u8>> = crate::background_writer::image_assets(&opened)
-            .into_iter()
-            .filter_map(|hash| opened.asset(&hash).map(|bytes| bytes.to_vec()))
-            .collect();
-        let peer = self.peer;
-        let link = self.sync.as_mut().ok_or(SessionError::Ended)?;
-        for picture in pictures {
-            link.client.push(
-                RecordKind::Asset,
-                encode_inner_record(document, peer, &picture),
-            )?;
-        }
-        link.client.push(
-            RecordKind::Update,
-            encode_inner_record(document, peer, outgoing),
-        )?;
-        opened.set_workspace_share(Some(WorkspaceShareRecord {
-            workspace,
-            document,
-            synced_version: opened.version(),
-        }));
-        let out = pack(&opened, super::APP_VERSION).map_err(|_| SessionError::Ended)?;
-        self.sync_pump();
-        Ok(out)
     }
 
     /// Where the workspace document `document` keeps its file, `None` when the list does not

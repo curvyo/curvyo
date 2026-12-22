@@ -83,7 +83,12 @@ impl Session {
             .filter(|p| !is_code(p) && p["online"].as_bool() == Some(true))
             .count();
         let join = join_json(link);
-        let workspace = workspace_json(link, counted, state, is_admin, &participants);
+        let sync = WorkspaceSync {
+            waiting: self.workspace_waiting(),
+            settled: self.workspace_settled(),
+            syncing: self.syncing_progress(),
+        };
+        let workspace = workspace_json(link, counted, state, is_admin, &participants, &sync);
         let people = people_json(link, &participants, &is_code);
         let blocked = super::sync_storage::blocked_state(link);
         json!({
@@ -112,7 +117,7 @@ impl Session {
             "deleted": super::sync_storage::deleted_json(link),
             "access": link.cloud.access_json(
                 link.workspace.as_ref().map(|c| c.name.as_str()),
-                link.client.waiting(),
+                super::sync_storage::waiting_count(link),
             ),
             "grace": link.cloud.grace_json(),
         })
@@ -291,6 +296,13 @@ fn people_json(link: &SyncLink, rows: &[Value], is_code: &dyn Fn(&Value) -> bool
     Value::Array(people)
 }
 
+/// The one sync state of a workspace link (`workspace_state`), for its view.
+struct WorkspaceSync {
+    waiting: usize,
+    settled: bool,
+    syncing: (usize, usize),
+}
+
 /// The shared workspace as the Share tab's Workspace block and the File tab's header line show
 /// it (`specs/0095-workspace` `ux-notes.md` sections 2.1, 4 and 9); `None` for a document
 /// shared on its own.
@@ -300,15 +312,39 @@ fn workspace_json(
     state: curvyo_ui_core::share_text::ConnectionState,
     is_admin: bool,
     rows: &[Value],
+    sync: &WorkspaceSync,
 ) -> Option<Value> {
+    use curvyo_ui_core::devices_text::{SyncState, sync_state_text};
     use curvyo_ui_core::workspace_share_text::{shared_header_line, shared_through_text};
     let channel = link.workspace.as_ref()?;
     let receiving = channel.receiving();
+    // Offline with changes waiting says how many (0096 ux-notes 5.1; c1 UX pass 1, finding 14):
+    // documents with changes the room has not acknowledged (note 2026-12-17, S7).
+    let waiting = sync.waiting;
+    let offline_waiting = matches!(
+        state,
+        curvyo_ui_core::share_text::ConnectionState::Offline
+            | curvyo_ui_core::share_text::ConnectionState::NotConnected
+    ) && receiving.is_none()
+        && waiting > 0;
     Some(json!({
         "id": super::sync::hex(&channel.workspace),
         "name": channel.name,
-        "headerLine": super::sync_storage::blocked_state(link)
-            .map_or_else(|| shared_header_line(people, state, receiving), |b| b.word),
+        "headerLine": super::sync_storage::blocked_state(link).map_or_else(
+            || {
+                if offline_waiting {
+                    curvyo_ui_core::devices_text::sync_state_text(
+                        curvyo_ui_core::devices_text::SyncState::Offline(waiting),
+                    )
+                } else {
+                    shared_header_line(people, state, receiving)
+                }
+            },
+            |b| b.word,
+        ),
+        // "Synced" only when settled; the words while not (`syncingLine`).
+        "settled": sync.settled,
+        "syncingLine": sync_state_text(SyncState::Syncing(sync.syncing.0, sync.syncing.1)),
         "receiving": receiving.map(|(done, total)| {
             curvyo_ui_core::workspace_share_text::receiving_text(done, total)
         }),

@@ -69,13 +69,30 @@ impl WasmWorkspaceShare {
     }
 
     /// Adds a scanned document under the fresh id `document` (16 bytes): empty when added, else
-    /// `width-profile`, `unreadable` or `name`.
+    /// `width-profile`, `unreadable` or `name`. It gets no registers (its first save writes them).
     pub fn add_document(&mut self, path: &str, bytes: &[u8], document: &[u8]) -> String {
+        self.add(path, bytes, document, false)
+    }
+
+    /// Adds a document made for this share now (New workspace's "Untitled"), with its registers;
+    /// the answers are [`Self::add_document`]'s.
+    pub fn add_new_document(&mut self, path: &str, bytes: &[u8], document: &[u8]) -> String {
+        self.add(path, bytes, document, true)
+    }
+}
+
+impl WasmWorkspaceShare {
+    fn add(&mut self, path: &str, bytes: &[u8], document: &[u8], new: bool) -> String {
         let (Some(builder), Ok(document)) = (self.builder.as_mut(), document.try_into()) else {
             return "unreadable".to_owned();
         };
         let path = path_of(path);
-        match builder.add_document(&path, bytes, document) {
+        let added = if new {
+            builder.add_new_document(&path, bytes, document)
+        } else {
+            builder.add_document(&path, bytes, document)
+        };
+        match added {
             Ok(()) => String::new(),
             Err(reason) => {
                 let name = path
@@ -96,7 +113,10 @@ impl WasmWorkspaceShare {
             }
         }
     }
+}
 
+#[wasm_bindgen]
+impl WasmWorkspaceShare {
     /// The documents added so far.
     #[must_use]
     pub fn document_count(&self) -> usize {
@@ -374,6 +394,7 @@ impl WasmSession {
                 BackgroundKind::Update => "update",
                 BackgroundKind::Asset => "asset",
                 BackgroundKind::Container => "container",
+                BackgroundKind::Sent => "sent",
             }
             .to_owned(),
             bytes: item.bytes,
@@ -391,6 +412,22 @@ impl WasmSession {
         if let Some(id) = unhex::<16>(document) {
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
             self.session.background_written(id, through.max(0.0) as u64);
+        }
+    }
+
+    /// What the background writer gave for `document`'s (hex) file was not written into it: its
+    /// records are handed out again (c1 fix round 13).
+    pub fn background_unwritten(&mut self, document: &str) {
+        if let Some(id) = unhex::<16>(document) {
+            self.session.background_unwritten(id);
+        }
+    }
+
+    /// The background writer could not write `document`'s (hex) records into its file: the
+    /// room is fetched again (c1 fix round 7).
+    pub fn background_write_failed(&mut self, document: &str) {
+        if let Some(id) = unhex::<16>(document) {
+            self.session.background_write_failed(id);
         }
     }
 

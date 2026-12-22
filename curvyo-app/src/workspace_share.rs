@@ -81,13 +81,31 @@ pub(crate) fn marker_of(
         .map_err(|error| error_code(&error))
 }
 
-/// Writes the marker share files of the open workspace or the synced workspace `workspace`.
+/// The room a marker's `share.json` names, `None` when it names none.
+fn marker_room(share_json: &[u8]) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_slice(share_json).ok()?;
+    value.get("room")?.as_str().map(str::to_owned)
+}
+
+/// Writes the marker share files of the open workspace or the synced workspace `workspace`. A
+/// marker naming another room than the folder's own marker is refused (`foreign`): a write queued
+/// for a workspace that was left never lands in the one opened since (`specs/yccg-cloud` c1 fix
+/// round 8, architect review 3 R4).
 pub(crate) fn write_marker(
     state: &AppState,
     workspace: Option<&str>,
     marker: MarkerPayload,
 ) -> Result<(), String> {
     let root = root_of(state, workspace)?;
+    let existing = curvyo_storage_io::read_marker_share(&root)
+        .ok()
+        .flatten()
+        .and_then(|share| marker_room(&share.share_json));
+    if let (Some(existing), Some(given)) = (existing, marker_room(&marker.share_json))
+        && existing != given
+    {
+        return Err("foreign".to_owned());
+    }
     curvyo_storage_io::write_marker_share(
         &root,
         &MarkerShare {
@@ -357,6 +375,27 @@ mod tests {
         assert_eq!(marker_of(&state, None), Ok(Some(marker)));
     }
 
+    /// c1 fix round 8, R4: a marker of another room never goes into a folder whose marker names
+    /// its own room; the same room's marker is written.
+    #[test]
+    fn a_marker_of_another_room_is_refused() {
+        let work = tempfile::tempdir().unwrap();
+        let state = AppState::default();
+        open_root(&state, None, work.path());
+        let marker = |room: &str| MarkerPayload {
+            share_json: format!("{{\"room\":\"{room}\",\"server_seq\":3}}").into_bytes(),
+            keyring_log: vec![1],
+            list: vec![2],
+        };
+        write_marker(&state, None, marker(&"aa".repeat(16))).unwrap();
+        assert_eq!(
+            write_marker(&state, None, marker(&"bb".repeat(16))),
+            Err("foreign".to_owned())
+        );
+        assert_eq!(marker_of(&state, None), Ok(Some(marker(&"aa".repeat(16)))));
+        write_marker(&state, None, marker(&"aa".repeat(16))).unwrap();
+    }
+
     /// Criterion 27: a refused folder is not kept; an accepted one becomes the open workspace
     /// with the link's id once the join starts.
     #[test]
@@ -378,7 +417,7 @@ mod tests {
         ));
         let answer = start_joined(&state, None, &"57".repeat(16));
         assert!(
-            matches!(&answer, WorkspaceAnswer::Opened { name, entries } if name == "Box job" && entries.is_empty()),
+            matches!(&answer, WorkspaceAnswer::Opened { name, entries, id } if name == "Box job" && entries.is_empty() && *id == "57".repeat(16)),
             "{answer:?}"
         );
         assert_eq!(state.workspace().as_deref(), Some(folder.as_path()));

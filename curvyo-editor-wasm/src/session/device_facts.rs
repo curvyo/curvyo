@@ -19,7 +19,8 @@ pub enum OwnState {
     /// Current.
     #[default]
     InSync,
-    /// Documents with records not yet in their files: done of total.
+    /// Online and not settled (changes waiting for an answer, a sweep or records not yet in
+    /// their files): done of total documents.
     Syncing {
         /// Documents without waiting records.
         done: usize,
@@ -28,7 +29,7 @@ pub enum OwnState {
     },
     /// Not connected; changes not yet acknowledged.
     Offline {
-        /// Pushes waiting for the relay.
+        /// Documents with changes the room has not acknowledged (the list counts as one).
         waiting: usize,
     },
     /// The first copy arriving: done of total documents.
@@ -42,6 +43,17 @@ pub enum OwnState {
     Answer,
     /// Devices are due here and this device is not an admin (criteria 17, 26).
     NotAdmin,
+    /// The server refuses this device's writes as full; they wait on this device
+    /// (`specs/yccg-cloud` c1 criterion 58).
+    Full {
+        /// Documents with changes the room has not acknowledged (the list counts as one).
+        waiting: usize,
+    },
+    /// The server cannot store this device's writes now.
+    CannotStore {
+        /// Documents with changes the room has not acknowledged (the list counts as one).
+        waiting: usize,
+    },
 }
 
 /// One synced workspace's facts; member ids are hex. The page gathers them from each
@@ -65,6 +77,12 @@ pub struct DeviceFacts {
     pub pending_removes: Vec<String>,
     /// A key a departed device holds is not renewed yet (criterion 27).
     pub rotate_pending: bool,
+    /// The line from 90 percent of the room's quota ("Box job is almost full on the server: ..."),
+    /// empty when it does not apply.
+    pub storage_line: String,
+    /// The alert of a refused write ("Box job is full on the server (2 GB). ..."), empty when
+    /// the room takes writes.
+    pub storage_alert: String,
 }
 
 impl Session {
@@ -104,26 +122,14 @@ impl Session {
                 }
             }
         }
-        facts.state = if let Some((done, total)) = channel.receiving() {
-            OwnState::Receiving { done, total }
-        } else if needs_admin {
-            OwnState::NotAdmin
-        } else if !link.online {
-            OwnState::Offline {
-                waiting: link.pushed.len() + channel.list_pushed.len(),
-            }
-        } else {
-            let waiting = channel.waiting_documents();
-            if waiting == 0 {
-                OwnState::InSync
-            } else {
-                let total = channel.document_count().max(waiting);
-                OwnState::Syncing {
-                    done: total - waiting,
-                    total,
-                }
-            }
-        };
+        let storage = super::sync_storage::storage_json(link, &channel.name);
+        for (field, key) in [
+            (&mut facts.storage_line, "line"),
+            (&mut facts.storage_alert, "alert"),
+        ] {
+            storage[key].as_str().unwrap_or_default().clone_into(field);
+        }
+        facts.state = self.own_state(needs_admin);
         Some(facts)
     }
 }

@@ -105,6 +105,11 @@ impl CloudAccess {
         self.access
     }
 
+    /// A grace runs on a device the cloud has not refused yet (`Grace{end}`).
+    pub(crate) fn grace_running(&self) -> bool {
+        self.grace_end != 0 && self.access.is_none()
+    }
+
     /// Who the device is to the cloud.
     pub(crate) fn who(&self) -> Who {
         self.who
