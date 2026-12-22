@@ -62,15 +62,15 @@ pub(crate) async fn start(
 }
 
 /// The throttle, the provider's discovery, a transaction and the URL of a sign-in that is `intent`
-/// for; `replaces` is the session the new one replaces. A deletion's request asks the provider for
-/// a fresh sign-in (`prompt=login`, `max_age=0`, see `oidc.rs`).
+/// for; `session` is the one the browser holds, which a sign-in replaces. A deletion's request asks
+/// the provider for a fresh sign-in (`prompt=login`, `max_age=0`, see `oidc.rs`).
 pub(crate) async fn begin(
     state: &AppState,
     source: IpAddr,
-    (provider, replaces): (ProviderId, Option<TokenHash>),
+    (provider, session): (ProviderId, Option<TokenHash>),
     intent: Intent,
 ) -> Response {
-    match prepare(state, source, (provider, replaces), intent).await {
+    match prepare(state, source, (provider, session), intent).await {
         Ok((location, id_text)) => with_cookies(
             json(StatusCode::OK, &json!({ "location": location })),
             &[cookies::transaction_set(&id_text)],
@@ -95,7 +95,7 @@ pub(crate) enum Stop {
 pub(crate) async fn prepare(
     state: &AppState,
     source: IpAddr,
-    (provider, replaces): (ProviderId, Option<TokenHash>),
+    (provider, session): (ProviderId, Option<TokenHash>),
     intent: Intent,
 ) -> Result<(String, String), Stop> {
     match ask(state, |reply| Message::Start { source, reply }).await {
@@ -106,7 +106,7 @@ pub(crate) async fn prepare(
     let Some(ready) = state.oidc.ready(&provider, Look::Recheck).await else {
         return Err(Stop::Unreachable);
     };
-    let Some((id, transaction)) = new_transaction(provider, replaces, intent) else {
+    let Some((id, transaction)) = new_transaction(provider, session, intent) else {
         return Err(Stop::Busy);
     };
     let location = ready.authorization_url(&transaction);
@@ -147,7 +147,7 @@ fn unavailable() -> Response {
 /// A transaction under a fresh id, every secret from the server's own entropy.
 fn new_transaction(
     provider: ProviderId,
-    replaces: Option<TokenHash>,
+    session: Option<TokenHash>,
     intent: Intent,
 ) -> Option<(Secret, Transaction)> {
     let id = Secret(entropy::bytes()?);
@@ -157,7 +157,7 @@ fn new_transaction(
         nonce: Secret(entropy::bytes()?),
         verifier: Secret(entropy::bytes()?),
         created: clock::now(),
-        replaces,
+        session,
         intent,
     };
     Some((id, transaction))
@@ -271,7 +271,7 @@ async fn finish(
     transaction: Transaction,
 ) -> (Outcome, Option<Secret>) {
     let provider = transaction.provider.clone();
-    let replaces = transaction.replaces;
+    let replaces = transaction.session;
     let intent = transaction.intent;
     let Some(ready) = state.oidc.ready(&provider, Look::Cached).await else {
         fail(state, source, &provider, Failure::ProviderError, false).await;

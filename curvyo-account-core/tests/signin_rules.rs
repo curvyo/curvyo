@@ -35,7 +35,7 @@ fn transaction(created: UnixTime) -> Transaction {
         nonce: secret(2),
         verifier: secret(3),
         created,
-        replaces: None,
+        session: None,
         intent: Intent::SignIn,
     }
 }

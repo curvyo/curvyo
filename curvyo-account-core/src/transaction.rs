@@ -64,8 +64,8 @@ pub struct Transaction {
     pub verifier: Secret,
     /// When it was started.
     pub created: UnixTime,
-    /// The session the browser held when it started the sign-in; it ends when the new one is stored.
-    pub replaces: Option<TokenHash>,
+    /// The session the browser held when it started the sign-in; it ends when a new one is stored.
+    pub session: Option<TokenHash>,
     /// What the sign-in is for.
     pub intent: Intent,
 }
