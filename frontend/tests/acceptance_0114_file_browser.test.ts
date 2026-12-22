@@ -401,8 +401,8 @@ const clickMask = (s: S, label: string) =>
   s.evaluate(`[...document.querySelectorAll('${BAR} [role=radiogroup][aria-label=Mask] [role=radio]')].find((r) => r.textContent.trim() === ${JSON.stringify(label)}).click()`);
 const imageRow = (name: string) => `[role=row][aria-label="${name}, image"]`;
 const traceOnSelected = async (s: S) => {
-  await waitFor("Trace offered", async () => ((await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].some((b) => b.textContent === 'Trace')`)) ? true : null), 10_000);
-  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace').click()`);
+  await waitFor("Trace offered", async () => ((await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].some((b) => b.getAttribute('aria-label') === 'Trace')`)) ? true : null), 10_000);
+  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace').click()`);
   await waitFor("the Trace bar", async () => ((await s.evaluate(`!!document.querySelector('${BAR}')`)) ? true : null));
   await sleep(1000);
   await setAdvanced(s, true);

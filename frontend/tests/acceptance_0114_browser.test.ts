@@ -377,7 +377,7 @@ async function drawRegion(s: S, from: [number, number], to: [number, number]) {
   await sleep(600);
 }
 const openTrace = async (s: S) => {
-  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace').click()`);
+  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace').click()`);
   await waitFor("the Trace bar", async () => ((await s.evaluate(`!!document.querySelector('${BAR}')`)) ? true : null));
   await sleep(800);
 };

@@ -239,7 +239,7 @@ test("0025 in Chromium: Trace button, preview status, Create paths, undo, key I"
     // Criterion 1: the Trace button, last in the Select bar, with its tooltip text.
     const lastButton = (await s.evaluate(`(() => { const bar = document.querySelector('[data-context-bar]'); const b = [...bar.querySelectorAll('button')].at(-1); return b ? b.textContent : ''; })()`)) as string;
     assert.equal(lastButton, "Trace");
-    await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace').click()`);
+    await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace').click()`);
 
     // Criteria 2, 4, 11, 71 and `specs/0089` UX notes §24.5: the Trace bar with its groups; the
     // counts from the worker are never drawn, the one hidden status region says them.
@@ -330,7 +330,7 @@ test("0025 in Chromium at 800x600: no Trace bar control passes the bar's right e
     await s.tab("Layers");
     await s.choose("[data-import-button]", logo);
     await waitFor("the image row", async () => ((await s.layerRows()).some((r) => r?.includes("logo.png")) ? true : null));
-    await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace').click()`);
+    await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace').click()`);
     await waitFor("the Trace bar", async () => ((await s.evaluate(`!!document.querySelector('[role=toolbar][aria-label=Trace] [aria-label="More trace options"]')`)) ? true : null));
     await s.evaluate(`[...document.querySelectorAll('[role=toolbar][aria-label=Trace] button')].find((b) => b.getAttribute('aria-label') === 'More trace options').click()`);
     await waitFor("the trace counts", async () => ((await s.evaluate(`/path/.test(document.querySelector('[role=toolbar][aria-label=Trace] [data-trace-hidden-status]')?.textContent ?? '')`)) ? true : null), 30_000);

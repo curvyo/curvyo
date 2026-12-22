@@ -331,7 +331,7 @@ async function openOn(s: S, name: string, png: Buffer) {
   const before = (await s.layerRows()).length;
   await s.choose("[data-import-button]", file);
   await waitFor("the image row", async () => ((await s.layerRows()).length > before ? true : null));
-  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace').click()`);
+  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace').click()`);
   await waitFor("the Trace bar", async () => ((await s.evaluate(`!!document.querySelector('${BAR}')`)) ? true : null));
   // `0089` ux-notes §22.3 (2026-10-31): the analysis row is the first row of the Advanced block; open it.
   await s.evaluate(`(() => { const b = document.querySelector('${BAR} button[aria-expanded][aria-controls]'); if (b && b.getAttribute('aria-expanded') === 'false') b.click(); })()`);
@@ -420,7 +420,7 @@ async function importAnother(s: S, name: string, png: Buffer) {
   await s.choose("[data-import-button]", file);
   await waitFor(`the ${name} row`, async () => ((await s.layerRows()).some((r) => r?.includes(name)) ? true : null));
   if (!(await s.evaluate(`!!document.querySelector('${BAR}')`))) {
-    await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace').click()`);
+    await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace').click()`);
   }
   await waitFor("the Trace bar", async () => ((await s.evaluate(`!!document.querySelector('${BAR}')`)) ? true : null));
 }

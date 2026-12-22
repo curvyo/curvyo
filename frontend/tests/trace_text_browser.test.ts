@@ -165,7 +165,7 @@ async function openTrace(s: S, file: string) {
   await s.choose("[data-import-button]", file);
   await waitFor("the image row", async () => ((await s.layerRows()).some((r) => r?.includes(path.basename(file))) ? true : null));
   await sleep(500);
-  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace')?.click()`);
+  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace')?.click()`);
   await waitFor("the Trace bar", async () => ((await s.evaluate(`!!document.querySelector('${BAR}')`)) ? true : null), 20_000).catch(async (error: unknown) => {
     throw new Error(`${String(error)}: rows ${JSON.stringify(await s.layerRows())}; buttons ${String(await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].map((b) => b.textContent).join('|')`))}`);
   });
@@ -231,7 +231,7 @@ test("0091 slice 1 in Chromium: the switch, reading text offline, the text above
     await s.key("z", 90, 2);
     await waitFor("undo", async () => (JSON.stringify(await s.layerRows()) === JSON.stringify(["rotated.png, image"]) ? true : null));
     // Criteria 12 and 17: off is remembered, and a fresh page with it off fetches no weights.
-    await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace').click()`);
+    await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace').click()`);
     await waitFor("the Trace bar", async () => ((await s.evaluate(`!!document.querySelector('${BAR}')`)) ? true : null));
     await openAdvanced(s);
     await s.evaluate(`document.querySelector('${BAR} [aria-label="Recognise text"]').click()`);
@@ -274,7 +274,7 @@ test("0091 slice 1 in Chromium: reading and fitting the poster keeps the main th
     await waitFor("the image row", async () => ((await s.layerRows()).some((r) => r?.includes("poster.png")) ? true : null));
     // Main-thread tasks over 50 ms (0025 criterion 58) from opening Trace to the fitted preview.
     await s.evaluate(`(() => { window.__long = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push(e.duration); }).observe({ type: 'longtask' }); })()`);
-    await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace')?.click()`);
+    await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace')?.click()`);
     // Recognise text is off by default (criterion 17): turned on, which starts the job.
     await waitFor("the Trace bar", async () => ((await s.evaluate(`!!document.querySelector('${BAR}')`)) ? true : null));
     await waitFor("the first preview", async () => ((await s.evaluate(`!!document.querySelector('${BAR} [data-trace-slot=none]')`)) ? true : null), 180_000);

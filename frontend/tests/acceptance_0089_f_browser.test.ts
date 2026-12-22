@@ -205,7 +205,7 @@ async function openTrace(s: S, file: string, width: number, height: number) {
   await s.tab("Layers");
   await s.choose("[data-import-button]", file);
   await waitFor("the image row", async () => ((await s.layerRows()).some((r) => r?.includes(path.basename(file))) ? true : null));
-  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace').click()`);
+  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace').click()`);
   await waitFor("the Trace bar", async () => ((await s.evaluate(`!!document.querySelector('${BAR} [aria-label="More trace options"]')`)) ? true : null));
   await sleep(1200);
 }
@@ -292,7 +292,7 @@ test("0089 F in Chromium: the analysis applies to a new image, Custom after an e
     await s.choose("[data-import-button]", blocks);
     await waitFor("the second image row", async () => ((await s.layerRows()).some((r) => r?.includes("blocks.png")) ? true : null));
     if (!(await s.evaluate(`!!document.querySelector('${BAR}')`))) {
-      await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace').click()`);
+      await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace').click()`);
     }
     await waitFor("the second analysis", async () => ((await methodLabel(s)) === "Brightness" && (await rowState(s)) === "auto" ? true : null));
     assert.match(await line(s), / · automatic Threshold$/);

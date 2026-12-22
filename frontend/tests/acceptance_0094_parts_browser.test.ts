@@ -404,7 +404,7 @@ const CLEAR = `${BAR} button[aria-label="Clear mask"]`;
 const pressedState = async (s: S) => (await s.evaluate(`document.querySelector('${RECT}')?.getAttribute('aria-pressed') ?? 'absent'`)) as string;
 const traceRows = async (s: S) => (await s.layerRows()).filter((r) => r?.startsWith("Trace of")).length;
 const openTrace = async (s: S) => {
-  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.textContent === 'Trace').click()`);
+  await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace').click()`);
   await waitFor("the Trace bar", async () => ((await s.evaluate(`!!document.querySelector('${BAR}')`)) ? true : null));
   await sleep(800);
 };
@@ -423,7 +423,7 @@ async function pickSetup(s: S) {
   const box = await pictureBox(s);
   const w = box.x1 - box.x0;
   const h = box.y1 - box.y0;
-  await waitFor("the picture alone selected", async () => ((await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].some((b) => b.textContent === 'Trace')`)) ? true : null), 10_000);
+  await waitFor("the picture alone selected", async () => ((await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].some((b) => b.getAttribute('aria-label') === 'Trace')`)) ? true : null), 10_000);
   await openTrace(s);
   await setAdvanced(s, true);
   // The bar's height changes with Multicolour: where a region may start is read when it is drawn.
