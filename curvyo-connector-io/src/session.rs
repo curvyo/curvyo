@@ -466,7 +466,7 @@ impl Session {
             Message::ListPorts => send(
                 socket,
                 Message::Ports {
-                    paths: crate::ports::list_ports(std::path::Path::new("/dev")),
+                    paths: self.hub.ports(),
                 },
             ),
             Message::Hello { .. } | Message::Pair { .. } => send(

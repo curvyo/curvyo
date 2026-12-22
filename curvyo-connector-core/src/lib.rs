@@ -24,6 +24,7 @@ pub mod facts;
 mod file_catalogue;
 mod file_model;
 mod fire_test;
+mod fixed_machine;
 mod focus;
 mod frame_text;
 pub mod gcode_line;
@@ -43,6 +44,7 @@ mod jog_end;
 mod jog_entry;
 mod jog_gamepad;
 mod launch;
+mod local_settings;
 mod machine;
 mod message;
 mod millimetres;
@@ -60,6 +62,7 @@ mod settings_source;
 mod settings_table;
 mod settings_text;
 mod settings_units;
+mod setup_form;
 pub mod smoothie_config;
 mod test_pattern;
 pub mod virtual_grbl;
@@ -88,6 +91,7 @@ pub use fire_test::{
     FireOutcome, FireRefusal, MAX_DWELL_MS, MIN_DWELL_MS, STATUS_FRESH, StateFacts, WireFacts,
     fire_lines, fire_state_refusal, fire_wire_refusal,
 };
+pub use fixed_machine::{FIXED_REASON, identity_change};
 pub use focus::{
     ARRIVED, MAX_TARGET, PULSE_GRACE, Pulse, PulseLength, PulsePower, arrived, clamp_target,
 };
@@ -123,11 +127,11 @@ pub use jog_entry::{
 };
 pub use jog_gamepad::{DEADZONE_RANGE, DEFAULT_DEADZONE, Mapping, StepButton, XyFrom, ZFrom};
 pub use launch::{
-    APPLIES_AT_NEXT_START, Child, DEFAULT_LISTEN_PORT, FALLBACK_NAME, Failure, LocalSettings,
-    LocalStatus, Look, NOT_RUNNING, NetworkMachine, Observed, Probe, STARTING, STOPPING,
-    SettingsIssue, StartStep, WAIT_SECONDS, decide, decide_start, file_name_for, local_address,
-    sidecar_args,
+    APPLIES_AT_NEXT_START, Child, DEFAULT_LISTEN_PORT, FALLBACK_NAME, Failure, LocalStatus, Look,
+    NOT_RUNNING, Observed, Probe, STARTING, STOPPING, StartStep, WAIT_SECONDS, decide,
+    decide_start, file_name_for, local_address, sidecar_args,
 };
+pub use local_settings::{LocalSettings, NetworkMachine, SettingsIssue};
 pub use machine::HookDisarmCause;
 pub use machine::{
     Confirmation, Confirms, ControllerCommand, EntryKind, Event, ListLog, Machine, Options, Output,
@@ -176,6 +180,10 @@ pub use settings_table::{
 };
 pub use settings_text::{Change, ReadText, WriteRows, diff, read_text, write_rows, write_text};
 pub use settings_units::{AxisMask, Microseconds, Milliseconds, Rpm, SettingValue, StepsPerMm};
+pub use setup_form::{
+    OWNER_NEEDED, ReadOnlyCause, SET_WITH_CTL, SetupAccess, Viewer, edits_controller, fixed_line,
+    frozen_rows, other_kind_rows, setup_access, with_commas,
+};
 pub use test_pattern::{PatternAxes, test_pattern};
 /// The id type of jobs and frames, so callers need no `uuid` dependency of their own.
 pub use uuid::Uuid;

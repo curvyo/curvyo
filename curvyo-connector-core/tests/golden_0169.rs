@@ -73,6 +73,7 @@ fn the_new_keys_match_their_golden_and_every_default_is_left_out() {
         addons: Vec::new(),
         locks: std::collections::BTreeMap::new(),
         inputs: Vec::new(),
+        fixed: false,
     };
     let golden = fixture("config/connector_grbl_0169.json");
     assert_eq!(serde_json::to_string(&config).unwrap(), golden);

@@ -2,8 +2,10 @@
 //! controller, the mode, the pairing code, the paired clients and the fan-out of status messages.
 
 mod addons;
+mod change_rules;
 mod exit;
 mod fire;
+mod fixed;
 mod jog_arm;
 mod journal;
 mod link;
@@ -293,6 +295,8 @@ pub struct Hub {
     jog_holder: Mutex<Option<u64>>,
     settings: HubSettings,
     exit: Mutex<Option<Sender<ExitReason>>>,
+    /// The folder `ListPorts` reads device names from (`/dev`; the tests give another).
+    ports_dir: Mutex<PathBuf>,
 }
 
 /// A refused owner or setup call: the code and the sentence of its `Error`.
@@ -421,6 +425,7 @@ impl Hub {
             jog_holder: Mutex::new(None),
             settings,
             exit: Mutex::new(None),
+            ports_dir: Mutex::new(PathBuf::from("/dev")),
         };
         hub.log_restore(&loaded);
         hub.log_service_restore(service.dropped.as_deref());

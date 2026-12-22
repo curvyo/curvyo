@@ -10,6 +10,7 @@ mod audit;
 mod connect;
 mod context;
 mod error;
+mod fixed;
 mod gcode_read;
 mod goto;
 mod hook;
@@ -99,6 +100,7 @@ fn dispatch(command: &Command, ctx: &mut Context) -> Result<(String, Option<CtlE
         Command::Points { connector, verb } => points::points(ctx, connector.as_deref(), verb)?,
         Command::Goto { connector, typed } => goto::goto(ctx, connector.as_deref(), *typed)?,
         Command::Hook { connector, verb } => done(hook::hook(ctx, connector.as_deref(), verb)?),
+        Command::Fixed { connector, on } => done(fixed::fixed(ctx, connector.as_deref(), *on)?),
         Command::Jog { connector, verb } => done(jog::jog(ctx, connector.as_deref(), *verb)?),
         Command::Settings {
             connector,

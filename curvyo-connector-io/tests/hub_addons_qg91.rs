@@ -110,6 +110,7 @@ fn rig(hook: &str) -> Rig {
         }],
         locks: std::collections::BTreeMap::new(),
         inputs: Vec::new(),
+        fixed: false,
     };
     hub.set_mode(HubMode::Configured(Box::new(config)));
     hub.set_hooks(HookFolders::only(hooks.path(), dir.path()).unwrap(), LIMIT);

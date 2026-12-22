@@ -1,0 +1,10 @@
+format = 10
+name = "Mill 1"
+fixed = true
+
+[controller]
+kind = "grbl-serial"
+port = "/dev/ttyUSB0"
+baud = 250000
+spindle = true
+homing_timeout_s = 300

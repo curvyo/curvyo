@@ -61,6 +61,9 @@ Go to position (owner):
   goto [--x <mm>] [--y <mm>] [--z <mm>]
                                      move the head to work coordinates
 
+Machine identity (owner, on the connector's host only):
+  fixed on|off                       fix it to this machine, or lift it
+
 Jog device at the connector (owner):
   hook add <name> [--arg <n>]...     enable an installed input hook by name
   hook remove <id>                   remove it; its token stops working
@@ -92,7 +95,7 @@ pub struct CommandHelp {
 }
 
 /// Every command's own help.
-pub const COMMANDS: [CommandHelp; 24] = [
+pub const COMMANDS: [CommandHelp; 25] = [
     CommandHelp {
         name: "analyse",
         usage: "Usage: curvyoctl analyse <file> [--accel <x>,<y>] [--rapid <mm/min>]",
@@ -250,6 +253,15 @@ pub const COMMANDS: [CommandHelp; 24] = [
             "disarm   stop it moving the machine (owner)",
             "status   armed or not, and how long it stays armed (owner)",
             "--connector <name>   a name from this computer's list",
+        ],
+    },
+    CommandHelp {
+        name: "fixed",
+        usage: "Usage: curvyoctl fixed on|off [<connector>]",
+        sentence: "Fix the connector to this machine, or lift it; on its own computer only.",
+        options: &[
+            "on    name, Laser or Mill, connection and baud rate stay as they are",
+            "off   lift it",
         ],
     },
     CommandHelp {

@@ -62,11 +62,13 @@ pub struct ServiceConfig {
     pub hooks: Option<(crate::hooks::HookFolders, Duration)>,
 }
 
-/// The limits of a service connector.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The limits of a service connector and the folder its port list is read from.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerTiming {
     /// How long maintenance mode takes `ApplyConfig` (30 minutes).
     pub maintenance_window: Duration,
+    /// The folder `ListPorts` reads device names from (`/dev`; a test gives a folder of its own).
+    pub ports_dir: PathBuf,
     /// The GRBL controller's limits.
     pub serial: Timing,
 }
@@ -75,6 +77,7 @@ impl Default for ServerTiming {
     fn default() -> Self {
         Self {
             maintenance_window: WINDOW,
+            ports_dir: PathBuf::from("/dev"),
             serial: Timing::default(),
         }
     }
@@ -220,6 +223,7 @@ impl RunningServer {
             HubMode::Configured(config) if config.advertise => Some(config.name.clone()),
             _ => None,
         };
+        let ports_dir = service.timing.ports_dir.clone();
         let server = Self::start_with(
             &identity,
             Start {
@@ -232,6 +236,7 @@ impl RunningServer {
                 state_dir: dir,
             },
         )?;
+        server.hub.set_ports_dir(ports_dir);
         if let Some((folders, limit)) = &service.hooks {
             // Before the first connection is served: the audit lines and `end stopped` (R6, R7).
             server.hub.set_hooks(folders.clone(), *limit);
