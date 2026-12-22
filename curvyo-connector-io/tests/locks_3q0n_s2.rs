@@ -369,6 +369,7 @@ fn config() -> ConnectorConfig {
         addons: Vec::new(),
         locks: BTreeMap::new(),
         inputs: Vec::new(),
+        fixed: false,
     }
 }
 

@@ -4,9 +4,9 @@
 
 use curvyo_connector_core::ini::{Hold, IniError, unified_diff};
 use curvyo_connector_core::{
-    CONFIG_FORMAT, ConnectorConfig, ControllerConfig, KeyKind, SettingKey, SettingWrite,
-    SettingsSource, WriteValue, apply_for, duet_config_g, duet_words, file_entry_of, parse_for,
-    plan_for, review_for, rows_for,
+    ConnectorConfig, ControllerConfig, KeyKind, SettingKey, SettingWrite, SettingsSource,
+    WriteValue, apply_for, duet_config_g, duet_words, file_entry_of, parse_for, plan_for,
+    review_for, rows_for,
 };
 
 const SOURCE: SettingsSource = SettingsSource::DuetConfigG;
@@ -250,7 +250,6 @@ fn s10c_c08_a_generated_change_touches_only_the_changed_value() {
 
 #[test]
 fn s10c_c08_the_connector_config_names_the_kind_and_the_format_is_9() {
-    assert_eq!(CONFIG_FORMAT, 9);
     assert!(ControllerConfig::KINDS.contains(&"duet-http"));
     let config: ConnectorConfig = serde_json::from_str(
         r#"{"format":9,"name":"router","controller":{"kind":"duet-http","host":"duet.local","config_g":"/opt/dsf/sd/sys/config.g"}}"#,

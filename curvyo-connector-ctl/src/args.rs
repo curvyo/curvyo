@@ -122,6 +122,13 @@ pub enum Command {
         /// The sub-verb.
         verb: JogVerb,
     },
+    /// `fixed on|off`: set or lift the fixed-machine mark (on the connector's host only).
+    Fixed {
+        /// The connector, when named.
+        connector: Option<String>,
+        /// `on` sets the mark, `off` lifts it.
+        on: bool,
+    },
     /// `settings`: the controller's `$` settings.
     Settings {
         /// `--connector`.
@@ -143,7 +150,7 @@ fn shape(command: &str) -> Option<(&'static [&'static str], &'static [&'static s
         "get-config" | "status" | "stop" | "unlock" | "clients" | "logout" | "whoami" => {
             (&[], &[], 1)
         }
-        "confirm-start" | "revoke" => (&[], &[], 2),
+        "confirm-start" | "revoke" | "fixed" => (&[], &[], 2),
         "jobs" | "audit" => (&["--last"], &[], 1),
         "pair" => (&["--name"], &["--owner"], 1),
         "reset" => (&["--confirm"], &[], 1),
@@ -170,6 +177,19 @@ fn shape(command: &str) -> Option<(&'static [&'static str], &'static [&'static s
             usize::MAX,
         ),
         _ => return None,
+    })
+}
+
+/// `fixed on|off [<connector>]`.
+fn fixed_command(command: &str, line: &Line) -> Result<Command, CtlError> {
+    let on = match line.positionals.first().map(String::as_str) {
+        Some("on") => true,
+        Some("off") => false,
+        _ => return Err(usage(command, "fixed needs on or off")),
+    };
+    Ok(Command::Fixed {
+        connector: line.positionals.get(1).cloned(),
+        on,
     })
 }
 
@@ -424,6 +444,7 @@ pub fn parse(words: &[String]) -> Result<Command, CtlError> {
         "confirm-start" => Command::ConfirmStart(line.positionals),
         "stop" => Command::Stop(line.first()),
         "unlock" => Command::Unlock(line.first()),
+        "fixed" => fixed_command(command, &line)?,
         "jobs" => Command::Jobs(line.first(), last(command, &line)?),
         "audit" => Command::Audit(line.first(), last(command, &line)?),
         "pair" => Command::Pair {

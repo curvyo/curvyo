@@ -29,6 +29,8 @@ mod acceptance_kf5v_tester;
 mod analyse_0174;
 #[path = "calibrate_3q0n_s11.rs"]
 mod calibrate_3q0n_s11;
+#[path = "crx6_fixed.rs"]
+mod crx6_fixed;
 #[path = "ctl_owner_0128.rs"]
 mod ctl_owner_0128;
 #[path = "ctl_setup_0128.rs"]

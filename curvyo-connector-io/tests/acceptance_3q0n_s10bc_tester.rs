@@ -2213,7 +2213,7 @@ fn s10bc_config_format_9_round_trips_and_formats_1_to_8_still_load() {
         assert_eq!(c.needed_format(), 9);
     }
     // a newer format is refused in words, 9 itself is current
-    assert!(config_file::parse(&smoothie.replace("format = 9", "format = 10")).is_err());
+    assert!(config_file::parse(&smoothie.replace("format = 9", "format = 11")).is_err());
 
     // formats 1 to 8 still load
     for (format, extra) in [

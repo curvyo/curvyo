@@ -17,9 +17,9 @@ use crate::settings_table::SettingKey;
 /// `specs/3q0n` slice 6 (`[[inputs]]`, ADR 2sak), 8 since `specs/3q0n` slice 10a (the kind
 /// `linuxcnc-rsh`, an `ini:` lock key, ADR rgmg), 9 since `specs/3q0n` slices 10b and 10c (the
 /// kinds `smoothie-serial`, `smoothie-tcp` and `duet-http`, a `smoothie:` or `duet:` lock key,
-/// ADR xc9v).
+/// ADR xc9v), 10 since `specs/crx6` slice 2 (`fixed = true`, ADR crx6 C8; only a file that carries it).
 /// A writer sets a file's format with [`ConnectorConfig::with_needed_format`], not to this.
-pub const CONFIG_FORMAT: u32 = 9;
+pub const CONFIG_FORMAT: u32 = 10;
 /// Where Smoothieware keeps its config on the SD card, as its console names it (ADR xc9v,
 /// **unverified**: a board may call it `/sd/config.txt`).
 pub const DEFAULT_SMOOTHIE_CONFIG: &str = "/sd/config";
@@ -101,6 +101,11 @@ pub struct ConnectorConfig {
     /// and only `false` is written.
     #[serde(default = "yes", skip_serializing_if = "is_true")]
     pub advertise: bool,
+    /// The machine is fixed (`specs/crx6` slice 2, ADR crx6 C8): its name and controller table
+    /// (except the homing timeout) no longer change, and the mark is set and lifted only on the
+    /// connector's host; left out when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fixed: bool,
     /// The controller.
     pub controller: ControllerConfig,
     /// The add-ons driven by hooks (ADR gy9m); left out when none.
@@ -435,7 +440,7 @@ impl ConnectorConfig {
     }
 
     /// The lowest format that holds every key and kind this configuration uses (`specs/0173`
-    /// adrs NT4): 7 for `[[inputs]]`, 5 for `[locks]`, 4 for `[[addons]]`, 3 for `grbl-tcp` or `advertise = false`, 2 for the cutter kinds, else 1. An older connector refuses a newer key anyway; the format makes its
+    /// adrs NT4): 10 for `fixed`, 7 for `[[inputs]]`, 5 for `[locks]`, 4 for `[[addons]]`, 3 for `grbl-tcp` or `advertise = false`, 2 for the cutter kinds, else 1. An older connector refuses a newer key anyway; the format makes its
     /// refusal read "written by a newer version".
     #[must_use]
     pub fn needed_format(&self) -> u32 {
@@ -472,7 +477,9 @@ impl ConnectorConfig {
             5
         };
         let by_inputs = if self.inputs.is_empty() { 1 } else { 7 };
+        let by_fixed = if self.fixed { 10 } else { 1 };
         by_controller
+            .max(by_fixed)
             .max(by_keys)
             .max(by_addons)
             .max(by_locks)
@@ -816,6 +823,7 @@ mod tests {
             addons: Vec::new(),
             locks: std::collections::BTreeMap::new(),
             inputs: Vec::new(),
+            fixed: false,
         }
     }
 
@@ -992,10 +1000,10 @@ mod tests {
         assert_eq!(usb_ids("0b4d:1137"), Some((0x0b4d, 0x1137)));
         assert_eq!(usb_ids("0b4d-1137"), None);
         let mut newer = config;
-        newer.format = 10;
+        newer.format = 11;
         assert_eq!(
             newer.validate().unwrap_err().to_string(),
-            "format: 10 was written by a newer version (this one reads 1 to 9)"
+            "format: 11 was written by a newer version (this one reads 1 to 10)"
         );
     }
 

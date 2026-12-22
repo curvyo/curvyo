@@ -9,10 +9,11 @@ use std::time::Instant;
 
 use curvyo_connector_core::{
     ConnectorConfig, ConnectorMode, ErrorCode, LockChange, LockEntry, LogLevel, Message, Mode,
-    Peer, Role, SettingKey, StartRule, State, check_client_name, lock_change,
+    Peer, Role, SettingKey, StartRule, check_client_name, lock_change,
 };
 use time::OffsetDateTime;
 
+use super::change_rules::{changed_fields, refuse_while_busy};
 use super::{Hub, Inner, Origin, PoisonError, Refused};
 use crate::admin_log::AdminEvent;
 use crate::config_file;
@@ -52,52 +53,6 @@ fn error(code: ErrorCode, text: String) -> Refused {
     Refused { code, text }
 }
 
-/// Whether a job is held or running: a configuration change waits (A16).
-fn job_in_hand(state: State) -> bool {
-    matches!(
-        state,
-        State::Receiving
-            | State::Ready
-            | State::AwaitingLocalStart
-            | State::Homing
-            | State::Running
-            | State::Paused
-    )
-}
-
-/// The top-level fields that differ between two configurations, for `admin.log`.
-fn changed_fields(old: &ConnectorConfig, new: &ConnectorConfig) -> Vec<&'static str> {
-    let mut fields = Vec::new();
-    if old.controller != new.controller {
-        fields.push("controller");
-    }
-    if old.listen != new.listen {
-        fields.push("listen");
-    }
-    if old.require_home != new.require_home {
-        fields.push("require_home");
-    }
-    if old.log_level != new.log_level {
-        fields.push("log_level");
-    }
-    if old.advertise != new.advertise {
-        fields.push("advertise");
-    }
-    if old.name != new.name {
-        fields.push("name");
-    }
-    if old.owner != new.owner {
-        fields.push("owner");
-    }
-    if old.addons != new.addons {
-        fields.push("addons");
-    }
-    if old.locks != new.locks {
-        fields.push("locks");
-    }
-    fields
-}
-
 impl Hub {
     /// Sets the mode at start, before any connection: the machine follows the mode's start rule.
     pub fn set_mode(&self, mode: HubMode) {
@@ -115,6 +70,25 @@ impl Hub {
         if configured {
             self.rebuild(&mut inner, &self.settings.controller.clone(), rule);
         }
+    }
+
+    /// The folder `ListPorts` reads device names from; the default is `/dev`.
+    pub(crate) fn set_ports_dir(&self, dir: std::path::PathBuf) {
+        *self
+            .ports_dir
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = dir;
+    }
+
+    /// The serial device names of this computer, as `ListPorts` answers.
+    #[must_use]
+    pub(crate) fn ports(&self) -> Vec<String> {
+        let dir = self
+            .ports_dir
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        crate::ports::list_ports(&dir)
     }
 
     /// The channel `Reset` and the signal thread send the exit request on.
@@ -218,6 +192,7 @@ impl Hub {
             }
             (HubMode::Maintenance(_), _) => {
                 Self::check_lock_difference(&BTreeMap::new(), &config, None, origin)?;
+                super::fixed::check_fixed(None, &config, None, origin)?;
                 self.first_config(&mut inner, config, client_name, peer)
             }
             (HubMode::Configured(_), None) => {
@@ -230,6 +205,7 @@ impl Hub {
             (HubMode::Configured(old), Some(by)) => {
                 let old = (**old).clone();
                 Self::check_lock_difference(&old.locks, &config, Some(by.role), origin)?;
+                super::fixed::check_fixed(Some(&old), &config, Some(by.role), origin)?;
                 self.change_config(&mut inner, &old, config, &by.name)
                     .map(|()| None)
             }
@@ -323,15 +299,14 @@ impl Hub {
         config: ConnectorConfig,
         by: &str,
     ) -> Result<(), Refused> {
-        if job_in_hand(inner.machine.state()) {
-            return Err(error(
-                ErrorCode::WrongState,
-                "A job is held or running; the configuration is not changed.".to_owned(),
-            ));
-        }
+        refuse_while_busy(inner.machine.state())?;
         config
             .validate()
             .map_err(|e| error(ErrorCode::InvalidConfig, e.to_string()))?;
+        // Nothing changes: the file stays as the maker wrote it, comments and all.
+        if config == *old {
+            return Ok(());
+        }
         Self::check_hooks(inner, &config.addons)?;
         Self::check_input_hooks(inner, &config.inputs)?;
         if let Err(e) = config_file::store(&self.settings.state_dir, &config) {

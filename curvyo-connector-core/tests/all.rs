@@ -41,6 +41,10 @@ mod acceptance_3q0n_s6_tester;
 mod acceptance_3q0n_s7_tester;
 #[path = "acceptance_3q0n_s9_tester.rs"]
 mod acceptance_3q0n_s9_tester;
+#[path = "acceptance_crx6_slice1_tester.rs"]
+mod acceptance_crx6_slice1_tester;
+#[path = "acceptance_crx6_slice2_tester.rs"]
+mod acceptance_crx6_slice2_tester;
 #[path = "acceptance_kf5v_tester.rs"]
 mod acceptance_kf5v_tester;
 #[path = "acceptance_x0k2_slice1_tester.rs"]
@@ -79,6 +83,8 @@ mod golden_0174;
 mod golden_admin_0128;
 #[path = "golden_continue_x0k2.rs"]
 mod golden_continue_x0k2;
+#[path = "golden_fixed_crx6.rs"]
+mod golden_fixed_crx6;
 #[path = "golden_list_0132.rs"]
 mod golden_list_0132;
 #[path = "golden_messages.rs"]

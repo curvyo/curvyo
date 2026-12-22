@@ -57,6 +57,10 @@ mod acceptance_3q0n_s4c_tester;
 mod acceptance_3q0n_s7_tester;
 #[path = "acceptance_3q0n_s9_tester.rs"]
 mod acceptance_3q0n_s9_tester;
+#[path = "acceptance_crx6_slice1_tester.rs"]
+mod acceptance_crx6_slice1_tester;
+#[path = "acceptance_crx6_slice2_tester.rs"]
+mod acceptance_crx6_slice2_tester;
 #[path = "avahi_0173.rs"]
 mod avahi_0173;
 #[path = "avahi_browse_0173.rs"]
@@ -65,6 +69,10 @@ mod avahi_browse_0173;
 mod calibrate_3q0n_s11;
 #[path = "controller_kind_guard.rs"]
 mod controller_kind_guard;
+#[path = "crx6_fixed.rs"]
+mod crx6_fixed;
+#[path = "crx6_setup.rs"]
+mod crx6_setup;
 #[path = "duet_3q0n_s10c.rs"]
 mod duet_3q0n_s10c;
 #[path = "end_to_end.rs"]

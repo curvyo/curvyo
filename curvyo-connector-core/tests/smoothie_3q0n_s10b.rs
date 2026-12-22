@@ -4,9 +4,9 @@
 
 use curvyo_connector_core::ini::{Hold, IniError, RowFate, fate};
 use curvyo_connector_core::{
-    CONFIG_FORMAT, ConnectorConfig, ControllerConfig, KeyKind, SettingKey, SettingWrite,
-    SettingsSource, WriteValue, apply_for, file_entry_of, key_changes, out_of_range, parse_for,
-    plan_for, review_for, rows_for, smoothie_config,
+    ConnectorConfig, ControllerConfig, KeyKind, SettingKey, SettingWrite, SettingsSource,
+    WriteValue, apply_for, file_entry_of, key_changes, out_of_range, parse_for, plan_for,
+    review_for, rows_for, smoothie_config,
 };
 
 const SOURCE: SettingsSource = SettingsSource::SmoothieConfig;
@@ -244,7 +244,6 @@ fn s10b_c07_a_generated_change_touches_only_the_changed_value() {
 
 #[test]
 fn s10b_c07_the_connector_config_names_the_kinds_and_the_format_is_9() {
-    assert_eq!(CONFIG_FORMAT, 9);
     let mk = |kind: &str| {
         format!(
             "format = 9\nname = \"laser\"\nowner = \"Marc\"\n\n[controller]\nkind = \"{kind}\"\nport = 23\nhost = \"10.0.0.7\"\n"
