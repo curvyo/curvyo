@@ -19,8 +19,8 @@ real errors and the one confirm the spec asks for.
    below; the only participant left has Stop sharing.
 3. **No workspace open**: the line "Sharing works on workspaces." and, for a saved file on the
    desktop, **Make a workspace for this file**, whose inline confirm reads "New folder <path>.
-   <file> moves into it." with **Make workspace** and Cancel. The browser shows "Sharing works on
-   workspaces, made in the desktop app." only. A greyed Invite person below says "Open a
+   <file> moves into it." with **Make workspace** and Cancel. The browser shows the line
+   only. A greyed Invite person below says "Open a
    workspace first." (the browser: "Invite people from the desktop app.").
 4. **My devices**: the list and **Add device**; no Join button of its own.
 5. **Join…**: one field "Link or code". A `2.` link shows the name field, Choose folder... and

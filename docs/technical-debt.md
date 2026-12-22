@@ -630,6 +630,10 @@ sync of `0116`);
 `useCollaboration.ts` shrank to 445 with `0105`. Splitting them is a refactoring outside the
 story.
 
+As of `yccg-cloud` PR c1b (2026-12-22): `useDevices.ts` has 1,614 lines (1,612 before that PR; the founding moved to
+`useGroupFounding.ts`, the order of the writes to `lib/groupWrites.ts`) and `PropertiesPanel.tsx` 1,232 (1,219 before it: the
+wiring of Start in this browser).
+
 **Resolution:** split `useDevices.ts` into pairing, group list and person leave, and
 `backgroundWorkspace.ts` into its room and its marker writes, the next time either is touched.
 
@@ -1337,9 +1341,12 @@ reading the data is the design that stops us helping. The honest sentence is on 
 
 What is open:
 
-- "Start over with an empty cloud space" and "Old cloud space" are not built (PR b4b, after Frage bg64 answered
-  A: the old data stays the account's until deleted after a fresh sign-in). Until then a person with none of the
-  three ways has no way forward in the app.
+- A device group can have one key holder. Since PR c1b (`specs/yccg-cloud` criterion 133) a browser founds one with "Start in this browser",
+  without a desktop: until the person makes the recovery code offered right after it, backs up with a passkey or adds a device, only that
+  browser's storage holds the keys of the group and of every workspace made in it. Clearing the site data, a lost profile or
+  an eviction by the browser loses them for good. The offer after the founding and the one-time step after the first workspace
+  (criterion 44e) are the only reminders, and both can be declined; "Start over with an empty cloud space" (PR b4b) is then the only way
+  forward and opens nothing old.
 - The desktop app cannot restore from a code (the browser can); a desktop in no group gets its keys by pairing.
 - The code's text lives in JavaScript strings that cannot be wiped (security document 5.5), and the clipboard and
   the saved text file can carry it outside Curvyo.
@@ -4173,11 +4180,14 @@ socket is down is dropped. `config.g` is read back after the rename and compared
   c1b's `delete_room` on the group session is the shorter resolution (Start in this browser uses it); it changes 17.7's
   accepted end state of a lost Start over, so it is not taken there.
 - **An empty group room can stay after a cut or lost founding** (`yccg-cloud` PR c1b, Start in this browser, criterion 133 e). The
-  browser deletes its empty group room when it lost the race. Three cuts leave it on the server, linked to the account as a
+  browser deletes its empty group room when it lost the race. Five cuts leave a room on the server, linked to the account as a
   current room (`kind=room`), counted to its storage, and opened by nobody: the page closes after the room was made and before
-  the keys are stored; the `DeleteRoom` of a loser does not arrive within 5 s; the page closes during it. After the
-  first two the screen is right (the act is offered again, or Restore my devices); after the third the next visit shows the
-  browser in its own unlinked group, and Leave my devices is the way on. The room holds only a keyring and an empty devices list. It goes
+  the keys are stored; a founding that failed after the room was made (no answer in 30 s, or its keys could not be stored) is given up (Restore my devices, Join, or the page closes); the `DeleteRoom` of a
+  loser does not arrive within 5 s; the page closes during it; the relay's `linked-account` comes later than the 30 s the page
+  waits for it (`FOUND_MS`), so no `DeleteRoom` is sent. After the first three the screen is right (the act is offered again, or
+  Restore my devices). After the fourth (at the next visit) and the fifth (at once, the Link row says that the server did not answer
+  in time) the browser is in its own unlinked group, and Leave my devices is the way on.
+  The room holds only a keyring and an empty devices list. It goes
   with the account's deletion, the admin's `delete-room`, or a Start over followed by Delete old cloud space. Resolution: with
   the entry above, or a server rule that drops a ticketed room that was never linked as a group and never written after its first day.
 - **A restore that added the browser but could not open the group leaves the added member** (UX review b4b fourth pass, M1). When
@@ -4201,6 +4211,27 @@ socket is down is dropped. `config.g` is read back after the rename and compared
 - **A second tab looks like an unpaired browser** (UX review b4b ninth pass, minor 3; older than b4b). Under Add device it shows
   "Pair this device from a desktop device first."; "This device is open in another tab." is only in the Restore tooltip.
   Resolution: one state of its own for a tab without the lock, with its reason on every greyed entry.
+- **A sign-in that ran out during Start in this browser is not said at its button** (UX review c1b pass 1, N3). When the server restarted
+  while the person was at the provider, "Sign-in did not complete. Try again." stands under Sign out everywhere: the cloud no longer
+  knows the act and answers `#signin=incomplete`. Resolution: the page remembers which act it started and shows the line there.
+- **The smallest quota reads as full with nothing stored** (UX review c1b pass 1, N4). An account with a quota of 1 MB, below the 1 MiB
+  a start needs, reads "Your account's storage on this cloud is full". The way out it names is right. Resolution: words of
+  their own for a quota that is too small, or a larger smallest quota.
+- **The loser of a race shows "Starting..." for 3 to 7 s after its return** (UX review c1b pass 1, N5). The end state is right.
+  Resolution: read the account before the genesis, so that a race that is already lost is seen at once.
+- **A cloud workspace opened in a second browser is an empty page without a status for 4 to 6 s** (UX review c1b pass 1, N6; since c1).
+  Then the drawing arrives. Resolution: a loading state for the first arrival, with c2's open of one document.
+- **Cancel in the unsaved-changes check may lose the focus in the typed confirms** (`yccg-cloud` PR b4b; suspected from the code, not
+  reproduced). Start over (`StartOverForm.tsx`) and Delete old cloud space (`OldSpaceRow.tsx`) focus their action through a ref of the
+  form that was left for the File tab's question, as Start in this browser did before c1b's fix round 2 (UX review c1b, S3). Resolution:
+  the same wish as `useStartHere`'s `toAction`, met by the form that is mounted anew.
+- **A tab that was navigated away and back may stay greyed after the device tab closed** (`yccg-cloud` PR c1b; seen in 2 Chromium runs
+  for up to 60 s, free within 4 s in another; cause not proven). "This device is open in another tab." stands though no other tab is open.
+  Suspected: a page kept in the browser's back/forward cache still holds or waits for the `curvyo-device` lock. Resolution: reproduce it,
+  then give the lock up on `pagehide` and ask for it again on `pageshow`.
+- **A line of a founding can show to the next person** (architect re-review c1b, N1). When the person changes while a founding runs, the
+  page lets its group go and the founding ends with "the cloud could not save it" under the button the next person sees. Nothing
+  is founded for them. Resolution: clear the line when the hold ends for another person.
 
 ## c1: what the cloud list leaves (`yccg-cloud` PR c1, ux-notes 18, ADR 17n3 and 0040 notes 2026-12-17)
 

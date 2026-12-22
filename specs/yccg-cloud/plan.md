@@ -2488,7 +2488,7 @@ saved group; the one that founds is `useDevices`' `foundGroup`, exported as `dev
      the group only in a browser with none"), and only when signed in, in no group, this tab the device, `linkedGroup`
      `null` and, for `found`, no old space, for `start-over`, an old space;
   4. the answer of `confirmed`: `200` found; `409` is `incomplete` for `found` and no line for `start-over`; `401` signed
-     out; `0`, `502`, `503`, `504` not connected with the retry; anything else `failed`;
+     out; `0`, `502`, `503`, `504` not connected with the retry; anything else `failed` for `found` and no line for `start-over`;
   5. the retry: within 300 s of the `200` founds, later or with a clock set back opens the confirm;
   6. the end of a founding: `linked-account` is `drop` for Start in this browser and `keep` for Start over (17.7);
   7. the greyed reason of New workspace and Add device while the action is offered, and today's words otherwise.
@@ -2510,6 +2510,39 @@ saved group; the one that founds is `useDevices`' `foundGroup`, exported as `dev
   against the build, `docs/design-system.md` row, spec status. Tester: 133 f end to end in Chromium, two browsers at once,
   and **both crafted links** (typed, opened by another origin's page with `window.open`, and after a sign-in left at the
   provider) against a fresh account: the account's links and rooms and the browser's stored keys unchanged.
+
+**Build notes of c1b (implementer, 2026-12-22).** C1b.1 to C1b.9 are built; the tester's acceptance is open. Beside the files the tasks
+name: `hooks/useActReturn.ts` (the one fragment reader) and `hooks/useActStart.ts` (the start of any fresh act) are what `useStartOver` and
+`useStartHere` share; `useFounding` asks `confirmed` for both. Choices inside the tasks:
+- The group of a running or failed Start in this browser is **hidden** (`useGroupFounding` `hidden`): `useDevices` shows no group, and only the
+  founding itself writes its keys and record, so a cut leaves nothing here. Start over keeps b4b's behaviour.
+- `#start-over=done` asks only while the account has an old space; `409`, and any answer without a rule, leave no line and the account is read again (a
+  "Nothing changed." could be untrue). An unanswered question shows "Start with an empty cloud space" with "not connected"; its press founds, as in state S.
+- `409 linked` at the start keeps the confirm open until the account's own answer closes it (19.1's rule), so there is one path for both.
+- A return waits for `GET /api/account` too, and asks again while that has no answer; before, only for `/api/me`.
+- The 300 s of a confirmation are tested in `curvyo-account-core/tests/confirmed.rs` only: the server test has no clock to set.
+- Tests: `confirmed.rs`, `start_here.rs` (7), `device_group_cloud_tests.rs` (3 new), `start_here_text.rs`, `startHere.test.ts`, `dropFounded.test.ts`,
+  `startHereUi.test.ts`, `startOver.test.ts`. Tried in Chromium with `target/c1b-kit` (`how-to-try.md`).
+
+**Fix round of c1b after the architect's review (2026-12-22).** R1: the retry of 133 b belongs to the provider and display name signed in at the `200`
+(`useStartRetry.ts`, `keepRetry`, `pressStep`, `retryStep`): forgotten with its hidden group when the page reads another person or none; the
+press asks `/api/me` before it founds; it also ends with the founding. R2: `lib/groupWrites.ts` stores a group's record only after its keys, for every caller; what was not stored stays
+due, and `reviveGroup` no longer rebuilds a group whose writes failed (its files are older). Before, a reload resumed such a record with `keys: []`:
+the stored keyring wraps the epoch key for this browser, so it came back in an unlinked group (seen in Chromium). S1: a refused drop ends as `kept`: the Link
+row with 17.7's line, focus on Leave my devices. S2: Join waits while a founding is held ("Starting..."). S3: `afterConfirmed` is in `lib/freshActs.ts` (re-exported for
+the acceptance tests). S5: `pairFounds`. S7: a comment. S4: only the retry was split out. R3 and the debts: the documents. Tests: `groupWrites.test.ts`, `startHere.test.ts`, `startHereUi.test.ts`.
+
+**Fix round 2 of c1b after the architect's re-review and UX pass 1 (2026-12-22).** Corrects "for every caller" above. F1: a refused key write withholds the
+record only for the hidden group of an unfinished Start in this browser (`GroupWriteDeps.withoutKeys`); every other group's record is written, only the keys stay due, and
+`stored` stays `false`; `reviveGroup` stops only for due files (`mayRevive`). M1: a `done` in a tab that is not the device shows `START_HERE_OTHER_TAB` and gives the
+retry `ask`; nothing is asked there, and the press founds on the cloud's `200` only. Start over shows `START_OVER_OTHER_TAB`, without "Nothing changed." (its old space is set aside by then), and has no retry of its own. S1: the slot was `none`
+because `GET /api/account` was unread (shown in Chromium by blocking that request alone); `slotOf(facts, retry)` keeps the button while a line with a retry stands. S2: `firstOf`,
+`RESTORE_FIRST`, state S included. S3: the check stands in the File tab, so the confirm is mounted anew; the focus is a wish (`toAction`) the new one meets. N1, N2: the reason's place;
+`WORKSPACES_ON_DESKTOP` removed. UX N3 to N6 and the architect's N1 are debts. The same refocus in b4b's typed confirms is a debt, not changed.
+After the architect's review of the round: P1 `mayFound` (no founding before the saved group was read) guards `useFounding.found` for both acts. P2 could happen: with `/api/me` unread at the
+`200` no person was kept, so a later one was not noticed; and a reconnect during the `Link` fetched whatever ticket the cookie gave. Now `lastPerson` survives an unread answer, the question belongs to
+the person who was read when it was asked, and `FoundingLink` keeps the `Link` with the account of the group's first ticket. P3: Start over's other-tab line goes with its person. Test: `foundingPerson.test.ts`.
+Tests: `groupWrites.test.ts`, `startHere.test.ts`, `startOver.test.ts`, `startHereUi.test.ts`, `startOverUi.test.ts`.
 
 *What the security document must say* (implementer, in the commit of the code; sections as of 2026-12-22):
 1. §7.3, "Founding the new group": replace "It does this only on the return `#start-over=done`" with: on that return the

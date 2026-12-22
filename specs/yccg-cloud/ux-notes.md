@@ -3469,9 +3469,9 @@ one of these:
 | signed out, login off, desktop, Pages demo, the page's cloud line of 5.2 or 5.3 stands | absent |
 | the browser holds a group (criterion 133a; a removed one is none), or its own group is not read yet (`groupKnown`) | absent |
 | the browser holds no group but a workspace left from an earlier one | shown as usual **(Proposal)** |
-| the account has not answered yet, or its last answer could not be read | absent; it appears with the answer, without focus or announcement. An **open confirm stays**: only an answer that names a group or an old space closes it |
+| the account has not answered yet, or its last answer could not be read | absent; it appears with the answer, without focus or announcement. An **open confirm stays**: only an answer that names a group or an old space closes it. So does the button with its line while a not-started line or the other-tab line with its retry stands (19.5) |
 | a restore or a Join runs in this tab | absent, as the Restore entry (`restoreOpenerHidden`) |
-| another tab of this browser is the device | **greyed** (`aria-disabled`, Tab stop kept), "This device is open in another tab." (`BROWSER_OTHER_TAB`) as tooltip and `aria-description`; the acting function refuses too (17.1) |
+| another tab of this browser is the device | **greyed** (`aria-disabled`, Tab stop kept), "This device is open in another tab." (`BROWSER_OTHER_TAB`) as tooltip and `aria-description`; the acting function refuses too (17.1). Free, with its own tooltip, as soon as this tab gets the lock |
 | offline | not greyed, as Start over: the press says "Not connected. Try again when connected." (19.5) **(Proposal)** |
 | a group appears on the account, confirm closed | the row becomes Restore my devices, silently |
 | the same, **confirm open** | the confirm closes, Restore my devices takes the slot with `ALREADY_STARTED` under it (19.5), focus on Restore my devices |
@@ -3482,8 +3482,13 @@ other way round; nothing is written by either.
 **The greyed reason elsewhere (Proposal; ADR 0040, 19.9 item 1).** While Start in this browser is offered (greyed or
 not), **New workspace** (18.4) and **Add device** say in their existing tooltip and description
 **"Press Start in this browser in the Share tab first."** (`START_HERE_FIRST`) instead of "Pair this device
-from a desktop device first.", which would send the maker to a computer he does not need. In every other
-case today's words stay (criterion 44a).
+from a desktop device first.", which would send the maker to a computer he does not need. **While Restore
+my devices holds the slot**, beside Start with an empty cloud space in state S too, they say
+**"Press Restore my devices in the Share tab first."** (`RESTORE_FIRST`) **(Proposal, lead, 2026-12-22)**: the
+account's devices can all be browsers. In every other case today's words stay (criterion 44a). These two
+replace the desktop sentence where 17.1, 17.7, 17.10 and 18.4 give it for a browser in no group. In My
+devices the reason stands **directly under Add device**, above Restore my devices, so that it does not read
+as a condition of Restore.
 
 ### 19.2 The confirm
 
@@ -3499,7 +3504,7 @@ label; the row wraps in 244px as in Start over's confirm). The action ignores pr
 key. **Escape** and Cancel close it with nothing sent, focus back on the button.
 
 The press runs the unsaved-changes check (`replaceThen("sign-in")`; its Cancel puts the focus back on the
-action), then `POST /api/account/found`, then the provider. Meanwhile the action is Busy, the hidden status
+action, not on the Cancel of the confirm, which is mounted anew when the Share tab returns), then `POST /api/account/found`, then the provider. Meanwhile the action is Busy, the hidden status
 says "Opening Keycloak...", and Cancel is `aria-disabled`.
 
 ### 19.3 Through the provider and back
@@ -3565,6 +3570,7 @@ Account heading. Each says what happened, whether anything changed and what to d
 | sign-in left | | `incomplete`; `done` the cloud does not confirm (409: a link, a reload, too late) | "Sign-in did not complete. Nothing changed. Try again." |
 | sign-in run out (10 minutes) | | `#signin=incomplete`: the cloud no longer knows the act | 14.3's "Sign-in did not complete. Try again.", as for Start over |
 | the confirmation could not be asked (no answer, 503) | | `done` | "This browser could not start your devices: not connected. ..." (below); the button is the retry and asks again |
+| **this tab is not the browser's device**: another open tab took over while this one was at the provider | | `done`, with no group and no old space on the account; nothing is asked | "This device is open in another tab. Nothing changed. Close the other tab, then try again." (`START_HERE_OTHER_TAB`); the button, greyed until this tab is the device, is the retry: it asks the cloud, without confirm or sign-in within the 5 minutes, and only for the person of the return |
 | another person signed in | | `other-account` | "You signed in as another account. Nothing changed. Try again as marc." |
 | sign-in not fresh | | `not-fresh` | "Keycloak did not ask for your sign-in again. Nothing changed. Sign out at Keycloak, then try again." |
 | provider unreachable | 503 `unreachable` | `unreachable` | "Cannot reach Keycloak. Nothing changed. Try again later." |
@@ -3575,6 +3581,11 @@ Account heading. Each says what happened, whether anything changed and what to d
 | **the account has a group by now** | 409 `linked` | `linked`; `done` while the account names a group and this browser is in none (in one: no line, another tab did it) | `ALREADY_STARTED` (19.6) |
 | 409 `linked` because of an old space only | 409 | `linked` | no sentence: the account is read again and the slot shows Start with an empty cloud space, focused |
 | signed out | 401 | | no sentence: 14.3's signed-out state with "Your sign-in has ended.", as 17.7 |
+
+**Start over** (17.7): when its `done` comes back to a tab that is not the device, "This device is open in
+another tab. Close the other tab, then try again." (`START_OVER_OTHER_TAB`) stands under Start with an empty
+cloud space; nothing is asked. That button is the way on, without a sign-in, as in state S. The line does not
+say that nothing changed: the account's old space is set aside by then.
 
 **Not started** (after `done`; under the button, focus on it, the retry of 19.3):
 
@@ -3620,6 +3631,9 @@ not reach the server, the maker sees the same (19.9 item 4). Where the account's
 | `ALREADY_STARTED` | Your account has devices already, so this browser did not start its own. Nothing changed here. Press Restore my devices to join them. | under Restore my devices |
 | `start_here_not_started(reason)` | This browser could not start your devices: not connected. Nothing was linked to your account. Try again. (reasons of `start_over_text::NotStarted`); `KeysNotStored`: This browser could not store the keys of your devices, so nothing was linked to your account. Allow this site to store data, then try again. | after `done` |
 | `START_HERE_FIRST` | Press Start in this browser in the Share tab first. | greyed New workspace, Add device |
+| `RESTORE_FIRST` | Press Restore my devices in the Share tab first. | the same while Restore my devices is in the slot |
+| `START_HERE_OTHER_TAB` | This device is open in another tab. Nothing changed. Close the other tab, then try again. | `done` in a tab that is not the device |
+| `start_over_text::START_OVER_OTHER_TAB` | This device is open in another tab. Close the other tab, then try again. | the same for Start over |
 
 Reused: `start_over_text::{STARTING, start_over_throttled, start_over_full(false), NotStarted}`,
 `account_text::{CANCEL, opening_text, SESSION_ENDED, LINK_STORE_FAILED, LINK_TIMEOUT}`,
@@ -3692,7 +3706,8 @@ No question for the customer.
    my devices under Add device; no other text added to the block.
 2. Absent: login off, signed out, desktop, account unanswered (block `GET /api/account`), in a group, state S,
    a second browser once the account has a group. Greyed in a second tab, with its reason.
-3. New workspace and Add device name Start in this browser while it is offered, and the desktop sentence else.
+3. New workspace and Add device name Start in this browser while it is offered, Restore my devices while that is
+   in the slot, and the desktop sentence else; in My devices the reason is directly under Add device.
 4. Confirm: the sentence, Cancel focused, a double press does nothing, Escape and Cancel put the focus back
    and send no request; the row wraps at 244px; the unsaved-changes check and its Cancel.
 5. Every row of 19.5 at the start and on the return, word for word, with its focus; `#found=done` and
@@ -3703,7 +3718,8 @@ No question for the customer.
    Make button while it is open; the row after Save.
 8. Not now, then the first workspace: the keys step appears once. With a saved code: it does not.
 9. Cut at each row of 19.3's table (close the tab, kill the server): the next visit as listed; the retry
-   inside and after 5 minutes; Restore my devices usable after a failed start.
+   inside and after 5 minutes; Restore my devices usable after a failed start. With a second tab open: the
+   other-tab line on the return, and the retry after closing that tab.
 10. Two browsers at once: one group on the account; the loser shows Restore my devices with the line and the
     focus, never a device row, a Link row or "Ask your cloud admin."; its form restores by a device code.
 11. A group linked elsewhere while the confirm is open (focus the window): the confirm closes with the line.
