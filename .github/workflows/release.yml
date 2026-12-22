@@ -1,0 +1,117 @@
+# Installers of the desktop app with the connector program inside (crx6 criterion 19, spec 0169
+# plan item 12, ADR 0107 decision 1). Builds on a version tag or by hand and keeps the bundles as
+# workflow artifacts only: no GitHub Release is published, nothing is signed, there are no
+# secrets. Publishing and signing are the customer's decision and are not built.
+#
+# One job per platform; each runs scripts/build-app.sh, the same script a maker runs locally.
+# AppImage is not built: its start needs the copy of the connector to the app data folder, which
+# the app does not do yet (plan item 12.5).
+name: release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  bundle:
+    name: bundle (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-latest
+            bundles: deb,rpm
+          - name: windows-x86_64
+            os: windows-latest
+            bundles: nsis
+          - name: macos-arm64
+            os: macos-latest
+            bundles: app,dmg
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Tauri's Linux system libraries
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install the pinned Rust toolchain
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@v2
+
+      # The tool, not a dependency; exact pin like the other installs (the 2.x line of the `tauri` crate in Cargo.lock).
+      - name: Install the Tauri CLI
+        shell: bash
+        run: cargo install tauri-cli --version =2.13.1 --locked
+
+      - name: Install wasm-bindgen CLI matching Cargo.lock
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | grep '^version' | head -1 | sed -E 's/version = "(.*)"/\1/')
+          cargo install wasm-bindgen-cli --version "$version" --locked
+
+      - name: Install the frontend packages
+        shell: bash
+        working-directory: frontend
+        run: npm ci
+
+      - name: Build the installers
+        shell: bash
+        run: scripts/build-app.sh -- --bundles ${{ matrix.bundles }}
+
+      # The connector must stand next to the app binary (`/usr/bin`) or Start cannot find it.
+      - name: The deb holds the connector program
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          set -euo pipefail
+          for deb in target/release/bundle/deb/*.deb; do
+            dpkg-deb -c "$deb" | tee /dev/stderr | grep -E '(^|[ .])/?usr/bin/curvyo-connector-server$'
+          done
+
+      - name: The rpm holds the connector program
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          set -euo pipefail
+          for rpm in target/release/bundle/rpm/*.rpm; do
+            rpm -qlp "$rpm" | tee /dev/stderr | grep -E '/usr/bin/curvyo-connector-server$'
+          done
+
+      # The NSIS installer packs what stands next to the app exe in the build output folder.
+      - name: The Windows build output holds the connector program
+        if: matrix.os == 'windows-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f target/release/curvyo-app.exe
+          test -f target/release/curvyo-connector-server.exe
+
+      - name: The app bundle holds the connector program
+        if: matrix.os == 'macos-latest'
+        run: test -f target/release/bundle/macos/Curvyo.app/Contents/MacOS/curvyo-connector-server
+
+      # macOS: the dmg only; upload-artifact drops the exec bits of the loose `.app`.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: curvyo-${{ matrix.name }}
+          path: ${{ matrix.os == 'macos-latest' && 'target/release/bundle/dmg/*.dmg' || 'target/release/bundle/*/*' }}
+          if-no-files-found: error

@@ -470,7 +470,63 @@ fn a_program_that_ends_by_itself_is_reported_with_its_last_line() {
         format!("Not started: no answer on port {} in 10 s: boom", rig.port)
     );
     // The same process, seen later, is a connector that stopped by itself.
-    assert_eq!(rig.status().text(), "Stopped unexpectedly: boom");
+    assert_eq!(
+        rig.status().text(),
+        "Stopped unexpectedly (exit code 3): boom"
+    );
+}
+
+/// Starts `script` as the program, then reads the status `looks` times; the launcher counts.
+#[cfg(unix)]
+fn ended_by_itself(script: &str, looks: usize) -> (Vec<String>, usize) {
+    let here = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    let program = stub(here.path(), script);
+    let launches = Arc::new(AtomicUsize::new(0));
+    let counted = launches.clone();
+    let launch = move |dir: &Path| {
+        counted.fetch_add(1, Ordering::SeqCst);
+        run::spawn(&program, dir).map(Some)
+    };
+    let state = rig.dir.path().to_owned();
+    let ready = || Ok(());
+    let keep = |_: &PairingRecord| Ok(());
+    let deps = Deps {
+        state_dir: &state,
+        wait: WAIT,
+        client_name: "test-laptop",
+        store_ready: &ready,
+        save_record: &keep,
+        launch: &launch,
+    };
+    run::start(&deps, &rig.process, None, &rig.settings(), "Diode laser");
+    let texts = (0..looks).map(|_| rig.status().text()).collect();
+    (texts, launches.load(Ordering::SeqCst))
+}
+
+#[cfg(unix)]
+#[test]
+fn crx6_18_a_panic_exit_and_a_kill_each_show_their_reason_and_nothing_restarts() {
+    let (texts, launches) = ended_by_itself("echo 'thread panicked'; exit 101", 3);
+    assert_eq!(
+        texts,
+        vec!["Stopped unexpectedly (exit code 101): thread panicked"; 3]
+    );
+    assert_eq!(launches, 1, "only the press of Start launched it");
+    let (texts, launches) = ended_by_itself("kill -9 $$", 3);
+    assert_eq!(texts, vec!["Stopped unexpectedly (signal 9)"; 3]);
+    assert_eq!(launches, 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn crx6_18_the_exit_status_becomes_a_code_or_a_signal() {
+    use std::os::unix::process::ExitStatusExt as _;
+    let of = |raw| run::exit_of(std::process::ExitStatus::from_raw(raw));
+    assert_eq!(of(101 << 8).as_deref(), Some("exit code 101"));
+    assert_eq!(of(0).as_deref(), Some("exit code 0"));
+    assert_eq!(of(9).as_deref(), Some("signal 9"));
+    assert_eq!(of(15).as_deref(), Some("signal 15"));
 }
 
 const FIXED_MILL: &str = "format = 10\nname = \"Mill 1\"\nfixed = true\n\n[controller]\nkind = \"grbl-serial\"\nport = \"/dev/ttyUSB0\"\nbaud = 250000\nspindle = true\n";
@@ -548,4 +604,92 @@ fn crx6_14_a_start_of_an_unchanged_grbl_serial_fixed_file_is_not_refused() {
     assert!(after.fixed && after.require_home);
     assert_eq!(after.name, "Mill 1");
     assert_eq!(rig.launches.load(Ordering::SeqCst), 1);
+}
+
+// Tester cases for `specs/crx6-connector-three-ways` slice 3, criterion 18 (independent of the
+// implementer's `crx6_18_*` tests above): a Stop by the user, outside signals, edge outputs, and
+// that Start after a crash starts the program once more.
+
+#[cfg(unix)]
+#[test]
+fn tester_crx6_18_a_stop_by_the_user_is_not_unexpectedly() {
+    let rig = Rig::new();
+    let started = rig.start(&rig.settings());
+    assert!(running(&started.status, rig.port), "{:?}", started.status);
+    assert_eq!(rig.stop(false).status, LocalStatus::NotRunning);
+    rig.join_ended();
+    let text = rig.status().text();
+    assert_eq!(text, "Not running");
+    assert!(!text.contains("Stopped unexpectedly"), "{text}");
+}
+
+#[cfg(unix)]
+#[test]
+fn tester_crx6_18_a_signal_15_from_outside_shows_its_reason_without_restart() {
+    let (texts, launches) = ended_by_itself("kill -15 $$", 2);
+    assert_eq!(texts, vec!["Stopped unexpectedly (signal 15)"; 2]);
+    assert_eq!(launches, 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn tester_crx6_18_exit_code_0_without_stop_is_still_unexpectedly() {
+    let (texts, launches) = ended_by_itself("echo bye; exit 0", 1);
+    assert_eq!(texts, vec!["Stopped unexpectedly (exit code 0): bye"]);
+    assert_eq!(launches, 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn tester_crx6_18_an_empty_output_log_gives_no_colon() {
+    let (texts, launches) = ended_by_itself("exit 2", 1);
+    assert_eq!(texts, vec!["Stopped unexpectedly (exit code 2)"]);
+    assert_eq!(launches, 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn tester_crx6_18_a_very_long_last_line_is_shown_whole() {
+    let line = "x".repeat(5000);
+    let (texts, _) = ended_by_itself("head -c 5000 /dev/zero | tr '\\0' x; echo; exit 4", 1);
+    assert_eq!(texts.len(), 1);
+    assert_eq!(
+        texts[0],
+        format!("Stopped unexpectedly (exit code 4): {line}")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn tester_crx6_18_start_after_a_crash_launches_once_more_when_pressed() {
+    let here = tempfile::tempdir().unwrap();
+    let rig = Rig::new();
+    let program = stub(here.path(), "echo boom; exit 101");
+    let launches = Arc::new(AtomicUsize::new(0));
+    let counted = launches.clone();
+    let launch = move |dir: &Path| {
+        counted.fetch_add(1, Ordering::SeqCst);
+        run::spawn(&program, dir).map(Some)
+    };
+    let state = rig.dir.path().to_owned();
+    let ready = || Ok(());
+    let save = |_: &PairingRecord| Ok(());
+    let deps = Deps {
+        state_dir: &state,
+        wait: WAIT,
+        client_name: "test-laptop",
+        store_ready: &ready,
+        save_record: &save,
+        launch: &launch,
+    };
+    let settings = rig.settings();
+    run::start(&deps, &rig.process, None, &settings, "Diode laser");
+    assert_eq!(launches.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        rig.status().text(),
+        "Stopped unexpectedly (exit code 101): boom"
+    );
+    // Start is offered: pressing it launches the program once more and nothing else does.
+    run::start(&deps, &rig.process, None, &settings, "Diode laser");
+    assert_eq!(launches.load(Ordering::SeqCst), 2);
 }

@@ -188,3 +188,9 @@ never end a job silently), and the reach of a spawn command in a webview app.
 - Not decided here: a CNC profile on the local connector (no `spindle` key; spec `0169` out of
   scope), several local connectors, autostart at login, starting a connector on another computer
   (Frage 486 B), removing foreground mode (ADR 0071 debt).
+
+> **Amendment 2026-12-22 (release bundling, crx6 slice 3).** `.github/workflows/release.yml` builds deb, rpm, NSIS and dmg
+> installers with the connector program inside (decision 1: next to the app's executable); nothing is signed or notarised and
+> nothing is published (workflow artifacts only). AppImage is not built: decision 1's copy to
+> `<app data>/connector-bin/<version>/` is still open. The dev start (`cargo tauri dev`) builds the connector into
+> `target/<profile>` next to the dev app (`frontend/scripts/tauri-dev.mjs`).

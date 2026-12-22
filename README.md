@@ -135,7 +135,21 @@ tauri-cli --locked`, and on Linux the packages `libwebkit2gtk-4.1-dev`,
 ```sh
 cd frontend && npm install && npm run build   # builds the wasm module, then dist/
 cd ../curvyo-app && cargo tauri dev           # start the desktop app
+cd .. && scripts/build-app.sh                 # installers for this computer, connector program inside
 ```
+
+`cargo tauri dev` runs `frontend/scripts/tauri-dev.mjs` first. It starts Vite on port 1420 (and ends it
+with the dev run), builds `curvyo-connector-server` for the dev profile so the Connector tab finds it
+in `target/debug`, and prints one line for each. If a Vite of this project is still on port 1420 from a
+run that was killed hard, it is reused; if another program holds the port, the start stops and names
+the port. A failed connector build prints a line and the dev run goes on.
+
+`scripts/build-app.sh [--target <triple>] [-- <extra tauri build arguments>]` builds the connector in
+release, copies it to the git-ignored `curvyo-app/binaries/`, and runs `cargo tauri build --config
+tauri.release.conf.json`, which puts it next to the app's executable. The same script runs in
+`.github/workflows/release.yml` (on a `v*` tag or by hand), which keeps the installers as workflow
+artifacts; nothing is published or signed. AppImage is not built (its start needs a copy of the
+connector program that the app does not make yet).
 
 Checks: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets
 -- -D warnings`, `cargo nextest run --workspace` (full gate: `CLAUDE.md` §7).

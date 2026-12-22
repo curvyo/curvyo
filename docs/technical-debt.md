@@ -18,6 +18,15 @@ released and Continue job offers the cause "Cannot rebuild the state before line
 GRBL included, is not affected). Resolution: bkdk's canonical interpreter replaces `modal`, or the scoped rebuild learns the
 retract and the cycle state.
 
+## The connector is not copied for an AppImage, and the installers are not signed or notarised (`specs/crx6` slice 3, ADR 0107 decision 1, 2026-12-22)
+
+`release.yml` builds deb, rpm, NSIS and dmg with the connector next to the app's executable, as workflow artifacts only. An
+AppImage start would read "connector program not found": the app does not yet copy the program to
+`<app data>/connector-bin/<version>/` (`find_program` takes the app's folder only; `0169` plan item 12.5). Nothing is signed:
+macOS signing and notarising of the connector with the app, Windows signing with the installer (`0169` plan item 12.4), and a
+GitHub Release are not built and are the customer's decision. **Resolution:** the copy in the app when AppImage is wanted; the
+signing steps in `release.yml` once certificates exist.
+
 ## `curvyo-app/src/connector.rs` is over 1000 lines (`specs/crx6` slice 1, CLAUDE.md §5, 2026-12-21)
 
 The file was 971 lines on `main` before crx6 and is 1039 now; §5 says ~500. The cut: the pairing and Test commands go into
