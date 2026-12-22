@@ -208,7 +208,7 @@ async function browser(profile: string) {
  * Layers rows, the focused element. */
 const STATE = `JSON.stringify((() => {
   const s2p = document.querySelector('[data-select-command="stroke-to-path"]');
-  const buttons = [...document.querySelectorAll('button')].map((b) => b.textContent.trim()).filter((t) => ['Object to path', 'Stroke to path', 'Linked clone'].includes(t));
+  const buttons = [...document.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent.trim()).filter((t) => ['Object to path', 'Stroke to path', 'Linked clone'].includes(t));
   const notices = [...document.querySelectorAll('[role=status], [role=alert]')].map((e) => e.textContent.trim()).filter((t) => t.length > 0);
   const rows = [...document.querySelectorAll('[aria-label="Layers and objects"] [role=row]')].map((r) => r.getAttribute('aria-label') || r.textContent.trim());
   return {

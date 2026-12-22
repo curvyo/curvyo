@@ -175,8 +175,8 @@ test("0088 in Chromium: Recognise text from the Select bar, its bar, the notice 
     await s.press("Escape", 27);
     await s.clickSel('button[aria-label^="Select"]');
     await s.click(520, 295);
-    await waitFor("Object to path", async () => ((await s.evaluate(`!!document.querySelector('button[title^="Convert the selected"]')`)) ? true : null), 10_000);
-    await s.clickSel('button[title^="Convert the selected"]');
+    await waitFor("Object to path", async () => ((await s.evaluate(`!!document.querySelector('button[aria-label="Object to path"]')`)) ? true : null), 10_000);
+    await s.clickSel('button[aria-label="Object to path"]');
     await sleep(500);
     // The glyph paths are stroked, not filled: Recognise text reads closed outlines as filled.
 

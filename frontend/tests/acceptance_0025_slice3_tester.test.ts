@@ -212,7 +212,7 @@ const focusCanvas = async (s: S) => {
 
 const buttonByText = async (s: S, text: string) => {
   const found = await s.evaluate(`(() => { document.querySelectorAll('[data-t25]').forEach((e) => e.removeAttribute('data-t25'));
-    const b = [...document.querySelectorAll('button')].find((e) => e.offsetParent && e.textContent.trim() === ${JSON.stringify(text)});
+    const b = [...document.querySelectorAll('button')].find((e) => e.offsetParent && (e.textContent.trim() || e.getAttribute('aria-label')) === ${JSON.stringify(text)});
     if (!b) return false; b.setAttribute('data-t25', '1'); return true; })()`);
   return found as boolean;
 };

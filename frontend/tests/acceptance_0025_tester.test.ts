@@ -314,7 +314,7 @@ const focusCanvas = async (s: S) => {
 
 const buttonByText = async (s: S, text: string) => {
   const found = await s.evaluate(`(() => { document.querySelectorAll('[data-t25]').forEach((e) => e.removeAttribute('data-t25'));
-    const b = [...document.querySelectorAll('button')].find((e) => e.offsetParent && e.textContent.trim() === ${JSON.stringify(text)});
+    const b = [...document.querySelectorAll('button')].find((e) => e.offsetParent && (e.textContent.trim() || e.getAttribute('aria-label')) === ${JSON.stringify(text)});
     if (!b) return false; b.setAttribute('data-t25', '1'); return true; })()`);
   return found as boolean;
 };
@@ -403,8 +403,9 @@ test("0025 in Chromium: Trace button, key I, bar, preview, fields, leaving (crit
   try {
     await s.tab("Layers");
     await importImage(s, "ring.png", ring);
-    // Criterion 1: no rail button; a text button "Trace" in the Select bar while an image is selected.
-    const rail = (await s.evaluate(`[...document.querySelectorAll('button[aria-label]')].map((b) => b.getAttribute('aria-label')).filter((n) => /trace/i.test(n)).join('|')`)) as string;
+    // Criterion 1: no rail button; the "Trace" button in the Select bar while an image is selected. The Select bar's
+    // Trace is icon-only since 0164 (`docs/ui-elements.md`, compact Select bar), so its name is the aria-label.
+    const rail = (await s.evaluate(`[...document.querySelectorAll('button[aria-label]')].filter((b) => !b.closest('[data-context-bar]')).map((b) => b.getAttribute('aria-label')).filter((n) => /trace/i.test(n)).join('|')`)) as string;
     assert.equal(rail, "", "the rail has no Trace button");
     assert.ok(await buttonByText(s, "Trace"), "Select bar shows Trace for an image selection");
     await s.evaluate(`document.querySelector('[data-t25]').scrollIntoView()`);

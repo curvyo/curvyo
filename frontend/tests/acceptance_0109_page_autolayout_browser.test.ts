@@ -146,10 +146,10 @@ const q = (sel: string) => JSON.stringify(sel);
 const exists = async (s: S, sel: string) => (await s.evaluate(`!!document.querySelector(${q(sel)})`)) as boolean;
 const label = (name: string) => `[aria-label=${JSON.stringify(name)}]`;
 
-/** The page frames on screen, in CSS px, by the page name in their label. */
+/** The page frames on screen, in CSS px, by the page name in their label (the container also holds a visually hidden status div). */
 async function frames(s: S): Promise<Frame[]> {
   return JSON.parse(
-    (await s.evaluate(`JSON.stringify([...document.querySelectorAll('[data-page-frames] > div')].map((e) => {
+    (await s.evaluate(`JSON.stringify([...document.querySelectorAll('[data-page-frames] > div')].filter((e) => e.querySelector('[data-page-label]')).map((e) => {
       const b = e.getBoundingClientRect();
       return { name: e.querySelector('[data-page-label] span')?.textContent ?? '', x: b.x, y: b.y, w: b.width, h: b.height };
     }))`)) as string,
@@ -200,9 +200,10 @@ test("0109 in Chromium: Page 1 to Landscape moves the laser page and its drawing
     await tab(s, "Document");
 
     // The laser page of the customer's report, placed by Add page right of Page 1.
-    await s.clickSel(`button${label("Add page")}`);
+    // The Pages block's own Add page button: since `7v46` the canvas has a second one, the plus at the next slot.
+    await s.clickSel(`section${label("Pages")} button${label("Add page")}`);
     await waitFor("the Add page group", async () => ((await exists(s, `[role=group]${label("Add page")}`)) ? true : null));
-    await s.evaluate(`[...document.querySelectorAll('[role=group][aria-label="Add page"] [role=radio]')].find((r) => r.textContent.trim() === 'Laser').click()`);
+    await s.evaluate(`[...document.querySelectorAll('[role=group][aria-label="Add page"] [role=radio]')].find((r) => r.getAttribute('aria-label') === 'Laser').click()`);
     await sleep(300);
     await s.evaluate(`[...document.querySelectorAll('[role=group][aria-label="Add page"] button')].find((b) => b.textContent.trim() === 'Add').click()`);
     await waitFor("two frames", async () => ((await frames(s)).length === 2 ? true : null));
