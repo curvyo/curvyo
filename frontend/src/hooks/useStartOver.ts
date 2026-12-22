@@ -1,35 +1,22 @@
 // Start over with an empty cloud space and Delete old cloud space (`specs/yccg-cloud` ux-notes 17.7,
 // 17.8, criteria 32c and 32d): the two acts' starts (typed name, unsaved-changes check, fresh
 // sign-in), their returns read once from the URL fragment, and the continuation that founds the
-// new group and links it. The rules are `lib/startOver.ts`; every word is Rust's.
+// new group (`useFounding`). The rules are `lib/startOver.ts` and `lib/freshActs.ts`; every word is
+// Rust's.
 
 import { type MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
 
 import type { AccountApi } from "@/hooks/useAccount";
 import type { ReplaceThen } from "@/hooks/useAccount";
+import { useFounding } from "@/hooks/useFounding";
 import { ME_TIMEOUT_MS, withoutFragment } from "@/lib/account";
 import { deleteBody } from "@/lib/accountDelete";
 import type { DevicesApi } from "@/lib/devicesApi";
 import { getText, jsonPost } from "@/lib/fetchText";
-import {
-  ACT_PATH,
-  type Act,
-  type ActReturn,
-  FOUND_MS,
-  type OldSpace,
-  type ShownFacts,
-  continuationState,
-  focusAfterFounding,
-  foundingLinked,
-  linkedByFounding,
-  oldRowShown,
-  readActReturn,
-  readActStart,
-  returnStep,
-  startOverOffered,
-} from "@/lib/startOver";
+import { ACT_PATH, type Act, type ActReturn, readActReturn, readActStart } from "@/lib/freshActs";
+import { type OldSpace, type ShownFacts, continuationState, oldRowShown, returnStep, startOverOffered } from "@/lib/startOver";
 import { returnRecheckDue, returnRecheckWaitMs } from "@/lib/returnRecheck";
-import { actAlertText, notStartedText, startOverTexts } from "@/lib/startOverText";
+import { actAlertText } from "@/lib/startOverText";
 import { account_opening_text } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 export interface StartOverApi {
@@ -101,23 +88,6 @@ function returnedDone(): boolean {
 const NONE: Record<Act, boolean> = { "start-over": false, "delete-old": false };
 const EMPTY: Record<Act, string> = { "start-over": "", "delete-old": "" };
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
-}
-
-/** Focuses `selector` once it is on the page (the group's own block appears with its first render). */
-async function focusWhenThere(selector: string): Promise<void> {
-  for (let tries = 0; tries < 30; tries += 1) {
-    const target = document.querySelector<HTMLElement>(selector);
-    if (target) {
-      // At once: the pressed button is gone with this render, no stop on the body or elsewhere.
-      target.focus();
-      return;
-    }
-    await sleep(100);
-  }
-}
-
 export function useStartOver(
   account: AccountApi,
   devices: DevicesApi | undefined,
@@ -141,83 +111,13 @@ export function useStartOver(
   const [refused, setRefused] = useState<Record<Act, string>>(EMPTY);
   const [returnAlert, setReturnAlert] = useState("");
   const [deleteAlert, setDeleteAlert] = useState("");
-  const [starting, setStarting] = useState(returnedDone);
-  const [founded, setFounded] = useState(false);
-  const [notStarted, setNotStarted] = useState("");
-  const [status, setStatus] = useState("");
+  const { starting, founded, notStarted, status, setStatus, release, found: continueEmpty } = useFounding(account, devices, founding, returnedDone);
   const revealing = useRef(false);
-  const running = useRef(false);
-  // What to focus once the founding's hold is over (the group's own blocks are on the page again).
-  const focusAfter = useRef("");
   // The latest of what the async continuation reads after its awaits.
   const latest = useRef({ devices, account, reveal });
   useEffect(() => {
     latest.current = { devices, account, reveal };
   });
-  useEffect(() => {
-    if (!starting && focusAfter.current !== "") {
-      const selector = focusAfter.current;
-      focusAfter.current = "";
-      void focusWhenThere(selector);
-    }
-  }, [starting]);
-
-  const continueEmpty = useCallback(() => {
-    if (running.current) {
-      return;
-    }
-    // Another tab runs this browser's device: no group is founded here (criterion 39).
-    if (latest.current.devices !== undefined && latest.current.devices.deviceTab !== "mine") {
-      setStarting(false);
-      return;
-    }
-    running.current = true;
-    founding.current = true;
-    setStarting(true);
-    setNotStarted("");
-    setStatus(startOverTexts().starting);
-    void (async () => {
-      try {
-        const found = await latest.current.devices?.startGroup();
-        if (found === undefined || found.kind === "has-group") {
-          return;
-        }
-        if (found.kind === "failed") {
-          setFounded(true);
-          setNotStarted(notStartedText(found.reason));
-          focusAfter.current = focusAfterFounding({ kind: "failed" });
-          return;
-        }
-        // The keys are stored: only now the group is linked as the account's current one.
-        const before = latest.current.devices?.linkOutcome?.id ?? 0;
-        if ((latest.current.devices?.linkGroup() ?? "ended") !== "") {
-          return;
-        }
-        for (const began = Date.now(); Date.now() - began < FOUND_MS; await sleep(100)) {
-          const outcome = latest.current.devices?.linkOutcome;
-          if (outcome && outcome.id > before) {
-            if (linkedByFounding(outcome.word)) {
-              latest.current.account.check();
-              // The hold lasts until the account's answer names the group, so the button of state
-              // S cannot flash back while `linked_group` is still `null`.
-              for (const asked = Date.now(); !foundingLinked(latest.current.account.view?.linkedGroup, Date.now() - asked); await sleep(100)) {
-                // waiting for the account's own answer
-              }
-            }
-            // Any other word: the browser is in its new group; the Link row shows its refusal and
-            // takes the focus (`useLinkAccount` reads the word as the founding's).
-            focusAfter.current = focusAfterFounding({ kind: "linked", word: outcome.word });
-            return;
-          }
-        }
-      } finally {
-        running.current = false;
-        founding.current = false;
-        setStarting(false);
-        setStatus("");
-      }
-    })();
-  }, [founding]);
 
   // A return from the provider, dealt with once the account and this browser's group are known.
   const linkedGroup = view?.linkedGroup;
@@ -246,7 +146,7 @@ export function useStartOver(
       } else {
         // No founding: the hold the `done` return began with ends (another tab did it, or the
         // account is not this browser's any more).
-        setStarting(false);
+        release();
         latest.current.account.settleWish({ ...latest.current.account.wish, heading: true });
       }
     });
@@ -259,7 +159,7 @@ export function useStartOver(
       }
     }, 200);
     window.setTimeout(() => window.clearInterval(retry), 30_000);
-  }, [view, linkedGroup, known, inGroup, continueEmpty]);
+  }, [view, linkedGroup, known, inGroup, continueEmpty, release]);
 
   // A return that waits for the account's answer: the check is asked again, with a growing wait,
   // until the return was dealt with (UX review b4b third pass, M3). Not only the Share tab asks.
@@ -336,7 +236,7 @@ export function useStartOver(
       };
       replaceThen("sign-in", start, refocus);
     },
-    [account, old, provider, replaceThen],
+    [account, old, provider, replaceThen, setStatus],
   );
 
   return {

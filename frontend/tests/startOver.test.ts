@@ -4,29 +4,29 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { alertOfReturn, readActReturn, readActStart } from "../src/lib/freshActs.ts";
 import {
   FOUND_MS,
-  type ReturnFacts,
-  type ShownFacts,
-  accountHasSpace,
-  alertOfReturn,
   LINK_READ_MS,
-  continuationShown,
-  continuationState,
-  foundingLinked,
+  focusAfterFounding,
   foundReason,
   foundResult,
   foundStep,
+  foundingLinked,
   linkedByFounding,
-  oldRowShown,
   reuseFounded,
-  readActReturn,
-  readActStart,
+} from "../src/lib/founding.ts";
+import {
+  type ReturnFacts,
+  type ShownFacts,
+  accountHasSpace,
+  continuationShown,
+  continuationState,
+  oldRowShown,
   readOldSpace,
   returnStep,
   startOverOffered,
   stateS,
-  focusAfterFounding,
 } from "../src/lib/startOver.ts";
 
 const OLD = { rooms: 2, bytes: 120000, lastWrite: 1797235200, backups: 1, groups: [] as string[] };

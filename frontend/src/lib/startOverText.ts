@@ -2,7 +2,9 @@
 // (`curvyo-ui-core::start_over_text`, reused `account_text` for Delete old cloud space). No sentence
 // is written here.
 
-import type { ActAlert, Act, NotStarted, OldSpace } from "@/lib/startOver";
+import type { NotStarted } from "@/lib/founding";
+import type { Act, ActAlert } from "@/lib/freshActs";
+import type { OldSpace } from "@/lib/startOver";
 import {
   account_delete_not_fresh,
   account_delete_throttled,

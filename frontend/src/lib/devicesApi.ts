@@ -8,7 +8,7 @@ import type { CopyDecision, OfferedWorkspace } from "@/hooks/useSyncedWorkspaces
 import type { AccessView, GraceView } from "@/lib/cloudAccess";
 import type { LibrarySyncView } from "@/lib/librarySyncView";
 import type { DeviceTab, RestoreJoin } from "@/lib/restoreSteps";
-import type { FoundResult } from "@/lib/startOver";
+import type { FoundResult } from "@/lib/founding";
 import type { FontFamily } from "@/lib/textText";
 import { foreignParticipants, syncedDeviceCount } from "@/lib/recoveryCode";
 import { devices_synced_header } from "@/wasm-bindings/curvyo_editor_wasm.js";
