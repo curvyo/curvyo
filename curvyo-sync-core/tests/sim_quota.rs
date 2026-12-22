@@ -8,7 +8,8 @@ mod support;
 
 use curvyo_document_core::{Document, Length, NodeId, Point, RectBounds, pack};
 use curvyo_sync_core::{
-    Bytes, ClientFrame, FULL_RETRY_MS, NackReason, Quotas, SessionEvent, USAGE_INTERVAL_MS,
+    Bytes, ClientFrame, FULL_RETRY_MS, NackReason, Quotas, RecordKind, SessionEvent,
+    USAGE_INTERVAL_MS,
 };
 use support::ROOM;
 use support::sim::{Net, shared};
@@ -343,4 +344,34 @@ fn a_waiting_joiner_gets_the_snapshot_stored_after_it_connected() {
         "the joiner got the document"
     );
     assert_eq!(net.clients[b].doc().object_ids().len(), 41);
+}
+
+/// c1 UX pass 1, finding 15: a picture the room refuses as full holds back the update that shows
+/// it, so no member gets a document whose picture never arrives; both land once the quota allows.
+#[test]
+fn an_update_never_goes_out_before_the_refused_asset_it_shows() {
+    let doc = Document::new(100);
+    rect(&doc, 0.0);
+    let (mut net, c) = shared(5, ROOM, doc, &[]);
+    let a = c[0];
+    let room = used(&net) + 600;
+    quota(&mut net, room);
+    let before = used(&net);
+    let session = net.clients[a].session.as_mut().unwrap();
+    session.push(RecordKind::Asset, vec![7; 2_000]).unwrap();
+    session.push(RecordKind::Update, vec![9; 40]).unwrap();
+    net.pump(a);
+    net.run(3_000);
+    assert!(not_stored_full(&net, a) > 0, "the picture was refused");
+    assert_eq!(
+        used(&net),
+        before,
+        "the update that shows it was held back too"
+    );
+    quota(&mut net, 2_000_000_000);
+    net.run(USAGE_INTERVAL_MS + FULL_RETRY_MS + 5_000);
+    assert!(
+        used(&net) > before + 2_000,
+        "both are stored after the raise"
+    );
 }

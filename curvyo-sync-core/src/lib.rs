@@ -29,9 +29,9 @@ mod workspace_stream;
 
 pub use backup::{BackupExchange, BackupOutcome};
 pub use client::{
-    ClientOutput, ClientSession, FULL_RETRY_MS, InviteSecret, NACK_RETRY_MS, PendingAct,
+    ClientOutput, ClientSession, FULL_RETRY_MS, FullCause, InviteSecret, NACK_RETRY_MS, PendingAct,
     PendingKind, ProbeError, ProbeVerdict, RoomProbe, SNAPSHOT_BYTES, SNAPSHOT_RECORDS,
-    SessionConfig, SessionError, SessionEvent, SessionStart,
+    SessionConfig, SessionError, SessionEvent, SessionStart, ShareSnapshot, full_cause,
 };
 pub use devices::{
     DeviceAction, Plan, Target, WorkspaceInput, may_readmit, reconcile, reconcile_with_left,

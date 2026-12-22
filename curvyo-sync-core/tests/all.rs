@@ -23,6 +23,8 @@ mod acceptance_0116_tester;
 mod acceptance_yccg_a0_tester;
 #[path = "acceptance_yccg_b4_tester.rs"]
 mod acceptance_yccg_b4_tester;
+#[path = "acceptance_yccg_c1_tester.rs"]
+mod acceptance_yccg_c1_tester;
 #[path = "backup_links.rs"]
 mod backup_links;
 #[path = "backups.rs"]
@@ -75,6 +77,10 @@ mod sim_quota;
 mod sim_recovery_code;
 #[path = "sim_removal.rs"]
 mod sim_removal;
+#[path = "sim_share_verdict.rs"]
+mod sim_share_verdict;
+#[path = "sim_stored_ack.rs"]
+mod sim_stored_ack;
 #[path = "workspace_relay.rs"]
 mod workspace_relay;
 #[path = "workspace_session.rs"]

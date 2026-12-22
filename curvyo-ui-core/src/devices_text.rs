@@ -193,6 +193,10 @@ pub enum SyncState {
     WaitingForAnswer,
     /// This device is not an admin there.
     NotAdmin,
+    /// The server refuses the writes as full, with changes waiting.
+    Full(usize),
+    /// The server cannot store, with changes waiting.
+    CannotStore(usize),
 }
 
 /// The words of a sync state.
@@ -207,6 +211,8 @@ pub fn sync_state_text(state: SyncState) -> String {
         SyncState::Receiving(done, total) => format!("Receiving {done} of {total}"),
         SyncState::WaitingForAnswer => "Waiting for your answer".to_owned(),
         SyncState::NotAdmin => "Not an admin here".to_owned(),
+        SyncState::Full(n) => crate::cloud_storage_text::full_state(n),
+        SyncState::CannotStore(n) => crate::cloud_storage_text::cannot_store_state(n),
     }
 }
 

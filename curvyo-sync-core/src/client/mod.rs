@@ -15,6 +15,7 @@ mod link;
 mod outgoing;
 mod presence;
 mod probe;
+mod share_verdict;
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -22,19 +23,22 @@ use curvyo_crypto_core::keyring::{Entry, Keyring};
 use curvyo_crypto_core::{EpochKey, InviteKey, MemberId};
 
 use crate::entropy::Entropy;
-use crate::frame::{
-    ClientFrame, ConnectionId, LinkKind, NackReason, PROTOCOL_VERSION, RecordKind, RoomId,
-};
+use crate::frame::{ClientFrame, ConnectionId, LinkKind, NackReason, PROTOCOL_VERSION, RoomId};
 use crate::time::Millis;
+pub use answers::{FullCause, full_cause};
 pub use api::{
     ClientOutput, InviteSecret, SessionConfig, SessionError, SessionEvent, SessionStart,
 };
 use confirm::Confirmation;
 pub use confirm::{PendingAct, PendingKind};
+use inbound::Incoming;
 use keys::Keys;
 use link::Link;
+use outgoing::OutItem;
 use presence::Presence;
 pub use probe::{ProbeError, ProbeVerdict, RoomProbe};
+pub use share_verdict::ShareSnapshot;
+use share_verdict::ShareState;
 
 /// A room log longer than this many records since its snapshot asks for a new one (adrs.md
 /// decision 8, Proposal).
@@ -81,12 +85,6 @@ enum Deletion {
     Done,
 }
 
-struct OutItem {
-    kind: RecordKind,
-    plaintext: Vec<u8>,
-    sent: bool,
-}
-
 /// One client's session with one room.
 pub struct ClientSession {
     room: RoomId,
@@ -103,7 +101,7 @@ pub struct ClientSession {
     presence: Presence,
     peers: BTreeMap<ConnectionId, MemberId>,
     delivered: u64,
-    pending: VecDeque<(u64, RecordKind, Vec<u8>)>,
+    pending: VecDeque<Incoming>,
     outbox: BTreeMap<u64, OutItem>,
     next_client_id: u64,
     pending_snapshot: Option<(u64, Vec<u8>)>,
@@ -138,6 +136,12 @@ pub struct ClientSession {
     blocked: Option<NackReason>,
     /// The room's use as the relay last reported it: `(used, quota)`.
     usage: Option<(u64, u64)>,
+    /// Which quota the last `full` refusal met (ux-notes 18.10 answer A3).
+    full_cause: Option<FullCause>,
+    /// The sealed bytes of the last snapshot sent, which a `full` refusal of it is judged by.
+    snapshot_len: u64,
+    /// A new share's first snapshot and its verdict (answer A4).
+    share_snapshot: Option<ShareState>,
     /// The `Challenge` nonce of the open connection, which a `DeleteRoom` signs.
     nonce: Option<[u8; 32]>,
     deletion: Deletion,
@@ -228,6 +232,9 @@ impl ClientSession {
             full_hold: None,
             blocked: None,
             usage: None,
+            full_cause: None,
+            snapshot_len: 0,
+            share_snapshot: None,
             nonce: None,
             deletion: Deletion::None,
             ticket: None,
@@ -295,12 +302,23 @@ impl ClientSession {
         self.keys.held_keys()
     }
 
-    /// The last record sequence the caller has received in order (`share.json` `server_seq`).
+    /// The last record sequence the caller has received in order (`share.json` `server_seq`),
+    /// lowered to the cursor at the send of the oldest own push that may be stored and has no
+    /// answer: a reconnect from it receives that push's record, which answers it (ADR 0031
+    /// note 2026-12-17).
     #[must_use]
     pub fn cursor(&self) -> u64 {
+        self.outbox
+            .values()
+            .filter_map(|item| item.sent_at)
+            .fold(self.received_cursor(), u64::min)
+    }
+
+    /// The last record sequence received in order.
+    fn received_cursor(&self) -> u64 {
         self.pending
             .front()
-            .map_or(self.delivered, |(seq, _, _)| seq.saturating_sub(1))
+            .map_or(self.delivered, |incoming| incoming.seq.saturating_sub(1))
     }
 
     /// Whether the session is connected, caught up and holds the current key.
@@ -326,6 +344,15 @@ impl ClientSession {
     #[must_use]
     pub fn write_blocked(&self) -> Option<NackReason> {
         self.blocked
+    }
+
+    /// Which quota the room's `full` state met, while [`write_blocked`](Self::write_blocked) is
+    /// `Full`: the room's own or the cloud's (the account's or the instance total, which the
+    /// client cannot tell apart).
+    #[must_use]
+    pub fn full_cause(&self) -> Option<FullCause> {
+        self.full_cause
+            .filter(|_| self.blocked == Some(NackReason::Full))
     }
 
     /// How many pushes wait for the relay to store them.
@@ -451,6 +478,7 @@ impl ClientSession {
         for item in self.outbox.values_mut() {
             item.sent = false;
         }
+        self.share_link_lost();
         let retry_at = self.link.next_attempt(now, &mut self.entropy);
         self.state = State::Idle { retry_at };
     }

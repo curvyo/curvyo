@@ -10,6 +10,7 @@
 //! know it drops it when it renames the device, which shows that device as a computer again. The
 //! same holds for `left` (ADR 0041 decision 3, optional, `false` when absent): the maker left the
 //! workspace; written with `on: false`, so a build that does not know it reads a switch-off.
+//! The map `summaries` (`specs/yccg-cloud` c1) is described in `devices_list_summaries`.
 //! The recovery member's optional fields (ADR zway decision 4) are described in
 //! `devices_list_fields`; a build that predates them shows that row as a device named
 //! "Recovery code" and drops them if it renames it (no build offers that rename).
@@ -69,7 +70,7 @@ pub struct SyncedWorkspace {
 
 /// One replica of the devices list.
 pub struct DevicesList {
-    doc: LoroDoc,
+    pub(crate) doc: LoroDoc,
 }
 
 impl DevicesList {
@@ -298,7 +299,7 @@ impl DevicesList {
         self.write(WORKSPACES, &hex(&id), value)
     }
 
-    fn write(
+    pub(crate) fn write(
         &self,
         map: &str,
         key: &str,
@@ -388,7 +389,7 @@ impl DevicesList {
 }
 
 /// The map's entries whose value is a plain map.
-fn entries(map: &LoroMap) -> Vec<(String, HashMap<String, LoroValue>)> {
+pub(crate) fn entries(map: &LoroMap) -> Vec<(String, HashMap<String, LoroValue>)> {
     let mut out = Vec::new();
     map.for_each(|key, value| {
         if let ValueOrContainer::Value(LoroValue::Map(fields)) = value {
