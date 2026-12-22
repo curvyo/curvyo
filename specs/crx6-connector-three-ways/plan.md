@@ -1,10 +1,10 @@
-# Plan for crx6: Connector in three ways, slice 1 (set up a connector from the app)
+# Plan for crx6: Connector in three ways (slices 1 to 4)
 
-Implementer, 2026-12-21. Branch `story/connector-from-app`. Criteria are the numbers of
-`specification.md` (1 to 10); C1 to C7 are the notes of `adrs.md`. Frage fy9f is open with default B
-(the local form stays as built, the Copy form stays) and Frage jf5e with default B (a fresh connector
-is reached by typed address plus Test). Slices 2 (`fixed`) and 3 are not built; `connector.toml` gains
-no key and `CONFIG_FORMAT` stays 9.
+Implementer, 2026-12-21 (slice 1), extended 2026-12-22 (slices 2 to 4). Branch `story/connector-from-app`, then
+`story/connector-announces-setup` for slice 4. Criteria are the numbers of `specification.md`; C1 to C21 are the notes of
+`adrs.md`. Frage fy9f is open with default B (the local form stays as built, the Copy form stays). Frage jf5e is
+answered **A** (2026-12-22): a connector that is not set up announces itself (slice 4 below). `connector.toml` gains no
+key and `CONFIG_FORMAT` stays 9. The first sections below are slice 1.
 
 ## Affected crates/modules
 - `curvyo-connector-core`: `launch.rs` (`LocalSettings` gains `name` and `spindle`; `apply` split into
@@ -160,3 +160,51 @@ Implementer, 2026-12-22, same branch and PR. Design: ADR 0107 decision 1, `0169`
   dev server to the network, and Tauri's wait uses `localhost`, which reaches `::1`) (Proposal).
 - AppImage is not built and not claimed (`find_program` takes the app's folder only).
 
+
+# Slice 4 (criteria 20 to 25): a connector that is not set up announces itself
+
+Implementer, 2026-12-22, branch `story/connector-announces-setup`. Notes: `adrs.md` C16 to C21, `ux-notes.md` 13.
+
+## Affected files
+- `curvyo-connector-core/src/dns_sd.rs` (TXT key `setup=open`, `TxtRead`, `Discovered.setup_open`).
+- `curvyo-connector-io`: new `src/announce.rs`, `server.rs` (the slot moves out), `supervisor.rs` (calls `sync`),
+  `avahi/mod.rs` (`Announcement.setup_open`, `apply`), tests `avahi_0173.rs`, `acceptance_0173_tester.rs`,
+  `service_setup_0128.rs`.
+- `curvyo-app/src/cloud_discover.rs` (`setup_open` always false).
+- `frontend`: `lib/connectorDiscover.ts`, new `lib/connectorPick.ts`, `ConnectorFind.tsx`, tests.
+- Docs: `docs/security/cloud-cryptography-and-data.md` (Planned rows become Built).
+
+## Tasks
+- [x] 27. Core: `txt_records`/`txt_strings` take `setup_open`, `read_txt` returns `TxtRead`, goldens with and without the mark (criteria 20, 21).
+- [x] 28. Core: `Discovered.setup_open`; `apply` sets it from the TXT and `!local` (criterion 23).
+- [x] 29. Io: `announce.rs`, a record per mode, stop then start by the supervisor's wake-ups (criteria 20, 22).
+- [x] 30. Io tests: invert the two 0173 c20 tests (no 4 s sleep), loopback and no-Avahi lines, first Apply, window close (criteria 20 to 22).
+- [x] 31. Frontend: row text and precedence, `runsTestOnPick`, pick runs Test and focuses Name (criteria 23 to 25).
+- [x] 32. Docs: security document rows Planned to Built.
+- [x] 33. Review fix, frontend: the pick is a one-shot prop from the pane body to `ConnectorGroup` (`usePickedTest`); its mount
+  effect presses Test through the model and focuses Test connection at once; the link store's answer decides the focus
+  (Name once the form mounted, Code, else stay); no observer, timer or aria-label lookup; tests adapted (criterion 24).
+- [x] 34. Review fix, frontend: `!entry.local` guards the mark and the pick's Test; an unavailable snapshot never runs Test (criteria 23, 24).
+- [x] 35. Build 13.3 / X19: a maintenance answer with `closesInS <= 0` mounts the form read-only (inert in place), Apply greyed
+  with `WINDOW_CLOSED`, the failure line shows it at once, the focus stays on Test connection (criterion 6, tests in `crx6_slice4_find`).
+- [x] 36. Review fix, io: the announcer keeps following the hub's epoch after the window closed, so an Apply that waited for the hub's
+  lock while the window closed still gets its configured record (C19); `announce` is crate-private; `advertise-unavailable` is
+  deduped on the same reason only (criteria 16, 22).
+- [x] 37. Review fix, io tests: `c22_the_windows_close_frees_the_setup_record` closes after the first Commit; no Avahi in maintenance,
+  then Apply, is one line.
+
+## Notes of the build (slice 4)
+- A changed record is derived from one flag (`setup_pending`): the announcer acts only when the setup record ends; a
+  rename or `advertise` change in configured mode still waits for the next start (C19).
+- The `advertise-unavailable` line is written once per run (a shared flag), so a connector without Avahi does not write a
+  second line when the configured record is tried after the first Apply.
+- A loopback maintenance connector now writes its one `listening on this computer only` line; `service_setup_0128` a1
+  expects `admin.log` beside the key and the lock.
+- The pick's Test runs through the form's own Test connection button (DOM driven by a pure step function,
+  `connectorPick.ts`), so the pick sends only what a press of Test sends.
+
+## Known for the PR (slice 4)
+- An Apply in the gap before `Announcer::begin` briefly registers `setup=open` on a configured connector until the next 50 ms tick
+  ends the setup record.
+- The one-shot phase flag plus the hub's epoch replaces C19's `(epoch, window open)` pair check.
+- Real Avahi is not exercised by the tests (a private D-Bus bus with a fake Avahi).

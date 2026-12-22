@@ -1,6 +1,6 @@
 # Connector in three ways: on this PC, on a mini PC, built into the machine, each set up from Curvyo
 
-Status: In progress (slices 1 to 3: PR #738; criterion 19 checked on Linux only; slice 4 Ready for the build; Frage fy9f open with default)
+Status: Done (slices 1 to 3: PR #738; slice 4: PR #747; criterion 19 checked on Linux only; Frage fy9f open with default)
 Priority: Should
 Origin: Customer, 2026-12-21 (product-owner input, translated): the connector is run in three ways and each must be fully set up from Curvyo. (1) On the normal PC: Curvyo starts it and controls it fully, the whole connector can be set from Curvyo, never a manual start. (2) On a mini PC (NUC, Raspberry Pi) at one or two or three machines: from Curvyo he says "the laser hangs here" and does the settings; "I think today I still have to tell the connector what machine it is; that must go from Curvyo too." (3) Installed directly on a machine (embedded Linux on a mill): the connector can be configured to be exactly this machine; parameters can still be changed, but the machine itself does not change. Why parameters stay editable: he swapped a 10 W laser for a 40 W head and the end stops moved; he wants to set that in Curvyo without going to the machine. Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 Requirements: extends R-MFG-011 (connector), R-MFG-016 (machine settings). No new requirement id (Proposal).
