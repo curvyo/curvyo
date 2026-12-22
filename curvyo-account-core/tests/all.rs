@@ -8,6 +8,8 @@ mod acceptance_yccg_b4b_tester;
 mod accounts_file;
 #[path = "app_signin.rs"]
 mod app_signin;
+#[path = "confirmed.rs"]
+mod confirmed;
 #[path = "jwks_refused_audit.rs"]
 mod jwks_refused_audit;
 #[path = "links_file.rs"]

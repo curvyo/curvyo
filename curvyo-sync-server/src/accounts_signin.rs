@@ -71,16 +71,23 @@ pub(crate) enum Message {
     },
     /// The fresh sign-in of a deletion came back.
     DeleteConfirm(Confirm),
-    /// A person asks to start over or to delete the old cloud space: a browser session and the
-    /// typed name.
+    /// A person asks to start over, to delete the old cloud space or to start in this browser: a
+    /// browser session and, for the first two, the typed name.
     OldSpaceStart {
         act: FreshAct,
         token: SessionToken,
-        name: String,
+        name: Option<String>,
         reply: Sender<OldSpaceStart>,
     },
-    /// The fresh sign-in of a Start over or a Delete old cloud space came back.
+    /// The fresh sign-in of one of these acts came back.
     OldSpaceConfirm(OldSpaceConfirm),
+    /// A page asks whether its browser session confirmed `act`: `true` once, `None` without a live
+    /// session of an enabled account (`POST /api/account/confirmed`).
+    Confirmed {
+        act: FreshAct,
+        token: SessionToken,
+        reply: Sender<Option<bool>>,
+    },
     /// The enabled account a live session token of this channel names (`POST /api/ticket`,
     /// `GET /api/account`).
     Session {
@@ -212,9 +219,15 @@ impl AccountsTask {
                 name,
                 reply,
             } => {
-                let _ = reply.send(self.old_space_start(act, &token, &name));
+                let _ = reply.send(self.old_space_start(act, &token, name.as_deref()));
             }
             Message::OldSpaceConfirm(confirm) => self.old_space_confirmed(confirm),
+            Message::Confirmed { act, token, reply } => {
+                let signed_in = self.me(&token, SessionKind::Browser).is_some();
+                let taken =
+                    signed_in.then(|| self.confirmations.take(&token.hash(), act, clock::now()));
+                let _ = reply.send(taken);
+            }
             Message::Session { token, kind, reply } => {
                 let _ = reply.send(self.me(&token, kind).map(|(_, account)| account));
             }

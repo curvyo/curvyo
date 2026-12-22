@@ -198,13 +198,16 @@ pub(crate) enum Outcome {
     Code(Secret),
     /// A deletion: the account and its rooms are gone (or the old cloud space is).
     Deleted,
-    /// A Start over: the account's links are its old cloud space now.
-    StartedOver,
+    /// A Start over (the account's links are its old cloud space now) or a Start in this browser:
+    /// the session may ask for its confirmation.
+    Done,
     /// A fresh act: the person signed in as another identity.
     OtherAccount,
     /// A fresh act: the provider did not sign the person in again just now.
     NotFresh,
-    /// A Start over: the quota leaves less than the headroom.
+    /// A Start in this browser: the account has a device group or an old cloud space by now.
+    Linked,
+    /// A Start over or a Start in this browser: the quota leaves less than the headroom.
     Full,
     /// A fresh act: something could not be stored or deleted.
     Failed,
@@ -271,7 +274,7 @@ async fn finish(
     transaction: Transaction,
 ) -> (Outcome, Option<Secret>) {
     let provider = transaction.provider.clone();
-    let replaces = transaction.session;
+    let session = transaction.session;
     let intent = transaction.intent;
     let Some(ready) = state.oidc.ready(&provider, Look::Cached).await else {
         fail(state, source, &provider, Failure::ProviderError, false).await;
@@ -298,15 +301,16 @@ async fn finish(
     match exchange(Arc::clone(&ready), code, transaction).await {
         Ok(claims) => match intent {
             Intent::SignIn => {
-                sign_in(state, source, &provider, &ready, (claims, replaces, None)).await
+                sign_in(state, source, &provider, &ready, (claims, session, None)).await
             }
             Intent::App { challenge, .. } => {
                 let app = Some(challenge);
                 sign_in(state, source, &provider, &ready, (claims, None, app)).await
             }
-            Intent::Delete(_) | Intent::StartOver(_) | Intent::DeleteOld(_) => {
+            Intent::Delete(_) | Intent::StartOver(_) | Intent::DeleteOld(_) | Intent::Found(_) => {
                 let who = Some((ready.issuer_text().to_owned(), claims.subject));
-                let outcome = crate::api_fresh::confirm(state, source, (intent, provider), who);
+                let act = (intent, provider, session);
+                let outcome = crate::api_fresh::confirm(state, source, act, who);
                 (outcome.await, None)
             }
         },
@@ -315,7 +319,8 @@ async fn finish(
             if intent.fresh_account().is_none() {
                 return (Outcome::Incomplete, None);
             }
-            let outcome = crate::api_fresh::confirm(state, source, (intent, provider), None);
+            let act = (intent, provider, session);
+            let outcome = crate::api_fresh::confirm(state, source, act, None);
             (outcome.await, None)
         }
         Err(ExchangeError::Unreachable(_)) => {
@@ -389,7 +394,8 @@ async fn sign_in(
 }
 
 /// The `303` to `<public_url>/#signin=<outcome>&provider=<id>[&ref=<REF>|&wait=<s>]` (for a
-/// fresh act `#delete=`, `#start-over=` or `#delete-old=` `<outcome>&provider=<id>[&wait=<s>]`):
+/// fresh act `#delete=`, `#start-over=`, `#delete-old=` or `#found=`
+/// `<outcome>&provider=<id>[&wait=<s>]`):
 /// keys in that order, only our own words, a configured id, a random reference and a number.
 fn redirect(
     state: &AppState,
@@ -412,9 +418,10 @@ fn redirect(
         Outcome::Throttled(wait) => ("throttled", format!("&wait={wait}")),
         Outcome::Incomplete => ("incomplete", String::new()),
         Outcome::Deleted => ("deleted", String::new()),
-        Outcome::StartedOver => ("done", String::new()),
+        Outcome::Done => ("done", String::new()),
         Outcome::OtherAccount => ("other-account", String::new()),
         Outcome::NotFresh => ("not-fresh", String::new()),
+        Outcome::Linked => ("linked", String::new()),
         Outcome::Full => ("full", String::new()),
         Outcome::Failed => ("failed", String::new()),
     };

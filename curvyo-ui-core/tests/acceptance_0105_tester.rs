@@ -8,7 +8,7 @@
 use curvyo_ui_core::sharing_text::{
     ADD_DEVICE, DESKTOP_LINK_REFUSAL, DOCUMENT_LINK_REFUSAL, INVITE_PERSON, JOIN,
     LEGACY_SHARE_NOTICE, MAKE_WORKSPACE, PersonDevice, SHARING_WORKS_ON_WORKSPACES, SYNC_CONFIRM,
-    UNNAMED_DEVICE, WORKSPACES_ON_DESKTOP, group_people, make_workspace_confirm, workspace_state,
+    UNNAMED_DEVICE, group_people, make_workspace_confirm, workspace_state,
 };
 
 /// Criteria 3, 4, 7, 11, 12, 16 and 19: the texts the spec fixes word for word.
@@ -31,11 +31,11 @@ fn fixed_texts_match_the_specification() {
     assert_eq!(UNNAMED_DEVICE, "A device");
 }
 
-/// Criterion 9: in the browser the line says workspaces are made in the desktop app.
+/// Criterion 9 (reworded 2026-12-22: a browser makes workspaces since yccg c1): the line the browser
+/// shares with the desktop names no desktop app.
 #[test]
-fn c9_the_browser_line_names_the_desktop_app() {
-    assert!(WORKSPACES_ON_DESKTOP.contains("desktop app"));
-    assert!(WORKSPACES_ON_DESKTOP.starts_with("Sharing works on workspaces"));
+fn c9_the_line_does_not_send_a_browser_to_the_desktop_app() {
+    assert!(!SHARING_WORKS_ON_WORKSPACES.contains("desktop"));
 }
 
 /// Criteria 10 and 11 (the Sync switch removed, customer feedback on PR #298): the confirm of

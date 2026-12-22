@@ -346,12 +346,26 @@ fn b4b_events() -> Vec<Event> {
     ]
 }
 
+/// The lines c1b added: a refused Start in this browser (criterion 133 e).
+fn c1b_events() -> Vec<Event> {
+    let marc = AccountId::parse("00112233445566778899aabbccddeeff").unwrap();
+    [DeleteRefusal::NotFresh, DeleteRefusal::OtherAccount]
+        .map(|reason| Event::FreshSigninRefused {
+            act: FreshAct::Found,
+            account: marc,
+            provider: ProviderId::new("keycloak").unwrap(),
+            source: "203.0.113.7".parse().unwrap(),
+            reason,
+        })
+        .to_vec()
+}
+
 /// Criterion 39: the exact lines, keys in order, each ended by `\n`, nothing but fixed words,
 /// hex, addresses and configured ids.
 #[test]
 fn the_audit_lines_are_the_golden_file() {
     let golden = include_str!("fixtures/audit_v1_lines.txt");
-    let lines: String = [events(), b2_events(), b4b_events()]
+    let lines: String = [events(), b2_events(), b4b_events(), c1b_events()]
         .concat()
         .iter()
         .enumerate()

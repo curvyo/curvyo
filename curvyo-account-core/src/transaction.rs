@@ -25,6 +25,9 @@ pub enum Intent {
     /// The fresh sign-in that confirms deleting this account's old cloud space (criterion 32d):
     /// checked as [`Intent::Delete`].
     DeleteOld(AccountId),
+    /// The fresh sign-in that confirms Start in this browser for this account (criterion 133b):
+    /// checked as [`Intent::Delete`]; the callback changes nothing, the browser then founds.
+    Found(AccountId),
     /// The sign-in of a desktop app: the callback sends the browser back to `127.0.0.1:<port>`
     /// with the app's `state` and a one-time code that only the verifier of `challenge` redeems.
     App {
@@ -39,13 +42,15 @@ pub enum Intent {
 
 impl Intent {
     /// The account of a sign-in that must be fresh (a login within the last 300 s, ADR k68q
-    /// decision 8 item 6): a deletion, a Start over or the deletion of the old cloud space.
+    /// decision 8 item 6): a deletion, a Start over, the deletion of the old cloud space or a
+    /// Start in this browser.
     #[must_use]
     pub fn fresh_account(self) -> Option<AccountId> {
         match self {
-            Self::Delete(account) | Self::StartOver(account) | Self::DeleteOld(account) => {
-                Some(account)
-            }
+            Self::Delete(account)
+            | Self::StartOver(account)
+            | Self::DeleteOld(account)
+            | Self::Found(account) => Some(account),
             Self::SignIn | Self::App { .. } => None,
         }
     }
@@ -64,7 +69,8 @@ pub struct Transaction {
     pub verifier: Secret,
     /// When it was started.
     pub created: UnixTime,
-    /// The session the browser held when it started the sign-in; it ends when a new one is stored.
+    /// The session the browser held when it started the sign-in: an ordinary sign-in replaces it
+    /// when the new one is stored, a fresh act only names it as the one that confirmed.
     pub session: Option<TokenHash>,
     /// What the sign-in is for.
     pub intent: Intent,

@@ -238,7 +238,8 @@ pub enum Event {
         /// The old backup records to delete.
         backups: u64,
     },
-    /// A Start over or a deletion of the old cloud space was refused after the fresh sign-in.
+    /// A Start over, a deletion of the old cloud space or a Start in this browser was refused after
+    /// the fresh sign-in.
     FreshSigninRefused {
         /// Which act.
         act: FreshAct,
@@ -264,13 +265,15 @@ pub enum Event {
     },
 }
 
-/// An act on the account's old cloud space that needs a fresh sign-in.
+/// An act on the account's cloud space that needs a fresh sign-in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FreshAct {
     /// Start over with an empty cloud space.
     StartOver,
     /// Delete old cloud space.
     DeleteOld,
+    /// Start in this browser.
+    Found,
 }
 
 impl FreshAct {
@@ -280,6 +283,7 @@ impl FreshAct {
         match self {
             Self::StartOver => "start-over",
             Self::DeleteOld => "delete-old",
+            Self::Found => "found",
         }
     }
 }

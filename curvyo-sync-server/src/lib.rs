@@ -37,6 +37,7 @@ mod announce;
 mod api;
 mod api_admin;
 mod api_app;
+mod api_confirmed;
 mod api_delete;
 mod api_fresh;
 mod api_oidc;

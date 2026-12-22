@@ -9,11 +9,13 @@ use axum::body::Body;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::Response;
 use curvyo_account_core::{AccountId, Secret, TICKET_LIFETIME};
-use serde_json::{Value, json};
+use serde_json::json;
 use tokio::sync::oneshot;
 
 use crate::accounts_signin::Message;
-use crate::api::{BODY_MAX, Presented, ask, busy, invalid, json, presented, signed_out};
+use crate::api::{
+    BODY_MAX, Presented, ask, busy, empty_object, invalid, json, presented, signed_out,
+};
 use crate::entropy;
 use crate::hub::ToHub;
 use crate::routes::AppState;
@@ -38,10 +40,7 @@ pub(crate) async fn ticket(state: &AppState, headers: &HeaderMap, body: Body) ->
     let Ok(bytes) = axum::body::to_bytes(body, BODY_MAX).await else {
         return invalid();
     };
-    let empty = serde_json::from_slice::<Value>(&bytes)
-        .ok()
-        .and_then(|v| v.as_object().map(serde_json::Map::is_empty));
-    if empty != Some(true) {
+    if !empty_object(&bytes) {
         return invalid();
     }
     let account = match session_account(state, headers).await {

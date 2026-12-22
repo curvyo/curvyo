@@ -65,6 +65,8 @@ mod acceptance_yccg_b4_backup_links;
 mod acceptance_yccg_b4_tester;
 #[path = "acceptance_yccg_b4b_tester.rs"]
 mod acceptance_yccg_b4b_tester;
+#[path = "acceptance_yccg_c1b_tester.rs"]
+mod acceptance_yccg_c1b_tester;
 #[path = "accounts_socket.rs"]
 mod accounts_socket;
 #[path = "admin_socket.rs"]
@@ -95,6 +97,8 @@ mod proxy_harness;
 mod quota_socket;
 #[path = "relay_socket.rs"]
 mod relay_socket;
+#[path = "start_here.rs"]
+mod start_here;
 #[path = "strangers_socket.rs"]
 mod strangers_socket;
 #[path = "web_socket.rs"]

@@ -97,17 +97,20 @@ pub(crate) async fn route(
             }
             crate::api_delete::start(&state, source, &headers, body).await
         }
-        (Method::POST, "/api/account/start-over") => {
+        (
+            Method::POST,
+            path @ ("/api/account/start-over" | "/api/account/delete-old" | "/api/account/found"),
+        ) => {
             if !csrf_ok(&state, &headers) {
                 return forbidden();
             }
-            crate::api_old_space::start(&state, source, &headers, body, FreshAct::StartOver).await
+            crate::api_old_space::start(&state, source, &headers, body, fresh_act(path)).await
         }
-        (Method::POST, "/api/account/delete-old") => {
+        (Method::POST, "/api/account/confirmed") => {
             if !csrf_ok(&state, &headers) {
                 return forbidden();
             }
-            crate::api_old_space::start(&state, source, &headers, body, FreshAct::DeleteOld).await
+            crate::api_confirmed::confirmed(&state, &headers, body).await
         }
         (Method::POST, "/api/ticket") => {
             if !csrf_ok(&state, &headers) {
@@ -128,6 +131,15 @@ pub(crate) async fn route(
             sign_out(&state, source, &headers, true).await
         }
         _ => not_found(),
+    }
+}
+
+/// The act of one of the three start paths on the account's cloud space.
+fn fresh_act(path: &str) -> FreshAct {
+    match path {
+        "/api/account/start-over" => FreshAct::StartOver,
+        "/api/account/delete-old" => FreshAct::DeleteOld,
+        _ => FreshAct::Found,
     }
 }
 
@@ -236,6 +248,12 @@ pub(crate) fn forbidden() -> Response {
 /// The request is not what the route reads.
 pub(crate) fn invalid() -> Response {
     json(StatusCode::BAD_REQUEST, &json!({"error": "invalid"}))
+}
+
+/// Whether a body is exactly the empty JSON object, for a route that asks nothing of its caller.
+pub(crate) fn empty_object(bytes: &[u8]) -> bool {
+    serde_json::from_slice::<Value>(bytes)
+        .is_ok_and(|v| v.as_object().is_some_and(serde_json::Map::is_empty))
 }
 
 /// Sends `message` to the accounts task and waits for its answer; `None` when its inbox is full

@@ -325,3 +325,100 @@ fn an_account_being_deleted_is_not_a_disabled_account_to_its_devices() {
     assert_eq!(cloud.device.access_kind(), "");
     assert_eq!(cloud.view()["access"], serde_json::Value::Null);
 }
+
+/// A group of this account in another room, as another browser linked it first: the account's one
+/// current group link is taken.
+fn lost_race() -> Cloud {
+    let mut cloud = Cloud::new(Some(START + 3_600_000), group(2));
+    let ticket = cloud.ticket(1);
+    cloud.device.prepare(Who::Browser, Some(ticket), None);
+    cloud.run(500);
+    cloud.device.link_to_account().unwrap();
+    cloud.run(200);
+    assert_eq!(cloud.device.take_link_outcome(), "done");
+    cloud.device.disconnected(Millis(cloud.now));
+    if let Some(connection) = cloud.connection.take() {
+        let out = cloud.relay.disconnect(connection);
+        cloud.route(out);
+    }
+
+    let now = Millis(cloud.now);
+    cloud.device =
+        DeviceGroupGlue::create(SERVER, OTHER_ROOM, "Firefox", &seeds(1), 11, now).unwrap();
+    let ticket = cloud.ticket(2);
+    cloud.device.prepare(Who::Browser, Some(ticket), None);
+    cloud.run(500);
+    cloud.device.link_to_account().unwrap();
+    cloud.run(200);
+    assert_eq!(cloud.device.take_link_outcome(), "linked-account");
+    assert!(cloud.device.is_online(), "a refused Link is no refusal");
+    cloud
+}
+
+const OTHER_ROOM: [u8; 16] = [0x6f; 16];
+
+/// Criterion 133 e: the browser whose `Link` lost deletes the empty group room it just made; the
+/// cloud keeps a tombstone of it, no link, and the winner's group.
+#[test]
+fn the_loser_of_the_founding_race_deletes_its_own_group_room() {
+    let mut cloud = lost_race();
+    cloud.device.delete_room().unwrap();
+    cloud.run(200);
+    assert!(cloud.device.deleted());
+    assert!(!cloud.device.is_online());
+    assert!(cloud.relay.delete_room(RoomId(OTHER_ROOM)).is_none());
+
+    // The room does not come back: a device that dials it hears that it is deleted.
+    cloud.device = DeviceGroupGlue::create(
+        SERVER,
+        OTHER_ROOM,
+        "Firefox",
+        &seeds(1),
+        11,
+        Millis(cloud.now),
+    )
+    .unwrap();
+    cloud.connection = None;
+    cloud.run(500);
+    assert!(cloud.device.deleted());
+    // The winner's room is untouched.
+    assert!(cloud.relay.delete_room(RoomId(ROOM)).is_some());
+}
+
+#[test]
+fn offline_the_deletion_is_not_asked() {
+    let mut cloud = lost_race();
+    cloud.device.disconnected(Millis(cloud.now));
+    assert_eq!(cloud.device.delete_room(), Err(SessionError::Offline));
+    assert!(!cloud.device.deleted());
+    assert!(
+        !std::iter::from_fn(|| cloud.device.next_action())
+            .any(|action| matches!(action, TransportAction::Send(_))),
+        "nothing is sent"
+    );
+}
+
+/// Only an admin of the group may delete its room, and nothing is sent for another device.
+#[test]
+fn a_device_that_is_no_admin_deletes_no_group_room() {
+    let mut cloud = Cloud::new(None, group(1));
+    cloud.run(500);
+    let member = IdentityKeys::from_entropy(&[7; 64]).identity();
+    cloud
+        .device
+        .client
+        .add_member(member, Role::Member)
+        .unwrap();
+    cloud.device.pump();
+    cloud.run(200);
+    let mut joined =
+        DeviceGroupGlue::join(SERVER, ROOM, "Firefox", &seeds(7), 12, Millis(cloud.now)).unwrap();
+    std::mem::swap(&mut cloud.device, &mut joined);
+    cloud.connection = None;
+    cloud.run(500);
+    assert!(cloud.device.is_online());
+    assert_eq!(cloud.device.delete_room(), Err(SessionError::NotAdmin));
+    cloud.run(200);
+    assert!(!cloud.device.deleted());
+    assert!(cloud.relay.delete_room(RoomId(ROOM)).is_some());
+}

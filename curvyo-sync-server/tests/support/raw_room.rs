@@ -200,6 +200,15 @@ impl Raw {
         self.send(&ClientFrame::Link { kind, signature }).await;
     }
 
+    /// `DeleteRoom` of `room`, signed over this connection's nonce.
+    pub async fn delete(&mut self, who: &IdentityKeys, room: RoomId) {
+        let mut message = b"curvyo-delete-room-v1".to_vec();
+        message.extend_from_slice(&room.0);
+        message.extend_from_slice(&self.nonce);
+        let signature = who.sign(&message);
+        self.send(&ClientFrame::DeleteRoom { signature }).await;
+    }
+
     /// Whether a `Ping` is answered: the connection is open and the frames before it handled.
     pub async fn alive(&mut self) -> bool {
         self.send(&ClientFrame::Ping).await;

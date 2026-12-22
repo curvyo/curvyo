@@ -1,8 +1,8 @@
-//! The fresh acts on an account's old cloud space as the accounts task carries them out for the
-//! person in the browser (criterion 32d, architect b4b pass 3.1 to 3.3).
+//! The fresh acts on an account's cloud space as the accounts task carries them out for the person
+//! in the browser (criteria 32d and 133, architect b4b pass 3.1 to 3.3, ADR k68q note 2026-12-22).
 //!
-//! Both start like Delete my account: a browser session of an enabled account and the typed
-//! display name, then a fresh sign-in at the provider. The callback acts only when `auth_time` is
+//! All start like Delete my account: a browser session of an enabled account and (not for Start in
+//! this browser) the typed display name, then a fresh sign-in at the provider. The callback acts only when `auth_time` is
 //! within 300 s and the identity is the account's; otherwise it writes `fresh-signin-refused`
 //! and changes nothing.
 //!
@@ -11,17 +11,25 @@
 //! `old-space-deleted`, each old room deleted by the hub (its tombstone the commit point; one
 //! already gone counts as done), then the old backup records. A failure leaves the rest old,
 //! listed and counted; pressing again deletes it (no `deleting` status, no resume at start).
+//!
+//! Start in this browser writes nothing: the account must have no current device group and no old
+//! cloud space, and the headroom, at the start and again after the sign-in. The founding is the
+//! browser's own genesis and `Link`.
+//!
+//! A Start over or a Start in this browser that ended well is noted for the session that started
+//! it, so its page can ask for it (`api_confirmed.rs`) before it founds a group.
 
 use std::net::IpAddr;
 
 use curvyo_account_core::audit::{DeleteRefusal, Event, FreshAct};
 use curvyo_account_core::start_over::start_over_full;
-use curvyo_account_core::{AccountId, Bytes, ProviderId, SessionKind, SessionToken};
+use curvyo_account_core::{AccountId, Bytes, ProviderId, SessionKind, SessionToken, TokenHash};
 use tokio::sync::oneshot::{self, Sender};
 
 use crate::accounts_delete::{Fresh, Who};
 use crate::accounts_task::AccountsTask;
 use crate::admin_wire::{ErrorWord, Reply};
+use crate::clock;
 use crate::hub::{AccountUsage, OldSpaceAsk, OldSpaceRooms, ToHub};
 
 /// What the start of a fresh act finds.
@@ -33,7 +41,9 @@ pub(crate) enum OldSpaceStart {
     Name,
     /// Nothing to act on: no link at all (Start over) or no old link (Delete old cloud space).
     None,
-    /// Start over only: the quota leaves less than the headroom.
+    /// Start in this browser only: the account has a current device group or an old cloud space.
+    Linked,
+    /// Start over and Start in this browser: the quota leaves less than the headroom.
     Full,
     /// The hub did not answer.
     Busy,
@@ -47,41 +57,46 @@ pub(crate) enum OldSpaceStart {
 /// How a fresh act ended after the sign-in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum OldSpaceAnswer {
-    /// Started over, or the old space is deleted.
+    /// Started over, the old space is deleted, or this browser may start.
     Done,
     /// The person signed in as another identity.
     OtherAccount,
     /// The provider did not sign the person in again just now.
     NotFresh,
-    /// Start over only: the quota leaves less than the headroom.
+    /// Start in this browser only: as [`OldSpaceStart::Linked`].
+    Linked,
+    /// Start over and Start in this browser: the quota leaves less than the headroom.
     Full,
     /// Something could not be written or deleted.
     Failed,
 }
 
-/// The fresh sign-in of a Start over or a Delete old cloud space came back.
+/// The fresh sign-in of one of the acts came back.
 pub(crate) struct OldSpaceConfirm {
     pub(crate) act: FreshAct,
     pub(crate) account: AccountId,
     pub(crate) provider: ProviderId,
+    /// The browser session that started the act.
+    pub(crate) session: Option<TokenHash>,
     pub(crate) source: IpAddr,
     pub(crate) who: Who,
     pub(crate) reply: Sender<OldSpaceAnswer>,
 }
 
 impl AccountsTask {
-    /// The start of `act`: a browser session, the typed display name, something to act on and,
-    /// for Start over, the headroom.
+    /// The start of `act`: a browser session, the typed display name (`None` for Start in this
+    /// browser, which overwrites nothing), what the act needs of the account's space, and the
+    /// headroom of a new group.
     pub(crate) fn old_space_start(
         &mut self,
         act: FreshAct,
         token: &SessionToken,
-        typed: &str,
+        typed: Option<&str>,
     ) -> OldSpaceStart {
         let Some((info, account)) = self.me(token, SessionKind::Browser) else {
             return OldSpaceStart::SignedOut;
         };
-        if typed != info.display_name {
+        if act != FreshAct::Found && typed != Some(info.display_name.as_str()) {
             return OldSpaceStart::Name;
         }
         let Some(usage) = self.usage(account) else {
@@ -92,11 +107,13 @@ impl AccountsTask {
                 usage.rooms == 0 && usage.backups.is_empty() && usage.old.is_none()
             }
             FreshAct::DeleteOld => usage.old.is_none(),
+            FreshAct::Found if has_space(&usage) => return OldSpaceStart::Linked,
+            FreshAct::Found => false,
         };
         if nothing {
             return OldSpaceStart::None;
         }
-        if act == FreshAct::StartOver && self.full(account, &usage) {
+        if act != FreshAct::DeleteOld && self.full(account, &usage) {
             return OldSpaceStart::Full;
         }
         OldSpaceStart::Go {
@@ -108,6 +125,13 @@ impl AccountsTask {
     /// The fresh sign-in came back: act only when it is fresh and the account's own identity.
     pub(crate) fn old_space_confirmed(&mut self, confirm: OldSpaceConfirm) {
         let answer = self.old_space_act(&confirm);
+        if answer == OldSpaceAnswer::Done
+            && matches!(confirm.act, FreshAct::StartOver | FreshAct::Found)
+            && let Some(session) = confirm.session
+        {
+            self.confirmations
+                .insert(session, confirm.act, clock::now());
+        }
         let _ = confirm.reply.send(answer);
     }
 
@@ -134,6 +158,17 @@ impl AccountsTask {
         match confirm.act {
             FreshAct::StartOver => self.start_over(id),
             FreshAct::DeleteOld => self.delete_old_space(id),
+            FreshAct::Found => self.may_found(id),
+        }
+    }
+
+    /// Whether a browser may found the account's device group now; writes nothing.
+    fn may_found(&self, id: AccountId) -> OldSpaceAnswer {
+        match self.usage(id) {
+            None => OldSpaceAnswer::Failed,
+            Some(usage) if has_space(&usage) => OldSpaceAnswer::Linked,
+            Some(usage) if self.full(id, &usage) => OldSpaceAnswer::Full,
+            Some(_) => OldSpaceAnswer::Done,
         }
     }
 
@@ -201,9 +236,14 @@ impl AccountsTask {
         answer.blocking_recv().ok()
     }
 
-    /// Whether the account's quota leaves less than the headroom for a Start over.
+    /// Whether the account's quota leaves less than the headroom of a new device group.
     fn full(&self, account: AccountId, usage: &AccountUsage) -> bool {
         let quota = self.file.accounts.get(&account).and_then(|a| a.quota);
         start_over_full(quota, Bytes(usage.bytes))
     }
+}
+
+/// Whether the account has a current device group or anything set aside by a Start over.
+fn has_space(usage: &AccountUsage) -> bool {
+    usage.linked_group.is_some() || usage.old.is_some()
 }
