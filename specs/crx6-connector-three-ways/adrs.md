@@ -18,10 +18,11 @@ a Start button). Every decision here is a **(Proposal)** unless it quotes an ADR
 
 | ADR | What it decides for this feature (one line) | Slice |
 |---|---|---|
-| [0071](../../docs/adr/0071-connector-api-ctl-and-maintenance-mode.md) | `ListPorts`, `GetConfig`, `ApplyConfig` and maintenance mode (30 min, private addresses, the sender becomes owner, trust on first use); unchanged | 1, 3 |
+| [0071](../../docs/adr/0071-connector-api-ctl-and-maintenance-mode.md) | `ListPorts`, `GetConfig`, `ApplyConfig` and maintenance mode (30 min, private addresses, the sender becomes owner, trust on first use); unchanged in slices 1 to 3; slice 4 announces it (amendment 2026-12-22, C16 to C21) | 1, 3, 4 |
 | [0107](../../docs/adr/0107-desktop-app-starts-a-local-connector.md) | `LocalSettings`, the file carrier, `decide()` and `StoppedUnexpectedly`; the app never restarts by itself (decision 2, kept by cw3q B) | 1, 2 |
 | [xw54](../../docs/adr/xw54-connector-value-locks-set-anywhere-lifted-at-the-host.md) | `lock_change`, `is_host_local`, `Origin { kind, local }`; the fixed mark reuses them unchanged | 3 |
-| [0112](../../docs/adr/0112-connector-advertising-and-discovery-through-avahi-with-zbus.md) | Discovery is used, not changed: maintenance mode still does not advertise (0173 criterion 20) | 1 |
+| [0112](../../docs/adr/0112-connector-advertising-and-discovery-through-avahi-with-zbus.md) | Slices 1 to 3 use discovery unchanged. Slice 4 announces maintenance mode with TXT `setup=open` and adds `setupOpen` to `Discovered` (Frage jf5e A; amendment 2026-12-22 to decisions 3 to 6) | 1, 4 |
+| [7xv5](../../docs/adr/7xv5-no-unencrypted-data-on-the-network.md) | Decision 8 (X2): the in-clear list gains `setup=open` for a connector in maintenance mode (amendment 2026-12-22) | 4 |
 | [e7py](../../docs/adr/e7py-open-connector-protocol.md) | Nothing new on the wire; `Config` and `ApplyConfig` carry `fixed` inside `ConnectorConfig` | 3 |
 | [bkdk C7](../bkdk-canonical-machine-interface/adrs.md) | Machine parameters (travel, power, rates) live in the connector's machine config there, never in `connector.toml`; `fixed` does not touch them | 3 |
 | [dqvc](../../docs/adr/dqvc-project-file-features-instead-of-a-version-per-change.md) | Not used: nothing reaches the project file | - |
@@ -40,8 +41,9 @@ a Start button). Every decision here is a **(Proposal)** unless it quotes an ADR
    restart (0173 criterion 15).
 3. **Maintenance mode in the app.** `run_test_unpaired` (`curvyo-app/src/connector.rs`) already connects with
    `PinMode::Capture` and returns `TestAnswer::Maintenance { protocol, version }`. `connector_pair` refuses with
-   `InMaintenance`. **A connector in maintenance mode never advertises** (`curvyo-connector-io/src/server.rs`, "only a
-   configured connector announces itself"; 0173 criterion 20, accepted), so Find connectors cannot list it.
+   `InMaintenance`. As built in slices 1 to 3, **a connector in maintenance mode never advertises**
+   (`curvyo-connector-io/src/server.rs`, "only a configured connector announces itself"; 0173 criterion 20 as it stood),
+   so Find connectors cannot list it. Slice 4 changes this (Frage jf5e A, C16 to C21).
 4. **`curvyoctl` first setup** (`setup.rs` `first_config`):
    - It connects insecurely and checks `--fingerprint` when one is given; otherwise it pins the first key it sees
      (TOFU), but refuses a key that differs from one it already stored for that address.
@@ -243,20 +245,155 @@ works only within the app session that spawned the child (fact 6).
 **C15. Bundling** (criterion 14) still waits for the release workflow (0169 plan item 12). Packaging is not part of the
 story (rm5b A).
 
+### Slice 4: a connector that is not set up announces itself (2026-12-22)
+
+Architect, 2026-12-22, for Frage jf5e **A** and criteria 20 to 25 of the specification. Code read on
+`story/connector-announces-setup` at `90e213a7a` (= `main`). Still **no new crate, no new dependency, no trait, no new
+wire message, no new `ErrorCode`**; `connector.toml`, `CONFIG_FORMAT` and the project `format_version` are untouched.
+`curvyo-dnssd-io` needs no change: its `Announcement` is generic (label, port, TXT strings). Linux only. Every point is
+a **(Proposal)** unless it quotes jf5e A or a criterion.
+
+The specification's slice 4 meaning decisions are confirmed here: the host name and the bound port (C16); the end at the
+first Apply or the window's close (C19); the pick sends only what Test connection sends (C18); `txtvers` stays 1 (C17);
+no off switch in maintenance mode (C16); the configured record at once after the first Apply (C19); no mark on an entry
+on this computer (C18). Dated 2026-12-22, after the critic's review.
+
+**C16. What is announced, decided at start (`curvyo-connector-io/src/server.rs` `start_service_on`).** The `announce`
+match there (today `Configured(config) if config.advertise`, "only a configured connector announces itself") gets three
+arms and yields a record, not just a name:
+- `Maintenance(window)`: label and TXT `name` = the host name (`service.host_name`, the same value `HubSettings.
+  connector_name` gives the maintenance `Welcome`, ADR 0071 decision 2), with `setup=open`. There is no file, so
+  `advertise` is absent and reads as on.
+- `Configured(config) if config.advertise`: `config.name`, no `setup` key (0173 criterion 13 as written; criterion 21).
+- `Configured` with `advertise = false`, and `Foreground`: nothing.
+
+The port is the bound port (`self.addr`). **There is no off switch in maintenance mode:** `advertise = false` needs a
+file, and a connector with a file is configured; `advertise = false` speaks of the applied config only (criterion 22).
+A fresh connector stays silent in three cases, each with the one `advertise-unavailable` line of today's
+`RunningServer::advertise` path, now in maintenance too:
+- a loopback listen (`--listen 127.0.0.1:7447`): `avahi::LOOPBACK`, "listening on this computer only" (0173 criterion
+  28);
+- no D-Bus session or no Avahi name owner: the advertiser's reason (0173 criterion 16);
+- a non-Linux build: `avahi::NOT_SUPPORTED`. A `connector.toml` written by hand before the first start skips maintenance
+mode, so the mark never appears; that connector is silent only with `advertise = false`. No new flag (§5). An
+app-started local connector (ADR 0107) never runs in maintenance mode: the app provisions `connector.toml` and its owner
+before the first start (`connector_local_run.rs` `write_settings`).
+
+**C17. The TXT key (`curvyo-connector-core/src/dns_sd.rs`).**
+- One key `setup` with the one value `open`, as constants beside `TXT_VERSION`. `txt_records` and `txt_strings` take
+  `setup_open: bool` and append `("setup", "open")` last when it is true, so a configured connector's strings stay
+  byte-identical to today's.
+- **`txtvers` stays 1.** ADR 0112 decision 3 asks `txtvers=2` for a changed meaning; a new key changes no existing
+  meaning, and the spec change it needs is criteria 20 to 22.
+- `read_txt` returns a small struct `{ name, proto, setup_open }` instead of the growing tuple. `setup_open` is true only
+  for exactly `setup=open`; any other value or no key reads false (configured, as today).
+- **Older apps degrade cleanly.** `read_txt` already ignores unknown keys, so an app before slice 4 lists the row as an
+  ordinary connector; its pick focuses Code, and Test then shows "Not set up yet" as in criterion 6.
+
+**C18. The `Discovered` field through to the app.** `dns_sd::Discovered` gains `setup_open: bool` (`setupOpen` in the
+webview, camelCase as its other fields). It is an app-internal Tauri value, not a wire message.
+- Construction sites: `curvyo-connector-io/src/avahi/mod.rs` `apply` (from `read_txt`); `curvyo-app/src/cloud_discover.rs`
+  (always `false`, a cloud has no setup mark); the test helper `found()` in `dns_sd.rs`.
+- **An entry on this computer never carries the mark** (criterion 23; 2026-12-22). `apply` sets `setup_open` to the
+  TXT mark and `!record.local`, beside the `local` it already fills. Reason: `address_of` gives such an entry
+  `127.0.0.1:<port>`, and `ConnectorGroup.tsx` mounts the setup form only for an address not on this computer, so a
+  marked local row would lead nowhere. A connector on this computer is set up by the app's own local form (`0169`).
+  Rejected: a check on `isThisComputer` in the webview (two places for one rule, and untested in Rust); listing the
+  LAN address instead (the local form would still not mount for the app's own computer).
+- `Roster` merges sightings unchanged: the mark belongs to the instance.
+- Webview: `frontend/src/lib/connectorDiscover.ts` `Discovered` gains `setupOpen`, and `detailOf` gives "not set up
+  yet" (criterion 23). **The version detail wins** (`ux-notes.md` X17, criterion 23): `detailOf` keeps its two `proto`
+  checks first, and the mark shows only for an entry of the app's own protocol.
+- The pick (criteria 24, 25): `ConnectorFind.tsx` `onPick` and `focusPairing` fill the address and run Test, which sends
+  only what Test connection sends; nothing is paired or stored before Test and Apply. The form's Name takes the focus
+  when Test answers maintenance with the window open. Otherwise 0173 criterion 23's focus stays.
+
+**C19. When setup completes or the window closes, the record changes: stop, then start.** `curvyo-dnssd-io` has only
+`start` and `stop`, so a changed record is a `Free` of the old entry group and a new one.
+- **Ownership.** The advertiser slot leaves `RunningServer` and moves to a small new module of `curvyo-connector-io`,
+  `announce.rs` ("Keeps the connector's DNS-SD record in step with its mode."). `server.rs` is at 492 lines (§5). The
+  slot is an `Arc` shared by `RunningServer` and the supervisor. `Advertiser::start` consumes its `Bus`, so the
+  announcer keeps a clone of the `Bus`, the bound address and the state directory (for the `admin.log` report closure)
+  to start a second record.
+- **The supervisor's doc sentence.** `supervisor.rs` lines 1 to 3 already name two duties joined by "It also"; the
+  announcer is a third. The module doc becomes one sentence without "and" (§5): "Carries each change of the hub's
+  state to the work outside the hub: the controller's thread, the setup window's close, the
+  DNS-SD record." If the build words it otherwise, the PR justifies it.
+- **Who acts.** The supervisor (`supervisor.rs`) already wakes on the first Apply (the controller request) and on every
+  50 ms tick, where it calls `check_window`. After either, it calls the announcer with the hub's `(epoch, window open)`
+  pair.
+- **Rules.** The announcer acts only on a change of that pair:
+  - Leaving maintenance (epoch 0 to 1): stop the `setup=open` record. Then, if the new config has `advertise` on, start
+    the configured record at once, under the config's name and the bound port.
+  - Window closed while still in maintenance: stop only. `Hello` and `ListPorts` keep answering (ADR 0071).
+  - Nothing else re-registers. A rename, `listen` or `advertise` change in configured mode still takes effect at the
+    next start (ADR 0112 decision 4, 0173 criterion 15).
+- **Why announce at once after the first Apply.** Otherwise a connector set up from Curvyo vanishes from every other
+  app's Find list until its next restart, which on a mini PC is the next power cycle. Criterion 22 requires it (lead's
+  decision, 2026-12-22), and `specs/0173-connector-network/specification.md` criterion 15 carries the dated line.
+- **No second record ever stands.** Stop comes before start, in one thread (criterion 22).
+- **Shutdown.** `RunningServer::stop` still withdraws first. The announcer checks the shutdown flag under the slot's
+  lock before any start, so nothing registers after exit.
+- **Rejected:**
+  - The hub calling the advertiser from `first_config`. That runs under the hub's lock, and `Advertiser::stop` joins
+    for up to 1 s, which would stall every session.
+  - A watcher thread of its own, which would duplicate the supervisor's tick.
+  - Withdrawing at Apply and announcing only at the next start, the vanishing row above.
+
+**C20. What an unconfigured connector exposes, and why that is acceptable.**
+- **In clear on the link** (Linux, while the window is open, at most 30 minutes after a start):
+  - the service type, the host name as label and TXT `name`, the port, `txtvers=1` and `proto`;
+  - `setup=open`, which says only that this connector waits for its first setup.
+  Avahi publishes the host name and addresses anyway. Nothing else: no key, fingerprint, port path, machine detail or
+  job.
+- **Over the wire nothing new.** `Hello`, `ListPorts` and the TLS key already answer any private-address peer without
+  authentication (ADR 0071 decision 2).
+- **What changes.** Finding an unclaimed connector no longer needs a port scan, so the bystander who could claim it
+  first (ADR 0071 decision 2's accepted risk) finds it more easily.
+- **New, and also accepted.** Anyone on the LAN can announce a fake `setup=open` row. A maker who picks it and presses
+  Apply configures the stranger's connector and later sends it jobs. ADR 0112 decision 6's "at most a pairing attempt
+  that needs the code" does not hold for such a row. The guard is the fingerprint in the form, compared with the line on
+  the connector's console; comparing is offered, not forced (criterion 6). This is the same class as the man in the
+  middle at setup that ADR 0071 decision 2 already accepts with the same guard (Frage 243 A, no setup secret). The
+  label and TXT `name` are whatever the announcer sends, so a fake row can copy a real host name; only the fingerprint
+  tells them apart.
+- **Why acceptable.** The audience is the one maintenance mode already accepts (private addresses only). The mark lives
+  no longer than the window and ends at the first Apply (C19). The TXT carries no machine state beyond the one bit.
+  And the customer chose A knowing the default was B.
+- **Documents updated.** ADR 0112 decisions 3, 4 and 6, ADR 0071 decision 2, ADR 7xv5 decision 8 and the security
+  document's X2, observer row and audit rows 11 and 21 carry dated amendments of 2026-12-22. `specs/0173-connector-network/adrs.md`
+  lines 18 to 20 now say maintenance mode advertises `setup=open`, and 0173 criteria 13, 15, 20 and 27 carry dated
+  lines (2026-12-22).
+
+**C21. Tests the build and the tester owe (criteria 20 to 23).**
+- `dns_sd.rs`: table tests of `txt_records` and `read_txt` with and without the mark.
+- `curvyo-connector-io/tests/avahi_0173.rs` `c20_maintenance_mode_does_not_advertise` and
+  `acceptance_0173_tester.rs` `t0173_c20` are inverted: one service with exactly four TXT keys. The second test's 4 s
+  sleep should become a wait on the fake bus's recorded calls.
+- `admin.log`, one expectation per case (criterion 20). The c20 test listens on `0.0.0.0:0` with the fake Avahi
+  owning the name: no `advertise-unavailable` line, so its empty-log assertion stays. A private bus with no fake:
+  one line with the advertiser's reason and no registration (0173 criterion 16). A loopback maintenance connector: one
+  `listening on this computer only` line and no registration.
+- The window length is injected (`service.timing.maintenance_window`). A short window shows the `Free` at window close.
+- A first Apply shows `Free`, then a new `AddService` without `setup`, or no new one with `advertise = false` in the
+  applied config.
+- `avahi/mod.rs` `apply`: a `local` record with `setup=open` gives `setup_open` false (criterion 23).
+- `connectorDiscover.ts` `detailOf`: a marked entry of another protocol reads only the version detail (criterion 23).
+
 ## Guards (CLAUDE.md §5, §6)
 
 - No new crate and no trait. The two new modules each have one responsibility: `setup_form.rs` and `fixed_machine.rs`
-  in `curvyo-connector-core`, plus `connector_setup.rs` in `curvyo-app`.
+  in `curvyo-connector-core`, plus `connector_setup.rs` in `curvyo-app`. Slice 4 adds `announce.rs` in
+  `curvyo-connector-io` (C19).
 - The core modules are pure: no I/O, and they build for wasm32.
 - No dependency change.
 - Every wire change is in a struct that already exists (fact 1). The `TestAnswer` and `SetupView` fields are
   app-internal Tauri types.
 - Config goldens: `spindle` (slice 1), and fixed with and without (slice 3).
-- **`needs-customer`: none**, provided criterion 6 is reworded as below. Listing a maintenance connector in Find
-  connectors would mean advertising in maintenance mode. That changes the accepted 0173 criterion 20, and with a TXT
-  key also criterion 13, so it would be one. The product owner put it to the customer as Frage jf5e, see `specification.md`;
-  the default is the typed address plus Test, which is built in either case and works on macOS and Windows, where
-  discovery is absent.
+- **`needs-customer`: none open.** Listing a maintenance connector in Find connectors means advertising in maintenance
+  mode, which changes the accepted 0173 criteria 20 and 13. That was put to the customer as Frage jf5e and answered
+  **A** on 2026-12-22 ("it should announce itself, just then"); slice 4 builds it (C16 to C21). The typed address plus
+  Test stays, for macOS and Windows, where discovery is absent.
 
 ## Relation to 0177 and bkdk
 
@@ -274,7 +411,8 @@ story (rm5b A).
   `Welcome` read-only, with the cause 'Setup needs an owner'; no `GetConfig` and no `ApplyConfig` is sent."
 - **C6.** "Given a connector in maintenance mode at a typed address, when Test is pressed, then the block reads 'Not set
   up yet' with its key fingerprint and the empty form with the ports it lists; after Apply ... (rest unchanged)."
-  Find connectors is unchanged (0173 criterion 20).
+  Find connectors was unchanged in slices 1 to 3 (0173 criterion 20); slice 4 lists such a connector (criteria 20 to
+  25, C16 to C21).
 - **C8.** "Given a job held or running, or the machine moving (jog, frame, focus, pulse), then Apply is refused with
   the connector's reason ..."
 - **C9 (browser).** "Given the browser build, then the Setup group of a paired connector shows 'Needs the desktop app'
@@ -326,4 +464,5 @@ story (rm5b A).
    - Stop is not a crash, and closing the app is not a crash.
    - No wall-clock sleeps: use an injected child.
 9. **Races and names.** Two owners applying at once is accepted, because there is no `base`. The mDNS label changes
-   only after a restart (0173 criterion 15).
+   only after a restart (0173 criterion 15),
+   except the switch from the host name to the configured name at the first setup (slice 4, C19).

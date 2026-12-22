@@ -5,8 +5,10 @@
 > for the fixed machine or "slice 2" for the crash and the bundled binary, read the new numbers.
 > Frage fy9f (APPLY-LOCAL) is open with default B: slice 1 keeps the local form as built and keeps the Copy form
 > (the fallback of section 1) until the customer answers.
+> 2026-12-22: Frage jf5e answered **A**; slice 4 (criteria 20 to 25, `adrs.md` C16 to C21) is section 13. Where
+> sections 4, 8, 9 and 12 speak of Find connectors and a maintenance connector, section 13 is the rule.
 
-ux-engineer, 2026-12-21. Covers slices 1, 3 and 2 of `specification.md` (draft of 2026-12-21) with the customer's answers of the same day: Frage b0ym **B** (a fixed machine freezes name, Laser or Mill, connection and baud; set and lifted only on the connector's computer; every other value stays editable), Frage rm5b **A** (packaging later), Frage cw3q **B** (after a crash: the reason and a Start button, no restart by itself). Where these notes and the spec disagree, section 9 lists it for the product owner and the architect. Everything marked **(Proposal)** is vetoable at the demo; section 10 lists them as X1 to X16.
+ux-engineer, 2026-12-21. Covers slices 1, 3 and 2 of `specification.md` (draft of 2026-12-21) with the customer's answers of the same day: Frage b0ym **B** (a fixed machine freezes name, Laser or Mill, connection and baud; set and lifted only on the connector's computer; every other value stays editable), Frage rm5b **A** (packaging later), Frage cw3q **B** (after a crash: the reason and a Start button, no restart by itself). Where these notes and the spec disagree, section 9 lists it for the product owner and the architect. Everything marked **(Proposal)** is vetoable at the demo; section 10 lists them as X1 to X19 (X17 to X19 added 2026-12-22 for slice 4).
 
 Checked against the built `frontend/src/components/workbench/MachineBody.tsx` (`ConnectionGroup`), `ConnectorProgram.tsx`, `ConnectorProgramRows.tsx` (`ProgramRows`), `ConnectorGroup.tsx` (link line, trust block, Pair row, Controller block), `ConnectorFind.tsx`, `hooks/useLocalConnector.ts` (the rows are a draft, the host writes `connector.toml` only at Start), `lib/connectorLaunch.ts` (`startButton`), `lib/connectorDiscover.ts`, `lib/connectorText.ts`, `components/machinePane/SettingsTab.tsx` and `SettingRows.tsx` (member line, lock line, lock glyph); `specs/0169-connector-launch/ux-notes.md`, `specs/0173-connector-network/ux-notes.md` section 5, `specs/0128-connector-api-and-ctl/ux-notes.md` section 8, `specs/3q0n-machine-setup-and-jog/ux-notes.md` section 3 (locks), `specs/cac8-machine-follows-the-controller/ux-notes.md` (kept place); `docs/design-system.md` rows "Connector group (`0064`)", "Connector program group (`0169`)", "Find connectors (`0173`)", "Machine block (profile picker)" ("Differs from profile" state row), "Document formats library" (primary and outline buttons), "Hidden, not disabled", conventions "No notice after a success", "Inline confirm", "Armed action".
 
@@ -79,8 +81,8 @@ Not applied                     [Cancel] [Apply]     28 px, kept place
 
 ## 4. A connector that is not set up yet (maintenance mode, criterion 6)
 
-1. **Find connectors** lists it with the detail **"<address> · not set up yet"** (lowercase after the middot, as "· newer version"). **Architect:** `Discovered` has no mode today; the announcement needs to carry it, and a connector in maintenance has no file, so whether it announces at all is the architect's (it should, or Find shows nothing to set up).
-2. **A pick** fills Connector address as built. The focus target is new: the **Name field of the form** (today `focusPairing` tries the Code field, then Test connection; a maintenance connector has no Pair row).
+1. **Find connectors** lists it with the detail **"<address> · not set up yet"** (lowercase after the middot, as "· newer version"). Settled for slice 4: the record carries `setup=open` and `Discovered` gains `setupOpen` (`adrs.md` C16 to C18); row text, precedence and lifetime in section 13.
+2. **A pick** fills Connector address, runs Test and, when Test answers maintenance mode, moves the focus to the **Name field of the form** (section 13.2; a maintenance connector has no Pair row).
 3. The Connector group's link line reads as built: "Connected, maintenance mode, protocol <n>, connector <version>". No Pair row (as built). The form stands right under the link line (there is no trust block yet).
 4. **The form** (Proposal X6): Name preset to the machine's name, Machine kind from the body's family, "Controller: none", Baud 115,200, Require Home off, Advanced defaults. The ports are the connector's (`ListPorts` works in maintenance, ADR 0071). Row 8, **Key**, shows the fingerprint the connector presented, just above the slot, so it is read right before Apply. No sentence about comparing it with the console (no hint label; the fingerprint is the same text the console prints).
 5. **The slot** reads "Not set up yet" with **Apply** only. Apply is greyed with its cause until the form is valid ("No controller" first).
@@ -137,7 +139,7 @@ Frozen: **Name, Machine kind, Controller (with its port, or host and port), Baud
 
 - **Tab order, another computer:** Connector address, Find connectors, (Connector group) Test connection, Forget pairing, **Name, Machine kind, Controller, Detect ports, Baud rate (or Host, Port), Require Home before a job, Advanced, (Homing timeout, Log level), Cancel, Apply**, then the add-ons as built. The Controller block and the text rows are no Tab stops. Greyed Apply and Detect ports keep their Tab stops.
 - **Tab order, this computer:** as built, with Machine kind after Start/Stop and before Listen port.
-- **Focus moves:** after a Find pick of a "not set up yet" row, to Name; after Apply or Cancel, to the form's first row (Name on another computer, Machine kind on this one); after a first setup, to Test connection; when the form turns read-only under the focus (member, fixed mark read), to Test connection. Focus never drops to the body.
+- **Focus moves:** after a Find pick of a "not set up yet" row, to Test connection while Test runs, then to Name when Test answers maintenance mode with the window open (section 13.2); after Apply or Cancel, to the form's first row (Name on another computer, Machine kind on this one); after a first setup, to Test connection; when the form turns read-only under the focus (member, fixed mark read), to Test connection. Focus never drops to the body.
 - **Names:** the group is the `section` "Connector program" as built; the Machine kind `ToggleGroup` is named "Machine kind"; the text rows are a `dl` read as "Name, workshop-pi"; the lock line and member line are plain text, described by nothing (not live); the slot's state text is `role="status"` (polite), the failure line as in section 3.
 - **Contrast:** existing tokens only. Greyed controls at 40% keep their names. New glyph uses: none (`Lock`, `LoaderCircle`, `CircleAlert`, `RefreshCw` are in the app).
 
@@ -148,13 +150,16 @@ Frozen: **Name, Machine kind, Controller (with its port, or host and port), Baud
 3. **Criterion 9, browser half.** The browser build cannot pair (`ConnectorGroup` shows "Needs the desktop app"), so it has no paired connector to set up. These notes keep the Copy form in the browser and design no browser Setup group. The criterion needs rewording, or a browser link (architect).
 4. **Criterion 9, this computer.** The built form writes `connector.toml` only at Start (`useLocalConnector`, ADR 0107 decision 4); there is no Apply. "Apply writes the file" in criterion 9 does not match. See Frage fy9f.
 5. **"Setup group" = "Connector program" group.** No new heading; the Machine pane's "Setup" tab (`3q0n`) keeps the word "Setup" to itself.
-6. **Not set up yet (architect):** the announcement must carry the mode (`Discovered` has none); whether a maintenance connector announces; how the app gets the fingerprint (shown, section 4.4, or typed, 4.7).
+6. **Not set up yet (architect):** resolved 2026-12-22 by Frage jf5e A and `adrs.md` C16 to C18 (the record carries `setup=open`, `Discovered` carries `setupOpen`); the fingerprint is shown (4.4).
 7. **Rows on another computer (architect):** `ApplyConfig` must carry Listen, Reachable and Announce through unchanged (X4); which keys take effect only after a process restart (Log level?). Such rows carry "Applies at the next start" under the slot after Apply, the built text (Proposal).
 8. **Owner of this computer's connector (architect):** Frage fy9f's option A needs the app to be an owner of the connector it started.
 9. **Member wording:** criterion 5's "Setup needs an owner" becomes "Only an owner changes the connector setup." (X8).
 10. **Criterion 8 changes (PO, tester).** Apply is greyed beforehand with "A job is running" (section 3), so the connector's refusal is seen only in a race (a job started between the press and the answer). The criterion should read: Apply is greyed while a job runs; a refusal in a race shows the connector's reason; the draft stays.
-11. **Criterion 6's string (PO).** "Not set up yet" is the slot's state text; the Find connectors row reads "<address> · not set up yet" (the detail look of "· newer version"). Adopt or veto.
+11. **Criterion 6's string (PO).** Resolved 2026-12-22: criterion 23 adopts "<address> · not set up yet".
 12. **Slice 3, this computer (architect, most important for the slice).** When Start writes this computer's `connector.toml`, the app's writer must keep `fixed = true` and the frozen keys as they are (criterion 17: the app may neither set nor lift the mark, and the same-computer app is no exception).
+13. **Criterion 25's wording (PO).** Resolved 2026-12-22 (lead's decision, Proposal): "nothing is paired or stored before Test and Apply, and a pick sends only what Test connection sends". Section 13.2 and the design-system row use the same words.
+14. **A marked entry on this computer (PO, architect).** Resolved 2026-12-22 (lead's decision, Proposal): an entry on this computer never carries the "not set up yet" mark (criterion 23, `adrs.md` C18); section 13.1.
+15. **X17 and X19 in the criteria (PO).** Resolved 2026-12-22: criterion 23 says the version detail wins (X17); criterion 6 carries X19 as a dated line.
 
 ### Frage fy9f (APPLY-LOCAL), for the customer (the lead words it)
 
@@ -182,12 +187,15 @@ Frozen: **Name, Machine kind, Controller (with its port, or host and port), Baud
 - **X14** No Apply shortcut; Enter commits a row only.
 - **X15** "Set with curvyoctl on this connector" for controller kinds the form does not edit.
 - **X16** New texts: "Not applied", "Not set up yet", "· not set up yet", "Name is invalid", "1 to 64 characters", "No answer from the connector in 10 s", "Could not read the connector setup: <cause>", "Setup window closed: restart the connector to open it again", "This connector's key is different", "<Field>: fixed to this machine at the connector", "Fixed to this machine at the connector <name> · curvyoctl fixed off", "Only an owner changes the connector setup.", "Set with curvyoctl on this connector".
+- **X17** A row that is both "not set up yet" and of another protocol shows only the version detail (section 13.1).
+- **X18** A pick of a "not set up yet" row runs Test; the focus waits on Test connection and goes to Name only on a maintenance answer with the window open, and only if it is still on Test connection (section 13.2).
+- **X19** A maintenance answer with the window already closed shows the form read-only with the existing failure line "Setup window closed: restart the connector to open it again" and Apply greyed with it as the cause; the focus stays on Test connection (section 13.3).
 
-## 11. Design-system rows (land with the build; not edited now)
+## 11. Design-system rows (land with the build; not edited now, except the Find connectors row, applied 2026-12-22)
 
 - **"Connector program group (`0169`)":** add "**Since `crx6`:** the Machine kind row (Laser, Mill; `ToggleGroup` 228) after the heading; on every body with a Connection group (L1 void); on another computer, paired or in maintenance, the same group stands in the Connector group after the trust block, with Name first, without Listen port, Reachable and Announce, with the connector's ports, and the Apply slot (kept 28px place: "Not applied" or "Not set up yet", Cancel outline 64px, Apply in the Apply look 64px, busy while waiting, greyed in place with its cause, failure line under it); a member sees text rows and "Only an owner changes the connector setup."; a controller kind the form does not edit shows text rows and "Set with curvyoctl on this connector"; a fixed connector shows its frozen rows as text and the lock line; the Copy form only in the browser."
 - **"Connector group (`0064`)":** the order becomes link line, trust block, Pair row, Connector program (another computer), Controller block; after a first setup the focus goes to Test connection.
-- **"Find connectors (`0173`)":** a connector in maintenance reads "<address> · not set up yet"; a pick of it focuses the form's Name field.
+- **"Find connectors (`0173`)":** applied 2026-12-22 (section 13.4).
 - **"Hidden, not disabled":** the exceptions gain "the Apply button of the Connector program group (`crx6`) and its Detect ports while the link is lost, greyed in place with the cause".
 - **Locks (`3q0n` row or section "Machine pane: Settings tab"):** the fixed-machine line shares the lock line's look (`Lock` 12px, muted, "<what> at the connector <name> · <command>").
 - No new token, no new component.
@@ -195,13 +203,54 @@ Frozen: **Name, Machine kind, Controller (with its port, or host and port), Baud
 ## 12. Implementer and tester checklist
 
 - The form's state (editable, read-only member, frozen fixed, unsupported kind, which rows, what the slot shows, Apply's cause) is criterion 10's pure function in a `*-core` crate; the view hands TS rows and texts; TS only lays out.
-- **Browser check** (desktop app, a second connector on another address or a second port, virtual GRBL):
-  1. A connector started without `connector.toml` appears in Find connectors as "· not set up yet"; a pick focuses Name; set Controller and Apply; the trust block appears, focus is on Test connection, `curvyoctl get-config` shows the setup.
+- **Browser check** (desktop app, a second connector on another address or a second port, virtual GRBL; for checks 1 and 1b the fresh connector must run on another host, another computer, a VM or a network namespace with its own address, since an entry on this computer never carries the mark):
+  1. A connector started without `connector.toml` appears in Find connectors as "<address> · not set up yet" under its host name; a pick closes the list, "Testing" shows with the focus on Test connection, then the form mounts and the focus is on Name; set Controller and Apply; the trust block appears, focus is on Test connection, `curvyoctl get-config` shows the setup; reopening Find connectors shows the connector under its configured name without "not set up yet".
+  1b. Start a second fresh connector with a short window (`service.timing.maintenance_window`): with the list open its row leaves when the window closes; Test on its typed address shows the form read-only with "Setup window closed: restart the connector to open it again" and the focus stays on Test connection.
+  1c. Start a fresh connector by hand on this computer (no `connector.toml`, a second port): Find connectors lists it as plain "127.0.0.1:<port>", without "not set up yet".
   2. Change Baud rate: the slot reads "Not applied"; Cancel restores it; change again and Apply: the slot empties, nothing else appears.
   3. Start a job on the virtual machine: Apply is greyed "A job is running"; the draft stays.
   4. Pair a second app as member: text rows and "Only an owner changes the connector setup."; no field, no Apply.
   5. `curvyoctl fixed on` on the host (per the ADR): Name, Machine kind, Controller and Baud rate turn to text with the lock line; Require Home still applies.
   6. Kill this computer's connector process: "Stopped unexpectedly: <last line>" and Start, no alert, focus unchanged.
+
+## 13. Slice 4: a connector that is not set up announces itself (Frage jf5e A)
+
+ux-engineer, 2026-12-22, for criteria 20 to 25 and `adrs.md` C16 to C21. Linux desktop app only (Find connectors exists nowhere else). No new token, no new component, no new string beyond X16's "· not set up yet"; no hint label, no notice after a success.
+
+### 13.1 The row
+
+- **Name column:** the announced name, which for a connector in maintenance mode is its host name (C16), e.g. "workshop-pi". End ellipsis and full name in the tooltip, as built.
+- **Detail column (exact text):** **"<address> · not set up yet"**, e.g. "192.168.1.40:7447 · not set up yet". `<address>` is the built `ip:port`. Lowercase after the middot, one space either side, as "· newer version".
+- **An entry on this computer (`127.0.0.1:<port>`) never carries the "not set up yet" mark:** a connector on this computer is set up by the app's own local form (`0169`), and the row would otherwise be a dead end (criterion 23, `adrs.md` C18; 2026-12-22). Such a row reads "<address>" and picks as an unmarked row (`0173` 5.4).
+- **One detail, never two (Proposal X17).** `detailOf` decides in this order: protocol newer than the app, "<address> · newer version"; protocol older, "<address> · older version"; `setupOpen`, "<address> · not set up yet"; otherwise "<address>". A protocol the app does not speak is the real obstacle (Test reports it), and two suffixes would push the name into its ellipsis at 228px. Such a row picks as an unmarked row (`0173` 5.4): what a row says is what its pick does.
+- **Order, look, arrival:** as built. Rows sort by name, then address; the mark changes neither the sort nor the look (no glyph, no colour); a row that arrives never takes the focus.
+
+### 13.2 The pick (criterion 24; Proposal X18)
+
+1. The pick commits the address into Connector address, as built, and closes the list (the search stops).
+2. **The app runs Test itself**, the same call as a press of Test connection (criterion 25: a pick sends only what Test connection sends; nothing is paired or stored before Test and Apply): the link line reads "Testing", Test connection shows its busy look, a failure goes to the link line and to the hidden `role="alert"` (it answers the maker's pick). A marked row runs Test even when its address is already in the field (the 0173 rule "picking the same address changes nothing" stays for unmarked rows): the Test changes nothing at the connector and is how the form appears.
+3. **Focus while Test runs: Test connection** (the busy control; it exists for every unpaired address). Focus never drops to the body.
+4. **Focus on the answer**, moved only if the focus is still on Test connection (a maker who has tabbed or clicked elsewhere keeps their place):
+   - maintenance mode with the window open: the form mounts under the link line and the focus goes to **Name** (section 4);
+   - maintenance mode with the window closed: section 13.3, the focus stays on Test connection;
+   - a connector that waits for a code (it was configured meanwhile, or the record was stale): the Pair row shows and the focus goes to **Code**, as `0173` 5.4;
+   - paired, unreachable, refused, another protocol: the focus stays on **Test connection**, with the answer in the link line as built.
+   - A marked row never names this computer (13.1), so the form that mounts is always the another-computer carrier with its Name row.
+5. **For the implementer:** `focusPairing` gives up after 6 tries of 100 ms; a Test round trip can take longer (the connect timeout). The Name target is tied to Test's answer (the link store's result for that address), not to a retry count.
+
+### 13.3 After setup completes, or when the window closes
+
+- **The list closes on the pick**, so the maker who sets the connector up sees the change only on reopening Find connectors. Another app with its list open sees it live.
+- **Setup completed (first Apply), `advertise` on (true or absent) in the applied config:** the "not set up yet" row leaves and the configured record is registered at once, not at the next start (criterion 22, `adrs.md` C19), so a row under the configured name arrives (a new row id, `address|name`), plain "<address>", at its sorted place; it never takes the focus. A focused leaving row hands the focus on as built (next row, else previous, else Find connectors).
+- **Setup completed, `advertise = false` in the applied config:** the row leaves; nothing arrives.
+- **No off switch in maintenance mode:** a fresh connector has no `connector.toml`, so `advertise = false` speaks of the applied config only. A connector whose host has no Avahi (or that listens on loopback only) never shows a row (`0173` criterion 16); it is reached by typed address plus Test, as on macOS and Windows.
+- **Window closed without a setup:** the row leaves (C19); nothing arrives. The connector stays reachable by typed address.
+- **Test against a connector whose window has closed** (typed address, or a pick in the moment before the row leaves; the connector still answers maintenance mode with 0 s left, ADR 0071): the form mounts as section 4 but **read-only in place** (not greyed), the slot reads "Not set up yet" with **Apply greyed in place**, cause "Setup window closed: restart the connector to open it again", and the failure line under the slot shows the same words at once (the existing `MaintenanceClosed` text of section 4.7; it is a state the maker must act on, not a hint). The focus stays on Test connection (Proposal X19; criterion 6 carries it as a dated line of 2026-12-22). A Test after the connector's restart reads the open window and the form turns editable.
+- **A stale row** (a record whose withdrawal was missed): its pick runs Test as in 13.2, and the answer decides the focus. No extra text.
+
+### 13.4 Design-system sentence
+
+Added 2026-12-22 to the row "Find connectors (`0173`)" of `docs/design-system.md`, after the pick sentence, which now opens "A pick of an unmarked entry"; wording of 2026-12-22 after the critic's review: "Since `crx6` slice 4: an entry marked `setup=open` (a connector in maintenance mode, under its host name; an entry on this computer never carries the mark) reads "<address> · not set up yet", unless it speaks another protocol, when only the version detail shows; its pick fills the address, closes the list and runs Test with the focus on Test connection (a pick sends only what Test connection sends; nothing is paired or stored before Test and Apply), and moves the focus to the setup form's Name when Test answers maintenance mode with the window open (else as above); with the window already closed the form is read-only with "Setup window closed: restart the connector to open it again" and Apply greyed; the row leaves when the setup completes or the 30-minute window closes, and after the first Apply the configured connector arrives at once as a new row under its name, unless its applied config says `advertise = false`."
 
 ## Links
 

@@ -18,6 +18,8 @@ flags), addendum A5, A10 and A11 of `specs/0064-machine-connector/adrs.md`. Choi
 Amended 2026-12-01 by [ADR 0107](0107-desktop-app-starts-a-local-connector.md): decision 4 gains
 `Shutdown`, `ShuttingDown` and `ErrorCode::HomeRequired`, decision 5 gains `require_home`,
 `log_level` and `controller.homing_timeout_s` (see "Amendment 2026-12-01" at the end).
+Amended 2026-12-22 for `specs/crx6-connector-three-ways` slice 4 (Frage jf5e A): maintenance mode
+announces itself on the local network with TXT `setup=open` (see "Amendment 2026-12-22" at the end).
 
 ## Context
 
@@ -113,7 +115,8 @@ machine room, enrolment and start rule C (not built).
      --fingerprint XXXX-…` refuses a different key; without it the first key seen is pinned
      (trust on first use, as ADR 0035 §4's pairing). A one-time setup code would close the
      window to bystanders but must be read on the host's console or journal; the customer chose
-     no secret (Frage 243 A) knowing this risk.
+     no secret (Frage 243 A) knowing this risk. *(2026-12-22: on Linux the window is also announced
+     on the local network; see the amendment at the end.)*
 
 3. **Configured mode: owners and members.** `clients.json` (format 2) gives each paired client a
    `role`, `owner` or `member`; format 1 entries read as `member`. Owner calls (decision 4)
@@ -456,3 +459,30 @@ refuse unknown keys and an older reader would otherwise misread a new meaning.
 `version` from `Hello` and returns them in `ListClients`, as information only; roles and tokens
 still decide. [ADR 72h7](72h7-connector-in-its-own-repository.md) moves `curvyoctl` with the other
 connector crates to `curvyo/connector`.
+
+## Amendment 2026-12-22: maintenance mode announces itself (`specs/crx6-connector-three-ways` slice 4)
+
+The customer answered Frage jf5e **A** ("it should announce itself, just then"). The details are in
+[ADR 0112](0112-connector-advertising-and-discovery-through-avahi-with-zbus.md), "Amendment
+2026-12-22", and `specs/crx6-connector-three-ways/adrs.md` C16 to C21. Decision 2 changes as follows.
+- ***On start* gains an announcement.**
+  - *What.* On Linux with Avahi running and a non-loopback listen, a connector in maintenance mode
+    registers `_curvyo-conn._tcp` under its host name and listen port, with TXT `txtvers`, `proto`,
+    `name` and `setup=open`.
+  - *Until when.* The record lasts until the first valid `ApplyConfig` or the window's close,
+    whichever comes first. After the close, `Hello` and `ListPorts` still answer as before, but
+    nothing announces them.
+  - *Off switch.* There is none in this mode (no file, so no `advertise`). The connector stays silent
+    only with a loopback `--listen` or without Avahi. A `connector.toml` written by hand before the
+    first start skips maintenance mode, so the mark never appears; it is silent only with
+    `advertise = false`.
+- ***Reachable, without authentication* is unchanged.** It is the same three messages from the same
+  addresses. The announcement adds no message and no field.
+- ***The risk* grows in two ways, within the same bounds.**
+  - *Easier to find.* A bystander finds the unclaimed connector without a scan.
+  - *A fake row.* Anyone on the link can announce a fake "not set up yet" connector. A maker who sets
+    it up makes a stranger's connector theirs.
+  - *The guard.* Both are guarded as before: only an unconfigured connector, 30 minutes, local
+    addresses, the journal's claim line, and the fingerprint the app shows in its setup form for
+    comparison with the console line.
+  - *Who decided.* The customer chose the announcement (jf5e A) over the typed-address default.
