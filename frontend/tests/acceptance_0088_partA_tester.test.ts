@@ -226,8 +226,8 @@ test("0088 Part A tester in Chromium: guessed letters, readout tooltip, progress
     await s.press("Enter", 13);
     await sleep(500);
     await selectAll();
-    await waitFor("Object to path", async () => ((await s.evaluate(`!!document.querySelector('button[title^="Convert the selected"]')`)) ? true : null), 10_000);
-    await s.clickSel('button[title^="Convert the selected"]');
+    await waitFor("Object to path", async () => ((await s.evaluate(`!!document.querySelector('button[aria-label="Object to path"]')`)) ? true : null), 10_000);
+    await s.clickSel('button[aria-label="Object to path"]');
     await sleep(500);
     // Implementer, 2026-10-31 (fixture only): the line read with H and a guessed only through
     // the large-size defect fixed since; H and a are now moved 1 mm up (one nudge) so the laid-out
@@ -425,8 +425,8 @@ test("0088 Part A tester in Chromium: guessed letters, readout tooltip, progress
     await s.send("Input.insertText", { text: "Lid" });
     await s.press("Escape", 27);
     await selectAll();
-    await waitFor("Object to path", async () => ((await s.evaluate(`!!document.querySelector('button[title^="Convert the selected"]')`)) ? true : null), 10_000);
-    await s.clickSel('button[title^="Convert the selected"]');
+    await waitFor("Object to path", async () => ((await s.evaluate(`!!document.querySelector('button[aria-label="Object to path"]')`)) ? true : null), 10_000);
+    await s.clickSel('button[aria-label="Object to path"]');
     await sleep(500);
     await s.clickSel('[data-select-command="recognise-text"]');
     b = await bar();

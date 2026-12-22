@@ -237,7 +237,7 @@ test("0025 in Chromium: Trace button, preview status, Create paths, undo, key I"
     await waitFor("the image row", async () => ((await s.layerRows()).some((r) => r?.includes("logo.png")) ? true : null));
 
     // Criterion 1: the Trace button, last in the Select bar, with its tooltip text.
-    const lastButton = (await s.evaluate(`(() => { const bar = document.querySelector('[data-context-bar]'); const b = [...bar.querySelectorAll('button')].at(-1); return b ? b.textContent : ''; })()`)) as string;
+    const lastButton = (await s.evaluate(`(() => { const bar = document.querySelector('[data-context-bar]'); const b = [...bar.querySelectorAll('button')].at(-1); return b ? (b.textContent || b.getAttribute('aria-label')) : ''; })()`)) as string;
     assert.equal(lastButton, "Trace");
     await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((b) => b.getAttribute('aria-label') === 'Trace').click()`);
 

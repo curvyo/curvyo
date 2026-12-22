@@ -522,7 +522,7 @@ test("0114 criteria 14 and 15: a duplicate carries the mask and edits apart; a l
     // A linked clone shows and edits its root's mask (criterion 15).
     await s.evaluate(`(() => { const rs = [...document.querySelectorAll('[role=row][aria-level]')].filter((r) => r.getAttribute('aria-label') === 'm1.png, image'); rs[0].click(); })()`);
     await sleep(400);
-    await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((x) => x.textContent === 'Linked clone').click()`);
+    await s.evaluate(`[...document.querySelectorAll('[data-context-bar] button')].find((x) => x.getAttribute('aria-label') === 'Linked clone').click()`);
     await sleep(1000);
     await traceOnSelected(s);
     const clone = await chipNames(s);
