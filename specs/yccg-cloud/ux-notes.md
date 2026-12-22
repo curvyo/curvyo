@@ -3,8 +3,8 @@
 Status: Draft for Ready. Owner: ux-engineer, 2026-12-09. **Slice a (PRs a0 to a4) in full; sub-slice
 b1 in full (section 14, 2026-12-13); sub-slice b2 in full (section 15, 2026-12-14); sub-slice b3 in
 full (section 16, 2026-12-15); sub-slice b4 in full (section 17, 2026-12-15); sub-slice c1 in full
-(section 18, 2026-12-17); c2, c3, d and e as an outline only (section 12): each gets its full notes
-when it starts.**
+(section 18, 2026-12-17); c1b in full (section 19, 2026-12-22); c2, c3, d and e as an outline only
+(section 12): each gets its full notes when it starts.**
 
 Authority: `specification.md` (slice a criteria 1 to 17, 109, 125 to 131), ADR 7xv5 (the transport
 rule, its two fixed texts), ADR 49wc (public URL, discovery), `plan.md` tasks R4, R5, W3, N3, N4, Q5.
@@ -2322,7 +2322,7 @@ keeps Add device greyed (below). The label differs from **Start over with an emp
 purpose: that one sets the old space aside and asks for the typed name; this one only starts.
 
 The **`done` return** runs the same continuation by itself, without a press (it is the second half of
-the act the person confirmed); a browser that already holds a group by then (another tab) does nothing
+the act the person confirmed), from c1b only once the cloud confirms the act (19.9 item 2); a browser that already holds a group by then (another tab) does nothing
 more. **Running** (both ways): the button reads **"Starting..."** with `LoaderCircle`, `aria-busy`, read
 only, the hidden `role="status"` "Starting..." polite once; it stays so through the group's first
 connection, the stored keys and `LinkDone{done}` (architect §2.1 order).
@@ -3430,3 +3430,282 @@ nothing)**.
 9. Save is never dimmed; a press with nothing unsent changes the row's time and size.
 10. A file from Open..., a dropped file, an untitled drawing, a desktop local workspace and an "On this
     device only" workspace: sentence, buttons, cues and status line identical to the build before c1.
+
+## 19. c1b: Start in this browser
+
+Authority: `specification.md` criterion 133 a to f (Frage r6cn A), 31a, 32 d1, d6, d7, 44a, 44e; `adrs.md`
+note "2026-12-21, c1b"; ADR 0040 and ADR k68q notes of 2026-12-21. Built from Start over (17.7) and Make a
+recovery code (17.3); this section says only what differs. New texts: module
+`curvyo-ui-core::start_here_text` (one responsibility: the words of Start in this browser), 19.7.
+**(Proposal)** marks a reversible choice of these notes.
+
+**One-line meaning:** Start in this browser makes this browser the first of your devices, linked to your
+account, and then offers a recovery code.
+
+**It replaces three earlier sentences.** 17.7's "the only ways a browser founds a group" and 18.4's first
+greyed reason now have the exception of 19.1. 17.7's "Lost the founding race" (Link row, Leave my devices)
+stays for Start over; here the loser keeps no group (19.6).
+
+### 19.1 Where it sits and when it shows
+
+Account block, browser, at the **Link row's slot** (under the provider line, above Sign out): outline
+`Button` **Start in this browser** (`Globe`, the glyph of a browser's device row, full width)
+**(Proposal)**. Tooltip and `aria-description`: "Makes this browser the first of your devices." It is the
+first Tab stop after the Account heading, which has the focus after a sign-in (14.2).
+
+**Not beside Restore my devices in the same block:** without a group on the account there is nothing to
+restore from it, so the Restore entry stays under Add device in My devices (17.1). The slot holds exactly
+one of these:
+
+| Account (`GET /api/account`) | This browser in no group | Slot shows |
+|---|---|---|
+| no group, no old space | yes | **Start in this browser** |
+| no group, an old space (state S) | yes | Start with an empty cloud space, Restore my devices (17.7) |
+| a group | yes | Restore my devices (17.4) |
+| any | no | the Link row or nothing (15.2) |
+
+| State | Start in this browser |
+|---|---|
+| signed out, login off, desktop, Pages demo, the page's cloud line of 5.2 or 5.3 stands | absent |
+| the browser holds a group (criterion 133a; a removed one is none), or its own group is not read yet (`groupKnown`) | absent |
+| the browser holds no group but a workspace left from an earlier one | shown as usual **(Proposal)** |
+| the account has not answered yet, or its last answer could not be read | absent; it appears with the answer, without focus or announcement. An **open confirm stays**: only an answer that names a group or an old space closes it |
+| a restore or a Join runs in this tab | absent, as the Restore entry (`restoreOpenerHidden`) |
+| another tab of this browser is the device | **greyed** (`aria-disabled`, Tab stop kept), "This device is open in another tab." (`BROWSER_OTHER_TAB`) as tooltip and `aria-description`; the acting function refuses too (17.1) |
+| offline | not greyed, as Start over: the press says "Not connected. Try again when connected." (19.5) **(Proposal)** |
+| a group appears on the account, confirm closed | the row becomes Restore my devices, silently |
+| the same, **confirm open** | the confirm closes, Restore my devices takes the slot with `ALREADY_STARTED` under it (19.5), focus on Restore my devices |
+
+**One form at a time (Proposal):** opening this confirm closes an idle Restore form in My devices, and the
+other way round; nothing is written by either.
+
+**The greyed reason elsewhere (Proposal; ADR 0040, 19.9 item 1).** While Start in this browser is offered (greyed or
+not), **New workspace** (18.4) and **Add device** say in their existing tooltip and description
+**"Press Start in this browser in the Share tab first."** (`START_HERE_FIRST`) instead of "Pair this device
+from a desktop device first.", which would send the maker to a computer he does not need. In every other
+case today's words stay (criterion 44a).
+
+### 19.2 The confirm
+
+The press opens the **Inline confirm, start variant** in place of the button (15.2's `LinkConfirm`, with
+sentence, label and glyph passed in), no typed name (criterion 133c):
+
+> **Start in this browser? Keycloak asks you to sign in once more. This browser then becomes the first of
+> your devices, and only it holds the keys to your documents until you make a recovery code, back up with a
+> passkey or add another device.**
+
+**Cancel** (left, `X`, 76px, **focused**) and **Start in this browser** (accent, `Globe`, sized to its
+label; the row wraps in 244px as in Start over's confirm). The action ignores presses for 400 ms and a held
+key. **Escape** and Cancel close it with nothing sent, focus back on the button.
+
+The press runs the unsaved-changes check (`replaceThen("sign-in")`; its Cancel puts the focus back on the
+action), then `POST /api/account/found`, then the provider. Meanwhile the action is Busy, the hidden status
+says "Opening Keycloak...", and Cancel is `aria-disabled`.
+
+### 19.3 Through the provider and back
+
+1. **Return** `#found=<outcome>&provider=<id>[&wait=<s>]`: read once, then removed; the Share tab opens
+   (17.7's way). Every outcome but `done` is a line under the button (19.5), focus on the Account heading.
+2. **`done`** founds by itself, without a press: it is the second half of the confirmed act. It does so only
+   when the account still has no group and no old space, this browser holds no group, this tab is the
+   device, and **the cloud confirms the act** (`POST /api/account/confirmed`, 19.9 item 2), asked last and
+   once. The slot shows the button Busy as **"Starting..."**, with **17.7's hold** unchanged: from
+   the first render, My devices hidden, until the link is confirmed and the account's answer names the group
+   (at most 5 s more).
+3. **The code step follows in the same slot** (19.4). The provider line reads "Keycloak · Linked" and My
+   devices is back with the own row. No success notice.
+
+**Interrupted.** Nothing resumes by itself on a later visit **(Proposal)**:
+
+| Cut | What exists | The next visit shows |
+|---|---|---|
+| at the provider, or signed in there but the page never came back | nothing (the route writes nothing) | Start in this browser, from the confirm |
+| during "Starting...", before the keys are stored | nothing in this browser or on the account's link; at most an empty group room on the server (19.9 item 4) | the same |
+| keys stored, before the link was confirmed | the browser's own group, not linked | b2a's **Link to my account** row (15.2, as 17.7) and My devices with Make a recovery code |
+| group linked, during the code step | the group; no code, the shown one is dropped (17.3 "Closed early") | the linked state, Make a recovery code in My devices; the keys step of 18.5 later |
+
+**Retry in the page.** After a founding that failed (19.5, "Not started") the button is the retry. Within
+5 minutes of the cloud's confirmation it founds at once, without confirm or sign-in; later it opens the confirm again
+**(Proposal; it keeps criterion 133b's 5 minutes)**. Until the keys are stored My devices draws **no group**
+(17.5's `groupDrawn`: placeholder row, Add device greyed, Restore my devices offered), so the b4b debt "After
+a failed founding the browser shows itself as a device of an unlinked group" is not repeated here; opening
+Restore or Join drops the failed attempt **(Proposal)**.
+
+### 19.4 The recovery code step
+
+After `LinkDone{done}` the slot shows **17.3's form at step 1** (`RecoveryCodeForm`, the same hook state with
+a place, `where: "account" | "devices"`, as the Restore form has). Same code display, Copy, Save as text
+file, sentence, steps, save and refusals; no heading, no line about why. The differences:
+
+- **Step 1's left button is Not now** (`X`, `cloud_list_text::NOT_NOW`) in place of Cancel. Step 2 keeps
+  Back and Save code.
+- **Escape** is Not now in step 1 and Back in step 2, as Cancel is in 17.3; nothing while saving.
+- **Focus** on the code display when the step appears; it is the one focus move of the whole return.
+- While it is open, My devices shows **no** Make a recovery code button (one code form in the page); Back up
+  with passkey, Add device and the own row are there as usual.
+- **Saved:** the form leaves, the slot is empty, the Recovery code row is in My devices, focus on New
+  recovery code (17.3). **Not now:** the form leaves, focus on **Make a recovery code** in My devices
+  (`recoveryFocusStep`, unchanged): the place the maker finds it later. Nothing is undone, nothing is said.
+- **Cannot open** (Make is greyed by a cause of 17.3's table and stays so for 5 s after the link, for example
+  the connection dropped): no step; focus on Make a recovery code in My devices, which carries its reason.
+
+**Relation to the keys step (18.5, criterion 44e).** They are two separate offers. Not now here does **not**
+set 18.5's per-group flag, so after the first workspace the keys step still appears once. A saved code, a
+passkey backup or a second device makes it not appear, by 18.5's own rule. Start over and state S keep their
+end state of 17.7 (focus on Make a recovery code, no form).
+
+### 19.5 Refusals
+
+`AlertLine`, assertive once, until the next press. **At the start** under the confirm's action, the confirm
+stays, focus stays on the action (the retry). **On the return** under Start in this browser, focus on the
+Account heading. Each says what happened, whether anything changed and what to do.
+
+| Case | At the start | On the return | Text |
+|---|---|---|---|
+| sign-in left | | `incomplete`; `done` the cloud does not confirm (409: a link, a reload, too late) | "Sign-in did not complete. Nothing changed. Try again." |
+| sign-in run out (10 minutes) | | `#signin=incomplete`: the cloud no longer knows the act | 14.3's "Sign-in did not complete. Try again.", as for Start over |
+| the confirmation could not be asked (no answer, 503) | | `done` | "This browser could not start your devices: not connected. ..." (below); the button is the retry and asks again |
+| another person signed in | | `other-account` | "You signed in as another account. Nothing changed. Try again as marc." |
+| sign-in not fresh | | `not-fresh` | "Keycloak did not ask for your sign-in again. Nothing changed. Sign out at Keycloak, then try again." |
+| provider unreachable | 503 `unreachable` | `unreachable` | "Cannot reach Keycloak. Nothing changed. Try again later." |
+| throttled | 429 | `throttled&wait=` | "Too many sign-in attempts from this network. Try again in 4 minutes. Nothing changed." (17.7's) |
+| less than 1 MiB of quota left | 409 `full` | `full` | "Your account's storage on this cloud is full: ask your cloud admin for more. Nothing changed." (17.7's, no old space) |
+| the cloud did not answer | no answer | | "Not connected. Try again when connected." (`NOT_CONNECTED`) |
+| any other answer, a damaged fragment | other | `failed` | "Could not start in this browser. Nothing changed. Try again." |
+| **the account has a group by now** | 409 `linked` | `linked`; `done` while the account names a group and this browser is in none (in one: no line, another tab did it) | `ALREADY_STARTED` (19.6) |
+| 409 `linked` because of an old space only | 409 | `linked` | no sentence: the account is read again and the slot shows Start with an empty cloud space, focused |
+| signed out | 401 | | no sentence: 14.3's signed-out state with "Your sign-in has ended.", as 17.7 |
+
+**Not started** (after `done`; under the button, focus on it, the retry of 19.3):
+
+| Case | Text |
+|---|---|
+| no connection / no answer in 30 s / the genesis refused | "This browser could not start your devices: not connected. Nothing was linked to your account. Try again." (or "... the server did not answer in time. ..." / "... the cloud could not save it. ...") |
+| the keys could not be stored here | "This browser could not store the keys of your devices, so nothing was linked to your account. Allow this site to store data, then try again." |
+
+**Keys stored, link not confirmed:** the Link row (15.2) with its own line, "Could not link: the cloud could
+not save it. Try again." or "Could not link: the server did not answer in time.", both with Try again, focus
+on Link to my account. The code step does not follow; Make a recovery code is in My devices **(Proposal)**.
+
+### 19.6 The lost race
+
+Two browsers of one account press at once; the loser's `Link` is refused `linked-account`. "Starting..."
+holds while this browser deletes its empty group room, drops the group and its keys, and reads the account
+again. Then the slot shows **Restore my devices** (its form also has Use a device code, so both ways of
+criterion 133e are there), under it `ALREADY_STARTED`, focus on **Restore my devices**:
+
+> **Your account has devices already, so this browser did not start its own. Nothing changed here. Press
+> Restore my devices to join them.**
+
+The same sentence and focus serve 409 `linked`, a return that finds a group, and a group that appears while
+the confirm is open: one situation, one text. It is true for a group a desktop linked meanwhile. My devices
+draws no group at any moment of it, and 15.2's "Ask your cloud admin." is never shown. If the deletion does
+not reach the server, the maker sees the same (19.9 item 4). Where the account's answer does not come within
+5 s, the line stands alone and the focus is on the Account heading.
+
+### 19.7 Text names
+
+`curvyo-ui-core::start_here_text` (new; provider, account name and reason passed in):
+
+| Name | Text | Where |
+|---|---|---|
+| `START_HERE` | Start in this browser | button, confirm's action |
+| `START_HERE_TOOLTIP` | Makes this browser the first of your devices. | button |
+| `start_here_confirm(provider)` | Start in this browser? Keycloak asks you to sign in once more. This browser then becomes the first of your devices, and only it holds the keys to your documents until you make a recovery code, back up with a passkey or add another device. | confirm |
+| `START_HERE_INCOMPLETE` | Sign-in did not complete. Nothing changed. Try again. | outcome |
+| `start_here_other_account(name)` | You signed in as another account. Nothing changed. Try again as marc. | outcome |
+| `start_here_not_fresh(provider)` | Keycloak did not ask for your sign-in again. Nothing changed. Sign out at Keycloak, then try again. | outcome |
+| `start_here_unreachable(provider)` | Cannot reach Keycloak. Nothing changed. Try again later. | outcome |
+| `START_HERE_FAILED` | Could not start in this browser. Nothing changed. Try again. | outcome |
+| `ALREADY_STARTED` | Your account has devices already, so this browser did not start its own. Nothing changed here. Press Restore my devices to join them. | under Restore my devices |
+| `start_here_not_started(reason)` | This browser could not start your devices: not connected. Nothing was linked to your account. Try again. (reasons of `start_over_text::NotStarted`); `KeysNotStored`: This browser could not store the keys of your devices, so nothing was linked to your account. Allow this site to store data, then try again. | after `done` |
+| `START_HERE_FIRST` | Press Start in this browser in the Share tab first. | greyed New workspace, Add device |
+
+Reused: `start_over_text::{STARTING, start_over_throttled, start_over_full(false), NotStarted}`,
+`account_text::{CANCEL, opening_text, SESSION_ENDED, LINK_STORE_FAILED, LINK_TIMEOUT}`,
+`devices_text::{NOT_CONNECTED, BROWSER_OTHER_TAB, BROWSER_CANNOT_START}`, `cloud_list_text::NOT_NOW`, all of
+`recovery_code_text`. Tests: the sentences that name a button contain its constant (`START_HERE`,
+`RESTORE_MY_DEVICES`).
+
+### 19.8 Keyboard, focus, screen reader; components
+
+| Control | Keys and focus | Name, role, announcement |
+|---|---|---|
+| Start in this browser | Enter or Space opens the confirm | button, tooltip or greyed reason as `aria-description` |
+| Confirm | Cancel focused; Tab: Cancel, Start in this browser; Escape = Cancel | `role="group"` named by the whole sentence (15.2), read once with the focus move |
+| Opening the provider | focus stays on the action | "Opening Keycloak..." polite once, `aria-busy` |
+| Starting | the page's focus is not moved | "Starting..." polite once, button `aria-busy` |
+| Code step | focus on the code display; Tab: Copy, Save as text file, Not now, Next; step 2 as 17.13 | `role="group"` "Make a recovery code", then the list "Recovery code" |
+| Refusals | 19.5, 19.6 | `AlertLine` assertive once |
+
+Hit targets 28px (36 coarse); nothing colour-only; `LoaderCircle` static under reduced motion; both themes;
+no new token and no new element. **Components:** `StartHereForm` (button, confirm, busy state, line, code
+step; in the slot of `AccountBlock`), with `LinkConfirm` taking its words and `RecoveryCodeForm` its place.
+The rules extend `lib/startOver.ts` (a third `Act`, `found`), so no second fragment reader or founding loop.
+
+### 19.9 Points for the architect and the product owner, answered 2026-12-22
+
+Answers (architect; items 6 and 7 the lead): ADR k68q and ADR 0040 notes 2026-12-22, `adrs.md` of that day.
+
+| Item | Answer |
+|---|---|
+| 1 | Taken: the ADR sentence reads "has not used the action and cannot". |
+| 2 | Agreed for both ways; closed by the server instead of a mark: the page asks `POST /api/account/confirmed` and founds on `200` only. A `sessionStorage` mark lets a link pass after a cancelled press and fails with storage off. For `#start-over=done` a `409` leaves **no line** (the old space may be set aside, so "Nothing changed" could be false): the account is read and the slot shows what it says, state S's button included. |
+| 3 | The nine words as listed; `linked` and `full` at the start and again at the callback; the body is `{}`. |
+| 4 | Debt entry "An empty group room can stay after a cut or lost founding". |
+| 5 | Not taken: a young session proves no login (an ordinary sign-in may come from the provider's own session and its `auth_time` is not checked). As designed above. |
+| 6 | Only "holds no device group" counts (Proposal). Premise corrected: a browser cannot join by invitation; the workspace is left from an earlier group. |
+| 7 | "add another device" stays; criterion 133c says it too. |
+
+The points as they were raised:
+
+1. **Greyed reason (PO, architect).** Criterion 44a keeps "Pair this device from a desktop device first." for
+   a browser that has not used Start in this browser **and cannot**; the ADR 0040 note keeps it for one that
+   "has not used the action". 19.1 follows the criterion. Proposal: the ADR sentence gets "and cannot".
+2. **A crafted link founds a group (architect).** The route writes nothing and the browser founds on `#found=done`
+   alone, so a link to `https://cloud.lan/#found=done` opened by a signed-in maker without a group would found
+   one with no confirm and no fresh sign-in, against 133b and c. Proposal: the press leaves a one-time mark in
+   this tab's `sessionStorage` (5 minutes, consumed on the return); `done` without it is `incomplete`. The
+   built `#start-over=done` has the same gap (`returnStep` asks only for no group) and can take the same mark.
+3. **Outcome words (architect).** The note names `#found=<outcome>` without the list. Needed: `done`,
+   `other-account`, `not-fresh`, `full`, `linked`, `unreachable`, `incomplete`, `throttled`, `failed`, with
+   `linked` and `full` checked again at the callback (minutes can pass at the provider). The route's body
+   `{"name"}` has no typed name behind it (133c): Proposal, an empty object; else the page sends the account's name.
+4. **An empty group room can stay (architect).** A cut after the genesis, or a loser whose `DeleteRoom` does not
+   arrive, leaves a room charged to the account that no browser knows. The screen is right in both cases.
+   Proposal: a debt entry beside "The losing browser's group room stays a current room of the account".
+5. **Two sign-ins in a row (architect).** The first-start maker signed in moments ago and is sent to the
+   provider again. Where the session's own sign-in is younger than 5 minutes, criterion 133b is met already.
+   Proposal: the route may then answer "fresh" without a location, the page founds at once and the confirm
+   drops its second sentence. Default if not taken: as designed above.
+6. **"And no workspace" (PO).** Criterion 133a hides the action in a browser that joined someone's shared
+   workspace by invitation, with no reason shown, though founding does not touch that workspace. Built as
+   written. Proposal: only "holds no device group" counts, as for Start over.
+7. **"A desktop device" (PO).** Any added device holds the keys (ADR 0040, A7), so the confirm says "add
+   another device", not 133c's "a desktop device".
+
+No question for the customer.
+
+### 19.10 Review checklist (c1b)
+
+1. Fresh account, fresh browser: the button at the Link slot, tooltip, Tab right after the heading; Restore
+   my devices under Add device; no other text added to the block.
+2. Absent: login off, signed out, desktop, account unanswered (block `GET /api/account`), in a group, state S,
+   a second browser once the account has a group. Greyed in a second tab, with its reason.
+3. New workspace and Add device name Start in this browser while it is offered, and the desktop sentence else.
+4. Confirm: the sentence, Cancel focused, a double press does nothing, Escape and Cancel put the focus back
+   and send no request; the row wraps at 244px; the unsaved-changes check and its Cancel.
+5. Every row of 19.5 at the start and on the return, word for word, with its focus; `#found=done` and
+   `#start-over=done` typed into the address found nothing, also right after a sign-in left at the provider.
+6. `done`: "Starting..." from the first render, no flash of the button, the Link row or My devices; then the
+   code step, focus on the code, "Linked", one own row; no old cloud space row.
+7. Code step: Not now and Escape in step 1, Back and Escape in step 2, Save; the focus afterwards; no second
+   Make button while it is open; the row after Save.
+8. Not now, then the first workspace: the keys step appears once. With a saved code: it does not.
+9. Cut at each row of 19.3's table (close the tab, kill the server): the next visit as listed; the retry
+   inside and after 5 minutes; Restore my devices usable after a failed start.
+10. Two browsers at once: one group on the account; the loser shows Restore my devices with the line and the
+    focus, never a device row, a Link row or "Ask your cloud admin."; its form restores by a device code.
+11. A group linked elsewhere while the confirm is open (focus the window): the confirm closes with the line.
+12. Keyboard-only run from sign-in to the first workspace; a screen reader for confirm, "Starting...", code
+    step and refusals; coarse targets; reduced motion; both themes.

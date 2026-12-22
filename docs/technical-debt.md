@@ -4170,6 +4170,16 @@ socket is down is dropped. `config.g` is read back after the rename and compared
   is part of the old space, described as "1 workspace" although it is a device list. Leave cannot unlink it: the relay has no unlink,
   and its `DeleteRoom` on Leave of a last device would change what Leave does for every group (a customer decision). Resolution: a
   founding refused `linked-account` marks its room old (or links it `group`), so the old space names it truly and deletes it.
+  c1b's `delete_room` on the group session is the shorter resolution (Start in this browser uses it); it changes 17.7's
+  accepted end state of a lost Start over, so it is not taken there.
+- **An empty group room can stay after a cut or lost founding** (`yccg-cloud` PR c1b, Start in this browser, criterion 133 e). The
+  browser deletes its empty group room when it lost the race. Three cuts leave it on the server, linked to the account as a
+  current room (`kind=room`), counted to its storage, and opened by nobody: the page closes after the room was made and before
+  the keys are stored; the `DeleteRoom` of a loser does not arrive within 5 s; the page closes during it. After the
+  first two the screen is right (the act is offered again, or Restore my devices); after the third the next visit shows the
+  browser in its own unlinked group, and Leave my devices is the way on. The room holds only a keyring and an empty devices list. It goes
+  with the account's deletion, the admin's `delete-room`, or a Start over followed by Delete old cloud space. Resolution: with
+  the entry above, or a server rule that drops a ticketed room that was never linked as a group and never written after its first day.
 - **A restore that added the browser but could not open the group leaves the added member** (UX review b4b fourth pass, M1). When
   the join after the restore fails (no answer in 30 s, a refusal, a failed local write) the form says "Not joined: this browser could not
   open your devices here, and the device list may already name it. Restore again with the same code." (`recovery_code_text::JOIN_FAILED`; a

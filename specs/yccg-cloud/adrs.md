@@ -465,3 +465,15 @@ decision 7) and exception X2 (discovery in clear, confirmed, decision 8).
   `curvyo-keys` format 1, no crate or dependency. Rejected: reusing the start-over route (the race would mark the
   winner's group old) and a browser-only check (cannot verify the fresh sign-in, criterion 133 e untestable).
   **(Proposal)**, vetoable at the demo; no customer question.
+- 2026-12-22, c1b pre-build pass (architect; answers to `ux-notes.md` 19.9; ADR k68q and ADR 0040 notes 2026-12-22;
+  tasks in `plan.md` "c1b"). (1) The ADR 0040 sentence reads "has not used the action and cannot". (2) **The page
+  asks the server before it founds:** `POST /api/account/confirmed` answers `200` once, within 300 s, only to the
+  session that started the act and whose own fresh sign-in the callback accepted; it closes the crafted link for
+  `#found=done` and for `#start-over=done` of b4b. Rejected: a `sessionStorage` mark, a value repeated in the
+  fragment. Browser-only stays: that the page asks at all, the confirm, the 5 minutes of a retry. (3) Body `{}`;
+  outcome words as 19.9 item 3; `linked` and `full` are checked at the start and again in the callback. (4) Debt entry
+  "An empty group room can stay after a cut or lost founding". (5) No shortcut for a young session: it proves no login.
+  (6) Only "holds no device group" counts (lead, **Proposal**); sound, and the premise is corrected: a browser cannot
+  join by invitation, so a held workspace is left from an earlier group. (7) "add another device" stays (lead). **New
+  against the note of 2026-12-21:** one more route, an in-memory table, and the group session's `delete_room`, which
+  the race loser needs and which did not exist. No customer question.

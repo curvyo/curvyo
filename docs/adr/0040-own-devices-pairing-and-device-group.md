@@ -464,7 +464,7 @@ group and no old cloud space, and which holds no group itself, founds a device g
 and is its first device and admin; "Make a recovery code" follows at once. With the exception of 2026-12-16
 (Start over) these are the only two ways a browser founds a group; in every other case Add device stays greyed
 with "Pair this device from a desktop device first." (criterion 44 a's refusal stands for login off and for a
-browser that has not used the action).
+browser that has not used the action and cannot; where the action is offered, that reason names it instead).
 
 - **How (Proposal):** a fresh provider sign-in checked by the server (ADR k68q note 2026-12-21: intent `Found`,
   route `POST /api/account/found`, which refuses when the account has a current group link or an old space and
@@ -483,3 +483,27 @@ browser that has not used the action).
   holder; losing that browser's site data then loses the group and every workspace only it holds. That is why
   the recovery code follows at once (criterion 133 d) and criterion 44 e's keys step stays. PR c1b updates the
   security document (§5.2 `curvyo-keys`, §6 what the relay sees, §8) and the debt entry "Browser key custody".
+
+## Note 2026-12-22 (`specs/yccg-cloud` PR c1b, architect pre-build pass)
+
+- **A browser founds only after the server confirmed the act.** Built in b4b, the page founds on the address
+  `#start-over=done` alone, so a crafted link makes a signed-in browser found and link a group with no confirm and
+  no fresh sign-in when neither it nor the account has a current group. From c1b, on `#start-over=done` and
+  `#found=done` the page first asks `POST /api/account/confirmed` (ADR k68q note 2026-12-22) and founds only on its
+  `200`. The two other foundings stay as they are: the press of "Start with an empty cloud space" (state S, no
+  confirm by decision) and Add device on a desktop.
+- **What this is not:** a rule of the relay. A genesis and `Link{group}` need a session's ticket, never a fresh
+  sign-in, and the relay cannot tell a group a page just founded from one a desktop links. The rule protects the
+  person from a link; it does not stop script that holds the session.
+- **The loser keeps no group** needs one new call on the group session (`DeviceGroupGlue::delete_room`, over the
+  existing `ClientSession::delete_room`); no frame is new. It runs only for the group this page founded itself in
+  this load, after `linked-account`, and never for a group read from storage.
+- **A workspace left in the browser does not hide the action** (criterion 133 a as reworded). A browser cannot join
+  by invitation (`pick_join_folder` answers cancelled), so what it can still hold is left from an earlier device
+  group. Founding is sound beside it: the member identity is the browser's and the same in every room, so the
+  workspace's keyring names it unchanged; `reconcile` with the workspace not listed plans no add and removes no one
+  while this browser is the group's only device (at most it writes a key rotation that was pending already). One effect is the accepted rule of c1's answer A4: a held
+  workspace whose stored keyring makes this browser an admin and whose room still admits it is entered in the new
+  group's devices list. The maker gets his own workspace back; a room that refuses the browser is left alone.
+- **Correction:** `docs/technical-debt.md` has no entry "Browser key custody"; c1b updates "No key recovery for
+  encrypted cloud sync".
