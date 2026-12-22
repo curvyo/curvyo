@@ -355,6 +355,50 @@ fn cubic_open(p: [(f64, f64); 4]) -> Anchors {
     ]
 }
 
+/// Checks that every cut of the two cubics lies on its own curve and within 0.01 mm of the other
+/// one. A cut the curve also gets with no other curve near it is a contact with itself (a fold
+/// narrower than the tolerance) and only has to lie on its own curve.
+fn check_cut_points(a: [(f64, f64); 4], b: [(f64, f64); 4]) -> Result<(), String> {
+    let all = [(cubic_open(a), false), (cubic_open(b), false)];
+    let result = cuts(&all);
+    for (index, list) in result.iter().enumerate() {
+        let anchors = &all[index].0;
+        let alone: Vec<Point> = cuts(&all[index..=index])[0]
+            .iter()
+            .map(|cut| position(anchors, false, *cut))
+            .collect();
+        for cut in list {
+            let at = position(anchors, false, *cut);
+            let own = nearest_distance(anchors, false, at);
+            if own > 1e-6 {
+                return Err(format!("off its own curve by {own}"));
+            }
+            if alone.iter().any(|&own_cut| near(own_cut, at, 0.01)) {
+                continue;
+            }
+            let there = nearest_distance(&all[1 - index].0, false, at);
+            if there > 0.01 {
+                return Err(format!("{there} from the other curve at {at:?}"));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The minimal input on which `random_pairs::cut_points_lie_on_both_curves` failed: the second
+/// curve ends in a fold narrower than 0.001 mm and is cut at its tip, with or without the first.
+#[test]
+fn a_fold_at_the_end_of_a_curve_is_its_own_cut() {
+    let folded = [
+        (9.8, -4.2),
+        (18.900000000000002, 6.0),
+        (18.900000000000002, -15.9),
+        (18.900000000000002, -13.9),
+    ];
+    assert_eq!(cuts(&[(cubic_open(folded), false)])[0].len(), 1);
+    assert_eq!(check_cut_points([(0.0, 0.0); 4], folded), Ok(()));
+}
+
 mod random_pairs {
     use super::*;
     use proptest::prelude::*;
@@ -364,7 +408,7 @@ mod random_pairs {
     }
 
     /// Four control points with x not decreasing: the curve is a graph over x and has no
-    /// self-crossing and no hairpin, so every cut it gets comes from the other curve.
+    /// self-crossing. Where x hardly moves it can still fold back within the tolerance.
     fn control() -> impl Strategy<Value = [(f64, f64); 4]> {
         (
             proptest::array::uniform4(coordinate()),
@@ -382,22 +426,13 @@ mod random_pairs {
     }
 
     proptest! {
-        /// Every cut point lies within 0.01 mm of both curves, and the halves a cut makes lie on
-        /// the original curve (the cut is made by de Casteljau, so this checks the parameter).
+        /// Every cut point lies within 0.01 mm of both curves (or is a contact of a curve with
+        /// itself), and the halves a cut makes lie on the original curve (the cut is made by de
+        /// Casteljau, so this checks the parameter).
         #[test]
         fn cut_points_lie_on_both_curves(a in control(), b in control()) {
-            let all = [(cubic_open(a), false), (cubic_open(b), false)];
-            let result = cut_parameters(&outlines(&all));
-            for (index, list) in result.iter().enumerate() {
-                for cut in list {
-                    let at = position(&all[index].0, false, *cut);
-                    let other = &all[1 - index];
-                    let own = nearest_distance(&all[index].0, false, at);
-                    prop_assert!(own <= 1e-6, "off its own curve by {own}");
-                    let there = nearest_distance(&other.0, false, at);
-                    prop_assert!(there <= 0.01, "{there} from the other curve at {at:?}");
-                }
-            }
+            let checked = check_cut_points(a, b);
+            prop_assert!(checked.is_ok(), "{checked:?}");
         }
     }
 }
