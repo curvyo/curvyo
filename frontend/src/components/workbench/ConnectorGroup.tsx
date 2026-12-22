@@ -7,6 +7,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { ConnectorSetup } from "@/components/workbench/ConnectorSetup";
 import { type ConnectorLinkModel, useConnectorLink } from "@/hooks/useConnectorLink";
 import { useConnectorSetup } from "@/hooks/useConnectorSetup";
+import { type Arrival, type PickRequest, usePickedTest } from "@/hooks/usePickedTest";
 import { linkStore } from "@/hooks/useLinkEntry";
 import { isThisComputer, kindOfFamily } from "@/lib/connectorLaunch";
 import { useArm } from "@/hooks/useArm";
@@ -30,6 +31,10 @@ interface Props {
   reasonId?: string;
   /** The machine's name and family: a first setup presets the connector's name and Laser or Mill from them. */
   machine?: { name: string; family: string };
+  /** The address of a picked "not set up yet" row, once: the group runs Test for it (`specs/crx6` criterion 24). */
+  pick?: PickRequest | null;
+  /** The group took the pick; the pane body forgets it. */
+  onPickTaken?: () => void;
 }
 
 /**
@@ -42,13 +47,16 @@ export function ConnectorGroup(props: Props) {
   return <ConnectorGroupFor key={`${props.profileId ?? ""}|${props.address}`} {...props} />;
 }
 
-function ConnectorGroupFor({ profileId, address, reasonId, machine }: Props) {
+function ConnectorGroupFor({ profileId, address, reasonId, machine, pick, onPickTaken }: Props) {
   const desktop = isTauri;
   const usable = desktop && profileId !== null;
   const model = useConnectorLink(profileId, address, usable);
   const ready = usable && address !== "";
   // After pairing the focus goes to Test connection (W11).
   const testButton = useRef<HTMLButtonElement | null>(null);
+  // Where the focus goes once the pick's Test has answered: the form's Name or the Code field.
+  const [arrival, setArrival] = useState<Arrival | null>(null);
+  usePickedTest({ pick, onTaken: onPickTaken, address, usable, model, testButton, onArrive: setArrival });
   return (
     <section aria-label="Connector" className="mt-1 flex flex-col gap-1">
       <div className="flex h-7 items-center justify-between">
@@ -78,6 +86,8 @@ function ConnectorGroupFor({ profileId, address, reasonId, machine }: Props) {
           testButton={testButton}
           profileId={profileId}
           machine={machine ?? { name: "", family: "" }}
+          arrival={arrival}
+          onArrived={() => setArrival(null)}
         />
       ) : null}
     </section>
@@ -90,12 +100,16 @@ function ConnectorBody({
   testButton,
   profileId,
   machine,
+  arrival,
+  onArrived,
 }: {
   model: ConnectorLinkModel;
   address: string;
   testButton: RefObject<HTMLButtonElement | null>;
   profileId: string;
   machine: { name: string; family: string };
+  arrival: Arrival | null;
+  onArrived: () => void;
 }) {
   // Where the focus goes when a button unmounts: the Code field after Forget.
   const [focusCode, setFocusCode] = useState(false);
@@ -111,10 +125,18 @@ function ConnectorBody({
       ) : null}
       {model.paired ? <TrustBlock model={model} onForget={() => setFocusCode(true)} /> : null}
       {showPair ? (
-        <PairRow model={model} focusOnMount={focusCode} onPaired={() => testButton.current?.focus({ preventScroll: true })} />
+        <PairRow model={model} focusOnMount={focusCode || arrival === "code"} onPaired={() => testButton.current?.focus({ preventScroll: true })} />
       ) : null}
       {!isThisComputer(address) && (model.paired !== null || model.maintenance) ? (
-        <SetupBlock model={model} address={address} testButton={testButton} profileId={profileId} machine={machine} />
+        <SetupBlock
+          model={model}
+          address={address}
+          testButton={testButton}
+          profileId={profileId}
+          machine={machine}
+          focusFirst={arrival === "name"}
+          onFocusedFirst={onArrived}
+        />
       ) : null}
       {model.paired ? <ControllerBlock model={model} /> : null}
     </>
@@ -129,12 +151,16 @@ function SetupBlock({
   testButton,
   profileId,
   machine,
+  focusFirst,
+  onFocusedFirst,
 }: {
   model: ConnectorLinkModel;
   address: string;
   testButton: RefObject<HTMLButtonElement | null>;
   profileId: string;
   machine: { name: string; family: string };
+  focusFirst: boolean;
+  onFocusedFirst: () => void;
 }) {
   const firstRow = useRef<HTMLDivElement | null>(null);
   const setup = useConnectorSetup({
@@ -162,6 +188,8 @@ function SetupBlock({
       fingerprint={model.paired === null ? (model.maintenanceInfo?.fingerprint ?? null) : null}
       firstRow={firstRow}
       testButton={testButton}
+      focusFirst={focusFirst}
+      onFocusedFirst={onFocusedFirst}
     />
   );
 }

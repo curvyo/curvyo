@@ -9,6 +9,8 @@ export interface Discovered {
   address: string;
   proto: number;
   local: boolean;
+  /** The connector waits for its first setup (TXT `setup=open`); never set for an entry on this computer. */
+  setupOpen: boolean;
 }
 
 /** `Snapshot` of the host: what the search has found so far. */
@@ -33,11 +35,21 @@ export interface FoundRow {
 }
 
 /** The detail of a row: the address, and "newer version" or "older version" for a connector that
- * speaks another protocol (NW8: it stays listed and can be picked). */
+ * speaks another protocol (NW8: it stays listed and can be picked), else "not set up yet" for one
+ * that waits for its first setup. One detail, never two: the version wins (`specs/crx6` X17). */
 export function detailOf(entry: Discovered): string {
   if (entry.proto > APP_PROTOCOL) return `${entry.address} · newer version`;
   if (entry.proto < APP_PROTOCOL) return `${entry.address} · older version`;
+  if (entry.setupOpen && !entry.local) return `${entry.address} · not set up yet`;
   return entry.address;
+}
+
+/** Whether the pick of this row runs Test: only a row that reads "not set up yet". A row that
+ * shows the version detail picks as an unmarked row (`specs/crx6` criterion 24). */
+export function runsTestOnPick(found: Found | null, id: string): boolean {
+  if (found === null || !found.available) return false;
+  const entry = found.entries.find((e) => `${e.address}|${e.name}` === id);
+  return entry !== undefined && entry.proto === APP_PROTOCOL && entry.setupOpen && !entry.local;
 }
 
 /** The rows in the order the host gave (it sorts by name, then address); `[]` while unavailable. */
