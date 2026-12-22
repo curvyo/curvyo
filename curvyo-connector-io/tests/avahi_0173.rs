@@ -15,7 +15,7 @@ mod on_linux {
     use curvyo_connector_io::server::{RunningServer, ServerTiming, ServiceConfig};
 
     use super::common::dbus_bus::{FakeAvahi, PrivateBus};
-    use super::common::service::{deadline, fake_config, service_in};
+    use super::common::service::{Service, deadline, fake_config, service_in};
 
     fn config(name: &str, listen: Option<&str>, advertise: bool) -> ConnectorConfig {
         let mut config = fake_config(20);
@@ -207,16 +207,191 @@ mod on_linux {
         server.shutdown();
     }
 
+    fn adds_of(calls: &[String]) -> Vec<&String> {
+        calls
+            .iter()
+            .filter(|c| c.starts_with("AddService"))
+            .collect()
+    }
+
+    /// A connector in maintenance mode (no `connector.toml`) on `bus`, the window `window` long.
+    fn start_fresh(dir: &Path, bus: &PrivateBus, listen: &str, window: Duration) -> Service {
+        let service = ServiceConfig {
+            listen: listen.parse().unwrap(),
+            state_dir: dir.to_owned(),
+            host_name: "workshop-pi".into(),
+            timing: ServerTiming {
+                maintenance_window: window,
+                ..ServerTiming::default()
+            },
+            hooks: None,
+        };
+        let server =
+            RunningServer::start_service_on(&service, Bus::Address(bus.address.clone())).unwrap();
+        let notices = server.take_notices().unwrap();
+        Service {
+            server,
+            dir: tempfile::tempdir().unwrap(),
+            notices,
+        }
+    }
+
+    const LONG: Duration = Duration::from_secs(1800);
+
+    // crx6 criterion 20: the maintenance record is the host name with exactly four TXT keys.
     #[test]
-    fn c20_maintenance_mode_does_not_advertise() {
+    fn c20_maintenance_mode_announces_the_host_name_with_setup_open() {
         let bus = PrivateBus::start();
         let fake = FakeAvahi::start(&bus);
         let dir = tempfile::tempdir().unwrap();
-        let server = start(dir.path(), &bus);
-        quiet();
-        assert!(fake.calls().is_empty());
+        let s = start_fresh(dir.path(), &bus, "0.0.0.0:0", LONG);
+        let port = s.server.addr().port();
+        let calls = fake.wait_for("Commit");
+        assert_eq!(
+            adds_of(&calls),
+            [&format!(
+                "AddService workshop-pi|_curvyo-conn._tcp|{port}|txtvers=1,proto=1,name=workshop-pi,setup=open"
+            )]
+        );
         assert!(lines_of(dir.path()).is_empty());
-        server.shutdown();
+        s.server.shutdown();
+        assert_eq!(fake.calls().last().unwrap(), "Free");
+    }
+
+    // crx6 criterion 20: no Avahi is the one `advertise-unavailable` line, and no registration.
+    #[test]
+    fn c20_maintenance_mode_without_avahi_writes_one_line() {
+        let bus = PrivateBus::start();
+        let dir = tempfile::tempdir().unwrap();
+        let s = start_fresh(dir.path(), &bus, "0.0.0.0:0", LONG);
+        let lines = wait_line(dir.path());
+        assert!(lines[0].ends_with("\tAvahi is not running"), "{lines:?}");
+        quiet();
+        assert_eq!(lines_of(dir.path()).len(), 1);
+        s.server.shutdown();
+    }
+
+    // crx6 criterion 20 and 0173 criterion 16: no Avahi in maintenance mode, then the first Apply
+    // asks again with the same reason, which is still the one line.
+    #[test]
+    fn c20_no_avahi_in_maintenance_then_apply_is_still_one_line() {
+        let bus = PrivateBus::start();
+        let dir = tempfile::tempdir().unwrap();
+        let s = start_fresh(dir.path(), &bus, "0.0.0.0:0", LONG);
+        wait_line(dir.path());
+        let mut connection = s.insecure();
+        let answer = s.apply(&mut connection, config("workshop-laser", None, true));
+        assert!(
+            matches!(answer, Message::ConfigApplied { .. }),
+            "{answer:?}"
+        );
+        quiet();
+        assert_eq!(lines_of(dir.path()).len(), 1, "{:?}", lines_of(dir.path()));
+        s.server.shutdown();
+    }
+
+    // crx6 criterion 20 and 0173 criterion 28: a loopback fresh connector stays silent, with a line.
+    #[test]
+    fn c20_a_loopback_maintenance_connector_says_so_and_registers_nothing() {
+        let bus = PrivateBus::start();
+        let fake = FakeAvahi::start(&bus);
+        let dir = tempfile::tempdir().unwrap();
+        let s = start_fresh(dir.path(), &bus, "127.0.0.1:0", LONG);
+        let lines = wait_line(dir.path());
+        assert!(
+            lines[0].ends_with("\tlistening on this computer only"),
+            "{lines:?}"
+        );
+        quiet();
+        assert_eq!(lines_of(dir.path()).len(), 1);
+        assert!(fake.calls().is_empty(), "{:?}", fake.calls());
+        s.server.shutdown();
+    }
+
+    // crx6 criterion 22: the first Apply frees the setup record, then registers the configured one.
+    #[test]
+    fn c22_the_first_apply_replaces_the_setup_record_with_the_configured_one() {
+        let bus = PrivateBus::start();
+        let fake = FakeAvahi::start(&bus);
+        let dir = tempfile::tempdir().unwrap();
+        let s = start_fresh(dir.path(), &bus, "0.0.0.0:0", LONG);
+        let port = s.server.addr().port();
+        fake.wait_for("Commit");
+        let mut connection = s.insecure();
+        let answer = s.apply(&mut connection, config("workshop-laser", None, true));
+        assert!(
+            matches!(answer, Message::ConfigApplied { .. }),
+            "{answer:?}"
+        );
+        let until = Instant::now() + Duration::from_secs(15);
+        let calls = loop {
+            let calls = fake.calls();
+            if adds_of(&calls).len() == 2 {
+                break calls;
+            }
+            assert!(Instant::now() < until, "{calls:?}");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let kinds: Vec<&str> = calls
+            .iter()
+            .filter(|c| c.starts_with("AddService") || *c == "Free")
+            .map(|c| c.split('|').next().unwrap())
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                "AddService workshop-pi",
+                "Free",
+                "AddService workshop-laser"
+            ],
+            "stop comes before start: no second record beside the first"
+        );
+        assert_eq!(
+            adds_of(&calls)[1],
+            &format!(
+                "AddService workshop-laser|_curvyo-conn._tcp|{port}|txtvers=1,proto=1,name=workshop-laser"
+            ),
+            "criterion 21: no `setup` key once configured"
+        );
+        s.server.shutdown();
+    }
+
+    // crx6 criterion 22: `advertise = false` in the applied config registers nothing after Apply.
+    #[test]
+    fn c22_apply_with_advertise_off_leaves_only_the_free() {
+        let bus = PrivateBus::start();
+        let fake = FakeAvahi::start(&bus);
+        let dir = tempfile::tempdir().unwrap();
+        let s = start_fresh(dir.path(), &bus, "0.0.0.0:0", LONG);
+        fake.wait_for("Commit");
+        let mut connection = s.insecure();
+        let answer = s.apply(&mut connection, config("workshop-laser", None, false));
+        assert!(
+            matches!(answer, Message::ConfigApplied { .. }),
+            "{answer:?}"
+        );
+        fake.wait_for("Free");
+        quiet();
+        assert_eq!(adds_of(&fake.calls()).len(), 1, "{:?}", fake.calls());
+        s.server.shutdown();
+    }
+
+    // crx6 criterion 22: the window's close frees the setup record; nothing replaces it.
+    #[test]
+    fn c22_the_windows_close_frees_the_setup_record() {
+        let bus = PrivateBus::start();
+        let fake = FakeAvahi::start(&bus);
+        let dir = tempfile::tempdir().unwrap();
+        // The window is injected short, but long enough for the first registration: the close
+        // comes after the Commit, and the wait is on the fake's recorded Free.
+        let s = start_fresh(dir.path(), &bus, "0.0.0.0:0", Duration::from_secs(3));
+        fake.wait_for("Commit");
+        let calls = fake.wait_for("Free");
+        assert_eq!(adds_of(&calls).len(), 1, "{calls:?}");
+        quiet();
+        assert_eq!(adds_of(&fake.calls()).len(), 1);
+        assert!(lines_of(dir.path()).is_empty());
+        s.server.shutdown();
     }
 
     #[test]

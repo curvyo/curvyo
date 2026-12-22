@@ -10,8 +10,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crate::admin_log::{AdminEvent, AdminLog};
-use crate::avahi::{self, Advertiser, Bus};
+use crate::announce::{Announcer, Record};
+use crate::avahi::Bus;
 use crate::clients::ClientsError;
 use curvyo_connector_core::{ConnectorConfig, State};
 
@@ -130,7 +130,7 @@ pub struct RunningServer {
     exits: Mutex<Option<Receiver<ExitReason>>>,
     exit_sender: Sender<ExitReason>,
     state_dir: PathBuf,
-    advertiser: Mutex<Option<Advertiser>>,
+    announcer: Arc<Announcer>,
     _lock: Lock,
 }
 
@@ -143,6 +143,7 @@ struct Start<'a> {
     timing: Timing,
     closes_at: String,
     state_dir: &'a std::path::Path,
+    bus: Bus,
 }
 
 impl RunningServer {
@@ -170,6 +171,7 @@ impl RunningServer {
                 timing: Timing::default(),
                 closes_at: String::new(),
                 state_dir: &config.state_dir,
+                bus: Bus::System,
             },
         )
     }
@@ -218,11 +220,7 @@ impl RunningServer {
             spki: identity.spki,
         };
         let closes_at = utc_clock(service.timing.maintenance_window);
-        // Only a configured connector announces itself, never one in maintenance mode.
-        let announce = match &mode {
-            HubMode::Configured(config) if config.advertise => Some(config.name.clone()),
-            _ => None,
-        };
+        let announce = Record::at_start(&mode, &service.host_name);
         let ports_dir = service.timing.ports_dir.clone();
         let server = Self::start_with(
             &identity,
@@ -234,6 +232,7 @@ impl RunningServer {
                 timing: service.timing.serial,
                 closes_at,
                 state_dir: dir,
+                bus,
             },
         )?;
         server.hub.set_ports_dir(ports_dir);
@@ -258,36 +257,8 @@ impl RunningServer {
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(thread);
         }
-        if let Some(name) = announce {
-            server.advertise(name, bus);
-        }
+        server.announcer.begin(announce);
         Ok(server)
-    }
-
-    /// Starts the announcement on the local network, or writes the one `admin.log` line that says
-    /// why not (`specs/0173` criteria 16, 18, 22, 28). Nothing is retried.
-    fn advertise(&self, name: String, bus: Bus) {
-        let log = AdminLog::new(&self.state_dir);
-        let report = move |reason: &str| {
-            let event = AdminEvent::AdvertiseUnavailable {
-                reason: reason.to_owned(),
-            };
-            let _ = log.append(time::OffsetDateTime::now_utc(), "connector", &event);
-        };
-        if self.addr.ip().is_loopback() {
-            report(avahi::LOOPBACK);
-            return;
-        }
-        let announcement = avahi::Announcement {
-            name,
-            port: self.addr.port(),
-            proto: curvyo_connector_core::PROTOCOL_VERSION,
-        };
-        let advertiser = Advertiser::start(announcement, bus, report);
-        *self
-            .advertiser
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = advertiser;
     }
 
     fn start_with(identity: &identity::Identity, start: Start<'_>) -> Result<Self, ServerError> {
@@ -312,6 +283,7 @@ impl RunningServer {
         if foreground && (start.issue_code || !hub.has_clients()?) {
             hub.issue_code(started).ok_or(ServerError::Random)?;
         }
+        let announcer = Arc::new(Announcer::new(start.bus, addr, start.state_dir));
         let (exit_sender, exits) = channel();
         hub.set_exit(exit_sender.clone());
         let shutdown = Arc::new(AtomicBool::new(false));
@@ -328,6 +300,7 @@ impl RunningServer {
                 controller,
                 start.timing,
                 start.closes_at,
+                Arc::clone(&announcer),
                 Arc::clone(&shutdown),
             ),
         ];
@@ -341,7 +314,7 @@ impl RunningServer {
             exits: Mutex::new(Some(exits)),
             exit_sender,
             state_dir: start.state_dir.to_owned(),
-            advertiser: Mutex::new(None),
+            announcer,
             _lock: lock,
         })
     }
@@ -461,14 +434,7 @@ impl RunningServer {
 
     fn stop(&self) {
         // The announcement is withdrawn first, so it is gone before the connector is.
-        let advertiser = self
-            .advertiser
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
-        if let Some(advertiser) = advertiser {
-            advertiser.stop();
-        }
+        self.announcer.stop();
         self.shutdown.store(true, Ordering::Relaxed);
         let threads =
             std::mem::take(&mut *self.threads.lock().unwrap_or_else(PoisonError::into_inner));

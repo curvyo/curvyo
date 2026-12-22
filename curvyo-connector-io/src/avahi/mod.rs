@@ -17,6 +17,8 @@ pub struct Announcement {
     pub port: u16,
     /// The protocol version it speaks (TXT `proto`).
     pub proto: u32,
+    /// The connector waits for its first setup: the TXT gets `setup=open` (`specs/crx6` slice 4).
+    pub setup_open: bool,
 }
 
 /// Which bus the advertiser talks to: the system bus, or an address (the tests' private bus).
@@ -53,12 +55,17 @@ impl Advertiser {
         bus: Bus,
         report: impl Fn(&str) + Send + 'static,
     ) -> Option<Self> {
-        let Announcement { name, port, proto } = announcement;
+        let Announcement {
+            name,
+            port,
+            proto,
+            setup_open,
+        } = announcement;
         let service = curvyo_dnssd_io::Announcement {
             service_type: curvyo_connector_core::dns_sd::SERVICE_TYPE.to_owned(),
             label: curvyo_connector_core::dns_sd::instance_label(&name).to_owned(),
             port,
-            txt: curvyo_connector_core::dns_sd::txt_strings(&name, proto),
+            txt: curvyo_connector_core::dns_sd::txt_strings(&name, proto, setup_open),
         };
         Some(Self(curvyo_dnssd_io::Advertiser::start(
             service,
@@ -233,13 +240,15 @@ fn apply(
             interface,
             record,
         } => {
-            let (name, proto) = dns_sd::read_txt(&record.txt);
+            let read = dns_sd::read_txt(&record.txt);
             if let Some(address) = dns_sd::address_of(&record.ip, record.port, record.local) {
                 let entry = Discovered {
-                    name: name.unwrap_or_else(|| label.clone()),
+                    name: read.name.unwrap_or_else(|| label.clone()),
                     address,
-                    proto,
+                    proto: read.proto,
                     local: record.local,
+                    // An entry on this computer is set up by the app's own form (C18).
+                    setup_open: read.setup_open && !record.local,
                 };
                 roster.add(
                     &label,
@@ -292,4 +301,53 @@ impl Browser {
 
     /// Nothing to stop.
     pub fn stop(self) {}
+}
+
+#[cfg(all(test, feature = "mdns", target_os = "linux"))]
+mod tests {
+    use super::*;
+    use curvyo_dnssd_io::{Event, Record};
+
+    fn found(ip: &str, local: bool, txt: &[&str]) -> Event {
+        Event::Found {
+            label: "pi".to_owned(),
+            protocol: 0,
+            interface: 2,
+            record: Record {
+                ip: ip.to_owned(),
+                port: 7447,
+                txt: txt.iter().map(|t| t.as_bytes().to_vec()).collect(),
+                local,
+            },
+        }
+    }
+
+    fn marked_of(event: Event) -> Vec<(String, bool)> {
+        let state = std::sync::Mutex::new(Snapshot::started());
+        let mut roster = curvyo_connector_core::dns_sd::Roster::default();
+        apply(&state, &mut roster, event);
+        let entries = state.lock().unwrap().entries.clone();
+        entries
+            .into_iter()
+            .map(|e| (e.address, e.setup_open))
+            .collect()
+    }
+
+    // crx6 criterion 23: the mark is read from the TXT, but an entry on this computer never has it.
+    #[test]
+    fn crx6_c23_a_local_entry_never_carries_the_setup_mark() {
+        let txt = ["txtvers=1", "proto=1", "name=pi", "setup=open"];
+        assert_eq!(
+            marked_of(found("192.168.1.40", false, &txt)),
+            [("192.168.1.40:7447".to_owned(), true)]
+        );
+        assert_eq!(
+            marked_of(found("192.168.1.40", true, &txt)),
+            [("127.0.0.1:7447".to_owned(), false)]
+        );
+        assert_eq!(
+            marked_of(found("192.168.1.40", false, &txt[..3])),
+            [("192.168.1.40:7447".to_owned(), false)]
+        );
+    }
 }

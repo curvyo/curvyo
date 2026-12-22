@@ -505,26 +505,30 @@ fn t0173_c18_advertise_false_registers_nothing() {
     assert!(!admin_log(&state).contains("advertise-unavailable"));
 }
 
-// Criterion 20: maintenance mode (no connector.toml) does not advertise.
+// Criterion 20 as amended by crx6 slice 4: maintenance mode (no connector.toml) announces
+// itself with exactly name, proto, txtvers and `setup=open`.
 #[test]
-fn t0173_c20_maintenance_mode_does_not_advertise() {
+fn t0173_c20_maintenance_mode_announces_setup_open() {
     let bus = PrivateBus::start();
     let dir = tempfile::tempdir().unwrap();
     let avahi = FakeAvahi::start(&bus, dir.path().join("avahi.log"));
     let state = dir.path().join("state");
     fs::create_dir_all(&state).unwrap();
     let mut connector = Connector::spawn(&state, dir.path().join("out.txt"), &bus.address);
-    std::thread::sleep(Duration::from_secs(4));
-    assert!(
-        connector.is_running(),
-        "the connector exited: {}",
-        connector.text()
+    assert!(wait_for_commit(&avahi), "no commit: {}", connector.text());
+    assert!(connector.is_running());
+    let events = avahi.events();
+    let adds = registrations(&events);
+    assert_eq!(adds.len(), 1, "{events:?}");
+    let mut keys = txt_keys(adds[0]);
+    keys.sort();
+    assert_eq!(
+        keys,
+        vec!["name", "proto", "setup", "txtvers"],
+        "{}",
+        adds[0]
     );
-    assert!(
-        avahi.events().is_empty(),
-        "maintenance mode registered: {:?}",
-        avahi.events()
-    );
+    assert_eq!(txt_value(adds[0], "setup").as_deref(), Some("open"));
 }
 
 // Criterion 28: a loopback-only listen does not advertise, and admin.log says so in one line.

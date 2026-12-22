@@ -61,6 +61,8 @@ mod acceptance_3q0n_s9_tester;
 mod acceptance_crx6_slice1_tester;
 #[path = "acceptance_crx6_slice2_tester.rs"]
 mod acceptance_crx6_slice2_tester;
+#[path = "acceptance_crx6_slice4_tester.rs"]
+mod acceptance_crx6_slice4_tester;
 #[path = "avahi_0173.rs"]
 mod avahi_0173;
 #[path = "avahi_browse_0173.rs"]

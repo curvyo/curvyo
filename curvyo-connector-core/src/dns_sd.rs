@@ -5,6 +5,10 @@
 pub const SERVICE_TYPE: &str = "_curvyo-conn._tcp";
 /// The TXT version (`txtvers`): a changed meaning of a key needs 2.
 pub const TXT_VERSION: u32 = 1;
+/// The TXT key that marks a connector waiting for its first setup (`specs/crx6` criterion 20).
+pub const TXT_SETUP: &str = "setup";
+/// The one value of [`TXT_SETUP`].
+pub const TXT_SETUP_OPEN: &str = "open";
 /// The longest instance label, in bytes (a DNS label).
 pub const MAX_LABEL_BYTES: usize = 63;
 /// The longest TXT `name` value, in bytes; with `name=` it stays under a TXT string's 255.
@@ -26,40 +30,61 @@ pub fn instance_label(name: &str) -> &str {
     cut(name, MAX_LABEL_BYTES)
 }
 
-/// The TXT records of a connector called `name` speaking `proto`: exactly `txtvers`, `proto` and
-/// `name`. A new key needs a spec change (`specs/0173` Service).
+/// The TXT records of a connector called `name` speaking `proto`: `txtvers`, `proto` and `name`,
+/// then `setup=open` last when `setup_open` (a connector in maintenance mode, `specs/crx6`
+/// criterion 20); a configured connector's records carry no `setup`. A new key needs a spec change.
 #[must_use]
-pub fn txt_records(name: &str, proto: u32) -> Vec<(&'static str, String)> {
-    vec![
+pub fn txt_records(name: &str, proto: u32, setup_open: bool) -> Vec<(&'static str, String)> {
+    let mut records = vec![
         ("txtvers", TXT_VERSION.to_string()),
         ("proto", proto.to_string()),
         ("name", cut(name, MAX_NAME_BYTES).to_owned()),
-    ]
+    ];
+    if setup_open {
+        records.push((TXT_SETUP, TXT_SETUP_OPEN.to_owned()));
+    }
+    records
 }
 
 /// The TXT records as the byte strings `key=value` a DNS-SD registration takes.
 #[must_use]
-pub fn txt_strings(name: &str, proto: u32) -> Vec<Vec<u8>> {
-    txt_records(name, proto)
+pub fn txt_strings(name: &str, proto: u32, setup_open: bool) -> Vec<Vec<u8>> {
+    txt_records(name, proto, setup_open)
         .into_iter()
         .map(|(key, value)| format!("{key}={value}").into_bytes())
         .collect()
 }
 
-/// What the TXT strings of a found service say: `name` and `proto`. Keys it does not know are
-/// ignored; a missing or unreadable `proto` reads as 0.
+/// What the TXT strings of a found service say.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TxtRead {
+    /// TXT `name`, when present.
+    pub name: Option<String>,
+    /// TXT `proto`; a missing or unreadable one reads as 0.
+    pub proto: u32,
+    /// Exactly `setup=open`; any other value or no key reads false (configured).
+    pub setup_open: bool,
+}
+
+/// What the TXT strings of a found service say: `name`, `proto` and the `setup` mark. Keys it does
+/// not know are ignored.
 #[must_use]
-pub fn read_txt(strings: &[Vec<u8>]) -> (Option<String>, u32) {
-    let (mut name, mut proto) = (None, 0);
+pub fn read_txt(strings: &[Vec<u8>]) -> TxtRead {
+    let mut read = TxtRead {
+        name: None,
+        proto: 0,
+        setup_open: false,
+    };
     for string in strings {
         let text = String::from_utf8_lossy(string);
         match text.split_once('=') {
-            Some(("name", value)) => name = Some(value.to_owned()),
-            Some(("proto", value)) => proto = value.parse().unwrap_or(0),
+            Some(("name", value)) => read.name = Some(value.to_owned()),
+            Some(("proto", value)) => read.proto = value.parse().unwrap_or(0),
+            Some((TXT_SETUP, value)) => read.setup_open = value == TXT_SETUP_OPEN,
             _ => {}
         }
     }
-    (name, proto)
+    read
 }
 
 /// The `ip:port` a found service is reached at: this computer's own connector at
@@ -90,6 +115,9 @@ pub struct Discovered {
     pub proto: u32,
     /// This computer's own connector.
     pub local: bool,
+    /// The TXT says `setup=open`: the connector waits for its first setup. Never true for an entry
+    /// on this computer (`specs/crx6` criterion 23).
+    pub setup_open: bool,
 }
 
 /// One sighting of a service: Avahi reports each interface and IP version on its own.
@@ -159,6 +187,7 @@ mod tests {
             address: address.to_owned(),
             proto: 1,
             local,
+            setup_open: false,
         }
     }
 
@@ -179,8 +208,11 @@ mod tests {
             b"name=Workshop".to_vec(),
             b"code=123456".to_vec(),
         ];
-        assert_eq!(read_txt(&strings), (Some("Workshop".to_owned()), 2));
-        assert_eq!(read_txt(&[b"proto=x".to_vec()]), (None, 0));
+        let read = read_txt(&strings);
+        assert_eq!((read.name.as_deref(), read.proto), (Some("Workshop"), 2));
+        assert!(!read.setup_open);
+        let read = read_txt(&[b"proto=x".to_vec()]);
+        assert_eq!((read.name, read.proto), (None, 0));
     }
 
     #[test]
@@ -266,9 +298,12 @@ mod tests {
 
     #[test]
     fn c13_the_txt_records_are_exactly_name_proto_txtvers() {
-        let keys: Vec<_> = txt_records("Workshop", 1).iter().map(|(k, _)| *k).collect();
+        let keys: Vec<_> = txt_records("Workshop", 1, false)
+            .iter()
+            .map(|(k, _)| *k)
+            .collect();
         assert_eq!(keys, ["txtvers", "proto", "name"]);
-        let strings = txt_strings("Workshop", 1);
+        let strings = txt_strings("Workshop", 1, false);
         assert_eq!(
             strings,
             [
@@ -280,6 +315,44 @@ mod tests {
     }
 
     #[test]
+    fn crx6_c20_a_connector_in_maintenance_mode_adds_setup_open_last() {
+        let keys: Vec<_> = txt_records("pi", 1, true).iter().map(|(k, _)| *k).collect();
+        assert_eq!(keys, ["txtvers", "proto", "name", "setup"]);
+        assert_eq!(
+            txt_strings("pi", 1, true),
+            [
+                b"txtvers=1".to_vec(),
+                b"proto=1".to_vec(),
+                b"name=pi".to_vec(),
+                b"setup=open".to_vec()
+            ],
+            "golden: with the mark"
+        );
+        assert_eq!(
+            txt_strings("pi", 1, false),
+            [
+                b"txtvers=1".to_vec(),
+                b"proto=1".to_vec(),
+                b"name=pi".to_vec()
+            ],
+            "golden: a configured connector's record is byte-identical to 0173 criterion 13"
+        );
+    }
+
+    #[test]
+    fn crx6_c17_only_exactly_setup_open_reads_as_the_mark() {
+        let read = |strings: &[&[u8]]| {
+            read_txt(&strings.iter().map(|s| s.to_vec()).collect::<Vec<_>>()).setup_open
+        };
+        assert!(read(&[b"name=pi", b"setup=open"]));
+        assert!(!read(&[b"name=pi", b"setup=closed"]));
+        assert!(!read(&[b"name=pi", b"setup="]));
+        assert!(!read(&[b"name=pi", b"setup"]));
+        assert!(!read(&[b"name=pi", b"Setup=open"]));
+        assert!(!read(&[b"name=pi"]));
+    }
+
+    #[test]
     fn labels_are_cut_at_a_character_boundary() {
         assert_eq!(instance_label("short"), "short");
         let long = "ä".repeat(40); // 80 bytes
@@ -287,8 +360,8 @@ mod tests {
         assert_eq!(instance_label(&"a".repeat(100)).len(), 63);
         // 64 four-byte characters (256 bytes) would pass 255 as a TXT string without the cut.
         let wide = "𝄞".repeat(64);
-        let name = &txt_records(&wide, 1)[2].1;
+        let name = &txt_records(&wide, 1, false)[2].1;
         assert_eq!(name.len(), 248);
-        assert!(txt_strings(&wide, 1).iter().all(|s| s.len() <= 255));
+        assert!(txt_strings(&wide, 1, true).iter().all(|s| s.len() <= 255));
     }
 }
