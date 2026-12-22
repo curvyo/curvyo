@@ -799,6 +799,18 @@ run against the real proxies by the nightly workflow `.github/workflows/proxy-ex
 | that passkey backups and recovery code records exist, their ids, sizes and times, and which account listed them; whether a record is a passkey's or a code's is not stated, but its size and a restore's traffic can hint it | what a backup holds, the recovery code |
 | anyone who reaches the address: the cloud's `name`, protocols, login mode and `public_url` (`/.well-known/curvyo-cloud`), the web app's version | anything stored |
 
+Since the File tab lists workspaces from the cloud (PR c1), each save also adds one sealed record
+to the workspace's room and, at most once per 15 seconds per device, one sealed record to the device
+group's room, which carry a workspace's size, time and number of documents. You see those records
+as sizes and times like any other; you never see their content. A browser can now make a workspace
+room itself (**New workspace**), with no desktop involved: its genesis looks like a desktop's, the
+room is linked to the maker's account and counts to the account's quota, and when the cloud is full
+the browser says "this cloud is full" and keeps its work. A New workspace that failed after the room
+was made and before the browser stored it can leave a room with only its keyring, which counts to the
+account until the account (or its old cloud space) is deleted. `admin rooms` shows such a room as a
+few hundred bytes with one member. No setting, frame, protocol number or data directory format
+changed.
+
 The full list, per file and per party, is the security document
 (`docs/security/cloud-cryptography-and-data.md` §5 and §6).
 

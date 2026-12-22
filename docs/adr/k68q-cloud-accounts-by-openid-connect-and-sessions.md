@@ -659,3 +659,14 @@ b3 pre-build pass. No new crate or dependency; data format 3 stays unreleased, s
   `linked_group` is the current group; `backups` lists the current records. Audit events `start-over account rooms
   backups` (hub, before the write), `old-space-deleted account rooms backups`, `fresh-signin-refused act account
   provider source reason`.
+
+## Note 2026-12-21 (`yccg-cloud` PR c1b, architect; Frage r6cn A, criterion 133)
+
+- Decision 8 item 6 covers a fourth intent, `Found(AccountId)` (in memory like the others, no stored format):
+  the fresh sign-in that confirms "Start in this browser" (ADR 0040 note 2026-12-21). Route `POST
+  /api/account/found`, with the start-over rules of the note of 2026-12-16 (body `{"name"}`, browser session
+  only, CSRF rule, throttles, callback keeps the session), fragment `#found=<outcome>&provider=<id>[&wait=<s>]`.
+  Answers: `409 linked` when the account has a current `group` link or any old link, `409 full` below 1 MiB of
+  quota headroom (**Proposal**, as start-over), stale or foreign sign-in as `Delete`; refusals are audited as
+  `fresh-signin-refused`. The route writes nothing: the founding is the browser's genesis and `Link{group}`,
+  which decides a race. `links.json` format 1 and data format 3 are unchanged.

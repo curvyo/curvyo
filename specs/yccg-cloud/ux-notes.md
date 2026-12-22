@@ -2,8 +2,9 @@
 
 Status: Draft for Ready. Owner: ux-engineer, 2026-12-09. **Slice a (PRs a0 to a4) in full; sub-slice
 b1 in full (section 14, 2026-12-13); sub-slice b2 in full (section 15, 2026-12-14); sub-slice b3 in
-full (section 16, 2026-12-15); sub-slice b4 in full (section 17, 2026-12-15); c to e as an outline
-only (section 12): each gets its full notes when it starts.**
+full (section 16, 2026-12-15); sub-slice b4 in full (section 17, 2026-12-15); sub-slice c1 in full
+(section 18, 2026-12-17); c2, c3, d and e as an outline only (section 12): each gets its full notes
+when it starts.**
 
 Authority: `specification.md` (slice a criteria 1 to 17, 109, 125 to 131), ADR 7xv5 (the transport
 rule, its two fixed texts), ADR 49wc (public URL, discovery), `plan.md` tasks R4, R5, W3, N3, N4, Q5.
@@ -546,7 +547,13 @@ device (one block, OK in either place); operator commands; keyboard-only run of 
   (accounts, quotas, login required with its counts, disable with the room table of 34, delete with
   typed name): open question where it lives (a separate admin page of the web app, Proposal, versus
   a Share tab block); settings with a fresh sign-in (36).
-- **c Cloud documents in the browser.** File tab: one section per cloud by name (66) with the
+- **c Cloud documents in the browser.** **c1 (the cloud sections with workspace rows, New workspace in
+  a browser, the keys step, Save, Download a copy and Save to cloud, the quota lines, no cloud, two
+  clouds) is written in full in section 18; the items below that c1 covers are superseded by it; Recent
+  (c3), thumbnails, Keep on this device, not available offline and the open progress (c2) stay this
+  outline. For c3 (lean, if the two-lists question is answered A): a cloud's Recent sits inside its
+  cloud section of 18.2, above the rows, named "Recent on cloud.lan", so it never reads as the
+  desktop's 39n4 Recent.** File tab: one section per cloud by name (66) with the
   workspace list (place mark "in the cloud" / "on this device only", 45) and **Recent** (at most 12,
   thumbnails from the `0095` document row, placeholder first without moving rows, 45, 46, 65),
   virtualised rows and thumbnail fetch near the view (48), open with a cancellable progress (47),
@@ -2731,3 +2738,695 @@ CLOUD-RESTORE-ONE-ENTRY was the customer question Frage zjm7, answered A (17.16)
 
 - **Frage bg64 (CLOUD-START-OVER): A** (2026-12-15; defined in `specification.md`): the old data stays the account's; 17.7 and 17.8 (b4b).
 - **Frage zjm7 (CLOUD-RESTORE-ONE-ENTRY): A** (2026-12-15; defined in `specification.md`): Restore with passkey moves into Restore my devices; 17.1, 17.4, 17.6, 17.11 (b4a).
+
+## 18. c1: workspaces in the cloud list
+
+Authority: `specification.md` criteria 44, 45 (without Recent and thumbnails, which are c3 and c2), 51,
+56, 57, 58, 60, 61 (the list), 62, 63 (the list), 66; the architect's c1 pass of 2026-12-17 (sections 2
+and 3: a browser in a device group starts a workspace room with no group founding; workspace rows read
+only the group's `summaries` map, document rows only the workspace's list replica; sections keyed by
+the workspace's own server; "on this device only" is a desktop local workspace or a browser workspace
+whose share ended; "Save to cloud" copies the file in as a new document); ADR 0040 decision 6 (the
+switch-on path that a browser-made workspace runs) and its note of 2026-12-17 (a browser-started
+workspace has no plaintext file anywhere until a desktop syncs it); `specs/0095-workspace` ux-notes 2
+and 3 (Workspace section, recent workspace rows, the tree), `specs/0096-own-devices-sync` ux-notes 5.1
+and amendment 15 (state words; the one-device warning and the loss sentences are gone as hints),
+`specs/39n4-recent-documents` (the desktop's Recent, untouched). Sections 7.2 (full lines), 15.4 (state
+words), 17.3 (Make a recovery code) of these notes. House rules of the head of these notes. Texts: new
+module `curvyo-ui-core::cloud_list_text` (one responsibility: the words of the File tab's cloud
+sections), every name in 18.9. **(Proposal)** marks a reversible choice of these notes. The customer's
+answers of 2026-12-21 rework two parts that c1 built under the earlier answers A: criterion 44e (Frage
+dfq7 **B**, the keys step has no line: 18.5) and criterion 51 f to j (Frage ft2d **C**, a cloud document
+asks no unsaved-changes question while the room has its edits: 18.14); the reviewer's list for both is
+18.15.
+
+**What c1 does not show** (each is c2 or c3, or not in the spec): no Recent of the cloud (c3; the
+desktop's Recent of 39n4 stays exactly as it is, above the Export SVG row), no thumbnail on a workspace
+row and none new on a document row (c2; the browser's tree keeps its placeholder), no "Keep on this
+device", no "not available offline", no cancellable open progress (c2: the browser still holds every
+workspace in full), no count of workspaces, no empty-list text, no server usage below 90 percent in the
+File tab (it stays the Share tab's tooltip, 7.1), no sign-in or restore in the File tab (they stay in
+the Share tab), no row actions on a workspace row (rename, delete, leave and switch-off stay where they
+are), no notice after New workspace, Save or Save to cloud (the visible result is the feedback).
+
+### 18.1 Where things live
+
+| Surface | c1 shows | Build |
+|---|---|---|
+| File tab, project block, the six buttons, Recovery block | unchanged; in the browser the empty slot beside **Save** holds **Download a copy** while a cloud document is open (18.6) | both |
+| File tab, Recent (39n4) | unchanged, desktop only | desktop |
+| File tab, Workspace section (0095) | desktop unchanged. Browser: shown only while a workspace is open (its tree, as today); no empty state (its Open workspace... opened nothing in a browser), no **Recent workspaces** toggle (the cloud section is the browser's list) **(Proposal)** | both |
+| File tab, **cloud section**, one per cloud, directly below the Workspace section and above the divider and Quit (0095's "append, never move") | heading, state line, the 7.2 lines, **New workspace** (browser), **Save to cloud...**, the workspace rows (18.2 to 18.7) | both |
+| Share tab, My devices | **Make a recovery code** of 17.3, opened by the keys step (18.5); nothing new | browser |
+| Canvas notice slot, collaboration pill, window title | nothing new; a cloud document's title is 0095's "Box job / Lid — Curvyo" | both |
+
+**Which clouds get a section.** A cloud is a server address in the shown form of 2.1 (`server_shown`),
+taken from the workspace's own `share.json` server, normalised (architect 3, criterion 66), and from the
+device group's server. **Browser:** one section, the cloud of its device group or, outside a group, the
+cloud of its origin (or of the Pages demo's Server field), so New workspace has a place to say why it
+is greyed; no section at all when no cloud is configured (criterion 62). **Desktop:** one section per
+cloud that has at least one row or one line to show (18.3) **(Proposal)**: a desktop has no New
+workspace in c1, so an empty section would be a heading over nothing. Order: the device group's cloud
+first, then the others by shown address, natural order. **No cloud configured** (both builds, criterion
+62): no section, no heading, no greyed control; the File tab is as before c1.
+
+### 18.2 The cloud section
+
+In order, 12px above the section, inside `section` named by `section_name(cloud)` "Workspaces on
+cloud.lan":
+
+1. **Heading row** (28px): the shown address "cloud.lan" (14px semibold `--toolbar-icon`, ellipsis,
+   the full address as tooltip; the 0095 "Workspace" label's look). Right end, browser only: the 28px
+   icon button **New workspace** (`FolderPlus`, tooltip = accessible name, 36px coarse; 0095's header
+   button). No count, no menu.
+2. **State line** (12px `--panel-muted-fg`, `role="status"`, polite, throttled to once a second; absent
+   when all is well): the worst state of the device group room on this cloud, with the existing words
+   only: "Offline" (0096 5.1), "Login required", "Sign in again", "Account disabled", "Needs a newer
+   Curvyo" (15.4), "Address must change" (3.2), "Deleted on the server" (15.4). On a cloud this device
+   reaches only through joined workspaces (desktop), the worst state of those rooms. The `AlertLine`
+   with the way out stays in My devices (15.4), not here.
+3. **Full lines** of 7.2, the same texts and look, one per workspace room at 90 percent or more of its
+   quota, under the state line: "Box job is almost full on the server: 1.8 GB of 2 GB." (status) and
+   "Box job is full on the server (2 GB). New changes stay on this device until the cloud's operator
+   raises the limit." (`AlertLine`). This is criterion 58's "used and total size and the message of
+   criterion 11" in the File tab; below 90 percent nothing (7.1).
+4. **Save to cloud...** (18.6), only while the open project is not a document of a workspace.
+5. The inline form of New workspace (18.4) or of Save to cloud (18.6) while one is open; one form at a
+   time in the whole File tab (opening one closes the other with nothing written).
+6. The **workspace list** (18.3); absent with no row (no caption, no empty text).
+
+### 18.3 Workspace rows
+
+A `role="listbox"` named "Workspaces on cloud.lan", one Tab stop, roving focus (`useRowsFocus`, as the
+tree), `role="option"` rows of **44px** (48 coarse), the 0095 document row's height so the two lists
+share one rhythm. **Order: by name**, natural and case insensitive (Rust), stable while summaries
+change **(Proposal)**: a list by modified time would move rows under the pointer on every save, and
+recency is what c3's Recent is for.
+
+| Part | Look | Source (architect 3) |
+|---|---|---|
+| Glyph slot | `Folder` 16px (`FolderOpen` for the open workspace), in a 16px slot: a workspace row has no thumbnail, so it never reads as a document row | |
+| Line 1 | the name, 14px `--toolbar-icon`, ellipsis; at the right the number of documents, 12px muted, bare ("6"), the 0095 folder row's count | name from `workspaces.<id>`; count from `summaries.<id>.documents` |
+| Line 2 | 12px muted: modified time and size, "12:03 · 4.2 MB" / "2 Nov 12:03 · 4.2 MB" / "29 Sep 2025 12:03 · 1.2 GB" (`change_time_text` of `workspace_text`, `size_text` of `cloud_storage_text`), or a state that replaces it (below) | `summaries.<id>.modified`, `.bytes` |
+| Tooltip (`side="left"`) | "6 documents · 4.2 MB · Changed 2 Nov 12:03 · In the cloud", for a joined shared workspace with " · Shared with 2 people" | as above, people from the keyring |
+| Open workspace | the Layers look of a selected row (0095's open row): `--editor-accent` at 14%, 3px accent bar, semibold name, `aria-selected="true"` | |
+
+**Where it is (criterion 45).** Every row in a cloud's section is in that cloud: the heading says
+which, the tooltip and the accessible name say "in the cloud". Only the exception is written on the
+surface, as a state of the row **(Proposal; 18.10 item P2)**:
+
+| Row state (line 2 replaced, 0095's rule "a second line replacing the time, always text") | When | A press |
+|---|---|---|
+| **On this device only** | browser: a workspace held here whose share ended (`share.ended.json`, 0097); it stays in the section of the cloud it was in | opens it from this browser's storage; it syncs nothing |
+| **Receiving 7 of 20** (0096) | the workspace is arriving on this device (a browser after a restore or pairing, a joined workspace on its way) | nothing opens; focus stays on the row |
+| **Not on this computer** | desktop: the group has it switched on, this desktop does not hold it (not chosen when it was paired) | starts the 0096 arrival of that workspace (line 2 then "Receiving 1 of 6"); it opens by a later press, never by itself (0096) **(Proposal; 18.10 item A6)** |
+| the room's sync state when it is a problem: "Server full, 3 changes waiting", "Server cannot store", "Address must change", "Deleted on the server", "Account disabled" | 7.2, 7.3, 3.2, 7.5, 15.4 | opens as usual |
+
+Normal syncing ("Syncing 3 of 14", "In sync") is not on a row: it stays the open workspace's header
+line (0096 5.3), so the list stays calm. A row with no summary yet (written by a build before c1)
+shows the name and the place only: no count, an empty line 2, the row keeps its height (18.10 item A1).
+
+**Desktop local workspaces** are not rows of a cloud section: they stay in the Workspace section's
+**Recent workspaces** (0095 2.3), unchanged, and that list is the desktop's "on this device only"
+(criterion 61's "next to the desktop's local workspaces"). A synced workspace opened once by its folder
+can be in both lists, as a document can be in both Recents (architect 1); c1 does not change 0095's
+list **(Proposal)**.
+
+**Opening.** Click, Enter or Space on a row opens the workspace in the Workspace section, from the
+local copy (desktop: the synced folder; browser: its storage), with no download (criterion 61); while
+another workspace is open, through 0095's unsaved-changes check ("... before you open another
+workspace?"), which a cloud document raises only for unsent edits (18.14). The workspace opens with its most recently changed document open (the first by path
+among equals), never an empty project under its header; one without documents opens with none, and
+Save of a project no file holds while it is open stores the project in it as a new document
+("Untitled", the first free name), never a download **(Proposal, c1 UX pass 5 N19)**. A press on the
+open workspace's row moves the focus into its tree; while none of its documents is open (after Close)
+it opens the most recently changed one, as any row press does (c1 UX pass 10 N48). After the open: the
+keyboard goes to the tree's first row (0095 section 11), a mouse press to the canvas. Up, Down, Home,
+End, PageUp, PageDown move; typing letters jumps to the next row starting with them (listbox
+type-ahead); Escape leaves to the canvas (panel rule).
+
+**Live changes** (criterion 56). Another device's save changes line 2 and the count in place (no
+announcement, no reorder, the focused row keeps the focus); a new workspace of the group is inserted in
+name order; a deleted one leaves within 30 s (its open copy keeps 7.5's block); a rename re-sorts once,
+the focus following the row. This device's own save shows on its row at once, not after the 30 s
+coalescing of the summary write (18.10 item A2).
+
+### 18.4 New workspace (browser; criterion 44)
+
+**Where:** the cloud section's heading row, right end (18.2 item 1). Only in the browser; the desktop
+makes workspaces as folders and switches them on in the Share tab, as today **(Proposal)**.
+
+**Greyed** (`aria-disabled`, Tab stop kept, the reason as tooltip and `aria-description`; a press does
+nothing; existing words only, no new hint text):
+
+| Cause | Reason |
+|---|---|
+| this browser is in no device group (never paired, removed, not yet restored) | "Pair this device from a desktop device first." (`devices_text::BROWSER_CANNOT_START`, as Add device says today) |
+| another tab of this browser is the device (criterion 39) | "This device is open in another tab." (`BROWSER_OTHER_TAB`) |
+| the group's address is plain | "A browser needs a server address that starts with wss://." (`BROWSER_NEEDS_TLS`) |
+| the group room is refused (15.4) | the state's own words: "This cloud requires a login.", "Sign in again", "Account disabled", "This cloud requires a newer Curvyo." |
+| not connected | "Not connected. Try again when connected." (`NOT_CONNECTED`): a room needs its genesis on the server, so New workspace is not offered offline **(Proposal)** |
+
+**The form.** A press opens an **Inline form box** (`docs/ui-elements.md` §17) under the heading,
+`role="group"` named "New workspace": the 0095 inline name field look with the `FolderPlus` glyph, label
+"Name of the new workspace", prefilled with the first free name among this cloud's workspaces
+("Untitled", then "Untitled 2", the browser's free-name rule) and selected; **Cancel** (left, outline)
+and **Create** (right, Apply look). Enter in the field = Create; Escape = Cancel. A form with buttons,
+not 0095's commit-on-Tab field, because this one writes to the server **(Proposal)**. Field refusals
+(`aria-invalid`, 12px `--field-invalid` under the field, nothing made): "Enter a name.", "A name cannot
+contain / or \." and the other names a desktop folder cannot take (0095's `NameRefusal` texts, because
+the workspace becomes a folder on every desktop of the group), "A workspace with this name exists."
+
+**Unsaved work.** Create opens the new workspace and its document, so with unsaved changes in the open
+project (for a cloud document: unsent edits only, 18.14; a cloud document whose room has every edit
+goes on without a question) the File tab's three-button check comes first, the sentence of opening another workspace
+("Poster.curvyo has unsaved changes. Save them before you open another workspace?"). Cancel there:
+nothing is made, the form stays, focus back on Create. Save or Discard: the making starts. The project
+is never carried into the new workspace by New workspace (that is Save to cloud, 18.6).
+
+**Making.** The form is read only, `aria-busy`; Create shows `LoaderCircle` (static under reduced
+motion) and the hidden status "Making workspace..." is read once. In one step for the person: the
+workspace record and its id, one empty document "Untitled" saved in it, then the switch-on of ADR 0040
+decision 6 (genesis with this browser as admin, the group's devices added by `reconcile`, the devices
+list entry), architect 2. **Done:** the form closes; the row appears in its place in the list, open and
+selected; the Workspace section shows the tree with "Untitled" open; keyboard focus on that tree row, a
+mouse press's focus on the canvas; no notice. W2 and the desktops show the row within the sync time
+(criterion 44).
+
+**Not made** (`AlertLine` under the buttons, assertive once; the form keeps its name; **Create** is the
+retry, with the same workspace id, 18.10 item A4; Cancel removes everything this attempt wrote on this
+browser):
+
+| Cause | Text (`not_made`) |
+|---|---|
+| no answer in 30 s, or the connection dropped | "Box job was not made: the server did not answer in time." |
+| the cloud refused the room as full (`full` on the genesis: total or account quota) | "Box job was not made: this cloud is full. Ask the cloud's operator." (18.10 item A3) |
+| `login-required` or `account-disabled` arrived meanwhile | "Box job was not made: this cloud requires a login. Sign in, then try again." / "Box job was not made: the account your devices belong to is disabled." |
+| this browser's storage refused the write (0096 criterion 37) | "Box job was not made: this browser's storage is full." |
+| any other refusal | "Box job was not made: the server refused it." |
+
+### 18.5 After the first workspace a browser makes alone: the keys step
+
+**When:** New workspace has finished (18.4 Done) on a browser whose device group has **no other key
+holder**: no other device in the group (desktop or browser), no recovery code (17.2) and no passkey
+backup (0096 9.1, ADR 0040 decision 13), and this browser has not shown the step for this group before
+(a flag beside its group record, never synced) **(Proposal)**. A desktop never shows it (a desktop holds
+plaintext files; ADR 0010 §13). Why here and nowhere else: it is the moment the browser's keys become
+the only way to the documents (architect 2), and it is tied to the act the person just did, so it is
+neither a standing hint nor a warning that waits on the surface (0096 amendment 15 removed those).
+
+**What** (criterion 44e, Frage dfq7 **B**, answered 2026-12-21; replaces the line c1 built under A):
+the New workspace form does not close; the same Inline form box, now `role="group"` named by the new
+workspace's name ("Box job"), holds **exactly two buttons and no other text**: **Make a recovery code**
+(Apply look, `KeySquare`, `recovery_code_text::MAKE`) and under it **Not now** (outline, `X`,
+`cloud_list_text::NOT_NOW`), each the box's full width, 28px (36 coarse), 8px apart, as built. No line, no
+heading, no caption, no count, no visible or hidden status: the only text nodes in the box are the two
+labels (customer rule, no hint labels on the surface). The group has no `aria-describedby` any more.
+
+**The reason** is Make's tooltip (`side="left"`, the panel's 400 ms) and the same words are its
+`aria-description`: one constant, `cloud_list_text::KEYS_REASON`, **"Only this browser holds the keys to
+your documents."** (the former line, the product owner's Proposal, kept unshortened: it is already the
+shortest true sentence that says why now, and fits the tooltip's width in two lines) **(Proposal)**.
+`KEYS_STATE` and `KEYS_TOOLTIP` go; their frontend keys `keys-state` and `keys-tooltip` become
+`keys-reason` **(Proposal: one constant, one name that says what it is now)**.
+
+**Focus and keys.** When the step appears the focus moves to **Make a recovery code** (the act the step
+exists for; a press opens 17.3's form, which has its own Cancel, so nothing is made by one key)
+**(Proposal, unchanged)**. Tab: Make a recovery code, Not now, then out of the box to the section's next
+stop (the workspace list); Shift+Tab back. Enter or Space on a button presses it. **Escape** anywhere in
+the box is Not now. The tooltip follows the app's one rule (`ui/tooltip.tsx`): it opens on a keyboard
+focus (`:focus-visible`) and on hover, so after Create pressed by Enter it shows after 400 ms, after
+Create pressed by the mouse (the focus moved by script) it does not; no special case **(Proposal)**.
+
+**Screen reader** when the step appears: nothing from a live region (no new status; "Making
+workspace..." was read once in 18.4); the focus move reads the group and the button: "Box job, group.
+Make a recovery code, button. Only this browser holds the keys to your documents." (the description
+after the role, as the screen readers order it).
+
+- **Make a recovery code**: the panel shows the Share tab, My devices scrolls into view and 17.3's form
+  opens at step 1 with the focus on the code display; from there 17.3 runs unchanged (its Cancel returns
+  the focus to My devices' button, 17.3's rule). If 17.3's button is greyed at that moment (17.3 table),
+  this button is greyed in place (`aria-disabled`, 40 percent, Tab stop kept): its tooltip has
+  `KEYS_REASON` as first line and 17.3's cause as the muted second line (the design system's greyed
+  look), its `aria-description` is the two sentences in that order, and the focus goes to Not now.
+- **Not now** or Escape: the box closes, the focus goes where 18.4 Done puts it. The step never comes
+  back for this group on this browser; **Make a recovery code** stays where it always is (17.3).
+- The step leaves by itself, without a press, when another key holder appears meanwhile (a device
+  pairs, a code is made elsewhere); the focus then goes where 18.4 Done puts it.
+
+### 18.6 Save, offline save, Download a copy and Save to cloud (criteria 51, 58, 60)
+
+**Save of a cloud document** (button and chord, unchanged): browser: into its storage and the
+workspace's list in one step, with the document's `modified`, `bytes` and `pages` (architect 3); desktop:
+the synced folder as today, plus the same list registers. Feedback: any unsaved mark clears, the
+project block's status line reads as 18.14 says ("No changes since the last save" until the room has
+every edit, then "In sync"); the workspace header line shows the sync state of 0096 5.3 ("Syncing 1 of
+6", then "Synced, 2 devices"); the row's line 2 shows the new time and size. No notice. Save is never
+needed to keep an edit in the room and never dimmed (18.14).
+
+**Offline** (criterion 51's last sentence): the same Save, nothing different to press. The store write
+succeeds; the header line reads "Offline, 1 change waiting" (0096), the section's state line "Offline";
+on reconnect it syncs and the lines go in the same frame. No notice, no dialog. A full browser store
+keeps 0096 criterion 37's alert ("Lid could not be stored: this device holds ... Nothing was cut; ...").
+A room at its quota: 7.2's lines (18.2 item 3), the save itself stays on this device.
+
+**Download a copy** (browser, criterion 51 "stays available"): an outline button (`Download`) in the
+slot beside Save that the desktop's Save as... takes, as wide as Save (the slot's flex width, about
+118 x 28), shown only while a cloud document is open. Visible label **"Download"**, accessible name and
+tooltip "Download a copy" (the label is the start of the name, so label-in-name holds) **(Proposal, UX
+pass 2 of c1)**: "Download a copy" at 14px needs about 150px and was cut to "Download ..." in the slot;
+a label that is cut never names the act, and the slot must not grow past Save's width. It downloads `Lid.curvyo` with the current content (unsaved changes
+included); the open document stays the cloud document and its dirty state does not change. Never
+dimmed. While a document from disk or a new one is open the slot stays empty, as today, because Save
+downloads it **(Proposal; 18.10 item P1)**.
+
+**Open... and a dropped file** (criterion 60): unchanged in both builds, also when signed in or in a
+group; nothing cloud happens; Save of such a project downloads (browser) or writes the file (desktop)
+as today.
+
+**Save to cloud...** (criterion 60: a choice, never the default). **Where:** an outline `Button`
+(`CloudUpload`, full width 244 x 28, 36px coarse) in each cloud section under its lines (18.2 item 4),
+shown only while the open project is not a document of a workspace: a file opened from the computer, a
+dropped file, or a project never saved **(Proposal: the browser's untitled drawing is the common case)**.
+Its accessible description is the cloud ("cloud.lan"), so two sections' buttons are told apart; the
+visible label stays "Save to cloud..." (label in name). **Greyed** (reason as tooltip and
+`aria-description`): the New workspace causes of 18.4 except "in no device group" (then the button is
+not shown, 18.7) and "not connected" (a save into a held workspace works offline and syncs later), and "Make a workspace with New workspace first." while the
+cloud has no workspace this device holds (browser); a desktop section without a held workspace shows
+no Save to cloud.
+
+**The form** (Inline form box in place of the button, `role="group"` named "Save Poster to cloud.lan"):
+1. Field **"Document name"**, prefilled with the project's name without extension ("Poster"; "Untitled"
+   when never saved), selected.
+2. Label **"Workspace"** over a `role="listbox"` of this cloud's workspaces, 32px rows (`Folder` 16px
+   and the name), one Tab stop, Up and Down, type-ahead, at most five rows then an inner scroll; the
+   most recently changed workspace is selected when the form opens, so Enter in the field saves at once
+   **(Proposal)**. A workspace this device cannot write is `aria-disabled` with its reason as tooltip:
+   "View only" (0097 roles), "Not on this computer", "Receiving 7 of 20".
+3. **Cancel** (left) and **Save** (right, Apply look). Enter in the field or on a row = Save; Escape =
+   Cancel, focus back on Save to cloud...
+
+**Saving:** the form read only, "Saving..." read once. The project's content (unsaved changes included)
+becomes a new document at the root of the chosen workspace, with a new document id (architect 3); the
+file on the computer is not touched. **Done:** the form closes; the chosen workspace opens in the
+Workspace section with the new document open and selected (no check: the project being saved is the
+only thing open with changes); the title reads "Box job / Poster — Curvyo"; the dirty marks clear;
+keyboard focus on that tree row, a mouse press's on the canvas; no notice. After it the project is the
+cloud document, as after Save as the project is the new file.
+
+**Refused:** field: "Enter a name.", 0095's name refusals, "A document with this name exists in Box
+job." (`aria-invalid`, nothing written). At the act (`AlertLine` under the buttons, Save is the retry):
+"Not saved to Box job: this browser's storage is full." (browser) / "Not saved to Box job: <the system's
+reason>." (desktop write). Offline: allowed; it syncs later as any save.
+
+### 18.7 The states of the File tab
+
+| State | Browser | Desktop |
+|---|---|---|
+| **No cloud** (criterion 62) | as before c1: no section, no New workspace, no Save to cloud, no Download a copy (no cloud document can be open) | as before c1 |
+| **A cloud, this browser in no group** | the section: heading "cloud.lan", New workspace greyed with "Pair this device from a desktop device first."; no list, no Save to cloud | no section unless a joined workspace gives one a row |
+| **In a group, no workspace** | heading with New workspace; Save to cloud greyed "Make a workspace with New workspace first." while a non-workspace project is open; no list, no empty text | no section for that cloud |
+| **In a group with workspaces** | heading, rows (18.3), Save to cloud while a non-workspace project is open | the same rows (no New workspace); local workspaces in the Workspace section's Recent workspaces |
+| **Offline** | state line "Offline"; rows stay and open from this browser; New workspace greyed "Not connected. Try again when connected."; Save and Save to cloud work and sync later | state line "Offline"; rows open from the synced folders |
+| **Quota at 90 / 100 percent** (58) | 7.2's line per room under the state line; the room's row "Server full, 3 changes waiting"; New workspace on a cloud whose account or total quota is reached: 18.4's "this cloud is full" at the act | the same lines and row state |
+| **A workspace on this device only** | its row with "On this device only", opens from this browser | not a row (Recent workspaces of 0095) |
+| **A joined shared workspace** (63) | its row appears after the join has finished and the browser holds it (until then "Receiving 7 of 20"); tooltip and name "Shared with 2 people"; it counts to its creator's quota, nothing shown of that | the same, in the section of its own server |
+| **Two clouds** (66) | one section only: the browser on a cloud's origin reaches only that cloud (CSP, architect 3) | one section per cloud, the group's first; each with its own state line, full lines, rows and Save to cloud; no list ever merged |
+| **Refused group room** (15.4) | state line with the state word; rows stay and open locally; New workspace greyed with the state's words | state line; rows open locally |
+| **Device removed** (0096 7.2) | the removed block as today; then "in no group" above | the rows' workspaces become local workspaces; the section goes when it has no row |
+
+### 18.8 Keyboard, focus, screen reader
+
+| Control | Keys | Name, role, announcement |
+|---|---|---|
+| Cloud section | not a stop | `section` named "Workspaces on cloud.lan"; heading text the shown address |
+| New workspace | Enter or Space opens the form, focus in the field (text selected) | button "New workspace"; greyed: reason as `aria-description` |
+| New workspace form | Tab: field, Cancel, Create; Enter = Create; Escape = Cancel, focus back on New workspace | `role="group"` "New workspace"; field refusal assertive once with `aria-invalid`; "Making workspace..." polite once; not made: `AlertLine` assertive once, focus on Create |
+| Keys step | focus on Make a recovery code (on Not now while Make is greyed); Tab: Make a recovery code, Not now; Escape = Not now | `role="group"` named "Box job", no description, no live region; Make's `aria-description` `KEYS_REASON` (18.5) |
+| Unsaved-changes check of a cloud document | as the File tab's check (Cancel focused, Discard ignores presses for 400 ms, Escape = Cancel) | raised only for unsent edits (18.14); same sentence and buttons as for a file |
+| State line, full lines | not stops | `role="status"` polite, throttled to once a second; the 100 percent `AlertLine` assertive once per session (7.2) |
+| Save to cloud... | Enter or Space opens the form, focus in the name field | button, `aria-description` the cloud; greyed with reason |
+| Save to cloud form | Tab: name field, workspace list (one stop), Cancel, Save; Enter = Save; Escape = Cancel | `role="group"` "Save Poster to cloud.lan"; list `role="listbox"` "Workspace", disabled options with reason as `aria-description` |
+| Workspace list | one Tab stop; Up, Down, Home, End, PageUp, PageDown; type-ahead; Enter or Space opens; Escape to the canvas | `role="listbox"` "Workspaces on cloud.lan"; option name `row_name`: "Box job, 6 documents, 4.2 MB, changed 2 Nov 12:03, in the cloud" / "..., shared with 2 people" / "Poster, on this device only" / "Lid kit, receiving 7 of 20"; the open one `aria-selected="true"` |
+| Download a copy | Enter or Space; focus stays (keyboard) or goes to the canvas (mouse), as the file buttons | button "Download a copy" (visible label "Download") |
+
+Tab order of a section: New workspace, the state and full lines (not stops), Save to cloud... (or the
+open form), the workspace list. Hit targets 28px (36 coarse), rows 44px (48 coarse). Nothing
+colour-only: every state is a word. **244px panel:** line 2 fits "29 Sep 2025 12:03 · 1.2 GB" (about 160px
+at 12px); names cut with an ellipsis; the count stays visible. **Both themes:** existing tokens only
+(`--toolbar-icon`, `--panel-muted-fg`, `--editor-accent`, `--field-invalid`, `--destructive` for
+`AlertLine`). **Large lists:** c1 draws every row; at 200 workspaces (criterion 48, c2) the listbox
+becomes virtualised with the tree's rules (at most 60 row elements plus the focused one), which the
+roving focus already allows.
+
+Reused: the 0095 header icon button, name field look and open-row look, the tree, `useRowsFocus`, the
+Inline form box (§17), `Button` (outline and Apply), `AlertLine`, the File tab's three-button check,
+7.2's lines, 17.3's form. New components: **`CloudSection`** (heading, lines, list), **`NewWorkspaceForm`**
+(with the keys step), **`SaveToCloudForm`**. No new token, no new element in `docs/ui-elements.md`. Into
+`docs/design-system.md` when built: a row "File tab: cloud sections (`yccg` c1)" after "Properties
+panel: File tab, Workspace section", and the File tab row's browser button list gains Download a copy.
+
+### 18.9 Text names
+
+`curvyo-ui-core::cloud_list_text` (new; names, sizes, times and clouds passed in; sizes from
+`cloud_storage_text::size_text`, times from `workspace_text::change_time_text`):
+
+| Name | Text | Where |
+|---|---|---|
+| `section_name(cloud)` | Workspaces on cloud.lan | section and list name |
+| `NEW_WORKSPACE`, `NEW_NAME_FIELD`, `CREATE` | New workspace / Name of the new workspace / Create | heading button, form |
+| `MAKING` | Making workspace... | hidden status |
+| `WORKSPACE_EXISTS` | A workspace with this name exists. | field |
+| `not_made(name, reason)` | Box job was not made: the server did not answer in time. (/ this cloud is full. Ask the cloud's operator. / this cloud requires a login. Sign in, then try again. / the account your devices belong to is disabled. / this browser's storage is full. / the server refused it.) | form |
+| `KEYS_REASON`, `NOT_NOW` | Only this browser holds the keys to your documents. / Not now | keys step: Make's tooltip and `aria-description` / the second button (18.5; `KEYS_STATE` and `KEYS_TOOLTIP` are removed) |
+| `row_line(modified, bytes, now, offset)` | 12:03 · 4.2 MB | row line 2 |
+| `documents_count(n)` | 6 | row line 1, right |
+| `row_tooltip(...)` | 6 documents · 4.2 MB · Changed 2 Nov 12:03 · In the cloud (· Shared with 2 people) | row |
+| `row_name(...)` | Box job, 6 documents, 4.2 MB, changed 2 Nov 12:03, in the cloud | option name |
+| `ON_THIS_DEVICE_ONLY`, `NOT_ON_THIS_COMPUTER` | On this device only / Not on this computer | row states |
+| `SAVE_TO_CLOUD`, `save_to_cloud_name(project, cloud)` | Save to cloud... / Save Poster to cloud.lan | button, form name |
+| `DOCUMENT_NAME_FIELD`, `WORKSPACE_PICK`, `SAVE`, `SAVING` | Document name / Workspace / Save / Saving... | form |
+| `NO_WORKSPACE_YET` | Make a workspace with New workspace first. | greyed Save to cloud (browser) |
+| `document_exists(workspace)` | A document with this name exists in Box job. | field |
+| `not_saved_to(workspace, reason)` | Not saved to Box job: this browser's storage is full. (/ the system's reason) | form |
+| `DOWNLOAD_COPY`, `DOWNLOAD_LABEL` | Download a copy / Download | browser button's name and tooltip / its visible label |
+
+Reused: `devices_text::BROWSER_CANNOT_START`, `BROWSER_OTHER_TAB`, `BROWSER_NEEDS_TLS`, `NOT_CONNECTED`,
+`browser_storage_full_text`, the 0096 state words ("Offline", "Receiving 7 of 20", "Offline, 1 change
+waiting"), 15.4's state words, `cloud_storage_text::almost_full_line`, `full_alert`, `full_state`,
+`cannot_store_state`, `DELETED_STATE`, `workspace_text::name_refusal_text` and its `NameRefusal` texts,
+`share_text::server_shown`, `recovery_code_text::MAKE`, the File tab's check sentence of opening another
+workspace. "View only" is 0097's word. 18.14 adds no text: it reuses
+`devices_text::sync_state_text(SyncState::InSync)` ("In sync") and the TypeScript words of `0051`
+(`frontend/src/lib/projectText.ts`: `projectStatus`, `checkSentence`, the buttons Cancel, Discard, Save).
+
+### 18.10 Cannot be designed as written (for the architect and the product owner)
+
+- **A1 (architect).** A workspace whose summary was never written (only builds before c1 saved it)
+  shows no count, time or size until the next save or list change anywhere. Proposal: a c1 device that
+  holds the list replica and finds no `summaries.<id>` writes one, once, on open or arrival.
+  Answer (architect, 2026-12-17): the Proposal, made exact. Any c1 device (desktop or browser) whose
+  session of that workspace room is caught up (the open workspace or a background runner reaching "In
+  sync"; on arrival when the arrival ends) and whose devices list has no `summaries.<id>` writes one,
+  once per workspace per app run, through the same writer as A2 (so it goes out at once). Values come
+  from its list replica only, never from files or the store: `documents` always (visible document
+  nodes); `bytes` only when every visible document has its `bytes` register (a partial sum would show a
+  value the row does not have, criterion 45c); `modified` the newest `modified` register, absent when no
+  document has one. So the summary's three fields are each optional (ADR 17n3 note 2026-12-17, A1),
+  and a workspace saved only by older builds shows its count and no time or size until a c1 build saves
+  in it. Row rule: line 2 shows what is there ("4.2 MB" alone, or empty); the count shows whenever
+  `documents` is there. Two devices writing the first summary at once write the same values.
+- **A2 (architect).** The device that saved should not wait 30 s to see its own row change. Proposal:
+  the summary is committed to the local devices-list replica at once and only the sending is coalesced;
+  or the row takes the local value until the summary arrives.
+  Answer (architect, 2026-12-17): the first: the saving device commits the summary to its own
+  devices-list replica in the same step as the save, and every row reads that replica, so its own row
+  changes in the same frame (desktop and browser alike; offline too, the commit is kept with the group's
+  files and sent on reconnect). Only the export of the group-room record is held, and only while the
+  unsent changes are summaries alone; any other devices-list change (a switch, a name) sends everything
+  at once. **Leading edge:** the first summary change after a quiet period is sent at once; later ones
+  within the window are held and the newest goes out when the window ends. **The window is 15 s, not
+  30 s** (named constant, Proposal), so another device sees a save within 15 s plus transit and one
+  tick, inside the 30 s of criteria 44c and 56; with a 30 s trailing window they would fail. The
+  "30 s coalescing" in 18.3 reads as this 15 s window.
+- **A3 (architect).** `Nack{full}` must tell a room's quota from an account's or the total quota: 7.2's
+  "Box job is full on the server (2 GB)" is wrong when the account is full and the room is not, and the
+  genesis of New workspace can only meet the account or total quota.
+  Answer (architect, 2026-12-17): partly, with what the relay sends today, and no new frame. `Usage`
+  carries the room's stored bytes and the room's own quota only (never cut by the account or the total,
+  `frame/mod.rs`, `relay/usage.rs`); `Nack{full}` carries no cause. The client decides at the `Nack`:
+  when the last `Usage` has `used + len > quota` (`len` the refused push's or snapshot's bytes) it is the
+  **room's** quota and 7.2's texts stand; otherwise it is the **cloud** (the account's quota or the
+  instance total, which the client cannot tell apart), and both get one text: "This cloud is full. New
+  changes to Box job stay on this device until the cloud's operator raises the limit." (Proposal; the
+  UX engineer owns the words), with the row state "Server full, 3 changes waiting" unchanged. The
+  `Usage` can lag up to a minute, so near the room's quota the guess can be wrong either way; accepted.
+  The 90 percent line stays room-only (the account's use is the Share tab's, `GET /api/account`). **A
+  genesis is never refused as full**: the relay checks no quota on keyring entries (`relay/admission.rs`
+  `genesis_or_claim`), so New workspace meets the full cloud at its first snapshot, `Nack{client_id 0,
+  full}`, after the room exists; that is 18.4's "this cloud is full" (A4 says how Create waits for it and
+  what Cancel does). The rule lives in the `curvyo-sync-core` client next to its `Nack` handling.
+- **A4 (architect).** Create after "did not answer in time" retries with the **same** workspace id, so a
+  genesis that did arrive is not doubled into an orphan room counted to the quota; confirm the genesis
+  write is idempotent for the same id and keyring, or name the clean-up.
+  Answer (architect, 2026-12-17): idempotent only for the **same session**, so the attempt keeps one.
+  A second `share_workspace` for the same id would make a second genesis with another epoch key, which
+  the existing room never accepts (the relay admits the browser by its proof as the first genesis's admin,
+  then the keys do not match); so there is never a second one. Order: (1) at the first Create the form
+  draws the workspace id and the document id and keeps them until Done or Cancel (a reload starts a new
+  attempt); (2) the share is built in memory with that id (`prepareShare` takes the id from the caller
+  instead of drawing it) and one session starts it: genesis and epoch key are made once, and the key is
+  stored as `room:<id>` at the session's first tick, before the socket opens (`keys_changed` is set at
+  link start); (3) the session is admitted and its first snapshot is decided: a `Ping` after the last
+  snapshot part, its `Pong` closes the wait (one connection's frames are answered in order), a
+  `Nack{0, full}` before it is "this cloud is full" (A3); (4) the local record `w|<id>`, the document and
+  the marker files, as `commitShare` does after admission; (5) `reconcile_workspace` adds the group's
+  devices, then `switch_workspace(id, name, true)` writes the devices-list entry last (ADR 0040
+  decision 6), then the first summary (A2). **Retry** (Create after any "not made") drives the same
+  session: it reconnects and sends the same genesis, which the relay drops once the room holds it
+  (`relay/room.rs`), and asks for the snapshot again; no second room. **Cancel** stops the session and
+  forgets `room:<id>`; when the room had admitted it (any refusal after step 3 began), it first sends
+  `DeleteRoom` (the admin's right, ADR 17n3 decision 7), so nothing stays. **What a crash or a time-out
+  leaves:** before the genesis arrived, nothing on the server; after it and before step 4, a room that
+  holds only its keyring, linked to and counted to the account (its keyring bytes), listed nowhere,
+  deleted with the account or the old space (a known debt, `docs/technical-debt.md`); after step 4 and
+  before step 5, a held record that the devices list lacks, whose marker lists this browser as admin:
+  the browser finishes step 5 at its next start (absent from the list is not "switched off", which is
+  `on: false`). A lost first summary is written by A1.
+- **A5 (architect).** A frozen group (ADR 0040 decision 8): may New workspace run, given `reconcile`
+  adds the group's devices to the new room? Default in these notes: it runs (no admin change in the
+  group room); if not, a greyed reason like 17.3's frozen one.
+  Answer (architect, 2026-12-17): **no, greyed**, against the default in these notes. In a frozen group
+  the two devices that removed each other are its only admins and neither can be removed (ADR 0040
+  decision 8), so `reconcile` would make the other one (possibly a thief) admin of the new room with its
+  key. Test: the group keyring's `admin_set_restored()`, the same check as `may_make_recovery_code`
+  (`curvyo-sync-core/src/recovery_code.rs`). Reason text: the first sentence of 17.3's
+  `FROZEN_REASON`, "Your devices removed each other earlier." (Proposal; words the UX engineer's). The
+  15.4 states: greyed as 18.4's table says, with one addition: a group room that got `Grace{end}` (no
+  owner on a cloud that requires a login) is greyed "This cloud requires a login." unless this browser
+  is signed in, because the relay creates no room without an owner **also during the grace**
+  (`relay/gate.rs` `link_genesis`); a signed-in browser's ticket makes the account the owner.
+- **A6 (architect).** Desktop rows "Not on this computer": confirm the devices list names workspaces a
+  device does not hold and that one 0096 arrival can be started for a single workspace. Also: a joined
+  workspace in which the group's devices are only members cannot be added to the browser; Proposal: it
+  is not a row there (it is not in the browser's reach), instead of a greyed row.
+  Answer (architect, 2026-12-17): the devices list names every switched-on workspace for the whole
+  group, held or not (`workspaces.<id> = {name, on}`), and one arrival is started per workspace
+  (`useSyncedWorkspaces.ts` `arrive`). But nothing is "not chosen" today: a desktop receives every
+  switched-on workspace by itself (`0096` criterion 10, "no input on B"; the slow tick arrives each one
+  it lacks). So "Not on this computer" is **not a lasting state and has no press in c1**: during the
+  arrival the row reads "Receiving 1 of 6"; while the arrival cannot start (no Synced workspaces folder,
+  a "Connect this folder" decision of `0096` criterion 14 waiting in My devices, a retry wait) the row
+  reads "Not on this computer" and a press does nothing (focus stays). No new "receive this one" action.
+  The browser's list: every workspace switched on in its group (its own, other devices', and a joined
+  one a group device switched on, which needs that device to be admin there), browser-made ones, and
+  held ones whose share ended. A browser cannot join by invitation (`pick_join_folder` answers
+  cancelled in `platform/host.ts`), and a joined workspace where the group's devices are only members
+  cannot be switched on (`member-only`), so the Proposal holds: no row in the browser. On the desktop
+  that joined it, it is a row in its server's section, its numbers from that desktop's own list replica
+  (it holds and syncs the room), since no group device writes `summaries` for a workspace that is not
+  switched on.
+- **A7 (architect).** The keys step needs to know "no passkey backup" for the group, also one made by
+  another browser of the account: is `GET /api/account` (or the sealed devices list) the source?
+  Answer (architect, 2026-12-17): neither; the group keyring and this browser's own mark. **Another
+  device:** any current member of the group keyring other than this browser (the replayed keyring the
+  group session holds), named in the devices list or not yet. **Recovery code:** its recovery identity
+  is a current admin of the group keyring (`recovery_code_admission`), so the same count covers it; the
+  devices list's `recovery: true` names it but is not needed. **Passkey backup:** a backup restores the
+  identity of the browser that made it; another browser's backup is that browser, already a keyring
+  member. Only this browser's own backup is extra, and it knows it from its mark (`useKeyBackup.ts`
+  `readMark`, `backedUp`). So "no other key holder" = the keyring lists only this browser and it has no
+  mark. `GET /api/account` is not the source: it needs a session, lists backup ids without telling a
+  passkey record from a recovery record, and has nothing for an unlinked group. **When it cannot know**
+  (the group room has not caught up since the page started; rare, because New workspace needs the
+  group room connected): the step is not shown and the flag stays unset, so a later New workspace can
+  show it. The step leaves by itself on the group keyring's next change that adds a member.
+- **P1 (product owner).** Criterion 51 says "Download a copy stays available as today"; today a
+  browser workspace document has no download at all (`0096` excluded it). Proposal: the button of 18.6
+  is added in c1 (inside the criterion); the alternative is to drop the clause.
+- **P2 (product owner).** Criterion 45's "where it is: 'in the cloud' or 'on this device only'" is read
+  as: the section heading names the cloud, "in the cloud" is in the tooltip and the accessible name,
+  and only "On this device only" is a visible word (a state). Criterion 60's "Open from my computer" is
+  the existing **Open...** button, not renamed.
+- **P3 (product owner).** Criterion 61 "next to the desktop's local workspaces": the local ones stay
+  0095's Recent workspaces in the Workspace section; the cloud sections follow it.
+
+### 18.11 Review checklist (c1)
+
+Browser at cloud.lan: no group (section with New workspace greyed and the pairing words; no list, no
+Save to cloud); another tab is the device; a plain group address; each refused group state of 15.4
+(state line, greyed New workspace with the state's words). In a group: New workspace form (prefilled
+free name, Enter, Escape, Cancel; empty name, a slash, a name taken), with unsaved changes (the check:
+Cancel keeps the form, Save and Discard go on), making ("Making workspace..." read once, `aria-busy`),
+done (row selected, tree with Untitled open, keyboard focus on its row, mouse focus on the canvas, no
+notice), W2 and the desktop showing the row; every "not made" cause (time-out with the same-id retry,
+cloud full, login required meanwhile, storage full, other) and Cancel after a failure leaving nothing in
+the store. Keys step (and 18.15): a group with only this browser and no code and no passkey (the two
+buttons and no line, Make a recovery code focused, Share tab with 17.3 at step 1 and the focus on the code; Not now and Escape; never twice
+for the group; not shown when another device, a code or a passkey backup exists; leaves by itself when
+one appears; greyed with 17.3's reason). Rows: order by name, count, line 2 in the three time forms,
+tooltip, accessible name, open row look, open from storage, open with another open workspace (check),
+press on the open row; live: another device's save, a new workspace, a deletion within 30 s, a rename;
+this device's save shown at once. Save of a cloud document (marks, status line, header line, row; the
+unsaved-changes rule of 18.14 with 18.15's points); offline save
+(header "Offline, 1 change waiting", state line, sync on reconnect, no notice); storage full; 90 and 100
+percent lines and the row state. Download a copy (name, content with unsaved changes, dirty unchanged;
+absent for a disk file). Open... and a dropped file while signed in and in a group: nothing cloud.
+Save to cloud...: shown for a disk file, a dropped file, an untitled drawing, never for a workspace
+document; greyed with no workspace; the form (name, list preselection, disabled options with reasons,
+Enter, Escape); done (workspace opened, document selected, title, disk file unchanged); refusals; offline.
+A browser workspace whose share ended ("On this device only"); a restore or pairing in progress
+("Receiving 7 of 20"). Desktop: Recent (39n4) and Recent workspaces unchanged; one section per cloud
+with two clouds (group's first, separate lines, nothing merged); a joined workspace on a friend's cloud
+in that cloud's section; "Not on this computer" and its arrival; no New workspace; Save to cloud into a
+synced folder. No cloud in either build: the File tab exactly as before c1. Keyboard-only run of every
+flow; screen reader names of rows and forms; 244px with long names; coarse targets; both themes; 800 x
+600 (the body scrolls as a whole, the tree keeps its 176px).
+
+### 18.12 For the customer, through the lead (options, recommendation, default)
+
+1. **The keys step after the first workspace a browser makes alone** (18.5; the customer removed the
+   one-device warning and the loss sentences as hints in `0096` amendment 15).
+   - A: the one-time step with the state line "Only this browser holds the keys to your documents." and
+     Make a recovery code (focused) / Not now.
+   - B: the same step without the line (the reason only in Make's tooltip).
+   - C: no step; nothing in the File tab, Make a recovery code stays in My devices only.
+   - Recommendation A: it is shown once, at the act, and is the only moment the browser becomes the sole
+     key to the documents; without the line the button has no visible reason. Default if unanswered: A.
+   - **Answered B** by the customer on 2026-12-21 (Frage dfq7): no line; 18.5 is written for it.
+2. The unsaved-changes question of a cloud document (Frage ft2d) was the product owner's question;
+   **answered C** on 2026-12-21: no question while the room has every edit; 18.14 is written for it.
+
+### 18.13 Open UX questions (each with a default)
+
+- **CLOUD-LIST-ORDER:** rows by name (18.3) / by modified time. Default: by name.
+- **CLOUD-SAVE-TO-PLACE:** Save to cloud... in each cloud section (18.6) / in the File tab's button
+  block. Default: the section (it names the cloud and fits two clouds; the desktop's button block is
+  full).
+- **CLOUD-NEW-OFFLINE:** New workspace greyed offline (18.4) / made locally and switched on when
+  connected. Default: greyed (a room needs the server's admission and quota).
+- **CLOUD-DESKTOP-NEW:** no New workspace on the desktop in c1 (18.4) / a New workspace that makes a
+  folder in the Synced workspaces folder and switches it on. Default: none in c1.
+
+### 18.14 Unsaved changes of a cloud document (criterion 51 f to j, Frage ft2d C)
+
+Authority: criterion 51 f to j and the row of 2026-12-21 in "Changes to accepted decisions" (Frage ft2d
+**C**); it replaces, for cloud documents only, the reading c1 built under A (row of 2026-12-18: the
+question appeared for every edit since the last Save). Both builds; no new text (18.9).
+
+**Which documents.** A **cloud document** (criterion 51): a document of a workspace switched on in the
+cloud, a joined shared one included, open in the browser or on a desktop. **Unchanged in every word,
+button, cue and timing** (criterion 51 i): a file from Open... or a drop, a file handed over by the
+system, a project never saved (also while a cloud workspace is open: it becomes a cloud document by its
+Save, N19), a desktop local workspace, a browser workspace "On this device only". For these "unsaved"
+stays "any edit since the last Save" and Discard drops all of them. A project becomes a cloud document
+at Save to cloud's Done and stops being one when its workspace's share ends; from that moment its edits
+the room has not acknowledged count as unsaved changes under the old rule, which they are.
+
+**One fact: unsent.** An edit of a cloud document is **unsent** while the room has not acknowledged it
+(`adrs.md` note 2026-12-17 "stored means acknowledged") **and** no Save has written it to this device's
+file (desktop) or stored copy (browser). Every reader of the project's unsaved state takes "some edit is
+unsent" for a cloud document: the four dirty cues, the File tab's check, the page's `beforeunload`, and
+`0136`'s recovery copy **(Proposal: the room or the device's file already holds the rest)**. That this
+device's file is behind the room (acknowledged edits not yet written) is a second fact that nothing
+shows: closing the document writes it, as fix round 5 built it, without a question (51 f).
+
+**Grace while connected (Proposal).** With the room's link connected every edit is in flight for a
+round trip; marks that follow that would flash at each stroke. So, while connected, an edit becomes
+unsent for the cues only after it has waited **1 s** unacknowledged (one named constant,
+`UNSENT_GRACE`); while the link is not connected (any state word of 15.4, 7.2, 7.3, 7.5 or "Offline")
+at once. A trigger below pressed while edits made before the press are in flight waits for their
+acknowledgement, at most until their grace ends, with nothing shown: acknowledged, it goes on without a
+question; not, the check appears. `beforeunload` cannot wait: it is registered while any edit is unsent,
+grace included; that is the one case where a reload right after a stroke shows the browser's dialog,
+and the edit would really be lost then.
+
+**Where the mark sits and when it clears.** Only the existing four cues of the design system's "Dirty
+cues": the leading "*" of the window title (desktop) and page title (browser), the File tab's dot with
+its name "File, unsaved changes", the subject line, and the project block's status line. No mark on the
+tree row, the workspace row or the header line **(Proposal: the header line already says "n changes
+waiting")**. They appear when an edit becomes unsent and clear in the frame the last unsent edit stops
+being unsent: the room's acknowledgement, a Save, or Discard.
+
+**The project block's status line of a cloud document** (one line, existing words, the first that
+holds) **(Proposal)**:
+
+| Status line | When |
+|---|---|
+| "Unsaved changes" (`projectStatus`) | an edit is unsent (after the grace while connected) |
+| "In sync" (`devices_text::sync_state_text(SyncState::InSync)`) | the room has acknowledged every edit of this document and the link is caught up (the settled fact that lets the header say "Synced", `adrs.md` S7); this is criterion 51 f's "the document's state shows In sync" |
+| "No changes since the last save" (`projectStatus`) | otherwise: a Save wrote edits that still wait to be sent (an offline Save), or nothing waits but the link is not caught up (offline); never "In sync" while offline |
+
+"Not saved yet" never shows for a cloud document (it always has a file or a stored copy).
+
+**Next to the state words** (header line of 0096 5.3, `cloudHeaderWords`, unchanged; "n changes
+waiting" counts documents, row of 2026-12-18 reading 1):
+
+| Situation | Header line | Status line | Cues | A trigger |
+|---|---|---|---|---|
+| online, every edit acknowledged | "Synced, 2 devices" (or "Shared, 3 people") | In sync | none | goes on |
+| online, a stroke in flight (under 1 s) | as before the stroke ("Syncing 1 of 6 documents" may show briefly, reading 2) | the previous line stays | none | waits, then goes on |
+| online, no acknowledgement after 1 s | as `cloudHeaderWords` gives it, never "Synced" | Unsaved changes | all four | asks |
+| offline or refused, edits not saved | "Offline, 1 change waiting" / "Server full, 1 change waiting" / 15.4's word | Unsaved changes | all four | asks |
+| offline, after Save | "Offline, 1 change waiting" | No changes since the last save | none | goes on; the edits are sent on reconnect |
+| back online, acknowledged | "Synced, 2 devices" | In sync | none | goes on |
+
+The header's "changes waiting" is the open document's own unsent or saved-unsent edits (51 j); the
+status line tells which of the two they are.
+
+**Save** keeps its label, glyph, tooltip, chord and place in both builds and is **never dimmed**, also
+with nothing unsent **(Proposal: a dimmed Save reads "cannot be saved", and a clean file's Save is not
+dimmed today either)**. A press writes this device's file or stored copy now (51 g): the row's line 2
+shows the new time and size, the status line reads "No changes since the last save" and "In sync" once
+the room has everything. No notice.
+
+**The triggers** (each through the File tab's check as today, `ReplacingKind` of `projectText.ts`;
+sentence from `checkSentence`, "<name> has unsaved changes. Save them before you <end>? Discarded changes
+cannot be brought back."):
+
+| Trigger | Kind, sentence end | Nothing unsent | Unsent edits |
+|---|---|---|---|
+| Close (button, Ctrl+W) | `close`, "close it" | closes; the file is brought up to date | the check |
+| another document in the tree; Delete of the open document | `switch`, "open another document"; `delete-open`, "delete it" | goes on (Delete keeps its own confirm) | the check |
+| a workspace row press (18.3); Open workspace; a recent workspace | `open-workspace`, "open another workspace" | opens | the check |
+| New workspace, Create (18.4) | `open-workspace`, "open another workspace" | the making starts | the check; Cancel keeps the form |
+| Close workspace | `close-workspace`, "close the workspace" | closes | the check |
+| Open..., a dropped file, a file handed over by the system; New | `open` / `handover`, "open another project"; `new`, "start a new project" | goes on | the check |
+| Sign in, Restore, Join | `sign-in`, `restore`, `join` as today | goes on | the check |
+| window close on the desktop (window button, Ctrl+Q, Cmd+Q, Alt+F4, macOS Quit) | `quit`, "quit" | closes (then `0169`'s job check, unchanged) | the check, Cancel focused, the body and File tab shown as today |
+| browser tab close or reload; a WebView reload on the desktop | the page's `beforeunload` | nothing | the browser's own dialog, its own words (the page cannot set them) |
+
+The check for a cloud document is the same Inline confirm (three-button variant, Cancel focused,
+Discard `--destructive` ignoring presses for 400 ms, Save Apply look, Escape = Cancel, the same sentence).
+Only what the answers act on differs (51 h): **Save** writes this device's file and keeps the edits
+waiting to be sent, then the action goes on; **Discard** drops only the unsent edits (back to this
+device's last saved or synced content; what the room has is never taken back), then the action goes
+on; **Cancel** keeps everything. "Discarded changes cannot be brought back." stays true. If the room
+acknowledges every edit while the check shows (the connection came back), the check stays until it is
+answered **(Proposal: nothing moves under the pointer that is about to press; Discard then drops
+nothing)**.
+
+### 18.15 What the reviewer checks in the app (Frage dfq7 B and Frage ft2d C)
+
+1. Keys step: the box holds exactly two text nodes, "Make a recovery code" and "Not now"; no line,
+   no hidden status; the File tab shows no standing text after it.
+2. Make's tooltip and `aria-description` are `KEYS_REASON` word for word; a keyboard Create shows the
+   tooltip on Make after 400 ms, a mouse Create does not; hover shows it.
+3. Keys step focus: Make focused on appear, Tab to Not now and out of the box, Escape = Not now, never
+   again for the group; a screen reader reads "Box job, group, Make a recovery code, button, Only this
+   browser holds the keys to your documents."; greyed Make: the two-line tooltip, focus on Not now.
+4. Online cloud document, edits, "In sync" in the status line: Close, another document, a row press,
+   New workspace, Open..., New, Close workspace, the desktop window close and a browser reload each go
+   on with no check, no browser dialog, no "*", and `W2` and a reopen show every edit.
+5. Online, a run of strokes: no "*", dot or "Unsaved changes" flashes; a press right after a stroke
+   goes on without a check.
+6. Offline (connection cut, also a full room): an edit shows the four cues at once, the header
+   "Offline, 1 change waiting"; every trigger raises the check with the sentence of a file; a reload
+   gets the browser's dialog.
+7. Offline Save: cues clear, status "No changes since the last save", header still waiting; closing
+   asks nothing; on reconnect "In sync" and `W2` shows the edits.
+8. Offline Discard: on reconnect `W2` has none of the discarded edits and every edit acknowledged
+   before the cut; the check left open while the connection returns stays until answered.
+9. Save is never dimmed; a press with nothing unsent changes the row's time and size.
+10. A file from Open..., a dropped file, an untitled drawing, a desktop local workspace and an "On this
+    device only" workspace: sentence, buttons, cues and status line identical to the build before c1.

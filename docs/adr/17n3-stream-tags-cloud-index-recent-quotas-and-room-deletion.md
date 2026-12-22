@@ -248,3 +248,49 @@ versus local only (the spec wants it on every device).
 - Decision 7, an account deletion deletes each linked room through the relay's own deletion (each tombstone is
   that room's commit point), and every room deletion removes the room's link in the same handling (ADR k68q note
   2026-12-14 (b2) for the order across the two tasks).
+
+## Notes 2026-12-17 (`yccg-cloud` PR c1, architect pre-build pass)
+
+- Decision 3, the document registers: `modified` (Unix milliseconds of the saving device's clock, i64),
+  `bytes` (the packed container's size, i64) and `pages` (count, i64) are three keys of the document node's
+  meta map in `workspace_list`, each its own register, written by the device that saves the document in one
+  list commit with the save. A build that predates them keeps them when it renames or moves the node (it
+  writes `name` or moves the node only, `workspace_list.rs` `rename`, `move_to`) and never updates them, so
+  after a save by such a build they are stale until the next save of a current build. The reader reads only
+  the keys it knows (`workspace_list_view.rs` `read_node`) and `check_format` reads only the root register, so
+  the list's `WORKSPACE_LIST_FORMAT_VERSION` **stays 1** (confirmed against the code; a golden list with the
+  registers is read by the same `entries()`, unchanged). `thumb` is **not written in c1**: it names a blob,
+  and blobs come with c2, which decides its value (a content hash of the blob, so a reader knows when to fetch
+  again, is the architect's lean; a `true` cannot tell a replaced thumbnail).
+- Decision 3, the workspace summary **(corrected)**: not in `workspaces.<id>`. That entry is one register
+  holding the whole map `{name, on, left?}` (`devices_list.rs` `switch_workspace`, `leave_workspace`), so a
+  device that rewrote it with fresh numbers after each save would, by last-writer-wins on the whole value,
+  undo a switch-off another device wrote a moment before. The summary is a new top-level map `summaries` of the
+  devices list: key the workspace id (32 hex), value one register `{modified, bytes, documents}` (Unix ms,
+  sum of the visible documents' `bytes`, count of visible documents, all i64), derived from the writer's list
+  replica and written by a device after it committed a save or a list change to that workspace, coalesced to
+  at most one write per workspace per 30 s **(Proposal)**. A reader that predates the map ignores it;
+  `DEVICES_LIST_FORMAT_VERSION` stays 1 (ADR 0040 note 2026-12-17). Two devices that save the same
+  workspace within one window: one summary wins and lags by one save until the next write; different
+  workspaces never touch each other (criterion 56). One source per row: a workspace row reads `summaries`
+  (on every device, and in c2 before any list stream is fetched, so a list of 200 workspaces needs no room
+  connection per workspace); a document row reads the list replica's registers.
+- Decision 5 and spec `39n4`: the desktop's `recent-documents.toml` (`curvyo-storage-io/src/recent_documents.rs`,
+  R-SYS-014) is never read into, merged with or uploaded to the Recent stream; the stream starts empty. How
+  the two lists sit side by side is a customer decision before c3 (CLAUDE.md §3; the lead asks it), not before
+  c1: c1 writes nothing of Recent.
+- What the relay learns from c1: nothing new in kind. No frame, protocol number (4), data directory format (3)
+  or envelope changes. A save now adds a sealed list record to the workspace room and, at most every 30 s, a
+  sealed devices-list record to the group room: sizes and times only (decision 9 unchanged).
+- Answers to `specs/yccg-cloud/ux-notes.md` 18.10 (same day). **A1:** the summary's three fields are each
+  optional. A writer takes them from its list replica only: `documents` always, `bytes` only when every visible
+  document has its `bytes` register, `modified` the newest register or absent. A c1 device caught up on a
+  workspace room whose devices list has no `summaries.<id>` writes the first one, once per app run. **A2
+  (replaces "at most every 30 s" above):** the saving device commits the summary to its local devices-list
+  replica in the save's step (its own row changes at once); only the group-room export of summary-only changes
+  is held, with a leading edge (the first change after a quiet period goes out at once) and a **15 s** window
+  (Proposal, a named constant), so other devices see it within criteria 44c's and 56's 30 s. **A3, decision 6:**
+  `Usage.quota` stays the room's own quota and `Nack{full}` stays without a cause; the client calls a `full` the
+  room's when the last `Usage` has `used + len > quota`, else the cloud's (account or total, one text). The
+  relay checks no quota on keyring entries, so a genesis is never refused as full; a new room meets the full
+  account at its first snapshot (`Nack{client_id 0, full}`).

@@ -344,3 +344,18 @@ document are uploaded sealed as asset records.
   (the normalized server addresses are equal), never to a LAN relay or another cloud. The protocol 3 fallback of
   decision 5 stays after a `DeviceGroup` (the retry names none, it grants nothing) and never follows a `Ticket`; so
   a relay older than 4 still serves a current app, and no "relays older than 4 are unsupported" rule is needed.
+
+## Note 2026-12-17 (`specs/yccg-cloud` PR c1, architect; amends decision 9)
+
+Decision 9's offline-and-reconnect rule (carried by ADR 0037's `share.json` v2 since ADR 0044 replaced the v1
+member) stands and is now binding for every writer: `synced_version` advances only by
+the relay's `Ack` (in push order per document: an `Ack` behind a push still refused advances nothing) or by the
+room's own records of that document when they start inside it; never when a push is queued. Its premise "a stale
+value only resends bytes Loro ignores as known" is withdrawn: since quotas (protocol 4) the relay stores every
+push as its own sealed record and cannot tell two copies apart, so a resend costs room storage and can turn a
+fitting save into `Nack{full}`. Idempotency is the client's: (a) the client keeps the E1 nonce of every envelope
+it sent for an outbox item, its resume point (`since_seq`, and the persisted `server_seq`) never passes an
+unanswered push, and a catch-up record carrying one of those nonces is that push's `Ack`; (b) "any asset not
+yet acknowledged" is read as: a picture the document does not show at its acknowledged version, that no asset
+record of the room brought and that is not in flight. No frame, field, protocol or format changes
+(`specs/yccg-cloud/adrs.md` note 2026-12-17 "c1: stored means acknowledged").
