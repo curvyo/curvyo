@@ -670,3 +670,40 @@ b3 pre-build pass. No new crate or dependency; data format 3 stays unreleased, s
   quota headroom (**Proposal**, as start-over), stale or foreign sign-in as `Delete`; refusals are audited as
   `fresh-signin-refused`. The route writes nothing: the founding is the browser's genesis and `Link{group}`,
   which decides a race. `links.json` format 1 and data format 3 are unchanged.
+
+## Note 2026-12-22 (`yccg-cloud` PR c1b, architect pre-build pass)
+
+Corrects and completes the note of 2026-12-21. **(Proposal)**, no stored format, relay frame or dependency.
+
+- **`POST /api/account/found`**: the body is exactly `{}` (as `/api/ticket`), not `{"name"}`: nothing is typed
+  (criterion 133 c). Checks in this order: login on and no `Authorization` header (`404`), `csrf_ok` (`403`), body
+  (`400 invalid`), browser session of an enabled account (`401`), the hub's answer (`503 busy`), no current `group`
+  link and no old link (`409 linked`), headroom (`409 full`), then `begin`: throttle (`429`), provider (`503
+  unreachable`), `200 {"location"}`.
+- **Callback of `Found`**, in this order: account enabled, else `failed` with no line; `auth_time` within 300 s, else
+  `not-fresh`; the account's own identity, else `other-account` (both append `fresh-signin-refused act=found`); the
+  hub answers, else `failed`; still no current group link and no old link, else `linked`; headroom, else `full`; then
+  the confirmation below and `done`. Outcome words of `#found=`: `done`, `other-account`, `not-fresh`, `linked`,
+  `full`, `failed`, `unreachable`, `incomplete`, `throttled` (with `&wait=`). A transaction that ran out names no act,
+  so it answers `#signin=incomplete&provider=` as for every act.
+- **The confirmation.** The transaction of a `Found` and of a `StartOver` remembers the digest of the session that
+  started it (the field `replaces`, renamed `session`; a sign-in still replaces that session, a fresh act only names
+  it). When the callback ends in `done`, the accounts task keeps in memory `session digest -> (act, time)`: one per
+  session, dropped after `CONFIRMED_LIFETIME` = 300 s, at a take or at a restart, never written or logged.
+  **`POST /api/account/confirmed`**, body exactly `{"act":"found"}` or `{"act":"start-over"}`, browser session only
+  (not in `bearer_route`), `csrf_ok`: `200 {"ok":true}` takes it, once; `409 {"error":"none"}` when this session has
+  none for that act; `400`, `401`, `403`, `404`, `503 busy` as its neighbours. The page founds on `200` only.
+- **Why the server and not the page.** The session cookie is `SameSite=Strict`, so the callback, a redirect from the
+  provider, does not carry it unless the provider is on the cloud's own site; it cannot rely on knowing whose browser
+  it answers. A request of the returned page carries it. The confirmation
+  exists only after a start this session made and a fresh sign-in of its own account, so a link opened in any tab or
+  window, a link timed after a cancelled press, or a page signed in as another account by then all get `409`.
+- **Rejected:** (a) a time mark in `sessionStorage`: after a cancelled press the mark lies there for its lifetime and
+  a link in that tab passes; it fails with storage off; it does not notice another account. (b) A random value given
+  at the start and repeated in the fragment: closes the cancelled press, but still needs `sessionStorage`, puts a
+  secret into the address and does not notice another account. (c) Skipping the second sign-in when the session is
+  younger than 5 minutes: an ordinary sign-in asks for neither `prompt=login` nor `max_age=0` and its `auth_time` is
+  not checked, so a new session proves no login; it would also need a new field in `sessions.json`.
+- **Limits, stated for the audit.** `auth_time` is checked at the callback; the page may take the confirmation up to
+  300 s later, so a founding can start up to 600 s after the login. The server does not enforce that a group is
+  founded only this way: the genesis and `Link{group}` ask for a ticket, not for a confirmation (as since b2a).

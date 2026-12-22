@@ -169,6 +169,7 @@ and 7 commits; I advise against it.
 | **b3** Sign in from the desktop app | App opens the system browser, receives a session without a token in any log; revoke from the account page | 40 | B3.1 to B3.4 (4) | 2 |
 | **b4** Restore my devices | Fresh browser, sign in, recovery code, computers appear; passkey backup stored under the account | 31 to 33 | B4.1 to B4.5 (5) | 3 |
 | **c1** Workspaces in the cloud list | Browser with no desktop starts a workspace; File tab lists workspaces on every device | 44, 45 (no Recent, no thumbnails), 51, 56 to 58, 60 to 63 (list), 66 | C1.1 to C1.4 (4) | 3 |
+| **c1b** Start in this browser | A signed-in maker with no desktop and no device group presses "Start in this browser", signs in once more, gets a group and a recovery code, then does the c1 demo; a crafted `#found=done` or `#start-over=done` link founds nothing | 133, 32 d1 (the return), 44a (the sentence) | C1b.1 to C1b.9 (9) | 4 |
 | **c2** Open one document, thumbnails | Rows with thumbnails; opening one document downloads only it; keep on device; site data cleared and restored; the data directory moves to format 4 | 46 to 48, 52 to 55, 64, 65, 103 | C2.1 to C2.5 (5) | 5 |
 | **c3** Recent | Recent on every device; remove, clear, off; Pages demo against a cloud | 49, 50, 59, 61, 63 (Recent) | C3.1 to C3.4 (4) | 3 |
 | **d1** Hardened connector, the job-completion proof on the LAN, signals, the `grbl-tcp` warning | Flood, token expiry, rotate, log verify, secrets modes; a job runs to its end through every LAN-side disturbance; a service stop or first SIGTERM waits for the running job and a second stops it safely; the README and the connector guide carry the visible warning about network machines (the connector connects to a `grbl-tcp` machine as before; nothing changes on the customer's own Ortur) | 78 to 81, 89 (part), 94 (LAN), 113 (LAN), 114 to 119 (LAN side), 124, 132 | D1a to D1g, D1h1 to D1h4, D1i (12) | 5 |
@@ -179,7 +180,7 @@ and 7 commits; I advise against it.
 | **e3** Backup, restore, upgrade, audit | Online backup, restore on a fresh machine, kill test, guides split, the "can and cannot see" test, full pointer walk of the security document | 101 to 103, 106 to 108, 121 | E3a to E3e (5) | 4 |
 
 Totals: 117 tasks (the second version had 101): 42 in slice a (a0 12, a1 11, a2 8, a3 5, a4 6), 24 in
-b, 13 in c, 25 in d, 13 in e. If the lead prefers the spec's five PRs, each group (a0 to a4, b1 to b4,
+b, 13 in c, 25 in d, 13 in e. c1b (2026-12-22) adds one PR and 9 tasks to c. If the lead prefers the spec's five PRs, each group (a0 to a4, b1 to b4,
 ...) is one PR with the same commits; slice a alone would be 18 commits against the 1 to 5 rule, so I
 recommend the table.
 
@@ -2428,6 +2429,116 @@ each reproduced by a failing test first.
 **c1 reviews after round 13 (lead, 2026-12-22).** Architect review 6: approved, five debts (M1 to M5). UX pass 11: approved, two minors
 (N49 the red recovery line at the first offline edit, N50 the panel jumps back at an early scroll). All are in `docs/technical-debt.md`.
 
+**c1b Start in this browser** (criterion 133, 32 d1, 44a; `ux-notes.md` 19; ADR 0040 and k68q notes 2026-12-21 and
+2026-12-22; architect, 2026-12-22). Own PR after c1. No crate, dependency, relay frame, protocol number, stored format or
+data format change; `format_version` untouched.
+
+*Shared parts, generalised and not copied:* server: `FreshAct` and `api_old_space::start`, `api_fresh::confirm`,
+`AccountsTask::{fresh_refusal, usage, full}`, `api_oidc::begin`; browser: the act rules of `lib/startOver.ts`
+(`Act`, `ACT_PATH`, `readActReturn`, `alertOfReturn`, `readActStart`), the founding rules (`foundStep` to
+`focusAfterFounding`), `useDevices` `foundGroup`, the founding loop, the hold and the return reader of `useStartOver`,
+`LinkConfirm`, `RecoveryCodeForm` with `useRecoveryCode`. Not touched: `lib/groupStart.ts` `startGroup` (it resumes a
+saved group; the one that founds is `useDevices`' `foundGroup`, exported as `devices.startGroup`).
+
+- C1b.1 Moves only, own commit, no test changed but imports: `lib/startOver.ts` (351 lines) splits into
+  `lib/freshActs.ts` (acts, fragment, start answers, alerts), `lib/founding.ts` (founding steps, ends, focus) and what
+  is left (old space, which control shows); `hooks/useStartOver.ts` gives its founding loop and hold to
+  `hooks/useFounding.ts`; `useDevices` `foundGroup` moves to `hooks/useGroupFounding.ts` (`useDevices.ts` is 1,612 lines);
+  `Transaction.replaces` is renamed `session` (`curvyo-account-core/src/transaction.rs`, `api_oidc.rs`). The existing
+  tests are the net.
+- C1b.2 `curvyo-account-core`: `Intent::Found(AccountId)` in `fresh_account()`; `FreshAct::Found`, word `found`; new
+  `confirmed.rs`, one responsibility: the fresh acts a session has confirmed and not yet used (`Confirmations::{insert,
+  take}`, `CONFIRMED_LIFETIME` = `Seconds(300)`, time passed in, expired entries dropped at every insert). Fail first:
+  a confirmation is taken once; not by another session; not for the other act; not at 300 s; a second insert of the
+  session replaces the first; the audit line `fresh-signin-refused act=found ...`. Points 133 b, c, e.
+- C1b.3 `curvyo-sync-server`: `POST /api/account/found` (`api.rs`, `api_old_space.rs`: the body read per act, `{}` for
+  `Found`; `accounts_old_space.rs`: `typed: Option<&str>`, `OldSpaceStart::Linked`, `OldSpaceAnswer::Linked`),
+  `api_oidc.rs` `Outcome::Linked` (`linked`), `StartedOver` renamed `Done`, `api_fresh.rs` key `found`; the transaction of
+  `Found` and `StartOver` names the session's digest; the callback's `done` inserts the confirmation. New
+  `api_confirmed.rs` with `POST /api/account/confirmed` and `Message::Confirmed`. Points 133 a, b, c, e, 32 d1.
+  Fail first, new `curvyo-sync-server/tests/start_here.rs` (module of `tests/all.rs`, helpers of `tests/support`):
+  1. a fresh account: `#found=done&provider=test`, links, rooms and `links.json` byte-equal before and after, no session
+     cookie set or cleared; then `confirmed` is `200` once and `409` the second time;
+  2. `confirmed` without a start; after a start with no callback; after a callback that ended `incomplete` (provider
+     error); after `not-fresh` and `other-account`: always `409`;
+  3. `confirmed` from a second session of the same account, from another account's session, for the other act, after 300 s,
+     after a server restart: `409`; signed out: `401`; after the act the first session still gets its `200`;
+  4. `#start-over=done` gives a `start-over` confirmation, `#delete-old=deleted` none;
+  5. `409 linked` with a current group and with an old space only; `409 full` with less than 1 MiB; a group linked, and a
+     quota lowered, between start and callback: `linked`, `full`;
+  6. both routes: bearer and login off `404`, wrong `Origin` or type `403`, bodies `{"name":"x"}` for `found`, an unknown
+     act, an extra key `400`;
+  7. two browsers of one account both `done` and confirmed, two geneses: one `Link{group}` `done`, one `linked-account`; after the
+     loser's `DeleteRoom` exactly one room and one group link are the account's, the other id has a tombstone.
+- C1b.4 `curvyo-editor-wasm`: `DeviceGroupGlue::delete_room` in a new `device_group_deletion.rs` (`device_group_glue.rs` is
+  933 lines) over `ClientSession::delete_room`, and `WasmDeviceGroup::delete_from_server` (texts as
+  `wasm_storage.rs`); a deletion this session asked for sets `deleted()`. Fail first, in
+  `device_group_cloud_tests.rs`: a founded group whose `Link` got `linked-account` deletes its room, the relay holds a
+  tombstone and no link; offline it answers not connected and writes nothing; a device that is no admin is refused.
+  Point 133 e.
+- C1b.5 `curvyo-ui-core::start_here_text` (19.7) and its hand-over `curvyo-editor-wasm/src/wasm_start_here.rs`. Fail first:
+  each text word for word; each sentence that names a button contains its constant; the confirm says
+  "add another device", never "desktop". Points 133 c, e, 44a.
+- C1b.6 Frontend rules, pure (`lib/freshActs.ts`, `lib/founding.ts`, new `lib/startHere.ts`: which control the slot holds
+  and what a return leads to). Fail first, `tests/startHere.test.ts` and `tests/startOver.test.ts`:
+  1. the slot's one control for every row of 19.1, among them a held workspace (shown), a removed group (shown), an account not
+     yet read (absent), another tab (greyed);
+  2. the nine words of `#found=`, `linked` included; a damaged one is `failed`, never `done`;
+  3. **a `done` never founds by itself:** the step is `ask` for both acts (this changes the b4b test "start over done founds
+     the group only in a browser with none"), and only when signed in, in no group, this tab the device, `linkedGroup`
+     `null` and, for `found`, no old space, for `start-over`, an old space;
+  4. the answer of `confirmed`: `200` found; `409` is `incomplete` for `found` and no line for `start-over`; `401` signed
+     out; `0`, `502`, `503`, `504` not connected with the retry; anything else `failed`;
+  5. the retry: within 300 s of the `200` founds, later or with a clock set back opens the confirm;
+  6. the end of a founding: `linked-account` is `drop` for Start in this browser and `keep` for Start over (17.7);
+  7. the greyed reason of New workspace and Add device while the action is offered, and today's words otherwise.
+- C1b.7 `lib/dropFounded.ts`, effects passed in (as `lib/groupStart.ts`), and its wiring in `useGroupFounding.ts`: the loser
+  sends `DeleteRoom`, waits for the deletion at most 5 s, then lets the group go, forgets `group` and its room's keys
+  (`remove_device_group`, `removeBrowserRoomKeys`) and reads the account again. Fail first,
+  `tests/dropFounded.test.ts`: order and the 5 s; a deletion that does not come still forgets the group; **refused for a
+  group this page did not found in this load, for one with a second device and after any word but `linked-account`**; no
+  "The cloud space of your devices was deleted." on the canvas or in My devices meanwhile. Point 133 e.
+- C1b.8 (C-UI) Hooks and components: `useStartHere.ts` (start, return, retry; one confirmation request per page load, also
+  under React's double mount: the request hangs on the module's one return, as `consumeReturn`), `StartHereForm.tsx` in
+  `AccountBlock.tsx`'s slot, `LinkRow.tsx` `LinkConfirm` with words and icon passed in,
+  `RecoveryCodeForm` and `useRecoveryCode` with `where`, `MyDevicesBlock.tsx`, `useCloudList.ts` and `useNewWorkspace.ts`
+  (greyed reason), `PropertiesPanel.tsx`; `useStartOver.ts` asks `confirmed` before it founds. Fail first:
+  `tests/startHereUi.test.ts` as `tests/startOverUi.test.ts`. Points 133 a to f, 44a, 44e.
+- C1b.9 Docs and acceptance: the security document (below), `docs/guides/sync-server.md` (a section "Start in this browser"
+  beside Start over: what the operator sees, `act=found`, an empty room after a cut), the debt entry "No key recovery for
+  encrypted cloud sync" (a group with one browser as its only key holder), the "An empty group room can stay" entry checked
+  against the build, `docs/design-system.md` row, spec status. Tester: 133 f end to end in Chromium, two browsers at once,
+  and **both crafted links** (typed, opened by another origin's page with `window.open`, and after a sign-in left at the
+  provider) against a fresh account: the account's links and rooms and the browser's stored keys unchanged.
+
+*What the security document must say* (implementer, in the commit of the code; sections as of 2026-12-22):
+1. §7.3, "Founding the new group": replace "It does this only on the return `#start-over=done`" with: on that return the
+   page asks `POST /api/account/confirmed` and founds on its `200` only. Add the history: in PR b4b the page founded on the
+   fragment alone, so a link could make a signed-in browser without a group, on an account without one, found and link a
+   group; closed in c1b. The link gave its author no key, no data and no session.
+2. New §7.4 "Start in this browser": the route tables of `found` and `confirmed` (body, checks in order, every
+   answer), the callback's order, the nine words, and that `found` and its callback write nothing but an audit line on a
+   refusal; then genesis, keys stored, `Link{group}`; what each cut leaves; the race and the loser's `DeleteRoom`.
+3. In §7.4, **enforced by the server:** the start comes from the page's own origin with a browser session; the sign-in is
+   the account's own identity with `auth_time` within 300 s at the callback; no current group, no old space and the
+   headroom, at the start and at the callback; a confirmation is given only for that session and act, once, within
+   `CONFIRMED_LIFETIME`; one current group link per account; a room is made only with a ticket where a login is required.
+   **Kept only by the page:** that it asks for the confirmation before it founds, the confirm with Cancel, that this browser
+   holds no group, the 5 minutes of a retry, deleting the loser's room. **Not enforced by anyone:** that a group is
+   founded or linked only after a fresh sign-in: whoever can run script in the page or holds the session cookie can found
+   and link a group on an account that has none, as since b2a. A founding can start up to 600 s after the login.
+4. §3 or §7 (server memory): the confirmation is the session token's SHA-256, the act and the time; in memory only, never on disk
+   or in a log, gone at a restart.
+5. §5.2 `curvyo-keys`: a group founded here has this browser as its only key holder until a code, a passkey or another
+   device; clearing the site data then loses the group and every workspace only it holds.
+6. §6: the operator sees `fresh-signin-refused act=found`, a new room linked as the account's group with one member, and, after
+   a lost race, a tombstone; no name and no key.
+7. §8: rows for a crafted link (founds nothing; `confirmed`), for a cross-site page (`csrf_ok`, `SameSite=Strict`), and the row
+   "Thief of a browser session cookie" widened from "in state S" to "on an account with no current group", adding that the
+   thief takes the account's one group link, which Start over by the person sets aside.
+8. §9: the empty room after a cut (debt entry); a group with one key holder. §12.4 row 6: the two routes. Appendix A:
+   `CONFIRMED_LIFETIME`.
+
 **c2 Open one document, thumbnails**
 - C2.1 Protocol: `tag` on records, `Hello.streams`, `Fetch`, per-stream snapshots, tagged room mode
   (a protocol 3 `Hello` refused `protocol`), `snapshot_due` per stream, `BlobPut`/`BlobGet`, file
@@ -2736,7 +2847,7 @@ D1g, D2h; 114 D1g, D2h; 115 D1g, D2h; 116 D2h; 117 D1g, D2f, D2h; 118 D1g, D2h; 
 to D1h4, D2h (first signal finishes the job, second stops it safely, unit file, never an automatic
 resume; the systemd values are the manual check M-SYS)**; **125 R1, R2, R3, R4, R9, D2d (connector)**; **126
 R2, R4, R5, R6 (CSP as a second fence), R9**; **127 R1, R4, R9**; **128 R2, R5, R9**; **129 R7, A8, A10, E2a,
-R9**; **130 N2, N5**; **131 R6, R4 (fallback), R9**; **132 D1i**; 120 X2, R8, R10, A11 and every PR's
+R9**; **130 N2, N5**; **131 R6, R4 (fallback), R9**; **132 D1i**; **133 C1b.2 to C1b.9**; 120 X2, R8, R10, A11 and every PR's
 document sections; 121 E3e and each PR's tester pass over its changed sections; 122 X1; 123 the duties
 table and the Review guide rule (R10 first). Criteria 18, 19, 20 are withdrawn and 27's old text is
 replaced (B1.1, B1.4); no old password task exists. Criteria placed only in part, or that I cannot
