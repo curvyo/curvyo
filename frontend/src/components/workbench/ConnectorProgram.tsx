@@ -4,10 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { InlinePickList } from "@/components/InlinePickList";
 import { EntryField } from "@/components/panel/EntryField";
 import { Tooltip } from "@/components/ui/tooltip";
-import { ProgramRows, TEXT_BUTTON } from "@/components/workbench/ConnectorProgramRows";
+import { MachineKindRow, ProgramRows, TEXT_BUTTON } from "@/components/workbench/ConnectorProgramRows";
+import { FixedLine, TextRows } from "@/components/workbench/ConnectorSetup";
 import { ARMED_DESTRUCTIVE_BUTTON, GLYPH, SMALL } from "@/components/workbench/machineStyles";
 import { SymbolButton } from "@/components/workbench/SymbolButton";
 import { useArm } from "@/hooks/useArm";
+import { useLinkEntry } from "@/hooks/useLinkEntry";
 import { useLocalConnector } from "@/hooks/useLocalConnector";
 import {
   APPLIES_AT_NEXT_START,
@@ -22,6 +24,7 @@ import {
   pickPort,
   portRows,
   controllerValue,
+  kindOfFamily,
   startButton,
   tomlPlace,
   tomlText,
@@ -35,6 +38,8 @@ interface Props {
   address: string;
   /** The profile's stored Controller port and Baud rate, which seed a first form (criterion 28). */
   stored: { port: string; baud: number };
+  /** The machine's family: a fresh form is a Mill on a CNC body, else a Laser (`specs/crx6` X5). */
+  family: string;
   onAddress: (address: string) => void;
 }
 
@@ -46,9 +51,13 @@ const HEADING = "text-sm text-[var(--toolbar-icon)]";
  */
 export function ConnectorProgram(props: Props) {
   const start = programForm(isTauri, props.address) === "start";
+  // On the desktop, another computer's connector has the setup form of the Connector group once it
+  // is paired or in maintenance mode; the Copy form shows until then (Frage fy9f, default B).
+  const entry = useLinkEntry(props.profileId, props.address, false, false);
+  if (!start && isTauri && (entry.paired !== null || entry.maintenance)) return null;
   return (
     <section aria-label="Connector program" className="mt-1 flex flex-col gap-1">
-      {start ? <StartForm {...props} /> : <CopyForm profileName={props.profileName} />}
+      {start ? <StartForm {...props} /> : <CopyForm profileName={props.profileName} family={props.family} />}
     </section>
   );
 }
@@ -69,6 +78,19 @@ function StartForm(props: Props) {
   useEffect(() => {
     shownAt.current = Date.now();
   }, [button.label]);
+  // The frozen rows replace Machine kind, Controller and Detect ports: a focus on one of them goes
+  // to the Start or Stop button instead of to the page.
+  const fixedNow = model.otherKind?.kind === "fixed";
+  const seenFixed = useRef(fixedNow);
+  // A removed control fires no blur, so the flag still says where the focus was.
+  const inRows = useRef(false);
+  useEffect(() => {
+    if (fixedNow && !seenFixed.current && inRows.current) {
+      slot.current?.focus({ preventScroll: true });
+      inRows.current = false;
+    }
+    seenFixed.current = fixedNow;
+  }, [fixedNow]);
   const press = () => {
     // A press within 400 ms of the label change is ignored (a double click cannot start and stop).
     if (!button.enabled || Date.now() - shownAt.current < 400) return;
@@ -120,9 +142,30 @@ function StartForm(props: Props) {
         {model.pending ? <span className="sr-only">{APPLIES_AT_NEXT_START}</span> : null}
       </p>
       {model.pending ? <p className="text-xs text-[var(--panel-muted-fg)]">{APPLIES_AT_NEXT_START}</p> : null}
+      <div className="contents" onFocusCapture={() => (inRows.current = true)} onBlurCapture={() => (inRows.current = false)}>
+      {model.otherKind?.kind === "fixed" ? (
+        <>
+          <TextRows rows={model.otherKind.rows} />
+          <FixedLine line={model.otherKind.line} />
+          <ProgramRows
+            form={form}
+            onForm={model.setForm}
+            onListenPort={model.setListenPort}
+            onRefused={(issue: Issue, refused: boolean) => model.setRefused(issue, refused)}
+            frozen
+            serial={null}
+          />
+        </>
+      ) : model.otherKind?.kind === "text" ? (
+        <>
+          <TextRows rows={model.otherKind.rows} />
+          <p className="text-xs text-[var(--panel-muted-fg)]">{model.otherKind.line}</p>
+        </>
+      ) : (
       <ProgramRows
         form={form}
         onForm={model.setForm}
+        head={<MachineKindRow form={form} onForm={model.setForm} />}
         onListenPort={model.setListenPort}
         onRefused={(issue: Issue, refused: boolean) => model.setRefused(issue, refused)}
         serial={
@@ -143,14 +186,16 @@ function StartForm(props: Props) {
           </div>
         }
       />
+      )}
+      </div>
     </>
   );
 }
 
 /** What the browser build and a remote address show: the rows, and the text to copy
  * (criterion 18). Nothing here starts, writes or opens anything. */
-function CopyForm({ profileName }: { profileName: string }) {
-  const [form, setForm] = useState<Form>(DEFAULT_FORM);
+function CopyForm({ profileName, family }: { profileName: string; family: string }) {
+  const [form, setForm] = useState<Form>({ ...DEFAULT_FORM, machineKind: kindOfFamily(family) });
   const [, setRefused] = useState<ReadonlySet<Issue>>(new Set());
   const text = tomlText(form, profileName, tomlPlace(PLATFORM, navigator.userAgent));
   const controller =
@@ -169,6 +214,7 @@ function CopyForm({ profileName }: { profileName: string }) {
       <ProgramRows
         form={form}
         onForm={setForm}
+        head={<MachineKindRow form={form} onForm={setForm} />}
         onListenPort={(listenPort) => setForm({ ...form, listenPort })}
         onRefused={(issue, refused) =>
           setRefused((old) => {

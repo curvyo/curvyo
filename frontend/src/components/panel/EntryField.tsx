@@ -76,6 +76,8 @@ export interface EntryFieldProps {
   /** The field is marked invalid from outside (a refusal the form shows itself, such as a target
    * outside the travel); the field's own refusals work as before. */
   flagged?: boolean;
+  /** The id of the line that says why the field is flagged; the input points at it. */
+  flaggedBy?: string;
 }
 
 /**
@@ -120,6 +122,7 @@ export function EntryField({
   range,
   derivedPlaceholder = false,
   flagged = false,
+  flaggedBy,
 }: EntryFieldProps) {
   const messageId = useId();
   const display = mixed ? "" : shown;
@@ -207,7 +210,7 @@ export function EntryField({
         aria-valuenow={range?.now}
         aria-valuemin={range?.min}
         aria-valuemax={range?.max}
-        aria-describedby={invalid ? messageId : undefined}
+        aria-describedby={invalid ? messageId : flagged ? flaggedBy : undefined}
         aria-description={invalid ? undefined : description}
         placeholder={mixed ? "Mixed" : placeholder}
         value={text}

@@ -45,7 +45,7 @@ const names = (suffix: string) =>
     .map((n) => n.slice(0, -suffix.length))
     .sort();
 const host = (name: string): HostSettings =>
-  ({ network: null, advertise: true, ...JSON.parse(readFileSync(new URL(`${name}.settings.json`, FIXTURES), "utf8")) });
+  ({ network: null, advertise: true, spindle: false, ...JSON.parse(readFileSync(new URL(`${name}.settings.json`, FIXTURES), "utf8")) });
 
 const serial: Form = { ...DEFAULT_FORM, controller: "serial", port: "/dev/ttyUSB0" };
 

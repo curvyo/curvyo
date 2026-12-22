@@ -4,7 +4,11 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from "rea
 import { ARMED_DESTRUCTIVE_BUTTON, GLYPH, ICON_BUTTON, SMALL } from "@/components/workbench/machineStyles";
 import { SymbolButton } from "@/components/workbench/SymbolButton";
 import { Tooltip } from "@/components/ui/tooltip";
+import { ConnectorSetup } from "@/components/workbench/ConnectorSetup";
 import { type ConnectorLinkModel, useConnectorLink } from "@/hooks/useConnectorLink";
+import { useConnectorSetup } from "@/hooks/useConnectorSetup";
+import { linkStore } from "@/hooks/useLinkEntry";
+import { isThisComputer, kindOfFamily } from "@/lib/connectorLaunch";
 import { useArm } from "@/hooks/useArm";
 import {
   type Line,
@@ -24,6 +28,8 @@ interface Props {
   address: string;
   /** The id of the "Only saved profiles have a connection." line, when it is shown. */
   reasonId?: string;
+  /** The machine's name and family: a first setup presets the connector's name and Laser or Mill from them. */
+  machine?: { name: string; family: string };
 }
 
 /**
@@ -36,7 +42,7 @@ export function ConnectorGroup(props: Props) {
   return <ConnectorGroupFor key={`${props.profileId ?? ""}|${props.address}`} {...props} />;
 }
 
-function ConnectorGroupFor({ profileId, address, reasonId }: Props) {
+function ConnectorGroupFor({ profileId, address, reasonId, machine }: Props) {
   const desktop = isTauri;
   const usable = desktop && profileId !== null;
   const model = useConnectorLink(profileId, address, usable);
@@ -66,7 +72,13 @@ function ConnectorGroupFor({ profileId, address, reasonId }: Props) {
       {!desktop ? (
         <p className="text-xs text-[var(--panel-muted-fg)]">Needs the desktop app</p>
       ) : usable ? (
-        <ConnectorBody model={model} address={address} testButton={testButton} />
+        <ConnectorBody
+          model={model}
+          address={address}
+          testButton={testButton}
+          profileId={profileId}
+          machine={machine ?? { name: "", family: "" }}
+        />
       ) : null}
     </section>
   );
@@ -76,10 +88,14 @@ function ConnectorBody({
   model,
   address,
   testButton,
+  profileId,
+  machine,
 }: {
   model: ConnectorLinkModel;
   address: string;
   testButton: RefObject<HTMLButtonElement | null>;
+  profileId: string;
+  machine: { name: string; family: string };
 }) {
   // Where the focus goes when a button unmounts: the Code field after Forget.
   const [focusCode, setFocusCode] = useState(false);
@@ -97,8 +113,56 @@ function ConnectorBody({
       {showPair ? (
         <PairRow model={model} focusOnMount={focusCode} onPaired={() => testButton.current?.focus({ preventScroll: true })} />
       ) : null}
+      {!isThisComputer(address) && (model.paired !== null || model.maintenance) ? (
+        <SetupBlock model={model} address={address} testButton={testButton} profileId={profileId} machine={machine} />
+      ) : null}
       {model.paired ? <ControllerBlock model={model} /> : null}
     </>
+  );
+}
+
+/** The setup form of a connector on another computer (`specs/crx6`): after the trust block, before
+ * the Controller block; for a connector in maintenance mode right under the link line. */
+function SetupBlock({
+  model,
+  address,
+  testButton,
+  profileId,
+  machine,
+}: {
+  model: ConnectorLinkModel;
+  address: string;
+  testButton: RefObject<HTMLButtonElement | null>;
+  profileId: string;
+  machine: { name: string; family: string };
+}) {
+  const firstRow = useRef<HTMLDivElement | null>(null);
+  const setup = useConnectorSetup({
+    profileId,
+    profileName: machine.name,
+    address,
+    paired: model.paired !== null,
+    maintenance: model.paired === null ? model.maintenanceInfo : null,
+    stateName: model.status?.state.name ?? "",
+    linkLost: model.lost,
+    tested: model.tested,
+    kind: kindOfFamily(machine.family),
+    onConfigured: () => {
+      // The first setup made this app the owner: the pairing and the link are read again, and the
+      // focus goes to Test connection, as after a pairing (UX notes section 4).
+      void linkStore.reread(profileId, address).then(() => {
+        model.test();
+        testButton.current?.focus({ preventScroll: true });
+      });
+    },
+  });
+  return (
+    <ConnectorSetup
+      model={setup}
+      fingerprint={model.paired === null ? (model.maintenanceInfo?.fingerprint ?? null) : null}
+      firstRow={firstRow}
+      testButton={testButton}
+    />
   );
 }
 

@@ -27,6 +27,7 @@ const FIXTURES = new URL("../../curvyo-connector-io/tests/fixtures/config/launch
 const settings = (name: string): HostSettings => ({
   network: null,
   advertise: true,
+  spindle: false,
   ...JSON.parse(readFileSync(new URL(`${name}.settings.json`, FIXTURES), "utf8")),
 });
 const golden = (name: string) => readFileSync(new URL(`${name}.toml`, FIXTURES), "utf8");

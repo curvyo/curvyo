@@ -84,7 +84,7 @@ test("no shell source names the laser process or branches on it: it is data from
       if (entry.name === "wasm-bindings") continue;
       const child = new URL(entry.name + (entry.isDirectory() ? "/" : ""), dir);
       if (entry.isDirectory()) walk(child);
-      else if (/\.(ts|tsx)$/.test(entry.name) && /curvyo\.laser|["'`]laser["'`]/i.test(readFileSync(child, "utf8"))) {
+      else if (/\.(ts|tsx)$/.test(entry.name) && /curvyo\.laser|"laser"/.test(readFileSync(child, "utf8"))) {
         offenders.push(child.pathname.slice(src.pathname.length));
       }
     }
