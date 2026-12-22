@@ -115,11 +115,17 @@ async function session(profile: string) {
     await sleep(400);
   };
   const clickSel = async (sel: string) => {
-    const c = JSON.parse(
-      (await evaluate(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return 'null';
-        e.scrollIntoView({ block: 'center' });
-        const b = e.getBoundingClientRect(); return JSON.stringify([b.x + b.width / 2, b.y + b.height / 2]); })()`)) as string,
-    ) as [number, number] | null;
+    // The app is up when its import button is, but the tab strip and bars can follow a moment later on a busy machine:
+    // wait up to 10 s for the element before saying it is missing.
+    let c: [number, number] | null = null;
+    for (let tries = 0; tries < 50 && !c; tries++) {
+      c = JSON.parse(
+        (await evaluate(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return 'null';
+          e.scrollIntoView({ block: 'center' });
+          const b = e.getBoundingClientRect(); return JSON.stringify([b.x + b.width / 2, b.y + b.height / 2]); })()`)) as string,
+      ) as [number, number] | null;
+      if (!c) await sleep(200);
+    }
     assert.ok(c, `${sel} is on the page`);
     await click(c[0], c[1]);
   };
