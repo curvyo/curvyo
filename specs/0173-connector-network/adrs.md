@@ -16,8 +16,8 @@ and 5, and Consequences follow the same change.
   unchanged. Discovery is only a hint in front of them. §9 "sends nothing" gains the LAN
   announcement, on by default and off with `advertise = false` (ADR 0112 Consequences).
 - [ADR 0071](../../docs/adr/0071-connector-api-ctl-and-maintenance-mode.md): the `connector.toml`
-  rules, `GetConfig`/`ApplyConfig` and maintenance mode. Maintenance mode does not advertise
-  (criterion 20).
+  rules, `GetConfig`/`ApplyConfig` and maintenance mode. Maintenance mode advertises
+  `setup=open` (criterion 20 as changed by Frage jf5e A, 2026-12-22).
 - [ADR 0107](../../docs/adr/0107-desktop-app-starts-a-local-connector.md): the keys the app owns.
   Its launch settings gain the network machine (NT5).
 - `specs/0127-connector-grbl-serial` (G2 to G15: identify, the loss watchdog, the retry),

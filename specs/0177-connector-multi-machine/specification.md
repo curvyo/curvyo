@@ -82,6 +82,7 @@ Slice 3
 33. Given `curvyoctl status` on a connector with several machines and no `--machine`, then it prints all machines (criterion 22); other commands refuse with criterion 4's message.
 34. Given a connector with several machines, then it advertises one mDNS service (`_curvyo-conn._tcp`), not one per machine.
 35. Given Frage 554 answered A, then the TXT record stays `name`, `proto` (now 2) and `txtvers`; no machine count, name, kind or port (the strict minimum of `0173` stays).
+    - *2026-12-22: Frage jf5e A (`specs/crx6-connector-three-ways` slice 4) adds the key `setup=open` in maintenance mode only; no machine detail is added, and with several machines a fresh connector still announces once (criterion 34).*
 36. Given Find connectors, then a discovered connector with several machines shows once; after adding it, its machines come from the paired connection, not from discovery.
 37. Given `0173`'s Announce switch, then it applies to the connector, not to a machine.
 

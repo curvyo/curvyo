@@ -72,6 +72,7 @@ Slices 1 and 2 are testable without the Discovered list: slice 1 with a hand-wri
 
 - **Service type (architect, ADR 0112):** `_curvyo-conn._tcp` (the longer name exceeds the 15-character service-name limit of RFC 6335), instance name = the connector's `name`, port = its listen port.
 - **TXT records, a strict minimum:** `name=<connector name>`, `proto=<connector protocol version>` and `txtvers=1`. Never a pairing code, key, fingerprint, role, machine make, serial port, host name of the controller, job or status. Any new key needs a spec change.
+  - *2026-12-22 (Frage jf5e, answer A, `specs/crx6-connector-three-ways` slice 4):* one new key, `setup=open`, only while the connector is in maintenance mode; a configured connector keeps exactly `name`, `proto`, `txtvers`.
 - **Linux only in this story:** Avahi over the system D-Bus with the `zbus` crate (customer's decision; a permissive dependency per CLAUDE.md §3, licence checked with `cargo deny`). The connector registers an entry group and removes it on exit.
 - **Without Avahi** (no `avahi-daemon` running, no D-Bus, the service name not owned): the connector never starts a stopped Avahi daemon, so "no Avahi" means "not running". No error, the connector starts and works, and `admin.log` gets one line (`advertise-unavailable: <reason>`) per start. It is not retried in a loop.
 - **Discovery:** the app browses the same service type through the same Avahi interface (desktop app on Linux, slice 3); the browser build cannot browse mDNS and keeps typing the address.
@@ -108,13 +109,16 @@ Slice 2, advertise (Linux) and the Announce switch (app):
 
 12. Given `advertise` true or absent and a fake Avahi on a private D-Bus session bus (a test double of the `org.freedesktop.Avahi.Server` and EntryGroup interfaces, no real daemon), when the connector starts, then exactly one service of type `_curvyo-conn._tcp`, name = `name`, port = the listen port is registered and committed.
 13. Given that service, then its TXT records are exactly `name`, `proto`, `txtvers`; a test fails if another key appears.
+    - *2026-12-22: changed by Frage jf5e A (crx6 slice 4, criteria 20 to 22): in maintenance mode the TXT also carries `setup=open`; in configured mode this criterion stands as written.*
 14. Given the connector exits (SIGINT, `Shutdown`), then the entry group is freed (the fake sees the free call) before exit.
 15. Given a connector whose listen port or name changes (restart), then the new entry replaces the old one; no duplicate.
+    - *2026-12-22: extended by Frage jf5e A (crx6 slice 4): the first Apply is such a change too; with `advertise` on, the `setup=open` record is replaced at once by the configured record, not at the next start.*
 16. Given no D-Bus session or no Avahi name owner (daemon not running), then the connector does not start the daemon (no activation request is made), and the connector starts and serves as without `advertise`, `admin.log` gets one `advertise-unavailable` line with the reason, and there is no error on the terminal at default log level.
 17. Given Avahi disappears while the connector runs (the fake drops the connection), then the connector keeps running, `admin.log` gets one line, and no retry loop starts.
 18. Given `advertise = false`, then nothing is registered and no D-Bus connection is opened (the fake sees no call).
 19. Given a name that Avahi renames on a collision (`name #2`), then the connector keeps its own `name` and only the instance label differs; pairing and `Hello` are unaffected.
 20. Given the connector is in maintenance mode (no `connector.toml`, `0071`), then it does not advertise.
+    - *2026-12-22: replaced by Frage jf5e A (crx6 slice 4): on Linux with advertising on, a connector in maintenance mode does advertise, with `setup=open`, until it is configured or the window closes. Without Avahi it registers nothing (criterion 16); maintenance mode has no off switch, since no `connector.toml` exists there; `advertise = false` speaks of the applied config only.*
 21. Given `curvyoctl get-config`, then `advertise` is shown and set like any other key.
 22. Given a non-Linux build, then the code compiles with advertising absent (no `zbus` linked), and `advertise` (default true) is accepted with one `admin.log` line `advertise-unavailable: not supported on this platform`. (Other platforms are a later story.)
 38. Given Reachable on, then the switch **Announce on the local network** (`RadioTower`, icon look, 28 x 28, right after Reachable, on by default) writes no `advertise` key when on and `advertise = false` when off, in the Start form and in the Copy form.
@@ -128,10 +132,12 @@ Slice 2, added by the architect:
 Slice 3, Discovered list (app; criteria written to default Frage 536 A):
 
 23. Given the desktop app on Linux and two connectors advertising, when the Find connectors list opens (the search runs only while it is open, Frage 537 A), then the Discovered list shows both by name and address; choosing one fills Connector address, closes the list and moves focus to the Code field (or to Test connection when the connector is already paired).
+    - *2026-12-22: extended by Frage jf5e A (crx6 slice 4, criteria 23 and 24): an entry with `setup=open` reads "<address> · not set up yet" and its pick runs Test and focuses the setup form's Name instead.*
 24. Given a connector that is stopped or crashes, then its entry leaves the list within 10 s (on the connector going away, not when its whole computer goes off, which can take up to 75 minutes).
 25. Given no Avahi on the app's computer (no system bus, no Avahi name owner, or Avahi gone during the search), then the list shows "Not available on this computer: <reason>" with the host's fixed reason words (NW11; shown on Linux, M8), and typing an address works as before.
 26. Given the browser build, macOS or Windows, then no Find connectors button and no Discovered list appear, and the connector address field keeps its 228 width (NW7).
 27. Given a discovered entry, then the app shows only its `name` and address; nothing is paired, stored or sent until the customer chooses and confirms the pairing code as today.
+    - *2026-12-22: extended by Frage jf5e A (crx6 criterion 25): and "not set up yet" for a `setup=open` entry; picking it runs Test, which sends only what Test connection sends; nothing is paired or stored before Test and Apply.*
 41. Given the Linux desktop app, then Find connectors (`Radar`, 28 x 28, the connector address field narrows to 196 beside it) toggles the list with Enter or Space, carries `aria-expanded` and `aria-controls`, and shows the pressed look while the list is open.
 42. Given the list is closed, then no search runs. The search starts when the list opens and stops on each of these, one test each: a pick; Escape; Tab out of the list; a second press on Find connectors; a press outside the list and its button (NW9); Collapse all or the machine's body folding; the machine being deleted; leaving the Machines tab; the panel or the window closing; unmount.
 43. Given the list is open, then the webview reads the list every 500 ms (NW10, by polling as the status watcher does); a new entry shows within 1 s of the host seeing it.

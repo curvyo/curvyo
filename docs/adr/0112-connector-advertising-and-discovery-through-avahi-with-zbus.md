@@ -10,6 +10,9 @@ the add flow is open (Frage 537, default A). Extends
 [ADR 0035](0035-machine-connector-protocol.md) (discovery is a hint in front of its pairing and key
 pinning, which do not change) and [ADR 0107](0107-desktop-app-starts-a-local-connector.md)
 (`connector.toml` keys). No new crate, no `format_version` change.
+Amended 2026-12-22 for `specs/crx6-connector-three-ways` slice 4 (Frage jf5e, answered A by the
+customer): a connector in maintenance mode announces itself with TXT `setup=open`; decisions 3, 4, 5
+and 6 change as stated in "Amendment 2026-12-22" at the end.
 
 ## Context
 
@@ -70,7 +73,8 @@ story even if Avahi took it.
    **TXT** holds exactly `txtvers=1`, `proto=<PROTOCOL_VERSION>` and `name=<name>`. `name` carries
    the full name, cut at a character boundary to 250 bytes: 64 four-byte characters would
    otherwise pass the 255-byte string limit. These keys are a published interface: adding a key
-   needs a spec change, and a changed meaning needs `txtvers=2`.
+   needs a spec change, and a changed meaning needs `txtvers=2`. *(2026-12-22: one key `setup=open`
+   in maintenance mode only, `txtvers` stays 1; see the amendment at the end.)*
 4. **Advertising (connector).**
    - **When it runs.** One thread, started only in configured mode with advertising on (the
      default: `advertise` absent or `true`; `advertise = false` turns it off) and a non-loopback
@@ -94,6 +98,9 @@ story even if Avahi took it.
      threads do. The connector joins it for at most 1 s.
    - **Changes.** `name`, `listen` and `advertise` take effect at the next start, as `listen` does
      today.
+   - *2026-12-22: it also runs in maintenance mode while the window is open, and the switch out of
+     maintenance mode and the window close change the record in process; see the amendment at the
+     end.*
 5. **Browsing (app, slice 3).**
    - **Where it runs.** Browsing happens on the host side. The browser build cannot use mDNS and
      shows no list. `curvyo-app` owns a std thread inside `zbus::block_on`, never a Tauri async
@@ -123,7 +130,9 @@ story even if Avahi took it.
    connector. That leads at most to a pairing attempt that needs the code shown on the real
    connector (ADR 0035 §4), or to a key mismatch for a connector that is already paired (trust
    modes and pinning, ADR 0035 §3). The TXT records never carry a code, key, fingerprint, role, owner,
-   machine detail, job or status.
+   machine detail, job or status. *(2026-12-22: except the one mark `setup=open` of a connector in
+   maintenance mode, and a fake row with that mark leads to a first setup without a code; see the
+   amendment at the end.)*
 7. **Tests.**
    - **A private bus.** The tests start a private `dbus-daemon --session --nofork
      --print-address` in a temporary directory. A fake Avahi in the test registers
@@ -161,3 +170,49 @@ story even if Avahi took it.
 - **ADR 0035 §9** ("sends nothing") gains one exception: a LAN announcement of the name and port,
   on by default for a connector that listens beyond this computer, and off with
   `advertise = false`. No data goes beyond the local link.
+
+## Amendment 2026-12-22: a connector that is not set up announces itself (`specs/crx6-connector-three-ways` slice 4)
+
+The customer answered Frage jf5e **A** on 2026-12-22 ("it should announce itself, just then"). This
+replaces accepted `specs/0173` criterion 20 and extends criterion 13. Details and the rejected options
+are in `specs/crx6-connector-three-ways/adrs.md` C16 to C21. There is no new crate, dependency, trait or
+wire message, and `curvyo-dnssd-io` is unchanged.
+
+- **Decision 3 (TXT).** A connector in maintenance mode adds exactly one key, `setup=open`, after the
+  other three. A configured connector keeps exactly `txtvers`, `proto` and `name`. `txtvers` stays 1:
+  this adds a key and changes no existing key's meaning. Readers ignore unknown keys, so an older app
+  lists the row as an ordinary connector. In maintenance mode the instance label and `name` are the
+  host name, as in the maintenance `Welcome` (ADR 0071 decision 2).
+- **Decision 4 (when it runs).**
+  - *Maintenance mode.* It also runs in maintenance mode while the setup window is open. A loopback
+    listen still gets the one `advertise-unavailable` line. `advertise = false` cannot apply there,
+    because there is no file. A fresh connector stays silent only with no Avahi or a loopback
+    `--listen`. A `connector.toml` written by hand before the first start skips maintenance mode, so
+    the record never carries the mark; that connector is silent only with `advertise = false`.
+  - *Changes in process.* The record changes in process, by stopping the old entry group and starting
+    a new one, never two at once:
+    - At the first `ApplyConfig`, the `setup=open` record is withdrawn. The configured record starts
+      at once if the applied config has `advertise` on, under its `name` and the bound port.
+    - At the window's close, the record is only withdrawn.
+  - *Who acts.* The connector's supervisor does this on its existing wake-ups, never under the hub's
+    lock.
+  - *Later changes.* All other changes of `name`, `listen` and `advertise` still take effect at the
+    next start.
+- **Decision 5 (browsing).** `Discovered` gains `setup_open` (`setupOpen` in the webview). A cloud's
+  entry always has it `false`, and so has an entry on this computer (`local`), whose setup is the
+  app's own local form. The app's row reads "<address> · not set up yet", unless the entry speaks
+  another protocol, when only the version detail shows. Its pick runs Test, which sends only what Test
+  connection sends; nothing is paired or stored before Test and Apply (`specs/crx6` criteria 23 to 25).
+- **Decision 6 (trust).**
+  - *What the record says.* TXT now carries one state bit: "this connector waits for its first
+    setup". That is no key, owner, machine detail or job.
+  - *The new risk.* A fake `setup=open` row no longer leads only to "a pairing attempt that needs the
+    code". It leads to a first setup with trust on first use. A maker who applies there makes a
+    stranger's connector theirs.
+  - *The guard.* The fingerprint shown in the setup form, which the maker compares with the
+    connector's console line. The fake row can carry any name, a real host name included, so the
+    name is no guard. This is the same guard, and the same accepted risk, as the man in the
+    middle at setup in ADR 0071 decision 2 (Frage 243 A). The mark lasts at most the 30-minute window.
+- **Consequences, "What appears on the network".** A fresh connector on Linux that listens beyond
+  this computer tells the link, for at most 30 minutes after its start, that it is waiting to be set
+  up, under its host name.

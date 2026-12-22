@@ -1,6 +1,6 @@
 # Connector in three ways: on this PC, on a mini PC, built into the machine, each set up from Curvyo
 
-Status: Done (PR #738; criterion 19 checked on Linux only; Fragen fy9f and jf5e open with defaults)
+Status: In progress (slices 1 to 3: PR #738; criterion 19 checked on Linux only; slice 4 Ready for the build; Frage fy9f open with default)
 Priority: Should
 Origin: Customer, 2026-12-21 (product-owner input, translated): the connector is run in three ways and each must be fully set up from Curvyo. (1) On the normal PC: Curvyo starts it and controls it fully, the whole connector can be set from Curvyo, never a manual start. (2) On a mini PC (NUC, Raspberry Pi) at one or two or three machines: from Curvyo he says "the laser hangs here" and does the settings; "I think today I still have to tell the connector what machine it is; that must go from Curvyo too." (3) Installed directly on a machine (embedded Linux on a mill): the connector can be configured to be exactly this machine; parameters can still be changed, but the machine itself does not change. Why parameters stay editable: he swapped a 10 W laser for a 40 W head and the end stops moved; he wants to set that in Curvyo without going to the machine. Everything marked **(Proposal)** is the product owner's and vetoable at the demo.
 Requirements: extends R-MFG-011 (connector), R-MFG-016 (machine settings). No new requirement id (Proposal).
@@ -23,9 +23,10 @@ What other tools do: LightBurn has no separate connector; OctoPrint and Mainsail
 
 1. **Set up a connector from the app** (way 2 for one machine, and the way-1 form gap).
 2. **A fixed machine** (way 3). Shares the form and the config messages with slice 1.
-3. **Way 1 rest:** the exit status after a crash; the binary ships with the app (waits for a release workflow).
+3. **Way 1 rest:** the exit status after a crash; the binary ships with the app.
+4. **A connector that is not set up announces itself** (Frage jf5e, answer A).
 
-Slices 1 and 2 are Ready. Slice 3's first criterion (18) can be built any time; criterion 19 waits for the release workflow.
+Slices 1 to 4 are Ready. Slice 3's first criterion (18) can be built any time; criterion 19 waits for the release workflow.
 
 ## New operations (one-line meanings, for the customer to veto)
 
@@ -42,7 +43,7 @@ Slices 1 and 2 are Ready. Slice 3's first criterion (18) can be built any time; 
 - A remote Apply sends `listen`, `owner`, locks, addons and inputs back unchanged: an untouched Apply leaves `connector.toml` byte-identical. Listen port, Reachable and Announce are not in the form on another computer (`ux-notes.md` X4).
 - Apply restarts the controller link, not the connector process, as `ApplyConfig` does now. It is refused while a job is held or running **and** while the machine is jogging, framing, focusing or pulsing (the connector's check is extended to these states, because swapping the link mid-move leaves the motion unstopped; ADR 0071 A16).
 - The first setup of a fresh connector uses the maintenance-mode step of ADR 0071 (30 minutes, first applier becomes owner, trust on first use). The app shows the presented fingerprint, so the maker can compare it with the connector's console line; comparing is offered, not forced, as for `curvyoctl` without `--fingerprint`. A key that differs between Test and Apply is refused before anything is sent.
-- A connector in maintenance mode never announces itself (accepted `0173` criterion 20), so it is reached by typed address plus Test, not through Find connectors. Whether it should announce is Frage jf5e.
+- Slices 1 to 3 as built: a connector in maintenance mode does not announce itself (accepted `0173` criterion 20 as it stood), so it is reached by typed address plus Test. Frage jf5e was answered A on 2026-12-22: slice 4 makes it announce itself; the typed address plus Test stays for macOS and Windows, where discovery is absent.
 
 **Criteria.**
 
@@ -51,7 +52,7 @@ Slices 1 and 2 are Ready. Slice 3's first criterion (18) can be built any time; 
 3. Given a changed value and the press of Apply, then the app sends `ApplyConfig` with the whole setup, the connector answers `ConfigApplied`, and the form shows the connector's answer (read back with `GetConfig`), not the typed value; a refusal (`InvalidConfig`) shows the connector's words with the field named, the draft stays, and nothing else changes (recording connector: exactly one `ApplyConfig`). An Apply with no change leaves `connector.toml` byte-identical, including `listen`, `owner`, locks, addons and inputs.
 4. Given Laser or Mill chosen, then `connector.toml` carries `spindle = true` for Mill and no key for Laser, on `grbl-serial` and `grbl-tcp`, by both carriers (file and `ApplyConfig`); the Mill choice is also in the local start form of `0169`, and a golden in `tests/fixtures/` covers both. The browser build's copy text emits `spindle = true` for Mill and matches the goldens.
 5. Given a member, then the form shows name, kind, port and baud as the connector reports them in `Welcome` (nothing when no controller is attached), read-only as text, with "Only an owner changes the connector setup."; no `GetConfig` and no `ApplyConfig` is sent from it.
-6. Given a connector in maintenance mode at a typed address, when Test is pressed, then the block reads "Not set up yet" with the connector's key fingerprint, and the form is shown empty (name and kind preset from the machine) with the ports the connector lists; after Apply the connector is configured, the app is its owner (the token is stored) and the maintenance window is gone (`0128`, ADR 0071 behaviour unchanged; no new way around the key check). "Find connectors" is unchanged (`0173` criterion 20); a missing credential store stops the setup before anything is sent.
+6. Given a connector in maintenance mode at a typed address, when Test is pressed, then the block reads "Not set up yet" with the connector's key fingerprint, and the form is shown empty (name and kind preset from the machine) with the ports the connector lists; after Apply the connector is configured, the app is its owner (the token is stored) and the maintenance window is gone (`0128`, ADR 0071 behaviour unchanged; no new way around the key check). "Find connectors" lists such a connector only from slice 4 on (criteria 20 to 25); a missing credential store stops the setup before anything is sent. When the maintenance answer arrives with the window already closed, the form is read-only, Apply is greyed with "Setup window closed: restart the connector to open it again" and nothing is sent (2026-12-22, `ux-notes.md` X19; no test owed beyond the existing closed-window refusal).
 7. Given a controller kind the form does not edit, then its kind and name are shown read-only with "Set with curvyoctl on this connector"; Apply is not offered for them and an apply never changes their keys, by either carrier.
 8. Given a job held or running on the connector, or the machine jogging, framing, focusing or pulsing, then Apply is greyed beforehand with "A job is running" and the draft stays; given a job started between the press and the answer, then the connector refuses with its own reason, which the form shows, and the typed values stay.
 9. Given the desktop app on a connector it started itself (`0169`), then the form is the local start form: a draft, **Start** writes the file, and the settings apply at the next start, as `0169` criterion 7 says (this stands until Frage fy9f is answered; default B). Given the browser build, then the Connector group shows "Needs the desktop app" as before, there is no browser setup group, and the local start form stays the copy form.
@@ -86,13 +87,39 @@ Slices 1 and 2 are Ready. Slice 3's first criterion (18) can be built any time; 
 
 **Notes of the build (slice 3).** A connector stopped from outside with a clean exit reads "Stopped unexpectedly (exit code 0)": the app only knows it was not stopped by Stop or by closing. The last output line is shown whole, with no cap.
 
+## Slice 4: A connector that is not set up announces itself
+
+**What changes in the demo (Proposal).** On Linux, a fresh connector in maintenance mode (no `connector.toml`, window open) announces itself on the network with the mark `setup=open`. Find connectors lists it as "<address> · not set up yet"; picking it fills the address, runs Test, and focuses the setup form's **Name**. Nothing more than today's maintenance mode is exposed: the same 30-minute window, the same key check (ADR 0071), no other new key in the record. macOS and Windows keep the typed address plus Test (no discovery there; `0173` criteria 22 and 26).
+
+**Meaning (Frage jf5e, answer A, 2026-12-22).** "It should announce itself, just then": the mark `setup=open` says only that this connector is waiting for its first setup. It carries no machine, key, fingerprint or status.
+
+**Meaning decisions (Proposal, vetoable at the demo; architect to confirm in `adrs.md`).**
+- Announced name without `connector.toml`: the host name, as the maintenance-mode Welcome already uses; the port is the listen port the connector opened.
+- The announcement ends when the connector becomes configured (Apply) or when the maintenance window closes, whichever comes first; a stale `setup=open` record must not outlive either.
+- Pick: fills the address and runs Test (it sends nothing else than Test connection sends; nothing is paired or stored before Test and Apply); when Test answers maintenance mode, the form mounts and Name takes focus. When Test answers anything else (paired, configured, unreachable), the usual block shows and `0173` criterion 23's focus applies.
+- The record keeps `txtvers=1` plus the one new key `setup` (settled: `txtvers` stays 1, `adrs.md` C17).
+- There is no off switch in maintenance mode: it has no `connector.toml`, so `advertise` cannot be set there. `advertise = false` speaks of the applied config only: after Apply no new record is registered. (Proposal, 2026-12-22)
+- After the first Apply, when `advertise` is on (true or absent), the configured connector's own record (`name`, `proto`, `txtvers`) is registered at once, not at the next start. (Proposal, 2026-12-22)
+- An entry on this computer (`127.0.0.1:<port>`) never carries the "not set up yet" mark: a connector on this computer is set up by the app's own local form (`0169`), and the row would otherwise be a dead end. (Proposal, 2026-12-22)
+
+**Criteria.**
+
+20. Given Linux, advertising on (`advertise` true or absent) and a connector in maintenance mode with the window open, then exactly one `_curvyo-conn._tcp` service is registered (fake Avahi, no real daemon; with no Avahi, `admin.log` gets one `advertise-unavailable` line as `0173` criterion 16 says) whose TXT is exactly `name`, `proto`, `txtvers` and `setup=open`; a test fails if any other key appears.
+21. Given a configured connector, then its TXT is unchanged from `0173` criterion 13 (`name`, `proto`, `txtvers`; no `setup`).
+22. Given the connector leaves maintenance mode (Apply) or the window closes, then the `setup=open` record is removed (the fake sees the free call) and, when `advertise` is on in the applied config, the configured record (criterion 21) is registered at once; a second record never stands beside it. Maintenance mode has no off switch; `advertise = false` in the applied config registers no new record after Apply, and no Avahi registers nothing (`0173` criterion 16).
+23. Given Find connectors and a discovered entry carrying `setup=open`, then its row reads "<address> · not set up yet" (the name stays the host name); an entry without the mark reads as today. An entry on this computer never carries the mark. When the entry also speaks another protocol, only the version detail shows (`ux-notes.md` X17).
+24. Given such a row, when it is picked, then the address fills, Test runs, the block reads "Not set up yet" with the key fingerprint (criterion 6), and the focus lands on the form's Name; picking a row without the mark keeps `0173` criterion 23 (Code, or Test connection when paired); a row that shows the version detail (X17) picks as a row without the mark.
+25. Given a `setup=open` entry, then the app shows only its name, address and "not set up yet"; nothing is paired or stored before Test and Apply, and a pick sends only what Test connection sends (criterion 24), and no machine detail is exposed beyond today's maintenance mode (the strict minimum of `0173` holds apart from `setup`).
+
+Slice 4 is Ready for the build (the architect's note is written: ADR 0112 decisions 3 and 4, ADR 0071, ADR 7xv5 decision 8, `docs/security/cloud-cryptography-and-data.md`; the UX notes exist, `ux-notes.md` X16 to X19). Linux only; no `format_version` change.
+
 ## Relation to other stories
 
 - **`0177-connector-multi-machine` (Draft):** several machines per connector stays there. This story's slice 1 builds the one-machine form that `0177` slice 2 (add, rename, remove machines) extends; `0177` takes the form over and adds the machine list; `fixed` and `[locks]` move per machine in its format. Way 2 with "one or 2-3 machines" is whole only when both are built. Note: `0177` names "config format 4"; the connector's `CONFIG_FORMAT` is already 9 (`curvyo-connector-core/src/config.rs`) and this story's slice 2 takes 10, so the number there is stale and its architect picks the next level. A dated line is added there.
 - **`bkdk-canonical-machine-interface` (slice 1b) and `cac8-machine-follows-the-controller`:** editable machine parameters at the connector (travel, power, rates) live there; the form must not grow those fields. This story only guarantees that the fixed mark does not freeze them (criteria 12, 15).
 - **`0169-connector-launch`:** this story reopens its form (adds Laser/Mill) and adds the exit status to its criterion 20; "no restart by itself" stays (Frage cw3q, answer B). Frage fy9f may change its criterion 7.
-- **`0173-connector-network`:** discovery is used, not changed; "Not set up yet" appears at Test, not in Find connectors (unless Frage jf5e is answered A).
-- **ADR xw54 (setting locks), ADR 0071 (maintenance mode), ADR 0107 (local connector):** reused, not changed, except the new mark of slice 2 and the extended refusal of slice 1.
+- **`0173-connector-network`:** discovery is used; slice 4 changes its criteria 13, 20, 23 and 27 (Frage jf5e, answer A, 2026-12-22; dated lines added there). "Not set up yet" appears at Test and, from slice 4 on, in Find connectors as "<address> · not set up yet".
+- **ADR xw54 (setting locks), ADR 0071 (maintenance mode), ADR 0107 (local connector):** reused; changed by the new mark of slice 2, the extended refusal of slice 1 and the announcing of maintenance mode of slice 4 (ADR 0071 and 0112 amended).
 
 ## Out of scope
 
@@ -126,6 +153,7 @@ Slices 1 and 2 are Ready. Slice 3's first criterion (18) can be built any time; 
 
 - **Frage b0ym (FIXED-MEANING): B.** The fixed mark freezes name, Laser/Mill, connection (port or address) **and baud**; it is set and lifted only on the connector's computer (`curvyoctl` on the host or the file), never from the app. Machine parameters (travel, power, rates) stay editable from Curvyo; baud is frozen and is not an editable example anywhere. Applied in slice 2 and criteria 11 to 17.
 - **Frage rm5b (PACKAGING): A.** Packages (`.deb`, ARM build, Pi image) come later; until then the connector is installed by hand per `docs/guides/connector-service-linux.md`. Applied in Out of scope and Later.
+- **Frage jf5e (MAINT-DISCOVER): A (2026-12-22).** "It should announce itself, just then." A connector in maintenance mode announces itself with the TXT mark `setup=open`; Find connectors lists it as "<address> · not set up yet" and a pick focuses the form's Name. Changes accepted `0173` criteria 20 and 13 (and by consequence 23 and 27). Default and recommendation were B (built in slices 1 to 3); applied in slice 4 and criteria 20 to 25.
 - **Frage cw3q (CRASH-RESTART): B.** When the local connector crashes, the app shows the reason and a **Start** button only; it does not restart by itself and never resumes a job. Applied in slice 3 and criterion 18; the built behaviour needs no further criteria.
 
 ## Open questions
@@ -136,12 +164,6 @@ Slices 1 and 2 are Ready. Slice 3's first criterion (18) can be built any time; 
 - **C.** An Apply button that writes the file now; the change still applies at the next start. The Copy form goes as in A.
 - Recommendation: **A** (one form behaves one way wherever the connector runs, and a Laser/Mill or port change needs no restart). It changes accepted `0169` behaviour (criterion 7, L3), hence the question.
 - **Default if unanswered: B (keep as built).** Slice 1 is built with B and the Copy form kept (criterion 9) until the customer answers; A or C is then a follow-up on the same form.
-
-**Frage jf5e (MAINT-DISCOVER): Should a fresh connector announce itself?** A connector in maintenance mode (no `connector.toml` yet) does not announce itself today (accepted `0173` criterion 20), so it does not appear under "Find connectors".
-- **A.** It announces itself in maintenance mode with a mark (TXT `setup=open`), so Find connectors lists it as "<address> · not set up yet" and a pick focuses the form's Name. Changes accepted `0173` criteria 20 and 13.
-- **B.** No: the maker types the address and presses Test, which shows "Not set up yet" with the fingerprint (criterion 6). Works on macOS and Windows, where discovery is absent.
-- Recommendation: **B** (the architect's: built in either case, works everywhere, and keeps `0173` unchanged).
-- **Default if unanswered: B.**
 
 ## Decided by the product owner (no question; Proposal, vetoable at the demo)
 
@@ -155,7 +177,7 @@ Slices 1 and 2 are Ready. Slice 3's first criterion (18) can be built any time; 
 
 ## UX notes
 
-See `ux-notes.md` (sections 1 to 12; decisions X1 to X16, vetoable at the demo). The "Setup group" of the earlier draft is the existing "Connector program" group of `0169`, widened.
+See `ux-notes.md` (sections 1 to 12; decisions X1 to X19, vetoable at the demo). The "Setup group" of the earlier draft is the existing "Connector program" group of `0169`, widened.
 
 ## Links
 

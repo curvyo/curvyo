@@ -1,7 +1,8 @@
 # The connector as a service on Linux
 
 `curvyo-connector-server` runs next to the laser as a systemd service and is set up from your own
-computer with `curvyoctl` (`specs/0128-connector-api-and-ctl`, ADR 0071). No shell on the
+computer, in the Curvyo desktop app or with `curvyoctl` (`specs/crx6-connector-three-ways`,
+`specs/0128-connector-api-and-ctl`, ADR 0071). No shell on the
 connector's host is needed after the install. The serial port itself is covered by
 [connector-serial-linux.md](connector-serial-linux.md).
 
@@ -13,6 +14,17 @@ connector's host is needed after the install. The serial port itself is covered 
 2. `systemctl daemon-reload && systemctl enable --now curvyo-connector`.
 3. `journalctl -u curvyo-connector` shows "Maintenance mode until <HH:MM> UTC" and the key
    fingerprint, eight groups of four.
+4. First setup, from the Curvyo desktop app on another computer, within 30 minutes of the
+   connector's start. With `avahi-daemon` running on the connector's host, the fresh connector
+   announces itself under its host name: in the desktop app on Linux, Find connectors lists it as
+   "<address> · not set up yet"; pick it, and the app runs Test connection. On macOS or Windows,
+   or without `avahi-daemon` on the connector's host, type its address and press Test connection.
+   Compare the fingerprint in the form with the journal line, fill the form and press Apply. The
+   connector then announces itself at once under its new name (unless the applied setup says
+   `advertise = false`). A connector on the app's own computer is never listed as "not set up
+   yet"; that computer's connector is set up in the app's local form. After the 30 minutes the row
+   leaves the list and the form is read-only; `systemctl restart curvyo-connector` opens the
+   window again. `curvyoctl` does the same from a shell (below).
 
 The unit runs under `DynamicUser=yes`; its state lives in `/var/lib/curvyo-connector`
 (`StateDirectoryMode=0700`): `connector.toml`, `identity.pem`, `clients.json`, `jobs.log`,

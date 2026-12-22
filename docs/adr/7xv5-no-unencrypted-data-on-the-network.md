@@ -13,6 +13,8 @@ decisions 2 and 11 (plain `ws://` on the LAN, default listen `0.0.0.0:8787`);
 [ADR 0070](0070-connector-through-the-relay.md) decision 8b (built-in relay on a plain LAN
 address); [ADR m3wr](m3wr-connector-through-the-cloud-owner-binding-and-hardening.md) decision 2;
 `specs/0092` UX notes §2.1 (a bare `host:port` means `ws://`). No new crate, no new dependency.
+Amended 2026-12-22 (decision 8, Frage jf5e A of `specs/crx6-connector-three-ways`): a connector in
+maintenance mode adds TXT `setup=open`; see "Amendment 2026-12-22" at the end.
 
 ## Customer's rule, 2026-12-09
 
@@ -242,7 +244,8 @@ TLS cannot be fixed by us (Frage xznn, decided: documented exception, decision 7
    host name), and for a cloud `url` (its public URL); Avahi publishes the host name and its
    addresses anyway. No user, document, job, key, token or machine state. Judgement: addressing
    metadata of the same class as the ARP, DHCP and DNS traffic every host sends, not data in the
-   rule's sense; the residual is a name the maker chose. Frage 535 A stands.
+   rule's sense; the residual is a name the maker chose. Frage 535 A stands. *(2026-12-22: plus
+   TXT `setup=open` for a connector in maintenance mode; see the amendment at the end.)*
 
 ## Consequences
 
@@ -262,3 +265,22 @@ TLS cannot be fixed by us (Frage xznn, decided: documented exception, decision 7
 ## Notes 2026-12-11 (`yccg-cloud` PR a1, architect review)
 
 - Decision 4: The room probe sends `PROBE_PROTOCOL_VERSION` = 3, not `PROTOCOL_VERSION`: its three frames are protocol 3's, and a sans-I/O probe cannot reconnect itself.
+
+## Amendment 2026-12-22: the setup mark in a connector's announcement (decision 8, X2)
+
+The customer answered Frage jf5e **A** on 2026-12-22 (`specs/crx6-connector-three-ways` slice 4): a
+connector in maintenance mode announces itself so Find connectors can list it as "not set up yet".
+- **What is added.** Decision 8's in-clear list gains one TXT key, `setup=open`. A connector carries
+  it only in maintenance mode (no `connector.toml`) and only while its 30-minute setup window is
+  open. In that mode its `name` is the host name.
+- **What is reworded.** "No ... machine state" now reads "no machine state except this one mark".
+  The mark says only that the connector waits for its first setup.
+- **Judgement.** This is addressing metadata of the same class as the rest of X2. It says who answers
+  at this port and whether they are set up. It names no person, document, job, key, token, serial
+  port or controller. Every peer on the link could already learn it by connecting:
+  - `Hello` answers without authentication in maintenance mode (ADR 0071 decision 2);
+  - the TLS key is presented to anyone.
+
+  The setup risk this makes easier to reach is ADR 0071's, with the same guards; see ADR 0112,
+  "Amendment 2026-12-22", decision 6.
+- **Unchanged.** Nothing else in X2 changes.
