@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:f
 import { inflateSync } from "node:zlib";
 import path from "node:path";
 import { test } from "node:test";
+import { startVite, stopVite } from "./browser/vite.ts";
 
 const BROWSER = process.env.CURVYO_E2E_BROWSER;
 const PORT = 5298;
@@ -325,7 +326,7 @@ async function withApp(body: (s: S, reopen: () => Promise<S>) => Promise<void>) 
   const profile = mkdtempSync(path.join(SCRATCH, "profile-"));
   let closeAll: () => Promise<void> = async () => undefined;
   try {
-    vite = spawn("npx", ["vite", "--port", String(PORT), "--strictPort"], { cwd: FRONTEND, stdio: "ignore" });
+    vite = startVite(PORT, FRONTEND);
     await waitFor("vite", async () => ((await fetch(ORIGIN)).ok ? true : null));
     const s = await session(profile);
     closeAll = s.close;
@@ -341,7 +342,7 @@ async function withApp(body: (s: S, reopen: () => Promise<S>) => Promise<void>) 
     await body(s, reopen);
   } finally {
     await closeAll();
-    vite?.kill();
+    await stopVite(vite, PORT);
     rmSync(profile, { recursive: true, force: true });
   }
 }

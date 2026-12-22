@@ -15,6 +15,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { startVite, stopVite } from "./browser/vite.ts";
 
 const BROWSER = process.env.CURVYO_E2E_BROWSER;
 const PORT = 5297;
@@ -161,7 +162,7 @@ type S = Awaited<ReturnType<typeof session>>;
 async function withApp(body: (s: S) => Promise<void>) {
   mkdirSync(SCRATCH, { recursive: true });
   const profile = mkdtempSync(path.join(SCRATCH, "profile-"));
-  const vite = spawn("npx", ["vite", "--port", String(PORT), "--strictPort"], { cwd: FRONTEND, stdio: "ignore" });
+  const vite = startVite(PORT, FRONTEND);
   let s: S | null = null;
   try {
     await waitFor("vite", async () => ((await fetch(ORIGIN)).ok ? true : null));
@@ -169,7 +170,7 @@ async function withApp(body: (s: S) => Promise<void>) {
     await body(s);
   } finally {
     await s?.close();
-    vite.kill();
+    await stopVite(vite, PORT);
     rmSync(profile, { recursive: true, force: true });
   }
 }
