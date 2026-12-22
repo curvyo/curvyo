@@ -278,6 +278,7 @@ pub fn rig_with(use_fifo: bool) -> Rig {
             hook: "jog-input".into(),
             args: vec![2],
         }],
+        fixed: false,
     }
     .with_needed_format();
     let mut first = connect(

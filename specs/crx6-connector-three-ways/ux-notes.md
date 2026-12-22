@@ -119,6 +119,7 @@ Frozen: **Name, Machine kind, Controller (with its port, or host and port), Baud
 - Then the editable rows and the Apply slot as in section 3. An Apply refused with `FixedMachine` (the mark was set on the host while the form was open) reads **"<Field>: fixed to this machine at the connector"** in the failure line; the app reads the setup again, the frozen rows turn to text, and the draft of the other rows stays.
 - **A member** of a fixed connector sees the member view (section 5) and only the member line, as `3q0n` 3.3 does for locks.
 - **This computer's connector with the mark** (`fixed = true` in this computer's file, set by `curvyoctl` here): the Start form shows the same frozen text rows and the lock line; the rest as built. **Architect:** the app's writer must keep the frozen keys and the mark when Start writes the file (criterion 17).
+- 2026-12-21 (slice 2 review): a fixed connector of a family the form does not edit keeps its text rows and "Set with curvyoctl on this connector", without the lock line. When the frozen rows replace the focused control (Machine kind, Controller, Detect ports, or an Apply that no longer has anything to apply), the focus goes to Test connection (this computer: Start/Stop).
 - The mark changes nothing else: no glyph in the Machines tab row, the Settings tab or the strip (Proposal X9; the lock line is the one place it is said).
 
 ## 7. A crashed connector on this computer (slice 2, Frage cw3q B)

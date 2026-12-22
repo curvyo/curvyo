@@ -6,6 +6,8 @@ Origin: Customer (Frage 551 CONNECTOR-MULTI, answered A on 2026-12-06 after `doc
 
 Update 2026-12-21: `specs/crx6-connector-three-ways` slice 1 builds the one-machine Setup form in the app that slice 2 here extends. The "format 4" in this spec is stale: the connector's `CONFIG_FORMAT` is already 9, so the architect picks the next level.
 
+Update 2026-12-21 (crx6 slice 2): the connector config format is 10 since crx6 slice 2 (the `fixed` mark), so 0177 takes 11; `fixed` then moves per machine.
+
 ## User value
 
 As a maker with a laser, a plotter and an embroidery machine on one workshop PC I want one connector for the whole computer, so that I pair once, see all my machines and run jobs on several of them at the same time (`R-MFG-011`, `specs/0064-machine-connector/`).

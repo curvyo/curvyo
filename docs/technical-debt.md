@@ -18,6 +18,27 @@ released and Continue job offers the cause "Cannot rebuild the state before line
 GRBL included, is not affected). Resolution: bkdk's canonical interpreter replaces `modal`, or the scoped rebuild learns the
 retract and the cycle state.
 
+## `curvyo-app/src/connector.rs` is over 1000 lines (`specs/crx6` slice 1, CLAUDE.md §5, 2026-12-21)
+
+The file was 971 lines on `main` before crx6 and is 1039 now; §5 says ~500. The cut: the pairing and Test commands go into
+`connector_pairing.rs`, the watch block into `connector_watch.rs`, and the tests into a `#[path]` file; no behaviour changes.
+**Resolution:** a `refactorer` chore after the crx6 slices, not inside a story PR.
+
+## `curvyo-app/src/connector_local_run.rs` (505 lines) and `connector_setup.rs` (532 lines) are over ~500 (`specs/crx6` slice 2, CLAUDE.md §5, 2026-12-21)
+
+Both grew by the fixed-machine checks of slice 2; no cheap behaviour-preserving move brought them under ~500 inside the slice
+(`curvyo-connector-io/src/hub/setup.rs` was split: `hub/change_rules.rs`). The cut: the start-time checks of `connector_local_run.rs`
+and the view builders of `connector_setup.rs` go into sibling modules; no behaviour changes.
+**Resolution:** a `refactorer` chore after the crx6 slices, with `connector.rs` above.
+
+## A failed token save after a first setup leaves a connector owned by a token nobody holds (`specs/crx6` slice 1, ADR 0071, 2026-12-21)
+
+The token comes back once, with `ConfigApplied`, and the first applier becomes owner. When storing it fails after the apply
+(credential store gone, disk full), the connector has an owner and no client holds the token. The same gap is in `curvyoctl`,
+whose store is opened before it sends but can still fail on write. The app now says so instead of calling the setup done.
+**Resolution:** a reset at the connector's host (`curvyoctl reset` there), or a two-step setup in which the connector confirms the token before the owner takes effect (an ADR 0071
+change, a customer decision).
+
 ## The Machine pane's Settings tab is slice 1 only (`specs/3q0n` slice 1, ADR fv64 and me2y, 2026-12-13)
 
 Accepted gaps: (1) `curvyoctl settings` names the connector with `--connector <name>` (the other
