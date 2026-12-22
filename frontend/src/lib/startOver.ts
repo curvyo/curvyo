@@ -6,6 +6,7 @@
 // `tests/startOver.test.ts` covers it without a bundler.
 
 import { type ActAlert, type ActReturn, alertOfReturn } from "./freshActs.ts";
+import type { DeviceTab } from "./restoreSteps.ts";
 
 /** What `GET /api/account` says of the account's old cloud space: no names, no room ids. */
 export interface OldSpace {
@@ -54,30 +55,36 @@ export interface ReturnFacts {
   signedIn: boolean;
   /** This browser holds a device group (a removed one is none). */
   holdsGroup: boolean;
+  /** Whether this tab is the browser's device: no other tab founds (criterion 39). */
+  deviceTab: DeviceTab;
   /** The account's current group room: `null` none, `undefined` unknown. */
   linkedGroup: string | null | undefined;
   /** The account's old cloud space as `GET /api/account` now says. */
   old: OldSpace | null | undefined;
 }
 
-/** What a return asks of the page: an alert, and whether the continuation runs by itself. */
+/** What a return asks of the page: an alert, and whether it asks the cloud to confirm the act or
+ * says that another tab is the device. */
 export interface ReturnStep {
   alert: ActAlert | null;
-  found: boolean;
+  step: "ask" | "other-tab" | "none";
 }
 
-/** `done` founds the new group only if this browser still holds none and the account still has
- * no current group (another tab may have done it); `deleted` while the account still names an old
+/** `done` never founds by itself: anyone can write that address. It asks the cloud whether this
+ * session confirmed the act (`readConfirmed`), and only where a founding could follow: this tab is
+ * the device, this browser holds no group, and the account has an old space and no current group
+ * (another tab may have done it). In a tab that is not the device it says so instead. `deleted` while the account still names an old
  * space did not delete everything: the same sentence as `failed`. */
 export function returnStep(back: ActReturn, facts: ReturnFacts): ReturnStep {
   const hasOld = facts.old !== null && facts.old !== undefined;
   if (back.act === "start-over" && back.outcome === "done") {
-    return { alert: null, found: facts.signedIn && !facts.holdsGroup && facts.linkedGroup === null };
+    const could = facts.signedIn && !facts.holdsGroup && facts.deviceTab !== "pending" && facts.linkedGroup === null && hasOld;
+    return { alert: null, step: !could ? "none" : facts.deviceTab === "mine" ? "ask" : "other-tab" };
   }
   if (back.act === "delete-old" && back.outcome === "deleted") {
-    return { alert: facts.signedIn && hasOld ? { kind: "failed" } : null, found: false };
+    return { alert: facts.signedIn && hasOld ? { kind: "failed" } : null, step: "none" };
   }
-  return { alert: alertOfReturn(back, hasOld), found: false };
+  return { alert: alertOfReturn(back, hasOld), step: "none" };
 }
 
 /** What decides which of the three controls shows. */

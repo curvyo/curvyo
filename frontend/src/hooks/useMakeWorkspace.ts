@@ -14,8 +14,6 @@ import { workspace_open_refusal } from "@/wasm-bindings/curvyo_editor_wasm.js";
 export interface MakeWorkspaceApi {
   /** A saved file is open outside any workspace on the desktop: the button is offered. */
   offered: boolean;
-  /** The browser, which makes no workspaces: only the line says so. */
-  browser: boolean;
   /** The folder the inline confirm names, while it is shown. */
   folder: string | null;
   /** The file's name the confirm says moves. */
@@ -60,7 +58,6 @@ export function useMakeWorkspace(project: ProjectApi, workspace: WorkspaceApi): 
 
   return {
     offered,
-    browser: !isTauri,
     folder,
     fileName: project.info.fileName ?? "",
     failure,

@@ -139,12 +139,15 @@ export function JoinEntry({
   workspace,
   devices,
   server,
+  held = "",
 }: {
   collab: CollaborationApi;
   /** The desktop's workspace join; absent in the browser. */
   workspace?: WorkspaceSyncApi;
   devices?: DevicesApi;
   server: string;
+  /** Why the entry waits: a founding runs ("Starting..."), which a Join would end half way; or `""`. */
+  held?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
@@ -189,18 +192,19 @@ export function JoinEntry({
           ? sharing_word("desktop-link")
           : (workspace?.joinFolder.refusal ?? "");
   // A tab without the device lock joins nothing: the other tab is the device (c1 UX pass 6, N27).
-  const tabReason = devices?.tabReason ?? "";
-  if (!open && !busy && !pairing && phase !== "refused") {
+  const waitReason = held || (devices?.tabReason ?? "");
+  // While held an open field closes too, with Connect; what was typed is kept.
+  if (held !== "" || (!open && !busy && !pairing && phase !== "refused")) {
     return (
       <Button
         icon={LogIn}
         data-join-open=""
         className="w-full"
-        aria-disabled={tabReason !== "" || undefined}
-        aria-description={tabReason || undefined}
-        tooltip={tabReason || undefined}
+        aria-disabled={waitReason !== "" || undefined}
+        aria-description={waitReason || undefined}
+        tooltip={waitReason || undefined}
         onClick={() => {
-          if (tabReason === "") {
+          if (waitReason === "") {
             setOpen(true);
           }
         }}

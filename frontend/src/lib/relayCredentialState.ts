@@ -5,6 +5,7 @@
 
 import { type Prepared, RelayCredentials, TICKET_BODY, TICKET_PATH, readTicket } from "@/lib/relayCredential";
 import type { HostRaw } from "@/lib/accountApp";
+import { FoundingLink } from "@/lib/foundingLink";
 import { readFlag } from "@/lib/account";
 import type { SessionWatch, SyncSessionPort } from "@/lib/syncTransport";
 import { wasmReady } from "@/lib/editorSession";
@@ -76,6 +77,9 @@ export const relayCredentials = new RelayCredentials({
   },
 });
 
+/** Which account the `Link` of a founding may go to. */
+export const foundingLink = new FoundingLink();
+
 /** What a transport reads of the session to reconnect once when it changes (M3). */
 export const sessionWatch: SessionWatch = {
   stateFor: (address) => relayCredentials.sessionFor(address),
@@ -109,11 +113,12 @@ export async function prepareGroup(session: SyncSessionPort, address: string): P
   if (prepared === "retry") {
     return false;
   }
+  foundingLink.opens(session, prepared.account);
   (session as unknown as WasmDeviceGroup).sync_prepare(
     prepared.who,
     prepared.account,
     prepared.ticket,
-    prepared.linkGroup ? "group" : "",
+    prepared.linkGroup && foundingLink.mayLink(session) ? "group" : "",
   );
   return true;
 }

@@ -31,6 +31,8 @@ export interface StartOverTexts {
   startEmpty: string;
   startEmptyTooltip: string;
   starting: string;
+  /** A return that came to a tab which is not the browser's device. */
+  otherTab: string;
   oldSpace: string;
   deleteOldSpace: string;
   deleteOldFailed: string;

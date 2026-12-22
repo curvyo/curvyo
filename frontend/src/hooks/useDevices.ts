@@ -25,6 +25,8 @@ import {
   type FirstSyncAnswer,
   type LibrarySyncView,
 } from "@/lib/librarySyncView";
+import { pairFounds } from "@/lib/founding";
+import { type DueWrites, NOTHING_DUE, mayRevive, writeGroup } from "@/lib/groupWrites";
 import { openRoomNow, setGroupWorkspaces } from "@/lib/backgroundWorkspace";
 import { AccessAsk } from "@/lib/accessAsk";
 import { flushMaterialWrites } from "@/lib/materialsFile";
@@ -37,11 +39,11 @@ import { mintPeerId, wasmLoaded, wasmReady } from "@/lib/editorSession";
 import { addressTexts, useAddressChange } from "@/hooks/useAddressChange";
 import { startGroup } from "@/lib/groupStart";
 import { type DeviceTab, type RestoreJoin, deviceTabOnAnswer, deviceTabRule, quietRefusal, quietSavedView, restoreJoinStep, tabGroupView } from "@/lib/restoreSteps";
-import { prepareGroup, relayCredentials, sessionWatch } from "@/lib/relayCredentialState";
+import { foundingLink, prepareGroup, relayCredentials, sessionWatch } from "@/lib/relayCredentialState";
 import { relaySocketFor } from "@/lib/relaySocket";
 import { SyncTransport, type SyncSessionPort } from "@/lib/syncTransport";
 import { onStorageFull, workspaceNames } from "@/platform/browserWorkspaces";
-import { invoke, isTauri } from "@/platform/host";
+import { invoke, isTauri, removeBrowserRoomKeys } from "@/platform/host";
 import {
   WasmDeviceGroup,
   WasmPairing,
@@ -172,6 +174,8 @@ export function useDevices(
     syncRef.current = editor.sync;
   });
   const groupRef = useRef<WasmDeviceGroup | null>(null);
+  /** The group Start in this browser has not finished, or drops again (`useGroupFounding`). */
+  const hiddenRef = useRef<WasmDeviceGroup | null>(null);
   const pairingRef = useRef<WasmPairing | null>(null);
   const groupTransport = useRef<SyncTransport | null>(null);
   const pairTransport = useRef<SyncTransport | null>(null);
@@ -301,8 +305,10 @@ export function useDevices(
     return keys ? fromHex(keys.identity) : null;
   }, []);
 
-  /** It is known whether this browser is in a device group (or in none): Start over's `done` waits. */
+  /** It is known whether this browser is in a device group (or in none): a founding's `done` waits. */
   const [groupKnown, setGroupKnown] = useState(false);
+  /** The same for a tab without the device lock, which only reads the saved group. */
+  const [savedKnown, setSavedKnown] = useState(false);
   const attachGroup = useCallback((group: WasmDeviceGroup | null) => {
     const old = groupRef.current;
     groupRef.current = group;
@@ -345,56 +351,55 @@ export function useDevices(
   const fontSync = useFontSync(editor, libraryView, groupRef, showNotice, readLibrary);
   const pumpFonts = fontSync.pump;
 
-  /** What a failed write left unwritten, for the next `persist` of the same group: the taken keys
+  /** What a failed write left to store, for the next `persist` of the same group: the taken keys
    * and files are not offered again by the group. */
-  const unwrittenRef = useRef<{ group: WasmDeviceGroup; keys: string; files: string } | null>(null);
+  const unwrittenRef = useRef<{ group: WasmDeviceGroup; due: DueWrites } | null>(null);
 
-  /** Writes the group's files and keys when they changed; `false` when a write failed (the data is
-   * held and written again by the next call). */
+  /** Writes the group's keys and files when they changed (`lib/groupWrites.ts`); `false` when a
+   * write failed (the data stays due and is written by the next call). */
   const persistNow = useCallback(async (group: WasmDeviceGroup): Promise<boolean> => {
     // Let go while it waited its turn (a failed restore drops its group): nothing is written for it.
     if (groupRef.current !== group) {
       return true;
     }
-    const held = unwrittenRef.current?.group === group ? unwrittenRef.current : null;
-    const keys = group.take_key_update() || held?.keys || "";
-    let keysFailed = "";
-    if (keys) {
-      const written = await invoke("write_document_keys", { room: group.room(), keys: JSON.parse(keys) as [number, string][] }).then(
+    const written = (write: Promise<unknown>) =>
+      write.then(
         () => true,
         () => false,
       );
-      keysFailed = written ? "" : keys;
-    }
-    // The group may have been let go (removed, left) and freed while the keys were written.
-    if (groupRef.current !== group) {
-      return true;
-    }
-    const files = group.take_files_json(foldersDirtyRef.current) || held?.files || "";
-    let filesFailed = "";
-    if (files) {
-      foldersDirtyRef.current = false;
-      const parsed = JSON.parse(files) as { keyring_log: number[]; list: number[]; library: number[]; server_seq: number; synced_version: string };
-      const record = recordRef.current;
-      const payload: GroupPayload = {
-        server: record.server,
-        room: group.room(),
-        server_seq: parsed.server_seq,
-        synced_version: parsed.synced_version,
-        synced_folder: record.syncedFolder,
-        folders: record.folders,
-        keyring_log: parsed.keyring_log,
-        list: parsed.list,
-        library: parsed.library,
-      };
-      const written = await invoke("write_device_group", { group: payload }).then(
-        () => true,
-        () => false,
-      );
-      filesFailed = written ? "" : files;
-    }
-    unwrittenRef.current = keysFailed || filesFailed ? { group, keys: keysFailed, files: filesFailed } : held ? null : unwrittenRef.current;
-    return keysFailed === "" && filesFailed === "";
+    const kept = unwrittenRef.current;
+    const { stored, due } = await writeGroup(kept?.group === group ? kept.due : NOTHING_DUE, {
+      takeKeys: () => group.take_key_update(),
+      takeFiles: () => {
+        const files = group.take_files_json(foldersDirtyRef.current);
+        if (files !== "") {
+          foldersDirtyRef.current = false;
+        }
+        return files;
+      },
+      writeKeys: (keys) => written(invoke("write_document_keys", { room: group.room(), keys: JSON.parse(keys) as [number, string][] })),
+      writeFiles: (files) => {
+        const parsed = JSON.parse(files) as { keyring_log: number[]; list: number[]; library: number[]; server_seq: number; synced_version: string };
+        const record = recordRef.current;
+        const payload: GroupPayload = {
+          server: record.server,
+          room: group.room(),
+          server_seq: parsed.server_seq,
+          synced_version: parsed.synced_version,
+          synced_folder: record.syncedFolder,
+          folders: record.folders,
+          keyring_log: parsed.keyring_log,
+          list: parsed.list,
+          library: parsed.library,
+        };
+        return written(invoke("write_device_group", { group: payload }));
+      },
+      // It may have been let go (removed, left) and freed while the keys were written.
+      held: () => groupRef.current === group,
+      withoutKeys: hiddenRef.current === group ? "withhold" : "store",
+    });
+    unwrittenRef.current = due.keys !== "" || due.files !== "" ? { group, due } : null;
+    return stored;
   }, []);
 
   /** The writes of every group, one after the other: a failed restore waits for the ones in flight
@@ -563,6 +568,7 @@ export function useDevices(
       if (started.kind !== "group") {
         if (started.kind === "none") {
           setOtherView(null);
+          setSavedKnown(true);
         }
         return;
       }
@@ -570,6 +576,7 @@ export function useDevices(
         const shown = JSON.parse(started.group.view_json(-new Date().getTimezoneOffset(), "[]")) as DevicesView;
         if (!cancelled) {
           setOtherView({ view: shown, server });
+          setSavedKnown(true);
         }
       } finally {
         started.group.free();
@@ -594,16 +601,21 @@ export function useDevices(
   /** "Link to my account" for this device's group: `""` when it was asked (the answer arrives
    * as `linkOutcome`), else why not. The next connections of the group carry the `Link` until
    * the relay answered, so an answer that waited for a ticketed connection still comes. */
-  const linkGroup = useCallback((): string => {
+  const linkGroup = useCallback((founding = false): string => {
     const group = groupRef.current;
     if (!group) {
       return "ended";
     }
+    foundingLink.bind(founding ? group : null);
     relayCredentials.wantGroupLink(true);
     linkPendingRef.current = true;
     // A connection opened without a ticket under the other session state reconnects first
     // instead of the Link waiting for the timeout (M3).
     groupTransport.current?.sessionChanged();
+    if (!foundingLink.mayLink(group)) {
+      // Another person's connection: the Link waits for one of the founder.
+      return "";
+    }
     const answer = group.link_to_account();
     if (answer !== "") {
       linkPendingRef.current = false;
@@ -616,10 +628,14 @@ export function useDevices(
    * the refusal and cannot be asked again. */
   const reviveGroup = useCallback(async () => {
     const old = groupRef.current;
-    if (!old) {
+    if (!old || hiddenRef.current === old) {
       return;
     }
     await persist(old);
+    if (unwrittenRef.current?.group === old && !mayRevive(unwrittenRef.current.due)) {
+      // The next ask tries again.
+      return;
+    }
     const saved = await invoke<GroupPayload | null>("read_device_group").catch(() => null);
     if (!saved || groupRef.current !== old) {
       return;
@@ -812,7 +828,7 @@ export function useDevices(
           if (group.removed()) {
             setRemovedShown(true);
           }
-          if (group.deleted() && !deletedNoticeRef.current) {
+          if (group.deleted() && !deletedNoticeRef.current && hiddenRef.current !== group) {
             // The cloud deleted the group's room with its account (ux-notes 7.5): the same
             // words once as a canvas alert; the block keeps them until OK.
             deletedNoticeRef.current = true;
@@ -873,7 +889,11 @@ export function useDevices(
           void flushCncToolWrites(session, syncRef.current);
         }
         pumpFonts(group, libraryAnswerRef.current === "yes");
-        void persist(group);
+        if (hiddenRef.current !== group) {
+          // A group Start in this browser has not finished is stored by its founding alone: a cut
+          // before that leaves nothing here (`specs/yccg-cloud` ux-notes 19.3).
+          void persist(group);
+        }
         reconcileOpen();
         syncedRef.current.slow();
         // The cloud refused this device: it asks again at focus and every ten minutes.
@@ -1095,7 +1115,15 @@ export function useDevices(
     [joinRestored],
   );
 
-  const { foundGroup } = useGroupFounding({
+  const forgetGroup = useCallback(async (room: string) => {
+    const run = writesRef.current.then(async () => {
+      await invoke("remove_device_group").catch(() => undefined);
+      await removeBrowserRoomKeys(room).catch(() => undefined);
+    });
+    writesRef.current = run;
+    await run;
+  }, []);
+  const { foundGroup, dropFounded, letGoHidden, hiding } = useGroupFounding({
     deviceTab: deviceTabRef,
     group: groupRef,
     record: recordRef,
@@ -1106,6 +1134,8 @@ export function useDevices(
     attachGroup,
     askPersist,
     persist,
+    forget: forgetGroup,
+    hidden: hiddenRef,
   });
 
   const linkBackups = useCallback((again: boolean) => {
@@ -1125,6 +1155,14 @@ export function useDevices(
     }
     void (async () => {
       if (deviceTabRef.current !== "mine") {
+        return;
+      }
+      const founds = pairFounds({
+        desktop: isTauri,
+        group: groupRef.current !== null,
+        hidden: groupRef.current !== null && hiddenRef.current === groupRef.current,
+      });
+      if (founds === "refuse") {
         return;
       }
       const id = await identity();
@@ -1486,14 +1524,19 @@ export function useDevices(
   const shown = drawn && removedShown ? { ...drawn, removed: true } : drawn;
   const plainShown = plainDevicesView(shown, address.groupPlain !== "", address.plainWorkspaceIds, addressTexts().mustChangeShort);
   return {
-    view: removedShown && !view
+    view: hiding
+      ? null
+      : removedShown && !view
       ? { room: "", online: false, removed: true, rows: [], count: "", workspaces: [] }
       : plainShown,
     pairing,
     deviceName,
     setDeviceName,
     addDevice,
-    joinDevices,
+    joinDevices: (code) => {
+      letGoHidden();
+      joinDevices(code);
+    },
     pair,
     cancelPairing,
     closePairing,
@@ -1537,8 +1580,8 @@ export function useDevices(
     library,
     restoreGroup,
     cloud: {
-      server: recordRef.current.server || (deviceTab === "other" ? (otherView?.server ?? "") : ""),
-      group: () => groupRef.current,
+      server: (hiding ? "" : recordRef.current.server) || (deviceTab === "other" ? (otherView?.server ?? "") : ""),
+      group: () => (hiding ? null : groupRef.current),
       keys: (room) => refs.current.collab.deviceKeys(room, () => undefined),
       label: () => refs.current.collab.name,
       newWorkspaceBlock: (otherTab, signedIn) => groupRef.current?.new_workspace_block(otherTab, signedIn) ?? "",
@@ -1554,10 +1597,18 @@ export function useDevices(
     },
     joining,
     startGroup: foundGroup,
-    groupKnown,
+    dropFounded,
+    letGoHidden,
+    groupKnown: deviceTab === "mine" ? groupKnown : deviceTab === "other" && savedKnown,
     linkBackups,
     recovery,
-    restore,
+    restore: {
+      ...restore,
+      open: (where) => {
+        letGoHidden();
+        restore.open(where);
+      },
+    },
     address,
   };
 }

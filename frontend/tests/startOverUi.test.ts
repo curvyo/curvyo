@@ -174,3 +174,11 @@ test("a Start over outcome is one alert under the Restore area; nothing shows wi
   assert.ok(!plain.includes("Start with an empty cloud space"));
   assert.ok(!plain.includes('role="alert"'));
 });
+
+test("M1: Start over's line in another tab does not say that nothing changed: the old space is set aside by then", async () => {
+  const { startOverTexts } = (await server.ssrLoadModule("/src/lib/startOverText.ts")) as { startOverTexts: () => { otherTab: string } };
+  const line = startOverTexts().otherTab;
+  assert.equal(line, "This device is open in another tab. Close the other tab, then try again.");
+  const html = await block(api({ continuation: true, old: OLD, oldRow: true, notStarted: line }));
+  assert.ok(html.indexOf("data-start-empty") < html.indexOf(line) && html.indexOf(line) < html.indexOf("Old cloud space"));
+});

@@ -13,6 +13,7 @@ import { regrouped } from "@/lib/recoveryCodeField";
 import { wasmLoaded } from "@/lib/editorSession";
 import {
   type MakeForm,
+  type MakePlace,
   endSave,
   escapeMake,
   makeReason,
@@ -54,7 +55,8 @@ export interface RecoveryApi {
   alert: string;
   /** Leave could not remove the code, as a line under the own row; `""` when none. */
   leaveAlert: string;
-  open: () => void;
+  /** Opens the form in My devices or in the Account block; `false` when it cannot open now. */
+  open: (where?: MakePlace) => boolean;
   cancel: () => void;
   next: () => void;
   back: () => void;
@@ -127,19 +129,20 @@ export function useRecoveryCode(deps: {
       )
       : recovery_code_text("not-connected");
 
-  const open = useCallback(() => {
+  const open = useCallback((where: MakePlace = "devices"): boolean => {
     const g = group();
     if (!g || reason !== "" || formRef.current || g.recovery_refusal() !== "") {
-      return;
+      return false;
     }
     makeRef.current?.free();
     const made = WasmRecoveryMake.open(g, random(16));
     if (!made) {
-      return;
+      return false;
     }
     makeRef.current = made;
     setAlert("");
-    setForm(openMake(made.grouped(), made.replaces()));
+    setForm(openMake(made.grouped(), made.replaces(), where));
+    return true;
   }, [group, reason]);
 
   const deleteQueued = useCallback(async (g: WasmDeviceGroup) => {

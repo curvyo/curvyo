@@ -8,7 +8,9 @@ import type { CopyDecision, OfferedWorkspace } from "@/hooks/useSyncedWorkspaces
 import type { AccessView, GraceView } from "@/lib/cloudAccess";
 import type { LibrarySyncView } from "@/lib/librarySyncView";
 import type { DeviceTab, RestoreJoin } from "@/lib/restoreSteps";
+import type { Dropped } from "@/lib/dropFounded";
 import type { FoundResult } from "@/lib/founding";
+import type { FoundingAct } from "@/lib/freshActs";
 import type { FontFamily } from "@/lib/textText";
 import { foreignParticipants, syncedDeviceCount } from "@/lib/recoveryCode";
 import { devices_synced_header } from "@/wasm-bindings/curvyo_editor_wasm.js";
@@ -214,12 +216,19 @@ export interface DevicesApi {
   /** Reconnects every link of the group and the synced workspaces at once (Try again). */
   retryNow: () => void;
   /** "Link to my account" for this device's group: `""` when asked (the answer is
-   * `linkOutcome`), else why not (`not-admin`, `not-member`, `ended`). */
-  linkGroup: () => string;
-  /** Founds this browser's new group at Start over and waits for its first connection and its stored
-   * keys; the `Link` follows (`specs/yccg-cloud` ux-notes 17.7). */
-  startGroup: () => Promise<FoundResult>;
-  /** It is known whether this browser is in a group (the saved one was read, or there is none). */
+   * `linkOutcome`), else why not (`not-admin`, `not-member`, `ended`). A founding's Link goes
+   * only with the account that opened the group's first connection (`lib/foundingLink.ts`). */
+  linkGroup: (founding?: boolean) => string;
+  /** Founds this browser's new group (Start over, Start in this browser) and waits for its first
+   * connection and its stored keys; the `Link` follows (`specs/yccg-cloud` ux-notes 17.7, 19.3). */
+  startGroup: (act: FoundingAct) => Promise<FoundResult>;
+  /** The founding's `Link` was refused with `word`: the group this page just made is dropped with
+   * its empty room when it lost the race (criterion 133 e); any other group is refused. */
+  dropFounded: (word: string) => Promise<Dropped>;
+  /** Lets go of the group a Start in this browser made and has not finished; nothing without one. */
+  letGoHidden: () => void;
+  /** It is known whether this browser is in a group (the saved one was read, or there is none). A
+   * group Start in this browser has not finished is none (`view` is `null` meanwhile). */
   groupKnown: boolean;
   /** The relay's answer to the last `linkGroup` (`done`, `linked-room`, `linked-account`,
    * `store`); `id` counts up so the same word twice is two answers. */

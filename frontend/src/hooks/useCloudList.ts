@@ -25,6 +25,7 @@ import {
   sections as sectionsFor,
   unlisted,
 } from "@/lib/cloudList";
+import { noGroupReason } from "@/lib/startHere";
 import { wasmLoaded } from "@/lib/wasmState";
 import { invoke, isTauri } from "@/platform/host";
 import {
@@ -80,6 +81,9 @@ export interface CloudListDeps {
   /** The open project is a document of a workspace. */
   projectInWorkspace: boolean;
   signedIn: boolean;
+  /** "Press Start in this browser ..." or "Press Restore my devices ..." while the Account block
+   * shows that control, else `""`. */
+  startFirst: string;
 }
 
 /** Whether a cloud is configured at all: a group, or a Server of the page (criterion 62); on the
@@ -245,7 +249,7 @@ export function useCloudList(deps: CloudListDeps): CloudListApi {
         ? ""
         : newWorkspaceReason({
             inGroup,
-            cannotStart: devices_browser_text("cannot-start"),
+            cannotStart: noGroupReason(deps.startFirst !== "", deps.startFirst, devices_browser_text("cannot-start")),
             block,
             otherTab,
             otherTabText: devices_browser_text("other-tab"),

@@ -21,6 +21,8 @@ import {
   onLinkTick,
   openLink,
 } from "@/lib/linkAccount";
+import { type FoundingAct } from "@/lib/freshActs";
+import { foundingEnd } from "@/lib/founding";
 import { linkDue, linkRunKey } from "@/lib/recoveryCode";
 import { accountGroupRoom } from "@/lib/restoreSteps";
 import { relayCredentials } from "@/lib/relayCredentialState";
@@ -48,6 +50,11 @@ export interface LinkApi {
   cancel: () => void;
   /** Link in the confirm. */
   confirm: () => void;
+  /** The `Link` of a founding got no answer: the row says so, with Try again (ux-notes 19.5). */
+  unanswered: () => void;
+  /** The `Link` of a founding was refused with `word` and its group could not be dropped: the row
+   * says why, as for a lost Start over. */
+  refused: (word: string) => void;
 }
 
 /** Every open or background room session links its room too (the cascade of ux-notes 15.2): sent
@@ -60,7 +67,7 @@ function linkRooms(open: WasmSession | null): void {
 }
 
 export function useLinkAccount(account: AccountApi, devices: DevicesApi, getSession: () => WasmSession | null,
-  founding: MutableRefObject<boolean>,
+  founding: MutableRefObject<FoundingAct | null>,
 ): LinkApi {
   const [state, setState] = useState<LinkState>(IDLE_LINK);
   const view = account.view;
@@ -86,8 +93,14 @@ export function useLinkAccount(account: AccountApi, devices: DevicesApi, getSess
       return;
     }
     seen.current = outcome.id;
-    setState((now) => onLinkOutcome(now, outcome.word, founding.current));
-    if (founding.current && (outcome.word === "linked-account" || outcome.word === "linked-room")) {
+    const act = founding.current;
+    if (act !== null && foundingEnd(act, outcome.word) === "drop") {
+      // Start in this browser lost the race: the group goes, so the row has nothing to say (a group
+      // that cannot be dropped comes back as `refused`).
+      return;
+    }
+    setState((now) => onLinkOutcome(now, outcome.word, act !== null));
+    if (act !== null && (outcome.word === "linked-account" || outcome.word === "linked-room")) {
       // The founding lost: the account is read again so the row's facts are the cloud's now.
       check();
     }
@@ -156,5 +169,15 @@ export function useLinkAccount(account: AccountApi, devices: DevicesApi, getSess
     setState(afterAsk(answer, online, Date.now()));
   }, [check, linkGroup, online]);
 
-  return { shown, linked, oldGroup, accountHasNoGroup: view?.linkedGroup === null, admin: devices.view?.admin === true, state, open, cancel, confirm };
+  const unanswered = useCallback(() => setState({ ...IDLE_LINK, alert: "timeout" }), []);
+
+  const refused = useCallback(
+    (word: string) => {
+      setState((now) => onLinkOutcome(now, word, true));
+      check();
+    },
+    [check],
+  );
+
+  return { shown, linked, oldGroup, accountHasNoGroup: view?.linkedGroup === null, admin: devices.view?.admin === true, state, open, cancel, confirm, unanswered, refused };
 }

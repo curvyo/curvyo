@@ -16,7 +16,7 @@ import { useArm } from "@/hooks/useArm";
 import type { RecoveryApi } from "@/hooks/useRecoveryCode";
 import { escapeMake } from "@/lib/recoveryCode";
 import { fieldReading } from "@/lib/recoveryCodeField";
-import { recovery_code_spelled, recovery_code_text } from "@/wasm-bindings/curvyo_editor_wasm.js";
+import { cloud_list_text, recovery_code_spelled, recovery_code_text } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 /** The row under the device list while a code exists; not a device, no count, Remove only. */
 export function RecoveryCodeRows({ recovery, removable = true }: { recovery: RecoveryApi; removable?: boolean }) {
@@ -114,7 +114,8 @@ function codeGroups(groups: string[], first: number) {
   ));
 }
 
-/** The two steps of the form (ux-notes 17.3). */
+/** The two steps of the form (ux-notes 17.3). Right after Start in this browser it is an offer: step
+ * 1 declines with Not now in place of Cancel (19.4). */
 export function RecoveryCodeForm({ recovery }: { recovery: RecoveryApi }) {
   const form = recovery.form;
   const display = useRef<HTMLDivElement>(null);
@@ -187,7 +188,7 @@ export function RecoveryCodeForm({ recovery }: { recovery: RecoveryApi }) {
           </p>
           <div className="flex justify-between gap-2">
             <Button icon={X} onClick={recovery.cancel}>
-              Cancel
+              {form.where === "account" ? cloud_list_text("not-now") : "Cancel"}
             </Button>
             <Button variant="primary" icon={ArrowRight} onClick={recovery.next}>
               {recovery_code_text("next")}
