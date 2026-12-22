@@ -45,6 +45,10 @@ pub const START_EMPTY_TOOLTIP: &str =
     "Makes this browser the first of your new devices. Your old cloud space stays as it is.";
 /// The continuation while it runs.
 pub const STARTING: &str = "Starting...";
+/// A return `done` in a tab that is not the browser's device: it founds nothing there. It does not
+/// say that nothing changed, since the old space is set aside by then.
+pub const START_OVER_OTHER_TAB: &str =
+    "This device is open in another tab. Close the other tab, then try again.";
 /// Line 1 of the old cloud space's row.
 pub const OLD_SPACE: &str = old_space!();
 /// The row's action.
@@ -64,6 +68,19 @@ pub enum NotStarted {
     Store,
     /// This browser could not write the new group's keys; nothing was linked.
     KeysNotStored,
+}
+
+impl NotStarted {
+    /// The cause inside "... could not start your devices: <cause>."; `None` for the keys, which
+    /// have a sentence of their own.
+    pub(crate) fn cause(self) -> Option<&'static str> {
+        match self {
+            Self::NotConnected => Some("not connected"),
+            Self::Timeout => Some("the server did not answer in time"),
+            Self::Store => Some("the cloud could not save it"),
+            Self::KeysNotStored => None,
+        }
+    }
 }
 
 /// Outcome `not-fresh`: "Keycloak did not ask for your sign-in again. Nothing changed."
@@ -99,13 +116,8 @@ pub fn start_over_full(has_old: bool) -> String {
 /// The continuation's refusal line.
 #[must_use]
 pub fn not_started(reason: NotStarted) -> String {
-    let why = match reason {
-        NotStarted::NotConnected => "not connected",
-        NotStarted::Timeout => "the server did not answer in time",
-        NotStarted::Store => "the cloud could not save it",
-        NotStarted::KeysNotStored => {
-            return "This browser could not store the keys of your new devices, so nothing was linked. Your old cloud space stays as it is.".to_owned();
-        }
+    let Some(why) = reason.cause() else {
+        return "This browser could not store the keys of your new devices, so nothing was linked. Your old cloud space stays as it is.".to_owned();
     };
     format!(
         "This browser could not start your new devices: {why}. Your old cloud space stays as it is."
@@ -250,6 +262,7 @@ pub fn delete_old_space_confirm_with_lists(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::devices_text::BROWSER_OTHER_TAB;
 
     #[test]
     fn the_fixed_words_are_the_ux_notes() {
@@ -272,6 +285,10 @@ mod tests {
         ] {
             assert!(outcome.ends_with(" Nothing changed."), "{outcome}");
         }
+        assert_eq!(
+            START_OVER_OTHER_TAB,
+            format!("{BROWSER_OTHER_TAB} Close the other tab, then try again.")
+        );
     }
 
     #[test]

@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use curvyo_account_core::app_code::AppCodes;
 use curvyo_account_core::audit::{self, Actor, Event};
+use curvyo_account_core::confirmed::Confirmations;
 use curvyo_account_core::refused::RefusedList;
 use curvyo_account_core::throttle::Throttle;
 use curvyo_account_core::transaction::Transactions;
@@ -86,6 +87,8 @@ pub(crate) struct AccountsTask {
     pub(crate) sessions: Sessions,
     pub(crate) refused: RefusedList,
     pub(crate) transactions: Transactions,
+    /// The fresh acts confirmed and not used yet: in memory only, gone at a restart.
+    pub(crate) confirmations: Confirmations,
     pub(crate) app_codes: AppCodes,
     pub(crate) throttle: Throttle,
     pub(crate) started: UnixTime,
@@ -128,6 +131,7 @@ impl AccountsTask {
             sessions,
             refused: RefusedList::default(),
             transactions: Transactions::default(),
+            confirmations: Confirmations::default(),
             app_codes: AppCodes::default(),
             throttle: Throttle::default(),
             started: now,

@@ -9,8 +9,8 @@ use wasm_bindgen::prelude::*;
 use crate::wasm_account::count;
 
 /// `{"startOver", "startOverConfirm", "signInAndStartOver", "otherAccount", "incomplete", "failed",
-/// "startEmpty", "startEmptyTooltip", "starting", "oldSpace", "deleteOldSpace", "deleteOldFailed"}`:
-/// the fixed words of Start over and of the old cloud space.
+/// "startEmpty", "startEmptyTooltip", "starting", "otherTab", "oldSpace", "deleteOldSpace",
+/// "deleteOldFailed"}`: the fixed words of Start over and of the old cloud space.
 #[wasm_bindgen]
 #[must_use]
 pub fn start_over_texts_json() -> String {
@@ -24,6 +24,7 @@ pub fn start_over_texts_json() -> String {
         "startEmpty": texts::START_EMPTY,
         "startEmptyTooltip": texts::START_EMPTY_TOOLTIP,
         "starting": texts::STARTING,
+        "otherTab": texts::START_OVER_OTHER_TAB,
         "oldSpace": texts::OLD_SPACE,
         "deleteOldSpace": texts::DELETE_OLD_SPACE,
         "deleteOldFailed": texts::DELETE_OLD_FAILED,
@@ -63,13 +64,17 @@ pub fn start_over_full(has_old: bool) -> String {
 #[wasm_bindgen]
 #[must_use]
 pub fn start_over_not_started(reason: &str) -> String {
-    let reason = match reason {
+    texts::not_started(not_started_reason(reason))
+}
+
+/// The host's word for why a device group could not be founded.
+pub(crate) fn not_started_reason(word: &str) -> texts::NotStarted {
+    match word {
         "timeout" => texts::NotStarted::Timeout,
         "store" => texts::NotStarted::Store,
         "keys" => texts::NotStarted::KeysNotStored,
         _ => texts::NotStarted::NotConnected,
-    };
-    texts::not_started(reason)
+    }
 }
 
 /// The Old cloud space row's tooltip. `last_write` is Unix seconds (0: unknown) and the day is

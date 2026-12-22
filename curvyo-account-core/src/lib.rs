@@ -16,6 +16,7 @@ pub mod app_signin;
 pub mod audit;
 pub mod callback;
 pub mod claims;
+pub mod confirmed;
 mod ids;
 pub mod jwks;
 pub mod links_file;

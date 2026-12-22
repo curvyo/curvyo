@@ -306,7 +306,6 @@ pub fn sharing_word(key: &str) -> String {
         "document-link" => texts::DOCUMENT_LINK_REFUSAL,
         "desktop-link" => texts::DESKTOP_LINK_REFUSAL,
         "works-on-workspaces" => texts::SHARING_WORKS_ON_WORKSPACES,
-        "workspaces-on-desktop" => texts::WORKSPACES_ON_DESKTOP,
         "make-workspace" => texts::MAKE_WORKSPACE,
         "sync-to-my-devices" => texts::SYNC_TO_MY_DEVICES,
         "sync-confirm" => texts::SYNC_CONFIRM,

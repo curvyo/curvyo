@@ -376,3 +376,5 @@ mod acceptance_yccg_a4_tester;
 mod acceptance_yccg_b4_tester;
 #[path = "acceptance_yccg_b4b_tester.rs"]
 mod acceptance_yccg_b4b_tester;
+#[path = "acceptance_yccg_c1b_tester.rs"]
+mod acceptance_yccg_c1b_tester;

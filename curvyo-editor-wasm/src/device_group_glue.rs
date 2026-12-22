@@ -875,6 +875,8 @@ fn new_client(
     )
 }
 
+#[path = "device_group_deletion.rs"]
+mod deletion;
 #[path = "device_group_events.rs"]
 mod events;
 #[path = "device_group_font_changes.rs"]

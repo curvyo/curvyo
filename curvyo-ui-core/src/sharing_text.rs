@@ -11,11 +11,8 @@ pub const DOCUMENT_LINK_REFUSAL: &str = "This link is for a single shared docume
 /// A person's workspace link in the browser's Join field (criterion 19, Proposal).
 pub const DESKTOP_LINK_REFUSAL: &str = "Open this link in the desktop app.";
 
-/// The line above Make a workspace for this file (criterion 7).
+/// The line above Make a workspace for this file (criterion 7), alone in the browser (criterion 9).
 pub const SHARING_WORKS_ON_WORKSPACES: &str = "Sharing works on workspaces.";
-
-/// The line of the browser, which makes no workspaces (criterion 9, Proposal).
-pub const WORKSPACES_ON_DESKTOP: &str = "Sharing works on workspaces, made in the desktop app.";
 
 /// The button for a file outside any workspace (criterion 7).
 pub const MAKE_WORKSPACE: &str = "Make a workspace for this file";
