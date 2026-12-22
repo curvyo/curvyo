@@ -45,6 +45,9 @@ pub(super) struct Net {
     nonce: u8,
     /// A device whose handling of each received frame is timed, and the slowest time.
     pub(super) watch: Option<(usize, std::time::Duration)>,
+    /// A device whose received frames are held back this long (ms), order kept: a slow link.
+    pub(super) delay: Option<(usize, u64)>,
+    held: VecDeque<(Millis, usize, Vec<u8>)>,
 }
 
 enum Delivery {
@@ -61,6 +64,8 @@ impl Net {
             devices: Vec::new(),
             nonce: 0,
             watch: None,
+            delay: None,
+            held: VecDeque::new(),
         }
     }
 
@@ -114,6 +119,8 @@ impl Net {
                     match action {
                         TransportAction::Connect(address) => {
                             assert_eq!(address, format!("{SERVER}/"));
+                            // What a closed socket still held never arrives.
+                            self.held.retain(|(_, d, _)| *d != i);
                             self.devices[i].connects += 1;
                             if self.devices[i].link_up {
                                 let conn = self.relay.connect();
@@ -133,6 +140,7 @@ impl Net {
                             }
                         }
                         TransportAction::Close => {
+                            self.held.retain(|(_, d, _)| *d != i);
                             if let Some(conn) = self.devices[i].conn.take() {
                                 let out = self.relay.disconnect(conn);
                                 self.route(out, &mut queue);
@@ -146,7 +154,9 @@ impl Net {
                 let now = self.now;
                 match delivery {
                     Delivery::Bytes(i, bytes) => {
-                        if self.devices[i].link_up {
+                        if let Some((_, ms)) = self.delay.filter(|(slow, _)| *slow == i) {
+                            self.held.push_back((now.plus(ms), i, bytes));
+                        } else if self.devices[i].link_up {
                             let session = &mut self.devices[i].session;
                             match self.watch.as_mut() {
                                 Some((watched, slowest)) if *watched == i => {
@@ -166,6 +176,37 @@ impl Net {
         }
     }
 
+    /// The slow link is fast again and what it held is lost (its sockets are gone).
+    pub(super) fn drop_delay(&mut self) {
+        self.delay = None;
+        self.held.clear();
+    }
+
+    /// The slow link is fast again: what it held arrives now, in order.
+    pub(super) fn end_delay(&mut self) {
+        self.delay = None;
+        let now = self.now;
+        while let Some((_, i, bytes)) = self.held.pop_front() {
+            self.devices[i].session.sync_received(&bytes, now);
+        }
+        self.pump();
+    }
+
+    /// The slow link's frames arrive one at a time, each followed by its device's frame start, and
+    /// what the device answers is held again until nothing is held: a frame runs between any two
+    /// frames of the relay (a catch-up's records and its end). The link is fast afterwards.
+    pub(super) fn deliver_held_framewise(&mut self) {
+        while let Some((_, i, bytes)) = self.held.pop_front() {
+            let now = self.now;
+            if self.devices[i].link_up {
+                self.devices[i].session.sync_received(&bytes, now);
+                self.devices[i].session.sync_frame_start();
+            }
+            self.pump();
+        }
+        self.delay = None;
+    }
+
     /// Cuts or restores a device's network; a cut closes its socket at the relay only.
     pub(super) fn set_link(&mut self, i: usize, up: bool) {
         self.devices[i].link_up = up;
@@ -182,6 +223,13 @@ impl Net {
         while self.now < until {
             self.now = self.now.plus(STEP_MS);
             let now = self.now;
+            while self.held.front().is_some_and(|(due, _, _)| *due <= now) {
+                if let Some((_, i, bytes)) = self.held.pop_front()
+                    && self.devices[i].link_up
+                {
+                    self.devices[i].session.sync_received(&bytes, now);
+                }
+            }
             for d in &mut self.devices {
                 d.session.sync_tick(now);
                 d.session.sync_frame_start();

@@ -4,10 +4,10 @@ use curvyo_sync_core::{ConnectionId, MemoryStore, Relay, RelayOutput, SessionEve
 use super::*;
 use crate::session::hex;
 
-const SERVER: &str = "ws://127.0.0.1:8787";
-const ROOM: [u8; 16] = [0x6e; 16];
+pub(super) const SERVER: &str = "ws://127.0.0.1:8787";
+pub(super) const ROOM: [u8; 16] = [0x6e; 16];
 
-fn seeds(n: u8) -> SyncSeeds {
+pub(super) fn seeds(n: u8) -> SyncSeeds {
     SyncSeeds {
         identity: [n; 64],
         nonce: [n.wrapping_add(100); 32],
@@ -15,20 +15,20 @@ fn seeds(n: u8) -> SyncSeeds {
     }
 }
 
-fn identity(n: u8) -> Identity {
+pub(super) fn identity(n: u8) -> Identity {
     IdentityKeys::from_entropy(&[n; 64]).identity()
 }
 
 /// Devices in one in-memory relay, each with at most one connection.
-struct Net {
-    relay: Relay,
+pub(super) struct Net {
+    pub(super) relay: Relay,
     store: MemoryStore,
-    devices: Vec<(DeviceGroupGlue, Option<ConnectionId>)>,
-    now: u64,
+    pub(super) devices: Vec<(DeviceGroupGlue, Option<ConnectionId>)>,
+    pub(super) now: u64,
 }
 
 impl Net {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             relay: Relay::new(),
             store: MemoryStore::new(),
@@ -37,7 +37,7 @@ impl Net {
         }
     }
 
-    fn add(&mut self, glue: DeviceGroupGlue) -> usize {
+    pub(super) fn add(&mut self, glue: DeviceGroupGlue) -> usize {
         self.devices.push((glue, None));
         self.devices.len() - 1
     }
@@ -96,7 +96,7 @@ impl Net {
         }
     }
 
-    fn run(&mut self, ms: u64) {
+    pub(super) fn run(&mut self, ms: u64) {
         let end = self.now + ms;
         while self.now < end {
             self.now += 50;

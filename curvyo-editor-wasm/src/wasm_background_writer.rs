@@ -39,10 +39,9 @@ pub struct WasmWrittenFile {
     pub bytes: Vec<u8>,
     /// The highest sequence they hold.
     pub through: f64,
-    /// The file's own changes the room lacks (empty for none): the page sends them with
-    /// `WasmSession::workspace_send_local`.
-    #[wasm_bindgen(getter_with_clone)]
-    pub outgoing: Vec<u8>,
+    /// The file has changes the room has not acknowledged: the page sends them with
+    /// `WasmSession::workspace_send_unsent` and writes the bytes unchanged.
+    pub unsent: bool,
 }
 
 #[wasm_bindgen]
@@ -57,12 +56,13 @@ impl WasmBackgroundWriter {
         }
     }
 
-    /// A record of `document` (hex): `kind` is `update`, `asset` or `container`.
+    /// A record of `document` (hex): `kind` is `update`, `asset`, `container` or `sent`.
     pub fn add(&mut self, document: &str, seq: f64, kind: &str, bytes: Vec<u8>) {
         let kind = match kind {
             "update" => BackgroundKind::Update,
             "asset" => BackgroundKind::Asset,
             "container" => BackgroundKind::Container,
+            "sent" => BackgroundKind::Sent,
             _ => return,
         };
         if let Some(id) = unhex::<16>(document) {
@@ -110,7 +110,7 @@ impl WasmBackgroundWriter {
         Some(WasmWrittenFile {
             bytes: written.bytes,
             through: written.through as f64,
-            outgoing: written.outgoing.unwrap_or_default(),
+            unsent: written.unsent,
         })
     }
 
@@ -131,7 +131,7 @@ impl WasmBackgroundWriter {
         Some(WasmWrittenFile {
             bytes,
             through: through as f64,
-            outgoing: Vec::new(),
+            unsent: false,
         })
     }
 

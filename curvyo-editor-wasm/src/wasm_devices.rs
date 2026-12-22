@@ -306,6 +306,13 @@ impl WasmDeviceGroup {
         .map(|glue| Self { glue })
     }
 
+    /// The list version the room acknowledged as the group's files stored it (`group.json`
+    /// `synced_version`), handed back right after `resume`: changes past it go out once online
+    /// (c1 UX pass 6, N26). Without it the whole list goes out once.
+    pub fn set_acknowledged(&mut self, synced_version: &str) {
+        self.glue.set_acknowledged(synced_version);
+    }
+
     /// Moves the group to `server` after the same-cloud check and connects there at once;
     /// `false` for a plain address.
     pub fn set_server(&mut self, server: &str, now: f64) -> bool {

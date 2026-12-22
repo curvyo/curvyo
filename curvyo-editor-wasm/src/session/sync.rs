@@ -121,8 +121,8 @@ pub(super) struct SyncLink {
     pub(super) label: String,
     /// The version whose changes have gone out or came in; later local commits are exported.
     pub(super) exported: DocumentVersion,
-    /// The version each queued push brings the relay to, by its client id.
-    pub(super) pushed: BTreeMap<u64, DocumentVersion>,
+    /// The pushes of documents waiting for the room's answer (`sync_pushes`).
+    pub(super) pushed: super::sync_pushes::Pushes,
     /// The version the relay acknowledged last (`share.json` `synced_version`).
     pub(super) synced: DocumentVersion,
     /// Assets the room already holds or that went out.
@@ -173,6 +173,18 @@ pub(super) struct SyncLink {
     pub(super) workspace: Option<Box<super::workspace_channel::WorkspaceChannel>>,
     /// The highest sequence applied to the open document when a save packed it.
     pub(super) packed_through: Option<u64>,
+    /// A workspace document was just bound: its first export waits until the link is online and
+    /// the catch-up's records are applied, so the room's own records count first (note
+    /// 2026-12-17, S4).
+    pub(super) export_wait: bool,
+    /// The wait above came from edits held in the document (offline, refused or discarded, c1 fix
+    /// round 11, R7): `exported` is exactly what went out or came in, so the leave's flush sends
+    /// what lies past it.
+    pub(super) held: bool,
+    /// The open document's version when the maker answered Discard (criterion 51 h, c1 fix
+    /// round 10): its edits not exported yet are never exported while the document stays at it.
+    /// Records applied after it move it along; a local commit ends it (round 11, R8).
+    pub(super) discarded: Option<curvyo_document_core::DocumentVersion>,
     /// A shared workspace's link that ended by removal or leave: the marker's ended record for
     /// the host to write (ADR 0041 decision 6).
     pub(super) workspace_ended: Option<curvyo_document_core::EndedRecord>,
@@ -211,7 +223,7 @@ impl SyncLink {
             server,
             label,
             exported: DocumentVersion::never(),
-            pushed: BTreeMap::new(),
+            pushed: super::sync_pushes::Pushes::default(),
             synced: DocumentVersion::never(),
             assets: BTreeSet::new(),
             asset_total: 0,
@@ -239,6 +251,9 @@ impl SyncLink {
             revision: 1,
             workspace: None,
             packed_through: None,
+            export_wait: false,
+            held: false,
+            discarded: None,
             workspace_ended: None,
             leave_after_snapshot: false,
             leaving,
@@ -445,7 +460,9 @@ impl Session {
             link.revision = link.revision.wrapping_add(1);
         }
         self.sync_export();
+        self.retry_waiting_due(now);
         self.export_workspace_list();
+        self.workspace_prepared_stored();
         self.send_presence(now);
         if let Some(link) = self.sync.as_mut() {
             link.client.tick(now);

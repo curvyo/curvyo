@@ -15,7 +15,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::project::parented;
 use crate::state::AppState;
-use crate::workspace::{read_recents, recents_file, update_recents};
+use crate::workspace::{WorkspaceAnswer, open_root, read_recents, recents_file, update_recents};
 use crate::workspace_share::{JoinFolderAnswer, unhex};
 
 /// The device group's files as the page reads and writes them; `library` is `library.loro`,
@@ -52,7 +52,8 @@ fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|error| format!("the data folder is not available ({error})"))
 }
 
-fn hex(bytes: &[u8]) -> String {
+/// `bytes` as lower-case hex.
+pub(crate) fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
     bytes.iter().fold(String::new(), |mut out, b| {
         let _ = write!(out, "{b:02x}");
@@ -350,6 +351,63 @@ pub(crate) fn find_workspace_copy(app: AppHandle, id: String, synced: String) ->
     find_copy(recents_file(&app).as_deref(), Path::new(&synced), &id)
 }
 
+/// The folder the group read from `dir` names for the workspace `id` (hex).
+pub(crate) fn synced_folder(dir: &Path, id: &str) -> Option<PathBuf> {
+    let folder = read_group(dir).ok().flatten()?.folders.remove(id)?;
+    (!folder.is_empty()).then(|| PathBuf::from(folder))
+}
+
+/// Whether the marker in `root` is the workspace `id`'s (hex).
+pub(crate) fn holds_workspace(root: &Path, id: &str) -> bool {
+    marker_id(root).is_some_and(|held| Some(held) == unhex(id))
+}
+
+/// Whether `folder` is the folder of a synced workspace in the group read from `dir`.
+pub(crate) fn is_synced_folder(dir: &Path, folder: &str) -> bool {
+    read_group(dir)
+        .ok()
+        .flatten()
+        .is_some_and(|group| group.folders.values().any(|path| path == folder))
+}
+
+/// Opens the synced workspace in `folder` as the workspace (a row press of the cloud list,
+/// `specs/yccg-cloud` ux-notes 18.3): only a folder the device group names, whether or not it is
+/// among the ten recent workspaces (c1 fix round 8, UX pass 7 N36). `not-found` otherwise.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub(crate) fn open_synced_workspace(app: AppHandle, folder: String) -> WorkspaceAnswer {
+    let named = data_dir(&app).is_ok_and(|dir| is_synced_folder(&dir, &folder));
+    if !named {
+        return WorkspaceAnswer::Refused {
+            code: "not-found".to_owned(),
+        };
+    }
+    let answer = open_root(
+        &app.state::<AppState>(),
+        recents_file(&app).as_deref(),
+        Path::new(&folder),
+    );
+    crate::project::refresh_window_title(&app);
+    answer
+}
+
+/// Writes a group into `dir` that names `folder` for the workspace `id` (hex).
+#[cfg(test)]
+pub(crate) fn write_group_folder(dir: &Path, id: &str, folder: &Path) {
+    let group = GroupPayload {
+        server: "ws://relay".to_owned(),
+        room: "6e".repeat(16),
+        server_seq: 3,
+        synced_version: String::new(),
+        synced_folder: String::new(),
+        folders: BTreeMap::from([(id.to_owned(), folder.display().to_string())]),
+        keyring_log: vec![1],
+        list: vec![2],
+        library: vec![3],
+    };
+    write_group(dir, group).unwrap();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -397,6 +455,17 @@ mod tests {
             read_group(dir.path()).unwrap().map(|group| group.list),
             Some(vec![2])
         );
+    }
+
+    /// c1 fix round 8, N36: a folder the group names opens by its path, also when it fell out of
+    /// the ten recent workspaces; any other folder does not.
+    #[test]
+    fn only_a_folder_the_group_names_is_a_synced_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(!is_synced_folder(dir.path(), "/home/maker/Curvyo/Box job"));
+        write_group(dir.path(), payload()).unwrap();
+        assert!(is_synced_folder(dir.path(), "/home/maker/Curvyo/Box job"));
+        assert!(!is_synced_folder(dir.path(), "/home/maker/Curvyo/Other"));
     }
 
     /// Criteria 10, 11 and 14: an arriving workspace's folder is made without opening it,

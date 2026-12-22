@@ -64,21 +64,114 @@ impl WasmSession {
             .map_err(|error| JsError::new(&error.to_string()))
     }
 
-    /// Sends a workspace document's own changes `outgoing` that the background writer found
-    /// in its `file` (criterion 14); returns the file marked synced.
+    /// The file of `bytes` as workspace document `document` (hex), packed, with nothing sent:
+    /// Save to cloud stores it before the list edit and the adoption go out.
     ///
     /// # Errors
-    /// When there is no shared workspace, the file does not open or the push is refused.
-    pub fn workspace_send_local(
-        &mut self,
+    /// The refusal's sentence: no shared workspace, bytes that do not open, or a document with
+    /// editable curves or width profiles.
+    pub fn workspace_mark_document(
+        &self,
         document: &str,
-        file: &[u8],
-        outgoing: &[u8],
+        bytes: &[u8],
     ) -> Result<Vec<u8>, JsError> {
         let id = unhex::<16>(document).ok_or_else(|| JsError::new("bad document id"))?;
         self.session
-            .workspace_send_local(id, file, outgoing)
+            .workspace_mark_document(id, bytes)
             .map_err(|error| JsError::new(&error.to_string()))
+    }
+
+    /// Sends what the room has not acknowledged of workspace document `document` (hex), whose
+    /// file is `file`: its changes and the pictures not in the room (criterion 14; a refused or
+    /// cut-off push after a reload). The file is not rewritten.
+    ///
+    /// # Errors
+    /// When there is no shared workspace, the file does not open or the push is refused.
+    pub fn workspace_send_unsent(&mut self, document: &str, file: &[u8]) -> Result<(), JsError> {
+        let id = unhex::<16>(document).ok_or_else(|| JsError::new("bad document id"))?;
+        self.session
+            .workspace_send_unsent(id, file)
+            .map_err(|error| JsError::new(&error.to_string()))
+    }
+
+    /// The documents (hex, JSON array) whose file lacks the room's acknowledgement.
+    #[must_use]
+    pub fn workspace_stored_documents(&self) -> String {
+        let documents: Vec<String> = self
+            .session
+            .workspace_stored_documents()
+            .iter()
+            .map(|id| crate::session::hex(id))
+            .collect();
+        serde_json::to_string(&documents).unwrap_or_default()
+    }
+
+    /// The file `file` of document `document` (hex) with the room's acknowledgement written in;
+    /// `undefined` when it says so already.
+    ///
+    /// # Errors
+    /// When the file does not open.
+    pub fn workspace_mark_stored(
+        &mut self,
+        document: &str,
+        file: &[u8],
+    ) -> Result<Option<Vec<u8>>, JsError> {
+        let id = unhex::<16>(document).ok_or_else(|| JsError::new("bad document id"))?;
+        self.session
+            .workspace_mark_stored(id, file)
+            .map_err(|error| JsError::new(&error.to_string()))
+    }
+
+    /// The file of document `document` (hex) was written with its mark.
+    pub fn workspace_stored_written(&mut self, document: &str) {
+        if let Some(id) = unhex::<16>(document) {
+            self.session.workspace_stored_written(id);
+        }
+    }
+
+    /// The open workspace document's file read again after a link was handed to this session:
+    /// what the previous holder's writer wrote into it after the document was read goes in as
+    /// received records (c1 fix round 8, N22). `true` when the document changed.
+    pub fn workspace_merge_open_file(&mut self, file: &[u8]) -> bool {
+        self.session.workspace_merge_open_file(file)
+    }
+
+    /// Whether the open document is one of a workspace, linked here or not.
+    #[must_use]
+    pub fn is_workspace_document(&self) -> bool {
+        self.session.is_workspace_document()
+    }
+
+    /// The file a save of the open document is about to replace: what a workspace's writer wrote
+    /// into it goes into the document first (c1 fix round 12, N47). `false`: it holds changes
+    /// that cannot go in, so the save must not replace it.
+    pub fn workspace_join_file(&mut self, file: &[u8]) -> bool {
+        self.session.workspace_join_file(file)
+    }
+
+    /// The documents to sweep now (JSON `[{document, path}]`): the page reads each file, sends it
+    /// with `workspace_send_unsent` and reports `workspace_swept`.
+    pub fn workspace_sweep_due(&mut self) -> String {
+        let due: Vec<serde_json::Value> = self
+            .session
+            .workspace_sweep_due()
+            .into_iter()
+            .map(|(id, path)| serde_json::json!({"document": crate::session::hex(&id), "path": path}))
+            .collect();
+        serde_json::Value::Array(due).to_string()
+    }
+
+    /// The page swept `document` (hex).
+    pub fn workspace_swept(&mut self, document: &str) {
+        if let Some(id) = unhex::<16>(document) {
+            self.session.workspace_swept(id);
+        }
+    }
+
+    /// The link leaves this session for another holder; its socket closes here (`now` in ms).
+    pub fn detach_workspace_link(&mut self, now: f64) {
+        self.session
+            .detach_workspace_link(crate::wasm_sync::millis(now));
     }
 
     /// The Deleted list's rows (JSON), times local `offset_minutes` east of UTC.

@@ -23,10 +23,13 @@ use crate::state::AppState;
 #[derive(Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub(crate) enum WorkspaceAnswer {
-    /// The folder is the open workspace now; its name and its scan.
+    /// The folder is the open workspace now; its name, its scan and its marker's id (hex), so
+    /// the page knows which synced workspace's folder opened (c1 fix round 9, N39); empty when
+    /// that workspace is synced in another folder.
     Opened {
         name: String,
         entries: Vec<ScannedPayload>,
+        id: String,
     },
     /// The maker closed the folder picker.
     Cancelled,
@@ -108,9 +111,10 @@ pub(crate) fn open_root(state: &AppState, recents: Option<&Path>, root: &Path) -
     };
     let opened = curvyo_storage_io::fresh_workspace_id()
         .and_then(|fresh| curvyo_storage_io::open_workspace(root, fresh));
-    if let Err(error) = opened {
-        return refused(&error);
-    }
+    let id = match opened {
+        Ok(id) => crate::devices::hex(&id),
+        Err(error) => return refused(&error),
+    };
     let entries = match curvyo_storage_io::scan_workspace(root) {
         Ok(entries) => entries,
         Err(error) => return refused(&error),
@@ -122,7 +126,28 @@ pub(crate) fn open_root(state: &AppState, recents: Option<&Path>, root: &Path) -
     WorkspaceAnswer::Opened {
         name: folder_name(root),
         entries: entries.into_iter().map(ScannedPayload::from).collect(),
+        // Two folders can carry one id (`specs/0096-own-devices-sync` criterion 14): only the one
+        // the workspace is synced in is that workspace, any other a local one (c1 fix round 13).
+        id: if synced_elsewhere(state, recents.and_then(Path::parent), &id, root) {
+            String::new()
+        } else {
+            id
+        },
     }
+}
+
+/// Whether the workspace `id` (hex) is synced in another folder than `root`: the one registered in
+/// this run, or the one the device group's file under `data` (where the recents file lies) names.
+/// A folder that no longer holds the workspace does not count.
+fn synced_elsewhere(state: &AppState, data: Option<&Path>, id: &str, root: &Path) -> bool {
+    let named = state
+        .synced_root(id)
+        .or_else(|| crate::devices::synced_folder(data?, id));
+    let same = |other: &Path| match (other.canonicalize(), root.canonicalize()) {
+        (Ok(other), Ok(root)) => other == root,
+        _ => other == root,
+    };
+    named.is_some_and(|other| crate::devices::holds_workspace(&other, id) && !same(&other))
 }
 
 /// The folder a command works in: the open workspace, or with `workspace` (an id as hex) the
@@ -412,10 +437,16 @@ mod tests {
         let state = AppState::default();
 
         let answer = open_root(&state, Some(&recents), work.path());
-        let WorkspaceAnswer::Opened { entries, .. } = answer else {
+        let WorkspaceAnswer::Opened { entries, id, .. } = answer else {
             panic!("not opened: {answer:?}");
         };
         assert_eq!(entries.len(), 1);
+        // c1 fix round 9, N39: the answer names the marker's id, so the page knows which synced
+        // workspace's folder opened.
+        let marker =
+            fs::read_to_string(work.path().join(".curvyo-workspace/workspace.toml")).unwrap();
+        assert_eq!(id.len(), 32);
+        assert!(marker.contains(&id), "{marker} names {id}");
         assert_eq!(entries[0].path, p("Lid.curvyo"));
         assert_eq!(state.workspace().as_deref(), Some(work.path()));
         let rows = recent_rows(&recents);
@@ -426,6 +457,44 @@ mod tests {
                 .join(".curvyo-workspace/workspace.toml")
                 .is_file()
         );
+    }
+
+    /// c1 fix round 13, architect review 5 R12: two folders carry one workspace id (`0096`
+    /// criterion 14, "Make a second copy", or a folder copied with its marker). Only the one the
+    /// workspace is synced in answers the id; the other opens as a local workspace. Without another
+    /// folder that holds the workspace (none named, or the named one is gone) the id stays.
+    #[test]
+    fn only_the_folder_a_workspace_is_synced_in_answers_its_id() {
+        let data = tempfile::tempdir().unwrap();
+        let dirs = tempfile::tempdir().unwrap();
+        let recents = data.path().join(curvyo_storage_io::RECENT_WORKSPACES_FILE);
+        let (old, synced) = (dirs.path().join("Old"), dirs.path().join("Synced"));
+        let id = [0x57; 16];
+        for folder in [&old, &synced] {
+            fs::create_dir(folder).unwrap();
+            curvyo_storage_io::open_workspace(folder, id).unwrap();
+        }
+        let answered = |state: &AppState, root: &Path| match open_root(state, Some(&recents), root)
+        {
+            WorkspaceAnswer::Opened { id, .. } => id,
+            other => panic!("{other:?}"),
+        };
+        let hex = crate::devices::hex(&id);
+        let state = AppState::default();
+        assert_eq!(answered(&state, &old), hex, "no folder is synced");
+        // Registered by this run, the group's file not written yet.
+        state.register_synced(&hex, synced.clone());
+        assert_eq!(answered(&state, &old), "");
+        assert_eq!(answered(&state, &synced), hex);
+        // The next start: the group's file names the folder.
+        crate::devices::write_group_folder(data.path(), &hex, &synced);
+        let state = AppState::default();
+        assert_eq!(answered(&state, &old), "");
+        assert_eq!(answered(&state, &synced), hex);
+        assert_eq!(answered(&state, &dirs.path().join("Old/../Synced")), hex);
+        // The synced folder was moved: the workspace is found where it is now.
+        fs::rename(&synced, dirs.path().join("Moved")).unwrap();
+        assert_eq!(answered(&state, &dirs.path().join("Moved")), hex);
     }
 
     /// Criteria 4 and 23: a refused folder leaves the open workspace as it was.

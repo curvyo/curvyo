@@ -6,8 +6,8 @@
 use std::collections::BTreeMap;
 
 use curvyo_document_core::{
-    Created, ListNodeId, WorkspaceList, WorkspaceShareRecord, document_name, pack, same_entry_name,
-    unpack,
+    ByteCount, Created, DocumentSummary, ListNodeId, UnixMillis, WorkspaceList,
+    WorkspaceShareRecord, document_name, pack, same_entry_name, unpack,
 };
 use curvyo_sync_core::{StreamEntry, encode_snapshot_stream, split_snapshot};
 
@@ -101,7 +101,9 @@ impl WorkspaceShareBuilder {
     }
 
     /// Adds the scanned document at `path` with its file's `bytes` under the fresh document id
-    /// `document`.
+    /// `document`. It gets no registers: its last save was before the share, at a time this
+    /// preparation does not have, so its first save writes them (`yccg-cloud` criterion 45c,
+    /// architect review R7).
     ///
     /// # Errors
     /// The reason it stays out; nothing of it is kept.
@@ -111,7 +113,31 @@ impl WorkspaceShareBuilder {
         bytes: &[u8],
         document: [u8; 16],
     ) -> Result<(), NotAdded> {
-        let result = self.try_add(path, bytes, document);
+        self.add(path, bytes, document, false)
+    }
+
+    /// Adds a document made for this share (New workspace's empty "Untitled"): it is saved now,
+    /// so its registers are written with the preparation's time (`yccg-cloud` criterion 45b).
+    ///
+    /// # Errors
+    /// The reason it stays out; nothing of it is kept.
+    pub fn add_new_document(
+        &mut self,
+        path: &[String],
+        bytes: &[u8],
+        document: [u8; 16],
+    ) -> Result<(), NotAdded> {
+        self.add(path, bytes, document, true)
+    }
+
+    fn add(
+        &mut self,
+        path: &[String],
+        bytes: &[u8],
+        document: [u8; 16],
+        new: bool,
+    ) -> Result<(), NotAdded> {
+        let result = self.try_add(path, bytes, document, new);
         if let Err(reason) = result {
             self.not_added.push((path.to_vec(), reason));
         }
@@ -123,6 +149,7 @@ impl WorkspaceShareBuilder {
         path: &[String],
         bytes: &[u8],
         document: [u8; 16],
+        new: bool,
     ) -> Result<(), NotAdded> {
         let (file, folder) = path.split_last().ok_or(NotAdded::Name)?;
         let opened = unpack(self.peer, bytes).map_err(|_| NotAdded::Unreadable)?;
@@ -134,7 +161,8 @@ impl WorkspaceShareBuilder {
             return Err(NotAdded::Name);
         }
         let created = self.created();
-        self.list
+        let node = self
+            .list
             .create_document(parent, document_name(file), document, created)
             .map_err(|_| NotAdded::Name)?;
         opened.set_workspace_share(Some(WorkspaceShareRecord {
@@ -143,6 +171,18 @@ impl WorkspaceShareBuilder {
             synced_version: opened.version(),
         }));
         let bytes = pack(&opened, APP_VERSION).map_err(|_| NotAdded::Unreadable)?;
+        if new {
+            // The registers of a document saved now (`yccg-cloud` criterion 45b): a workspace the
+            // browser makes lists its first document with time, size and pages from the start.
+            let summary = DocumentSummary {
+                modified: UnixMillis::new(self.at.saturating_mul(1000)),
+                bytes: ByteCount(bytes.len() as u64),
+                pages: u32::try_from(opened.pages().len()).unwrap_or(u32::MAX),
+            };
+            self.list
+                .set_document_summary(node, summary)
+                .map_err(|_| NotAdded::Name)?;
+        }
         self.documents.push(StreamEntry {
             stream: document,
             bytes: bytes.clone(),
@@ -249,6 +289,29 @@ mod tests {
     /// Criterion 25: every readable document gets a fresh id and `share.json` v2, the list
     /// holds the tree, and the snapshot holds the list first and every document.
     #[test]
+    fn a_document_made_for_the_share_gets_its_registers_at_the_share_time() {
+        let mut builder = WorkspaceShareBuilder::new([0x57; 16], 9, 1_800_000_000, [3; 16]);
+        builder
+            .add_new_document(&p("Untitled.curvyo"), &file(), [0x11; 16])
+            .unwrap();
+        builder
+            .add_document(&p("Lid.curvyo"), &file(), [0x22; 16])
+            .unwrap();
+        let (share, files) = builder.finish([9; 16]);
+        let entries = share.list.entries();
+        let made = entries.iter().find(|e| e.path == p("Untitled")).unwrap();
+        let summary = made.summary.unwrap();
+        assert_eq!(summary.modified.get(), 1_800_000_000_000);
+        assert_eq!(summary.bytes.0, u64::try_from(files[0].1.len()).unwrap());
+        assert_eq!(summary.pages, 1);
+        let scanned = entries.iter().find(|e| e.path == p("Lid")).unwrap();
+        assert!(
+            scanned.summary.is_none(),
+            "R7: no share time as its modified"
+        );
+    }
+
+    #[test]
     fn share_prepares_the_list_the_files_and_the_snapshot() {
         let mut builder = WorkspaceShareBuilder::new([0x57; 16], 9, 1_800_000_000, [3; 16]);
         builder.add_folder(&p("Old"));
@@ -279,6 +342,16 @@ mod tests {
             2
         );
         assert_eq!(files.len(), 2);
+        let summarised = share
+            .list
+            .entries()
+            .into_iter()
+            .filter_map(|e| e.summary.map(|s| (e.path, s)))
+            .collect::<Vec<_>>();
+        assert!(
+            summarised.is_empty(),
+            "a scanned document's last save is not the share's time: no registers (R7)"
+        );
         let record = unpack(5, &files[0].1).unwrap().workspace_share().unwrap();
         assert_eq!(record.workspace, [0x57; 16]);
         assert_eq!(record.document, [0x11; 16]);

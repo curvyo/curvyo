@@ -3,11 +3,13 @@
 //! records, the marker) and the workspace snapshot the host builds from the files.
 
 use curvyo_crypto_core::keyring::encode_log;
-use curvyo_document_core::WorkspaceRoomRecord;
+use curvyo_document_core::{DocumentVersion, WorkspaceRoomRecord, pack};
 use curvyo_sync_core::{SessionError, StreamEntry, encode_snapshot_stream, split_snapshot};
 
 use super::Session;
-use super::workspace_channel::{BackgroundItem, DocumentPlace, WorkspaceChannel, WorkspaceWrite};
+use super::workspace_channel::{
+    BackgroundItem, BackgroundKind, DocumentPlace, WorkspaceChannel, WorkspaceWrite,
+};
 
 /// The marker's files of a shared workspace (ADR 0037 decision 1).
 pub struct MarkerFiles {
@@ -29,10 +31,25 @@ impl Session {
         let Some(channel) = link.workspace.as_mut() else {
             return;
         };
-        if let Some(parts) = channel.prepared.take() {
+        // The prepared parts stay until the relay stored them: a new workspace's retry asks
+        // for the same first snapshot again (`workspace_prepared_stored` drops them).
+        if let Some(parts) = channel.prepared.clone() {
             let _ = link.client.upload_snapshot_parts(&parts, covers_seq);
         } else {
             channel.snapshot_due = Some(covers_seq);
+        }
+    }
+
+    /// Drops the prepared first snapshot once the relay stored it, so a later due snapshot is the
+    /// host's own and the parts do not stay in memory.
+    pub(super) fn workspace_prepared_stored(&mut self) {
+        let Some(link) = self.sync.as_mut() else {
+            return;
+        };
+        if link.client.share_snapshot() == Some(curvyo_sync_core::ShareSnapshot::Stored)
+            && let Some(channel) = link.workspace.as_mut()
+        {
+            channel.prepared = None;
         }
     }
 
@@ -42,7 +59,7 @@ impl Session {
     pub fn workspace_snapshot_ready(&self) -> Option<u64> {
         let channel = self.workspace_channel()?;
         let covers = channel.snapshot_due?;
-        channel.files_hold(covers).then_some(covers)
+        channel.snapshot_holds(covers).then_some(covers)
     }
 
     /// The documents whose files go into the snapshot: every one but the open one, with its
@@ -71,12 +88,9 @@ impl Session {
     pub fn finish_workspace_snapshot(&mut self, snapshot_id: [u8; 16]) -> Result<(), SessionError> {
         let channel = self.workspace_channel_mut().ok_or(SessionError::Ended)?;
         let covers = channel.snapshot_due.ok_or(SessionError::Ended)?;
-        let documents = channel.snapshot_documents.clone();
-        self.upload_workspace_snapshot(covers, documents, snapshot_id)?;
-        if let Some(channel) = self.workspace_channel_mut() {
-            channel.snapshot_documents.clear();
-        }
-        Ok(())
+        // Taken, not kept: after a refusal the host adds them again for the next try.
+        let documents = std::mem::take(&mut channel.snapshot_documents);
+        self.upload_workspace_snapshot(covers, documents, snapshot_id)
     }
 
     /// The file path of the workspace document `document`, as the list places it.
@@ -106,14 +120,7 @@ impl Session {
             return Err(SessionError::UnsupportedDocument);
         }
         let open = self.workspace_channel().and_then(|c| c.stream);
-        let open_bytes = match open {
-            Some(_) => Some({
-                self.write_project_colours();
-                curvyo_document_core::pack(&self.document, super::APP_VERSION)
-                    .map_err(|_| SessionError::Ended)?
-            }),
-            None => None,
-        };
+        let open_bytes = open.map(|_| self.snapshot_open_document()).transpose()?;
         let link = self.sync.as_mut().ok_or(SessionError::Ended)?;
         let channel = link.workspace.as_mut().ok_or(SessionError::Ended)?;
         let mut entries = vec![StreamEntry {
@@ -134,6 +141,61 @@ impl Session {
             self.leave_after_snapshot();
         }
         Ok(())
+    }
+
+    /// The open document as a workspace snapshot carries it: without the edits that did not go
+    /// out (held while the link is offline or refused, or kept back by a Discard), which a later
+    /// Discard may still drop (`specs/yccg-cloud` criterion 51 h, c1 fix round 13, R13).
+    ///
+    /// # Errors
+    /// `Ended` when it cannot be packed, or when the version that went out lacks a record written
+    /// into the file on this link: the relay prunes what a snapshot covers, so it stays due.
+    pub(super) fn snapshot_open_document(&mut self) -> Result<Vec<u8>, SessionError> {
+        let ended = |_| SessionError::Ended;
+        let unsent = self
+            .gone_out()
+            .filter(|out| !self.document.is_view_only() && *out != self.document.version());
+        let Some(out) = unsent else {
+            self.write_project_colours();
+            return pack(&self.document, super::APP_VERSION).map_err(ended);
+        };
+        let link = self.sync.as_ref().ok_or(SessionError::Ended)?;
+        let channel = link.workspace.as_ref().ok_or(SessionError::Ended)?;
+        let then = self
+            .document
+            .at_version(&out, self.peer.wrapping_add(4))
+            .map_err(|_| SessionError::Ended)?;
+        let written = channel.stream.and_then(|id| channel.written.get(&id));
+        if written.is_some_and(|(end, _)| !then.holds_updates(end)) {
+            return Err(SessionError::Ended);
+        }
+        // Its pictures: those it shows and those that went out or came in, never a held edit's.
+        let mut pictures = super::sync_records::received_assets(&then);
+        pictures.extend(link.assets.iter().cloned());
+        for bytes in pictures.iter().filter_map(|hash| self.document.asset(hash)) {
+            then.insert_asset(&bytes).map_err(|_| SessionError::Ended)?;
+        }
+        then.set_workspace_share(self.document.workspace_share());
+        pack(&then, super::APP_VERSION).map_err(ended)
+    }
+
+    /// The open workspace document's version whose changes went out or came in: the exported and
+    /// the acknowledged one with every received record the document holds, also while a bind's
+    /// first export still waits and `exported` alone is not exact.
+    fn gone_out(&self) -> Option<DocumentVersion> {
+        let link = self.sync.as_ref()?;
+        let channel = link.workspace.as_ref()?;
+        channel.stream?;
+        let known = self.document.version_join(&link.exported, &link.synced);
+        Some(
+            channel
+                .unsaved
+                .iter()
+                .filter(|item| matches!(item.kind, BackgroundKind::Update | BackgroundKind::Sent))
+                .fold(known, |held, item| {
+                    self.document.held_after(&held, &item.bytes)
+                }),
+        )
     }
 
     /// The files of a join to write, folders first, in order.
@@ -189,6 +251,35 @@ impl Session {
         if let Some(channel) = self.workspace_channel_mut() {
             channel.background_written(document, through);
         }
+    }
+
+    /// What the background writer gave for `document`'s file did not reach it (the editor took the
+    /// workspace over, or the host refused the write): its records are handed out again, since the
+    /// writer forgot them with its answer (`specs/yccg-cloud` c1 fix round 13, R11).
+    pub fn background_unwritten(&mut self, document: [u8; 16]) {
+        if let Some(channel) = self.workspace_channel_mut() {
+            channel.background_unwritten(document);
+        }
+    }
+
+    /// The background writer could not import `document`'s records into its file (one builds on
+    /// history the file lacks): they stay waiting, keep the cursor before them, and the room is
+    /// fetched again from its snapshot, once per head, so what they build on comes back
+    /// (`specs/yccg-cloud` c1 fix round 7).
+    pub fn background_write_failed(&mut self, document: [u8; 16]) {
+        let Some(link) = self.sync.as_mut() else {
+            return;
+        };
+        let Some(seq) = link
+            .workspace
+            .as_ref()
+            .and_then(|c| c.handed.get(&document))
+            .and_then(|items| items.iter().map(|item| item.seq).min())
+        else {
+            return;
+        };
+        link.client.refetch(seq);
+        self.sync_pump();
     }
 
     /// The marker's files when they changed since the last call (the host writes them).

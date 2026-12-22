@@ -48,11 +48,12 @@ pub struct Written {
     pub bytes: Vec<u8>,
     /// The highest sequence they hold.
     pub through: u64,
-    /// The file's own changes the room has not had (edits made here while the document was not
-    /// open on a link, or a copy connected by Connect this folder): the page pushes them as
-    /// the document's records ([`Session::workspace_send_local`](crate::Session::workspace_send_local)).
-    /// While they are not sent, the file's `share.json` says they are not.
-    pub outgoing: Option<Vec<u8>>,
+    /// The file has changes past its acknowledged version (edits made here while the document
+    /// was not open on a link, a copy connected by Connect this folder, a push the room refused
+    /// or did not answer): the page sends them
+    /// ([`Session::workspace_send_unsent`](crate::Session::workspace_send_unsent)) and writes
+    /// the bytes unchanged; the room's `Ack` marks the file later.
+    pub unsent: bool,
 }
 
 /// One record waiting for its file.
@@ -147,8 +148,8 @@ impl BackgroundWriter {
 
     /// Writes every waiting record of `document`, a document of `workspace`, into its file's
     /// `bytes` at `now`. The file keeps (or, for a copy from before the workspace was shared,
-    /// gets) its `share.json` v2; changes of the file the room lacks come back as
-    /// [`Written::outgoing`]. The records stay waiting when it fails.
+    /// gets) its `share.json` v2; whether it has changes the room lacks is
+    /// [`Written::unsent`]. The records stay waiting when it fails.
     ///
     /// # Errors
     /// [`WriteError::Unreadable`] for bytes that do not open, [`WriteError::Pack`].
@@ -177,16 +178,16 @@ impl BackgroundWriter {
             return Ok(Written {
                 bytes: bytes.to_vec(),
                 through: 0,
-                outgoing: None,
+                unsent: false,
             });
         };
         match apply(self.peer, (workspace, document), bytes, &records) {
-            Ok((written, outgoing)) => {
+            Ok((written, unsent)) => {
                 queue.written_at = Some(now);
                 Ok(Written {
                     bytes: written,
                     through,
-                    outgoing,
+                    unsent,
                 })
             }
             Err(error) => {
@@ -250,21 +251,21 @@ impl BackgroundWriter {
     }
 }
 
-/// The file `bytes` of the document `(workspace, document)` with `records` imported, and the
-/// file's own changes the room lacks. An unreadable record leaves the whole queue pending.
-/// Without a `workspace` (a file of no workspace
-/// record) the file is only merged.
+/// The file `bytes` of the document `(workspace, document)` with `records` imported, and
+/// whether it has changes the room has not acknowledged. An unreadable record leaves the whole
+/// queue pending. Without a `workspace` (a file of no workspace record) the file is only merged.
 ///
-/// The file's record says what the room has: its `synced_version`, or, for a file without a
+/// The file's record says what the room holds: its `synced_version`, or, for a file without a
 /// record of this workspace (a copy from before it was shared, criterion 14), the state the
-/// records alone build. A file with nothing of its own is marked synced up to the merge; one
-/// with changes of its own keeps that mark until the page has sent them.
+/// records alone build. A file with nothing of its own is marked held up to the merge; one with
+/// changes of its own keeps its mark (`specs/yccg-cloud/adrs.md` note 2026-12-17: never advanced
+/// at push time).
 fn apply(
     peer: u64,
     (workspace, document): (Option<[u8; 16]>, [u8; 16]),
     bytes: &[u8],
     records: &[Waiting],
-) -> Result<(Vec<u8>, Option<Vec<u8>>), WriteError> {
+) -> Result<(Vec<u8>, bool), WriteError> {
     let file = unpack(peer, bytes).map_err(|_| WriteError::Unreadable)?;
     if workspace.is_some() && file.has_extended_path_history() {
         return Err(WriteError::UnsupportedDocument);
@@ -273,51 +274,65 @@ fn apply(
         import_records(peer, &file, records)?;
         return Ok((
             pack(&file, APP_VERSION).map_err(|_| WriteError::Pack)?,
-            None,
+            false,
         ));
     };
     let record = file
         .workspace_share()
         .filter(|r| r.workspace == workspace && r.document == document);
-    let own = match &record {
-        Some(record) if file.version() != record.synced_version => {
-            let updates = file
-                .export_updates(&record.synced_version)
-                .map_err(|_| WriteError::Pack)?;
-            Some((record.synced_version.clone(), updates))
-        }
-        _ => None,
-    };
+    // This device's sent edits are not the room's word: the file has changes of its own.
+    let own = record
+        .as_ref()
+        .is_some_and(|record| file.version() != record.synced_version)
+        || records.iter().any(|r| r.kind == BackgroundKind::Sent);
     import_records(peer, &file, records)?;
     if file.has_extended_path_history() {
         return Err(WriteError::UnsupportedDocument);
     }
-    let (synced, outgoing) = match (record, own) {
-        (Some(_), Some((synced, updates))) => (synced, Some(updates)),
-        (Some(_), None) => (file.version(), None),
-        (None, _) => {
-            let room = room_version(peer, records)?;
-            if file.version() == room {
-                (room, None)
-            } else {
-                let updates = file.export_updates(&room).map_err(|_| WriteError::Pack)?;
-                (room, Some(updates))
-            }
-        }
+    let synced = match record {
+        Some(record) if own => held_by_records(peer, &file, record.synced_version, records),
+        Some(_) => file.version(),
+        None => room_version(peer, records)?,
     };
+    let unsent = file.version() != synced;
     file.set_workspace_share(Some(WorkspaceShareRecord {
         workspace,
         document,
         synced_version: synced,
     }));
     let bytes = pack(&file, APP_VERSION).map_err(|_| WriteError::Pack)?;
-    Ok((bytes, outgoing))
+    Ok((bytes, unsent))
+}
+
+/// The acknowledged version `held` of a file with changes of its own, advanced by the room's
+/// records (sorted by sequence, imported already) that start inside it (note 2026-12-17, S4).
+fn held_by_records(
+    peer: u64,
+    file: &Document,
+    mut held: DocumentVersion,
+    records: &[Waiting],
+) -> DocumentVersion {
+    for record in records {
+        held = match record.kind {
+            BackgroundKind::Update => file.held_after(&held, &record.bytes),
+            BackgroundKind::Asset | BackgroundKind::Sent => held,
+            BackgroundKind::Container => match unpack(peer.wrapping_add(3), &record.bytes) {
+                Ok(received) => file.version_join(&held, &received.version()),
+                Err(_) => held,
+            },
+        };
+    }
+    held
 }
 
 /// The version the records alone build: what the room holds of the document, as far as these
 /// records show it ([`DocumentVersion::never`] when they start none).
 fn room_version(peer: u64, records: &[Waiting]) -> Result<DocumentVersion, WriteError> {
-    let mut sorted = records.to_vec();
+    let mut sorted: Vec<Waiting> = records
+        .iter()
+        .filter(|r| r.kind != BackgroundKind::Sent)
+        .cloned()
+        .collect();
     sorted.sort_by_key(|r| r.seq);
     let Some(room) = start_document(peer.wrapping_add(2), &sorted)? else {
         return Ok(DocumentVersion::never());
@@ -347,7 +362,7 @@ fn start_document(peer: u64, records: &[Waiting]) -> Result<Option<Document>, Wr
 fn import_records(peer: u64, document: &Document, records: &[Waiting]) -> Result<(), WriteError> {
     for record in records {
         match record.kind {
-            BackgroundKind::Update => {
+            BackgroundKind::Update | BackgroundKind::Sent => {
                 document
                     .import_updates(&record.bytes)
                     .map_err(|_| WriteError::RejectedRecord)?;
@@ -642,9 +657,9 @@ mod tests {
         let Written {
             bytes: written,
             through,
-            outgoing,
+            unsent,
         } = writer.write_for([2; 16], [1; 16], &file, 1_000).unwrap();
-        assert_eq!(outgoing, None, "nothing of its own");
+        assert!(!unsent, "nothing of its own");
         assert_eq!(through, 7);
         let opened = unpack(5, &written).unwrap();
         assert_eq!(opened.read_objects().objects.len(), 2);
@@ -660,6 +675,62 @@ mod tests {
         );
         assert!(writer.due(3_000).is_empty(), "within 5 s of the last write");
         assert_eq!(writer.due(6_000), vec![[2; 16]]);
+    }
+
+    /// Note 2026-12-17, S4: a file with changes of its own keeps its acknowledged version, which
+    /// the room's records advance when they start inside it; a record past a gap does not.
+    #[test]
+    fn the_rooms_records_advance_the_acknowledged_version_of_a_file_with_own_changes() {
+        let room = Document::new(3);
+        rect(&room, 0.0);
+        let held = room.version();
+        let file_doc =
+            Document::from_updates(4, &room.export_updates(&DocumentVersion::never()).unwrap())
+                .unwrap();
+        rect(&room, 10.0);
+        let inside = room.export_updates(&held).unwrap();
+        let after_inside = room.version();
+        rect(&room, 20.0);
+        let middle = room.version();
+        rect(&room, 30.0);
+        let past_gap = room.export_updates(&middle).unwrap();
+        // The file's own change, not acknowledged.
+        rect(&file_doc, 40.0);
+        file_doc.set_workspace_share(Some(WorkspaceShareRecord {
+            workspace: [1; 16],
+            document: [2; 16],
+            synced_version: held.clone(),
+        }));
+        let file = pack(&file_doc, "test").unwrap();
+        let mut writer = BackgroundWriter::new(9);
+        writer.add(
+            [2; 16],
+            Waiting {
+                seq: 1,
+                kind: BackgroundKind::Update,
+                bytes: inside,
+            },
+        );
+        let written = writer.write_for([2; 16], [1; 16], &file, 0).unwrap();
+        assert!(written.unsent, "its own change waits");
+        let opened = unpack(5, &written.bytes).unwrap();
+        assert_eq!(
+            opened.workspace_share().unwrap().synced_version,
+            after_inside
+        );
+        let mut writer = BackgroundWriter::new(9);
+        writer.add(
+            [2; 16],
+            Waiting {
+                seq: 3,
+                kind: BackgroundKind::Update,
+                bytes: past_gap,
+            },
+        );
+        assert!(
+            writer.write_for([2; 16], [1; 16], &file, 0).is_err(),
+            "past a gap: pending"
+        );
     }
 
     /// Criterion 35: a document another member created is written from its records, the updates

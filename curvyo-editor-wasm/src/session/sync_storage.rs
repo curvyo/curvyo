@@ -2,8 +2,9 @@
 //! and 16, `specs/yccg-cloud/ux-notes.md` 7.1 to 7.5): what the Share tab shows of the room's
 //! use, the full and cannot-store states, "Delete from server" and "Deleted on the server".
 
-use curvyo_sync_core::{NackReason, SessionError};
+use curvyo_sync_core::{FullCause, NackReason, SessionError};
 use curvyo_ui_core::cloud_access_text as access_texts;
+use curvyo_ui_core::cloud_list_text;
 use curvyo_ui_core::cloud_storage_text as texts;
 use curvyo_ui_core::share_text::JoinRefusal;
 use curvyo_ui_core::sharing_text::{PersonDevice, UNNAMED_DEVICE, group_people};
@@ -19,6 +20,17 @@ pub(super) struct Blocked {
     pub(super) word: String,
 }
 
+/// The changes waiting as the words count them: documents with a push waiting and the list as
+/// one in a workspace (note 2026-12-17, S7), pushes for a document shared on its own.
+pub(super) fn waiting_count(link: &SyncLink) -> usize {
+    match link.workspace.as_ref() {
+        Some(channel) => {
+            link.pushed.documents().len() + usize::from(!channel.list_pushed.is_empty())
+        }
+        None => link.client.waiting(),
+    }
+}
+
 /// The server's use of the room as the link's state words, while it is connected and refuses
 /// writes, or after it deleted the room.
 pub(super) fn blocked_state(link: &SyncLink) -> Option<Blocked> {
@@ -32,14 +44,14 @@ pub(super) fn blocked_state(link: &SyncLink) -> Option<Blocked> {
         // The cloud refused this device (ux-notes 15.4): its state word takes the place.
         let who = link.cloud.who();
         return Some(Blocked {
-            state: access_texts::state_text(access, who, link.client.waiting()),
+            state: access_texts::state_text(access, who, waiting_count(link)),
             word: access.word(who).to_owned(),
         });
     }
     if link.ended.is_some() || !link.online {
         return None;
     }
-    let waiting = link.client.waiting();
+    let waiting = waiting_count(link);
     match link.client.write_blocked()? {
         NackReason::Full => Some(Blocked {
             state: texts::full_state(waiting),
@@ -65,7 +77,11 @@ pub(super) fn storage_json(link: &SyncLink, name: &str) -> Value {
     let description = reported.map_or_else(String::new, |(used, quota)| {
         texts::usage_description(used, quota)
     });
+    // Answer A3: a refusal the room's own quota did not cause is the cloud's (the account's or the
+    // instance total), and its alert says so.
+    let cloud_full = link.client.full_cause() == Some(FullCause::Cloud);
     let alert = match (blocked, reported) {
+        (Some(NackReason::Full), _) if cloud_full => cloud_list_text::cloud_full_alert(name),
         (Some(NackReason::Full), Some((_, quota))) => texts::full_alert(name, quota),
         (Some(NackReason::Store), _) => texts::CANNOT_STORE_ALERT.to_owned(),
         _ => String::new(),
