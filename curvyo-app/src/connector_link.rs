@@ -95,8 +95,16 @@ pub(crate) enum TestAnswer {
         /// The connector's owner label ("Belongs to"), from `Welcome`.
         owner_label: Option<String>,
     },
-    /// A connector in maintenance mode, reached without a pairing (`specs/0128` UX notes 8.4).
-    Maintenance { protocol: u32, version: String },
+    /// A connector in maintenance mode, reached without a pairing (`specs/0128` UX notes 8.4): the
+    /// key it shows, how long its setup window stays open and the ports of its computer
+    /// (`specs/crx6` criterion 6).
+    Maintenance {
+        protocol: u32,
+        version: String,
+        fingerprint: String,
+        closes_in_s: u64,
+        ports: Vec<String>,
+    },
     /// Not connected.
     Failed { error: LinkError },
 }

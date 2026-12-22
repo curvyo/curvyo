@@ -8,7 +8,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use curvyo_connector_core::{Failure, LocalSettings, LocalStatus, Message, State, local_address};
+use curvyo_connector_core::{
+    Failure, LocalSettings, LocalStatus, Message, SET_WITH_CTL, State, local_address,
+};
 use curvyo_connector_io::client::{CONNECT_TIMEOUT, open_paired_on};
 use curvyo_connector_io::config_file;
 use curvyo_connector_io::hub::ExitReason;
@@ -271,6 +273,25 @@ fn an_invalid_file_is_reported_in_the_connectors_words_and_never_overwritten() {
 }
 
 #[test]
+fn a_foreign_controller_file_refuses_a_start_like_the_remote_apply() {
+    let rig = Rig::new();
+    let text =
+        "format = 2\nname = \"x\"\n[controller]\nkind = \"hpgl-serial\"\nport = \"/dev/ttyUSB0\"\n";
+    std::fs::write(rig.dir.path().join("connector.toml"), text).unwrap();
+    let started = rig.start(&rig.settings());
+    assert!(
+        started.status.text().contains(SET_WITH_CTL),
+        "{}",
+        started.status.text()
+    );
+    assert_eq!(
+        std::fs::read_to_string(rig.dir.path().join("connector.toml")).unwrap(),
+        text
+    );
+    assert_eq!(rig.launches.load(Ordering::SeqCst), 0);
+}
+
+#[test]
 fn a_directory_set_up_before_keeps_its_owners_and_the_app_cannot_stop_it() {
     let rig = Rig::new();
     // `curvyoctl` or another app made the directory: the file and an owner entry exist.
@@ -450,4 +471,81 @@ fn a_program_that_ends_by_itself_is_reported_with_its_last_line() {
     );
     // The same process, seen later, is a connector that stopped by itself.
     assert_eq!(rig.status().text(), "Stopped unexpectedly: boom");
+}
+
+const FIXED_MILL: &str = "format = 10\nname = \"Mill 1\"\nfixed = true\n\n[controller]\nkind = \"grbl-serial\"\nport = \"/dev/ttyUSB0\"\nbaud = 250000\nspindle = true\n";
+
+#[test]
+fn crx6_14_a_start_that_would_change_what_a_fixed_machine_is_writes_nothing_and_names_the_field() {
+    let rig = Rig::new();
+    let file = rig.dir.path().join("connector.toml");
+    std::fs::write(&file, FIXED_MILL).unwrap();
+    // The form holds the machine as it was before the mark: another baud rate and a Laser.
+    let settings = LocalSettings {
+        port: Some("/dev/ttyUSB0".into()),
+        baud: 115_200,
+        spindle: true,
+        ..rig.settings()
+    };
+    let started = rig.start(&settings);
+    let text = started.status.text();
+    assert!(
+        text.contains("controller.baud") && text.contains("fixed to this machine at the connector"),
+        "{text}"
+    );
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), FIXED_MILL);
+    assert_eq!(rig.launches.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn crx6_14_a_start_of_the_same_machine_keeps_the_mark_and_the_frozen_keys() {
+    let rig = Rig::new();
+    let file = rig.dir.path().join("connector.toml");
+    let text = FIXED_MILL.replace(
+        "kind = \"grbl-serial\"\nport = \"/dev/ttyUSB0\"\nbaud = 250000\nspindle = true",
+        "kind = \"fake\"",
+    );
+    std::fs::write(&file, &text).unwrap();
+    let before = curvyo_connector_io::config_file::load(rig.dir.path())
+        .unwrap()
+        .unwrap();
+    let settings = LocalSettings {
+        require_home: true,
+        ..rig.settings()
+    };
+    let _ = rig.start(&settings);
+    let after = curvyo_connector_io::config_file::load(rig.dir.path())
+        .unwrap()
+        .unwrap();
+    assert!(after.fixed && after.require_home);
+    assert_eq!(after.name, before.name);
+    assert_eq!(after.controller, before.controller);
+    assert_eq!(after.format, 10);
+}
+
+#[test]
+fn crx6_14_a_start_of_an_unchanged_grbl_serial_fixed_file_is_not_refused() {
+    let rig = Rig::new();
+    let file = rig.dir.path().join("connector.toml");
+    std::fs::write(&file, FIXED_MILL).unwrap();
+    // The form shows the file's frozen rows and changes only an editable one.
+    let settings = LocalSettings {
+        port: Some("/dev/ttyUSB0".into()),
+        baud: 250_000,
+        spindle: true,
+        require_home: true,
+        ..rig.settings()
+    };
+    let started = rig.start(&settings);
+    assert!(
+        !started.status.text().contains("fixed to this machine"),
+        "{}",
+        started.status.text()
+    );
+    let after = curvyo_connector_io::config_file::load(rig.dir.path())
+        .unwrap()
+        .unwrap();
+    assert!(after.fixed && after.require_home);
+    assert_eq!(after.name, "Mill 1");
+    assert_eq!(rig.launches.load(Ordering::SeqCst), 1);
 }

@@ -8,7 +8,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use curvyo_connector_core::{ControllerInfo, MAX_JOB_BYTES, Message, State as JobState};
+use curvyo_connector_core::{
+    ControllerInfo, MAX_CLIENT_NAME, MAX_JOB_BYTES, Message, State as JobState,
+};
 use curvyo_connector_io::Uuid;
 use curvyo_connector_io::client::{
     CONNECT_TIMEOUT, ClientError, DEFAULT_PORT, connect, connect_on, open_paired_on,
@@ -16,6 +18,7 @@ use curvyo_connector_io::client::{
 use curvyo_connector_io::job_send::SendError;
 use curvyo_connector_io::pin_verifier::PinMode;
 use curvyo_connector_io::record::PairingRecord;
+use curvyo_connector_io::spki::SpkiHash;
 use curvyo_connector_io::watch::{WatchEvent, watch};
 use curvyo_storage_io::CredentialStore;
 use serde::Serialize;
@@ -46,6 +49,37 @@ pub(crate) struct ConnectorState {
     pub(crate) pending: PendingSends,
     /// The held jogs (`specs/0118` J8).
     pub(crate) holds: crate::connector_jog::Holds,
+    /// The key a connector in maintenance mode showed at Test, by profile and address: the first
+    /// setup pins to it (`specs/crx6` C2). It never leaves this process.
+    captured: Mutex<HashMap<String, SpkiHash>>,
+}
+
+impl ConnectorState {
+    fn captured_name(profile_id: &str, address: &str) -> String {
+        format!("{profile_id}\n{}", address.trim())
+    }
+
+    fn capture_key(&self, profile_id: &str, address: &str, key: SpkiHash) {
+        self.captured
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(Self::captured_name(profile_id, address), key);
+    }
+
+    pub(crate) fn captured_key(&self, profile_id: &str, address: &str) -> Option<SpkiHash> {
+        self.captured
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&Self::captured_name(profile_id, address))
+            .copied()
+    }
+
+    pub(crate) fn forget_captured_key(&self, profile_id: &str, address: &str) {
+        self.captured
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&Self::captured_name(profile_id, address));
+    }
 }
 
 /// The name of a profile's record in the credential store (addendum A8).
@@ -181,33 +215,57 @@ pub(crate) fn connector_pairing(
 pub(crate) fn connector_test(
     app: AppHandle,
     open: State<'_, OpenStore>,
+    state: State<'_, ConnectorState>,
     profile_id: String,
     address: String,
 ) -> TestAnswer {
     match load_record(&app, &open, &profile_id) {
         Ok(record) => run_test(&address, DEFAULT_PORT, &record),
-        Err(LinkError::NotPaired) => run_test_unpaired(&address, DEFAULT_PORT),
+        Err(LinkError::NotPaired) => {
+            let (answer, key) = run_test_unpaired(&address, DEFAULT_PORT);
+            if let Some(key) = key {
+                state.capture_key(&profile_id, &address, key);
+            }
+            answer
+        }
         Err(error) => TestAnswer::Failed { error },
     }
 }
 
 /// The test of a profile without a pairing: only a connector in maintenance mode is told apart
-/// (`specs/0128` UX notes 8.4); anything else is "Not paired".
-fn run_test_unpaired(address: &str, default_port: u16) -> TestAnswer {
-    let not_paired = TestAnswer::Failed {
-        error: LinkError::NotPaired,
+/// (`specs/0128` UX notes 8.4); anything else is "Not paired". A connector in maintenance mode
+/// also gives the key it showed, for the first setup to pin, and the ports it lists.
+fn run_test_unpaired(address: &str, default_port: u16) -> (TestAnswer, Option<SpkiHash>) {
+    let not_paired = || {
+        (
+            TestAnswer::Failed {
+                error: LinkError::NotPaired,
+            },
+            None,
+        )
     };
-    let Ok(connection) = connect_on(address, default_port, PinMode::Capture, CONNECT_TIMEOUT)
+    let Ok(mut connection) = connect_on(address, default_port, PinMode::Capture, CONNECT_TIMEOUT)
     else {
-        return not_paired;
+        return not_paired();
     };
-    match connection.greeting.mode {
-        Some(curvyo_connector_core::ConnectorMode::Maintenance { .. }) => TestAnswer::Maintenance {
-            protocol: connection.greeting.protocol,
-            version: connection.greeting.version.clone(),
-        },
-        _ => not_paired,
-    }
+    let Some(curvyo_connector_core::ConnectorMode::Maintenance { closes_in_s }) =
+        connection.greeting.mode.clone()
+    else {
+        return not_paired();
+    };
+    let ports = match connection.request(&Message::ListPorts, Instant::now() + CONNECT_TIMEOUT) {
+        Ok(Message::Ports { paths }) => paths,
+        _ => Vec::new(),
+    };
+    let key = connection.spki;
+    let answer = TestAnswer::Maintenance {
+        protocol: connection.greeting.protocol,
+        version: connection.greeting.version.clone(),
+        fingerprint: key.fingerprint(),
+        closes_in_s,
+        ports,
+    };
+    (answer, Some(key))
 }
 
 /// The test itself; `default_port` is what an address without a port means.
@@ -237,10 +295,11 @@ fn run_test(address: &str, default_port: u16, record: &PairingRecord) -> TestAns
     }
 }
 
-fn client_name() -> String {
+/// This computer's name as the client name the connector checks, cut to its limit.
+pub(crate) fn client_name() -> String {
     crate::devices::device_host_name()
         .chars()
-        .take(64)
+        .take(MAX_CLIENT_NAME)
         .collect()
 }
 
@@ -797,7 +856,8 @@ mod tests {
     #[test]
     fn test_connection_of_an_unpaired_profile_tells_maintenance_mode_from_not_paired() {
         let (server, _dir, _record) = rig();
-        let answer = run_test_unpaired("127.0.0.1", server.addr().port());
+        let (answer, key) = run_test_unpaired("127.0.0.1", server.addr().port());
+        assert!(key.is_none());
         assert!(
             matches!(
                 answer,
@@ -816,12 +876,23 @@ mod tests {
             hooks: None,
         })
         .unwrap();
-        let answer = run_test_unpaired("127.0.0.1", service.addr().port());
-        let TestAnswer::Maintenance { protocol, version } = answer else {
+        let (answer, key) = run_test_unpaired("127.0.0.1", service.addr().port());
+        let TestAnswer::Maintenance {
+            protocol,
+            version,
+            fingerprint,
+            closes_in_s,
+            ..
+        } = answer
+        else {
             panic!("{answer:?}");
         };
         assert_eq!(protocol, 1);
         assert_ne!(version, "");
+        // The fingerprint is the key the connector shows, and the app keeps that key for the setup.
+        assert_eq!(fingerprint, service.spki().fingerprint());
+        assert_eq!(key, Some(service.spki()));
+        assert!(closes_in_s > 0);
     }
 
     #[test]

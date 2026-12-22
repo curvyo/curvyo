@@ -10,8 +10,9 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{
-    Child as ChildState, ConnectorConfig, ErrorCode, Failure, LocalSettings, LocalStatus, Message,
-    Observed, Probe, StartStep, decide, decide_start, file_name_for, local_address, sidecar_args,
+    Child as ChildState, ConnectorConfig, ErrorCode, FIXED_REASON, Failure, LocalSettings,
+    LocalStatus, Message, Observed, Probe, SET_WITH_CTL, StartStep, decide, decide_start,
+    edits_controller, file_name_for, identity_change, local_address, sidecar_args,
 };
 use curvyo_connector_io::client::{ClientError, connect_on};
 use curvyo_connector_io::config_file::{self, ConfigFileError};
@@ -366,6 +367,14 @@ pub(crate) fn start(
 fn write_settings(deps: &Deps<'_>, settings: &LocalSettings, name: &str) -> Result<(), Failure> {
     let dir = deps.state_dir;
     let existing = config_file::load(dir).map_err(|e| file_failure(&e))?;
+    if existing
+        .as_ref()
+        .is_some_and(|old| !edits_controller(&old.controller))
+    {
+        return Err(Failure::Other {
+            text: SET_WITH_CTL.to_owned(),
+        });
+    }
     if existing.is_none() && local_setup::is_fresh(dir) {
         (deps.store_ready)().map_err(|e| Failure::Other {
             text: format!("the pairing cannot be stored: {e}"),
@@ -386,6 +395,15 @@ fn write_settings(deps: &Deps<'_>, settings: &LocalSettings, name: &str) -> Resu
             });
         }
         return Ok(());
+    }
+    if let Some(old) = existing.as_ref().filter(|old| old.fixed)
+        && let Some(field) =
+            identity_change(old, &settings.apply(existing.clone(), &file_name_for(name)))
+    {
+        return Err(Failure::File {
+            field,
+            reason: FIXED_REASON.to_owned(),
+        });
     }
     local_setup::update_config(dir, |old: Option<ConnectorConfig>| {
         settings.apply(old, &file_name_for(name))
