@@ -85,24 +85,43 @@ test("each outcome leaves its alert, done and deleted none", () => {
   assert.deepEqual(alertOfReturn(back("failed"), true), { kind: "failed" });
 });
 
-const facts = (over: Partial<ReturnFacts> = {}): ReturnFacts => ({ signedIn: true, holdsGroup: false, linkedGroup: null, old: OLD, ...over });
+const facts = (over: Partial<ReturnFacts> = {}): ReturnFacts => ({ signedIn: true, holdsGroup: false, deviceTab: "mine", linkedGroup: null, old: OLD, ...over });
 const done = { act: "start-over" as const, outcome: "done", provider: "keycloak", wait: 0 };
 
-test("start over done founds the group only in a browser with none while the account has none", () => {
-  assert.deepEqual(returnStep(done, facts()), { alert: null, found: true });
-  assert.equal(returnStep(done, facts({ holdsGroup: true })).found, false);
-  assert.equal(returnStep(done, facts({ linkedGroup: GROUP })).found, false);
-  assert.equal(returnStep(done, facts({ linkedGroup: undefined })).found, false);
-  assert.equal(returnStep(done, facts({ signedIn: false })).found, false);
+test("a crafted #start-over=done founds nothing by itself: the page has to ask the cloud first", () => {
+  // The address is typed, or opened by another site, in a signed-in browser without a group whose
+  // account has nothing: there was no Start over, so there is nothing to ask about either.
+  const crafted = readActReturn("#start-over=done&provider=keycloak");
+  assert.ok(crafted);
+  assert.deepEqual(returnStep(crafted, facts({ old: null })), { alert: null, step: "none" });
+  // With an old space the step is a question to the cloud, never the founding.
+  assert.deepEqual(returnStep(crafted, facts()), { alert: null, step: "ask" });
+});
+
+test("start over done asks only where a founding could follow", () => {
+  assert.deepEqual(returnStep(done, facts()), { alert: null, step: "ask" });
+  assert.equal(returnStep(done, facts({ holdsGroup: true })).step, "none");
+  assert.equal(returnStep(done, facts({ linkedGroup: GROUP })).step, "none");
+  assert.equal(returnStep(done, facts({ linkedGroup: undefined })).step, "none");
+  assert.equal(returnStep(done, facts({ signedIn: false })).step, "none");
+  assert.equal(returnStep(done, facts({ old: undefined })).step, "none");
+});
+
+test("M1: a done in a tab that is not the device says so where a founding could follow, and asks nothing", () => {
+  const other = { deviceTab: "other" as const };
+  assert.deepEqual(returnStep(done, facts(other)), { alert: null, step: "other-tab" });
+  for (const over of [{ holdsGroup: true }, { linkedGroup: GROUP }, { linkedGroup: undefined }, { signedIn: false }, { old: null }, { deviceTab: "pending" as const }]) {
+    assert.equal(returnStep(done, facts({ ...other, ...over })).step, "none", JSON.stringify(over));
+  }
 });
 
 test("deleted while the account still names an old space is the failed sentence", () => {
   const deleted = { act: "delete-old" as const, outcome: "deleted", provider: "keycloak", wait: 0 };
-  assert.deepEqual(returnStep(deleted, facts({ old: null })), { alert: null, found: false });
-  assert.deepEqual(returnStep(deleted, facts()), { alert: { kind: "failed" }, found: false });
+  assert.deepEqual(returnStep(deleted, facts({ old: null })), { alert: null, step: "none" });
+  assert.deepEqual(returnStep(deleted, facts()), { alert: { kind: "failed" }, step: "none" });
   const notFresh = { ...deleted, outcome: "not-fresh" };
-  assert.deepEqual(returnStep(notFresh, facts()), { alert: { kind: "notFresh", provider: "keycloak" }, found: false });
-  assert.equal(returnStep({ ...done, outcome: "failed" }, facts()).found, false);
+  assert.deepEqual(returnStep(notFresh, facts()), { alert: { kind: "notFresh", provider: "keycloak" }, step: "none" });
+  assert.equal(returnStep({ ...done, outcome: "failed" }, facts()).step, "none");
 });
 
 test("the cloud's answers to a start", () => {

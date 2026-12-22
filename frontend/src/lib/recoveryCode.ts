@@ -80,8 +80,13 @@ export function restoreEntry(facts: {
   return facts.signedIn && facts.accountLinked ? "account" : "devices";
 }
 
+/** The two places of the make form (ux-notes 19.4). */
+export type MakePlace = "account" | "devices";
+
 /** The make form (ux-notes 17.3): the code is drawn at open and kept in memory only. */
 export interface MakeForm {
+  /** Where the form is open: the Account block right after Start in this browser, or My devices. */
+  where: MakePlace;
   step: 1 | 2;
   /** The grouped code, shown in step 1 only; `""` once the form closed. */
   code: string;
@@ -96,8 +101,8 @@ export interface MakeForm {
   copied: boolean;
 }
 
-export function openMake(code: string, replaces: boolean): MakeForm {
-  return { step: 1, code, replaces, typed: "", caret: 0, saving: false, error: "", copied: false };
+export function openMake(code: string, replaces: boolean, where: MakePlace = "devices"): MakeForm {
+  return { where, step: 1, code, replaces, typed: "", caret: 0, saving: false, error: "", copied: false };
 }
 
 /** Step 1 to step 2: the code leaves the screen, the person types it. */

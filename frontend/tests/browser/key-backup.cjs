@@ -300,8 +300,8 @@ function backupFiles(data) {
     page.on('websocket', (socket) => sockets.push(socket.url()));
     const secret = crypto.randomBytes(48).toString('base64url');
     const nowhere = 'curvyo://join?server=ws%3A%2F%2F127.0.0.1%3A9';
-    // 0105 criterion 9: the browser makes no workspaces; only the line says so.
-    assert.ok(await shown(page, 'Sharing works on workspaces, made in the desktop app.'));
+    // 0105 criterion 9: the browser shows the line without the button.
+    assert.ok(await shown(page, 'Sharing works on workspaces.'));
     assert.equal(await panel(page).getByRole('button', { name: 'Make a workspace for this file', exact: true }).count(), 0);
     await panel(page).getByRole('button', { name: 'Join…', exact: true }).click();
     const joinField = panel(page).getByLabel('Link or code', { exact: true });

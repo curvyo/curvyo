@@ -68,7 +68,9 @@ import { useGeneratorPresets } from "@/hooks/useGeneratorPresets";
 import { useSketchInstance } from "@/hooks/useSketchInstance";
 import { TraceInfoPage } from "@/components/panel/TraceInfoPage";
 import { AccountStatus } from "@/components/panel/AccountBlock";
+import { useStartHere } from "@/hooks/useStartHere";
 import { useStartOver } from "@/hooks/useStartOver";
+import type { FoundingAct } from "@/lib/freshActs";
 import { ShareTab } from "@/components/panel/ShareTab";
 import { useAccount } from "@/hooks/useAccount";
 import { quietWhileUnknown } from "@/lib/sessionRecheck";
@@ -229,8 +231,8 @@ export function PropertiesPanel({
   }, [open, setOpen, shareTab, doc]);
   // A browser on a cloud's own origin asks that origin; the desktop asks its Server row's cloud
   // through the host (`specs/yccg-cloud` b3). The other of the two is inert.
-  // True while the founding of a new browser group runs: its `Link` answer is the Link row's.
-  const founding = useRef(false);
+  // The act whose founding of a new browser group runs: its `Link` answer is no press of the row.
+  const founding = useRef<FoundingAct | null>(null);
   const browserAccount = useAccount(collab.cloud, project.replaceThen, revealShare);
   const desktopAccount = useDesktopAccount(isTauri ? collab.server : "", {
     reach: collab.reach,
@@ -242,6 +244,15 @@ export function PropertiesPanel({
   const link = useLinkAccount(account, devices, editor.getSession, founding);
   // Start over with an empty cloud space and Delete old cloud space (`specs/yccg-cloud` b4b).
   const startOver = useStartOver(account, isTauri ? undefined : devices, project.replaceThen, revealShare, founding);
+  // Start in this browser, for an account without devices (`specs/yccg-cloud` c1b).
+  const startHere = useStartHere({
+    account,
+    devices: isTauri ? undefined : devices,
+    link,
+    replaceThen: project.replaceThen,
+    reveal: revealShare,
+    founding,
+  });
   const viewOnly = useViewOnly();
   /** The "Fixture jobs" check: each press expands that section and focuses its pick (`specs/0029` P15). */
   const [fixturePickRequest, setFixturePickRequest] = useState(0);
@@ -359,7 +370,7 @@ export function PropertiesPanel({
   // change does not end a New workspace that is making.
   const inWorkspaceDocument = workspace.open && workspace.openPath !== null;
   const signedIn = (account.view as { me?: { signedIn?: boolean } } | null | undefined)?.me?.signedIn === true;
-  const cloudList = useCloudList({ devices: devicesForTabs, workspace, collab, projectInWorkspace: inWorkspaceDocument, signedIn });
+  const cloudList = useCloudList({ devices: devicesForTabs, workspace, collab, projectInWorkspace: inWorkspaceDocument, signedIn, startFirst: startHere.first });
   const newWorkspace = useNewWorkspace({
     cloud: devices.cloud,
     taken: () => cloudList.taken(devices.cloud.server),
@@ -367,6 +378,7 @@ export function PropertiesPanel({
     workspace,
     otherTab: devices.tabReason !== "",
     signedIn,
+    startFirst: startHere.first,
     showRecoveryCode: () => {
       revealShare();
       devices.recovery.open();
@@ -651,7 +663,7 @@ export function PropertiesPanel({
         }}
         className="properties-panel flex h-full w-[290px] flex-col overflow-hidden bg-[var(--panel-bg)] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--editor-accent)]"
       >
-        <AccountStatus text={account.status || startOver.status} />
+        <AccountStatus text={account.status || startOver.status || startHere.status} />
         <div className="box-content flex h-6 shrink-0 items-center justify-between gap-2 px-3 pt-3 pb-2">
           {aboutActive ? (
             <h2 className="shrink-0 text-sm font-normal text-[var(--toolbar-icon)]">{aboutTitle}</h2>
@@ -840,6 +852,7 @@ export function PropertiesPanel({
                 account={account}
                 link={link}
                 startOver={startOver}
+                startHere={startHere}
                 collab={collab}
                 desktop={isTauri}
                 makeWorkspace={makeWorkspace}

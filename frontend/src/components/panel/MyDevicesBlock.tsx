@@ -31,6 +31,7 @@ import { leaveRoute } from "@/lib/leaveRoute";
 import { deviceRowsShown, groupDrawn, quietNotConnected, restoreOpenerHidden, uniqueKeys } from "@/lib/restoreSteps";
 import { groupActs, reasonWithSession, restoreOpenerReason } from "@/lib/recoveryCode";
 import { focusSoon } from "@/lib/focusSoon";
+import { noGroupReason } from "@/lib/startHere";
 import type { CloudLine } from "@/lib/cloudLine";
 import { type KeyBackupApi, useKeyBackup } from "@/hooks/useKeyBackup";
 import { wasmLoaded } from "@/lib/editorSession";
@@ -74,6 +75,9 @@ interface MyDevicesBlockProps {
   restoreWhere?: "account" | "devices" | "none";
   /** A required cloud after the grace and no session on this device: Make is greyed (17.3). */
   sessionNeeded?: boolean;
+  /** "Press Start in this browser ..." or "Press Restore my devices ..." while the Account block
+   * shows that control, else `""`: Add device's greyed reason (ux-notes 19.1). */
+  startFirst?: string;
   /** Leave my devices' accessible description, set after a lost founding (17.7), else empty. */
   leaveDescription?: string;
 }
@@ -303,6 +307,7 @@ export function MyDevicesBlock({
   cloudLine = null,
   backup: lifted,
   restoreWhere = "devices",
+  startFirst = "",
   leaveDescription = "",
   sessionNeeded = false,
 }: MyDevicesBlockProps) {
@@ -321,7 +326,7 @@ export function MyDevicesBlock({
   const devices =
     !given.recovery || makeReason === given.recovery.reason
       ? withBackup
-      : { ...withBackup, recovery: { ...given.recovery, reason: makeReason, open: () => undefined } };
+      : { ...withBackup, recovery: { ...given.recovery, reason: makeReason, open: () => false } };
   const { view, pairing } = devices;
   // The group that just joined has not connected yet: its "Not connected." is not said for that
   // moment (b4a UX review 3, N6).
@@ -356,9 +361,9 @@ export function MyDevicesBlock({
   const plainReason = devices.address.groupPlain !== "" ? addressTexts().useWss : "";
   // The other-tab reason first, also before "Enter a name.": it holds whatever is typed (UX review b4b pass 8, M1).
   const joinReason = devices.tabReason || reason || devices.pairReason || plainReason;
-  // A browser joins a group but does not start one (ADR 0040 note).
+  // A browser joins a group; it starts one only in the Account block (ADR 0040 notes).
   // The browser reason first: it holds in every case, so a typed name cannot swap it (17.7).
-  const addReason = devices.browser && !paired ? devices_browser_text("cannot-start") : joinReason;
+  const addReason = devices.browser && !paired ? noGroupReason(startFirst !== "", startFirst, devices_browser_text("cannot-start")) : joinReason;
   const rows: DeviceRow[] = deviceRowsShown(view, paired, { member: "", label: devices.deviceName, fingerprint: "", own: true, seen: "" });
   const openerBlock = pairing?.opener ? pairing.view : null;
   // The device just paired by this one, whose workspaces are chosen now (ux-notes 3.1).
@@ -626,7 +631,8 @@ export function MyDevicesBlock({
       {acts && devices.browser && !openerBlock ? (
         <KeyBackupRow backup={backup} plainReason={devices.tabReason || plainReason} reasonId={reasonId} />
       ) : null}
-      {acts && devices.recovery && !openerBlock && picking === "" && !cloudLine ? (
+      {/* One code form in the page: none here while the Account block offers it (ux-notes 19.4). */}
+      {acts && devices.recovery && devices.recovery.form?.where !== "account" && !openerBlock && picking === "" && !cloudLine ? (
         devices.recovery.form ? (
           <RecoveryCodeForm recovery={devices.recovery} />
         ) : (
@@ -684,6 +690,11 @@ export function MyDevicesBlock({
 </Button>
           </div>
           ) : null}
+          {addReason && offered.add ? (
+            <p id={reasonId} className={MUTED}>
+              {addReason}
+            </p>
+          ) : null}
           {!paired && devices.browser && devices.restore ? (
             backup.plainRestore ? (
               <PlainRestoreForm backup={backup} />
@@ -703,11 +714,6 @@ export function MyDevicesBlock({
                 {devices.restore.form ? null : <BackupLines backup={backup} />}
               </>
             )
-          ) : null}
-          {addReason && offered.add ? (
-            <p id={reasonId} className={MUTED}>
-              {addReason}
-            </p>
           ) : null}
         </div>
       )}

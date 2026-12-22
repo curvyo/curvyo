@@ -17,8 +17,10 @@ import type { AccountApi } from "@/hooks/useAccount";
 import type { LinkApi } from "@/hooks/useLinkAccount";
 import { accountTexts } from "@/lib/accountText";
 import { linkButtonShown } from "@/lib/linkAccount";
+import type { StartHereApi } from "@/hooks/useStartHere";
 import type { StartOverApi } from "@/hooks/useStartOver";
 import { accountHasSpace } from "@/lib/startOver";
+import { startOverTexts } from "@/lib/startOverText";
 import { addressTexts } from "@/hooks/useAddressChange";
 import type { CollaborationApi } from "@/hooks/useCollaboration";
 import type { DevicesApi } from "@/hooks/useDevices";
@@ -68,6 +70,8 @@ interface ShareTabProps {
   link?: LinkApi;
   /** Start over, the continuation and the Old cloud space row (`specs/yccg-cloud` b4b). */
   startOver?: StartOverApi;
+  /** Start in this browser (`specs/yccg-cloud` c1b). */
+  startHere?: StartHereApi;
   collab: CollaborationApi;
   onReturnFocus: () => void;
   /** The open workspace's sharing; absent while none is open and in the browser without one. */
@@ -91,9 +95,6 @@ const REACH_POLL_MS = 5000;
 /** Sharing works on workspaces (`specs/0105` criteria 7 to 9): one line, and for a saved file on
  * the desktop the button with its inline confirm naming the new folder. */
 function MakeWorkspaceBlock({ make }: { make: MakeWorkspaceApi }) {
-  if (make.browser) {
-    return <p className={MUTED}>{sharing_word("workspaces-on-desktop")}</p>;
-  }
   return (
     <div className="flex flex-col gap-2">
       <p className={MUTED}>{sharing_word("works-on-workspaces")}</p>
@@ -131,7 +132,7 @@ function MakeWorkspaceBlock({ make }: { make: MakeWorkspaceApi }) {
  * workspace with its Sync switch, Invite person and people, Make a workspace for a file outside
  * one, My devices, and the one Join entry. Nothing here shares a single document.
  */
-export function ShareTab({ account, link, startOver, collab, onReturnFocus, workspace, desktop, makeWorkspace, visible, devices, membership }: ShareTabProps) {
+export function ShareTab({ account, link, startOver, startHere, collab, onReturnFocus, workspace, desktop, makeWorkspace, visible, devices, membership }: ShareTabProps) {
   const { view } = collab;
   // The passkey backup is the page's one (its Use a passkey sits in the Restore form too), and
   // Restore my devices has one entry: the Account block's row or My devices (ux-notes 17.1).
@@ -142,6 +143,8 @@ export function ShareTab({ account, link, startOver, collab, onReturnFocus, work
     signedIn: account?.view?.me.signedIn === true,
     accountLinked: accountHasSpace(account?.view?.linkedGroup, account?.view?.old),
   });
+  // A founding runs: nothing of the new group shows or takes the focus before its link is confirmed.
+  const held = startOver?.held === true || startHere?.held === true;
   const workspaceView = view.workspace ?? null;
   // A render body: the module may not be loaded yet.
   const server = normalizedAddress(collab.server);
@@ -277,7 +280,7 @@ export function ShareTab({ account, link, startOver, collab, onReturnFocus, work
             serverField
           )
         )}
-        {account ? <AccountBlock account={account} link={link} startOver={startOver} address={desktop ? server : ""} grace={browserGrace(devices)}
+        {account ? <AccountBlock account={account} link={link} startOver={startOver} startHere={startHere} recovery={devices?.recovery} address={desktop ? server : ""} grace={browserGrace(devices)}
             groupDeleted={devices?.view?.deleted === true}
             restore={
               restoreWhere === "account" && devices?.restore
@@ -388,8 +391,8 @@ export function ShareTab({ account, link, startOver, collab, onReturnFocus, work
 
       {devices ? (
         // Hidden, not unmounted, while the new group is being started (Start with an empty cloud
-        // space): nothing of it shows or takes the focus before the link is confirmed.
-        <div className={startOver?.held ? "hidden" : "contents"} data-held={startOver?.held || undefined}>
+        // space, Start in this browser): nothing of it shows or takes the focus before the link is confirmed.
+        <div className={held ? "hidden" : "contents"} data-held={held || undefined}>
         <MyDevicesBlock
           devices={devices}
           server={server}
@@ -399,6 +402,7 @@ export function ShareTab({ account, link, startOver, collab, onReturnFocus, work
           cloudLine={cloudLine}
           backup={backup}
           restoreWhere={restoreWhere}
+          startFirst={startHere?.first ?? ""}
           leaveDescription={linkButtonShown(link?.state.alert ?? null) ? "" : accountTexts().leaveAfterFoundingLost}
           sessionNeeded={sessionNeeded({
             login: account?.view?.login,
@@ -410,7 +414,7 @@ export function ShareTab({ account, link, startOver, collab, onReturnFocus, work
       ) : null}
 
       {cloudLine ? null : (
-        <JoinEntry collab={collab} workspace={desktop ? workspace?.sync : undefined} devices={devices} server={server} />
+        <JoinEntry collab={collab} workspace={desktop ? workspace?.sync : undefined} devices={devices} server={server} held={held ? startOverTexts().starting : ""} />
       )}
     </div>
   );

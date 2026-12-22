@@ -1,10 +1,13 @@
-// The founding of this browser's own device group (`specs/yccg-cloud/ux-notes.md` 17.7): the new
-// group with new keys, its first connection and its stored keys and files. The rules are
-// `lib/founding.ts`; `useDevices` hands over the group it holds and how it is written.
+// The founding of this browser's own device group (`specs/yccg-cloud/ux-notes.md` 17.7, 19.3, 19.6):
+// the new group with new keys, its first connection, its stored keys and files, and the group let
+// go again when it lost the race. The rules are `lib/founding.ts` and `lib/dropFounded.ts`;
+// `useDevices` hands over the group it holds and how it is written.
 
-import { type MutableRefObject, useCallback, useEffect, useRef } from "react";
+import { type MutableRefObject, useCallback, useEffect, useRef, useState } from "react";
 
+import { type Dropped, dropFounded as runDrop } from "@/lib/dropFounded";
 import { mintPeerId } from "@/lib/editorSession";
+import type { FoundingAct } from "@/lib/freshActs";
 import { type FoundResult, foundReason, foundResult, foundStep, reuseFounded } from "@/lib/founding";
 import type { DeviceTab } from "@/lib/restoreSteps";
 import { WasmDeviceGroup, normalize_server_address } from "@/wasm-bindings/curvyo_editor_wasm.js";
@@ -33,6 +36,20 @@ export interface GroupFoundingDeps {
   askPersist: () => void;
   /** Writes the group's keys and files; `false` when a write failed. */
   persist: (group: WasmDeviceGroup) => Promise<boolean>;
+  /** Forgets the group record and the room's keys in this browser, after the writes in flight. */
+  forget: (room: string) => Promise<void>;
+  /** A group that is drawn nowhere and saved by nobody but the founding: Start in this browser made
+   * it and its keys are not stored yet, or it lost the race and is being dropped. */
+  hidden: MutableRefObject<WasmDeviceGroup | null>;
+}
+
+export interface GroupFoundingApi {
+  foundGroup: (act: FoundingAct) => Promise<FoundResult>;
+  dropFounded: (word: string) => Promise<Dropped>;
+  /** Restore or Join takes over, or another person is signed in: a hidden group is let go. */
+  letGoHidden: () => void;
+  /** A group is hidden now: the page shows this browser in no group. */
+  hiding: boolean;
 }
 
 function random(length: number): Uint8Array {
@@ -41,22 +58,38 @@ function random(length: number): Uint8Array {
   return bytes;
 }
 
-export function useGroupFounding(deps: GroupFoundingDeps): { foundGroup: () => Promise<FoundResult> } {
-  const { deviceTab, group: held, record, identity, deviceName, attachGroup, askPersist, persist } = deps;
+export function useGroupFounding(deps: GroupFoundingDeps): GroupFoundingApi {
+  const { deviceTab, group: held, record, hidden, identity, deviceName, attachGroup, askPersist, persist, forget } = deps;
   const latest = useRef(deps);
   useEffect(() => {
     latest.current = deps;
   });
-  /** The group `foundGroup` made last (Start over); it is the one a retry waits for again. */
+  /** The group `foundGroup` made last; it is the one a retry waits for again. */
   const foundedRef = useRef<WasmDeviceGroup | null>(null);
+  const [hiding, setHiding] = useState(false);
+  const hide = useCallback(
+    (group: WasmDeviceGroup | null) => {
+      hidden.current = group;
+      setHiding(group !== null);
+    },
+    [hidden],
+  );
+  /** Takes the group off the page; nothing is sent or saved for it afterwards. */
+  const letGo = useCallback(() => {
+    foundedRef.current = null;
+    record.current = { server: "", syncedFolder: "", folders: {} };
+    attachGroup(null);
+    hide(null);
+  }, [attachGroup, hide, record]);
 
-  /** Founds this browser's new group at Start over (`specs/yccg-cloud` ux-notes 17.7): a new group
+  /** Founds this browser's new group (`specs/yccg-cloud` ux-notes 17.7, 19.3): a new group
    * with new keys, this browser its first device, and waits for its first connection (which carries
    * the session's ticket, so the cloud links the room to the account) and for its keys and files to
-   * be stored; a failed write is `failed`/`store` and no `Link` follows. The `Link` is sent after this
+   * be stored; a failed write is `failed`/`keys` and no `Link` follows. The `Link` is sent after this
    * resolves `started` (`useStartOver`). A group this call made earlier is kept and waited for again
-   * (the retry; its unwritten data is written again) unless the cloud refused it. */
-  const foundGroup = useCallback(async (): Promise<FoundResult> => {
+   * (the retry; its unwritten data is written again) unless the cloud refused it. For Start in this
+   * browser the group stays hidden until its keys are stored, so a cut or a failure leaves nothing. */
+  const foundGroup = useCallback(async (act: FoundingAct): Promise<FoundResult> => {
     if (deviceTab.current !== "mine") {
       return { kind: "has-group" };
     }
@@ -66,6 +99,7 @@ export function useGroupFounding(deps: GroupFoundingDeps): { foundGroup: () => P
     if (!reuse) {
       if (attached) {
         // The cloud refused that group's genesis: it made no room. Let it go and found anew.
+        hide(null);
         attachGroup(null);
       }
       foundedRef.current = null;
@@ -86,6 +120,9 @@ export function useGroupFounding(deps: GroupFoundingDeps): { foundGroup: () => P
       record.current = { server: address, syncedFolder: "browser", folders: {} };
       askPersist();
       foundedRef.current = made;
+      if (act === "found") {
+        hide(made);
+      }
       attachGroup(made);
     }
     const group = held.current;
@@ -107,8 +144,57 @@ export function useGroupFounding(deps: GroupFoundingDeps): { foundGroup: () => P
         return { kind: "failed", reason: "store" };
       }
     }
-    return foundResult(await persist(group));
-  }, [askPersist, attachGroup, deviceName, deviceTab, held, identity, persist, record]);
+    const result = foundResult(await persist(group));
+    if (held.current !== group) {
+      // Let go while it was stored: nothing is linked.
+      return { kind: "failed", reason: "store" };
+    }
+    if (result.kind === "started") {
+      hide(null);
+    }
+    return result;
+  }, [askPersist, attachGroup, deviceName, deviceTab, held, hide, identity, persist, record]);
 
-  return { foundGroup };
+  /** The loser of the founding race deletes the empty room it just made and keeps no group
+   * (criterion 133 e). Refused, with nothing touched, for any other group (`mayDrop`). */
+  const dropFounded = useCallback(
+    async (word: string): Promise<Dropped> => {
+      const group = held.current;
+      if (!group) {
+        return { kind: "refused" };
+      }
+      const room = group.room();
+      const here = () => held.current === group;
+      const dropped = await runDrop({
+        facts: () => ({ word, foundedHere: foundedRef.current === group, alone: group.other_key_holder() === "no" }),
+        askDelete: () => {
+          hide(group);
+          return group.delete_from_server();
+        },
+        deleted: () => !here() || group.deleted(),
+        letGo: () => {
+          if (here()) {
+            letGo();
+          }
+        },
+        forget: () => forget(room),
+        now: Date.now,
+        sleep: (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)),
+      });
+      return dropped;
+    },
+    [forget, held, hide, letGo],
+  );
+
+  const letGoHidden = useCallback(() => {
+    const group = hidden.current;
+    if (group === null || group !== held.current || group !== foundedRef.current) {
+      return;
+    }
+    const room = group.room();
+    letGo();
+    void forget(room);
+  }, [forget, held, hidden, letGo]);
+
+  return { foundGroup, dropFounded, letGoHidden, hiding };
 }

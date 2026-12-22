@@ -16,6 +16,10 @@ import { WaitingRow } from "@/components/panel/DesktopSignIn";
 import { LinkRow, LinkedWord } from "@/components/panel/LinkRow";
 import { OldSpaceRow } from "@/components/panel/OldSpaceRow";
 import { RestoreFormView, RestoreOpener } from "@/components/panel/RestoreForm";
+import { StartHereForm } from "@/components/panel/StartHereForm";
+import type { RecoveryApi } from "@/hooks/useRecoveryCode";
+import type { StartHereApi } from "@/hooks/useStartHere";
+import { startHereTexts } from "@/lib/startHereText";
 import { restoreOpenerHidden } from "@/lib/restoreSteps";
 import type { StartOverApi } from "@/hooks/useStartOver";
 import { startOverTexts } from "@/lib/startOverText";
@@ -59,6 +63,9 @@ interface ViewProps {
   /** Start over, the continuation and the Old cloud space row (`specs/yccg-cloud` b4b, ux-notes 17.7,
    * 17.8); absent where there is none (the desktop). */
   startOver?: StartOverApi;
+  /** Start in this browser (`specs/yccg-cloud` c1b, ux-notes 19), and the recovery code it offers. */
+  startHere?: StartHereApi;
+  recovery?: RecoveryApi;
   /** My devices shows the deleted group: its alert says the account is gone, so the block adds
    * no "Your sign-in has ended." under it (b2b UX review M6). */
   groupDeleted?: boolean;
@@ -198,12 +205,17 @@ export function AccountBlockView({
   groupDeleted,
   restore,
   startOver,
+  startHere,
+  recovery,
 }: ViewProps) {
   const text = accountTexts();
   const me = view.me;
   const signedIn = me.signedIn;
   const rowAlert = view.alert && alertHome(view.alert, view.providers) === null ? view.alert : null;
   const linked = link?.linked === true || link?.oldGroup === true;
+  // The slot under the provider line holds one control: while Start in this browser founds the
+  // group or offers its code, no Link row and no Restore entry stand beside it.
+  const founding = startHere?.show === "starting" || startHere?.show === "code";
   const group = me.signedIn ? account_signed_in_group(view.name, me.provider, me.admin, linked) : undefined;
   return (
     <section
@@ -243,8 +255,9 @@ export function AccountBlockView({
             </p>
           </div>
           {startOver?.continuation ? <ContinueRow startOver={startOver} /> : null}
-          {link?.shown && !startOver?.continuation ? <LinkRow link={link} name={view.name} /> : null}
-          {restore ? (
+          {startHere ? <StartHereForm startHere={startHere} recovery={recovery} /> : null}
+          {link?.shown && !startOver?.continuation && !founding ? <LinkRow link={link} name={view.name} /> : null}
+          {restore && !founding ? (
             restore.api.form && restore.api.form.where === "account" ? (
               <RestoreFormView
                 restore={restore.api}
@@ -257,6 +270,7 @@ export function AccountBlockView({
               <RestoreOpener restore={restore.api} where="account" reason={restore.reason} />
             )
           ) : null}
+          {startHere?.already ? <AlertLine>{startHereTexts().alreadyStarted}</AlertLine> : null}
           {startOver && startOver.returnAlert !== "" ? <AlertLine>{startOver.returnAlert}</AlertLine> : null}
           {me.admin && !view.app ? (
             <a
@@ -317,8 +331,12 @@ export function AccountBlock({
   address = "",
   restore,
   startOver,
+  startHere,
+  recovery,
 }: {
   startOver?: StartOverApi;
+  startHere?: StartHereApi;
+  recovery?: RecoveryApi;
   account: AccountApi;
   restore?: ViewProps["restore"];
   link?: LinkApi;
@@ -388,6 +406,8 @@ export function AccountBlock({
       sessions={{ address, ended: account.check }}
       restore={restore}
       startOver={startOver}
+      startHere={startHere}
+      recovery={recovery}
     />
   );
 }

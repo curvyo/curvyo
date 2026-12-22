@@ -19,6 +19,7 @@ import {
   newWorkspaceReason,
 } from "@/lib/cloudList";
 import { cancelStep } from "@/lib/cancelStep";
+import { noGroupReason } from "@/lib/startHere";
 import { NewWorkspaceAttempt, type NotMadeReason } from "@/lib/newWorkspaceFlow";
 import type { CloudGroupApi } from "@/lib/devicesApi";
 import {
@@ -84,6 +85,9 @@ export interface NewWorkspaceDeps {
   /** This tab does not hold the browser's device lock. */
   otherTab: boolean;
   signedIn: boolean;
+  /** "Press Start in this browser ..." or "Press Restore my devices ..." while the Account block
+   * shows that control, else `""`. */
+  startFirst: string;
   /** Shows the Share tab and opens Make a recovery code. */
   showRecoveryCode: () => void;
   /** Why Make a recovery code is greyed now (17.3), empty when it is not. */
@@ -311,7 +315,7 @@ function reasonOf(dep: NewWorkspaceDeps): string {
   }
   return newWorkspaceReason({
     inGroup: dep.cloud.server !== "" && dep.cloud.group() !== null,
-    cannotStart: devices_browser_text("cannot-start"),
+    cannotStart: noGroupReason(dep.startFirst !== "", dep.startFirst, devices_browser_text("cannot-start")),
     block: dep.cloud.newWorkspaceBlock(dep.otherTab, dep.signedIn),
     otherTab: dep.otherTab,
     otherTabText: devices_browser_text("other-tab"),
