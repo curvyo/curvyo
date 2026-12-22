@@ -422,3 +422,64 @@ its first admin. Nothing else changes: in every other case Add device stays grey
 desktop device first." in a browser without a group, and a workspace still starts on a desktop (`0096`
 criterion 38) until `specs/yccg-cloud` criterion 44 revises it in slice c. The relay never enforced the rule; it is
 the UI's.
+
+## Note 2026-12-17 (`specs/yccg-cloud` PR c1, architect)
+
+- Decision 1, the devices list gains the map `summaries` (`<workspace id hex> = {modified, bytes, documents}`,
+  one register per workspace; ADR 17n3 note 2026-12-17). It is a map of its own and not fields of
+  `workspaces.<id>`, whose whole value is one register: a summary written after a save must never carry an old
+  `on` back over a switch-off. Readers ignore maps they do not know; `format_version` stays 1.
+- Decision 9 and criterion 44 of `specs/yccg-cloud`: a browser **in a device group** starts a workspace (it
+  writes the workspace room's `Genesis` as its admin through the switch-on path of decision 6 that a desktop
+  uses for an unshared workspace, `useSyncedWorkspaces.ts` `share_workspace`), on a cloud as anywhere its
+  group's server is. "A browser joins a group but cannot start one" otherwise stands: a browser founds a
+  **group** only at Start over (note 2026-12-16). Criterion 44's preconditions ("unlocked, criterion 31, or
+  paired") put the browser in a group already, so slice c needs no further founding. A signed-in browser whose
+  account has no group at all (nobody ever used a desktop) still cannot start; whether it may found one is a
+  scope question for the customer (the lead asks it), default: not built.
+- Consequence for ADR 0010 §13 ("nothing left but the file"): a workspace a browser starts has no plaintext
+  file on a desktop until a desktop of the group syncs it. Its plaintext then lives only in the group's
+  browsers' storage (cleared with site data) and sealed on the server, readable again only through a key
+  source (passkey, recovery code, another device). The security document lists it as a known gap; the UX
+  notes say how the app points at "Make a recovery code" when a group has no other key holder.
+- Answers to `specs/yccg-cloud/ux-notes.md` 18.10 (same day). **Decision 6 for a browser's New workspace (A4):**
+  one session per attempt with the id drawn once; genesis and epoch key are made once and the key is stored
+  before the socket opens; after admission and the first snapshot's verdict (a `Ping` after it, its `Pong`) the
+  local record, document and marker are written, then `reconcile`, then the devices-list entry last. A retry
+  drives the same session (the relay drops the repeated genesis), never a second genesis for the id; Cancel
+  sends `DeleteRoom` when admitted. A held record whose marker lists this browser as admin and that the devices
+  list lacks (not `on: false`) is finished at the next start. A cut after the genesis and before the local write
+  leaves a keyring-only room (`docs/technical-debt.md`). **Decision 8 (A5):** a frozen group
+  (`admin_set_restored()`) makes no workspace: `reconcile` would make the other admin of the mutual removal
+  admin of the new room. A group room that got `Grace{end}` makes none either unless the browser is signed in
+  (the relay creates no room without an owner, also during the grace). **Key holders (A7):** "another key
+  holder" is any other current member of the group keyring (devices and the recovery identity) or this browser's
+  own passkey mark; never `GET /api/account`.
+
+## Note 2026-12-21 (`specs/yccg-cloud` PR c1b, architect; Frage r6cn A)
+
+Decision 9's "A browser joins a group but cannot start one (Proposal)" gets a second exception, decided by the
+customer with Frage r6cn A (`specs/yccg-cloud` criterion 133): a signed-in browser whose account has no device
+group and no old cloud space, and which holds no group itself, founds a device group at "Start in this browser"
+and is its first device and admin; "Make a recovery code" follows at once. With the exception of 2026-12-16
+(Start over) these are the only two ways a browser founds a group; in every other case Add device stays greyed
+with "Pair this device from a desktop device first." (criterion 44 a's refusal stands for login off and for a
+browser that has not used the action).
+
+- **How (Proposal):** a fresh provider sign-in checked by the server (ADR k68q note 2026-12-21: intent `Found`,
+  route `POST /api/account/found`, which refuses when the account has a current group link or an old space and
+  below 1 MiB of quota headroom, and writes nothing), then the browser founds exactly as at Start over
+  (`DeviceGroupGlue::create`, the genesis on its ticketed connection, keys stored, then `Link{group}`), without
+  the old-space step. Two browsers of one account at once: `Link`'s one current group per account decides; the
+  loser receives `linked-account`, sends `DeleteRoom` for its empty group room and keeps no group.
+- **Rejected:** reusing `POST /api/account/start-over` (in the race it would mark the winner's new group old,
+  and its audit line would say "start over" for a founding); a check in the browser alone (it cannot verify
+  `auth_time` or the provider identity, so criterion 133 e could not be tested).
+- **Unchanged:** relay protocol 4 and its frames, the `Link` and `BackupLink` rules, `accounts/links.json` format
+  1 and data directory format 3 (nothing is marked old), the devices list (format 1), keyring payloads (ADR
+  0010), `curvyo-keys` record format 1 (decision 9's custody), no new crate or dependency.
+- **Consequence for ADR 0010 §13**, extending the note of 2026-12-17 from workspaces to the group: a group
+  founded this way has no desktop and, until a recovery code, a passkey or another device is added, one key
+  holder; losing that browser's site data then loses the group and every workspace only it holds. That is why
+  the recovery code follows at once (criterion 133 d) and criterion 44 e's keys step stays. PR c1b updates the
+  security document (§5.2 `curvyo-keys`, §6 what the relay sees, §8) and the debt entry "Browser key custody".

@@ -1069,7 +1069,7 @@ routes, dependency and test provider, 4 Account block, 5 docs and acceptance).**
 - A quota change keeps its guarantee through a message with an answer: the task sends
   `ToHub::SetQuotas { quotas, done }` and waits for `done`, so the admin's reply still means the
   quota is in force. `admin_wire_accounts.rs`, `admin_text_accounts.rs` and `accounts_lines.rs` are
-  the new modules; no file passes 500 lines.
+  the new modules; none of them passes 500 lines.
 - `settings-set` of any key appends the audit line `settings-set key=<key>` first, so a quota change
   creates `accounts/` and `audit.log` (mode `0700`, `0600`) like a login change does.
 - Operator texts the UX notes left open, written in the style of 14.7 (accepted by the UX review):
@@ -1916,19 +1916,517 @@ Answers to the UX engineer's browser review (M1 to M3, S1 to S5, text decisions)
 
 ### Slice c: cloud documents in the browser (needs Frage bk1e answered A, done; a pairing or b4)
 
-**c1 Workspaces in the cloud list**
-- C1.1 `curvyo-document-core`: list replica registers `modified`, `bytes`, `pages`, `thumb` per
-  document node, `devices_list` `workspaces.<id>` fields; version stays 1 if readers ignore unknown
-  registers (implementer confirms, else 2 with a golden). Tests first: concurrent writes of two
-  devices keep both. Criteria 45, 56.
-- C1.2 A browser starts a device group and a workspace with no desktop (`curvyo-editor-wasm`,
-  `browserWorkspaces.ts`, `useWorkspace.ts`). Criterion 44. **Open: whether a browser can found a
-  group today (open point 4).**
-- C1.3 (C-UI) File tab list, sections per cloud, desktop shows the same list next to local
-  workspaces, no list without a cloud. Criteria 45, 61, 62, 66.
-- C1.4 Save into the cloud workspace with offline queue, "Download a copy" unchanged, used and total
-  line from a4, a removed device cannot read the index, a shared workspace appears after joining.
-  Criteria 51, 57, 58, 60, 63 (list).
+**c1 Workspaces in the cloud list** (rewritten 2026-12-17 after the architect's c1 pass and the
+answers A1 to A7 of `ux-notes.md` 18.10; `thumb` is c2's, the summary lives in the devices list's
+own `summaries` map and not in `workspaces.<id>`; open point 4, "does a browser found a group", is
+closed: criterion 44's browser is in a group already and starts only a workspace room)
+- C1.1 `curvyo-document-core` list registers: `DocumentSummary { modified: UnixMillis, bytes:
+  ByteCount, pages }` as three keys of a document node's meta, `WorkspaceList::set_document_summary`,
+  `ListEntry.summary`; `WORKSPACE_LIST_FORMAT_VERSION` stays 1. Tests first: golden
+  `list_v1_summaries.loro` read by the unchanged entries rule, a concurrent rename keeps the
+  registers, two devices' concurrent writes to two documents keep both. Criteria 45b, 51, 56b.
+- C1.2 `curvyo-document-core` devices list `summaries` map: `WorkspaceSummary { modified, bytes,
+  documents }` (each optional, A1), `DevicesList::set_summary`, `summary`, `summaries`,
+  `WorkspaceSummary::of(&WorkspaceList)` (documents always; bytes only when every visible document
+  has its register; modified the newest), `write_missing_summary` (A1's first write);
+  `DEVICES_LIST_FORMAT_VERSION` stays 1. Tests first: golden `devices_list_v1_summaries.loro` read by
+  the old reader, a concurrent switch-off is never undone by a summary write, two workspaces' summaries
+  written at once keep both. Criteria 45a, 45c, 56a.
+- C1.3 `curvyo-document-core` summary export rule (A2) as a pure function with time passed in:
+  `SummaryExport`, leading edge, window `SUMMARY_EXPORT_WINDOW_MS` = 15 s (Proposal); any other
+  devices-list change sends what is held at once. Unit tests. Criteria 44c, 56a.
+- C1.4 `curvyo-sync-core` client (no relay change, no frame, protocol stays 4): A3's `FullCause`
+  (room's quota when the last `Usage` has `used + len > quota`, else the cloud's); A4's verdict of a
+  new share's first snapshot (a `Ping` after it, its `Pong` = stored, a `Nack{0}` before it =
+  refused); `retry_share` (reconnect now, the same genesis while unstored, the snapshot asked again).
+  Simulator tests. Criteria 44b, 44d, 58.
+- C1.5 `curvyo-ui-core::cloud_list_text`: every name of `ux-notes.md` 18.9, the keys step line as one
+  constant (Frage dfq7 default A), A3's cloud-full alert. Unit tests. Criteria 44, 45, 58, 60.
+- C1.6 `curvyo-editor-wasm` glue: registers written in the save's list commit, the devices-list
+  summary committed with it and exported by C1.3; A1's first write once per run; New workspace as
+  one session per attempt (`prepareShare` takes the caller's id, A4 order, Cancel sends `DeleteRoom`,
+  a held record the devices list lacks is finished at the next start); greyed causes incl. A5 (frozen
+  group, `Grace` without a session); the keys step's "other key holder" from the group keyring and
+  this browser's passkey mark (A7). Criteria 44, 45, 51, 56, 57, 58.
+- C1.7 (C-UI) `frontend`: `CloudSection`, `NewWorkspaceForm` (with the keys step), `SaveToCloudForm`,
+  Download a copy, sections keyed by the workspace's own server, rows from the replicas and not from
+  a store scan (`ux-notes.md` 18). Criteria 44, 45, 51, 58, 60, 61, 62, 63 (list), 66.
+- C1.8 `curvyo-app` desktop: the workspace save path writes the same registers and summary; the
+  desktop rows next to the local workspaces. Criteria 45, 61, 66.
+- C1.9 Docs and acceptance: security document duties of the architect's c1 pass (section 5), the debt
+  entry of A4 (keyring-only room), `docs/design-system.md` row, the marker search of 15 and 55 over
+  browser-made names. Criteria 55 (c1 part), 123.
+
+**Build notes of c1 (C1.6 to C1.9, 2026-12-17, implementer).** Built: the glue
+(`curvyo-editor-wasm`: `session/workspace_summary.rs` registers in the save's list commit and the new
+workspace's verdict, retry and cancel; `device_group_summary.rs` the summary writes by the 15 s rule,
+A1's first write, the greyed causes with A5 and A7; `cloud_list_glue.rs` the page's strings,
+`wasm_cloud_list.rs` the pass-throughs; the devices view carries each workspace's `summary`,
+`rowStates` and `stateWord`; the first documents of a shared workspace get their registers at Share),
+A3's two full texts in the Share view, the frontend (`lib/cloudList.ts` and `lib/newWorkspaceFlow.ts` as
+pure rules with `tests/cloud_list_c1.test.ts`; hooks `useCloudList`, `useNewWorkspace`,
+`useSaveToCloud`; components `CloudSection`, `NewWorkspaceForm`, `SaveToCloudForm`; Download a copy),
+the save path (`useProject` `onSaved` to App) and A1's first write in `useSyncedWorkspaces`, and the
+docs. Differences from the plan, each in `docs/technical-debt.md` "c1": no `curvyo-app` host command was
+needed (the desktop rows are the group's replica); the desktop shows its group's cloud only (no second
+section for a workspace joined on another cloud) and the 7.2 lines of the open workspace only; "View
+only" is not marked in Save to cloud's pick; the browser finishing a held record the devices list lacks
+at its next start is not built; "Not on this computer" has no arrival action (A6). The marker search of
+15 and 55 over browser-made names (C1.9) is not run by this dispatch (it needs the tester).
+Tested only as helper or by tsc: the three hooks and the components (no hook renderer exists, no
+browser was run); the glue is tested through `cloud_list_glue`, `Session` and `DeviceGroupGlue` with
+the page's exact strings and the in-memory relay.
+
+**c1 review fixes (implementer, 2026-12-17; architect review R1 to R9, S1 to S10).**
+- R1 to R3, S3: `NewWorkspaceAttempt.run` keeps its promise and checks "over" after every await;
+  `cancel` waits for it, deletes a room the session was admitted to and caught up with
+  (`workspace_room_admitted`) through `deleteRoomOf` (dials again, sends `DeleteRoom`, waits up to
+  `DELETE_TIMEOUT_MS` for `Deleted`), then `discard`: host commands `forget_workspace` (every
+  `w|<id>` and `<id>|...` record, `lib/workspaceRecords.ts`) and `remove_document_keys`. A deletion
+  not confirmed keeps the key, the marker and `p|<id>`, says so in one line (`not_deleted_yet`,
+  **Proposal**) and is finished at the next start. A throwing `start` is "refused" and the next
+  Create starts again. Effects moved to `hooks/newWorkspaceEffects.ts` (S10).
+- R4: `lib/heldSweep.ts` (rules in `heldSweepRules.ts`), from the group's slow timer in the browser:
+  pending deletions, then held workspaces the devices list does not name whose keyring makes this
+  browser admin get `reconcile_workspace` and `switch_workspace(id, name, true)`; not while frozen.
+- R5: the session marks the summary due on its own list export (`take_workspace_summary`), the
+  page writes it from the one-second timer for the open workspace and every runner.
+- R6: Save to cloud stores the marked file first (`workspace_mark_document`), then the list edit
+  and the adoption; a refused adoption deletes the node again and takes the file out; the registers
+  take the file's own page count; the adopt error is shown with its sentence. "View only" cannot
+  be marked: the keyring has no viewer role (0097, Frage 147). The pick greys a workspace whose share
+  ended ("On this device only", **Proposal**) besides "Not on this computer" and "Receiving".
+- R7: `add_document` (a scanned file) writes no registers, `add_new_document` (New workspace) does.
+- R8: the desktop reads each held workspace's server from its marker (`cloud_list_marker_server`);
+  rows go to their own cloud's section. Missing data: the devices list carries no server, so a
+  row "Not on this computer" stays in the group's section (debt).
+- R9: the security document and the debt entries rewritten to the code.
+- S1 module doc and debt; S2 the key update is kept until written; S4 the index write is part of
+  the stored outcome; S5 the frozen check again before `reconcile`; S6 first summaries only from
+  `workspace_first_summary`; S7 `ByteCount` in the session's register calls; S9 the newer-Curvyo
+  reason is `cloud_list_text::NEEDS_NEWER_REASON`. Not done: S8 (`read_summary` keeps its closure:
+  one caller, a behaviour-free change for a refactorer).
+- Tests: `frontend/tests/cloud_list_c1.test.ts` (+10), `session/new_workspace_flow_tests.rs` (4),
+  `device_group_summary_tests.rs` (+2), `cloud_list_glue_tests.rs` (+1), `workspace_share_builder`
+  (+1), `cloud_list_text` (+1), `curvyo-sync-server/tests/cloud_list_markers.rs` (1, criterion 55 c1
+  part: marker names and summary values absent from the data directory, the log and both sockets).
+
+**c1 UX pass 1 fixes (implementer, 2026-12-17; review `ux1/review.md`, findings 1 to 17).**
+- 1 (Major): `useCloudList` lists no section and `useNewWorkspace.reasonOf` greys nothing until
+  `wasmLoaded()`; `tests/cloudListBeforeWasm.test.ts` renders both with the module not loaded (it
+  failed with the review's `__wbindgen_free` error before). Not covered: the components themselves
+  (they mount only once a section is listed) and the real first frame (a browser run).
+- 2, 3 (Major, Minor): the unsaved-changes question is asked once, before the making, in the sentence
+  of opening another workspace (`unsavedCheckBefore`, kind `open-workspace`); `openStored(..., "answered")`
+  opens the made workspace and the saved document without asking again; a cancelled check focuses Create.
+- 7 (Major), 9: `workspace.openById` opens by the store's own record (`recent_workspaces`), the held set
+  and "On this device only" scan read the same records (`useStoredWorkspaces`); the Recent workspaces
+  toggle and the empty section are desktop only; a press on the open row focuses its tree.
+- 12 (Major): cause found: the link is asked for by an effect keyed on the workspace's name; a workspace
+  opened while the editor's session is `null` (a document being attached) found no session and gave up,
+  and the same name (Save to cloud into the open workspace) never ran the effect. `workspace.opens`
+  counts each opening, `resume` waits for the session (`lib/workspaceResume.ts`, bounded 3 s).
+- 15 (Major): causes found: (a) `sync-core` sent a picture and the update that shows it in one burst, so
+  a refused (full) picture was held while its update was stored: a member built a document without
+  its picture; a sent picture now holds back what is queued after it until its answer
+  (`sim_quota::an_update_never_goes_out_before_the_refused_asset_it_shows`, failed before); (b) a
+  workspace held by the background runner (Save to cloud with none open) never showed its refusal:
+  the facts of a workspace now carry `Full` / `CannotStore` (row state "Server full, 3 changes
+  waiting") and the storage lines, which the cloud section lists for every room. No byte stored or
+  sent changed (only the order of two pushes), so the security document stays as it is.
+- 4, 5, 6, 8, 10, 11, 13, 14, 16, 17: Escape and Cancel focus New workspace; Inline form box
+  (`FORM_BOX`) for both forms; Download a copy gives way (ellipsis); the tree's New document writes the
+  registers (`workspace_record_document`); the browser title is "Box job / Poster" (`titleNameOf`);
+  Save to cloud and Create by keyboard focus the open tree row; an offline retry of Create runs and says
+  "did not answer" again, a not-made form focuses Create; the header says "Offline, 1 change waiting";
+  the keys step stacks its buttons, keeps the focus on Make a recovery code and is the group's
+  description; the list has Home, End, PageUp, PageDown, type-ahead and one roving Tab stop
+  (`lib/listKeys.ts`).
+- Tests added: `cloudListBeforeWasm` (2), `workspaceResume` (3), `listKeys` (4), `cloudListUx1` (5),
+  `projectText` (+1) in `frontend/tests`; `sim_quota` (+1); `curvyo-editor-wasm` (+3: facts of a
+  refused write, row state and storage line, header line offline). Not tested (browser only): the focus
+  moves, the form box, the Download button's width, the real race of finding 12 (its helper is tested).
+
+**c1 UX pass 2 fixes (implementer, 2026-12-17; review `ux2/review.md`: N1 to N8, pass 1 finding 11, L5).**
+- N2 (Major), cause found: Save to cloud stored the file marked "synced up to its whole state" before
+  the room answered. The pushes (picture, update) wait in the memory of the session that adopted the
+  document (the background runner when no workspace is open); opening the workspace replaces it by
+  the editor's session, the refused pushes are gone, the file says synced, so the new link has nothing
+  to send, nothing to refuse, and says "Synced" (the "Syncing 0 of 1 documents" is the row of the
+  workspace waiting for the list's document records). Fix: `Session::workspace_push_answer`
+  (`stored` / `refused` / `waiting`) and `workspace_unsynced_file`; Save to cloud waits up to 6 s for
+  the answer (`lib/pushWait.ts`) and, unless the room stored it, rewrites the file marked "not sent"
+  (`replace_workspace_document`), so the session that opens it sends the whole document and its pictures
+  again and shows "Server full, n changes waiting" / the 100 percent alert / the row state, also after
+  a reload (criterion 58: the save that does not fit stays here, marked unsynced). Test
+  `sync_storage_tests::a_document_the_full_room_refused_is_sent_again_by_the_session_that_opens_it`,
+  `pushWait` (4). A stored answer keeps the file marked synced (no second copy of a picture in a room
+  that has no room for it). Left open: a push still queued when the app closes is not sent again
+  (the 0096 Proposal); a slow room that stores after the 6 s gets the document twice (harmless, offline).
+  **Superseded** by c1 fix round 3 (below): the 6 s wait, `workspace_push_answer` and
+  `workspace_unsynced_file` are gone; both "left open" points are closed (the holder's sweep sends a
+  change cut off by a reload; nothing is resent once the room acknowledged it).
+- 11: the focus moved to the first row because the selector took the first of "selected or Tab stop" and
+  ran before the tree drew the new row; `lib/focusRow.ts` waits (bounded) for the selected row.
+- N1: the header line of a browser workspace is the link's own words or nothing: the link view of the
+  workspace opened before and "Shared, 3 people" before my devices are known are not shown
+  (`lib/workspaceHeaderWords.ts`, the view is the opened workspace's when the names are equal, names are
+  unique within a cloud).
+- N3 `lib/scrollNearest.ts`; N4 `lib/cancelStep.ts` (Cancel shows "Making workspace..." and is busy at
+  once, a second press is ignored; the deletion's wait itself is unchanged, 15 s); N5, N6: the keys
+  step is scrolled into view, Not now and Escape put the focus where Done does; N7 `DOWNLOAD_LABEL`;
+  N8 a mouse press on a workspace row ends on the canvas, a key press on the tree.
+- L5: see `docs/technical-debt.md` ("A workspace opened after a messy New workspace ...").
+- Not tested (browser only): the scroll moves, the focus moves, the busy look, the real Escape order.
+
+**c1 fix round 3: stored means acknowledged (implementer, 2026-12-17; architect `c1/architect-stored.md`,
+`adrs.md` note 2026-12-17; UX pass 3 N2, N10, N12, N13 and the Minors N1, N4b, N5, N8, N9, N11).**
+- Step 1 `curvyo-document-core/src/document_versions.rs`: `Document::at_version`, `version_join`,
+  `held_after` (tests: join of two peers, an update inside / past a gap, an echo, the picture set of an
+  older version).
+- Step 2 `curvyo-sync-core` client: every outbox item keeps its envelopes' nonces and the cursor at its
+  first send; `cursor()` never passes a sent push without an answer; a catch-up record with one of its
+  nonces runs the `Ack` path (`sim_stored_ack.rs`, 5 tests: stored then cut, cut before the relay, an
+  epoch change between two sends, the cursor, a `Nack{full}` push not answered by a foreign record).
+- Step 3 `session/sync_pushes.rs` (pushes by document, an acknowledged run in push order),
+  `workspace_marks.rs` (stored marks, the cursor hold), `sync_stored.rs` (`workspace_stored_documents`,
+  `workspace_mark_stored`, `workspace_stored_written`), `workspace_sends.rs` (`workspace_send_unsent`;
+  adopted and marked files say nothing is acknowledged); the writer reports `unsent`.
+- Step 4: applied records of the open stream advance its acknowledged version (`held_after`), asset
+  records are the room's; a bound document's held pictures, its first export waits for the catch-up; the
+  writer advances a file with own changes by the room's records.
+- Step 5 `workspace_sweep.rs` (`workspace_sweep_due`, `workspace_swept`), `detach_workspace_link`;
+  `lib/unsentSweep.ts` on the holder's chain; `claimOpenRoom` hands the runner's link to the editor;
+  `releaseToBackground` moves a synced workspace's link to a runner at Close workspace and at another
+  workspace (a workspace not in the device group's list still ends its link, criterion 21 of 0095).
+- Step 6 `workspace_state.rs`: `workspace_waiting` (documents, the list as one, **Proposal**),
+  `workspace_settled`, `device_facts` Syncing whenever online and not settled; view `settled`,
+  `syncingLine`; `cloudHeaderWords` / `syncedDeviceCount` read settled; a room of my devices never says
+  "Shared, n people" (N1).
+- Step 7 `lib/busyGate.ts` `acquire`; `openStored`, opening another workspace and Close workspace run
+  under the held gate (`tests/switchGate.test.ts`).
+- Minors: N4b "Deleting..." while the cancel waits; N5 the keys step follows the panel's growth; N8
+  `lib/openFocus.ts`; N9 a receiving row does nothing; N11 Download's width and single read.
+- Changed tests of earlier slices: c1 N2 (`sync_storage_tests`, the refused document stays
+  unacknowledged in the opening session), 0096 criterion 14 (`device_sync_tests`, send then mark), the two
+  send-local refusals (`workspace_sync_tests`), 0096 criterion 22 (In sync after the sweep), b4a ux4 M5
+  and the N1 header words (settled, matched members).
+- Tested only as helpers (no browser in this round): the runner/editor hand-over and
+  `releaseToBackground` (the session side: `detach_workspace_link`, the moved link's tests), the switch
+  gate wiring in `useWorkspace`, the N5 scroll, the N8 focus, the N11 width.
+
+**c1 fix round 4 (implementer, 2026-12-18; architect review of round 3 R1 to R4, S1 to S7; UX pass 4 N12,
+N14, N15, N16, N18).**
+- R1 `workspace_sweep.rs` `link_moved`: a link that leaves its session clears the sweep's handed set
+  and sweeps the document left again. R2 `workspace_channel.rs` `return_handed`: detaching the link
+  puts the records handed to the old holder's writer back at the front of the queue.
+- N15 `workspace_channel.rs` `list_settle`: a received list record settles the list when no own push
+  of it waits (receivers stayed "Syncing n of n documents").
+- Glue tests `session/sync_handover_tests.rs` (6, through the in-memory relay; 4 fail before the fix):
+  a sweep cut short by a hand-over, a document edited offline and left, records handed to the old
+  writer, three devices settle after a list change, and N16's two Save to cloud paths (open and not
+  open), which store once in the session.
+- N16's cause is the page: two resumes of the opened workspace overlapped, both found the session
+  unlinked, one took the runner's link with the refused pushes and the other started a fresh link from
+  the marker, so two holders sent the picture. `lib/workspaceResume.ts` `serial` runs one resume at a
+  time and `linkAction` replaces a link of another workspace (`tests/workspaceResumeHolders.test.ts`,
+  which simulates the overlap). 1d's 58 s: the push goes out with the first `Usage` that shows room;
+  the relay sends one at most every 60 s (debt entry).
+- R3 `lib/cloudList.ts` `lockedRowReason`: a tab without the `curvyo-device` lock greys the rows of
+  group workspaces with the other-tab reason.
+- R4 the security document's 5.2 row and 12.4 sentences; S2 `Nack` drops the item's nonces; S3 Close
+  workspace empties the project under the held gate; S5 the N2 test counts the room's records; S6
+  `workspace_snapshot_route.rs` (`workspace_channel.rs` 452 lines). S4 and S7 are debt entries.
+- N12, N14, N18: `lib/workspaceSwitch.ts`, one pure state machine for the row press, New workspace,
+  Save to cloud, the question and the saves (`tests/workspaceSwitch.test.ts`: the failing runs of
+  passes 3 and 4 as event sequences and a randomized walk of 400 seeds); `hooks/useWorkspaceSwitch.ts`
+  feeds it and runs its effects; `useWorkspace` opens a stored workspace only through it; the browser's
+  list selects the workspace the header names. `useProject` reports saves (`watchSaves`) and says
+  whether a question could be shown. Save to cloud uses the editor's session only when its link is the
+  picked workspace's.
+- Tested only through the machine and helpers (no browser in this round): the hook's effect runner
+  (`useWorkspaceSwitch`), `openPlace` in `useWorkspace`, the resume wiring in `useWorkspaceSync`, the
+  greyed rows in `CloudSection`.
+
+**c1 fix round 5 (implementer, 2026-12-18; UX pass 5 N19 to N23, R3, the offline header, the
+TypeScript sentences).**
+- N20, cause found in W1's stored records (a copy of pass 5's profile, read without the app): D1's
+  marker named K9's room, H4's H3's and D2's K10's, and their index was empty. The browser host aims a
+  command without `workspace` at the workspace open when it runs; `openPlace` moved that target
+  (`open_recent_workspace`) before the editor let the old link go, and the open session's marker,
+  index, tree steps and written files queued on its write chain ran after the move, into the new
+  workspace. Fix: `lib/openTarget.ts`, a ticket per queued write that holds only while the workspace
+  it was queued for is open and not being let go (`useWorkspaceSync`, `useSharedTree`,
+  `useWorkspaceWriter`; `leave()` in `openPlace`, `openBy`, `closeHeld`); the store refuses a marker
+  naming another room; a foreign marker found at a start (`useSyncedWorkspaces.start`) or an open
+  (`useWorkspaceSync.resume`) is dropped with the index and the workspace arrives again from its own
+  room (`dropForeignMarker`, `arriveForOpen`). Tests `tests/c1_fix5.test.ts` (the replay of a save in
+  flight and a press, the marker rule).
+- N22, cause: an open workspace document sends every edit at once; the answer Discard dropped the
+  edits from this device's file while the room kept them, and this device never gets its own records
+  back, so its file stayed behind for good under "Synced" (two discarded drawings: the two rectangles
+  in two "Initial Layer" layers the others show). Not the take-over, not N20. Fix
+  `session/workspace_sync.rs` `sent_unsaved` and `workspace_channel.rs` `keep_sent`: edits the room
+  took go to the file like a received record when the document is left unsaved **(Proposal**, debt
+  entry). The "null pointer passed to rust" on reload: see the report (not reproduced).
+- N21 `session/sync_records.rs`: received records of a workspace document are no unsaved change (they
+  wait in the channel for the file). N23 `Session::workspace_record_saved`: a save registers the size
+  it packed, without the device's previews. Rust tests `session/workspace_left_tests.rs` (4).
+- N19 `lib/workspaceSwitch.ts` `documentToOpen`: a row press opens the most recently changed document
+  (ux-notes 18.3, Proposal); Save of a project no file holds while a cloud workspace is open stores it
+  there (`useProject.routeSave`, `useSaveToCloud.saveUntitledInto`).
+- R3 cause: a tab without the device lock never loaded the group (`useDevices` starts it only in the
+  device tab), so it had no rows and "in no group" won. Fix: the tab draws the saved group read only
+  (`restoreSteps.tabGroupView`, `cloudList.inDeviceGroup`), rows and New workspace greyed with the
+  other-tab reason; My devices draws the group, so no "Only this device", Restore or Join.
+- Offline header `lib/workspaceHeaderWords.ts`: the group's "Offline" wins over "Syncing" and "Synced".
+  Texts: `cloud_list_text` `NotSaved::Switching`, `NotSaved::Unavailable`, `UNTITLED`.
+
+**c1 fix round 6 (implementer, 2026-12-18; UX pass 6 N26, N24, N22 Major, N27 to N29 Minor).**
+- N26, cause found in the evidence (`target/c1-try-ux6-n26`): the group room's log, opened with
+  desktop A's key, holds 187 records with no gap in any sender's own counters, yet a replay leaves
+  every record from seq 97 on pending; W1's `devices.loro` holds one change of its peer `1748…` that
+  the room never got (counter 12, a summary of P1 written 02:57:57, W1 reloaded 02:58), W2's one of
+  its peer `5976…` (counter 17, a summary of P1 written 02:55:42, W2's tab hung and was closed). Both
+  were summaries held by the 15 s window, written into the group's files and counted as exported by
+  `DeviceGroupGlue::resume` (`exported = list.version()`; `group.json`'s `synced_version` was never
+  read). Every later list change of these devices builds on the lost one and waits on every other
+  device and on a fresh replay (W6), for good; nothing in the outbox, cursor, nonce match or relay.
+  Fix: the resumed group starts from "nothing acknowledged" and the page hands back the stored
+  `synced_version` (`set_acknowledged`); My devices' own line counts an unacknowledged list change
+  ("Offline, 1 change waiting", "Syncing 0 of 1 documents"; a held summary excepted, Proposal).
+  Tests `device_group_resume_tests.rs` (3). N29 is the same: the recovery code's list entry was
+  written by W2 after its list was blocked, so A and W6 drew the code's keyring member as "A device,
+  Not seen yet" and counted it.
+- N24, cause: `pack_for_save` released every record routed to the open document
+  (`packed_through` = the highest routed sequence), also one a frame had not applied yet; the saved
+  file lacked it, the marker's cursor passed it, and a reload of that device never brought it back
+  (seen after W2's reloads); the state was "Synced" because nothing waited. Fix: the save applies
+  routed records first. Test `workspace_received_tests.rs`. Not found: what brought the edits back
+  minutes later (a later record that builds on the lost one and a resync is the likely way).
+- N28, cause: a record applied while a save's bytes were written left the saved version behind the
+  document. Fix: with no own change since the pack the save covers it (`sync_records.rs`).
+- N22, cause: after Discard the holder's mark pass read the file before the writer wrote the sent
+  edits into it; `workspace_mark_stored` answered "nothing to write" and the page reported the mark
+  written, so the hold went and the marker's cursor passed the device's own record; a reload then
+  lost the queued edits and never fetched them again. Fix: a mark waits until its file holds what it
+  covers; sent edits go to the writer as kind `sent` and never move the file's acknowledged version;
+  `workspace_send_unsent` does not resend what a waiting mark covers. Tests `workspace_left_tests.rs`
+  (+2).
+- N27 (`MyDevicesBlock.tsx`, `ShareInviteJoin.tsx`, `restoreSteps.quietSavedView`): the tab without
+  the device lock greys Join..., Leave, Remove, Back up with passkey and Make a recovery code with the
+  other-tab sentence and draws no presence, state or "Offline". Test `tests/c1_fix6.test.ts`.
+- Kit run (`target/c1-try-fix7`, desktop navi + browsers W1, W2 paired from it, 13 min 30 s of the
+  planned 30: the run's shell was stopped; `fix7-run.mjs`): 169 steps (123 edits with or without
+  Ctrl+S, 18 reloads, 17 Discard + reload within 1.5 s, 11 New workspace, 9 of them opened), desktop
+  row presses every 40 s. Group room: 338 records, a replay places every one (0 pending). Workspace
+  list: the same 13 rows with the same counts and sizes on all three; My devices "In sync" on all
+  three. Documents (browsers read in full): 11 of 13 equal on W1 and W2; **P3** W1 26 objects, W2 and
+  navi 33, both "Synced, 3 devices"; **F1x68** opens empty on W2 (no header, 0 rows), 6 objects on W1
+  and navi. Both open (debt). Desktop counts of P1, P2, F2x45 by the kit's quick read are not
+  trustworthy (it read before the document loaded).
+- Marks that wait for their file are not read again every tick: they wait for the writer's next
+  write of that file (`workspace_marks.rs` `waits_for_file`).
+
+**c1 fix round 7 (implementer, 2026-12-18; the two documents that differed after round 6's kit run).**
+- Method: copies of `target/c1-try-fix7` in `target/c1-fix8/ev`; the rooms' logs opened with the desktop's
+  epoch keys and replayed from their snapshot (`target/c1-fix8/scan`, from the N26 decoder); the
+  browsers' stored files read from copied profiles; their write order and earlier values read from the
+  IndexedDB write-ahead log (`target/c1-fix8/kit/ldblog.py`).
+- **P3** (class a): the room's replay gives 33 objects, equal to W2's and navi's files. W1's file lacks
+  seq 40 (W1's own edit `3445@9`, the step 46 Discard + reload at 05:16:06) and seq 45, 47, 48, 50, 52,
+  53 (W2's edits): every one of them builds on seq 40 (Loro deps), so W1 could not import them. W1's
+  marker cursor was 44 at 05:20 already (the write that passed seq 40 lies in the compacted part of the
+  log). The writer kept 45 to 53 waiting until W1 opened P3 at 05:21:44 (step 76); then the marker
+  says cursor 0 (the open document refused seq 45 and resynced), the file written at 05:21:51 still
+  lacks them, and the marker says 54 at once: the save counted the routed records it had not applied
+  as written (`pack_for_save`, `packed_through` = the highest routed sequence, on `main` since 0095).
+  W1's next edit, seq 55 (`17501`), was made on that document, all three read "Synced". Not found: why
+  the resync did not bring seq 40 back (in the glue tests it does).
+- **F1x68** (class d): W2 joined it at 05:20:26 (its file is the joined snapshot, 0 objects); the
+  page reloaded at 05:20:2x (step 60) between the marker's writes: `share.json` and `keyring.log`
+  stored, `list.loro` not (three IndexedDB transactions, on `main` since 0096). Every later start found
+  a marker, `resume_workspace` refused its empty list, so no session ran: no header, nothing written
+  after 05:22, "In sync" in My devices.
+- Fix: a routed record the open document does not hold is kept (`WorkspaceChannel::unapplied`), tried
+  again when other records arrive (`retry_unapplied`), never counted by a save (`applied_through`), and
+  the workspace is not settled while one waits; an own sent edit that does not import counts the same;
+  a record the background writer cannot import fetches the room again (`background_write_failed`,
+  the resync once per head); `Document::holds_update` (document-core; replaced in round 8 by `Document::holds_version`, which has callers). The browser writes a marker's
+  three files in one transaction; a marker without its list is dropped and the workspace arrives again
+  (`markerIncomplete`, at a start and at an open). Tests `session/workspace_refetch_tests.rs` (2, three
+  devices; the first fails before), `document_versions` (1), `tests/c1_fix7.test.ts` (1).
+- Fresh kit run (`target/c1-try-fix8`, 06:40 to 06:55, desktop navi + browsers W1, W2 paired from it,
+  P1 to P3 made on W1; `fix7-run.mjs` 15 min on each browser: W1 131 steps, W2 128 (168 edits with or
+  without Ctrl+S, 22 reloads, 21 Discard + reload within 1.5 s, 22 New workspace), desktop row presses
+  every 40 s): all 25 documents have the same object count in the room's replay (snapshot + log),
+  navi's file, W1's and W2's stored file and W1's and W2's opened document (read 6 s after it loaded),
+  every one "Synced, 3 devices" except W1's F1x99, which shows no header: its marker was removed at
+  06:54 (`dropForeignMarker`, after the Discard + reload of step 123 and a press that did not open it)
+  and never written again, so W1 holds F1x99's content but no longer syncs it. Open (debt). The
+  desktop's documents were compared by their files (opening them through the inspector did not open the
+  document).
+- Self-check at open: not possible with what the client stores. The file holds its own version and
+  acknowledged version, the marker only the cursor and the list (no per-document version of the
+  room), so a file that lacks a record before the cursor is found only when a later record builds on
+  it. A check needs the room's version of each document: a summary register `version` in the list
+  (a list feature) or the per-stream heads of c2 (`Hello.streams`, `Fetch`). Debt entry.
+
+**c1 fix round 8 (implementer, 2026-12-18; architect review 3 R1 to R6, UX pass 7 N22, N24, N30 to N36).**
+- `workspace_sync.rs` split first (S3, behaviour-preserving): the left-unsaved path is
+  `session/workspace_left.rs`.
+- R1: the open document's acknowledgements keep their version (`workspace_marks.rs`); a save releases
+  only those the packed document holds (`open_packed`, `Document::holds_version`, S1/R5); an opened
+  mark the document lacks after its own sent edits went in keeps its hold and the room is read again
+  (`opened_mark_lacking`); `keep_sent` holds at the own records' sequence; a closed file that lacks its
+  mark with nothing waiting for it reads the room again (`workspace_mark_stored`).
+- R2: `snapshot_holds`: no snapshot covers a mark hold or an unapplied record.
+- N22/N24: cause found by replay (`workspace_hold_tests.rs`): the editor read the document's file, the
+  previous holder's writer (the background runner after a reload, or the editor's own writer) wrote a
+  record into it and reported it written, and only then did the link move to the editor: the link no
+  longer carried the record, the open document lacked it under "Synced", and a save wrote the file
+  without it (N24's late arrivals came with a later resync from 0). Fix: the file is read again after
+  the link moved (`Session::workspace_merge_open_file`, called by `useWorkspaceSync.resume`,
+  `repairForeign` and `useWorkspace.openDocument`); a record the open document cannot hold is retried
+  every 2 s and after every save (`workspace_retry.rs`), "Syncing" meanwhile.
+- S2: `ClientSession::refetch`, without criterion 25's notice; a refused record still shows it.
+- N36 (c1): the desktop opened a cloud row only through its ten recent workspaces; P3, W1x7, An3 had
+  fallen out of `recent-workspaces.toml` after K1..K5, Demo, Voll arrived, so `openPlace` refused with
+  "not-found" and the refusal line is drawn only with no workspace open. Fix: `open_synced_workspace`
+  (desktop, only a folder `group.json` names); a refusal with a workspace open shows as an alert. P3's
+  `Untitled.curvyo` is in A's folder (2,274 B, equal to `index.json`): that part of N36 was not a fault.
+- R4: `lib/openOutside.ts` lets the open workspace go and holds the gate before the desktop's picker or
+  recent row moves the host; the desktop's `write_marker` refuses another room's `share.json`.
+- R3a: `repairForeign` gives an arrived link the press no longer wants to a background holder and arrives
+  on the group's server when the marker names none. R3b: `claimOpenRoom` waits (at most 15 s) until an
+  arrival's join and its merges into files that were here are written.
+- N32 (older than c1: recovery copies, 0136): no recovery copy of a cloud document whose every change the
+  room acknowledged (`workspace_edits_acknowledged`). N33: a Cancel while the relay has not answered keeps
+  the room's deletion for the next start.
+- Tests: editor-wasm `workspace_hold_tests.rs` (4; R1, R2, the hand-over race, the retry timer; three fail
+  before, the fourth needs the new API), `workspace_marks` (1), `workspace_left_tests` (1, N32),
+  document-core (1), sync-core `sim_offline` (1), curvyo-app (2), `tests/c1_fix8.test.ts` (3).
+
+**c1 fix round 9 (implementer, 2026-12-21; UX pass 8 N39, N38, N31).**
+- N39: cause read from desktop A's files: `create_synced` puts an arriving folder first among the recent
+  workspaces at once, its marker follows ~13 s later; a row pressed meanwhile opened the folder from the
+  recents as a local workspace (`resume` found no marker) while the arrival kept the room's link and wrote
+  W2's record into the file; A's local Save rewrote the file without it behind the marker's cursor, so
+  after a reopen both sides said "Synced" with different contents. Fix: a desktop cloud row press waits
+  for the folder's marker (`lib/arrivalWait.ts`, at most 60 s **(Proposal)**, a later press ends the wait);
+  an open answer names the marker's id (`WorkspaceAnswer::Opened.id`) and `resume` without a marker takes
+  a running arrival's link, so no other way in leaves the folder local beside the arrival's writer.
+- N38: the frame loop read the panels' sync flag only after records imported in that frame; a catch-up
+  merge or a retried record set it outside, so the Layers list waited for a tab switch. It is read every
+  linked frame now.
+- Tests: `tests/c1_fix9.test.ts` (4), curvyo-app open and join answers carry the id (2 assertions).
+
+**c1 fix round 10 (implementer, 2026-12-21; Frage dfq7 B and Frage ft2d C, criteria 44e and 51 f to j,
+ux-notes 18.5, 18.14, 18.15).**
+- 44e (dfq7 B): `cloud_list_text::KEYS_REASON` replaces `KEYS_STATE` and `KEYS_TOOLTIP` (frontend key
+  `keys-reason`); the keys step is two buttons and no line, the reason is Make's tooltip and
+  `aria-description` (`lib/keysStep.ts`; greyed: the reason, then 17.3's cause as a muted second line,
+  focus on Not now).
+- 51 f to j (ft2d C): one rule, `lib/unsentEdits.ts` (`readUnsent`, `UNSENT_GRACE_MS` 1 s,
+  `unsentAtRisk`, `waitForUnsent`), fed by `WasmSession::workspace_unsent_facts` (cloud document,
+  acknowledged, online, settled). `useProject.refreshDirty` makes the cues, the File tab's check, the
+  host's dirty flag and `isClean` read "unsent"; `beforeunload` and the 0136 recovery copy read
+  `unsentAtRisk` (grace included); a trigger pressed with an edit in flight waits for it
+  (`settleUnsent`, also before a row press and New workspace); the status line reads "In sync"
+  (`devices_in_sync_text`) when the room has every edit and the workspace is settled. Local files,
+  local workspaces and ended shares keep "any edit since the last save" (no cloud bit).
+- Discard (51 h): an edit of a workspace document made while the link is offline or refused is held
+  in the document (`sync_export_held`), not pushed; `workspace_discard_unsent` marks the version, so
+  the leave pushes nothing of it and the file keeps only what was pushed (`sent_unsaved` via
+  `at_version`). Without Discard the leave exports it as before. An edit after a Discard whose action
+  did not leave the document sends everything.
+- Round 9's window: `lib/arrivalAnnounce.ts`; an arrival counts from before `create_synced_workspace`
+  until its runner started, so a recent row's open in between takes the arrival's link.
+- Debt: N37 (a folder that is gone), the two triggers that do not wait for the grace.
+- Tests: editor-wasm `workspace_discard_tests.rs` (6), `tests/c1_fix10.test.ts` (10).
+
+**c1 fix round 11 (implementer, 2026-12-21; architect review 4 R7 to R10, UX pass 9 N40 to N45, N31,
+N38).**
+- R7: an edit held in the open cloud document (offline, resyncing, a room that refuses writes) or kept
+  back by a Discard keeps the export waiting (`export_wait`, new `SyncLink::held`), so a record applied
+  meanwhile joins only what it holds into `exported`; the leave's flush sends held edits. The gate is
+  `export_may_run` (`session/sync_records.rs`). N45 was this: the room lacks one rectangle of W2's
+  (Loro ops 61790:81..90) next to the first foreign record that arrived meanwhile, so every later W2
+  record was pending on W1 and A.
+- R8: a Discard follows records applied after it (`discard_follows` at the four import sites) and ends
+  only with a local commit. N42 **(Proposal)**: a Discard whose action did not leave the document
+  opens it again from its file (`workspace_discard_pending`, `useWorkspace.reopenDiscarded`), so the
+  canvas shows the room's content, nothing discarded goes out later and the header settles.
+- R9 / N40: `arrivalRuns` counts any starting or running runner (`lib/arrivalAnnounce.ts`
+  `arrivalHeld`); `useSyncedWorkspaces.start` announces the arrival at app start until its runner
+  started.
+- R10: security document 5.2 (held and discarded edits, where they wait) and 6 (one record after a
+  cut); the Discard debt entry names the pong window; debt for the unguarded entrances and N45.
+- N41 **(Proposal)**: the list counts as a waiting change only when no document waits. N44: the keys
+  step reads the group's confirmed keyring offline. N43: Make's tooltip opens again after the step's
+  scroll. N31: a pressed cloud row keeps its place for 2 s (`lib/keepPlace.ts`).
+- S8 to S10: `workspace_edits_acknowledged` export and `graceEnds` removed; the unsent calls in
+  `wasm_workspace_state.rs`; one test pins the FACT bits.
+- Tests: editor-wasm `workspace_held_tests.rs` (3), `workspace_discard_tests.rs` (+3),
+  `workspace_state_tests.rs` (+1), `device_group_summary_tests.rs` (offline read);
+  `tests/c1_fix11.test.ts` (3); `c1_fix10.test.ts` drops its `graceEnds` assertion (field removed).
+
+**c1 fix round 12 (implementer, 2026-12-22; UX pass 10 N47, N31/N46, N48, N43; architect review 4
+question 2).**
+- N47, cause proven by a trace of the page (20 quick presses): `resume()` read the marker of "the
+  workspace open now" and compared it with the page's `openId`, which follows an open by up to a second.
+  Between two quick opens it held B's marker against A's id, took A's for foreign (the N20 repair) and
+  deleted A's marker. A later press found no marker and opened A as a local workspace, beside the
+  arrival the repair had started, which wrote W2's records into A's file; the local Save replaced the
+  file without them.
+- One holder per workspace: `lib/workspaceHolder.ts` (`WorkspaceHolders`: the editor from the open answer
+  on, or a runner; announced, starting, handing over; `openStep`: claim, resume, arrive or local).
+  Replaces `arrivalAnnounce.ts`, `arrivalWait.ts`, `arrivalRuns`, `arrivalHeld`, `claimOpenRoom`,
+  `releaseOpenRoom`, `track`, `folderRoom` and `repairForeign`. The browser's open answer names the id as
+  the desktop's does. `linkOpen` (`useWorkspaceSync`) waits until no open runs (`OpenTarget.settled`),
+  decides by what it read of that one workspace, and starts over when another open came between; a
+  link nobody waits for goes back to a runner. A runner whose workspace the editor opened writes no
+  document any more. My devices asks the editor again when the open workspace is synced and never got a
+  link (`openUnlinked`), instead of starting a runner beside it.
+- A file keeps the records its marker's cursor covers: a save joins the file it replaces, linked or not
+  (`Session::workspace_join_file`, `lib/joinedPack.ts`, host command `read_saved_project`); one that
+  cannot be joined refuses the save. A file found without them (`Session::covered_lacking`) has the room
+  read again. New in `curvyo-document-core`: `UpdatesEnd`, `Document::holds_updates`. No stored format,
+  frame or protocol change.
+- N31 and N46: a switch keeps the File tab and its list mounted (`attachSession` `keepFileTab`,
+  `useDocumentPanel` while no session is attached); `keepPlace` stays, since the opened workspace's tree
+  still pushes the list down, and also follows changes between two frames.
+- A press on the row still shown as open while another workspace opens (A open, B pressed, A pressed again
+  within 0.5 s) goes through the switch as any row press; before, it only moved the focus and B stayed
+  (seen once in the kit).
+- N48: `openRowOpens`. N43: Make's tooltip opens again after any scroll of the panel in the step's first
+  3 s.
+- Tests: `workspace_stale_tests.rs` (6), `document_versions.rs` (+1), `tests/c1_fix12.test.ts` (10);
+  `c1_fix9`, `c1_fix10`, `c1_fix11` import the new module, their assertions unchanged in meaning.
+
+**c1 fix round 13 (implementer, 2026-12-22; architect review 5 R11 to R14, S11 to S15).** R11, R12 and R13
+each reproduced by a failing test first.
+- R11: `Session::background_unwritten` puts a document's handed records back at the front of the queue;
+  both writers call it (`lib/writtenReport.ts`) when a `written` answer did not reach the file (the editor
+  holds the workspace, an open runs, the host refused). The editor's writer waits for a session that is
+  being attached instead of dropping the answer.
+- R12: the host's open answer has no id when the workspace is synced in another folder that still holds it
+  (`workspace.rs` `synced_elsewhere`: the folder registered in this run, else the one `group.json`
+  names); `linkOpen` and the holder already take an empty id as local. A moved synced folder keeps its id
+  **(Proposal)**.
+- R13: the open document's snapshot entry is packed from the version that went out or came in
+  (`workspace_files.rs` `snapshot_open_document`, `gone_out`), with that version's pictures and those the
+  room has; colours noted since the last save are not written then, so they do not end a Discard. If
+  that version lacks a record written into the file on this link, the snapshot stays due **(Proposal)**.
+  `Document::at_version` keeps what the file carried and this build does not know.
+- R14: security document 5.2 and 6. S11: `reopenKeptBack` waits for the switch the Discard answered, then
+  reopens only when nothing else opened. S12: My devices asks the editor also while a runner holds the
+  open workspace. S13 to S15: debt.
+- Tests: `workspace_unwritten_tests.rs` (2), `workspace_unsent_snapshot_tests.rs` (5), curvyo-app (1),
+  `tests/c1_fix13.test.ts` (4).
+
+**c1 reviews after round 13 (lead, 2026-12-22).** Architect review 6: approved, five debts (M1 to M5). UX pass 11: approved, two minors
+(N49 the red recovery line at the first offline edit, N50 the panel jumps back at an early scroll). All are in `docs/technical-debt.md`.
 
 **c2 Open one document, thumbnails**
 - C2.1 Protocol: `tag` on records, `Hello.streams`, `Fetch`, per-stream snapshots, tagged room mode
@@ -1949,6 +2447,24 @@ Answers to the UX engineer's browser review (M1 to M3, S1 to S5, text decisions)
   device", cap in the Sync block. Criteria 52, 53.
 - C2.5 Site data cleared, then sign in and unlock restores everything; the marker test across data
   directory, logs, metrics, admin view and capture. Criteria 54, 55.
+
+- From the architect's c1 review 3 (2026-12-18), for c2:
+  1. Per-stream heads (`Hello.streams`): each file checked against the room's head at open and at start,
+     repaired by `Fetch` of that stream; replaces whole-room resyncs and finds gaps no later record
+     builds on.
+  2. Own acknowledged pushes carry their room sequence into the per-stream cursor: no hold at a session
+     cursor (R1c).
+  3. A record that stays refused gets a per-document way out ("Get again from the cloud" = `Fetch`, or
+     skip with a notice) instead of "Syncing" for good.
+  4. Per-stream snapshots follow R2's rule per stream: built only from a replica that holds every record
+     and own acknowledgement the snapshot covers.
+  5. One accounting path for snapshot merges into existing files (R3b), in tagged mode too.
+  6. The library list's acknowledged version (a `group.json` field) and a resend for groups blocked
+     before round 6.
+  7. The relay tells every connection when a quota changes (debt 1d).
+  8. Desktop marker writes refuse a foreign room (R4, done in c1 fix round 8); the format-4 migration
+     keeps "number last".
+  9. Discard for live cloud documents (Frage ft2d): its words, and whether sent edits stay.
 
 **c3 Recent**
 - C3.1 `curvyo-document-core::recent_list` (Loro map, `format_version = 1`, golden). Criteria 49, 50.
@@ -2259,9 +2775,10 @@ open points 6 (criterion 14 versus a rewrite: a1 writes a marker only) and 7 (`/
    report.
 3. **Criterion 107 says "exactly one documented exception".** `deny.toml` already ignores six
    advisories; I read it as "exactly one new exception, RUSTSEC-2023-0071". Reword.
-4. **Can a fresh browser found its own device group?** Criterion 44 and slice c's start with no desktop
-   assume it; `0096` says the browser pairs first. C1.2 is small if the wasm glue already has genesis for
-   a group room, medium otherwise.
+4. **(Closed 2026-12-17, architect's c1 pass.)** Can a fresh browser found its own device group?
+   Criterion 44's browser is in a group already (unlocked or paired) and starts only a workspace room
+   by the switch-on path; a browser founds a group only at Start over. A browser-only first start is
+   Frage r6cn (default B, nothing built).
 5. **Criterion 113's "parses within the machine's limits"** goes beyond today's checks (D1f verifies,
    adds only if the words stay).
 6. **A message of exactly 64 MiB** (49wc decision 8's tester run) is refused by design

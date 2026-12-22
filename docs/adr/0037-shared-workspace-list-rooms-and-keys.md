@@ -213,3 +213,26 @@ which records form one document, hence the count. Rejected.
   room after `Moved` stay local.
 - Pure parts (list, plan, stream codec, `snapshot_due`, frames) are testable in the ADR 0031
   simulator; the worker and the file operations need the desktop app.
+
+## Note 2026-12-17 (`specs/yccg-cloud` PR c1, architect)
+
+- Decision 6: a document node's meta gains the registers `modified`, `bytes` and `pages` (ADR 17n3 decision
+  3 and its note 2026-12-17); the list's `format_version` stays 1, because readers read only the keys they
+  know and a rename or move writes only its own key.
+- ADR 0040 decision 9's "ADR 0037 gives the browser no workspace" no longer holds: the browser keeps
+  workspaces in IndexedDB `curvyo-workspaces` (`frontend/src/platform/browserWorkspaces.ts`, `specs/0096`
+  criteria 35 to 39) and, from `specs/yccg-cloud` PR c1, starts one (ADR 0040 note 2026-12-17). The room,
+  keyring, snapshot and stream rules of decisions 4, 5 and 7 are unchanged for it.
+
+## Note 2026-12-17 (`specs/yccg-cloud` PR c1, architect, second; amends decision 8)
+
+- One connection per workspace now also means one **holder** of its link while the app runs: the link (its
+  client session with the outbox, the per-document pushed versions and the acknowledgements not yet written to
+  files) moves from the background runner to the editor's session when the workspace opens and back when it
+  closes, as it already moves between document sessions; it is not stopped and resumed from the marker.
+- A document that is not open gets its acknowledged version written into its file by the holder's write chain
+  after the `Ack`; the background writer advances a file's `synced_version` by the room's records only when they
+  start inside it. The marker's cursor also waits for those writes (as it waits for the files' records).
+- After its first catch-up the holder sends every document's unacknowledged changes, open or not, so a change
+  refused as full or cut off by a reload goes out without the document being opened (`specs/yccg-cloud`
+  criterion 58). Details: `specs/yccg-cloud/adrs.md` note 2026-12-17 "c1: stored means acknowledged".

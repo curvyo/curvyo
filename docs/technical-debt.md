@@ -32,6 +32,21 @@ the `$ES` enumeration of ADR fv64 (alternative D) is deferred; (6) the machine p
 Settings, Set up (slice 1b) and Jog (slice 4, the footer pad is gone); Points, the test run and
 the jog devices (slices 4c, 4b, 5, 6) are not built.
 
+## A New workspace cut off after its genesis leaves an orphan room (`yccg-cloud` PR c1, ADR 0040 note 2026-12-17, 2026-12-17)
+
+A browser's New workspace (criterion 44) writes the room's genesis before anything local. When the
+page closes or crashes after the genesis reached the relay and before the local record is written,
+the server keeps the room with its keyring and, when the relay had stored it, the sealed first
+snapshot (the list with the document's name, the empty document): linked to and counted to the
+account, listed on no device, readable by nobody else, and deleted with the account or its old
+cloud space. Within the same page a retry makes no second room (same session), and Cancel deletes a
+room whose session was admitted and caught up (`workspace_room_admitted`), dialling again when the
+link is down; a `Deleted` that does not come within 15 s keeps the key and the marker, and the
+browser deletes the room at its next start (`lib/heldSweep.ts`). A session admitted only up to the
+relay's `Welcome` and cut before it caught up is not known as admitted, so its Cancel deletes
+nothing. **Resolution:** a clean-up of unlisted rooms by their admin device, or an admin view of a
+room's age and size, if such rooms are seen in practice; accepted until then.
+
 ## `openidconnect` pulls `rsa` 0.9 under a `cargo deny` ignore (`yccg-cloud` slice b, ADR k68q decision 8, 2026-12-08)
 
 The customer chose the `openidconnect` crate (Frage qe0w B). Version 4.1.0 requires `rsa ^0.9.2`,
@@ -2872,19 +2887,6 @@ new link.
 key in the link (ADR 0010 §7's original shape) would remove the wait at the cost of the server
 holding a link that opens the document.
 
-## A reopened shared file resends its pictures after offline edits (`0092` criterion 19, 2026-11-03)
-
-ADR 0031 decision 9 pushes "any asset not yet acknowledged" on connect, but `share.json` keeps
-only the acknowledged document version, not which pictures the room holds, and
-`curvyo-document-core` has no read of the document at a past version. So a shared file reopened
-with edits that were never acknowledged sends every picture it references again before its
-update (`curvyo-editor-wasm/src/session/sync.rs`, `resume_shared`). Receivers insert them
-idempotently; the cost is upload bandwidth and room log size until the next snapshot (the 4 MiB
-trigger prunes it). A file reopened without unsynced edits sends nothing.
-
-**Resolution:** open; either list the acknowledged asset hashes in `share.json` (a container
-format change) or read the referenced pictures of the acknowledged version from the document.
-
 ## A record that stays damaged is skipped after one resync (`0092` criterion 25, 2026-11-03)
 
 A received record that does not open or import is shown once and the session resyncs from the
@@ -4159,3 +4161,204 @@ socket is down is dropped. `config.g` is read back after the rename and compared
 - **A second tab looks like an unpaired browser** (UX review b4b ninth pass, minor 3; older than b4b). Under Add device it shows
   "Pair this device from a desktop device first."; "This device is open in another tab." is only in the Restore tooltip.
   Resolution: one state of its own for a tab without the lock, with its reason on every greyed entry.
+
+## c1: what the cloud list leaves (`yccg-cloud` PR c1, ux-notes 18, ADR 17n3 and 0040 notes 2026-12-17)
+
+- **A new workspace that failed after its genesis leaves an orphan room.** A browser's New workspace
+  whose tab closed or crashed after the relay took the genesis and before the browser stored the
+  workspace leaves a room with its keyring and, when stored, the sealed first snapshot, linked to
+  and counted to the account, listed nowhere, deleted with the account or its old space. Cancel
+  deletes an admitted room (at the next start when the relay's answer did not come), a crash cannot.
+  Resolution: a list of unlisted rooms for the owner. (A held record the devices list lacks, the
+  other half of answer A4, is finished at the next start by `lib/heldSweep.ts`.)
+- **The share verdict reads "stored" from the `Pong` alone.** `curvyo-sync-core/src/client/share_verdict.rs`
+  takes the verdict `Ping`'s `Pong` without a `Nack` before it as "stored", but the relay can take a
+  snapshot without storing it and without a `Nack`: one that covers less than the stored one
+  (`relay/room_snapshot.rs`) or one staged while another connection of the room stages
+  (`Staged::Ignored`, e.g. a half-open older connection of the same browser after a retry). For a
+  fresh room both are improbable. Resolution: confirm by the next `Usage` growing, or a relay answer
+  that names the stored snapshot (a protocol change).
+- **A workspace made in a browser alone has no copy outside that browser's keys.** Known gap of the
+  security document §9; the keys step offers a recovery code once. Resolution: none planned; a desktop
+  of the group that syncs it or a recovery code ends it.
+- **A desktop row that is "Not on this computer" sits in its group's cloud.** A workspace the desktop holds is a row of the cloud its own
+  `share.json` names (criterion 66); one the devices list names but the desktop does not hold has no
+  marker here, and the devices list carries no server, so its row is in the group's section.
+  Resolution: a server per workspace in the devices list (a format feature). The 7.2 lines of every
+  room this device runs are listed since UX pass 1 (the facts carry them).
+- **Documents a share took from a folder have no registers until their first save.** Share writes no
+  `modified`, `bytes` and `pages` for a document it reads from disk (the time of its last save is not
+  the share's), so such a workspace shows its count and no time or size until every document was saved
+  by a c1 build (answer A1's rule); New workspace's "Untitled" and Save to cloud's document have them;
+  an older build that saves leaves them stale.
+- **A push stored with its `Ack` lost can be stored once more after a compaction (c1, 2026-12-17).** The
+  reconnect asks from before the unanswered push and takes the push's own record as its answer
+  (`specs/yccg-cloud/adrs.md` note "c1: stored means acknowledged"); when the room compacted that record
+  into a snapshot before the reconnect, the catch-up brings the snapshot instead and the push goes out
+  again: one extra copy per such push, never a loop. The same holds after a reload for a push whose
+  record the room compacted before the holder's catch-up. Next step: none planned (rare: a snapshot
+  between a cut and the reconnect).
+- **A workspace outside the device group's list ends its link at Close workspace (c1, 2026-12-17).**
+  `releaseToBackground` moves only a synced workspace's link to a background runner (`0095` criterion
+  21: closing a shared workspace disconnects its room); pushes still queued in a person-shared
+  workspace's link are not sent until it is opened again, when the holder's sweep sends them.
+- **A refused push goes out up to a minute after the quota was raised (c1 fix round 4, UX pass 4 1d).**
+  The client sends a push held by `Nack{full}` with the first `Usage` that shows room
+  (`curvyo-sync-core/src/client/answers.rs` `on_usage`), or after `FULL_RETRY_MS` (60 s). The relay
+  sends a connection a `Usage` only when its numbers changed and at most once per `USAGE_INTERVAL_MS`
+  (60 s) since the last one (`relay/usage.rs` `usage_changes`), so after a raise the wait is bounded by
+  60 s, measured 58 s. Next step: the relay tells every connection of the room at once when the
+  operator changes a quota (a relay change, architect).
+- **A record stored behind a refused push leaves the open document "waiting" until it is reopened (c1
+  review S4).** `held_after` does not advance past a record built on a push the relay refused with
+  `Nack{store|rate}` and stored a later one of; `flush` holds only behind a full refusal. Next step:
+  hold `flush` behind any refused push of the document.
+- **The sweep reads every document file at each start and a file it cannot send counts as swept (c1
+  review S7).** `at_version` forks a whole snapshot per document; not yet measured on the largest
+  fixture. A file refused as too large is reported swept without the writer's notice and then counts
+  as settled. Next step: measure; give it the notice and keep it out of "Synced".
+- **Open source from a tab without the device lock is not greyed (c1 fix round 4, R3).** The cloud rows
+  of group workspaces are greyed with the other-tab reason in such a tab; the library's Open source
+  (`lib/libraryOpenSource.ts`) still opens a stored workspace there. Next step: the same reason on it.
+- **Edits made during "Making workspace..." after the answer Discard are dropped at the open (c1 fix
+  round 4, Proposal).** The unsaved-changes question is asked once per switch
+  (`lib/workspaceSwitch.ts`); after the answer Save the project is saved once more before it is let
+  go, after Discard the later edits go with it. A New workspace or Save to cloud started while another
+  switch runs is refused (Save to cloud says so; New workspace keeps its form).
+- **No "View only" row in c1.** The keyring has two roles and no viewer (0097, Frage 147), so Save to
+  cloud's pick greys "Not on this computer", "Receiving" and "On this device only" (a share that
+  ended), never "View only".
+- **Discard cannot take back edits the room already took (c1 fix round 5, UX pass 5 N22, Proposal).**
+  An open workspace document sends each edit to its room at once; the question's Discard drops only
+  what never went out. What went out is written into the document's file when it is left (like a
+  received record) when every edit since the last save went out; when one had not, none is kept there,
+  the file's mark keeps the marker's cursor before the sent ones and the room is read again, so they
+  come back as the room's records (c1 fix round 8, R1). Either way this device ends showing what the
+  others show. Since c1 fix round 10 (Frage ft2d C) a cloud document asks only while it has unsent
+  edits, and its Discard drops exactly those: edits made offline or while the room refuses writes
+  wait in the document and are never pushed after a Discard (`session/workspace_discard_tests.rs`);
+  a push that was on its way when the connection dropped, or the one the full room refused, stays the
+  room's. The hold starts only when the link knows it is down: a closed socket at once, a silent loss
+  (no socket close) only after the missing pongs, up to `OFFLINE_AFTER_MS` (4 s) after the last
+  message heard (`session/sync_events.rs`, `SessionEvent::Offline`). Every edit made in that window
+  is already in the outbox and is sent when the link is back, Discard or not (architect review 4,
+  accepted for c1). Since c1 fix round 11 records applied after a Discard do not end it (R8), and a
+  Discard whose action did not leave the document (a cancelled file chooser) opens the document again
+  from its file, so the canvas shows what the room has (N42, **Proposal**).
+- **A tab closed with edits the room took and no save is not verified (c1 fix round 5).** The leave
+  above runs when the link moves to another session; a reload or a crash does not move it. Whether the
+  next start brings those own records back into the file was not tested. Next step: a glue test of a
+  reload after an unsaved own edit. Narrowed (c1 fix round 6, N22): Discard followed by a reload before
+  the writer wrote the sent edits is tested (`session/workspace_left_tests.rs`): the mark waits for the
+  file and keeps the marker's cursor before the own record, so the catch-up brings it back.
+- **A devices list that lost a change before c1 fix round 6 stays blocked for that device (UX pass 6,
+  N26).** A list change written to `devices.loro` but never acknowledged (a summary held by the 15 s
+  window at a reload or tab close) was counted as sent by the resumed session; every later list change of
+  that device builds on it and waits on every other device, for good. Round 6 sends from the stored
+  `synced_version` at each start, so no new gap arises; a group that already has one is not repaired
+  (its `synced_version` already covers the lost change). Workaround: remove the device and pair it
+  again, or Start over. Next step: none planned (test groups only).
+- **A file that lacks a record before its marker's cursor is not found at open (c1 fix round 7).**
+  In the round 6 kit run W1's P3 file lacked its own seq 40 while the cursor was past it: the path was
+  the open document's own acknowledgement released by a save that did not hold it (architect review 3,
+  R1, closed in c1 fix round 8 with the hand-over race of UX pass 7 N22). Round 7 keeps every record
+  that builds on a missing one waiting ("Syncing") and fetches the room again, so later edits of others
+  reveal and repair such a gap if the record is still in the room (a snapshot built without it would
+  prune it; round 8 builds none past a mark or an unapplied record, R2); a gap no later record builds on
+  and that arose before round 8 stays unseen. A check at open needs the room's version of each
+  document: a `version` summary register in the list (a list feature, ADR dqvc) or the per-stream
+  heads of c2 (`Hello.streams`, `Fetch`). Since c1 fix round 12 (N47) a file is checked when it is
+  opened and swept (`Session::covered_lacking`): it must hold every update written into it on this link
+  (known in memory only) and its own acknowledged version, else the room is read again. After a restart
+  a file that was written over whole (its own acknowledged version is as old as its content: the damage
+  of N39 and N47 before round 12, or a restored backup) looks like any older file and is still not
+  found; the next edit of another device that builds on the missing one repairs it. Also open: why the resync at W1's open of P3 did not bring
+  seq 40 back (glue tests of the same shape do). Limit (architect review 5,
+  S14): the room is read again at most once per head (`inbound.rs` `refetch`), so a file written over
+  from outside after that read stays without its record until the next run or record. Next step: the `version` register with c2.
+- **New workspace's time with many workspaces is not explained (c1 fix round 8, UX pass 7 N34).** Pass 7
+  measured 2.7 s with 11 workspaces rising to 12.6 s with 28 and 19.6 s on a freshly restored browser,
+  under the kit's load. Round 8 measured 4.6 s with 37 workspaces on an idle kit, under the CPU profiler:
+  0.8 s of script (mostly the keyring's X25519), the rest waiting; no step grows with the number of
+  workspaces there. Next step: profile it again under load (30 background runners, saves every 4 s).
+- **An arrival's claim waits without a word (c1 fix round 8, R3b; round 12).** An open that hands over an
+  arriving workspace waits for its join and merges into files that were here, as long as the workspace
+  stays open (15 s at most before round 12, after which the join went on in the editor without
+  merging); meanwhile the header shows nothing. Next step: c2's one accounting path for snapshot
+  merges (plan, c2 list item 5) and a word for the header.
+- **The library list resumes as if every saved change went out (c1 fix round 6, N26).**
+  `DeviceGroupGlue::resume` takes `library.loro`'s version as exported: a library change saved while
+  offline or unanswered at a stop never goes out and blocks that device's later library changes on the
+  others, as N26 did for the devices list. `group.json` has no field for the library's acknowledged
+  version (a format change). Next step: such a field, or a resend of the library from the room's view.
+- **A marker taken while the open workspace is let go is dropped (c1 fix round 5, N20).** The page's
+  queued writes carry the open workspace's ticket (`lib/openTarget.ts`); a marker, index or written file
+  whose ticket no longer holds is not written. The link moves to the background runner, which writes the
+  marker at its next change, so the stored cursor can lag by the records of that moment and the next
+  start asks for them again (idempotent).
+- **A foreign marker is repaired by arriving again (c1 fix round 5, N20).** A browser workspace whose
+  marker names another room (written by the fault fixed in round 5) loses its marker and index at the
+  next start or open and joins its own room again as the member it is: the room's snapshot is
+  downloaded once more and the documents it holds meet their records there. Nothing tells the person
+  that it happened.
+- **A tab without the device lock draws the group as last saved (c1 fix round 5, R3).** It reads the
+  saved group every 10 s and never connects, so its rows show the device tab's last written summaries
+  and no state of their own; every row and New workspace are greyed with the other-tab reason.
+- **A desktop workspace whose folder is gone cannot be fetched again (c1 UX pass 8, N37).** A cloud row
+  whose synced folder was deleted or moved on this computer opens with "This folder was not found."
+  and stays so: nothing offers to fetch the workspace from the cloud into a new folder, and the
+  group still counts the device as holding it. Workaround: remove the workspace's folder entry by
+  switching it off and on again in My devices, or pair the device again. Next step: offer the arrival
+  again for a row whose folder is missing (UX notes for the words, then `useSyncedWorkspaces.arrive`).
+- **Some edges of the unsent rule are not waited for (c1 fix round 10, Proposal).** A trigger waits up
+  to the 1 s grace for an edit in flight (`lib/unsentEdits.ts`), except Delete of the open document from
+  the tree (it reads the cues at once) and the desktop window close, whose host is told only the
+  cues: an edit younger than 1 s at Quit can be lost to the room. The browser's `beforeunload` counts
+  it. Next step: route both through `project.settleUnsent`.
+- **A plain document opened inside a synced folder still has a second writer (c1 fix round 11,
+  architect review 4; narrowed in round 12, N47).** Since round 12 one registry says who holds a
+  workspace (`lib/workspaceHolder.ts`) and every open of a folder goes through it. The desktop's
+  Open... or a dropped `.curvyo` file inside a synced folder still opens as a plain document (`0095`
+  criterion 3) while the runner goes on writing that file. A Save joins the file first
+  (`Session::workspace_join_file`), so no record is lost, but a runner's write that started before
+  the Save and ends after it can put the file back without the maker's last edit (a window of the
+  writer's one pass, below a second), and the edit goes to the room only at the workspace's next
+  sweep. Next step (c2): such an open takes the workspace's link, or the runner compares the file
+  with the one it read before it writes.
+- **A writer does not notice that the room lacks one of its own edits (c1 fix round 11, UX pass 9
+  N45).** Before round 11 a record applied while an edit was held counted the edit as sent (R7): the
+  room never got it, every later record of that device builds on it, and the other devices stay
+  "Syncing" for good while the writer reads "Synced" (its pushes are all acknowledged). Round 11
+  closes that cause; a room already in that state is not repaired (its documents need a re-share).
+  Nothing checks that the room's history of a document has no gap of the writer's own operations.
+- **"Sync these" while its folder is being opened gives the workspace two writers (architect review 5,
+  S13).** The share gets a new id, the editor holds the folder under the old one, and both write it;
+  saves join their file, so no record is lost. Next step (c2): the switch-on asks who holds the folder.
+- **A refused save gives no reason (architect review 5, S15).** A workspace document that cannot join its
+  file says "This project couldn't be saved." and does not name Save as, which works. Next step: words.
+- **A failed merge of an arrival into a file that was here is not tried again (c1 fix round 13).** Connect
+  merges the room's container into the file through the writer (`backgroundWorkspace.collectWrites`); it
+  counts as received before, so when the host cannot write the merged file, only the next record that
+  builds on it (or a new arrival) brings the room's content into it; until then the workspace reads "Synced"
+  although the file lacks it. The room keeps the content. Next step: c2's one accounting path.
+- **A synced folder that was moved and then copied keeps its id in both copies (architect review 6, M1).** The
+  link's cursor can pass from one to the other. Next step: c2, the marker names its folder.
+- **A due snapshot that cannot be built is tried again on every writer tick (architect review 6, M2).** Each try
+  reads every file; in a full room with a document holding unsent edits this lasts until that document is
+  closed. Next step: a pause between tries.
+- **A snapshot packed with unsent edits leaves out pictures no longer shown (architect review 6, M3).** A device
+  that joins later and restores an older version misses them.
+- **A file write slower than 5 s can meet the next write of the same document (architect review 6, M4).** An
+  independent record can then be missing from the file until this run reads the room again. Next step: one
+  write per document at a time.
+- **The editor's writer reports records as written when there is no session (architect review 6, M5).** It cannot
+  happen while the canvas uses WebGL (`useWorkspaceWriter.ts`); a WebGPU backend would open it. Next step:
+  answer `later` for a missing session.
+- **The first offline edit of a page can show "Recovery copy not written" (UX pass 11, N49; code of 0136).** The
+  recovery worker is loaded at the first unsaved change, which for a cloud document is usually an offline one, so
+  its script or module cannot be fetched. Only the crash copy is missing. `RecoveryWorkerLink.start()` keeps a
+  rejected promise, so it can stay so until a reload. Next step: reset the promise when it rejects and start the
+  worker while the page is online.
+- **A scroll of the panel within about 0.6 s of a row press jumps back (UX pass 11, N50).** `lib/keepPlace.ts` still
+  holds the row's place; a row out of view that is pressed in that moment is missed and another workspace can open.
+  Next step: end `keepPlace` at the first scroll of the user.

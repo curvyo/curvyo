@@ -349,3 +349,119 @@ decision 7) and exception X2 (discovery in clear, confirmed, decision 8).
   every other case; no relay, protocol or wasm change for it. Start over is refused `full` below 1 MiB of quota
   headroom **(Proposal)**. Protocol 4, no new crate or dependency. No customer question. Spec and UX wording to change:
   the b4b pass P1 to P6 and U1 to U7 (handed to the PO and the UX engineer by the lead).
+- 2026-12-17, slice c pre-build pass (architect; c1 in depth, c2 and c3 risks): ADR 17n3 notes 2026-12-17, ADR 0040
+  and ADR 0037 notes 2026-12-17. **c1 adds no frame, protocol number (stays 4), data directory format (stays 3),
+  envelope, crate or dependency.** Decided: (1) the list's document registers `modified` (Unix ms), `bytes`,
+  `pages` as separate node-meta keys; `WORKSPACE_LIST_FORMAT_VERSION` stays 1 (checked against `read_node` and
+  `check_format`); `thumb` waits for c2 and its blob. (2) **Correction of ADR 17n3 decision 3:** the workspace
+  summary is a new devices-list map `summaries.<workspace id> = {modified, bytes, documents}`, not fields of
+  `workspaces.<id>` (one whole-value register: a summary written after a save would undo a concurrent switch-off);
+  `DEVICES_LIST_FORMAT_VERSION` stays 1; written after a save or list change, at most once per workspace per 30 s
+  **(Proposal)**; a workspace row reads only `summaries`, a document row only the list replica, so c2 can drop
+  documents from the browser store and fetch list streams lazily without changing the rows. (3) Plan open point 4
+  is closed: criterion 44's browser is already in a group (unlocked or paired); it starts a **workspace** room by
+  the existing switch-on path (`share_workspace`), and founds a **group** only at Start over (ADR 0040 note
+  2026-12-16 stands). (4) The desktop's `recent-documents.toml` (`39n4`) is never merged into or uploaded to the
+  cloud Recent. (5) The File tab's cloud sections are keyed by the workspace's own server (its `share.json`), not
+  the group's; on a cloud's origin the CSP lets the browser reach only that cloud, so criterion 66 is a desktop
+  criterion there. Cut confirmed with two corrections: c1 = 44, 45 (workspace and document rows without Recent
+  and thumbnails), 51, 56 to 58, 60, 61 (list), 62, 63 (list), 66, plus the marker search of 15 and 55 over
+  browser-made workspace and document names (no tags yet); c2 gains criterion **41**'s tagged-room half, which the
+  plan does not list; 54 is checked in c2 for workspaces and thumbnails and again in c3 for Recent. c1 is tryable
+  end to end on its own (restore or pair a browser, start a workspace with no desktop running, a second browser and
+  the desktop list it). Candidate customer questions (the lead assigns ids): the two Recent lists before c3, and a
+  browser-only first start (a group founded with no desktop ever) as scope, default not built. Security document
+  duties of c1 and the hand-overs to the product owner and the UX engineer: the lead's pass file.
+- 2026-12-17, c1: answers to UX notes 18.10 (architect; A1 to A7 answered in `ux-notes.md` 18.10, notes in ADR
+  17n3 and ADR 0040 of the same day, debt entry "A New workspace cut off after its genesis leaves a keyring-only
+  room"). **A1:** the summary's fields are each optional and come only from the writer's list replica
+  (`documents` always, `bytes` only when every visible document has its register, `modified` the newest
+  register); the first c1 device caught up on the room writes a missing summary once. **A2 (changes the note
+  above):** the summary is committed locally at once and the row reads the local replica; only the group-room
+  export is coalesced, leading edge, window **15 s** instead of 30 s (Proposal), so criteria 44c and 56 hold.
+  **A3:** no new frame; the client tells a room's quota from the cloud's by the last `Usage` (`used + len >
+  quota`), and account and total share one text; a genesis is never refused as full, a new room meets the full
+  cloud at its first snapshot. **A4:** one session per New workspace attempt, id drawn once; genesis and key
+  once, key stored before the socket opens; snapshot verdict by `Ping`/`Pong`; local record and marker after
+  admission; `reconcile`, then the devices-list entry last; retry drives the same session, Cancel sends
+  `DeleteRoom` when admitted; a cut after the genesis leaves a keyring-only room (debt). **A5:** a frozen group
+  makes no workspace; a group room under `Grace` makes none unless the browser is signed in. **A6:** every
+  switched-on workspace arrives on a desktop by itself (`0096` criterion 10), so "Not on this computer" is a
+  passing state with no press; the browser lists switched-on group workspaces, its own and ended ones, never a
+  joined workspace where the group's devices are only members. **A7:** another key holder = another current
+  member of the group keyring (devices and the recovery identity) or this browser's own passkey mark; not `GET
+  /api/account`; unknown = no step. **Changes to c1's code scope:** `curvyo-sync-core` client (not the relay,
+  no frame, protocol stays 4) gains the room-or-cloud `full` rule, a snapshot verdict for the share start and a
+  snapshot re-ask on retry; `prepareShare` takes the caller's id. Spec point for the product owner: criterion
+  44d's "refused after the grace" is stricter in the code: an unowned group makes no room on a login-required
+  cloud during the grace either.
+- 2026-12-17, c1: stored means acknowledged (architect; UX pass 3 findings N2, N10, N12, N13; ADR 0031 note
+  2026-12-17 on decision 9, ADR 0037 note 2026-12-17 (c1, second) on decision 8; build instructions in the lead's
+  pass file `c1/architect-stored.md`). **No relay, frame, protocol (stays 4), data directory format (stays 3),
+  `share.json` field, container `format_version` or dependency change; no customer question** (it restores ADR
+  0031 decision 9's own rule "an `Ack` advances `synced_version`" and corrects its premise).
+  **Root causes:** (A) `workspace_adopt_document`, `workspace_mark_document` and `workspace_send_local` write
+  `synced_version` when a push is queued, not when it is acknowledged; (B) `claimOpenRoom` stops the background
+  runner (`leave_sync`), freeing its outbox, and `take_workspace_link` clears `link.pushed`; (C) Save to cloud
+  guesses with a 6 s wait and rewrites the file "never sent", so the opening session resends the document and
+  every picture (`bind_workspace_stream` empties `link.assets`), and the writer's `outgoing` path resends every
+  picture the file shows (`workspace_send_local`); (D) the relay stores every push as its own sealed record, so
+  a resend is never idempotent for the room, and a push stored with its `Ack` lost is sent again; (E) a waiting
+  document goes out only when it is opened or a record of it arrives; (F) `device_facts` says `InSync` while
+  pushes wait, and the frontend's `syncedDeviceCount` / `cloudHeaderWords` put "Synced, n devices" over the
+  link's "Server full"; (G) N12: a save in flight and `openStored` interleave (`resetToEmpty` and `adopt` run
+  outside the project gate, `openWorkspaceDocument` refuses a held gate silently and `openStored` still answers
+  `true`), so the save marks the new empty session saved under `Untitled.curvyo` and can write the old
+  project's bytes, with the previous workspace's `share.json`, into the new workspace's document.
+  **Decisions:** (1) **One truth:** a workspace document file's `share.json` `synced_version` is the newest
+  version of which the room holds every change; it advances only by the room's `Ack` of this device's pushes,
+  in push order per document (a later `Ack` behind a refused push advances nothing), or by the room's own
+  records of that stream when they start inside it; never at push time. A waiting change is this persisted fact
+  plus the pushes in the live outbox; every session, the header, the row and My devices read it. Files whose
+  push is acknowledged while they are not open get the mark written by the holder's write chain; the marker's
+  resume point never passes an own push that is unanswered or whose mark is not yet in its file. (2) **No lost
+  outbox:** a workspace's live link has exactly one holder while the app runs and moves runner -> editor at
+  opening, editor -> runner at Close workspace or another workspace, editor -> editor at a document switch;
+  only the end of the share or of the app ends it. (3) **Idempotent at the client, no relay change:** the
+  client keeps the E1 nonce of every envelope it sent for an outbox item, its resume point never passes an
+  unanswered push, and a catch-up record carrying one of those nonces is that push's `Ack`; after a reload the
+  room's own records advance the held version (decision 1); a picture is sent only when the held version does
+  not show it, no asset record of it came from the room and none is in flight. A relay change is not needed.
+  (4) **Who sends a waiting change:** within a link, its outbox (reconnect after the catch-up; a full room when
+  a `Usage` shows space or `FULL_RETRY_MS` passed; `store` after `NACK_RETRY_MS`); at a session change, the
+  moved link; after a reload, app start or a lost link, the workspace's holder (the editor when it is open,
+  else the background runner) sweeps every document after its first catch-up and sends what its file has not
+  had acknowledged, opened or not. (5) **Header rule:** one state in the session: `Synced` only when the link
+  is online, the sweep is done, no document waits, no write is refused, nothing is received and no record
+  waits for a file; otherwise "Offline / Server full / Server cannot store, n changes waiting" (n counts
+  documents with unacknowledged changes, the list as one, **Proposal**) or "Syncing n of m documents"; the
+  header's "Synced, n devices" and the row read it, and a workspace whose members are all my devices never
+  shows "Shared, n people". (6) **N12:** a workspace switch (`openStored`, `openById`, Close workspace, New
+  workspace's and Save to cloud's openings) waits for a save in flight, then holds the project gate until the
+  new document is open; a save asked meanwhile is refused (not queued, not redirected); a save during "Making
+  workspace..." saves the old project, which is still the open one; `"answered"` skips the unsaved-changes
+  question only while the project is still clean at the switch. (7) **Stored and sent:** nothing new is sent or
+  stored; a picture or update the room holds is no longer sent again (the server sees fewer duplicate
+  records); a reconnect may ask from an earlier `since_seq` and receive records it had (sealed as before);
+  share files are rewritten once more after an `Ack`. The security document follows in two places: §5.2's
+  `curvyo-workspaces` row ("a document's share file says which version the room acknowledged; written after
+  the room's `Ack`, never when a push is queued") and §12.4's c1 paragraph ("PR c1 adds no network path ...":
+  a change is sent again only when the room has not acknowledged it, a picture only when the acknowledged
+  version does not show it, and a reconnect's `since_seq` never passes an unanswered push). The debt
+  entries "A reopened shared file resends its pictures after offline edits" and "A workspace opened after a
+  messy New workspace ..." are resolved by this build. **Scope:** Save to cloud stays in c1: causes A, B, E and
+  F also break New workspace, New document, Duplicate and Add to workspace in a full room (criterion 58), and
+  G is New workspace's; only the room-record half of decision 3 (a reload while a push is unanswered) may
+  move to a follow-up with a debt entry (at most one extra copy per such push).
+- 2026-12-21, c1b: "Start in this browser" (architect; Frage r6cn A, criterion 133; ADR 0040 note 2026-12-21 on
+  decision 9, ADR k68q note 2026-12-21 on decision 8 item 6). A signed-in browser with no group, on an account
+  with no current group and no old space, founds a device group after a fresh sign-in, as at Start over minus the
+  old-space step; the recovery code follows. **Builds:** in the server the fresh-sign-in intent `Found` and `POST
+  /api/account/found` (refuses `409 linked` and `409 full`, stale or foreign sign-in as 32 d7, writes nothing); in
+  the browser the Start over founding steps (`DeviceGroupGlue::create`, genesis, keys, `Link{group}`), the race
+  loser's `DeleteRoom` on `linked-account`, the Account block action and 31a's code in the same form; the
+  security document (§5.2, §6, §8) and the debt entry "Browser key custody". **Unchanged:** relay protocol 4 and
+  frames, the `Link` rules, `links.json` format 1, data format 3, the devices list format 1, keyring payloads,
+  `curvyo-keys` format 1, no crate or dependency. Rejected: reusing the start-over route (the race would mark the
+  winner's group old) and a browser-only check (cannot verify the fresh sign-in, criterion 133 e untestable).
+  **(Proposal)**, vetoable at the demo; no customer question.
