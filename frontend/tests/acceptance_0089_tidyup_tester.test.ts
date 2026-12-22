@@ -791,6 +791,11 @@ async function tabStops(s: S) {
   for (let i = 0; i < 40; i++) {
     await press(s, "Tab", 9);
     const name = await focusedStop(s);
+    // The first Tab from the canvas lands on the page label's "Rename page" button (`7v46`, page labels rename in place), which
+    // lies before the bar in the Tab order; only an outside stop after the bar's own stops ends the walk.
+    if (name === "outside" && stops.length === 0) {
+      continue;
+    }
     if (name === "body" || name === "outside") {
       break;
     }

@@ -641,7 +641,9 @@ test("0089 §24.3 (`0114` UX notes §2.3): the Advanced block ends with Corners 
     // At 1280 x 800 the whole row is one line, in this order.
     assert.ok(Math.abs(corners.y + corners.h / 2 - (parts.y + parts.h / 2)) < 14 && parts.x >= corners.right - 1, "Parts follows Corners on the line");
     assert.ok(analyse.x >= parts.right - 1, "Analyse follows Parts");
-    assert.ok(Math.abs(analyse.w - 75) <= 1 && Math.abs(analyse.h - 28) <= 1, `Analyse is ${analyse.w} x ${analyse.h}`);
+    // 75 px is its minimum width; with the `ScanSearch` symbol of the primary `Button` (0164 S1, `docs/ui-elements.md` section 1:
+    // a fixed width is a minimum width) the label makes it 86.5 px.
+    assert.ok(analyse.w >= 75 - 1 && Math.abs(analyse.w - 86.5) <= 2 && Math.abs(analyse.h - 28) <= 1, `Analyse is ${analyse.w} x ${analyse.h}`);
     assert.ok(adv.right - analyse.right <= 8, `Analyse is at the far right of its line (gap ${adv.right - analyse.right})`);
     assert.ok(Math.abs(parts.w - 128) <= 1, `one part: ${parts.w} px`);
     // The label: muted, 12 px, aria-hidden, no Tab stop; the radiogroup keeps its name.

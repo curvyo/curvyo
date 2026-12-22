@@ -699,11 +699,14 @@ test("0089F tester c31, UX 3: when the analysis fails the hidden region says so 
   }, WORKER_DIES);
 });
 
-test("0089F tester UX 3: the Analyse button is 75 x 28 px", { skip: !BROWSER, timeout: 300_000 }, async () => {
+test("0089F tester UX 3: the Analyse button is 28 px high, at least 75 px wide (symbol and label: 86.5 px)", { skip: !BROWSER, timeout: 300_000 }, async () => {
   await withApp(async (s) => {
     await openOn(s, "lines.png", LINES);
     await waitState(s, "auto");
     const box = await rowBox(s);
-    assert.ok(box.button !== null && Math.abs(box.button[0] - 75) <= 2 && Math.abs(box.button[1] - 28) <= 1, `${JSON.stringify(box.button)}`);
+    // 75 px is the button's minimum width (`min-w-[75px]`, UX notes 3). Since 0164 S1 it is the primary `Button` with its
+    // `ScanSearch` symbol, so the label grows it to 86.5 px (`docs/ui-elements.md` section 1: "a fixed width of a shared row
+    // is a minimum width, so a label with its symbol never overflows").
+    assert.ok(box.button !== null && box.button[0] >= 75 - 1 && Math.abs(box.button[0] - 86.5) <= 2 && Math.abs(box.button[1] - 28) <= 1, `${JSON.stringify(box.button)}`);
   });
 });
