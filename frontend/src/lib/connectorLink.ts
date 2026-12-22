@@ -87,6 +87,8 @@ export interface LinkEntry {
   noStore: boolean;
   /** The last test reached a connector in maintenance mode, which takes no pairing. */
   maintenance: boolean;
+  /** What that connector showed: its key, how long its setup window stays open, its ports. */
+  maintenanceInfo: { fingerprint: string; closesInS: number; ports: string[] } | null;
   keyChanged: { stored: string; presented: string } | null;
   status: StatusMessage | null;
   /** The connector's job list (`specs/0132`): its last push, `null` before the first. */
@@ -177,6 +179,7 @@ const EMPTY: LinkEntry = {
   paired: null,
   noStore: false,
   maintenance: false,
+  maintenanceInfo: null,
   keyChanged: null,
   status: null,
   jobList: null,
@@ -434,6 +437,10 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
       reading: false,
       readError: answer.kind === "connected" || answer.kind === "maintenance" ? null : answer.error,
       maintenance: answer.kind === "maintenance",
+      maintenanceInfo:
+        answer.kind === "maintenance"
+          ? { fingerprint: answer.fingerprint, closesInS: answer.closesInS, ports: answer.ports }
+          : null,
     });
     if (answer.kind !== "connected") {
       // Nothing answers (or maintenance mode): the tasks are no longer live; their last values

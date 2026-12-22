@@ -186,7 +186,7 @@ export type TestAnswer =
       ownerLabel?: string | null;
     }
   /** A connector in maintenance mode, reached without a pairing (`specs/0128` UX notes 8.4). */
-  | { kind: "maintenance"; protocol: number; version: string }
+  | { kind: "maintenance"; protocol: number; version: string; fingerprint: string; closesInS: number; ports: string[] }
   | { kind: "failed"; error: LinkError };
 
 export type PairAnswer =

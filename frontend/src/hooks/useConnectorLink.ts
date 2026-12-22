@@ -33,6 +33,10 @@ export interface ConnectorLinkModel {
   noStore: boolean;
   /** The last test reached a connector in maintenance mode: no Pair row (`specs/0128` UX notes 8.4). */
   maintenance: boolean;
+  /** What a connector in maintenance mode showed at the last test (`specs/crx6` criterion 6). */
+  maintenanceInfo: { fingerprint: string; closesInS: number; ports: string[] } | null;
+  /** The connection dropped (the link line says "Connection lost"). */
+  lost: boolean;
   keyChanged: { stored: string; presented: string } | null;
   line: Line | null;
   /** The text of the hidden alert: a failure that answers the maker's own press, or a changed key. */
@@ -44,6 +48,8 @@ export interface ConnectorLinkModel {
   session: Session | null;
   /** The press that waits for its answer, here or in the Machine controls footer. */
   busy: Busy | null;
+  /** Counts the Test presses that reached the connector, so the setup form reads it again. */
+  tested: number;
   test: () => void;
   pair: (code: string) => Promise<boolean>;
   forget: () => void;
@@ -59,6 +65,7 @@ const LOST: Line = { text: "Connection lost", failure: true };
 export function useConnectorLink(profileId: string | null, address: string, enabled: boolean): ConnectorLinkModel {
   const [line, setLine] = useState<Line | null>(null);
   const [alert, setAlert] = useState("");
+  const [tested, setTested] = useState(0);
   const generation = useRef(0);
   const live = enabled && profileId !== null && address !== "";
   const entry = useLinkEntry(profileId, address, live, false);
@@ -83,20 +90,18 @@ export function useConnectorLink(profileId: string | null, address: string, enab
   }, [entry.link, entry.keyChanged]);
 
   const read = useCallback(
-    async (own: boolean, explain: boolean): Promise<void> => {
-      if (profileId === null) return;
+    async (own: boolean, explain: boolean): Promise<boolean> => {
+      if (profileId === null) return false;
       const mine = generation.current;
       const answer = await linkStore.read(profileId, address);
-      if (mine !== generation.current) return;
-      if (answer.kind === "connected") {
+      if (mine !== generation.current) return false;
+      if (answer.kind === "connected" || answer.kind === "maintenance") {
         setLine(explain ? testLine(answer) : null);
         setAlert("");
-      } else if (answer.kind === "maintenance") {
-        setLine(explain ? testLine(answer) : null);
-        setAlert("");
-      } else {
-        fail(answer.error, own);
+        return answer.kind === "connected";
       }
+      fail(answer.error, own);
+      return false;
     },
     [profileId, address, fail],
   );
@@ -147,7 +152,7 @@ export function useConnectorLink(profileId: string | null, address: string, enab
   const test = () => {
     void guard("test", async () => {
       setLine({ text: "Testing", failure: false });
-      await read(true, true);
+      if (await read(true, true)) setTested((n) => n + 1);
     });
   };
 
@@ -205,6 +210,8 @@ export function useConnectorLink(profileId: string | null, address: string, enab
     paired: entry.paired,
     noStore: entry.noStore,
     maintenance: entry.maintenance,
+    maintenanceInfo: entry.maintenanceInfo,
+    lost: entry.lost,
     keyChanged: entry.keyChanged,
     line: entry.lost ? LOST : line,
     alert,
@@ -212,6 +219,7 @@ export function useConnectorLink(profileId: string | null, address: string, enab
     controller: entry.controller,
     session: entry.session,
     busy: entry.busy,
+    tested,
     test,
     pair,
     forget,

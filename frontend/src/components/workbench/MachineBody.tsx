@@ -244,10 +244,12 @@ function FieldView({
  * state under it. */
 function ConnectionGroup({
   row,
+  family,
   connection,
   onCommit,
 }: {
   row: MachineRow;
+  family: string;
   connection: MachineConnection;
   onCommit: (address: string, port: string, baud: number) => string;
 }) {
@@ -286,10 +288,11 @@ function ConnectionGroup({
         profileName={row.name}
         address={address.trim()}
         stored={{ port, baud }}
+        family={family}
         onAddress={(next) => commit(next, port, baud)}
       />
       {notice ? <p className="text-[11px] text-[var(--panel-muted-fg)]">{notice}</p> : null}
-      <ConnectorGroup profileId={row.id} address={address.trim()} />
+      <ConnectorGroup profileId={row.id} address={address.trim()} machine={{ name: row.name, family }} />
       <ConnectorAddons addons={addons} usesHook={row.addons?.air_pump?.drive === "hook"} />
     </section>
   );
@@ -548,6 +551,7 @@ export function MachineBody({
       {row.connection ? (
         <ConnectionGroup
           row={row}
+          family={family}
           connection={row.connection}
           onCommit={(address, port, baud) => workbenches.machines.setConnection(row.id, address, port, baud)}
         />

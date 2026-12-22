@@ -4,11 +4,15 @@ import { type ReactNode, useId, useState } from "react";
 import { InlinePickList } from "@/components/InlinePickList";
 import { EntryField } from "@/components/panel/EntryField";
 import { ToggleButton } from "@/components/ui/toggle-button";
+import { ToggleGroup, type ToggleOption } from "@/components/ui/toggle-group";
 import {
   type Form,
   type Issue,
   LOG_LEVELS,
   type LogLevel,
+  KIND_NAMES,
+  type MachineKind,
+  nameValid,
   advancedChanged,
   formatCount,
   hostValid,
@@ -35,13 +39,18 @@ interface NumberRowProps {
   thousands?: boolean;
   onValue: (value: number) => void;
   onRefused: (issue: Issue, refused: boolean) => void;
+  /** The connector refused this row's value (`specs/crx6` UX notes 3). */
+  flagged?: boolean;
+  flaggedBy?: string;
 }
 
 /** A whole-number field: a refused value stays in place with its range, the old value stays
  * committed, and Start waits for a fix (criteria 8 and 23). */
-function NumberRow({ label, value, width, issue, min, max, unit, thousands, onValue, onRefused }: NumberRowProps) {
+function NumberRow({ label, value, width, issue, min, max, unit, thousands, onValue, onRefused, flagged, flaggedBy }: NumberRowProps) {
   return (
     <EntryField
+      flagged={flagged}
+      flaggedBy={flaggedBy}
       label={unit ? `${label}, ${unit === "s" ? "seconds" : unit}` : label}
       prefix={label}
       shown={thousands ? formatCount(value) : String(value)}
@@ -132,6 +141,59 @@ function NetworkRows({ form, onForm, onRefused }: Pick<RowsProps, "form" | "onFo
   );
 }
 
+/** The machine kind row (`specs/crx6` UX notes 2.1): Laser or Mill, Left and Right move and select. */
+export function MachineKindRow({ form, onForm }: { form: Form; onForm: (next: Form) => void }) {
+  return (
+    <ToggleGroup
+      label="Machine kind"
+      options={KIND_OPTIONS}
+      value={form.machineKind}
+      onChange={(machineKind) => onForm({ ...form, machineKind })}
+      itemWidth={112}
+      onReturnFocus={() => {}}
+    />
+  );
+}
+
+const KIND_OPTIONS: readonly ToggleOption<MachineKind>[] = (["beam", "mill"] as const).map((kind) => ({
+  value: kind,
+  label: KIND_NAMES[kind],
+  tooltip: "",
+  icon: null,
+  text: KIND_NAMES[kind],
+}));
+
+/** The Name row of a connector on another computer. */
+export function NameRow({ form, onForm, onRefused, flagged, failureId }: Pick<RowsProps, "form" | "onForm" | "onRefused" | "flagged" | "failureId">) {
+  return (
+    <EntryField
+      flagged={flagged === "name"}
+      flaggedBy={failureId}
+      label="Connector name"
+      prefix="Name"
+      shown={form.name}
+      mixed={false}
+      width={228}
+      align="left"
+      inputMode="text"
+      commitOnBlur
+      onSubmit={(text) => {
+        if (!nameValid(text)) {
+          onRefused("name", true);
+          return "invalid:field";
+        }
+        onRefused("name", false);
+        if (text === form.name) return "unchanged";
+        onForm({ ...form, name: text });
+        return "committed";
+      }}
+      onClose={() => onRefused("name", false)}
+      messages={{ field: rangeText("name") }}
+      onReturnFocus={() => {}}
+    />
+  );
+}
+
 interface RowsProps {
   form: Form;
   onForm: (next: Form) => void;
@@ -139,11 +201,21 @@ interface RowsProps {
   onRefused: (issue: Issue, refused: boolean) => void;
   /** The Controller row of this form (a pick with Detect ports, or the browser's pair). */
   serial: ReactNode;
+  /** The rows before the first setting: the Name and the Machine kind (`specs/crx6`). */
+  head?: ReactNode;
+  /** The row the connector refused after an Apply. */
+  flagged?: Issue | null;
+  /** The id of the failure line the flagged row points at. */
+  failureId?: string;
+  /** Another computer's connector: Listen port, Reachable and Announce are not shown (UX notes X4). */
+  remote?: boolean;
+  /** A fixed machine: the connection and the baud rate are text rows above, not rows here (`specs/crx6` slice 2). */
+  frozen?: boolean;
 }
 
 /** The setting rows of both forms (UX notes sections 7 and 8): Listen port, Reachable, the serial
  * row it is given, Baud rate, Require Home and the Advanced fold. */
-export function ProgramRows({ form, onForm, onListenPort, onRefused, serial }: RowsProps) {
+export function ProgramRows({ form, onForm, onListenPort, onRefused, serial, head, remote = false, frozen = false, flagged = null, failureId }: RowsProps) {
   const [open, setOpen] = useState(advancedOpen);
   const regionId = useId();
   const changed = advancedChanged(form);
@@ -151,6 +223,8 @@ export function ProgramRows({ form, onForm, onListenPort, onRefused, serial }: R
   const network = form.controller === "network";
   return (
     <div className="flex flex-col gap-1">
+      {head}
+      {remote ? null : (
       <div className="flex items-start gap-1">
         <NumberRow
           label="Listen port"
@@ -181,14 +255,17 @@ export function ProgramRows({ form, onForm, onListenPort, onRefused, serial }: R
           />
         ) : null}
       </div>
-      {serial}
-      {network ? <NetworkRows form={form} onForm={onForm} onRefused={onRefused} /> : null}
-      {fake || network ? null : (
+      )}
+      {frozen ? null : serial}
+      {network && !frozen ? <NetworkRows form={form} onForm={onForm} onRefused={onRefused} /> : null}
+      {fake || network || frozen ? null : (
         <NumberRow
           label="Baud rate"
           value={form.baud}
           width={228}
           issue="baud"
+          flagged={flagged === "baud"}
+          flaggedBy={failureId}
           min={1}
           max={4_000_000}
           thousands
@@ -227,6 +304,8 @@ export function ProgramRows({ form, onForm, onListenPort, onRefused, serial }: R
               value={form.homingTimeout}
               width={228}
               issue="homingTimeout"
+              flagged={flagged === "homingTimeout"}
+              flaggedBy={failureId}
               min={10}
               max={3600}
               unit="s"

@@ -20,18 +20,20 @@ import {
   hostOf,
   isThisComputer,
   issueOf,
+  kindOfFamily,
   seedForm,
 } from "@/lib/connectorLaunch";
+import { FROZEN_ISSUES, type SetupView, withFileFrozen } from "@/lib/connectorSetup";
 import { invoke } from "@/platform/host";
 
 const DRAFT_KEY = "curvyo.connector-launch.draft";
 /** How often the status is read while the group is shown. */
 const POLL_MS = 2000;
 
-function readDraft(): Form | null {
+function readDraft(): Partial<Form> | null {
   try {
     const text = window.localStorage.getItem(DRAFT_KEY);
-    return text === null ? null : { ...DEFAULT_FORM, ...(JSON.parse(text) as Partial<Form>) };
+    return text === null ? null : (JSON.parse(text) as Partial<Form>);
   } catch {
     return null;
   }
@@ -52,6 +54,8 @@ interface Params {
   address: string;
   /** The profile's stored Controller port and Baud rate: they seed a first form (criterion 28). */
   stored: { port: string; baud: number };
+  /** The machine's family: a fresh form is a Mill on a CNC body, else a Laser (`specs/crx6` X5). */
+  family: string;
   /** Writes the Connector address of the machine (a library write, no History step). */
   onAddress: (address: string) => void;
 }
@@ -70,6 +74,8 @@ export interface LocalConnectorModel {
   working: "start" | "stop" | null;
   /** "Applies at the next start". */
   pending: boolean;
+  /** This computer's file names a controller of a family the form does not edit: its rows as text. */
+  otherKind: SetupView | null;
   /** The first row the connector would refuse, or that was refused in place: Start waits. */
   issue: Issue | null;
   setRefused: (key: Issue, refused: boolean) => void;
@@ -79,13 +85,14 @@ export interface LocalConnectorModel {
   stop: (stopRunning: boolean) => void;
 }
 
-export function useLocalConnector({ profileId, profileName, address, stored, onAddress }: Params): LocalConnectorModel {
+export function useLocalConnector({ profileId, profileName, address, stored, family, onAddress }: Params): LocalConnectorModel {
   const [form, setFormState] = useState<Form>(DEFAULT_FORM);
   const [ready, setReady] = useState(false);
   const [ports, setPorts] = useState<string[]>([]);
   const [detecting, setDetecting] = useState(false);
   const [view, setView] = useState<LocalView | null>(null);
   const [fileForm, setFileForm] = useState<Form | null>(null);
+  const [otherKind, setOtherKind] = useState<SetupView | null>(null);
   const [working, setWorking] = useState<"start" | "stop" | null>(null);
   const [refusedKeys, setRefusedKeys] = useState<ReadonlySet<Issue>>(new Set());
   const [jobSeen, setJobSeen] = useState(false);
@@ -103,34 +110,50 @@ export function useLocalConnector({ profileId, profileName, address, stored, onA
     return found;
   }, []);
 
-  const refresh = useCallback(async () => {
-    if (workingRef.current !== null) return;
-    const next = await invoke<LocalView>("connector_local_status", { profileId }).catch((): null => null);
-    const file = await invoke<HostSettings | null>("connector_local_settings").catch((): null => null);
-    if (workingRef.current !== null) return;
-    if (next !== null) setView(next);
-    setFileForm(file === null ? null : formOf(file));
-  }, [profileId]);
-
   const setForm = useCallback((next: Form) => {
     formRef.current = next;
     setFormState(next);
     writeDraft(next);
   }, []);
 
+  const refresh = useCallback(async () => {
+    if (workingRef.current !== null) return;
+    const next = await invoke<LocalView>("connector_local_status", { profileId }).catch((): null => null);
+    const file = await invoke<HostSettings | null>("connector_local_settings").catch((): null => null);
+    const other = await invoke<SetupView | null>("connector_local_other_kind").catch((): null => null);
+    if (workingRef.current !== null) return;
+    setOtherKind(other);
+    if (next !== null) setView(next);
+    setFileForm(file === null ? null : formOf(file));
+    if (other?.kind === "fixed") {
+      // A mark set while the app is open: the file's frozen values replace what was typed before.
+      const frozen = withFileFrozen(formRef.current, other);
+      if (JSON.stringify(frozen) !== JSON.stringify(formRef.current)) setForm(frozen);
+      setRefusedKeys((old) => (FROZEN_ISSUES.some((key) => old.has(key)) ? new Set([...old].filter((key) => !FROZEN_ISSUES.includes(key))) : old));
+    }
+  }, [profileId, setForm]);
+
   // The first read: the file's values, or the draft of a running connector, or the stored port.
   useEffect(() => {
     let live = true;
     void (async () => {
       const found = await detect();
-      const [file, first] = await Promise.all([
+      const [file, first, other] = await Promise.all([
         invoke<HostSettings | null>("connector_local_settings").catch((): null => null),
         invoke<LocalView>("connector_local_status", { profileId }).catch((): null => null),
+        invoke<SetupView | null>("connector_local_other_kind").catch((): null => null),
       ]);
       if (!live) return;
+      setOtherKind(other);
       const running = first?.status.kind === "running" || first?.status.kind === "ownerNeeded";
       const draft = running ? readDraft() : null;
-      const initial = draft ?? (file === null ? seedForm(stored.port, stored.baud, found) : formOf(file));
+      const fromFile = file === null ? seedForm(stored.port, stored.baud, found, kindOfFamily(family)) : formOf(file);
+      // A draft kept before the machine kind existed has none: the file's flag stays (a router's
+      // `spindle = true` is not lost by a Stop and a Start).
+      const initial: Form = withFileFrozen(
+        draft === null ? fromFile : { ...DEFAULT_FORM, ...draft, machineKind: draft.machineKind ?? fromFile.machineKind },
+        other,
+      );
       formRef.current = initial;
       setFormState(initial);
       setFileForm(file === null ? null : formOf(file));
@@ -232,6 +255,7 @@ export function useLocalConnector({ profileId, profileName, address, stored, onA
     statusText,
     working,
     pending: running && appliesAtNextStart(form, fileForm),
+    otherKind,
     issue: refused ?? issue,
     setRefused,
     jobRunning: jobSeen || jobRuns(entryState),

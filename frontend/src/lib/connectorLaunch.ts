@@ -9,6 +9,10 @@ export type LogLevel = "error" | "warn" | "info" | "debug";
 
 /** What the host stores and starts with (`LocalSettings` of the host). */
 export interface HostSettings {
+  /** The connector's name; `null` keeps the file's name (this computer's form never sets it). */
+  name?: string | null;
+  /** A Mill (`spindle = true`), not a laser. Always sent: a file's flag is not kept by the host. */
+  spindle: boolean;
   port: string | null;
   /** A network machine (`grbl-tcp`); it wins over `port`. */
   network: { host: string; port: number } | null;
@@ -25,8 +29,18 @@ export interface HostSettings {
 /** No pick yet, the fake controller, a serial port or a network machine (`specs/0173`). */
 export type Controller = "none" | "fake" | "serial" | "network";
 
+/** The machine drives a beam or a spindle (`specs/crx6`): Laser writes no key, Mill `spindle = true`.
+ * The ids are the kinds' own, not a branch of the shell on the process. */
+export type MachineKind = "beam" | "mill";
+
+/** What the maker calls each kind. */
+export const KIND_NAMES: Readonly<Record<MachineKind, string>> = { beam: "Laser", mill: "Mill" };
+
 /** The rows of the group as the maker sees them. */
 export interface Form {
+  /** The connector's name; only the form of a connector on another computer shows it. */
+  name: string;
+  machineKind: MachineKind;
   controller: Controller;
   port: string;
   /** The network machine's host, kept while another controller is chosen. */
@@ -55,6 +69,8 @@ export const NOT_FOUND = "Not found";
 export const NO_PORTS = "No ports found";
 
 export const DEFAULT_FORM: Form = {
+  name: "",
+  machineKind: "beam",
   controller: "none",
   port: "",
   host: "",
@@ -70,6 +86,7 @@ export const DEFAULT_FORM: Form = {
 
 /** A setting the connector would refuse, in the order the rows are shown. */
 export type Issue =
+  | "name"
   | "listenPort"
   | "serialPort"
   | "networkHost"
@@ -80,6 +97,7 @@ export type Issue =
   | "homingTimeout";
 
 const CAUSES: Record<Issue, string> = {
+  name: "Name is invalid",
   listenPort: "Listen port is invalid",
   serialPort: "No controller",
   networkHost: "No host",
@@ -90,6 +108,7 @@ const CAUSES: Record<Issue, string> = {
   homingTimeout: "Homing timeout is invalid",
 };
 const RANGES: Record<Issue, string> = {
+  name: "1 to 64 characters",
   listenPort: "1 to 65535",
   serialPort: "Choose a controller",
   networkHost: "Enter a host name or IP address",
@@ -123,6 +142,12 @@ export function hostValid(host: string): boolean {
   return /^[0-9a-fA-F:.]+$/.test(host) && host.split(":").length > 2;
 }
 
+/** A connector name the connector takes (core's `check_text`): 1 to 64 characters, no control character. */
+export function nameValid(name: string): boolean {
+  const chars = Array.from(name);
+  return chars.length >= 1 && chars.length <= 64 && !chars.some(isControl);
+}
+
 /** A typed port, 1 to 65535; `null` when it is none. */
 export function parsePort(text: string): number | null {
   const plain = text.trim();
@@ -132,9 +157,11 @@ export function parsePort(text: string): number | null {
 }
 
 /** The first setting the connector would refuse; `null` when all are fine. With no controller
- * picked yet Start has none to start with. */
-export function issueOf(form: Form): Issue | null {
-  if (!inRange(form.listenPort, 1, 65_535)) return "listenPort";
+ * picked yet Start has none to start with. `remote`: the form of a connector on another computer,
+ * which has a Name and no Listen port. */
+export function issueOf(form: Form, remote = false): Issue | null {
+  if (remote && !nameValid(form.name)) return "name";
+  if (!remote && !inRange(form.listenPort, 1, 65_535)) return "listenPort";
   if (form.controller === "none" || (form.controller === "serial" && form.port === "")) return "serialPort";
   if (form.controller === "network") {
     if (form.host === "") return "networkHost";
@@ -184,6 +211,8 @@ export function formatCount(value: number): string {
 /** The form for the settings the host read from the file; a fake controller shows no baud rate. */
 export function formOf(host: HostSettings): Form {
   return {
+    name: host.name ?? "",
+    machineKind: host.spindle ? "mill" : "beam",
     controller: host.network !== null ? "network" : host.port === null ? "fake" : "serial",
     port: host.port ?? "",
     host: host.network?.host ?? "",
@@ -198,10 +227,13 @@ export function formOf(host: HostSettings): Form {
   };
 }
 
-/** What Start sends; `null` while no controller is picked. */
-export function hostOf(form: Form): HostSettings | null {
+/** What Start or an Apply sends; `null` while no controller is picked. The name goes only with
+ * `withName` (another computer's connector); the host keeps this computer's own. */
+export function hostOf(form: Form, withName = false): HostSettings | null {
   if (form.controller === "none") return null;
   return {
+    name: withName ? form.name : null,
+    spindle: form.machineKind === "mill",
     port: form.controller === "serial" ? form.port : null,
     network: form.controller === "network" ? { host: form.host, port: parsePort(form.networkPort) ?? 0 } : null,
     advertise: form.advertise,
@@ -219,6 +251,8 @@ function comparable(form: Form): string {
   const serial = form.controller === "serial";
   const network = form.controller === "network";
   return JSON.stringify([
+    form.name,
+    form.machineKind,
     form.controller,
     serial ? form.port : "",
     serial ? form.baud : 0,
@@ -231,6 +265,11 @@ function comparable(form: Form): string {
     form.logLevel,
     serial || network ? form.homingTimeout : 0,
   ]);
+}
+
+/** Whether two forms differ in a value the connector keeps. */
+export function formsDiffer(a: Form, b: Form): boolean {
+  return comparable(a) !== comparable(b);
 }
 
 /** "Applies at the next start": a shown value differs from what the running connector started with. */
@@ -291,11 +330,22 @@ export function controllerValue(form: Form, max = 22): string {
 
 /** The first form of a machine whose file does not exist: the stored port when it is detected
  * (criterion 28), else no pick. */
-export function seedForm(storedPort: string, storedBaud: number, detected: readonly string[]): Form {
+export function seedForm(
+  storedPort: string,
+  storedBaud: number,
+  detected: readonly string[],
+  machineKind: MachineKind = "beam",
+): Form {
+  const base = { ...DEFAULT_FORM, machineKind };
   if (storedPort !== "" && detected.includes(storedPort)) {
-    return { ...DEFAULT_FORM, controller: "serial", port: storedPort, baud: inRange(storedBaud, 1, 4_000_000) ? storedBaud : DEFAULT_BAUD };
+    return { ...base, controller: "serial", port: storedPort, baud: inRange(storedBaud, 1, 4_000_000) ? storedBaud : DEFAULT_BAUD };
   }
-  return DEFAULT_FORM;
+  return base;
+}
+
+/** The kind a fresh form takes from the machine's family: a CNC body is a Mill, any other a Laser. */
+export function kindOfFamily(family: string): MachineKind {
+  return family === "cnc" ? "mill" : "beam";
 }
 
 // -- the one port of the Listen port and a local address ----------------------------------
@@ -451,9 +501,11 @@ export function tomlBody(form: Form, profileName: string): string | null {
     lines.push('kind = "fake"', "lines_per_second = 20");
   } else if (form.controller === "network") {
     lines.push('kind = "grbl-tcp"', `host = ${tomlString(form.host)}`, `port = ${parsePort(form.networkPort)}`);
+    if (form.machineKind === "mill") lines.push("spindle = true");
     if (form.homingTimeout !== DEFAULT_HOMING_TIMEOUT) lines.push(`homing_timeout_s = ${form.homingTimeout}`);
   } else {
     lines.push('kind = "grbl-serial"', `port = ${tomlString(form.port)}`, `baud = ${form.baud}`);
+    if (form.machineKind === "mill") lines.push("spindle = true");
     if (form.homingTimeout !== DEFAULT_HOMING_TIMEOUT) lines.push(`homing_timeout_s = ${form.homingTimeout}`);
   }
   return `${lines.join("\n")}\n`;
@@ -482,6 +534,14 @@ const JOB_STATES = ["Running", "Paused", "Homing", "Framing", "Jogging", "Focusi
 
 export function jobRuns(stateName: string): boolean {
   return JOB_STATES.includes(stateName);
+}
+
+/** The states in which the connector refuses a setup change: a job held (Receiving, Ready,
+ * AwaitingLocalStart), running, or the machine moving (`specs/crx6` criterion 8). */
+const SETUP_BLOCKED = ["Receiving", "Ready", "AwaitingLocalStart", ...JOB_STATES];
+
+export function setupBlocked(stateName: string): boolean {
+  return SETUP_BLOCKED.includes(stateName);
 }
 
 /** "Stopping" while the stop waits for the program to end. */
