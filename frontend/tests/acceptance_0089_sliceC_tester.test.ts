@@ -711,7 +711,8 @@ test("0089C tester: at 800 x 600 nothing overlaps, clips or leaves the window; r
     // is as wide as its content, customer 2026-11-09; Advanced closed, no picks): Brightness 6 / 3 rows, Remove background 7 / 3,
     // Pick colours 6 / 3 (the pipette alone shares Colour tolerance's line). `specs/0114` UX notes §2.1: the Mask group left
     // the first row, so panel open is one row (36 px) less: 180, 216 and 180 px.
-    const asBuilt: Record<string, [number, number]> = { Brightness: [180, 108], "Remove background": [216, 108], "Pick colours": [180, 108] };
+    // customer 2026-12-23: with the panel 10 px wider (cb8k slice 6, 2026-12-16) Threshold and Smooth no longer share a line, one row more with the panel open is accepted.
+    const asBuilt: Record<string, [number, number]> = { Brightness: [216, 108], "Remove background": [252, 108], "Pick colours": [216, 108] };
     await s.evaluate(`document.querySelector('${BAR} [aria-label="Fewer trace options"]')?.click()`);
     await sleep(400);
     const all: string[] = [];

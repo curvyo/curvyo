@@ -509,7 +509,7 @@ test("0089 §25.4: the swatch row sits right after the pipette (20 x 20, 5 px ra
   });
 });
 
-test("0089 §25.4: at 800 x 600 the bar never scrolls or leaves the window from 0 to 8 colours; with the panel open the group shares Colour tolerance's line up to 5 colours and takes its own line from the sixth; the Advanced block does not wrap", { skip: !BROWSER, timeout: 400_000 }, async () => {
+test("0089 §25.4: at 800 x 600 the bar never scrolls or leaves the window from 0 to 8 colours; with the panel open the group shares Colour tolerance's line up to 4 colours and takes its own line from the fifth; the Advanced block does not wrap", { skip: !BROWSER, timeout: 400_000 }, async () => {
   await withApp(async (s) => {
     await withPicks(s, 0);
     const survey = async () => {
@@ -548,10 +548,12 @@ test("0089 §25.4: at 800 x 600 the bar never scrolls or leaves the window from 
       const closedShares = sameLine(v.false.tol, v.false.group);
       assert.ok(closedShares || (v.false.group.y > v.false.tol.y + 20 && v.false.group.x < v.false.tol.x), `${n} colours, panel closed: the group shares Colour tolerance's line or wraps below it as a whole ${JSON.stringify([v.false.tol, v.false.group])}`);
       assert.equal(closedShares, Number(n) <= 1, `${n} colours, panel closed: the group ${Number(n) <= 1 ? "fits" : "wraps"}`);
-      const shares = Number(n) <= 5;
+      // 10 px less bar width (wider panel, customer 2026-12-23): the fifth colour no longer fits beside Colour tolerance.
+      const shares = Number(n) <= 4;
       assert.equal(sameLine(v.true.tol, v.true.group), shares, `${n} colours, panel open: the group ${shares ? "shares" : "leaves"} Colour tolerance's line`);
       // `0114` UX notes §2.1: the Mask line left the first row, one row (36 px) less than before.
-      assert.equal(v.true.height, shares ? 180 : 216, `${n} colours, panel open: ${shares ? 5 : 6} rows`);
+      // customer 2026-12-23: with the panel 10 px wider (cb8k slice 6, 2026-12-16) Threshold and Smooth no longer share a line, one row more with the panel open is accepted.
+      assert.equal(v.true.height, shares ? 216 : 252, `${n} colours, panel open: ${shares ? 6 : 7} rows`);
     }
     // The Advanced block keeps its rows at 800 x 600 with eight colours.
     await viewport(s, 800, 600);
