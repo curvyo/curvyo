@@ -8,6 +8,7 @@ import { flushMachineWrites } from "@/lib/machineProfilesFile";
 import { flushMaterialWrites } from "@/lib/materialsFile";
 import type { CncView } from "@/lib/cncView";
 import { decodeProgramLimit } from "@/lib/machineSettingsView";
+import { decodeListing } from "@/lib/machinePick";
 import { decodeMachinesView, decodePredefined, type MachinePicker, type MachinesView } from "@/lib/machinesView";
 import { NO_WORKBENCHES, type WorkbenchList } from "@/workbenches/registry";
 
@@ -404,6 +405,8 @@ export function useWorkbenches(editor: EditorSession) {
       /** The tool change's facts of `id` and the session's check of a draft: reads only, so they
        * may run while rendering (nothing syncs or draws). */
       changeView: (id: string) => getSession()?.machine_change_view_json(id) ?? "{}",
+      /** The legs of a Measure press outside a change, from the stored description: `{ legs, ... }` or `{ error }`. */
+      measureLegs: (id: string, request: string, head: string) => getSession()?.machine_measure_legs_json(id, request, head) ?? "null",
       changeResolve: (id: string, draft: string) => getSession()?.machine_change_resolve_json(id, draft) ?? "{}",
       /** The Jog tab's Probe section (`specs/3q0n` slice 16): whether profile `id` has one, with its feed and plate. */
       probeDefaults: (id: string) => getSession()?.machine_probe_defaults_json(id) ?? "null",
@@ -434,6 +437,23 @@ export function useWorkbenches(editor: EditorSession) {
       /** Add machine with the predefined machine `predefined`: its copy as an own machine, one
        * step; the new id. */
       add: (predefined: string) => run((session) => session.add_machine(predefined, randomBytes(), Date.now())) ?? "",
+      /** The machine database pick (`specs/cac8` slice 3): the listing of `family` (`laser` or `cnc`),
+       * the line of a choice, and the pick in the Machines tab (one step, no page changes); the new id. */
+      database: {
+        /** The families the database has machines for, each with the process its page kind uses. */
+        families: (): { family: string; word: string; process: string }[] => {
+          try {
+            const value: unknown = JSON.parse(getSession()?.database_families_json() ?? "[]");
+            return Array.isArray(value) ? (value as { family: string; word: string; process: string }[]) : [];
+          } catch {
+            return [];
+          }
+        },
+        listing: (family: string) => decodeListing(getSession()?.database_listing_json(family) ?? ""),
+        choice: (family: string, entry: string, variants: string) => getSession()?.database_choice_json(family, entry, variants) ?? "{}",
+        add: (family: string, entry: string, variants: string) =>
+          run((session) => session.add_machine_from_database(family, entry, variants, randomBytes(), Date.now())) ?? "",
+      },
       /** The predefined machines of Add machine, grouped by kind (`specs/0171` criterion 1). */
       predefined: () => decodePredefined(getSession()?.predefined_machines_json() ?? "[]"),
       rename: (id: string, name: string) => run((session) => session.rename_machine(id, name, Date.now())) ?? false,
@@ -458,6 +478,12 @@ export function useWorkbenches(editor: EditorSession) {
       // The drawing tools' context ends before the canvas changes owner.
       editor.setTool("select");
       return run((session) => session.add_page_of_kind(kind, profile)) ?? "";
+    },
+    /** Add page with a machine of the database (`specs/cac8` slice 3): machine and page in one step;
+     * the new page's id. */
+    addPageFromDatabase: (process: string, entry: string, variants: string) => {
+      editor.setTool("select");
+      return run((session) => session.add_page_with_database_machine(process, entry, variants, randomBytes(), Date.now())) ?? "";
     },
     /** Place page (`specs/0100` criterion 15): drawing page `id` at the active laser page's
      * centre. Whether it was placed. */

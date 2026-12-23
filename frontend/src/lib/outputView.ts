@@ -165,12 +165,22 @@ export interface SendButton {
   job: number;
 }
 
+/** The Reference marks row after the Start pick (`specs/x0k2-continue-job` criterion 35, ux-notes 18.2). */
+export interface ReferenceMarksRow {
+  /** The switch. */
+  on: boolean;
+  /** Why the job makes no marks while the switch is on ("No marks: Start is Head position"). */
+  reason: string | null;
+}
+
 /** The output group at the end of the Operations tab of a laser page (UX notes 6.3). */
 export interface OutputGroup {
   /** "Diode 10 W · GRBL[ · air assist]". */
   machine: string;
   /** The Start pick; `null` on a family page, which has none (ADR 0098 decision 3). */
   start: StartView | null;
+  /** The Reference marks switch of a laser or CNC page; `null` on a family page. */
+  referenceMarks: ReferenceMarksRow | null;
   checks: Check[];
   total: Total | null;
   export: ExportButton;
@@ -497,6 +507,8 @@ export function decodeOutputGroup(value: unknown): OutputGroup | null {
   const exportButton = asExport(value.export);
   const send = asSend(value.send);
   const frame = value.frame === undefined ? undefined : asFrame(value.frame);
+  // Only a laser or CNC page has the Reference marks row: the key is absent elsewhere.
+  const referenceMarks = value.referenceMarks === undefined ? null : asReferenceMarks(value.referenceMarks);
   const controls = value.controls === "full" || value.controls === "cnc" || value.controls === "job" ? value.controls : null;
   if (
     controls === null ||
@@ -507,13 +519,15 @@ export function decodeOutputGroup(value: unknown): OutputGroup | null {
     total === undefined ||
     exportButton === null ||
     send === undefined ||
-    frame === null
+    frame === null ||
+    (value.referenceMarks !== undefined && referenceMarks === null)
   ) {
     return null;
   }
   return {
     machine: value.machine,
     start: start ?? null,
+    referenceMarks,
     checks,
     total,
     export: exportButton,
@@ -528,6 +542,39 @@ export function decodeOutputGroup(value: unknown): OutputGroup | null {
     trimOver: typeof value.trim_over === "number" ? value.trim_over : null,
     notes: Array.isArray(value.notes) ? value.notes.filter((n): n is string => typeof n === "string") : [],
   };
+}
+
+/** The Reference marks row; `null` when the page has none. */
+function asReferenceMarks(value: unknown): ReferenceMarksRow | null {
+  if (!isObject(value) || typeof value.on !== "boolean") return null;
+  return { on: value.on, reason: typeof value.reason === "string" ? value.reason : null };
+}
+
+/** The job's two reference crosses in canvas CSS px (`reference_marks_canvas_json`). */
+export interface MarksOnCanvas {
+  /** Burned by a Cut: the red line, else ink. */
+  cut: boolean;
+  /** Half the length of one arm, at least 6. */
+  half: number;
+  marks: [[number, number], [number, number]];
+  /** A mill's spot is a disc of this radius in px (at least 4); a laser's mark is a cross and has none. */
+  disc: number | null;
+}
+
+/** The canvas marks from their JSON text; `null` when none is drawn or the text is broken. */
+export function decodeMarksOnCanvas(text: string): MarksOnCanvas | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isObject(value) || typeof value.cut !== "boolean" || typeof value.half !== "number" || !Array.isArray(value.marks) || value.marks.length !== 2) return null;
+  const at = (v: unknown): [number, number] | null =>
+    Array.isArray(v) && v.length === 2 && Number.isFinite(v[0]) && Number.isFinite(v[1]) ? [v[0] as number, v[1] as number] : null;
+  const [a, b] = [at(value.marks[0]), at(value.marks[1])];
+  const disc = typeof value.disc === "number" && Number.isFinite(value.disc) ? value.disc : null;
+  return a === null || b === null || !Number.isFinite(value.half) ? null : { cut: value.cut, half: value.half, marks: [a, b], disc };
 }
 
 /** The ring labels of the Toolpath view; `null` for a broken value. */

@@ -377,6 +377,23 @@ export function PagesBlock({
           kinds={kindOptions(workbenches.list)}
           profiles={workbenches.profiles}
           familyProfiles={workbenches.familyProfiles}
+          database={(kind) => {
+            const family = workbenches.machines.database.families().find((f) => f.process === kind)?.family;
+            return family === undefined
+              ? null
+              : {
+                  family,
+                  listing: () => workbenches.machines.database.listing(family),
+                  choice: (entry, variants) => workbenches.machines.database.choice(family, entry, variants),
+                };
+          }}
+          onAddFromDatabase={(kind, entry, variants) => {
+            // A refused page keeps the group open (UX 10.8).
+            if (!workbenches.addPageFromDatabase(kind, entry, variants)) return false;
+            setAdding(false);
+            requestAnimationFrame(() => focusRow(pages.length));
+            return true;
+          }}
           onCancel={() => {
             setAdding(false);
             requestAnimationFrame(() => addButton.current?.focus());

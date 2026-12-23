@@ -172,9 +172,12 @@ test("the flow holds while its row is listed and interrupted", () => {
 test("criterion 7: the Continue press goes out as the connector's continue call with the chosen line", () => {
   const source = readFileSync(new URL("../src/components/panel/JobList.tsx", import.meta.url), "utf8");
   const bar = readFileSync(new URL("../src/components/ContinueBar.tsx", import.meta.url), "utf8");
-  // The press is `continueCall(row, line)`: a continue, or a restart for a connector that sent no entry points.
-  assert.match(source, /listPress\(continueCall\(row, line\)\)/);
-  assert.match(bar, /listPress\(continueCall\(row, line\)\)/);
+  // One press for the bar and the checklist: `continueCall(row, line, confirms)`, a continue, or a restart for a
+  // connector that sent no entry points (`useContinueSend`).
+  const send = readFileSync(new URL("../src/hooks/useContinueSend.ts", import.meta.url), "utf8");
+  assert.match(send, /listPress\(\s*continueCall\(row, line, confirmsOf\(row,/);
+  assert.match(source, /useContinueSend\(model, mill\)/);
+  assert.match(bar, /useContinueSend\(model, flow\.mill\)/);
 });
 
 test("criterion 10: a CNC job's map goes to the host with the job", async () => {
@@ -267,12 +270,12 @@ test("ux U1, U3, U6, U8, U11: the wiring of the bar, the checklist and the Frame
   const read = (path: string) => readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
   const bar = read("components/ContinueBar.tsx");
   assert.match(read("components/panel/SafetyChecklist.tsx"), /data-context-bar/, "Home, Earlier and Later do not cancel the checklist");
-  assert.match(read("components/panel/JobList.tsx"), /machineStep\(entry, checklistRow, mill\)/, "Confirm greys with the step");
+  assert.match(read("components/panel/JobList.tsx"), /startCause\(entry, checklistRow, \{ \.\.\.open, mill \}\)/, "Confirm greys with the step");
   assert.match(read("components/panel/FrameRow.tsx"), /useContinueFlow/, "the Frame row places the head");
   assert.doesNotMatch(bar, /clearHead/, "the bar does not place the head");
   assert.match(bar, /event\.timeStamp/);
   assert.doesNotMatch(bar, /performance\.now\(\) - enabledAt/);
-  assert.match(bar, /defaultPrevented/);
+  assert.match(read("hooks/useContinueEscape.ts"), /defaultPrevented/);
   assert.equal(continueActionName(row(), 1234), "Continue from line 1,234, sign.gcode");
 });
 

@@ -8,7 +8,6 @@ import {
   ChevronsUp,
   Copy,
   Ellipsis,
-  Plus,
   Trash2,
 } from "lucide-react";
 
@@ -19,6 +18,7 @@ import { fieldClass, GLYPH, iconButtonClass, SECTION_HEADING, SMALL_GLYPH } from
 import { CncSafeRange } from "@/components/panel/CncSafeRange";
 import { Tooltip } from "@/components/ui/tooltip";
 import { MachineBody } from "@/components/workbench/MachineBody";
+import { MachinePickTrigger } from "@/components/workbench/MachinePick";
 import { MachineDifferences } from "@/components/workbench/MachineDifferences";
 import { DuePill } from "@/components/workbench/MaintenanceGroup";
 import { HistoryFolds } from "@/lib/historyFolds";
@@ -472,24 +472,39 @@ function MachineRowView({
   );
 }
 
-/** The top row's Add machine: the predefined machines grouped by kind, a Blank machine of each
- * (`specs/0171` criterion 1, UX 1.3). */
+/** The top row's Add machine: one pick holding the machine database's machines, the built-ins and a
+ * Blank machine of each kind (`specs/0171` criterion 1, `specs/cac8` slice 3, UX 10.1). A pick adds
+ * a machine and changes no page (Frage s0vx A). */
 function AddMachine({ workbenches, onAdded }: { workbenches: WorkbenchesApi; onAdded: (id: string) => void }) {
-  const groups = workbenches.machines.predefined();
-  const rows = groups.flatMap((g) => {
-    const icon = workbenches.list?.kinds.find((k) => k.id === g.process)?.icon;
-    return [
-      { id: `heading:${g.family}`, name: g.word, detail: "", heading: true, icon: icon ? glyphOf(icon) : undefined },
-      ...g.rows,
-    ];
-  });
+  const database = workbenches.machines.database;
+  const load = () => {
+    const families = database?.families() ?? [];
+    const listings = new Map(families.map((f) => [f.family, database.listing(f.family)]));
+    const groups = workbenches.machines.predefined().map((g) => {
+      const icon = workbenches.list?.kinds.find((k) => k.id === g.process)?.icon;
+      return {
+        family: g.family,
+        word: g.word,
+        icon: icon ? glyphOf(icon) : undefined,
+        database: listings.get(g.family)?.rows ?? [],
+        builtIn: g.rows.map((r) => ({
+          id: r.id,
+          name: r.name === "Blank machine" ? `Blank ${g.word.toLowerCase()} machine` : r.name,
+          line2: r.detail,
+        })),
+      };
+    });
+    return { groups, release: [...listings.values()][0]?.release ?? { tag: "", commit: "" } };
+  };
   return (
-    <InlinePickList
-      label="Add machine"
-      icon={Plus}
-      className={fieldClass({ extra: "flex h-7 w-full items-center justify-start gap-1 px-2 text-sm pointer-coarse:min-h-9" })}
-      rows={rows}
-      onPick={(id) => onAdded(workbenches.machines.add(id))}
+    <MachinePickTrigger
+      load={load}
+      choiceLine={(entry, variants, family) => database?.choice(family, entry, variants) ?? "{}"}
+      onPick={(entry, variants, family, source) => {
+        const id = source === "builtin" ? workbenches.machines.add(entry) : (database?.add(family, entry, variants) ?? "");
+        if (id === "") return false;
+        onAdded(id);
+      }}
     />
   );
 }

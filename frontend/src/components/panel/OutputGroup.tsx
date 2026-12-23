@@ -1,4 +1,4 @@
-import { ChevronsUp, Crosshair, Download, Shirt } from "lucide-react";
+import { ChevronsUp, Crosshair, Download, Plus, Shirt } from "lucide-react";
 import { GLYPH, SECTION_HEADING } from "@/components/ui/looks";
 import { useEffect, useRef, useState } from "react";
 
@@ -83,6 +83,26 @@ export function OutputGroup({
   const exportOn = view.export.enabled;
   const describedBy = "output-export-reason";
   const fixtureLine = view.total?.fixtures ?? null;
+  const marksRow = view.referenceMarks === null ? null : (
+    // `specs/x0k2-continue-job` `ux-notes.md` 18.2: right after the Start pick on a laser page, after the machine line (and Tool order) on a CNC page; it stays on and
+    // enabled when the job makes no marks, and a muted state line says why.
+    <>
+      <ToggleButton
+        icon={Plus}
+        label="Reference marks"
+        pressed={view.referenceMarks.on}
+        onPressedChange={(on) => api.setReferenceMarks(on)}
+        onReturnFocus={onReturnFocus}
+        // The reason line is the switch's description while it shows (ux-notes 18.2).
+        extra={view.referenceMarks.on && view.referenceMarks.reason !== null ? { "aria-describedby": "reference-marks-reason" } : undefined}
+      />
+      {view.referenceMarks.on && view.referenceMarks.reason !== null ? (
+        <p id="reference-marks-reason" className="text-xs text-[var(--panel-muted-fg)]" data-reference-marks-reason>
+          {view.referenceMarks.reason}
+        </p>
+      ) : null}
+    </>
+  );
   return (
     <section aria-label="Output" data-output-group className="flex flex-col gap-2">
       <Divider />
@@ -129,6 +149,7 @@ export function OutputGroup({
           onReturnFocus={onReturnFocus}
         />
       )}
+      {start !== null ? null : marksRow}
       {view.raiseOver === null ? null : (
         // `specs/3q0n` `ux-notes.md` 17.3: only while the page has a fixture; it only lifts rapids.
         <ToggleButton
@@ -157,6 +178,7 @@ export function OutputGroup({
       {start === null || start.userOrigin === null ? null : (
         <UserOriginRow point={start.userOrigin} api={api} onReturnFocus={onReturnFocus} />
       )}
+      {start === null ? null : marksRow}
       {view.checks.length > 0 ? (
         <>
           <Divider />

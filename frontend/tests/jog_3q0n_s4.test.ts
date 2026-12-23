@@ -151,7 +151,7 @@ test("S4-C10: Zero X Y, Zero Z and the page's cells send what they sent before t
 
 test("S4-C11: the head from the last status is drawn while the tab shows, nothing without a status, and opening sends no command", () => {
   const tab = source("components/machinePane/JogTab.tsx");
-  assert.match(tab, /if \(pageProfileId !== profileId \|\| at === null\) clearHead\(\);\s+else head\(at\[0\], at\[1\]\)/);
+  assert.match(tab, /if \(pageProfileId !== profileId \|\| atX === null \|\| atY === null\) clearHead\(\);\s+else head\(atX, atY\)/);
   // Mounting reads the link; the only calls in the tab are in handlers (a press, Home, Unlock, Stop).
   const body = tab.slice(tab.indexOf("function JogTabFor"));
   const outsideHandlers = body.split("\n").filter((line) => /model\.(command|jog\.(step|hold|keep|release|zero))\b/.test(line) && !/^\s+(if|onClick|const stop|model\.command)/.test(line));

@@ -5,6 +5,7 @@ import { GLYPH, SMALL } from "@/components/workbench/machineStyles";
 import { JobList } from "@/components/panel/JobList";
 import { ToolChangeAnnouncer } from "@/components/panel/ToolChangeAnnouncer";
 import { ToolChangeGuide } from "@/components/panel/ToolChangeGuide";
+import { ToolMeasurement } from "@/components/panel/ToolMeasurement";
 import { FrameRow } from "@/components/panel/FrameRow";
 import { Toolbar, focusToolbar } from "@/components/panel/MachineToolbar";
 import { SafetyChecklist } from "@/components/panel/SafetyChecklist";
@@ -14,6 +15,7 @@ import { useSafetyNotices } from "@/hooks/useSafetyNotices";
 import { type FramePage } from "@/hooks/useFramePage";
 import { type MachineControlsModel, useMachineControls } from "@/hooks/useMachineControls";
 import { notStartedLine } from "@/lib/connectorLink";
+import { toolPressCause } from "@/lib/continueTool";
 import { senderText } from "@/lib/jobList";
 import { countUnit, formatCount, formatElapsed } from "@/lib/connectorText";
 import {
@@ -273,6 +275,7 @@ function ControlsBody({
           idle={model.entry.busy === null}
         />
       ) : null}
+      <ToolMeasurement profileId={profileId} cause={toolPressCause(model.entry.lost === true, model.entry.status)} />
       <JobList model={model} family={machine} profileId={profileId} address={address} mill={controls === "cnc"} compact={asking !== null} />
       <p role="status" className="sr-only">
         {polite}

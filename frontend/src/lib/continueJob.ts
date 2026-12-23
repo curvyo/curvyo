@@ -2,6 +2,8 @@
 // entry a step back names, when Earlier and Later are greyed, the question and the action. Pure, so
 // the tests load it without a bundler; the connector's `entry_points` are the only input.
 import { formatCount } from "./connectorText.ts";
+import { NO_WORKPIECE, type WorkpieceState, workpieceFields } from "./continueWorkpiece.ts";
+import { NO_TOOL, type ToolRun } from "./continueTool.ts";
 import { type EntryPoint, type ListCall, type ListEntry, restartAt } from "./jobList.ts";
 
 /** The open flow of this app: one interrupted job, and how many entries back from the proposed one. */
@@ -15,6 +17,31 @@ export interface Flow {
   mill: boolean;
   /** 0 is the proposed entry, 1 the point before it, and so on. */
   back: number;
+  /** The Workpiece step: the kept "Workpiece moved" press and the confirm (slice 2). */
+  workpiece: WorkpieceState;
+  /** The Tool step: New tool and its measurement (slice 3). */
+  tool: ToolRun;
+  /** A reference step is open: the marker shows, no head ring is drawn and Focus point is greyed (X28, X49). */
+  referenceOpen: boolean;
+}
+
+/** The presses of an interrupted entry that say something about the machine, kept in this app until
+ * Start or until the entry leaves the list (ux-notes 1, X29). The confirms are not kept (X22). */
+export interface Kept {
+  moved: boolean;
+  tool: ToolRun;
+}
+
+/** A flow that begins, with what was kept for its entry. */
+export function beginFlow(next: Omit<Flow, "back" | "workpiece" | "tool" | "referenceOpen">, kept: Kept | undefined): Flow {
+  return {
+    ...next,
+    back: 0,
+    referenceOpen: false,
+    workpiece: { ...NO_WORKPIECE, moved: kept?.moved ?? false },
+    // A measurement starts again at its first row after a reopen, also one that had finished.
+    tool: kept?.tool.pressed ? { ...NO_TOOL, pressed: true, scenario: kept.tool.scenario, total: kept.tool.total } : NO_TOOL,
+  };
 }
 
 /** The entry points of a row, the proposed one first. */
@@ -81,10 +108,26 @@ export function continueActionName(row: ListEntry, line: number): string {
   return `${continueAction(line)}, ${row.name}`;
 }
 
-/** The press that continues `row` at `line`: a connector that sent no `entry_points` is an old one
- * and takes the old `restart`; a new one always sends at least one point and takes `continue`. */
-export function continueCall(row: ListEntry, line: number): ListCall {
-  return entryPoints(row).length === 0 ? { kind: "restart", jobId: row.job_id, line } : { kind: "continue", jobId: row.job_id, line };
+/** What a continue carries of the open flow: the confirmed offset or reference and whether a new
+ * tool was measured (`ContinueJob`'s optional fields; absent means nothing was confirmed). */
+export interface Confirms {
+  workpiece: WorkpieceState;
+  measured: boolean;
+}
+
+/** The press that continues `row` at `line`: a connector that sent no `entry_points` and no tool
+ * need is an old one and takes the old `restart`; a new one takes `continue` with what the owner
+ * confirmed. */
+export function continueCall(row: ListEntry, line: number, confirms?: Confirms): ListCall {
+  // A reference point or a tool need exists only on a connector that knows `ContinueJob`.
+  if (entryPoints(row).length === 0 && row.tool_need == null && row.reference == null) return { kind: "restart", jobId: row.job_id, line };
+  return {
+    kind: "continue",
+    jobId: row.job_id,
+    line,
+    ...(confirms === undefined ? {} : workpieceFields(confirms.workpiece.confirm)),
+    ...(confirms?.measured === true ? { tool: "measured" as const } : {}),
+  };
 }
 
 /** Continue job's tooltip. */
@@ -103,4 +146,11 @@ export function confirmActionName(line: number): string {
 /** Whether the flow still has its row: listed and interrupted. Else it ends without sending. */
 export function flowHolds(row: ListEntry | undefined): boolean {
   return row !== undefined && row.interrupted_at != null;
+}
+
+/** The 400 ms in which a control ignores presses after it appeared (`specs/0118` W69, ux-notes 2):
+ * `appearedAt` is when the control came into the bar, `pressedAt` the press, both on the same clock.
+ * A control that has not appeared, or was pressed within the guard, does not take the press. */
+export function guardOpen(appearedAt: number | null, pressedAt: number, guardMs: number): boolean {
+  return appearedAt !== null && pressedAt - appearedAt >= guardMs;
 }
