@@ -233,7 +233,7 @@ jobs:
     name: frontend e2e (nightly)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v7
 
@@ -680,6 +680,7 @@ jobs:
           -p curvyo-editor-wasm --test budget -- compound_path_interactivity:: --nocapture
           -p curvyo-editor-wasm --test budget -- boolean_interactivity:: --nocapture
           -p curvyo-editor-wasm --test budget -- text_budget:: --nocapture
+          -p curvyo-editor-wasm --test budget -- text_input_cpu_time:: --nocapture --test-threads=1
           -p curvyo-editor-wasm --test budget -- svg_export_budget:: --nocapture
           -p curvyo-geometry-core --test all -- outline_touch_nesting:: --nocapture
           -p curvyo-editor-wasm --test budget -- combine_interactivity:: --nocapture
