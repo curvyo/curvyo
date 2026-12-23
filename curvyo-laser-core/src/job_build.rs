@@ -11,6 +11,7 @@ use crate::job_numbers::{
     BlockNumbers, NumbersContext, NumbersRead, block_numbers, frame_stand_in,
 };
 use crate::job_plan::{Plan, PlanCache};
+use crate::job_reference_marks::marks_of;
 use crate::machine_profile::ProfileValues;
 use crate::material_record::MaterialRead;
 use crate::output_settings::Start;
@@ -185,6 +186,7 @@ fn empty_built(input: &JobInput, frame: Frame) -> Built {
             shift: PointUm::default(),
             blocks: Vec::new(),
             moves: Vec::new(),
+            marks: None,
             sweeps: Vec::new(),
             air: crate::job_write_addon::AirOut::for_export(&input.machine.values),
         },
@@ -220,7 +222,15 @@ fn add_moves(built: &mut Built, frame: Frame, input: &JobInput) {
         .zip(built.plans.iter().flatten().map(AsRef::as_ref))
         .collect();
     let place = placement(frame, input.start, input.user_origin, &pairs);
-    let moves = build_moves(frame, input.start, place, &pairs);
+    let marks = (!input.start.relative())
+        .then(|| {
+            let blocks: Vec<Block> = pairs.iter().map(|(b, _)| b.clone()).collect();
+            let boxed = plan_box(&pairs).map(|b| (b.lo, b.hi));
+            marks_of(input.reference_marks, boxed, &blocks, frame, place.shift)
+        })
+        .flatten();
+    let moves = build_moves(frame, input.start, place, &pairs, marks.as_ref());
+    built.job.marks = marks.map(|m| m.centres);
     built.job.moves = moves.moves;
     built.job.home = moves.home;
     built.job.shift = place.shift;

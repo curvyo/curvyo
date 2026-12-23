@@ -1,0 +1,42 @@
+schema = 1
+id     = "golden-variants"
+name   = "Golden Variants"
+vendor = "Golden"
+
+[[sources]]
+id    = "manual"
+title = "Golden Variants manual"
+url   = "https://example.com/variants.pdf"
+
+[machine]
+kind       = { v = "laser", src = "manual", at = "p. 3" }
+controller = { v = "grblhal", src = "manual", at = "p. 3" }
+work_area  = { v = [400, 400], src = "manual", at = "p. 3" }
+max_speed  = { v = 500, src = "manual", at = "p. 3" }
+
+[laser]
+s_max = { v = 255, src = "manual", at = "p. 4" }
+
+[[variants]]
+axis = "module"
+id   = "m10"
+name = "10 W module"
+laser.optical_power_w = { v = 10, src = "manual", at = "p. 5" }
+
+[[variants]]
+axis = "module"
+id   = "m20"
+name = "20 W module"
+machine.work_area     = { v = [400, 380], src = "manual", at = "p. 5" }
+laser.optical_power_w = { v = 20, src = "manual", at = "p. 5" }
+
+[[variants]]
+axis = "extension"
+id   = "none"
+name = "no extension"
+
+[[variants]]
+axis = "extension"
+id   = "long"
+name = "Long bed"
+machine.work_area = { v = [400, 850], src = "manual", at = "p. 6" }

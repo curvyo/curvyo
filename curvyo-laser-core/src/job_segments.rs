@@ -22,6 +22,7 @@ pub fn segments_of_job(job: &Job) -> Vec<Segment> {
         };
         let (burning, rapid, feed) = match m.kind {
             MoveKind::Burn { role, .. } => (true, false, feed_of(role)),
+            MoveKind::Mark => (true, false, feed_of(Role::Main)),
             MoveKind::RunOut(role) => (false, false, feed_of(role)),
             MoveKind::Travel => (false, true, job.machine.max_feed),
             MoveKind::Z(_) => {

@@ -185,6 +185,8 @@ mod acceptance_corner_radii_tester;
 mod acceptance_edit_polish_pr4_tester;
 #[path = "acceptance_otr_tester.rs"]
 mod acceptance_otr_tester;
+#[path = "acceptance_x0k2_slice8_tester.rs"]
+mod acceptance_x0k2_slice8_tester;
 #[path = "acceptance_yccg_c1_tester.rs"]
 mod acceptance_yccg_c1_tester;
 #[path = "acceptance_yccg_c3_tester.rs"]
@@ -223,6 +225,8 @@ mod cloud_recent_c3;
 mod cloud_summaries_c1;
 #[path = "cloud_thumb_c2.rs"]
 mod cloud_thumb_c2;
+#[path = "cnc_reference_marks_format.rs"]
+mod cnc_reference_marks_format;
 #[path = "colour_goldens_0022.rs"]
 mod colour_goldens_0022;
 #[path = "compound_node_editing.rs"]
@@ -349,6 +353,8 @@ mod laser_heads_format;
 mod laser_output_format;
 #[path = "laser_path_options_format.rs"]
 mod laser_path_options_format;
+#[path = "laser_reference_marks_format.rs"]
+mod laser_reference_marks_format;
 #[path = "laser_settings_format.rs"]
 mod laser_settings_format;
 #[path = "laser_watts_format.rs"]
@@ -548,3 +554,5 @@ fn every_test_file_is_in_a_test_binary() {
 
 #[path = "acceptance_0022_r_tester.rs"]
 mod acceptance_0022_r_tester;
+#[path = "acceptance_x0k2_slice7_tester.rs"]
+mod acceptance_x0k2_slice7_tester;

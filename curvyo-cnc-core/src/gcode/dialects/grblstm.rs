@@ -5,6 +5,7 @@ use super::Dialect;
 
 pub(super) const FACTS: Dialect = Dialect {
     key: "grblstm",
+    database_key: None,
     label: "GRBL-STM",
     file_type: "GRBL-STM G-code",
     extension: "nc",

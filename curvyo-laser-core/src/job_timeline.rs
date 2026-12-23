@@ -54,7 +54,7 @@ impl Timeline {
         for (m, seconds) in job.moves.iter().zip(seconds) {
             let length = from.distance_mm(m.to);
             match m.kind {
-                MoveKind::Burn { .. } | MoveKind::Sweep { .. } => burn += length,
+                MoveKind::Burn { .. } | MoveKind::Sweep { .. } | MoveKind::Mark => burn += length,
                 MoveKind::Travel | MoveKind::RunOut(_) => travel += length,
                 MoveKind::Z(_) => {}
             }
@@ -129,7 +129,9 @@ impl Timeline {
         let length = from.distance_mm(m.to) * part;
         let (burn, travel) = (before(&self.burn_mm, done), before(&self.travel_mm, done));
         let (burn, travel) = match m.kind {
-            MoveKind::Burn { .. } | MoveKind::Sweep { .. } => (burn + length, travel),
+            MoveKind::Burn { .. } | MoveKind::Sweep { .. } | MoveKind::Mark => {
+                (burn + length, travel)
+            }
             MoveKind::Travel | MoveKind::RunOut(_) => (burn, travel + length),
             MoveKind::Z(_) => (burn, travel),
         };
@@ -161,6 +163,7 @@ fn move_seconds(job: &Job) -> Vec<f64> {
         let feed = |role| block.map_or(max_feed, |b| b.of(role).feed);
         let (rapid, feed, burns) = match m.kind {
             MoveKind::Burn { role, .. } | MoveKind::Sweep { role, .. } => (false, feed(role), true),
+            MoveKind::Mark => (false, feed(Role::Main), true),
             // At the profile's Rapid per axis, else its max feed along the move (criterion 10).
             MoveKind::Travel => (per_axis, max_feed, false),
             MoveKind::RunOut(role) => (false, feed(role), false),

@@ -1,0 +1,16 @@
+foxalien-4040-xe: machine.homing
+foxalien-masuter-pro: machine.homing
+sainsmart-genmitsu-3018-prover-v2: machine.homing, connection.transport, connection.baud
+sainsmart-genmitsu-3020-pro-max-v2: connection.transport, connection.baud
+sainsmart-genmitsu-3020-pro-max: machine.homing
+sainsmart-genmitsu-4040-pro: -
+sainsmart-genmitsu-proverxl-4030-v2: machine.homing, connection.transport, connection.baud
+sainsmart-genmitsu-proverxl-4030: machine.homing
+sienci-altmill-2x4: -
+sienci-altmill-4x4: -
+sienci-altmill-4x8: machine.homing
+sienci-longmill-mk2-12x30: machine.homing
+sienci-longmill-mk2-30x30: machine.homing
+sienci-longmill-mk2-48x30: machine.homing
+twotrees-ttc450: machine.homing
+unclephil-volksfraese-vf1: machine.homing, cnc.table

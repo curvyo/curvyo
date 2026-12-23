@@ -1,0 +1,28 @@
+schema = 1
+id     = "golden-mill"
+name   = "Golden Mill 3018"
+vendor = "Golden"
+
+[[sources]]
+id    = "manual"
+title = "Golden Mill user manual"
+url   = "https://example.com/mill.pdf"
+
+[machine]
+kind       = { v = "cnc", src = "manual", at = "p. 4" }
+controller = { v = "grbl", src = "manual", at = "p. 4" }
+work_area  = { v = [300, 180], src = "manual", at = "p. 5" }
+max_speed  = { v = 2000, src = "manual", at = "p. 5" }
+homing     = { v = false, src = "manual", at = "p. 5" }
+
+[cnc]
+z_travel    = { v = 45.5, src = "manual", at = "p. 5" }
+spindle_rpm = { v = [1000, 10000], src = "manual", at = "p. 6" }
+table       = { v = [360, 240], src = "manual", at = "p. 5" }
+
+[tool_change]
+scenario = { v = "sensor", src = "manual", at = "p. 21" }
+sensor   = { v = [-5, -170, -60], src = "manual", at = "p. 21" }
+
+[settings]
+"$110" = { v = 1500, src = "manual", at = "p. 30" }

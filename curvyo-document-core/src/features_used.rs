@@ -29,6 +29,16 @@ pub(crate) fn cnc_stock_object(document: &Document) -> bool {
     })
 }
 
+/// `cnc.reference_marks`: a CNC page holds the Reference marks register (`specs/x0k2-continue-job`
+/// criterion 39, adrs X14): an older build ignores it and writes the job without the spots.
+pub(crate) fn cnc_reference_marks(document: &Document) -> bool {
+    document.manufacturings().iter().any(|m| {
+        m.process == CNC
+            && m.process_values
+                .contains_key(crate::features::CNC_REFERENCE_MARKS_KEY)
+    })
+}
+
 /// Whether an operation of a page of `process` satisfies `test` (its kind, its `op_settings`).
 fn any_operation(
     document: &Document,
@@ -141,6 +151,19 @@ pub(crate) fn laser_grblhal(document: &Document) -> bool {
     copies(document, LASER)
         .iter()
         .any(|copy| copy.get("output_format").and_then(Value::as_str) == Some("grblhal"))
+}
+
+/// `laser.reference_marks`: a laser page holds the Reference marks register (`specs/x0k2-continue-job`
+/// criterion 37, adrs X14): an older build ignores it and writes the job without the marks.
+pub(crate) fn laser_reference_marks(document: &Document) -> bool {
+    document
+        .manufacturings()
+        .iter()
+        .filter(|m| m.process == LASER)
+        .any(|m| {
+            m.process_values
+                .contains_key(crate::features::LASER_REFERENCE_MARKS_KEY)
+        })
 }
 
 /// `embroidery.lettering`: an embroidery page holds an operation of kind `lettering`.
@@ -287,6 +310,15 @@ mod tests {
             "Stock",
         )
         .unwrap();
+        for page in [cnc, laser_all] {
+            d.set_process_register(
+                page,
+                "reference_marks",
+                Some(&json!({ "on": true })),
+                "Reference marks on",
+            )
+            .unwrap();
+        }
         d.set_process_register(
             cnc,
             "raise_over_fixtures",

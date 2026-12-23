@@ -109,7 +109,12 @@ pub fn raise_over_fixtures(job: &CncJob, raise: &RaiseOver<'_>) -> CncJob {
     let mut at = WorkPoint::mm(0.0, 0.0, 0.0);
     for (i, m) in job.moves.iter().enumerate() {
         let flat = (m.to.x() - at.x()).hypot(m.to.y() - at.y()) > Tolerance::DEFAULT.get();
-        let canned = raise.leave_drills && job.drills.get(m.operation).is_some_and(Option::is_some);
+        // The start and the spots of the reference marks are written as plain moves, whatever the
+        // first operation is (the gcode writer's `in_marks`), so they are lifted like any rapid.
+        let in_marks = job.marks.is_some_and(|k| i <= k.last);
+        let canned = raise.leave_drills
+            && !in_marks
+            && job.drills.get(m.operation).is_some_and(Option::is_some);
         let hop = (m.kind == MoveKind::Rapid
             && m.arc.is_none()
             && flat
@@ -150,6 +155,10 @@ pub fn raise_over_fixtures(job: &CncJob, raise: &RaiseOver<'_>) -> CncJob {
             .get(run.first_move)
             .copied()
             .unwrap_or(moves.len());
+    }
+    if let Some(marks) = out.marks.as_mut() {
+        marks.first = new_index.get(marks.first).copied().unwrap_or(marks.first);
+        marks.last = new_index.get(marks.last).copied().unwrap_or(marks.last);
     }
     out.moves = moves;
     out

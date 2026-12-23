@@ -41,6 +41,10 @@ pub fn pass_starts(moves: &[Move], lines: &[usize]) -> Vec<PassStart> {
             }
             continue;
         }
+        // A reference spot is no pass (`specs/x0k2-continue-job` criterion 39).
+        if m.kind == MoveKind::Mark {
+            continue;
+        }
         let key = (m.operation, m.pass);
         if last == Some(key) {
             continue;

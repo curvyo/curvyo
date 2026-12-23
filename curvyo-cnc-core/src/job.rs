@@ -250,7 +250,7 @@ impl Emit<'_> {
     pub(crate) fn push(&mut self, kind: MoveKind, to: WorkPoint, pass: u32) {
         let feed = match kind {
             MoveKind::Rapid => None,
-            MoveKind::Plunge | MoveKind::Ramp => Some(self.plunge),
+            MoveKind::Plunge | MoveKind::Ramp | MoveKind::Mark => Some(self.plunge),
             MoveKind::Cut => Some(self.feed),
         };
         self.moves.push(

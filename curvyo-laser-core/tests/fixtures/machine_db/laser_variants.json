@@ -1,0 +1,30 @@
+{
+  "format_version": 11,
+  "id": "0b5f6c2e-9d4a-4c1b-8e7f-1a2b3c4d5e6f",
+  "kind": "laser",
+  "modified": 0,
+  "name": "Golden Variants (20 W module, no extension)",
+  "work_area_mm": {
+    "width": 400.0,
+    "height": 380.0
+  },
+  "origin": "bottom_left",
+  "max_feed_mm_per_min": 500,
+  "max_power": 255,
+  "laser_mode": true,
+  "motorised_z": false,
+  "air_assist": false,
+  "output_format": "grblhal",
+  "default_power_pct": 10.0,
+  "default_speed_mm_min": 500,
+  "focus_pulse": false,
+  "focus_pulse_power_permille": 10,
+  "focus_pulse_length_ms": 300,
+  "heads": [],
+  "connection": {
+    "connector_address": "",
+    "controller_port": "",
+    "baud_rate": 115200
+  },
+  "fixture_sets": []
+}

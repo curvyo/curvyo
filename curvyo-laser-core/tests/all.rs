@@ -73,6 +73,8 @@ mod acceptance_cac8_tester;
 mod acceptance_cb8k_tester;
 #[path = "acceptance_qg91_tester.rs"]
 mod acceptance_qg91_tester;
+#[path = "acceptance_x0k2_slice7_tester.rs"]
+mod acceptance_x0k2_slice7_tester;
 #[path = "adjust_ai_job.rs"]
 mod adjust_ai_job;
 #[path = "adjust_job.rs"]
@@ -109,6 +111,8 @@ mod laser_output_goldens;
 mod lbrn2_read;
 #[path = "machine_addons_qg91.rs"]
 mod machine_addons_qg91;
+#[path = "machine_db_cac8.rs"]
+mod machine_db_cac8;
 #[path = "machine_differences_cac8.rs"]
 mod machine_differences_cac8;
 #[path = "machine_heads_qg91.rs"]
@@ -153,6 +157,8 @@ mod raster_engraving_goldens;
 mod raster_goldens;
 #[path = "raster_job.rs"]
 mod raster_job;
+#[path = "reference_marks_x0k2.rs"]
+mod reference_marks_x0k2;
 #[path = "settings_goldens.rs"]
 mod settings_goldens;
 #[path = "tabs_document_goldens.rs"]
@@ -165,6 +171,9 @@ mod test_grid_goldens;
 mod tester_mh26;
 #[path = "user_origin_0118.rs"]
 mod user_origin_0118;
+
+#[path = "acceptance_cac8_slice3_tester.rs"]
+mod acceptance_cac8_slice3_tester;
 
 /// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
 /// or as a `[[test]]` of `Cargo.toml`.

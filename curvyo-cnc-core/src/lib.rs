@@ -36,7 +36,9 @@ mod job;
 mod job_moves;
 mod job_passes;
 mod job_pocket;
+mod job_reference_marks;
 mod keep_out;
+mod machine_db_profile;
 pub mod machine_read;
 mod manifest;
 mod material;
@@ -126,12 +128,17 @@ pub use item_form::{
 pub use job::{
     JobOperation, OperationLoops, build_job, build_job_flat, item_loops, job_from_loops,
 };
-pub use job_moves::{ArcTo, CncJob, DrillCycle, Move, MoveKind, OperationReport, Skip};
+pub use job_moves::{ArcTo, CncJob, DrillCycle, JobMarks, Move, MoveKind, OperationReport, Skip};
+pub use job_reference_marks::{
+    NoMarks, REFERENCE_MARKS_FIELD, ReferenceMarks, SPOT_DEPTH_MM, Site, cutting_bounds,
+    page_um_of, with_marks,
+};
 pub use keep_out::{
     ABOVE_MM, Clearance, CrossKind, Crossing, KeepOut, LegArc, Level, MAX_HEIGHT_MM, PathLeg,
     Reach, SIDE_MARGIN_MM, TOLERANCE_MM, Tolerance, Top, Xyz, crossings, default_height,
     grow_polygon,
 };
+pub use machine_db_profile::{output_format_of, pick_state, profile_from};
 pub use manifest::{ADD_PAGE_COMMIT_LABEL, PROCESS_ID, WORD, manifest};
 pub use material::{CncMaterial, MATERIAL_COPY_FIELD, MAX_NOTE_CHARS, SAFE_RANGE_FIELD};
 pub use material_calc::{

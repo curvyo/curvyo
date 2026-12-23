@@ -62,6 +62,26 @@ impl Start {
     }
 }
 
+/// The page's Reference marks (`specs/x0k2-continue-job` criterion 35, adrs X14).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ReferenceMarks {
+    /// No marks: the register is absent, off or damaged (a page saved before this build).
+    #[default]
+    Off,
+    /// Two crosses at the default places.
+    On,
+    /// Two crosses at the places the operator moved them to, in page µm.
+    Moved([PointUm; 2]),
+}
+
+impl ReferenceMarks {
+    /// Whether the job makes marks (the places may still not fit).
+    #[must_use]
+    pub const fn on(self) -> bool {
+        !matches!(self, Self::Off)
+    }
+}
+
 /// The three page registers as read.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct OutputSettings {
@@ -74,6 +94,8 @@ pub struct OutputSettings {
     pub start_damaged: bool,
     /// The user origin in µm of the job file's coordinates, `None` without a (readable) point.
     pub user_origin: Option<PointUm>,
+    /// The page's Reference marks.
+    pub reference_marks: ReferenceMarks,
     /// How many values are present but unreadable (each reads as its default); User origin
     /// without a point counts one, a damaged point with it counts one in all.
     pub damaged: usize,
@@ -93,6 +115,9 @@ pub const DEFAULT_MATERIAL_FIELD: &str = "default_material";
 pub const START_FIELD: &str = "start";
 /// The register holding the user origin (`specs/0118` O1).
 pub const USER_ORIGIN_FIELD: &str = "user_origin_um";
+/// The register holding the Reference marks: `{"on": true}`, with `"at_um": [[x, y], [x, y]]` once
+/// moved.
+pub const REFERENCE_MARKS_FIELD: &str = "reference_marks";
 /// The largest distance of a user origin from the machine origin on either axis, in µm.
 pub const USER_ORIGIN_LIMIT_UM: i64 = 10_000_000;
 
@@ -130,6 +155,27 @@ fn default_material_of(values: &Map<String, Value>) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The marks `value` holds: `Err` when it is none this build reads.
+fn reference_marks_of(value: &Value) -> Result<ReferenceMarks, ()> {
+    let object = value.as_object().ok_or(())?;
+    let on = object.get("on").and_then(Value::as_bool).ok_or(())?;
+    if !on {
+        return Ok(ReferenceMarks::Off);
+    }
+    match object.get("at_um") {
+        None => Ok(ReferenceMarks::On),
+        Some(at) => {
+            let [a, b] = at.as_array().ok_or(())?.as_slice() else {
+                return Err(());
+            };
+            Ok(ReferenceMarks::Moved([
+                user_origin_of(a).ok_or(())?,
+                user_origin_of(b).ok_or(())?,
+            ]))
+        }
+    }
+}
+
 fn read_values(values: &Map<String, Value>) -> OutputSettings {
     let get = |field: &str| values.get(&register_key(field));
     let fixture = get(FIXTURE_MATERIAL_FIELD).map(|value| {
@@ -140,6 +186,8 @@ fn read_values(values: &Map<String, Value>) -> OutputSettings {
     });
     let start = get(START_FIELD).map(|value| value.as_str().and_then(Start::parse));
     let origin = get(USER_ORIGIN_FIELD).map(user_origin_of);
+    let marks = get(REFERENCE_MARKS_FIELD).map(reference_marks_of);
+    let marks_damaged = matches!(marks, Some(Err(())));
     let fixture_damaged = matches!(fixture, Some(None));
     let origin_damaged = matches!(origin, Some(None));
     let user_origin = origin.flatten();
@@ -154,7 +202,9 @@ fn read_values(values: &Map<String, Value>) -> OutputSettings {
             .unwrap_or_default(),
         start_damaged,
         user_origin,
+        reference_marks: marks.and_then(Result::ok).unwrap_or_default(),
         damaged: usize::from(fixture_damaged)
+            + usize::from(marks_damaged)
             + usize::from(origin_damaged)
             + usize::from(spelling_damaged || (pointless && !origin_damaged)),
     }
@@ -181,6 +231,40 @@ mod tests {
         assert_eq!(settings, OutputSettings::default());
         assert_eq!(settings.start, Start::MachineOrigin);
         assert!(!settings.start_damaged);
+    }
+
+    #[test]
+    fn the_reference_marks_register_reads_off_on_and_moved() {
+        let marks = |value: Value| read(&[(REFERENCE_MARKS_FIELD, value)]);
+        assert_eq!(
+            read(&[]).reference_marks,
+            ReferenceMarks::Off,
+            "absent is off"
+        );
+        assert_eq!(
+            marks(json!({"on": true})).reference_marks,
+            ReferenceMarks::On
+        );
+        assert_eq!(
+            marks(json!({"on": false})).reference_marks,
+            ReferenceMarks::Off
+        );
+        let moved = marks(json!({"on": true, "at_um": [[1_000, 2_000], [30_000, 40_000]]}));
+        assert_eq!(
+            moved.reference_marks,
+            ReferenceMarks::Moved([PointUm::new(1_000, 2_000), PointUm::new(30_000, 40_000)])
+        );
+        assert_eq!(moved.damaged, 0);
+        for bad in [
+            json!(true),
+            json!({"on": 1}),
+            json!({"on": true, "at_um": [[1, 2]]}),
+            json!({"on": true, "at_um": [[1, 2], ["x", 4]]}),
+        ] {
+            let read = marks(bad.clone());
+            assert_eq!(read.reference_marks, ReferenceMarks::Off, "{bad}");
+            assert_eq!(read.damaged, 1, "{bad}");
+        }
     }
 
     #[test]

@@ -11,6 +11,7 @@ use crate::job_input::{PointUm, Ring, um_of_mm};
 use crate::job_numbers::{BlockNumbers, RunNumbers};
 use crate::job_plan::{Plan, PlannedPath};
 use crate::job_raster_rows::Sweep;
+use crate::job_reference_marks::Marks;
 use crate::machine_profile::{FeedRate, OriginCorner, ProfileValues};
 use crate::operation_kind::OperationKind;
 use crate::operation_settings::Role;
@@ -42,6 +43,9 @@ pub enum MoveKind {
         /// The sweep's index in [`Job::sweeps`].
         sweep: u32,
     },
+    /// Laser on along an arm of one of the job's two reference crosses, at the main numbers of
+    /// the block the move is in (`specs/x0k2-continue-job` criterion 36). No node: no leaf burns it.
+    Mark,
     /// Laser off at the machine's maximum feed.
     Travel,
     /// Laser off at the burn feed of `role`: an overscan or a joined gap (`specs/0174` J6).
@@ -177,6 +181,9 @@ pub struct Job {
     pub blocks: Vec<Block>,
     /// The moves; the last one is the travel back to [`Job::home`] when any move exists.
     pub moves: Vec<Move>,
+    /// The centres of the two reference crosses the first moves burn, in page µm; `None` without
+    /// marks.
+    pub marks: Option<[PointUm; 2]>,
     /// The raster sweeps the `Sweep` moves point into; each pass reuses the same sweeps.
     pub sweeps: Vec<Arc<Sweep>>,
     /// How the Air pump's flow is written; `None` writes no add-on line (adrs H15). Built as for
@@ -239,6 +246,7 @@ pub fn build_moves(
     start: Start,
     place: Placement,
     blocks: &[(Block, &Plan)],
+    marks: Option<&Marks>,
 ) -> BuiltMoves {
     let origin = place.home;
     let mut moves = Moves {
@@ -249,6 +257,12 @@ pub fn build_moves(
         shift: place.shift,
         clamp: !start.relative(),
     };
+    if let Some(marks) = marks {
+        for (from, to) in marks.strokes() {
+            moves.push(from, MoveKind::Travel, marks.block);
+            moves.push(to, MoveKind::Mark, marks.block);
+        }
+    }
     for (index, (block, plan)) in blocks.iter().enumerate() {
         moves.block(index, block, plan);
     }

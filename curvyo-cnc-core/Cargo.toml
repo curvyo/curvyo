@@ -16,6 +16,8 @@ path = "tests/all.rs"
 workspace = true
 
 [dependencies]
+# The machine database entries a profile is made from (`specs/cac8` MS14, ADR 5wxg decision 1).
+curvyo-connector-core = { path = "../curvyo-connector-core", version = "0.1.0" }
 curvyo-extension-core = { path = "../curvyo-extension-core", version = "0.1.0" }
 curvyo-document-core = { path = "../curvyo-document-core", version = "0.1.0" }
 curvyo-geometry-core = { path = "../curvyo-geometry-core", version = "0.1.0" }

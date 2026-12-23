@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 
 use curvyo_library_core::fill;
 
-use crate::job_input::PointUm;
+use crate::job_input::{PointUm, mm_of_um};
 use crate::job_moves::{Block, Job, Move, MoveKind};
 use crate::job_raster_rows::run_power;
 use crate::job_write_addon::{AirOut, FlowState};
@@ -25,15 +25,59 @@ pub fn write_grbl(job: &Job) -> Vec<u8> {
 /// only for a hook the connector announced, `specs/qg91-machine-heads` adrs H15).
 #[must_use]
 pub fn write_grbl_air(job: &Job, air: Option<&AirOut>) -> Vec<u8> {
+    write_grbl_marked(job, air).bytes
+}
+
+/// Where the two reference crosses lie in the written text (`specs/x0k2-continue-job` adrs X14).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MarkSpan {
+    /// The first and the last line of the crosses, counted from 1 as `str::lines` does.
+    pub lines: [u32; 2],
+    /// The centres of the crosses in the file's own coordinates, in mm.
+    pub centres: [[f64; 2]; 2],
+}
+
+/// What `write_grbl_marked` gives: the bytes and where the marks are in them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Written {
+    /// The file.
+    pub bytes: Vec<u8>,
+    /// The marks' span; `None` when the job makes none.
+    pub marks: Option<MarkSpan>,
+}
+
+/// [`write_grbl_air`] with the span of the reference crosses in the bytes it writes.
+#[must_use]
+pub fn write_grbl_marked(job: &Job, air: Option<&AirOut>) -> Written {
     let mut out = Writer::new(job, air);
     out.header();
     let (last, body) = match job.moves.split_last() {
         Some((last, body)) if last.kind == MoveKind::Travel => (Some(last), body),
         _ => (None, job.moves.as_slice()),
     };
-    for m in body {
+    let mark_end = job
+        .marks
+        .and_then(|_| body.iter().rposition(|m| m.kind == MoveKind::Mark));
+    let (mut first, mut final_line) = (0, 0);
+    for (index, m) in body.iter().enumerate() {
+        if index == 0 && mark_end.is_some() {
+            first = out.lines_written() + 1;
+        }
         out.step(m);
+        if Some(index) == mark_end {
+            final_line = out.lines_written();
+        }
     }
+    let marks = job
+        .marks
+        .filter(|_| mark_end.is_some())
+        .map(|centres| MarkSpan {
+            lines: [first, final_line],
+            centres: centres.map(|c| {
+                let m = job.machine_point(c);
+                [mm_of_um(m.x), mm_of_um(m.y)]
+            }),
+        });
     out.line("M5");
     out.laser_on = false;
     if let Some(air) = air
@@ -50,7 +94,10 @@ pub fn write_grbl_air(job: &Job, air: Option<&AirOut>) -> Vec<u8> {
         out.travel(last.to);
     }
     out.program(false);
-    out.text.into_bytes()
+    Written {
+        bytes: out.text.into_bytes(),
+        marks,
+    }
 }
 
 #[allow(clippy::struct_excessive_bools)]
@@ -95,6 +142,11 @@ impl<'a> Writer<'a> {
             block: None,
             flow: FlowState::default(),
         }
+    }
+
+    /// How many lines the text holds so far.
+    fn lines_written(&self) -> u32 {
+        u32::try_from(self.text.bytes().filter(|&b| b == b'\n').count()).unwrap_or(u32::MAX)
     }
 
     fn line(&mut self, line: &str) {
@@ -307,6 +359,11 @@ impl<'a> Writer<'a> {
             MoveKind::Travel => self.travel(m.to),
             MoveKind::Burn { role, .. } => {
                 let numbers = block.of(role);
+                let s = s_value(numbers.power.tenths(), self.job.machine.max_power.get());
+                self.burn(m.to, numbers.feed.get(), s);
+            }
+            MoveKind::Mark => {
+                let numbers = block.of(Role::Main);
                 let s = s_value(numbers.power.tenths(), self.job.machine.max_power.get());
                 self.burn(m.to, numbers.feed.get(), s);
             }

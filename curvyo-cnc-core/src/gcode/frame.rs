@@ -39,7 +39,7 @@ pub struct FrameHeader<'a> {
 }
 
 /// The points of a circle's quarter angles an arc from `from` passes, in work X and Y.
-fn arc_extremes(from: WorkPoint, m: &Move, out: &mut Vec<Point>) {
+pub(crate) fn arc_extremes(from: WorkPoint, m: &Move, out: &mut Vec<Point>) {
     let Some(arc) = m.arc else {
         return;
     };
@@ -71,8 +71,13 @@ fn cutting_points(job: &CncJob) -> Vec<Point> {
     let mut points = Vec::new();
     let mut from: Option<WorkPoint> = None;
     for m in &job.moves {
-        if matches!(m.kind, MoveKind::Cut | MoveKind::Ramp | MoveKind::Plunge) {
-            if let Some(start) = from.filter(|_| m.kind != MoveKind::Plunge) {
+        if matches!(
+            m.kind,
+            MoveKind::Cut | MoveKind::Ramp | MoveKind::Plunge | MoveKind::Mark
+        ) {
+            if let Some(start) =
+                from.filter(|_| !matches!(m.kind, MoveKind::Plunge | MoveKind::Mark))
+            {
                 points.push(Point::new(start.x(), start.y()));
                 arc_extremes(start, m, &mut points);
             }

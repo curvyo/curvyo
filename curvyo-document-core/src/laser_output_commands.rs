@@ -26,6 +26,12 @@ pub const SET_USER_ORIGIN_COMMIT_LABEL: &str = "set_user_origin";
 pub const TYPE_USER_ORIGIN_COMMIT_LABEL: &str = "type_user_origin";
 /// The largest distance of a user origin from the machine origin on either axis, in µm (10 m).
 pub const USER_ORIGIN_LIMIT_UM: i64 = 10_000_000;
+/// The label of the Reference marks switched on (`specs/x0k2-continue-job` criterion 35).
+pub const REFERENCE_MARKS_ON_COMMIT_LABEL: &str = "reference_marks_on";
+/// The label of the Reference marks switched off.
+pub const REFERENCE_MARKS_OFF_COMMIT_LABEL: &str = "reference_marks_off";
+/// The label of a moved reference mark (criterion 36).
+pub const MOVE_REFERENCE_MARK_COMMIT_LABEL: &str = "move_reference_mark";
 /// The label of the export step (criterion 28).
 pub const EXPORT_JOB_COMMIT_LABEL: &str = "export_job";
 /// The label of the send step (`specs/0125` criterion S10).

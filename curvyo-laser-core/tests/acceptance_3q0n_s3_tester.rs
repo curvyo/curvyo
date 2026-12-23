@@ -113,6 +113,7 @@ fn input(values: ProfileValues, start: Start) -> JobInput {
         start_damaged: false,
         user_origin: None,
         fixture_material: None,
+        reference_marks: curvyo_laser_core::job::ReferenceMarks::default(),
         blocks: vec![block()],
     }
 }
