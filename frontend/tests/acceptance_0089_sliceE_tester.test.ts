@@ -154,7 +154,9 @@ async function session(profile: string) {
     JSON.parse((await evaluate(`JSON.stringify([...document.querySelectorAll('[role=row][aria-level]')].map((r) => r.getAttribute('aria-label')))`)) as string) as string[];
   const close = async () => {
     await sleep(300);
-    await send("Browser.close").catch(() => undefined);
+    // Chromium may exit before it answers Browser.close; an unanswered `send` would then wait forever (a passed test
+    // hung until its timeout), so the answer is waited for at most 3 s.
+    await Promise.race([send("Browser.close"), new Promise((r) => setTimeout(r, 3000))]).catch(() => undefined);
     ws.close();
     await new Promise((r) => {
       if (chrome.exitCode !== null) {

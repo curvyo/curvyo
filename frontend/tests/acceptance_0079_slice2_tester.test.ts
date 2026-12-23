@@ -315,7 +315,9 @@ test("criteria 6b and 16 in Chromium: fold closed by default, kept across reload
     await newText("Four");
     s = await state();
     assert.equal(s.expanded, "false", "6b: an unreadable value means folded");
-    await send("Browser.close").catch(() => undefined);
+    // Chromium may exit before it answers Browser.close; an unanswered `send` would then wait forever (a passed test
+    // hung until its timeout), so the answer is waited for at most 3 s.
+    await Promise.race([send("Browser.close"), new Promise((r) => setTimeout(r, 3000))]).catch(() => undefined);
     ws.close();
   } finally {
     chrome?.kill("SIGKILL");
