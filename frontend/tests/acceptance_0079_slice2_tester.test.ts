@@ -241,7 +241,8 @@ test("criteria 6b and 16 in Chromium: fold closed by default, kept across reload
     };
     const state = async () => JSON.parse((await evaluate(STATE)) as string) as BlockState;
     const fontsTab = () =>
-      evaluate(`[...document.querySelectorAll('[role=tab]')].find((t) => t.getAttribute('aria-label') === 'Fonts' || t.textContent.trim() === 'Fonts').click()`);
+      waitFor("the Fonts tab", async () =>
+      (await evaluate(`(() => { const t = [...document.querySelectorAll('[role=tab]')].find((t) => t.getAttribute('aria-label') === 'Fonts' || t.textContent.trim() === 'Fonts'); if (!t) return false; t.click(); return true; })()`)) ? true : null, 10_000);
     const open = async () => {
       await send("Page.navigate", { url: `${ORIGIN}/` });
       await waitFor("the app", async () => ((await evaluate(`!!document.querySelector('button[aria-label="Text tool (T)"]')`)) ? true : null));

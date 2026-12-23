@@ -288,6 +288,11 @@ test("0091 slice 1 in Chromium: reading and fitting the poster keeps the main th
     await waitFor("the Trace bar", async () => ((await s.evaluate(`!!document.querySelector('${BAR}')`)) ? true : null));
     await waitFor("the first preview", async () => ((await s.evaluate(`!!document.querySelector('${BAR} [data-trace-slot=none]')`)) ? true : null), 180_000);
     await openAdvanced(s);
+    // The slot is already "none" while the full-size trace of the first preview may still run (its
+    // progress, held at 25 %, would show until the new job's first report): the sampler starts
+    // when no job's progress is on the screen, so the samples are of the one job criterion 25 means.
+    await waitFor("no progress on the screen", async () => ((await s.evaluate(`!document.querySelector('${BAR} [role=progressbar]')`)) ? true : null), 180_000);
+    await sleep(500);
     // Criterion 25: one percent over the whole job, sampled in the page, never running backwards.
     await s.evaluate(`(() => { window.__percent = []; window.__sampler = setInterval(() => { const p = document.querySelector('${BAR} [role=progressbar]'); const v = p?.getAttribute('aria-valuenow'); if (v !== null && v !== undefined) window.__percent.push(Number(v)); }, 20); })()`);
     const started = Date.now();

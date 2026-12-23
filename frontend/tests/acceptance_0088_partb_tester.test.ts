@@ -428,6 +428,7 @@ test("0088 B3 B4: several shapes are counted by the primitive, 4 in the mixed pi
     await s.evaluate(`document.querySelector('${BAR} [aria-label="Recognise shapes"]').click()`);
     await waitFor("4 shapes set", async () => ((await shapesSet(s))?.[1] === "4" ? true : null), 60_000);
     assert.deepEqual(await counts(s), before);
+    await waitFor("rest", async () => ((await resting(s)) ? true : null), 120_000);
     await s.evaluate(`[...document.querySelectorAll('${BAR} button')].find((b) => b.textContent?.trim() === 'Trace')?.click()`);
     const rows = await waitFor("the group", async () => {
       const r = await s.layerRows();

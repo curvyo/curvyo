@@ -292,7 +292,8 @@ async function session(profile: string) {
     await send("Page.navigate", { url: `${ORIGIN}/` });
     await waitFor("the app", async () => ((await evaluate(`!!document.querySelector('button[aria-label="Text tool (T)"]')`)) ? true : null));
     await sleep(1000);
-    await evaluate(`[...document.querySelectorAll('[role=tab]')].find((t) => t.getAttribute('aria-label') === 'Fonts' || t.textContent.trim() === 'Fonts').click()`);
+    await waitFor("the Fonts tab", async () =>
+      (await evaluate(`(() => { const t = [...document.querySelectorAll('[role=tab]')].find((t) => t.getAttribute('aria-label') === 'Fonts' || t.textContent.trim() === 'Fonts'); if (!t) return false; t.click(); return true; })()`)) ? true : null, 10_000);
     await sleep(500);
   };
   /** Drops `bytes` as `name` on the Fonts tab's tree (the page's own drop path). */
@@ -472,6 +473,7 @@ test("criteria 1, 4, 6, 7, 13, 14, 18 in Chromium: a zip dropped, Info mode, doc
 
     // Remove: the armed trash names the documents; afterwards nothing is stored.
     const trash = '[role=treeitem][aria-label^=\"Noto Sans JP,\"] button[data-arm-trash]';
+    await waitFor("the font row after the reload", async () => ((await s.evaluate(`!!document.querySelector(${JSON.stringify(trash)})`)) ? true : null), 20_000);
     await s.clickSel(trash);
     const armed = (await s.evaluate(`document.querySelector(${JSON.stringify(trash)}).getAttribute('aria-label')`)) as string;
     assert.match(armed, /^Press again to remove Noto Sans JP from Curvyo fonts\. Its 4 documents go too\./, "criterion 14");
