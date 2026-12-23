@@ -11,6 +11,7 @@ pub(crate) struct PenSink;
 
 impl PenSink {
     /// Nothing to forget.
+    #[allow(clippy::unused_self)] // the same call as on the native readers' sinks
     pub(crate) fn forget(&self, _label: &str) {}
 }
 

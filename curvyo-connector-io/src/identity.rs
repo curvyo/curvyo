@@ -182,6 +182,7 @@ fn check_mode(path: &Path) -> Result<(), IdentityError> {
 }
 
 #[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)] // the same signature as the Unix check
 fn check_mode(_path: &Path) -> Result<(), IdentityError> {
     Ok(())
 }

@@ -2,7 +2,9 @@
 //! `specification.md` before the implementation was read. Black box: public API only.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+#[cfg(unix)]
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
 use curvyo_storage_io::RecoveryFolder;
@@ -25,6 +27,7 @@ fn c09_the_folder_reports_where_the_copies_are_kept() {
 
 // Criterion 2: a new copy replaces the old one only when complete; a failed write leaves the
 // previous copy intact.
+#[cfg(unix)] // the write is made to fail with a read-only folder mode
 #[test]
 fn c02_a_failed_write_leaves_the_previous_copy_intact() {
     let (_dir, f) = folder();
