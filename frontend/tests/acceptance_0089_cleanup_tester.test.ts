@@ -498,6 +498,8 @@ const rectOf = async (s: S, sel: string) =>
   JSON.parse((await s.evaluate(`JSON.stringify((() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect();
     return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom }; })())`)) as string) as { x: number; y: number; w: number; h: number; right: number; bottom: number } | null;
 const hiddenRegion = async (s: S) => (await s.evaluate(`document.querySelector('${BAR} [data-trace-hidden-status]')?.textContent ?? 'absent'`)) as string;
+/** The hidden region's announcement with its run time ("0.0 s", "0.1 s") taken out: the same trace can take a different time on every run, so equal announcements are compared without it. */
+const announced = async (s: S) => (await hiddenRegion(s)).replace(/\b\d+(\.\d+)? s\b/g, "<time>");
 const historyText = async (s: S) => {
   await s.tab("History");
   await s.evaluate(`[...document.querySelectorAll('[role=tabpanel][data-state=active] [role=radio], [role=tabpanel][data-state=active] button')].find((b) => b.textContent.trim() === 'Document')?.click()`);
@@ -522,7 +524,7 @@ test("0089 §24.1: there is no View pill, no Mask, Trace or Image view, no peek 
       assert.ok(!(JSON.parse(names) as string[]).includes(gone), `${gone} is not a control of the bar`);
     }
     // The keys reach no handler of the tool: neither is consumed (defaultPrevented stays false) and nothing changes.
-    const before = await hiddenRegion(s);
+    const before = await announced(s);
     await focusCanvas(s);
     const consumed = JSON.parse((await s.evaluate(`JSON.stringify((() => {
       const target = document.activeElement ?? document.body;
@@ -536,7 +538,7 @@ test("0089 §24.1: there is no View pill, no Mask, Trace or Image view, no peek 
     })())`)) as string) as boolean[];
     assert.deepEqual(consumed, [false, false, false], "backslash and Shift+backslash are not taken by the Trace tool");
     await sleep(500);
-    assert.equal(await hiddenRegion(s), before, "nothing changed");
+    assert.equal(await announced(s), before, "nothing changed");
     assert.equal(await s.evaluate(`document.querySelector('${BAR}') !== null`), true, "the tool stays");
   });
 });
@@ -764,14 +766,14 @@ test("0089 §24.4: with no region Inside / Outside is selectable and changes not
     await openOn(s, "lines.png", LINES, true);
     await pickMethod(s, "Brightness");
     await settledCounts(s);
-    const status = await hiddenRegion(s);
+    const status = await announced(s);
     const history = await historyText(s);
     const selection = await selectionCount(s);
     await clickMask(s, "Outside");
     await sleep(900);
     assert.equal(await maskState(s), "Inside=false,Outside=true", "Outside is selectable with no mask");
     await settledCounts(s);
-    assert.equal(await hiddenRegion(s), status, "the trace and its announcement are the same, Inside or Outside alike");
+    assert.equal(await announced(s), status, "the trace and its announcement are the same, Inside or Outside alike");
     assert.equal(await historyText(s), history, "Inside / Outside is no history step");
     await clickMask(s, "Inside");
     await sleep(600);
@@ -788,7 +790,7 @@ test("0089 §24.4: with no region Inside / Outside is selectable and changes not
     await s.clickSel(`${BAR} [data-trace-clear-mask]`);
     await sleep(500);
     assert.equal(await maskState(s), "Inside=true,Outside=false");
-    assert.equal(await hiddenRegion(s), status, "no state change");
+    assert.equal(await announced(s), status, "no state change");
     assert.equal(await noticeText(s), "", "no notice");
     assert.equal(await historyText(s), history, "no history step");
     assert.equal(await selectionCount(s), selection, "the selection is the same");
@@ -877,7 +879,7 @@ test("0089 §24.5: a settled edit is announced once, not while a value is dragge
     // Dragging a value announces nothing until it ends.
     await s.evaluate(`window.__seen.length = 0`);
     const smoothBefore = await s.evaluate(`document.querySelector('${field("Smooth")}').getAttribute('aria-valuetext')`);
-    const regionBefore = await hiddenRegion(s);
+    const regionBefore = await announced(s);
     const box = (await rectOf(s, field("Smooth")))!;
     await s.send("Input.dispatchMouseEvent", { type: "mousePressed", x: box.x + box.w * 0.2, y: box.y + box.h / 2, button: "left", clickCount: 1 });
     let midDrag = 0;
@@ -893,7 +895,7 @@ test("0089 §24.5: a settled edit is announced once, not while a value is dragge
     const after = JSON.parse((await s.evaluate(`JSON.stringify(window.__seen)`)) as string) as string[];
     assert.notEqual(await s.evaluate(`document.querySelector('${field("Smooth")}').getAttribute('aria-valuetext')`), smoothBefore, "the drag changed the value");
     // A drag whose result prints the same counts changes no text; otherwise the settled result is announced.
-    assert.ok(after.length >= 1 || (await hiddenRegion(s)) === regionBefore, "the settled result is announced after the drag");
+    assert.ok(after.length >= 1 || (await announced(s)) === regionBefore, "the settled result is announced after the drag");
     assert.deepEqual(after.filter((t, i) => i === 0 || t !== after[i - 1]), after, "once per change after the drag");
   });
 });

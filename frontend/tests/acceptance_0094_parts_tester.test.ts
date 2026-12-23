@@ -610,7 +610,13 @@ test("0094 c28, c29: the trash arms first and removes on a press after 400 ms, c
     await s.evaluate(`document.querySelector(${JSON.stringify(trash)}).click()`);
     await sleep(100);
     assert.equal(await trashName(s), "Press again to remove part 2", "armed");
-    const armed = JSON.parse((await s.evaluate(`JSON.stringify((() => { const b = document.querySelector(${JSON.stringify(trash)}); const cs = getComputedStyle(b); const row = b.parentElement; return [cs.backgroundColor, getComputedStyle(row).backgroundColor]; })())`)) as string) as string[];
+    // The armed colours fade in over 120 ms (`ARM_TRANSITION` in `TraceParts.tsx`, `docs/design-system.md` "Armed action"):
+    // read them once they have left the transparent start of the transition, not after a fixed 100 ms.
+    const readArmed = async () => JSON.parse((await s.evaluate(`JSON.stringify((() => { const b = document.querySelector(${JSON.stringify(trash)}); const cs = getComputedStyle(b); const row = b.parentElement; return [cs.backgroundColor, getComputedStyle(row).backgroundColor]; })())`)) as string) as string[];
+    const armed = await waitFor("the armed colours", async () => {
+      const got = await readArmed();
+      return got.some((col) => /rgb/.test(col) && !/rgba\(0, 0, 0, 0\)/.test(col)) ? got : null;
+    }, 3000).catch(async () => readArmed());
     console.log("armed trash and row colours", JSON.stringify(armed));
     assert.ok(armed.some((col) => /rgb/.test(col) && !/rgba\(0, 0, 0, 0\)/.test(col)), `soft red: ${JSON.stringify(armed)}`);
     assert.match(await s.statusText(), /Press again to remove part 2/, "the polite status repeats it");
