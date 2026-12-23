@@ -463,7 +463,16 @@ const reload = async (s: S) => {
   await reloading;
   await waitFor("the app", async () => ((await s.evaluate(`!!document.querySelector('[data-import-button]')`)) ? true : null));
   await sleep(1500);
-  await s.tab("Layers");
+  // After a reload the app finds the previous run's unsaved work (the File tab's "unsaved work from a crash" block,
+  // `docs/design-system.md` recovery copy) and opens the File tab a moment later, possibly after our click: choose
+  // the Layers tab again until it stays selected.
+  for (let attempt = 0; attempt < 6; attempt++) {
+    await s.tab("Layers");
+    if ((await s.evaluate(`document.querySelector('[role=tab][aria-selected=true]')?.getAttribute('aria-label')`)) === "Layers") {
+      break;
+    }
+    await sleep(700);
+  }
 };
 
 test("0025s2 in Chromium: the Preset menu, its values, Custom, the remembered choice (criteria 37, 40, 59, 60, 64, 66)", { skip: !BROWSER, timeout: 500_000 }, async () => {
