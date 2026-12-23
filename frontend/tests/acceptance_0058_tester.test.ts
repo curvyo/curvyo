@@ -12,7 +12,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { crc32, deflateSync } from "node:zlib";
+import { crc32, deflateSync, inflateSync } from "node:zlib";
 import { removeProfile } from "./browser/removeProfile.ts";
 import { startVite, stopVite } from "./browser/vite.ts";
 
@@ -202,6 +202,62 @@ function png(width: number, height: number, rgb: [number, number, number]): Buff
   ]);
 }
 
+/** Decodes an 8-bit RGB or RGBA non-interlaced PNG (a DevTools screenshot) to RGBA. */
+function decodePng(buf: Buffer): { width: number; height: number; data: Uint8Array } {
+  let at = 8;
+  let width = 0;
+  let height = 0;
+  let channels = 4;
+  const idat: Buffer[] = [];
+  while (at < buf.length) {
+    const len = buf.readUInt32BE(at);
+    const kind = buf.toString("latin1", at + 4, at + 8);
+    const body = buf.subarray(at + 8, at + 8 + len);
+    if (kind === "IHDR") {
+      width = body.readUInt32BE(0);
+      height = body.readUInt32BE(4);
+      channels = body[9] === 6 ? 4 : 3;
+    } else if (kind === "IDAT") {
+      idat.push(body);
+    }
+    at += 12 + len;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = width * channels;
+  const out = new Uint8Array(width * height * 4);
+  const prev = new Uint8Array(stride);
+  const cur = new Uint8Array(stride);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    for (let i = 0; i < stride; i++) {
+      const x = raw[y * (stride + 1) + 1 + i];
+      const a = i >= channels ? cur[i - channels] : 0;
+      const b = prev[i];
+      const c = i >= channels ? prev[i - channels] : 0;
+      let v = x;
+      if (filter === 1) v = x + a;
+      else if (filter === 2) v = x + b;
+      else if (filter === 3) v = x + ((a + b) >> 1);
+      else if (filter === 4) {
+        const p = a + b - c;
+        const pa = Math.abs(p - a);
+        const pb = Math.abs(p - b);
+        const pc = Math.abs(p - c);
+        v = x + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c);
+      }
+      cur[i] = v & 255;
+    }
+    for (let px = 0; px < width; px++) {
+      out[(y * width + px) * 4] = cur[px * channels];
+      out[(y * width + px) * 4 + 1] = cur[px * channels + 1];
+      out[(y * width + px) * 4 + 2] = cur[px * channels + 2];
+      out[(y * width + px) * 4 + 3] = channels === 4 ? cur[px * channels + 3] : 255;
+    }
+    prev.set(cur);
+  }
+  return { width, height, data: out };
+}
+
 test("0058 in Chromium: Import button, Ctrl+I, bomb refusal, drop placement, undo", { skip: !BROWSER, timeout: 300_000 }, async () => {
   let vite: ChildProcess | null = null;
   mkdirSync(SCRATCH, { recursive: true });
@@ -309,9 +365,26 @@ test("0058 in Chromium: Import button, Ctrl+I, bomb refusal, drop placement, und
       return (await s.evaluate(`[...document.querySelectorAll('[role=row][aria-selected=true]')].map((r) => r.getAttribute('aria-label')).join('|')`)) as string;
     };
     assert.ok((await hitAt(0, 0)).includes("dropped.png"), "the drop point is on the image");
-    const zoom = (await s.evaluate(`(() => { const e = [...document.querySelectorAll('*')].find((n) => n.children.length === 0 && /^\\d+\\s?%$/.test((n.textContent || '').trim())); return e ? parseFloat(e.textContent) : 0; })()`)) as number;
-    // 160 x 80 px at 96 dpi; on screen at zoom z it is 160 z/100 x 80 z/100 CSS px if 100 % is 96 dpi.
-    assert.ok(zoom > 100, `the zoom readout shows the zoomed view: ${zoom}`);
+    // The view's zoom, as a percentage of 100 % = 96 dpi (the bottom status bar with its zoom readout is gone since
+    // 7b7265a7d and no other control shows the zoom): measured on a screenshot as the on-screen width of the dropped
+    // 160 px wide image, a run of its solid colour in a row 28 px below the drop point (the selection's mid-edge
+    // handles sit on the row of the centre).
+    const zoom = await (async () => {
+      const shot = (await s.send("Page.captureScreenshot", { format: "png" })) as { result?: { data?: string } };
+      const img = decodePng(Buffer.from(shot.result?.data ?? "", "base64"));
+      const y = drop[1] + 28;
+      const isImage = (x: number) => {
+        const k = (y * img.width + x) * 4;
+        return Math.abs(img.data[k] - 40) + Math.abs(img.data[k + 1] - 40) + Math.abs(img.data[k + 2] - 200) < 40;
+      };
+      assert.ok(isImage(drop[0]), "the dropped image's colour is under the drop point");
+      let lo = drop[0];
+      let hi = drop[0];
+      while (isImage(lo - 1)) lo--;
+      while (isImage(hi + 1)) hi++;
+      return ((hi - lo + 1) / 160) * 100;
+    })();
+    assert.ok(zoom > 105, `the view is zoomed in (the dropped 160 px image is shown wider than 160 px): ${zoom}`);
     {
       const halfW = (160 * zoom) / 200;
       const halfH = (80 * zoom) / 200;
