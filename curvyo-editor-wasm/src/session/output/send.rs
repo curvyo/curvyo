@@ -55,8 +55,8 @@ pub struct SentJobFile {
     /// The tool-change plan of a CNC job with a description (`specs/3q0n` slice 7); `None`
     /// otherwise.
     pub plan: Option<curvyo_connector_core::change_guide::ChangePlan>,
-    /// The job map of a CNC job: where its passes start (`specs/x0k2-continue-job` adrs X1);
-    /// `None` otherwise.
+    /// The job map of a CNC job: where its passes start (`specs/x0k2-continue-job` adrs X1); of a
+    /// laser job with reference marks: where they are (adrs X14); `None` otherwise.
     pub map: Option<curvyo_connector_core::JobMap>,
 }
 
@@ -232,8 +232,21 @@ impl Session {
         state.next = state.next.wrapping_add(1);
         state.pending = Some((token, effects));
         let air = super::addon_send::send_air(&job.input.machine.values, &self.output.send.addons);
+        let written =
+            curvyo_laser_core::job::write_with_marks(format, &job.built.job, air.as_ref());
+        // The marks' lines and centres in the bytes sent: the connector takes them as the job's
+        // reference points after the first Start (`specs/x0k2-continue-job` criterion 38).
+        let map = written.marks.map(|marks| curvyo_connector_core::JobMap {
+            operations: Vec::new(),
+            references: Some(
+                marks
+                    .centres
+                    .map(|c| c.map(curvyo_connector_core::Millimetres)),
+            ),
+            marks: Some(marks.lines),
+        });
         Some(SentJobFile {
-            bytes: curvyo_laser_core::job::write_with_air(format, &job.built.job, air.as_ref()),
+            bytes: written.bytes,
             name: job.input.name.clone(),
             profile_id,
             address,
@@ -241,7 +254,7 @@ impl Session {
             shape: SendShape::LASER,
             step_um: None,
             plan: None,
-            map: None,
+            map,
         })
     }
 

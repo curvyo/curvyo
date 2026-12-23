@@ -36,7 +36,7 @@
               "top": true
             }
           },
-          "id": "ce0vuqkr18gg1",
+          "id": "5s6gst6tj61w3",
           "kind": "grid",
           "line2": "Grid",
           "locked": false,
@@ -51,7 +51,7 @@
           "active": false,
           "can_add_slot": true,
           "grid": null,
-          "id": "ki3mnj6zwxcg1",
+          "id": "dw97lms0fwxv3",
           "kind": "holder",
           "line2": "Holder · 2 slots · not on the bed",
           "locked": false,
@@ -64,7 +64,7 @@
               "cx_mm": 50.0,
               "cy_mm": 30.0,
               "h_mm": 20.0,
-              "id": "l0dydfe8amuv3",
+              "id": "yl2r6cy8r6af2",
               "name": "Slot 1",
               "outside": false,
               "shape": "rect",
@@ -74,7 +74,7 @@
               "cx_mm": 50.0,
               "cy_mm": 30.0,
               "h_mm": 20.0,
-              "id": "mnazpcm4t49h0",
+              "id": "f1hknf86b3uw2",
               "name": "Slot 2",
               "outside": false,
               "shape": "rect",
@@ -84,7 +84,7 @@
           "visible": true
         }
       ],
-      "id": "sx7ebqxxbv0e3",
+      "id": "5jx64nhysfgx1",
       "line2": "Grid, Holder · 2 fixtures",
       "locked": false,
       "name": "Set 1",
@@ -99,7 +99,7 @@
           "active": true,
           "can_add_slot": false,
           "grid": null,
-          "id": "4ly4xb4bqpae3",
+          "id": "h6oxp8ob7aqx1",
           "kind": "screw",
           "line2": "Screw · M6 · not on this page",
           "locked": false,
@@ -108,14 +108,14 @@
           "on_bed": false,
           "round": {
             "centre_mark": {
-              "job": "jdn2z8kdwxsx0",
+              "job": "4nqw3jk7j6hd3",
               "on": false
             },
             "column_spacing_mm": 20.0,
             "columns": 1,
             "diameter_mm": null,
             "diameters": {
-              "job": "rhqtr16lrnpx0",
+              "job": "crtnwb6fewdd3",
               "on": false
             },
             "mark_mm": 4.0,
@@ -126,7 +126,7 @@
           "visible": true
         }
       ],
-      "id": "27ii6cza3ste2",
+      "id": "fs7bz8jbkc9y0",
       "line2": "Screw · not on this page",
       "locked": false,
       "name": "Coaster jig",

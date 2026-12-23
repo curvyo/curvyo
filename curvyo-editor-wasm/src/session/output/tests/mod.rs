@@ -20,6 +20,7 @@ mod part_tests;
 mod play_tests;
 mod program_lines_tests;
 mod raster_tests;
+mod reference_marks_tests;
 mod send_tests;
 mod toolpath_tests;
 mod user_origin_tests;
@@ -33,6 +34,9 @@ use crate::session::align_test_support::draw_rect;
 pub(super) fn laser_with_square() -> (Session, NodeId) {
     let mut s = Session::new(290_001);
     s.add_page_of_kind("curvyo.laser", None).unwrap();
+    // These tests are about the work alone: a new page's reference marks (`specs/x0k2-continue-job`
+    // criterion 35, tested in `reference_marks_tests.rs`) are switched off.
+    assert!(s.set_reference_marks(false));
     let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
     let at = |x: f64, y: f64| (origin.x + x, origin.y + y);
     let square = draw_rect(&mut s, at(10.0, 10.0), at(30.0, 30.0));

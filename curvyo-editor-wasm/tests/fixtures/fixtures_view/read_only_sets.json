@@ -21,7 +21,7 @@
           "active": true,
           "can_add_slot": true,
           "grid": null,
-          "id": "27ii6cza3ste2",
+          "id": "fs7bz8jbkc9y0",
           "kind": "holder",
           "line2": "Holder · 0 slots · locked",
           "locked": false,
@@ -33,7 +33,7 @@
           "visible": true
         }
       ],
-      "id": "sx7ebqxxbv0e3",
+      "id": "5jx64nhysfgx1",
       "line2": "Holder · 1 fixture · locked",
       "locked": true,
       "name": "Set 1",
@@ -48,7 +48,7 @@
           "active": true,
           "can_add_slot": false,
           "grid": null,
-          "id": "33ps6gw1d1ty0",
+          "id": "ocsmbqwvz9he3",
           "kind": "clamp",
           "line2": "Clamp · locked",
           "locked": true,
@@ -60,7 +60,7 @@
           "visible": true
         }
       ],
-      "id": "tteobuuol40y1",
+      "id": "6f4h4rep2pfh0",
       "line2": "Clamp · 1 fixture",
       "locked": false,
       "name": "Set 2",

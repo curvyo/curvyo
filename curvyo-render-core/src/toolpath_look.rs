@@ -6,6 +6,7 @@ use curvyo_document_core::{Point, Vec2, ViewTransform};
 
 use crate::color::RgbaColor;
 use crate::glyphs::{DrawList, circle, push_thick_line, ring};
+use crate::head_rings::head_ring;
 use crate::theme::{OP_CUT, OP_ENGRAVE_HATCH, OP_INK, OP_LANE_LINE, SELECTION_CASING};
 
 /// How a move is drawn.
@@ -336,27 +337,6 @@ pub fn toolpath_marks(look: &ToolpathLook, view: ViewTransform) -> DrawList {
         list.extend(circle(centre, RING_DIAMETER_PX * px, SELECTION_CASING));
         list.extend(ring(centre, RING_DIAMETER_PX * px, 1.5 * px, OP_INK));
     }
-    list
-}
-
-/// The head of the play bar and of a running frame: a ring with its casing and a dot, constant
-/// in screen size (`specs/0029` UX notes 5, `specs/0118` W33).
-#[must_use]
-pub fn head_ring(at: Point, view: ViewTransform) -> DrawList {
-    let px = 1.0 / view.scale();
-    let mut list = ring(at, 20.0 * px, 4.0 * px, SELECTION_CASING);
-    list.extend(ring(at, 16.0 * px, 2.0 * px, OP_INK));
-    list.extend(circle(at, 2.0 * px, OP_INK));
-    list
-}
-
-/// The target of a go to point: the head ring without its dot, constant in screen size
-/// (`specs/0118` W59), so the head's dot sits in it on arrival.
-#[must_use]
-pub fn target_ring(at: Point, view: ViewTransform) -> DrawList {
-    let px = 1.0 / view.scale();
-    let mut list = ring(at, 20.0 * px, 4.0 * px, SELECTION_CASING);
-    list.extend(ring(at, 16.0 * px, 2.0 * px, OP_INK));
     list
 }
 

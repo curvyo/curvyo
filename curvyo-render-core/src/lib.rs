@@ -37,8 +37,10 @@ mod grid_lines;
 mod group_box;
 mod guide_style;
 mod handwriting_overlay;
+mod head_rings;
 mod history_preview;
 mod image_layer;
+mod job_reference_marker;
 mod kind_symbol;
 mod line_looks;
 mod live_preview;
@@ -110,8 +112,10 @@ pub use group_box::{GroupBoxKind, GroupDecorationInput};
 pub use handwriting_overlay::{
     build_handwriting_guide, build_handwriting_ink, build_handwriting_ring,
 };
+pub use head_rings::{head_ring, target_ring, target_ring_in};
 pub use history_preview::{build_history_preview, build_history_preview_greyed};
 pub use image_layer::{ImageQuad, build_unreadable_frame};
+pub use job_reference_marker::job_reference_marker;
 pub use line_looks::{ENGRAVE_PATTERN_PX, WAVY_WAVE_PX, push_pattern_line, push_wave_line};
 pub use live_preview::{build_drag_ghost, build_live_edit_preview};
 pub use marks_overlay::{MarkLine, MarkRound, MarkTone, build_marks_overlay};
@@ -159,8 +163,7 @@ pub use theme::{
 pub use tiling_overlay::{KnobState, TilingCircleGuide, build_tiling_circle};
 pub use toolpath_look::{
     MAX_ARROWS, RING_DIAMETER_PX, RING_OFFSET_PX, ToolpathArrow, ToolpathHead, ToolpathLook,
-    ToolpathSegment, ToolpathStroke, build_toolpath, head_ring, target_ring, toolpath_marks,
-    toolpath_segments,
+    ToolpathSegment, ToolpathStroke, build_toolpath, toolpath_marks, toolpath_segments,
 };
 pub use trace_mask_overlay::{
     TraceLassoDraft, TraceMaskOutline, TraceMaskOverlay, TraceMaskSelection,

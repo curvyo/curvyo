@@ -32,7 +32,7 @@
   "operations": [
     {
       "id": {
-        "counter": 23,
+        "counter": 24,
         "peer": "290137"
       },
       "name": "Image 1",
@@ -40,7 +40,7 @@
     },
     {
       "id": {
-        "counter": 36,
+        "counter": 37,
         "peer": "290137"
       },
       "name": "Image 2",

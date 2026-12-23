@@ -165,6 +165,13 @@ impl WasmSession {
         self.session.machine_points_go_json(id, request, head)
     }
 
+    /// The legs of a Measure press from the stored description: `{"legs","max_travel",
+    /// "probe_feed","thickness","system"}` or `{"error"}`; `request` is `{"scenario"}` and `head`
+    /// `{"at":[x,y,z],"homed"}`.
+    pub fn machine_measure_legs_json(&self, id: &str, request: &str, head: &str) -> String {
+        self.session.machine_measure_legs_json(id, request, head)
+    }
+
     /// Adds an own point `{"name","x","y","z"}`: `{}` or `{"error"}`.
     pub fn machine_points_own_add(&mut self, id: &str, point: &str, now_ms: f64) -> String {
         self.session

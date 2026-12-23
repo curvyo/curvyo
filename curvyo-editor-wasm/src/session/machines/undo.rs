@@ -54,6 +54,44 @@ fn write_pages(d: &curvyo_document_core::Document, pages: &[PageWrite]) -> bool 
     })
 }
 
+/// The page work a record step carries in its own document batch, so one undo takes back the
+/// page and the records (`specs/cac8` MS15): Take writes page copies, a database pick adds a page.
+pub(super) struct PageBatch<'a> {
+    /// The batch label when no record changed (the page alone makes the step).
+    pub(super) alone: &'a str,
+    /// The batch label when records changed too.
+    pub(super) with_records: &'a str,
+    /// The page work, run inside the batch; whether the document accepted it.
+    pub(super) write: &'a mut dyn FnMut(&curvyo_document_core::Document) -> bool,
+}
+
+/// The records whose text differs between `before` and `after`, with the names still to fill in.
+fn changed_records(before: &[(String, String)], after: &[(String, String)]) -> Vec<RecordTexts> {
+    let mut records: Vec<RecordTexts> = Vec::new();
+    for (id, text) in before {
+        let now = after.iter().find(|(a, _)| a == id).map(|(_, t)| t.clone());
+        if now.as_ref() != Some(text) {
+            records.push(RecordTexts {
+                id: id.clone(),
+                name: String::new(),
+                before: Some(text.clone()),
+                after: now,
+            });
+        }
+    }
+    for (id, text) in after {
+        if !before.iter().any(|(b, _)| b == id) {
+            records.push(RecordTexts {
+                id: id.clone(),
+                name: String::new(),
+                before: None,
+                after: Some(text.clone()),
+            });
+        }
+    }
+    records
+}
+
 impl Session {
     /// The ids and texts of every maker's machine record of every family.
     fn machine_texts(&self) -> Vec<(String, String)> {
@@ -80,7 +118,7 @@ impl Session {
         name: Option<String>,
         body: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        self.machine_step_inner(step, name, &[], body).0
+        self.machine_step_inner(step, name, None, body).0
     }
 
     /// As [`Session::machine_step`], with the page copies `pages` written in the same step, so
@@ -94,50 +132,44 @@ impl Session {
         pages: &[PageWrite],
         body: impl FnOnce(&mut Self),
     ) -> bool {
-        self.machine_step_inner(step, name, pages, body).1
+        if pages.is_empty() {
+            return self.machine_step_inner(step, name, None, body).1;
+        }
+        let page = PageBatch {
+            alone: ProfileChange::TakeFromMachine.label(),
+            with_records: step.label(),
+            write: &mut |d| write_pages(d, pages),
+        };
+        self.machine_step_inner(step, name, Some(page), body).1
+    }
+
+    /// As [`Session::machine_step`], with the page work `page` in the same step: the new machine and
+    /// its page are one History row and one undo (`specs/cac8` criterion 18). `false` when the
+    /// document refused the page: no step is made and the records `body` changed are put back.
+    pub(super) fn machine_step_adding_page(
+        &mut self,
+        step: MachineStep,
+        page: PageBatch<'_>,
+        body: impl FnOnce(&mut Self),
+    ) -> bool {
+        self.machine_step_inner(step, None, Some(page), body).1
     }
 
     fn machine_step_inner<R>(
         &mut self,
         step: MachineStep,
         name: Option<String>,
-        pages: &[PageWrite],
+        mut page: Option<PageBatch<'_>>,
         body: impl FnOnce(&mut Self) -> R,
     ) -> (R, bool) {
         let before = self.machine_texts();
         let result = body(self);
         let after = self.machine_texts();
-        let mut records: Vec<RecordTexts> = Vec::new();
-        for (id, text) in &before {
-            let now = after.iter().find(|(a, _)| a == id).map(|(_, t)| t.clone());
-            if now.as_ref() != Some(text) {
-                records.push(RecordTexts {
-                    id: id.clone(),
-                    name: String::new(),
-                    before: Some(text.clone()),
-                    after: now,
-                });
-            }
-        }
-        for (id, text) in &after {
-            if !before.iter().any(|(b, _)| b == id) {
-                records.push(RecordTexts {
-                    id: id.clone(),
-                    name: String::new(),
-                    before: None,
-                    after: Some(text.clone()),
-                });
-            }
-        }
+        let mut records = changed_records(&before, &after);
         let Some(last) = records.last().map(|r| r.id.clone()) else {
             let mut written = true;
-            if !pages.is_empty() {
-                let write = |this: &mut Self| {
-                    this.document
-                        .batch(ProfileChange::TakeFromMachine.label(), |d| {
-                            write_pages(d, pages)
-                        })
-                };
+            if let Some(page) = page.as_mut() {
+                let write = |this: &mut Self| this.document.batch(page.alone, |d| (page.write)(d));
                 written = match name {
                     Some(name) => self.recording_named(name, write),
                     None => self.recording_unguarded(write),
@@ -157,13 +189,14 @@ impl Session {
             record.name = name;
         }
         let modified = super::super::materials::now_ms(self);
+        let name_for_notice = name.clone();
         let commit = |this: &mut Self| {
-            if pages.is_empty() {
+            let Some(page) = page.as_mut() else {
                 this.document.commit_machine_edit(step, &last, modified);
                 return true;
-            }
-            this.document.batch(step.label(), |d| {
-                let written = write_pages(d, pages);
+            };
+            this.document.batch(page.with_records, |d| {
+                let written = (page.write)(d);
                 if written {
                     d.commit_machine_edit(step, &last, modified);
                 }
@@ -176,11 +209,8 @@ impl Session {
         };
         if !written {
             // The page was refused: no step, so the records go back as they were.
-            let _ = self.revert_machine_edit_records(
-                Direction::Undo,
-                "Take from machine",
-                &mut records,
-            );
+            let notice = name_for_notice.unwrap_or_else(|| step.label().to_owned());
+            let _ = self.revert_machine_edit_records(Direction::Undo, &notice, &mut records);
             return (result, false);
         }
         if let Some(target) = self.history.stack.undo_target() {

@@ -9,6 +9,7 @@ use serde_json::Value;
 use super::super::Session;
 use super::super::output_page::FamilyPage;
 use super::play::PlayView;
+use super::reference_marks::ReferenceMarksView;
 use super::send::SendView;
 use super::view_json::{
     CheckActionView, CheckTargetView, CheckView, ExportView, OutputGroupView, RunsLineView,
@@ -141,6 +142,21 @@ const fn file_kind(family: &FamilyPage) -> (&'static str, &'static str) {
     }
 }
 
+/// A mill page's Reference marks switch (`specs/x0k2-continue-job` criterion 39); the key is
+/// absent on the other families and on a dialect that carries no marks.
+fn mill_marks_row(view: &Value) -> Option<ReferenceMarksView> {
+    let row = view["referenceMarks"].as_object()?;
+    Some(ReferenceMarksView {
+        on: row.get("on") == Some(&Value::Bool(true)),
+        reason: row
+            .get("reason")
+            .and_then(Value::as_str)
+            .and_then(curvyo_cnc_core::NoMarks::from_text)
+            .map(curvyo_cnc_core::NoMarks::text),
+        at: None,
+    })
+}
+
 impl Session {
     /// The output group of the family page `family`.
     pub(in crate::session) fn family_output_group(&self, family: &FamilyPage) -> OutputGroupView {
@@ -189,6 +205,7 @@ impl Session {
         OutputGroupView {
             machine: view["machineLine"].as_str().unwrap_or_default().to_owned(),
             start: None,
+            reference_marks: mill_marks_row(&view),
             total: (!nothing).then(|| TotalView {
                 time: total["time"].as_str().map(str::to_owned),
                 runs: (!runs_text.is_empty()).then(|| runs(runs_text)),

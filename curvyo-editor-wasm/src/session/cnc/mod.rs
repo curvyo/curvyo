@@ -10,6 +10,7 @@ pub(in crate::session) mod changer;
 #[cfg(test)]
 mod changer_tests;
 mod commands;
+pub(super) use commands::add_cnc_page_in;
 mod cut_helpers;
 mod cut_plan;
 #[cfg(test)]
@@ -25,6 +26,8 @@ pub(in crate::session) mod job;
 mod job_map;
 mod job_run;
 mod map_tiles;
+#[cfg(test)]
+mod marks_tests;
 pub(in crate::session) mod material;
 mod material_commands;
 mod material_library;
@@ -50,6 +53,7 @@ pub(in crate::session) mod plan;
 mod pocket_view;
 #[cfg(test)]
 mod program_lines_tests;
+pub(in crate::session) mod reference_marks;
 #[cfg(test)]
 mod s15_tests;
 #[cfg(test)]
@@ -170,6 +174,8 @@ pub(in crate::session) struct CncState {
     /// The controller's work offset (X and Y, and Z when it reported one) while it is known (`specs/3q0n` S15-C10): fixtures
     /// are in page coordinates, the Z travel's top in machine ones.
     pub(in crate::session) work_offset: Option<([f64; 2], Option<f64>)>,
+    /// The last job with its reference spots, kept while the job it was made from and the spots hold.
+    pub(in crate::session) marked: reference_marks::MarkedRun,
 }
 
 impl CncState {
@@ -276,6 +282,8 @@ pub(in crate::session) struct CncPage {
     pub(in crate::session) stock_facts: stock::StockFacts,
     /// Group by tool (criterion 73).
     pub(in crate::session) group_by_tool: bool,
+    /// The page's Reference marks (`specs/x0k2-continue-job` criterion 39): absent is off.
+    pub(in crate::session) reference_marks: curvyo_cnc_core::ReferenceMarks,
     /// The stored Tool order: tool ids of the page (criterion 74).
     pub(in crate::session) tool_order: Vec<String>,
     /// How many stored values of the copy and the tools were damaged.
@@ -327,6 +335,11 @@ pub(in crate::session) fn cnc_page(manufacturing: &ManufacturingSnapshot) -> Opt
     let (order, order_damaged) = tool_order::page_tool_order(manufacturing);
     let (material_copy, copy_damaged) = material_page::stored_material_copy(manufacturing);
     let (safe_range, safe_damaged) = material_page::stored_safe_range(manufacturing);
+    let (reference_marks, marks_damaged) =
+        curvyo_cnc_core::ReferenceMarks::read(manufacturing.process_values.get(&format!(
+            "x.{PROCESS_ID}.{}",
+            curvyo_cnc_core::REFERENCE_MARKS_FIELD
+        )));
     let tools = tool_page::page_tools(&ToolLibrary::default(), &copies);
     let limits = curvyo_cnc_core::MachineLimits::of(&read.copy.values, false);
     let default = curvyo_cnc_core::PageMaterial {
@@ -348,8 +361,10 @@ pub(in crate::session) fn cnc_page(manufacturing: &ManufacturingSnapshot) -> Opt
             + group_damaged
             + order_damaged
             + copy_damaged
-            + safe_damaged,
+            + safe_damaged
+            + usize::from(marks_damaged),
         group_by_tool,
+        reference_marks,
         tool_order: order,
         copy: read.copy,
         tools,

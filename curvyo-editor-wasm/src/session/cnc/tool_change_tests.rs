@@ -166,7 +166,10 @@ fn x0k2_a_sent_job_carries_the_map_of_its_operations_and_pass_starts() {
         let map = sent.map.expect("a sent job has a map");
         let text = String::from_utf8(sent.bytes).unwrap();
         let lines: Vec<&str> = text.lines().collect();
-        assert!(map.fits(lines.len()), "{map:?}");
+        assert!(
+            map.fits(lines.len(), Some(curvyo_connector_core::JobMode::Spindle)),
+            "{map:?}"
+        );
         assert_eq!(map.operations.len(), 2, "{map:?}");
         assert_eq!(
             map.operations.iter().map(|o| o.tool).collect::<Vec<_>>(),

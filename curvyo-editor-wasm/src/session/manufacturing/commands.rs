@@ -41,41 +41,10 @@ impl Session {
         let picked = profile.and_then(|id| self.manufacturing.machine.profiles.find(id).cloned());
         let chosen = picked.is_some();
         let profile = picked.unwrap_or_else(|| self.initial_machine_profile());
-        let copy = write_copy(&ProfileCopy::of(&profile));
         // The page starts with the profile's fixture set in the same step (`0102` criterion 29).
         let page = self.recording_unguarded(|this| {
             this.document.batch(ADD_OUTPUT_PAGE_COMMIT_LABEL, |d| {
-                let page = d
-                    .add_output_page(NewOutputPage {
-                        process,
-                        label: workbench.label,
-                        profile: Some(&copy),
-                        work_area: profile.work_area,
-                    })
-                    .ok()?;
-                let sets = &profile.fixture_sets;
-                if let (Some(id), false) = (page.kind.manufacturing(), sets.is_empty()) {
-                    let origin = profile.values.origin;
-                    let anchor = PageCorner {
-                        right: origin.is_right(),
-                        bottom: origin.is_bottom(),
-                    };
-                    d.set_manufacturing_profile_and_sets(
-                        id,
-                        &copy,
-                        profile.work_area,
-                        anchor,
-                        ProfileChange::Pick,
-                        curvyo_document_core::ProfileSets {
-                            sets,
-                            modified: profile.modified,
-                        },
-                        // A page that has just been added owns no objects to carry.
-                        &curvyo_document_core::PageContents::new(),
-                    )
-                    .ok()?;
-                }
-                Some(page)
+                add_laser_page_in(d, process, workbench.label, &profile)
             })
         })?;
         // A machine chosen in the Add page group is this computer's last pick (criterion 1).
@@ -102,6 +71,61 @@ impl Session {
         }
         deleted
     }
+}
+
+/// The page part of Add page for a laser, inside the open batch of `ADD_OUTPUT_PAGE_COMMIT_LABEL`:
+/// "Laser N" with the copy and work area of `profile`, reference marks on and the profile's fixture
+/// set (`0102` criterion 29). A database pick runs it in the same batch as the new machine
+/// (`specs/cac8` MS15).
+pub(in crate::session) fn add_laser_page_in(
+    d: &curvyo_document_core::Document,
+    process: &str,
+    label: &str,
+    profile: &curvyo_laser_core::MachineProfile,
+) -> Option<curvyo_document_core::Page> {
+    let copy = write_copy(&ProfileCopy::of(profile));
+    let page = d
+        .add_output_page(NewOutputPage {
+            process,
+            label,
+            profile: Some(&copy),
+            work_area: profile.work_area,
+        })
+        .ok()?;
+    // Reference marks are on for every laser page this build creates (`specs/x0k2-continue-job`
+    // criterion 35); the page of a document saved before has no register and stays off.
+    if let Some(id) = page.kind.manufacturing() {
+        d.set_process_register(
+            id,
+            curvyo_laser_core::job::REFERENCE_MARKS_FIELD,
+            Some(&serde_json::json!({ "on": true })),
+            curvyo_document_core::REFERENCE_MARKS_ON_COMMIT_LABEL,
+        )
+        .ok()?;
+    }
+    let sets = &profile.fixture_sets;
+    if let (Some(id), false) = (page.kind.manufacturing(), sets.is_empty()) {
+        let origin = profile.values.origin;
+        let anchor = PageCorner {
+            right: origin.is_right(),
+            bottom: origin.is_bottom(),
+        };
+        d.set_manufacturing_profile_and_sets(
+            id,
+            &copy,
+            profile.work_area,
+            anchor,
+            ProfileChange::Pick,
+            curvyo_document_core::ProfileSets {
+                sets,
+                modified: profile.modified,
+            },
+            // A page that has just been added owns no objects to carry.
+            &curvyo_document_core::PageContents::new(),
+        )
+        .ok()?;
+    }
+    Some(page)
 }
 
 /// The workbench contribution of the process `process`.

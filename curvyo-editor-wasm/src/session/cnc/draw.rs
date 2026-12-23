@@ -336,6 +336,13 @@ impl Drawing {
             }
             // A ramp leg or helix half turn: a cut stroke, no dot (the pass's plunge has it).
             MoveKind::Ramp => ToolpathStroke::Cut,
+            // The spot of a reference mark is cut like a plunge, one dot at its place.
+            MoveKind::Mark => {
+                if self.dotted.insert(point_bits(to)) {
+                    push_disc(&mut self.dots, to, DOT_PX * self.px, INK);
+                }
+                ToolpathStroke::Cut
+            }
             MoveKind::Cut => {
                 if m.pass == 1
                     && let Some(d) = self.painter.cut(from, to)

@@ -6,6 +6,7 @@ mod addon_send;
 mod commands;
 mod cut_keys;
 pub(in crate::session) mod effect_cache;
+mod entry_ring;
 mod export;
 mod family_group;
 mod fixture_blocks;
@@ -18,6 +19,7 @@ pub(in crate::session) use input::select_id;
 pub(in crate::session) mod held_job;
 pub(in crate::session) mod held_toolpath;
 mod job_cache;
+mod job_reference_markers;
 mod leaf_burn;
 mod leaf_geometry;
 mod page_leaves;
@@ -28,6 +30,8 @@ mod pixels;
 mod play;
 mod raster_picture;
 mod raster_view;
+mod reference_marks;
+pub(in crate::session) mod reference_marks_canvas;
 mod send;
 mod send_shape;
 mod tab_facts;
@@ -85,4 +89,8 @@ pub(in crate::session) struct OutputState {
     frame_head: Option<frame::FrameHead>,
     /// The target ring of a go to point (`focus.rs`); session state, never saved.
     focus_ring: Option<frame::FrameHead>,
+    /// The Continue job's entry ring (`entry_ring.rs`); session state, never saved.
+    entry_ring: Option<entry_ring::EntryRing>,
+    /// The Continue job's reference markers (`job_reference_markers.rs`); session state, never saved.
+    job_reference_markers: job_reference_markers::Markers,
 }

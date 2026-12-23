@@ -121,6 +121,55 @@ fn w59_the_target_ring_is_the_inverse_of_the_press_and_hides_the_play_head() {
 }
 
 #[test]
+fn x0k2_the_reference_markers_are_placed_like_the_target_ring_and_draw_under_the_rings() {
+    let (mut s, square) = laser_with_square();
+    cut(&mut s, &[square]);
+    let view = curvyo_document_core::ViewTransform::identity();
+    let FocusTarget::Point { x, y } = target(&s, 12.0, 34.0) else {
+        panic!("a point");
+    };
+    assert!(s.frame_head_overlay(view).is_none());
+    // One marker: its place is the ring's place, and a marker alone shows without a ring.
+    assert!(s.set_job_reference_markers(&[[x, y]], Some(0)));
+    let (px, py) = page_point(&s, 12.0, 34.0);
+    assert_eq!(s.job_point_place(x, y).map(|p| (p.x, p.y)), Some((px, py)));
+    let marker_only = s.frame_head_overlay(view).unwrap().triangles.len();
+    assert!(
+        !s.frame_head_shown(),
+        "a marker does not hide the play head"
+    );
+    let labels = s.job_reference_marker_labels();
+    assert_eq!(labels.len(), 1);
+    assert_eq!(labels[0].text, "Reference point");
+    assert!(labels[0].next);
+    // The ring over it adds triangles after the marker's, so the ring lies on top.
+    assert!(s.set_focus_ring(x, y));
+    let both = s.frame_head_overlay(view).unwrap();
+    assert!(both.triangles.len() > marker_only);
+    // Two markers are numbered and only the next one is the accent.
+    assert!(s.set_job_reference_markers(&[[x, y], [x + 5.0, y + 5.0]], Some(1)));
+    let labels = s.job_reference_marker_labels();
+    assert_eq!(
+        labels
+            .iter()
+            .map(|l| (l.text.as_str(), l.next))
+            .collect::<Vec<_>>(),
+        [("Reference 1", false), ("Reference 2", true)]
+    );
+    assert!(s.clear_job_reference_markers());
+    assert!(!s.clear_job_reference_markers());
+}
+
+#[test]
+fn x0k2_a_page_that_cannot_place_a_point_shows_no_marker() {
+    let (mut s, square) = laser_with_square();
+    cut(&mut s, &[square]);
+    assert!(s.set_start("head_position"));
+    assert!(!s.set_job_reference_markers(&[[1.0, 2.0]], None));
+    assert_eq!(s.job_reference_marker_labels().len(), 0);
+}
+
+#[test]
 fn c35a_the_pulse_fields_are_steps_with_the_notices_of_w60_and_the_defaults() {
     let (mut s, _) = laser_with_square();
     let c = copy(&s);

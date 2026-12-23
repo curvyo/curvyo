@@ -125,6 +125,17 @@ impl LookBuilder<'_> {
                 self.open_arrow = None;
                 return;
             }
+            MoveKind::Mark => {
+                // A reference cross is a scored line in the look of its operation.
+                self.open_arrow = None;
+                let Some(block) = self.job.blocks.get(m.block) else {
+                    return;
+                };
+                match burn_stroke(block.kind, Role::Main) {
+                    ToolpathStroke::Engrave => ToolpathStroke::Score,
+                    stroke => stroke,
+                }
+            }
             MoveKind::Travel => {
                 self.open_arrow = None;
                 if self.inside_area(index) {

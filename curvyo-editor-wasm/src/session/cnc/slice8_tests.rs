@@ -52,10 +52,84 @@ fn c98_the_head_ring_stands_at_the_work_position() {
 fn x0k2_the_entry_ring_shows_on_a_cnc_page_and_hides_the_play_head() {
     let (mut s, _) = own_page();
     assert!(!s.frame_head_shown());
-    assert!(s.set_focus_ring(50.0, 100.0));
+    assert!(s.set_entry_ring(50.0, 100.0, false));
     assert!(s.frame_head_shown());
-    assert!(s.clear_focus_ring());
+    assert!(s.clear_entry_ring());
+    assert!(!s.clear_entry_ring());
     assert!(!s.frame_head_shown());
+}
+
+#[test]
+fn x0k2_slice5_the_entry_ring_is_its_own_and_the_focus_ring_leaves_it_alone() {
+    let (mut s, _) = own_page();
+    let view = curvyo_document_core::ViewTransform::identity();
+    assert!(s.set_entry_ring(50.0, 100.0, false));
+    assert!(s.set_focus_ring(20.0, 30.0));
+    let both = s.frame_head_overlay(view).unwrap().triangles.len();
+    assert!(s.clear_focus_ring());
+    let ring_only = s.frame_head_overlay(view).unwrap().triangles.len();
+    assert!(ring_only > 0 && both > ring_only, "{both} {ring_only}");
+    assert!(s.frame_head_shown(), "the entry ring stays");
+    assert!(s.clear_entry_ring());
+    assert!(s.frame_head_overlay(view).is_none());
+}
+
+#[test]
+fn x0k2_slice5_place_job_points_is_the_placement_of_the_rings() {
+    let (mut s, _) = own_page();
+    let placed = s.place_job_points(&[[50.0, 100.0], [10.0, 20.0]]);
+    let one = s.job_point_place(50.0, 100.0).unwrap();
+    assert_eq!(placed[0], Some([one.x, one.y]));
+    assert!(placed[1].is_some());
+    // The ring stands at the first point, and its screen centre is the view's image of it.
+    assert!(s.set_entry_ring(50.0, 100.0, true));
+    let (sx, sy) = s.view().document_to_screen(one);
+    assert_eq!(s.entry_ring_screen(), Some([sx, sy]));
+    assert!(s.clear_entry_ring());
+    assert_eq!(s.entry_ring_screen(), None);
+}
+
+#[test]
+fn x0k2_slice5_a_page_that_cannot_place_shows_no_ring_and_no_point() {
+    // No page placement off a mapped page: an empty session has neither.
+    let mut s = Session::new(161_802);
+    assert!(!s.set_entry_ring(1.0, 2.0, false));
+    assert_eq!(s.place_job_points(&[[1.0, 2.0]]), vec![None]);
+    assert!(!s.frame_head_shown());
+}
+
+#[test]
+fn x0k2_slice5_the_hot_entry_ring_is_drawn_in_the_accent() {
+    let (mut s, _) = own_page();
+    let view = curvyo_document_core::ViewTransform::identity();
+    let colours = |s: &Session| {
+        let mut all: Vec<_> = s
+            .frame_head_overlay(view)
+            .unwrap()
+            .triangles
+            .iter()
+            .map(|v| v.color)
+            .collect();
+        all.dedup();
+        all
+    };
+    assert!(s.set_entry_ring(50.0, 100.0, false));
+    let ink = colours(&s);
+    assert!(s.set_entry_ring(50.0, 100.0, true));
+    let hot = colours(&s);
+    assert_ne!(ink, hot, "the accent replaces the ink");
+    assert_eq!(ink.len(), hot.len());
+}
+
+#[test]
+fn x0k2_a_reference_marker_stands_at_the_work_position_of_a_cnc_page() {
+    let (mut s, _) = own_page();
+    assert!(s.set_job_reference_markers(&[[50.0, 100.0]], None));
+    let place = s.cnc_frame_head_place(50.0, 100.0).unwrap();
+    assert_eq!(s.job_point_place(50.0, 100.0), Some(place));
+    let view = curvyo_document_core::ViewTransform::identity();
+    assert!(s.frame_head_overlay(view).is_some());
+    assert!(s.clear_job_reference_markers());
 }
 
 #[test]
@@ -100,4 +174,26 @@ fn c102_send_is_greyed_by_the_pairing_as_on_a_laser_page() {
     // The connector's mode stays the cause before the pairing's.
     s.set_send_controller("gcode", "laser");
     assert_eq!(group(&s)["send"]["cause"], "format_not_spoken");
+}
+
+#[test]
+fn x0k2_slice5_set_entry_ring_says_whether_what_shows_changed_and_clears_on_an_unplaceable_page() {
+    let (mut s, _) = own_page();
+    assert!(s.set_entry_ring(50.0, 100.0, false), "a ring appears");
+    assert!(
+        !s.set_entry_ring(50.0, 100.0, false),
+        "the same ring is no change"
+    );
+    assert!(s.set_entry_ring(50.0, 100.0, true), "hot is a change");
+    let other = s.add_page();
+    assert!(s.activate_page(&other));
+    assert!(
+        s.set_entry_ring(50.0, 100.0, true),
+        "the page cannot place it: the ring that showed leaves, which is a change"
+    );
+    assert_eq!(s.entry_ring_screen(), None);
+    assert!(
+        !s.set_entry_ring(50.0, 100.0, true),
+        "nothing left to clear"
+    );
 }

@@ -92,6 +92,8 @@ pub(in crate::session) struct CncJobView {
     pub(in crate::session) into_bed: Vec<(usize, f64)>,
     /// List operations with a cutting move outside the stock (criterion 127).
     pub(in crate::session) outside_stock: Vec<usize>,
+    /// What the page's reference marks came to (`specs/x0k2-continue-job` criterion 39).
+    pub(in crate::session) marks: super::reference_marks::MarksFacts,
 }
 
 impl CncJobView {
@@ -285,6 +287,7 @@ impl Session {
                 self.cnc_run_from_cache(page, (&operations, &list_index, &unit_at), &mut placed)
             }
         };
+        let (run, marks) = self.cnc_marked(page, run, &operations, source);
         let CncRun {
             job,
             total,
@@ -295,11 +298,10 @@ impl Session {
         let to_list =
             |ops: Vec<usize>| first_each(ops.into_iter().map(|i| list_index[i]).collect(), |l| *l);
         let (into_bed, outside_stock) = stock_checks(page, &operations, &list_index, &job);
-        let into_bed = first_each(into_bed, |b| b.0);
-        let outside_stock = first_each(outside_stock, |l| *l);
         CncJobView {
-            into_bed,
-            outside_stock,
+            marks,
+            into_bed: first_each(into_bed, |b| b.0),
+            outside_stock: first_each(outside_stock, |l| *l),
             kinds: operations.iter().map(|op| op.settings.kind).collect(),
             tool_ids: operations.iter().map(|op| op.tool.id.clone()).collect(),
             item_nodes,
