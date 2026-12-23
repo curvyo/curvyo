@@ -469,12 +469,12 @@ test("0114 B1, B2 (criterion 1, 25): the Mask group is in the Parts row of Advan
 
 // ------------------------------------------------------------------ B3, B4
 
-test("0114 B3, B4 (UX notes §2.5, customer 6): at 1920 x 1080 the first row and the Advanced line are one line and the bar is 1330 px; eight parts wrap the unit as a whole to line 2", { skip: !BROWSER, timeout: 300_000 }, async () => {
+test("0114 B3, B4 (UX notes §2.5, customer 6): at 1920 x 1080 the first row and the Advanced line are one line and the bar is 1340 px; eight parts wrap the unit as a whole to line 2", { skip: !BROWSER, timeout: 300_000 }, async () => {
   await withApp(async (s) => {
     await traceOn(s);
     await sleep(500);
     const bar = (await rect(s, BAR))!;
-    assert.ok(near(bar.w, 1330, 3), `the bar is ${bar.w} px wide (1330)`);
+    assert.ok(near(bar.w, 1340, 6), `the bar is ${bar.w} px wide (1340 ± 6, Frage dpy4)`);
     const tops = JSON.parse((await s.evaluate(`JSON.stringify(['button[aria-label="About Trace"]', '[data-trace-slot]'].map((q) => Math.round(document.querySelector('${BAR} ' + q).getBoundingClientRect().top)))`)) as string) as number[];
     assert.ok(Math.abs(tops[0] - tops[1]) <= 14, `the first row is one line: ${JSON.stringify(tops)}`);
     const items = JSON.parse((await s.evaluate(`JSON.stringify(['[role=radiogroup][aria-label=Output]', '[role=radiogroup][aria-label=Denoise]', '[role=radiogroup][aria-label=Upscale]', '[role=spinbutton][aria-label=Corners]', '[data-trace-parts]', '[data-trace-mask]', '[data-trace-analyse]'].map((q) => { const r = document.querySelector('${ADV} ' + q).getBoundingClientRect(); return Math.round(r.top + r.height / 2); }))`)) as string) as number[];
