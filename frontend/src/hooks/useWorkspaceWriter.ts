@@ -11,6 +11,7 @@ import { type DocumentPlace, parsePlace } from "@/lib/sharedTree";
 import { answerBytes } from "@/lib/binaryArgs";
 import { type SweepFiles, sweepUnsent, writeStoredMarks } from "@/lib/unsentSweep";
 import { openTarget } from "@/lib/openTarget";
+import { SNAPSHOT_RETRY_MS, type SnapshotEntry, snapshotFiles } from "@/lib/snapshotFiles";
 import { settled } from "@/lib/workspaceResume";
 import { reportWritten } from "@/lib/writtenReport";
 import { invoke } from "@/platform/host";
@@ -70,6 +71,8 @@ export function useWorkspaceWriter(
   const writerRef = useRef<BackgroundWriterLink | null>(null);
   /** A workspace snapshot being built from the files. */
   const buildingRef = useRef(false);
+  /** A refused snapshot build (a listed file missing) tries again from this time (Unix ms). */
+  const snapshotRetryAtRef = useRef(0);
   /** A sweep pass on the write chain, and when the last one started (ms). */
   const sweepingRef = useRef(false);
   const sweptAtRef = useRef(0);
@@ -179,13 +182,13 @@ export function useWorkspaceWriter(
       const ticket = openTarget.ticket();
       buildingRef.current = true;
       try {
-        const files: [string, Uint8Array][] = [];
-        for (const entry of JSON.parse(wanted) as { document: string; path?: string[]; deleted?: boolean }[]) {
-          const place: DocumentPlace = entry.path ? { kind: "file", path: entry.path } : { kind: "deleted" };
-          const bytes = await readPlace(place, entry.document);
-          if (bytes) {
-            files.push([entry.document, bytes]);
-          }
+        const files = await snapshotFiles(JSON.parse(wanted) as SnapshotEntry[], (entry) =>
+          readPlace(entry.path ? { kind: "file", path: entry.path } : { kind: "deleted" }, entry.document),
+        );
+        if (!files) {
+          // A listed file is missing: no snapshot, which would drop that document (must 3).
+          snapshotRetryAtRef.current = Date.now() + SNAPSHOT_RETRY_MS;
+          return;
         }
         const current = getSession();
         // The maker opened another document meanwhile: the set changed; the next tick builds anew.
@@ -248,7 +251,7 @@ export function useWorkspaceWriter(
     (session: WasmSession) => {
       feedWriter(session);
       sweep(session);
-      if (!buildingRef.current && session.workspace_snapshot_ready() >= 0) {
+      if (!buildingRef.current && Date.now() >= snapshotRetryAtRef.current && session.workspace_snapshot_ready() >= 0) {
         void buildSnapshot(session);
       }
     },

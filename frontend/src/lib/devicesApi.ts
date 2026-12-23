@@ -126,6 +126,8 @@ export interface DevicesView {
   frozen?: boolean;
   count: string;
   workspaces: GroupWorkspace[];
+  /** "Keep a recent list" of the group (`specs/yccg-cloud` c3); absent before the module has it. */
+  keepRecent?: boolean;
   /** The states that replace line 2 of a workspace row, by workspace id (`specs/yccg-cloud` c1). */
   rowStates?: Record<string, { text: string; opens: boolean }>;
   /** The full lines of 7.2 by workspace id: from 90 percent of the room's quota, and a refused write. */

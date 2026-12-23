@@ -97,3 +97,13 @@ export function rememberAnnounced(id: string): void {
 export function forgetAnnouncements(): void {
   announced.clear();
 }
+
+/** The group's refusal on a page on another site than the cloud's (the Pages demo, criterion 59 d,
+ * ux-notes 21.6): it cannot sign in, so a login refusal reads `otherSiteLine` ("Link your devices
+ * to your account at cloud.lan."), never "Sign in". Other refusals are unchanged. */
+export function onOtherSite(access: AccessView | null | undefined, otherSite: boolean, otherSiteLine: string): AccessView | null {
+  if (!access) {
+    return null;
+  }
+  return otherSite && access.kind === "login-required" ? { ...access, line: otherSiteLine, signInAgain: false } : access;
+}

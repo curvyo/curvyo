@@ -219,8 +219,9 @@ interface ProjectDeps {
    * (`specs/0169` criterion 4). */
   localJob?: LocalJobApi;
   /** The bytes of a Save were written and the project marked saved: a workspace document writes
-   * its registers into the workspace list (`specs/yccg-cloud` c1 criterion 45b). */
-  onSaved?: (bytes: Uint8Array) => void;
+   * its registers into the workspace list (`specs/yccg-cloud` c1 criterion 45b), with the
+   * container's `thumbnail.png` the save joined in (`null`: none; c2 criterion 46). */
+  onSaved?: (bytes: Uint8Array, thumbnail: Uint8Array | null) => void;
   /** Discard's action ran: a cloud document it did not leave is opened again from its file, so
    * its discarded edits leave the canvas too (`specs/yccg-cloud` c1 fix round 11, N42). */
   afterDiscard?: () => Promise<void> | void;
@@ -816,6 +817,8 @@ export function useProject(deps: ProjectDeps): ProjectApi {
         // (c1 fix round 12, N47).
         const session = editor.getSession();
         const replaces = !saveAs && infoRef.current.path !== null && session?.is_workspace_document() === true;
+        // The container's `thumbnail.png` as joined: its sealed blob goes to the cloud (c2, 46).
+        let thumbnail: Uint8Array | null = null;
         const bytes = await joinedPack({
           read: () =>
             replaces ? invoke<ArrayBuffer>("read_saved_project").then(answerBytes, () => null) : Promise.resolve(null),
@@ -824,7 +827,8 @@ export function useProject(deps: ProjectDeps): ProjectApi {
             const packed = editor.packProject();
             // The thumbnail and the page pictures of the library are joined in one pass by the
             // wasm (`specs/0095` criterion 6, `specs/0137` criterion 2); the host writes the bytes.
-            return editor.withPagePictures(packed, await editor.renderThumbnail());
+            thumbnail = await editor.renderThumbnail();
+            return editor.withPagePictures(packed, thumbnail);
           },
         }).catch(() => null);
         if (!bytes) {
@@ -851,7 +855,7 @@ export function useProject(deps: ProjectDeps): ProjectApi {
           return outcome;
         }
         editor.markSaved();
-        depsRef.current.onSaved?.(bytes);
+        depsRef.current.onSaved?.(bytes, thumbnail);
         refreshDirty();
         // A Save writes the same file: a workspace document keeps its place in the tree (its
         // title), so the tree still knows it is open; Save as names the new file.

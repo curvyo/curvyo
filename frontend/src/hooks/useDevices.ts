@@ -4,6 +4,7 @@
 // `useSyncedWorkspaces`. Every rule and word is Rust's; this carries bytes, time, entropy and keys
 // across.
 
+import { BROWSER_CAP, bytes, effectiveCap } from "@/lib/storeEviction";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { CollaborationApi } from "@/hooks/useCollaboration";
@@ -277,6 +278,9 @@ export function useDevices(
     summary: (id, json) => {
       groupRef.current?.write_summary(id, json, Date.now());
     },
+    recentOpening: (json) => {
+      groupRef.current?.record_recent_opening(json, Date.now());
+    },
     adopted: (id) => {
       recordRef.current.folders = { ...recordRef.current.folders, [id]: "browser" };
       foldersDirtyRef.current = true;
@@ -491,7 +495,9 @@ export function useDevices(
       const { used, quota } = await measure();
       // The words are Rust's: the module may still be loading at the first measure.
       await wasmReady();
-      setStorageLine(devices_browser_storage(used, quota, JSON.stringify(await workspaceNames().catch(() => []))));
+      // The second number is the cap, or the browser's own quota where that is smaller (criterion 52 a).
+      const cap = effectiveCap(BROWSER_CAP, quota > 0 ? bytes(quota) : null);
+      setStorageLine(devices_browser_storage(used, cap, JSON.stringify(await workspaceNames().catch(() => []))));
     };
     void refresh();
     const timer = window.setInterval(() => void refresh(), 10_000);

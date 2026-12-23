@@ -1,5 +1,5 @@
 import { CloudUpload, Folder, FolderOpen, FolderPlus } from "lucide-react";
-import { type KeyboardEvent, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useRef, useState } from "react";
 
 import { NewWorkspaceForm } from "@/components/panel/NewWorkspaceForm";
 import { SaveToCloudForm } from "@/components/panel/SaveToCloudForm";
@@ -12,7 +12,7 @@ import type { NewWorkspaceApi } from "@/hooks/useNewWorkspace";
 import type { SaveToCloudApi } from "@/hooks/useSaveToCloud";
 import { keepPlace } from "@/lib/keepPlace";
 import { moveTarget, tabStop, typeAheadTarget, typedWord } from "@/lib/listKeys";
-import { cloud_list_text } from "@/wasm-bindings/curvyo_editor_wasm.js";
+import { cloud_list_text, cloud_recent_text } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 /** One cloud's section of the File tab (`specs/yccg-cloud` `ux-notes.md` 18.2 and 18.3): the
  * heading with New workspace (browser), the state and full lines, Save to cloud... and the list
@@ -24,8 +24,15 @@ export function CloudSection({
   newWorkspace,
   saveToCloud,
   onOpen,
+  failure = "",
+  recent,
 }: {
+  /** The section's Recent (`specs/yccg-cloud` c3, ux-notes 21.1), drawn above the workspace list
+   * with a way to move the keyboard into that list; absent when Recent shows nothing. */
+  recent?: (focusWorkspaces: () => void) => ReactNode;
   section: CloudSectionView;
+  /** A workspace whose list could not be fetched (20.2), "" when none. */
+  failure?: string;
   browser: boolean;
   projectName: string;
   newWorkspace: NewWorkspaceApi;
@@ -139,6 +146,10 @@ export function CloudSection({
         </Tooltip>
       ) : null}
       {saving ? <SaveToCloudForm api={saveToCloud} cloud={section.shown} project={projectName} rows={section.pick} /> : null}
+      {recent ? recent(() => focusRow(Math.max(stop, 0))) : null}
+      {recent && section.rows.length > 0 ? (
+        <p className="mt-3 text-xs font-semibold text-[var(--toolbar-icon)]">{cloud_recent_text("workspaces-caption")}</p>
+      ) : null}
       {section.rows.length > 0 ? (
         <ul ref={list} role="listbox" aria-label={section.name} className="mt-2 flex flex-col">
           {section.rows.map((row, index) => (
@@ -149,11 +160,12 @@ export function CloudSection({
               aria-label={row.label}
               aria-disabled={row.greyed !== "" || undefined}
               aria-description={row.greyed !== "" ? row.greyed : undefined}
+              aria-busy={row.busy || undefined}
               tabIndex={index === stop ? 0 : -1}
               onFocus={() => setFocused(row.id)}
               className={`flex h-11 cursor-default items-center gap-2 rounded-[5px] px-1 outline-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:h-12 ${
                 row.open ? "bg-[color-mix(in_srgb,var(--editor-accent)_14%,transparent)]" : "hover:bg-[var(--editor-accent-hover)]"
-              }`}
+              } ${row.greyed !== "" ? "opacity-40" : ""}`}
               onClick={(event) => {
                 if (!row.openable) return;
                 hold(event.currentTarget);
@@ -184,6 +196,7 @@ export function CloudSection({
           ))}
         </ul>
       ) : null}
+      {failure !== "" ? <AlertLine className="mt-1">{failure}</AlertLine> : null}
     </section>
   );
 }

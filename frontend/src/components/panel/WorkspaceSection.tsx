@@ -1,5 +1,5 @@
 import { treeMayTakeFocus } from "@/lib/openFocus";
-import { Check, FilePlus, Folder, FolderOpen, FolderPlus, History, Trash2, Undo2, X } from "lucide-react";
+import { Check, FilePlus, Folder, FolderOpen, FolderPlus, HardDriveDownload, History, Trash2, Undo2, X } from "lucide-react";
 import { GLYPH } from "@/components/ui/looks";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -7,9 +7,11 @@ import { WorkspaceDeleted } from "@/components/panel/WorkspaceDeleted";
 import { WorkspaceNameField } from "@/components/panel/WorkspaceNameField";
 import { WorkspaceTree } from "@/components/panel/WorkspaceTree";
 import { Tooltip } from "@/components/ui/tooltip";
-import type { WorkspaceApi, WorkspaceSlot } from "@/hooks/useWorkspace";
+import type { CloudOpenApi } from "@/hooks/useCloudOpen";
+import type { KeepOnDeviceApi } from "@/hooks/useKeepOnDevice";
+import type { ThumbnailState, WorkspaceApi, WorkspaceSlot } from "@/hooks/useWorkspace";
 import { type RecentWorkspaceData, type WorkspaceRowData, targetFolder } from "@/lib/workspaceRows";
-import { devices_removed_alert, workspace_tree_words_json } from "@/wasm-bindings/curvyo_editor_wasm.js";
+import { cloud_open_word, devices_removed_alert, workspace_tree_words_json } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { Button } from "@/components/ui/button";
 import { isTauri } from "@/platform/host";
 import { AlertLine } from "@/components/ui/notice";
@@ -41,6 +43,12 @@ interface WorkspaceSectionProps {
   devicesRemoved?: () => void;
   /** After a mouse press the keyboard goes back to the canvas. */
   onReturnFocus: () => void;
+  /** Browser: documents not on this device (`specs/yccg-cloud` 20.2). */
+  cloud?: CloudOpenApi;
+  /** Browser: the cloud's thumbnails of the document rows (20.5). */
+  cloudThumbnails?: ReadonlyMap<string, ThumbnailState>;
+  /** Browser: Keep on this device (20.4). */
+  keep?: KeepOnDeviceApi;
 }
 
 /**
@@ -49,7 +57,7 @@ interface WorkspaceSectionProps {
  * empty state with Open workspace… and the recent workspaces, the tree, the inline name field of a
  * new entry and the action slot. Desktop only.
  */
-export function WorkspaceSection({ workspace, sharedLine, documentLine, devicesRemoved, onReturnFocus }: WorkspaceSectionProps) {
+export function WorkspaceSection({ workspace, sharedLine, documentLine, devicesRemoved, onReturnFocus, cloud, cloudThumbnails, keep }: WorkspaceSectionProps) {
   const [focusedRow, setFocusedRow] = useState<WorkspaceRowData | null>(null);
   const rootDrop = useRef<HTMLParagraphElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
@@ -96,10 +104,6 @@ export function WorkspaceSection({ workspace, sharedLine, documentLine, devicesR
             <p ref={rootDrop} title={workspace.name} className="truncate text-sm text-[var(--toolbar-icon)]">
               {workspace.name}
             </p>
-            <p role="status" className="truncate text-xs text-[var(--panel-muted-fg)]">
-              {sharedLine ?? workspace.view.header}
-            </p>
-            {documentLine ? <p className="truncate text-xs text-[var(--panel-muted-fg)]">{documentLine}</p> : null}
           </div>
         ) : (
           <p className="flex-1 text-sm font-semibold text-[var(--toolbar-icon)]">Workspace</p>
@@ -118,12 +122,37 @@ export function WorkspaceSection({ workspace, sharedLine, documentLine, devicesR
                 <History {...GLYPH} aria-hidden />
               </HeaderButton>
             ) : null}
+            {keep?.shown ? (
+              <HeaderButton
+                label={cloud_open_word("keep-on-device")}
+                pressed={keep.pressed}
+                greyed={keep.greyed}
+                onPress={(mouse) => {
+                  keep.toggle();
+                  if (mouse) {
+                    onReturnFocus();
+                  }
+                }}
+              >
+                <HardDriveDownload {...GLYPH} aria-hidden />
+              </HeaderButton>
+            ) : null}
             <HeaderButton label="Close workspace" onPress={() => workspace.close(focusTree)}>
               <X {...GLYPH} aria-hidden />
             </HeaderButton>
           </>
         ) : null}
       </div>
+      {workspace.open ? (
+        // The state lines take the panel's full width under the name row, so the header
+        // buttons never cut them (UX review of c2/c3, S11).
+        <div className="min-w-0">
+          <p role="status" title={sharedLine ?? workspace.view.header} className="truncate text-xs text-[var(--panel-muted-fg)]">
+            {sharedLine ?? workspace.view.header}
+          </p>
+          {documentLine ? <p className="truncate text-xs text-[var(--panel-muted-fg)]">{documentLine}</p> : null}
+        </div>
+      ) : null}
       {!workspace.open ? (
         <div className="mt-2 flex flex-col">
           <Button icon={FolderOpen}
@@ -185,6 +214,8 @@ Open workspace…
             onFocusRow={onFocusRow}
             onReturnFocus={onReturnFocus}
             rootDropRef={rootDrop}
+            cloud={cloud}
+            cloudThumbnails={cloudThumbnails}
           />
           <ActionSlot workspace={workspace} slot={workspace.slot} refocus={focusTree} />
           {sharedLine ? <WorkspaceDeleted workspace={workspace} emptyText={words().noDeleted} /> : null}
@@ -197,19 +228,37 @@ Open workspace…
 function HeaderButton({
   label,
   pressed,
+  greyed,
   onPress,
   children,
   ...rest
 }: {
   label: string;
   pressed?: boolean;
-  onPress: () => void;
+  /** Why it does nothing now, as its tooltip and description; "" or absent when it acts. */
+  greyed?: string;
+  /** `mouse` is true for a pointer press (the keyboard then goes back to the canvas). */
+  onPress: (mouse: boolean) => void;
   children: React.ReactNode;
   "data-ws-new"?: string;
 }) {
+  const grey = greyed ?? "";
   return (
-    <Tooltip side="left" content={label}>
-      <button type="button" aria-label={label} aria-pressed={pressed} onClick={onPress} className={ICON} {...rest}>
+    <Tooltip side="left" content={grey !== "" ? grey : label}>
+      <button
+        type="button"
+        aria-label={label}
+        aria-pressed={pressed}
+        aria-disabled={grey !== "" || undefined}
+        aria-description={grey !== "" ? grey : undefined}
+        onClick={(event) => {
+          if (grey === "") {
+            onPress(event.detail > 0);
+          }
+        }}
+        className={`${ICON} aria-disabled:opacity-40`}
+        {...rest}
+      >
         {children}
       </button>
     </Tooltip>

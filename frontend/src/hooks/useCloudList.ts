@@ -25,17 +25,26 @@ import {
   sections as sectionsFor,
   unlisted,
 } from "@/lib/cloudList";
+import { copyMarks } from "@/lib/cloudRowHere";
+import { type RecentRow, parseRecentRows } from "@/lib/cloudRecent";
+import { backgroundWorkspaces } from "@/lib/backgroundWorkspace";
 import { noGroupReason } from "@/lib/startHere";
+import type { ListFetchApi } from "@/hooks/useListFetch";
+import { copiesOf } from "@/platform/browserStreams";
 import { wasmLoaded } from "@/lib/wasmState";
 import { invoke, isTauri } from "@/platform/host";
 import {
+  type WasmSession,
   cloud_list_marker_server,
   cloud_list_row,
   cloud_list_section_name,
   cloud_list_text,
+  cloud_not_here_reason,
+  cloud_open_word,
   devices_browser_text,
   devices_text,
   server_shown,
+  workspace_tree_words_json,
 } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 /** One workspace row with its words (`cloud_list_row`). */
@@ -46,6 +55,10 @@ export interface RowView extends CloudRow {
   label: string;
   /** Why a press does nothing, shown as the tooltip; "" when it opens. */
   greyed: string;
+  /** Browser: its list is being fetched (`aria-busy`, line 2 "Receiving..."). */
+  busy: boolean;
+  /** Browser: its list is in this browser's storage (a press opens it at once). */
+  listHere: boolean;
 }
 
 export interface CloudSectionView {
@@ -63,6 +76,8 @@ export interface CloudSectionView {
   save: { shown: boolean; reason: string };
   pick: PickRow[];
   pickDefault: string | null;
+  /** The cloud's Recent of this section (`specs/yccg-cloud` c3, ux-notes 21.1); empty hides it. */
+  recent: RecentRow[];
 }
 
 export interface CloudListApi {
@@ -84,6 +99,58 @@ export interface CloudListDeps {
   /** "Press Start in this browser ..." or "Press Restore my devices ..." while the Account block
    * shows that control, else `""`. */
   startFirst: string;
+  /** Browser: the list fetch of a pressed workspace row (`specs/yccg-cloud` 20.2). */
+  listFetch?: ListFetchApi;
+  /** The open document's session: its held list names Recent's rows (c3, ux-notes 21.1). */
+  openSession?: () => WasmSession | null;
+}
+
+/** The workspace lists this page holds, as `recent_rows_json` reads them: the open session's and
+ * every live background workspace's (a held list's name wins, and a document it lacks is not
+ * shown, ux-notes 21.1). */
+function heldPaths(open: WasmSession | null): string {
+  const lists = new Map<string, string>();
+  const sessions = [open, ...[...backgroundWorkspaces().values()].filter((r) => r.live).map((r) => r.session)];
+  for (const session of sessions) {
+    const json = session?.workspace_recent_paths_json() ?? "";
+    if (json === "") {
+      continue;
+    }
+    const workspace = (JSON.parse(json) as { workspace: string }).workspace;
+    if (!lists.has(workspace)) {
+      lists.set(workspace, json);
+    }
+  }
+  return `[${[...lists.values()].join(",")}]`;
+}
+
+type Copies = ReadonlyMap<string, { listHere: boolean; kept: boolean; documentsHere: number }>;
+
+/** What this browser holds of each listed workspace, read again every few seconds and when the
+ * list or the open workspace changes (`specs/yccg-cloud` 20.3, 20.4). */
+function useCopies(listedKey: string, openName: string): Copies {
+  const [copies, setCopies] = useState<Copies>(new Map());
+  useEffect(() => {
+    if (isTauri) {
+      return undefined;
+    }
+    let cancelled = false;
+    const read = () =>
+      void copiesOf(listedKey.split(",").filter((id) => id !== ""))
+        .then((next) => {
+          if (!cancelled) {
+            setCopies(next);
+          }
+        })
+        .catch(() => undefined);
+    read();
+    const timer = window.setInterval(read, 3_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [listedKey, openName]);
+  return copies;
 }
 
 /** Whether a cloud is configured at all: a group, or a Server of the page (criterion 62); on the
@@ -162,6 +229,33 @@ function useStoredWorkspaces(listedKey: string, openName: string): { stored: Sto
   return { stored, ended };
 }
 
+/** The receiving word of 0095's tree, read on first use (the module loads after this file). */
+let receivingWord = "";
+
+/** A browser row's marks about this device's copy (`lib/cloudRowHere.ts`). */
+function browserMarks(row: CloudRow, copy: { listHere: boolean; kept: boolean; documentsHere: number } | undefined, stateWord: string, listFetch: ListFetchApi | undefined) {
+  if (row.place === "device-only") {
+    return null;
+  }
+  receivingWord ||= (JSON.parse(workspace_tree_words_json()) as { receiving: string }).receiving;
+  const documents = row.summaryJson === "" ? null : ((JSON.parse(row.summaryJson) as { documents?: number | null }).documents ?? null);
+  return copyMarks(
+    {
+      listHere: copy?.listHere ?? false,
+      documentsHere: copy?.documentsHere ?? 0,
+      documents,
+      kept: copy?.kept ?? false,
+      receiving: listFetch?.receiving(row.id) ?? false,
+      reachable: stateWord === "",
+    },
+    {
+      receiving: receivingWord,
+      notAvailableOffline: cloud_open_word("not-available-offline"),
+      notHereReason: cloud_not_here_reason(row.name),
+    },
+  );
+}
+
 export function useCloudList(deps: CloudListDeps): CloudListApi {
   const { devices, workspace, collab } = deps;
   const view = devices.view;
@@ -170,6 +264,7 @@ export function useCloudList(deps: CloudListDeps): CloudListApi {
   const loaded = wasmLoaded();
   const listedIds = view ? view.workspaces.filter((w) => w.on && !w.left).map((w) => w.id).join(",") : "";
   const { stored, ended } = useStoredWorkspaces(listedIds, workspace.name);
+  const copies = useCopies(listedIds, workspace.name);
 
   // The browser selects the workspace the switch opened, the one the section's header names
   // (`lib/workspaceSwitch.ts`, c1 UX pass 4 N18); the desktop the one its link names.
@@ -207,26 +302,35 @@ export function useCloudList(deps: CloudListDeps): CloudListApi {
   const otherTab = devices.tabReason !== "";
   const otherTabText = otherTab ? devices_browser_text("other-tab") : "";
 
+  // Recent is the group's (criterion 49): none in no group, while off, or on a removed device.
+  const groupNow = devices.cloud.group();
+  const keepsRecent = groupNow !== null && view !== null && view !== undefined && !view.removed && view.keepRecent !== false;
+  const heldLists = keepsRecent ? heldPaths(deps.openSession?.() ?? null) : "[]";
+
   const sectionViews = list.map((section): CloudSectionView => {
     const rows = allRows
       .filter((row) => row.server === section.server)
       .map((row): RowView => {
-        const words = JSON.parse(cloud_list_row(row.name, row.summaryJson, row.place, row.sharedWith, now, offset)) as {
+        const marks = isTauri ? null : browserMarks(row, copies.get(row.id), view?.stateWord ?? "", deps.listFetch);
+        const words = JSON.parse(cloud_list_row(row.name, row.summaryJson, row.place, row.sharedWith, marks?.here ?? "", now, offset)) as {
           count: string;
           line: string;
           tooltip: string;
           name: string;
         };
         // A tab without the device lock opens no group workspace (c1 review R3).
-        const grey = otherTab ? lockedRowReason(row, otherTabText) : "";
+        const locked = otherTab ? lockedRowReason(row, otherTabText) : "";
+        const grey = locked !== "" ? locked : (marks?.greyed ?? "");
         return {
           ...row,
           openable: row.openable && grey === "",
           greyed: grey,
           count: words.count,
-          line: words.line,
+          line: marks?.line || words.line,
           tooltip: grey === "" ? words.tooltip : grey,
           label: words.name,
+          busy: marks?.busy ?? false,
+          listHere: copies.get(row.id)?.listHere ?? false,
         };
       });
     const pick: PickRow[] = pickRows(
@@ -267,6 +371,17 @@ export function useCloudList(deps: CloudListDeps): CloudListApi {
       }),
       pick,
       pickDefault: defaultPick(pick),
+      recent:
+        keepsRecent && groupNow
+          ? parseRecentRows(
+              groupNow.recent_rows_json(
+                JSON.stringify(rows.filter((row) => row.place !== "device-only").map((row) => ({ id: row.id, name: row.name }))),
+                heldLists,
+                Date.now(),
+                offset,
+              ),
+            )
+          : [],
     };
   });
 

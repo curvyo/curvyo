@@ -48,3 +48,21 @@ export async function renderPageThumbnail(current: () => WasmSession | null): Pr
   const blob = await new Promise<Blob | null>((resolve) => made.canvas.toBlob(resolve, "image/png"));
   return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
 }
+
+/** The cloud's smaller thumbnail (`specs/yccg-cloud` criterion 46 a, ADR 17n3 note 2026-12-22
+ * decision 3): the same picture drawn at 80 x 56 and encoded as PNG, for a `thumbnail.png` over
+ * 16 KiB; `null` when it cannot be drawn. */
+export async function shrinkThumbnail(png: Uint8Array): Promise<Uint8Array | null> {
+  const canvas = document.createElement("canvas");
+  canvas.width = WIDTH / 2;
+  canvas.height = HEIGHT / 2;
+  const context = canvas.getContext("2d");
+  if (!context) {
+    return null;
+  }
+  const bitmap = await createImageBitmap(new Blob([png.slice().buffer], { type: "image/png" }));
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+}

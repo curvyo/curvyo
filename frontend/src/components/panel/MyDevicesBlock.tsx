@@ -10,6 +10,7 @@ import { EntryField } from "@/components/panel/EntryField";
 import { DecisionRow, PickWorkspaces } from "@/components/panel/DeviceChoices";
 import { CloudLineView } from "@/components/panel/CloudOriginParts";
 import { BackupLines, KeyBackupRow, PlainRestoreForm } from "@/components/panel/KeyBackupBlock";
+import { KeepRecentToggle } from "@/components/panel/CloudRecent";
 import { RecoveryCodeButton, RecoveryCodeForm, RecoveryCodeRows } from "@/components/panel/RecoveryCodeBlock";
 import { PartlyArrived, RestoreFormView, RestoreOpener } from "@/components/panel/RestoreForm";
 import { OpenerBlock } from "@/components/panel/PairingBlocks";
@@ -35,7 +36,9 @@ import { noGroupReason } from "@/lib/startHere";
 import type { CloudLine } from "@/lib/cloudLine";
 import { type KeyBackupApi, useKeyBackup } from "@/hooks/useKeyBackup";
 import { wasmLoaded } from "@/lib/editorSession";
+import { onOtherSite } from "@/lib/cloudAccess";
 import {
+  cloud_login_required_other_site,
   devices_browser_text,
   devices_removed_alert,
   devices_text,
@@ -44,6 +47,7 @@ import {
   library_word,
   membership_word,
   recovery_code_text,
+  server_shown,
   sharing_word,
 } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { Button } from "@/components/ui/button";
@@ -80,6 +84,8 @@ interface MyDevicesBlockProps {
   startFirst?: string;
   /** Leave my devices' accessible description, set after a lost founding (17.7), else empty. */
   leaveDescription?: string;
+  /** A page on another site than the cloud's (the Pages demo, criterion 59 d): it cannot sign in. */
+  otherSite?: boolean;
 }
 
 const GLYPH = { size: 16, strokeWidth: 1.5, absoluteStrokeWidth: true, "aria-hidden": true } as const;
@@ -310,6 +316,7 @@ export function MyDevicesBlock({
   startFirst = "",
   leaveDescription = "",
   sessionNeeded = false,
+  otherSite = false,
 }: MyDevicesBlockProps) {
   const ownBackup = useKeyBackup(lifted ? undefined : given);
   const backup = lifted ?? ownBackup;
@@ -574,6 +581,17 @@ export function MyDevicesBlock({
         )}
       </ul>
       {paired && devices.recovery ? <RecoveryCodeRows recovery={devices.recovery} removable={offered.remove} /> : null}
+      {paired && !view.removed && view.keepRecent !== undefined && devices.cloud.server !== "" ? (
+        // "Keep a recent list" (`specs/yccg-cloud` c3, ux-notes 21.5): the group's one switch.
+        <KeepRecentToggle
+          on={view.keepRecent}
+          greyed={devices.tabReason}
+          onChange={(on) => {
+            devices.cloud.group()?.set_keep_recent(on, Date.now());
+          }}
+          onReturnFocus={onReturnFocus}
+        />
+      ) : null}
       {devices.restore?.joinedStatus ? (
         <span role="status" aria-live="polite" className="sr-only">
           {devices.restore.joinedStatus}
@@ -601,11 +619,15 @@ export function MyDevicesBlock({
       {view ? (
         <>
           <AccessAlert
-            access={accessAlertShown(openerBlock) ? view.access : null}
+            access={
+              accessAlertShown(openerBlock)
+                ? onOtherSite(view.access, otherSite, wasmLoaded() ? cloud_login_required_other_site(server_shown(server)) : "")
+                : null
+            }
             scope="group"
             quiet={accessAlertQuiet(openerBlock)}
           />
-          {view.access?.signInAgain && devices.signInAgain ? <SignInAgainButton onPress={devices.signInAgain} /> : null}
+          {view.access?.signInAgain && !otherSite && devices.signInAgain ? <SignInAgainButton onPress={devices.signInAgain} /> : null}
           {view.access === null || view.access === undefined ? (
             <GraceLine grace={view.grace} text={view.grace?.line ?? ""} />
           ) : null}

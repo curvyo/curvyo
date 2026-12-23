@@ -38,8 +38,14 @@ class FakeProbe implements ProbeLike {
       this.result = this.decide;
     }
   }
+  restart = false;
   take_frame() {
     return this.outbox.shift();
+  }
+  take_restart() {
+    const restart = this.restart;
+    this.restart = false;
+    return restart;
   }
   closed() {}
   verdict() {
@@ -166,4 +172,26 @@ test("a socket that opened and then closed without an answer goes to the probe's
   socket.onopen?.();
   socket.onclose?.();
   assert.equal(await done, "not-curvyo");
+});
+
+test("a probe asking for a new socket gets one and starts again on it", async () => {
+  const sockets: FakeSocket[] = [];
+  const open = (): RelaySocket => {
+    const socket = new FakeSocket();
+    sockets.push(socket);
+    return { ok: true, socket: socket as unknown as WebSocket };
+  };
+  const probe = new FakeProbe();
+  const done = runRoomProbe("wss://cloud.lan:443", probe, open);
+  sockets[0].onopen?.();
+  probe.restart = true;
+  sockets[0].onmessage?.(bytes(9));
+  assert.equal(sockets.length, 2, "a new socket");
+  assert.equal(sockets[0].closedWith, 1000);
+  assert.equal(sockets[0].onclose, null, "the old socket decides nothing");
+  sockets[1].onopen?.();
+  assert.deepEqual(sockets[1].sent, [[1]]);
+  sockets[1].onmessage?.(bytes(1));
+  sockets[1].onmessage?.(bytes(2));
+  assert.equal(await done, "same-cloud");
 });

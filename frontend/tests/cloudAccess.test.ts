@@ -83,3 +83,14 @@ test("an announcement is made once and forgotten on request", () => {
   forgetAnnouncements();
   assert.equal(wasAnnounced("a"), false);
 });
+
+test("criterion 59 d: on another site a login refusal never says Sign in", async () => {
+  const { onOtherSite } = await import("../src/lib/cloudAccess.ts");
+  const refused = { kind: "login-required" as const, word: "Login required", state: "Login required", line: "Sign in ...", signInAgain: true };
+  const shown = onOtherSite(refused, true, "This cloud requires a login. Link your devices to your account at cloud.lan. Your work stays on this device.");
+  assert.equal(shown?.signInAgain, false);
+  assert.ok(!shown?.line.includes("Sign in"));
+  assert.equal(onOtherSite(refused, false, "x"), refused, "the cloud's own origin keeps its line");
+  const newer = { ...refused, kind: "needs-newer" as const };
+  assert.equal(onOtherSite(newer, true, "x"), newer);
+});

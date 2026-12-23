@@ -1,9 +1,8 @@
-import { ChevronDown, ChevronRight, Copy, FilePlus, FileText, Folder, Trash2, TriangleAlert } from "lucide-react";
-import { GLYPH } from "@/components/ui/looks";
+import { FilePlus } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { WorkspaceNameField } from "@/components/panel/WorkspaceNameField";
-import { Tooltip } from "@/components/ui/tooltip";
+import { type Cell, TreeRow } from "@/components/panel/WorkspaceTreeRow";
+import type { CloudOpenApi } from "@/hooks/useCloudOpen";
 import type { ThumbnailState, WorkspaceApi } from "@/hooks/useWorkspace";
 import { nextRow } from "@/lib/layerRows";
 import {
@@ -12,7 +11,6 @@ import {
   HOVER_EXPAND_MS,
   THUMBNAIL_REST_MS,
   type WorkspaceRowData,
-  indentPx,
   isInside,
   parentOf,
   pathKey,
@@ -20,7 +18,6 @@ import {
   rowOffsets,
   rowWindow,
   samePath,
-  targetFolder,
   thumbnailKey,
 } from "@/lib/workspaceRows";
 import { isMac } from "@/lib/historyText";
@@ -32,8 +29,6 @@ const MAC = isMac(navigator.platform);
  * File tab blocks (ux-notes section 3). */
 const TREE_HEIGHT = "max(176px, calc(100vh - 600px))";
 
-/** The cells of a document row reached with Right (ux-notes section 3). */
-type Cell = "row" | "duplicate" | "delete";
 
 /** A row drag in flight (criterion 16). */
 interface RowDrag {
@@ -55,10 +50,11 @@ interface WorkspaceTreeProps {
   onReturnFocus: () => void;
   /** The drop target "root" is the header's name. */
   rootDropRef: React.RefObject<HTMLElement | null>;
+  /** Browser: opening documents that are not on this device (`specs/yccg-cloud` 20.2). */
+  cloud?: CloudOpenApi;
+  /** Browser: the cloud's thumbnails by row path (`hooks/useCloudThumbnails.ts`, 20.5). */
+  cloudThumbnails?: ReadonlyMap<string, ThumbnailState>;
 }
-
-const ICON_BUTTON =
-  "flex size-6 shrink-0 items-center justify-center rounded-[5px] text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)]";
 
 /**
  * The workspace tree (`specs/0095-workspace` criteria 5 to 9, 11, 13 to 17; `ux-notes.md`
@@ -66,7 +62,10 @@ const ICON_BUTTON =
  * expand, documents with thumbnails, the inline name field, drag and Ctrl+X/V moves. The rows,
  * plans and words are the session's; this holds the focus, the scroll and the drag.
  */
-export function WorkspaceTree({ workspace, onFocusRow, onReturnFocus, rootDropRef }: WorkspaceTreeProps) {
+/** How long after Cancel a focus that fell to the page goes back to the row. */
+const CANCEL_FOCUS_MS = 3_000;
+
+export function WorkspaceTree({ workspace, onFocusRow, onReturnFocus, rootDropRef, cloud, cloudThumbnails }: WorkspaceTreeProps) {
   const rows = workspace.view.rows;
   const scroller = useRef<HTMLDivElement>(null);
   const coarse = useMemo(() => window.matchMedia?.("(pointer: coarse)").matches ?? false, []);
@@ -171,10 +170,39 @@ export function WorkspaceTree({ workspace, onFocusRow, onReturnFocus, rootDropRe
 
   const refocus = useCallback(() => focusRow(focused), [focusRow, focused]);
 
+  // After Cancel: while the row is back and the focus fell to the page, it goes to the row again.
+  const cancelFocus = useRef<{ path: string[]; until: number } | null>(null);
+  useEffect(() => {
+    const pending = cancelFocus.current;
+    if (!pending) {
+      return;
+    }
+    if (Date.now() > pending.until) {
+      cancelFocus.current = null;
+      return;
+    }
+    const index = rows.findIndex((row) => samePath(row.path, pending.path));
+    const lost = () => document.activeElement === null || document.activeElement === document.body;
+    if (index >= 0 && lost()) {
+      // Asked again after this frame's other effects: one that placed the focus elsewhere
+      // (Recent after Remove) keeps it.
+      requestAnimationFrame(() => {
+        if (lost()) {
+          rowElement(index)?.focus({ focusVisible: true } as FocusOptions);
+        }
+      });
+    }
+  });
+
   const indexOf = useCallback(
     (path: readonly string[]) => rows.findIndex((row) => samePath(row.path, path)),
     [rows],
   );
+
+  // Whether `row`'s document is being received: its only cell is then Cancel, and a row that
+  // stopped receiving has none (the focus falls back to the row).
+  const receivingAt = (row: WorkspaceRowData) => !!cloud?.receiving && samePath(cloud.receiving.path, row.path);
+  const cellExists = (row: WorkspaceRowData, of: Cell) => (of === "cancel") === receivingAt(row) || of === "row";
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const row = focusedRow;
@@ -218,6 +246,9 @@ export function WorkspaceTree({ workspace, onFocusRow, onReturnFocus, rootDropRe
           if (rows[focused + 1]?.level === row.level + 1) {
             focusRow(focused + 1);
           }
+        } else if (receivingAt(row)) {
+          // A receiving row's only cell is Cancel; Enter or Space presses it (20.11).
+          focusRow(focused, "cancel");
         } else {
           focusRow(focused, cell === "row" ? "duplicate" : "delete");
         }
@@ -242,6 +273,8 @@ export function WorkspaceTree({ workspace, onFocusRow, onReturnFocus, rootDropRe
         handled();
         if (row.kind === "folder") {
           workspace.setExpanded(row.path, !row.expanded);
+        } else if (cloud?.handles(row)) {
+          cloud.press(row, refocus);
         } else {
           workspace.openRow(row, refocus);
         }
@@ -372,16 +405,25 @@ export function WorkspaceTree({ workspace, onFocusRow, onReturnFocus, rootDropRe
                   top={offsets[index]}
                   height={rowHeight(row, coarse)}
                   tabbable={index === focused}
-                  cell={index === focused ? cell : "row"}
+                  cell={index === focused && cellExists(row, cell) ? cell : "row"}
                   open={samePath(row.path, workspace.openPath)}
                   cut={workspace.cut !== null && isInside(row.path, workspace.cut)}
                   dropTarget={drag?.active === true && samePath(drag.target, row.path)}
                   thumbnail={
+                    cloudThumbnails?.get(pathKey(row.path)) ??
                     workspace.thumbnails.get(thumbnailKey(row.path, row.time)) ??
                     workspace.thumbnails.get(pathKey(row.path)) ??
                     null
                   }
                   workspace={workspace}
+                  receiving={receivingAt(row) ? (cloud?.receiving ?? null) : null}
+                  onCancel={() => {
+                    // The focus stays on the row (20.2), also across the frames in which the
+                    // dropped partial file takes the row out of the scan (UX review, M5).
+                    cancelFocus.current = { path: [...row.path], until: Date.now() + CANCEL_FOCUS_MS };
+                    cloud?.cancel();
+                    refocus();
+                  }}
                   refocus={refocus}
                   onFocus={(nextCell) => {
                     setFocused(index);
@@ -392,6 +434,11 @@ export function WorkspaceTree({ workspace, onFocusRow, onReturnFocus, rootDropRe
                     setCell("row");
                     if (row.kind === "folder") {
                       workspace.setExpanded(row.path, !row.expanded);
+                    } else if (cloud?.handles(row)) {
+                      cloud.press(row, refocus);
+                      if (event.detail > 0) {
+                        onReturnFocus();
+                      }
                     } else {
                       workspace.openRow(row, refocus);
                       if (event.detail > 0) {
@@ -418,6 +465,11 @@ export function WorkspaceTree({ workspace, onFocusRow, onReturnFocus, rootDropRe
           </div>
         )}
       </div>
+      {cloud ? (
+        <p role="status" className="sr-only">
+          {cloud.status}
+        </p>
+      ) : null}
       {drag?.active ? (
         <div
           aria-hidden
@@ -445,249 +497,3 @@ function EmptyTree({ onNew }: { onNew: () => void }) {
   );
 }
 
-interface TreeRowProps {
-  row: WorkspaceRowData;
-  index: number;
-  top: number;
-  height: number;
-  tabbable: boolean;
-  cell: Cell;
-  open: boolean;
-  cut: boolean;
-  dropTarget: boolean;
-  thumbnail: ThumbnailState | null;
-  workspace: WorkspaceApi;
-  onFocus: (cell: Cell) => void;
-  onPress: (event: React.MouseEvent) => void;
-  onDragStart: (event: React.PointerEvent) => void;
-  /** Puts the focus back on the tree's focused row (after a rename). */
-  refocus: () => void;
-}
-
-/** One row: a folder (32 px) or a document (44 px, 64 px outside a shared workspace) with its
- * thumbnail and actions. */
-function TreeRow({
-  row,
-  index,
-  top,
-  height,
-  tabbable,
-  cell,
-  open,
-  cut,
-  dropTarget,
-  thumbnail,
-  workspace,
-  onFocus,
-  onPress,
-  onDragStart,
-  refocus,
-}: TreeRowProps) {
-  const renaming = workspace.naming?.mode === "rename" && samePath(workspace.naming.path, row.path);
-  const unreadable = thumbnail?.kind === "unreadable" ? thumbnail.text : null;
-  const folder = row.kind === "folder";
-  return (
-    <div
-      role="row"
-      data-ws-row={index}
-      data-ws-folder={folder ? JSON.stringify(row.path) : undefined}
-      tabIndex={tabbable && cell === "row" ? 0 : -1}
-      aria-level={row.level}
-      aria-posinset={row.posinset}
-      aria-setsize={row.setsize}
-      aria-rowindex={index + 1}
-      aria-expanded={folder ? row.expanded : undefined}
-      aria-selected={open}
-      aria-label={unreadable ? `${row.name}, document, ${unreadable}` : row.label}
-      onFocus={(event) => {
-        if (event.target === event.currentTarget) {
-          onFocus("row");
-        }
-      }}
-      onClick={onPress}
-      onDoubleClick={(event) => {
-        if ((event.target as HTMLElement).closest("[data-ws-name]")) {
-          workspace.startNaming({ mode: "rename", path: [...row.path], initial: row.name, error: "" });
-        }
-      }}
-      onPointerDown={(event) => {
-        if (event.button === 0 && !renaming) {
-          onDragStart(event);
-        }
-      }}
-      className={`group absolute right-0 left-0 flex items-center gap-2 rounded-[5px] pr-1 outline-none select-none focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] focus-visible:ring-inset ${
-        open ? "bg-[color-mix(in_srgb,var(--editor-accent)_14%,transparent)] font-semibold" : "hover:bg-[var(--editor-accent-hover)]"
-      } ${dropTarget ? "outline outline-[1.5px] outline-[var(--editor-accent)]" : ""} ${renaming ? "z-10 bg-[var(--toolbar-bg)]" : ""}`}
-      style={{ top, height, paddingLeft: indentPx(row.level) + 4, opacity: cut ? 0.55 : 1 }}
-    >
-      {open ? <span aria-hidden className="absolute top-1 bottom-1 left-0 w-[3px] rounded-full bg-[var(--editor-accent)]" /> : null}
-      {folder ? (
-        <>
-          <span aria-hidden className="flex text-[var(--toolbar-icon)]">
-            {row.expanded ? <ChevronDown {...GLYPH} /> : <ChevronRight {...GLYPH} />}
-          </span>
-          <span aria-hidden className="flex text-[var(--toolbar-icon)]">
-            <Folder {...GLYPH} />
-          </span>
-        </>
-      ) : (
-        <Thumbnail state={thumbnail} />
-      )}
-      <div className="flex min-w-0 flex-1 flex-col justify-center">
-        {renaming && workspace.naming?.mode === "rename" ? (
-          <WorkspaceNameField
-            label={`Rename ${row.name}`}
-            initial={workspace.naming.initial}
-            error={workspace.naming.error}
-            onCommit={async (text) => {
-              const refusal = await workspace.commitName(text);
-              if (refusal === "") {
-                requestAnimationFrame(refocus);
-              }
-              return refusal;
-            }}
-            onCancel={() => {
-              workspace.cancelNaming();
-              refocus();
-            }}
-          />
-        ) : (
-          <span data-ws-name="" title={row.name} className="truncate text-sm text-[var(--toolbar-icon)]">
-            {row.name}
-          </span>
-        )}
-        {!folder && !renaming ? (
-          <span className="truncate text-xs font-normal text-[var(--panel-muted-fg)]">{unreadable ?? row.time}</span>
-        ) : null}
-        {row.state === "outside" && !renaming ? (
-          <span className="mt-0.5 flex">
-            <StateButton
-              label={`Add ${row.name} to workspace`}
-              text="Add to workspace"
-              onPress={() => workspace.addToWorkspace(row.path)}
-            />
-          </span>
-        ) : null}
-      </div>
-      {folder ? (
-        <>
-          <span className="text-xs font-normal text-[var(--panel-muted-fg)]">{row.count}</span>
-          <span className="hidden group-hover:flex group-focus-within:flex">
-            <RowButton
-              label={`New document in ${row.name}`}
-              cellName={null}
-              tabbable={false}
-              onPress={() => workspace.startNaming({ mode: "new-document", folder: targetFolder(row), error: "" })}
-            >
-              <FilePlus {...GLYPH} aria-hidden />
-            </RowButton>
-          </span>
-        </>
-      ) : row.state === "outside" ? null : row.state === "missing" ? (
-        <StateButton
-          label={`Download ${row.name} again`}
-          text="Download again"
-          onPress={workspace.downloadAgain}
-        />
-      ) : (
-        <span className={`${open || tabbable ? "flex" : "hidden group-hover:flex"} w-[52px] shrink-0 justify-end gap-1`}>
-          <RowButton
-            label={`Duplicate ${row.name}`}
-            cellName="duplicate"
-            tabbable={tabbable && cell === "duplicate"}
-            onFocus={() => onFocus("duplicate")}
-            onPress={() => workspace.duplicate(row.path)}
-          >
-            <Copy {...GLYPH} aria-hidden />
-          </RowButton>
-          <RowButton
-            label={`Delete ${row.name}`}
-            cellName="delete"
-            tabbable={tabbable && cell === "delete"}
-            onFocus={() => onFocus("delete")}
-            onPress={() => workspace.askDelete(row.path)}
-          >
-            <Trash2 {...GLYPH} aria-hidden />
-          </RowButton>
-        </span>
-      )}
-    </div>
-  );
-}
-
-/** The text button of a shared row's state (`ux-notes.md` sections 3 and 6): Add to workspace
- * on a third line of a file outside it (the row grows to 64 px), Download again in the action
- * slot of a missing document **(Proposal)**. */
-function StateButton({ label, text, onPress }: { label: string; text: string; onPress: () => void }) {
-  return (
-    <button
-      type="button"
-      role="gridcell"
-      tabIndex={-1}
-      aria-label={label}
-      onPointerDown={(event) => event.stopPropagation()}
-      onClick={(event) => {
-        event.stopPropagation();
-        onPress();
-      }}
-      className="h-6 shrink-0 rounded-[5px] border border-[color-mix(in_srgb,var(--toolbar-icon)_60%,transparent)] bg-transparent px-1.5 text-xs text-[var(--toolbar-icon)] outline-none hover:bg-[var(--editor-accent-hover)] focus-visible:ring-2 focus-visible:ring-[var(--editor-accent)] pointer-coarse:h-9"
-    >
-      {text}
-    </button>
-  );
-}
-
-function RowButton({
-  label,
-  cellName,
-  tabbable,
-  onFocus,
-  onPress,
-  children,
-}: {
-  label: string;
-  cellName: "duplicate" | "delete" | null;
-  tabbable: boolean;
-  onFocus?: () => void;
-  onPress: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <Tooltip side="left" content={label}>
-      <button
-        type="button"
-        role="gridcell"
-        data-ws-cell={cellName ?? undefined}
-        tabIndex={tabbable ? 0 : -1}
-        aria-label={label}
-        onFocus={onFocus}
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.stopPropagation();
-          onPress();
-        }}
-        className={ICON_BUTTON}
-      >
-        {children}
-      </button>
-    </Tooltip>
-  );
-}
-
-/** The 40 x 28 thumbnail, its placeholder, or the mark of a file that cannot be read. */
-function Thumbnail({ state }: { state: ThumbnailState | null }) {
-  return (
-    <span
-      aria-hidden
-      className="flex h-7 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[5px] border border-[color-mix(in_srgb,var(--toolbar-icon)_25%,transparent)] bg-[var(--canvas-bg)] text-[var(--toolbar-icon)]"
-    >
-      {state?.kind === "unreadable" ? (
-        <TriangleAlert {...GLYPH} />
-      ) : state?.kind === "thumbnail" && state.url ? (
-        <img src={state.url} alt="" draggable={false} className="h-full w-full object-contain" />
-      ) : (
-        <FileText {...GLYPH} />
-      )}
-    </span>
-  );
-}

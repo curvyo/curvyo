@@ -50,6 +50,7 @@ import { ExportSvgSection } from "@/components/panel/ExportSvgSection";
 import { FileTab } from "@/components/panel/FileTab";
 import { RecentDocuments } from "@/components/panel/RecentDocuments";
 import { useRecentDocuments } from "@/hooks/useRecentDocuments";
+import { CloudRecent } from "@/components/panel/CloudRecent";
 import { CloudSection } from "@/components/panel/CloudSection";
 import { WorkspaceSection } from "@/components/panel/WorkspaceSection";
 import { HistoryTab } from "@/components/panel/HistoryTab";
@@ -113,7 +114,14 @@ import { TRACE_INFO_TITLE } from "@/lib/traceText";
 import { downloadCopy, isTauri, PLATFORM } from "@/platform/host";
 import { downloadCopyOffered, focusAfterOpen } from "@/lib/cloudList";
 import { projectName } from "@/lib/projectText";
-import { useCloudList } from "@/hooks/useCloudList";
+import { type CloudSectionView, useCloudList } from "@/hooks/useCloudList";
+import { type CloudRecentDeps, cloudRecentView } from "@/hooks/cloudRecentView";
+import { useRecentThumbnails } from "@/hooks/useRecentThumbnails";
+import { useCloudOpen } from "@/hooks/useCloudOpen";
+import { useCloudThumbnails } from "@/hooks/useCloudThumbnails";
+import { useKeepOnDevice } from "@/hooks/useKeepOnDevice";
+import { useListFetch } from "@/hooks/useListFetch";
+import { cloud_recent_section_name, devices_browser_text } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { useNewWorkspace } from "@/hooks/useNewWorkspace";
 import { useSaveToCloud } from "@/hooks/useSaveToCloud";
 import { Button } from "@/components/ui/button";
@@ -370,7 +378,94 @@ export function PropertiesPanel({
   // change does not end a New workspace that is making.
   const inWorkspaceDocument = workspace.open && workspace.openPath !== null;
   const signedIn = (account.view as { me?: { signedIn?: boolean } } | null | undefined)?.me?.signedIn === true;
-  const cloudList = useCloudList({ devices: devicesForTabs, workspace, collab, projectInWorkspace: inWorkspaceDocument, signedIn, startFirst: startHere.first });
+  // A browser opens cloud documents and lists on demand (`specs/yccg-cloud` c2, 20.2 to 20.4).
+  const cloudOpen = useCloudOpen({ getSession, workspace, dirty: () => project.dirty, focusCanvas: () => returnFocus() });
+  // Its thumbnails on the document rows, fetched with the list (c2 stage 4, Frage 1hhm B).
+  const cloudThumbnails = useCloudThumbnails({ enabled: !isTauri, getSession, workspace: workspace.openId, rows: workspace.view.rows });
+  const listFetch = useListFetch({
+    server: () => devices.cloud.server,
+    label: () => collab.name,
+    online: () => devices.cloud.group()?.is_online() ?? false,
+    adopted: (id) => devices.cloud.adopted(id),
+    open: (id, path) => {
+      cloudOpen.openNewest(id, path);
+      if (path) {
+        // A Recent press: the workspace opens with no document and receives that one (21.3).
+        void workspace.openStored(id, []);
+      } else {
+        workspace.openById(id);
+      }
+    },
+  });
+  const keep = useKeepOnDevice({
+    getSession,
+    openId: workspace.openId,
+    synced: collab.view.workspace !== null && collab.view.workspace !== undefined,
+    otherTab: devices.tabReason !== "" ? devices_browser_text("other-tab") : "",
+  });
+  const cloudList = useCloudList({ devices: devicesForTabs, workspace, collab, projectInWorkspace: inWorkspaceDocument, signedIn, startFirst: startHere.first, listFetch, openSession: getSession });
+  /** A press on workspace row `id` of `section` (also Recent's "gone" press, ux-notes 21.3). */
+  const openCloudRow = (section: CloudSectionView, id: string, open: boolean, keyboard: boolean) => {
+    // A press on the open workspace's row moves the focus into its tree, or
+    // opens its most recent document when none is open (N48); any other opens the
+    // workspace from its local copy (the browser's storage, the synced folder),
+    // behind the unsaved-changes check. While a switch runs, the row still shown
+    // as open is on its way out: its press is the way back and waits its turn.
+    if (open && !workspace.switcher.switching) {
+      const newest = openRowOpens(workspace.openPath, workspace.scanned());
+      if (newest === null) {
+        focusOpenRow();
+      } else {
+        workspace.openAt(newest, focusOpenRow);
+      }
+      return;
+    }
+    const pressed = section.rows.find((row) => row.id === id);
+    if (!isTauri && pressed && !pressed.listHere && pressed.place !== "device-only") {
+      // Its list is not in this browser: it is fetched first (20.2).
+      listFetch.fetch(id, pressed.name);
+      return;
+    }
+    const folder = isTauri ? devices.cloud.folderOf(id) : id;
+    if (folder !== "") {
+      if (focusAfterOpen(keyboard) === "canvas") {
+        wantCanvasAfterOpen(Date.now());
+      } else {
+        clearCanvasWish();
+      }
+      // A mouse press ends on the canvas, a key press on the tree (18.3); the
+      // tree's own first focus runs a frame after the open, so this waits two.
+        workspace.openById(
+        folder,
+        () => {
+          if (focusAfterOpen(keyboard) === "canvas") {
+            requestAnimationFrame(() => requestAnimationFrame(returnFocus));
+          }
+        },
+        // The desktop's folder opens once the workspace arrived (N39).
+        isTauri ? id : undefined,
+      );
+    }
+  };
+  // A cloud section's Recent (`specs/yccg-cloud` c3).
+  const recentThumbnails = useRecentThumbnails(
+    !isTauri,
+    cloudList.sections.flatMap((section) => section.recent.map((row) => row.workspace)),
+  );
+  const recentDeps: CloudRecentDeps = {
+    cloud: devices.cloud,
+    workspace,
+    cloudOpen,
+    listFetch,
+    cloudThumbnails,
+    recentThumbnails,
+    openId: isTauri ? (collab.view.workspace && !collab.view.workspace.joining ? collab.view.workspace.id : "") : workspace.openId,
+    reachable: (devicesForTabs.view?.stateWord ?? "") === "",
+    otherTab: devices.tabReason !== "" ? devices_browser_text("other-tab") : "",
+    openRow: openCloudRow,
+    focusOpenRow,
+    returnFocus,
+  };
   const newWorkspace = useNewWorkspace({
     cloud: devices.cloud,
     taken: () => cloudList.taken(devices.cloud.server),
@@ -776,42 +871,27 @@ export function PropertiesPanel({
                     projectName={projectName(project.info.fileName).replace(/\.curvyo$/i, "")}
                     newWorkspace={newWorkspace}
                     saveToCloud={saveToCloud}
-                    onOpen={(id, open, keyboard) => {
-                      // A press on the open workspace's row moves the focus into its tree, or
-                      // opens its most recent document when none is open (N48); any other opens the
-                      // workspace from its local copy (the browser's storage, the synced folder),
-                      // behind the unsaved-changes check. While a switch runs, the row still shown
-                      // as open is on its way out: its press is the way back and waits its turn.
-                      if (open && !workspace.switcher.switching) {
-                        const newest = openRowOpens(workspace.openPath, workspace.scanned());
-                        if (newest === null) {
-                          focusOpenRow();
-                        } else {
-                          workspace.openAt(newest, focusOpenRow);
-                        }
-                        return;
-                      }
-                      const folder = isTauri ? devices.cloud.folderOf(id) : id;
-                      if (folder !== "") {
-                        if (focusAfterOpen(keyboard) === "canvas") {
-                          wantCanvasAfterOpen(Date.now());
-                        } else {
-                          clearCanvasWish();
-                        }
-                        // A mouse press ends on the canvas, a key press on the tree (18.3); the
-                        // tree's own first focus runs a frame after the open, so this waits two.
-                          workspace.openById(
-                          folder,
-                          () => {
-                            if (focusAfterOpen(keyboard) === "canvas") {
-                              requestAnimationFrame(() => requestAnimationFrame(returnFocus));
-                            }
-                          },
-                          // The desktop's folder opens once the workspace arrived (N39).
-                          isTauri ? id : undefined,
-                        );
-                      }
-                    }}
+                    failure={isTauri ? "" : listFetch.failure}
+                    onOpen={(id, open, keyboard) => openCloudRow(section, id, open, keyboard)}
+                    recent={
+                      section.recent.length > 0
+                        ? (focusWorkspaces) => {
+                            const recent = cloudRecentView(section, recentDeps);
+                            return (
+                              <CloudRecent
+                                name={cloud_recent_section_name(section.shown)}
+                                rows={recent.rows}
+                                actionsGreyed={recent.actionsGreyed}
+                                onOpen={recent.onOpen}
+                                onRemove={recent.onRemove}
+                                onClear={recent.onClear}
+                                onCancel={recent.onCancel}
+                                focusWorkspaces={focusWorkspaces}
+                              />
+                            );
+                          }
+                        : undefined
+                    }
                   />
                 ))}
                 workspace={
@@ -843,6 +923,9 @@ export function PropertiesPanel({
                       }
                       devicesRemoved={devicesForTabs.view?.removed ? devicesForTabs.dismissRemoved : undefined}
                       onReturnFocus={returnFocus}
+                      cloud={isTauri ? undefined : cloudOpen}
+                      cloudThumbnails={isTauri ? undefined : cloudThumbnails}
+                      keep={isTauri ? undefined : keep}
                     />
                   ) : undefined
                 }

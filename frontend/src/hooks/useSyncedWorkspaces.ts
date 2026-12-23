@@ -16,6 +16,7 @@ import {
   arriveBackground,
   backgroundWorkspaces,
   dropForeignMarker,
+  listFetches,
   openRoomNow,
   openUnlinked,
   setKeptWorkspaces,
@@ -26,6 +27,8 @@ import { ACCESS_RETRY_MS } from "@/lib/cloudAccess";
 import { endedStep } from "@/lib/endedRunner";
 import { HeldSweep } from "@/lib/heldSweep";
 import { RETRY_MS, type SwitchOnResult, UnreachableWorkspaces } from "@/lib/unreachableWorkspaces";
+import { backgroundDone, backgroundWanted, keptHere } from "@/lib/subsetStart";
+import { useKeptLoaded } from "@/hooks/useKeptLoaded";
 import { foreignMarker, markerIncomplete, markerRoomOf } from "@/lib/workspaceResume";
 import { commitShare, prepareShare, toHex, type ShareEntry } from "@/lib/workspaceShare";
 import type { RecentWorkspaceData } from "@/lib/workspaceRows";
@@ -117,6 +120,8 @@ export interface SyncedWorkspacesDeps {
   firstSummary: (id: string, summaryJson: string) => void;
   /** Writes workspace `id`'s summary after an own list commit (criterion 45a, answer A2). */
   summary: (id: string, summaryJson: string) => void;
+  /** The open session bound a cloud document: its Recent opening (`specs/yccg-cloud` c3). */
+  recentOpening: (openingJson: string) => void;
   /** A workspace this browser made is held here (its folder is the browser's store). */
   adopted: (id: string) => void;
 }
@@ -173,6 +178,11 @@ function fromHex(hex: string): Uint8Array {
  * place, so no list-edit call site can forget it. */
 function ownSummaries(open: string, deps: SyncedWorkspacesDeps): void {
   const shown = deps.openSession();
+  // Each document the open session bound is an opening for the cloud's Recent (ux-notes 21.4),
+  // also several since the last look (UX review of c2/c3, M3), oldest first.
+  for (let opening = shown?.take_recent_opening_json() ?? ""; opening !== ""; opening = shown?.take_recent_opening_json() ?? "") {
+    deps.recentOpening(opening);
+  }
   if (open !== "" && shown && shown.workspace_id_hex() === open) {
     const json = shown.take_workspace_summary_json();
     if (json !== "") {
@@ -261,6 +271,9 @@ export function useSyncedWorkspaces(deps: SyncedWorkspacesDeps): SyncedWorkspace
     }),
     [],
   );
+
+  // The kept workspaces of this browser are known before the first look starts a link.
+  const keptLoadedRef = useKeptLoaded();
 
   // A runner that takes the editor's link when its workspace closes tells the page as these do.
   useEffect(() => {
@@ -539,7 +552,22 @@ export function useSyncedWorkspaces(deps: SyncedWorkspacesDeps): SyncedWorkspace
       if (workspace.id === open || workspace.id === editors || switchingRef.current.has(workspace.id)) {
         continue;
       }
+      const facts = { browser: !isTauri, kept: keptHere.has(workspace.id) };
       if (runner) {
+        if (
+          runner.live &&
+          backgroundDone({
+            ...facts,
+            fetchingList: listFetches.has(workspace.id),
+            waiting: runner.session.workspace_waiting(),
+            online: runner.session.sync_online(),
+          })
+        ) {
+          // A browser keeps no connection to a workspace that is neither open nor kept (20.13 A2):
+          // the link a closed workspace left goes once its edits are out.
+          void runner.stop();
+          continue;
+        }
         if (workspace.on && runner.live && runner.state === "connected" && runner.session.sync_online()) {
           depsRef.current.firstSummary(workspace.id, runner.session.workspace_first_summary_json());
         }
@@ -590,6 +618,10 @@ export function useSyncedWorkspaces(deps: SyncedWorkspacesDeps): SyncedWorkspace
         continue;
       }
       if (!workspace.on || (retryAtRef.current.get(workspace.id) ?? 0) > now) {
+        continue;
+      }
+      if (!keptLoadedRef.current || !backgroundWanted(facts)) {
+        // A browser fetches a workspace's list at the first press on its row, not here.
         continue;
       }
       const path = record.current.folders[workspace.id];
