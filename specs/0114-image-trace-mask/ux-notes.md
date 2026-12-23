@@ -189,6 +189,10 @@ gaps), not from the block's max-content: removing `contain` alone grew the patch
 1444 px cap (`08-target-...`, Analyse 122 px away from the unit). With the rule the bar is 1330 px
 at 1920 (one part), and the first row's expander and Trace move to that right edge.
 
+The items have grown since (Analyse is 87 px, not 75): the bar measures 1337 px at 1920, and
+1343 px with the fonts of the CI runner. The rule is unchanged and the unit still does not wrap, so
+the measured width stands; the check is 1340 ± 6. Accepted by the customer, 2026-12-23 (Frage dpy4).
+
 ## 3. Tab order
 
 First row: About Trace, Preset, Method, main field, method group, Smooth, Tolerance, Ignore below,
@@ -395,7 +399,7 @@ sample a `Page.captureScreenshot` (± the given tolerance). Regions in picture p
 |---|---|---|---|
 | B1 Mask not in row 1 | P1, criterion 25 | 1280 x 800, panel closed | no `[data-trace-mask]` inside `[data-trace-row]` outside `[role=group][aria-label=Advanced]`; no element named "Pick mask paths"; the test fails when the group is in row 1 |
 | B2 Unit geometry | P1, P7 | as B1 | unit at x 8, line y 117..153; label 8..40, chip 44..72, Add 76..104, trash 108..136, divider x 148 (1 x 20, y 125..145), Rectangle 161..189, Lasso 193..221, Subtract 225..253, Inside 257..321, Outside 321..385, Clear mask 389..417; Analyse right-aligned |
-| B3 Wide window, one line | customer 6 | 1920 x 1080, panel open | row 1 one line; every Advanced item on one line (equal top); bar width 1330 ± 2; Analyse's right edge = bar right − 12 |
+| B3 Wide window, one line | customer 6 | 1920 x 1080, panel open | row 1 one line; every Advanced item on one line (equal top); bar width 1340 ± 6 (section 2.5); Analyse's right edge = bar right − 12 |
 | B4 Eight parts | P18 | B3 plus seven Add part | unit wrapped to line 2 at x 8 with section 2.4's positions; Add part `aria-disabled` |
 | B5 Narrow window | | 800 x 600, panel open | Parts group and Mask group on two lines, both at x 8; the divider not visible (`visibility` or not rendered); Analyse on its own line, right-aligned; no horizontal scroll |
 | B6 Pressed looks | P2, P16, P17 | press Rectangle, then Lasso, then Subtract | `aria-pressed` Rectangle false / Lasso true / Subtract true; computed background `rgb(47, 111, 238)` on the pressed, transparent on Rectangle; glyph colour white on pressed |
