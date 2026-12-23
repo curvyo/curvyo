@@ -508,3 +508,15 @@ where the Account block shows Restore my devices it names that, 2026-12-22, Prop
   group's devices list. The maker gets his own workspace back; a room that refuses the browser is left alone.
 - **Correction:** `docs/technical-debt.md` has no entry "Browser key custody"; c1b updates "No key recovery for
   encrypted cloud sync".
+
+## Note 2026-12-22 (`specs/yccg-cloud` PRs c2 and c3, architect pre-build pass; amends decision 1)
+
+- Decision 1: the devices list gains, beside `summaries` (note 2026-12-17), the cloud Recent of c3 (ADR 17n3
+  notes 2026-12-22): a map `recent` (document id, 32 hex, to one register `{w, at}`), and the registers
+  `recent_cleared` and `recent_on`. A reader that predates them ignores them and every build keeps them,
+  because the devices list is one Loro document; `DEVICES_LIST_FORMAT_VERSION` stays 1. Recent is not a
+  stream of its own in the group room: an older build's group snapshot would drop it.
+- The group room stays untagged in slice c: it is read whole at unlock, as today.
+- Same day, answer to `specs/yccg-cloud/ux-notes.md` 21.7 A1: a `recent` value is `{w, at, n, f}`, `n` the
+  document's name and `f` its folder names from the workspace root, as at the opening, so a fresh or restored
+  browser names every entry without fetching a workspace's list (ADR 17n3 notes 2026-12-22, answers).

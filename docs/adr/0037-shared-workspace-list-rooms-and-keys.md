@@ -236,3 +236,18 @@ which records form one document, hence the count. Rejected.
 - After its first catch-up the holder sends every document's unacknowledged changes, open or not, so a change
   refused as full or cut off by a reload goes out without the document being opened (`specs/yccg-cloud`
   criterion 58). Details: `specs/yccg-cloud/adrs.md` note 2026-12-17 "c1: stored means acknowledged".
+
+## Note 2026-12-22 (`specs/yccg-cloud` PRs c2 and c3, architect pre-build pass; amends decisions 5, 7, 8, 9 and 11 for tagged rooms)
+
+- Decision 5: in a tagged room each record also carries, in clear, the stream tag of ADR 17n3 (a hash of room
+  and stream id); the inner header stays and is the only thing a reader routes by.
+- Decision 7: a tagged room has one snapshot per stream, each the snapshot stream v1 with exactly one entry;
+  an untagged room is converted once by a device that holds it whole (ADR 17n3 notes 2026-12-22).
+- Decision 8: a browser holds a workspace whole only when "Keep on this device" is set; otherwise it holds
+  the list, the documents it opened (least recently used, 500 MB) and their thumbnails, and fetches a
+  document's stream when it opens it. A desktop holds every stream, as before.
+- Decision 9: a removal in a tagged room snapshots, under the new epoch, every stream the rotating device
+  holds; the others follow at their holder's next due snapshot.
+- Decision 11: what the relay sees grows by Frage bk1e A (answered 2026-12-08): which records form one
+  stream, hence documents per workspace, their sizes, edit times and, from a browser, open times. Decision
+  11's "no document count, no grouping of records into documents" holds only for untagged rooms.

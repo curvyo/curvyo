@@ -105,6 +105,65 @@ APPENDIX_HEADING = "## Appendix A. Constants checked against the code"
 APPENDIX_ROW = re.compile(r"^\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|\s*`(.*)`\s*\|\s*$")
 
 
+# Every section heading the document must keep (the start of its line, so a heading's suffix may
+# change). A lost heading means lost audited text (architect review 2 of yccg c2, must 1).
+SECURITY_HEADINGS = (
+    "## 1. How to read this document",
+    "## 2. Primitives and parameters",
+    "### 2.1 Domain-separation labels",
+    "## 3. Keys and secrets",
+    "## 4. Wire messages and stored records",
+    "### E1 Sealed envelope",
+    "### E2 Key wrap",
+    "### E3 Keyring entry",
+    "### E4 Relay frames",
+    "### E5 Pairing messages",
+    "### E6 Backup record",
+    "### E7 Server files",
+    "### E8 Desktop key file",
+    "### E9 Browser key record",
+    "### E10 Connector records",
+    "## 5. Data inventory",
+    "### 5.1 Server data directory",
+    "### 5.2 Browser storage",
+    "### 5.3 Desktop data directory",
+    "### 5.4 Connector state directory",
+    "### 5.5 Where a recovery code can go outside Curvyo",
+    "## 6. What each party can see",
+    "## 7. OpenID Connect data flow",
+    "### 7.1 Deleting an account",
+    "### 7.2 Desktop sign-in",
+    "### 7.3 Start over and the old cloud space",
+    "### 7.4 Start in this browser",
+    "## 8. Threat model",
+    "## 9. Known gaps",
+    "## 10. Keeping this document true",
+    "## 11. Discrepancies",
+    "## 12. Transport encryption rule (normative)",
+    "### 12.1 The rule",
+    "### 12.2 Loopback and the two enforcement points",
+    "### 12.3 Exceptions, one by one",
+    "### 12.4 Audit of every network path",
+    "### 12.5 Kubernetes with a TLS sidecar",
+    APPENDIX_HEADING,
+)
+
+
+def security_headings(root: Path = ROOT, document: str = SECURITY_DOCUMENT) -> list[str]:
+    """Each heading of `SECURITY_HEADINGS` starts a line of the document exactly once."""
+    lines = (root / document).read_text(encoding="utf-8").splitlines()
+    problems = []
+    for heading in SECURITY_HEADINGS:
+        count = sum(
+            1
+            for line in lines
+            if line.startswith(heading) and not line[len(heading) : len(heading) + 1].isalnum()
+        )
+        if count != 1:
+            problems.append(f"{document}: heading `{heading}` found {count} times, expected once")
+    return problems
+
+
 def collapse(text: str) -> str:
     return " ".join(text.split())
 
@@ -151,6 +210,7 @@ def main() -> int:
         + adrs_missing_from_index()
         + broken_links()
         + security_constants()
+        + security_headings()
     )
     for finding in findings:
         print(finding)

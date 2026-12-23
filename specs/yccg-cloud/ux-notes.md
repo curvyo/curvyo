@@ -3,8 +3,8 @@
 Status: Draft for Ready. Owner: ux-engineer, 2026-12-09. **Slice a (PRs a0 to a4) in full; sub-slice
 b1 in full (section 14, 2026-12-13); sub-slice b2 in full (section 15, 2026-12-14); sub-slice b3 in
 full (section 16, 2026-12-15); sub-slice b4 in full (section 17, 2026-12-15); sub-slice c1 in full
-(section 18, 2026-12-17); c1b in full (section 19, 2026-12-22); c2, c3, d and e as an outline only
-(section 12): each gets its full notes when it starts.**
+(section 18, 2026-12-17); c1b in full (section 19, 2026-12-22); c2 and c3, one PR, in full (sections 20
+and 21, 2026-12-22); d and e as an outline only (section 12): each gets its full notes when it starts.**
 
 Authority: `specification.md` (slice a criteria 1 to 17, 109, 125 to 131), ADR 7xv5 (the transport
 rule, its two fixed texts), ADR 49wc (public URL, discovery), `plan.md` tasks R4, R5, W3, N3, N4, Q5.
@@ -549,11 +549,9 @@ device (one block, OK in either place); operator commands; keyboard-only run of 
   a Share tab block); settings with a fresh sign-in (36).
 - **c Cloud documents in the browser.** **c1 (the cloud sections with workspace rows, New workspace in
   a browser, the keys step, Save, Download a copy and Save to cloud, the quota lines, no cloud, two
-  clouds) is written in full in section 18; the items below that c1 covers are superseded by it; Recent
-  (c3), thumbnails, Keep on this device, not available offline and the open progress (c2) stay this
-  outline. For c3 (lean, if the two-lists question is answered A): a cloud's Recent sits inside its
-  cloud section of 18.2, above the rows, named "Recent on cloud.lan", so it never reads as the
-  desktop's 39n4 Recent.** File tab: one section per cloud by name (66) with the
+  clouds) is written in full in section 18; c2 (thumbnails, Keep on this device, not available offline,
+  the open progress) in section 20 and c3 (Recent) in section 21, one PR; the items below are
+  superseded by them.** File tab: one section per cloud by name (66) with the
   workspace list (place mark "in the cloud" / "on this device only", 45) and **Recent** (at most 12,
   thumbnails from the `0095` document row, placeholder first without moving rows, 45, 46, 65),
   virtualised rows and thumbnail fetch near the view (48), open with a cancellable progress (47),
@@ -3725,3 +3723,665 @@ No question for the customer.
 11. A group linked elsewhere while the confirm is open (focus the window): the confirm closes with the line.
 12. Keyboard-only run from sign-in to the first workspace; a screen reader for confirm, "Starting...", code
     step and refusals; coarse targets; reduced motion; both themes.
+
+## 20. c2: open one document, thumbnails, keep on this device
+
+Authority: `specification.md` criteria 41 (the tagged-room half), 46, 47, 48, 52, 53, 54 (workspaces,
+documents, thumbnails), 55, 64, 65, 103; `plan.md` C2.1 to C2.5 and "From the architect's c1 review 3, for
+c2" items 3 and 7; ADR 17n3 decisions 1 to 4, 8 and 9 and its notes of 2026-12-17 (a workspace row reads
+only `summaries`, a document row only the list replica; `thumb` is c2's); `adrs.md` note 2026-12-17 (slice c
+pre-build pass). Built on section 18 (the cloud section, its rows and states, 18.14's "unsent") and
+`specs/0095-workspace` ux-notes 3 (the tree, its row states, **Download again**). The customer decided on
+2026-12-22 that c2 and c3 ship in **one PR**; section 21 (c3) sits in the same cloud section. New texts:
+module `curvyo-ui-core::cloud_open_text` (one responsibility: the words of getting a cloud document onto
+this device), 20.12. **(Proposal)** marks a reversible choice of these notes.
+
+**One-line meaning:** in a browser, a cloud document comes onto this device when it is opened, or when its
+workspace is kept, and stays while there is room.
+
+**Build split.** Nearly everything new is the browser's. A desktop holds every document of its synced
+workspaces as files (ADR 17n3 decision 4, unchanged), so on the desktop c2 adds only: the thumbnail is also
+sealed and sent at each save (20.5), the "Not in sync" way out (20.8), and the virtualised workspace list
+(20.5).
+
+**Met by c1 already, nothing new to design:** workspace rows read the group's summaries (criterion 45a), so a
+fresh browser lists its workspaces without opening a single workspace room (the first half of 47 and 65's
+"names first"); every state word of the section (18.2); offline Save (18.6); Download a copy (18.6); "In the
+cloud" in the tooltip and name (18.3); the marker search over names and registers (criterion 55, c1 part).
+
+**What c2 does not show:** no thumbnail on a workspace row (18.3), no notice after an opening, a keep or an
+eviction, no count of what is on this device, no "on this device" word on a row (20.3), no progress number
+for a workspace's list (it is small), no download control per document, nothing new in the desktop's
+cloud section.
+
+### 20.1 Where things live
+
+| Surface | c2 shows | Build |
+|---|---|---|
+| Cloud section, workspace rows (18.3) | "Receiving..." while a pressed workspace's list arrives; "Not available offline" (greyed) for a workspace whose list is not here while its room cannot be reached; "Receiving 7 of 20" while a kept workspace arrives; virtualised (criterion 48) | browser; virtualised in both |
+| Cloud section, under the workspace list | an `AlertLine` when a workspace could not be opened (20.2) | browser |
+| Workspace section header (0095) | **Keep on this device** in the slot the desktop's Recent workspaces toggle has (20.4); the header line "Receiving 7 of 20" while a kept workspace arrives | browser |
+| Workspace tree, document rows (0095) | the thumbnail from the cloud (20.5); "Receiving 1.2 of 3.4 MB" with **Cancel** while it is received (20.2); "Not available offline" (20.3); "Not in sync" with **Download again** (20.8) | browser; thumbnail sending and Not in sync both |
+| Save to cloud form (18.6) | a workspace whose list is not here and whose room cannot be reached is a disabled option "Not available offline" | browser |
+| Share tab, My devices, own browser row | the existing storage line, now with the 500 MB cap (20.6) | browser |
+| Server console | the format 4 migration lines (20.9) | operator |
+
+### 20.2 Opening a document that is not on this device (criterion 47)
+
+**Rule: the bytes first, then the switch (Proposal).** A press on a document that is not on this device
+starts receiving it; what is open stays open and usable; when the document is complete it opens through the
+same path as any opening (the File tab's check of 18.14). Why: an empty canvas under a document's title while
+bytes arrive is a state the editor does not have, and a cancelled or failed opening then leaves the maker
+exactly where he was. **Nothing opens over new work** (below).
+
+**What starts an opening** (one at a time; a new one cancels the running one):
+- a document row of the tree (click, Enter);
+- a Recent row (21.3);
+- a workspace row (18.3): its list first (next paragraph); then the workspace opens as in 18.3, and when its
+  most recently changed document is not here the workspace opens with **no document open** (c1's state after
+  Close: the empty project under the workspace's header) and that document is received in its tree row;
+- **Duplicate** of a document that is not here: received first (same row state), then duplicated. **As built
+  (c2 stage 3c, Proposal kept by the stage 3 leftovers):** Duplicate is greyed on a row that is not here, with the
+  reason `cloud_open_text::not_here_reason(name)` ("Lid is not on this device. Connect to open it.") as its tooltip
+  and description; the maker opens the document first. Why: a duplicate that waits for bytes is a second opening
+  with its own Cancel, which 20.2 does not design.
+
+**A workspace's list.** A press on a workspace row whose list is not on this device fetches it first (one
+room, a few KB). The row stays as it is for 300 ms (`RECEIVING_DELAY_MS`, a named constant **(Proposal)**),
+then its line 2 reads "Receiving..." (`workspace_tree_text::RECEIVING_TEXT`, 0095's word) and the row is
+`aria-busy`. When the list is here, 18.3's opening runs (the check for unsent edits, then the switch). A
+fetched list stays on this device (20.6), so this wait happens once per workspace per browser.
+
+**The document row while it is received** (the tree row and, if shown, the Recent row of the same document,
+21.2; nothing else on the panel changes):
+
+| Part | While receiving |
+|---|---|
+| Line 2 | after 300 ms: "Receiving 1.2 of 3.4 MB" (`receiving_part(done, total)`, sizes by `cloud_storage_text::size_text`); "Receiving..." while the total is not known (20.13 A1) |
+| Action slot | 0095's `StateButton` **Cancel** (24px outline text button, accessible name "Cancel opening Lid"), in place of Duplicate and Delete, shown without hover, reached with Right as a cell |
+| Row | `aria-busy="true"`; the thumbnail stays; the open document keeps the open-row look |
+| Screen reader | the hidden status "Receiving Lid..." (`receiving_status(name)`), polite, once, when line 2 first changes; nothing per step |
+
+**Done:** the document opens through the File tab's opening path; the check appears only if it would appear
+for that press now (18.14: a cloud document whose room has every edit goes on without a question; a file
+project with unsaved changes asks). **Nothing over new work:** when the open project is a workspace's empty
+project (the workspace-row case above) and the maker drew in it meanwhile, the received document does not
+open by itself; its row returns to its normal look and opens at the next press, from this device. **Focus:**
+still on the pressed row (keyboard press): it stays there, as 0095 3.1 does after a keyboard open; on the
+canvas or the page body: the canvas; anywhere else: where the maker put it **(Proposal: a late arrival never
+pulls the focus out of a field)**. No notice.
+
+**Cancel** (the button, a press on another document row, Close workspace, another workspace): the transfer
+stops, line 2 returns to the time, the open project is unchanged, the focus stays on the row. What arrived is
+dropped **(Proposal, 20.13 A5)**. No line, no status.
+
+**Not opened** (the connection dropped, no answer in 30 s, this browser's storage refused the write after
+eviction, the server refused): line 2 returns to the time; the tree's action slot shows 0095's alert (8 s,
+`role="alert"`, `--field-invalid`): "Lid was not opened: the connection was lost." (`not_opened(name,
+reason)`); the row is the retry. A workspace list that could not be fetched: one `AlertLine` under the
+workspace list with the same function and the workspace's name ("Box job was not opened: ..."), until the
+next press; the focus stays on the row.
+
+**A document that is here** (opened before, or of a kept workspace) opens as in c1, from this browser's
+storage, without waiting, also offline (criterion 52).
+
+### 20.3 On this device; Not available offline (criterion 52)
+
+**On this device** is not written on a row **(Proposal; the reading of 18.10 P2 again: the usual case has no
+word, the exception has one)**. It is in the accessible name of a document row (", on this device",
+`ON_DEVICE_NAME`) and in the tooltip and name of a workspace row whose documents are all here (" · On this
+device"); the kept mark is 20.4's.
+
+**Not available offline** is the exception, a row state (0095's rule: a second line in place of the time,
+always text), shown only for what is not here and only while this device cannot reach that room (the section
+shows one of its state words: Offline, Login required, Sign in again, Account disabled, Needs a newer Curvyo,
+Address must change, Deleted on the server):
+
+| Row | Looks | A press | Reason (tooltip and `aria-description`) |
+|---|---|---|---|
+| tree document row | line 2 "Not available offline" (`NOT_AVAILABLE_OFFLINE`); thumbnail as last fetched, else the placeholder; Delete, rename and move stay (they are list changes and sync later); Duplicate `aria-disabled` with the reason | nothing opens; the action slot shows the reason as a status for 3 s (0095's "Cannot be read" behaviour) | "Lid is not on this device. Connect to open it." (`not_here_reason(name)`, the one text of criterion 52 d, offline and refused alike; the section's state line names a refusal's cause) |
+| workspace row whose list is not here | line 2 the same word; c1's `greyed` (`aria-disabled`, 40 percent, roving focus and Tab stop kept) | nothing; the focus stays | "Box job is not on this device. Connect to open it." |
+| Recent row (21.2) | the same word; `aria-disabled` | nothing | the document's sentence |
+| Save to cloud's workspace list | disabled option | | the workspace's sentence |
+
+The tree row is not dimmed, because its list actions still work. When the room is reachable again the word
+leaves in the same frame; nothing opens by itself.
+
+### 20.4 Keep on this device (criterion 53)
+
+**Where:** browser only, the Workspace section's header (0095), in the slot of the desktop's **Recent
+workspaces** toggle, which the browser has not shown since c1 (18.1): New document, New folder, **Keep on this
+device**, Close workspace. `ToggleButton` look "icon" (`docs/ui-elements.md` §6), `HardDriveDownload` 16px,
+`aria-pressed`, tooltip and name "Keep on this device" (`KEEP_ON_DEVICE`) in both states (§6: the name does
+not change). Absent for a workspace "On this device only" (nothing to fetch).
+
+**On** (acts at once, no confirm): every document of the workspace is received, and so is every later one
+(ADR 17n3 decision 4: all its tags). The header line and the workspace row's line 2 read "Receiving 7 of 20"
+(`devices_text::sync_state_text(SyncState::Receiving)`, 0096's word, counting documents), then the usual
+header words; the 300 ms delay of 20.2 applies. Offline: the mark is set at once and the receiving starts when
+the room is reached. Storage full on the way: criterion 37's existing alert (`browser_storage_full_text`);
+the mark stays and the rest arrives once there is space (next start, or another Keep switched off).
+**Greyed** (`aria-disabled`, reason as tooltip and description): "This device is open in another tab."
+(`BROWSER_OTHER_TAB`).
+
+**Off** (at once, no confirm): nothing is deleted; the documents fall under 20.6's rule like any opened one.
+After a mouse press the focus goes to the canvas (§6).
+
+**The mark** (criterion 53's "marked"): the pressed toggle while the workspace is open; on its workspace row
+the tooltip gains " · Kept on this device" and the accessible name ", kept on this device" (`KEPT_TOOLTIP`,
+`KEPT_NAME`), in place of " · On this device". No word on the row's surface **(Proposal, as 20.3)**.
+
+### 20.5 Thumbnails (criteria 46, 48, 64, 65)
+
+**Made at save, both builds:** where the editor writes the document's file (Save, or the close's write of
+18.14), the container's own `thumbnail.png` (160 x 112, ADR 0084) is also sent sealed as the document's blob,
+byte for byte when at most 16 KiB, else redrawn at 80 x 56, else none (ADR 17n3 note 2026-12-22, which
+corrects the spec's 112 x 80). Nothing to see; a save that makes none (an older build) leaves the previous
+blob or none.
+
+**Shown in** the existing 40 x 28 slot of the tree's document row (0095) and the same slot of a Recent row
+(21.2). Browser: from the sealed blob; desktop: from the file, as today. **Placeholder first:** `FileText`
+16px in the slot, whose size is fixed, so a thumbnail filling in moves no row (criterion 46). **Fetched with
+the list** (Frage 1hhm, default **B**, 20.14): right after a workspace's list has arrived, every thumbnail it
+names is asked for in tag order, at most 64 per request, independent of scrolling; once here a thumbnail is
+kept (20.6) and asked for again only when the list's `thumb` hash changes. Rows fill in as their pictures
+arrive, whether on screen or not; drawing stays virtualised (0095's tree). **Slow connection** (criterion
+65): the names come with the list, the rows are usable at once, thumbnails follow. **Changed elsewhere:** a
+newer thumbnail (20.13 A8) replaces the image in place once decoded; the old one stays until then, never a
+flash to the placeholder. **Never an error** (criterion 46 d): no blob, a blob that does not open, names
+another document, whose hash differs from the list's, that is not a PNG or is over 16 KiB, or a failed fetch:
+the placeholder, with no error, mark or retry control. Thumbnails stay `aria-hidden` (0095). Under Frage 1hhm
+**A**, only this paragraph changes: see 20.14.
+
+**Workspace rows** keep the folder glyph (18.3). The workspace listbox is virtualised with the tree's rules
+(at most 60 row elements plus the focused one; roving focus and type-ahead unchanged), as 18.8 announced for
+c2.
+
+### 20.6 What stays on this device; the storage line (criteria 52, 53)
+
+Nothing of this is on the surface; it decides what 20.3 shows.
+- **Kept:** the documents opened on this browser, least recently opened leaving first, while together they
+  stay under 500 MB (ADR 17n3 decision 4). **As built (c2 stage 3c, Proposal kept by the stage 3 leftovers):**
+  while a workspace is open none of its documents is evicted, not only its open document: its link holds the
+  documents it fetched and would write their next records into a missing file. Since architect review 3 the
+  same holds for every workspace with a link on this page (a background link after Close workspace or a switch). Eviction runs after an opening,
+  after Keep off and after every write that grows the store. **Never evicted (Proposal, 20.13 A5):** the open document, a
+  document with an unsent or saved-but-unsent edit (18.14), a document of a kept workspace, a workspace's
+  list, thumbnails (at most 16 KiB each).
+- **An eviction is silent:** no notice; nothing changes on a row while the room is reachable; offline the row
+  reads "Not available offline".
+- **The storage line** (criterion 52's "shown in the Sync block"; there is no Sync block since `0105`, see
+  11.5): the own browser row's existing line in My devices (`devices_text::browser_storage_text`, 0096
+  criterion 37), "Stored 120 MB of 500 MB on this device: Box job, Poster.": the second number is the cap, or
+  the browser's own quota where that is smaller **(Proposal)**; the names are the workspaces of which anything
+  is here. Kept workspaces count in the first number, so with them above the cap the line reads "Stored 620
+  MB of 500 MB on this device: ..." (true: Keep wins over the cap); no further text.
+
+### 20.7 Site data cleared (criterion 54)
+
+Nothing new to press: the maker restores as in 17.4 to 17.6, or pairs. Afterwards the section lists every
+workspace at once (summaries, no connection to any workspace room), Recent comes back from the group room with
+its names (21), a workspace's document list and thumbnails arrive when it is opened (20.5), and documents come
+onto the device when opened (20.2); every document that had synced has its earlier content. **This replaces
+18.3's "Receiving 7 of 20 (a browser after a restore or pairing)":** from c2 a restored or paired browser
+receives no workspace in full; in the browser "Receiving 7 of 20" belongs to a kept workspace only (criterion
+54 a; on the desktop it stays the arrival of 18.10 A6). Edits that had not
+reached the room are gone with the site data; the warning is what already showed while they waited, the four
+dirty cues and "Offline, 1 change waiting" (18.14) or "Sign in again" (15.5); no new text (20.13 P5).
+
+### 20.8 A change that never applies: Not in sync (plan, c1 review 3, item 3)
+
+Today a record the open document cannot take is retried every 2 s and the header says "Syncing" for good.
+From c2, both builds: after 60 s of retries (`STUCK_AFTER_MS`, **Proposal**) that document's tree row shows the
+state **"Not in sync"** (`NOT_IN_SYNC`, line 2) with the tooltip and description "A change from another
+device could not be applied here." (`NOT_IN_SYNC_REASON`), and in its action slot 0095's existing **Download
+again** (`StateButton`, name "Download Lid again"): it fetches that document's stream again from its snapshot
+(`Fetch`), line 2 reading "Receiving..." meanwhile. The document stays open and editable; nothing of this
+device is dropped. If the record still does not apply, the state returns after the next 60 s.
+
+**The workspace header** (answered, 20.13 A9): a stuck document leaves the "Syncing n of m" count, and the
+header takes the first state that holds in this order: Offline / Server full / Server cannot store (with "n
+changes waiting"), then "Syncing n of m documents", then **"Not in sync"**, then "Synced, n devices". It never
+says "Synced" while a document is stuck. The same word is the workspace row's state while it holds (c1's row
+states, 18.3).
+
+### 20.9 Old apps and the server's upgrade (criteria 41, 103)
+
+**Criterion 41, the tagged half** (ADR 17n3 note 2026-12-22: protocol 5; a room is tagged once it holds a
+tagged record, snapshot or blob): an app of protocol 1 to 4 (every build up to c1b) is refused `protocol` in a
+tagged room, also on a connection already open when the room becomes tagged. The current app has its state
+word and sentence already (15.4: "Needs a newer Curvyo", "This cloud requires a newer Curvyo."), and its open
+documents, local copies and unsent edits stay. A build of c1b or older shows its own text for the refusal
+(15.4 "Old app"); the group room and untagged rooms keep working for it. A version 5 app on a protocol 4
+server works as c1 does and shows nothing new.
+
+**Criterion 103, operator text** (ADR rz9m note 2026-12-22: format 4 rewrites no file; only the marker
+changes; no copies, no `pre-migration/`). The start prints the line `opened_line` already has, unchanged:
+
+```
+data directory migrated from format 3 to format 4: only its marker was rewritten
+```
+
+A format 1 or 2 directory reaches 4 the same way, with the same line naming its format. A directory of a newer
+format: 4.2's refusal, naming both formats ("... written by a newer Curvyo cloud (format 5). This server reads
+up to format 4. Nothing was opened. ..."), exit code 2. No copy line and no downgrade line in the console: the
+guide says that before the first tagged write the marker can be set back to 3 (with its command and check),
+and afterwards only a copy of the data directory the operator took before the upgrade brings it back (criterion
+103 d).
+
+### 20.10 The states of the File tab (c2 additions; 18.7 for the rest)
+
+| State | Browser | Desktop |
+|---|---|---|
+| Fresh browser after a restore or pairing | rows at once; no row "Receiving"; a press opens list, workspace, then its newest document (20.2) | not a case |
+| Online, a document not here | normal row (time, thumbnail); a press receives it | not a case |
+| Offline, or the room refused (15.4) | 20.3 for what is not here; everything here opens | unchanged |
+| A kept workspace | toggle pressed; "Receiving 7 of 20" until complete | no toggle |
+| Another tab is the device | rows here open; a press on one not here, Keep and Download again `aria-disabled` "This device is open in another tab." | not a case |
+| Quota full (7.2) | opening and thumbnails work (reads); a thumbnail the room refuses is dropped silently, the save's own state shows | the same |
+| Signed out, optional cloud or linked group | works (15.0) | works |
+| No cloud, no group, two clouds | as 18.7 | as 18.7 |
+| A record that does not apply | "Not in sync" with Download again (20.8) | the same |
+
+### 20.11 Keyboard, focus, screen reader; components
+
+| Control | Keys and focus | Name, role, announcement |
+|---|---|---|
+| Tree document row, not here | Enter opens (20.2); Right to its cells | name gains nothing online; ", not available offline" while 20.3 applies |
+| Receiving row | Right to **Cancel**, Enter or Space presses it; the focus stays on the row | `aria-busy`; "Receiving Lid..." polite once; Cancel "Cancel opening Lid" |
+| Not opened | the focus stays on the row | action-slot alert, assertive once |
+| Workspace row, list arriving / not available | as 18.8; a greyed row keeps the roving focus | `aria-busy` / `aria-disabled` with the reason as `aria-description` |
+| Keep on this device | one Tab stop in the header; Enter or Space toggles; mouse: focus to the canvas | button "Keep on this device", `aria-pressed`; greyed: reason as `aria-description` |
+| Not in sync | Right to Download again | state in the row name: "Lid, document, not in sync" |
+| Thumbnails | not stops | `aria-hidden` |
+
+Hit targets 24px cells as 0095 (36 coarse), 28px header buttons (36 coarse). Nothing colour-only. Reduced
+motion: no spinner is added (the text is the progress). Both themes: existing tokens only. **Components
+reused:** 0095's tree row, `StateButton`, `Thumbnail`, action slot and its alert, the header icon buttons;
+`ToggleButton` (§6); c1's `CloudSection` rows with `greyed`; `AlertLine`; the tree's virtualising
+(`rowWindow`) for the workspace listbox. **New:** none; the hooks `useCloudOpen` (one opening at a time, the
+delay, cancel) and `useKeepOnDevice` (Proposal names). Into `docs/design-system.md` when built: the cloud
+sections row gains Keep on this device, Not available offline, the receiving row and the thumbnail source.
+
+### 20.12 Text names
+
+`curvyo-ui-core::cloud_open_text` (new; names, sizes and causes passed in):
+
+| Name | Text | Where |
+|---|---|---|
+| `receiving_part(done, total)` | Receiving 1.2 of 3.4 MB | row line 2 |
+| `receiving_status(name)` | Receiving Lid... | hidden status |
+| `CANCEL`, `cancel_opening(name)` | Cancel / Cancel opening Lid | the row's button, its name |
+| `not_opened(name, NotOpened)` | Lid was not opened: the connection was lost. (/ the server did not answer in time. / this browser's storage is full. / the server refused it.) | action slot alert; under the workspace list |
+| `NOT_AVAILABLE_OFFLINE` | Not available offline | row state |
+| `not_here_reason(name)` | Lid is not on this device. Connect to open it. | tooltip, description, action slot |
+| `ON_DEVICE_NAME`, `ON_DEVICE_TOOLTIP` | , on this device / · On this device | row name; workspace row tooltip |
+| `KEEP_ON_DEVICE` | Keep on this device | toggle |
+| `KEPT_NAME`, `KEPT_TOOLTIP` | , kept on this device / · Kept on this device | workspace row |
+| `NOT_IN_SYNC`, `NOT_IN_SYNC_REASON` | Not in sync / A change from another device could not be applied here. | row state, its tooltip; `NOT_IN_SYNC` also the header's and the workspace row's state (20.8) |
+
+`cloud_list_text::row_tooltip` and `row_name` take the place on this device as one more argument. Reused:
+`workspace_tree_text::RECEIVING_TEXT`, `devices_text::sync_state_text(Receiving)`, `browser_storage_text`,
+`browser_storage_full_text`, `BROWSER_OTHER_TAB`, `cloud_storage_text::size_text`, 0095's "Download again" and
+"Download Lid again" (TypeScript today). The operator lines of 20.9 live in `curvyo-sync-server`
+(`opened_line`), not in `curvyo-ui-core`. Tests: every sentence that names a button contains its constant.
+
+### 20.13 Cannot be designed as written: answered 2026-12-22
+
+Answers: the architect (`adrs.md` "answered 2026-12-22", ADR 17n3 notes 2026-12-22 "answers") and the product
+owner (criteria 41, 46 to 50, 52 to 54, 59 and 103 reworded, rows of 2026-12-22 in "Changes to accepted
+decisions"). Each is **(Proposal)** unless a customer question is named. The text above is written to them.
+
+| Item | Answer |
+|---|---|
+| A1 the total of "Receiving 1.2 of 3.4 MB" | progress is `min(done, bytes)` of the list's `bytes` register, held at the total until the fetch's `Pong`; a room counts as converted once its list's tag delivered a tagged snapshot or record; unconverted, or no `bytes` register: "Receiving..." with no numbers (criterion 47 c) |
+| A2 when a list is fetched | at the first press on its workspace row, an opening from Recent into it, or Save to cloud's pick of it; then kept; live connections only for the open and the kept workspaces; decision 3's "the File tab reads every list" is withdrawn |
+| A3 the opening sequence | confirmed: receiving runs outside the project gate; the switch takes the gate when complete and 18.14's check runs then |
+| A4 a c1 build in a tagged room | protocol 5; a tagged room refuses protocol 1 to 4 (criterion 41 a to f), 20.9 |
+| A5 eviction | the open document, unacknowledged changes, kept workspaces' documents, every list and every thumbnail are never evicted (criterion 52 b); Cancel drops the partial stream (47 d) |
+| A6 a browser that held whole workspaces | every stored document counts as opened at its stored `modified`; none is kept (52 e) |
+| A7 an offline press | confirmed: nothing is queued |
+| A8 `thumb` | `SHA-256(png)[0..16]`; a cached picture is kept while the hash matches |
+| A9 Not in sync and the header | changed: the stuck document leaves "Syncing n of m"; header order Offline / full / store, then Syncing, then Not in sync, then Synced; never "Synced" while one is stuck (20.8) |
+| A10 thumbnails near the view | outside Frage bk1e A (which documents sit together in the sealed tree would show); customer question Frage 1hhm, 20.14 |
+| P1 criterion 48 | reworded: two lists (200 workspaces at most 60 row elements, no connection per workspace; a workspace of 200 documents). Its thumbnail half is written for Frage 1hhm A; see 20.14 |
+| P2 criterion 47 | reworded: the 2 s and 1 MB start at the press on the workspace row, after unlock |
+| P3, P4 criteria 52, 53 | reworded as these notes read them (tooltip and name; the storage line; the pressed toggle) |
+| P5 criterion 54 | reworded: the existing cues and words are the warning; no new text |
+
+### 20.14 For the customer, through the lead: Frage 1hhm (CLOUD-THUMB-FETCH)
+
+The question is the architect's (A10); its id is 1hhm. Fetching thumbnails only for the rows near the view
+would let the cloud see which documents a browser scrolls past together, so which ones sit side by side in the
+sealed tree, which Frage bk1e A did not allow.
+
+- **A:** near the view: the thumbnails of the rows on screen plus 10, asked for after the list rested 100 ms
+  (criterion 48 b as written). The cloud learns which documents' thumbnails a browser looked at and when.
+- **B:** with the list: every thumbnail of a workspace right after its list, in tag order, at most 64 per
+  request; the cloud learns nothing new; each thumbnail costs at most 16 KiB once per browser (a workspace of
+  200 documents up to 3.2 MB at its first opening, then only changed ones).
+- **C:** B up to 64 documents in a workspace, A above.
+- Recommendation **B**; **default B**, and these notes are designed for B (20.5).
+
+**What A would change in these notes:** only 20.5's "Fetched with the list" paragraph (it becomes: the rows on
+screen plus 10, after the list has rested 100 ms, `THUMBNAIL_REST_MS` of 0095), the Recent rows' placeholder
+rule of 21.2 (unchanged in effect: a Recent row's picture still waits for its workspace's list), and checklist
+item 9 of 20.16. Criteria 47 b, 48 b and 54 b are worded for A ("the thumbnails of the rows in view"); under B
+the product owner rewords them to "every thumbnail of the workspace, after its list".
+
+### 20.15 Open UX questions (each with a default)
+
+- **CLOUD-OPEN-ORDER:** bytes first, the old document stays open until the new one is complete (20.2) / the
+  switch first with an empty project while it arrives. Default: bytes first.
+- **CLOUD-RECEIVING-DELAY:** progress shown after 300 ms / at once. Default: 300 ms (no flash for small
+  documents).
+- **CLOUD-KEEP-PLACE:** Keep on this device in the Workspace header (20.4) / the Share tab's Workspace block.
+  Default: the header (it is about this device's copy, not about sharing).
+- **CLOUD-ON-DEVICE-WORD:** "on this device" only in tooltip and name (20.3) / a word or glyph on every row
+  held here. Default: tooltip and name.
+- **CLOUD-STORAGE-LINE:** the existing line with the cap as its second number (20.6) / a second line for the
+  cap. Default: one line.
+
+(Frage 1hhm is the customer's, 20.14, not a UX question.)
+
+### 20.16 Review checklist (c2)
+
+1. Fresh browser after a restore: workspace rows at once, no "Receiving" on any; Recent back (21); the network
+   log shows no workspace room opened before a press.
+2. Workspace press: list "Receiving..." only after 300 ms on a throttled link; the workspace opens with its
+   newest document; when that is not here: empty project, the tree row receiving with Cancel; drawing in the
+   empty project meanwhile, then the arrival: nothing replaces the drawing.
+3. Tree press on a document not here: line 2 progress, Cancel as a cell (Right, Enter), mouse Cancel; the old
+   document stays editable; done: the switch, the check only where 18.14 asks; focus rules of 20.2 (keyboard on
+   the row, mouse on the canvas, a field keeps it); a second press elsewhere cancels the first.
+4. Criterion 47 numbers: one document of 20 at 15 percent or less, the other 19 not fetched; Cancel stops the
+   transfer.
+5. Each "not opened" cause word for word; a list that failed: the `AlertLine` under the list.
+6. Offline (and each refused state): rows not here read "Not available offline", the reasons word for word;
+   tree row keeps Delete and rename, Duplicate greyed; workspace rows greyed; everything here opens.
+7. Keep on this device: toggle in the header, pressed state, "Receiving 7 of 20" on header and row, offline
+   press, storage-full alert, off at once; the tooltip and name of the kept row; never evicted.
+8. Eviction over 500 MB: silent; never the open document, unsent edits, kept workspaces; the storage line's
+   numbers and names.
+9. Thumbnails: placeholder first, no row moves; every thumbnail of the workspace asked for right after its
+   list, in tag order, at most 64 per request, none again unless its hash changed (Frage 1hhm B); a 1 Mbit
+   link: names first, the tab usable; a change on another device swaps in place; a save from an older build: the
+   placeholder; the packet capture shows no PNG header (criterion 64).
+10. 200 workspaces: at most 60 row elements, roving focus, type-ahead, Home and End.
+11. Not in sync: after 60 s the state and Download again; the document stays editable; the header reads "Not
+    in sync" (never "Synced") unless Offline, full, store or Syncing ranks above it.
+12. Another tab; two clouds on the desktop; the desktop unchanged apart from thumbnails being sent and Not in
+    sync.
+13. Criterion 41: a c1b build against a tagged room, also one connected when the room becomes tagged; the
+    current app's state word and sentence; its work unchanged.
+14. Server start on a format 3 directory: the one "only its marker was rewritten" line, no copies; a newer
+    directory refused naming both formats, exit code 2.
+15. Keyboard-only run; screen reader names and the one status; coarse targets; 244px with long names; both
+    themes.
+
+## 21. c3: Recent
+
+Authority: `specification.md` criteria 49, 50, 54 (Recent), 59, 61 (Recent), 63 (Recent), 66 (a cloud's
+Recent holds only its documents); `plan.md` C3.1 to C3.4; ADR 17n3 decision 5 and its note of 2026-12-17 (the
+desktop's `recent-documents.toml` is never read into, merged with or uploaded to the cloud's Recent); Frage
+khmq **A** (answered 2026-12-21: two lists side by side; the browser shows only the cloud's);
+`specs/39n4-recent-documents` ux-notes (row, header, Clear list, keyboard: reused). Ships in one PR with c2
+(section 20). New texts: module `curvyo-ui-core::cloud_recent_text` (one responsibility: the words of a cloud's
+Recent), 21.8.
+
+**One-line meaning:** Recent lists the cloud documents you opened last, the same on each of your devices; only
+your devices can read it.
+
+**Two lists, never mixed** (khmq A): the desktop's Recent of 39n4 stays exactly as it is (place, rows, Clear
+list, ten entries, this computer's files, never sent, never read into the cloud's); each cloud section gets
+that cloud's Recent; the browser shows only the cloud's. A synced document can be in both on a desktop.
+
+**What c3 does not show:** no count, no empty text (hidden while empty, as 39n4), no "opened on <device>", no
+notice after Remove, Clear list or the setting, no Recent outside its cloud section, no other maker's
+openings (criterion 63), nothing on a device in no group.
+
+### 21.1 Where it sits and when it shows
+
+Inside each cloud section (18.2), between Save to cloud... (with its open form) and the workspace list: 1
+heading, 2 state line, 3 full lines, 4 Save to cloud..., 5 the open form, **6 Recent**, 7 the workspace list.
+While Recent shows, the workspace list gets a 12px semibold caption **"Workspaces"**
+(`cloud_list_text::WORKSPACES_CAPTION`) **(Proposal: without it the workspace rows read as more of Recent)**;
+without Recent there is no caption (18.2).
+
+**Shows when** this device is in a device group, the group's "Keep a recent list" is on (21.5), and at least
+one entry of this cloud can be shown. Otherwise absent, with no trace.
+
+**Which entries** (criteria 49, 63, 66): the group's one Recent (sealed in the group room), newest opened
+first, those whose workspace room lives on this section's cloud (a workspace joined on a friend's cloud sits in
+that cloud's section, as its row does, 18.1), at most **12** (ADR 17n3 decision 5; 50 are kept). An entry
+shows when **its workspace is in this section's workspace list** (a row of 18.3); its **name and folders come
+from that workspace's list when this device holds it, else from the entry itself**, which carries them sealed
+as of the opening (21.7 A1). So a fresh or restored browser, or a second one, shows every entry named at unlock
+without receiving any workspace (criteria 49 c, 54 c). Left out, hidden and not deleted, and the next one moves
+up (criterion 49): a workspace on another cloud, switched off or deleted, a workspace a browser cannot reach
+(18.10 A6), and a document that a held list no longer has.
+
+### 21.2 The list
+
+`section` named "Recent on cloud.lan" (`recent_section_name(cloud)`), 12px above. **Header** 28px: "Recent"
+(`RECENT_HEADING`, 12px semibold `--toolbar-icon`, one step under the cloud's 14px heading so it reads as part
+of the section and not as 39n4's Recent at the top of the tab) **(Proposal)**; at the right the small secondary
+button **Clear list** (`docs/ui-elements.md` §4 and I11: an act, not a link; `buttonClass("secondary", "bar")`,
+28px; corrected by the UX review of c2/c3, S10, from 39n4's text link; `CLEAR_LIST`), tooltip and
+`aria-description` "Empties Recent on all your devices." (`CLEAR_TOOLTIP`).
+
+**Row** (39n4's row: an `li` holding the open button and the remove button): 40px (44 coarse); the 40 x 28
+thumbnail slot of 20.5 in place of 39n4's `FileText` glyph: the placeholder until the workspace's list, and with
+it its thumbnails (Frage 1hhm B), is on this device, then the picture; line 1 the document's name
+(14px, ellipsis); line 2 (12px muted, cut at the start so the end stays) the workspace and folders, "Box job /
+Sides" (`recent_line`); at the right the 28px **Remove** button `X` (36 coarse), name and tooltip "Remove Lid
+from Recent" (`remove_from_recent(name)`). Row tooltip (`side="left"`): "Box job / Sides / Lid · Opened 2 Nov
+12:03" (`recent_tooltip`, times as `workspace_text::change_time_text`). The open document's row has no
+selected look (Recent is not a selection; 39n4 has none).
+
+| Row state (line 2 replaced, always text) | When | A press |
+|---|---|---|
+| normal | | opens (21.3) |
+| "Receiving 1.2 of 3.4 MB" / "Receiving..." | this document is being received (20.2), whatever started it | nothing; the Remove button is replaced by 0095's **Cancel** text button, "Cancel opening Lid" |
+| "Not available offline" | browser, not here, its room not reachable (20.3) | nothing; `aria-disabled`, the reason as tooltip and description |
+| "Not on this computer" | desktop, the workspace is arriving and this document's file is not there yet (18.10 A6) | nothing |
+
+**Order and live changes** (criterion 49): newest opened first. An opening on this device moves its row to the
+top in the same frame (committed locally first, as 18.10 A2 does for summaries). An opening, Remove or Clear on
+another device arrives within 30 s and changes the list in place; while the pointer is over the Recent list,
+arriving changes wait until it leaves, at most 10 s **(Proposal: no row moves under a pointer about to
+press)**. The focused row keeps the focus when it moves; if it leaves the list, the focus goes to the next row,
+else the previous, else the workspace list.
+
+### 21.3 Opening from Recent (criteria 49, 61)
+
+A press (click, Enter, Space on the row's button) opens the document as a press on its tree row would, through
+the File tab's check (18.14):
+- its workspace is open: as the tree row (20.2 in the browser when it is not here);
+- another workspace or none is open: that workspace opens (18.3) with **this** document, not its most recently
+  changed one; in the browser, when it is not here, as 20.2's workspace opening with this document received;
+- desktop: from the synced folder, no download (criterion 61).
+
+**The document is gone.** When the press fetches the workspace's list (the browser held it not, or it was
+behind) and the caught-up list no longer has the document (deleted or moved out on another device), the press
+deletes the entry and opens the workspace as a press on its row does (18.3, 20.2: its newest document); no
+line, no notice. On a device whose held list already lacks it the entry is not shown at all (21.1).
+
+After a keyboard opening the focus goes to the document's tree row (where the document lives); after a mouse
+press to the canvas (39n4's rule). The opening writes the entry (21.4), so the row moves to the top.
+
+### 21.4 What writes Recent (criteria 49, 50, 63)
+
+Every opening of a cloud document (criterion 51's definition) on any device of the group while the setting is
+on, whatever started it: tree, Recent, a workspace row, Save to cloud's Done, the desktop's synced folder,
+exactly when the app binds the document to its workspace session (21.7 A3). The entry carries the workspace,
+the time, and the document's name and folders as of the opening (sealed, 21.7 A1). **Timing** (criterion 49 b):
+written at once unless the document is already the newest entry; repeated openings of the newest entry at most
+once per 60 s; sent through c1's coalescer (15 s), so another online device shows it first within 30 s. A device
+that finds an entry while the setting is off deletes it (the race with a device that has not seen the switch).
+Not: a document from disk, a desktop local workspace, a document "On this device only". Only the
+opener's group writes, so other makers of a shared workspace never see it (criterion 63). Offline: committed
+locally, sent later. A full group room: kept and sent when there is space; nothing shown beyond My devices'
+state (7.2). The desktop's own Recent also gains the file, as any opening of a file on the desktop does (two
+lists, khmq A).
+
+### 21.5 Remove, Clear list, Keep a recent list (criterion 50)
+
+**Remove** (the row's `X`): the row leaves at once here and within 30 s on every device; the focus goes to the
+next row's button, else the previous, else (the list is now hidden) the workspace list. No confirm (39n4: the
+list holds shortcuts only, nothing can be lost) **(Proposal)**. Under Frage enr4 (21.10) the words say what the
+list shows, "Remove ... from Recent" and "Empties Recent", never "erase" or "delete" (criterion 50 e).
+
+**Clear list:** at once, everywhere; the Recent part leaves; the focus goes to the workspace list (keyboard) or
+the canvas (mouse, 39n4). No confirm **(Proposal, 39n4's rule; no document is touched)**.
+
+**Keep a recent list** (the setting per device group): in **My devices** (Share tab, both builds), under the
+device list and the Recovery code row, above Add device; a panel `ToggleButton` (`docs/ui-elements.md` §6, 244 x
+28, `History`, label "Keep a recent list", `KEEP_RECENT`), pressed by default for every device group (21.7
+P4). Its tooltip's second line and `aria-description`: "Your devices list the cloud documents you opened. The
+cloud cannot read the list." (`KEEP_RECENT_TOOLTIP`). **Off** (at once, no confirm **(Proposal)**): Recent
+empties and hides on every device of the group within 30 s, and no opening writes an entry. **On** again:
+Recent starts empty. Greyed only in a tab that is not the device (`BROWSER_OTHER_TAB`). Absent on a device in no
+group. Not in the cloud section, because Recent hides when off and the way back would hide with it.
+
+### 21.6 States, desktop and browser, the Pages demo (criterion 59)
+
+| State | Browser (cloud origin or Pages demo) | Desktop |
+|---|---|---|
+| No cloud, or in no group | no Recent (18.7) | no Recent in any cloud section; 39n4's Recent unchanged |
+| Setting off | no Recent; the toggle unpressed in My devices | the same |
+| Online | rows, thumbnails, opening as 21.3 | rows open from the synced folders |
+| Offline / refused (15.4) | rows stay (local replica); here opens, not here "Not available offline"; Remove and Clear list commit locally and sync later | rows stay and open |
+| Another tab is the device | rows here open; Remove, Clear list, the setting and opening one not here greyed "This device is open in another tab." | not a case |
+| Two clouds | one section (18.7) | each section its own Recent, filtered by the workspace's cloud (66), the group's cloud first |
+| Shared workspace (63) | only my own openings | the same |
+| Group deleted on the server (15.4) | after OK no group, no Recent | the same |
+
+**As built (c2/c3, UX review S9) (Proposal):** a tab that is not the device shows no Recent at all and its
+workspace rows stay greyed with "This device is open in another tab." (c1b's tab lock holds the group and its
+devices list in the device's tab only, so this tab has no Recent to read and no workspace link to open one with);
+the setting is greyed as above. The row "Another tab is the device" in the table is the design for a later tab
+that reads the group; until then the other tab's way is to switch to the device's tab.
+
+**The Pages demo** (criterion 59). A browser of the Pages demo is a browser like any other here: Server field
+(editable), pairing, the cloud section (c1), opening and thumbnails (c2), Recent (c3). It has no Account block,
+so no sign-in, no Start in this browser and no Restore my devices (a page on another site cannot sign in). On a
+cloud that requires a login a device of a linked group syncs without signing in (15.0), so it works there too;
+only an unlinked group after the grace is refused, and its line must not say "Sign in", which this page cannot
+do. Proposal: the group line "This cloud requires a login. Link your devices to your account at cloud.lan.
+Your work stays on this device." (`cloud_access_text::login_required_other_site(cloud)`), the workspace line
+the desktop's ("This cloud requires a login to keep syncing Box job. ..."). Nothing on the surface says the
+cloud's origin is the better place; `docs/deploy-demo.md` says it (C3.4, no hint text).
+
+### 21.7 Cannot be designed as written: answered 2026-12-22
+
+Answers: the architect (`adrs.md` "answered 2026-12-22", ADR 17n3 notes 2026-12-22) and the product owner
+(criteria 49, 50 and 59 reworded). Each is **(Proposal)** unless a customer question is named; the text above
+is written to them.
+
+| Item | Answer |
+|---|---|
+| A1 names and thumbnails of Recent rows | the entry carries the name and folders, sealed (`{w, at, n, f}`); a held list's name wins; no list is fetched for Recent; Recent is complete at unlock on a fresh or restored browser (21.1; criteria 49 c, 54 c). Rejected: fetching up to 12 lists at start. Thumbnails: the placeholder until the workspace's list is here (21.2) |
+| A2 write timing | at once unless the document is already the newest entry, then at most once per 60 s; 15 s coalescer, so 30 s holds (21.4; criterion 49 b) |
+| A3 which openings count | written exactly when the app binds the document to its workspace session (21.4) |
+| A4 the Pages demo | confirmed: the relay socket checks no `Origin`, the Pages page has no CSP (criterion 59 b) |
+| P1 criterion 49 | reworded: the same entries except those a device cannot name or open, hidden not deleted |
+| P2 criterion 50 | reworded: the visible "Clear list" is the first text's "Clear Recent"; remove name "Remove <document> from Recent" |
+| P3 criterion 59 | reworded: also a login-required cloud for a linked group; the unlinked group's line (21.6) |
+| P4 criterion 50 c | reworded: on by default for every device group |
+
+### 21.8 Text names
+
+`curvyo-ui-core::cloud_recent_text` (new; names, paths, times and clouds passed in):
+
+| Name | Text | Where |
+|---|---|---|
+| `recent_section_name(cloud)` | Recent on cloud.lan | section name |
+| `RECENT_HEADING` | Recent | header |
+| `CLEAR_LIST`, `CLEAR_TOOLTIP` | Clear list / Empties Recent on all your devices. | header button |
+| `recent_line(workspace, folders)` | Box job / Sides | row line 2 |
+| `recent_tooltip(workspace, folders, name, opened, now, offset)` | Box job / Sides / Lid · Opened 2 Nov 12:03 | row tooltip |
+| `recent_row_name(name, line, state)` | Lid, Box job / Sides (/ ..., not available offline / ..., receiving / ..., not on this computer) | row button name |
+| `remove_from_recent(name)` | Remove Lid from Recent | remove button |
+| `KEEP_RECENT`, `KEEP_RECENT_TOOLTIP` | Keep a recent list / Your devices list the cloud documents you opened. The cloud cannot read the list. | My devices toggle |
+
+Also: `cloud_list_text::WORKSPACES_CAPTION` "Workspaces"; `cloud_access_text::login_required_other_site(cloud)`
+"This cloud requires a login. Link your devices to your account at cloud.lan. Your work stays on this device."
+Reused: 20.12's receiving, cancel and not-available words, `NOT_ON_THIS_COMPUTER`, `BROWSER_OTHER_TAB`,
+`workspace_text::change_time_text`, `login_required_desktop(Some(name))`. 39n4's TypeScript words stay where
+they are (its list is untouched).
+
+### 21.9 Keyboard, focus, screen reader; components
+
+| Control | Keys and focus | Name, role, announcement |
+|---|---|---|
+| Recent | 39n4: every row button and every remove button is a Tab stop, Clear list first (header) | `section` "Recent on cloud.lan"; `ul` |
+| Row button | Enter or Space opens; keyboard: focus to the tree row; mouse: canvas | `recent_row_name`; greyed: `aria-disabled` and the reason as `aria-description` |
+| Remove / Cancel | Enter or Space; focus as 21.5 / stays on the row | "Remove Lid from Recent" / "Cancel opening Lid" |
+| Clear list | Enter or Space; focus as 21.5 | button, description `CLEAR_TOOLTIP` |
+| Keep a recent list | one Tab stop; Enter or Space; mouse: canvas | button, `aria-pressed`, description `KEEP_RECENT_TOOLTIP` |
+| Live changes | the focused row keeps the focus | no announcement |
+
+Tab order of a cloud section: New workspace, (lines), Save to cloud..., the form, Clear list, the Recent rows
+(button, remove), the workspace list. Hit targets 28px (36 coarse), rows 40px (44 coarse). Nothing
+colour-only. Both themes: existing tokens. **Components:** 39n4's `RecentDocuments` becomes one list component
+with the glyph slot, the words and the row state passed in **(Proposal: one list, two uses)**; 0095's
+`Thumbnail` and `StateButton`; `ToggleButton`. No new token, no new element in `docs/ui-elements.md`. Into
+`docs/design-system.md` when built: a "Recent of a cloud (`yccg` c3)" line in the cloud sections row and the
+toggle in the My devices row.
+
+### 21.10 For the customer, through the lead: Frage enr4 (CLEAR-RECENT)
+
+Frage enr4 is the architect's (ADR 17n3 decision 5's history): what Remove, Clear list and Off erase.
+- **A:** the entries leave the list on every device; the earlier values (document ids, times, and since 21.7 A1
+  the names and folders an entry carries) stay, sealed, in the devices list's history on each group device and
+  in the sealed group snapshot; the server can read neither; the security document says so.
+- **B:** Clear list and Off also replace the devices list by a history-free snapshot, so the values are gone
+  everywhere; every device of the group must run c3 first, and changes an older device makes afterwards are
+  refused by the others.
+- **C:** Recent as its own group stream whose snapshot drops history, guarded; until every device runs c3 an
+  older device's group snapshot can delete Recent.
+- Recommendation A; **default A** (built). Nothing on the surface changes between A, B and C: the words say
+  what the list shows ("Remove Lid from Recent", "Empties Recent on all your devices."), never "erase" or
+  "delete", and "The cloud cannot read the list." holds for the history too (criterion 50 e).
+
+Every other choice of section 21 is a **(Proposal)** inside criteria 49 and 50, vetoable at the demo (Remove,
+Clear list and Off at once on all devices without a confirm; the setting in My devices; 12 shown; changes wait
+while the pointer is over the list).
+
+### 21.11 Open UX questions (each with a default)
+
+- **CLOUD-RECENT-PLACE:** inside each cloud section above the workspace list (21.1) / one Recent at the top of
+  the File tab. Default: inside the section (khmq A, criterion 66).
+- **CLOUD-RECENT-THUMBS:** rows with the thumbnail slot (21.2) / 39n4's `FileText` glyph. Default: thumbnails;
+  the placeholder until the workspace's list (and with it its thumbnails, Frage 1hhm B) is on this device.
+- **CLOUD-RECENT-HOLD:** arriving changes wait while the pointer is over the list / move at once. Default: wait.
+- **CLOUD-RECENT-SETTING:** My devices (21.5) / the cloud section. Default: My devices.
+- **CLOUD-RECENT-CLEAR:** Clear list at once / an armed action. Default: at once (39n4).
+
+### 21.12 Review checklist (c3)
+
+1. Desktop: 39n4's Recent unchanged (place, ten entries, Clear list, words); each cloud section with its own
+   Recent above "Workspaces"; a synced document opened on the desktop is in both.
+2. Browser: only the cloud's Recent; the Pages demo the same.
+3. Criterion 49: open on `A`, within 30 s first on `W`; open on `W`, first on `A`; own openings move at once.
+4. Rows: thumbnail slot (placeholder until the workspace's list is here), name, "Box job / Sides" cut at the
+   start, tooltip with the opened time, remove name; at most 12; a fresh or restored browser names every entry
+   at unlock with no workspace room opened; a renamed document shows the held list's name; a joined
+   workspace's entry absent in the browser.
+4a. A document deleted on another device: where the list is held the entry is hidden; where it is not, a press
+   catches the list up, deletes the entry and opens the workspace with its newest document.
+5. States: receiving (Cancel in place of Remove), Not available offline, Not on this computer; each press.
+6. Remove and Clear list: at once here, within 30 s elsewhere, focus as 21.5, offline commits sync later.
+7. Keep a recent list: pressed by default; off empties and hides everywhere and writes nothing (open a
+   document, then check the group room got no Recent change); an entry written by a device that had not seen
+   the switch is deleted; on again starts empty; greyed in another tab.
+7a. Timing: a document that is not first is first elsewhere within 30 s; reopening the first entry writes at
+   most once per 60 s. The surface says "Empties" and "Remove ... from Recent", never "erase" or "delete".
+8. Shared workspace: Ben's openings never in Marc's Recent (criterion 63).
+9. Two clouds on the desktop: each section only its documents (66).
+10. Site data cleared, restore: Recent back (criterion 54).
+11. Pointer over Recent while another device opens: no row moves until the pointer leaves (at most 10 s).
+12. Pages demo against a cloud with login not required: pair, rows, opening, Recent; against a required
+    cloud with a linked group: works; unlinked after the grace: the other-site sentence, never "Sign in".
+13. Keyboard-only run; screen reader names; coarse targets; 244px with long names; both themes.

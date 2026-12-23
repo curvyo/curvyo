@@ -71,7 +71,7 @@ curvyo-sync-server: listening on 127.0.0.1:8787
 curvyo-sync-server: version 0.1.0
 curvyo-sync-server: No public URL set: login and discovery are off.
 curvyo-sync-server: web app /usr/share/curvyo-cloud/web
-curvyo-sync-server: new data directory, format 3
+curvyo-sync-server: new data directory, format 4
 curvyo-sync-server: startup scan done: 0 rooms, 0 backups, room quota 2000000000 bytes, total quota off
 ```
 
@@ -79,28 +79,45 @@ With `public_url` set the third line is `public URL https://cloud.example.org`, 
 discovery follows the web app line (see [Finding the cloud](#finding-the-cloud)). Without a web app
 of the server's own version the fourth line reads `no web app of version 0.1.0 in <directory>:
 browsers get a notice, devices keep syncing` (see [The web app](#the-web-app)). A data directory
-of an older relay (rooms but no `curvyo-data.toml`) prints `data directory opened as is, format 3`:
+of an older relay (rooms but no `curvyo-data.toml`) prints `data directory opened as is, format 4`:
 the server adds only the marker file and the lock file and changes nothing else. A directory
 written by a newer Curvyo cloud is refused ("this data directory was written by a newer Curvyo
 cloud (format n)") before the server listens, and nothing in it is written.
 
-### Upgrading the data directory (format 1 or 2 to 3)
+### Upgrading the data directory (format 1, 2 or 3 to 4)
 
-This version writes data directory format 3. It declares, beside what format 2 declared (the
-directory `tombstones/` and the file `accounts/accounts.json` with the instance settings), the
-accounts inside `accounts/accounts.json`, the file `accounts/sessions.json` and the file
+This version writes data directory format 4. Format 3 declared, beside what format 2 declared
+(the directory `tombstones/` and the file `accounts/accounts.json` with the instance settings),
+the accounts inside `accounts/accounts.json`, the file `accounts/sessions.json` and the file
 `accounts/audit.log`, the directory `accounts/` with mode `0700` and those three files with mode
-`0600`. Each is created at its first write; nothing is created at the start. A directory marked
-`format = 1` or `format = 2`, as the earlier cloud versions left it, is migrated at the start,
-under the lock: the server rewrites the marker `curvyo-data.toml` to `format = 3` and nothing else
-(no room file, tombstone or settings file is rewritten, copied or added; no mode is changed) and
-prints `data directory migrated from format 1 to format 3: only its marker was rewritten` (or
-`from format 2`). There is no copy to take first and nothing to run. An `accounts/` directory and
-an `accounts.json` of format 2 get their modes (`0700`, `0600`) when this version first writes
-them. **The step is one way:** a server of an earlier version refuses a format 3 directory
-("written by a newer Curvyo cloud (format 3)") rather than ignore an account or a login setting it
-does not know, so to go back to an earlier version restore a copy of the directory taken before
-the upgrade. A directory of a format above 3 is refused by this version in the same way.
+`0600`. Format 4 adds what a room of the cloud's workspaces stores: in a room's `log` the record
+kinds 2 and 3 (an update or an asset of one stream, with the stream's 16-byte tag before the
+envelope), and in a room's directory `snapshots/<tag>` (one stream's snapshot, in the format of
+`snapshot`), `staged/<tag>/` (the parts of a stream's snapshot being uploaded) and
+`blobs/<tag>` (a thumbnail, as its sealed envelope). The server reads none of them: tags are
+opaque numbers and every envelope is sealed on the devices. Each is created at its first write;
+nothing is created at the start, and a room nobody writes tagged data to keeps exactly the files
+of format 3.
+
+A directory marked `format = 1`, `format = 2` or `format = 3`, as the earlier cloud versions left
+it, is migrated at the start, under the lock: the server rewrites the marker `curvyo-data.toml` to
+`format = 4` and nothing else (no room file, tombstone or settings file is rewritten, copied or
+added; no mode is changed) and prints `data directory migrated from format 3 to format 4: only its
+marker was rewritten` (a directory of the first cloud slices:
+`data directory migrated from format 1 to format 4: only its marker was rewritten`; one of format 2
+likewise). There is no copy to take first and
+nothing to run. An `accounts/` directory and an `accounts.json` of format 2 get their modes
+(`0700`, `0600`) when this version first writes them.
+
+**Going back.** A server of an earlier version refuses a format 4 directory ("written by a newer
+Curvyo cloud (format 4)") rather than ignore data it does not know. As long as no device has
+written tagged data (no room has a `snapshots/`, `staged/` or `blobs/` directory and no `log`
+holds a record of kind 2 or 3), the directory is still a format 3 directory: stop the server,
+write `format = 3` into `curvyo-data.toml`, and start the earlier version. Once tagged data is
+written, restore a copy of the directory taken before the upgrade; the earlier version cannot read
+a log with tagged records. Devices of Curvyo versions before protocol 5 are refused (`protocol`)
+by a room that holds tagged data, so they show "needs a newer Curvyo" rather than see part of a
+workspace. A directory of a format above 4 is refused by this version.
 
 ## Settings
 
@@ -823,6 +840,7 @@ run against the real proxies by the nightly workflow `.github/workflows/proxy-ex
 |---|---|
 | room ids, member public keys and the whole keyring (roles, membership changes, invite ids and expiries) | the content of any record, snapshot or presence message |
 | record sizes and times, envelope headers (kind, epoch, key id, signer) | names of documents, devices or workspaces |
+| in a room with tagged data (protocol 5): each record's, snapshot's and blob's 16-byte stream tag, so which records belong to the same stream, how many streams a room has and each blob's size; which streams a device fetches and when | what a document stream is (its tag is a hash of the room id and a document id the server does not know), any thumbnail. A workspace room's id is the workspace's id and its list stream's id is the same id, so the server can compute the list's tag and tell list changes (new, renamed, moved and deleted documents and folders, summaries) from document changes, never what they are |
 | connection times and counts, and client addresses (in memory for the limits; never logged or stored) | the pairing code, any key |
 | that passkey backups and recovery code records exist, their ids, sizes and times, and which account listed them; whether a record is a passkey's or a code's is not stated, but its size and a restore's traffic can hint it | what a backup holds, the recovery code |
 | anyone who reaches the address: the cloud's `name`, protocols, login mode and `public_url` (`/.well-known/curvyo-cloud`), the web app's version | anything stored |
@@ -923,7 +941,8 @@ works without a proxy (read as `ws://localhost:8787`).
 ## Data, backup and restart
 
 Everything the server stores is in the data directory: one subdirectory per room (the room id in
-hex) with `keyring.log`, `log` and `snapshot`, the format marker `curvyo-data.toml`, the lock
+hex) with `keyring.log`, `log` and `snapshot` (and, in a room with tagged data, `snapshots/`, `staged/`
+and `blobs/`, see [format 4](#upgrading-the-data-directory-format-1-2-or-3-to-4)), the format marker `curvyo-data.toml`, the lock
 file `lock`, the directory `tombstones/` once a room was deleted, the directory `accounts/` (mode `0700`, with `accounts.json`, `sessions.json` and `audit.log`, mode
 `0600`, each created at its first write) once the instance settings were changed, and, while the server runs, the socket file `admin.sock` (a
 backup of the directory does not need it). The data directory's path is at most 92 bytes long (83

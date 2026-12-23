@@ -53,5 +53,20 @@ class SecurityConstants(unittest.TestCase):
         self.assertIn("file does not exist", findings[0])
 
 
+class SecurityHeadings(unittest.TestCase):
+    def test_the_document_keeps_every_heading(self):
+        self.assertEqual(check_docs.security_headings(), [])
+
+    def test_a_lost_heading_fails_and_names_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "docs/security").mkdir(parents=True)
+            kept = [h for h in check_docs.SECURITY_HEADINGS if not h.startswith("### E2 ")]
+            (root / DOCUMENT).write_text("\n\n".join(kept) + "\n", encoding="utf-8")
+            findings = check_docs.security_headings(root, DOCUMENT)
+        self.assertEqual(len(findings), 1)
+        self.assertIn("### E2 Key wrap", findings[0])
+
+
 if __name__ == "__main__":
     unittest.main()

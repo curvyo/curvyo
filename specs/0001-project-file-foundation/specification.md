@@ -207,6 +207,8 @@ app-level keymap table) so OS-standard discoverability comes for free:
   empty-state illustration, and no greyed-out "Open Recent" stub — recent
   files are explicitly out of scope; don't build a disabled placeholder for
   a feature that doesn't exist.
+  (Later: the desktop's recent documents came with `specs/39n4-recent-documents` and the
+  cloud's Recent with `specs/yccg-cloud` c3; first launch stays as described.)
 
 ### Precedent set here for later features
 
