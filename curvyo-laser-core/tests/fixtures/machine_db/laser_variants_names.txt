@@ -1,0 +1,3 @@
+400x400 Golden Variants (10 W module, no extension)
+400x380 Golden Variants (20 W module, no extension)
+400x850 Golden Variants (10 W module, Long bed)

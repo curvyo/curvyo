@@ -1,0 +1,21 @@
+atomstack-a5-pro: connection.transport, connection.baud
+creality-falcon2-12w: laser.optical_power_w, laser.wavelength_nm, connection.transport
+creality-falcon2-22w: laser.optical_power_w, laser.wavelength_nm, connection.transport
+creality-falcon2-40w: laser.optical_power_w, laser.wavelength_nm, connection.transport
+longer-ray5-10w: machine.homing, laser.optical_power_w, connection.transport, connection.baud
+longer-ray5-20w: machine.homing, laser.optical_power_w, connection.transport, connection.baud
+neje-master-2s-max: machine.homing
+ortur-laser-master-2-pro-s2: laser.wavelength_nm, connection.transport, connection.baud
+ortur-laser-master-3--lu2-10a--none: machine.homing, laser.optical_power_w, connection.transport, connection.baud
+ortur-laser-master-3--lu2-10a--y-850: machine.homing, laser.optical_power_w, connection.transport, connection.baud
+ortur-laser-master-3--lu3-20a--none: machine.homing, laser.optical_power_w, connection.transport, connection.baud
+ortur-laser-master-3--lu3-40a-40w--none: machine.homing, laser.optical_power_w, connection.transport, connection.baud
+ortur-laser-master-3--lu3-40a-20w--none: machine.homing, laser.optical_power_w, connection.transport, connection.baud
+ortur-laser-master-3--lr4-1a--none: machine.homing, laser.optical_power_w, laser.wavelength_nm, connection.transport, connection.baud
+ortur-laser-master-3--lr4-1a--y-850: machine.homing, laser.optical_power_w, laser.wavelength_nm, connection.transport, connection.baud
+ortur-laser-master-3--lr4-2b--none: machine.homing, laser.optical_power_w, laser.wavelength_nm, connection.transport, connection.baud
+ortur-laser-master-3--lr4-2b--y-850: machine.homing, laser.optical_power_w, laser.wavelength_nm, connection.transport, connection.baud
+sculpfun-s10: machine.homing, connection.transport, connection.baud
+sculpfun-s9: laser.optical_power_w, connection.transport, connection.baud
+twotrees-tts-55-pro: laser.optical_power_w, laser.wavelength_nm, connection.transport, connection.baud
+xtool-d1-pro: connection.transport, connection.baud

@@ -9,6 +9,7 @@ use crate::gcode::rules::{
 // `G64`: constant velocity.
 pub(super) const FACTS: Dialect = Dialect {
     key: "mach3",
+    database_key: Some("mach3"),
     label: "Mach3",
     file_type: "Mach3 G-code",
     extension: "tap",

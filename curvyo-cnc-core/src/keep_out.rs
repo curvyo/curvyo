@@ -198,6 +198,14 @@ pub struct KeepOut {
     pub top: Top,
 }
 
+impl KeepOut {
+    /// Whether the point `p` (in the frame of the footprint) lies within `reach` mm of the footprint.
+    #[must_use]
+    pub fn within(&self, p: [f64; 2], reach: f64) -> bool {
+        !self.footprint.is_empty() && distance(&self.footprint, p) <= reach
+    }
+}
+
 /// One leg that enters one keep-out.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Crossing {

@@ -183,6 +183,7 @@ fn the_estimate_adds_the_ramps_to_burn_over_feed_and_travel_over_the_maximum_fee
         start: Start::default(),
         home: PointUm::new(0, 0),
         shift: PointUm::new(0, 0),
+        marks: None,
         blocks: vec![Block {
             id: ids[0],
             ring: Ring::Operation(1),

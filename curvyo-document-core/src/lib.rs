@@ -271,7 +271,8 @@ mod test_grid_commands;
 mod test_grid_object;
 mod test_grid_rows;
 pub use laser_output_commands::{
-    EXPORT_JOB_COMMIT_LABEL, SEND_JOB_COMMIT_LABEL, SET_FIXTURE_MATERIAL_COMMIT_LABEL,
+    EXPORT_JOB_COMMIT_LABEL, MOVE_REFERENCE_MARK_COMMIT_LABEL, REFERENCE_MARKS_OFF_COMMIT_LABEL,
+    REFERENCE_MARKS_ON_COMMIT_LABEL, SEND_JOB_COMMIT_LABEL, SET_FIXTURE_MATERIAL_COMMIT_LABEL,
     SET_START_HEAD_POSITION_COMMIT_LABEL, SET_START_HOME_THEN_ORIGIN_COMMIT_LABEL,
     SET_START_MACHINE_ORIGIN_COMMIT_LABEL, SET_START_USER_ORIGIN_COMMIT_LABEL,
     SET_USER_ORIGIN_COMMIT_LABEL, TYPE_USER_ORIGIN_COMMIT_LABEL, USER_ORIGIN_LIMIT_UM,
@@ -459,8 +460,9 @@ pub use ellipse_arc::{
 };
 pub use error::{OpenError, SaveError};
 pub use features::{
-    CNC_FIXTURE_HEIGHT_KEY, CNC_RAISE_OVER_FIXTURES_KEY, CNC_STOCK_OBJECT_KEY, Feature,
-    FeatureEntry, Level, REGISTRY, ReadOnlyNotice, peer_feature_notice, used_features,
+    CNC_FIXTURE_HEIGHT_KEY, CNC_RAISE_OVER_FIXTURES_KEY, CNC_REFERENCE_MARKS_KEY,
+    CNC_STOCK_OBJECT_KEY, Feature, FeatureEntry, LASER_REFERENCE_MARKS_KEY, Level, REGISTRY,
+    ReadOnlyNotice, peer_feature_notice, used_features,
 };
 pub use format_edit::{FormatError, FormatField, FormatReason, FormatSpec, GroupTarget};
 pub use format_library::FormatLibrary;

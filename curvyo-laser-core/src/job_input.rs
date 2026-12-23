@@ -15,7 +15,7 @@ use crate::operation_burn::Burn;
 use crate::operation_kind::KindRead;
 use crate::operation_options::{OperationOptions, OptionsDamage};
 use crate::operation_settings::SettingsRead;
-use crate::output_settings::Start;
+use crate::output_settings::{ReferenceMarks, Start};
 
 pub use curvyo_geometry_core::{PointUm, mm_of_um, um_of_mm};
 
@@ -191,6 +191,9 @@ pub struct JobInput {
     pub user_origin: Option<PointUm>,
     /// The material id the fixture jobs run with, `None` without a pick.
     pub fixture_material: Option<String>,
+    /// Whether the job burns two reference crosses first, and where (`specs/x0k2-continue-job`
+    /// criterion 35); only the GRBL writers carry them.
+    pub reference_marks: ReferenceMarks,
     /// The runs, in run order: the fixture blocks, then the operations.
     pub blocks: Vec<BlockInput>,
 }

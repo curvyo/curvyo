@@ -18,6 +18,9 @@ pub enum MoveKind {
     /// `G1`, `G2` or `G3` with XY motion and a falling Z at the plunge feed: a ramp leg or a half
     /// turn of a helix (`specs/bn46-cnc-flat-and-round-operations` FR5).
     Ramp,
+    /// `G1` down into the material at the plunge feed: the spot of a reference mark
+    /// (`specs/x0k2-continue-job` criterion 39). It is no pass of an operation.
+    Mark,
 }
 
 /// A cutting move's circular arc in the XY plane (criterion 88): written as `G2` or `G3`.
@@ -114,6 +117,18 @@ pub struct OperationReport {
     pub skipped: Vec<(usize, Skip)>,
 }
 
+/// Where the two reference spots are in a job's moves and where their centres lie
+/// (`specs/x0k2-continue-job` criterion 39, adrs X14).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct JobMarks {
+    /// The index of the first move of the first spot.
+    pub first: usize,
+    /// The index of the last move of the second spot.
+    pub last: usize,
+    /// The centres in work coordinates: mark 1, then mark 2.
+    pub centres: [WorkPoint; 2],
+}
+
 /// The moves of a job and what each operation made of its items.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CncJob {
@@ -129,6 +144,8 @@ pub struct CncJob {
     /// Per operation of the input, the spindle speed it runs at (`specs/hhhm-cnc-materials`
     /// `adrs.md` MR7): the writer sets it with `M3 S` where it differs from the speed running.
     pub speeds: Vec<crate::units::Rpm>,
+    /// The two reference spots the job makes first, `None` for a job without marks.
+    pub marks: Option<JobMarks>,
 }
 
 impl CncJob {

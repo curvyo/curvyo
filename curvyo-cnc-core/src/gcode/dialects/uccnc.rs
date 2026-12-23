@@ -9,6 +9,7 @@ use crate::gcode::rules::{
 
 pub(super) const FACTS: Dialect = Dialect {
     key: "uccnc",
+    database_key: None,
     label: "UCCNC",
     file_type: "UCCNC G-code",
     extension: "nc",

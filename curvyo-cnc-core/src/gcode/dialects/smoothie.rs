@@ -10,6 +10,7 @@ use crate::gcode::rules::{
 
 pub(super) const FACTS: Dialect = Dialect {
     key: "smoothie",
+    database_key: Some("smoothieware"),
     label: "Smoothie",
     file_type: "Smoothie G-code",
     extension: "gcode",

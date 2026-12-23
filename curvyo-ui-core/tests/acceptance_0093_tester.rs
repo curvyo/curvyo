@@ -204,6 +204,9 @@ fn ac15_the_extension_crates_have_no_io_network_or_gcode() {
                     "curvyo-image-core",
                     // ADR 0097 §3: the record envelope, merge and connection shared by the families.
                     "curvyo-library-core",
+                    // `specs/cac8` slice 3, ADR 5wxg: the machine database parser, a `*-core` crate
+                    // with no I/O.
+                    "curvyo-connector-core",
                     "libm",
                     // `specs/0179-lbrn2-import` adrs decision 2: the pure XML parser of the
                     // `LightBurn` reader, no I/O.

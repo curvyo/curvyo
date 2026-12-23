@@ -7,6 +7,7 @@ use crate::gcode::rules::{
 
 pub(super) const FACTS: Dialect = Dialect {
     key: "linuxcnc",
+    database_key: Some("linuxcnc"),
     label: "LinuxCNC",
     file_type: "LinuxCNC G-code",
     extension: "ngc",

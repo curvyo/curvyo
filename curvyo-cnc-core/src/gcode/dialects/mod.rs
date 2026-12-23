@@ -22,6 +22,9 @@ use super::rules::{ChangeStyle, Rules};
 pub(crate) struct Dialect {
     /// The stored spelling.
     pub key: &'static str,
+    /// The controller key the machine database writes for this dialect (`specs/cac8` MS14); `None`
+    /// until someone decides the dialect may be picked from the database.
+    pub database_key: Option<&'static str>,
     /// The Output row's word.
     pub label: &'static str,
     /// The save dialog's file type (UX 8, 22.3).
@@ -112,6 +115,14 @@ impl OutputFormat {
     #[must_use]
     pub const fn key(self) -> &'static str {
         self.facts().key
+    }
+
+    /// The format the machine database's controller key names, `None` for any other key.
+    #[must_use]
+    pub fn from_database_key(controller: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|format| format.facts().database_key == Some(controller))
     }
 
     /// The format a stored spelling names.

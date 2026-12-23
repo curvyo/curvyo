@@ -47,6 +47,14 @@ pub const CNC_FIXTURE_HEIGHT_KEY: &str = "x.curvyo.cnc.fixture_height";
 /// maker changed it.
 pub const CNC_RAISE_OVER_FIXTURES_KEY: &str = "x.curvyo.cnc.raise_over_fixtures";
 
+/// The laser page register of the Reference marks (`specs/x0k2-continue-job` adrs X14): absent is off,
+/// `{"on": true}` the default places, `{"on": true, "at_um": [[x, y], [x, y]]}` a moved pair in page µm.
+pub const LASER_REFERENCE_MARKS_KEY: &str = "x.curvyo.laser.reference_marks";
+
+/// The CNC page register of the Reference marks (`specs/x0k2-continue-job` adrs X14): absent is off,
+/// `{"on": true}` the default places, `{"on": true, "at_um": [[x, y], [x, y]]}` a moved pair in page µm.
+pub const CNC_REFERENCE_MARKS_KEY: &str = "x.curvyo.cnc.reference_marks";
+
 /// The release named by the features built before the first release (Proposal: the workspace
 /// version the first release will carry).
 const FIRST_RELEASE: &str = "0.1.0";
@@ -152,6 +160,24 @@ pub const REGISTRY: &[Feature] = &[
         level: Level::Readonly,
         since: FIRST_RELEASE,
         used: features_used::laser_power_ramp,
+    },
+    // The laser page's Reference marks register (`specs/x0k2-continue-job` criterion 37, adrs X14): an
+    // older build ignores it and writes the job without the two crosses; everything else burns right.
+    Feature {
+        name: "laser.reference_marks",
+        v: 1,
+        level: Level::Optional,
+        since: FIRST_RELEASE,
+        used: features_used::laser_reference_marks,
+    },
+    // The CNC page's Reference marks register (`specs/x0k2-continue-job` criterion 39, adrs X14): an older
+    // build ignores it and writes the job without the two spots; everything else cuts right.
+    Feature {
+        name: "cnc.reference_marks",
+        v: 1,
+        level: Level::Optional,
+        since: FIRST_RELEASE,
+        used: features_used::cnc_reference_marks,
     },
     // An embroidery operation of kind `lettering` (with `trim` in `op_settings`): a new operation
     // kind, which an older build shows as unknown and skips (ADR dqvc decision 4).

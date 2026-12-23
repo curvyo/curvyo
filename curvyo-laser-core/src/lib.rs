@@ -76,6 +76,7 @@ mod job_raster_sample;
 mod job_raster_screen;
 mod job_raster_tone;
 mod job_raster_work;
+mod job_reference_marks;
 mod job_segments;
 mod job_sweep;
 mod job_sweep_order;
@@ -88,6 +89,7 @@ mod job_write_ramp;
 mod job_write_ticks;
 pub mod lbrn2;
 mod library_merge;
+mod machine_db_profile;
 mod machine_profile;
 mod machine_profile_addons;
 mod machine_profile_copy;
@@ -254,17 +256,20 @@ pub mod job {
         raster_dot_map_clipped,
     };
     pub use crate::job_raster_rows::{GAP_UM, Levels, Run, Sweep, run_power};
+    pub use crate::job_reference_marks::{ARM_UM, CORNER_GAP_UM, MIN_APART_UM, Marks, moved_pair};
     pub use crate::job_timeline::{
         Head, Timeline, duration_text, estimate_text, length_text, lengths_text, readout_text,
     };
-    pub use crate::job_write::{extension, file_type, name, write, write_frame, write_with_air};
+    pub use crate::job_write::{
+        extension, file_type, name, write, write_frame, write_with_air, write_with_marks,
+    };
     pub use crate::job_write_addon::{AirOut, block_flow, marker_line};
     pub use crate::job_write_frame::FRAME_FEED;
-    pub use crate::job_write_grbl::{coordinate, s_value};
+    pub use crate::job_write_grbl::{MarkSpan, Written, coordinate, s_value};
     pub use crate::output_settings::{
-        DEFAULT_MATERIAL_FIELD, FIXTURE_MATERIAL_FIELD, OutputSettings, START_FIELD, Start,
-        USER_ORIGIN_FIELD, USER_ORIGIN_LIMIT_UM, read_default_material, read_output_settings,
-        register_key,
+        DEFAULT_MATERIAL_FIELD, FIXTURE_MATERIAL_FIELD, OutputSettings, REFERENCE_MARKS_FIELD,
+        ReferenceMarks, START_FIELD, Start, USER_ORIGIN_FIELD, USER_ORIGIN_LIMIT_UM,
+        read_default_material, read_output_settings, register_key,
     };
 }
 
@@ -414,6 +419,7 @@ pub use grid_layout::{
 pub use head_spot::{SpotSize, grid_interval_range, new_interval};
 pub use head_watts::{mismatch, remembered, scale_lowest, scale_power, scale_settings, set_watts};
 pub use library_merge::{merge_machine_record, merge_material_record};
+pub use machine_db_profile::{output_format_of, pick_state, profile_from};
 pub use machine_profile::{
     Acceleration, BaudRate, Connection, DefaultNumbers, FeedRate, FocusPulse, GENERIC_LASER_ID,
     GENERIC_LASER_NAME, Limited, MAX_CONNECTION_CHARS, MAX_NAME_CHARS, MAX_WORK_MM, MIN_WORK_MM,

@@ -35,7 +35,10 @@ fn burn_points(job: &Job) -> Vec<PointUm> {
     let mut head = job.home;
     let mut points = Vec::new();
     for m in &job.moves {
-        if matches!(m.kind, MoveKind::Burn { .. } | MoveKind::Sweep { .. }) {
+        if matches!(
+            m.kind,
+            MoveKind::Burn { .. } | MoveKind::Sweep { .. } | MoveKind::Mark
+        ) {
             points.push(job.machine_point(head));
             points.push(job.machine_point(m.to));
         }

@@ -10,6 +10,7 @@ use crate::gcode::rules::{
 
 pub(super) const FACTS: Dialect = Dialect {
     key: "duet",
+    database_key: None,
     label: "Duet / RRF",
     file_type: "Duet / RRF G-code",
     extension: "g",

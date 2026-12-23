@@ -5,7 +5,7 @@ use crate::job_frame::FrameShape;
 use crate::job_moves::Job;
 use crate::job_write_addon::AirOut;
 use crate::job_write_frame::write_frame_grbl;
-use crate::job_write_grbl::{write_grbl, write_grbl_air};
+use crate::job_write_grbl::{Written, write_grbl, write_grbl_air, write_grbl_marked};
 use crate::machine_profile::OutputFormat;
 
 /// The bytes of `job` in `format`.
@@ -22,6 +22,15 @@ pub fn write(format: OutputFormat, job: &Job) -> Vec<u8> {
 pub fn write_with_air(format: OutputFormat, job: &Job, air: Option<&AirOut>) -> Vec<u8> {
     match format {
         OutputFormat::Grbl | OutputFormat::GrblHal => write_grbl_air(job, air),
+    }
+}
+
+/// [`write_with_air`] with where the two reference crosses lie in the bytes (`specs/x0k2-continue-job`
+/// adrs X14), for the job map Send sends beside the text.
+#[must_use]
+pub fn write_with_marks(format: OutputFormat, job: &Job, air: Option<&AirOut>) -> Written {
+    match format {
+        OutputFormat::Grbl | OutputFormat::GrblHal => write_grbl_marked(job, air),
     }
 }
 

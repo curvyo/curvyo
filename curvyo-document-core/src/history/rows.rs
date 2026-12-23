@@ -229,6 +229,10 @@ const DOCUMENT_LEVEL_LABELS: &[&str] = &[
     "set_start_user_origin",
     "set_user_origin",
     "type_user_origin",
+    // `specs/x0k2-continue-job` slice 7: the laser page's Reference marks.
+    "reference_marks_on",
+    "reference_marks_off",
+    "move_reference_mark",
     // `specs/0118` slice 2d: the profile copy's focus pulse.
     "focus_pulse_on",
     "focus_pulse_off",

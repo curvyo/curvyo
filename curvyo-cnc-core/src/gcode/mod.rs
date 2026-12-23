@@ -9,6 +9,7 @@ mod changer_write;
 mod chords;
 mod dialects;
 mod frame;
+pub(crate) use frame::arc_extremes;
 mod header;
 mod m6_change;
 mod manual_change;
@@ -355,7 +356,15 @@ fn write(
             write_due_change(&mut w, setup.as_deref_mut(), &at);
         }
         let m = &job.moves[i];
-        let cycle = job.drills.get(m.operation).copied().flatten();
+        // The start and the spots of the reference marks are plain moves, also when the first
+        // operation drills: its cycle begins after them.
+        let in_marks = job.marks.is_some_and(|k| i <= k.last);
+        let cycle = job
+            .drills
+            .get(m.operation)
+            .copied()
+            .flatten()
+            .filter(|_| !in_marks);
         if let (DrillStyle::Canned, Some(cycle)) = (rules.drill, cycle) {
             i = canned::write(&mut w, &job.moves, i, cycle, safe);
         } else {
