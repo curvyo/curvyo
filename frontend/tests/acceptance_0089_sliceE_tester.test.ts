@@ -285,7 +285,16 @@ const savePng = async (s: S, name: string) => {
 async function openOn(s: S, name: string, png: Buffer) {
   const file = path.join(SCRATCH, name);
   writeFileSync(file, png);
-  await s.tab("Layers");
+  // After a reload the app finds the previous run's unsaved work (the File tab's "unsaved work from a crash" block,
+  // `docs/design-system.md` recovery copy) and opens the File tab a moment later, possibly after our click: choose
+  // the Layers tab again until it stays selected.
+  for (let attempt = 0; attempt < 6; attempt++) {
+    await s.tab("Layers");
+    if ((await s.evaluate(`document.querySelector('[role=tab][aria-selected=true]')?.getAttribute('aria-label')`)) === "Layers") {
+      break;
+    }
+    await sleep(700);
+  }
   const before = (await s.layerRows()).length;
   await s.choose("[data-import-button]", file);
   await waitFor("the image row", async () => ((await s.layerRows()).length > before ? true : null));
