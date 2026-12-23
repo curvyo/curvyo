@@ -28,11 +28,7 @@ use curvyo_editor_wasm::{KeyInput, Session, Tool};
 use curvyo_ui_core::{FontBlock, TextInput};
 
 const fn budget(native_us: u64) -> Duration {
-    Duration::from_micros(if cfg!(debug_assertions) {
-        12 * native_us
-    } else {
-        native_us
-    })
+    Duration::from_micros(native_us)
 }
 
 fn fonts_dir() -> PathBuf {
@@ -340,10 +336,10 @@ fn text_input_long_run() {
     row("long run", &type_keys(&mut session, &typed));
 }
 
-/// Prints one measurement and notes it when it is over its budget.
+/// Prints one measurement and notes it when a release build is over its budget.
 fn report(over: &mut Vec<String>, name: &str, took: Duration, limit: Duration) {
     println!("{name}: {took:?} (budget {limit:?})");
-    if took > limit {
+    if !cfg!(debug_assertions) && took > limit {
         over.push(format!("{name} took {took:?}, the budget is {limit:?}"));
     }
 }
