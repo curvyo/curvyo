@@ -19,6 +19,11 @@ pub(super) fn op_room(op: &StoreOp) -> Option<RoomId> {
         | StoreOp::SnapshotPart { room, .. }
         | StoreOp::SnapshotParts { room, .. }
         | StoreOp::DropStagedParts { room }
+        | StoreOp::TaggedRecord { room, .. }
+        | StoreOp::TaggedSnapshotPart { room, .. }
+        | StoreOp::TaggedSnapshotParts { room, .. }
+        | StoreOp::DropTaggedStagedParts { room, .. }
+        | StoreOp::Blob { room, .. }
         | StoreOp::Delete { room }
         | StoreOp::Read { room, .. } => Some(*room),
         StoreOp::Backup(_) | StoreOp::DropBackup { .. } | StoreOp::BackupLinks | StoreOp::Links => {

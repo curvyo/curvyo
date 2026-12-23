@@ -19,6 +19,9 @@ workspace = true
 # document-model change never forces a relay deploy (ADR 0008 §5).
 [dependencies]
 curvyo-crypto-core = { path = "../curvyo-crypto-core", version = "0.1.0" }
+# The stream tag's hash (ADR 17n3 decision 1). MIT OR Apache-2.0; already in the tree through
+# `curvyo-crypto-core`, the same version.
+sha2.workspace = true
 thiserror.workspace = true
 # The entropy seed is wiped on drop (architect follow-up b4a F1). Apache-2.0 OR MIT; already in
 # the tree through `curvyo-crypto-core`.

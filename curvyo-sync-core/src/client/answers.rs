@@ -4,7 +4,7 @@
 use super::{
     ClientSession, Deletion, FULL_RETRY_MS, FirstRecord, NACK_RETRY_MS, SessionEvent, State,
 };
-use crate::frame::{NackReason, PROTOCOL_VERSION, RefusalReason};
+use crate::frame::{NackReason, PROTOCOL_CLOUD, PROTOCOL_VERSION, RefusalReason};
 use crate::time::Millis;
 
 /// What a stored sealed update adds to its plaintext: the envelope's header (39), nonce (24) and
@@ -50,8 +50,10 @@ pub fn full_cause(usage: Option<(u64, u64)>, len: u64) -> FullCause {
 impl ClientSession {
     /// A refusal ends the session, but a limit refusal (`Rate`, `Busy`) before admission is
     /// retried with the backoff, and a relay older than this protocol refusing the `Hello` is
-    /// asked again in protocol 3 (plan task A6), with no `DeviceGroup` (a protocol 3 relay knows
-    /// none and it grants nothing there); never after a `Ticket`, which no old relay may drop.
+    /// asked again one protocol lower: 5 to 4 (ADR 17n3 note 2026-12-22; the host presents a
+    /// fresh ticket before the next connection, as before every one), and 4 to 3 (plan task A6)
+    /// with no `DeviceGroup` (a protocol 3 relay knows none and it grants nothing there), never
+    /// after a `Ticket`, which no old relay may drop.
     pub(super) fn on_refused(&mut self, reason: RefusalReason, now: Millis) {
         // The relay's limits against strangers are temporary: reconnect with the backoff
         // (ADR 17n3 decision 6).
@@ -61,14 +63,28 @@ impl ClientSession {
             self.lose(now, true);
             return;
         }
-        if reason == RefusalReason::Protocol
-            && self.state == State::Handshake
-            && self.protocol == PROTOCOL_VERSION
-            && self.ticketed.is_none()
-        {
-            self.protocol = PROTOCOL_VERSION - 1;
-            self.lose(now, true);
-            return;
+        let lower = match self.protocol {
+            PROTOCOL_VERSION => Some(PROTOCOL_CLOUD),
+            PROTOCOL_CLOUD if self.ticketed.is_none() => Some(PROTOCOL_CLOUD - 1),
+            _ => None,
+        };
+        // An older relay refuses the `Hello` itself, before its `Challenge`. A refusal after the
+        // `Proof` comes from a relay of protocol 5 whose room is tagged (criterion 41): a session
+        // that fell back while the server was older asks again in protocol 5, once until the next
+        // `Welcome` (`retried_from`).
+        let challenged = self.nonce.is_some();
+        if reason == RefusalReason::Protocol && self.state == State::Handshake {
+            if !challenged && let Some(lower) = lower {
+                self.protocol = lower;
+                self.lose(now, true);
+                return;
+            }
+            if challenged && self.protocol < PROTOCOL_VERSION && self.retried_from.is_none() {
+                self.retried_from = Some(self.protocol);
+                self.protocol = PROTOCOL_VERSION;
+                self.lose(now, true);
+                return;
+            }
         }
         if reason == RefusalReason::Deleted {
             // Terminal, and the local copy is the app's: nothing here touches it.
@@ -98,6 +114,7 @@ impl ClientSession {
             }
             // A refused snapshot is asked for again once the next push is stored.
             self.snapshot_asked = false;
+            self.tagged_snapshot_not_stored();
             if reason == NackReason::Full {
                 self.blocked = Some(reason);
                 self.full_cause = Some(full_cause(self.usage, self.snapshot_len));
@@ -105,6 +122,13 @@ impl ClientSession {
             }
             self.share_snapshot_refused(reason);
             self.event(SessionEvent::NotStored { client_id, reason });
+            return;
+        }
+        // A refused thumbnail is dropped and holds nothing (ux-notes 20.10).
+        if self.thumbnail_nacked(client_id) {
+            return;
+        }
+        if reason == NackReason::Tagged && self.tagged_nack(client_id) {
             return;
         }
         let mut len = None;
@@ -145,7 +169,10 @@ impl ClientSession {
         }
         // A snapshot the room refused as full (a new share's first one, with nothing else stored
         // to ask for it again) is asked for again once the quota was raised.
-        if self.snapshot_refused.is_some_and(|refused| quota > refused) && self.is_online() {
+        if self.snapshot_refused.is_some_and(|refused| quota > refused)
+            && self.is_online()
+            && self.may_snapshot_whole()
+        {
             self.snapshot_refused = None;
             self.snapshot_asked = true;
             let covers_seq = self.cursor();

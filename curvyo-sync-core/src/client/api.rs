@@ -4,7 +4,9 @@
 use curvyo_crypto_core::keyring::Entry;
 use curvyo_crypto_core::{CryptoError, EpochKey, IdentityKeys, MemberId};
 
-use crate::frame::{ConnectionId, LinkOutcome, NackReason, RecordKind, RefusalReason, RoomId};
+use crate::frame::{
+    ConnectionId, LinkOutcome, NackReason, RecordKind, RefusalReason, RoomId, StreamTag,
+};
 
 /// What an invite link carries after `#` (ADR 0031 decision 8): the room and the one-time seed.
 #[derive(Clone, PartialEq, Eq)]
@@ -86,6 +88,30 @@ pub enum SessionEvent {
         /// The plaintext.
         bytes: Vec<u8>,
     },
+    /// An opened record of a tagged stream (protocol 5, ADR 17n3 notes 2026-12-22): an update or
+    /// asset whose sealed stream id has the record's tag (one that does not is dropped with
+    /// [`SessionEvent::RelayFault`]), or a part of the stream's snapshot, which the app
+    /// reassembles with [`TaggedSnapshots`](crate::TaggedSnapshots).
+    StreamRemote {
+        /// The clear tag; the app routes by the sealed stream id.
+        tag: StreamTag,
+        /// Its sequence (a snapshot part's: the sequence its snapshot covers).
+        seq: u64,
+        /// What it is.
+        kind: RecordKind,
+        /// The plaintext.
+        bytes: Vec<u8>,
+    },
+    /// The catch-up of a stream a subset session fetched ended (the `Pong` after its `Fetch`):
+    /// its stored cursor ([`stored_stream_cursor`](crate::ClientSession::stored_stream_cursor))
+    /// may be written now. `None` is the untagged part.
+    StreamFetched {
+        /// The stream id; `None` for the untagged part.
+        stream: Option<[u8; 16]>,
+    },
+    /// The relay sent a record, snapshot entry or blob under a tag that is not its sealed stream's:
+    /// it was dropped; shown once per session.
+    RelayFault,
     /// A push was stored under `seq`.
     Acked {
         /// The push's number from [`push`](crate::ClientSession::push).
@@ -133,6 +159,15 @@ pub enum SessionEvent {
         /// The records it covers.
         covers_seq: u64,
     },
+    /// One stream's snapshot is due in a tagged room (ADR 17n3 notes 2026-12-22): call
+    /// [`upload_stream_snapshots`](crate::ClientSession::upload_stream_snapshots) with that
+    /// stream's state, which holds every record up to `covers_seq`.
+    StreamSnapshotDue {
+        /// The stream: a document's id, or the workspace's id for its list.
+        stream: [u8; 16],
+        /// The records it covers.
+        covers_seq: u64,
+    },
     /// A received record failed to open; shown once (criterion 25).
     UpdateRejected,
     /// After a rejected record the session reconnects from the room's snapshot: every record
@@ -173,6 +208,16 @@ pub enum SessionEvent {
         /// The first second the relay refuses it.
         end: u64,
     },
+    /// The answer to one document of [`fetch_thumbnails`](crate::ClientSession::fetch_thumbnails)
+    /// (protocol 5, `specs/yccg-cloud` criterion 46): its picture, or `None` (the placeholder)
+    /// when the room holds no blob of it or the blob does not open, names another document, is no
+    /// PNG or is over 16 KiB. The app checks the hash against the list's `thumb`.
+    Thumbnail {
+        /// The document.
+        document: [u8; 16],
+        /// The PNG.
+        png: Option<Vec<u8>>,
+    },
 }
 
 /// Why a session call was refused.
@@ -204,6 +249,10 @@ pub enum SessionError {
     /// a push.
     #[error("a snapshot is not pushed")]
     SnapshotPushed,
+    /// A subset session holds only some streams of the room: it builds no conversion and no
+    /// whole snapshot (architect review 1 of c2, A).
+    #[error("this device does not hold the whole room")]
+    NotWhole,
     /// Inviting and removing need a connection.
     #[error("not connected")]
     Offline,

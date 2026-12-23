@@ -1,18 +1,21 @@
-//! A room's newest snapshot, kept as one or more parts, and the parts staged for the next one
-//! (ADR 0031 decision 10, ADR 0037 decision 7).
+//! One stream's newest snapshot in a room, kept as one or more parts, and the parts staged for
+//! the next one (ADR 0031 decision 10, ADR 0037 decision 7, ADR 17n3 note 2026-12-22: one per
+//! stream tag, the zero tag being the untagged part).
 
 use crate::frame::{ConnectionId, RefusalReason, RoomId};
 
 use super::StoreOp;
-use super::bodies::{SnapshotIndex, length_of};
+use super::bodies::{SnapshotIndex, StreamTag, length_of};
 
 /// The most bytes one room's staged snapshot parts may hold; a part past it is refused with
 /// `Protocol` and the staging dropped (Proposal: the room quota default of ADR 17n3 decision 6).
 pub const STAGED_BYTES_MAX: u64 = 2 * 1024 * 1024 * 1024;
 
-/// What a room keeps of its snapshots.
+/// What a room keeps of one stream's snapshots.
 #[derive(Debug, Default)]
 pub(super) struct Snapshots {
+    /// The stream; zero for the untagged part.
+    tag: StreamTag,
     /// The newest complete snapshot: the sequence it covers and its parts in order.
     current: Option<(u64, Vec<u32>)>,
     /// The snapshot being uploaded, by one connection at a time.
@@ -48,17 +51,101 @@ pub(super) enum Staged {
 }
 
 impl Snapshots {
-    fn restored(current: Option<(u64, Vec<u32>)>) -> Self {
+    fn restored(tag: StreamTag, current: Option<(u64, Vec<u32>)>) -> Self {
         Self {
+            tag,
             current,
             staged: None,
             dropping: Vec::new(),
         }
     }
 
-    /// The stored snapshot of the server's startup scan: the part lengths only.
+    /// The stored untagged snapshot of the server's startup scan: the part lengths only.
     pub(super) fn from_index(index: Option<SnapshotIndex>) -> Self {
-        Self::restored(index.map(|s| (s.covers_seq, s.parts)))
+        Self::restored(StreamTag::default(), index.map(|s| (s.covers_seq, s.parts)))
+    }
+
+    /// A tagged stream's stored snapshot of the server's startup scan.
+    pub(super) fn tagged(tag: StreamTag, index: SnapshotIndex) -> Self {
+        Self::restored(tag, Some((index.covers_seq, index.parts)))
+    }
+
+    /// A tagged stream with nothing stored yet.
+    pub(super) fn empty(tag: StreamTag) -> Self {
+        Self::restored(tag, None)
+    }
+
+    /// The bytes `owner` has staged, 0 when another connection (or none) stages.
+    pub(super) fn staged_by(&self, owner: ConnectionId) -> u64 {
+        self.staged
+            .as_ref()
+            .filter(|s| s.owner == owner)
+            .map_or(0, |s| s.parts.iter().map(|len| u64::from(*len)).sum())
+    }
+
+    /// Whether nobody or `owner` stages: a room-wide refusal may then drop the staging.
+    pub(super) fn free_or_owned_by(&self, owner: ConnectionId) -> bool {
+        self.staged.as_ref().is_none_or(|s| s.owner == owner)
+    }
+
+    /// The bytes staged by whoever stages.
+    pub(super) fn staged_bytes(&self) -> u64 {
+        self.staged
+            .as_ref()
+            .map_or(0, |s| s.parts.iter().map(|len| u64::from(*len)).sum())
+    }
+
+    /// Drops the staging (a room-wide ceiling refused the next part).
+    pub(super) fn drop_staging(&mut self, room: RoomId, out: &mut Vec<StoreOp>) {
+        self.staged = None;
+        out.push(self.drop_op(room));
+    }
+
+    fn drop_op(&self, room: RoomId) -> StoreOp {
+        if self.tag == StreamTag::default() {
+            StoreOp::DropStagedParts { room }
+        } else {
+            StoreOp::DropTaggedStagedParts {
+                room,
+                tag: self.tag,
+            }
+        }
+    }
+
+    fn part_op(&self, room: RoomId, covers_seq: u64, index: u32, envelope: Vec<u8>) -> StoreOp {
+        if self.tag == StreamTag::default() {
+            StoreOp::SnapshotPart {
+                room,
+                covers_seq,
+                index,
+                envelope,
+            }
+        } else {
+            StoreOp::TaggedSnapshotPart {
+                room,
+                tag: self.tag,
+                covers_seq,
+                index,
+                envelope,
+            }
+        }
+    }
+
+    fn parts_op(&self, room: RoomId, covers_seq: u64, count: u32) -> StoreOp {
+        if self.tag == StreamTag::default() {
+            StoreOp::SnapshotParts {
+                room,
+                covers_seq,
+                count,
+            }
+        } else {
+            StoreOp::TaggedSnapshotParts {
+                room,
+                tag: self.tag,
+                covers_seq,
+                count,
+            }
+        }
     }
 
     /// The stored snapshot as an index.
@@ -141,17 +228,12 @@ impl Snapshots {
         let too_many = staged + envelope.len() as u64 > STAGED_BYTES_MAX;
         if staging.covers != covers_seq || next != index || too_many {
             self.staged = None;
-            out.push(StoreOp::DropStagedParts { room });
+            out.push(self.drop_op(room));
             return Err(RefusalReason::Protocol);
         }
         let length = length_of(&envelope);
-        out.push(StoreOp::SnapshotPart {
-            room,
-            covers_seq,
-            index,
-            envelope,
-        });
         staging.parts.push(length);
+        out.push(self.part_op(room, covers_seq, index, envelope));
         if !last {
             return Ok(Staged::Waiting);
         }
@@ -171,19 +253,15 @@ impl Snapshots {
             return Err(RefusalReason::Protocol);
         };
         if covers < self.covers() {
-            out.push(StoreOp::DropStagedParts { room });
+            out.push(self.drop_op(room));
             return Ok(Staged::Dropped);
         }
         let bytes: u64 = parts.iter().map(|len| u64::from(*len)).sum();
         if !admits(covers, bytes) {
-            out.push(StoreOp::DropStagedParts { room });
+            out.push(self.drop_op(room));
             return Ok(Staged::Full);
         }
-        out.push(StoreOp::SnapshotParts {
-            room,
-            covers_seq: covers,
-            count: index + 1,
-        });
+        out.push(self.parts_op(room, covers, index + 1));
         self.current = Some((covers, parts));
         Ok(Staged::Swapped { covers })
     }
@@ -198,7 +276,7 @@ impl Snapshots {
         self.dropping.retain(|c| *c != connection);
         if self.staged.as_ref().is_some_and(|s| s.owner == connection) {
             self.staged = None;
-            out.push(StoreOp::DropStagedParts { room });
+            out.push(self.drop_op(room));
         }
     }
 }

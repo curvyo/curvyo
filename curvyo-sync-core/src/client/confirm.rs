@@ -8,7 +8,7 @@ use curvyo_crypto_core::MemberId;
 use curvyo_crypto_core::keyring::{Entry, EntryHash, Keyring, Payload};
 
 use super::{ClientSession, SessionEvent};
-use crate::frame::ClientFrame;
+use crate::frame::{ClientFrame, StreamTag};
 
 /// The own entries sent before one `Ping`, judged when its `Pong` arrives.
 struct PingBatch {
@@ -17,15 +17,19 @@ struct PingBatch {
     ends_catch_up: bool,
     /// Sent after a share's first snapshot: its `Pong` is the snapshot's verdict.
     verdict: bool,
+    /// The streams a `Fetch` before it asked for (subset mode): its `Pong` ends their catch-up.
+    fetched: Vec<StreamTag>,
 }
 
 /// What a `Pong` closed.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct Ponged {
     /// The catch-up's resend.
     pub(super) ends_catch_up: bool,
     /// The wait for a share snapshot's verdict.
     pub(super) verdict: bool,
+    /// The streams whose `Fetch` catch-up ended.
+    pub(super) fetched: Vec<StreamTag>,
 }
 
 /// What an own keyring act waiting for the relay's confirmation does to a participant.
@@ -109,10 +113,12 @@ impl ClientSession {
 
     fn ping_batch(&mut self, ends_catch_up: bool, verdict: bool) {
         let entries = core::mem::take(&mut self.confirmation.unpinged);
+        let fetched = self.subset.take_unpinged();
         self.confirmation.pings.push_back(PingBatch {
             entries,
             ends_catch_up,
             verdict,
+            fetched,
         });
         self.send(&ClientFrame::Ping);
     }
@@ -196,6 +202,7 @@ impl ClientSession {
         Ponged {
             ends_catch_up: batch.ends_catch_up,
             verdict: batch.verdict,
+            fetched: batch.fetched,
         }
     }
 

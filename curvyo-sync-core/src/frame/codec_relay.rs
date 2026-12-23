@@ -2,7 +2,7 @@
 
 use curvyo_crypto_core::MemberId;
 
-use super::codec::{Reader, slot, tag};
+use super::codec::{Reader, flag, slot, tag, tagged_kind, tagged_kind_from};
 use super::{
     ConnectionId, FrameError, LinkOutcome, NackReason, PairCloseReason, RecordKind, RefusalReason,
     RelayFrame,
@@ -115,6 +115,33 @@ impl RelayFrame {
                 out.push(tag::GRACE);
                 out.extend_from_slice(&end.to_le_bytes());
             }
+            Self::TaggedRecord {
+                tag: stream,
+                seq,
+                kind,
+                envelope,
+            } => {
+                out.push(tag::TAGGED_RECORD);
+                out.extend_from_slice(stream);
+                out.extend_from_slice(&seq.to_le_bytes());
+                out.push(tagged_kind(*kind));
+                out.extend_from_slice(envelope);
+            }
+            Self::Blob {
+                tag: stream,
+                envelope,
+            } => {
+                out.push(tag::BLOB);
+                out.extend_from_slice(stream);
+                out.push(u8::from(envelope.is_some()));
+                if let Some(envelope) = envelope {
+                    out.extend_from_slice(envelope);
+                }
+            }
+            Self::BlobStored { client_id } => {
+                out.push(tag::BLOB_STORED);
+                out.extend_from_slice(&client_id.to_le_bytes());
+            }
         }
         out
     }
@@ -195,6 +222,27 @@ impl RelayFrame {
                 outcome: LinkOutcome::from_tag(reader.u8()?)?,
             },
             tag::GRACE => Self::Grace { end: reader.u64()? },
+            tag::TAGGED_RECORD => Self::TaggedRecord {
+                tag: reader.array()?,
+                seq: reader.u64()?,
+                kind: tagged_kind_from(reader.u8()?)?,
+                envelope: reader.rest_nonempty()?,
+            },
+            tag::BLOB => {
+                let stream = reader.array()?;
+                let envelope = if flag(reader.u8()?)? {
+                    Some(reader.rest_nonempty()?)
+                } else {
+                    None
+                };
+                Self::Blob {
+                    tag: stream,
+                    envelope,
+                }
+            }
+            tag::BLOB_STORED => Self::BlobStored {
+                client_id: reader.u64()?,
+            },
             _ => return Err(FrameError::Malformed),
         };
         reader.finish()?;

@@ -371,6 +371,18 @@ fn a_ticketed_session_does_not_fall_back_to_protocol_3() {
     };
     let (mut session, sent) = start(true);
     assert!(matches!(sent[0], ClientFrame::Ticket { ticket } if ticket.0 == [7; 32]));
+    assert!(matches!(sent[1], ClientFrame::Hello { protocol: 5, .. }));
+    // Protocol 5 refused: asked again in 4, with a fresh ticket (ADR 0031 note 2026-12-22).
+    session.received(
+        &RelayFrame::Refused {
+            reason: RefusalReason::Protocol,
+        }
+        .encode(),
+        Millis(1_800_000_000_010),
+    );
+    assert!(!session.has_ended(), "a refused 5 asks again in 4");
+    let sent = reconnect(&mut session, true);
+    assert!(matches!(sent[0], ClientFrame::Ticket { ticket } if ticket.0 == [7; 32]));
     assert!(matches!(sent[1], ClientFrame::Hello { protocol: 4, .. }));
     session.received(
         &RelayFrame::Refused {
@@ -389,15 +401,52 @@ fn a_ticketed_session_does_not_fall_back_to_protocol_3() {
     );
 
     let (mut plain, sent) = start(false);
+    assert!(matches!(sent[0], ClientFrame::Hello { protocol: 5, .. }));
+    let refuse = |plain: &mut ClientSession| {
+        plain.received(
+            &RelayFrame::Refused {
+                reason: RefusalReason::Protocol,
+            }
+            .encode(),
+            Millis(1_800_000_000_010),
+        );
+    };
+    refuse(&mut plain);
+    assert!(!plain.has_ended(), "it asks again in protocol 4");
+    let sent = reconnect(&mut plain, false);
     assert!(matches!(sent[0], ClientFrame::Hello { protocol: 4, .. }));
-    plain.received(
-        &RelayFrame::Refused {
-            reason: RefusalReason::Protocol,
-        }
-        .encode(),
-        Millis(1_800_000_000_010),
-    );
+    refuse(&mut plain);
     assert!(!plain.has_ended(), "it asks again in protocol 3");
+}
+
+/// Ticks a refused session until it connects again (presenting a fresh ticket first when
+/// `ticket`); returns the frames it sends then.
+fn reconnect(session: &mut ClientSession, ticket: bool) -> Vec<ClientFrame> {
+    let mut now = Millis(1_800_000_000_010);
+    for _ in 0..400 {
+        now = now.plus(50);
+        session.tick(now);
+        if session
+            .drain()
+            .iter()
+            .any(|o| matches!(o, ClientOutput::Connect))
+        {
+            if ticket {
+                session.present_ticket(A.0, [7; 32], None);
+                session.drain();
+            }
+            session.connected(now);
+            return session
+                .drain()
+                .into_iter()
+                .filter_map(|o| match o {
+                    ClientOutput::Send(bytes) => Some(ClientFrame::decode(&bytes).unwrap()),
+                    _ => None,
+                })
+                .collect();
+        }
+    }
+    panic!("no reconnect");
 }
 
 /// Architect review S2: after a `DeviceGroup` and a refused `Hello`, the retry in protocol 3 sends a
@@ -432,30 +481,24 @@ fn a_device_group_naming_session_retries_in_protocol_3_without_naming_it() {
     session.connected(Millis(1_800_000_000_000));
     let first = sent_of(&mut session);
     assert!(matches!(first[0], ClientFrame::DeviceGroup { .. }));
-    assert!(matches!(first[1], ClientFrame::Hello { protocol: 4, .. }));
-    session.received(
-        &RelayFrame::Refused {
-            reason: RefusalReason::Protocol,
-        }
-        .encode(),
-        Millis(1_800_000_000_010),
-    );
-    assert!(!session.has_ended());
-    let mut now = Millis(1_800_000_000_010);
-    let mut retry = Vec::new();
-    for _ in 0..400 {
-        now = now.plus(50);
-        session.tick(now);
-        if session
-            .drain()
-            .iter()
-            .any(|o| matches!(o, ClientOutput::Connect))
-        {
-            session.connected(now);
-            retry = sent_of(&mut session);
-            break;
-        }
-    }
+    assert!(matches!(first[1], ClientFrame::Hello { protocol: 5, .. }));
+    let refuse = |session: &mut ClientSession| {
+        session.received(
+            &RelayFrame::Refused {
+                reason: RefusalReason::Protocol,
+            }
+            .encode(),
+            Millis(1_800_000_000_010),
+        );
+        assert!(!session.has_ended());
+    };
+    refuse(&mut session);
+    // Protocol 4 still names the device group.
+    let second = reconnect(&mut session, false);
+    assert!(matches!(second[0], ClientFrame::DeviceGroup { .. }));
+    assert!(matches!(second[1], ClientFrame::Hello { protocol: 4, .. }));
+    refuse(&mut session);
+    let retry = reconnect(&mut session, false);
     assert_eq!(retry.len(), 1, "{retry:?}");
     assert!(matches!(retry[0], ClientFrame::Hello { protocol: 3, .. }));
 }

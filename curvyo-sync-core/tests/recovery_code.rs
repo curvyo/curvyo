@@ -25,10 +25,10 @@ const NONCE: [u8; 32] = [0x4e; 32];
 
 /// `BackupLink` (tag `0x15`, `signature [64]`), here signed by the counting code's record write
 /// key over `ACCOUNT` and `NONCE`; golden in `frames_v4_backup_link.bin` (length `u32` then the
-/// message); regenerate with `CURVYO_UPDATE_GOLDEN=1`. The protocol number stays 4.
+/// message); regenerate with `CURVYO_UPDATE_GOLDEN=1`. A frame of protocol 4, kept by 5.
 #[test]
 fn backup_link_frame_matches_its_golden_bytes() {
-    assert_eq!(PROTOCOL_VERSION, 4);
+    assert_eq!(PROTOCOL_VERSION, 5);
     let keys = RecoveryCode::from_entropy(COUNTING).keys();
     let writer = keys.backup().writer();
     let signature = writer.sign_link(&ACCOUNT, &NONCE);

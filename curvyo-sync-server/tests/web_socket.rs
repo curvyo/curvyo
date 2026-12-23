@@ -200,7 +200,7 @@ async fn the_well_known_document_names_the_cloud() {
     assert_eq!(answer.header("content-type"), Some("application/json"));
     assert_eq!(
         answer.text(),
-        "{\"name\":\"Workshop\",\"protocols\":[1,4],\"login\":\"off\",\
+        "{\"name\":\"Workshop\",\"protocols\":[1,5],\"login\":\"off\",\
          \"public_url\":\"https://cloud.lan\"}"
     );
     server.shutdown().await.unwrap();

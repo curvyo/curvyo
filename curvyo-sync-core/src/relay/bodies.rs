@@ -1,11 +1,11 @@
-//! What the relay and its store exchange about a room's records and snapshot parts (ADR 1zr0
-//! decision 6): an index of their lengths, whose bytes the store reads for a catch-up.
+//! What the relay and its store exchange about a room's records, snapshot parts and blobs (ADR
+//! 1zr0 decision 6): an index of their lengths, whose bytes the store reads for a catch-up.
 
-use crate::frame::{RecordKind, RoomId};
+use std::collections::BTreeMap;
 
-/// The stream tag column of the index: zero until stream tags exist (data directory format 4,
-/// ADR 17n3 decision 1, plan task C2.1); in memory only.
-pub type StreamTag = [u8; 16];
+use crate::frame::{RecordKind, RelayFrame, RoomId};
+
+pub use crate::frame::StreamTag;
 
 /// The length of an envelope as the index holds it; the bytes are on the shell's store.
 pub(super) fn length_of(envelope: &[u8]) -> u32 {
@@ -19,7 +19,7 @@ pub struct IndexEntry {
     pub seq: u64,
     /// Update or asset.
     pub kind: RecordKind,
-    /// Its stream tag, zero until format 4.
+    /// Its stream tag, zero for the untagged part (`log` kinds 0 and 1).
     pub tag: StreamTag,
     /// The envelope's length in bytes.
     pub length: u32,
@@ -42,10 +42,14 @@ pub struct RoomIndex {
     pub room: RoomId,
     /// The accepted keyring entries, in the order they were appended.
     pub keyring: Vec<Vec<u8>>,
-    /// The newest snapshot.
+    /// The newest snapshot of the untagged part.
     pub snapshot: Option<SnapshotIndex>,
-    /// The records after the snapshot, ascending.
+    /// The live records, ascending: each after its own stream's snapshot.
     pub records: Vec<IndexEntry>,
+    /// The newest snapshot of each tagged stream (data directory format 4, `snapshots/`).
+    pub streams: Vec<(StreamTag, SnapshotIndex)>,
+    /// The length of each stored blob's envelope (`blobs/`).
+    pub blobs: Vec<(StreamTag, u32)>,
 }
 
 /// One envelope the shell reads from its store and sends as a `Record` frame.
@@ -66,6 +70,68 @@ pub enum StoredRead {
         /// Update or asset.
         kind: RecordKind,
     },
+    /// Part `index` of a tagged stream's snapshot covering `covers_seq`, sent as a tagged
+    /// snapshot record of that sequence.
+    TaggedPart {
+        /// The stream.
+        tag: StreamTag,
+        /// The sequence the snapshot covers.
+        covers_seq: u64,
+        /// The part's place.
+        index: u32,
+    },
+    /// A tagged record of the log.
+    TaggedRecord {
+        /// Its stream.
+        tag: StreamTag,
+        /// Its sequence.
+        seq: u64,
+        /// Update or asset.
+        kind: RecordKind,
+    },
+    /// The stored blob of a tag, sent as a present `Blob`.
+    Blob {
+        /// The blob's tag.
+        tag: StreamTag,
+    },
+}
+
+impl StoredRead {
+    /// The frame that carries `envelope`, the bytes this read names: `Record` for the untagged
+    /// part, `TaggedRecord` for a tagged stream, `Blob` for a blob.
+    #[must_use]
+    pub fn frame(self, envelope: Vec<u8>) -> RelayFrame {
+        match self {
+            Self::Part { covers_seq, .. } => RelayFrame::Record {
+                seq: covers_seq,
+                kind: RecordKind::Snapshot,
+                envelope,
+            },
+            Self::Record { seq, kind } => RelayFrame::Record {
+                seq,
+                kind,
+                envelope,
+            },
+            Self::TaggedPart {
+                tag, covers_seq, ..
+            } => RelayFrame::TaggedRecord {
+                tag,
+                seq: covers_seq,
+                kind: RecordKind::Snapshot,
+                envelope,
+            },
+            Self::TaggedRecord { tag, seq, kind } => RelayFrame::TaggedRecord {
+                tag,
+                seq,
+                kind,
+                envelope,
+            },
+            Self::Blob { tag } => RelayFrame::Blob {
+                tag,
+                envelope: Some(envelope),
+            },
+        }
+    }
 }
 
 /// One stored record of a room's log.
@@ -93,6 +159,12 @@ pub struct StoredRoom {
     /// The parts after the first of a multi-part snapshot (ADR 0037 decision 7), in order; empty
     /// for a single one.
     pub snapshot_rest: Vec<Vec<u8>>,
-    /// The records after the snapshot, ascending.
+    /// The live records, ascending.
     pub records: Vec<StoredRecord>,
+    /// The stream tag of each tagged record, by sequence (a record not named is untagged).
+    pub tags: BTreeMap<u64, StreamTag>,
+    /// The newest snapshot of each tagged stream: the sequence it covers and its parts.
+    pub streams: BTreeMap<StreamTag, (u64, Vec<Vec<u8>>)>,
+    /// The stored blobs.
+    pub blobs: BTreeMap<StreamTag, Vec<u8>>,
 }

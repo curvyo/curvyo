@@ -3,7 +3,10 @@
 
 use std::collections::BTreeMap;
 
-use crate::frame::ConnectionId;
+use curvyo_crypto_core::EnvelopeKind;
+
+use super::ClientSession;
+use crate::frame::{ClientFrame, ConnectionId};
 use crate::time::Millis;
 
 const THROTTLE_MS: u64 = 50;
@@ -73,5 +76,25 @@ impl Presence {
             self.heard.remove(connection);
         }
         gone
+    }
+}
+
+impl ClientSession {
+    /// This device's presence (the `ui-core` payload); sent at most every 50 ms while it
+    /// changes and every 2 s otherwise.
+    pub fn set_presence(&mut self, payload: Vec<u8>, now: Millis) {
+        self.presence.set(payload);
+        if self.is_online() {
+            self.send_presence(now);
+        }
+    }
+
+    pub(super) fn send_presence(&mut self, now: Millis) {
+        let Some(payload) = self.presence.due(now) else {
+            return;
+        };
+        if let Ok(Some(envelope)) = self.keys.seal(EnvelopeKind::Presence, &payload) {
+            self.send(&ClientFrame::Awareness { envelope });
+        }
     }
 }

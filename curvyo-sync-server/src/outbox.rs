@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use curvyo_sync_core::{RecordKind, RelayFrame, RoomId, StoredRead};
+use curvyo_sync_core::{RoomId, StoredRead};
 use tokio::sync::mpsc;
 
 use crate::store::{Store, StoreError};
@@ -148,16 +148,7 @@ impl Outbox {
                 }
                 Pending::Read(room, read) => {
                     let envelope = store.read(room, read)?;
-                    let (seq, kind) = match read {
-                        StoredRead::Part { covers_seq, .. } => (covers_seq, RecordKind::Snapshot),
-                        StoredRead::Record { seq, kind } => (seq, kind),
-                    };
-                    RelayFrame::Record {
-                        seq,
-                        kind,
-                        envelope,
-                    }
-                    .encode()
+                    read.frame(envelope).encode()
                 }
             };
             self.queue.send(Outgoing::Frame(bytes));

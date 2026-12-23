@@ -116,9 +116,11 @@ fn an_older_relay_is_asked_again_in_protocol_3() {
     let mut client = session();
     client.push(RecordKind::Update, vec![1, 2, 3]).unwrap();
     let (hellos, events) = run(&mut client, &mut relay, 20_000);
+    // Protocol 5 first, then 4 (ADR 0031 note 2026-12-22), then 3 for good.
     assert_eq!(hellos.first(), Some(&PROTOCOL_VERSION));
-    assert!(hellos[1..].iter().all(|p| *p == 3), "{hellos:?}");
-    assert!(hellos.len() >= 2);
+    assert_eq!(hellos.get(1), Some(&4), "{hellos:?}");
+    assert!(hellos[2..].iter().all(|p| *p == 3), "{hellos:?}");
+    assert!(hellos.len() >= 3);
     assert!(!events.iter().any(|e| matches!(e, SessionEvent::Refused(_))));
     assert!(events.contains(&SessionEvent::Online));
     assert!(
@@ -167,4 +169,109 @@ fn a_limit_refusal_is_retried_and_then_admitted() {
             .any(|e| matches!(e, SessionEvent::Acked { .. }))
     );
     assert!(!client.has_ended());
+}
+
+/// Architect review 1 of c2, should 6: a protocol 4 relay that refuses `protocol` after the
+/// `Challenge` (here every `Proof`) makes a fallen-back session ask again in protocol 5 once, not
+/// forever: 5, 4, 5, 4, then the refusal is shown and the session ends.
+#[test]
+fn the_retry_in_protocol_5_after_a_challenge_happens_once() {
+    let mut s = session();
+    let mut now = Millis(1_800_000_000_000);
+    let mut hellos = Vec::new();
+    let mut events = Vec::new();
+    for _ in 0..20_000 {
+        now = now.plus(10);
+        s.tick(now);
+        let mut inbox = Vec::new();
+        for output in s.drain() {
+            match output {
+                ClientOutput::Connect => s.connected(now),
+                ClientOutput::Send(bytes) => match ClientFrame::decode(&bytes) {
+                    Ok(ClientFrame::Hello { protocol, .. }) => {
+                        hellos.push(protocol);
+                        inbox.push(if protocol > 4 {
+                            RelayFrame::Refused {
+                                reason: RefusalReason::Protocol,
+                            }
+                        } else {
+                            RelayFrame::Challenge { nonce: [1; 32] }
+                        });
+                    }
+                    Ok(ClientFrame::Proof { .. }) => inbox.push(RelayFrame::Refused {
+                        reason: RefusalReason::Protocol,
+                    }),
+                    _ => {}
+                },
+                ClientOutput::Close => s.disconnected(now),
+                ClientOutput::Event(event) => events.push(event),
+            }
+        }
+        for frame in inbox {
+            s.received(&frame.encode(), now);
+        }
+        if s.has_ended() {
+            for output in s.drain() {
+                if let ClientOutput::Event(event) = output {
+                    events.push(event);
+                }
+            }
+            break;
+        }
+    }
+    assert_eq!(hellos, vec![PROTOCOL_VERSION, 4, PROTOCOL_VERSION, 4]);
+    assert!(s.has_ended());
+    assert!(events.contains(&SessionEvent::Refused(RefusalReason::Protocol)));
+}
+
+/// A reconnect from an open connection (`use_all`, `use_subset`, `cancel_stream`) forgets the
+/// old connection's `Challenge`: a relay now older that refuses the new `Hello` before any
+/// `Challenge` makes the session ask again in a lower protocol, it does not end it. The host
+/// reports no `disconnected` for a `Close` the session asked for (as the browser's transport).
+#[test]
+fn a_hello_refused_after_a_reconnect_falls_back() {
+    let mut s = session();
+    let mut now = Millis(1_800_000_000_000);
+    let mut hellos = Vec::new();
+    let mut events = Vec::new();
+    let mut older = false;
+    for step in 0..2_000 {
+        now = now.plus(10);
+        if step == 100 {
+            older = true;
+            s.use_all(0);
+        }
+        s.tick(now);
+        let mut inbox = Vec::new();
+        for output in s.drain() {
+            match output {
+                ClientOutput::Connect => s.connected(now),
+                ClientOutput::Send(bytes) => {
+                    if let Ok(ClientFrame::Hello { protocol, .. }) = ClientFrame::decode(&bytes) {
+                        hellos.push(protocol);
+                        inbox.push(if older && protocol > 4 {
+                            RelayFrame::Refused {
+                                reason: RefusalReason::Protocol,
+                            }
+                        } else {
+                            RelayFrame::Challenge { nonce: [1; 32] }
+                        });
+                    }
+                }
+                ClientOutput::Close => {}
+                ClientOutput::Event(event) => events.push(event),
+            }
+        }
+        for frame in inbox {
+            s.received(&frame.encode(), now);
+        }
+    }
+    assert_eq!(hellos.first(), Some(&PROTOCOL_VERSION), "{hellos:?}");
+    assert!(hellos.len() >= 3, "{hellos:?}");
+    assert_eq!(hellos.last(), Some(&4), "{hellos:?}");
+    assert!(
+        !events.iter().any(|e| matches!(e, SessionEvent::Refused(_))),
+        "{events:?}"
+    );
+    assert!(!s.has_ended());
 }

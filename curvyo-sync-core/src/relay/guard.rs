@@ -82,6 +82,14 @@ impl Relay {
         true
     }
 
+    /// Whether a read of `room` (`Fetch`, `BlobGet`) is within the room's record rate, which it
+    /// counts against like a push (architect review 1 of c2, should 4).
+    pub(super) fn read_allowed(&mut self, room: RoomId, now: Millis) -> bool {
+        self.limits
+            .as_mut()
+            .is_none_or(|limits| limits.record(room, now))
+    }
+
     /// The connection's first message made it a pairing (`timed`: false) or a backup
     /// connection: the room relay forgets it, but it stays counted against its source and the
     /// total until it closes (architect review B2); a backup connection keeps the admission

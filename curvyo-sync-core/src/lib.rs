@@ -24,22 +24,26 @@ mod pairing;
 mod recovery_code;
 mod relay;
 mod server_address;
+mod stream_tag;
+mod tagged_snapshots;
+mod thumbnail;
 mod time;
 mod workspace_stream;
 
 pub use backup::{BackupExchange, BackupOutcome};
 pub use client::{
-    ClientOutput, ClientSession, FULL_RETRY_MS, FullCause, InviteSecret, NACK_RETRY_MS, PendingAct,
-    PendingKind, ProbeError, ProbeVerdict, RoomProbe, SNAPSHOT_BYTES, SNAPSHOT_RECORDS,
-    SessionConfig, SessionError, SessionEvent, SessionStart, ShareSnapshot, full_cause,
+    ClientOutput, ClientSession, FULL_RETRY_MS, FetchProgress, FullCause, InviteSecret,
+    NACK_RETRY_MS, PendingAct, PendingKind, ProbeError, ProbeVerdict, RoomProbe, SNAPSHOT_BYTES,
+    SNAPSHOT_RECORDS, SessionConfig, SessionError, SessionEvent, SessionStart, ShareSnapshot,
+    full_cause, stream_snapshot_due,
 };
 pub use devices::{
     DeviceAction, Plan, Target, WorkspaceInput, may_readmit, reconcile, reconcile_with_left,
 };
 pub use frame::{
-    ClientFrame, ConnectionId, FrameError, LinkKind, LinkOutcome, MAX_MESSAGE_LEN, NackReason,
-    OLDEST_PROTOCOL_VERSION, PROTOCOL_VERSION, PairCloseReason, RecordKind, RefusalReason,
-    RelayFrame, RoomId, TicketBytes,
+    BLOB_ENVELOPE_MAX, BLOB_GET_MAX, ClientFrame, ConnectionId, FETCH_TAGS_MAX, FrameError,
+    LinkKind, LinkOutcome, MAX_MESSAGE_LEN, NackReason, OLDEST_PROTOCOL_VERSION, PROTOCOL_CLOUD,
+    PROTOCOL_VERSION, PairCloseReason, RecordKind, RefusalReason, RelayFrame, RoomId, TicketBytes,
 };
 pub use invite_link::{InviteKind, InviteLink, InviteLinkError};
 pub use library_blob::{
@@ -75,6 +79,11 @@ pub use relay::{
 };
 pub use server_address::{
     NOT_ENCRYPTED_TEXT, PlainAddress, check_encrypted, is_loopback_host, normalize_server_address,
+};
+pub use stream_tag::{stream_tag, thumbnail_tag};
+pub use tagged_snapshots::{TaggedEntries, TaggedSnapshots};
+pub use thumbnail::{
+    THUMBNAIL_BLOB_MAX, decode_thumbnail, encode_thumbnail, is_thumbnail_png, thumbnail_hash,
 };
 pub use time::Millis;
 pub use workspace_stream::{

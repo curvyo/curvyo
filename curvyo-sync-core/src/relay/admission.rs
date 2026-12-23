@@ -12,8 +12,8 @@ use curvyo_crypto_core::{MemberId, verify, verify_claim_proof};
 use super::gate::Access;
 use super::{RelayOutput, RoomLog, Stage};
 use crate::frame::{
-    ClientFrame, ConnectionId, OLDEST_PROTOCOL_VERSION, PROTOCOL_VERSION, RefusalReason,
-    RelayFrame, RoomId,
+    ClientFrame, ConnectionId, OLDEST_PROTOCOL_VERSION, PROTOCOL_CLOUD, PROTOCOL_VERSION,
+    RefusalReason, RelayFrame, RoomId,
 };
 use crate::time::Millis;
 
@@ -35,6 +35,18 @@ pub(super) struct Claimant {
     pub(super) since_seq: u64,
     /// The nonce of the connection's `Challenge`, kept for the admitted stage.
     pub(super) nonce: [u8; 32],
+    /// The protocol of its `Hello`.
+    pub(super) protocol: u16,
+}
+
+/// A connection of protocol 1 to 4 cannot read a tagged room's streams: refused `protocol`
+/// (criterion 41, ADR 17n3 note 2026-12-22). Asked only once the identity has proven that it is
+/// a member or holds an invite, so nothing of the room's mode reaches anyone else.
+fn too_old_for(log: &RoomLog, claimant: &Claimant) -> Result<(), RefusalReason> {
+    if log.is_tagged() && claimant.protocol < PROTOCOL_VERSION {
+        return Err(RefusalReason::Protocol);
+    }
+    Ok(())
 }
 
 /// What the login rule and the clock add to a decision at `Proof` or at a genesis.
@@ -68,7 +80,7 @@ pub(super) fn hello(
     }
     // A cloud that requires a login refuses protocol 1 to 3 at once, also during the grace
     // (criterion 41), and so is a `Hello` under 4 after a `Ticket`: no old app can link.
-    if protocol < PROTOCOL_VERSION
+    if protocol < PROTOCOL_CLOUD
         && (access.requires_login()
             || access.tickets.contains_key(&connection)
             || access.groups.contains_key(&connection))
@@ -130,7 +142,13 @@ pub(super) fn proof(
         return Ok(Some(proven));
     };
     if log.keyring().role(&claimant.member).is_some() {
-        log.admit(connection, claimant.member, claimant.since_seq, out);
+        too_old_for(log, claimant)?;
+        log.admit(
+            connection,
+            (claimant.member, claimant.protocol),
+            claimant.since_seq,
+            out,
+        );
         return Ok(Some(Stage::Admitted {
             room: claimant.room,
             nonce: claimant.nonce,
@@ -197,7 +215,12 @@ pub(super) fn genesis_or_claim(
         if linked {
             out.push(RelayOutput::Store(super::StoreOp::Links));
         }
-        log.admit(connection, claimant.member, claimant.since_seq, out);
+        log.admit(
+            connection,
+            (claimant.member, claimant.protocol),
+            claimant.since_seq,
+            out,
+        );
         rooms.insert(claimant.room, log);
         return admitted;
     };
@@ -227,6 +250,7 @@ pub(super) fn genesis_or_claim(
     if invite.expires <= now.unix_seconds() {
         return Err(RefusalReason::Expired);
     }
+    too_old_for(log, claimant)?;
     if entry.parents.is_empty() {
         log.send_keyring(connection, out);
         return Ok(None);
@@ -238,7 +262,12 @@ pub(super) fn genesis_or_claim(
         return Err(not_member);
     }
     log.append_replayed(entry, keyring, bytes, Some(connection), out);
-    log.admit(connection, claimant.member, claimant.since_seq, out);
+    log.admit(
+        connection,
+        (claimant.member, claimant.protocol),
+        claimant.since_seq,
+        out,
+    );
     admitted
 }
 

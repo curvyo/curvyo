@@ -25,6 +25,8 @@ mod acceptance_yccg_a0_tester;
 mod acceptance_yccg_b4_tester;
 #[path = "acceptance_yccg_c1_tester.rs"]
 mod acceptance_yccg_c1_tester;
+#[path = "acceptance_yccg_c2_tester.rs"]
+mod acceptance_yccg_c2_tester;
 #[path = "backup_links.rs"]
 mod backup_links;
 #[path = "backups.rs"]
@@ -33,6 +35,8 @@ mod backups;
 mod devices_reconcile;
 #[path = "frames.rs"]
 mod frames;
+#[path = "frames_tags.rs"]
+mod frames_tags;
 #[path = "library_blob.rs"]
 mod library_blob;
 #[path = "library_stream.rs"]
@@ -55,10 +59,14 @@ mod relay_gate;
 mod relay_quota;
 #[path = "relay_rules.rs"]
 mod relay_rules;
+#[path = "relay_tags.rs"]
+mod relay_tags;
 #[path = "session_timing.rs"]
 mod session_timing;
 #[path = "sim_confirmation.rs"]
 mod sim_confirmation;
+#[path = "sim_conversion.rs"]
+mod sim_conversion;
 #[path = "sim_delete.rs"]
 mod sim_delete;
 #[path = "sim_editing.rs"]
@@ -81,6 +89,12 @@ mod sim_removal;
 mod sim_share_verdict;
 #[path = "sim_stored_ack.rs"]
 mod sim_stored_ack;
+#[path = "sim_subset.rs"]
+mod sim_subset;
+#[path = "sim_subset_safety.rs"]
+mod sim_subset_safety;
+#[path = "sim_thumbnails.rs"]
+mod sim_thumbnails;
 #[path = "workspace_relay.rs"]
 mod workspace_relay;
 #[path = "workspace_session.rs"]

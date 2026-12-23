@@ -12,15 +12,19 @@ mod limits;
 mod link;
 mod memory_store;
 mod old_space;
+mod output;
 mod owner;
 mod pair_slots;
 mod quota;
 mod records;
 mod refusal;
 mod room;
+mod room_push;
 mod room_snapshot;
+mod room_streams;
 mod snapshot;
 mod store_failure;
+mod streams;
 mod usage;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -38,6 +42,7 @@ pub use limits::{
     RECORDS_PER_SECOND, REFUSAL_MS, Source, UNAUTHENTICATED_PER_SOURCE, UNAUTHENTICATED_TOTAL,
 };
 pub use memory_store::MemoryStore;
+pub use output::{RelayOutput, StoreOp};
 pub use pair_slots::{
     PAIR_JOINS_PER_SLOT, PAIR_MESSAGE_MAX, PAIR_SLOT_LIFETIME_MS, PAIR_SLOTS_PER_SERVER, PairSlots,
 };
@@ -46,120 +51,13 @@ pub use room::RoomLog;
 pub use snapshot::STAGED_BYTES_MAX;
 
 use crate::frame::{
-    ClientFrame, ConnectionId, FrameError, NackReason, RefusalReason, RelayFrame, RoomId,
+    BLOB_ENVELOPE_MAX, ClientFrame, ConnectionId, FrameError, NackReason, PROTOCOL_VERSION,
+    RefusalReason, RelayFrame, RoomId,
 };
 use crate::time::Millis;
 use gate::Access;
 use quota::UsageSent;
 use room::Handled;
-
-/// One effect of the relay's decision, for the server to carry out in order.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RelayOutput {
-    /// Send a frame on a connection.
-    Send {
-        /// To whom.
-        connection: ConnectionId,
-        /// What.
-        frame: RelayFrame,
-    },
-    /// Close a connection (after the frames sent before it).
-    Close {
-        /// Which.
-        connection: ConnectionId,
-    },
-    /// Write to (or, for [`StoreOp::Read`], read from) the room's store before the outputs that
-    /// follow it are carried out.
-    Store(StoreOp),
-}
-
-/// A write to the relay's store (ADR 0031 decision 11: `keyring.log`, `log`, `snapshot`; ADR 0040
-/// decision 13: `backups/`).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum StoreOp {
-    /// Append an accepted keyring entry; the first one creates the room.
-    Keyring {
-        /// The room.
-        room: RoomId,
-        /// The entry's bytes.
-        entry: Vec<u8>,
-    },
-    /// Append a record to the room's log.
-    Record {
-        /// The room.
-        room: RoomId,
-        /// The record.
-        record: StoredRecord,
-    },
-    /// Replace the room's snapshot and drop every record up to `covers_seq`.
-    Snapshot {
-        /// The room.
-        room: RoomId,
-        /// The last record it covers.
-        covers_seq: u64,
-        /// The signed envelope.
-        envelope: Vec<u8>,
-    },
-    /// Stage one part of a multi-part snapshot (`snapshot.part/`); part 0 discards any staged
-    /// parts first (ADR 0037 decision 7).
-    SnapshotPart {
-        /// The room.
-        room: RoomId,
-        /// The last record the snapshot covers.
-        covers_seq: u64,
-        /// The part's place.
-        index: u32,
-        /// The signed envelope.
-        envelope: Vec<u8>,
-    },
-    /// The staged `count` parts replace the room's snapshot; every record up to `covers_seq` is
-    /// dropped.
-    SnapshotParts {
-        /// The room.
-        room: RoomId,
-        /// The last record they cover.
-        covers_seq: u64,
-        /// How many parts are staged.
-        count: u32,
-    },
-    /// Discard the staged parts: a complete snapshot older than the stored one.
-    DropStagedParts {
-        /// The room.
-        room: RoomId,
-    },
-    /// The room links changed (a `Link`, a genesis of an owned room, a deleted linked room): the
-    /// server writes [`Relay::links`] whole. A failed write is told to
-    /// [`Relay::links_failed`].
-    Links,
-    /// Delete the room (ADR 17n3 decision 7): the server writes the tombstone, then removes the
-    /// room's directory. A failure before the tombstone is a store failure (the room comes
-    /// back); one after it is the server's to log, the deletion stands.
-    Delete {
-        /// The room.
-        room: RoomId,
-    },
-    /// Store or replace a passkey backup (ADR 0040 decision 13).
-    Backup(StoredBackup),
-    /// The backup links changed (`BackupLink`, a delete of a linked record, an account's
-    /// deletion): the server writes [`Backups::links`] with the room links. A failed write
-    /// reads the backups again and puts the links the file holds back.
-    BackupLinks,
-    /// Delete a passkey backup.
-    DropBackup {
-        /// Its id.
-        id: curvyo_crypto_core::BackupId,
-    },
-    /// Read envelopes of a room served from disk and send each, in order, as a `Record` frame
-    /// on the connection (a catch-up, ADR 1zr0 decision 6). Writes nothing.
-    Read {
-        /// To whom.
-        connection: ConnectionId,
-        /// The room.
-        room: RoomId,
-        /// What, in order.
-        reads: Vec<StoredRead>,
-    },
-}
 
 /// Why stored rooms cannot be restored.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -215,6 +113,9 @@ pub struct Relay {
     quotas: Quotas,
     /// What each protocol 4 connection was last told of its room's use.
     usage: BTreeMap<ConnectionId, UsageSent>,
+    /// A quota changed since the last tick: every connection is told at the next one, inside
+    /// the minute (c1 review item 7).
+    quotas_changed: bool,
     /// The ids of deleted rooms: never created again (ADR 17n3 decision 7).
     tombstones: BTreeSet<RoomId>,
     /// The deletions whose store writes are being carried out, for a failure to undo.
@@ -418,6 +319,7 @@ impl Relay {
                     member,
                     since_seq,
                     nonce,
+                    protocol: self.protocol_of(connection),
                 };
                 admission::verify_proof(&frame, &claimant)?;
                 self.settle_owner(connection, &member);
@@ -439,6 +341,7 @@ impl Relay {
                     member,
                     since_seq,
                     nonce,
+                    protocol: self.protocol_of(connection),
                 };
                 let rules = admission::Rules {
                     access: &mut self.access,
@@ -481,18 +384,43 @@ impl Relay {
         if let ClientFrame::Link { kind, signature } = &frame {
             return self.on_link(room, connection, &nonce, (*kind, signature), out);
         }
-        if let ClientFrame::Push {
-            client_id,
-            envelope,
-            ..
-        } = &frame
+        let tagged = matches!(
+            frame,
+            ClientFrame::TaggedPush { .. }
+                | ClientFrame::TaggedSnapshotPart { .. }
+                | ClientFrame::Fetch { .. }
+                | ClientFrame::BlobPut { .. }
+                | ClientFrame::BlobGet { .. }
+        );
+        // A connection of protocol 1 to 4 that sends a frame of 5 is refused (ADR 17n3 note
+        // 2026-12-22).
+        if tagged && self.protocol_of(connection) < PROTOCOL_VERSION {
+            return Err(RefusalReason::Protocol);
+        }
+        // A read past the room's record rate closes the connection without a word: the client
+        // reconnects with its backoff and fetches again from its cursors, so nothing is lost and
+        // no catch-up ends without its records (architect review 1 of c2, should 4).
+        if matches!(
+            frame,
+            ClientFrame::Fetch { .. } | ClientFrame::BlobGet { .. }
+        ) && !self.read_allowed(room, now)
         {
-            if !self.push_allowed(connection, *client_id, room, now, out) {
+            out.push(RelayOutput::Close { connection });
+            out.extend(self.disconnect(connection));
+            return Ok(None);
+        }
+        if let ClientFrame::BlobPut { envelope, .. } = &frame
+            && envelope.len() > BLOB_ENVELOPE_MAX
+        {
+            return Err(RefusalReason::TooLarge);
+        }
+        if let Some((client_id, fits)) = self.write_fits(room, &frame) {
+            if !self.push_allowed(connection, client_id, room, now, out) {
                 return Ok(None);
             }
-            if !self.push_fits(room, envelope.len() as u64) {
+            if !fits {
                 self.writing = None;
-                self.nack(connection, *client_id, NackReason::Full, out);
+                self.nack(connection, client_id, NackReason::Full, out);
                 return Ok(None);
             }
         }
@@ -504,6 +432,13 @@ impl Relay {
             self.snapshot_full(connection, out);
         }
         Ok(None)
+    }
+}
+
+impl Relay {
+    /// The protocol a connection named in its `Hello`, 0 before one.
+    fn protocol_of(&self, connection: ConnectionId) -> u16 {
+        self.protocols.get(&connection).copied().unwrap_or(0)
     }
 }
 

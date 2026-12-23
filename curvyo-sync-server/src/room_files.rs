@@ -1,9 +1,13 @@
 //! The byte layout of a room's `log` and `keyring.log` and where each envelope sits in them:
-//! appends at a known length, the index walk of the startup scan, reads at a place and the prune
-//! after a snapshot (ADR 1zr0 decision 6).
+//! appends at a known length, the index walk of the startup scan, reads at a place and the
+//! prefix prune after a snapshot (ADR 1zr0 decision 6).
 //!
-//! - `log`: records after the snapshot, each `seq: u64`, `kind: u8` (0 update, 1 asset),
-//!   `len: u32`, then the envelope; little-endian.
+//! - `log`: records, each `seq: u64`, `kind: u8`, `len: u32`, then for kinds 2 and 3 the stream
+//!   `tag: [u8; 16]`, then the envelope; little-endian. Kinds 0 (update) and 1 (asset) are the
+//!   untagged part, kinds 2 (tagged update) and 3 (tagged asset) a tagged stream (data directory
+//!   format 4, ADR rz9m note 2026-12-22); any other kind is damage. A record whose own stream's
+//!   snapshot covers it is dead: it left the index and leaves the file at the next prefix prune or
+//!   compaction (`crate::log_compaction`).
 //! - `keyring.log`: the `keyring.log` format of `curvyo-crypto-core` (magic, version, then each
 //!   entry as a little-endian `u32` length and its bytes).
 
@@ -14,12 +18,25 @@ use std::path::Path;
 
 use curvyo_sync_core::{IndexEntry, RecordKind, StoredRecord, StreamTag};
 
+const ZERO: StreamTag = [0; 16];
+
 use crate::store::{StoreError, TEMP_SUFFIX, io_err, sync_dir};
 
 pub(crate) const KEYRING: &str = "keyring.log";
 pub(crate) const LOG: &str = "log";
 /// `seq`, `kind` and `len` of a log record.
 const RECORD_HEAD: usize = 8 + 1 + 4;
+/// The head of a tagged record: [`RECORD_HEAD`] and the tag.
+const TAGGED_HEAD: usize = RECORD_HEAD + 16;
+
+/// The bytes before the envelope of a record of stream `tag`.
+pub(crate) fn head_len(tag: &StreamTag) -> u64 {
+    if *tag == ZERO {
+        RECORD_HEAD as u64
+    } else {
+        TAGGED_HEAD as u64
+    }
+}
 
 /// Where an envelope sits in a file: its first byte and its length.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,8 +54,32 @@ pub(crate) struct RoomFiles {
     pub(crate) log_len: u64,
     /// Each live record's envelope in `log`, by sequence.
     pub(crate) records: BTreeMap<u64, Place>,
-    /// The sequence the snapshot covers and each part's envelope in `snapshot`.
+    /// The stream tag of each live tagged record, by sequence (a record not named is untagged).
+    pub(crate) tags: BTreeMap<u64, StreamTag>,
+    /// The sequence the untagged snapshot covers and each part's envelope in `snapshot`.
     pub(crate) snapshot: Option<(u64, Vec<Place>)>,
+    /// Each tagged stream's snapshot in `snapshots/<tag hex>`: the sequence it covers and the
+    /// parts' places.
+    pub(crate) streams: BTreeMap<StreamTag, (u64, Vec<Place>)>,
+    /// The length of each blob in `blobs/<tag hex>`.
+    pub(crate) blobs: BTreeMap<StreamTag, u32>,
+}
+
+impl RoomFiles {
+    /// The stream tag of a live record.
+    pub(crate) fn tag_of(&self, seq: u64) -> StreamTag {
+        self.tags.get(&seq).copied().unwrap_or(ZERO)
+    }
+
+    /// The sequence the snapshot of stream `tag` covers, 0 without one.
+    pub(crate) fn covers(&self, tag: &StreamTag) -> u64 {
+        let snapshot = if *tag == ZERO {
+            self.snapshot.as_ref()
+        } else {
+            self.streams.get(tag)
+        };
+        snapshot.map_or(0, |(covers, _)| *covers)
+    }
 }
 
 /// The magic and version that open every `keyring.log`.
@@ -62,25 +103,33 @@ pub(crate) fn encode_entry(entry: &[u8], first: bool, path: &Path) -> Result<Vec
     Ok(bytes)
 }
 
-/// The bytes of one log record.
-pub(crate) fn encode_record(record: &StoredRecord, path: &Path) -> Result<Vec<u8>, StoreError> {
+/// The bytes of one log record of stream `tag`: kinds 0 and 1 untagged, 2 and 3 with the tag.
+pub(crate) fn encode_record(
+    record: &StoredRecord,
+    tag: &StreamTag,
+    path: &Path,
+) -> Result<Vec<u8>, StoreError> {
     let kind = match record.kind {
         RecordKind::Update => 0,
         RecordKind::Asset => 1,
         RecordKind::Snapshot => return Err(StoreError::Damaged(path.to_owned())),
     };
-    let mut bytes = Vec::with_capacity(RECORD_HEAD + record.envelope.len());
+    let tagged = *tag != ZERO;
+    let mut bytes = Vec::with_capacity(TAGGED_HEAD + record.envelope.len());
     bytes.extend_from_slice(&record.seq.to_le_bytes());
-    bytes.push(kind);
+    bytes.push(if tagged { kind + 2 } else { kind });
     bytes.extend_from_slice(&len_u32(record.envelope.len(), path)?.to_le_bytes());
+    if tagged {
+        bytes.extend_from_slice(tag);
+    }
     bytes.extend_from_slice(&record.envelope);
     Ok(bytes)
 }
 
-/// The place of the envelope of a record written at `at`.
-pub(crate) fn envelope_place(at: u64, record: &StoredRecord) -> Place {
+/// The place of the envelope of a record of stream `tag` written at `at`.
+pub(crate) fn envelope_place(at: u64, record: &StoredRecord, tag: &StreamTag) -> Place {
     Place {
-        offset: at + RECORD_HEAD as u64,
+        offset: at + head_len(tag),
         length: u32::try_from(record.envelope.len()).unwrap_or(u32::MAX),
     }
 }
@@ -177,15 +226,25 @@ pub(crate) fn walk_log(path: &Path, limit: u64) -> Result<(Vec<Walked>, u64), St
     while at + RECORD_HEAD as u64 <= total {
         reader.read_exact(&mut head).map_err(io_err("read", path))?;
         let (seq, rest) = head.split_at(8);
-        let kind = match rest[0] {
-            0 => RecordKind::Update,
-            1 => RecordKind::Asset,
+        let (kind, tagged) = match rest[0] {
+            0 => (RecordKind::Update, false),
+            1 => (RecordKind::Asset, false),
+            2 => (RecordKind::Update, true),
+            3 => (RecordKind::Asset, true),
             _ => return Err(StoreError::Damaged(path.to_owned())),
         };
         let mut len = [0; 4];
         len.copy_from_slice(&rest[1..]);
         let length = u32::from_le_bytes(len);
-        let end = at + RECORD_HEAD as u64 + u64::from(length);
+        let mut tag = ZERO;
+        if tagged {
+            if at + TAGGED_HEAD as u64 > total {
+                break;
+            }
+            reader.read_exact(&mut tag).map_err(io_err("read", path))?;
+        }
+        let envelope_at = at + head_len(&tag);
+        let end = envelope_at + u64::from(length);
         if end > total {
             break;
         }
@@ -195,11 +254,11 @@ pub(crate) fn walk_log(path: &Path, limit: u64) -> Result<(Vec<Walked>, u64), St
             entry: IndexEntry {
                 seq: u64::from_le_bytes(seq_bytes),
                 kind,
-                tag: StreamTag::default(),
+                tag,
                 length,
             },
             place: Place {
-                offset: at + RECORD_HEAD as u64,
+                offset: envelope_at,
                 length,
             },
         });
@@ -211,17 +270,10 @@ pub(crate) fn walk_log(path: &Path, limit: u64) -> Result<(Vec<Walked>, u64), St
     Ok((found, at))
 }
 
-/// Drops every log record up to `covers_seq` (the snapshot holds them) by copying the rest to a
-/// new file; returns how many bytes were dropped from the front.
-pub(crate) fn prune_log(dir: &Path, files: &RoomFiles, covers_seq: u64) -> Result<u64, StoreError> {
+/// Drops the first `dropped` bytes of `log`, which hold only dead records, by copying the rest to
+/// a new file (temp file, sync, rename, directory sync).
+pub(crate) fn drop_prefix(dir: &Path, files: &RoomFiles, dropped: u64) -> Result<(), StoreError> {
     let path = dir.join(LOG);
-    let dropped = files
-        .records
-        .range(covers_seq + 1..)
-        .next()
-        .map_or(files.log_len, |(_, place)| {
-            place.offset - RECORD_HEAD as u64
-        });
     let temp = dir.join(format!("{LOG}{TEMP_SUFFIX}"));
     let mut out = File::create(&temp).map_err(io_err("create", &temp))?;
     if dropped < files.log_len {
@@ -235,6 +287,5 @@ pub(crate) fn prune_log(dir: &Path, files: &RoomFiles, covers_seq: u64) -> Resul
     out.sync_all().map_err(io_err("sync", &temp))?;
     drop(out);
     fs::rename(&temp, &path).map_err(io_err("rename", &temp))?;
-    sync_dir(dir)?;
-    Ok(dropped)
+    sync_dir(dir)
 }

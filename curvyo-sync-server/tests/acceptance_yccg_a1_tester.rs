@@ -340,7 +340,24 @@ async fn probe_session(
     let mut probe = RoomProbe::new(room, keys, &log).unwrap();
     let mut ws = connect_from(src, target, None).await?;
     let started = Instant::now();
-    ws.send(Message::Binary(probe.first_frame().into()))
+    // A protocol 3 client: the probe speaks protocol 5 since c2 stage 3, so its `Hello` is said
+    // in 3 here, as these tests were written for.
+    let first = match ClientFrame::decode(&probe.first_frame()) {
+        Ok(ClientFrame::Hello {
+            room,
+            since_seq,
+            identity,
+            ..
+        }) => ClientFrame::Hello {
+            protocol: 3,
+            room,
+            since_seq,
+            identity,
+        }
+        .encode(),
+        _ => probe.first_frame(),
+    };
+    ws.send(Message::Binary(first.into()))
         .await
         .map_err(|e| e.to_string())?;
     let mut seen = Vec::new();

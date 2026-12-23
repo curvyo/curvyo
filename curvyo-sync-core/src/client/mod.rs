@@ -9,6 +9,7 @@ mod account;
 mod answers;
 mod api;
 mod confirm;
+mod deliver;
 mod inbound;
 mod keys;
 mod link;
@@ -16,6 +17,12 @@ mod outgoing;
 mod presence;
 mod probe;
 mod share_verdict;
+mod snapshot_due;
+mod socket;
+mod streams;
+mod subset;
+mod tagged;
+mod thumbnails;
 
 use std::collections::{BTreeMap, VecDeque};
 
@@ -39,6 +46,10 @@ use presence::Presence;
 pub use probe::{ProbeError, ProbeVerdict, RoomProbe};
 pub use share_verdict::ShareSnapshot;
 use share_verdict::ShareState;
+pub use streams::stream_snapshot_due;
+pub use subset::FetchProgress;
+use tagged::TaggedState;
+use thumbnails::Thumbnails;
 
 /// A room log longer than this many records since its snapshot asks for a new one (adrs.md
 /// decision 8, Proposal).
@@ -123,10 +134,23 @@ pub struct ClientSession {
     resynced_through: Option<u64>,
     /// The highest sequence the relay reported or delivered.
     head_seq: u64,
+    /// The newest sequence of the last `Welcome`: a protocol 5 catch-up holds every record up to
+    /// it once it ends (snapshots of tagged streams do not move the cursor before that).
+    welcome_head: u64,
+    /// The room's tagged streams (protocol 5).
+    tagged: TaggedState,
+    /// The streams a subset session fetches (protocol 5, `subset`).
+    subset: subset::Subset,
+    /// Thumbnail puts and the thumbnails asked for (protocol 5, `thumbnails`).
+    thumbnails: Thumbnails,
     /// Which own keyring entries the relay holds (ADR 0041 decision 11).
     confirmation: Confirmation,
-    /// The protocol named in `Hello`: [`PROTOCOL_VERSION`], or 3 after an older relay refused it.
+    /// The protocol named in `Hello`: [`PROTOCOL_VERSION`], or 4 or 3 after an older relay refused it.
     protocol: u16,
+    /// The protocol a fallen-back session had when it asked again in protocol 5 after a refusal
+    /// past the `Challenge`; cleared at `Welcome`, so that happens once (architect review 1 of c2,
+    /// should 6).
+    retried_from: Option<u16>,
     /// When pushes the relay did not store (`Nack`) are sent again.
     retry_nacked: Option<Millis>,
     /// While set, no push goes out: the relay refused one as `full`; sent again at this time or
@@ -226,8 +250,13 @@ impl ClientSession {
             rejected_shown: false,
             resynced_through: None,
             head_seq: since_seq,
+            welcome_head: 0,
+            tagged: TaggedState::default(),
+            subset: subset::Subset::default(),
+            thumbnails: Thumbnails::default(),
             confirmation,
             protocol: PROTOCOL_VERSION,
+            retried_from: None,
             retry_nacked: None,
             full_hold: None,
             blocked: None,
@@ -314,11 +343,15 @@ impl ClientSession {
             .fold(self.received_cursor(), u64::min)
     }
 
-    /// The last record sequence received in order.
+    /// The last record sequence received in order: before the oldest record or snapshot still
+    /// waiting (a tagged snapshot's sequence is the one it covers, so it may wait before an
+    /// older record; a reconnect from before it receives it again).
     fn received_cursor(&self) -> u64 {
         self.pending
-            .front()
-            .map_or(self.delivered, |incoming| incoming.seq.saturating_sub(1))
+            .iter()
+            .map(|incoming| incoming.seq.saturating_sub(1))
+            .min()
+            .unwrap_or(self.delivered)
     }
 
     /// Whether the session is connected, caught up and holds the current key.
@@ -366,121 +399,6 @@ impl ClientSession {
     #[must_use]
     pub fn was_deleted(&self) -> bool {
         self.deletion == Deletion::Done
-    }
-
-    /// The socket opened.
-    pub fn connected(&mut self, now: Millis) {
-        if self.state != State::Connecting {
-            return;
-        }
-        self.link.heard(now);
-        self.state = State::Handshake;
-        self.reset_pings();
-        self.send_ticket();
-        self.send(&ClientFrame::Hello {
-            protocol: self.protocol,
-            room: self.room,
-            since_seq: self.cursor(),
-            identity: self.keys.me(),
-        });
-    }
-
-    /// The socket closed or failed to open.
-    pub fn disconnected(&mut self, now: Millis) {
-        if matches!(self.state, State::Ended | State::Idle { .. }) {
-            return;
-        }
-        self.lose(now, false);
-    }
-
-    /// The platform reports the network is back (the browser's `online` event): a reconnect
-    /// waiting for its backoff is tried now, from the first delay again, so a merge after a long
-    /// outage does not wait up to 10 s (criterion 18). Connected or ended: nothing.
-    pub fn network_back(&mut self, now: Millis) {
-        if let State::Idle { .. } = self.state {
-            self.link.reset_backoff();
-            self.state = State::Idle { retry_at: now };
-            self.tick(now);
-        }
-    }
-
-    /// Time passed: pings, loss detection, reconnects, presence and invite expiry.
-    pub fn tick(&mut self, now: Millis) {
-        self.link.ticked(now);
-        match self.state {
-            State::Ended => return,
-            State::Idle { retry_at } => {
-                if now >= retry_at {
-                    self.state = State::Connecting;
-                    self.link.heard(now);
-                    self.out.push(ClientOutput::Connect);
-                }
-                return;
-            }
-            State::Connecting | State::Handshake | State::Joined { .. } => {
-                if self.link.is_lost(now) {
-                    self.lose(now, true);
-                    return;
-                }
-            }
-        }
-        if let State::Joined { caught_up } = self.state {
-            if self.link.ping_due(now) {
-                self.send_ping();
-            }
-            if self.full_hold.is_some_and(|at| now >= at) {
-                self.full_hold = None;
-                let _ = self.flush();
-            }
-            if self.retry_nacked.is_some_and(|at| now >= at) {
-                self.retry_nacked = None;
-                // A push that cannot be sealed now waits for the next flush.
-                let _ = self.flush();
-            }
-            if caught_up {
-                self.tick_joined(now);
-            }
-        }
-    }
-
-    fn tick_joined(&mut self, now: Millis) {
-        if !self.keys.holds_any_key()
-            && self
-                .invite_expires
-                .is_some_and(|expires| expires <= now.unix_seconds())
-        {
-            self.event(SessionEvent::InviteExpired);
-            self.end();
-            return;
-        }
-        self.send_presence(now);
-        for connection in self.presence.expire(now) {
-            self.event(SessionEvent::PresenceGone { connection });
-        }
-    }
-
-    /// The link is gone: offline, peers gone, a reconnect scheduled; a return check ends.
-    fn lose(&mut self, now: Millis, close: bool) {
-        let was_online = self.is_online();
-        if close {
-            self.out.push(ClientOutput::Close);
-        }
-        if was_online {
-            self.event(SessionEvent::Offline);
-        }
-        self.peers.clear();
-        self.nonce = None;
-        self.ticketed = None;
-        self.grouped = None;
-        for connection in self.presence.forget_all() {
-            self.event(SessionEvent::PresenceGone { connection });
-        }
-        for item in self.outbox.values_mut() {
-            item.sent = false;
-        }
-        self.share_link_lost();
-        let retry_at = self.link.next_attempt(now, &mut self.entropy);
-        self.state = State::Idle { retry_at };
     }
 
     fn end(&mut self) {

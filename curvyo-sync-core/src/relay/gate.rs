@@ -271,8 +271,12 @@ impl Relay {
     }
 
     /// Sets the most each owner's linked rooms store together (the server's start and every
-    /// settings change); an owner not listed has no limit. Lowering one deletes nothing.
+    /// settings change); an owner not listed has no limit. Lowering one deletes nothing. A change
+    /// is told every connection at the next tick.
     pub fn set_owner_quotas(&mut self, quotas: BTreeMap<Owner, Bytes>) {
+        if self.access.quotas != quotas {
+            self.owner_quotas_changed();
+        }
         self.access.quotas = quotas;
     }
 

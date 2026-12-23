@@ -3,8 +3,10 @@
 //! of every live envelope in them, so the relay keeps only an index (ADR 1zr0 decision 6).
 //!
 //! The byte layout of `log` and `keyring.log` is `crate::room_files`; `snapshot` and the staged
-//! `snapshot.part/` are `crate::snapshot_file`. Passkey backups live in `backups/` beside the
-//! rooms: see `crate::backup_file`.
+//! `snapshot.part/` are `crate::snapshot_file`; the tagged streams' `snapshots/`, `staged/` and
+//! `blobs/` (data directory format 4) are `crate::stream_files`; dropping dead records from `log`
+//! is `crate::log_compaction`. Passkey backups live in `backups/` beside the rooms: see
+//! `crate::backup_file`.
 //!
 //! Every append is synced before the relay's sends that follow it go out, so an acknowledged
 //! record is on disk. Every write goes to the files first and to the places in memory after;
@@ -18,12 +20,14 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use curvyo_sync_core::{RoomId, RoomIndex, StoreOp, StoredBackup, StoredRead};
+use curvyo_sync_core::{
+    RoomId, RoomIndex, StoreOp, StoredBackup, StoredRead, StoredRecord, StreamTag,
+};
 
 use crate::room_files::{
     self, KEYRING, LOG, RoomFiles, append_at, encode_entry, encode_record, envelope_place, read_at,
 };
-use crate::{backup_file, snapshot_file};
+use crate::{backup_file, log_compaction, snapshot_file, stream_files};
 
 pub(crate) const TEMP_SUFFIX: &str = ".tmp";
 /// The directory of tombstones: one empty file per deleted room, named by the room's 32 hex digits
@@ -121,17 +125,8 @@ impl Store {
                 files.keyring_len += bytes.len() as u64;
                 Ok(())
             }
-            StoreOp::Record { room, record } => {
-                let dir = self.room_dir(*room)?;
-                let files = self.rooms.entry(*room).or_default();
-                let path = dir.join(LOG);
-                let bytes = encode_record(record, &path)?;
-                append_at(&path, files.log_len, &bytes)?;
-                let place = envelope_place(files.log_len, record);
-                files.records.insert(record.seq, place);
-                files.log_len += bytes.len() as u64;
-                Ok(())
-            }
+            StoreOp::Record { room, record } => self.append(*room, &StreamTag::default(), record),
+            StoreOp::TaggedRecord { room, tag, record } => self.append(*room, tag, record),
             StoreOp::Snapshot {
                 room,
                 covers_seq,
@@ -140,7 +135,7 @@ impl Store {
                 let dir = self.room_dir(*room)?;
                 let places =
                     snapshot_file::write(&dir, *covers_seq, std::slice::from_ref(envelope))?;
-                self.swapped(*room, &dir, *covers_seq, places)
+                self.swapped(*room, &dir, &StreamTag::default(), (*covers_seq, places))
             }
             StoreOp::SnapshotPart {
                 room,
@@ -155,9 +150,39 @@ impl Store {
             } => {
                 let dir = self.room_dir(*room)?;
                 let places = snapshot_file::commit_staged(&dir, *covers_seq, *count)?;
-                self.swapped(*room, &dir, *covers_seq, places)
+                self.swapped(*room, &dir, &StreamTag::default(), (*covers_seq, places))
             }
             StoreOp::DropStagedParts { room } => snapshot_file::drop_staged(&self.room_dir(*room)?),
+            StoreOp::TaggedSnapshotPart {
+                room,
+                tag,
+                index,
+                envelope,
+                ..
+            } => stream_files::stage(&self.room_dir(*room)?, tag, *index, envelope),
+            StoreOp::TaggedSnapshotParts {
+                room,
+                tag,
+                covers_seq,
+                count,
+            } => {
+                let dir = self.room_dir(*room)?;
+                let places = stream_files::commit(&dir, tag, *covers_seq, *count)?;
+                self.swapped(*room, &dir, tag, (*covers_seq, places))
+            }
+            StoreOp::DropTaggedStagedParts { room, tag } => {
+                stream_files::drop_staged(&self.room_dir(*room)?, tag)
+            }
+            StoreOp::Blob {
+                room,
+                tag,
+                envelope,
+            } => {
+                let dir = self.room_dir(*room)?;
+                let len = stream_files::write_blob(&dir, tag, envelope)?;
+                self.rooms.entry(*room).or_default().blobs.insert(*tag, len);
+                Ok(())
+            }
             StoreOp::Delete { room } => self.delete_room(*room).map(|_| ()),
             StoreOp::Backup(backup) => backup_file::write(&self.root, backup),
             StoreOp::DropBackup { id } => backup_file::delete(&self.root, *id),
@@ -245,7 +270,7 @@ impl Store {
         let files = self.rooms.get(&room).ok_or(StoreError::Missing(read))?;
         let dir = self.root.join(room_hex(room));
         match read {
-            StoredRead::Record { seq, .. } => {
+            StoredRead::Record { seq, .. } | StoredRead::TaggedRecord { seq, .. } => {
                 let place = files.records.get(&seq).ok_or(StoreError::Missing(read))?;
                 read_at(&dir.join(LOG), *place)
             }
@@ -257,6 +282,25 @@ impl Store {
                     .and_then(|(_, places)| places.get(index as usize))
                     .ok_or(StoreError::Missing(read))?;
                 read_at(&dir.join(snapshot_file::SNAPSHOT), *place)
+            }
+            StoredRead::TaggedPart {
+                tag,
+                covers_seq,
+                index,
+            } => {
+                let place = files
+                    .streams
+                    .get(&tag)
+                    .filter(|(covers, _)| *covers == covers_seq)
+                    .and_then(|(_, places)| places.get(index as usize))
+                    .ok_or(StoreError::Missing(read))?;
+                read_at(&stream_files::snapshot_path(&dir, &tag), *place)
+            }
+            StoredRead::Blob { tag } => {
+                if !files.blobs.contains_key(&tag) {
+                    return Err(StoreError::Missing(read));
+                }
+                stream_files::read_blob(&dir, &tag)
             }
         }
     }
@@ -285,28 +329,43 @@ impl Store {
         backup_file::load(&self.root)
     }
 
-    /// A new snapshot is on disk: prune the log it covers, then move the places.
+    /// Appends a record of stream `tag` to the room's `log`.
+    fn append(
+        &mut self,
+        room: RoomId,
+        tag: &StreamTag,
+        record: &StoredRecord,
+    ) -> Result<(), StoreError> {
+        let dir = self.room_dir(room)?;
+        let files = self.rooms.entry(room).or_default();
+        let path = dir.join(LOG);
+        let bytes = encode_record(record, tag, &path)?;
+        append_at(&path, files.log_len, &bytes)?;
+        let place = envelope_place(files.log_len, record, tag);
+        files.records.insert(record.seq, place);
+        if *tag != StreamTag::default() {
+            files.tags.insert(record.seq, *tag);
+        }
+        files.log_len += bytes.len() as u64;
+        Ok(())
+    }
+
+    /// A new snapshot of stream `tag` is on disk: the stream's records it covers leave the index
+    /// and the log (`crate::log_compaction`).
     fn swapped(
         &mut self,
         room: RoomId,
         dir: &Path,
-        covers_seq: u64,
-        places: Vec<room_files::Place>,
+        tag: &StreamTag,
+        (covers_seq, places): (u64, Vec<room_files::Place>),
     ) -> Result<(), StoreError> {
         let files = self.rooms.entry(room).or_default();
-        files.snapshot = Some((covers_seq, places));
-        let dropped = room_files::prune_log(dir, files, covers_seq)?;
-        files.records = files
-            .records
-            .split_off(&(covers_seq + 1))
-            .into_iter()
-            .map(|(seq, mut place)| {
-                place.offset -= dropped;
-                (seq, place)
-            })
-            .collect();
-        files.log_len -= dropped;
-        Ok(())
+        if *tag == StreamTag::default() {
+            files.snapshot = Some((covers_seq, places));
+        } else {
+            files.streams.insert(*tag, (covers_seq, places));
+        }
+        log_compaction::drop_covered(dir, files, tag, covers_seq)
     }
 
     /// The room's directory, created (and its creation synced) if new.
@@ -407,3 +466,7 @@ pub(crate) fn sync_dir(dir: &Path) -> Result<(), StoreError> {
 #[cfg(test)]
 #[path = "store_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "store_tagged_tests.rs"]
+mod tagged_tests;
