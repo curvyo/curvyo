@@ -372,7 +372,10 @@ const pixels = async (s: S) => {
   const png = decodePng(Buffer.from(shot.result?.data ?? "", "base64"));
   let black = 0;
   let near = 0;
-  for (let y = Math.floor(cy) + 80; y < cy + ch; y++) {
+  // The scan stops 6 px above the canvas's bottom edge: after a key press (Escape) the canvas takes the
+  // keyboard focus and `focus-visible` draws its 2 px --editor-accent ring on that edge (visible in a
+  // screenshot after Escape, absent in the one before any key), which is not the preview.
+  for (let y = Math.floor(cy) + 80; y < cy + ch - 6; y++) {
     for (let x = Math.floor(cx) + 400; x < cx + cw - 20; x++) {
       const i = (y * png.width + x) * 4;
       const [r, g, b] = [png.data[i], png.data[i + 1], png.data[i + 2]];
