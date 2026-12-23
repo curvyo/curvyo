@@ -106,6 +106,9 @@ fn shared_rows_carry_their_state_and_delete_is_for_everyone() {
     assert_eq!(row("Lid")["time"], "Not in the shared workspace");
     assert_eq!(row("Gone")["time"], "Missing on this device");
     assert_eq!(row("New")["state"], "receiving");
+    // The accessible name never says "Receiving..."; `aria-busy` and the status do, and a row
+    // whose time is not known yet has none (ux-notes 20.11, UX review of c2/c3, S2).
+    assert_eq!(row("New")["label"], "New, document");
     let deleted: Value =
         serde_json::from_str(&glue.plan(r#"{"kind":"delete","path":["Sides"]}"#)).unwrap();
     assert!(
@@ -146,4 +149,81 @@ fn a_copy_is_the_same_drawing_without_the_share_record() {
     );
     assert!(reopened.workspace_share().is_none());
     assert!(workspace_copy_bytes(b"not a zip", "0.1.0").is_err());
+}
+
+/// `specs/yccg-cloud` ux-notes 20.2, 20.3, 20.8: a document not on this device is a row of its own
+/// with the list's time; offline it reads "Not available offline"; a stuck one "Not in sync"; in a
+/// browser a document here says so in its name.
+#[test]
+fn away_rows_show_the_lists_time_and_offline_the_reason() {
+    let mut glue = WorkspaceGlue::new("Box job");
+    glue.set_scan(scan());
+    let states = |offline: bool| {
+        format!(
+            r#"{{"shared":true,"on_device":true,"offline":{offline},"stuck":[["Lid.curvyo"]],"away":[{{"path":["Far.curvyo"],"modified":1800000000000}}]}}"#
+        )
+    };
+    assert!(glue.set_shared_states(&states(false)));
+    assert!(glue.set_expanded(r#"["Sides"]"#, true));
+    let view = rows(&glue);
+    let row = |view: &Value, name: &str| {
+        view["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| r["name"] == name)
+            .cloned()
+            .unwrap()
+    };
+    let far = row(&view, "Far");
+    assert_eq!(far["state"], "away");
+    assert!(!far["time"].as_str().unwrap().is_empty(), "the list's time");
+    assert!(!far["label"].as_str().unwrap().contains("on this device"));
+    assert_eq!(row(&view, "Lid")["state"], "stuck");
+    assert_eq!(row(&view, "Lid")["time"], "Not in sync");
+    assert_eq!(row(&view, "Lid")["label"], "Lid, document, not in sync");
+    let here = view["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["kind"] == "document" && r["state"] == "")
+        .cloned()
+        .unwrap();
+    assert!(
+        here["label"]
+            .as_str()
+            .unwrap()
+            .ends_with(", on this device")
+    );
+    assert!(glue.set_shared_states(&states(true)));
+    let view = rows(&glue);
+    assert_eq!(row(&view, "Far")["state"], "unavailable");
+    assert_eq!(row(&view, "Far")["time"], "Not available offline");
+    assert_eq!(
+        row(&view, "Far")["label"],
+        "Far, document, not available offline"
+    );
+}
+
+/// `specs/yccg-cloud` c2 fault 1 a: in a browser a document row shows the list's time, not when
+/// its file arrived on this device; a row the list has no time for keeps the file's.
+#[test]
+fn a_received_document_row_shows_the_lists_time() {
+    let mut glue = WorkspaceGlue::new("Box job");
+    glue.set_scan(scan());
+    let at_file = rows(&glue)["rows"][1]["time"].clone();
+    assert_eq!(at_file, "12:03");
+    // The list saved Lid a day earlier (unix ms) than its file was written here.
+    assert!(glue.set_shared_states(
+        r#"{"shared":true,"on_device":true,"times":[{"path":["Lid.curvyo"],"modified":1793620980000}]}"#
+    ));
+    let view = rows(&glue);
+    assert_eq!(view["rows"][1]["name"], "Lid");
+    assert_ne!(view["rows"][1]["time"], at_file, "the list's time wins");
+    assert!(
+        view["rows"][1]["time"]
+            .as_str()
+            .unwrap()
+            .ends_with(" 12:03")
+    );
 }

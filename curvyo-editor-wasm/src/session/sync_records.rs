@@ -80,16 +80,24 @@ impl Session {
         let stream = link.workspace.as_ref().and_then(|c| c.stream);
         let document = stream.unwrap_or(super::sync_pushes::PLAIN);
         for (hash, picture) in pictures {
-            let picture = match stream {
-                Some(stream) => curvyo_sync_core::encode_inner_record(stream, self.peer, &picture),
-                None => picture,
+            let pushed = match stream {
+                Some(stream) => link.client.push_stream(
+                    RecordKind::Asset,
+                    stream,
+                    curvyo_sync_core::encode_inner_record(stream, self.peer, &picture),
+                ),
+                None => link.client.push(RecordKind::Asset, picture),
             };
-            if let Ok(client_id) = link.client.push(RecordKind::Asset, picture) {
+            if let Ok(client_id) = pushed {
                 link.pushed.asset(client_id, document, hash.clone());
                 link.assets.insert(hash);
             }
         }
-        match link.client.push(RecordKind::Update, bytes) {
+        let pushed = match stream {
+            Some(stream) => link.client.push_stream(RecordKind::Update, stream, bytes),
+            None => link.client.push(RecordKind::Update, bytes),
+        };
+        match pushed {
             Ok(client_id) => {
                 link.pushed.update(client_id, document, version.clone());
                 link.exported = version;

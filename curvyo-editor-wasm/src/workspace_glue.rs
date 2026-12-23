@@ -6,6 +6,7 @@
 use std::collections::HashSet;
 
 use curvyo_document_core::{EntryKind, FileOp, PlanRefusal, Planned, WorkspaceTree};
+use curvyo_ui_core::cloud_open_text::{NOT_AVAILABLE_OFFLINE, NOT_IN_SYNC, ON_DEVICE_NAME};
 use curvyo_ui_core::workspace_rows::{WorkspaceEntry, workspace_rows};
 use curvyo_ui_core::workspace_text::{
     change_time_text, created_text, delete_confirm_text, deleted_text, document_count_text,
@@ -79,6 +80,33 @@ struct SharedStates {
     /// Documents the list names whose file has not arrived yet; shown as rows of their own.
     #[serde(default)]
     receiving: Vec<Vec<String>>,
+    /// Documents the list names that are not on this device (a browser's subset mode,
+    /// `specs/yccg-cloud` ux-notes 20.2): rows of their own with the list's time.
+    #[serde(default)]
+    away: Vec<AwayRow>,
+    /// The room cannot be reached: an away row reads "Not available offline" (20.3).
+    #[serde(default)]
+    offline: bool,
+    /// A browser: a document row whose file is here says so in its name (criterion 52 c).
+    #[serde(default)]
+    on_device: bool,
+    /// Documents whose changes from another device keep failing (20.8): "Not in sync".
+    #[serde(default)]
+    stuck: Vec<Vec<String>>,
+    /// A browser: the list's time of each document here, which its row shows in place of when
+    /// its file arrived on this device (c2 fault 1 a; ADR 17n3 note 2026-12-17: a document row
+    /// reads the list replica).
+    #[serde(default)]
+    times: Vec<AwayRow>,
+}
+
+/// A listed document that is not on this device.
+#[derive(Debug, Default, Deserialize, PartialEq, Eq)]
+struct AwayRow {
+    path: Vec<String>,
+    /// When it was saved (unix ms), from the list's summary.
+    #[serde(default)]
+    modified: Option<i64>,
 }
 
 impl WorkspaceGlue {
@@ -135,12 +163,38 @@ impl WorkspaceGlue {
     /// The scanned entries and the documents a shared workspace lists but has no file of.
     fn shown_entries(&self) -> Vec<WorkspaceEntry> {
         let mut entries = self.entries.clone();
-        for path in self.shared.missing.iter().chain(&self.shared.receiving) {
-            if self.tree.kind(path).is_none() && !path.is_empty() {
+        for entry in &mut entries {
+            if let Some(ms) = self
+                .shared
+                .times
+                .iter()
+                .find(|row| row.path == entry.path)
+                .and_then(|row| row.modified)
+            {
+                entry.modified = u64::try_from(ms / 1000).unwrap_or(entry.modified);
+            }
+        }
+        let away = self.shared.away.iter().map(|row| {
+            let seconds = row
+                .modified
+                .map_or(0, |ms| u64::try_from(ms / 1000).unwrap_or(0));
+            (&row.path, seconds)
+        });
+        let others = self
+            .shared
+            .missing
+            .iter()
+            .chain(&self.shared.receiving)
+            .map(|path| (path, 0));
+        for (path, modified) in others.chain(away) {
+            if self.tree.kind(path).is_none()
+                && !path.is_empty()
+                && !entries.iter().any(|e| &e.path == path)
+            {
                 entries.push(WorkspaceEntry {
                     path: path.clone(),
                     kind: EntryKind::Document,
-                    modified: 0,
+                    modified,
                 });
             }
         }
@@ -156,16 +210,51 @@ impl WorkspaceGlue {
             ("missing", MISSING_TEXT)
         } else if has(&self.shared.receiving) {
             ("receiving", RECEIVING_TEXT)
+        } else if self.shared.away.iter().any(|row| row.path == path) {
+            if self.shared.offline {
+                ("unavailable", NOT_AVAILABLE_OFFLINE)
+            } else {
+                ("away", "")
+            }
+        } else if has(&self.shared.stuck) {
+            ("stuck", NOT_IN_SYNC)
         } else {
             ("", "")
+        }
+    }
+
+    /// A row's accessible name: a document here gains ", on this device" in a browser; one not
+    /// here offline ", not available offline"; a stuck one ", not in sync" (ux-notes 20.11).
+    fn row_name(
+        &self,
+        name: &str,
+        kind: EntryKind,
+        (count, expanded): (usize, bool),
+        state: &str,
+        time: &str,
+    ) -> String {
+        match (kind, state) {
+            (EntryKind::Document, "unavailable") => {
+                format!("{name}, document, {}", NOT_AVAILABLE_OFFLINE.to_lowercase())
+            }
+            (EntryKind::Document, "stuck") => {
+                format!("{name}, document, {}", NOT_IN_SYNC.to_lowercase())
+            }
+            (EntryKind::Document, "") if self.shared.on_device => {
+                format!(
+                    "{}{ON_DEVICE_NAME}",
+                    row_label(name, kind, count, expanded, time)
+                )
+            }
+            _ => row_label(name, kind, count, expanded, time),
         }
     }
 
     /// The header line and every shown row, as JSON: `{documents, header, rows: [{path, kind,
     /// name, level, posinset, setsize, expanded, count, time, label, state}]}`. Times are local,
     /// `offset_minutes` east of UTC, against `now` in seconds since the Unix epoch; `state` is a
-    /// shared workspace's row state (`outside`, `missing`, `receiving`), its words replace the
-    /// time.
+    /// shared workspace's row state (`outside`, `missing`, `receiving`, `away`, `unavailable`,
+    /// `stuck`), its words replace the time (an `away` row shows the list's time).
     #[must_use]
     pub fn rows_json(&self, now: u64, offset_minutes: i32) -> String {
         let documents = self.tree.document_count(&[]);
@@ -178,7 +267,21 @@ impl WorkspaceGlue {
                     EntryKind::Document => change_time_text(row.modified, now, offset_minutes),
                     EntryKind::Folder => String::new(),
                 };
-                let label = row_label(&row.name, row.kind, row.count, row.expanded, &time);
+                // A receiving row's name never carries "Receiving...": `aria-busy` and the one
+                // status say it (ux-notes 20.11); its change time when one is known.
+                let label = match (state, row.modified) {
+                    ("receiving", 0) => format!("{}, document", row.name),
+                    ("receiving", modified) => self.row_name(
+                        &row.name,
+                        row.kind,
+                        (row.count, row.expanded),
+                        state,
+                        &change_time_text(modified, now, offset_minutes),
+                    ),
+                    _ => {
+                        self.row_name(&row.name, row.kind, (row.count, row.expanded), state, &time)
+                    }
+                };
                 json!({
                     "path": row.path,
                     "kind": kind_code(row.kind),

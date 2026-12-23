@@ -39,9 +39,12 @@ impl WasmDeviceGroup {
 impl WasmSession {
     /// A save of the open workspace document was written at `now` (ms): its registers (the size
     /// that save packed, without this device's previews) go into the workspace list in one
-    /// commit. `false` without an open workspace document or before a written save.
-    pub fn workspace_record_save(&mut self, now: f64) -> bool {
-        glue::record_save(&mut self.session, now)
+    /// commit, with the `thumb` of `thumbnail` (a PNG that `thumbnail_fits_blob`, sealed and put
+    /// before the list push; `undefined` for none). `false` without an open workspace document
+    /// or before a written save.
+    #[allow(clippy::needless_pass_by_value)] // wasm-bindgen takes an optional array by value
+    pub fn workspace_record_save(&mut self, now: f64, thumbnail: Option<Vec<u8>>) -> bool {
+        glue::record_save(&mut self.session, now, thumbnail.as_deref())
     }
 
     /// The registers of the workspace document `document` (hex) that Save to cloud stored as
@@ -157,8 +160,8 @@ pub fn cloud_list_not_saved(workspace: &str, reason: &str) -> String {
 }
 
 /// One workspace row's texts as JSON `{count, line, tooltip, name}`: `place` is `cloud`,
-/// `device-only` or a state sentence ("Receiving 7 of 20"), `now` in ms, `offset_minutes` east
-/// of UTC.
+/// `device-only` or a state sentence ("Receiving 7 of 20"), `here` what a browser holds of it
+/// (`on-device`, `kept` or ""), `now` in ms, `offset_minutes` east of UTC.
 #[wasm_bindgen]
 #[must_use]
 pub fn cloud_list_row(
@@ -166,10 +169,18 @@ pub fn cloud_list_row(
     summary_json: &str,
     place: &str,
     shared_with: u32,
+    here: &str,
     now: f64,
     offset_minutes: i32,
 ) -> String {
-    glue::row(name, summary_json, place, shared_with, now, offset_minutes)
+    glue::row(
+        name,
+        summary_json,
+        (place, here),
+        shared_with,
+        now,
+        offset_minutes,
+    )
 }
 
 /// The refusal of a typed workspace or document name, empty when it is fine.

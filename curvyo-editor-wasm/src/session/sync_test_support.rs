@@ -4,7 +4,9 @@
 
 use std::collections::VecDeque;
 
-use curvyo_sync_core::{ConnectionId, MemoryStore, Millis, Relay, RelayOutput};
+use curvyo_sync_core::{
+    ClientFrame, ConnectionId, MemoryStore, Millis, RefusalReason, Relay, RelayFrame, RelayOutput,
+};
 use serde_json::Value;
 
 use super::Session;
@@ -48,6 +50,9 @@ pub(super) struct Net {
     /// A device whose received frames are held back this long (ms), order kept: a slow link.
     pub(super) delay: Option<(usize, u64)>,
     held: VecDeque<(Millis, usize, Vec<u8>)>,
+    /// A device whose protocol 5 `Hello` the relay answers with `Refused{Protocol}`, as one of
+    /// protocol 4 does.
+    pub(super) refuse5: Option<usize>,
 }
 
 enum Delivery {
@@ -66,6 +71,7 @@ impl Net {
             watch: None,
             delay: None,
             held: VecDeque::new(),
+            refuse5: None,
         }
     }
 
@@ -107,6 +113,26 @@ impl Net {
         }
     }
 
+    /// A device's `Hello` of protocol 4 as the relay of `refuse5` takes it: that relay speaks
+    /// protocol 4 and admits the room, which this protocol 5 relay stands in for.
+    fn as_protocol_5(&self, i: usize, bytes: Vec<u8>) -> Vec<u8> {
+        match ClientFrame::decode(&bytes) {
+            Ok(ClientFrame::Hello {
+                protocol: 4,
+                room,
+                since_seq,
+                identity,
+            }) if self.refuse5 == Some(i) => ClientFrame::Hello {
+                protocol: 5,
+                room,
+                since_seq,
+                identity,
+            }
+            .encode(),
+            _ => bytes,
+        }
+    }
+
     /// Carries out every transport action and delivery until nothing moves.
     pub(super) fn pump(&mut self) {
         let mut queue = VecDeque::new();
@@ -131,10 +157,21 @@ impl Net {
                             }
                         }
                         TransportAction::Send(bytes) => {
-                            if let (true, Some(conn)) =
+                            if self.refuse5 == Some(i)
+                                && matches!(
+                                    ClientFrame::decode(&bytes),
+                                    Ok(ClientFrame::Hello { protocol: 5, .. })
+                                )
+                            {
+                                let refused = RelayFrame::Refused {
+                                    reason: RefusalReason::Protocol,
+                                };
+                                queue.push_back(Delivery::Bytes(i, refused.encode()));
+                            } else if let (true, Some(conn)) =
                                 (self.devices[i].link_up, self.devices[i].conn)
                             {
                                 self.nonce = self.nonce.wrapping_add(1);
+                                let bytes = self.as_protocol_5(i, bytes);
                                 let out = self.relay.receive(conn, &bytes, now, [self.nonce; 32]);
                                 self.route(out, &mut queue);
                             }

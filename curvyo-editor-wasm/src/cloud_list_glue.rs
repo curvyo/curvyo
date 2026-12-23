@@ -83,9 +83,12 @@ pub fn other_key_holder(group: &DeviceGroupGlue) -> String {
 }
 
 /// A save of the open workspace document was written at `now` (ms): the registers with the
-/// size that save packed ([`Session::workspace_record_saved`]).
-pub fn record_save(session: &mut Session, now: f64) -> bool {
-    session.workspace_record_saved(unix(now)).is_ok()
+/// size that save packed and the save's thumbnail
+/// ([`Session::workspace_record_saved_with_thumbnail`]).
+pub fn record_save(session: &mut Session, now: f64, thumbnail: Option<&[u8]>) -> bool {
+    session
+        .workspace_record_saved_with_thumbnail(unix(now), thumbnail)
+        .is_ok()
 }
 
 /// The summary after an own list commit, once (R5); empty when none is due.
@@ -206,16 +209,22 @@ pub fn not_saved(workspace: &str, reason: &str) -> String {
 }
 
 /// One workspace row's texts as JSON `{count, line, tooltip, name}`: `summary_json` as the view
-/// gives it, `place` `cloud`, `device-only` or a state sentence ("Receiving 7 of 20").
+/// gives it, `place` `cloud`, `device-only` or a state sentence ("Receiving 7 of 20"), `here`
+/// what a browser holds of it (`on-device`, `kept`, else nothing; ux-notes 20.12).
 #[must_use]
 pub fn row(
     name: &str,
     summary_json: &str,
-    place: &str,
+    (place, here): (&str, &str),
     shared_with: u32,
     now: f64,
     offset_minutes: i32,
 ) -> String {
+    let here = match here {
+        "on-device" => texts::RowHere::OnDevice,
+        "kept" => texts::RowHere::Kept,
+        _ => texts::RowHere::Nothing,
+    };
     let summary = summary_of(summary_json).unwrap_or_default();
     let place = match place {
         "cloud" => RowPlace::InTheCloud {
@@ -233,8 +242,8 @@ pub fn row(
             RowPlace::OnThisDeviceOnly => texts::ON_THIS_DEVICE_ONLY.to_owned(),
             RowPlace::InTheCloud { .. } => texts::row_line(&summary, now, offset_minutes),
         },
-        "tooltip": texts::row_tooltip(&summary, now, offset_minutes, place),
-        "name": texts::row_name(name, &summary, now, offset_minutes, place),
+        "tooltip": texts::row_tooltip_here(&summary, now, offset_minutes, place, here),
+        "name": texts::row_name_here(name, &summary, now, offset_minutes, place, here),
     })
     .to_string()
 }

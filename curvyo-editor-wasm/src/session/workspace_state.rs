@@ -5,6 +5,7 @@
 use std::collections::BTreeSet;
 
 use curvyo_sync_core::NackReason;
+use curvyo_ui_core::cloud_access_text::Access;
 
 use super::Session;
 use super::device_facts::OwnState;
@@ -121,7 +122,8 @@ impl Session {
     }
 
     /// Documents done of total while online and not settled ("Syncing 2 of 5 documents"): a
-    /// document is not done while it waits, is not swept or has records waiting for its file.
+    /// document is not done while it waits, is not swept or has records waiting for its file;
+    /// a stuck one ("Not in sync", ux-notes 20.8) leaves the count as done.
     pub(super) fn syncing_progress(&self) -> (usize, usize) {
         let Some(channel) = self.workspace_channel() else {
             return (0, 0);
@@ -142,8 +144,18 @@ impl Session {
                 })
                 .map(|(id, _)| id),
         );
+        for id in self.workspace_stuck() {
+            open.remove(&id);
+        }
         let total = channel.document_count().max(open.len());
         (total - open.len(), total)
+    }
+
+    /// Whether the header reads "Not in sync": a document is stuck and nothing else syncs
+    /// (the order of ux-notes 20.8: Offline / full / store, Syncing, Not in sync, Synced).
+    pub(super) fn not_in_sync(&self) -> bool {
+        let (done, total) = self.syncing_progress();
+        done == total && !self.workspace_stuck().is_empty()
     }
 
     /// This device's state in the workspace; `needs_admin` from the device group's plan.
@@ -162,16 +174,22 @@ impl Session {
         if needs_admin {
             return OwnState::NotAdmin;
         }
+        if link.cloud.access() == Some(Access::NeedsNewer) {
+            return OwnState::NeedsNewer;
+        }
         if !link.online {
             return OwnState::Offline { waiting };
         }
         match link.client.write_blocked() {
             Some(NackReason::Full) => return OwnState::Full { waiting },
             Some(NackReason::Store) => return OwnState::CannotStore { waiting },
-            Some(NackReason::Rate) | None => {}
+            Some(NackReason::Rate | NackReason::Tagged) | None => {}
         }
         if self.workspace_settled() {
             return OwnState::InSync;
+        }
+        if self.not_in_sync() {
+            return OwnState::NotInSync;
         }
         let (done, total) = self.syncing_progress();
         OwnState::Syncing { done, total }

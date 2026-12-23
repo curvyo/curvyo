@@ -133,3 +133,26 @@ fn an_offline_save_waits_as_one_change() {
         "one document, its save included"
     );
 }
+
+/// Criterion 41 e: a workspace room that refuses this build (`Refused{protocol}`) puts the link in
+/// the state "Needs a newer Curvyo", above Offline, and the open document stays as it was.
+#[test]
+fn a_room_refusing_this_build_needs_a_newer_curvyo() {
+    use curvyo_sync_core::{RefusalReason, SessionEvent};
+    let (mut net, a, _, written) = joined();
+    open_document(&mut net, a, 0xa2, &written[0].1);
+    net.run(200);
+    let before = net.s(a).document.export_json().unwrap();
+    net.set_link(a, false);
+    let link = net.s(a).sync.as_mut().unwrap();
+    link.cloud
+        .event(&SessionEvent::Refused(RefusalReason::Protocol));
+    assert_eq!(state(&mut net, a), OwnState::NeedsNewer);
+    assert_eq!(
+        view(net.s(a))["access"]["word"],
+        "Needs a newer Curvyo",
+        "{}",
+        view(net.s(a))["access"]
+    );
+    assert_eq!(net.s(a).document.export_json().unwrap(), before);
+}

@@ -3,7 +3,7 @@
 //! A1 to A4).
 
 use curvyo_document_core::{ByteCount, DocumentSummary, ListError, UnixMillis, WorkspaceSummary};
-use curvyo_sync_core::{Millis, NackReason, ShareSnapshot};
+use curvyo_sync_core::{Millis, NackReason, ShareSnapshot, thumbnail_hash};
 use curvyo_ui_core::cloud_access_text::Access;
 use curvyo_ui_core::cloud_list_text::NotMade;
 
@@ -39,7 +39,7 @@ impl Session {
             .and_then(|channel| channel.stream)
             .ok_or(ListError::NotFound)?;
         let pages = u32::try_from(self.document.pages().len()).unwrap_or(u32::MAX);
-        self.workspace_record_document(document, bytes, pages, now)
+        self.record_document(document, bytes, pages, now, None)
     }
 
     /// A save of the open workspace document was written at `now`: its registers with the size
@@ -50,8 +50,29 @@ impl Session {
     /// # Errors
     /// As [`Session::workspace_record_save`]; [`ListError::NotFound`] before a written save.
     pub fn workspace_record_saved(&mut self, now: UnixMillis) -> Result<(), ListError> {
+        self.workspace_record_saved_with_thumbnail(now, None)
+    }
+
+    /// As [`Session::workspace_record_saved`], with the thumbnail the save made (the container's
+    /// `thumbnail.png`, or the page's 80 x 56 drawing of it): when it is a thumbnail picture
+    /// (`is_thumbnail_png`), its sealed blob is queued before the list push and its hash goes
+    /// into the `thumb` register in the same list commit (`specs/yccg-cloud` criterion 46 a, b).
+    /// `None`, or a picture over 16 KiB, sends none and leaves the earlier one.
+    ///
+    /// # Errors
+    /// As [`Session::workspace_record_saved`].
+    pub fn workspace_record_saved_with_thumbnail(
+        &mut self,
+        now: UnixMillis,
+        thumbnail: Option<&[u8]>,
+    ) -> Result<(), ListError> {
         let bytes = self.saved_size.ok_or(ListError::NotFound)?;
-        self.workspace_record_save(ByteCount(bytes), now)
+        let document = self
+            .workspace_channel()
+            .and_then(|channel| channel.stream)
+            .ok_or(ListError::NotFound)?;
+        let pages = u32::try_from(self.document.pages().len()).unwrap_or(u32::MAX);
+        self.record_document(document, ByteCount(bytes), pages, now, thumbnail)
     }
 
     /// The registers of workspace document `document` (a document of this session's workspace,
@@ -66,7 +87,19 @@ impl Session {
         pages: u32,
         now: UnixMillis,
     ) -> Result<(), ListError> {
-        let channel = self.workspace_channel_mut().ok_or(ListError::NotFound)?;
+        self.record_document(document, bytes, pages, now, None)
+    }
+
+    fn record_document(
+        &mut self,
+        document: [u8; 16],
+        bytes: ByteCount,
+        pages: u32,
+        now: UnixMillis,
+        thumbnail: Option<&[u8]>,
+    ) -> Result<(), ListError> {
+        let link = self.sync.as_mut().ok_or(ListError::NotFound)?;
+        let channel = link.workspace.as_deref_mut().ok_or(ListError::NotFound)?;
         if channel.joining {
             return Err(ListError::NotFound);
         }
@@ -77,13 +110,19 @@ impl Session {
             .find(|entry| entry.document == Some(document))
             .ok_or(ListError::NotFound)?
             .node;
-        channel.list.set_document_summary(
+        // The blob goes into the session before the list push that names it (ADR 17n3 note
+        // 2026-12-22 decision 3); the register only when it was queued.
+        let thumb = thumbnail
+            .filter(|png| link.client.put_thumbnail(document, png).unwrap_or(false))
+            .map(thumbnail_hash);
+        channel.list.set_document_saved(
             node,
             DocumentSummary {
                 modified: now,
                 bytes,
                 pages,
             },
+            thumb,
         )?;
         channel.marker_changed = true;
         self.export_workspace_list();

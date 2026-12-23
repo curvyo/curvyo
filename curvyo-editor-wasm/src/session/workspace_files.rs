@@ -4,7 +4,9 @@
 
 use curvyo_crypto_core::keyring::encode_log;
 use curvyo_document_core::{DocumentVersion, WorkspaceRoomRecord, pack};
-use curvyo_sync_core::{SessionError, StreamEntry, encode_snapshot_stream, split_snapshot};
+use curvyo_sync_core::{
+    SessionError, SnapshotAssembler, StreamEntry, encode_snapshot_stream, split_snapshot,
+};
 
 use super::Session;
 use super::workspace_channel::{
@@ -32,10 +34,21 @@ impl Session {
             return;
         };
         // The prepared parts stay until the relay stored them: a new workspace's retry asks
-        // for the same first snapshot again (`workspace_prepared_stored` drops them).
+        // for the same first snapshot again (`workspace_prepared_stored` drops them). On a
+        // server of protocol 5 the room is tagged from this first snapshot (criterion 41 d).
         if let Some(parts) = channel.prepared.clone() {
-            let _ = link.client.upload_snapshot_parts(&parts, covers_seq);
+            if link.client.tags_streams() {
+                if let Some(entries) = prepared_entries(&parts) {
+                    let _ = link
+                        .client
+                        .upload_stream_snapshots(&entries, covers_seq, true);
+                }
+            } else {
+                let _ = link.client.upload_snapshot_parts(&parts, covers_seq);
+            }
         } else {
+            // A whole snapshot holds every stream: in a tagged room it is the conversion again.
+            channel.tagged.scope = None;
             channel.snapshot_due = Some(covers_seq);
         }
     }
@@ -67,7 +80,11 @@ impl Session {
     #[must_use]
     pub fn workspace_snapshot_documents(&self) -> Vec<([u8; 16], DocumentPlace)> {
         self.workspace_channel()
-            .map(WorkspaceChannel::closed_documents)
+            .map(|channel| {
+                let mut documents = channel.closed_documents();
+                documents.retain(|(id, _)| channel.in_scope(*id));
+                documents
+            })
             .unwrap_or_default()
     }
 
@@ -123,17 +140,34 @@ impl Session {
         let open_bytes = open.map(|_| self.snapshot_open_document()).transpose()?;
         let link = self.sync.as_mut().ok_or(SessionError::Ended)?;
         let channel = link.workspace.as_mut().ok_or(SessionError::Ended)?;
-        let mut entries = vec![StreamEntry {
-            stream: channel.workspace,
-            bytes: channel.list.snapshot().map_err(|_| SessionError::Ended)?,
-        }];
-        if let (Some(stream), Some(bytes)) = (open, open_bytes) {
+        let mut entries = Vec::new();
+        if channel.in_scope(channel.workspace) {
+            entries.push(StreamEntry {
+                stream: channel.workspace,
+                bytes: channel.list.snapshot().map_err(|_| SessionError::Ended)?,
+            });
+        }
+        if let (Some(stream), Some(bytes)) = (open, open_bytes)
+            && channel.in_scope(stream)
+        {
             entries.push(StreamEntry { stream, bytes });
         }
-        entries.extend(documents.into_iter().filter(|e| Some(e.stream) != open));
-        let parts = split_snapshot(&encode_snapshot_stream(&entries), snapshot_id);
-        link.client.upload_snapshot_parts(&parts, covers_seq)?;
+        entries.extend(
+            documents
+                .into_iter()
+                .filter(|e| Some(e.stream) != open && channel.in_scope(e.stream)),
+        );
+        if link.client.tags_streams() {
+            // One snapshot per stream (ADR 17n3 notes 2026-12-22); a whole one converts the room.
+            let convert = channel.tagged.scope.is_none();
+            link.client
+                .upload_stream_snapshots(&entries, covers_seq, convert)?;
+        } else {
+            let parts = split_snapshot(&encode_snapshot_stream(&entries), snapshot_id);
+            link.client.upload_snapshot_parts(&parts, covers_seq)?;
+        }
         channel.snapshot_due = None;
+        channel.tagged.scope = None;
         let leave = link.leave_after_snapshot;
         self.sync_pump();
         if leave {
@@ -263,23 +297,23 @@ impl Session {
     }
 
     /// The background writer could not import `document`'s records into its file (one builds on
-    /// history the file lacks): they stay waiting, keep the cursor before them, and the room is
-    /// fetched again from its snapshot, once per head, so what they build on comes back
-    /// (`specs/yccg-cloud` c1 fix round 7).
+    /// history the file lacks): they stay waiting, keep the cursor before them, and the document's
+    /// stream is fetched again from its snapshot (without `Fetch` the room), once per head, so
+    /// what they build on comes back (`specs/yccg-cloud` c1 fix round 7, c1 review 3 item 1); the
+    /// document fails from now on (`workspace_stuck`).
     pub fn background_write_failed(&mut self, document: [u8; 16]) {
-        let Some(link) = self.sync.as_mut() else {
+        let Some(channel) = self.workspace_channel_mut() else {
             return;
         };
-        let Some(seq) = link
-            .workspace
-            .as_ref()
-            .and_then(|c| c.handed.get(&document))
+        channel.stuck.write_failed(document);
+        let Some(seq) = channel
+            .handed
+            .get(&document)
             .and_then(|items| items.iter().map(|item| item.seq).min())
         else {
             return;
         };
-        link.client.refetch(seq);
-        self.sync_pump();
+        self.repair_stream(document, seq);
     }
 
     /// The marker's files when they changed since the last call (the host writes them).
@@ -312,4 +346,14 @@ impl Session {
         channel.marker_cursor = persisted;
         Some(files)
     }
+}
+
+/// The entries of Share's prepared first snapshot, read back from its parts' plaintexts.
+fn prepared_entries(parts: &[Vec<u8>]) -> Option<Vec<StreamEntry>> {
+    let mut assembler = SnapshotAssembler::default();
+    let mut entries = Vec::new();
+    for part in parts {
+        entries.extend(assembler.push_part(part).ok()?);
+    }
+    assembler.is_complete().then_some(entries)
 }

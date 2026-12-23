@@ -139,14 +139,16 @@ impl Session {
         let peer = self.peer;
         let link = self.sync.as_mut().ok_or(SessionError::Ended)?;
         for (hash, picture) in pictures {
-            let id = link.client.push(
+            let id = link.client.push_stream(
                 RecordKind::Asset,
+                document,
                 encode_inner_record(document, peer, &picture),
             )?;
             link.pushed.asset(id, document, hash);
         }
-        let id = link.client.push(
+        let id = link.client.push_stream(
             RecordKind::Update,
+            document,
             encode_inner_record(document, peer, updates),
         )?;
         link.pushed.update(id, document, version);

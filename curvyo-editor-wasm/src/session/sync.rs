@@ -461,6 +461,7 @@ impl Session {
         }
         self.sync_export();
         self.retry_waiting_due(now);
+        self.stuck_due(now);
         self.export_workspace_list();
         self.workspace_prepared_stored();
         self.send_presence(now);

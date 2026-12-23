@@ -142,6 +142,9 @@ pub(super) struct WorkspaceChannel {
     /// This device committed a change of the list since the page last took the workspace's
     /// summary (`yccg-cloud` criterion 45a, ADR 17n3 note 2026-12-17).
     pub(super) summary_due: bool,
+    /// The documents this session bound with the time of each binding, oldest first, until the
+    /// page takes their Recent openings (`yccg-cloud` c3, `session/workspace_recent.rs`).
+    pub(super) recent_due: Vec<([u8; 16], curvyo_sync_core::Millis)>,
     /// The marker cursor the host last took.
     pub(super) marker_cursor: u64,
     /// The documents' file bytes the host gave for the snapshot being built.
@@ -164,6 +167,16 @@ pub(super) struct WorkspaceChannel {
     pub(super) room_assets: BTreeMap<[u8; 16], BTreeSet<AssetHash>>,
     /// The holder's sweep of this link (`workspace_sweep`).
     pub(super) sweep: super::workspace_sweep::Sweep,
+    /// The tagged streams' snapshots being received and what a join holds back for the list
+    /// (`workspace_tagged`).
+    pub(super) tagged: super::workspace_tagged::TaggedRoute,
+    /// Keep on this device: the documents fetched before the link goes over to all mode
+    /// (`workspace_subset`).
+    pub(super) keep_fetch: BTreeSet<[u8; 16]>,
+    /// The documents whose received changes fail, and since when (`workspace_stuck`).
+    pub(super) stuck: super::workspace_stuck::StuckDocuments,
+    /// The thumbnails of the document rows (`workspace_thumbnails`).
+    pub(super) thumbs: super::workspace_thumbnails::ThumbBook,
 }
 
 impl WorkspaceChannel {
@@ -193,6 +206,7 @@ impl WorkspaceChannel {
             snapshot_due: None,
             marker_changed: true,
             summary_due: false,
+            recent_due: Vec::new(),
             marker_cursor: 0,
             snapshot_documents: Vec::new(),
             me: String::new(),
@@ -202,6 +216,10 @@ impl WorkspaceChannel {
             written: BTreeMap::new(),
             room_assets: BTreeMap::new(),
             sweep: super::workspace_sweep::Sweep::default(),
+            tagged: super::workspace_tagged::TaggedRoute::new(workspace),
+            keep_fetch: BTreeSet::new(),
+            stuck: super::workspace_stuck::StuckDocuments::default(),
+            thumbs: super::workspace_thumbnails::ThumbBook::default(),
         }
     }
 
@@ -218,8 +236,12 @@ impl WorkspaceChannel {
         }
         if self.joining {
             // Before the snapshot gave the documents, a live record has no file to go into:
-            // the snapshot's tail is delivered after it, in order.
-            return Routed::Done(true);
+            // the snapshot's tail is delivered after it, in order. A tagged room's join is over
+            // at its first record once its list arrived (`workspace_tagged`).
+            if !self.tagged.list_received {
+                return Routed::Done(true);
+            }
+            self.joining = false;
         }
         let item = BackgroundItem {
             seq,
@@ -301,56 +323,9 @@ impl WorkspaceChannel {
         }
     }
 
-    /// The background records not yet handed out; they stay counted until reported written.
-    pub(super) fn take_background(&mut self) -> Vec<BackgroundItem> {
-        let items: Vec<BackgroundItem> = self.background.drain(..).collect();
-        for item in &items {
-            self.handed
-                .entry(item.document)
-                .or_default()
-                .push(item.clone());
-        }
-        items
-    }
-
-    /// The holder changes (c1 fix round 4, R2): records handed to its writer and not reported
-    /// written go back to the front of the queue, for the next holder's writer (a second import
-    /// of them is idempotent).
-    pub(super) fn return_handed(&mut self) {
-        let mut items: Vec<BackgroundItem> = std::mem::take(&mut self.handed)
-            .into_values()
-            .flatten()
-            .chain(self.background.drain(..))
-            .collect();
-        items.sort_by_key(|item| item.seq);
-        self.background = items.into();
-    }
-
-    /// The records handed out for `document` did not reach its file: they go back to the front of
-    /// the queue (c1 fix round 13, R11; a second import of one that did is idempotent).
-    pub(super) fn background_unwritten(&mut self, document: [u8; 16]) {
-        for item in self.handed.remove(&document).into_iter().flatten().rev() {
-            self.background.push_front(item);
-        }
-    }
-
-    /// The host wrote `document`'s file with every record up to `through`.
-    pub(super) fn background_written(&mut self, document: [u8; 16], through: u64) {
-        self.marks.file_written(document);
-        if let Some(items) = self.handed.remove(&document) {
-            let (written, waiting): (Vec<_>, Vec<_>) =
-                items.into_iter().partition(|item| item.seq <= through);
-            self.in_file(&written);
-            if !waiting.is_empty() {
-                self.handed.insert(document, waiting);
-            }
-            self.marker_changed = true;
-        }
-    }
-
     /// `items` are in their documents' files now. A snapshot's container and a picture are not
     /// counted: their changes are not read here (ADR 0037 decision 8 keeps that off the page).
-    fn in_file(&mut self, items: &[BackgroundItem]) {
+    pub(super) fn in_file(&mut self, items: &[BackgroundItem]) {
         for item in items {
             if matches!(item.kind, BackgroundKind::Update | BackgroundKind::Sent) {
                 let (end, through) = self.written.entry(item.document).or_default();
@@ -496,19 +471,6 @@ impl WorkspaceChannel {
         out.extend(deleted.into_iter().map(|id| (id, DocumentPlace::Deleted)));
         out.retain(|(id, _)| Some(*id) != self.stream);
         out
-    }
-
-    /// "Receiving 7 of 20" while a join's documents arrive.
-    /// Documents whose records wait for their files (queued or with the background writer).
-    pub(super) fn waiting_documents(&self) -> usize {
-        self.documents_waiting().len()
-    }
-
-    /// The documents whose records wait for their files.
-    pub(super) fn documents_waiting(&self) -> BTreeSet<[u8; 16]> {
-        let mut documents: BTreeSet<[u8; 16]> = self.handed.keys().copied().collect();
-        documents.extend(self.background.iter().map(|item| item.document));
-        documents
     }
 
     /// The documents the list shows.

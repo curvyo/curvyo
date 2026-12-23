@@ -109,8 +109,20 @@ pub fn disk_answer_json(answer: &DiskAnswer) -> String {
         .iter()
         .map(|(id, path)| json!({ "document": hex(id), "path": path }))
         .collect();
+    let away: Vec<Value> = answer
+        .away
+        .iter()
+        .map(|a| json!({ "document": hex(&a.document), "path": a.path, "modified": a.modified, "bytes": a.bytes }))
+        .collect();
+    let times: Vec<Value> = answer
+        .times
+        .iter()
+        .map(|(path, modified)| json!({ "path": path, "modified": modified }))
+        .collect();
     json!({
         "steps": steps,
+        "away": away,
+        "times": times,
         "missing": answer.missing,
         "outside": answer.outside,
         "blocked": answer.blocked,

@@ -251,6 +251,47 @@ pub(crate) fn end_workspace_marker_share(
     end_share(&app.state::<AppState>(), workspace.as_deref(), &ended_json)
 }
 
+/// Whether the open workspace or the synced workspace `workspace` keeps the fact that its room
+/// is tagged (the marker's `room-tagged`; `specs/yccg-cloud` c2, should 7).
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub(crate) fn workspace_room_tagged(
+    app: AppHandle,
+    workspace: Option<String>,
+) -> Result<bool, String> {
+    let root = tagged_root(&app.state::<AppState>(), workspace.as_deref())?;
+    Ok(curvyo_storage_io::read_room_tagged(&root))
+}
+
+/// Keeps the fact that the workspace's room is tagged, as the session handed it out.
+#[tauri::command]
+#[allow(clippy::needless_pass_by_value)]
+pub(crate) fn mark_workspace_room_tagged(
+    app: AppHandle,
+    workspace: Option<String>,
+) -> Result<(), String> {
+    let root = tagged_root(&app.state::<AppState>(), workspace.as_deref())?;
+    curvyo_storage_io::mark_room_tagged(&root).map_err(|error| error_code(&error))
+}
+
+/// The folder of the room `workspace` (hex): a synced workspace's, else the open workspace's when
+/// its marker names that room (a shared workspace that is not synced); absent: the open one.
+fn tagged_root(state: &AppState, workspace: Option<&str>) -> Result<std::path::PathBuf, String> {
+    if let Ok(root) = root_of(state, workspace) {
+        return Ok(root);
+    }
+    let open = root_of(state, None)?;
+    let room = curvyo_storage_io::read_marker_share(&open)
+        .ok()
+        .flatten()
+        .and_then(|share| marker_room(&share.share_json));
+    if room.is_some() && room.as_deref() == workspace {
+        Ok(open)
+    } else {
+        Err("not-found".to_owned())
+    }
+}
+
 /// Writes Share's fresh workspace id (hex).
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)]

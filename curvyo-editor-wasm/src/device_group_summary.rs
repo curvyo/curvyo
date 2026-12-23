@@ -48,11 +48,24 @@ impl DeviceGroupGlue {
     /// at once for the first change after a quiet period, later ones at most once per window,
     /// and with any other change of the list. `false` when the list already held it.
     pub fn write_summary(&mut self, id: [u8; 16], summary: &WorkspaceSummary, now: Millis) -> bool {
+        self.write_coalesced(now, |list| {
+            matches!(list.set_summary(id, summary), Ok(true))
+        })
+    }
+
+    /// A write whose export follows c1's coalescer (answer A2: leading edge, 15 s): a summary,
+    /// or an opening of the cloud's Recent (c3, ux-notes 21.4). `write` returns whether it
+    /// changed the list.
+    pub(super) fn write_coalesced(
+        &mut self,
+        now: Millis,
+        write: impl FnOnce(&curvyo_document_core::DevicesList) -> bool,
+    ) -> bool {
         self.now = now;
-        // Nothing but summaries is unsent: this write may be held.
+        // Nothing but coalesced writes is unsent: this write may be held.
         let version = self.list.version();
         let alone = version == self.exported || self.summaries_held(&version);
-        if !matches!(self.list.set_summary(id, summary), Ok(true)) {
+        if !write(&self.list) {
             return false;
         }
         self.files_changed = true;

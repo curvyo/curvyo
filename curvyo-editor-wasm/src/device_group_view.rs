@@ -105,6 +105,7 @@ impl DeviceGroupGlue {
             "frozen": self.client.keyring().is_some_and(Keyring::admin_set_restored),
             "count": texts::devices_count_text(devices),
             "workspaces": workspaces,
+            "keepRecent": self.list.recent_on(),
             "rowStates": row_states,
             "storage": storage_lines(facts),
             "stateWord": self.state_word(),
@@ -150,8 +151,12 @@ impl DeviceGroupGlue {
                         }),
                     );
                 }
-                // A room that refuses this device's writes: the row says so, and a press opens it.
-                OwnState::Full { .. } | OwnState::CannotStore { .. } => {
+                // A room that refuses this device's writes, or this build (criterion 41 e): the
+                // row says so, and a press opens the local copy.
+                OwnState::Full { .. }
+                | OwnState::CannotStore { .. }
+                | OwnState::NeedsNewer
+                | OwnState::NotInSync => {
                     states.insert(
                         fact.id.clone(),
                         serde_json::json!({
@@ -310,10 +315,13 @@ fn own_lines(facts: &[DeviceFacts], list: Option<OwnState>) -> (String, Vec<serd
             OwnState::InSync => 0,
             OwnState::NotAdmin => 1,
             OwnState::Answer => 2,
-            OwnState::Syncing { .. } => 3,
-            OwnState::Receiving { .. } => 4,
-            OwnState::Offline { .. } => 5,
-            OwnState::Full { .. } | OwnState::CannotStore { .. } => 6,
+            // Below Syncing, above Synced (ux-notes 20.8).
+            OwnState::NotInSync => 3,
+            OwnState::Syncing { .. } => 4,
+            OwnState::Receiving { .. } => 5,
+            OwnState::Offline { .. } => 6,
+            OwnState::Full { .. } | OwnState::CannotStore { .. } => 7,
+            OwnState::NeedsNewer => 8,
         });
     let line = worst.map_or_else(String::new, |state| {
         texts::sync_state_text(sync_state(state))
@@ -350,6 +358,8 @@ fn sync_state(state: OwnState) -> texts::SyncState {
         OwnState::NotAdmin => texts::SyncState::NotAdmin,
         OwnState::Full { waiting } => texts::SyncState::Full(waiting),
         OwnState::CannotStore { waiting } => texts::SyncState::CannotStore(waiting),
+        OwnState::NeedsNewer => texts::SyncState::NeedsNewer,
+        OwnState::NotInSync => texts::SyncState::NotInSync,
     }
 }
 

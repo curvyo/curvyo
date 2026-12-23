@@ -224,7 +224,7 @@ fn the_pages_strings_carry_a_save_from_the_session_to_the_groups_row() {
     // A save that was written: the size registered is the one it packed (N23).
     let _ = net.s(a).pack_for_save().unwrap();
     net.s(a).mark_saved();
-    assert!(page::record_save(net.s(a), 1_800_000_123_000.0));
+    assert!(page::record_save(net.s(a), 1_800_000_123_000.0, None));
     let json = page::session_summary_json(net.s(a));
     let sent: serde_json::Value = serde_json::from_str(&json).unwrap();
     assert_eq!(sent["documents"], 2);

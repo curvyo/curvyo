@@ -100,7 +100,14 @@ impl DeviceGroupGlue {
             // The `Link` answer and the grace are `self.cloud`'s, read above.
             | SessionEvent::LinkDone(_)
             | SessionEvent::Grace { .. }
-            | SessionEvent::DeleteFailed => {}
+            | SessionEvent::DeleteFailed
+            // The device group room is never tagged (ADR 17n3 note 2026-12-22): its session
+            // pushes no stream and is sent no tagged record.
+            | SessionEvent::StreamRemote { .. }
+            | SessionEvent::StreamSnapshotDue { .. }
+            | SessionEvent::RelayFault
+            | SessionEvent::StreamFetched { .. }
+            | SessionEvent::Thumbnail { .. } => {}
         }
     }
 
@@ -212,6 +219,7 @@ impl DeviceGroupGlue {
                 self.files_changed = true;
                 self.note_codes();
                 self.settle_added();
+                self.drop_recent_while_off();
                 self.bump();
                 self.write_own_label();
             }

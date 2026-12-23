@@ -386,6 +386,17 @@ fn row_states_are_arrivals_and_refusals_only() {
     ))
     .unwrap();
     let states = &shown["rowStates"];
+    // Criterion 41 e: a workspace room refusing this build names it on its row; a press opens the
+    // local copy.
+    let newer = serde_json::from_str::<serde_json::Value>(
+        &net.devices[a]
+            .0
+            .view_json(0, &[facts(OTHER, OwnState::NeedsNewer)]),
+    )
+    .unwrap();
+    let row = &newer["rowStates"][crate::session::hex(&OTHER)];
+    assert_eq!(row["text"], "Needs a newer Curvyo");
+    assert_eq!(row["opens"], true);
     assert_eq!(
         states[crate::session::hex(&WS)]["text"],
         "Receiving 7 of 20"

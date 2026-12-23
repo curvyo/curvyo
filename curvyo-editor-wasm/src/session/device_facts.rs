@@ -54,6 +54,12 @@ pub enum OwnState {
         /// Documents with changes the room has not acknowledged (the list counts as one).
         waiting: usize,
     },
+    /// The workspace's room refused this build (`Refused{protocol}`, criterion 41 e): it needs a
+    /// newer Curvyo; the local copies and unsent edits stay.
+    NeedsNewer,
+    /// Online and nothing else to do, but a document's changes from another device have kept
+    /// failing here for 60 s (`specs/yccg-cloud` ux-notes 20.8): "Not in sync".
+    NotInSync,
 }
 
 /// One synced workspace's facts; member ids are hex. The page gathers them from each

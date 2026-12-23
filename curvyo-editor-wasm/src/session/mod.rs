@@ -426,6 +426,7 @@ mod window_link_tests;
 #[cfg(test)]
 mod window_link_view_tests;
 mod workspace_attach;
+mod workspace_background;
 mod workspace_channel;
 #[cfg(test)]
 mod workspace_discard_tests;
@@ -434,6 +435,7 @@ mod workspace_files;
 mod workspace_held_tests;
 #[cfg(test)]
 mod workspace_hold_tests;
+mod workspace_known_tagged;
 mod workspace_left;
 #[cfg(test)]
 mod workspace_left_tests;
@@ -441,6 +443,9 @@ mod workspace_marks;
 mod workspace_notices;
 #[cfg(test)]
 mod workspace_received_tests;
+mod workspace_recent;
+#[cfg(test)]
+mod workspace_recent_tests;
 #[cfg(test)]
 mod workspace_refetch_tests;
 #[cfg(test)]
@@ -453,6 +458,12 @@ mod workspace_stale_tests;
 mod workspace_state;
 #[cfg(test)]
 mod workspace_state_tests;
+mod workspace_stuck;
+#[cfg(test)]
+mod workspace_stuck_tests;
+mod workspace_subset;
+#[cfg(test)]
+mod workspace_subset_tests;
 mod workspace_summary;
 #[cfg(test)]
 mod workspace_summary_tests;
@@ -460,6 +471,12 @@ mod workspace_sweep;
 mod workspace_sync;
 #[cfg(test)]
 mod workspace_sync_tests;
+mod workspace_tagged;
+#[cfg(test)]
+mod workspace_tagged_tests;
+mod workspace_thumbnails;
+#[cfg(test)]
+mod workspace_thumbnails_tests;
 mod workspace_tree;
 #[cfg(test)]
 mod workspace_tree_tests;
@@ -552,6 +569,9 @@ pub use svg_import::SvgImportOutcome;
 pub use sync::{SyncSeeds, TransportAction};
 pub use sync::{hex, unhex};
 pub use window_link::{LinkRole, LinkState};
+pub use workspace_recent::{HeldPaths, RecentOpening};
+#[cfg(target_arch = "wasm32")]
+pub use workspace_subset::HeldStreams;
 pub use workspace_summary::MakeVerdict;
 pub use workspace_sync::{
     BackgroundItem, BackgroundKind, DocumentPlace, MarkerFiles, PreparedShare, WorkspaceLink,
