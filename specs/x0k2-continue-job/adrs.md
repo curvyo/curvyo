@@ -7,6 +7,11 @@ lead's decisions on three open items (X2 marker, X7 measurement, C2 pass name; s
 Revised again 2026-12-17 after the customer's rotation request and Frage 6v2g **B** (reference marks, on by default):
 X12 to X17 add two reference points, shift and rotation by turning the rest of the text, marks made by the job and
 marks set by hand (slices 6 to 8); X11's `G10 L2` write folds into the same transform (X12).
+Revised 2026-12-22 before slices 2 to 8 are built (PR 719 and slice 1, PR #727, are merged): dated notes close the
+gaps a readiness pass found (X6, X7, X11, X14, new X18), and X8 is revised for the connector crash. Still no numbered
+ADR, no new crate, dependency or trait; `format_version` untouched. Revised again 2026-12-22 after a docs review: X8's
+home gate on a `$22=0` machine and its proof's trigger, the Tool step on the wire (X7), the `job_reference` names
+(X11, X14), the `message.rs` split (X9) and the entry ring's 16 px hit radius (X18).
 
 **No new numbered ADR, no new crate, no new dependency, no trait.** `format_version` is untouched. The project file
 gains one page register in two features of level `Optional` (`laser.reference_marks`, `cnc.reference_marks`, X14,
@@ -180,6 +185,19 @@ corrected below). `ContinueJob.workpiece` equal to the live offset clears both. 
 `tool: measured` (slice 3), because a plate or Zero Z measurement writes the work Z. This is the **mill's** step; a
 laser's workpiece is X11.
 
+**Added 2026-12-22 (slice 2: how the old offset reaches the bar, criterion 11).**
+- `ListEntry` gains optional `offset_change: [{ axis, old, new }]`: `axis` is "X", "Y" or "Z", the values are work
+  offsets in mm, and only differing axes are listed. `decorate` fills it from the comparison `restart::position`
+  makes (`SAME`, plus the tool-length rule of the X7 note of 2026-12-22). The bar and the gate agree by construction,
+  and the app compares nothing itself.
+- It updates live. `Machine::handle` announces the list after every event, only when it changed; `WCO` changes only
+  on offset writes, so this adds no pushes.
+- It is absent while the live or the stored offset is unknown; the cause "No position from the machine" stays.
+- `ContinueJob.workpiece` stays the live offset at the press (X4). One golden for a `JobList` with the field.
+- *Rejected:* sending `StopPoint.work_offset` for the app to compare with `Status.work_offset`. That is a second copy
+  of the rule in TypeScript, and a dropped tool length would show as a changed Z.
+- `restart.rs` is 531 lines: the change to `position` is where it splits (`CLAUDE.md` §5).
+
 ## X7. Slice 3: the tool length outside a hold, with what exists
 
 **Same tool is the default (Frage d3et B, customer 2026-12-17).** The Tool step asks nothing: it shows "Same tool" as
@@ -214,18 +232,167 @@ records `tool: same` with the owner, so the record shows on whose word the lengt
 - A stop inside a change: slice 1 has no released point there. After slice 3, a measured new tool releases the first
   pass start of the new tool's run. "Same tool" never releases it (the spindle may hold either tool).
 
+**Added 2026-12-22 (slice 3: the tool length inside the reported work offset).**
+- **The cause.** GRBL's `WCO` is the active system plus `G92` plus the tool length offset on Z
+  (`virtual_grbl/coords.rs`: WPos = MPos − WCS − G92 − TLO). So `StopPoint.work_offset` of a sensor job holds the
+  `G43.1` length. The reset that ends a Stop, and identify's soft reset after a connector restart, drop it: the live
+  offset's Z then reads the stored Z minus `length.offset` (2.5 mm higher for the −2.5 mm length of
+  `virtual_grbl/tests_x0k2.rs`).
+- **Rule (Proposal), in `restart::position` and so in `offset_change` (X6 note).** X and Y compare as before. Z is
+  unchanged when the live Z lies within `SAME` of the stored Z (the length still applies) **or** of the stored Z minus
+  `StopPoint.length.offset` (a reset cleared it).
+- **Which case holds does not matter.** With Same tool the connector writes `G43.1 Z<length.offset>` at Start in both
+  cases (above), after which the live offset equals the stored one. With `tool: measured` the new length replaces it.
+  So a sensor job with the same tool shows no Workpiece step after a Stop, and ux-notes section 3's 2 presses hold.
+  The virtual GRBL test `a_continue_after_a_reset_that_dropped_the_tool_length_is_refused_by_the_work_offset`
+  (`virtual_grbl/tests_x0k2.rs`) flips with this rule, for an entry that has a stored length.
+- **An entry without `length`** (stored before slice 3) keeps the plain comparison: its Z difference shows until New
+  tool is measured (X6).
+- **Known limit, beside the canned drills.** `modal` refuses `G43` and `G43 H<n>` in both scopes, and
+  `curvyo-cnc-core/src/gcode/m6_change.rs` writes them for a grblHAL changer with a tool table. Such a job releases no
+  point after its first change, so its table length never reaches this rule. The implementer adds a row to
+  `docs/technical-debt.md` in slice 3; nothing is designed around it.
+
+**Added 2026-12-22 (slice 3: the Tool step's opening state on the wire).** Today "Stopped at a tool change" is only a
+`restart_cause` string, and "no stored tool length" is nothing at all.
+- `ListEntry` gains optional `tool_need`, an enum with two values in `snake_case`: `stopped_at_change` (a change lies
+  between the ceiling and the acknowledged line, X2) and `length_missing` (a sensor job whose `StopPoint` has no
+  `length`). It is absent for every other entry, and the Tool step then opens as "Same tool".
+- `decorate` fills it from the plan and the stored entry, as it fills `offset_change`. One golden for a `JobList` with
+  each value.
+- With `stopped_at_change` the entry has no released point until a measurement passed the `tool: measured` check above
+  (the same flag). Then `entry_points` lists the first pass of the new tool's run, and `tool_need` stays, so the Tool
+  step keeps its New tool form.
+- Until that measurement, `restart_cause` keeps its words for both cases ("Stopped at a tool change", "Tool not
+  measured"), so an older app greys its button as it does today. An app that reads `tool_need` opens the flow and shows these words as the Tool
+  step's state and Start's greyed cause, not as the button's cause.
+- The enum is closed: a later need is a new optional field, never a new value (e7py decision 2).
+- The connector refuses `ContinueJob` without `tool: measured` for either value (`WrongState`, the same words).
+
+**Added 2026-12-23 (slice 3 review: what counts as the proof; Proposals, vetoable at the demo).**
+- A probe contact is a Z proof only on a sensor job. On a plate (or no sensor) the proof is a Z write since the stop
+  (`SetZero` Z, a written `G10` Z); a contact alone is "Z not set since the stop".
+- A sensor job that stored no length needs a Z write since the stop and a contact after it; the contact is then the
+  reference and `G43.1 Z0` is written. A contact alone is "Tool not measured".
+- A Z set by hand after the stop on a sensor job makes the cutter in the spindle the reference: Start needs a contact
+  after that Z write and writes offset 0 against it. The Z change is the owner's (Workpiece step); the gate's own-Z
+  exception applies to non-sensor jobs only.
+- Every job start and every `Stop` clears the proof; a Z write made for another job proves nothing for an older stop.
+- A stop inside a change never falls back to the ceiling rule: when the new tool's first pass cannot be given, the
+  stop at the change stays ("Stopped at a tool change", no points).
+
 ## X8. Slice 4: machines that cannot home
 
 **Decision.** "Cannot home" is `$22=0` as read (`homing_on == Some(false)`); unknown behaves as today. Such a mill
 never retracts with `G53` (machine coordinates are relative to wherever it was switched on; PR 719's fallback
-`G53 G0 Z-2` can lie below the work): after the Workpiece confirm the entry retracts in work coordinates to the map's
-safe height (`G0 Z<safe>`), else to the highest Z of the text's rapids before the entry, else no point is released
-("Retract height unknown"). The Workpiece step is shown after any break (reset, alarm, loss, a connector restart) and
-not after a Stop with the head where it stopped (today's `unbroken`, Frage 7hac A). The homed flag stays false. On a
+`G53 G0 Z-2` can lie below the work): after the Workpiece confirm the entry retracts in work coordinates to the
+highest Z of the text's rapids before the entry (`G0 Z<z>`; revised 2026-12-22, below), else no point is released
+("Retract height unknown"). The Workpiece step is open by itself when the position is unproven: after a reset, alarm
+or loss seen since the stop, and after a connector restart unless the proof below holds. It is not shown after a Stop
+with the head where it stopped (today's `unbroken`), nor after a connector restart whose proof holds (Frage 7hac A;
+revised 2026-12-22, below). The homed flag stays false. On a
 **laser** without homing the same break opens the reference-point step of X11 in place of the Workpiece confirm: the
 operator jogs to the reference point(s) and confirms, and the connector turns the text into the controller's new
 frame (X11, X12), so the laser burns on at the right place whatever position the controller counts from after the
 reset. A laser has no Z retract to choose.
+
+**The position after a connector restart (revised 2026-12-22; criterion 20, Frage 7hac A).** The first version said
+nothing is asked after a connector crash but named no proof.
+
+What the code gives:
+- A new connector process starts with an empty `unbroken` list.
+- Identify sends a soft reset first (`curvyo-connector-io/src/grbl/identify.rs`), and `ControllerConnected` counts a
+  break.
+- A banner does not tell a board that was reset or switched off from one that was not, so the break count proves
+  nothing here.
+
+What can prove it:
+- GRBL counts the machine position from 0 after power-up, a reset pin or a DTR reset.
+- It keeps the count through a soft reset at rest.
+- A soft reset while the head still moves (identify while GRBL drains its planner) ends in `ALARM:3`, a break that is
+  seen.
+
+**Rule (Proposal), the smallest that proves nothing false.** It applies only to `homing_on == Some(false)` (a machine
+that homes keeps Home, criterion 22) and only to entries `restore` brought back.
+1. The check runs once, at the first `Event::MachinePosition` that carries a machine position after the first
+   `ControllerConnected` that follows the restore. The entry counts as unbroken when the live machine position lies
+   within 0.01 mm per axis of the stored `StopPoint.machine_position`, and is **not** within 0.01 mm of 0 on every axis
+   (exactly what a board just switched on reads).
+2. Then the machine pushes `(job_id, breaks)` into `unbroken`, as a Stop does. Today's `position` test
+   (`unbroken && same(stood, machine)`, Frage 390 C) does the rest: no new `Now` field, no second rule. Any later
+   reset, alarm or loss clears it, as today.
+   - **No state or lock condition (revised 2026-12-22).** `locked` exists only in `curvyo-connector-io`
+     (`grbl/controller.rs`), and no event carries it. It is not needed. An identify that found GRBL locked or in
+     `ALARM:3` hands over a report whose state is Alarm. `on_report` (`curvyo-connector-io/src/grbl/replies.rs`) pushes
+     that report's `MachinePosition` first and `Event::Alarm` after it, so the machine still reads Idle at the check.
+     The `Alarm` then bumps `breaks`, and the pushed `(job_id, breaks)` no longer counts. The `breaks` key is the guard,
+     as for a Stop.
+3. Otherwise the position is unknown, and the Workpiece step (mill) or the reference step (laser) is open by itself.
+
+Notes on the rule:
+- **What it covers.** A Stop, then a connector crash or restart, with the machine untouched: nothing is asked (Frage
+  7hac A).
+- **A crash during a run asks** (Frage vqt3 A, answered 2026-12-22 and in the spec's Answered questions; it narrows Frage 7hac A). The
+  head moved on from a position stored up to a second early (`exact` false): either identify's reset met the drain
+  (`ALARM:3`), or the drained head stands past the stored place. Criterion 20, amended 2026-12-22, names it. It costs
+  one confirm on a mill, and on a laser the reference jog.
+- **Later, rejected for now:** proving a crash during a run by the places the text leaves the head after each line from
+  the stored one on. The connector cannot bound how far it streamed after its last write, so that set covers the rest
+  of the job. A board switched off, then moved by another program onto any point of that path, would pass: a false
+  proof.
+- **Residual (Not verified):** a firmware that restores its count at power-up.
+- **Where.** The check, `Machine::prove_restored`, sits beside `unbroken` in
+  `curvyo-connector-core/src/machine/interrupt.rs`. `restore` (`machine/list.rs`) fills a new `Machine` field,
+  `restored: Vec<Uuid>`, with the interrupted entries it brought back, and so arms the check. `on_machine_position`
+  (`machine/jog.rs`, dispatched from `on_controller` in `controls.rs`) calls it at the first machine position and
+  empties `restored` there, so the check runs once. It runs only if `$22` is known by then; the connector reads `$22`
+  before the first position, and a late `$22` costs the proof (the confirm is asked): the safe direction. No wire or stored change:
+  `machine_position` exists.
+
+**What the list shows around a connector restart (2026-12-22, UX notes section 17 item 15).**
+- Before the controller connects, the state is NoController and the cause is "No controller".
+- From `ControllerConnected` until the first machine position, `mpos` is `None`, so `restart::position` gives "No
+  position from the machine" and no Workpiece or reference step shows. `restore` primes `last_list`, so no list goes
+  out before that.
+- The check and the list it changes go out in the same `Machine::handle` call: `handle` ends with `announce_list`
+  (`machine/mod.rs`). The app therefore goes from "No position from the machine" straight to proven, or to the open
+  step, with no list in between.
+- One exception. When identify's report was Alarm, the list of the position's event can show the entry proven, and
+  the `Alarm` event right after it sends the list again with the position unproven and the state Alarm. The app may show
+  the first list for that moment. The gate is checked again at the press, so it cannot start on it.
+
+**The home gate on a machine that cannot home (2026-12-22; criteria 20 to 22).** Three checks in
+`machine/restart.rs` refuse every unhomed mill today: `machine_cause`'s `homed` cause "Not homed", `continue_gate`'s
+`HomeRequired` for `change_plans || mill(item)`, and `restart::position`'s unproven result. `homed` never turns true
+on a `$22=0` machine, because `$H` fails there. So as written, every continue of a mill on such a machine is refused.
+
+The rule (Proposal), the smallest that lets criteria 20 to 22 hold:
+- **Only where `homing_on == Some(false)`.** `None` and `Some(true)` keep every check as today, so criterion 22 holds.
+- **A mill entry without a stored change plan** drops the mill part of both home checks: no "Not homed" cause, no
+  `HomeRequired`. The reason for them was the `G53` retract, which such a machine never writes (`mill_entry` takes the
+  retract as `Retract::Machine(z)` today or `Retract::Work(z)`, a `G0 Z<z>` in work coordinates).
+- **The work retract height.** `JobMap` has `operations` only; X1's "work safe height" was not built. The work retract
+  is therefore the highest Z of the text's rapids before the entry, since Curvyo's jobs rapid at the safe or clearance
+  height. Without such a rapid, no point is released ("Retract height unknown"). No map field is added.
+- **The position proof.** `restart::position`'s unproven result (X6) is the Workpiece step there. It is cleared by
+  `ContinueJob.workpiece` on a mill and by `references` on a laser, but **only** where `homing_on == Some(false)`. On
+  any other machine an unproven position stays the Machine step (Home), and no confirm clears it. The homed flag stays
+  false, so this is "Position is your word" (criterion 21).
+- **An entry with a stored change plan stays refused unhomed, on every machine.** Each position of the plan is a `G53`
+  machine position (`3q0n` S7-C23). After a reset or a power-up on a `$22=0` machine, machine zero is wherever the
+  board started counting, so those positions name no fixed place and mean nothing. Such a job cannot even have started
+  there, because its first Start is refused by `plan_needs_home`; the entry exists only when `$22` was switched off
+  after the run. On `$22=0` the cause reads S7-C23's words, "Tool change needs a homed machine", in place of "Not
+  homed" (which offers a Home that cannot run). A press still gets `HomeRequired`.
+- **`refuses_unhomed` stays as it is.** The `require_home` setting is the operator's own rule; with it on, a `$22=0`
+  machine starts no job, a continue included.
+- **Known limit.** A foreign `G53` in the remainder after a reset on a `$22=0` machine goes to a machine position
+  counted from wherever the board started, as it would in a fresh run of that file there. It is recorded as a row in
+  `docs/technical-debt.md` with slice 4. Curvyo's own jobs write `G53` only with a change plan, which is refused above.
+- The app knows the capability: `ControllerSettings.homing` (`$22`, `message.rs`) is on the wire already. It shows no
+  Home where it reads `false`.
+- The io side has no home gate of its own: `StartAt.homed` only skips the travel check (`grbl/restart.rs`
+  `target_misses`).
 
 ## X9. Where each piece lives
 
@@ -235,14 +402,41 @@ reset. A laser has no Z retract to choose.
 | `JobMap`, released list, `modal` words, `position` proofs, work retract, laser reference point (X11) | `curvyo-connector-core` (`restart.rs`, `modal.rs`, `job_list/`) | pure, wasm32 |
 | Two-point map and the turned line (X12, X13) | `curvyo-connector-core/src/turn.rs` (new), called by the stream and by `curvyo-editor-wasm` for the bar's numbers | pure, wasm32; no `curvyo-geometry-core` edge (the crate moves out, 72h7) |
 | Laser marks: default positions, crosses as the job's first item (X14) | `curvyo-laser-core` (new `job_reference_marks.rs`), register read in `output_settings.rs` | pure; feature `laser.reference_marks` in `curvyo-document-core/src/features.rs` |
-| Mill marks: default positions, spots with the first tool (X14) | `curvyo-cnc-core` (new `reference_marks.rs`), written by `gcode/` before the first operation | pure; feature `cnc.reference_marks` |
+| Mill marks: default positions, spots with the first tool (X14) | `curvyo-cnc-core` (new `job_reference_marks.rs`), written by `gcode/` before the first operation | pure; feature `cnc.reference_marks` |
 | `SetJobReference`, `Entry.references`, `Entry.turn`, `Entry.run_offset` (X12, X15) | `curvyo-connector-core/src/message.rs`, `job_list/`, `machine/` | goldens for the new message and fields |
 | `SubmitJobMap`, `ContinueJob`, `entry_points`, alias | `curvyo-connector-core/src/message.rs`, `machine/restart.rs`, `machine/change.rs` | goldens for each new message |
 | `admin.log` line | `curvyo-connector-io/src/hub/journal.rs`, admin event | I/O stays in `-io` |
 | Map building and sending | `curvyo-editor-wasm/src/session/cnc/`, `frontend` send hook | glue |
 | Flow, marker, Earlier/Later | `frontend` | app state |
+| `ListEntry.offset_change` (X6 note, 2026-12-22) | `message.rs`, `machine/restart.rs` `decorate` | golden for the field |
+| `ListEntry.tool_need` (X7 note, 2026-12-22) | `message.rs`, `machine/restart.rs` `decorate` | golden per value |
+| Unbroken position after a connector restart (X8, 2026-12-22) | `curvyo-connector-core/src/machine/interrupt.rs` `prove_restored`, called from `on_machine_position` in `machine/jog.rs`; armed in `machine/controls.rs` | pure |
+| Home gate on `$22=0`, work retract (X8, 2026-12-22) | `machine/restart.rs` (`machine_cause`, `continue_gate`), `restart.rs` (`position`, `mill_entry`) | pure |
+| Job reference markers, entry ring field, shared work-to-page placement `job_point_place` (X11 note, X18) | `curvyo-editor-wasm/src/session/output/` (`job_reference_markers.rs` new, `focus.rs`); `curvyo-render-core` `job_reference_marker` in `toolpath_look.rs` | view only: never hit by the editor, not exported |
+| Drag of the entry marker: hit test, snap (X18) | `frontend` (`lib/continueFlow.ts`, the canvas press path) | app state |
+| Mill mark positions (X14 note, 2026-12-22) | `curvyo-cnc-core/src/job_reference_marks.rs`, fed by `curvyo-editor-wasm/src/session/cnc/` | pure |
 
 No trait (one controller kind takes jobs), no option or flag beyond the fields named.
+
+**Names (2026-12-22).** The code says `job_reference` wherever this story's marks and points appear:
+`job_reference_marker` (render-core), `job_reference_markers.rs` (editor-wasm), `job_reference_marks.rs` (laser-core and
+cnc-core), the message `SetJobReference`. The plain names are taken by the typed move's nine reference points:
+`build_reference_marks_draw_list` and `reference_box.rs` in `curvyo-render-core`, and `session/reference_view.rs` in
+`curvyo-editor-wasm`. The page register `reference_marks` and the features `laser.reference_marks` and
+`cnc.reference_marks` keep their names. They live in the page's manufacturing node, where nothing else is called a
+reference. Changing them would mean only a different key in the file, which is not yet written by any build. The words
+on screen are the ux-engineer's.
+
+**`message.rs` (2026-12-22; `CLAUDE.md` §5).** The file has 1046 lines: about 400 of value types, then the `Message`
+enum. This story adds `ContinueJob`, `SubmitJobMap`, `SetJobReference` and the `ListEntry` fields `offset_change`,
+`tool_need`, `reference`, `references` and `turn`.
+- The first commit of slice 2 is a behaviour-preserving `refactor(curvyo-connector-core)`. `message.rs` becomes
+  `message/mod.rs` and keeps only `Message`. The value types move by topic, among them `message/job_list.rs` for
+  `ListEntry`, `EntryPoint`, `RowNote` and the new list types, and `message/controller.rs` for `State`,
+  `ControllerInfo` and `ControllerSettings`.
+- `lib.rs` keeps its `pub use message::{...}` list, so no public path changes and no golden moves.
+- `Message` stays one enum of about 650 lines. A `serde`-tagged enum cannot be split across files, and its variants are
+  the protocol's list. Its size is justified in the slice-2 PR.
 
 ## X10. Slices stay reversible; what goes with Restart from line
 
@@ -258,7 +452,14 @@ No trait (one controller kind takes jobs), no option or flag beyond the fields n
   back the "Work offset changed" refusal. No `G10` writer exists in any slice.
 - **Slice 3:** X7 and `StopPoint.length`; revert brings back "start the job over" for sensor jobs.
 - **Slice 4:** X8; revert brings back "Not homed".
-- **Slice 5:** only tests and the step count (criterion 24); its thread case has no source (below).
+- **Doc amendments the UX notes promise (2026-12-22).** They land with the build, in the PR of the slice named, and
+  `plan.md` lists each one as a task:
+  - slice 2: `docs/design-system.md` gains the "Continue bar" row; `0118` ux-notes W55 gains the Focus point cause
+    "Continue job" while a reference step is open (ux-notes X49);
+  - slice 3: `3q0n` S7-C6 is corrected to the built behaviour (a sensor job continues; no "snaps back");
+  - slice 6: `3q0n` ux-notes 7.1 and 7.4 gain the "Job references" row group.
+- **Slice 5:** X18 (the drag: placement in `curvyo-editor-wasm`, hit test and snap in the frontend) and the step
+  count tests (criterion 24); its thread case has no source (below). No connector or format change.
 - **Slices 6 to 8:** X17.
 
 ## X11. Slice 2, laser: a reference point and a shifted job (Frage 7jw6 B)
@@ -349,6 +550,47 @@ into the text; the shift works in the text's coordinates.
 
 **Stored.** `Entry.run_offset`, `Entry.turn` (optional, `STORED_FORMAT` 1, X12) and `ListEntry.reference`; no
 project-file change for this section.
+
+**Added 2026-12-22 (slice 2: `run_offset` and its fallback).**
+- The held job takes `run_offset` (the live work offset) at its first Start. A continue carries the entry's value into
+  the held job unchanged and never fixes it again, so criterion 26's "measured from the original point" holds over any
+  number of interruptions. `interrupt` and the crash write (`Machine::stored_at`) carry it into the entry.
+- **Fallback.** An entry without `run_offset` (stored by a slice-1 connector) uses `StopPoint.work_offset` X and Y. For
+  a run never shifted that is the offset it ran with: Curvyo's own jobs write `G10 L20` only on Z, inside a change
+  span. The continue then fixes that value as the held job's `run_offset`.
+- `turn` without `run_offset` cannot occur: both arrive in slice 2.
+- An entry with neither (no `stop`) gets no reference point. The existing cause "No position from the machine" stays;
+  nothing else changes for it.
+
+**Added 2026-12-23 (slice 2 review).**
+- **Unknown start.** When the text gives no position before the first burning move (it burns from its first moving
+  line), the reference is the **end** of that move; the entry's own place only when nothing burns.
+- **Cause.** A changed work offset is never a `restart_cause` (criterion 11); the connector still refuses a press
+  without the confirm with "Work offset changed", so an older app stays safe. Exception: an entry that runs in a
+  work system other than G54 keeps the cause and has no step (the controller reports G54 after a Stop; the entry
+  writes the job's system).
+- **No shift stored.** A shift within 0.01 mm is sent as the text is and `Entry.turn` stays `None`.
+- **Row.** `ListEntry.run_offset` (optional) carries the offset the job ran with, fallback applied.
+- **Older connector.** An older connector ignores `references`, so task 22 offers the laser reference step only when
+  the row carries `reference`.
+- **G92.** A `G92` (any form) from the entry on refuses a shifted continue, as X12 says.
+
+**Added 2026-12-22 (slice 2: the reference marker is its own draw item, not the target ring).**
+- **Draw helper.** `curvyo-render-core` gains `job_reference_marker(at, view, accent)` beside `target_ring` and
+  `head_ring`, in the look of ux-notes section 6: a 12 px ring, two crossing 20 px lines with a 4 px centre gap, and a
+  4 px white casing.
+- **Session state.** `curvyo-editor-wasm` gains the module `session/output/job_reference_markers.rs` (doc: "places
+  the Continue job's reference markers on the active page"). It holds `output.job_reference_markers`: one or two
+  markers, each with its number and whether it is the next to confirm. Its calls are
+  `set_job_reference_markers(work_xy, next)`, `clear_job_reference_markers()` and `job_reference_marker_labels()`
+  (names: X9, 2026-12-22). The labels are screen-px anchors that the host draws as text ("Reference point",
+  "Reference 1", "Reference 2"), the `print_and_cut_labels` pattern.
+- **One placement.** The work-XY-to-page placement in `set_focus_ring` (the CNC branch `cnc_frame_head_place`, then
+  the laser `focus_job` branch) moves into one function, `job_point_place`. The entry ring, the reference markers and
+  the drag (X18) all use it, so they agree by construction.
+- **Draw order.** `frame_head_overlay` draws the reference markers first, then the rings, then the head ring. A marker
+  that coincides with the entry lies under the entry ring.
+- Focus point keeps `focus_ring`; the flow's entry ring gets its own field (X18).
 
 ## X12. Two reference points: shift and turn by rewriting the rest of the text (customer 2026-12-17, Frage 6v2g B)
 
@@ -515,6 +757,43 @@ reference point and a shift below 0.01 mm send the text unturned.
   GRBL's planner and mark 2 may be half burned. The entry then falls back (X11); the marks burn again with the job, which is harmless for a cross and a spot. On a mill
   no released point lies inside the marks (they are not pass starts, X2).
 
+**Added 2026-12-22 (slice 7: `SubmitJobMap` for a laser job).** Today `submit_map` refuses every job whose mode is not
+`Spindle` (`machine/job_map.rs`). `JobMap::fits` checks only pass lines, and passes an empty `operations`.
+- **The map.** `JobMap` gains optional `references: [[x, y]; 2]` and `marks: [first, last]`. `operations` stays a
+  required field, `[]` for a laser, so an older connector still parses the message.
+- **`fits(lines, mode)`.** The mode comes from the held job, or from the entry's `shape()` in `adopt`. It checks:
+  - `references` and `marks` come both or neither;
+  - `1 ≤ first ≤ last ≤ lines`;
+  - the two references are finite and at least `MIN_SPREAD` apart;
+  - a spindle map is checked as today, and with marks, `last` lies before the first pass;
+  - a laser map has no operations and has marks.
+  Anything else is `Malformed`, with the cause in words.
+- **`submit_map`** takes `Spindle` and `Laser`. `Plan::of` is unchanged: `Source.mill` still gates the pass starts, so
+  a laser map gives references only. X2's laser rule and criterion 6's byte golden hold.
+- **App side.** The laser writer returns the marks' line span and centres beside the text (as the CNC write returns
+  `move_lines`). `curvyo-editor-wasm` builds the laser `JobMap` into `SendJob.map`, whose doc widens from "a CNC job".
+  `curvyo-app/src/connector_send.rs` already sends any map and ignores the answer; it is unchanged.
+- **Older connectors and files.** A slice-1 connector answers `Malformed`, not `UnknownType`. That is harmless: the
+  marks burn, and the entry falls back to one point (X11, criterion 34). An exported file carries the marks but no map,
+  so it takes the same fallback, or X15.
+
+**Added 2026-12-22 (slice 8: a CNC page without stock).** The stock is optional on a CNC page: `5mrn` makes it from a
+shape the operator converts, and the session holds `stock: Option<Stock>`. A new mill page has none.
+**Decision: Frage ftcn A** (below; answered by the customer 2026-12-22), read from criterion 39's "no place for both marks (inside the stock ...)".
+It went to the customer because it narrows "on by default" (Frage 6v2g B) on most new mill pages; he answered A on 2026-12-22:
+- **No stock and no moved position (`at`):** the page makes no marks. The switch stays on, and the page says why: "No
+  marks: no stock on the page" (the ux-engineer words it beside "no room beside the work"). Marks come as soon as a
+  shape is converted to stock. Hand points (X15) work as always.
+- **A moved pair** (`at` present, kept from when a stock existed) is cut as any moved mark: the operator's choice,
+  checked only against the work area and `MIN_SPREAD` (above).
+- *Rejected:* default positions beside the grown toolpath box without a stock, as on a laser. A spot could land beyond
+  the board's edge (nothing to aim at), or in a clamp not drawn as a keep-out zone. Curvyo does not cut where it does
+  not know there is material.
+- **Consequence for "on by default" (Frage 6v2g B):** a mill page gets marks only once it has a stock.
+- **Where.** The positions come from a pure function in `curvyo-cnc-core/src/job_reference_marks.rs`. The caller in
+  `curvyo-editor-wasm/src/session/cnc/` feeds it the stock region, the keep-out zones and the toolpath bounds. The
+  G-code writers get only `StockTop`, and the core stays free of the session (`CLAUDE.md` §6).
+
 ## X15. Marks set by hand (slice 6)
 
 - Before the job's first Start, with the entry held or waiting in the list, an owner and the controller Idle, the
@@ -546,6 +825,11 @@ reference point and a shift below 0.01 mm send the text unturned.
   stays for an offset changed without a press on Workpiece moved.
 - Change-plan machine positions (`G53`) never turn (X12), so a planned change after the entry goes to the same place
   on the machine.
+- **Z with a pair (review 2026-12-23).** The app and the connector share one rule: a Z change asks like X and Y until
+  Workpiece moved was pressed; from then on it is set again at the machine and the connector takes it with both confirms
+  only. On a sensor job (the length is inside the offset) Z stays the owner's and is refused with the pair too. A pair's
+  open step that opens by itself offers Workpiece is set up (shift by the new zero; revised 2026-12-24: not on an entry that holds a turn, which refuses it) and Workpiece
+  moved. A later stop of a turned mill applies the stored turn again with no confirm, as a laser does.
 
 ## X17. Slices 6 to 8, each reversible and tryable end to end
 
@@ -557,6 +841,47 @@ Added after slice 5; slices 1 to 5 keep their content (slice 2 only changes how 
   to 38. Revert: no marks; a file with the register still opens everywhere (`Optional`).
 - **Slice 8, the mill:** X14 (mill half, `cnc.reference_marks`), X15 on a mill, X16; criteria 39 to 41. Revert: a mill
   keeps slice 2's step.
+
+## X18. Slice 5: the entry marker as a handle (2026-12-22)
+
+**The gap.** The entry ring is the Focus point's target ring (`output.focus_ring`, plan.md slice 1). It is a draw item
+without a hit test, and nothing said how a drag maps to an entry point.
+
+**Decision (Proposal).**
+- **No page-to-work inverse and no hit test in Rust.** `curvyo-editor-wasm` gains `place_job_points(work_xy) ->
+  page_xy` over `job_point_place` (X11 note). The app places every `entry_points[].at` once per list change.
+  - A point the page cannot place (another page, Start is Head position) is no target.
+  - With no entry marker on the canvas there is no drag; Earlier and Later stay.
+- **The entry ring gets its own field.** `output.entry_ring` is set by `set_entry_ring` and drawn with `target_ring`
+  as today. This reverses plan.md's slice-1 sharing with Focus point (Proposal): opening Focus point while the flow is
+  open no longer takes the handle away. `frame_head_shown` counts the field.
+- **Hit test and snap in the frontend** (app state, X2, X4).
+  - The canvas already turns a press into document mm for a mode (`focusMode.press`). The Continue flow gets the same
+    path with down, move, up and Escape.
+  - A press within 16 CSS px of the entry ring's page position starts the drag: the design system's "Handle hit-test
+    radius", screen-space at any zoom, as every other canvas handle (lead's decision 2026-12-22, ux-notes X45).
+  - `snapEntry(placed, pointer)` is a pure function in `frontend/src/lib/continueFlow.ts`. It picks the nearest placed
+    point among `entry_points`; index 0 is the proposal, so all of them lie at or before it. Placed points within
+    0.01 mm of each other resolve to the lowest index, which is the latest pass (the list is newest first, X2).
+  - The result is the same index that Earlier and Later move. Escape restores the index the drag began with. There is
+    no History step.
+- **Reach.** The drag reaches the points the connector lists, the same as Earlier: at most 100 of the current
+  operation and the first of each earlier one (`MAX_CURRENT_POINTS`).
+- Nothing changes in the connector, on the wire or in a stored format.
+- **Criterion 24's layers.** Presses are app state, counted in the frontend flow tests. The `JobList` and `Status` those
+  tests feed in are the messages the virtual GRBL cases of `curvyo-connector-io/tests/grbl_continue_x0k2.rs` produce,
+  kept as JSON fixtures. Those cases check the connector half: released points, refusals and the lines sent. "Tested
+  on the virtual GRBL" means both halves of one case.
+  - *Amendment 2026-12-23 (slice 5 review).* The golden `curvyo-connector-core/tests/fixtures/messages/job_list_continue_points.json`
+    is the mill row of the press counts (`frontend/tests/continue_presses_x0k2.test.ts`). The connector has no dump of the
+    other rows, so the rest are hand-made in the wire's shape. The named scenarios and their connector halves: "reset with
+    Home" and "no limit switches" in `grbl_no_home_x0k2.rs`; "moved workpiece" in `grbl_workpiece_x0k2.rs`; "New tool" and
+    the earlier passes in `grbl_continue_x0k2.rs`. "Nothing changed" (laser and mill) has no case of its own. "Tested on the
+    virtual GRBL" therefore means: the connector half is a named case, the frontend half counts presses on the golden
+    row or a hand-made row of the same shape. Open for the lead: a dump of those rows.
+  - *Amendment 2026-12-23.* The snap lives in `frontend/src/lib/continueDrag.ts`, not `lib/continueFlow.ts` (X9 table and
+    here): `continueFlow.ts` imports React, and the pure file loads in the tests. "The same XY" is the 0.01 mm of
+    `SAME_XY_MM` between places, measured from the nearest point.
 
 ## Lead decisions (2026-12-17)
 
@@ -595,6 +920,13 @@ Added after slice 5; slices 1 to 5 keep their content (slice 2 only changes how 
     restored because nothing was written. C14's "rotation is not corrected" holds only for the one-point fallback.
 13. C14 gains "Workpiece moved" as Start's greyed cause (`ux-notes.md` 17.1); C16 gains the stop-at-a-tool-change
     opening state (17.2); C17 gains "Z not set since the stop" (17.3, X7). Applied in the spec.
+14. C20 (2026-12-22): "not at all after a connector crash ... with an unchanged position" holds when the head stands
+    where it was stored, and not at machine zero (X8 revised). A crash during a run leaves the head elsewhere, so it
+    asks, as after a reset. Answered A by the customer on 2026-12-22 (Frage vqt3); C20 carries the dated amendment.
+15. C39 (2026-12-22): a page without stock makes no marks, and the page says "no stock on the page" (X14 note; Frage
+    ftcn A, answered 2026-12-22). The spec's "Answered questions" names Frage ftcn, and C39 carries the dated amendment.
+16. C21 (2026-12-22): "the job's safe height, else the highest Z of the rapids before the entry" is one value. The
+    job map carries no safe height, and the highest rapid Z before the entry is the safe height in Curvyo's jobs (X8).
 
 ## Frage 7jw6 (X0K2-LASER-ZERO): How does a laser job continue after the workpiece moved?
 
@@ -611,6 +943,23 @@ point" puts the burn off by the user origin unless `G54`'s zero was itself on th
 - C. As written (Set work zero here at the same point). Right only for jobs whose `G54` zero lies on the workpiece.
 
 Default if unanswered: A.
+
+## Frage ftcn (X0K2-NOSTOCK): Where do a mill's reference marks go on a page without stock?
+
+Asked 2026-12-22. **Answered A by the customer on 2026-12-22.** A CNC page has a stock only after the operator converts a shape into it
+(`5mrn`), so a new mill page has none. Criterion 39 places the default marks inside the stock, outside the keep-out
+zones and beside the toolpaths. Without a stock, Curvyo does not know where the board is.
+- A. Without a stock the page makes no marks. The switch stays on, the page says "No marks: no stock on the page", and
+  the marks come as soon as a shape is converted to stock. Hand points (criterion 27) work as always. Nothing is cut
+  where Curvyo does not know there is material, but "on by default" shows marks on a new mill page only after a stock
+  is drawn. **Recommendation.**
+- B. Without a stock the marks go beside the toolpaths, as on a laser: diagonally beyond the toolpath box grown by the
+  tool radius, outside the keep-out zones, inside the travel. Every new mill page has marks, but a spot can land
+  beyond the board's edge (nothing to aim at) or in a clamp that is not drawn as a keep-out zone.
+- C. A new mill page gets a default stock (for example the page's size at 10 mm), so the marks of criterion 39 always
+  have a place. This changes `5mrn` (a stock only from a converted shape), so it is a scope change.
+
+Answered A (customer 2026-12-22).
 
 ## Risks
 
@@ -652,3 +1001,108 @@ Default if unanswered: A.
 - That `MovePath` can reach a stored sensor or plate position outside a hold for scenario C (`3q0n` description fields).
 - That the laser text's first firing move is found by the `modal` tracker for every laser writer (vector, raster with
   `M4` and `S` changes, fill) and for foreign files.
+- That real GRBL and grblHAL report `WCO` with the tool length offset in Z, as the virtual GRBL does (X7 note of
+  2026-12-22).
+- That no supported firmware keeps its machine position through power-up or a hard reset, and that identify's soft
+  reset during a drain gives `ALARM:3` on every supported build (X8, revised 2026-12-22).
+- That every supported build refuses `$H` with `$22=0`, so `homed` never turns true there (X8's home gate).
+
+## Notes of 2026-12-23 (slice 6, "Where the code differs")
+
+- **X15/X39:** `ListEntry.references` holds machine XY as the head stood, not work XY; the markers derive work XY as
+  `P - run_offset`.
+- **X13:** the preview map (`pairMap`, `headRing.ts`) is TypeScript, not wasm; the connector checks everything again at Start
+  with the same words, so a disagreement can only show as a refusal.
+- **X13:** a turn whose farther point moves 0.01 mm or less is dropped and the map is a plain shift (Proposal).
+- **X12:** the travel check also covers a plain shift and runs on a homed machine only (`homed`); `R` arcs are checked at their
+  end points (technical debt).
+- **X12:** the refusal reads "Cannot shift line n: word" for a plain shift and "Cannot turn line n: word" for a turn. A
+  `G55` to `G59` word in the remainder, or an entry in one of them, is refused with that word: the map is measured in G54.
+- **X13:** reference points closer than 10 mm are refused ("Too close to reference n") instead of falling back to one point.
+- **X15:** `SetJobReference` is an owner's message in the machine itself, whatever the start rule.
+- **X11/X33 (superseded 2026-12-24: a turned entry refuses a confirm that cannot see a turn, see the notes of 2026-12-24):** one confirmed point on an entry that holds a turn replaces the turn by a plain shift (the stored turn is
+  dropped and the rest of the job burns unturned). Keeping the angle (t = Q - R P) is a later slice.
+- **X33:** a stop before the entry line returns the entry with the confirmed turn (the next Continue applies it again); a
+  stored turn or reference that does not parse drops that job (`job-dropped`, "turn unreadable"), the others load.
+
+## Notes of 2026-12-23 (slice 7, laser marks)
+
+- **X14:** the register `reference_marks` stores a moved pair as `at_um`, page µm (page origin top-left), like `user_origin_um`,
+  not page mm as the decision above wrote; the view's `referenceMarks.at` is page mm.
+- **X14/X15:** the entry's references from the marks are computed when the list is shown and when a continue applies them
+  (`entry_references`), not fixed at the first Start. A single hand point is dropped when the job made marks and the line lies
+  after the last of them; the `continue-job` line says `references marks` or `references hand`.
+- **X14:** the least distance between the marks is 10.01 mm in laser-core (the connector's 10 mm plus 10 µm for its float
+  check), so a pair the page accepts is never `Malformed` there (Proposal).
+- **X14:** `JobMap::fits(lines, None)` is false; callers name plain G-code without a mode as Laser first (`effective_mode`),
+  for a held job as for a stored entry.
+- **X14:** the crosses burn before any block's Z offset runs; on a motorised Z axis they burn at the Z the preamble left.
+- **X14 (Proposal):** when the pair cannot keep 10 mm inside the bed, no marks are made and the page says "No marks: no room
+  beside the work" (Frage spka A; the customer has not answered).
+
+## Notes of 2026-12-23 (slice 8, mill marks)
+
+- **X14:** the spots are `MoveKind::Mark` moves (a 0.3 mm plunge between two rapids, after the first rapid) with a `JobMarks`
+  span (`first`, `last`, centres) on `CncJob`, not a pure line span: the writer, the frame, the planner and the pass starts need to
+  tell them from a cut. They are added by `with_marks` after the cut cache, with their own `MarkedRun` cache in the session.
+- **X14:** a moved pair is stored as `at_um`, page um (Y down), like the laser's; the least distance is 10.01 mm.
+- **X14 (Proposal):** a default spot keeps radius + 2 mm from every keep-out and both lie in the stock inset by the radius;
+  the reasons are checked ball nose, no stock, no room (Frage ftcn A: no stock, no marks).
+- **X16:** a mill with two reference points takes two confirms like a laser and ignores a change of the offset's Z (the Jog tab's
+  Z write is the new Z reference); X and Y are absorbed by the map. A mill with one point or none keeps its "Workpiece is set up".
+
+## Notes of 2026-12-24 (architect, whole-branch review of the motion paths)
+
+Read at `955980ce5` (x0k2 slices 2 to 8, cac8 slice 3). A wrong line sent to the machine is the worst outcome, so where the
+connector cannot tell which frame the workpiece is in, it refuses rather than guesses.
+- **X11/X12/X16, a stored turn: only two confirms replace it.**
+  - On an entry that holds a turn, a confirm that cannot see a turn is refused with "The job is turned: confirm both
+    reference points". That is a laser's one point, or a mill's Workpiece is set up.
+  - This replaces the X11/X33 note of 2026-12-23 and the product owner's criterion 30 clarification (S2). Both dropped
+    the turn, which put every line except the confirmed point off by the turn while the piece stayed turned.
+  - The connector cannot tell whether the piece was squared again. A mill after a reset on `$22=0` reaches Workpiece is
+    set up with the piece still turned.
+  - The app already asks two points for a laser entry, so nothing changes there. A turned mill entry offers Workpiece
+    in place and Workpiece moved, and no longer Workpiece is set up (ux-notes and X16 to follow).
+  - Workpiece in place applies the stored turn again, as X12 says.
+- **X12, the shift path refuses what the turn path refuses.**
+  - `G55` to `G59` are refused in `shift_line` as in `turn_line`: the map is measured in G54.
+  - Both rewriters refuse `G90.1`, because its absolute `I` and `J` are a point, not a vector.
+  - Both refuse a `$J=` line with X or Y, because a jog bypasses the map.
+  - Nothing else is newly refused: `G10 L20 P0 Z`, `G43` and the canned-cycle words stay allowed.
+  - One mode tracker serves `turn_line`, `reach` and `shift_line`. Today `reach` keeps the position after a `G28` or `G30`
+    without axes, where the writer forgets it, so the travel check walks another state than the one written.
+- **X12, `G91` under a turn carries its rounding.** Each incremental vector is written as the difference of the rounded
+  running sums, so N moves end within one output step of the map. Rounding each vector alone drifts: `G91 X0.1` turned
+  1° gains 0.25 µm a step.
+- **X13, the drop of a small turn is measured over the remainder.**
+  - A turn is dropped only when it moves every corner of the remainder's reach by 0.01 mm or less.
+  - Measuring at the farther reference point is not enough, because hand points 10 mm apart can sit inside a much larger
+    job.
+  - The app's preview (`pairMap`) does not have the reach. It shows the angle as computed, and the connector decides.
+- **X15, hand points live in the frame they were set in.**
+  - On a machine that homes, `SetJobReference` is refused with "Not homed" while the machine is not homed. Home brings
+    the frame back.
+  - On a machine that cannot home (`no_home()`), the hand points of a job that has not started are cleared by every
+    break (`breaks`) and at a connector restore.
+  - Otherwise P is in the frame before a reset and Q in the frame after it. The distance check still passes and the
+    whole remainder is shifted wrong.
+- **X13, `Q1` (may).** The connector may also check that `Q1` matches a position reported as Idle since the stop. It is
+  not required: `MATCH` catches a stale `Q1` unless it lies at the same distance.
+- **X13, the turn word on the page (ux-notes X34, criterion 30 as amended).**
+  - The word reads `−det(J)·θ` counter-clockwise on screen. θ is the machine angle and J is the page's placement of
+    work XY, from three `place_job_points` points: (0, 0), (1, 0) and (0, 1).
+  - No new wasm function is needed.
+  - `admin.log` keeps the machine angle.
+- **Criterion 18 (U7).** No wire field. The amendment of 2026-12-23 (a mill job always shows the Tool step) is met as
+  built; ux-notes 11 "Not shown ... a job without a tool" is the UX engineer's to align.
+- **Criterion 20 (slice 4, architect 7 and UX 8).** As the product owner clarified on 2026-12-23.
+  - `position()` keeps Frage 390 C's rule: unbroken, and the head where it stopped. The gate in `workpiece()` stays.
+  - The steps show one after the other, and no `ListEntry` flag is added now.
+  - If the customer wants both steps visible at once, the field is `ListEntry.position_unknown: bool`: optional, and
+    absent when false (e7py decision 2).
+- **Criterion 35 (slice 7 test, the `marks_on` line).** Not weakened. The default lives in the session, and the session
+  test `c35_a_new_laser_page_has_the_marks_on_and_the_job_makes_them` goes through `add_page_of_kind`. The document-core
+  test checks the feature's listing. The import's default (lbrn2) needs its own session test.
+- **The head ring during a frame (X37).** Display only, no line is sent; it stays debt. The frame itself traces the
+  page's unturned box while a turned continue waits.

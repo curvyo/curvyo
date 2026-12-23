@@ -18,6 +18,24 @@ released and Continue job offers the cause "Cannot rebuild the state before line
 GRBL included, is not affected). Resolution: bkdk's canonical interpreter replaces `modal`, or the scoped rebuild learns the
 retract and the cycle state.
 
+## A foreign `G53` after a reset on a machine without homing goes to a counted-from-power-up position (`specs/x0k2-continue-job` slice 4, adrs X8, 2026-12-23)
+
+A machine that cannot home (`$22=0`) counts its machine position from where the board started. After a reset its
+position is the operator's word (Continue job's Workpiece confirm), and Curvyo's own entry retracts in work coordinates
+(`G0 Z<z>`), never with `G53`. A foreign file whose remainder contains `G53` still sends it, to a machine position that
+names no fixed place there, as a fresh run of that file would. Curvyo's own jobs write `G53` only with a tool-change plan,
+and an entry with a stored plan stays refused on such a machine ("Tool change needs a homed machine"). Resolution: the
+shift and turn of the remainder (slice 6, criterion 30) copies `G53` lines unchanged on purpose; refusing them on
+a machine without homing is a later rule if a customer meets it.
+
+## A grblHAL changer job with `G43` releases no entry point after its first tool change (`specs/x0k2-continue-job` slice 3, adrs X7, 2026-12-23)
+
+`curvyo-cnc-core/src/gcode/m6_change.rs` writes `G43` and `G43 H<n>` for a grblHAL changer with a tool table, and `modal` refuses
+both in the strict and the scoped rebuild (only `G43.1`, the sensor's own length, is taken). So such a job releases no point
+after its first change, and the tool length of its table never reaches the work-offset rule of X7 (`StopPoint.length` is stored
+for a fixed-sensor job only). Nothing is designed around it: a job of this kind continues only before its first change. Next
+step: the scoped rebuild takes `G43 H<n>` once the table length is read live, or bkdk's canonical interpreter replaces `modal`.
+
 ## The connector is not copied for an AppImage, and the installers are not signed or notarised (`specs/crx6` slice 3, ADR 0107 decision 1, 2026-12-22)
 
 `release.yml` builds deb, rpm, NSIS and dmg with the connector next to the app's executable, as workflow artifacts only. An
@@ -32,6 +50,7 @@ signing steps in `release.yml` once certificates exist.
 The file was 971 lines on `main` before crx6 and is 1039 now; §5 says ~500. The cut: the pairing and Test commands go into
 `connector_pairing.rs`, the watch block into `connector_watch.rs`, and the tests into a `#[path]` file; no behaviour changes.
 **Resolution:** a `refactorer` chore after the crx6 slices, not inside a story PR.
+**2026-12-24:** 1152 lines after x0k2 (its `SetJobReference` and `Continue` arms added 88). Same resolution.
 
 ## `curvyo-app/src/connector_local_run.rs` (505 lines) and `connector_setup.rs` (532 lines) are over ~500 (`specs/crx6` slice 2, CLAUDE.md §5, 2026-12-21)
 
@@ -3990,9 +4009,9 @@ Set from here. The probe feed is 10 to 500 mm/min (the unit of `0161`), not the
 positions are not drawn on the canvas. The Play bar and 3D footer tool line (S7-C18, from `tool_order::tool_line`),
 the Machines tab line, the Output check and the live regions (`ToolChangeAnnouncer.tsx`, mounted beside the guide in
 the Operations tab and not in `App.tsx`: the status is read there) are built.
-(4) **A restart into a planned job** carries the plan and needs a homed machine; it is refused with words for a job with
-a tool length sensor ("start the job over": the offset is the connector's and a restart cannot assume it) and for a
-line inside a change. S7-C6's "snap back to the first line of the change" is not built (a plan has no first line).
+(4) **A restart into a planned job** carries the plan and needs a homed machine; it is refused with words for a line
+inside a change. A job with a tool length sensor was refused as well ("start the job over") until slice 3 of
+`specs/x0k2-continue-job`: the connector now stores the length with the stop and writes it back at Start (adrs X7). S7-C6's "snap back to the first line of the change" is not built (a plan has no first line).
 The restart's own line rule already refuses every line after a `G53` ("Cannot rebuild the state before line n: G53"),
 so a restart after the first change is not offered whatever the plan.
 (6) **Probe failure unlocks at once.** On `ALARM:4`/`5` or an `error:` on a measuring line the connector parks the
@@ -4477,3 +4496,23 @@ socket is down is dropped. `config.g` is read back after the rename and compared
   not (implementer check of c2/c3). Not investigated: a fetch answered before the reconnect may still be delivered.
   Safe: the document is complete, only kept against the user's Cancel. Next step: reproduce in the editor-wasm test net
   and drop records of a cancelled stream.
+
+## What x0k2 slices 2 to 8 and cac8 slice 3 leave (`specs/x0k2-continue-job`, `specs/cac8-machine-follows-the-controller`, architect 2026-12-24)
+
+Slice 6 wrote these rows on 2026-12-23. They moved here from the end of the file on 2026-12-24. The row on the turn
+direction word is gone: the closing round reads the word through the page's origin corner (adrs notes of 2026-12-24).
+- **The travel check sees an `R` arc only at its end points** (x0k2 slice 6). A turned arc may leave the travel between
+  them without a refusal. Next step: add the arc's extremes from `R` to `turn::reach`.
+- **Bare `f64` in the turn module's public signatures** (`Turn::vector`, `Rigid::point`, `TextMap::point`, `Turn::new`;
+  also `entry_plan`, `workpiece`, `MarkSpan.centres`). The map works on work and machine XY pairs of both frames. Next step:
+  newtype the two frames when a second user needs them.
+- **The head ring while a frame runs is not drawn through the inverse map (X37, 2026-12-24).** This is display only, and no
+  line is sent. During a turned continue, the Frame row traces the page's unturned box, and the ring follows `headPlace`. Next
+  step: frame the moved remainder (its reach), then draw the ring through `throughInverse` as the Jog tab does.
+- **Sizes over CLAUDE.md §5 kept on this branch (2026-12-24).** Each one is justified in the PR.
+  - `machine/list.rs` (540 lines) is the list's message arms plus the held-job promotion.
+  - `admin_log.rs` (537) is one writer of one line format.
+  - `JobList.tsx` (532) grew by 6 lines.
+  - Next step: a `refactorer` chore moves `list.rs`'s waiting-transfer functions (`submit_waiting` to `abandon`) into
+    `list_transfer.rs`, and the `continue-job` words of `admin_log.rs` (`confirmed_words`, `mm`) into
+    `admin_log/continue_words.rs`.

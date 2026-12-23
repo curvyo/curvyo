@@ -1,6 +1,6 @@
 # Open machine connector: machine knowledge moves into the connector, and other programs can use it
 
-Status: Draft (concept epic, 2026-12-14; not buildable as a whole. Only slice A's database repository and its first entries may start before PR #685 merges; everything in a crate, including slice A's loader, copy and sync in `connector-core`, only after it. Fragen ez1f, hp73, 438y, y7ax, 5tsb, zys6 answered by the customer 2026-12-14; ADRs 72h7, 5wxg, e7py. The concept was accepted by the customer on 2026-12-14 with the approval of PR #690. Slice A's database repository exists: 52 entries (19 placeholders), variants, LightBurn import and export, downloads on https://curvyo.org/machines/; tag `v1` is still open.)
+Status: Draft (concept epic, 2026-12-14; not buildable as a whole. Only slice A's database repository and its first entries may start before PR #685 merges; everything in a crate, including slice A's loader, copy and sync in `connector-core`, only after it. Fragen ez1f, hp73, 438y, y7ax, 5tsb, zys6 answered by the customer 2026-12-14; ADRs 72h7, 5wxg, e7py. The concept was accepted by the customer on 2026-12-14 with the approval of PR #690. Slice A's database repository exists: 53 entries (19 placeholders), variants, LightBurn import and export, downloads on https://curvyo.org/machines/; tag `v1` is still open.)
 Priority: Should
 Origin: Customer (the direction, 2026-12-14); the concept below accepted by the customer 2026-12-14 (PR #690); a slice's details stay **(Proposal)** until that slice is Ready
 
@@ -351,3 +351,5 @@ sync), [e7py](../../docs/adr/e7py-open-connector-protocol.md) (open protocol). S
 (E), controller kind extension (H). Per-feature notes: [adrs.md](adrs.md).
 External: https://github.com/barebaric/rayforge (MIT), https://github.com/curvyo/connector, https://github.com/curvyo/machine-database, https://github.com/curvyo/machine-simulations.
 PR: #690 (concept).
+
+Relation (2026-12-22): `specs/cac8-machine-follows-the-controller` slice 3 (Ready) builds this epic's slice A on the app side (vendored copy with `PIN`, loader, picker; criteria A-1 app half, A-2, A-3, A-4, A-5, A-8 are carried there as its criteria 29, 30, 17, 18, 31, 32) before the rest of this epic; A-6 and A-7 (release sync with the connector) stay here. Open there: Frage sd6m (pin to tag `v1` or to main's commit; default main's commit until the tag exists).
