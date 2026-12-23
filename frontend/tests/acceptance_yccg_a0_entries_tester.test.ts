@@ -237,7 +237,7 @@ test("c126 room probe: plain addresses get no socket and the probe is never aske
   const sent: string[] = [];
   const result = roomProbe.runRoomProbe(
     WSS,
-    { first_frame: () => new Uint8Array([1]), receive() {}, take_frame: () => undefined, closed() {}, verdict: () => "" },
+    { first_frame: () => new Uint8Array([1]), receive() {}, take_frame: () => undefined, take_restart: () => false, closed() {}, verdict: () => "" },
     relay.openChecked,
     new AbortController().signal,
     { set: (cb: () => void) => setTimeout(cb, 5), clear() {} },

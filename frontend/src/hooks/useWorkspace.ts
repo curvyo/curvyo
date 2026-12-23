@@ -107,7 +107,7 @@ export interface WorkspaceApi {
   openAt: (path: readonly string[], refocus: () => void) => void;
   /** Browser: opens the document `path` of the stored workspace `id` (that workspace becomes the
    * open one) behind the unsaved-changes check (Open source, `specs/0137` criterion 7); resolves
-   * false when the workspace or document is gone. */
+   * false when the workspace or document is gone. An empty `path` opens it with no document. */
   openStored: (id: string, path: readonly string[]) => Promise<boolean>;
   startNaming: (naming: WorkspaceNaming) => void;
   /** Commits the name field; the refusal shown in the field, or empty once done. */
@@ -138,7 +138,8 @@ export interface WorkspaceApi {
   /** Restore of a Deleted row, Add to workspace of a row outside it, Download again. */
   restore: (row: DeletedRow) => void;
   addToWorkspace: (path: readonly string[]) => void;
-  downloadAgain: () => void;
+  /** Download again: the room again, or with `path` that stuck document's stream (c2 20.8). */
+  downloadAgain: (path?: readonly string[]) => void;
   /** The shared tree's side (`useSharedTree`) registers here; `null` when it ends. */
   setShared: (shared: SharedTreeHooks | null) => void;
   /** The rows' states of a shared workspace (`WasmWorkspace.set_shared_states`). */
@@ -180,7 +181,7 @@ export interface SharedTreeHooks {
   apply: (op: WorkspaceOp, bytes: Uint8Array | undefined, run: (bytes?: Uint8Array) => Promise<unknown>) => Promise<string | null> | null;
   restore: (row: DeletedRow) => void;
   addToWorkspace: (path: readonly string[]) => void;
-  downloadAgain: () => void;
+  downloadAgain: (path?: readonly string[]) => void;
 }
 
 /** One entry of the host's scan. */
@@ -649,7 +650,9 @@ export function useWorkspace(editor: EditorSession, project: ProjectApi): Worksp
         setOpenId(place.id);
         // A row press opens the workspace's most recently changed document (ux-notes 18.3, c1
         // UX pass 5 N19): never an empty project under the workspace's header.
-        const path = place.path ?? documentToOpen(answer.entries as ScannedEntryData[]);
+        // An empty path opens the workspace with no document: a Recent press whose document is
+        // not in this browser receives it in its row (`specs/yccg-cloud` ux-notes 21.3).
+        const path = place.path?.length === 0 ? null : (place.path ?? documentToOpen(answer.entries as ScannedEntryData[]));
         if (path === null) {
           return { opened: { id: place.id, path: null }, released };
         }
@@ -986,7 +989,7 @@ export function useWorkspace(editor: EditorSession, project: ProjectApi): Worksp
     deleted,
     restore: (row: DeletedRow) => sharedRef.current?.restore(row),
     addToWorkspace: (path: readonly string[]) => sharedRef.current?.addToWorkspace(path),
-    downloadAgain: () => sharedRef.current?.downloadAgain(),
+    downloadAgain: (path?: readonly string[]) => sharedRef.current?.downloadAgain(path),
     setShared: (shared: SharedTreeHooks | null) => {
       sharedRef.current = shared;
     },

@@ -12,6 +12,10 @@ import { relaySocketFor } from "@/lib/relaySocket";
 import { SyncTransport } from "@/lib/syncTransport";
 import { type SweepFiles, sweepUnsent, writeStoredMarks } from "@/lib/unsentSweep";
 import { WorkspaceHolders } from "@/lib/workspaceHolder";
+import { linkSync } from "@/lib/linkSync";
+import { SNAPSHOT_RETRY_MS, type SnapshotEntry, snapshotFiles } from "@/lib/snapshotFiles";
+import { keptHere, startInMode } from "@/lib/subsetStart";
+import { heldStreamsOf, setLinkedWorkspaces } from "@/platform/browserStreams";
 import { detachWorkspaceLink, endWorkspaceLink } from "@/lib/workspaceLink";
 import { reportWritten } from "@/lib/writtenReport";
 import { invoke, isTauri } from "@/platform/host";
@@ -178,6 +182,9 @@ export function backgroundWorkspaces(): ReadonlyMap<string, BackgroundWorkspace>
   return holders.runners;
 }
 
+// Eviction never plans a document of a workspace whose runner lives (architect review 3 M2).
+setLinkedWorkspaces(() => holders.runners.keys());
+
 /** Starts `id` from its marker (it is on this device already): `null` when it cannot. */
 export function resumeBackground(id: string, name: string, label: string, host: BackgroundHost): Promise<BackgroundWorkspace | null> {
   return holders.start(id, async () => {
@@ -223,6 +230,8 @@ export function arriveBackground(
     if (!keys) {
       return null;
     }
+    // A browser that does not keep the workspace joins in subset mode (`specs/yccg-cloud` 20.13 A2).
+    const held = isTauri ? null : await heldStreamsOf(id).catch(() => null);
     await wasmReady();
     const session = new WasmSession(mintPeerId());
     const started = session.join_synced_workspace(
@@ -239,9 +248,20 @@ export function arriveBackground(
       session.free();
       return null;
     }
+    startInMode(session, { browser: !isTauri, kept: keptHere.has(id) }, held ?? { untagged: 0, streams: [] });
     return new BackgroundWorkspace(id, name, session, host, true);
   };
   return holders.start(id, join, forEditor);
+}
+
+/** The workspaces whose list a browser fetches for an opening (a press on its row): their
+ * background link stays until the editor claims it. */
+export const listFetches = new Set<string>();
+
+/** Fetches the list of workspace `id` for an opening (browser, 20.2): its join runs in the
+ * background in subset mode until the editor claims it. */
+export function arriveForList(id: string, name: string, server: string, label: string): Promise<BackgroundWorkspace | null> {
+  return arriveBackground(id, name, server, label, defaultHost);
 }
 
 /** Runs `session`, which shares `id` from a folder that is not open (Sync these): its files are
@@ -273,6 +293,8 @@ export class BackgroundWorkspace {
   private scanAt = 0;
   private scanning = false;
   private building = false;
+  /** A refused snapshot build (a listed file missing) tries again from this time (Unix ms). */
+  private snapshotRetryAt = 0;
   private sweeping = false;
   private stopped = false;
   private index = "";
@@ -287,6 +309,8 @@ export class BackgroundWorkspace {
     this.joining = joining;
     this.transport = new SyncTransport(relaySocketFor, undefined, () => !this.stopped, prepareSession, sessionWatch);
     this.transport.attach(session);
+    // The stored "room is tagged" goes in before the first push (should 7).
+    void linkSync.start(session, id, () => !this.stopped).then(() => this.transport.drain());
     this.transport.drain();
   }
 
@@ -351,6 +375,11 @@ export class BackgroundWorkspace {
       return;
     }
     this.collectWrites();
+    if (!this.joining) {
+      linkSync.pump(this.session, this.id, (write) => {
+        this.chain = this.chain.then(write);
+      });
+    }
     if (this.givingUp()) {
       // The editor opened the workspace and takes the link: only the join ends here, and the
       // cursor goes into the marker with the hand-over.
@@ -358,7 +387,7 @@ export class BackgroundWorkspace {
     }
     this.feedWriter();
     this.sweep();
-    if (!this.building && this.session.workspace_snapshot_ready() >= 0) {
+    if (!this.building && Date.now() >= this.snapshotRetryAt && this.session.workspace_snapshot_ready() >= 0) {
       void this.buildSnapshot();
     }
     if (!this.joining && now - this.markerAt >= MARKER_MS) {
@@ -676,13 +705,13 @@ export class BackgroundWorkspace {
     this.building = true;
     try {
       const wanted = this.session.workspace_snapshot_documents_json();
-      const files: [string, Uint8Array][] = [];
-      for (const entry of JSON.parse(wanted) as { document: string; path?: string[] }[]) {
-        const place: DocumentPlace = entry.path ? { kind: "file", path: entry.path } : { kind: "deleted" };
-        const bytes = await this.read(place, entry.document);
-        if (bytes) {
-          files.push([entry.document, bytes]);
-        }
+      const files = await snapshotFiles(JSON.parse(wanted) as SnapshotEntry[], (entry) =>
+        this.read(entry.path ? { kind: "file", path: entry.path } : { kind: "deleted" }, entry.document),
+      );
+      if (!files) {
+        // A listed file is missing: no snapshot, which would drop that document (must 3).
+        this.snapshotRetryAt = Date.now() + SNAPSHOT_RETRY_MS;
+        return;
       }
       if (this.stopped || this.session.workspace_snapshot_ready() < 0 || this.session.workspace_snapshot_documents_json() !== wanted) {
         return;

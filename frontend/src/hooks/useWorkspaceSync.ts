@@ -32,6 +32,9 @@ import { openTarget } from "@/lib/openTarget";
 import { relayCredentials } from "@/lib/relayCredentialState";
 import { parseEnded } from "@/lib/endedRecord";
 import { STALL_MS } from "@/lib/stallWatch";
+import { linkSync } from "@/lib/linkSync";
+import { keptHere, startInMode } from "@/lib/subsetStart";
+import { heldStreamsOf } from "@/platform/browserStreams";
 import { linkAction, markerIncomplete, markerRoomOf, serial, settled } from "@/lib/workspaceResume";
 import { adoptOpenDocument, commitShare, prepareShare, toHex } from "@/lib/workspaceShare";
 import type { WorkspaceAnswer } from "@/lib/workspaceRows";
@@ -294,6 +297,8 @@ export function useWorkspaceSync(
       return false;
     }
     const keys = await refs.current.collab.deviceKeys(room, () => void resumeSerial.current?.());
+    // A browser resumes a workspace it does not keep in subset mode from its stored cursors.
+    const held = isTauri ? null : await heldStreamsOf(id).catch(() => null);
     const current = await settled(getSession, wait);
     if (!keys) {
       return true;
@@ -316,6 +321,9 @@ export function useWorkspaceSync(
       random(32),
       Date.now(),
     );
+    startInMode(current, { browser: !isTauri, kept: keptHere.has(id) }, held ?? { untagged: 0, streams: [] });
+    // The stored "room is tagged" goes in before the first push (should 7).
+    await linkSync.start(current, id, () => getSession() === current && current.has_workspace_link());
     refs.current.collab.drive(current);
     await catchUpOpenFile(current);
     return true;
@@ -486,6 +494,10 @@ export function useWorkspaceSync(
         writeJoined(writes);
       }
       pumpWriter(session);
+      // The room's tagged fact and (browser) the stored cursors follow the files they cover.
+      linkSync.pump(session, session.workspace_id_hex(), (write) => {
+        writingRef.current = writingRef.current.then(write);
+      });
       const now = Date.now();
       if (sharingRef.current || joiningRef.current || now - lastMarkerRef.current < MARKER_MS) {
         return;

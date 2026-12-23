@@ -4,11 +4,16 @@
 
 import type { RelaySocket } from "@/lib/openRelaySocket";
 
+/** The socket an opened `RelaySocket` carries. */
+type Socket = Extract<RelaySocket, { ok: true }>["socket"];
+
 /** The parts of `WasmRoomProbe` the carrier uses. */
 export interface ProbeLike {
   first_frame(): Uint8Array;
   receive(bytes: Uint8Array): void;
   take_frame(): Uint8Array | undefined;
+  /** True once when a relay older than protocol 5 refused the first `Hello`: a new socket. */
+  take_restart(): boolean;
   closed(): void;
   verdict(): string;
 }
@@ -53,14 +58,19 @@ export function runRoomProbe(
       resolve("cancelled");
       return;
     }
-    const opened = open(address);
-    if (!opened.ok) {
-      resolve("refused");
-      return;
-    }
-    const socket = opened.socket;
-    socket.binaryType = "arraybuffer";
     let done = false;
+    let socket: Socket | null = null;
+    const detach = (old: Socket) => {
+      old.onopen = null;
+      old.onmessage = null;
+      old.onclose = null;
+      old.onerror = null;
+      try {
+        old.close(1000);
+      } catch {
+        // Already closed.
+      }
+    };
     const finish = (result: ProbeResult) => {
       if (done) {
         return;
@@ -68,14 +78,8 @@ export function runRoomProbe(
       done = true;
       timers.clear(timer);
       signal?.removeEventListener("abort", onAbort);
-      socket.onopen = null;
-      socket.onmessage = null;
-      socket.onclose = null;
-      socket.onerror = null;
-      try {
-        socket.close(1000);
-      } catch {
-        // Already closed.
+      if (socket) {
+        detach(socket);
       }
       resolve(result);
     };
@@ -88,36 +92,56 @@ export function runRoomProbe(
       return false;
     };
     const onAbort = () => finish("cancelled");
-    signal?.addEventListener("abort", onAbort);
+    // Opens a socket and carries the probe over it; again when the probe asks for a new one.
+    const connect = (): boolean => {
+      const opened = open(address);
+      if (!opened.ok) {
+        finish("refused");
+        return false;
+      }
+      const current = opened.socket;
+      socket = current;
+      current.binaryType = "arraybuffer";
+      let socketOpened = false;
+      current.onopen = () => {
+        socketOpened = true;
+        current.send(probe.first_frame() as BufferSource);
+      };
+      current.onmessage = (event) => {
+        if (!(event.data instanceof ArrayBuffer)) {
+          return;
+        }
+        probe.receive(new Uint8Array(event.data));
+        if (probe.take_restart()) {
+          detach(current);
+          connect();
+          return;
+        }
+        for (let frame = probe.take_frame(); frame; frame = probe.take_frame()) {
+          current.send(frame as BufferSource);
+        }
+        decided();
+      };
+      const lost = () => {
+        // A socket that never opened (no name, no route, a refused TLS handshake) says nothing
+        // about the server: it is unreachable, not "not a Curvyo server" (ux-notes 3.3).
+        if (!socketOpened) {
+          finish("unanswered");
+          return;
+        }
+        probe.closed();
+        if (!decided()) {
+          finish("unanswered");
+        }
+      };
+      current.onclose = lost;
+      current.onerror = lost;
+      return true;
+    };
     const timer = timers.set(() => finish("timed-out"), limitMs);
-    let socketOpened = false;
-    socket.onopen = () => {
-      socketOpened = true;
-      socket.send(probe.first_frame() as BufferSource);
-    };
-    socket.onmessage = (event) => {
-      if (!(event.data instanceof ArrayBuffer)) {
-        return;
-      }
-      probe.receive(new Uint8Array(event.data));
-      for (let frame = probe.take_frame(); frame; frame = probe.take_frame()) {
-        socket.send(frame as BufferSource);
-      }
-      decided();
-    };
-    const lost = () => {
-      // A socket that never opened (no name, no route, a refused TLS handshake) says nothing about
-      // the server: it is unreachable, not "not a Curvyo server" (ux-notes 3.3).
-      if (!socketOpened) {
-        finish("unanswered");
-        return;
-      }
-      probe.closed();
-      if (!decided()) {
-        finish("unanswered");
-      }
-    };
-    socket.onclose = lost;
-    socket.onerror = lost;
+    signal?.addEventListener("abort", onAbort);
+    if (!connect()) {
+      timers.clear(timer);
+    }
   });
 }

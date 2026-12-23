@@ -403,6 +403,7 @@ export function ShareTab({ account, link, startOver, startHere, collab, onReturn
           backup={backup}
           restoreWhere={restoreWhere}
           startFirst={startHere?.first ?? ""}
+          otherSite={!desktop && collab.cloud.kind !== "cloud"}
           leaveDescription={linkButtonShown(link?.state.alert ?? null) ? "" : accountTexts().leaveAfterFoundingLost}
           sessionNeeded={sessionNeeded({
             login: account?.view?.login,

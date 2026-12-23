@@ -1,4 +1,7 @@
 import { readPages } from "@/lib/pages";
+import { blobThumbnail } from "@/lib/cloudThumbnails";
+import { shrinkThumbnail } from "@/lib/pageThumbnail";
+import { thumbnail_fits_blob } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { ownMachines } from "@/lib/addPagePlus";
 import { RAIL_FREE_LEFT_PX } from "@/lib/guideText";
 import { usePlaceOn } from "@/hooks/usePlaceOn";
@@ -268,11 +271,11 @@ function Editor() {
   };
   const recoveryRef = useRef<RecoveryApi | null>(null);
   const localJob = useLocalJob();
-  const savedRef = useRef<(bytes: Uint8Array) => void>(() => undefined);
+  const savedRef = useRef<(bytes: Uint8Array, thumbnail: Uint8Array | null) => void>(() => undefined);
   const discardedRef = useRef<() => Promise<void> | void>(() => undefined);
   const project = useProject({
     editor,
-    onSaved: (bytes) => savedRef.current(bytes),
+    onSaved: (bytes, thumbnail) => savedRef.current(bytes, thumbnail),
     afterDiscard: () => discardedRef.current(),
     localJob,
     panelOpen,
@@ -395,13 +398,17 @@ function Editor() {
   // and this device's summary into the devices list at once (`specs/yccg-cloud` c1, answer A2).
   useEffect(() => {
     discardedRef.current = workspace.reopenDiscarded;
-    savedRef.current = () => {
-      const session = editor.getSession();
-      // The size is the one the save packed, without this device's previews (c1 UX pass 5, N23).
-      if (!session || !session.workspace_record_save(Date.now())) {
-        return;
-      }
-      devices.cloud.writeSummary(session.workspace_id_hex(), session.workspace_summary_json());
+    savedRef.current = (_bytes, thumbnail) => {
+      // The thumbnail's sealed blob, the container's own or its 80 x 56 drawing (c2 criterion 46).
+      const now = Date.now();
+      void blobThumbnail(thumbnail, thumbnail_fits_blob, shrinkThumbnail).then((png) => {
+        const session = editor.getSession();
+        // The size is the one the save packed, without this device's previews (c1 UX pass 5, N23).
+        if (!session || !session.workspace_record_save(now, png ?? undefined)) {
+          return;
+        }
+        devices.cloud.writeSummary(session.workspace_id_hex(), session.workspace_summary_json());
+      });
     };
   });
   // Roles, leave, add back and the notices (`specs/0097-membership-lifecycle`).

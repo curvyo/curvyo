@@ -7,9 +7,11 @@ import { type MutableRefObject, useCallback, useEffect, useRef } from "react";
 
 import type { ProjectApi } from "@/hooks/useProject";
 import type { SharedTreeHooks, WorkspaceApi } from "@/hooks/useWorkspace";
-import { type DeletedRow, type DiskStep, type SharedScan, parseDeleted, parseDiskPlan, sharedStates, trashChoice } from "@/lib/sharedTree";
+import { type DeletedRow, type DiskStep, type SharedScan, parseDeleted, parseDiskPlan, parseStuck, sharedStates, trashChoice } from "@/lib/sharedTree";
 import { SCAN_MS, type WorkspaceOp, fileNameOf } from "@/lib/workspaceRows";
+import { awayRows } from "@/lib/awayRows";
 import { openTarget } from "@/lib/openTarget";
+import { isTauri } from "@/platform/host";
 import { invoke } from "@/platform/host";
 import {
   type WasmSession,
@@ -32,6 +34,19 @@ function toHex(bytes: Uint8Array): string {
 /** The local time's offset east of UTC, minutes. */
 function offsetMinutes(): number {
   return -new Date().getTimezoneOffset();
+}
+
+/** What the rows show beside the plan (`specs/yccg-cloud` 20.3): offline while the link is not
+ * connected or the cloud refused this device; a browser names the rows here. */
+function rowFacts(session: WasmSession): { offline: boolean; onDevice: boolean; stuck: string[][] } {
+  let state = "";
+  try {
+    state = (JSON.parse(session.share_view_json()) as { state?: string }).state ?? "";
+  } catch {
+    state = "";
+  }
+  const offline = state === "not-connected" || state === "offline" || session.cloud_access_kind() !== "";
+  return { offline, onDevice: !isTauri, stuck: parseStuck(session.workspace_stuck_paths_json()) };
 }
 
 /** The session when it carries a shared workspace that has finished joining. */
@@ -168,7 +183,8 @@ export function useSharedTree(
       indexRef.current = index;
       await invoke("write_workspace_index", { documents: plan.settled }).catch(() => undefined);
     }
-    ws.setSharedStates(sharedStates(plan, receiving));
+    awayRows.set(current.workspace_id_hex(), plan.away);
+    ws.setSharedStates(sharedStates(plan, receiving, rowFacts(current)));
     const deleted = current.workspace_deleted_json(Date.now(), offsetMinutes());
     if (deleted !== deletedRef.current) {
       deletedRef.current = deleted;
@@ -292,9 +308,16 @@ export function useSharedTree(
     [edit, getSession, runTick],
   );
 
-  const downloadAgain = useCallback(() => {
-    sharedSession(getSession)?.workspace_download_again();
-  }, [getSession]);
+  const downloadAgain = useCallback(
+    (path?: readonly string[]) => {
+      const session = sharedSession(getSession);
+      // A stuck document reads its own stream again; a missing one the room (0095 criterion 41).
+      if (!path || !session?.workspace_get_again(JSON.stringify(path))) {
+        session?.workspace_download_again();
+      }
+    },
+    [getSession],
+  );
 
   useEffect(() => {
     const hooks: SharedTreeHooks = { apply, restore, addToWorkspace, downloadAgain };

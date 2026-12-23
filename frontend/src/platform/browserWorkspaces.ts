@@ -4,15 +4,19 @@
 // key-value store: entries (folders and documents) under `<id>|e|<path>`, the marker's share files
 // under `<id>|m|<name>`, kept copies of deleted documents under `<id>|d|<document>`, the index
 // under `<id>|i`, the workspaces' names under `w|<id>`, and a room to delete at the next start
-// under `p|<id>` (a New workspace whose Cancel could not delete its room). Paths are arrays of
-// names as on the desktop; nothing here interprets a document.
+// under `p|<id>` (a New workspace whose Cancel could not delete its room); store version 2's keys
+// are `lib/workspaceStore.ts`'s. Paths are arrays of names as on the desktop; nothing here
+// interprets a document.
 
 import { deletionKey, recordsOf } from "@/lib/workspaceRecords";
 import { foreignMarker, markerRoomOf } from "@/lib/workspaceResume";
-import { container_share_members } from "@/wasm-bindings/curvyo_editor_wasm.js";
+import { container_share_members, container_unacknowledged } from "@/wasm-bindings/curvyo_editor_wasm.js";
+import { allKeys, below, get, put, putQuietly, remove, writeAll } from "@/platform/workspaceDb";
+import { storeKey } from "@/lib/workspaceStore";
+import { GrowthEviction } from "@/lib/growthEviction";
+import { documentAt, evictWithinCap } from "@/platform/browserStreams";
 
-const DATABASE = "curvyo-workspaces";
-const FILES = "files";
+export { StorageFull, onStorageFull } from "@/platform/workspaceDb";
 
 /** One entry of a workspace as stored. */
 interface StoredEntry {
@@ -27,123 +31,19 @@ interface StoredWorkspace {
   name: string;
 }
 
-/** What a full store answers: the browser's numbers for the alert (criterion 37). */
-export class StorageFull extends Error {
-  constructor() {
-    super("full");
-  }
-}
-
-let database: Promise<IDBDatabase> | null = null;
 /** The workspace open in the editor, by id. */
 let openId: string | null = null;
 /** The workspace document open in the editor, for Save. */
 let openDocument: string[] | null = null;
-const fullListeners = new Set<(name: string) => void>();
-
-/** Calls `listener` with a document's name when the browser refused to store it. */
-export function onStorageFull(listener: (name: string) => void): () => void {
-  fullListeners.add(listener);
-  return () => fullListeners.delete(listener);
-}
-
-function request<T>(req: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error("indexeddb"));
-  });
-}
-
-function db(): Promise<IDBDatabase> {
-  database ??= (() => {
-    const open = indexedDB.open(DATABASE, 1);
-    open.onupgradeneeded = () => {
-      open.result.createObjectStore(FILES);
-    };
-    return request(open);
-  })();
-  return database;
-}
-
-async function get<T>(key: string): Promise<T | undefined> {
-  const store = (await db()).transaction(FILES).objectStore(FILES);
-  return request(store.get(key) as IDBRequest<T | undefined>);
-}
-
-/** Resolves once `tx` committed; a refused write (also a quota abort) rejects. */
-function committed(tx: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve();
-    tx.onabort = () => reject(tx.error ?? new Error("aborted"));
-    tx.onerror = () => reject(tx.error ?? new Error("indexeddb"));
-  });
-}
-
-function isQuota(error: unknown): boolean {
-  return (error instanceof DOMException || error instanceof Error) && error.name === "QuotaExceededError";
-}
-
-async function put(key: string, value: unknown, name = ""): Promise<void> {
-  const tx = (await db()).transaction(FILES, "readwrite");
-  const done = committed(tx);
-  try {
-    tx.objectStore(FILES).put(value, key);
-    await done;
-  } catch (error) {
-    if (isQuota(error)) {
-      for (const listener of fullListeners) {
-        listener(name);
-      }
-      throw new StorageFull();
-    }
-    throw error;
-  }
-}
-
-/** Writes `puts` and removes `deletes` in one transaction: all of it or none (a reload or a closed
- * tab between two writes never leaves a marker torn, `specs/yccg-cloud` c1 fix round 7). */
-async function writeAll(puts: [string, unknown][], deletes: string[]): Promise<void> {
-  const tx = (await db()).transaction(FILES, "readwrite");
-  const done = committed(tx);
-  try {
-    const store = tx.objectStore(FILES);
-    for (const [key, value] of puts) {
-      store.put(value, key);
-    }
-    for (const key of deletes) {
-      store.delete(key);
-    }
-    await done;
-  } catch (error) {
-    if (isQuota(error)) {
-      for (const listener of fullListeners) {
-        listener("");
-      }
-      throw new StorageFull();
-    }
-    throw error;
-  }
-}
-
-async function remove(key: string): Promise<void> {
-  const tx = (await db()).transaction(FILES, "readwrite");
-  const done = committed(tx);
-  tx.objectStore(FILES).delete(key);
-  await done;
-}
-
-/** Every key and value under `prefix`. */
-async function below<T>(prefix: string): Promise<[string, T][]> {
-  const store = (await db()).transaction(FILES).objectStore(FILES);
-  const range = IDBKeyRange.bound(prefix, `${prefix}￿`);
-  const [keys, values] = await Promise.all([
-    request(store.getAllKeys(range)),
-    request(store.getAll(range) as IDBRequest<T[]>),
-  ]);
-  return keys.map((key, index) => [String(key), values[index] as T]);
-}
 
 const entryKey = (id: string, path: readonly string[]) => `${id}|e|${path.join("/")}`;
+
+/** A document write that grows the store runs the eviction within the cap again (criterion 52 a,
+ * c2 fault 1 d), never touching the open workspace (`evictWithinCap`). */
+const growth = new GrowthEviction(async () => {
+  const open = openId ? { workspace: openId, document: openDocument ? await documentAt(openId, openDocument) : "" } : null;
+  await evictWithinCap(open, container_unacknowledged);
+});
 
 function workspaceOf(args?: Record<string, unknown>): string {
   const id = typeof args?.workspace === "string" ? args.workspace : openId;
@@ -192,6 +92,7 @@ async function applyOp(id: string, op: { kind: string; path?: string[]; from?: s
           ? { kind: "folder", path, modified: now() }
           : { kind: "document", path, bytes: bytes ?? new Uint8Array(), modified: now() };
       await put(entryKey(id, path), entry, path[path.length - 1] ?? "");
+      growth.grew(0, entry.bytes?.byteLength ?? 0);
       return;
     }
     case "move": {
@@ -241,10 +142,12 @@ async function readDocument(id: string, path: readonly string[]): Promise<ArrayB
 }
 
 async function writeDocument(id: string, path: string[], bytes: Uint8Array): Promise<void> {
-  if (!(await get<StoredEntry>(entryKey(id, path)))) {
+  const before = await get<StoredEntry>(entryKey(id, path));
+  if (!before) {
     throw "not-found";
   }
   await put(entryKey(id, path), { kind: "document", path, bytes, modified: now() }, path[path.length - 1] ?? "");
+  growth.grew(before.bytes?.byteLength ?? 0, bytes.byteLength);
 }
 
 function bytesArg(args?: Record<string, unknown>): Uint8Array {
@@ -255,20 +158,11 @@ function bytesArg(args?: Record<string, unknown>): Uint8Array {
 /** Removes every record of workspace `id` (`recordsOf`); with `keep` its marker's share files
  * stay and `p|<id>` marks the room for deletion at the next start. */
 async function forget(id: string, keep: { name: string } | null): Promise<void> {
-  const store = (await db()).transaction(FILES).objectStore(FILES);
-  const keys = (await request(store.getAllKeys())).map(String);
-  const tx = (await db()).transaction(FILES, "readwrite");
-  const done = committed(tx);
-  const files = tx.objectStore(FILES);
-  for (const key of recordsOf(keys, id, keep !== null)) {
-    files.delete(key);
-  }
-  if (keep) {
-    files.put({ id, name: keep.name }, deletionKey(id));
-  } else {
-    files.delete(deletionKey(id));
-  }
-  await done;
+  const keys = await allKeys();
+  await writeAll(keep ? [[deletionKey(id), { id, name: keep.name }]] : [], [
+    ...recordsOf(keys, id, keep !== null),
+    ...(keep ? [] : [deletionKey(id)]),
+  ]);
 }
 
 /** The marker's three share files of `id`, `null` when it is not shared. */
@@ -352,9 +246,17 @@ export const browserWorkspaceCommands: Record<string, (args?: Record<string, unk
     const id = workspaceOf(args);
     await writeAll(
       [],
-      ["share.json", "keyring.log", "list.loro", "share.ended.json"].map((name) => `${id}|m|${name}`),
+      [
+        ...["share.json", "keyring.log", "list.loro", "share.ended.json"].map((name) => `${id}|m|${name}`),
+        // The end of the share forgets that its room was tagged: a later share is another room.
+        storeKey.tagged(id),
+      ],
     );
   },
+  // Whether the room is known to be tagged (`specs/yccg-cloud` c2, should 7): local sync state,
+  // absent means unknown (the desktop's marker file `room-tagged`).
+  workspace_room_tagged: async (args) => (await get<boolean>(storeKey.tagged(workspaceOf(args)))) === true,
+  mark_workspace_room_tagged: (args) => put(storeKey.tagged(workspaceOf(args)), true),
   // `specs/0097` criteria 15 and 20: the record replaces the share files, the list stays.
   workspace_marker_ended: async (args) => {
     const id = workspaceOf(args);
@@ -532,14 +434,7 @@ export async function libraryIndexText(): Promise<string> {
 export async function writeLibraryIndexText(text: string): Promise<void> {
   // Not `put`: a full store must not raise the storage-full alert for a cache, which holds no
   // work and is rebuilt next time (ADR 0084 decision 10).
-  try {
-    const tx = (await db()).transaction(FILES, "readwrite");
-    const done = committed(tx);
-    tx.objectStore(FILES).put(text, LIBRARY_INDEX_KEY);
-    await done;
-  } catch {
-    // A cache that cannot be kept is rebuilt next time.
-  }
+  await putQuietly(LIBRARY_INDEX_KEY, text);
 }
 
 /** The open workspace document of this tab, `[workspace id, path]`, or null. */

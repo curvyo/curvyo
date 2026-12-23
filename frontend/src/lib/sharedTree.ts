@@ -2,6 +2,7 @@
 // host's scan and the session's disk plan carry, and the small rules the page applies when it
 // runs the plan's steps. Pure, so `tests/sharedTree.test.ts` covers it; the plan is Rust's.
 
+import { type AwayDocument, parseAway } from "./awayRows.ts";
 import { samePath } from "./workspaceRows.ts";
 
 /** The host's scan of a shared workspace (`scan_shared_workspace`). */
@@ -28,6 +29,26 @@ export interface DiskPlan {
   outside: string[][];
   blocked: string[][];
   settled: { document: string; path: string[] }[];
+  /** Subset mode: listed documents that are not on this device (`specs/yccg-cloud` 20.2). */
+  away: AwayDocument[];
+  /** The list's time (unix ms) of each document here: a browser's row shows it (c2 fault 1 a). */
+  times: ListTime[];
+}
+
+/** One document's time as the list holds it. */
+export interface ListTime {
+  path: string[];
+  modified: number;
+}
+
+function parseTimes(value: unknown): ListTime[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.filter(
+    (t): t is ListTime =>
+      Array.isArray(t?.path) && t.path.every((p: unknown) => typeof p === "string") && typeof t?.modified === "number",
+  );
 }
 
 /** Reads the session's plan; empty or unreadable text is no plan (no shared workspace). */
@@ -43,6 +64,8 @@ export function parseDiskPlan(json: string): DiskPlan | null {
       outside: value.outside ?? [],
       blocked: value.blocked ?? [],
       settled: value.settled ?? [],
+      away: parseAway((value as { away?: unknown }).away),
+      times: parseTimes((value as { times?: unknown }).times),
     };
   } catch {
     return null;
@@ -95,10 +118,44 @@ export function parseDeleted(json: string): DeletedRow[] {
   }
 }
 
+/** What the rows show beside the plan (`specs/yccg-cloud` 20.3, 20.8): the room cannot be
+ * reached, a browser names the rows here, the documents stuck for good. */
+export interface RowFacts {
+  offline: boolean;
+  onDevice: boolean;
+  stuck: string[][];
+}
+
+/** The session's stuck documents (`workspace_stuck_paths_json`); anything malformed is none. */
+export function parseStuck(json: string): string[][] {
+  try {
+    const value: unknown = JSON.parse(json);
+    return Array.isArray(value)
+      ? value.filter((p): p is string[] => Array.isArray(p) && p.every((part: unknown) => typeof part === "string"))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+const NO_FACTS: RowFacts = { offline: false, onDevice: false, stuck: [] };
+
 /** The row states the tree shows for a plan (`WasmWorkspace.set_shared_states`). */
-export function sharedStates(plan: DiskPlan | null, receiving: string[][]): string {
+export function sharedStates(plan: DiskPlan | null, receiving: string[][], facts: RowFacts = NO_FACTS): string {
   if (!plan) {
     return JSON.stringify({ shared: false });
   }
-  return JSON.stringify({ shared: true, outside: plan.outside, missing: plan.missing, receiving });
+  // Only what applies is written, so a desktop's plan reads as it did before c2.
+  return JSON.stringify({
+    shared: true,
+    outside: plan.outside,
+    missing: plan.missing,
+    receiving,
+    ...(plan.away.length > 0 ? { away: plan.away.map((a) => ({ path: a.path, modified: a.modified })) } : {}),
+    ...(facts.offline ? { offline: true } : {}),
+    ...(facts.onDevice ? { on_device: true } : {}),
+    // A browser's file was written when it arrived here; its row shows the list's time.
+    ...(facts.onDevice && plan.times.length > 0 ? { times: plan.times } : {}),
+    ...(facts.stuck.length > 0 ? { stuck: facts.stuck } : {}),
+  });
 }

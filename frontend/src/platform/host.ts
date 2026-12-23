@@ -633,6 +633,8 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
   workspace_marker_ended: ws("workspace_marker_ended"),
   end_workspace_marker_share: ws("end_workspace_marker_share"),
   write_workspace_id: ws("write_workspace_id"),
+  workspace_room_tagged: ws("workspace_room_tagged"),
+  mark_workspace_room_tagged: ws("mark_workspace_room_tagged"),
   replace_workspace_document: ws("replace_workspace_document"),
   write_workspace_index: ws("write_workspace_index"),
   scan_shared_workspace: ws("scan_shared_workspace"),
