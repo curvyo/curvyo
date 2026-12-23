@@ -4279,7 +4279,10 @@ socket is down is dropped. `config.g` is read back after the rename and compared
   sends a connection a `Usage` only when its numbers changed and at most once per `USAGE_INTERVAL_MS`
   (60 s) since the last one (`relay/usage.rs` `usage_changes`), so after a raise the wait is bounded by
   60 s, measured 58 s. Next step: the relay tells every connection of the room at once when the
-  operator changes a quota (a relay change, architect).
+  operator changes a quota (a relay change, architect). **Closed (c2 stage 3, c1 review item 7):** a
+  changed room, total or owner quota is told every protocol 4 connection at the relay's next tick,
+  inside the minute (`relay/usage.rs` `usage_changes`, test `a_quota_change_is_told_every_connection_at_the_next_tick`);
+  a push held by `Nack{full}` goes out with that `Usage` when it fits.
 - **A record stored behind a refused push leaves the open document "waiting" until it is reopened (c1
   review S4).** `held_after` does not advance past a record built on a push the relay refused with
   `Nack{store|rate}` and stored a later one of; `flush` holds only behind a full refusal. Next step:
@@ -4433,3 +4436,44 @@ socket is down is dropped. `config.g` is read back after the rename and compared
 - **A scroll of the panel within about 0.6 s of a row press jumps back (UX pass 11, N50).** `lib/keepPlace.ts` still
   holds the row's place; a row out of view that is pressed in that moment is missed and another workspace can open.
   Next step: end `keepPlace` at the first scroll of the user.
+
+## c2/c3: what stage 4 and 5 leave (`yccg-cloud` c2/c3, architect review 2, 2026-12-23)
+
+- **No thumbnail at a close's write (criterion 51 f).** Only Save makes a document's thumbnail and puts its blob; the
+  write of an unsaved document at its close (51 f) writes the file without one, so its row keeps the older picture
+  (or none) until the next Save. Next step: make the thumbnail at the close's write from the open canvas.
+- **Desktop: a Recent entry stays when `openStored` fails.** A Recent row whose document cannot be opened on the
+  desktop (its file gone from the folder, a workspace no longer here) is not removed from Recent
+  (`hooks/cloudRecentView.ts`: nothing happens on a failed opening); the row stays until Remove or Clear list. Next step: remove the entry, or show the row
+  as missing, when the opening fails.
+- **A refused whole snapshot is silent and permanent (architect review 3 should 2).** A device builds a whole snapshot
+  only when every listed file is readable (`lib/snapshotFiles.ts`; `hooks/useWorkspaceWriter.ts`,
+  `lib/backgroundWorkspace.ts`). A listed file that never comes (a deleted document whose kept copy is gone on a
+  desktop, a browser that fell back below protocol 5 and evicted later) means no snapshot of that device ever, a re-read of
+  every file each 60 s (`SNAPSHOT_RETRY_MS`), and a room that grows toward its quota with nothing on the surface. Safe:
+  nothing is lost, only no snapshot is made. Next step: name the missing file once (a `console.warn` or the Sync log),
+  or let a deleted document's missing file count as empty in the snapshot.
+- **"Receiving..." stays about 1.5 s after Cancel (UX review of c2/c3, S3).** After Cancel on a receiving workspace
+  row in the browser, the row shows "Receiving..." with Duplicate and Delete for about 1.5 s
+  (`components/panel/WorkspaceTree.tsx`): the shared tree's state follows the next tick, not the opening's end. Safe:
+  the row then shows its time and nothing is stored. Next step: refresh the shared tree when an opening ends.
+- **No focus after an opening from a workspace row or from Recent (UX review of c2/c3, S4 and S5).** The focus is
+  put back only after a dialog (`replaceThen`); an opening started from a workspace row or a Recent row leaves it where
+  the browser puts it. Next step: an "opened" callback from `openRow` that moves the focus to the canvas or the row.
+- **Keep's counters for a workspace that is not kept (UX review of c2/c3, S6).** The counters do not count up while
+  Keep fetches, and a workspace that is not kept and holds nothing here can still show "Syncing n of m"
+  (`curvyo-editor-wasm/src/session/workspace_channel.rs`). Next step: decide what Keep counts and when "Synced"
+  holds for a subset link, then count from the fetched streams.
+- **No byte progress inside one record (UX review of c2/c3, S1).** "Receiving n of m MB" moves only per record; a
+  1.9 MB record arrives as one WebSocket message, so the line stays at "Receiving 0 of 1.9 MB" until it is in. The
+  browser's WebSocket reports no progress inside a message. Next step: none in the browser API; splitting large
+  records would need a format feature.
+- **Desktop Recent shows thumbnails only for the open workspace (UX review of c2/c3, S7).** The browser reads the
+  stored thumbnail records of every workspace for Recent (`hooks/useRecentThumbnails.ts`); the desktop knows only the
+  open workspace's, so other rows show the document icon. Next step: read the thumbnails of the desktop's other
+  workspace folders.
+- **A document cancelled about 1.5 s after the press can still arrive.** In Chromium, with a throttled link, a
+  document cancelled about 1.5 s after its opening was pressed was stored about 10 s later; cancelled after 3 s it was
+  not (implementer check of c2/c3). Not investigated: a fetch answered before the reconnect may still be delivered.
+  Safe: the document is complete, only kept against the user's Cancel. Next step: reproduce in the editor-wasm test net
+  and drop records of a cancelled stream.

@@ -50,5 +50,31 @@ npx vite preview       # serves frontend/dist
   whether the browser's own save prompt was cancelled). Ctrl+S and Ctrl+O work;
   the browser keeps Ctrl+N and Ctrl+W. Reloading or closing the page with unsaved
   changes asks the browser's own leave-page question. Nothing is stored on a
-  server and nothing is saved automatically.
+  server and nothing is saved automatically, unless a cloud is typed (next section).
 - The collapsed state of the panel is kept in the browser's local storage.
+
+## Pointing the demo at a cloud (`specs/yccg-cloud` criterion 59)
+
+With no Server typed in the Share tab the demo is as described above: no cloud
+section, no Recent, no request to any cloud.
+
+Typed by address, a cloud works from the demo over `wss://` as from its own
+origin: the relay socket checks no `Origin` (test
+`curvyo-sync-server/tests/pages_demo_c3.rs`) and the Pages page has no CSP. The
+demo pairs, lists the cloud's workspaces, opens documents, shows thumbnails and
+the cloud's Recent. This holds for a cloud whose login is off, and on a cloud
+that requires a login for a device of a device group linked to an account
+(Frage n3zg A: such a device needs no login of its own).
+
+The demo cannot sign in: the session cookie is strict same-site and the
+account routes refuse a foreign `Origin`, so the page has no Account block. On
+a cloud that requires a login, an unlinked group is refused after the grace and
+its line reads "This cloud requires a login. Link your devices to your account
+at <cloud>. Your work stays on this device." (never "Sign in").
+
+**The cloud's own origin is the better place.** A browser's device keys and
+its passkey backup are tied to the origin that made them
+(`docs/technical-debt.md`, "A passkey backup is tied to one web origin and one server address"): keys made on the demo's
+origin stay there, and a passkey made for the cloud's origin cannot be used on
+the demo. Use the cloud's own address for daily work; the demo is for trying
+Curvyo. Nothing on the demo's surface says so.

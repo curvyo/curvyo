@@ -359,3 +359,18 @@ unanswered push, and a catch-up record carrying one of those nonces is that push
 yet acknowledged" is read as: a picture the document does not show at its acknowledged version, that no asset
 record of the room brought and that is not in flight. No frame, field, protocol or format changes
 (`specs/yccg-cloud/adrs.md` note 2026-12-17 "c1: stored means acknowledged").
+
+## Note 2026-12-22 (`specs/yccg-cloud` PRs c2 and c3, architect pre-build pass; amends decisions 5 and 10)
+
+- Decision 5: **relay protocol 5** carries the stream tags of ADR 17n3; frames of 1 to 4 keep their tags and
+  layouts, tags travel only in the new frames `TaggedPush` (`0x16`), `TaggedSnapshotPart` (`0x17`), `Fetch`
+  (`0x18`), `BlobPut` (`0x19`), `BlobGet` (`0x1a`), `TaggedRecord` (`0x94`), `Blob` (`0x95`) and `BlobStored`
+  (`0x96`); layouts in ADR 17n3 notes 2026-12-22. A room holding tagged data refuses a `Hello` of 1 to 4 with
+  `protocol` once its `Proof` verifies. `Hello{since_seq: u64::MAX}` of protocol 5 opens a subset
+  connection that receives records only of the zero tag and the tags it fetches. `Nack` gains reason 4
+  `tagged` in protocol 5 only: an untagged `Push` of a protocol 5 connection into a tagged room is not
+  stored, and the client sends it again under its stream's tag (c2 stage 3, architect review 1 of c2). The rule "later frames of
+  the cloud epic join 4" ends here: a protocol 4 build of PRs a1 to c1b would drop the tagged frames without
+  a word.
+- Decision 10: snapshots are per stream tag; a tag's snapshot prunes only that tag's records. The relay still
+  never reads a snapshot.

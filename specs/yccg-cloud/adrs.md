@@ -477,3 +477,102 @@ decision 7) and exception X2 (discovery in clear, confirmed, decision 8).
   join by invitation, so a held workspace is left from an earlier group. (7) "add another device" stays (lead). **New
   against the note of 2026-12-21:** one more route, an in-memory table, and the group session's `delete_room`, which
   the race loser needs and which did not exist. No customer question.
+- 2026-12-22, c2 and c3 pre-build pass (architect; one PR, customer 2026-12-22): ADR 17n3 notes 2026-12-22 (the
+  decisions), ADR rz9m, 0031, 0037 and 0040 notes of the same day. No new ADR, crate or dependency; container
+  `format_version` unchanged (no dqvc feature: nothing enters `.curvyo`; `thumbnail.png` already does).
+  **Decided (Proposals, vetoable at the demo):** (1) **protocol 5**, not 4: a build of a1 to c1b speaks 4 and
+  silently drops frames it cannot decode, so in a tagged room it would miss every tagged record; tags travel
+  only in new frames (`TaggedPush` `0x16`, `TaggedSnapshotPart` `0x17`, `Fetch` `0x18`, `BlobPut` `0x19`, `BlobGet`
+  `0x1a`, `TaggedRecord` `0x94`, `Blob` `0x95`, `BlobStored` `0x96`), no old layout changes, `Hello` gets no
+  `streams` field; client falls back 5 to 4 with a fresh ticket. (2) **All mode and subset mode**: `Hello` below
+  `u64::MAX` is today's whole-room sync (desktop, kept browser workspace); `u64::MAX` plus `Fetch` per tag is a
+  browser's per-document sync; `Ping`/`Pong` closes a fetch. (3) The **zero tag** is the untagged part; group,
+  `0092` and machine rooms stay untagged; an untagged workspace room is converted once by a device holding it
+  whole. (4) Per-stream snapshots reuse snapshot stream v1 with one entry; due at max(256 KiB, half) bytes or
+  max(200, size / 8 KiB) records. (5) **Thumbnail** = the container's `thumbnail.png` (160 x 112) verbatim up to
+  16 KiB, else 80 x 56, else none; sealed blob `"CVTHUMB1" ‖ document id ‖ png`; list register `thumb` = 16 bytes
+  of its SHA-256; the `BlobPut` precedes the list push in the outbox. (6) Browser store `curvyo-workspaces` v2
+  with cursors, thumbnails, last-opened and keep keys; LRU 500 MB never evicts the open, unacknowledged or kept.
+  (7) **Recent is a map in the devices list** (as `summaries`), not a third group stream, which any c1 or c2
+  device's group snapshot would prune. (8) **Data format 4 rewrites nothing**: new `log` kinds 2 and 3 carry the
+  tag, `snapshots/`, `staged/`, `blobs/`; 3 to 4 is the marker alone; downgrade before any tagged write = marker
+  back to 3, after it = the copy taken before the upgrade.
+  **Per criterion (exists / to build / where):** 41: refusal text exists (`curvyo-ui-core` `NEEDS_NEWER_REASON`);
+  build the tagged-room refusal at `Proof` (`curvyo-sync-core/src/relay/admission.rs`) and a protocol 3 and a
+  protocol 4 simulator client against a tagged room. 46, 48, 64, 65: `thumbnail.png` exists at every save; build
+  the blob frames and store (`relay/`, `curvyo-sync-server` store), `thumb` register
+  (`curvyo-document-core/src/workspace_list_summary.rs`), seal and put (`curvyo-sync-core` client,
+  `curvyo-editor-wasm` workspace session), the 80 x 56 fallback and rows near the view (frontend). 47: build tags,
+  `Fetch`, per-stream snapshots, conversion, subset sessions (sync-core client, editor-wasm `workspace_sync`,
+  `frontend/src/lib/backgroundWorkspace` runner and `platform/browserWorkspaces.ts`); summaries exist. 52, 53:
+  build LRU, keep mark, "not available offline" (`browserWorkspaces.ts`, File tab). 54: nothing new on the wire
+  beyond 47; restore path of b4 exists. 55: marker search extends to thumbnails and tags. 103: marker-only
+  migration (`curvyo-sync-server/src/data_dir.rs`) and the guide. 49, 50, 63 (Recent): `devices_list_recent.rs`
+  in `curvyo-document-core`, write in the editor-wasm group glue, show in the File tab. 59: the Pages demo already
+  reaches a cloud (no CSP, no WebSocket origin check); docs and a test only. 61 (Recent): desktop shows the cloud
+  Recent per cloud section beside 39n4's. 66: one Recent, shown per cloud by the workspace's server.
+  **Customer decision (CLAUDE.md §3, persistence and data), Frage enr4:** what "Clear Recent" and "Remove from Recent" erase.
+  A: the entries leave the list on every device; the earlier values stay, sealed, in the devices list's Loro
+  history on each group device and in the sealed group snapshot (the server cannot read either); documented in
+  the security document. B: Clear and Off also replace the devices list by a history-free snapshot, so the
+  values are gone everywhere; every device of the group must run c3 first, and changes an older device makes
+  afterwards are refused by the others. C: Recent as its own group stream whose snapshot drops history, with a
+  guard; until every device runs c3 an older device's group snapshot deletes Recent. Recommendation A; default A
+  (the build proceeds on A; B and C only change Clear and Off).
+  **Plan corrections (the implementer rewrites `plan.md` c2 and c3):** C2.1: protocol 5 and new frames, not
+  `Hello.streams` and a tagged `Push`; refusal at `Proof`; conversion of untagged rooms; data format 4 by new
+  `log` kinds, marker-only migration, no `pre-migration/`, fixtures of formats 3 and 4; log compaction. C2.2: all
+  and subset modes, per-stream cursors from `Ack` sequences, route by sealed stream id, progress from `bytes`,
+  Cancel by reconnect, removal re-snapshots held streams; the c1 review items 1 to 7 land here, item 8 holds
+  (no rewrite), item 9 is done (Frage ft2d C). C2.3: thumbnail source and fallback, `thumb` hash, outbox order,
+  `BlobGet` at most 64, document rows only. C2.4: IndexedDB v2, keys, upgrade rule, never-evict rules, Keep =
+  all mode. New C2.6: criterion 41's tagged-room half (it has no task). C3.1: `devices_list_recent.rs` on the
+  devices list, not a `recent_list` stream; golden read by the c2 reader. C3.2: the off race rule and the
+  per-cloud filter of 66. C3.4: criterion 59 holds on a login-required cloud too for a device of a linked group
+  (Frage n3zg A); the product owner rewords "if that cloud does not require a login".
+  **For the product owner (wording):** 46 (160 x 112 or 80 x 56, not 112 x 80), 48 (document rows), 103 (no
+  copies; downgrade), 47 (the measure starts after unlock; the group room with its fonts is read whole there).
+  **Order and risks:** server first (codec, store format 4, relay tags, refusal, compaction), then the desktop's
+  all mode with per-stream snapshots and conversion, then the browser's subset mode and store v2, then
+  thumbnails, then Recent. What can break c1 and c1b: "stored means acknowledged" now per stream (cursor from
+  `Ack`, never at push); the whole-room snapshot path is replaced in tagged rooms; the browser runner stops
+  holding every workspace whole (44c, 51 b and 56 are retested); every desktop of the group must be updated
+  before a room is tagged, else it is refused with "This cloud requires a newer Curvyo." (protocol 4 builds of
+  a1 to c1b included); a server rolled back to a c1 build serves a page that cannot open the v2 store
+  (`VersionError`). Memory and size: a fetched document is assembled in wasm memory (parts of 4 MiB, messages at
+  most 64 MiB); the conversion uploads each workspace once; Keep on a large workspace can hit the browser's
+  quota (unmark and say so); the relay index gains 16 bytes per record. Tests: frame goldens, tag vectors,
+  data-directory fixtures 3 and 4, a crash between compaction's temp file and rename, simulator tests for
+  subset delivery, per-tag prune, conversion cut midway and old clients refused, a criterion 47 byte count in
+  the simulator (20 documents of 1,000 objects, one opened at most 15 percent), the IndexedDB upgrade, the
+  devices list golden with Recent, the thumbnail checks (hash, PNG signature, size, wrong document id).
+- 2026-12-22, **answered 2026-12-22**: `ux-notes.md` 20.13 and 21.7 (architect; details in ADR 17n3 notes
+  2026-12-22, "answers"). Proposals unless a customer question is named.
+  - 20.13 A1: progress `min(done, bytes)`, held at the total until the fetch's `Pong`; a room is converted
+    when its list's tag delivered a tagged snapshot or record; unconverted, or no `bytes` register:
+    "Receiving..." without numbers.
+  - 20.13 A2: a list is fetched at the first press on its workspace row, a Recent opening into it, or Save to
+    cloud's folder pick, then kept; **not for Recent's names**; live connections only for the open and the
+    kept workspaces; decision 3's "the File tab reads every list" is withdrawn.
+  - 20.13 A3: confirmed; receiving runs outside the project gate, the switch takes the gate when complete and
+    the 18.14 check runs then.
+  - 20.13 A5: a workspace's list is never evicted (nor thumbnails).
+  - 20.13 A7: confirmed; nothing is queued from an offline press.
+  - 20.13 A9: **changed**: a stuck document leaves "Syncing n of m"; the header never says "Synced" while one is
+    stuck and reads "Not in sync" when nothing ranks above it (Offline / full / store, then Syncing, then Not in
+    sync, then Synced).
+  - 20.13 A10: **outside Frage bk1e A** (near-view fetching shows which documents sit together in the sealed
+    tree). Customer question **Frage 1hhm**, CLOUD-THUMB-FETCH: A near the view (criterion 48 as written) / B
+    every thumbnail of a workspace right after its list, in tag order (nothing new to the cloud; at most 16 KiB
+    per document once; 48 reworded) / C B up to 64 documents, A above. Recommendation B, **default B**.
+  - 21.7 A1: the Recent entry carries the name and folders, sealed (`{w, at, n, f}`); a held list's name wins;
+    no list is fetched for Recent; Recent is complete at unlock on a fresh or restored browser (49, 54).
+    Rejected: fetching up to 12 lists at start (links up to 12 workspaces to one maker at every start; 12
+    admissions against the per-source 16; up to about 1 MB).
+  - 21.7 A2: an opening writes at once unless the document is already the newest entry, then at most once per
+    60 s; 15 s coalescer, so 30 s holds.
+  - 21.7 A3: confirmed; written exactly when the app binds the document to its workspace session.
+  - 21.7 A4: confirmed; the relay socket checks no `Origin`, the Pages page has no CSP; a ticket is never
+    fetched across origins (n3zg A).
+  - **Frage enr4** (what Clear list and Remove erase, default A) now also covers the names and folders an entry
+    carries: under A they stay, sealed, in the devices list's history.

@@ -294,3 +294,256 @@ versus local only (the spec wants it on every device).
   room's when the last `Usage` has `used + len > quota`, else the cloud's (account or total, one text). The
   relay checks no quota on keyring entries, so a genesis is never refused as full; a new room meets the full
   account at its first snapshot (`Nack{client_id 0, full}`).
+
+## Notes 2026-12-22 (`yccg-cloud` PRs c2 and c3, one PR, architect pre-build pass)
+
+What the code has after c1 and c1b, checked: no tag anywhere on the wire. `StreamTag` is only the relay
+index's column, always zero (`relay/bodies.rs`; `relay/records.rs` refuses a non-zero one); a workspace room
+has one whole-room snapshot stream (ADR 0037 decision 7, `workspace_stream.rs`); the browser's runner holds
+every switched-on workspace whole in IndexedDB `curvyo-workspaces` (database version 1); a list node has
+`modified`, `bytes`, `pages` and no `thumb`; every save of both builds already joins a `thumbnail.png` of
+160 x 112 px into the container (`frontend/src/lib/pageThumbnail.ts`, ADR 0084 decision 10); the group room
+routes every record that does not start with the library stream id as a devices-list update
+(`library_stream.rs` `route_group_record`), and its snapshot carries the devices list, the library and the
+fonts only; data directory format 3; protocol 4. The decisions below are **(Proposals)** of the architect,
+vetoable at the demo, except where a line names the customer.
+
+- Decision 2, **protocol 5** (corrects "one bump, 4"): a build of PRs a1 to c1b speaks 4 and drops every frame
+  it cannot decode (`client/inbound.rs`); in a tagged room it would miss every tagged record without a word
+  and push untagged ones. Tags therefore need a number such a build does not claim. `PROTOCOL_VERSION` 5,
+  `OLDEST_PROTOCOL_VERSION` stays 1. No frame of 1 to 4 changes its tag or layout (`Hello` keeps no
+  `streams` field); tags come only in new frames, which a connection of 1 to 4 that sends one is refused
+  `protocol` for:
+  - client `TaggedPush` `0x16`: `client_id u64 ‖ kind u8 (0 update, 1 asset) ‖ tag [16] ‖ envelope (rest)`;
+    an all-zero tag is malformed (the zero tag is `Push`);
+  - client `TaggedSnapshotPart` `0x17`: `tag [16] ‖ covers_seq u64 ‖ index u32 ‖ last u8 (0 or 1) ‖
+    envelope (rest)`;
+  - client `Fetch` `0x18`: `count u16 ‖ count x (tag [16] ‖ since_seq u64)`, `count` 1 to 256
+    (`FETCH_TAGS_MAX`);
+  - client `BlobPut` `0x19`: `client_id u64 ‖ tag [16] ‖ envelope (rest)`, envelope at most 65,536 bytes
+    (`BLOB_ENVELOPE_MAX`, else `Refused{too-large}`); answered `BlobStored` or `Nack{client_id, full | rate
+    | store}`; `client_id` from the same counter as pushes; a blob put counts against the record rate;
+  - client `BlobGet` `0x1a`: `count u16 ‖ count x tag [16]`, `count` 1 to 64 (`BLOB_GET_MAX`);
+  - relay `TaggedRecord` `0x94`: `tag [16] ‖ seq u64 ‖ kind u8 (0 update, 1 asset, 2 snapshot) ‖ envelope
+    (rest)`; a zero-tag record still goes out as `Record`;
+  - relay `Blob` `0x95`: `tag [16] ‖ present u8 (0 or 1) ‖ envelope (rest, empty when absent)`, one per asked
+    tag, in the order asked;
+  - relay `BlobStored` `0x96`: `client_id u64`.
+  Golden `curvyo-sync-core/tests/fixtures/frames_v5_tags.bin`. Client fallback: a `Hello` of 5 refused
+  `protocol` before `Welcome` is asked again as 4, with a fresh ticket when the first was spent (a ticket is
+  one use); 4 to 3 stays as built (never after a ticket). A version 5 app on a protocol 4 server works as c1
+  does (whole workspaces, no thumbnails). Servers before apps.
+- Decision 2, **tagged mode and the zero tag**: a room is tagged when its store holds a tagged record,
+  snapshot or blob (derived at the startup scan, no flag file). In a tagged room a `Hello` of 1 to 4 is
+  refused `protocol` when its `Proof` verifies (where `deleted` is decided, so an unproven peer learns
+  nothing of the room); a connection of 1 to 4 that is open when the room becomes tagged gets
+  `Refused{protocol}` and a close. This is criterion 41's tagged-room half. The **zero tag is the untagged
+  part** of every room: `Push`, `Snapshot`, `SnapshotPart` and `Record` as before. The device group room,
+  `0092` document rooms and machine rooms stay untagged; decision 1's fixed group stream ids are not used in
+  slice c (nothing needs them: the group room is read whole at unlock, as today).
+- Decision 2, **what a version 5 connection receives**: `Hello{since_seq}` below `u64::MAX` is **all mode**:
+  keyring entries, `Welcome`, then the zero-tag snapshot and each tag's snapshot whose `covers_seq` exceeds
+  `since_seq`, then every stored record after `since_seq` in sequence order (tagged ones as `TaggedRecord`),
+  then everything live; a desktop and a kept browser workspace use it, with today's one room cursor (record
+  sequences are room-wide). `since_seq == u64::MAX` is **subset mode**: keyring entries and `Welcome` only
+  (what the a0 room probe already reads), then live keyring entries, zero-tag records and records of the
+  fetched tags. `Fetch` (subset mode only; in all mode `Refused{protocol}`) adds tags: per tag, in the
+  frame's order, its newest complete snapshot when its `covers_seq` exceeds the given `since_seq`, then its
+  records after it. The client sends `Ping` right after `Fetch`; the `Pong` marks the end of that catch-up
+  (no new frame). There is no unsubscribe: a stream is dropped by the next connection not fetching it. A
+  subset client always fetches the zero tag with the list's tag.
+- Decision 2, **per-tag snapshots**: a tag's snapshot covers that tag's records up to `covers_seq`; the swap
+  prunes only those, and a zero-tag snapshot only zero-tag records. Staging has one owner per tag (ADR 0037
+  decision 7's rule, per tag); `STAGED_BYTES_MAX` bounds all staged parts of a room together.
+- Decision 1, **the tag bytes**: `SHA-256("curvyo-stream-tag-v1" ‖ room id [16] ‖ stream)[0..16]`, `stream`
+  being the document id [16], the workspace id [16] for the list, or `"thumb" ‖ document id` (21 bytes) for a
+  thumbnail blob; label and room are of fixed length, so the variable end is unambiguous. Vectors computed
+  independently, golden in `curvyo-sync-core`. **A reader never trusts the clear tag**: every record,
+  snapshot entry and blob is routed by its sealed stream id (ADR 0037 decision 5's inner header, the
+  snapshot entry's stream, the blob's header), and one whose tag differs from the tag of its sealed stream is
+  dropped as a relay fault, with one notice per session.
+- Decision 2, **snapshot plaintext and when it is due**: a tag's snapshot is ADR 0037 decision 7's snapshot
+  stream v1 with exactly one entry (the stream id; the list's Loro snapshot or the document's
+  `container::pack` bytes), cut by `split_snapshot`, so no new format. Due, per stream (pure
+  `stream_snapshot_due`): tail bytes at least max(256 KiB, half the last snapshot) or tail records at least
+  max(200, last snapshot bytes / 8 KiB). Built only from a replica that holds every record of the stream and
+  every own acknowledged push it covers (c1 review 3 item 4), by any version 5 device holding the stream
+  whole. So one stream's fetch is at most about 1.5 times its snapshot plus 256 KiB: criterion 47's 15
+  percent holds for its 20 documents of 1,000 objects (each well above 200 KiB).
+- Decision 2, **converting an untagged workspace room**: a version 5 device in all mode, caught up, that
+  holds every stream of the room whole (a desktop, a browser that holds the workspace whole from c1, a kept
+  workspace) uploads at its next snapshot one tagged snapshot per stream (list and every document, tombstoned
+  ones included) covering the head, then a zero-tag snapshot whose stream has count 0 covering the same head,
+  which prunes the zero-tag records. A cut midway leaves both parts, which readers import twice without harm
+  (Loro import is idempotent), and the next due snapshot converts again. A workspace made by a version 5
+  device is tagged from its first snapshot. Until a room is converted a subset browser reads its zero tag,
+  that is the whole workspace, as in c1 (criterion 47's fixture must be a tagged room).
+- ADR 0037 decision 9, **a removal in a tagged room**: the rotating device snapshots, under the new epoch,
+  every stream it holds; a stream nobody holds stays on old-epoch records until its holder's next due
+  snapshot (joiners receive every epoch, ADR 0031 decision 6a, so nothing becomes unreadable). Thumbnails
+  are not re-sealed; the next save replaces them.
+- Decision 3, **thumbnails** (corrects "112 x 80"): the blob is the saved container's `thumbnail.png`
+  (160 x 112) byte for byte when it is at most 16,384 bytes (`THUMBNAIL_BLOB_MAX`); larger, the frontend
+  draws that picture at 80 x 56 and encodes it as PNG; still larger, no blob (placeholder). No second
+  renderer; the product owner rewords criterion 46. It is made where the editor writes the document's file
+  (Save, or the close's write of criterion 51 f), never by a background writer. Plaintext `"CVTHUMB1" ‖
+  document id [16] ‖ png`, sealed as a workspace-room asset envelope (E1, epoch key, header document id =
+  workspace id, sender peer 0), put under tag(room, `"thumb"` ‖ document id). The `BlobPut` goes into the
+  session's outbox **before** the list push that writes `thumb`, so a reader that sees the register finds
+  the blob. Register `thumb` = `SHA-256(png)[0..16]` as a 16-byte Loro binary in the document node's meta,
+  in the one commit with `modified`, `bytes` and `pages`; the list's `format_version` stays 1 (unknown keys
+  are not read). A reader keeps a cached picture while its hash equals the register, else asks `BlobGet` for
+  rows within the view plus 10 (criterion 48, read on document rows: a workspace row has no thumbnail,
+  `ux-notes.md` 18.3); it shows a picture only when the envelope opens, the header's document id is the
+  row's, the hash equals the register, the bytes start with the PNG signature and are at most 16,384 bytes;
+  anything else is the placeholder, never an error (criterion 46). Quota counts blob envelopes; a blob is
+  replaced by the next put of its tag and removed with the room.
+- Decision 4, **browser store**: IndexedDB `curvyo-workspaces` goes to database version 2, so a page of an
+  older server gets `VersionError` and opens no workspace instead of reading a partial one as whole. New keys
+  (store `files`): `<id>|s|<document hex>` (`since_seq u64 ‖ complete u8`), `<id>|t|<document hex>` (`hash
+  [16] ‖ png`), `<id>|a|<document hex>` (last opened on this browser, Unix ms, `u64`), `<id>|k` (keep mark,
+  empty). The upgrade counts every stored document as opened at its stored `modified` and gives it the
+  workspace's marker cursor. A kept workspace syncs in all mode (as a desktop), every other one in subset
+  mode (zero tag, list, the documents stored, the open one). Least recently used within 500 MB of `<id>|e|`
+  bytes; never evicted: the open document, a document with changes the room has not acknowledged (c1
+  decision 1), a kept workspace's documents. Eviction deletes `|e|`, `|s|` and `|a|` and keeps `|t|`.
+  Nothing of it is synced or sent. Opening shows progress against the list's `bytes` register; Cancel closes
+  the connection and reconnects without that tag.
+- Decision 4, **site data cleared** (criterion 54): nothing new on the wire. Unlock (criterion 31) reads the
+  group room whole (devices list with `summaries` and, from c3, Recent), workspace rows come from
+  `summaries`, an expanded workspace connects in subset mode, document rows and thumbnails follow, a document
+  is fetched when opened.
+- Decision 5, **Recent** (corrects "a third sealed stream"; built in c3): a third stream would be pruned by
+  the next group snapshot of any device of PRs up to c2, which carries only devices list, library and fonts,
+  and such a device routes its records as devices-list updates. Recent is therefore part of the devices list
+  document, as `summaries` is (ADR 0040 notes 2026-12-17 and 2026-12-22): a map `recent`, key the document id
+  (32 lowercase hex), value one register `{w: workspace id (32 hex), at: i64 Unix ms}`; registers
+  `recent_cleared` (i64 Unix ms) and `recent_on` (bool, absent means on). Every build keeps unknown keys of
+  that one Loro document, so no build loses it; `DEVICES_LIST_FORMAT_VERSION` stays 1. Module
+  `devices_list_recent.rs` in `curvyo-document-core` (on `DevicesList`, no Loro type in its API), golden
+  devices list with Recent read by the current and the c2 reader. Written by the opening device (desktop or
+  browser) when a document of a workspace in the cloud (switched on, or joined) opens, at most once per
+  document per 60 s; the writer then deletes keys beyond the newest 50 by `at`; exported through c1's
+  coalescer (leading edge, 15 s). Shown per cloud section: the newest 12 entries after `recent_cleared` whose
+  workspace lives on that cloud (its `share.json` server) and whose document is visible in a list this
+  device holds; others are hidden, not deleted (criterion 66). Remove deletes the key; Clear sets
+  `recent_cleared` to now and deletes every key; Off sets `recent_on` false, then clears; while off no
+  device writes or shows, and a device that finds an entry while off deletes it (the race with a device
+  that has not yet seen the switch). Only the opener's group writes, so a shared workspace's other makers
+  never see it (criterion 63). 39n4's `recent-documents.toml` is untouched. **History:** Loro keeps
+  earlier values in the document's history, so a removed or cleared entry stays, sealed, in the devices
+  list's history on every device of the group and in the sealed group snapshot (customer question, see
+  `specs/yccg-cloud/adrs.md` note 2026-12-22).
+- Decision 9, **what the relay learns in addition, exactly**: per tag the records', snapshots' and blobs'
+  sizes and times; which tags a subset connection fetches and when, that is which documents that browser
+  opens (a desktop or kept workspace in all mode shows none); thumbnail sizes and replacement times; the
+  conversion's one-time upload. From Recent only that the group room changes. Never names, content,
+  pixels, or which tag is which document.
+  **Correction 2026-12-22 (architect review 1 of c2, implementer stage 3):** "which tag is which" was
+  inexact for the list. A workspace room's id is the workspace id (ADR 0037 decision 4) and the list's
+  stream id is the workspace id too, so the relay computes the list's tag as `tag(room, room)` and can
+  tell the list's records, snapshots and fetches from the documents' (that is, when list changes happen:
+  documents and folders added, renamed, moved or deleted, summaries written). Which tag is which
+  document stays unknown to it. Documented in `docs/guides/sync-server.md` and the security document.
+- Decision 8, **file compaction**: the store rewrites a room's `log` without pruned records when they are
+  more than half of its bytes (temporary file, `fsync`, rename, directory `fsync`; the index is rebuilt from
+  the new file; a crash leaves the old or the new file). The data directory layout is ADR rz9m's note of
+  this date.
+
+## Notes 2026-12-22, answers to `specs/yccg-cloud/ux-notes.md` 20.13 and 21.7 (architect)
+
+Each line is a **(Proposal)**, vetoable at the demo, except where a line names the customer. They amend the
+notes above where they differ.
+
+- **20.13 A1, progress and the unconverted room.** Shown `done` = the envelope bytes received for the opened
+  document's tag since its `Fetch` (snapshot parts and records), shown as `min(done, total)` with `total` the
+  list's `bytes` register; it holds at the total until the `Pong` that closes the fetch. The client knows a
+  room is **converted** when the catch-up of its first `Fetch` (the list's tag, with the zero tag) delivered a
+  tagged snapshot or a tagged record of the list's tag; else the room is unconverted, the zero tag brings the
+  whole workspace with the list (as in c1), and an opening in it shows "Receiving..." without numbers. A
+  document without a `bytes` register (saved by a build before c1) also shows "Receiving...". A room cut
+  midway through its conversion counts as converted (the list's tag is there).
+- **20.13 A2, when a browser fetches a workspace's list.** Confirmed as the UX notes read it, with one
+  change: Recent does not fetch lists (21.7 A1 below). A list is fetched (subset connection, the list's tag and
+  the zero tag) at the first press on its workspace row, at a Recent row's opening into it, and when Save to
+  cloud's form needs that workspace's folders; then it stays on the device (`<id>|m|list.loro`, 20.13 A5). A
+  workspace row reads only `summaries` (note 2026-12-17). Live connections: the open workspace's room, and
+  each kept workspace's (all mode); a held list of any other workspace is caught up from its cursor at the
+  next press on its row or the next Save to cloud pick of it, never in the background. Decision 3's "the File
+  tab reads every listed workspace's list stream" is withdrawn.
+- **20.13 A3, the opening sequence.** Confirmed. Receiving a document (a `Fetch` on the workspace's link and
+  writing its file into the browser store) is not a project switch and runs outside the project gate (c1
+  decision 6, `specs/yccg-cloud/adrs.md` note 2026-12-17); the old project stays open and editable. The
+  switch (`openStored`) takes the gate when the document is complete, and the check of 18.14 runs then, not at
+  the press. One opening at a time: a new press cancels the running one (Cancel = reconnect without that tag;
+  the link's outbox survives the reconnect, c1 decision 2). The workspace-row case: the workspace opens first
+  (gate, link runner to editor), the newest document is fetched on the editor's link, and opens by a second
+  `openStored` only when the empty project is still clean at that moment.
+- **20.13 A5, open part.** A workspace's list (`<id>|m|` keys) is **never evicted**: it is small (a few KB,
+  about 100 KB at 200 documents), counts in the storage line's first number, and leaves only with the
+  workspace (switched off, left, deleted on the server) or with the site data. Thumbnails (`|t|`) stay too.
+- **20.13 A7, `Fetch` offline.** Confirmed: a press while the room is not reachable sends nothing and queues
+  nothing. After a reconnect a browser fetches by itself only the open document's tag, the open workspace's
+  list, the kept workspaces (all mode) and thumbnails (20.13 A10); never what a press asked for while offline.
+- **20.13 A9, Not in sync and the header.** The header rule (c1 decision 5) changes: a document stuck for
+  `STUCK_AFTER_MS` (60 s) leaves the "Syncing n of m documents" count, and the header never says "Synced"
+  while one is stuck. Order of the one header state: Offline / Server full / Server cannot store (with "n
+  changes waiting") before "Syncing n of m documents" before **"Not in sync"** (`NOT_IN_SYNC`, the row's word)
+  before "Synced". The UX default ("the header keeps its rule") is replaced: it would say "Syncing" for good,
+  the defect of the c1 review 3 item 3.
+- **20.13 A10, thumbnails fetched near the view: outside Frage bk1e A; customer question Frage 1hhm
+  (CLOUD-THUMB-FETCH), default B.** bk1e A let the cloud see per document its size and when it is edited or
+  opened. Fetching near the view tells it which documents' thumbnails a browser fetched, when, and which
+  together; because the tree sorts folders first and then by name (`specs/0095-workspace` ux-notes 3), the
+  set fetched together shows which documents sit next to each other in the sealed tree (the same folder,
+  neighbours by name). That is structure of the sealed list, which bk1e A did not grant.
+  - A: near the view, as criterion 48 is written (the rows on screen plus 10). The cloud learns the above,
+    never a name or a picture.
+  - B: a browser fetches **every** thumbnail of a workspace right after it fetches the workspace's list:
+    `BlobGet` in ascending tag order, 64 per frame, back to back; later only those whose `thumb` register no
+    longer matches the cached hash, also in tag order. The cloud learns nothing beyond the list fetch it
+    already sees and the replacement times it already knows. Cost: at most 16 KiB per document, once per
+    workspace per browser (criterion 47's 20 documents: at most 320 KiB, its 1 MB holds; 200 documents: at
+    most 3.2 MB, about 26 s at 1 Mbit, names first and rows usable at once, so 65 holds); criterion 48
+    becomes "no thumbnail request depends on which rows are shown" (product owner).
+  - C: B for workspaces of at most 64 documents, A above.
+  - Recommendation B (no new disclosure; simpler, as the browser needs no near-view fetch for blobs). Default
+    B: it discloses nothing new and is a client-only rule, so A or C later is one change in the frontend.
+- **21.7 A1, names of Recent rows: the entry carries the name, sealed.** A Recent value is `{w, at, n, f}`:
+  `n` the document's name and `f` the folder names from the workspace root to its folder (a list of strings,
+  empty at the root), both as the opener's list holds them at the opening. A row shows the name and folders
+  from the workspace's list when this device holds it, else `n` and `f`; the workspace's name comes from the
+  devices list as for its row. An entry shows when its workspace is in that cloud section's list; it is hidden
+  (not deleted) when a held list has no visible node of its document id. A press on an entry whose document the
+  list does not show after its catch-up deletes the key and opens the workspace as its row does (18.3).
+  Thumbnails on a Recent row: the row's slot as 20.5, filled once the workspace's list is held (the `thumb`
+  hash is in the list), else the placeholder. Rejected: fetching the lists of up to 12 workspaces at the File
+  tab's start. The cloud would see, at every start of every browser, the same device read up to 12 workspace
+  rooms together, which links those workspaces to one maker and marks them as his recent ones (not granted by
+  bk1e A); it costs 12 admissions against the 16 unadmitted connections per source (decision 6) and up to 12
+  lists (a few KB to about 100 KB each) inside criterion 47's 2 s and 1 MB. The chosen way costs about 200
+  bytes per entry in the sealed devices list (at most 50 entries, about 10 KB, plus history, Frage enr4) and
+  shows nothing new to the cloud: a group-room record's size varies with the name's length, as every list
+  record's already does. A name stays as of the last opening until the list is held (a rename elsewhere shows
+  there only then). Criteria 49 and 54 hold on a fresh or restored browser: Recent is complete at unlock,
+  because the group room is read whole.
+- **21.7 A2, the 60 s rule against criterion 49's 30 s.** An opening writes its entry at once unless the
+  document is already the newest entry (by `at`, after `recent_cleared`) in this device's replica; then at
+  most once per 60 s. The write is exported through c1's coalescer (leading edge, 15 s), so another device
+  has it within 30 s in every case. A removed entry reopened writes at once (it is not the newest).
+- **21.7 A3, which openings count on the desktop.** Confirmed: an entry is written exactly when the app binds
+  the document to its workspace session as a cloud document (criterion 51's definition), in the one opening
+  path both builds share, never in the loose-file path. An Open... or a 39n4 Recent opening of a synced
+  folder's file counts only when the app opens it in its workspace.
+- **21.7 A4, the Pages demo and the cloud.** Confirmed from the code: the relay's WebSocket upgrade checks no
+  `Origin` (`curvyo-sync-server/src/routes.rs`, `socket.rs`), and the Pages page sets no CSP, so its
+  `connect-src` is unrestricted; `wss://` from an `https` page is allowed. The relay needs no `Origin` check:
+  it admits by `Proof` and carries no ambient credential (no cookie on the socket). A ticket is never fetched
+  across origins (`POST /api/ticket` needs the same origin), so on a cloud that requires a login a Pages
+  browser syncs only as a device of a linked group (Frage n3zg A). Rule for later changes: an `Origin` check on
+  the relay socket or a CSP on the demo breaks criterion 59 and needs a note here.
+- **Decision 9, exactly, added:** under Frage 1hhm B (the default) a browser fetches all of a workspace's
+  thumbnails with its list, which tells the cloud nothing new; under A, which documents' thumbnails a browser
+  fetched, when and which together (tree neighbourhood); under C, the same for workspaces above 64
+  documents. Recent's names and folders are sealed in the devices list; the cloud sees only that the group
+  room changed and the record sizes.

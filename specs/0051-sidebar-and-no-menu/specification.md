@@ -139,7 +139,7 @@ The customer sees the slice once, at the end; no stop between milestones.
 
 ## Out of scope
 
-- A start screen, a "no project open" state apart from the empty untitled project, recent files, templates, several open projects or windows. **Proposal for later:** a recent-files list in the File tab (needs a place that keeps paths, which is a privacy decision).
+- A start screen, a "no project open" state apart from the empty untitled project, recent files, templates, several open projects or windows. **Proposal for later:** a recent-files list in the File tab (needs a place that keeps paths, which is a privacy decision). Since then the desktop's own recent documents (`specs/39n4-recent-documents`, this computer's files, never sent) and the cloud's Recent of each cloud section (`specs/yccg-cloud` c3, criteria 49 and 50: documents of cloud workspaces, sealed in the device group's list, off by "Keep a recent list") exist side by side; the browser build shows only the cloud's.
 - Export and Import of drawings (SVG `0024`, G-code `0029`): each adds its rows to the File tab when it is specified. The formats-file Import and Export of `0045` stay in the Document tab: they are not project files.
 - Autosave, crash recovery, a file lock, "file changed on disk" detection, named versions.
 - Moving the existing error dialogs ("Can't open project", "Can't save project") inline; their text and behaviour stay.

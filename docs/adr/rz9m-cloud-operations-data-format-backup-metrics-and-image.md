@@ -213,3 +213,35 @@ local address is one setting.
 - Decision 1: `accounts/links.json` gains the `backups` array (ADR k68q note 2026-12-15 (b4)); `backups/<id hex>`
   is unchanged and now also holds recovery-code records, which the server cannot tell from passkey records. Data
   format stays 3 (unreleased), nothing is migrated.
+
+## Note 2026-12-22 (`yccg-cloud` PRs c2 and c3, architect pre-build pass)
+
+- Decision 1, **format 4 rewrites nothing** (corrects "3 to 4 rewrites each room's `log` with zero tags and
+  moves its snapshot parts"; **Proposal**): format 4 declares new record kinds instead of a new record head,
+  so every format 3 file is already a valid format 4 file:
+  - `log`: kinds 0 (update) and 1 (asset) keep `seq u64 ‖ kind u8 ‖ len u32 ‖ envelope [len]` and mean the
+    zero tag; kinds 2 (tagged update) and 3 (tagged asset) are `seq u64 ‖ kind u8 ‖ len u32 ‖ tag [16] ‖
+    envelope [len]`; any other kind is damage, as today;
+  - the zero tag's snapshot stays `snapshot` with staging `snapshot.part/`; a tag's snapshot is
+    `snapshots/<tag 32 hex>` (the multi-part file format of `snapshot`), its staging `staged/<tag 32 hex>/`;
+  - a blob is `blobs/<tag 32 hex>`, the envelope's bytes, written to a temporary file, `fsync`ed, renamed,
+    directory `fsync`ed;
+  - each directory is created at its first write.
+  Migration 1, 2 or 3 to 4 is the marker alone, under the lock (temp file, `fsync`, rename, directory
+  `fsync`), and the start prints `data directory migrated from format <n> to format 4: only its marker was
+  rewritten`. No step rewrites a file, so `pre-migration/` is never made; the machinery of decision 1 waits
+  for the first step that rewrites. Why: the plan's rewrite of every room's `log` was the riskiest task of
+  slice c and bought nothing, since a format 3 binary must refuse a format 4 directory either way (an unknown
+  kind would read as a torn tail and be cut off).
+- Decision 1, **downgrade from 4**: a format 3 binary refuses the directory (`Newer(4)`). While no tagged
+  record, tagged snapshot or blob exists (`snapshots/`, `staged/` and `blobs/` absent and no kind 2 or 3 in
+  any `log`), writing `format = 3` back is a safe downgrade (the guide gives the command and the check).
+  Afterwards the only downgrade is restoring a copy of the stopped data directory taken before the upgrade
+  (the guide says to take it); what was written since is lost on the server, and devices bring back only what
+  they still hold (the client rule of decision 2, slice e). The product owner rewords criterion 103 ("first
+  copies every file the migration rewrites": none in c; "downgrade means restoring those copies": the copy
+  taken before the upgrade). Golden fixtures: `data-dir-format-3/` opened as 4 with every file byte-identical
+  but the marker; `data-dir-format-4-tagged/` (one tagged room with records of kinds 0 to 3, two tag
+  snapshots, a blob) read back and served; a format 3 binary refused by it.
+- Decision 2 (slice e): the online backup copies `snapshots/`, `blobs/` and the `log` cut as for `snapshot`;
+  staged parts are not copied.

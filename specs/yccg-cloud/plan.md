@@ -130,7 +130,7 @@ for "the server is not reachable there" (R7).
 | b2 | `curvyo-sync-core`, `curvyo-account-core`, `curvyo-sync-server`, `curvyo-editor-wasm`, `curvyo-ui-core`, `frontend` | `frame` (`Ticket`, `Link`), `relay/admission` policy, server `tickets.rs`, admin API, `ShareTab.tsx`, admin view | 40 |
 | b3 | `curvyo-app`, `curvyo-sync-server`, `frontend` | app loopback sign-in, credential store record, server `/api/oidc/start?app=`, account page sessions | 14 |
 | b4 | `curvyo-crypto-core`, `curvyo-document-core`, `curvyo-sync-core`, `curvyo-sync-server`, `curvyo-editor-wasm`, `frontend` | `crypto-core/backup.rs`, devices-list `recovery`, `BackupLink`, restore flow, pages | 30 |
-| c | `curvyo-document-core`, `curvyo-sync-core`, `curvyo-sync-server`, `curvyo-editor-wasm`, `curvyo-ui-core`, `frontend` | `devices_list`, new `recent_list`, relay tags and blobs, format 4 migration, `browserWorkspaces.ts`, `useWorkspace.ts`, File tab | 62 |
+| c | `curvyo-document-core`, `curvyo-sync-core`, `curvyo-sync-server`, `curvyo-editor-wasm`, `curvyo-ui-core`, `frontend` | `devices_list` with `devices_list_recent`, relay tags and blobs, format 4 marker migration and log compaction, `browserWorkspaces.ts`, `useWorkspace.ts`, File tab | 62 |
 | d | `curvyo-crypto-core`, `curvyo-sync-core`, `curvyo-sync-server`, `curvyo-connector-core`, `-io`, `-server`, `-ctl`, `curvyo-editor-wasm`, `curvyo-app`, `frontend` | crypto-core `channel`, `relay/channels.rs`, connector-io new `relay_link.rs`, `tcp_link.rs`, `clients.rs`, `admin_log.rs`, `job_log.rs`, connector-server `signals.rs`, `main.rs`, `dist/curvyo-connector.service`, core `config.rs` (format 4), tests `job_completes*.rs`, `useConnectorLink.ts` | 100 |
 | e | `curvyo-sync-server`, CI, docs | `metrics.rs`, `backup.rs`, `log.rs`, `.github/workflows/release.yml`, `Dockerfile`, compose and manifest examples | 28 |
 
@@ -170,8 +170,7 @@ and 7 commits; I advise against it.
 | **b4** Restore my devices | Fresh browser, sign in, recovery code, computers appear; passkey backup stored under the account | 31 to 33 | B4.1 to B4.5 (5) | 3 |
 | **c1** Workspaces in the cloud list | Browser with no desktop starts a workspace; File tab lists workspaces on every device | 44, 45 (no Recent, no thumbnails), 51, 56 to 58, 60 to 63 (list), 66 | C1.1 to C1.4 (4) | 3 |
 | **c1b** Start in this browser | A signed-in maker with no desktop and no device group presses "Start in this browser", signs in once more, gets a group and a recovery code, then does the c1 demo; a crafted `#found=done` or `#start-over=done` link founds nothing | 133, 32 d1 (the return), 44a (the sentence) | C1b.1 to C1b.9 (9) | 4 |
-| **c2** Open one document, thumbnails | Rows with thumbnails; opening one document downloads only it; keep on device; site data cleared and restored; the data directory moves to format 4 | 46 to 48, 52 to 55, 64, 65, 103 | C2.1 to C2.5 (5) | 5 |
-| **c3** Recent | Recent on every device; remove, clear, off; Pages demo against a cloud | 49, 50, 59, 61, 63 (Recent) | C3.1 to C3.4 (4) | 3 |
+| **c2 and c3** (one PR, customer 2026-12-22) Open one document, thumbnails, then Recent | Rows with thumbnails; opening one document downloads only it; keep on device; site data cleared and restored; the data directory moves to format 4 by its marker; an app of c1b or older is refused in a tagged room with "requires a newer Curvyo"; then Recent on every device (two lists, Frage khmq A); remove, clear, off; Pages demo against a cloud | c2: 41 (tagged-room half), 46 to 48, 52 to 55, 64, 65, 103; c3: 49, 50, 54 (Recent), 59, 61 (Recent), 63 (Recent) | C2.1 to C2.6, C3.1 to C3.4 (10), built in five stages | 8 |
 | **d1** Hardened connector, the job-completion proof on the LAN, signals, the `grbl-tcp` warning | Flood, token expiry, rotate, log verify, secrets modes; a job runs to its end through every LAN-side disturbance; a service stop or first SIGTERM waits for the running job and a second stops it safely; the README and the connector guide carry the visible warning about network machines (the connector connects to a `grbl-tcp` machine as before; nothing changes on the customer's own Ortur) | 78 to 81, 89 (part), 94 (LAN), 113 (LAN), 114 to 119 (LAN side), 124, 132 | D1a to D1g, D1h1 to D1h4, D1i (12) | 5 |
 | **d2** Connector through the cloud | Enrol with a code, drive the machine from a browser in another network over `wss://`, pull the cable and restart the cloud mid-job and the job finishes, removal cuts it off | 67 to 75, 82 to 85, 88, 90 to 94, 113 to 119 (cloud side), 125 (connector) | D2a to D2i (9) | 5 |
 | **d3** Owner binding | Owner shown, disabled owner, move to another owner, operator view | 76, 77, 86, 87, 89 (rest), 95 | D3a to D3d (4) | 3 |
@@ -207,17 +206,20 @@ recommend the table.
 - **Data directory format, one step per layout change** (ADR rz9m decision 1, 2026-12-09): a1 writes
   `format = 1` and rewrites nothing (criterion 14 holds as written); Q3 (a4) moves to 2
   (`tombstones/`, rewrites, copies and adds nothing); B1.0 moves to 3 (`accounts/`, same); C2.1 moves
-  to 4, the only rewriting step, with `pre-migration/3-to-4/` (criterion 103 applies from c; its
-  "data format 3" is stale, ADR note in `adrs.md`). The step numbers are constants in A4, Q3, B1.0 and
-  C2.1.
-- **Protocol 4** is raised in A6 with `Nack` and the new `Refused` reasons. Later PRs add frames and
-  reasons under 4: `Usage`, `DeleteRoom` (a4); `Ticket`, `Link`, reasons (b2); `BackupLink` (b4);
-  tags, `Fetch`, blobs (c2); channels and the `Welcome` layouts (d2). One bump only if no release
-  tag is cut between a1 and d2. **(Proposal)** no release tag between a1 and c2 without the lead's
-  decision; otherwise the next set is protocol 5 (the codec is one table). Servers before apps either
-  way. Task A6 makes the client fall back to 3 on `Refused{protocol}` before `Welcome`; the relay
-  refuses a protocol 3 `Hello` only for rooms that need 4 (tagged rooms from c2, login-required
-  clouds from b2). Tested against an old-protocol relay in the simulator.
+  to 4 by the marker alone too: format 4 declares new `log` kinds 2 and 3 and the directories
+  `snapshots/`, `staged/` and `blobs/`, so every format 3 file is already a format 4 file, nothing is
+  rewritten and no `pre-migration/` is made (ADR rz9m note 2026-12-22, criterion 103 as reworded). No
+  step of a to c rewrites a file. The step numbers are constants in A4, Q3, B1.0 and C2.1.
+- **Protocol 4** was raised in A6 with `Nack` and the new `Refused` reasons; `Usage`, `DeleteRoom`
+  (a4), `Ticket`, `Link` (b2) and `BackupLink` (b4) joined it. **Protocol 5** comes with c2 (ADR 0031
+  and ADR 17n3 notes 2026-12-22): a build of a1 to c1b speaks 4 and drops frames it cannot decode, so
+  tags cannot join 4. Protocol 5 adds eight frames (`TaggedPush` `0x16`, `TaggedSnapshotPart` `0x17`,
+  `Fetch` `0x18`, `BlobPut` `0x19`, `BlobGet` `0x1a`, `TaggedRecord` `0x94`, `Blob` `0x95`,
+  `BlobStored` `0x96`) and changes no frame of 1 to 4. Servers before apps. The client falls back 5 to
+  4 on `Refused{protocol}` before `Welcome` (with a fresh ticket: the host presents one before every
+  connection) and 4 to 3 as built in A6 (never after a ticket). The relay refuses protocol 1 to 3 on a
+  login-required cloud (b2) and protocol 1 to 4 in a tagged room once the `Proof` verifies (C2.6).
+  Channels and the `Welcome` layouts of d2 take 5 or a later number, decided in d2.
 - Room bytes to disk (ADR 1zr0 decision 6; A1 to A3, commit 1 of a1) is behaviour-preserving and goes
   first inside a1; the existing relay tests are the net.
 
@@ -2572,28 +2574,119 @@ Tests: `groupWrites.test.ts`, `startHere.test.ts`, `startOver.test.ts`, `startHe
 8. §9: the empty room after a cut (debt entry); a group with one key holder. §12.4 row 6: the two routes. Appendix A:
    `CONFIRMED_LIFETIME`.
 
-**c2 Open one document, thumbnails**
-- C2.1 Protocol: `tag` on records, `Hello.streams`, `Fetch`, per-stream snapshots, tagged room mode
-  (a protocol 3 `Hello` refused `protocol`), `snapshot_due` per stream, `BlobPut`/`BlobGet`, file
-  compaction of `log` over half pruned, per-stream directories and `blobs/`. **Data format 4**
-  (rz9m decision 1): migration 3 to 4 under the lock rewrites each room's `log` with zero tags and moves
-  its snapshot parts into the zero-tag stream directory, copies every file it rewrites to
-  `pre-migration/3-to-4/` first, lists the files it adds, writes the number last and prints what it did;
-  a format 1 directory runs 1 to 2, 2 to 3 and 3 to 4 in order; the guide shows the downgrade commands
-  (`tombstones/` is format 2's and stays as it is). Goldens per frame,
-  simulator tests, data-dir fixtures with a tagged room and of formats 2 and 3, security document labels
-  `curvyo-stream-tag-v1`. Riskiest task of c. Criteria 47, 55, 56, 103.
-- C2.2 Client and glue: subscribe by tag on open, progress and cancel, assets with their stream.
-  Criterion 47.
-- C2.3 Thumbnails (112 x 80 PNG at most 16 KiB, sealed blob, placeholder first, fetch for rows near
-  the view). Criteria 46, 48, 64, 65.
-- C2.4 Browser cache: LRU within 500 MB, "on this device", "not available offline", "Keep on this
-  device", cap in the Sync block. Criteria 52, 53.
-- C2.5 Site data cleared, then sign in and unlock restores everything; the marker test across data
-  directory, logs, metrics, admin view and capture. Criteria 54, 55.
+**c2 and c3: open one document, thumbnails, then Recent (one PR, customer 2026-12-22)**
 
-- From the architect's c1 review 3 (2026-12-18), for c2:
-  1. Per-stream heads (`Hello.streams`): each file checked against the room's head at open and at start,
+Rewritten 2026-12-22 by the implementer after the architect's pre-build pass (`adrs.md` note
+2026-12-22 "plan corrections"; ADR 17n3 notes 2026-12-22 and their answers; ADR rz9m, 0031, 0037,
+0040 notes of that day). c2 and c3 are commits on one branch `story/cloud-c2-c3` and one PR. They are
+built in five stages, each ending at a green, committed point:
+
+1. **Server and protocol** (C2.1, C2.6 server side): frame codec of protocol 5, tag vectors, the
+   client's fallback 5 to 4, the relay's tagged streams, `Fetch`, subset delivery, per-tag snapshots
+   and pruning, blobs, the refusal of protocol 1 to 4 in a tagged room, data directory format 4 and
+   log compaction.
+2. **Desktop all mode and conversion** (C2.2 desktop half, C2.6 app side): per-stream cursors and
+   snapshots, the one-time conversion of an untagged workspace room.
+3. **Browser subset mode and store version 2** (C2.2 browser half, C2.4, C2.5).
+4. **Thumbnails** (C2.3).
+5. **Recent** (C3.1 to C3.4).
+
+- C2.1 Protocol 5 and the relay's tagged streams; data directory format 4. Stage 1. Criteria 47
+  (server side), 55, 56, 103.
+  - Codec: `PROTOCOL_VERSION` 5, `OLDEST_PROTOCOL_VERSION` 1; eight new frames (client `TaggedPush`
+    `0x16`, `TaggedSnapshotPart` `0x17`, `Fetch` `0x18` with 1 to 256 tags, `BlobPut` `0x19` with an
+    envelope of at most 65,536 bytes, `BlobGet` `0x1a` with 1 to 64 tags; relay `TaggedRecord`
+    `0x94`, `Blob` `0x95`, `BlobStored` `0x96`), layouts of ADR 17n3 note 2026-12-22; no frame of 1
+    to 4 changes; an all-zero tag in `TaggedPush` is malformed. Golden
+    `curvyo-sync-core/tests/fixtures/frames_v5_tags.bin`. Stream tag
+    `SHA-256("curvyo-stream-tag-v1" ‖ room ‖ stream)[0..16]` with independently computed vectors
+    (document, list, `"thumb" ‖ document id`).
+  - Client: a `Hello` of 5 refused `protocol` before `Welcome` is asked again as 4 (the host presents a
+    fresh ticket before every connection, a ticket being one use); 4 to 3 as built, never after a
+    ticket. A version 5 app on a protocol 4 server works as c1.
+  - Relay: the zero tag is the untagged part (`Push`, `Snapshot`, `SnapshotPart`, `Record` as before);
+    `TaggedPush` stores a record with its tag; **all mode** (`Hello.since_seq` below `u64::MAX`):
+    keyring, `Welcome`, the zero-tag snapshot and each tag's snapshot after the cursor, every record
+    after the cursor in sequence order (tagged ones as `TaggedRecord`), then live; **subset mode**
+    (`u64::MAX`, protocol 5): keyring and `Welcome` only, then live keyring entries, zero-tag records
+    and records of fetched tags; `Fetch` (subset only, else `Refused{protocol}`) sends per tag, in the
+    frame's order, its newest snapshot after the given cursor and its records after it; the client's
+    `Ping` after `Fetch` closes the catch-up. Per-tag snapshots (snapshot stream v1 with one entry,
+    unread by the relay): staging with one owner per tag, `STAGED_BYTES_MAX` over all staged parts of
+    a room, a swap prunes only that tag's records (a zero-tag snapshot only zero-tag records). Blobs:
+    `BlobPut` replaces the tag's blob, counts against the record rate and the quota, answered
+    `BlobStored` or `Nack`; `BlobGet` answers one `Blob` per tag in the order asked. Quota counts
+    tag snapshots and blobs. Untagged rooms behave exactly as before (the existing relay and
+    simulator tests are the net).
+  - Server store, **data directory format 4** (ADR rz9m note 2026-12-22): `log` kinds 2 and 3 carry
+    the tag; `snapshots/<tag hex>` (the `snapshot` file format), `staged/<tag hex>/`,
+    `blobs/<tag hex>` (temp file, `fsync`, rename, directory `fsync`), each created at its first
+    write; the migration from 1, 2 or 3 to 4 is the marker alone (temp, `fsync`, rename, directory
+    `fsync`), printing ux-notes 20.9's line; no `pre-migration/`. A tagged room is derived at the
+    startup scan (no flag file). **Log compaction**: a prune that drops a prefix rewrites at once as
+    format 3 did; pruned records scattered between live ones (a tagged room) leave the index and are
+    dropped from the file when they are more than half of its bytes (temp file, `fsync`, rename,
+    directory `fsync`; the index is rebuilt from the new file; a crash leaves the old or the new file).
+    Fixtures `data-dir-format-3/` (opened as 4, every file byte-identical but the marker) and
+    `data-dir-format-4-tagged/` (records of kinds 0 to 3, two tag snapshots, a blob; a format 3 binary
+    refuses it), a crash between compaction's temp file and its rename.
+  - Guide `docs/guides/sync-server.md`: format 4, the upgrade line, the downgrade before any tagged
+    write (marker back to 3, with its command and check) and after it (the copy taken before the
+    upgrade). Security document: the tag label and layout, the new frames, what the relay learns
+    (decision 9, exactly), the data directory layout of format 4.
+- C2.2 Client modes and per-stream cursors. Stages 2 (desktop) and 3 (browser). Criteria 47, 51 b, 56.
+  All mode (desktop, a kept browser workspace) with today's room cursor; subset mode (a browser:
+  zero tag with the list's tag, the stored documents, the open one) with per-stream cursors taken from
+  `Ack` sequences, never at push ("stored means acknowledged" per stream); route by the sealed stream
+  id, never the clear tag, and drop a mismatch with one notice per session; per-stream snapshots due by
+  `stream_snapshot_due` (tail bytes at least max(256 KiB, half the last snapshot) or tail records at
+  least max(200, snapshot bytes / 8 KiB)), built only from a replica holding every record and own
+  acknowledged push the snapshot covers; progress `min(done, bytes)` held at the total until the
+  fetch's `Pong`, "Receiving..." without numbers in an unconverted room or without a `bytes`
+  register; Cancel by reconnecting without that tag; a removal re-snapshots every held stream under
+  the new epoch. **Conversion** (stage 2): a version 5 device in all mode, caught up, holding every
+  stream whole, uploads at its next due snapshot one tagged snapshot per stream (list and every
+  document, tombstoned ones included) covering the head, then a zero-tag snapshot with no entry
+  covering the same head; a cut midway is harmless (Loro import is idempotent) and the next due
+  snapshot converts again; a room made by a version 5 device is tagged from its first snapshot. The c1
+  review items 1 to 7 land here; item 8 holds (no rewrite); item 9 is done (Frage ft2d C).
+- C2.3 Thumbnails. Stage 4. Criteria 46, 48, 64, 65. Source: the saved container's `thumbnail.png`
+  (160 x 112) byte for byte up to 16,384 bytes (`THUMBNAIL_BLOB_MAX`), else the same picture at 80 x 56
+  as PNG, else none; plaintext `"CVTHUMB1" ‖ document id ‖ png`, sealed as a workspace-room asset
+  envelope, put under `tag(room, "thumb" ‖ document id)`; the list register `thumb` = 16 bytes of
+  `SHA-256(png)` in the save's one list commit (list `format_version` stays 1, golden with `thumb`);
+  the `BlobPut` goes into the outbox before the list push. Made only where the editor writes the
+  document's file (Save, the close's write of 51 f). Fetching under Frage 1hhm B (default, built):
+  every thumbnail of a workspace right after its list, `BlobGet` in ascending tag order, 64 per frame,
+  later only those whose `thumb` no longer matches the cached hash; document rows only; the
+  placeholder, never an error, for a missing, unopenable, foreign, mismatched, non-PNG or oversized
+  blob; no row moves when a picture fills in.
+- C2.4 Browser store version 2 and eviction. Stage 3. Criteria 52, 53. IndexedDB `curvyo-workspaces`
+  version 2 (a page of an older server gets `VersionError`); keys `<id>|s|<doc>` (cursor and
+  complete), `<id>|t|<doc>` (hash and png), `<id>|a|<doc>` (last opened), `<id>|k` (keep mark); the
+  upgrade counts every stored document as opened at its stored `modified` with the workspace's
+  marker cursor; least recently used within 500 MB (or the browser's quota) of `|e|` bytes; never
+  evicted: the open document, one with unacknowledged changes, a kept workspace's documents, a list,
+  thumbnails; eviction deletes `|e|`, `|s|`, `|a|` and keeps `|t|`; Keep = all mode; on a full
+  browser quota the Keep mark stays and the rest arrives when there is room (criterion 53 b; the
+  architect's risk list said "unmark", the specification wins); "Not available offline" and the
+  storage line in My devices.
+- C2.5 Site data cleared, then sign in and unlock restores. Stage 3. Criteria 54, 55. Nothing new on
+  the wire: rows from `summaries`, lists at the first press, documents on demand; the marker search of
+  criterion 55 extended to thumbnails, tags and the new directories.
+- C2.6 Criterion 41, the tagged-room half. Stage 1 (server and simulator), stage 2 (the app's state
+  word). A room is tagged when its store holds a tagged record, a tagged snapshot or a blob. A `Hello`
+  of protocol 1 to 4 whose `Proof` verifies, from a member, is refused `protocol` before any keyring
+  entry, `Welcome` or record (a claim of protocol 1 to 4 is refused the same way once its invite proof
+  verifies); without a valid proof the answer is that of a room that does not exist; a connection of 1
+  to 4 open when the room becomes tagged gets `Refused{protocol}` and a close in the same handling (well
+  within 1 s); the group room, `0092` rooms and machine rooms stay untagged. Simulator clients of
+  protocol 3, 4 and 5 against a tagged room. The current app shows "Needs a newer Curvyo" (existing
+  text, ux-notes 15.4).
+
+- From the architect's c1 review 3 (2026-12-18), for c2 (items 1 to 7 land in C2.2, item 8 holds, item 9
+  is done):
+  1. Per-stream heads (now per-stream cursors and `Fetch` of protocol 5; there is no `Hello.streams`): each file checked against the room's head at open and at start,
      repaired by `Fetch` of that stream; replaces whole-room resyncs and finds gaps no later record
      builds on.
   2. Own acknowledged pushes carry their room sequence into the per-stream cursor: no hold at a session
@@ -2610,13 +2703,246 @@ Tests: `groupWrites.test.ts`, `startHere.test.ts`, `startOver.test.ts`, `startHe
      keeps "number last".
   9. Discard for live cloud documents (Frage ft2d): its words, and whether sent edits stay.
 
-**c3 Recent**
-- C3.1 `curvyo-document-core::recent_list` (Loro map, `format_version = 1`, golden). Criteria 49, 50.
-- C3.2 Writes at most once a minute per document, keep 50, show 12, Remove, Clear, off per device
-  group; a shared workspace's opening stays private. Criteria 49, 50, 63.
-- C3.3 (C-UI) Recent on web and desktop. Criteria 49, 61.
-- C3.4 Pages demo against a cloud with login not required; `deploy-demo.md`; the sentences of specs
-  `0051` and `0001` edited in this PR (the customer's decision). Criterion 59.
+#### c2 stage 2 build notes (implementer, 2026-12-22)
+
+Done (all mode, desktop and a browser holding a workspace whole):
+- [x] Client side of protocol 5 in `curvyo-sync-core`: `push_stream` (tagged once the room is known tagged),
+  `TaggedRecord` delivered as `StreamRemote` only when the sealed inner stream has the tag, else dropped with
+  one `RelayFault` notice per session; `TaggedSnapshots` reassembles per tag and drops mismatched entries;
+  per-stream cursors from delivered records, snapshots and `Ack`s (`stream_cursor`), per-stream tails and
+  `stream_snapshot_due`, `StreamSnapshotDue`; `upload_stream_snapshots` (one snapshot per stream, `convert`
+  adds the untagged empty one); the conversion's verdict `Pong`; snapshots do not move the room cursor in
+  protocol 5, the catch-up's end does; a fallen-back session refused after its `Proof` asks again in 5.
+- [x] Conversion at the next due whole snapshot, a new room tagged from its first snapshot, safe when cut
+  (`tests/sim_conversion.rs`: cut and repeated, two at once, offline device, protocol 4 device refused and
+  keeping its copy, made tagged, per-stream due rule and cursor, equality on every device).
+- [x] Editor (`workspace_tagged.rs`): tagged records and snapshots routed by sealed stream id, a join that
+  holds documents back until the list and ends when every listed and deleted document arrived (or at its
+  first record), per-stream snapshot scope through the host's existing snapshot calls, conversion upload.
+- [x] "Change address..." probe against a tagged room (`relay_tags.rs`).
+- [x] Security document (E4 protocol 5 client, labels, §5.1, §6).
+
+Left for this stage: criterion 41 e's app state word for a refused workspace link; c1 review items 1, 3,
+5, 6 and 7 (item 2 holds through `stream_cursor`; item 4 through `snapshot_holds` per stream).
+
+#### c2 stage 3 build notes (implementer, 2026-12-22): part A and architect review 1
+
+Done (commits before subset mode, which builds on them):
+- [x] Restart question: a session that restarts into a tagged room (or is online while another device
+  converts it) does not know the room is tagged and pushes untagged. Before: the relay stored that push in
+  the untagged part (not lost, acknowledged, but outside its stream until the next conversion). Now the relay
+  answers a protocol 5 untagged `Push` into a tagged room `Nack` reason 4 `tagged` (not stored), and the
+  session marks the room tagged and sends it again under its stream's tag (an untagged `push` names its
+  stream in its inner header). Tests `sim_conversion` `a_device_restarting_into_a_tagged_room_pushes_into_its_streams_only`,
+  `a_device_online_during_another_ones_conversion_pushes_into_its_streams`, `frames_tags` `nack_reason_4_is_tagged`.
+  **Deviation (architect to confirm):** a protocol 5 addition (`NackReason::Tagged`).
+- [x] Criterion 41 e app side: `OwnState::NeedsNewer` and `SyncState::NeedsNewer` ("Needs a newer Curvyo") on
+  the workspace row (opens the local copy) and in My devices, ranked above Full and Offline
+  (`workspace_state_tests` `a_room_refusing_this_build_needs_a_newer_curvyo`, `row_states_are_arrivals_and_refusals_only`).
+- [x] c1 review item 7: a quota change (room, total or owner) is told every connection at the next relay tick
+  (`relay_quota` `a_quota_change_is_told_every_connection_at_the_next_tick`); debt 1d closed.
+- [x] Editor tests of the held-back join and the relay-fault notice (`workspace_tagged_tests.rs`).
+- [x] Architect review 1: must 1 (`admission.rs` uses `PROTOCOL_CLOUD`; `relay_gate`
+  `protocol_4_with_a_ticket_or_a_device_group_is_admitted_to_an_untagged_room`), must 2 (probe in protocol 5
+  subset mode with the genesis check, fallback to 3 on a new socket; `probe.rs` tests, `roomProbe.test.ts`),
+  must 3 (docs: the list's tag is computable), should 5 (no rewrite without dead bytes;
+  `a_snapshot_that_prunes_nothing_does_not_rewrite_the_log`), should 6 (`retried_from`;
+  `the_retry_in_protocol_5_after_a_challenge_happens_once`).
+
+Left (not built in this run): c1 review items 1, 3, 5, 6; review findings 4, 7 (storage place needs a decision:
+`share.json` is the container's `ShareJson` shape), 8, 10; subset mode and everything of stage 3 part B.
+
+#### c2 stage 3a build notes (implementer, 2026-12-23): subset mode in core and editor
+
+- [x] Safety rules A to E of architect review 1, each a simulator test that failed first
+  (`curvyo-sync-core/tests/sim_subset.rs` `rule_a_` to `rule_e_`): A no conversion or whole snapshot from a subset
+  session (`SessionError::NotWhole`); B a stream snapshot covers that stream's cursor, only after its catch-up; C the
+  room cursor never moves in subset mode; D a stream's cursor only after its catch-up `Pong`, none after a relay fault
+  (`note_stream_fault`); E untagged records of documents not held are kept.
+- [x] Should 4: `Fetch` and `BlobGet` count one unit each against the record rate, past it the relay closes the
+  connection without an answer (**Proposal**; the client reconnects and fetches again); the fetched set per connection
+  is capped at the stored streams plus 257 (`protocol`); one pass over the records per `Fetch`
+  (`fetches_count_against_the_record_rate`, `the_fetched_set_of_a_connection_is_capped`).
+- [x] Note 10: golden `data-dir-format-4-tagged/` with two tag snapshots and log kinds 0 to 3.
+- [x] Subset mode: `ClientSession::use_subset`, `use_all`, `fetch_stream` (offline: `Offline`, nothing queued),
+  `cancel_stream` (reconnect without the tag), `fetch_progress` (`FetchProgress::shown`), `stored_stream_cursor`,
+  `stored_zero_cursor`, `list_tagged`, event `StreamFetched`. Editor `session/workspace_subset.rs`, wasm
+  `wasm_workspace_subset.rs` (`workspace_use_subset`, `workspace_keep`, `workspace_fetch_document`,
+  `workspace_cancel_document`, `workspace_fetch_progress`, `workspace_stored_streams`; JSON shapes in the doc comments).
+- [x] Criterion 47: `criterion_47_opening_one_document_transfers_at_most_15_percent` (20 documents) and
+  `criterion_47_the_list_arrives_within_its_cpu_budget` (thread CPU time, editor).
+- Left: should 7 (the persisted "room is tagged" flag: the only local place beside `server_seq` is the marker's
+  `share.json`, which the dispatch excludes; needs a fourth marker file in `curvyo-storage-io`, `curvyo-app` and the
+  browser store, so it goes with 3b), c1 review items 1, 3, 5, 6, should 8 splits; host storage (3b).
+
+#### c2 stage 3b build notes (implementer, 2026-12-23): store version 2, eviction, the stored tagged fact
+
+- [x] Should 7 **(Proposal, the lead's decision)**: whether a room is known to be tagged is local sync state. Core:
+  `ClientSession::assume_tagged`, editor `workspace_assume_tagged` / `workspace_room_tagged` (`session/workspace_known_tagged.rs`).
+  Browser key `<id>|tagged`, desktop the empty marker file `.curvyo-workspace/room-tagged`
+  (`curvyo-storage-io/src/workspace_room_tagged.rs`; host commands `workspace_room_tagged`, `mark_workspace_room_tagged`; both
+  removed with the marker's share files). `lib/linkSyncState.ts` passes it in at every link start (editor resume, background
+  runner) and stores it once the session knows it. Harmless when wrong: `sim_conversion` `a_wrong_stored_tagged_flag_loses_nothing`,
+  `a_stored_tagged_flag_sends_the_first_push_tagged`; absent is the existing `a_device_restarting_into_a_tagged_room_...`.
+- [x] C2.4 store version 2 (`lib/workspaceStore.ts`, `platform/workspaceDb.ts` split out of `platform/browserWorkspaces.ts`,
+  `platform/browserStreams.ts`): keys `<id>|s|<stream>` `{cursor}` (deviation: no `complete` byte, presence is completeness, it
+  is written only from `workspace_stored_streams`), `<id>|u` (the untagged cursor, which the plan did not name), `<id>|a|<doc>`,
+  `<id>|k`, `<id>|tagged`; `|t|` reserved for stage 4. The upgrade from version 1 runs in the version change
+  (`upgradeFromV1`, tested on real version 1 records). The stored cursors are written by `linkSync.pump` on each holder's write chain.
+- [x] C2.4 eviction (`lib/storeEviction.ts`, `Bytes`; `evictWithinCap`): table tests on a small cap; the unacknowledged check
+  reads the file (`container_unacknowledged`, editor-wasm `store_eviction_glue.rs`), asked only of candidates.
+- Left for stage 3b (not built in this run): subset mode in the page (no background arrival per workspace in the browser, the
+  list fetched at the first press), the opening of a document not here (`useCloudOpen`, the tree's away / receiving / not
+  available offline states), `cloud_open_text`, Keep on this device in the header, Not in sync and the header order, c1 review
+  items 1, 3, 5, 6, should 8 splits, the eviction call sites, the storage line's cap, the Chromium try.
+
+#### c2 stage 3c build notes (implementer, 2026-12-23): the browser opens one document
+
+- [x] Subset mode in the page (`lib/subsetStart.ts`, `lib/backgroundWorkspace.ts`, `hooks/useSyncedWorkspaces.ts`,
+  `hooks/useWorkspaceSync.ts`): live links only for the open and the kept workspaces; a closed one stops once its queue is out.
+- [x] The list at the first press (`lib/listFetch.ts`, `hooks/useListFetch.ts`), then the newest document when none is open.
+- [x] Away rows (`session/workspace_tree.rs` `take_away`, `workspace_glue.rs` states away / unavailable / stuck), the opening
+  (`lib/cloudOpen.ts`, `hooks/useCloudOpen.ts`): bytes first, Receiving with Cancel (`dropPartial`), markOpened, eviction after an
+  opening and after Keep off. Words in `wasm_cloud_open_text.rs` (`cloud_open_text` names).
+- [x] Keep on this device (`hooks/useKeepOnDevice.ts`), storage line with the cap (`useDevices.ts`).
+- Left: Not in sync after 60 s and the header order (C2.5 rest, the `stuck` state exists in the glue, nothing sets it yet);
+  c1 review items 1, 3, 5, 6; the eviction call site after a write that grows the store; Duplicate of a document not here
+  (greyed, Proposal); should 8 splits.
+
+#### c2 stage 3 leftovers build notes (implementer, 2026-12-23): the try's faults, Not in sync, structure
+
+- [x] Fault 1 a: a browser's document row shows the list's time (`DiskAnswer::times`, glue `times`), not when its file
+  arrived; the desktop's rows are unchanged (`a_received_document_row_shows_the_lists_time`,
+  `a_document_here_carries_the_lists_time`, `sharedTree.test.ts`).
+- [x] Fault 1 b: not a regression. On `main` (c1b) the browser's open workspace lives in memory only
+  (`platform/browserWorkspaces.ts` `openId`) and the c1 kit says "Reload the page: ... press the row"; nothing reopens it.
+  Left as it is.
+- [x] Fault 1 c: proven by `keep_brings_back_a_document_evicted_after_an_earlier_keep` (failed before): Keep from the
+  marker's cursor missed a document evicted after an earlier Keep. Keep now fetches every listed document neither stored
+  nor here (`HeldStreams::here`, from the index and the files) in subset mode from 0, counts "Receiving n of m", then goes
+  to all mode from below every stream's cursor; without `Fetch` it reads the room whole. A kept workspace's link start
+  runs Keep again (`startInMode`).
+- [x] Fault 1 d: every document write that grows the store runs the eviction (`lib/growthEviction.ts`).
+- [x] Fault 1 e: the core is online again within its backoff (`a_subset_link_is_online_again_within_the_backoff`); the
+  rest is the page's, see the Chromium check in the report.
+- [x] Not in sync (ux-notes 20.8, `session/workspace_stuck.rs`, `STUCK_AFTER_MS` 60 s on the host's clock,
+  `workspace_stuck_tests.rs`): row state `stuck` set from `workspace_stuck_paths_json`, `OwnState::NotInSync`, header order
+  Offline / full / store, Syncing (without the stuck document), Not in sync, Synced. c1 review items 1 and 3: in subset
+  mode a record that does not apply has its stream read again by one `Fetch` (`ClientSession::refetch_stream`, once per
+  room head, `one_stream_is_read_again_by_its_own_fetch`); Download again on a stuck row forces it. In all mode the relay
+  refuses `Fetch`, so the room is still read whole there. **Left:** c1 review items 5 and 6, and item 1's check of each
+  file against the room's head at open and at start.
+- [x] Criterion 54 b and d in the simulator: `after_cleared_site_data_every_synced_document_comes_back_on_demand`.
+- [x] Structure: `workspace_background.rs` out of `workspace_channel.rs`, `relay/output.rs` out of `relay/mod.rs`,
+  `hooks/useKeptLoaded.ts` out of `useSyncedWorkspaces.ts`; the row's on-this-device words in `cloud_list_text`
+  (`row_tooltip_here`, `row_name_here`).
+- Proposals kept: Duplicate greyed with `not_here_reason` for a document not here; no document of the open workspace is
+  evicted (ux-notes 20.2 and 20.6 "As built").
+
+#### c2 stage 4 build notes (implementer, 2026-12-23): thumbnails (C2.3)
+
+- [x] Core (`curvyo-sync-core/src/thumbnail.rs`, `client/thumbnails.rs`): plaintext `"CVTHUMB1" ‖ document id ‖ png`,
+  `THUMBNAIL_BLOB_MAX` 16,384, `thumbnail_hash` (SHA-256, first 16 bytes); `ClientSession::put_thumbnail` (one waiting put
+  per document beside the outbox, sent before every push of the same flush, only on protocol 5 to a room known to be
+  tagged, never counted as unsent, a `Nack` drops it) and `fetch_thumbnails` (ascending tag order, 64 per `BlobGet`, each
+  answer a `SessionEvent::Thumbnail`, `None` for absent, unopenable, foreign, non-PNG or oversized). Criteria 46 b, d, 48 b,
+  64: `tests/sim_thumbnails.rs` (the simulator of `sim_subset.rs` moved to `tests/subset_sim/` so both share it).
+- [x] List register (`curvyo-document-core`): `WorkspaceList::set_document_saved` writes `thumb` with the summary in one
+  commit, a save without one keeps the earlier; `ListEntry::thumb`; golden `list_v1_thumb.loro`, `format_version` 1
+  (`tests/cloud_thumb_c2.rs`).
+- [x] Editor (`session/workspace_thumbnails.rs` `ThumbBook`, `workspace_record_saved_with_thumbnail`, wasm
+  `wasm_workspace_thumbnails.rs`): the put before the list push, the register only when the put was queued; held hashes
+  from the host, every listed document held under another hash asked once the list changed, the hash check, the old
+  picture shown while a newer one is asked (46 c), an unusable answer not asked again on that link (46 d).
+- [x] Browser (`lib/linkSyncState.ts` with `platform/browserThumbnails.ts`, `hooks/useCloudThumbnails.ts`,
+  `lib/cloudThumbnails.ts`): `<id>|t|<doc>` `{hash, png}` held at the link's start, asked on every pump (open and kept
+  workspaces), stored on arrival, never evicted; the rows show the stored picture once decoded in the existing 40 x 28
+  slot, so no row moves; the desktop asks for none and shows its files' own. Save (`App.tsx`): the container's
+  `thumbnail.png` byte for byte up to 16 KiB, else the 80 x 56 drawing (`lib/pageThumbnail.ts` `shrinkThumbnail`), else none.
+- Not built: a thumbnail at "the close's write of 51 f": in this build a close of a cloud document writes no file from the
+  editor (the file is the runner's, a background writer), so only Save makes one. A put waiting for an unconverted room is
+  lost with its session (the next save sends it). Criterion 65's 1 Mbit run and 48 a's 200 workspaces are manual checks.
+- Tried in two headless Chromiums (`target/c2-kit/run-10.mjs`): W1 saves, W2 opens the workspace and shows the saved
+  documents' pictures from `<id>|t|`, rows at the same offsets before and after. Found there: the shown rows were named
+  by the list path, the tree's rows by the file path (`.curvyo`); `workspace_shown_thumbnails` now returns the file path.
+- Security document: E1 list registers (`thumb`), E4 "Thumbnail blobs", 5.2 `<id>|t|`, §6 row "Built in plan stage 4"
+  (including that the relay can pair a blob's tag with its document's stream tag by timing), Appendix A.
+
+#### c2 stage 5 build notes (implementer, 2026-12-23): Recent (C3.1 to C3.4)
+
+- [x] C3.1 (`curvyo-document-core/src/devices_list_recent.rs`, `tests/cloud_recent_c3.rs`): map `recent` (document id to
+  `{w, at, n, f}`), root registers `recent_cleared` and `recent_on` (absent = on); `record_opening` (nothing while off; the
+  newest entry again only after `RECENT_REPEAT_MS` 60 s; keeps `RECENT_KEPT` 50 and drops keys hidden by a clear in the same
+  commit), `remove_recent`, `clear_recent`, `set_recent_on` (off clears), `drop_recent_while_off`; golden
+  `devices_list_v1_recent.loro`, `format_version` 1, read by the c2 reader. Criteria 49 b, c, 50 a to c, 54 c.
+- [x] C3.2 (`curvyo-editor-wasm`): the opening is the bind (`session/workspace_sync.rs` `bind_workspace_stream` sets
+  `recent_due` when the bound document changes; `session/workspace_recent.rs` `take_recent_opening` names it by the list);
+  the page takes it in `ownSummaries` and the group writes it through c1's coalescer (`device_group_summary.rs`
+  `write_coalesced`, shared with summaries); Remove, Clear list and the switch go out at once; an import while off deletes
+  what it finds (`device_group_recent.rs`, `device_group_events.rs`). A section's rows (`cloud_recent_glue.rs` `shown`,
+  `RECENT_SHOWN` 12): entries of the section's workspace rows, named by a held list (the open session's and every live
+  background workspace's, `workspace_recent_paths_json`), hidden when that list lacks the document. Tests
+  `device_group_recent_tests.rs`, `cloud_recent_glue_tests.rs`, `session/workspace_recent_tests.rs`. Criteria 49, 50, 63
+  (only the group writes; another maker's devices never hold this list), 66.
+- [x] C3.3 (frontend): `CloudRecent.tsx` in each cloud section with the "Workspaces" caption, `hooks/cloudRecentView.ts`
+  (states, thumbnails, press rules of `lib/cloudRecent.ts`), the hold under the pointer (`RecentHold`, 10 s), Keep a recent
+  list in My devices (`KeepRecentToggle`), the view's `keepRecent`. A press: the open workspace's tree row; a document the
+  tree lacks removes the entry and runs the workspace row press; another workspace opens with the document (browser: its
+  list fetched first when not here, then the document received in its row: `useListFetch` path, `useCloudOpen`
+  `openNewest(id, path)`, an empty path in `openPlace` opens the workspace with no document). Words `cloud_recent_text`.
+- [x] C3.4: `curvyo-sync-server/tests/pages_demo_c3.rs` (a socket with the Pages `Origin` is answered to a probe's end);
+  the other-site line (`cloud_access_text::login_required_other_site`, `lib/cloudAccess.ts` `onOtherSite`, no Sign in again
+  on the demo); `docs/deploy-demo.md`; the sentences of specs `0051` and `0001`.
+- Security document: E1 "Recent" (every field, where, who reads, when written, sent and removed, enr4 A in its words), §6 row
+  "Built in plan stage 5", Appendix A `RECENT_KEPT`, `RECENT_REPEAT_MS`, `RECENT_SHOWN`.
+- **Proposals:** a link handed back to the same document is a bind again (the 60 s rule keeps it from writing again);
+  thumbnails on Recent rows only for the open workspace's rows (else the placeholder); a tab that is not the device shows no
+  Recent (its group session is not live there; 21.6 wants rows that open); Recent rows are their own component beside 39n4's
+  `RecentDocuments` (21.9 asked for one shared component; 39n4's is untouched).
+- **Not built / manual only:** criterion 49 b's "within 30 s" across two real browsers and 59 b to d against a real cloud are
+  manual (how-to-try section 8); the desktop's "Not on this computer" row state is read from the workspace row's line; the
+  focus after a keyboard opening from Recent into the tree row is the tree's own rule.
+
+#### c2/c3 architect review 2 fixes (implementer, 2026-12-23; review `c2/architect-review-2.md`)
+
+- [x] **Must 1**: the security document taken from 7d57ff2c4 again with only stage 5's additions (E1 "Recent", the §6
+  row, three Appendix A rows); `scripts/check_docs.py` `security_headings` checks every section heading.
+- [x] **Must 2**: an eviction deletes `<id>|u` too (`lib/workspaceStore.ts` `evictionKeys`); `refetch_stream` fetches the
+  zero tag from 0 with the stream. Tests `curvyo-sync-core/tests/sim_subset_safety.rs` (the simulated browser evicts:
+  `Ws::evict_and_restart`), `frontend/tests/review2_c2.test.ts`.
+- [x] **Must 3**: a session asked for subset mode that falls back below protocol 5 reads the room from 0 until one
+  catch-up ended (`client/subset.rs` `fallback_since`); Keep's fetch ends with that catch-up; a whole snapshot is built
+  from every listed file or not at all (`lib/snapshotFiles.ts`, retry after 60 s).
+- [x] **Must 4**: `here` counts only for a link that starts kept (`lib/subsetStart.ts` `heldForKeep`,
+  `session/workspace_subset.rs` `not_held`). Test `keep_while_a_document_is_received_brings_it_whole`: before the fix
+  Keep went to all mode at once (`Syncing`); the data loss itself did not show in the test net, whose fetch is answered
+  within one pump before Keep.
+- [x] **Should 1 to 5**: `ack_record`; a subset session ignores the stored tagged flag (`knows_tagged`); module
+  sentences; moves `client/deliver.rs`, `client/socket.rs`, `frame/reasons.rs`, `relay/room_push.rs`; doc sentences.
+- Recorded in `docs/technical-debt.md` "c2/c3: what stage 4 and 5 leave": no thumbnail at a close's write (51 f); a
+  desktop Recent entry stays when `openStored` fails.
+
+- C3.1 Recent in the devices list. Stage 5. Criteria 49, 50, 54 c. `devices_list_recent.rs` in
+  `curvyo-document-core` on `DevicesList` (no Loro type in its API): a map `recent` (document id, 32
+  hex) to one register `{w, at, n, f}` (workspace id, Unix ms, the document's name and folder names as
+  the opener's list holds them), registers `recent_cleared` and `recent_on` (absent means on);
+  `DEVICES_LIST_FORMAT_VERSION` stays 1; golden devices list with Recent read by the current and the
+  c2 reader. Not a group stream (an older group snapshot would prune it).
+- C3.2 Writing, showing and the switch. Stage 5. Criteria 49, 50, 63, 66. Written by the opening
+  device when it binds a cloud document to its workspace session, at once unless it is already the
+  newest entry, then at most once per 60 s; the writer keeps the newest 50 by `at`; exported through
+  c1's coalescer (leading edge, 15 s). Shown per cloud section: the newest 12 after `recent_cleared`
+  whose workspace lives on that cloud and whose document is visible in a held list (else `n`, `f`);
+  hidden, not deleted, otherwise. Remove deletes the key; Clear sets `recent_cleared` and deletes every
+  key; Off sets `recent_on` false, then clears; while off nothing writes or shows, and a device that
+  finds an entry while off deletes it (the race with a device that has not seen the switch). 39n4's
+  `recent-documents.toml` is untouched (Frage khmq A). Under Frage enr4 A (default, built) earlier
+  values stay, sealed, in the devices list's history; the security document says so in its words.
+- C3.3 (C-UI) Recent on web and desktop. Stage 5. Criteria 49, 54 c, 61. The cloud's Recent in each
+  cloud section beside 39n4's own list on the desktop; the browser shows only the cloud's.
+- C3.4 The Pages demo against a cloud. Stage 5. Criterion 59. Holds on a cloud with login off and, for
+  a device of a linked group, on a login-required cloud (Frage n3zg A); `deploy-demo.md`; the
+  sentences of specs `0051` and `0001`; a test that the relay socket checks no `Origin`.
 
 ### Slice d: the machine connector through the cloud (G-SEC before d2)
 
@@ -2851,7 +3177,7 @@ the connector host stops a running job".
 | b2 | `sync-core` | none | `Ticket`, `Link` goldens | P3, links, §6 | ADR zway, 0031 notes; debt closes |
 | b3 | n/a | none (`ureq` locked) | none | app session in §3, §12.4 row 28 | account guide |
 | b4 | `crypto-core`, `document-core`, `sync-core` | none | recovery vectors; `BackupLink` golden; devices-list `recovery` | P1, recovery labels, `curvyo-backup-link-v1` | debt "key recovery" rewritten |
-| c | `document-core` (`recent_list`), `sync-core` | none | `recent_list` v1; list registers; data directory format 4 with format 1 to 3 fixtures and `pre-migration/`; tagged-room fixture; tag and blob frames | `curvyo-stream-tag-v1`, E1 inner header note, E7 final layout, §6 | `deploy-demo.md`; specs `0051`, `0001` sentences; guide downgrade commands |
+| c | `document-core` (`devices_list_recent`, list `thumb`), `sync-core` | no new crate; `sync-core` gains the edge `sha2` (a workspace dependency already in its tree through `crypto-core`) for the stream tag | `frames_v5_tags.bin`, tag vectors, data directories `data-dir-format-3/` (opened as 4, byte-identical but the marker) and `data-dir-format-4-tagged/`, the devices list golden with Recent, the list golden with `thumb` | `curvyo-stream-tag-v1`, E1 inner header note, thumbnail blob plaintext, E7 final layout (format 4), §6 what the relay learns, Recent history (Frage enr4) | `deploy-demo.md`; specs `0051`, `0001` sentences; guide format 4 and downgrade commands |
 | d | `crypto-core::channel`, `sync-core` | none (`rustls-native-certs` and `connector-io` to `sync-core` are new edges) | `clients.json` 3, log chain, connector `CONFIG_FORMAT` 4 (cloud only), channel frames, relay and connector `Welcome` goldens, Noise vectors | C15, P6, P7, K14, K17, E10, §12.4 rows 16, 18, 19 and X4 | `connector.md` (signals, systemd values), README and `connector-service-linux.md` (`grbl-tcp` warning); ADR 0070, 0035 notes; debt "SIGKILL, power loss and a forced shutdown cut a running job" |
 | e | n/a | `cargo-zigbuild` (CI tool) | none | final walk of every pointer (121), §12 rows 9, 10 | four guides, compose and manifests |
 
@@ -2868,8 +3194,8 @@ A1 to A3, A5, A6, A10; 11 Q1, Q2, Q5; 12 Q3 to Q5; 13 Q4; 14 A4, A10, B1.0; 15 A
 A11, W7, Q6; 21 B2.1, B2.3, B2.5; 22 B1.1, B1.3, B1.6, B1.7; 23 B1.1, B1.6; 24 B1.1, B1.5, B1.6; 25 B1.3,
 B1.6; 26 B1.1, B1.4; 27 B1.1, B1.4, B1.6; 28 B2.3, B2.7; 29 B2.1 to B2.3, B2.6; 30 B2.4, B2.6; 31 B4.1,
 B4.2, B4.4; 32 B4.4; 33 B4.2, B4.3; 34 B2.1, B2.5, B4.2; 35, 36 B2.3, B2.5, B2.6; 37 B1.4, B2.2, B2.3; 38
-B1.1, B1.4; 39 B1.4; 40 B3.1 to B3.3; 41 B2.1, B2.6; 42 B2.6; 43 B1.8, B2.7, B3.3; 44 C1.2; 45 C1.1, C1.3,
-C3.3; 46 C2.3; 47 C2.1, C2.2; 48 C2.3; 49, 50 C3.1 to C3.3; 51 C1.4; 52, 53 C2.4; 54 C2.5; 55 C2.1, C2.5;
+B1.1, B1.4; 39 B1.4; 40 B3.1 to B3.3; 41 B2.1, B2.6, C2.6; 42 B2.6; 43 B1.8, B2.7, B3.3; 44 C1.2; 45 C1.1, C1.3,
+C3.3; 46 C2.3; 47 C2.1, C2.2; 48 C2.3; 49, 50 C3.1 to C3.3; 51 C1.4; 52, 53 C2.4; 54 C2.5, C3.3; 55 C2.1, C2.5;
 56 C1.1, C2.1; 57, 58 C1.4; 59 C3.4; 60 C1.4; 61 C1.3, C3.3; 62 C1.3; 63 C1.4, C3.2; 64, 65 C2.3; 66 C1.3;
 67 D2c, D3a; 68 D2d; 69 D2d, D2f; 70 D2g; 71, 72 D2a, D2d; 73 D2b; 74, 75 D2e; 76 D3b; 77 D2c, D3a; 78 to
 81 D1a to D1d; 82 D1g, D2d, D2f, D2h; 83 D2f; 84 D2b, D2d; 85 D2c; 86 D3b; 87 D3c; 88 D2b; 89 D1e, D3d; 90

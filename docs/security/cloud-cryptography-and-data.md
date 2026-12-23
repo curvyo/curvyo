@@ -39,7 +39,7 @@ code that carries each fact. Where the code and an ADR disagree, the disagreemen
 | C2 | X25519 | RFC 7748, clamped scalar; an all-zero shared secret is refused (`BadPublicKey`) | `curve25519-dalek` 5 (`MontgomeryPoint`), not `x25519-dalek` (ADR 0031 decision 13 note) | key wraps (E2); Noise `KK` (Planned) | Built | `curvyo-crypto-core/src/agreement.rs` `public_key`, `shared_secret`; RFC 7748 §5.2 and §6.1 vectors there |
 | C3 | Ed25519 | RFC 8032; verification is `verify_strict` (no malleable signatures, no small-order keys) | `ed25519-dalek` 3 | identity signatures: keyring entries, signed envelopes, relay admission proof, pairing hello, backup writes, backup links (PR b4a), invite claims | Built | `curvyo-crypto-core/src/identity.rs` `IdentityKeys::sign`, `verify` |
 | C4 | HKDF-SHA-256 | RFC 5869; salts and info strings per use in §3 | `hkdf` 0.13, `sha2` 0.11 | wrap key and nonce, invite key, backup keys, pairing keys, check words; recovery code (Built, PR b4a) | Built | `wrap.rs` `derive`; `invite.rs` `InviteKey::from_seed`; `backup.rs` `BackupKeys::derive`; `pair_channel.rs` `PairStart::finish`, `PairChannel::check_words` |
-| C5 | SHA-256 | FIPS 180-4 | `sha2` 0.11 (crypto-core), `ring` 0.17 (connector) | `key_id`, keyring entry hash, identity fingerprint, PRF input, connector token hash, SPKI pin, job text hash; stream tag (Planned) | Built | `keys.rs` `EpochKey::key_id`; `keyring/entry.rs`; `identity.rs` `Identity::fingerprint`; `curvyo-connector-io/src/token.rs` `Token::sha256_hex`; `spki.rs` `SpkiHash::of_spki_der`; `curvyo-connector-core/src/assembly.rs` `Assembly::finish` |
+| C5 | SHA-256 | FIPS 180-4 | `sha2` 0.11 (crypto-core), `ring` 0.17 (connector) | `key_id`, keyring entry hash, identity fingerprint, PRF input, connector token hash, SPKI pin, job text hash; stream tag (`sha2` 0.11 in sync-core; a workspace client derives it for its tagged pushes and snapshots since plan stage 2 of c2/c3; the thumbnail hash of the list's `thumb` register, the first 16 bytes of SHA-256 of the PNG, since plan stage 4, `curvyo-sync-core/src/thumbnail.rs` `thumbnail_hash`) | Built | `curvyo-sync-core/src/stream_tag.rs` `stream_tag`, `thumbnail_tag` (vectors computed with Python `hashlib` in `curvyo-sync-core/tests/frames_tags.rs`); `keys.rs` `EpochKey::key_id`; `keyring/entry.rs`; `identity.rs` `Identity::fingerprint`; `curvyo-connector-io/src/token.rs` `Token::sha256_hex`; `spki.rs` `SpkiHash::of_spki_der`; `curvyo-connector-core/src/assembly.rs` `Assembly::finish` |
 | C6 | SHA-512 | FIPS 180-4 | `sha2` 0.11 | CPace generator and ISK; backup write message | Built | `pake.rs`; `backup.rs` `write_message` |
 | C7 | CPace | draft-irtf-cfrg-cpace-21 on ristretto255 with SHA-512 (§7, §8.3); `DSI = "CPaceRistretto255"`, `DSI_ISK = "CPaceRistretto255_ISK"`; generator string `lv_cat(DSI, PRS, zpad, CI, sid)` with `zpad` = (128 − 1 − len(prepend_len(PRS)) − len(prepend_len(DSI))) zero bytes, hashed with SHA-512 and mapped by RFC 9496 §4.3.4; scalar = 32 passed-in bytes with the top 4 bits cleared, reduced mod the group order, zero refused; `ISK = SHA-512(lv_cat(DSI_ISK, sid, K) ‖ transcript)`; ADa and ADb empty; the joiner is the initiator | hand-written on `curve25519-dalek` ristretto255 | device pairing (ADR 0040 decision 4) | Built | `curvyo-crypto-core/src/pake.rs` `generator_string`, `calculate_generator`, `CpaceParty::new`, `CpaceParty::isk`; draft vectors A.1 to A.3, B.3 in the same file |
 | C8 | SPAKE2 | `spake2` 0.4, `Ed25519Group`; identity A = `"curvyo-connector-app/0"`, identity B = the 32-byte SHA-256 of the connector's SPKI; password = the 8 normalised code characters | `spake2` 0.4 | connector pairing on the LAN (ADR 0035, addendum A6) | Built | `curvyo-connector-io/src/spake.rs` `start_app`, `start_connector` |
@@ -100,7 +100,8 @@ Every label below is used verbatim as bytes. No two uses share a label.
 | `curvyo-connector-app/0` | SPAKE2 identity A | C8 | Built | `curvyo-connector-io/src/spake.rs` `APP_ID` |
 | `curvyo-connector pair confirm app`, `curvyo-connector pair confirm connector` | HMAC messages | C9 | Built | `spake.rs` `APP_CONFIRM`, `CONNECTOR_CONFIRM` |
 | `curvyo-connector-channel-v1` | Noise prologue prefix | C15 | Planned | ADR 0070 |
-| `curvyo-stream-tag-v1` | prefix of the stream tag hash | C5 | Planned | ADR 17n3 decision 1 |
+| `curvyo-stream-tag-v1` | prefix of the stream tag hash | C5 | Built (clients since plan stage 2 of c2/c3) | `curvyo-sync-core/src/stream_tag.rs` `LABEL` |
+| `CVTHUMB1` | the first 8 bytes of a thumbnail blob's plaintext, before the document id (a format mark inside the seal, not a key derivation) | C1 | Built (plan stage 4 of c2/c3) | `curvyo-sync-core/src/thumbnail.rs` `MAGIC` |
 | `curvyo-delete-room-v1` | prefix of the `DeleteRoom` signature message: `"curvyo-delete-room-v1" ‖ room [16] ‖ nonce [32]`, 21 + 16 + 32 = 69 bytes | C3 | Built (PR a4 task Q3) | `curvyo-sync-core/src/relay/delete.rs` `DELETE_TAG`, `delete_room_message` |
 | `curvyo-backup-link-v1` | prefix of the `BackupLink` signature message | C3 | Built (PR b4a) | ADR zway decision 5 |
 | `curvyo-link-v1` | prefix of the `Link` signature message: `"curvyo-link-v1" ‖ room [16] ‖ account [16] ‖ kind u8 ‖ nonce [32]` (nonce = the connection's `Challenge` nonce), 14 + 16 + 16 + 1 + 32 = 79 bytes, signed by the connection's admitted identity (Ed25519, `curvyo_crypto_core::verify`); the account is the account of the connection's ticket | C3 | Built (PR b2a, sync-core commit) | `curvyo-sync-core/src/relay/link.rs` `LINK_TAG`, `link_message`; ADR zway note 2026-12-14 |
@@ -388,7 +389,8 @@ A snapshot is always signed; an envelope that is opened is checked for document,
 before decryption. Workspace rooms put a 24-byte inner header `stream id [16] ‖ peer u64` before
 the payload inside the plaintext (`curvyo-sync-core/src/workspace_stream.rs`
 `encode_inner_record`), so the relay cannot tell which document a record belongs to (ADR 0037
-decision 5). Update and asset envelopes are not padded; snapshot parts are padded to a multiple
+decision 5); in a tagged room the clear stream tag shows which records share a stream, and the
+list's tag is computable from the room id (§ "what the relay learns", correction 2026-12-22). Update and asset envelopes are not padded; snapshot parts are padded to a multiple
 of 65,536 bytes (`PART_PADDING`), font blob parts likewise (`library_blob.rs`).
 
 Inside the seal, since PR c1 (`specs/yccg-cloud` criterion 45), a workspace room's list and the group
@@ -436,6 +438,70 @@ room's devices list also carry the summary of the workspace, which the server ne
   sizes and times (§6).
 - Both lists' new content is also in **cleartext at rest** with them (5.2, 5.3), as everything in
   those files.
+- **Thumbnail register** (Built in plan stage 4 of c2/c3; ADR 17n3 notes 2026-12-22;
+  `curvyo-document-core/src/workspace_list_summary.rs` `set_document_saved`, `read_thumb`): a
+  document node's meta has the key `thumb`, a 16-byte Loro binary, the first 16 bytes of the
+  SHA-256 of the PNG that the saving device put as that document's thumbnail blob (E4, "Thumbnail
+  blobs"). It is written in the save's one list commit with `modified`, `bytes` and `pages`, and
+  only when the blob was queued in the same step (`Session::workspace_record_saved_with_thumbnail`);
+  a save without a thumbnail, or whose picture is still over 16,384 bytes at 80 x 56, writes no
+  `thumb` and leaves the earlier one. A value that is not 16 bytes reads as absent. The list's
+  `format_version` stays 1 (golden `curvyo-document-core/tests/fixtures/list_v1_thumb.loro`). It
+  lets a device that holds the list tell whether its stored picture is current without fetching;
+  like every list register it travels only inside the seal.
+- **Recent** (Built in plan stage 5 of c2/c3; ADR 17n3 and ADR 0040 notes 2026-12-22;
+  `curvyo-document-core/src/devices_list_recent.rs`; `DEVICES_LIST_FORMAT_VERSION` stays `1`, golden
+  `curvyo-document-core/tests/fixtures/devices_list_v1_recent.loro`). Fields, exactly as built:
+  - the top-level map `recent`, key the document id (32 lower-case hex), value one register (a Loro
+    map value, last writer wins) of four fields: `w` the workspace id (string, 32 lower-case hex), `at`
+    the opening time (i64, Unix ms of the opening device's clock), `n` the document's shown name
+    without `.curvyo` (string) and `f` its folder names from the workspace's top down (list of
+    strings), `n` and `f` as the opening device's workspace list held them at the opening
+    (`Session::take_recent_opening`, `session/workspace_recent.rs`); an entry whose fields have another
+    shape is not shown;
+  - in the root map `group` (beside `format_version`) the registers `recent_cleared` (i64, Unix ms of the
+    last Clear list or switch-off) and `recent_on` (bool; absent reads as on). An older build ignores all
+    three.
+  - **Written** by a device of the group, never by the server and never by another maker's device: when
+    the open document's session binds a document of a workspace switched on in the cloud to that
+    workspace's link (`session/workspace_sync.rs` `bind_workspace_stream`, a bind that keeps the bound
+    document is none), the session keeps that binding with its time (the session's clock, Unix ms) until the
+    page takes it, every binding since the last look in order, at most 50 (since UX review of c2/c3, M3:
+    openings quicker than the look were lost), from its one-second timer
+    (`hooks/useSyncedWorkspaces.ts` `ownSummaries`) and the group writes each
+    (`device_group_recent.rs` `record_recent_opening`, `DevicesList::record_opening`): nothing while
+    `recent_on` is false; nothing when the document is the newest shown entry and was opened less than
+    `RECENT_REPEAT_MS` (60 s, Appendix A) before; else the key is written with `at` = the binding's time (now when it is unset or
+    later than now), and in the same
+    commit every key beyond the newest `RECENT_KEPT` (50) and every key whose `at` is at or before
+    `recent_cleared` is deleted (so an opening by a device whose clock is behind the last Clear list is deleted in the
+    same commit and never shown). A file opened from disk, a local workspace and a document "On this device
+    only" have no workspace link and write nothing. The desktop's own `recent-documents.toml` (39n4) is
+    neither read nor written by any of this.
+  - **Sent** through the summaries' rule (`device_group_summary.rs` `write_coalesced`, 15 s,
+    `SUMMARY_EXPORT_WINDOW_MS`): committed locally at once, the first change after a quiet window goes
+    out at once, later ones at the window's end; offline, at the next connection. Remove
+    (`remove_recent`: the key is deleted), Clear list (`clear_recent`: `recent_cleared` = now, every key
+    deleted) and the switch (`set_recent_on`; off also clears) go out at once. A device that imports the
+    list while `recent_on` is false and finds keys deletes them (`drop_recent_while_off`, the race with a
+    device that had not seen the switch).
+  - **Read** by every device of the group from its replica: a section shows the newest 12
+    (`RECENT_SHOWN`, `cloud_recent_glue.rs`) whose workspace is one of the section's rows, named by a
+    workspace list the device holds where it holds one (a document that list lacks is not shown), else by
+    `n` and `f`. A device fetches no workspace list for Recent.
+  - **Who can read it**: the group's devices only. The devices list is sealed in the group room (E1),
+    the server stores and relays the sealed records and learns only their sizes and times (§6); it learns
+    no document id, name, folder name or workspace id of an entry. On each device the list is in
+    cleartext at rest with the group's files (5.2 the `group` record, 5.3 `devices/devices.loro`), as everything in
+    it. So the group room holds, sealed, the names and folder names of up to 50 recently opened documents,
+    also of a workspace shared with other makers, whose devices cannot read them.
+  - **Removed** (Frage enr4, default A, built; the customer's answer is pending): Remove, Clear list and
+    switching off delete keys. **The earlier values of a removed entry (document id, workspace id, time,
+    name and folder names) remain in the devices list's Loro history: sealed in the group room's records
+    and snapshot on the server, which cannot read them, and in cleartext in every group device's
+    devices-list file.** They leave only with the group (its room deleted, its files removed from each
+    device). The words on the surface say "Remove ... from Recent" and "Empties Recent on all your
+    devices.", never "erase" or "delete".
 
 ### E2 Key wrap (Built; ADR 0010 §6 amended by ADR 0031; `wrap.rs`)
 
@@ -508,7 +574,7 @@ One binary WebSocket message is one frame: tag `u8`, then the fields; a message 
 | 0x8d | PairClose | `reason u8` |
 | 0x8e | BackupRecord | `record` |
 | 0x8f | BackupDone | none |
-| 0x90 | Nack | `client_id u64 ‖ reason u8` (1 rate, 2 store; 3 full, Built in PR a4 task Q1); protocol 4 only (Built in PR a1); `client_id` 0 is a snapshot upload, which is not a push |
+| 0x90 | Nack | `client_id u64 ‖ reason u8` (1 rate, 2 store; 3 full, Built in PR a4 task Q1; 4 tagged, protocol 5 only, an untagged push into a tagged room, c2 stage 3); protocol 4 only (Built in PR a1); `client_id` 0 is a snapshot upload, which is not a push |
 | 0x91 | Usage | `used u64 ‖ quota u64`, little-endian; protocol 4 only (Built in PR a4 task Q1) |
 
 Admission (Built, `relay/admission.rs`): the relay admits a connection whose proof verifies for the
@@ -516,7 +582,7 @@ Admission (Built, `relay/admission.rs`): the relay admits a connection whose pro
 entry is a valid genesis of an unknown room or a valid, unexpired claim. The relay is defence in
 depth; the authority is each client's own keyring replay (ADR 0010 §10).
 
-**Relay protocol 4, Built in PR a1** (`PROTOCOL_VERSION` 4; plan task A6, ADR 17n3 decision 6):
+**Relay protocol 4, Built in PR a1** (`PROTOCOL_VERSION` 4 then, `PROTOCOL_CLOUD` since protocol 5; plan task A6, ADR 17n3 decision 6):
 `Nack` (tag `0x90`, table above) answers a push the relay did not store: reason 1 `rate` (the
 room's bucket of `RECORDS_PER_SECOND` with bursts of `RECORD_BURST`, `relay/limits.rs`), reason 2
 `store` (a failed store write; the room is read back from its files, `Store::rescan`, and the
@@ -537,8 +603,13 @@ tick of `TICK_MS` with one tick of look-ahead); a pairing connection is bounded 
 lifetime instead. An IPv6 source is its /64 (`forwarded.rs` `source_bytes`). A client of protocol
 1 to 3 never receives a `Nack` or `rate` after its `Hello`: a push over the rate, or one whose
 store write failed, closes it without a frame, and it reconnects and sends the push again. A
-client of protocol 4 refused with `Protocol` before `Welcome` asks again in protocol 3 (an older relay);
-the room probe of "Change address…" always speaks 3 (`PROBE_PROTOCOL_VERSION`). Goldens:
+client of protocol 4 refused with `Protocol` before `Welcome` asks again in protocol 3 (an older relay), unless
+it presented a ticket; since protocol 5 a client first says 5 and, refused `Protocol`, asks again in 4 (see
+protocol 5 below); a session that fell back while its server was older and is refused `Protocol` after its `Proof`
+(a tagged room of a server of protocol 5) asks again in 5, once until its next `Welcome` (`client/answers.rs`
+`on_refused`, `retried_from`); the room probe of "Change address…" speaks 5 in subset mode and, refused `Protocol`
+before the `Challenge`, 3 on a new socket (`PROBE_FALLBACK_PROTOCOL`), judging by the genesis entry in both
+(protocol 5 below). Goldens:
 `curvyo-sync-core/tests/fixtures/frames_v4.bin`.
 
 **Room quotas, Built in PR a4 task Q1** (ADR 17n3 decision 6 and note 2026-12-13, criterion 11;
@@ -615,10 +686,197 @@ was closed before it learned of it learns it again on its next connect.
 
 **Planned, relay protocol 4** (ADR 17n3 decision 2, zway decision 1, m3wr decision 1; tag numbers
 are assigned when built and entered here; `Nack` reason `full` (3) and `Usage` (relay tag `0x91`,
-`used u64 ‖ quota u64`, the room's own quota) and `DeleteRoom` (`0x11`) with refusal reason 12 `deleted` are Built, see above): `Hello` gains `streams`; `Fetch`, `Push` with `tag
-[16]`, `SnapshotPart` with `tag`, `BlobPut{tag, envelope ≤ 64 KiB}`, `BlobGet`, `Blob`, `Ticket{bytes [32]}`, `Link`, `ChannelOpen{target}`, `ChannelMsg{channel,
-bytes}`, `ChannelClose{channel, reason}`. Stream tag = first 16 bytes of
-SHA-256(`"curvyo-stream-tag-v1"` ‖ room id [16] ‖ stream id [16]).
+`used u64 ‖ quota u64`, the room's own quota) and `DeleteRoom` (`0x11`) with refusal reason 12 `deleted` are Built, see above): `ChannelOpen{target}`, `ChannelMsg{channel,
+bytes}`, `ChannelClose{channel, reason}`.
+
+**Built, relay protocol 5, stream tags: frames and relay** (plan stage 1 of PRs c2 and c3; ADR 17n3 notes
+2026-12-22, ADR 0031 note 2026-12-22; replaces the earlier plan of `Hello.streams` and a tagged `Push`
+under protocol 4; `PROTOCOL_VERSION` = 5, `PROTOCOL_CLOUD` = 4 in `curvyo-sync-core/src/frame/mod.rs`;
+codec `frame/codec_client.rs`, `frame/codec_relay.rs`; golden `curvyo-sync-core/tests/fixtures/frames_v5_tags.bin`,
+`tests/frames_tags.rs`). No frame of protocols 1 to 4 changes; tags travel only in new frames:
+client `TaggedPush` `0x16` `client_id u64 ‖ kind u8 (0 update, 1 asset) ‖ tag [16] ‖ envelope` (an all-zero
+tag or another kind is malformed); `TaggedSnapshotPart` `0x17` `tag [16] ‖ covers_seq u64 ‖ index u32 ‖ last u8 ‖
+envelope`; `Fetch` `0x18` `count u16 ‖ count x (tag [16] ‖ since_seq u64)`, 1 to 256 (`FETCH_TAGS_MAX`);
+`BlobPut` `0x19` `client_id u64 ‖ tag [16] ‖ envelope`, envelope at most 65,536 bytes (`BLOB_ENVELOPE_MAX`,
+a larger one is refused `too-large`); `BlobGet` `0x1a` `count u16 ‖ count x tag [16]`, 1 to 64 (`BLOB_GET_MAX`);
+relay `TaggedRecord` `0x94` `tag [16] ‖ seq u64 ‖ kind u8 (0 update, 1 asset, 2 snapshot part) ‖ envelope`;
+`Blob` `0x95` `tag [16] ‖ present u8 ‖ envelope` (present 0: no envelope); `BlobStored` `0x96` `client_id u64`.
+Every envelope is non-empty; a flag other than 0 or 1, a count out of range or trailing bytes are
+malformed. The relay (`curvyo-sync-core/src/relay/room_streams.rs`, `streams.rs`, `records.rs`,
+`room_snapshot.rs`, `admission.rs`; tests `tests/relay_tags.rs`): a frame of 5 on a connection whose `Hello`
+named 1 to 4 is refused `protocol`. A `Hello` of 5 with `since_seq` below `u64::MAX` (all mode) gets the
+keyring entries, `Welcome`, then the untagged snapshot and each tagged stream's snapshot that is newer than
+the cursor (or every one for a cursor of 0), then every live record after the cursor in sequence order
+(untagged ones as `Record`, tagged ones as `TaggedRecord`; a stream whose snapshot went out: its records after
+the snapshot), then everything live. A `Hello` of 5 with `since_seq` `u64::MAX` (subset mode) gets keyring
+entries and `Welcome` only, then live keyring entries and untagged records, and of the tagged streams only those
+it fetched: per `Fetch` entry, in the frame's order, the stream's snapshot when newer than the entry's cursor,
+then its records after it. `Fetch` on an all-mode connection is refused `protocol`. A tagged snapshot prunes only
+its own stream's records, the untagged snapshot only untagged records; `STAGED_BYTES_MAX` (2 GiB) bounds all
+staged parts of a room together. A `BlobPut` must hold a sealed asset envelope (E1) of the room, is checked
+against the record rate and the quota (a replaced blob counts only its growth), stored and answered `BlobStored`;
+a `BlobGet` is answered by one `Blob` per tag in the order asked, absent ones with present 0. Quotas and `Usage`
+count tagged records, tagged snapshot parts and blobs. A room is tagged once its store holds a tagged record, a
+tagged snapshot or a blob (found again by the startup scan; once tagged, always tagged): it refuses a `Hello` of
+1 to 4 with `protocol` after its `Proof` verifies for a member, or after an invite claim's proof verifies, before
+`Welcome`; a stranger without either gets the same answer as in an untagged room, so the mode does not leak.
+Connections of 1 to 4 open when a room becomes tagged are sent `Refused{protocol}` and closed in the same step,
+before the first tagged record goes out. The client (`client/answers.rs`): its `Hello` names 5; refused `protocol`
+during the handshake it asks again in 4 (with a fresh ticket the host presents before each connect), then in 3
+only without a ticket. **Built, the client of a workspace room in all mode** (plan stage 2 of c2/c3; desktop and a
+browser holding a workspace whole; `client/tagged.rs`, `client/streams.rs`, `tagged_snapshots.rs`; editor
+`curvyo-editor-wasm/src/session/workspace_tagged.rs`; tests `tests/sim_conversion.rs`): a session sends tags only
+while it knows the room is tagged: it received a `TaggedRecord`, or the `Pong` after its own conversion came with no
+`Nack{0}` before it; until then it pushes untagged records, which every room stores and every reader receives. Then a
+push of a document or the list goes out as `TaggedPush` with the tag of its stream (`push_stream`). A `TaggedRecord`
+update or asset is opened and delivered only when the stream id in its sealed inner header has the record's tag; a
+snapshot entry only when its sealed stream id has the tag of the snapshot it came in; anything else is dropped as a
+relay fault, with one notice per session ("The server sent changes under the wrong document. They were skipped.",
+`curvyo-ui-core` `share_text::RELAY_FAULT_NOTICE`, **Proposal**). In protocol 5 a snapshot does not move the room
+cursor; the end of the catch-up (its first `Pong`) moves it to the `Welcome`'s head, and a record still waiting keeps
+it before that record or snapshot. Per stream the client keeps a cursor taken from delivered records and snapshots
+and from `Ack` sequences, never from a push ("stored means acknowledged"), and the tail since the stream's last
+snapshot; a stream's snapshot is due by `stream_snapshot_due` (tail bytes at least max(256 KiB, half the last
+snapshot) or tail records at least max(200, last snapshot bytes / 8 KiB), **Proposal**) and is built, as every
+workspace snapshot, only once every record up to what it covers is in the files and no own acknowledged change up to it
+is missing (`snapshot_holds`). A stream's snapshot is the snapshot stream v1 with that one entry, cut and sealed as any
+snapshot, sent as `TaggedSnapshotPart` frames covering the session's cursor. **Conversion**: when a whole snapshot is
+due (the untagged part's tail by the rule of ADR 0037 decision 7, a removal, or a new room's first snapshot), a version 5
+device uploads one tagged snapshot per stream (the list first, then every document, deleted ones too) and then an
+untagged snapshot with no entry, all covering the same sequence; the relay prunes each stream's records it covers and
+the untagged records. A cut midway leaves both halves, which readers import twice without harm, and the next due
+snapshot converts again; a device that did not see the conversion converts again at its next due snapshot. A room made
+by a version 5 device on a server of protocol 5 is tagged from its first snapshot. A session on a protocol 4
+connection, the device group room, `0092` document rooms and machine rooms send no tag. A session that does not know
+the room is tagged (it restarted into it, or was online while another device converted it) pushes untagged; a relay of
+protocol 5 does not store an untagged `Push` of a protocol 5 connection into a tagged room and answers `Nack` reason 4
+`tagged`, and the session sends it again under its stream's tag, so no document change lands in the untagged part
+(stage 3). The room probe speaks protocol 5 in subset mode (`Hello{5, since_seq: u64::MAX}`): it reads the keyring and
+`Welcome`, no record, and is the same cloud only when the room's genesis entry equals the one the device stores; a
+relay older than 5 refuses that `Hello` before its `Challenge`, and the probe asks again in protocol 3 on a new socket
+with the same genesis check. No refusal counts as the same cloud (architect review 1 of c2, must 2).
+**Built, subset mode, core and editor** (plan stage 3a of c2/c3; `client/subset.rs`, `relay/room_streams.rs`
+`on_fetch`, `relay/mod.rs` `admitted_frame`; editor `session/workspace_subset.rs`, wasm `wasm_workspace_subset.rs`;
+tests `curvyo-sync-core/tests/sim_subset.rs`, `session/workspace_subset_tests.rs`; the browser's host side is stage
+3b). A browser that does not keep a workspace connects with `Hello{5, since_seq: u64::MAX}`; the relay sees no room
+cursor from it (for a relay that refuses protocol 5, see "Below protocol 5" further down). After each `Welcome` the session sends one `Fetch` (chunks of at most 256 entries) naming, with the
+cursor this browser stored for each: the zero tag (the untagged part), the list's tag `tag(room, room)` (which the
+relay can recognise, §6) and the tag of every document stream this browser holds, then a `Ping`; the relay therefore
+learns, at every connect, how many document streams this browser holds, which ones, and how far each is. When the user
+opens a document that is not held, one `Fetch` with that document's tag and its cursor (0 when not stored) and a
+`Ping` go out on the open connection at the moment of the press; while offline nothing is sent and nothing is queued,
+the press is not remembered. Cancel (the button, opening another document, Close workspace) sends nothing to the
+relay about the stream: the session closes the connection and connects again, and its next `Fetch` simply leaves the
+tag out; what arrived of it and was not handed to the host is dropped in memory. "Keep on this device" switches the
+link to all mode (`Hello{5, since_seq}` with the marker's cursor, the whole room), and off back to subset mode.
+In a room that was never converted the zero tag carries every record, so a subset browser receives every document's
+records there and criterion 47's saving holds only in a converted room; a room only browsers write to never converts
+(a subset session uploads no conversion, rule A below).
+**Since c2 stage 3 leftovers** (`session/workspace_subset.rs` `workspace_keep`, test `workspace_subset_tests.rs`
+`keep_brings_back_a_document_evicted_after_an_earlier_keep`, since architect review 2 of c2 also
+`keep_while_a_document_is_received_brings_it_whole`): when Keep is switched on, or a kept workspace's link starts, and
+the list names documents that this browser neither stores a cursor of nor, at the start of a kept workspace only, has a
+file of (evicted after an earlier Keep had moved the marker's cursor past all of their records; pressed in subset mode,
+a file without a stored cursor counts as missing, since an opening still receiving has its file before its catch-up
+ended: `lib/subsetStart.ts` `heldForKeep`, `session/workspace_subset.rs` `not_held`), the session first reconnects in
+subset mode and
+its `Fetch` after the `Welcome` names, besides the streams above, each such document's tag from cursor 0; once their
+catch-ups ended it reconnects in all mode (`Hello{5, since_seq}` with the lowest of the stored cursors, the fetched
+streams' cursors and the marker's cursor). The relay therefore learns, at that moment, every document stream of the
+workspace by its tag, as it does for any all-mode connection; records it delivers twice are imported once. **Below
+protocol 5** (architect review 2 of c2, must 3; `client/subset.rs` `fallback_since`, `client/mod.rs` `connected`, test
+`sim_subset_safety.rs` `a_subset_browser_falling_back_to_protocol_4_reads_the_room_from_0`): a session the host asked
+for subset mode (any browser link, Keep's fetch included) whose relay refuses protocol 5 before its `Challenge` asks
+again in protocol 4 and syncs the room in all mode; its `Hello{4, since_seq: 0}` reads the room from 0, never from the
+cursor it was made with, until one catch-up ended in that session, and later connections name its cursor; so
+documents this browser evicted come back before it may build a whole snapshot, and the relay then sees this browser's
+room cursor like any all-mode device's. Keep's fetch of the missing documents ends with that catch-up
+(`session/sync_events.rs`), and the link then goes over to all mode from its cursor (one reconnect,
+`Hello{4, since_seq}`), so a relay upgraded later, which refuses that `Hello` of a tagged room after the `Proof`,
+gets `Hello{5, since_seq}` in all mode, never a subset link (architect review 3 of c2, should 1; test
+`workspace_subset_tests.rs` `keep_on_a_link_that_falls_back_ends_in_all_mode`). **A stream read again** (c1 review 3 items 1 and 3; `client/subset.rs` `refetch_stream`,
+`session/workspace_stuck.rs`, tests `sim_subset.rs` `one_stream_is_read_again_by_its_own_fetch`,
+`workspace_stuck_tests.rs`, `sim_subset_safety.rs` `reading_a_stream_again_reads_the_untagged_part_again`): in subset
+mode a received record of a document that does not apply here (its file cannot take it, or the open document cannot
+hold it) has that document's stream fetched again by one `Fetch` of its tag and of the zero tag (the untagged part,
+where older records of the document may be; architect review 2 of c2, must 2), both from cursor 0, and a `Ping`, at
+most once per room head; "Download again" on a row that reads "Not in sync" (after 60 s of such failures on the host's
+clock) sends the same `Fetch` at once. The relay learns that this browser asked for that stream and the untagged part
+again, and when; nothing else changes. In all mode (a desktop, a
+kept workspace) the room is read again from its snapshot as before (`Hello` with cursor 0), since an all-mode
+connection may not `Fetch`.
+Safety rules (architect review 1 of c2): a subset session never uploads a conversion or a whole snapshot (refused
+`NotWhole`) and never a snapshot of a stream it does not hold whole; a stream's snapshot covers that stream's own
+cursor and is built only after that stream's catch-up `Pong`; the room cursor of a subset session never moves and is
+never stored as the marker's `server_seq`; a stream's cursor is handed to the host only after its catch-up `Pong` and
+never after a relay fault on that stream, and never past an earlier record of that stream that still waits for a key
+(an own push's `Ack` behind it moves no cursor; architect review 2 of c2, should 1, `client/inbound.rs` `ack_record`);
+untagged records stay the untagged part's and are written to the files of the documents they belong to, whether the
+browser fetched those documents or not; an eviction drops the untagged part's stored cursor with the document
+(`<id>|u`, 5.2), so the next connection reads the untagged part from 0 and an evicted document's untagged records
+come back (architect review 2 of c2, must 2; `sim_subset_safety.rs` `an_evicted_document_of_an_untagged_room_comes_back`,
+`an_evicted_document_of_a_half_converted_room_comes_back`). A whole snapshot (desktop, kept workspace, a session
+fallen back below protocol 5) is built from every document the session lists or not at all: when a listed file cannot
+be read the page sends nothing and tries again after `SNAPSHOT_RETRY_MS` (60 s; `lib/snapshotFiles.ts`,
+`lib/backgroundWorkspace.ts`, `hooks/useWorkspaceWriter.ts`), so no snapshot prunes a document it left out. **Built, the browser's host side** (plan stage 3c of c2/c3; `lib/subsetStart.ts`,
+`lib/backgroundWorkspace.ts`, `hooks/useSyncedWorkspaces.ts`, `hooks/useListFetch.ts`, `hooks/useCloudOpen.ts`,
+`hooks/useKeepOnDevice.ts`): a browser holds a live connection only to the open workspace's room and to the rooms of
+workspaces with `<id>|k`; the background link of any other workspace is closed once every edit of it went out (its
+queue empty, online). A workspace whose list is not here connects at the press on its File tab row, only then, and
+its `Hello` is the subset `Hello` above; the relay therefore learns when this browser first looks at a workspace. The
+list's stream comes down; then the newest document's `Fetch` goes out when no document is open. A desktop keeps
+connecting in all mode as before. The browser opens nothing from the relay beyond what the user pressed: checked in
+the c2 try kit (`target/c2-kit/run-3.mjs`, `run-4.mjs`): after the press on a workspace of 1.7 MB about 0.2 MB came
+down (the list and the newest document), and a further press on one document received that document only.
+The relay counts every `Fetch` and every `BlobGet` frame as one unit of the room's record
+rate; past it the connection is closed without an answer (the client reconnects with its backoff and fetches again);
+the set of tags one connection fetched is capped at the room's stored streams plus 257, past which the connection is
+refused `protocol`. A `Fetch` reads the room's live records in one pass. Nothing of this adds a stored record on the
+server or a byte in a project or container format.
+
+**Thumbnail blobs** (Built in plan stage 4 of c2/c3; ADR 17n3 decision 3 and notes 2026-12-22,
+criteria 46, 48, 64; `curvyo-sync-core/src/thumbnail.rs`, `client/thumbnails.rs`,
+`curvyo-editor-wasm/src/session/workspace_thumbnails.rs`, `frontend/src/lib/cloudThumbnails.ts`):
+
+- *Plaintext*: `"CVTHUMB1"` (8 bytes) ‖ document id [16] ‖ png. `png` is the picture the save joined
+  into the container as `thumbnail.png` (160 x 112, `lib/pageThumbnail.ts` `renderPageThumbnail`)
+  byte for byte when it begins with the PNG signature and is at most 16,384 bytes
+  (`THUMBNAIL_BLOB_MAX`); else that picture drawn by the page at 80 x 56 and encoded as PNG
+  (`shrinkThumbnail`, a 2D canvas) when that fits; else there is no blob
+  (`blobThumbnail`). Nothing else of the document is in it.
+- *Seal*: an E1 envelope of kind 2 (asset), unsigned, under the workspace room's current epoch key,
+  header document id = the room id, sender peer 0, nonce from the session's nonce stream (K5); not
+  padded, so its length is the PNG's plus 24 (magic and id) plus 79 (header, nonce, tag) bytes.
+- *Put*: `BlobPut{client_id, tag, envelope}` with `tag = thumbnail_tag(room, document)` (the stream
+  `"thumb"` ‖ document id above). It is made only where the editor writes the open document's file:
+  a Save (`App.tsx` `savedRef`), on the desktop and in the browser; a background writer never makes
+  one. It waits beside the outbox, at most one per document (a newer one replaces a waiting one),
+  never counts as an unsent edit, and goes out only on a protocol 5 connection to a room the
+  session knows to be tagged (a blob makes a room tagged, which must not happen ahead of the
+  conversion; until then it waits and is lost with the session, the next save sends it). It goes
+  out before every push of the same flush, so before the list push that writes `thumb`, and again
+  after each reconnect until the relay's `BlobStored`; a `Nack` (for example `full`) drops it
+  without a notice and holds nothing else back.
+- *Fetch*: only a browser asks (a desktop shows the picture in each file). On every pump of a
+  workspace link whose list changed since its last look, the session asks for every listed
+  document whose `thumb` differs from the hash of the picture this browser holds (`<id>|t|<doc>`,
+  5.2), that it has not asked for or found unusable under that `thumb` on this link: `BlobGet` in
+  ascending tag order, at most 64 tags per frame (`BLOB_GET_MAX`), independent of the rows shown
+  (Frage 1hhm B). A lost connection drops the open questions; they are asked again online.
+- *Check*: a picture is kept and shown only when the envelope opens under a held epoch key as an
+  asset of this room, its plaintext begins with the magic and the asked document id, the rest
+  begins with the PNG signature and is at most 16,384 bytes, and the first 16 bytes of its SHA-256
+  equal the list's `thumb`; anything else (no blob, another document's, a changed ciphertext, a
+  wrong hash) is the placeholder, with no notice, and is not asked again on that link. A held
+  picture stays shown while a newer one is asked for, and goes when that one fails.
+- Tests: `curvyo-sync-core/tests/sim_thumbnails.rs` (outbox order, tag order and the 64 limit, the
+  planted blobs, no PNG signature, marker or magic on the wire), `thumbnail.rs` unit tests,
+  `workspace_thumbnails.rs` and `workspace_thumbnails_tests.rs` (editor).
+
+Stream tag = first 16 bytes of SHA-256(`"curvyo-stream-tag-v1"` ‖ room id [16] ‖ stream), `stream` = document
+id [16], workspace id [16] (the list) or `"thumb"` ‖ document id (21 bytes, a thumbnail blob) (function Built,
+C5). The thumbnail blobs are described under "Thumbnail blobs" above. The device group, `0092` and machine
+rooms stay untagged.
 
 Built (PR b2a, sync-core commit; ADR zway note 2026-12-14; protocol stays 4; `curvyo-sync-core/src/frame/`):
 client `Ticket` tag `0x12`, body `ticket [32]`, only as a connection's first frame (anywhere else
@@ -734,11 +992,11 @@ in each device's data directory and in every backup of it: whoever reads that di
 move the listing of the recovery record, never read it (§8). `devices_list_v1_recovery` is the golden file and
 the list's `DEVICES_LIST_FORMAT_VERSION` stays 1 (readers ignore unknown fields).
 
-### E7 Server files (Built; ADR 0031 decision 11, ADR rz9m decision 1, ADR 1zr0 decision 7; `curvyo-sync-server/src/store.rs`, `room_files.rs`, `snapshot_file.rs`, `backup_file.rs`)
+### E7 Server files (Built; ADR 0031 decision 11, ADR rz9m decision 1 and note 2026-12-22, ADR 1zr0 decision 7; `curvyo-sync-server/src/store.rs`, `room_files.rs`, `snapshot_file.rs`, `stream_files.rs`, `log_compaction.rs`, `backup_file.rs`)
 
 The bytes on disk are unchanged by slice a's index (ADR 1zr0 decision 6, Built in PR a1): the
 relay keeps per room the keyring, the head numbers and an index of `(seq, kind, tag, length)` per
-live record and snapshot part, the tag zero and in memory only; the server's store keeps each
+live record and snapshot part, in memory only (the tag is zero for untagged records; since data format 4 a tagged record's tag); the server's store keeps each
 envelope's byte offset (`room_files.rs` `RoomFiles`) and reads the envelope from the file for a
 catch-up. A write goes to the file first and then to these places; after any failed room write
 the room is read back from its files without writing (`room_scan.rs` `read_room`) and both the
@@ -750,12 +1008,15 @@ extended.
 | File | Layout |
 |---|---|
 | `<room hex>/keyring.log` | E3 `keyring.log` |
-| `<room hex>/log` | `(seq u64 ‖ kind u8 (0 update, 1 asset) ‖ length u32 ‖ envelope)*`; appended and `fsync`ed before the acknowledgement |
+| `<room hex>/log` | records, each `seq u64 ‖ kind u8 ‖ length u32 ‖ envelope` for kinds 0 (update) and 1 (asset), untagged; since data format 4 also `seq u64 ‖ kind u8 ‖ length u32 ‖ tag [16] ‖ envelope` for kinds 2 (tagged update) and 3 (tagged asset); any other kind is damage; appended and `fsync`ed before the acknowledgement. A record its own stream's snapshot covers is dead: it leaves the index at once; it leaves the file when every dead record lies before the first live one (the file is rewritten from the first live record, as before format 4 and always so in an untagged room) or, else, when the dead records are more than half of the file's bytes (the live records are copied to `log.tmp`, `fsync`, rename, directory `fsync`, the index read back from the new file; `log_compaction.rs`); a crash leaves the old or the new file, and the startup scan removes `log.tmp` and skips dead records |
 | `<room hex>/snapshot` | version 2: `"CVYSNAP2" ‖ covers_seq u64 ‖ count u32 ‖ (length u32 ‖ envelope)*`; version 1 (read only): `covers_seq u64 ‖ envelope`; replaced by temp file and rename |
 | `<room hex>/snapshot.part/<index, 8 decimal digits>` | one staged envelope per file; removed by the startup scan |
+| `<room hex>/snapshots/<tag hex>` (data format 4) | one tagged stream's snapshot, layout of `snapshot` version 2; replaced by temp file and rename; created with the directory at the stream's first snapshot; a leftover `.tmp` is removed by the startup scan (`stream_files.rs`) |
+| `<room hex>/staged/<tag hex>/<index, 8 decimal digits>` (data format 4) | one staged envelope of a tagged stream's snapshot per file; the whole `staged/` is removed by the startup scan |
+| `<room hex>/blobs/<tag hex>` (data format 4) | the blob's envelope as sent (E1, asset kind); replaced by temp file, `fsync`, rename, directory `fsync`; a leftover `.tmp` is removed by the startup scan |
 | `backups/<id hex>` | `version u8 (1) ‖ write key [32] ‖ record (E6)`; replaced by temp file and rename |
 | `.healthz` | probe file written and removed by each readiness check |
-| `curvyo-data.toml` | `format = <n>` and a newline (TOML), `n` = `DATA_FORMAT` (3 since PR b1 task B1.0); written at the first start when absent (rooms or `backups/` present: "opened as is", only the marker and `lock` written; otherwise "new"); marked 1 or 2: migrated to 3, only the marker rewritten (§5.1); a larger `n` is refused before anything is written, the lock file included, and before the server listens; a leftover `curvyo-data.toml.tmp` is removed (ADR rz9m decision 1; `data_dir.rs`, Built in PR a1) |
+| `curvyo-data.toml` | `format = <n>` and a newline (TOML), `n` = `DATA_FORMAT` (3 since PR b1 task B1.0, 4 since plan stage 1 of c2/c3); written at the first start when absent (rooms or `backups/` present: "opened as is", only the marker and `lock` written; otherwise "new"); marked 1, 2 or 3: migrated to 4, only the marker rewritten (§5.1); a larger `n` is refused before anything is written, the lock file included, and before the server listens; a leftover `curvyo-data.toml.tmp` is removed (ADR rz9m decision 1; `data_dir.rs`, Built in PR a1) |
 | `lock` | empty; an exclusive advisory lock (`File::try_lock`, `flock` on Linux) held while the server runs; a second process on the directory is refused (ADR 1zr0 decision 7; `data_dir.rs`, Built in PR a1) |
 | `accounts/accounts.json` | JSON, `format` 1: instance settings (quotas, `login`, `create_on_first_login`) and the accounts (id, provider, issuer, subject, display name, created, last sign-in); exact layout, modes and goldens in §5.1 |
 | `accounts/sessions.json` | JSON, `format` 1: `hash` (SHA-256 of the session token, 64 hex), `account`, `kind`, `created`, `last_use` (Unix seconds rounded down to the hour), `admin_until`; §5.1 |
@@ -808,12 +1069,12 @@ my devices, a removed device) and is written again at the next Back up or passke
 | Path | Content | Clear or sealed | Reveals | Retention | Deletion |
 |---|---|---|---|---|---|
 | `<room hex>/keyring.log` | signed keyring entries | public by design (ADR 0008 §10) | member identities (public keys), roles, membership history, invite ids and expiries, wraps (sealed) | as long as the room | `DeleteRoom` by an admin of the room (Built, PR a4 task Q3; the whole `<room hex>/` directory is removed); the admin socket's `delete-room` (Built, task Q4); account deletion (Built in PR b2b, §7.1: each room linked to the account) |
-| `<room hex>/log` | records after the snapshot | envelopes sealed; header clear (E1) | per record: kind, epoch, key id, room id, sender peer id, signer if signed, size, sequence, time of arrival (file times) | until a snapshot covers them (`prune_log`) | as above |
+| `<room hex>/log` | records after the snapshot | envelopes sealed; header clear (E1) | per record: kind, epoch, key id, room id, sender peer id, signer if signed, size, sequence, time of arrival (file times) | until a snapshot of the record's own stream covers them (E7; the file keeps dead records of a tagged room until a compaction) | as above |
 | `<room hex>/snapshot`, `snapshot.part/` | signed snapshot parts | sealed | sizes (padded to 64 KiB), signer, time | replaced by the next snapshot | as above |
 | `backups/<id hex>` | passkey backup records and, since PR b4a, recovery code records (the same file, E6) | sealed (E6) | that a backup exists, its public write key, size, times; whether it belongs to a passkey or a code is not stated, but the size and a restore's traffic can hint it (the label is 13 bytes for `Recovery code`, the server address is its own; §6) | until a signed delete | `BackupDelete`; deleting the account deletes the linked ones |
 | `.healthz` | empty probe | none | nothing | removed at once | itself |
 | standard output | log lines | clear | lifecycle events and counts, the public URL, and on a failed store write the file's path (which holds the room id) and the error; never a client address or a message body (`curvyo-sync-server/src/log.rs`, `hub.rs` `write_failed`) | the operator's log system | the operator's |
-| `curvyo-data.toml` (Built in PR a1; format 2 Built in PR a4 task Q3; format 3 Built in PR b1 task B1.0) | `format = <n>\n`: 1 in PR a1 to a3 (marker only); 2 in PR a4 (declares `tombstones/` and `accounts/accounts.json` with instance settings only, each created at its first write; ADR rz9m note 2026-12-13); **3 from PR b1** (declares, beside format 2, the accounts inside `accounts/accounts.json`, `accounts/sessions.json` and `accounts/audit.log`, the directory `accounts/` with mode `0700` and the three files with mode `0600`, each created at its first write; ADR rz9m note 2026-12-14): a directory marked 1 or 2 is migrated at the start, under the lock, by rewriting the marker (temp file, `fsync`, rename, directory `fsync`) and nothing else (no file rewritten, copied or added, no mode changed; 1 to 3 is that one write because the steps between write nothing else), and the start prints `data directory migrated from format <n> to format 3: only its marker was rewritten`; a directory without a marker that holds rooms or `backups/` is the pre-marker layout, opened as is and marked 3 (`data directory opened as is, format 3`); a marker above 3 is refused before anything is written (`this data directory was written by a newer Curvyo cloud (format <n>)`); Planned: 4 from slice c (tags) | clear | the format | permanent | none (ADR rz9m decision 1) |
+| `curvyo-data.toml` (Built in PR a1; format 2 Built in PR a4 task Q3; format 3 Built in PR b1 task B1.0) | `format = <n>\n`: 1 in PR a1 to a3 (marker only); 2 in PR a4 (declares `tombstones/` and `accounts/accounts.json` with instance settings only, each created at its first write; ADR rz9m note 2026-12-13); **3 from PR b1** (declares, beside format 2, the accounts inside `accounts/accounts.json`, `accounts/sessions.json` and `accounts/audit.log`, the directory `accounts/` with mode `0700` and the three files with mode `0600`, each created at its first write; ADR rz9m note 2026-12-14): a directory marked 1 or 2 is migrated at the start, under the lock, by rewriting the marker (temp file, `fsync`, rename, directory `fsync`) and nothing else (no file rewritten, copied or added, no mode changed; 1 to 3 is that one write because the steps between write nothing else), and the start prints `data directory migrated from format <n> to format 3: only its marker was rewritten`; a directory without a marker that holds rooms or `backups/` is the pre-marker layout, opened as is and marked 3 (`data directory opened as is, format 3`); **4 from plan stage 1 of c2/c3** (ADR rz9m note 2026-12-22; declares the `log` kinds 2 and 3 and a room's `snapshots/`, `staged/` and `blobs/`, each created at its first write; `data_dir.rs`): a directory marked 1, 2 or 3 is migrated by rewriting its marker alone, as above, and the start prints `data directory migrated from format <n> to format 4: only its marker was rewritten`; a directory without a marker that holds rooms is opened as is and marked 4; going back: while no tagged data is written the marker may be set back to 3 by hand, after that only a copy taken before the upgrade restores an earlier version (`docs/guides/sync-server.md`); a marker above 4 is refused before anything is written (`this data directory was written by a newer Curvyo cloud (format <n>)`) | clear | the format | permanent | none (ADR rz9m decision 1) |
 | `lock` (Built in PR a1) | empty file, locked while the server runs | clear | that a server ran here | permanent | none |
 | `accounts/accounts.json` (Built in PR a4 task Q2, extended in PR b1; `curvyo-account-core` `encode`/`decode`, `curvyo-sync-server/src/accounts_store.rs`; declared by data format 2, accounts and mode by format 3) | pretty JSON, two-space indent, final newline, written by hand, every string through `serde_json::to_string`; `format` 1; `settings` `room_quota` (always set, default `ROOM_QUOTA_DEFAULT` = 2,000,000,000, at least `QUOTA_MIN` = 1,000,000 bytes), `total_quota` (`null` is unset), `login` (`"off"` default, `"optional"` or `"required"`; a b1 build refuses `"required"` as damaged), `grace_days` (0 to 365, default 30), `grace_end` (Unix seconds, set exactly while `login` is `"required"`, else `null`; any other combination is a damaged file), `create_on_first_login` (`false` default), in this order; `accounts` sorted by id, each `id` (32 lower-case hex), `provider`, `issuer`, `subject`, `display_name`, `created`, `last_sign_in` (`YYYY-MM-DD`), `quota` (bytes, at least 1,000,000, or `null`), `status` (`"enabled"`, `"disabled"` or `"deleting"`; `deleting` is written by an account deletion, §7.1); a file of PR a4 or b1 without `login`, `grace_days`, `grace_end`, `create_on_first_login`, `quota` or `status` reads with the defaults and is written back with every key; goldens `curvyo-account-core/tests/fixtures/accounts_v1_b2_defaults.json`, `accounts_v1_b2_two_accounts.json` and `accounts_v1_b2.json` (read fixtures of earlier builds `accounts_v1_defaults.json`, `accounts_v1_two_accounts.json`, `accounts_v1_settings.json`); an unknown or missing key, another `format`, a duplicate id or (issuer, subject), more than 10,000 accounts or an invalid value (a `display_name` over 64 characters or 255 bytes, the bound of `claims::display_name`, included) stops the start; mode `0600` in `accounts/` mode `0700`, both created or set at the first write of a format 3 binary; written through a new temporary file created with mode `0600` (a leftover one is removed first, never reused), `fsync`, rename, directory `fsync` | clear | who has an account (provider, issuer, subject, display name, first and last sign-in day), the login switch | until account deletion | account deletion (ADR k68q decision 1) |
 | `accounts/sessions.json` (Built in PR b1 as a reader and writer; first written by the first sign-in; mode `0600`; `curvyo-account-core` `encode_sessions`/`decode_sessions`) | pretty JSON as above; `format` 1; `sessions` sorted by `hash`: `hash` (64 lower-case hex: SHA-256 of the token's 32 raw bytes), `account`, `kind` (`"browser"` or, from PR b3, `"app"`: a desktop's session, §7.2; any other word, or admin rights on an `app` session, refuses the file), `created` (Unix seconds), `last_use` (Unix seconds, rounded down to the hour), `admin_until` (Unix seconds or `null`; always `null` for `app`); goldens `sessions_v1_empty.json`, `sessions_v1_two.json`, `sessions_v1_app.json` (one of each kind); ended sessions are dropped at load and at every write (a write of the hourly `last_use` step included); at load also the sessions of an account whose provider is no longer an `[[oidc]]` entry are dropped and every `admin_until` is cleared (the file is rewritten when anything changed); a sign-in started with a session cookie removes that session when it stores the new one (a desktop sign-in removes none); at most 100 live sessions per account, both kinds together (the oldest goes, Proposal); same temporary-file rule | clear (hashes only) | session count and times per account | until sign-out, idle 7 d, absolute 30 d | sign-out, disable, deletion |
@@ -823,9 +1084,9 @@ my devices, a removed device) and is written again at the next Back up or passke
 | `accounts/links.json`, the `backups` list (Built in PR b4a; `curvyo-account-core/src/links_file.rs` `BackupLink`, `encode_file`; golden `links_v1_backups.json`) | the same file gains `"backups": [` one `{ "backup": "<32 hex>", "account": "<32 hex>" }` per line, sorted by record; the key is written only while a backup link exists (a file of room links alone keeps its bytes) and a file without it reads as none; written with the same temporary-file rule and the `backup-linked account=<hex> backup=<hex>` audit line (`audit.log`) | clear | which backup record ids belong to which account (not what they hold; whether one is a passkey's or a code's is not stated, the size and a restore's traffic can hint it) | until the record is deleted or the account is deleted | `BackupDelete` (drops the link), account deletion: after the account's rooms, each linked record's file is deleted, then `links.json` is written once, then `accounts.json` loses the account; a record that could not be deleted keeps the account listed as `deleting` |
 | Built in PR b4b, changes to `accounts/links.json` and `accounts/audit.log` (`curvyo-account-core/src/links_file.rs`, `audit.rs`; ADR k68q note 2026-12-16; data format stays 3 and `format` stays 1: no build of either has been released, so no tag exists) | `links.json`: a link of the account's old cloud space (§7.3) carries the key `"old": true` after its other keys, in a room link and in a backup link alike; the key is written only when true, so a file without old links keeps its bytes; `"old": false`, `"old": null` and any other value are a damaged file that stops the start; at most one **current** `group` link per account (a second one without `old` is a damaged file), any number of old `group` links; a file written by an older build is read as it was (no key is no old link); golden `curvyo-account-core/tests/fixtures/links_v1_old_space.json` (the two older goldens keep their bytes: decoded and encoded they are byte-equal); a build before PR b4b refuses the new key (`deny_unknown_fields`). `write_links` writes no `room-linked` or `backup-linked` line for a change of `old` alone. `audit.log`: three events, keys in this order: `start-over account=<32 hex> rooms=<n> backups=<n>` (the hub, before `links.json` is written; `n` is the number of room links and of backup links being marked old; written only when something is marked), `old-space-deleted account=<32 hex> rooms=<n> backups=<n>` (before any old room or record is deleted; step 2 of §7.3), `fresh-signin-refused act=start-over\|delete-old account=<32 hex> provider=<id> source=<IpAddr> reason=not-fresh\|other-account` (the sign-in of either act was refused; the existing `account-delete-refused` is unchanged); golden `audit_v1_lines.txt` has one line of each at its end | clear | which of an account's links were its current ones before a Start over and when the person started over (so that, and when, the person lost every key of that space); the size and the last write time of the old space; never a name, never which old room was which workspace (the old device groups' room ids are in `GET /api/account` only, answered to the account itself, and are in `links.json` as before) | until the old space or the account is deleted | Delete old cloud space (§7.3), account deletion (§7.1: old and current links alike) |
 | `tombstones/<room hex>` (Built, format 2, PR a4 task Q3; `curvyo-sync-server/src/store.rs` `TOMBSTONES`, `Store::delete_room`) | a zero-length file named by the room id's 32 lowercase hex digits; the directory `tombstones/` (default mode, created by the server) exists only after the first deletion; the server never removes a tombstone | clear | that a room id was deleted | permanent | none |
-| Planned room `blobs/`, per-stream snapshot directories | sealed thumbnails and per-stream snapshots | sealed; stream tag clear | which records form one document (Frage bk1e A), sizes, times | until replaced or room deletion | room deletion |
+| Built (plan stage 1 of c2/c3, written since plan stage 2, when a client of protocol 5 converts or makes a workspace room; data format 4, ADR rz9m note 2026-12-22; `room_files.rs`, `stream_files.rs`, `log_compaction.rs`) room `log` kinds 2 and 3, `snapshots/<tag hex>`, `staged/<tag hex>/`, `blobs/<tag hex>` | `log` kind 2 (tagged update) and 3 (tagged asset): `seq u64 ‖ kind u8 ‖ len u32 ‖ tag [16] ‖ envelope`; kinds 0 and 1 unchanged (the zero tag); a tag's snapshot in the multi-part format of `snapshot`, its staged parts, a blob's envelope (temporary file, `fsync`, rename, directory `fsync`) | sealed; stream tag clear | which records form one document (Frage bk1e A), sizes, times, thumbnail sizes and replacement times | until replaced, pruned by a snapshot of the same tag, or room deletion | room deletion; dead records leave a `log` as E7 says |
 | `admin.sock` (Built, PR a4 task Q4; `curvyo-sync-server/src/admin_socket.rs`) | a Unix stream socket file, mode `0600` (`SOCKET_MODE`), owned by the user the server runs as; exists while the server runs (removed at shutdown, a stale one is removed at the next start under the lock); `admin.sock.d/` (mode `0700`) exists only for the moment between binding and the rename | clear (the socket never leaves the machine and carries no key) | nothing a connection to it does not show: room ids, sizes, counts, times (see below) | while the server runs | the server, at shutdown |
-| Planned `pre-migration/` | copies before a migration | clear | nothing new | until the operator removes it | operator |
+| Planned `pre-migration/` (not made by the step to format 4, which rewrites only the marker, ADR rz9m note 2026-12-22; made only by a later step that rewrites files) | copies before a migration | clear | nothing new | until the operator removes it | operator |
 
 The server stores no TLS key (Frage eypw A), no OpenID client secret (P5) and no password.
 
@@ -881,6 +1142,7 @@ wrong command line, a `--confirm` that is not the room id, which is refused befo
 | localStorage | `curvyo.cloud-signed-in-provider` | the id of the OpenID provider of the last session of this browser (`[a-z0-9-]`, at most 32 characters; never a name, a token or a subject), kept so "Sign in again" goes straight to that provider (`frontend/src/lib/account.ts` `PROVIDER_FLAG`; Built in PR b2a) | cleartext |
 | IndexedDB `curvyo-keys`, `records` | `backup-keys` | the passkey backup's record id and write entropy (E9, PR b4a) | sealed by K3 |
 | localStorage | `curvyo.restore-partly` | the room (32 hex) of a group this browser joined by a recovery code while some workspaces had not yet received it; removed when they have arrived (PR b4a; `frontend/src/hooks/useRestoreDevices.ts`) | cleartext |
+| IndexedDB `curvyo-workspaces` database version 2, `files` (Built in PR c2 stage 3b; ADR 17n3 notes 2026-12-22; `lib/workspaceStore.ts`, `platform/workspaceDb.ts`, `platform/browserStreams.ts`) | `<id>|s|<stream hex>`, `<id>|u`, `<id>|a|<document hex>`, `<id>|k`, `<id>|tagged`; `<id>|t|<document hex>` (Built in plan stage 4, `platform/browserThumbnails.ts`) | `<id>|s|<stream>`: the object `{cursor}`, the relay sequence through which that stream (a document, or the workspace's list, whose stream id is the workspace id) is in its file; written only from what the session hands out (`workspace_stored_streams`: that stream's catch-up ended, lowered below every record of it not yet in its file), never at a push; `<id>|u`: the same for the untagged part, a number; `<id>|a|<document>`: when this browser last opened the document (Unix ms, a number); `<id>|k`: `true` while "Keep on this device" is on; `<id>|tagged`: `true` once this browser knows the workspace's room is tagged (relay protocol 5), handed out by the session and passed back at the next start (`workspace_assume_tagged`); absent means unknown; since architect review 2 of c2 (should 2) a subset session ignores it (its list's fetch at every `Welcome` shows a tagged room, and `Nack{tagged}` covers an untagged push before that, `sim_subset_safety.rs` `a_subset_browser_ignores_a_stale_tagged_flag`), so only a kept workspace's all-mode link uses it; a wrong value there (a server restored from a backup made before the conversion, or a move by "Change address..." to an older copy) tags the room early: the first tagged push or thumbnail `BlobPut` makes the relay close every protocol 1 to 4 connection of the room and refuse them from then on; nothing of the room is lost (`curvyo-sync-core/tests/sim_conversion.rs` `a_wrong_stored_tagged_flag_loses_nothing`); removed with the marker's share files; `<id>|t|<document>`: the object `{hash, png}`, the document's thumbnail as it arrived from the room and passed the checks of E4 "Thumbnail blobs" (`hash` 32 hex, equal to the list's `thumb` when it was stored; `png` at most 16,384 bytes), replacing the document's earlier one; its hashes go into the session at each link start (`workspace_hold_thumbnails`), so a picture held is not fetched again; never evicted, removed with the workspace's other records. **The upgrade from version 1** runs inside IndexedDB's version change, in one transaction: for each `w|<id>` whose `<id>|m|share.json` is readable, every document of `<id>|i` whose `<id>|e|` file is there gets `<id>|a|<document>` = its stored `modified` x 1000 and `<id>|s|<document>` = `{cursor: server_seq}` of that `share.json`, and the workspace gets `<id>|s|<id>` and `<id>|u` with the same cursor; nothing of version 1 is changed and no workspace is kept (criterion 52 e). A page of an older build then gets `VersionError` and opens nothing. **Keep off** writes the same cursors from the marker for every file of the workspace, then deletes `<id>|k` (one transaction); nothing is deleted (criterion 53 d). **Eviction** (`lib/storeEviction.ts`, `platform/browserStreams.ts` `evictWithinCap`): while the documents' `<id>|e|` bytes together pass 500,000,000 bytes, or the browser's quota from `navigator.storage.estimate()` where that is smaller, the least recently opened document goes (a tie by workspace and document id); never the open document, a document of a workspace with `<id>|k`, or a document whose file holds changes beyond the version its room acknowledged (its container's `share.json` `synced_version`; a file that does not open or has none is never evicted, `container_unacknowledged`); an eviction deletes that document's `<id>|e|<path>`, `<id>|s|<document>` and `<id>|a|<document>` and its workspace's `<id>|u` (since architect review 2 of c2, must 2: `<id>|u` promises that every untagged record up to it is in the files, which the eviction makes false; `lib/workspaceStore.ts` `evictionKeys`) in one transaction and nothing else: the index `<id>|i`, the marker `<id>|m|` with the list, the kept copies `<id>|d|` and thumbnails stay. It is silent. It runs after an opening, after Keep off and, since c2 stage 3 leftovers, after every document write of the store that makes a document's bytes larger (a save, a received or restored document; `lib/growthEviction.ts`, one run at a time); while a workspace has a link on this page (the open workspace, and since architect review 3 of c2, must 2, every workspace whose background runner lives, `lib/backgroundWorkspace.ts` `setLinkedWorkspaces`: its session holds the cursors of what it fetched and would write `<id>|u` and `<id>|s|<document>` back over an eviction) none of its documents is evicted **(Proposal)**. A cancelled opening removes the partial `<id>|e|` file it left and the document's row of the index `<id>|i` in one transaction, unless the document is on this device (`dropPartial`; the index row since UX review of c2/c3, M5: without it the next scan showed the document as missing). Never synced or sent | cleartext |
 
 Clearing the origin's site data deletes all of it (`technical-debt.md` "A passkey backup is tied to
 one web origin and one server address").
@@ -891,7 +1153,11 @@ one web origin and one server address").
 credential store, E8), `devices/group.json`, `devices/keyring.log`, `devices/devices.loro`,
 `devices/library.loro` (device group, ADR 0040, 0062: cleartext local state), synced workspace
 folders with `.curvyo-workspace/share.json`, `keyring.log`, `list.loro`, `index.json` (ADR 0037)
-and the documents in **cleartext** (ADR 0008 §7). Secrets live in the OS credential store (K1, K2,
+and, since PR c2 stage 3b, `room-tagged`: an empty file whose presence says the workspace's room is known to be tagged (relay protocol 5;
+written once the session knows it, read at the next start and passed in, removed with the marker's share files; absent means unknown; a wrong
+file (a server restored from a backup made before the conversion, a move to an older copy) tags the room early: from then on the relay refuses
+protocol 1 to 4 devices; nothing of the room is lost (as the browser's `<id>|tagged` in 5.2); `curvyo-storage-io/src/workspace_room_tagged.rs`; never in `share.json`, a document or
+a container), and the documents in **cleartext** (ADR 0008 §7). Secrets live in the OS credential store (K1, K2,
 K17), with one exception since PR b4a: `devices/devices.loro` holds the recovery record's id and write
 entropy in clear (`backup_id`, `backup_write`, E6), so whoever reads this directory or a backup of it can
 delete, replace or move the listing of the recovery record, but not read it (§8). The session bearer of a signed-in cloud (P2, 7.2) lives **only** there, under the account name
@@ -980,8 +1246,11 @@ IndexedDB record and no URL, and sends it to no server (the server learns only t
 | Same, Built in PR b4a | which backup record ids belong to which account (`links.json` `backups`, the `backup-linked` audit line, the operator's `admin accounts` size, and `GET /api/account`, which answers the signed-in account its records as `backups: [{id, bytes}]`, criterion 33 c); that a record was read by id and when, from which source address (a read carries no ticket, so the read alone names no account); a wrong code's id has no record and gets the same `unknown` as any id not stored (31d); the id and public write key of every recovery record, and the recovery member's public key in the group keyring. A code restore shows as a sequence: a read of a stored id, then the recovery member admitted to the group room, its `AddMember` of a new identity and that identity's first `Hello`, from one source address, so the server can tell that and when a code was probably used. Never the code, the wrap key, the identity entropy, the write entropy, the made and used days; whether a record is a passkey's or a code's is not stated, but its size (the label is 13 bytes for `Recovery code`, with the server's own address) and a restore's traffic can hint it | the code, any private key, the made and used days |
 | Same, Built in PR b4b | that an account started over (`start-over`, with the number of its room and backup links marked old) and when, which is also the fact that the person had no key left for that space at that moment; which room and backup ids are the account's old cloud space (`links.json`), their number, total size and the time of the last write (Unix seconds, the newest file modification of the old rooms; `GET /api/account` answers the signed-in account `old`: rooms, bytes, last write, backups, and the room ids of its old device groups (UX fixes round 1, M1); the operator's `admin accounts` size still counts old links); when the old space was deleted (`old-space-deleted`); the refused fresh sign-ins of both acts with the browser's address (`fresh-signin-refused`). The relay cannot tell which group a ticketed connection belongs to, so a room or backup an old device adds with its own sign-in after a Start over is a current link | names of documents, workspaces, devices or makers; which old room was which workspace; content; any key |
 | Same, Built in PR c1 | nothing new in kind: a save or a list change adds one sealed list record in the workspace room and, when the workspace's summary changed, a sealed devices-list record in the group room, which goes out at once or, when the unsent changes are summaries alone, at most once per `SUMMARY_EXPORT_WINDOW_MS` (15 s) per device (E1), so it sees sizes and times of records, not that they hold a summary. A browser now writes the genesis of a workspace room: the sealed content does not say it is a browser (the `browser` mark is inside the devices list), but the connection does: the WebSocket upgrade carries the page's `Origin` and the browser's `User-Agent`, and a signed-in browser calls `POST /api/ticket` with its session cookie before each relay connection (`lib/relayCredential.ts`), from the same source address. A New workspace cancelled after its room was admitted and caught up sends `DeleteRoom` (the session dials again when its link is down); the server sees the room made and deleted. When the relay's `Deleted` does not come within 15 s, the browser sends `DeleteRoom` again at its next start, so the room lives until then. A New workspace cut off (tab closed, crash) after the genesis and before the local record leaves the room with its keyring and, when the relay had stored it, the sealed first snapshot (the list with the document name "Untitled" or the one typed, and the empty document), linked to and counted to the account until the account or the old space is deleted (`docs/technical-debt.md`). Since c1 fix round 8 a New workspace cancelled while the relay had not answered its room yet keeps the room's deletion for the next start too, which sends `DeleteRoom` or learns the room was never made. Since rounds 5 to 8 the relay also sees: a member re-reading its whole room (`since_seq` 0) after a record it could not take, a failed background write, an own acknowledged edit a file lacks (rounds 7 and 8), or a file that lacks a record this run wrote into it, or its own acknowledged version (round 12), at most once per room head; a member that already holds a room joining it again in full after its marker was dropped (rounds 5 and 7); and at a group start a devices-list resend, the whole list when no acknowledged version is stored (round 6). Since c1 fix round 10 the edits of an open workspace document made while its link is offline, resyncing or the room refuses writes go out as one sealed update record, after one record per new picture, when the link is back (before, one record per frame was queued and sent on reconnect), so the relay sees fewer and larger records after a cut; a Discard drops only edits still held (round 11: also when the room's records arrive after it), until the maker edits on in the same open document, which sends them with that edit. Already in the queue, and sent after a Discard too: a push under way when the link dropped, one the full room refused, and every edit made before a silent loss was noticed (up to 4 s after the last message heard). Since c1 fix round 13 a workspace snapshot built meanwhile leaves the held and discarded edits and their pictures out | the summary (`modified`, `bytes`, `pages`, `documents`), names, content |
+| Same, Built relay side in plan stage 1 of c2/c3, clients in stage 2 (workspace rooms in all mode: tagged pushes, stream snapshots, conversion) | in a room with tagged data: each record's, tagged snapshot's and blob's 16-byte stream tag, so which records, snapshots and blobs belong to the same stream, how many streams a room has, each blob's size and replacement time, and which streams a subset connection fetches with which cursors and when; that a connection speaks protocol 5 (its `Hello`); a refused older client's `Hello` | what a document stream is: its tag is SHA-256 of a label, the room id and a document id the relay does not know (C5); names, content, thumbnails. Exception (corrected 2026-12-22, architect review 1 of c2): a workspace room's id is the workspace id and the list's stream id is the same id, so the relay can compute `tag(room, room)` and tell which tagged records, snapshots and fetches are the list's (list changes: documents and folders added, renamed, moved, deleted, and summaries) and which are documents' |
 | Same, Built in PR c1b | that a person of an account started in a browser: a new room linked to the account as `room` and then as its `group` (two lines `room-linked account=<id> room=<id>` in `audit.log`, first `kind=room`, then `kind=group`), whose keyring names one member, created by a connection with that account's ticket; after a lost race a second such room (its one line is `kind=room`) that its own member deleted at once (`DeleteRoom`; its tombstone stays); in `audit.log` a refused sign-in as `fresh-signin-refused act=found account provider source reason`, and nothing for a sign-in that was accepted; in memory which session confirmed which act and when: usable for less than 300 s, kept until it is taken, asked for after that, the next confirmation of any session is kept or the server restarts (P4a) | the browser's name, any device or workspace name, any key; whether the person made a recovery code (it sees a record and a second member, E6) |
-| Same, Planned additions | with stream tags which records form one document, documents per workspace, each one's size, edit and open times, thumbnail sizes (ADR 17n3 decision 9); channel open times and sizes to connectors | document content, names, thumbnails, Recent, G-code, job names |
+| Same, Built in plan stage 4 of c2/c3 (thumbnail blobs, E4 "Thumbnail blobs") | per document that has one, its thumbnail blob's tag, sealed size (the PNG's plus 103 bytes, so roughly how much detail the 160 x 112 or 80 x 56 picture has) and the times it is put or replaced, and by which connection; that a save's put arrives in the same burst as the list push that names it and shortly after the document's own pushes, so by timing which blob tag belongs to which document stream tag (the two tags are not computable from each other); per browser connection the tags of its `BlobGet`s and when: right after a workspace's list changed, every listed document's whose thumbnail it does not hold under the current hash, in ascending tag order, at most 64 per frame, so how many of the workspace's thumbnails this browser lacked, and later the ones replaced since; which asked tags have no blob (answered empty). A desktop asks for none | the pictures, the document ids and names, the `thumb` hashes (sealed in the list), which rows a browser shows (no request depends on scrolling, Frage 1hhm B) |
+| Same, Built in plan stage 5 of c2/c3 (Recent, E1 "Recent") | nothing new in kind: an opening, Remove, Clear list or the switch adds one sealed devices-list record in the group room, an opening at most once per `SUMMARY_EXPORT_WINDOW_MS` (15 s) per device after the first; so the relay sees, by size and time, that the group's list changed shortly after a device bound a document (it can relate the time to that device's workspace room traffic), not that the record is a Recent entry | document ids, workspace ids, names, folder names and times of Recent entries, the switch, what was removed or cleared |
+| Same, Planned additions (Built since plan stage 2 of c2/c3: per tag the sizes and times of records and snapshots, hence which records form one document, documents per workspace, each one's size and edit times, and a workspace room's conversion upload; thumbnails since stage 4, row above; the rest Planned) | with stream tags which records form one document, documents per workspace, each one's size, edit and open times, thumbnail sizes (ADR 17n3 decision 9); exactly (ADR 17n3 notes 2026-12-22): per tag the sizes and times of records, snapshots and thumbnail blobs and when a blob is replaced; which tags a browser fetches and when, that is which documents it opens (a desktop, or a browser workspace kept on the device, fetches all and shows none), and which workspace lists it fetches and when (at the first press on a workspace row, an opening from Recent into it, Save to cloud's folder pick; never at the File tab's start, never for Recent); a workspace room's one-time conversion upload; from Recent only that the group room changed and its record sizes, which vary with the length of the opened document's name as list records already do (the names are sealed in the devices list); thumbnails (ADR 17n3 notes 2026-12-22, Frage 1hhm, default B): under B a browser fetches every thumbnail of a workspace right after its list, in tag order, and later only replaced ones, which tells the server nothing beyond the list fetch and the replacement times; under A (fetched near the view) it would learn which documents' thumbnails a browser fetched, when and which together, hence which documents sit next to each other in the sealed tree (same folder, neighbours by name), never a name or picture; under C the same as A for workspaces above 64 documents; channel open times and sizes to connectors | document content, names, thumbnails, Recent, G-code, job names |
 | Reverse proxy / ingress (ADR 49wc; the server reads only its `X-Forwarded-For`, and only when the proxy is listed, Built in PR a1) | everything the server sees, plus every request's headers, the session cookie, bearer tokens and relay tickets in transit, the OpenID authorization code in the callback | content (sealed end to end), keys |
 | Network observer between browser or app and the proxy (TLS) | addresses, server name (SNI), sizes, timing | anything inside TLS |
 | Network observer on a plain HTTP hop (Built today: a relay on a LAN address over `ws://`; Planned: only on a hop to a server the operator bound to a non-loopback address without encrypting that hop, see §12.3 X5) | everything the server sees, plus cookies, tokens, tickets and codes in transit | content (sealed), keys, the pairing code (CPace) |
@@ -1726,7 +1995,10 @@ exceptions are exactly X1 to X5 (12.3); a new one needs an ADR and the customer.
   keyring includes the genesis entry the device stores; a server that does not hold the room sends
   `Refused{NotAMember}` (it cannot say whether the room is absent or the identity is not listed,
   which is the relay's rule for non-members); anything else (silence for 30 s, TLS failure, no
-  `Challenge`, `Protocol`) writes nothing. What the probed server learns is what any reconnect
+  `Challenge`, `Protocol` before the `Challenge`) writes nothing. A tagged room (relay protocol 5,
+  criterion 41) refuses the probe's protocol 3 `Hello` with `Protocol` after its `Proof` verified for a
+  member and before any keyring entry: the probe counts that as the same cloud without the genesis
+  comparison (plan stage 2 of c2/c3, **Proposal**). What the probed server learns is what any reconnect
   tells it: the room id, a public identity key, the source address, and, if it holds the room, a
   brief `Peer` entry for the other members; no content, no key. A device the server removed is
   told `Removed` and nothing is rewritten.
@@ -1949,7 +2221,7 @@ only: nothing is announced on the network"). Avahi registers one service:
 | Instance label | the cloud's name, at most 63 bytes (cut at a character boundary), the DNS label limit |
 | Port | the port of the public URL (443 when it names none), never the server's own port |
 | TXT `txtvers` | `1` |
-| TXT `proto` | the newest relay protocol the server speaks (`PROTOCOL_VERSION`, 4 today) |
+| TXT `proto` | the newest relay protocol the server speaks (`PROTOCOL_VERSION`, 5 today) |
 | TXT `name` | the setting `name`, else the host of the public URL, else "Curvyo cloud" (`well_known.rs` `cloud_name`; the machine's host name is never read), cut so that `name=` and the value fit one 255-byte TXT string |
 | TXT `url` | the public URL as the operator wrote it, `https://...`; a URL that does not fit one TXT string (251 bytes) is not announced and the start line says so |
 
@@ -2164,8 +2436,17 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `curvyo-crypto-core/src/pake.rs` | `DSI_ISK` | `b"CPaceRistretto255_ISK"` |
 | `curvyo-crypto-core/src/pake.rs` | `HASH_BLOCK` | `128` |
 | `curvyo-sync-core/src/relay/admission.rs` | `PROOF_TAG` | `b"curvyo-relay-v1"` |
-| `curvyo-sync-core/src/frame/mod.rs` | `PROTOCOL_VERSION` | `4` |
-| `curvyo-sync-core/src/client/probe.rs` | `PROBE_PROTOCOL_VERSION` | `3` |
+| `curvyo-sync-core/src/frame/mod.rs` | `PROTOCOL_VERSION` | `5` |
+| `curvyo-sync-core/src/frame/mod.rs` | `PROTOCOL_CLOUD` | `4` |
+| `curvyo-sync-core/src/frame/mod.rs` | `FETCH_TAGS_MAX` | `256` |
+| `curvyo-sync-core/src/frame/mod.rs` | `BLOB_GET_MAX` | `64` |
+| `curvyo-sync-core/src/frame/mod.rs` | `BLOB_ENVELOPE_MAX` | `65_536` |
+| `curvyo-sync-core/src/stream_tag.rs` | `LABEL` | `b"curvyo-stream-tag-v1"` |
+| `curvyo-sync-core/src/stream_tag.rs` | `THUMB` | `b"thumb"` |
+| `curvyo-sync-core/src/thumbnail.rs` | `THUMBNAIL_BLOB_MAX` | `16_384` |
+| `curvyo-sync-core/src/thumbnail.rs` | `MAGIC` | `b"CVTHUMB1"` |
+| `curvyo-sync-core/src/thumbnail.rs` | `PNG_SIGNATURE` | `b"\x89PNG\r\n\x1a\n"` |
+| `curvyo-sync-core/src/client/probe.rs` | `PROBE_FALLBACK_PROTOCOL` | `3` |
 | `curvyo-sync-core/src/client/mod.rs` | `NACK_RETRY_MS` | `1_000` |
 | `curvyo-sync-core/src/relay/guard.rs` | `REFUSED_HELLO_WAIT_MS` | `1_000` |
 | `curvyo-sync-core/src/relay/limits.rs` | `UNAUTHENTICATED_PER_SOURCE` | `16` |
@@ -2177,7 +2458,7 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `curvyo-sync-core/src/relay/limits.rs` | `RECORDS_PER_SECOND` | `100` |
 | `curvyo-sync-core/src/relay/limits.rs` | `RECORD_BURST` | `1_000` |
 | `curvyo-sync-server/src/data_dir.rs` | `MARKER` | `"curvyo-data.toml"` |
-| `curvyo-sync-server/src/data_dir.rs` | `DATA_FORMAT` | `3` |
+| `curvyo-sync-server/src/data_dir.rs` | `DATA_FORMAT` | `4` |
 | `curvyo-sync-server/src/store.rs` | `TOMBSTONES` | `"tombstones"` |
 | `curvyo-sync-server/src/admin_socket.rs` | `ADMIN_SOCKET` | `"admin.sock"` |
 | `curvyo-sync-server/src/admin_socket.rs` | `SOCKET_MODE` | `0o600` |
@@ -2345,4 +2626,8 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `curvyo-document-core/src/workspace_list.rs` | `WORKSPACE_LIST_FORMAT_VERSION` | `1` |
 | `curvyo-document-core/src/devices_list.rs` | `DEVICES_LIST_FORMAT_VERSION` | `1` |
 | `curvyo-document-core/src/summary_export.rs` | `SUMMARY_EXPORT_WINDOW_MS` | `15_000` |
+| `curvyo-document-core/src/devices_list_recent.rs` | `RECENT_KEPT` | `50` |
+| `curvyo-document-core/src/devices_list_recent.rs` | `RECENT_REPEAT_MS` | `60_000` |
+| `curvyo-editor-wasm/src/cloud_recent_glue.rs` | `RECENT_SHOWN` | `12` |
+| `frontend/src/lib/snapshotFiles.ts` | `SNAPSHOT_RETRY_MS` | `60_000` |
 | `frontend/src/lib/newWorkspaceFlow.ts` | `DELETE_TIMEOUT_MS` | `15_000` |
