@@ -860,11 +860,12 @@ test("0025 tidy-up c57 (§24.3, §26): Tab order with Advanced open: Output, Col
 
 // ------------------------------------------------------------------ 0089 22 / ux-notes 22.1: the bar heights at 800 x 600
 
-test("0089 tidy-up 22.1, §24.2: bar heights at 800 x 600 with Advanced closed, panel open and closed (`0114` UX notes §2.1: the Mask group left the first row, Brightness 180 / 108, Remove background 216 / 108, Pick colours 180 / 108 px, no notice row)", { skip: !BROWSER, timeout: 400_000 }, async () => {
+test("0089 tidy-up 22.1, §24.2: bar heights at 800 x 600 with Advanced closed, panel open and closed (`0114` UX notes §2.1: the Mask group left the first row, Brightness 216 / 108, Remove background 252 / 108, Pick colours 216 / 108 px since the wider panel, no notice row)", { skip: !BROWSER, timeout: 400_000 }, async () => {
   await withApp(async (s) => {
     await openOn(s, "two.png", TWO, false);
     // §25.1: Ignore below (171) joins the expander and Trace on the last row, so Brightness was 6 rows, 216 px, and with `0114` the Mask line goes: 5 rows, 180 px (UX notes §2.1); Remove background 216 px, Pick colours 180 px (§25.4: the group is as wide as its content, customer 2026-11-09).
-    const expected: Record<string, [number, number]> = { Brightness: [180, 108], "Remove background": [216, 108], "Pick colours": [180, 108] };
+    // customer 2026-12-23: with the panel 10 px wider (cb8k slice 6, 2026-12-16) Threshold and Smooth no longer share a line, one row more with the panel open is accepted: 216 / 252 / 216 px.
+    const expected: Record<string, [number, number]> = { Brightness: [216, 108], "Remove background": [252, 108], "Pick colours": [216, 108] };
     const seen: string[] = [];
     for (const method of ["Brightness", "Remove background", "Pick colours"]) {
       await pickMethod(s, method);

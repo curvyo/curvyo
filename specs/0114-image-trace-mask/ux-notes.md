@@ -126,6 +126,8 @@ expander and Trace from the right edge.
 | 1280 x 800, panel closed | 1084 | 2 lines: ... Smooth / Tolerance, Ignore, expander, Trace | 2 lines: ... Ignore below (ends 1013) / expander and Trace alone at the right |
 | 1920 x 1080, panel open | max 1444 | 1 line (1412) | 1 line; bar width by section 2.5 |
 
+Since the panel is 10 px wider (cb8k slice 6, 2026-12-16) the bar is 314 px at 800 x 600 with the panel open: Threshold and Smooth no longer share a line, so the bar has one line more (Brightness 6 lines, 216 px; Remove background 252 px; Pick colours 216 px, the colour group shares Colour tolerance's line up to 4 colours). Accepted by the customer, 2026-12-23.
+
 ### 2.2 The Parts and Mask unit
 
 `TraceAdvanced`'s `parts` slot becomes one flow item, the **Parts and Mask unit**: a wrapping row
