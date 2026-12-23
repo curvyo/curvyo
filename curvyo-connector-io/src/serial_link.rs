@@ -3,6 +3,7 @@
 //! writes it is `controller_link`.
 
 use std::io::ErrorKind as IoKind;
+#[cfg(unix)]
 use std::path::Path;
 
 use serialport::{ErrorKind, SerialPort};

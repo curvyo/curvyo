@@ -2,7 +2,9 @@
 //! steps against an in-process connector that follows the program's exit path, and the real
 //! spawn against a stub program. Nothing here waits by the clock.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(unix)]
+use std::path::PathBuf;
 use std::process::Child;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};

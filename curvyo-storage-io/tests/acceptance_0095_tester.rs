@@ -93,23 +93,16 @@ fn purge_trash_of(root: &Path) {
     let _ = root;
 }
 
+#[cfg(target_os = "linux")]
 fn trashed_names(root: &Path) -> Vec<String> {
-    #[cfg(target_os = "linux")]
-    {
-        let mut names: Vec<String> = trash::os_limited::list()
-            .unwrap()
-            .into_iter()
-            .filter(|item| item.original_parent.starts_with(root))
-            .map(|item| item.name.to_string_lossy().into_owned())
-            .collect();
-        names.sort();
-        names
-    }
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = root;
-        Vec::new()
-    }
+    let mut names: Vec<String> = trash::os_limited::list()
+        .unwrap()
+        .into_iter()
+        .filter(|item| item.original_parent.starts_with(root))
+        .map(|item| item.name.to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
 }
 
 // ---------------------------------------------------------------------------------------------

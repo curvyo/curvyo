@@ -269,7 +269,6 @@ fn an_undo_of_what_a_peer_deleted_is_skipped_and_names_the_peer() {
     assert_eq!(net.json(a), net.json(b));
 }
 
-#[cfg(unix)]
 #[path = "../../tests/cpu_time/mod.rs"]
 pub(super) mod cpu_time;
 
@@ -278,7 +277,6 @@ pub(super) mod cpu_time;
 /// in an optimised build; an idle frame start of a shared document stays far below a frame.
 /// Debug builds run it as a smoke test. Run: `cargo test --release -p curvyo-editor-wasm --lib
 /// frame_start_budget -- --nocapture`.
-#[cfg(unix)]
 #[test]
 fn frame_start_budget_for_one_remote_edit_in_1000_objects() {
     use curvyo_document_core::{Length, RectBounds};

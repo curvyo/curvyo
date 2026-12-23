@@ -5,6 +5,7 @@
 //! handle (the 30-minute clock, public peer addresses, the member app) are listed in the report.
 //!
 //! The server binary is built with `cargo build -p curvyo-connector-server` before this suite runs.
+#![cfg(unix)]
 
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
