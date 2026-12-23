@@ -148,22 +148,45 @@ export function positionReadout(status: StatusMessage | null | undefined, withZ 
   return withZ ? `X ${shown(p[0])} Y ${shown(p[1])} Z ${shown(p[2])}` : `X ${shown(p[0])} Y ${shown(p[1])}`;
 }
 
-/** The word of the Continue bar's Machine step (`specs/x0k2-continue-job` ux-notes 2, 9): a state one
- * press clears. Only a mill has it, and only while the machine is not homed, in alarm or homing;
- * the connector keeps refusing with those causes. `null` when the machine needs nothing. */
-export type MachineStep = "Not homed" | "Alarm" | "Homing";
+/** The connector's cause for an entry whose position a machine without homing lost: for the app a
+ * step (the Workpiece confirm clears it), never the cause of Continue job (criterion 20). */
+export const POSITION_UNKNOWN = "Position unknown";
 
-export function machineStep(entry: LinkEntry, row: ListEntry, mill: boolean): MachineStep | null {
+/** The word of the Continue bar's Machine step (`specs/x0k2-continue-job` ux-notes 2, 4, 9): a state
+ * one press clears. On a machine that homes: not homed, in alarm or homing (Home, Unlock). On one that
+ * cannot: "Alarm" (Unlock) and "Position unknown", which has no control because only the Workpiece
+ * step proves it. The connector keeps refusing with the causes. */
+export type MachineStep = "Not homed" | "Alarm" | "Homing" | "Position unknown";
+
+/** Whether the controller said it has no homing (`$22=0`, criterion 20); unknown is not this, so a
+ * machine whose setting was not read keeps the flow of a machine that homes (criterion 22). */
+export function cannotHome(entry: LinkEntry): boolean {
+  return entry.controller?.settings?.homing === false;
+}
+
+/** `null` when the machine needs nothing. `proved` is the owner's Workpiece confirm on a machine
+ * without homing: with it the position is his word and the step is done. */
+export function machineStep(entry: LinkEntry, row: ListEntry, mill: boolean, proved = false): MachineStep | null {
   const status = entry.status;
-  if (!stepApplies(entry, mill) || entry.lost || status === null || status === undefined) return null;
+  if (entry.lost || status === null || status === undefined) return null;
+  if (cannotHome(entry)) {
+    if (status.state.name === "Alarm") return "Alarm";
+    return row.restart_cause === POSITION_UNKNOWN && !proved ? POSITION_UNKNOWN : null;
+  }
+  if (!stepApplies(entry, mill)) return null;
   if (status.state.name === "Homing") return "Homing";
   if (status.state.name === "Alarm") return "Alarm";
   return row.restart_cause === "Not homed" ? "Not homed" : null;
 }
 
-/** Whether the machine has a Machine step: one that homes, laser and mill alike (`$22` as the
- * controller reported it); where it did not say, a mill as before. A machine that cannot home keeps
- * "Not homed" and "Alarm" as causes until slice 4. */
+/** Whether a machine without homing runs on the owner's word: the position is unknown and he confirmed
+ * the workpiece ("Position is your word", criterion 21). */
+export function positionIsYourWord(entry: LinkEntry, row: ListEntry, proved: boolean): boolean {
+  return cannotHome(entry) && proved && row.restart_cause === POSITION_UNKNOWN;
+}
+
+/** Whether the machine has a Machine step with Home: one that homes, laser and mill alike (`$22` as
+ * the controller reported it); where it did not say, a mill as before. */
 function stepApplies(entry: LinkEntry, mill: boolean): boolean {
   const homing = entry.controller?.settings?.homing;
   return homing === true || (homing == null && mill);
@@ -182,9 +205,13 @@ export function continueCause(entry: LinkEntry, row: ListEntry, mill: boolean): 
     return errorLine(entry.readError).text;
   }
   if (status.state.name === "NoController") return status.detail ?? "No controller";
-  const cause = row.restart_cause ?? null;
-  const fromText = cause !== null && (cause.startsWith("Cannot rebuild") || cause === "Starts at the head position");
+  // The words of a tool need are the Tool step's state, never the cause of Continue job (ux-notes 11).
+  const toolWord = row.tool_need != null && (row.restart_cause === "Stopped at a tool change" || row.restart_cause === "Tool not measured");
+  const cause = toolWord ? null : (row.restart_cause ?? null);
+  const fromText = cause !== null && (cause.startsWith("Cannot rebuild") || cause === "Starts at the head position" || cause === "Retract height unknown" || cause === "Tool change needs a homed machine");
   if (!fromText && status.state.name === "AwaitingLocalStart") return waitingText(status, entry.session);
+  // A machine without homing: the lost position is the Workpiece step, never a cause (criterion 20).
+  if (cannotHome(entry) && cause === POSITION_UNKNOWN) return null;
   const step = machineStep(entry, row, mill);
   // The step takes the causes it clears; every other cause (a changed offset, a tool change) stays.
   const cleared = cause === null || cause === "Alarm" || cause === "Not homed";

@@ -29,7 +29,13 @@ export function ownFocus(status: StatusMessage | null, pressed: boolean): boolea
  * app's own jog, move, pulse or wait: those are no causes. Laser mode is no cause; the move is
  * laser off and only the pulse is left out.
  */
-export function focusCause(entry: LinkEntry, page: string | null, own: { jog: boolean; focus: boolean }): string | null {
+export function focusCause(
+  entry: LinkEntry,
+  page: string | null,
+  own: { jog: boolean; focus: boolean },
+  /** A Continue job reference step is open: a press on its marker would send the head to the old place (ux-notes X49). */
+  continueReference = false,
+): string | null {
   const status = entry.status;
   if (entry.lost) return "Connection lost";
   if (status === null || status === undefined) {
@@ -68,6 +74,7 @@ export function focusCause(entry: LinkEntry, page: string | null, own: { jog: bo
   const word = controllerWord(status);
   if (word !== null && word !== "Jog") return `Controller state: ${word}`;
   if (status.homed !== true) return "Not homed";
+  if (continueReference) return "Continue job";
   return page;
 }
 

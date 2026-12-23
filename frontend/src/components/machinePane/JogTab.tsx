@@ -35,9 +35,11 @@ import {
   stateLine,
   unlockCause,
 } from "@/lib/machineJogView";
+import { useContinueFlow } from "@/lib/continueFlow";
 import { isPositionFailure } from "@/lib/machinePointsView";
 import { afterHoming, controlsLine, footerNotice, homeButton, jogCause, pausePending } from "@/lib/machineControls";
 import { pulseAsks } from "@/lib/safetyStart";
+import { activeMap, throughInverse } from "@/lib/headRing";
 import { isTauri } from "@/platform/host";
 
 /** A greyed button's tooltip: its name, then the cause. */
@@ -130,11 +132,19 @@ function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId
   // The head's place from the last status is drawn on the canvas while the tab shows (S4-C11);
   // nothing is drawn without a status. Opening the tab sends nothing but status requests.
   const { head, clearHead } = frame;
-  const at = status?.position ?? null;
+  // Not while the Continue bar's reference step is open: the ring would sit off the marker by the shift (X28).
+  const flow = useContinueFlow();
+  const referenceOpen = flow?.referenceOpen === true;
+  // On a shifted or turned job the ring goes through the inverse of the map (X37).
+  const map = activeMap(entry.jobList, flow);
+  const through = map === null ? null : throughInverse(status, map);
+  const at = referenceOpen ? null : through !== null ? [through.x, through.y] : (status?.position ?? null);
+  const atX = at?.[0] ?? null;
+  const atY = at?.[1] ?? null;
   useEffect(() => {
-    if (pageProfileId !== profileId || at === null) clearHead();
-    else head(at[0], at[1]);
-  }, [pageProfileId, profileId, at, head, clearHead]);
+    if (pageProfileId !== profileId || atX === null || atY === null) clearHead();
+    else head(atX, atY);
+  }, [pageProfileId, profileId, atX, atY, head, clearHead]);
   useEffect(() => clearHead, [clearHead]);
   // The state word after a homing is said once (W7).
   const before = useRef(status);

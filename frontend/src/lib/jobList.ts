@@ -22,6 +22,31 @@ export interface ListEntry {
   entry_points?: EntryPoint[];
   /** The line was stored up to a second before a crash: "near line" (`specs/0118` W66). */
   line_approximate?: boolean;
+  /** An interrupted job: the axes whose work offset differs from the one the job ran with, old and
+   * new (`specs/x0k2-continue-job` adrs X6); absent while either is unknown and when none differs. */
+  offset_change?: OffsetChange[];
+  /** A laser job: the work XY of the start of its first burning move, the reference point of the
+   * Workpiece step (adrs X11). Absent from an older connector, which ignores the confirm. */
+  reference?: [number, number] | null;
+  /** A laser job: the work offset's XY the job ran with, the frame a shift is measured in. */
+  run_offset?: [number, number] | null;
+  /** A job continued with a reference confirm: the map `m' = turn * m + shift` in the machine's frame,
+   * kept with the entry; `turn` is absent for a pure shift (`specs/x0k2-continue-job` slice 6). */
+  turn?: { turn?: { cos: number; sin: number }; shift: [number, number] } | null;
+  /** The two reference points as set by hand, machine XY, `null` for one not set; absent while neither is. */
+  references?: ([number, number] | null)[];
+  /** A mill job: why its Tool step opens by itself (adrs X7); absent for the "Same tool" form. */
+  tool_need?: ToolNeed | null;
+}
+
+/** Why the Tool step opens with a measurement. */
+export type ToolNeed = "stopped_at_change" | "length_missing";
+
+/** One axis of a work offset that is not the one the job ran with. */
+export interface OffsetChange {
+  axis: "X" | "Y" | "Z";
+  old: number;
+  new: number;
 }
 
 /** One place an interrupted job may be continued at: its line, the work XY of the move to it and,
@@ -53,7 +78,18 @@ export type ListCall =
   | { kind: "remove"; jobId: string }
   | { kind: "runNext"; jobId: string; on: boolean }
   | { kind: "restart"; jobId: string; line: number }
-  | { kind: "continue"; jobId: string; line: number };
+  | { kind: "setReference"; jobId: string; index: 1 | 2 }
+  | {
+      kind: "continue";
+      jobId: string;
+      line: number;
+      /** A mill: the work offset (x, y, z) the owner confirmed with "Workpiece is set up". */
+      workpiece?: [number, number, number];
+      /** A laser: the head's machine XY at each reference confirm, one point or two. */
+      references?: [number, number][];
+      /** A mill: `measured` after New tool and a finished measurement. */
+      tool?: "measured";
+    };
 
 /** What the app's role lets it do with a row (Frage 257 A; UX notes section 3). */
 export interface Rights {

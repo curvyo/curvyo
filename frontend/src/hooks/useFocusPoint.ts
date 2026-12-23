@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import type { FramePage } from "@/hooks/useFramePage";
 import type { MachineControlsModel } from "@/hooks/useMachineControls";
 import { type FocusPulse, focusCause, ownFocus, pageCause, pressTakes, ringTarget } from "@/lib/focusPoint";
+import { useContinueFlow } from "@/lib/continueFlow";
 
 /**
  * The Focus point mode of this app (`specs/0118` slice 2d, UX notes W54, W56, W57): on or off,
@@ -82,7 +83,8 @@ export function useFocusPoint(
   const [pressed, setPressed] = useState(false);
   const status = model.entry.status;
   const own = ownFocus(status, pressed);
-  const cause = focusCause(model.entry, pageCause(frame.target(0, 0)), { jog: ownJog, focus: own });
+  const referenceOpen = useContinueFlow()?.referenceOpen === true;
+  const cause = focusCause(model.entry, pageCause(frame.target(0, 0)), { jog: ownJog, focus: own }, referenceOpen);
   const latest = useRef({ status, pressed, model, frame, gate });
   useEffect(() => {
     latest.current = { status, pressed, model, frame, gate };

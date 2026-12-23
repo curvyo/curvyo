@@ -146,8 +146,9 @@ test("every missing or mistyped field is refused", () => {
   for (const name of NAMES) {
     const { output, play, ring_labels: rings } = fixture(name);
     for (const broken of breakEveryField(output)) {
-      // ADR 0098: a family page has no Start pick and no Frame button, so their keys may be absent.
-      if (broken.how === "missing" && (broken.path === "start" || broken.path === "frame")) continue;
+      // ADR 0098: a family page has no Start pick and no Frame button, so their keys may be absent; it has no
+      // Reference marks row either (`specs/x0k2-continue-job` slice 7: the key is skipped off a laser page).
+      if (broken.how === "missing" && (broken.path === "start" || broken.path === "frame" || broken.path === "referenceMarks")) continue;
       assert.equal(decodeOutputGroup(broken.value), null, `${name}: ${broken.how} ${broken.path} must be refused`);
     }
     for (const broken of breakEveryField(rings)) {

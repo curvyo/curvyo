@@ -8,13 +8,14 @@ import { SketchAnnotations } from "@/components/sketch/SketchAnnotations";
 import { SketchEntryBox, SketchModeLabel } from "@/components/sketch/SketchCanvasChips";
 import { Link, Unlink } from "lucide-react";
 import { SMALL_GLYPH } from "@/components/ui/looks";
-import { type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import type { AddPageSource } from "@/components/AddPagePlus";
 import type { PageLabelActions } from "@/components/PageFrames";
 import { PageFrames } from "@/components/PageFrames";
 import { FixtureLabels } from "@/components/FixtureLabels";
 import { PickOverlay } from "@/components/PickOverlay";
+import { JobReferenceLabels } from "@/components/JobReferenceLabels";
 import { PrintAndCutLabels } from "@/components/PrintAndCutLabels";
 import { PlacedPageTags } from "@/components/PlacedPageTags";
 import { EditHintChip } from "@/components/EditHintChip";
@@ -51,6 +52,10 @@ import { cursorForHint } from "@/lib/cursors";
 import { focusMode, useFocusMode } from "@/hooks/useFocusPoint";
 import { NODE_CANVAS_DESCRIPTION } from "@/lib/nodeEditText";
 import { isClick } from "@/lib/focusPoint";
+import { continueDrag } from "@/lib/continueDrag";
+import { createDragRoute } from "@/lib/continueDragRoute";
+import { createMarkRoute, markDrag } from "@/lib/referenceMarkDrag";
+import { ReferenceMarks } from "@/components/ReferenceMarks";
 import { isContextMenuKey } from "@/lib/centreLinesText";
 import { operationBarOpen } from "@/lib/nodeEditText";
 import { type Rect, placeReadout } from "@/lib/readoutPlacement";
@@ -126,9 +131,27 @@ export function Canvas({
   const focusing = useFocusMode();
   const focusDown = useRef<{ id: number; x: number; y: number } | null>(null);
   useEffect(() => focusMode.end(), [editor.tool]);
+  // The Continue job's entry ring is a handle on a mill (`specs/x0k2-continue-job` adrs X18): the route only
+  // forwards the pointer; a press within 16 px of the ring wins over everything under it (ux-notes 6, X46).
+  const dragRoute = useMemo(() => createDragRoute(continueDrag, () => editor.getSession(), () => editor.onPointerLeave()), [editor]);
+  const dragView = useSyncExternalStore(continueDrag.subscribe, continueDrag.view);
+  // A laser job's reference crosses are handles in the Select tool (`specs/x0k2-continue-job` criterion 36, ux-notes
+  // 18.4): the session says what a press grabs (objects win), one drop is one undo step, Escape puts the mark back.
+  const markRoute = useMemo(() => createMarkRoute(markDrag), []);
+  const markView = useSyncExternalStore(markDrag.subscribe, markDrag.view);
+  useEffect(() => {
+    markDrag.bind({
+      at: ([x, y]) => editor.getSession()?.reference_mark_at(x, y) ?? -1,
+      drop: (index, [x, y]) => {
+        if (editor.getSession()?.drop_reference_mark(index, x, y)) editor.sync();
+      },
+    });
+    return () => markDrag.bind(null);
+  }, [editor]);
   const takesFocusPress = (event: ReactPointerEvent<HTMLCanvasElement>) =>
     focusing && event.button === 0 && !editor.isSpaceHeld && !editor.isPanning;
   const onCanvasPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (!editor.isSpaceHeld && !editor.isPanning && (dragRoute.down(event) || markRoute.down(event))) return;
     if (!takesFocusPress(event)) {
       editor.onPointerDown(event);
       return;
@@ -137,6 +160,7 @@ export function Canvas({
     if (event.isPrimary) focusDown.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
   };
   const onCanvasPointerUp = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    if (dragRoute.up(event) || markRoute.up(event)) return;
     const down = focusDown.current;
     if (down === null || down.id !== event.pointerId) {
       editor.onPointerUp(event);
@@ -152,6 +176,8 @@ export function Canvas({
     focusMode.press(x, y);
   };
   const onCanvasPointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+    // A pan keeps its moves; over the ring the editor gets none (no hover outline beside the grab cursor).
+    if (!editor.isPanning && !editor.isSpaceHeld && (dragRoute.move(event) || markRoute.move(event))) return;
     // The mode draws no hover outline, no handle and no marquee; a pan goes on as built.
     if (focusing && !editor.isPanning && !editor.isSpaceHeld) return;
     editor.onPointerMove(event);
@@ -166,6 +192,12 @@ export function Canvas({
       tabIndex={0}
       aria-description={editor.tool === "node" ? NODE_CANVAS_DESCRIPTION : undefined}
       onKeyDown={(event) => {
+        // Escape during a reference mark's drag puts the mark back; nothing else reacts to that press.
+        if (event.key === "Escape" && markDrag.cancel()) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
         // Escape ends the Focus point mode before the selection clears (W64), one step per press.
         if (event.key === "Escape" && focusMode.get()) {
           event.preventDefault();
@@ -220,6 +252,12 @@ export function Canvas({
       style={
         editor.isPanning || editor.isSpaceHeld
           ? undefined
+          : dragView.cursor !== null
+            ? // The entry ring of the Continue job: grab over it, grabbing while held (ux-notes 6).
+              { cursor: dragView.cursor }
+          : markView.hot !== null
+            ? // A reference mark of the job: move over it and while held (ux-notes 18.4).
+              { cursor: "move" }
           : focusing
             ? // The crosshair over the whole canvas while the Focus point mode is on (W57).
               { cursor: "crosshair" }
@@ -342,8 +380,19 @@ export function Canvas({
           onPointerDown={onCanvasPointerDown}
           onPointerMove={onCanvasPointerMove}
           onPointerUp={onCanvasPointerUp}
-          onPointerLeave={editor.onPointerLeave}
-          onPointerCancel={editor.onPointerCancel}
+          onPointerLeave={() => {
+            dragRoute.leave();
+            markRoute.leave();
+            editor.onPointerLeave();
+          }}
+          onLostPointerCapture={(event) => {
+            // A capture lost without a cancel ends the drag like one: the entry returns.
+            dragRoute.cancel(event);
+            markRoute.cancel(event);
+          }}
+          onPointerCancel={(event) => {
+            if (!dragRoute.cancel(event) && !markRoute.cancel(event)) editor.onPointerCancel();
+          }}
           onContextMenu={(event) => {
             // The pen and shape tools have no context menu of their own
             // (UX notes: the node tool's six actions are the only
@@ -370,6 +419,8 @@ export function Canvas({
       {showPageFrames && <FixtureLabels getSession={editor.getSession} />}
       {showPageFrames && <PickOverlay getSession={editor.getSession} />}
       {showPageFrames && <PrintAndCutLabels getSession={editor.getSession} />}
+      {showPageFrames && <JobReferenceLabels getSession={editor.getSession} />}
+      {showPageFrames && <ReferenceMarks getSession={editor.getSession} />}
       <SketchAnnotations sketch={sketch} />
       {sketch.view.workbench !== "sketch" && (
         <MeasureOverlay getSession={editor.getSession} measuring={editor.tool === "measure"} />

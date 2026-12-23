@@ -450,7 +450,7 @@ function Editor() {
             <FixtureLockBar row={selectedLock.row} setName={selectedLock.setName} api={fixtures} onReturnFocus={() => editor.containerRef.current?.focus()} />
           ) : null}
           {cropBar.view ? <CropBar api={cropBar} onReturnFocus={() => editor.containerRef.current?.focus()} /> : null}
-          <ContinueBar frame={jogFrame} pageProfile={output.view?.send?.profileId ?? null} onReturnFocus={() => editor.containerRef.current?.focus()} />
+          <ContinueBar frame={jogFrame} pageProfile={output.view?.send?.profileId ?? null} changeView={workbenches.machines.changeView} measureLegs={workbenches.machines.measureLegs} jogView={workbenches.machines.jogView} onReturnFocus={() => editor.containerRef.current?.focus()} />
           {editor.tool === "select" && !continuing && !editor.simplify.view.open && !editor.smallPaths.view.open && !editor.smartSimplify.view.open && !cropBar.view && !gridBar && !cutBar && !editor.recognise.open && !editor.tiling.open && !fixtures.view?.selected ? (
             <SelectToolbar
               reduce={{ simplifyEnabled: editor.direction.reverseEnabled, simplify: editor.simplify.open, smallPathsEnabled: editor.selectionCount > 0, smallPaths: editor.smallPaths.open, smartEnabled: editor.direction.reverseEnabled, smart: editor.smartSimplify.open, cleanUpShown: editor.cleanUp.shown, cleanUp: editor.cleanUp.press }}

@@ -28,6 +28,9 @@ export interface OutputApi {
   /** The typed User origin pair (`specs/0118` W43): one step; whether it changed. */
   setUserOrigin: (x: number, y: number) => boolean;
   typeUserOrigin: (x: number, y: number) => boolean;
+  /** The Reference marks switch of a laser or CNC page (`specs/x0k2-continue-job` criteria 35, 39): one step
+   * "Reference marks on" or "Reference marks off"; whether it changed. */
+  setReferenceMarks: (on: boolean) => boolean;
   /** A check's count: selects these items on the canvas. */
   selectItems: (ids: OperationId[]) => boolean;
   /** A check's acting button (`specs/qg91-machine-heads` criteria 19, 20): Scale power of one
@@ -85,6 +88,7 @@ export function useOutput(
   const setStart = useCallback((value: StartValue) => run((s) => s.set_start(value)), [run]);
   const setUserOrigin = useCallback((x: number, y: number) => run((s) => s.set_user_origin(x, y)), [run]);
   const typeUserOrigin = useCallback((x: number, y: number) => run((s) => s.type_user_origin(x, y)), [run]);
+  const setReferenceMarks = useCallback((on: boolean) => run((s) => s.set_reference_marks(on)), [run]);
   const selectItems = useCallback(
     (ids: OperationId[]) => run((s) => s.select_output_items(JSON.stringify(ids.map(operationIdText)))),
     [run],
@@ -120,6 +124,7 @@ export function useOutput(
     setStart,
     setUserOrigin,
     typeUserOrigin,
+    setReferenceMarks,
     selectItems,
     scalePower,
     addLettering,

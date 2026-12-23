@@ -31,8 +31,10 @@ import {
   showsSendingRow,
 } from "@/lib/jobList";
 import { continueFlow, useContinueFlow } from "@/lib/continueFlow";
-import { CONTINUE_LABEL, confirmActionName, continueCall, continueName, continueQuestion, entryLine, flowHolds } from "@/lib/continueJob";
-import { continueCause, machineStep } from "@/lib/machineControls";
+import { CONTINUE_LABEL, confirmActionName, continueName, continueQuestion, entryLine, flowHolds } from "@/lib/continueJob";
+import { continueCause } from "@/lib/machineControls";
+import { startCause } from "@/lib/continueStart";
+import { useContinueSend } from "@/hooks/useContinueSend";
 import { ignoredKey } from "@/lib/sendArm";
 import { AlertLine } from "@/components/ui/notice";
 
@@ -93,12 +95,18 @@ export function JobList({
   const flow = useContinueFlow();
   const open = flow !== null && flow.profileId === profileId ? flow : null;
   const [continuing, setContinuing] = useState<string | null>(null);
+  const sender = useContinueSend(model, mill);
   const focusContinue = (id: string) =>
     requestAnimationFrame(() => box.current?.querySelector<HTMLElement>(`[data-row="${id}"] [data-continue]`)?.focus());
   // The flow ends when its row leaves the list or is continued by another app (ux-notes 1).
   useEffect(() => {
     if (open === null) return;
-    if (!flowHolds((list?.waiting ?? []).find((e) => e.job_id === open.jobId))) continueFlow.end();
+    const held = (list?.waiting ?? []).find((e) => e.job_id === open.jobId);
+    if (!flowHolds(held)) {
+      continueFlow.end();
+      // The entry left the list or was continued: what was kept for it goes (ux-notes X29).
+      continueFlow.forget(open.jobId);
+    }
   }, [list, open?.jobId]); // eslint-disable-line react-hooks/exhaustive-deps
   // Leaving the Operations tab or the page's machine ends it: Stop must stay in view.
   useEffect(
@@ -166,12 +174,9 @@ export function JobList({
     focusContinue(id);
   };
   const confirmContinue = (row: ListEntry, line: number) => {
-    // The press reads the last status again: a cause that applies by now sends nothing (ux-notes 7).
-    if ((continueCause(entry, row, mill) ?? machineStep(entry, row, mill)) !== null || pending.current) return;
+    if (open === null) return;
     setContinuing(row.job_id);
-    pending.current = true;
-    void listPress(continueCall(row, line)).then((kind) => {
-      pending.current = false;
+    const sent = sender.send(row, line, open, (kind) => {
       setContinuing(null);
       // Accepted, the head moves next: the bar closes and the focus goes to Stop (W72); refused, the bar stays.
       if (kind === "done") {
@@ -179,6 +184,7 @@ export function JobList({
         document.querySelector<HTMLElement>('[role="toolbar"][aria-label="Machine"] button[aria-label="Stop"]')?.focus();
       }
     });
+    if (!sent) setContinuing(null);
   };
   const flowRow = open === null ? undefined : rows.find((e) => e.job_id === open.jobId);
   // With a safety notice due the Start step is the checklist block here, not the bar's end.
@@ -322,7 +328,7 @@ export function JobList({
           notice={notice}
           sentence={continueQuestion(checklistRow, entryLine(checklistRow, open.back))}
           actionName={confirmActionName(entryLine(checklistRow, open.back))}
-          cause={continueCause(entry, checklistRow, mill) ?? machineStep(entry, checklistRow, mill)}
+          cause={startCause(entry, checklistRow, { ...open, mill })}
           onCancel={closeFlow}
           onConfirm={(tick) => {
             if (tick) safety.hide(notice);

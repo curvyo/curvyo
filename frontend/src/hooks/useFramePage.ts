@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { WasmSession } from "@/lib/editorSession";
 import { type FocusPulse, type FocusTarget, pulseOf, targetOf } from "@/lib/focusPoint";
+import { placedOf, screenOf } from "@/lib/continueMarkers";
 import { type FrameShape, type PageFrame } from "@/lib/frameControls";
 
 /** What the Frame row needs of the active laser page (`specs/0118` 2b): its Frame button's view,
@@ -29,6 +30,17 @@ export interface FramePage {
   /** The target ring at the connector's clamped target (job file mm, W59), and its end. */
   ring: (x: number, y: number) => void;
   clearRing: () => void;
+  /** The Continue job's entry ring at a work position, in the accent while `hot` (adrs X18), and its end. */
+  entry: (x: number, y: number, hot: boolean) => void;
+  clearEntry: () => void;
+  /** Where the page places each work position of the flattened `workXy`, document mm; `null` where it cannot. */
+  place: (workXy: number[]) => (readonly [number, number] | null)[];
+  /** The entry ring's centre in screen CSS px, `null` while none shows. */
+  ringScreen: () => readonly [number, number] | null;
+  /** The Continue job's reference markers at work XY pairs (one or two), the `next` one in the accent
+   * (`-1` for none), and their end (`specs/x0k2-continue-job` ux-notes 6). */
+  markers: (workXy: number[], next: number) => void;
+  clearMarkers: () => void;
 }
 
 /** The shape pick of each laser page this run: session state, never saved (W30). */
@@ -93,8 +105,31 @@ export function useFramePage(
   const clearRing = useCallback(() => {
     if (getSession()?.clear_focus_ring()) sync();
   }, [getSession, sync]);
+  const entry = useCallback(
+    (x: number, y: number, hot: boolean) => {
+      if (getSession()?.set_entry_ring(x, y, hot)) sync();
+    },
+    [getSession, sync],
+  );
+  const clearEntry = useCallback(() => {
+    if (getSession()?.clear_entry_ring()) sync();
+  }, [getSession, sync]);
+  const place = useCallback(
+    (workXy: number[]) => placedOf(getSession()?.place_job_points_json(new Float64Array(workXy)) ?? "[]"),
+    [getSession],
+  );
+  const ringScreen = useCallback(() => screenOf(getSession()?.entry_ring_screen_json() ?? "null"), [getSession]);
+  const markers = useCallback(
+    (workXy: number[], next: number) => {
+      if (getSession()?.set_job_reference_markers(new Float64Array(workXy), next)) sync();
+    },
+    [getSession, sync],
+  );
+  const clearMarkers = useCallback(() => {
+    if (getSession()?.clear_job_reference_markers()) sync();
+  }, [getSession, sync]);
   return useMemo(
-    () => ({ view, relative, shape, setShape, bytes, head, clearHead, setOrigin, pageId, target, pulse, ring, clearRing }),
-    [view, relative, shape, setShape, bytes, head, clearHead, setOrigin, pageId, target, pulse, ring, clearRing],
+    () => ({ view, relative, shape, setShape, bytes, head, clearHead, setOrigin, pageId, target, pulse, ring, clearRing, entry, clearEntry, place, ringScreen, markers, clearMarkers }),
+    [view, relative, shape, setShape, bytes, head, clearHead, setOrigin, pageId, target, pulse, ring, clearRing, entry, clearEntry, place, ringScreen, markers, clearMarkers],
   );
 }

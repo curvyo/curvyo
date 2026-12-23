@@ -5,6 +5,7 @@
 import { CircleAlert, Download, Info, Plus, ChevronDown, ChevronRight } from "lucide-react";
 import { useState } from "react";
 
+import { JobReferences } from "@/components/machinePane/JobReferences";
 import { AddLine, AxisLine, type AxisPick, Cell, LockGlyph, PointRowLine, Trash } from "@/components/machinePane/PointRow";
 import { GLYPHS, LEADS } from "@/components/machinePane/pointGlyphs";
 import { Button } from "@/components/ui/button";
@@ -244,6 +245,7 @@ export function PointsSection({ points, model }: Props) {
         {points.going !== null ? `Going to ${points.going.name}` : arm.status}
       </p>
       <div role="grid" aria-label="Points" className="flex flex-col">
+        <JobReferences model={model} />
         <div role="rowgroup" aria-label="Work zeros">
           <div role="row" className={CAPTION}>
             <span role="columnheader">Work zeros {"·"} offsets in machine coordinates</span>

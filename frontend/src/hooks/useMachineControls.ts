@@ -42,7 +42,7 @@ export interface MachineControlsModel {
   sentFrame: boolean;
   /** A press in the job list (`specs/0132`); resolves with the answer's kind when the connector
    * answered: "done", "stale", "ownerRequired", "refused" or "failed". */
-  listPress: (call: ListCall) => Promise<string>;
+  listPress: (call: ListCall, onRefused?: (cause: string) => void) => Promise<string>;
   /** The last list press found the list changed meanwhile: "The list changed" until the next
    * press in the list or push (UX notes section 4). */
   listChanged: boolean;
@@ -143,7 +143,7 @@ export function useMachineControls(
   }, [entry.jobList]);
   const listChanged = changedAt !== undefined && changedAt === entry.jobList;
 
-  const listPress = async (call: ListCall): Promise<string> => {
+  const listPress = async (call: ListCall, onRefused?: (cause: string) => void): Promise<string> => {
     if (!enabled) return "failed";
     setChangedAt(undefined);
     const answer = await invoke<{ kind: string; error?: LinkError; cause?: string }>("connector_list_command", {
@@ -159,6 +159,8 @@ export function useMachineControls(
     } else if (answer.kind === "refused" && answer.cause) {
       // A restart's refusal reads in the job block's line, once (`specs/0118` W71).
       show({ text: answer.cause, failure: true });
+      // The Continue bar's steps come back with the connector's words (`specs/x0k2-continue-job` ux-notes 7).
+      onRefused?.(answer.cause);
     } else if (answer.kind === "failed" && answer.error) {
       fail(answer.error);
     }

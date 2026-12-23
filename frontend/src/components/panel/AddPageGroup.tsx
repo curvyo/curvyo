@@ -3,6 +3,8 @@ import { createElement, type KeyboardEvent, useEffect, useRef, useState } from "
 
 import { Button } from "@/components/ui/button";
 
+import { MachinePickTrigger, VariantChoice } from "@/components/workbench/MachinePick";
+import { decodeChoice, defaultChoice, type PickListing, type PickRow, variantsText } from "@/lib/machinePick";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { MachineProfileRow } from "@/hooks/useWorkbenches";
 import type { PageKindEntry } from "@/workbenches/registry";
@@ -12,6 +14,8 @@ import { SEGMENT_ITEM, SEGMENT_STRIP } from "@/components/ui/looks";
 /** Where the kind last added on this computer is kept (UX notes §2, per OS user, not the file);
  * the canvas Add page box writes it too, so the group starts on the same kind. */
 const KIND_KEY = "curvyo.addPage.kind";
+/** The id of the New row, the database machine picked but not yet made. */
+const NEW = "new:database";
 
 export function storedKind(): string | null {
   try {
@@ -46,6 +50,8 @@ export function AddPageGroup({
   profiles: laserProfiles,
   familyProfiles,
   onAdd,
+  onAddFromDatabase,
+  database,
   onCancel,
 }: {
   kinds: PageKindEntry[];
@@ -55,8 +61,15 @@ export function AddPageGroup({
   familyProfiles?: Record<string, MachineProfileRow[]>;
   /** Adds a page of `kind` with the machine `profile` (empty for a page without one). */
   onAdd: (kind: string, profile: string) => void;
+  /** Adds a page of `kind` with the machine `entry` (and `variants`) of the machine database in one
+   * step (`specs/cac8` slice 3); absent: no database pick. */
+  onAddFromDatabase?: (kind: string, entry: string, variants: string) => boolean;
+  /** The database pick's data for a kind; `null` for a kind the database has no machines for. */
+  database?: (kind: string) => { family: string; listing: () => PickListing; choice: (entry: string, variants: string) => string } | null;
   onCancel: () => void;
 }) {
+  /** The database machine picked for the page to be added: nothing exists until Add (UX 10.5). */
+  const [fresh, setFresh] = useState<{ kind: string; family: string; row: PickRow; choice: string[] } | null>(null);
   const remembered = storedKind();
   const [kind, setKind] = useState(
     kinds.some((k) => k.id === remembered) ? (remembered as string) : "drawing",
@@ -68,8 +81,17 @@ export function AddPageGroup({
     return (list.find((p) => p.chosen) ?? list[0])?.id ?? "";
   };
   const [picked, setPicked] = useState<Record<string, string>>({});
-  const profile = picked[kind] ?? chosenOf(kind);
+  const newHere = fresh?.kind === kind ? fresh : null;
+  const stored = picked[kind];
+  const profile = newHere ? (stored ?? NEW) : stored && stored !== NEW ? stored : chosenOf(kind);
+  const newLine = newHere
+    ? decodeChoice(database?.(kind)?.choice(newHere.row.id, variantsText(newHere.choice)) ?? "{}")
+    : null;
+  const newOk = newLine !== null && "line2" in newLine;
+  const newSelected = newHere !== null && profile === NEW;
   const setProfile = (id: string) => setPicked((old) => ({ ...old, [kind]: id }));
+  // A new row belongs to the family it was picked for: another kind drops it.
+  if (fresh && fresh.kind !== kind) setFresh(null);
   const kindRow = useRef<HTMLDivElement>(null);
   const machineRow = useRef<HTMLDivElement>(null);
   const entry = kinds.find((k) => k.id === kind);
@@ -85,9 +107,20 @@ export function AddPageGroup({
   }, [profile, output]);
 
   const add = () => {
+    if (newSelected && newHere) {
+      // Machine and page in one step; a refused page leaves the group open with the New row selected.
+      if (newOk && onAddFromDatabase?.(kind, newHere.row.id, variantsText(newHere.choice))) storeKind(kind);
+      return;
+    }
     storeKind(kind);
     onAdd(kind, output ? profile : "");
   };
+  const rows: { id: string; name: string; line2: string }[] = [
+    ...(newHere
+      ? [{ id: NEW, name: newHere.row.name, line2: `New · ${newLine && "line2" in newLine ? newLine.line2 : newHere.row.line2}` }]
+      : []),
+    ...profiles.map((p) => ({ id: p.id, name: p.name, line2: `${p.width} × ${p.height} mm` })),
+  ];
   const onKindKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
     if (step === 0) return;
@@ -99,7 +132,7 @@ export function AddPageGroup({
     );
   };
   const onMachineKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    const index = profiles.findIndex((p) => p.id === profile);
+    const index = rows.findIndex((p) => p.id === profile);
     const target =
       event.key === "ArrowDown"
         ? index + 1
@@ -108,11 +141,11 @@ export function AddPageGroup({
           : event.key === "Home"
             ? 0
             : event.key === "End"
-              ? profiles.length - 1
+              ? rows.length - 1
               : null;
     if (target === null) return;
     event.preventDefault();
-    const next = profiles[Math.max(0, Math.min(profiles.length - 1, target))];
+    const next = rows[Math.max(0, Math.min(rows.length - 1, target))];
     if (next) setProfile(next.id);
   };
 
@@ -178,7 +211,7 @@ export function AddPageGroup({
             aria-activedescendant={profile ? `add-page-profile-${profile}` : undefined}
             onKeyDown={onMachineKey}
           >
-            {profiles.map((p) => (
+            {rows.map((p) => (
               <div
                 key={p.id}
                 id={`add-page-profile-${p.id}`}
@@ -188,21 +221,51 @@ export function AddPageGroup({
                 onClick={() => setProfile(p.id)}
               >
                 <span className="truncate">{p.name}</span>
-                <span className="text-xs tabular-nums opacity-70">
-                  {`${p.width} × ${p.height} mm`}
-                </span>
+                <span className="text-xs tabular-nums opacity-70">{p.line2}</span>
               </div>
             ))}
           </div>
         </>
       )}
+      {output && database?.(kind) && onAddFromDatabase ? (
+        <MachinePickTrigger
+          headings={false}
+          variants="pass"
+          load={() => {
+            const source = database(kind);
+            const listing = source?.listing() ?? { release: { tag: "", commit: "" }, rows: [] };
+            return {
+              groups: [{ family: source?.family ?? "", word: "", database: listing.rows, builtIn: [] }],
+              release: listing.release,
+            };
+          }}
+          choiceLine={(entry, variants) => database(kind)?.choice(entry, variants) ?? "{}"}
+          onPick={(_entry, _variants, family, _source, row) => {
+            setFresh({ kind, family, row, choice: defaultChoice(row) });
+            setPicked((old) => ({ ...old, [kind]: NEW }));
+            requestAnimationFrame(() => machineRow.current?.focus());
+          }}
+        />
+      ) : null}
+      {newSelected && newHere && newHere.row.axes.length > 0 ? (
+        <VariantChoice
+          axes={newHere.row.axes}
+          choice={newHere.choice}
+          onChange={(choice) => setFresh({ ...newHere, choice })}
+          line={newLine}
+          lineId="add-page-new-line"
+          onEnter={add}
+        />
+      ) : null}
       <div className="mt-1 grid grid-cols-2 gap-2">
         <Button icon={X} data-cancel="true" onClick={onCancel}>
           Cancel
         </Button>
-        <Button variant="primary" icon={Plus} onClick={add}>
-          Add
-        </Button>
+        {newSelected && !newOk ? null : (
+          <Button variant="primary" icon={Plus} onClick={add}>
+            Add
+          </Button>
+        )}
       </div>
     </div>
   );
