@@ -143,6 +143,15 @@ pub fn login_required_browser(room: Option<&str>) -> String {
     }
 }
 
+/// The group's line in a page on another site than the cloud's (the Pages demo, criterion 59 d,
+/// `ux-notes.md` 21.6): it cannot sign in, so the line never says "Sign in".
+#[must_use]
+pub fn login_required_other_site(cloud: &str) -> String {
+    format!(
+        "This cloud requires a login. Link your devices to your account at {cloud}. Your work stays on this device."
+    )
+}
+
 /// The desktop's line: the group's carries the way out (sign in to this cloud, Link).
 #[must_use]
 pub fn login_required_desktop(room: Option<&str>) -> String {

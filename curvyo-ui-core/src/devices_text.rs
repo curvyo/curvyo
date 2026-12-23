@@ -197,6 +197,11 @@ pub enum SyncState {
     Full(usize),
     /// The server cannot store, with changes waiting.
     CannotStore(usize),
+    /// The room refused this build: it needs a newer Curvyo (criterion 41 e, ux-notes 15.4).
+    NeedsNewer,
+    /// A document's changes from another device keep failing here (`specs/yccg-cloud` ux-notes
+    /// 20.8).
+    NotInSync,
 }
 
 /// The words of a sync state.
@@ -213,6 +218,8 @@ pub fn sync_state_text(state: SyncState) -> String {
         SyncState::NotAdmin => "Not an admin here".to_owned(),
         SyncState::Full(n) => crate::cloud_storage_text::full_state(n),
         SyncState::CannotStore(n) => crate::cloud_storage_text::cannot_store_state(n),
+        SyncState::NeedsNewer => crate::cloud_access_text::NEEDS_NEWER_WORD.to_owned(),
+        SyncState::NotInSync => crate::cloud_open_text::NOT_IN_SYNC.to_owned(),
     }
 }
 
@@ -412,6 +419,12 @@ mod tests {
     use super::*;
 
     const NOV_4_2026_1203_UTC: u64 = 1_793_793_780;
+
+    /// `specs/yccg-cloud` ux-notes 20.8: the header's, the row's and My devices' word.
+    #[test]
+    fn not_in_sync_is_the_cloud_open_word() {
+        assert_eq!(sync_state_text(SyncState::NotInSync), "Not in sync");
+    }
 
     #[test]
     fn arrival_and_browser_lines_read_as_the_notes_say() {

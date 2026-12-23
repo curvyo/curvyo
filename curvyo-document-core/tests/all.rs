@@ -187,6 +187,8 @@ mod acceptance_edit_polish_pr4_tester;
 mod acceptance_otr_tester;
 #[path = "acceptance_yccg_c1_tester.rs"]
 mod acceptance_yccg_c1_tester;
+#[path = "acceptance_yccg_c3_tester.rs"]
+mod acceptance_yccg_c3_tester;
 #[path = "arc_curve_format.rs"]
 mod arc_curve_format;
 #[path = "bring_content_in.rs"]
@@ -215,8 +217,12 @@ mod clone_overrides;
 mod clone_overrides_format;
 #[path = "clone_repair_guard.rs"]
 mod clone_repair_guard;
+#[path = "cloud_recent_c3.rs"]
+mod cloud_recent_c3;
 #[path = "cloud_summaries_c1.rs"]
 mod cloud_summaries_c1;
+#[path = "cloud_thumb_c2.rs"]
+mod cloud_thumb_c2;
 #[path = "colour_goldens_0022.rs"]
 mod colour_goldens_0022;
 #[path = "compound_node_editing.rs"]

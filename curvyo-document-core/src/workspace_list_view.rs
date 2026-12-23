@@ -13,7 +13,7 @@ use crate::workspace_list::{
     Created, KEY_AT, KEY_BY, KEY_CREATED, KEY_DELETED, KEY_DOCUMENT, KEY_KIND, KEY_NAME,
     KIND_DOCUMENT, KIND_FOLDER, ListNodeId, WorkspaceList,
 };
-use crate::workspace_list_summary::read_summary;
+use crate::workspace_list_summary::{read_summary, read_thumb};
 use crate::workspace_names::{MAX_ENTRY_NAME_CHARS, check_entry_name, free_entry_name};
 use crate::workspace_plan::EntryKind;
 use crate::workspace_summary::DocumentSummary;
@@ -34,6 +34,9 @@ pub struct ListEntry {
     /// A document's summary as its saving device wrote it; `None` for a folder and for a document
     /// no build of `specs/yccg-cloud` c1 or later has saved.
     pub summary: Option<DocumentSummary>,
+    /// A document's `thumb`: the hash of its sealed thumbnail blob as the last saving device that
+    /// made one wrote it; `None` for a folder and a document with none (`specs/yccg-cloud` c2).
+    pub thumb: Option<[u8; 16]>,
 }
 
 /// One entry deleted by a member, as the Deleted list shows it (criterion 40). Entries hidden
@@ -62,6 +65,7 @@ struct NodeRead {
     name: String,
     document: Option<[u8; 16]>,
     summary: Option<DocumentSummary>,
+    thumb: Option<[u8; 16]>,
     created: Created,
     deleted: Option<(String, i64)>,
 }
@@ -195,6 +199,7 @@ impl WorkspaceList {
                 path: entry_path.clone(),
                 document: read.document,
                 summary: read.summary,
+                thumb: read.thumb,
             });
             if read.kind == EntryKind::Folder {
                 self.collect(TreeParentId::Node(id), &entry_path, reads, out);
@@ -237,15 +242,19 @@ fn read_node(list: &WorkspaceList, id: TreeID) -> Option<NodeRead> {
         Some(_) => Some((String::new(), 0)),
         None => None,
     };
-    let summary = match kind {
-        EntryKind::Document => read_summary(|key| meta.get(key)),
-        EntryKind::Folder => None,
+    let (summary, thumb) = match kind {
+        EntryKind::Document => (
+            read_summary(|key| meta.get(key)),
+            read_thumb(|key| meta.get(key)),
+        ),
+        EntryKind::Folder => (None, None),
     };
     Some(NodeRead {
         kind,
         name: name.to_string(),
         document,
         summary,
+        thumb,
         created,
         deleted,
     })

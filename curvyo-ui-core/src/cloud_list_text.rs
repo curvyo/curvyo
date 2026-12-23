@@ -34,6 +34,8 @@ pub const NOT_NOW: &str = "Not now";
 pub const ON_THIS_DEVICE_ONLY: &str = "On this device only";
 /// The row state of a switched-on workspace this desktop does not hold yet.
 pub const NOT_ON_THIS_COMPUTER: &str = "Not on this computer";
+/// The caption over the workspace list while the section shows Recent (`ux-notes.md` 21.1).
+pub const WORKSPACES_CAPTION: &str = "Workspaces";
 
 /// The section's button that copies the open project into a cloud workspace.
 pub const SAVE_TO_CLOUD: &str = "Save to cloud...";
@@ -214,6 +216,55 @@ pub fn row_name(
         RowPlace::State(state) => parts.push(lower_first(state)),
     }
     parts.join(", ")
+}
+
+/// What a browser holds of a cloud workspace (`specs/yccg-cloud` criteria 52 c, 53 a; ux-notes
+/// 20.3, 20.4): said only in the row's tooltip and name, never on its surface.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowHere {
+    /// Not every document is here (or a desktop): nothing is said.
+    Nothing,
+    /// Every document of it is on this device.
+    OnDevice,
+    /// It is kept on this device.
+    Kept,
+}
+
+/// [`row_tooltip`] with what this browser holds of the workspace: "... · In the cloud · On this
+/// device", "... · Kept on this device" (ux-notes 20.12).
+#[must_use]
+pub fn row_tooltip_here(
+    summary: &WorkspaceSummary,
+    now: UnixMillis,
+    offset_minutes: i32,
+    place: RowPlace<'_>,
+    here: RowHere,
+) -> String {
+    let tooltip = row_tooltip(summary, now, offset_minutes, place);
+    match here {
+        RowHere::Nothing => tooltip,
+        RowHere::OnDevice => tooltip + crate::cloud_open_text::ON_DEVICE_TOOLTIP,
+        RowHere::Kept => tooltip + crate::cloud_open_text::KEPT_TOOLTIP,
+    }
+}
+
+/// [`row_name`] with what this browser holds of the workspace: "..., on this device", "...,
+/// kept on this device" (ux-notes 20.12).
+#[must_use]
+pub fn row_name_here(
+    name: &str,
+    summary: &WorkspaceSummary,
+    now: UnixMillis,
+    offset_minutes: i32,
+    place: RowPlace<'_>,
+    here: RowHere,
+) -> String {
+    let label = row_name(name, summary, now, offset_minutes, place);
+    match here {
+        RowHere::Nothing => label,
+        RowHere::OnDevice => label + crate::cloud_open_text::ON_DEVICE_NAME,
+        RowHere::Kept => label + crate::cloud_open_text::KEPT_NAME,
+    }
 }
 
 /// Save to cloud's form name: "Save Poster to cloud.lan".
