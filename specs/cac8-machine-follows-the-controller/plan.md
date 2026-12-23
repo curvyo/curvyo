@@ -1,9 +1,10 @@
-# Plan for cac8: Machine follows the controller (slices 1 and 2, one PR)
+# Plan for cac8: Machine follows the controller (slices 1 and 2 merged in PR #735; slice 3 below)
 
-Implementer, 2026-12-21. Branch `story/machine-follows-controller`. Criteria are the numbers of
-`specification.md` (C1 to C16); MS1 to MS6 are the notes in `adrs.md`, UX 1 to 14 those of
-`ux-notes.md`. Customer decisions: Frage 0bj4 B and Frage 5e5q A (LASER-FILL). Slices 3 and 4 are
-not built.
+Implementer. Slices 1 and 2: 2026-12-21, branch `story/machine-follows-controller` (merged). Slice 3:
+2026-12-23, branch `story/continue-job-and-machine-database`. Criteria are the numbers of
+`specification.md` (C1 to C16 for slices 1 and 2, C17 to C20 and C29 to C34 for slice 3); MS1 to MS17
+are the notes in `adrs.md`, UX 1 to 14 and 10 those of `ux-notes.md`. Customer decisions: Frage 0bj4 B,
+Frage 5e5q A (LASER-FILL), Frage s0vx A (DB-PICK) and Frage sd6m A (DB-PIN). Slice 4 is not built.
 
 ## Affected crates/modules
 - `curvyo-laser-core`: `machine_profile_read.rs` (take and differences), `machine_profile.rs`
@@ -65,7 +66,7 @@ Docs
 
 ## Where the code differs from spec, ADR or UX notes (stop-and-report list)
 1. MS1 keeps the last `ControllerSettings` per machine in the session. The link store of the app
-   already holds them (it is fed by `Welcome`, which the connector pushes after every read and
+   already holds them (it is fed by `Welcome`, which the connector pushes after every read
    write), and 0131 passed them per call. The differences are therefore a pure function of the
    session and the settings passed in on each render: no second copy, no new message, same
    behaviour. Deviation from MS1's wording, not from a criterion.
@@ -99,3 +100,120 @@ Docs
 Per-crate nextest after each commit; goldens for the two record formats; frontend tests; wasm32
 check of the two core crates; browser check against the virtual GRBL
 (`docs/guides/connector-without-a-machine.md`) is the lead's.
+
+# Slice 3: Pick a machine from the database (criteria 17 to 20 and 29 to 34)
+
+Implementer, 2026-12-23. Data: `curvyo/machine-database` commit `71ac7d9` (53 entries), read with git
+into the scratchpad and vendored; `PIN` reads `tag = "v1"` with that commit (Frage sd6m A, taken with `--archive`; the script
+writes `main` for any ref that is not a `vN` tag, **Proposal**). The tag `v1` exists on the data repository at that commit
+(2026-12-24); the job `machine-database-pin` is green once the pushed tree matches.
+
+## Affected crates/modules
+- `curvyo-connector-core`: `machine-database/` (copy and `PIN`), `src/machine_db/` (`mod.rs`, `entry.rs`,
+  `variants.rs`, generated `entries.rs`), `toml` dependency (already locked), tests and bad-entry fixtures.
+- `curvyo-laser-core`, `curvyo-cnc-core`: `machine_db_profile.rs` (`profile_from`, `output_format_of`,
+  `pick_state`), a normal dependency on `curvyo-connector-core`, goldens in `tests/fixtures/machine_db/`.
+- `curvyo-editor-wasm`: `session/machines/database.rs` (listing, the two picks, vendor settings rows),
+  `hidden.rs` (`new_own_machine`), `undo.rs` (`machine_step_adding_page`), `manufacturing/commands.rs`
+  `cnc/commands.rs` (`add_*_page_in`), `wasm_machines.rs`.
+- `frontend`: `components/workbench/MachinePick.tsx` (new), `MachinesTab.tsx`, `panel/AddPageGroup.tsx`,
+  `InlinePickList.tsx` (opt-in props only), `hooks/useWorkbenches.ts`, `lib/machinesView.ts`;
+  `docs/design-system.md` row "Machine pick (cac8)".
+- Scripts and CI: `scripts/update_machine_database.py` and its test, `scripts/check_docs.py` (two checks, the
+  copy exempt from the link check), `.github/workflows/ci.yml` (job `machine-database-pin`), `docs.yml`,
+  `renovate.json`, `.gitattributes` (`-text` for the copy).
+- Docs: amendment lines in ADR 5wxg and qhxy (already dated 2026-12-22), spec Status stays "In progress".
+
+## Tasks
+Data and scripts
+- [x] 1. `scripts/update_machine_database.py` with `--archive`/`--commit` for offline runs, `--check`, its test
+  `scripts/test_update_machine_database.py` (hash, `entries.rs` text, update then check, a hand edit fails)
+  (C29).
+- [x] 2. Vendor commit `71ac7d9` through it; `.gitattributes` `-text` (C29).
+
+Core (Rust, tests first)
+- [x] 3. `connector-core` `machine_db`: `entry.rs` parser with one bad-entry fixture per rule, `variants.rs`
+  expansion, `load()`; tests `the_entry_list_matches_the_folder`, `the_pin_hash_matches_the_copy`,
+  `every_vendored_entry_parses`, `expansion_matches_the_release_script` (C30, C32).
+- [x] 4. `laser-core` and `cnc-core` `machine_db_profile.rs`: `profile_from`, `output_format_of`, `pick_state`,
+  `every_entry_loads_into_a_valid_profile`, goldens laser, laser with variants, CNC, the per-entry "not taken"
+  report test (C17, C19, C30, C32, C34).
+
+Session (Rust)
+- [x] 5. `database_listing` and its golden `machine_db_listing.txt`; `an_entry_that_cannot_be_read_is_listed_with_its_field`
+  (C17, C33, C34).
+- [x] 6. `new_own_machine` split from `add_machine`; `add_machine_from_database` (one step "Add machine", no page
+  change); vendor `$n` values as Settings-tab edits (C18, C20, MS16).
+- [x] 7. `machine_step_adding_page`, `add_laser_page_in`, `add_cnc_page_in`, `add_page_with_database_machine`: one
+  step, one undo; refused page leaves nothing (C18).
+- [x] 8. `a_pick_changes_no_reported_value` (C20), a connected pick shows controller differences (C19).
+- [x] 9. wasm bindings: listing, choice line, the two picks.
+
+Frontend
+- [x] 10. `MachinePick` (search, grouped two-line rows, unavailable rows with their reason, variant box, release
+  line), opt-in props in `InlinePickList`; Machines tab Add machine and Add page group Add machine (C17, C32,
+  C33); one test per behaviour.
+- [x] 11. Design-system rows (UX 13).
+
+Checks
+- [x] 12. `check_docs.py` checks (repository URL outside the allowed places, LightBurn and Fusion file names) with
+  self-tests (C31); CI job `machine-database-pin`, Renovate rule (C29).
+
+## Where the code differs from spec, ADR or UX notes (stop-and-report list, slice 3)
+1. `PIN` reads `v1` (sd6m A), and the tag `v1` now exists at that commit; the test `a_pick_leaves_the_connector_limits_unchanged`
+   is named `a_pick_changes_no_reported_value` (MS15).
+2. "Cannot be read" rows are listed in every family's database run, because an entry that does not parse has no
+   kind. **(Proposal)**
+3. `MachinePick` has its own listbox instead of opt-in props on `InlinePickList`; after the review fixes there is one
+   pick in both places (Add machine with the database run, "Built in" and Blank in the Machines tab; the Add page
+   group's pick lists the database run only, because its Machine list already holds the maker's machines). **(Proposal)**
+4. The database address check also covers the repository's own settings files; `broken_links()` needs no
+   exemption because it reads only `docs/` and `specs/`.
+
+
+## Review fixes (2026-12-23: tester, architect, UX)
+Applied: PIN `v1` with `script_sha256` (hash checked before `machines.py` loads), job `permissions: contents: read`
+and `persist-credentials: false`, one clear line for a missing tag; one Add machine pick in both places (search
+focus, roving focus, keys, variant box replaces the list, Add leaves the tree, exact texts, New row in the Add page
+group); `Combination` carries its kind; CNC table in the dialect registry (`database_key`); vendor `[settings]`
+only for grbl and grblhal; revert notice is the step's label; `loaded()` caches the parse; explicit family arms;
+sizes (`changed_records`, one page arm in `add_page_with_database_machine`); module doc sentences; guard test for
+the family crates' use of `connector-core`; ADR MS14 recorded; design-system rows.
+
+## Known for the PR
+- **Unverified:** the pick was not tried in a browser (no browser run in this session); only SSR, pure and source tests.
+  Keyboard order, focus after Cancel and Escape, the live region and the sticky headings are untested by a user.
+- **Proposals:** the Add page group's pick lists the database run only (no built-ins); the CNC table is
+  `Dialect::database_key` (the architect asked for a `match`, the guard `extension_points_guard` forbids dialect names
+  outside the registry); a `Combination` of the other family is refused in `profile_from` and its entries are
+  "not supported" in `pick_state`; the exact `!=` of `machines.py` stays in `fold` (commented, the one section 5 exception).
+- **Not applied:** `.mch` and any other Fusion extension in `check_docs.py` (the architect decided 2026-12-24: `.f3d`/`.f3z` stay as criterion 31 says; one is added only after it is verified on a real library; MS17 does not name the machine-library extension); the wasm `add_*` calls still return `""` for a refusal (the front
+  end needs only success, UX 10.8 names no text); "Could not save the machine" alerts (UX 10.8) have no session path
+  that fails today, so no alert is built.
+- **Accepted behaviour changed:** none. `format_version` unchanged.
+- **Review guide:** `connector-core` carries G-code, so the `0093` ac15 allow-list names it (MS14 records it).
+
+## Closing round (implementer, 2026-12-24; architect, UX engineer, product owner)
+- [x] C1. `parse.rs` is split: the table readers (machine, laser, CNC, connection, tool change, settings) are `parse/tables.rs`
+  (parse.rs 396 lines, tables.rs 178). The 558-line justification above is withdrawn. (architect, sizes)
+- [x] C2. `the_controller_table_never_falls_back` walks `OutputFormat::ALL` through an explicit `database_spelling` match with
+  no wildcard, so a format added later breaks the test until the database's spelling for it is decided. (architect should)
+- [x] C3. `MachinePick` says "1 machine" when there is one row (UX 10). Tag docs (this file, lines 106 to 109 and 163) say the
+  tag `v1` exists at `71ac7d9`. (architect o)
+- [x] C4. A session test for the lbrn2 import's marks-on default (`lbrn2_import_tests.rs`, one step). (architect should, x0k2 c35)
+
+### Known for the PR (cac8 slice 3, final)
+- **Unverified:** the pick was not tried in a browser (SSR, pure and source tests only); keyboard order, focus after Cancel and
+  Escape, the live region and the sticky headings are untested by a user. The closing round's front-end changes were seen in
+  no browser either.
+- **Proposals:** the Add page group's pick lists the database run only (no built-ins); `Dialect::database_key` stands in for
+  MS14's `match` (the architect accepted it 2026-12-24, the guard `extension_points_guard` forbids dialect names outside the
+  registry); a `Combination` of the other family is refused in `profile_from`; "Cannot be read" rows appear in every family's
+  run; the exact `!=` of `machines.py` stays in `fold`.
+- **Accepted behaviour changed:** none. `format_version` unchanged.
+- **Sizes:** `machine_db/parse.rs` split (396 + 178); `curvyo-connector-core/src/machine/list.rs` (544) is debt, a refactorer
+  chore is planned (`docs/technical-debt.md`).
+- **Embed (2026-12-23):** `entries.rs` holds each entry inline without its `url` lines (the dist audits found 74 vendor hosts in the
+  wasm); the vendored files stay byte-identical, `Source` has no `url` (MS10).
+- **Not applied:** the Fusion `.mch` extension in `check_docs.py` until verified on a real library; the wasm `add_*` calls
+  return `""` for a refusal; no "Could not save the machine" alert (no session path fails today).

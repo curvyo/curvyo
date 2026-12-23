@@ -1,6 +1,6 @@
 # UX notes: Machine follows the controller (`cac8`)
 
-ux-engineer, 2026-12-20. Covers slices 1 and 2, which are built together as one PR (ADR notes MS6). Slices 3 and 4 have an outline only (sections 10 and 11). Where `specification.md` and [adrs.md](adrs.md) disagree, these notes follow `adrs.md`, which was checked against the code at `77dcfad06`. Everything marked **(Proposal)** is vetoable at the demo.
+ux-engineer, 2026-12-20. Covers slices 1 and 2, which are built together as one PR (ADR notes MS6). **2026-12-22:** slice 3 in full (section 10, against criteria 17 to 20 and 29 to 34 and the architect's MS9 to MS17; amended the same day to the spec's final criteria and to MS14 and MS15, so sections 10, 12 and 14 now agree with both). Slice 4 has an outline only (section 11). Where `specification.md` and [adrs.md](adrs.md) disagree, these notes follow `adrs.md`, which was checked against the code at `77dcfad06`. Everything marked **(Proposal)** is vetoable at the demo.
 
 Checked against the built `frontend/src/components/workbench/MachinesTab.tsx` (`MachineGroup`, the page's Machine group and its state row), `MachineBody.tsx` and `MachineSizeOffer.tsx` (the `0131` offer row in the Machines tab), `MotionGroup.tsx` (Read from machine), `components/machinePane/SettingsTab.tsx`, `specs/3q0n-machine-setup-and-jog/ux-notes.md` sections 0 and 1, `specs/0131-controller-bed-size/ux-notes.md`, `specs/0174-laser-job-quality/ux-notes.md` section 2, `specs/0118-machine-control/ux-notes.md` sections 2 and 7, `docs/design-drafts/2026-11-machine-families/ux-unify.md` sections 4.1 to 4.5, and `docs/design-system.md` ("Interaction conventions", "Hidden, not disabled", rows "Machine block", "Machine size offer (`0131`)", "Controller block (`0127`)", "Read from machine (`0174`)").
 
@@ -136,12 +136,169 @@ There is **one Take for all rows**. A row cannot be taken on its own **(Proposal
 - **Not removed:** the Operations footer's warning lines (`curvyo-ui-core::controller_warnings`, `0118` W9) and the job check "Laser mode is off ($32=0)" on Send. They are accepted behaviour at Start (section 1).
 - **History names:** "Use machine size" and "Read from machine" are no longer produced. The only new one is "Take from machine".
 
-## 10. Slice 3 outline: pick a machine from the database
+## 10. Slice 3: pick a machine from the database
 
-- The picker is `1n95` slice A's, and these notes add no second one. It is reachable from the Machines tab's per-family **+ Machine**, and from the machine pick of **Add page** for a laser or CNC page. The list holds every entry of the release.
-- A pickable entry is an ordinary row: name, and line 2 "400 × 400 mm · GRBL". An entry of an unknown controller kind, or a placeholder, is listed `aria-disabled` at 40 %, with line 2 reading "Not supported yet" or "Known, not yet described". No entry is left out without words (criterion 17).
-- A pick is one step. The page has the entry's work area. The entry's vendor settings arrive as changed rows of the Settings tab (dot, revert), which only Write sends (`1n95` criterion 4).
-- After connecting, the block of section 2 names only what the controller reports otherwise (criterion 19). Full notes come with `1n95` slice A.
+ux-engineer, 2026-12-22. Checked against the built `MachinesTab.tsx` (`AddMachine`, the `0171` top row), `InlinePickList.tsx` (`PickRow` with `heading`, `group`, `status`, `disabled`; the `replacement` box), `panel/AddPageGroup.tsx` and `PagesBlock.tsx` (the `0098` Add page group, still rendered), `AddPagePlus.tsx` and `lib/addPagePlus.ts` (the `7v46` box), `MotionGroup.tsx` and `session/machines/fields.rs` (`motion_view`), and `docs/design-system.md` rows "Fonts tab", "Search field" (Fonts), "Document formats library", "Machines tab", "Add page group (`0098`)", "Add page list (`7v46`)" and "Hidden, not disabled". The criteria's "+ Machine" is the `0171` top row's **Add machine** today (section 12, item 9).
+
+Rules applied: one component in every place (criterion 33); no popup, no dialog, no toast; no notice after a pick; no hint text; the row and field looks that exist. No new colour token.
+
+### 10.1 Where the pick lives
+
+| Place | Opens from | A pick does |
+|---|---|---|
+| **Machines tab** | the top row's **Add machine** (`0171` UX 1.2), which today opens the predefined pick | adds an own machine, one step "Add machine"; **no page changes** and the active page stays (the `0171` Add machine rule) |
+| **Add page group** (panel, `0098`), for a Laser or CNC page | a full-width **Add machine** button under its Machine list | chooses a new machine for the page to be added; the group's **Add** then makes the machine and the page in **one History step**, the family's Add page step ("Add laser page" or "Add CNC page", MS15), and the page has the entry's work area (criterion 18) |
+
+- **One component (criterion 33):** `components/workbench/MachinePick.tsx`, the search field, the grouped list, the release line and the variant box. Both places render it. In the Add page group it shows only the chosen kind's family.
+- **Machines tab, no page change (Proposal).** `0171` Add machine adds a machine and leaves every page alone. A database row behaving otherwise beside a built-in row would be two rules in one list. A Machines-tab pick does not switch the active page either (**Proposal**, 2026-12-22). The new row's own **Add page** (`FilePlus2`, built) makes a page of it in one step; the page's Machine group list offers it as any own machine. Criterion 18, the slice 3 demo and Frage s0vx say exactly this since 2026-12-22.
+- **The canvas Add page box (`7v46`) is unchanged (Proposal).** The customer approved it as "own machines only, no predefined ones" (Frage cgkx B). It has no machine pick, and criterion 33 excludes it by name, as it excludes the Set up tab. A machine picked anywhere is an own machine afterwards and so gets its row there.
+- **Add page group for Laser and CNC only** (criterion 33). Plotter and Embroidery pages keep the group as built: the database has no entries of those families. Offering their built-ins there as well would be a later option (section 12, item 14).
+- **Not the Set up tab.** `1n95` A-4 and A-8 say "Set up, step 1". Slice 3 does not put the pick there. It stays with `1n95` slice F, which will render this same component.
+- **Not the page's Machine group list** (the profile button's inline list). It keeps listing own machines.
+
+### 10.2 The open pick
+
+```
+[+ Add machine                 ] [⇈]   top row, button aria-expanded
+[⌕ Search machines          (×)]       28 px, 4 px under the top row
+┌──────────────────────────────┐       rows scroll inside, at most 320 px
+│ ⚡ Laser                   41 │       family heading, 24 px, sticky
+│   Machine database           │       caption
+│   Acme Diode 20              │       row: name
+│   400 × 400 mm · GRBL        │            line 2
+│   Acme Mega X  …             │
+│   Not supported yet (ruida)  │       unavailable row, muted
+│   Built in                   │       caption
+│   Generic GRBL laser         │
+│   600 × 400 mm · GRBL        │
+│   Blank laser machine        │
+│   Default numbers            │
+│ ⛏ CNC                  …     │
+└──────────────────────────────┘
+Machine database v1 · 71ac7d9          release line, 24 px
+```
+
+- **Search field:** the Fonts tab's "Search field" look: full width, 28 px, white ground, `Search` 16 px inside left, placeholder "Search machines", the 24 px clear button "Clear search" while it holds text. It is the first element of the open pick, and the focus goes to it when the pick opens. It filters as typed: a case-insensitive substring of the name or the vendor.
+- **Rows** scroll inside a box of at most 320 px (`overflow-y: auto`, `overscroll-behavior: contain`, `scrollbar-width: thin`, as the `7v46` list). With about 80 rows in the flow of the Machines tab, the search field and the release line would otherwise leave the screen.
+- **Family heading:** the built heading row of `0171` MP9 (24 px, kind glyph 16 px, the word 12 px semibold `--panel-muted-fg`), now **sticky** at the top of the scroll box, as the Fonts headers are. At the right, 12 px muted tabular: the number of rows of the family ("41"), and "13 of 41" while the search holds text **(Proposal)**. Family order is `0171`'s: the page's family first, then Laser, Plotter, Embroidery, CNC. A family with no matching row has no heading.
+- **Captions,** only in a family that has database rows: "Machine database" over the database run, then "Built in" over the built-ins and Blank. These are the `group` captions `InlinePickList` already draws. Plotter and Embroidery have no captions, as today.
+- **Order within a family (Proposal):**
+  1. the database run: pickable entries A to Z, then "not supported yet" A to Z, then "known, not yet described" A to Z, then any "cannot be read";
+  2. the built-in run, as today;
+  3. **Blank <kind> machine** last, as `0171` UX 1.3 says.
+
+  The database comes first because the customer's complaint was that he could not find its machines. Built-ins and entries that look alike (a built-in and an entry of the same machine) both stay (**Proposal**, 2026-12-22; MS15). The caption says which is which.
+- **Release line:** under the scroll box, 24 px, 12 px `--panel-muted-fg`, not a Tab stop. It reads "Machine database <PIN_TAG> · <first 7 of PIN_COMMIT>": "Machine database v1 · 71ac7d9" (Frage sd6m A, answered 2026-12-22; MS10; the tag `v1` exists at the pinned commit since 2026-12-23). It is a state label: it names the copy in this app.
+
+### 10.3 Rows
+
+Every row of the pick, built-ins and Blank included, has two lines **(Proposal)**: the name, then line 2. Database names are long ("<vendor> <model> <size>"), and a right-aligned detail would leave them about 100 px. The `PickRow` fields used are name, and `status` for line 2. `detail` stays empty.
+
+| Entry | Name | Line 2 | Pickable |
+|---|---|---|---|
+| Pickable (`pick_state` pickable, MS15) | the entry's name, one line, ellipsis, the full name as tooltip only when cut | "<W> × <H> mm · <format>", the Machines tab's line 2 words ("400 × 400 mm · GRBL", "792 × 345 mm · grblHAL"); for an entry with variants, the first combination's values | yes |
+| Controller kind the app does not know (MS14) | the name | "Not supported yet (<controller key>)", the key as the entry writes it ("Not supported yet (redline)") | no |
+| Placeholder | the name | "Known, not yet described" | no |
+| Entry that does not parse (MS13 and MS15; cannot happen past the gate, so a fixture test pins it) | the file name without `.toml` | "Cannot be read: <field>" ("Cannot be read: machine.work_area") | no |
+| Built-in (`0171`) | as today | its built detail, now on line 2 ("600 × 400 mm · GRBL") | yes |
+| Blank | "Blank <kind> machine" | "Default numbers" | yes |
+
+- **Row size:** two lines, 40 px (44 coarse). The name is 12 px `--toolbar-icon`. Line 2 is the built `status` line, 11 px `--panel-muted-fg`, tabular. Hover is the built `--editor-accent-hover`.
+- **Unavailable rows (component change):** the built `disabled` draws its reason in `--field-invalid`. That is right for a refusal, but a placeholder is no fault. `PickRow` gains `unavailable`: `aria-disabled`, `aria-description` with line 2, name and line 2 both `--panel-muted-fg` (5.0:1, no opacity), no hover ground, cursor default, a press does nothing. The arrows still reach it, so a screen reader hears why (criterion 17: no entry left out without words). "Cannot be read" keeps the red `disabled` look, because that one is a fault. Listing a row that cannot be picked is a recorded exception to "Hidden, not disabled" (section 13).
+- **Accessible name:** "<name>, <line 2>" ("Acme Diode 20, 400 × 400 mm · GRBL").
+- **No delete in the pick.** Entries and built-ins cannot be removed here. A machine made from an entry is an own machine. Its row in the Machines tab carries the built trash with the Inline delete confirm (`useDeleteArm`: row `--destructive-soft`, second press deletes, "Press again to delete <name>. Pages keep their copy.").
+
+### 10.4 Variant choice (criterion 32)
+
+A press on an entry with variants does not add at once. The list gives way to the variant box: the built `replacement` of `InlinePickList`, a box under the trigger in place of the list, the button still expanded.
+
+```
+Acme Mega X                              12 px semibold, the entry's name
+Laser module                             axis label, 12 px muted
+ ● 10 W diode                            28 px option rows
+ ○ 20 W diode
+ ○ 40 W diode
+Extension
+ ● None
+ ○ Extension kit 800
+400 × 400 mm · GRBL                      result line, 12 px muted tabular
+[× Cancel]           [+ Add]             the inline form pair
+```
+
+- **Look:** the inline form box (`docs/ui-elements.md` §17: 1 px `--toolbar-icon` at 25 % border, 8 px radius, 8 px padding). In the Add page group (10.5) the axes stand in the group itself, without a box of their own.
+- **One axis** is a `role="radiogroup"` named by its label: the entry's `axis`, first letter upper case, `_` and `-` as spaces **(Proposal)**. Its options are the variants' `name`s, one 28 px row each, in the entry's order. The chosen one has the List row selected look (`--value-fill`, 3 px `--editor-accent` inset bar, `aria-checked`). The first variant of every axis is preselected (criterion 32).
+- **Result line:** the chosen combination's "<W> × <H> mm · <format>". It changes as an option changes. Add has `aria-describedby` on it.
+- **Combination without a work area:** the result line reads "No work area for this choice." in `--field-invalid`. **Add** leaves the tree (Hidden, not disabled), and Cancel stays where it was. The axes do not move, so nothing moves under the pointer.
+- **A value the chosen variants disagree on** stays unset and takes the family's default for a new machine (MS14). Nothing names it. The new machine's body shows the default.
+- **Add** makes the machine from the chosen combination, one step "Add machine". The name is the combination's name (MS14). Then 10.6 applies. **Cancel** or Escape brings the list back with its search text, and the focus goes to the entry's row **(Proposal**; the built `reopen` focuses the trigger, so this is a small component change).
+
+### 10.5 In the Add page group
+
+- **Place:** under the Machine list (the `0098` listbox of the kind's machines) and above Cancel and Add. A full-width outline button **Add machine** (`Plus`), the `InlinePickList` trigger, opens `MachinePick` for the chosen kind's family under it. There is no family heading, because there is one family. The release line stays.
+- **The database run only (amended 2026-12-23, Proposal; section 12, item 16).** Here the pick lists the family's database run under its caption "Machine database", and no "Built in" run and no Blank: the Machine list right above already holds the maker's own machines, and the group never offered built-ins before this story. A built-in becomes a page's machine as before, through the Machines tab. The Add machine button is absent for a kind whose family has no database entries.
+- **A pick** closes the pick. It puts the entry as the **first row of the Machine list**, selected, and the focus goes to the Machine list (amended 2026-12-23), so Enter adds and Down reaches the own machines. Its line 2 reads "New · 400 × 400 mm · GRBL" **(Proposal**; "New" names the state: the machine does not exist yet). Nothing is created yet. An entry with variants shows its axes and the result line in the group, under the Machine list, while that row is selected.
+- **Add** (or Enter, as `0098`) creates the own machine and adds the page with it in **one History step**, which History names as today's Add page of the family: "Add laser page" or "Add CNC page" (MS15, `add_page_with_database_machine`; the step criterion 18 calls "Add page"). One Ctrl+Z removes both. The page has the combination's work area and gets its copy and fixture sets as any added page. Then the `0098` rule follows: the group closes, the page is active, and its row has the focus. With a combination without a work area, the group's Add leaves the tree as in 10.4.
+- **Cancel** (or Escape) closes the group and nothing is created. Choosing another row of the Machine list deselects the new row and hides its axes, but the row stays until the group closes. A second pick replaces it.
+- **Kind change:** the new row and its axes go, because they belong to the old family.
+
+### 10.6 After a pick in the Machines tab
+
+- As `0171` UX 1.3: the pick closes, the new row is open and scrolled into view, its Name field is in rename with the text selected, and it gets "<name> 2" when the name is taken. No notice follows. The History step is "Add machine".
+- **What the new machine holds** (MS14): kind, work area, controller as output format, max speed as Max feed (laser) or X and Y max rate (CNC), `S` maximum and air assist (laser), Z travel and spindle range (CNC). Everything else, and every value the entry lacks, is the family's default for a new machine. `travel_taken_mm` stays empty. The Connection group is empty, as for any new machine.
+- **Laser Motion lines (decided 2026-12-22, MS14).** `profile_from` fills **Max feed only and leaves Rapid X and Y unset**, because `motion_view` reads a set Rapid as "Entered by hand", which a pick is not. Rapid X and Y then read "Max feed", with the same number. No new state word and no record field: "From the database" would need a record field, which criterion 34 rules out.
+- **The vendor's settings** (`[settings]`, 6 entries today; MS16): nothing shows them in the Machines tab. They show once this machine is connected in the same session, because the pane shows no settings rows before a read (MS16): then the Settings tab shows them as changed rows, with the built dot and revert, and "Write" sends them. Locked rows are skipped, as on Load. They live only in this session; closing the app before Write drops them, and nothing says so (**Proposal**, 2026-12-22; criterion 18).
+
+### 10.7 Then connected: what "Differs from machine" shows (criterion 19)
+
+A picked machine has no read marks and no stored travel, so its work area counts as **following** (MS3). After the maker sets the connector and pairs, the block of section 2 compares the controller with the entry's values and the defaults:
+
+| Profile after the pick | Controller reports | Rows |
+|---|---|---|
+| work area 400 × 400 (entry) | `$130=300`, `$131=400` | Work area "400 × 400 → 300 × 400 mm" |
+| X and Y max rate 5,000 (entry) | `$110=5000`, `$111=5000` | none |
+| Z max rate, the default | `$112=1000` | "Z max rate <default> → 1,000 mm/min" when they differ |
+| accelerations, the default | `$120` to `$122` | one row each where they differ |
+
+- The entry's values never overwrite what the controller reports. The block offers it, and Take from machine takes it (section 4).
+- **Before or after Write of the vendor rows.** The block compares with what the controller reports **now**. When the vendor rows include `$130` and the maker writes them, the re-read reports the new value, and its row leaves on its own (slice 2). When the maker presses Take first, the profile takes the old controller value. Both are visible, and neither happens by itself. No text explains it.
+
+### 10.8 Empty and failure states
+
+| State | What shows |
+|---|---|
+| Search matches nothing | under the search field, in place of the rows: 'No machine matches "acme 50".' 12 px `--panel-muted-fg`, one line, no second line (the Fonts "Empty" rule) |
+| A family with no database entries (Plotter, Embroidery) | its built-ins and Blank, without captions, as today |
+| An entry that cannot be read | its row, red reason (10.3); never left out (MS13) |
+| A combination without a work area | "No work area for this choice.", Add absent (10.4) |
+| Writing the new machine fails (Machines tab) | the tab's built alert "Could not save the machine. Nothing was changed." (`role="alert"`, `--field-invalid`, 3 s); no row is added |
+| Writing the record fails (Add page group) | the page is added with its copy; the alert "Could not save the machine." (section 4's text); the Machine group shows the built state "Not in your machines" with Save as machine |
+| The page is refused (Add page group) | no step and no machine (the record goes back, MS15); the group stays open with the "New" row selected (**Proposal**) |
+| No connector, no network, browser build | the same pick: the copy is in the app (criterion 33) |
+
+### 10.9 Keyboard, focus and `aria`
+
+- **Machines tab Tab order:** Add machine, search field, the list (one Tab stop, roving focus on the first row, or the last focused row), then Collapse all and the machine list. Tab out of the list closes the pick (built rule). Tab from the search field into the list does not close it.
+- **Search field:**
+  - Down goes to the first row of the list.
+  - Enter picks the first pickable row that matches, as the Fonts search picks the first family. For an entry with variants it opens the variant box.
+  - Escape clears the text; on an empty field it closes the pick, and the focus returns to Add machine.
+- **List:**
+  - Up and Down, Home and End move over the rows. Headings and captions are skipped; unavailable rows are reached.
+  - Up on the first row goes back to the search field.
+  - Enter or Space picks.
+  - **A printable character goes to the search field** and is typed there, as in the Fonts tab. This replaces the built letter jump of `InlinePickList` while the list has a search (component change).
+  - Escape closes the pick and returns the focus to Add machine.
+- **Variant box:** the focus enters on the first axis's chosen option. Tab order: axis 1, axis 2, …, Cancel, Add. In an axis, Up and Down move and choose (radiogroup), with no wrap. Enter presses Add while Add is in the tree, and not on Cancel. Escape is Cancel.
+- **Add page group Tab order:** Kind, Machine list, Add machine (and its open pick), the axes of a new row, Cancel, Add.
+- **Names:**
+  - the list is `role="listbox"` named "Machines to add";
+  - the search field is named "Search machines";
+  - the release line is plain text.
+- **Live region (Proposal):** one polite sr-only `role="status"` in the pick reads "<n> machines" ("1 machine" for one, amended 2026-12-23) 500 ms after the search text last changed, and "No machine matches "<text>"." when nothing does. Nothing is read after a pick: the focus move to the Name field (Machines tab) or to the new page's row (Add page) reads the result.
+
+### 10.10 Exact texts
+
+"Add machine" · "Search machines" · "Clear search" · "Machines to add" · "Machine database" · "Built in" · "Blank <kind> machine" · "Default numbers" · "<W> × <H> mm · <format>" · "New · <W> × <H> mm · <format>" · "Not supported yet (<controller>)" · "Known, not yet described" · "Cannot be read: <field>" · "No work area for this choice." · 'No machine matches "<text>".' · "<n> machines" · "1 machine" · "This choice cannot be read." (the result line when the session's answer cannot be read; a fault, `--field-invalid`, Add absent) · "Machine database <tag> · <sha7>" · "<n> of <m>" · "Cancel" · "Add" · History "Add machine", "Add laser page", "Add CNC page" · alerts "Could not save the machine. Nothing was changed." and "Could not save the machine."
 
 ## 11. Slice 4 outline: the machine's tool table
 
@@ -162,6 +319,15 @@ There is **one Take for all rows**. A row cannot be taken on its own **(Proposal
 6. **Settings tab Take with the active page on another machine:** the `ux-unify` 4.5 offer appears in a Machines tab body the operator may not be looking at. The pages then show "Differs from profile" with Reset, which covers it.
 7. **Criteria 1 and 7** (read at connect, not during a job): moot by MS1. The rows also show during a job, from the last values.
 8. **Criterion 2 tolerance:** MS2's "Take would change it" replaces the fixed 0.01 for rates, power and rpm.
+9. **Slice 3, "+ Machine".** Done 2026-12-22: criteria 17 and 33 name the `0171` top row's **Add machine** and the `0098` Add page group, and criterion 33 excludes the `7v46` box and Set up. `1n95`'s own wording is its owner's.
+10. **Slice 3, where a pick changes a page.** Done 2026-12-22: criterion 18, the demo and Frage s0vx (A, answered 2026-12-22) say a Machines-tab pick changes no page and an Add page pick makes machine and page in one step (10.1, 10.5). Not switching the active page is a **Proposal**, vetoable at the demo. **Open for the PO:** criterion 18 and s0vx quote the step as "Add page"; History shows "Add laser page" or "Add CNC page" (MS15, `adrs.md` "Where a criterion cannot be met"). Wording such as "one undo step, the family's Add page" would make the three files read the same.
+11. **Slice 3, Motion lines.** Done 2026-12-22: MS14 fills Max feed only, and Rapid X and Y stay unset (10.6).
+12. **Slice 3, vendor rows are session-only** (MS16, criterion 18; **Proposal** 2026-12-22, no Frage): closing the app before Write drops them silently, and they show only after a connect in the same session. Keeping them would need a record-only field and a record format step (MS16's own consequence).
+13. **Slice 3, `MachinePick` changes `InlinePickList`** in four small ways: a search field with a printable-character hand-off, the `unavailable` row kind, a 320 px inner scroll with sticky headings, and Cancel of the `replacement` returning the focus to its row. The architect may prefer a separate component that reuses the row and caption parts; the looks stay as written.
+14. **Later option, not slice 3:** the Add page group's Add machine for Plotter and Embroidery pages (built-ins and Blank only). No criterion asks for it.
+15. **Slice 3, one step for machine and new page.** Done 2026-12-22 (MS15): `add_page_with_database_machine` through `machine_step_adding_page`, with today's Add page body moved into `add_laser_page_in` and `add_cnc_page_in`; a profile becomes a machine through `new_own_machine`, split out of `add_machine`. There is no two-step fallback.
+
+16. **Slice 3, criterion 33 "the same pick" (2026-12-23, for the PO).** Both places render the one component and list the same database run with the same rows, captions, release line, search and variant box. They differ by place only in what sits beside the run: the Machines tab adds "Built in" and Blank; the Add page group has none, because its Machine list holds the own machines (10.5, Proposal). Criterion 17 holds in both (every database entry listed). If "the same pick" is meant to include the built-ins, the Add page group needs a built-in path through `add_page_with_database_machine`'s one step.
 
 ## 13. Design-system rows (land with the build)
 
@@ -170,6 +336,7 @@ There is **one Take for all rows**. A row cannot be taken on its own **(Proposal
 - **"Machine block (profile picker)":** the "Since `0131`" sentence is replaced by "Since `cac8`: the differences block in the state slot".
 - **"Controller block (`0127`)":** "a differing Travel is offered in the Machine block" now points to the new row; the warning-line sentence stays.
 - **"Read from machine (`0174`)" section:** removed. In "Hidden, not disabled", drop the `0174` Read from machine exception.
+- **Slice 3:** new row "Machine pick (`cac8`)" (written 2026-12-22, after "Machine differences (`cac8`)"). With the build: "Machines tab" (Add machine opens `MachinePick`; two-line rows; database run before the built-ins), "Add page group (`0098`)" (Add machine under the Machine list; the "New" row) and "Hidden, not disabled" (add the exception: unavailable database rows are listed with their reason, criterion 17).
 
 ## 14. Implementer and tester checklist
 
@@ -181,3 +348,14 @@ There is **one Take for all rows**. A row cannot be taken on its own **(Proposal
   3. Press Ctrl+Z. The row returns.
   4. In the Settings tab, set `$132` to 80 and Write. The Z travel row shows under the bar without any further press.
 - **The removals:** no "Use machine size", and no "Read from machine" anywhere in the DOM; the footer's warning lines unchanged.
+
+**Slice 3:**
+- `pick_state` and the order of 10.2 come from Rust (the listing JSON of MS15, in order, with line 2 text). TS only lays out and filters.
+- **Golden listing** (criterion 34, MS15): one line per entry of the vendored release with its state and line 2 text exactly as 10.3 words them; it shows three states. The fourth, "Cannot be read: <field>", has its own golden line in the fixture test `an_entry_that_cannot_be_read_is_listed_with_its_field`.
+- **Browser check:**
+  1. Machines tab, Add machine. The search field has the focus. Type "grbl". The heading counts read "<n> of <m>". Clear with Escape.
+  2. Scroll to a placeholder and to a "Not supported yet (redline)" row. Each is reached by the arrows, and a press does nothing.
+  3. Pick a pickable laser entry. The row is open in rename, with one History step "Add machine". Its Rapid lines read "Max feed".
+  4. Pick the entry with variants and press Cancel. The list returns with the focus on that row. Pick it again and change one axis. The result line changes. Press Add.
+  5. Pages, Add page, CNC, Add machine, pick a CNC entry. The "New" row is selected. Press Add. The new page has the entry's work area, with one History step "Add CNC page". Ctrl+Z removes both the page and the machine.
+  6. On the virtual GRBL with `$130=300`, set the new machine's connector. The Machine group shows "Work area <entry> → 300 × <entry> mm". For an entry with `[settings]`, the Settings tab now shows its vendor rows as changed rows.

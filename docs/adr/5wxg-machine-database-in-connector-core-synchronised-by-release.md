@@ -7,7 +7,7 @@ sync rule and its messages: accepted by the customer on 2026-12-14 with the appr
 (persistence and sync, CLAUDE.md §3). Spec
 [`1n95`](../../specs/1n95-open-machine-connector/specification.md) slice A. **Supersedes in part
 ADR qhxy** ("The machine database, vendored from a pinned release, and the assistant's tool-change
-steps"; Proposed, on PR #685, branch `story/machine-setup`, not on main): decisions 3, 4 and 5
+steps"; Proposed on PR #685, which is merged: the ADR is on main): decisions 3, 4 and 5
 change as below, 1 and 2 stay, 6 moves to 1n95 slice F unchanged. Uses
 [ADR 72h7](72h7-connector-in-its-own-repository.md) (the repository) and
 [ADR e7py](e7py-open-connector-protocol.md) (minor protocol additions).
@@ -115,3 +115,31 @@ Options for the sync:
   limit, and the stored copy is dropped when the embedded release catches up.
 - **Risk:** both sides show different machines while they are connected to different peers. This
   is accepted. The Machine pane names the release in use.
+
+## Amendment 2026-12-22: `cac8` slice 3 builds the embedded copy first
+
+Architect, **(Proposal)**. [`specs/cac8-machine-follows-the-controller`](../../specs/cac8-machine-follows-the-controller/adrs.md)
+slice 3 builds 1n95 slice A's app side (`adrs.md` MS9 to MS17). Where it deviates from this ADR:
+
+- **Decisions 2 to 5 are not built yet.** Slice 3 adds no `DbRelease`, no `machine_db` field on
+  `Hello` or `Welcome`, and none of the three messages or the error code. Each side uses its own
+  copy until 1n95 A-6 and A-7 are built.
+- **Decision 1.** `similar.rs` and `write.rs` wait for the criteria that use them (S8-C8, S8-C15,
+  1n95 slice F). Variant expansion lives in `machine_db/variants.rs`.
+  - Correction: `cutter-core`'s edge to `connector-core` is a dev-dependency (test code only).
+    So `laser-core` and `cnc-core` are the first family crates with a normal edge to it.
+  - There is still no cycle, because `connector-core` depends on no `curvyo` crate.
+  - `profile_from_entry` is built as `profile_from(&Combination)` in each family crate's
+    `machine_db_profile.rs`, because a variant pick fills from the chosen combination.
+- **Decision 2, until the database has a tag.** Under Frage sd6m's default B, `PIN` may read
+  `tag = "main"` with the full commit SHA and the content hash. Such a copy has no release
+  number. When decision 4 is built, a side whose copy has no `vN` tag sends no `machine_db`, and
+  so takes no part.
+  - **2026-12-24:** settled for slice 3. Frage sd6m was answered A, and the tag `v1` exists at the pinned
+    commit `71ac7d9`, so `PIN` reads `tag = "v1"`. The rule above applies only to a later build that
+    pins a commit without a tag.
+- **qhxy decision 4, as kept in the table above:**
+  - At run time an entry that does not parse is listed with its reason, not left out. This
+    follows cac8 criterion 17: no entry is left out without a visible reason.
+  - The goldens are laser, laser with variants, and CNC. The CNC sensor and changer goldens come
+    with the `[tool_change]` mapping in 1n95 slice F.

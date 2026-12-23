@@ -537,6 +537,7 @@ Reused: `EntryField`, `RenameField` (`components/ui/rename-field.tsx`), `useDele
 | Temporary offset (only while non-zero, S4c-C4) | `CircleDashed` | "Temporary offset", `G92` | none | Set here (opens 7.6) | **Clear** `Eraser` |
 | Controller position | `Anchor` | "Park position" `G28`, "Second position" `G30` (D12) | yes | Set from here (sends at once) | lock while locked |
 | Own point | `MapPin` | the maker's name | yes | Set from here (sends nothing, stores the head's position) | trash |
+| Job reference (`x0k2` slice 6; group "Job references" before "Work zeros", owner apps, the job Start would start next that has not started) | `Crosshair` | "Reference 1", "Reference 2"; the stored machine XY or "not set" muted | none | Set reference N for <name> (`SetJobReference`; the connector takes the head's position; replaces on a second press) | none |
 
 - **Fold:** the work zeros that are zero on every axis and not active fold into one row, collapsed by default per session; a press expands them in place as ordinary rows (their Go to goes to machine zero, S4c-C10).
 - **Moving look** (7.9): the row's ground is `--value-fill`, the Go to cell is held (`HELD`), `aria-busy` on the row.

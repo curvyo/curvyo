@@ -151,3 +151,19 @@ Options for how the app gets the data:
   SHA in `PIN` catch it.
 - **Risk:** the Python check in the database repository and the Rust loader can disagree. The
   app wins, and a release whose entries fail the app's gate is not pinned.
+
+## Amendment 2026-12-22: `cac8` slice 3
+
+Architect, **(Proposal)**. See [`specs/cac8-machine-follows-the-controller/adrs.md`](../../specs/cac8-machine-follows-the-controller/adrs.md)
+MS12 and MS17.
+
+- **Context, corrected.** Renovate runs here as the self-hosted action
+  (`.github/workflows/renovate.yml`), not as the hosted app. `postUpgradeTasks` are still not
+  used: they need `allowedCommands` in its global config, plus Python and network in its
+  container. Decision 3's manual script run on the bump branch stands.
+  - The bump PR gets `automerge: false`, because a data change is read by a person.
+- **Decision 5, the URL check.** The check exempts the vendored copy by name, because the
+  release's `README.md` names its own repository.
+- **Decision 5, the `.lbdev` and Fusion check.** It matches file names in the tree, not file
+  text. An entry may cite a vendor's `.lbdev` download URL as its source, which the database's
+  `SCHEMA.md` allows.
