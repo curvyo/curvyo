@@ -135,6 +135,39 @@ impl WasmSession {
         self.session.set_user_origin(x_mm, y_mm)
     }
 
+    /// The Reference marks switch of the active laser page (`specs/x0k2-continue-job` criterion 35):
+    /// one step "Reference marks on" or "Reference marks off"; `false` when nothing changes.
+    pub fn set_reference_marks(&mut self, on: bool) -> bool {
+        self.session.set_reference_marks(on)
+    }
+
+    /// Drags reference mark `index` (0 or 1) to the page point `(x_mm, y_mm)` (criterion 36): one
+    /// step "Move reference mark"; the mark stays inside the bed and 10 mm from the other one.
+    pub fn move_reference_mark(&mut self, index: u32, x_mm: f64, y_mm: f64) -> bool {
+        self.session.move_reference_mark(index, x_mm, y_mm)
+    }
+
+    /// The page's reference marks in canvas CSS px, `{"cut", "half", "marks"}`, or `null` when none is
+    /// drawn (criterion 36); a `held` mark (0 or 1, else -1) stands where a pointer at `(x, y)` would
+    /// drop it.
+    #[must_use]
+    pub fn reference_marks_canvas_json(&self, held: i32, x: f64, y: f64) -> String {
+        self.session.reference_marks_canvas_json(held, x, y)
+    }
+
+    /// The reference mark (0 or 1) a press at canvas px `(x, y)` grabs, or -1 (Select tool, no object
+    /// there).
+    #[must_use]
+    pub fn reference_mark_at(&self, x: f64, y: f64) -> i32 {
+        self.session.reference_mark_at(x, y)
+    }
+
+    /// Drops reference mark `index` where a pointer at canvas px `(x, y)` stands: one step
+    /// "Move reference mark".
+    pub fn drop_reference_mark(&mut self, index: u32, x: f64, y: f64) -> bool {
+        self.session.drop_reference_mark(index, x, y)
+    }
+
     /// The typed X, Y pair of the User origin row: as `set_user_origin`, its own step
     /// "User origin" (`specs/0118` W43).
     pub fn type_user_origin(&mut self, x_mm: f64, y_mm: f64) -> bool {
@@ -169,6 +202,55 @@ impl WasmSession {
     /// The target ring leaves. Whether one was shown.
     pub fn clear_focus_ring(&mut self) -> bool {
         self.session.clear_focus_ring()
+    }
+
+    /// The Continue job's entry ring at the work position, in the accent while `hot` (adrs X18);
+    /// whether placed.
+    pub fn set_entry_ring(&mut self, x_mm: f64, y_mm: f64, hot: bool) -> bool {
+        self.session.set_entry_ring(x_mm, y_mm, hot)
+    }
+
+    /// The entry ring leaves. Whether one was shown.
+    pub fn clear_entry_ring(&mut self) -> bool {
+        self.session.clear_entry_ring()
+    }
+
+    /// Where the page places each work position of `work_xy` (`[x0, y0, x1, y1, ...]`): a JSON
+    /// array with `[x, y]` in document mm, or `null` for a point it cannot place.
+    #[must_use]
+    pub fn place_job_points_json(&self, work_xy: &[f64]) -> String {
+        let points: Vec<[f64; 2]> = work_xy.as_chunks::<2>().0.to_vec();
+        serde_json::to_string(&self.session.place_job_points(&points))
+            .unwrap_or_else(|_| "[]".to_owned())
+    }
+
+    /// The entry ring's centre in screen CSS px as `[x, y]`, or `null` while none shows.
+    #[must_use]
+    pub fn entry_ring_screen_json(&self) -> String {
+        serde_json::to_string(&self.session.entry_ring_screen())
+            .unwrap_or_else(|_| "null".to_owned())
+    }
+
+    /// The Continue job's reference markers at the work positions in `work_xy` (`[x0, y0, x1,
+    /// y1]`, one or two points), the one at `next` (`-1` for none) in the accent; whether placed
+    /// (`specs/x0k2-continue-job` ux-notes 6).
+    pub fn set_job_reference_markers(&mut self, work_xy: &[f64], next: i32) -> bool {
+        let points: Vec<[f64; 2]> = work_xy.as_chunks::<2>().0.to_vec();
+        self.session
+            .set_job_reference_markers(&points, usize::try_from(next).ok())
+    }
+
+    /// The reference markers leave. Whether any was shown.
+    pub fn clear_job_reference_markers(&mut self) -> bool {
+        self.session.clear_job_reference_markers()
+    }
+
+    /// The labels of the reference markers as a JSON array in screen CSS px (`text`, `x`, `y`,
+    /// `next`).
+    #[must_use]
+    pub fn job_reference_marker_labels_json(&self) -> String {
+        serde_json::to_string(&self.session.job_reference_marker_labels())
+            .unwrap_or_else(|_| "[]".to_owned())
     }
 
     /// Moves the play slider to `fraction` (0 to 1) of the job's time.

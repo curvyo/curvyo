@@ -128,6 +128,9 @@ impl Session {
                 // N59 (Frage 522 A): step-down levels read "levels"; "passes" are tool passes.
                 "lengths": format!("Cut {:.2} m · rapid {:.2} m · {passes} {}", cut / 1000.0, rapid / 1000.0, if passes == 1 { "level" } else { "levels" }),
             },
+            // `specs/x0k2-continue-job` criterion 39: the Reference marks row, absent where the
+            // dialect carries none.
+            "referenceMarks": Self::cnc_marks_view(&page, &job.marks),
             "machineLine": format!("{} · {}", v.name, format.label()),
             // Criterion 140 (UX 28.2): a plain line per Plunge Pocket under the machine line.
             "notes": notes,

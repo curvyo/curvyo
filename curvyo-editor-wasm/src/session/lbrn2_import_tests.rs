@@ -67,6 +67,18 @@ fn criteria_2_14_16_a_project_is_one_step_with_a_page_and_operations_in_layer_or
     assert!(ops[0].settings.as_ref().unwrap().get("material").is_none());
 }
 
+/// `specs/x0k2-continue-job` criterion 35: a page the import makes has the Reference marks on, inside
+/// the import's one step.
+#[test]
+fn x0k2_c35_a_page_made_by_the_import_has_the_reference_marks_on_in_the_same_step() {
+    let mut s = session();
+    let history = s.history_len();
+    import(&mut s, "two_layers.lbrn2");
+    assert_eq!(s.history_len(), history + 1, "no second step for the marks");
+    let group: serde_json::Value = serde_json::from_str(&s.output_group_json()).unwrap();
+    assert_eq!(group["referenceMarks"]["on"], true, "{group}");
+}
+
 #[test]
 fn criterion_2_undo_removes_the_page_the_objects_and_the_operations() {
     let mut s = session();

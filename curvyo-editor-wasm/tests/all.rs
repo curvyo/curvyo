@@ -426,6 +426,8 @@ mod acceptance_shape_center_tester;
 mod acceptance_unified_editing;
 #[path = "acceptance_unified_editing_pr2.rs"]
 mod acceptance_unified_editing_pr2;
+#[path = "acceptance_x0k2_slice5_tester.rs"]
+mod acceptance_x0k2_slice5_tester;
 #[path = "acceptance_zxzg_tester.rs"]
 mod acceptance_zxzg_tester;
 #[path = "advanced_selection.rs"]
@@ -742,6 +744,9 @@ mod value_field_click;
 mod variable_curve_output_0110;
 #[path = "width_profile_transform_0110.rs"]
 mod width_profile_transform_0110;
+
+#[path = "acceptance_cac8_slice3_tester.rs"]
+mod acceptance_cac8_slice3_tester;
 
 /// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
 /// or as a `[[test]]` of `Cargo.toml`.

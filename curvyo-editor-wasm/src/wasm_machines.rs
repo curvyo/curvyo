@@ -75,6 +75,60 @@ impl WasmSession {
         self.session.predefined_machines_json()
     }
 
+    /// The rows of the machine database pick for `family` (`laser` or `cnc`) and the release the
+    /// copy in the app names, as JSON (`specs/cac8` criterion 17).
+    pub fn database_listing_json(&self, family: &str) -> String {
+        self.session.database_listing_json(family)
+    }
+
+    /// The families the machine database has machines for, as JSON `[{family, word, process}]`.
+    pub fn database_families_json(&self) -> String {
+        self.session.database_families_json()
+    }
+
+    /// The second line of the choice `variants` (variant ids, comma separated, one per axis) of
+    /// the entry `entry`, or why it cannot be picked: `{"line2"}` or `{"error"}` (criterion 32).
+    pub fn database_choice_json(&self, family: &str, entry: &str, variants: &str) -> String {
+        self.session.database_choice_json(family, entry, variants)
+    }
+
+    /// Pick in the Machines tab: the entry `entry` (and `variants`) as the maker's own machine in
+    /// one step "Add machine", no page changes, nothing sent to any machine; the new id, empty when
+    /// refused (criterion 18).
+    pub fn add_machine_from_database(
+        &mut self,
+        family: &str,
+        entry: &str,
+        variants: &str,
+        random: &[u8],
+        now_ms: f64,
+    ) -> String {
+        self.session
+            .add_machine_from_database(family, entry, variants, sixteen(random), millis(now_ms))
+            .unwrap_or_default()
+    }
+
+    /// Pick in the Add page group: the machine and a page with its work area in one step; the new
+    /// page's id, empty when refused (criterion 18).
+    pub fn add_page_with_database_machine(
+        &mut self,
+        process: &str,
+        entry: &str,
+        variants: &str,
+        random: &[u8],
+        now_ms: f64,
+    ) -> String {
+        self.session
+            .add_page_with_database_machine(
+                process,
+                entry,
+                variants,
+                sixteen(random),
+                millis(now_ms),
+            )
+            .unwrap_or_default()
+    }
+
     /// Reads the text of `machines-hidden.json`: the deleted built-in machines (ADR 0101).
     pub fn load_hidden_machines(&mut self, text: &str) {
         self.session.load_hidden_machines(text);

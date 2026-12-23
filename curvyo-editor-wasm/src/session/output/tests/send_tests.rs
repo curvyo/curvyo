@@ -26,6 +26,11 @@ fn load_connector_profile(s: &mut Session) -> String {
     profile.id
 }
 
+/// Loads the connector profile and returns its id.
+pub(super) fn connector_profile_id(s: &mut Session) -> String {
+    load_connector_profile(s)
+}
+
 /// A laser page with a square and a Cut, on a profile that names a connector, paired.
 fn paired_page() -> (Session, NodeId) {
     let (mut s, square) = laser_with_square();

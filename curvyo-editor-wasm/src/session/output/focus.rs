@@ -88,29 +88,45 @@ impl Session {
         })
     }
 
-    /// The target ring at the job file point `(x_mm, y_mm)` (the connector's `Status.target`),
-    /// placed where the head goes on the bed (the bed mirror's inverse, so with User origin at the
-    /// shifted place, as the frame's head ring, W49, W59); whether the page has a mapping.
-    pub fn set_focus_ring(&mut self, x_mm: f64, y_mm: f64) -> bool {
-        // A CNC page places a work position as the head ring does (the Continue job entry marker).
+    /// The document point of the work position `(x_mm, y_mm)` (job file mm) on the active page:
+    /// where the page places it, the bed mirror's inverse, so with User origin at the shifted
+    /// place. One placement for the target ring, the Continue job's entry ring and its reference
+    /// markers (`specs/x0k2-continue-job` adrs X11 note, X18). `None` off a mapped page.
+    pub(in crate::session) fn job_point_place(&self, x_mm: f64, y_mm: f64) -> Option<Point> {
+        // A CNC page places a work position as the head ring does.
         if let Some(place) = self.cnc_frame_head_place(x_mm, y_mm) {
-            self.output.focus_ring = Some(FrameHead(place));
-            return true;
+            return Some(place);
         }
-        let Some(job) = self.laser_job() else {
-            return false;
-        };
-        let Ok(mapped) = self.focus_job(&job) else {
-            return false;
-        };
+        let job = self.laser_job()?;
+        let mapped = self.focus_job(&job).ok()?;
         let page = mapped
             .frame
             .page_point(PointUm::new(um_of_mm(x_mm), um_of_mm(y_mm)));
         let origin = self.focus_page_origin(&job);
-        self.output.focus_ring = Some(FrameHead(Point::new(
+        Some(Point::new(
             mm_of_um(page.x) + origin.x,
             mm_of_um(page.y) + origin.y,
-        )));
+        ))
+    }
+
+    /// Where the page places each work position of `work_xy`, in document mm; `None` for one it
+    /// cannot place. One placement with the rings and the markers.
+    #[must_use]
+    pub fn place_job_points(&self, work_xy: &[[f64; 2]]) -> Vec<Option<[f64; 2]>> {
+        work_xy
+            .iter()
+            .map(|[x, y]| self.job_point_place(*x, *y).map(|at| [at.x, at.y]))
+            .collect()
+    }
+
+    /// The target ring at the job file point `(x_mm, y_mm)` (the connector's `Status.target`),
+    /// placed where the head goes on the bed (the bed mirror's inverse, so with User origin at the
+    /// shifted place, as the frame's head ring, W49, W59); whether the page has a mapping.
+    pub fn set_focus_ring(&mut self, x_mm: f64, y_mm: f64) -> bool {
+        let Some(place) = self.job_point_place(x_mm, y_mm) else {
+            return false;
+        };
+        self.output.focus_ring = Some(FrameHead(place));
         true
     }
 

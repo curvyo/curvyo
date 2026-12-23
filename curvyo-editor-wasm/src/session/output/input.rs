@@ -186,6 +186,7 @@ impl Session {
                 start_damaged: settings.start_damaged,
                 user_origin: settings.user_origin,
                 fixture_material: settings.fixture_material,
+                reference_marks: settings.reference_marks,
                 blocks,
             },
             facts: {

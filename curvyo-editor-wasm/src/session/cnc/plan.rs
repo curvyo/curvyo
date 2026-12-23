@@ -304,6 +304,7 @@ mod tests {
             runs: Vec::new(),
             drills: Vec::new(),
             speeds: Vec::new(),
+            marks: None,
         });
         let (total, ends) = held.time(&job, &s);
         // The travel and the cut each from rest to rest, as G-code with a dwell between.
@@ -326,6 +327,7 @@ mod tests {
             runs: Vec::new(),
             drills: Vec::new(),
             speeds: Vec::new(),
+            marks: None,
         });
         let (both, _) = held.time(&job, &s);
         assert_eq!(

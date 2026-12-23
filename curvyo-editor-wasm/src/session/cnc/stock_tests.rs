@@ -336,6 +336,9 @@ fn c6_c128_the_map_starts_from_the_stock_and_warns_a_cut_into_the_bed() {
 #[test]
 fn c6_c129_the_gcode_is_the_same_with_and_without_the_stock() {
     let (mut s, _, _) = page("3");
+    // The stock only checks; the moves are the same with it. Since `x0k2` the stock is where the
+    // reference marks may go (Frage ftcn A), so they are switched off to compare the moves.
+    assert!(s.set_reference_marks(false));
     let without = s.export_job("Parts.curvyo").unwrap().bytes;
     let _ = board(&mut s);
     assert_eq!(s.export_job("Parts.curvyo").unwrap().bytes, without);

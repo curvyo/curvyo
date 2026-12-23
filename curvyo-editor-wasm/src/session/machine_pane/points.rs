@@ -39,11 +39,11 @@ struct Answer {
 
 /// The head's facts at the press, from the last status.
 #[derive(Debug, Default, Deserialize)]
-struct Head3 {
+pub(super) struct Head3 {
     #[serde(default)]
-    at: Option<[f64; 3]>,
+    pub(super) at: Option<[f64; 3]>,
     #[serde(default)]
-    homed: bool,
+    pub(super) homed: bool,
 }
 
 #[derive(Deserialize)]
@@ -131,6 +131,16 @@ fn mm(v: f64) -> Millimetres {
 }
 
 impl Session {
+    /// The points the controller last answered for profile `id`; empty before a read.
+    pub(super) fn points_table_of(&self, id: &str) -> PointsTable {
+        self.machine_pane
+            .points
+            .get(id)
+            .and_then(|m| m.table.as_ref())
+            .map(|(t, _)| t.clone())
+            .unwrap_or_default()
+    }
+
     fn points_family(&self, id: &str) -> Option<(Family, bool)> {
         match self.family_of_record(id)? {
             Family::Laser => {

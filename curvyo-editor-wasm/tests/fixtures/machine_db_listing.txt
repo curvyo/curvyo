@@ -1,0 +1,56 @@
+## Laser
+Pickable | atomstack-a5-pro | Atomstack A5 Pro | 410 × 400 mm · GRBL
+Pickable | creality-falcon2-12w | Creality Falcon2 12W | 400 × 415 mm · GRBL
+Pickable | creality-falcon2-22w | Creality Falcon2 22W | 400 × 415 mm · GRBL
+Pickable | creality-falcon2-40w | Creality Falcon2 40W | 400 × 415 mm · GRBL
+Pickable | longer-ray5-10w | Longer Ray5 10W | 400 × 400 mm · GRBL
+Pickable | longer-ray5-20w | Longer Ray5 20W | 400 × 365 mm · GRBL
+Pickable | neje-master-2s-max | NEJE Master 2S Max | 810 × 460 mm · GRBL
+Pickable | ortur-laser-master-2-pro-s2 | Ortur Laser Master 2 Pro S2 | 400 × 400 mm · GRBL
+Pickable | ortur-laser-master-3 | Ortur Laser Master 3 | 400 × 400 mm · GRBL
+Pickable | sculpfun-s10 | Sculpfun S10 | 410 × 420 mm · GRBL
+Pickable | sculpfun-s9 | Sculpfun S9 5.5W | 410 × 415 mm · GRBL
+Pickable | twotrees-tts-55-pro | Two Trees TTS-55 Pro 5.5 W | 300 × 300 mm · GRBL
+Pickable | xtool-d1-pro | xTool D1 Pro | 430 × 400 mm · GRBL
+Placeholder | atomstack-a10-pro-v2 | Atomstack A10 Pro V2 10W | Known, not yet described
+Placeholder | atomstack-x20-pro | Atomstack X20 Pro | Known, not yet described
+Placeholder | comgrow-z1 | Comgrow Z1 5W | Known, not yet described
+Placeholder | creality-falcon-10w | Creality CR-Laser Falcon 10W | Known, not yet described
+Placeholder | sculpfun-s30 | Sculpfun S30 5W | Known, not yet described
+Placeholder | sculpfun-s30-pro | Sculpfun S30 Pro 10W | Known, not yet described
+Placeholder | sculpfun-s30-ultra | Sculpfun S30 Ultra | Known, not yet described
+Placeholder | twotrees-ts2 | Two Trees TS2 | Known, not yet described
+Placeholder | xtool-s1 | xTool S1 | Known, not yet described
+## CNC
+Pickable | foxalien-4040-xe | FoxAlien 4040-XE | 400 × 400 mm · GRBL
+Pickable | foxalien-masuter-pro | FoxAlien Masuter Pro | 380 × 380 mm · GRBL
+Pickable | sainsmart-genmitsu-3018-prover-v2 | SainSmart Genmitsu 3018-PROVer V2 | 284 × 180 mm · GRBL
+Pickable | sainsmart-genmitsu-3020-pro-max | SainSmart Genmitsu 3020-PRO MAX | 300 × 200 mm · GRBL
+Pickable | sainsmart-genmitsu-3020-pro-max-v2 | SainSmart Genmitsu 3020-PRO MAX V2 | 300 × 205 mm · GRBL
+Pickable | sainsmart-genmitsu-4040-pro | SainSmart Genmitsu 4040-PRO | 400 × 400 mm · GRBL
+Pickable | sainsmart-genmitsu-proverxl-4030 | SainSmart Genmitsu PROVerXL 4030 | 400 × 300 mm · GRBL
+Pickable | sainsmart-genmitsu-proverxl-4030-v2 | SainSmart Genmitsu PROVerXL 4030 V2 | 400 × 300 mm · GRBL
+Pickable | sienci-altmill-2x4 | Sienci AltMill 2x4 | 1265 × 635 mm · grblHAL
+Pickable | sienci-altmill-4x4 | Sienci AltMill 4x4 | 1265 × 1251 mm · grblHAL
+Pickable | sienci-altmill-4x8 | Sienci AltMill 4x8 | 1265 × 2460 mm · grblHAL
+Pickable | sienci-longmill-mk2-12x30 | Sienci LongMill MK2 12x30 (LongBoard) | 810 × 355 mm · GRBL
+Pickable | sienci-longmill-mk2-30x30 | Sienci LongMill MK2 30x30 (LongBoard) | 810 × 855 mm · GRBL
+Pickable | sienci-longmill-mk2-48x30 | Sienci LongMill MK2 48x30 (LongBoard) | 1270 × 855 mm · GRBL
+Pickable | twotrees-ttc450 | Two Trees TTC450 | 460 × 460 mm · GRBL
+Pickable | unclephil-volksfraese-vf1 | Uncle Phil Volksfräse VF1 (560 x 910 build) | 560 × 910 mm · GRBL
+Unsupported | carbide3d-nomad-3 | Carbide 3D Nomad 3 | Not supported yet (carbide-motion)
+Unsupported | onefinity-elite-foreman | Onefinity Gen 2 Elite Foreman | Not supported yet (redline)
+Unsupported | onefinity-elite-journeyman | Onefinity Gen 2 Elite Journeyman | Not supported yet (redline)
+Unsupported | onefinity-elite-woodworker | Onefinity Gen 2 Elite Woodworker | Not supported yet (redline)
+Unsupported | onefinity-woodworker | Onefinity Woodworker (Gen 1, Buildbotics) | Not supported yet (buildbotics)
+Placeholder | bulkman3d-queenbee-pro | Bulkman 3D QueenBee PRO | Known, not yet described
+Placeholder | carbide3d-shapeoko-4-standard | Carbide 3D Shapeoko 4 Standard | Known, not yet described
+Placeholder | carbide3d-shapeoko-4-xl | Carbide 3D Shapeoko 4 XL | Known, not yet described
+Placeholder | carbide3d-shapeoko-4-xxl | Carbide 3D Shapeoko 4 XXL | Known, not yet described
+Placeholder | carbide3d-shapeoko-5-pro-2x2 | Carbide 3D Shapeoko 5 Pro 2x2 | Known, not yet described
+Placeholder | carbide3d-shapeoko-5-pro-4x2 | Carbide 3D Shapeoko 5 Pro 4x2 | Known, not yet described
+Placeholder | carbide3d-shapeoko-5-pro-4x4 | Carbide 3D Shapeoko 5 Pro 4x4 | Known, not yet described
+Placeholder | onefinity-foreman | Onefinity Foreman (Gen 1, Buildbotics) | Known, not yet described
+Placeholder | onefinity-journeyman | Onefinity Journeyman (Gen 1, Buildbotics) | Known, not yet described
+Placeholder | sainsmart-genmitsu-3018-pro | SainSmart Genmitsu 3018-PRO | Known, not yet described
+## release v1 71ac7d9

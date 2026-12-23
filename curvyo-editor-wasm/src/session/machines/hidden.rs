@@ -10,7 +10,8 @@ use super::super::Session;
 use super::{Family, cnc_line2, family_key, first_area_line, laser_line2};
 
 /// A predefined machine of any family, as the pick offers it.
-enum Predefined {
+#[derive(Clone)]
+pub(super) enum Predefined {
     Laser(MachineProfile),
     Plotter(curvyo_cutter_core::CutterProfile),
     Embroidery(curvyo_embroidery_core::EmbroideryProfile),
@@ -208,6 +209,22 @@ impl Session {
                 .find(|(id, _)| id == predefined)
                 .map(|(_, machine)| (family, machine))
         })?;
+        let (id, own) = self.new_own_machine(family, machine, random, now_ms)?;
+        self.machine_step(curvyo_document_core::MachineStep::Add, None, |this| {
+            this.store_machine(own);
+        });
+        Some(id)
+    }
+
+    /// `machine` as the maker's own machine of `family` under a new id: "`name` 2" when the name
+    /// is taken. It makes no step and stores nothing; the id and the machine.
+    pub(super) fn new_own_machine(
+        &self,
+        family: Family,
+        machine: Predefined,
+        random: [u8; 16],
+        now_ms: i64,
+    ) -> Option<(String, Predefined)> {
         let taken: Vec<String> = self
             .machine_rows(family)
             .into_iter()
@@ -225,14 +242,11 @@ impl Session {
             .find(|candidate| !taken.contains(candidate))?;
         let id = new_record_id(random);
         let own = machine.own(id.clone(), name, now_ms);
-        self.machine_step(curvyo_document_core::MachineStep::Add, None, |this| {
-            this.store_machine(own);
-        });
-        Some(id)
+        Some((id, own))
     }
 
     /// Puts the machine `own` into its family's library and queues the write.
-    fn store_machine(&mut self, own: Predefined) {
+    pub(super) fn store_machine(&mut self, own: Predefined) {
         let write = match own {
             Predefined::Laser(p) => self.manufacturing.machine.profiles.add(p),
             Predefined::Plotter(p) => {

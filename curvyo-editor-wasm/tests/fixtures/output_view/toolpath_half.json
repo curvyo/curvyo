@@ -25,6 +25,9 @@
       "enabled": true
     },
     "machine": "Generic laser · GRBL",
+    "referenceMarks": {
+      "on": false
+    },
     "start": {
       "damaged": false,
       "options": [

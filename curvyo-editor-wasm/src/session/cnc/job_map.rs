@@ -2,7 +2,7 @@
 //! (`specs/x0k2-continue-job` adrs X1).
 
 use curvyo_cnc_core::{CncJob, pass_starts};
-use curvyo_connector_core::{JobMap, MapOperation};
+use curvyo_connector_core::{JobMap, MapOperation, Millimetres};
 
 use super::CncPage;
 use super::job::CncJobView;
@@ -32,7 +32,14 @@ pub(in crate::session) fn job_map(
             operation.passes.push(start.line);
         }
     }
+    // The spots of the reference marks: their centres as the text writes them, and their lines.
+    let marks = moves.marks.and_then(|m| {
+        let line = |i: usize| u32::try_from(*lines.get(i)?).ok();
+        Some((m.centres, [line(m.first)?, line(m.last)?]))
+    });
     (!operations.is_empty()).then(|| JobMap {
+        references: marks.map(|(c, _)| c.map(|p| [Millimetres(p.x()), Millimetres(p.y())])),
+        marks: marks.map(|(_, lines)| lines),
         operations: operations.into_iter().map(|(_, o)| o).collect(),
     })
 }

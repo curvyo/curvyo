@@ -224,7 +224,7 @@ fn refed(job: &CncJob, operations: &[JobOperation]) -> CncJob {
         if let Some(&(cut, plunge)) = feeds.get(m.operation) {
             m.feed = match m.kind {
                 MoveKind::Rapid => None,
-                MoveKind::Plunge | MoveKind::Ramp => Some(plunge),
+                MoveKind::Plunge | MoveKind::Ramp | MoveKind::Mark => Some(plunge),
                 MoveKind::Cut => Some(cut),
             };
         }
@@ -247,5 +247,6 @@ fn refed(job: &CncJob, operations: &[JobOperation]) -> CncJob {
         runs,
         drills: job.drills.clone(),
         speeds: operations.iter().map(|op| op.tool.rpm).collect(),
+        marks: job.marks,
     }
 }

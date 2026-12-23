@@ -154,26 +154,32 @@ impl Session {
     /// Whether the head ring or a go to point's target ring shows (the play bar's own head
     /// hides, Play pauses; W34, W59).
     pub(in crate::session) fn frame_head_shown(&self) -> bool {
-        self.output.frame_head.is_some() || self.output.focus_ring.is_some()
+        self.output.frame_head.is_some()
+            || self.output.focus_ring.is_some()
+            || self.output.entry_ring.is_some()
     }
 
-    /// The draw list of the head ring and the target ring in `view`, `None` while neither shows.
+    /// The draw list of the reference markers, the target ring and the head ring in `view`, in
+    /// that order (a ring lies over a marker it coincides with, ux-notes 6), `None` while none
+    /// shows.
     pub(in crate::session) fn frame_head_overlay(&self, view: ViewTransform) -> Option<DrawList> {
-        let target = self
-            .output
-            .focus_ring
-            .map(|FrameHead(at)| target_ring(at, view));
-        let head = self
-            .output
-            .frame_head
-            .map(|FrameHead(at)| head_ring(at, view));
-        match (target, head) {
-            (Some(mut list), Some(head)) => {
-                list.extend(head);
-                Some(list)
+        let mut list = self.job_reference_marker_overlay(view);
+        let rings = [
+            self.output
+                .focus_ring
+                .map(|FrameHead(at)| target_ring(at, view)),
+            self.entry_ring_overlay(view),
+            self.output
+                .frame_head
+                .map(|FrameHead(at)| head_ring(at, view)),
+        ];
+        for ring in rings.into_iter().flatten() {
+            match list.as_mut() {
+                Some(list) => list.extend(ring),
+                None => list = Some(ring),
             }
-            (list, None) | (None, list) => list,
         }
+        list
     }
 }
 

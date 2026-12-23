@@ -14,6 +14,7 @@ mod file_source;
 mod go_position;
 mod jog;
 mod locks;
+mod measure_legs;
 mod points;
 mod power_scale;
 mod power_test;
@@ -284,6 +285,8 @@ mod jog_tests;
 mod locks_tests;
 #[cfg(test)]
 mod loop_s14_tests;
+#[cfg(test)]
+mod measure_legs_tests;
 #[cfg(test)]
 mod points_tests;
 #[cfg(test)]

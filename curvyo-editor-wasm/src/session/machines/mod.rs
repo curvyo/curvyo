@@ -5,6 +5,9 @@
 mod addons;
 mod block;
 mod connection;
+mod database;
+#[cfg(test)]
+mod database_tests;
 mod difference_rows;
 mod edit;
 mod fields;

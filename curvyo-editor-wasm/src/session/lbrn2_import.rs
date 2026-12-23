@@ -71,6 +71,15 @@ impl Lbrn2Plan {
             })
             .ok()?;
         let manufacturing = page.kind.manufacturing()?;
+        // A page an import creates has the Reference marks on (`specs/x0k2-continue-job` criterion 35).
+        document
+            .set_process_register(
+                manufacturing,
+                curvyo_laser_core::job::REFERENCE_MARKS_FIELD,
+                Some(&serde_json::json!({ "on": true })),
+                curvyo_document_core::REFERENCE_MARKS_ON_COMMIT_LABEL,
+            )
+            .ok()?;
         let mut nodes = import.nodes.clone();
         shift_nodes(&mut nodes, Vec2::new(page.origin.x, page.origin.y));
         let (layer, children) = document

@@ -16,6 +16,55 @@ use super::write_record;
 /// The step of Pick profile.
 const PICK_PROFILE_LABEL: &str = "pick_profile";
 
+/// The page part of Add page for a mill, inside the open batch of `ADD_PAGE_COMMIT_LABEL`:
+/// "CNC N" with the copy and work area of `profile`, reference marks on where the dialect sends
+/// (`specs/x0k2-continue-job` criterion 39) and the machine's fixture sets. A database pick runs it
+/// in the same batch as the new machine (`specs/cac8` MS15).
+pub(in crate::session) fn add_cnc_page_in(
+    d: &curvyo_document_core::Document,
+    profile: &CncProfile,
+) -> Option<curvyo_document_core::Page> {
+    let copy = write_copy(&CncCopy::of(profile));
+    let page = d
+        .add_output_page(NewOutputPage {
+            process: PROCESS_ID,
+            label: WORD,
+            profile: Some(&copy),
+            work_area: profile.values.work_area,
+        })
+        .ok()?;
+    if let (Some(id), true) = (
+        page.kind.manufacturing(),
+        profile.values.output_format.can_send(),
+    ) {
+        d.set_process_register(
+            id,
+            curvyo_cnc_core::REFERENCE_MARKS_FIELD,
+            Some(&serde_json::json!({ "on": true })),
+            curvyo_document_core::REFERENCE_MARKS_ON_COMMIT_LABEL,
+        )
+        .ok()?;
+    }
+    let sets = &profile.fixture_sets;
+    if let (Some(id), false) = (page.kind.manufacturing(), sets.is_empty()) {
+        d.set_manufacturing_profile_and_sets(
+            id,
+            &copy,
+            profile.values.work_area,
+            resize_anchor(&CncCopy::of(profile)),
+            ProfileChange::Pick,
+            ProfileSets {
+                sets,
+                modified: profile.modified,
+            },
+            // A page that has just been added owns no objects to carry.
+            &PageContents::new(),
+        )
+        .ok()?;
+    }
+    Some(page)
+}
+
 impl Session {
     /// Every CNC profile the pick lists: the built-ins, then the maker's (criterion 2).
     pub(in crate::session) fn cnc_profiles(&self) -> Vec<CncProfile> {
@@ -41,36 +90,9 @@ impl Session {
         let profile = profile
             .and_then(|id| self.cnc_profile(id))
             .unwrap_or_else(|| DEFAULT_BUILTIN.profile());
-        let copy = write_copy(&CncCopy::of(&profile));
         let page = self.recording_unguarded(|this| {
-            this.document.batch(ADD_PAGE_COMMIT_LABEL, |d| {
-                let page = d
-                    .add_output_page(NewOutputPage {
-                        process: PROCESS_ID,
-                        label: WORD,
-                        profile: Some(&copy),
-                        work_area: profile.values.work_area,
-                    })
-                    .ok()?;
-                let sets = &profile.fixture_sets;
-                if let (Some(id), false) = (page.kind.manufacturing(), sets.is_empty()) {
-                    d.set_manufacturing_profile_and_sets(
-                        id,
-                        &copy,
-                        profile.values.work_area,
-                        resize_anchor(&CncCopy::of(&profile)),
-                        ProfileChange::Pick,
-                        ProfileSets {
-                            sets,
-                            modified: profile.modified,
-                        },
-                        // A page that has just been added owns no objects to carry.
-                        &PageContents::new(),
-                    )
-                    .ok()?;
-                }
-                Some(page)
-            })
+            this.document
+                .batch(ADD_PAGE_COMMIT_LABEL, |d| add_cnc_page_in(d, &profile))
         })?;
         self.activate_page(&page.id);
         Some(page.id)

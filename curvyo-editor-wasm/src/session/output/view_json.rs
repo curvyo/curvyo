@@ -22,6 +22,10 @@ pub struct OutputGroupView {
     /// The Start pick; absent on a family page, which has none (ADR 0098 decision 3).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start: Option<StartView>,
+    /// The Reference marks row after the Start pick (`specs/x0k2-continue-job` criterion 35);
+    /// absent on a family page.
+    #[serde(rename = "referenceMarks", skip_serializing_if = "Option::is_none")]
+    pub reference_marks: Option<super::reference_marks::ReferenceMarksView>,
     /// The checks: blocks first, then warns; empty when there is none.
     pub checks: Vec<CheckView>,
     /// The total, `None` when nothing runs.
@@ -358,6 +362,7 @@ impl Session {
                     .collect(),
                 user_origin: self.user_origin_view(),
             }),
+            reference_marks: Some(Self::reference_marks_view(&job)),
             checks: gate
                 .issues
                 .iter()

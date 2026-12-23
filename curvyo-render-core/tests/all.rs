@@ -31,6 +31,8 @@ mod acceptance_advanced_selection_tester;
 mod acceptance_corner_radii_tester;
 #[path = "acceptance_edit_polish_pr2.rs"]
 mod acceptance_edit_polish_pr2;
+#[path = "acceptance_x0k2_slice5_tester.rs"]
+mod acceptance_x0k2_slice5_tester;
 #[path = "axis_aligned_stroke_geometry.rs"]
 mod axis_aligned_stroke_geometry;
 #[path = "compound_artwork.rs"]
