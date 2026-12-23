@@ -52,12 +52,16 @@ fn item(text: &str, exact: bool) -> Item {
             run_next_by: None,
             map: None,
             change_plan: None,
+            run_offset: None,
+            turn: None,
+            references: Default::default(),
             interrupted_at: Some(40),
             stop: Some(StopPoint {
                 machine_position: Some([-40.0, -20.0, 0.0].map(Millimetres)),
                 work_offset: Some([0.0; 3].map(Millimetres)),
                 run_from: 1,
                 exact,
+                length: None,
             }),
         },
         text: Arc::from(text),
@@ -231,11 +235,9 @@ fn r4_a_work_offset_changed_after_home_refuses() {
     home(&mut bench);
     // As `G10 L20 P1 X5` on the controller would.
     bench.sim.config.wco = [5.0, 0.0, 0.0];
-    assert!(bench.run_until(|b| row(b).unwrap().restart_cause.is_some(), 2_000));
-    assert_eq!(
-        row(&bench).unwrap().restart_cause.as_deref(),
-        Some("Work offset changed")
-    );
+    assert!(bench.run_until(|b| !row(b).unwrap().offset_change.is_empty(), 2_000));
+    // A step of the continue, not a cause (x0k2 criterion 11); the press without it is refused.
+    assert_eq!(row(&bench).unwrap().restart_cause, None);
     let mark = bench.sim.lines.len();
     restart(&mut bench);
     assert_eq!(bench.state(), State::Idle);

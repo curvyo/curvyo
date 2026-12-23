@@ -216,6 +216,9 @@ mod tests {
             run_next_by: None,
             map: None,
             change_plan: None,
+            run_offset: None,
+            turn: None,
+            references: Default::default(),
             interrupted_at: None,
             stop: None,
         }
@@ -238,6 +241,7 @@ mod tests {
                     entry(1, "G0 X1\n"),
                     entry(3, "G0 X1\n"),
                 ],
+                unreadable: Vec::new(),
             });
             store.flush();
         }
@@ -267,6 +271,7 @@ mod tests {
             format: 1,
             current: None,
             waiting: vec![entry(1, "G0 X1\n"), entry(2, "G0 X1\n")],
+            unreadable: Vec::new(),
         })
         .unwrap();
         list["waiting"][0]["map"] = serde_json::json!({ "operations": "nope" });
@@ -310,6 +315,7 @@ mod tests {
             work_offset: Some([0.0; 3].map(Millimetres)),
             run_from: 1,
             exact: true,
+            length: None,
         });
         let list = StoredList {
             format: 1,
@@ -319,6 +325,7 @@ mod tests {
                 line: 2,
             }),
             waiting: vec![],
+            unreadable: Vec::new(),
         };
         let golden = include_str!("../tests/fixtures/jobs/list_interrupted.json");
         assert_eq!(
@@ -346,5 +353,43 @@ mod tests {
         );
         let parsed: StoredList = serde_json::from_str(&old).unwrap();
         assert_eq!(parsed.current.unwrap().entry.stop, None);
+    }
+
+    /// `specs/x0k2-continue-job` slice 3 (adrs X7): the tool length of a stop is stored with it.
+    #[test]
+    fn a_stop_point_keeps_the_tool_length_of_a_sensor_job() {
+        use curvyo_connector_core::{Millimetres, StopPoint, StoredCurrent, ToolLength};
+        let mut current = entry(1, "G21\nG90\nG0 X1 Y1\n");
+        current.lines = 3;
+        current.stop = Some(StopPoint {
+            machine_position: Some([-30.0, -40.0, 0.0].map(Millimetres)),
+            work_offset: Some([0.0; 3].map(Millimetres)),
+            run_from: 1,
+            exact: true,
+            length: Some(ToolLength {
+                reference_z: Millimetres(-40.5),
+                offset: Millimetres(-2.5),
+            }),
+        });
+        let list = StoredList {
+            format: 1,
+            current: Some(StoredCurrent {
+                entry: current,
+                started: true,
+                line: 2,
+            }),
+            waiting: vec![],
+            unreadable: Vec::new(),
+        };
+        let golden = include_str!("../tests/fixtures/jobs/list_interrupted_length.json");
+        assert_eq!(
+            serde_json::to_string_pretty(&list).unwrap(),
+            golden.trim_end()
+        );
+        let parsed: StoredList = serde_json::from_str(golden).unwrap();
+        assert_eq!(
+            parsed.current.unwrap().entry.stop,
+            list.current.unwrap().entry.stop
+        );
     }
 }

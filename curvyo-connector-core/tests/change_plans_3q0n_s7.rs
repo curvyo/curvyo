@@ -92,12 +92,16 @@ fn interrupted(plan: &ChangePlan, homed: bool) -> Machine {
             run_next_by: None,
             map: None,
             change_plan: None,
+            run_offset: None,
+            turn: None,
+            references: Default::default(),
             interrupted_at: Some(25),
             stop: Some(StopPoint {
                 machine_position: Some(mm([-100.0, -100.0, -5.0])),
                 work_offset: Some(mm([0.0; 3])),
                 run_from: 1,
                 exact: true,
+                length: None,
             }),
         },
         text: Arc::from(text.as_str()),
@@ -155,9 +159,11 @@ fn s7_c06_a_restart_before_the_change_carries_the_plan() {
 }
 
 #[test]
-fn s7_c06_a_restart_of_a_sensor_job_is_refused_with_the_words() {
+fn s7_c06_a_restart_of_a_sensor_job_without_a_stored_length_is_refused_with_the_words() {
+    // Superseded by `specs/x0k2-continue-job` criterion 16/17: "start the job over" is gone; an
+    // entry stored before slice 3 has no length, so the continue waits for a measurement.
     let mut m = interrupted(&plan(Some(MeasureKind::Sensor)), true);
-    let words = "The tool length is measured again at the change: start the job over";
+    let words = "Tool not measured";
     assert_eq!(cause(&m).as_deref(), Some(words));
     let out = restart(&mut m);
     assert_eq!(error_of(&out), Some(ErrorCode::WrongState));

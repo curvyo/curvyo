@@ -19,6 +19,7 @@ use crate::job_map::JobMap;
 use crate::machine::Peer;
 use crate::message::{Dialect, JobKind, JobMode, ListEntry};
 use crate::millimetres::Millimetres;
+use crate::turn::Rigid;
 
 /// The most jobs the list holds, waiting, interrupted and in flight together.
 pub const MAX_ENTRIES: usize = 20;
@@ -38,6 +39,20 @@ pub struct StopPoint {
     pub run_from: u32,
     /// The line was written at the stop itself, not up to a second before it (a crash).
     pub exact: bool,
+    /// A sensor job: the tool length the controller held when it stopped; `None` for any other
+    /// job and in a `list.json` stored before `specs/x0k2-continue-job` slice 3.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length: Option<ToolLength>,
+}
+
+/// The tool length a fixed sensor measured, as the connector keeps it for a continue (adrs X5,
+/// X7): what the controller's `G43.1` held and the Z it was measured against.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct ToolLength {
+    /// The machine Z of the sensor's contact for the reference tool.
+    pub reference_z: Millimetres,
+    /// The `G43.1` Z value written last.
+    pub offset: Millimetres,
 }
 
 /// One job of the list as the connector stores it.
@@ -79,6 +94,28 @@ pub struct Entry {
     /// changes (adrs X5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub change_plan: Option<ChangePlan>,
+    /// The work offset's X and Y when the job first started: where a reference point stood
+    /// then, so a shift is measured from the original place however often the job stopped
+    /// (`specs/x0k2-continue-job` adrs X11, criterion 26). Absent in a slice-1 `list.json`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_offset: Option<[Millimetres; 2]>,
+    /// How the workpiece moved when the owner last confirmed a reference point; applied again by
+    /// every continue until a new confirm replaces it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<Rigid>,
+    /// The two reference points the operator set by hand before the job's first Start, machine X
+    /// and Y as the head stood (`specs/x0k2-continue-job` adrs X15, criterion 27); a second press
+    /// on the same number replaces it.
+    #[serde(default, skip_serializing_if = "no_points")]
+    pub references: HandPoints,
+}
+
+/// The two reference points of a job: machine X and Y each, `None` while not set.
+pub type HandPoints = [Option<[Millimetres; 2]>; 2];
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde passes a reference
+fn no_points(points: &HandPoints) -> bool {
+    points.iter().all(Option::is_none)
 }
 
 const fn gcode() -> Dialect {
@@ -99,14 +136,10 @@ impl Entry {
     /// The job's shape: a job of its dialect and mode.
     #[must_use]
     pub fn shape(&self) -> JobShape {
-        let mode = match (self.dialect, self.mode) {
-            (Dialect::Gcode, None) => Some(JobMode::Laser),
-            (_, mode) => mode,
-        };
         JobShape {
             kind: JobKind::Job,
             dialect: self.dialect,
-            mode,
+            mode: crate::assembly::effective_mode(self.dialect, self.mode),
         }
     }
 
@@ -126,6 +159,12 @@ impl Entry {
             restart_cause: None,
             line_approximate: false,
             entry_points: Vec::new(),
+            offset_change: Vec::new(),
+            reference: None,
+            run_offset: None,
+            turn: self.turn,
+            references: self.references,
+            tool_need: None,
         }
     }
 }
@@ -265,6 +304,31 @@ impl JobList {
         }
     }
 
+    /// Replaces reference point `index` (0 or 1) of the waiting job `job_id`; false when the job
+    /// is not listed or has run.
+    pub fn set_reference(&mut self, job_id: Uuid, index: usize, at: [Millimetres; 2]) -> bool {
+        match self
+            .items
+            .iter_mut()
+            .find(|i| i.entry.job_id == job_id && i.entry.interrupted_at.is_none())
+        {
+            Some(item) if index < 2 => {
+                item.entry.references[index] = Some(at);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Drops the hand points of every job that has not run.
+    pub fn clear_hand_points(&mut self) {
+        for item in &mut self.items {
+            if item.entry.interrupted_at.is_none() {
+                item.entry.references = [None, None];
+            }
+        }
+    }
+
     /// Clears every flag; true when one was set.
     pub fn clear_flags(&mut self) -> bool {
         let mut any = false;
@@ -305,6 +369,9 @@ mod tests {
                 run_next_by: None,
                 map: None,
                 change_plan: None,
+                run_offset: None,
+                turn: None,
+                references: Default::default(),
                 interrupted_at: interrupted,
                 stop: None,
             },

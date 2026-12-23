@@ -71,10 +71,14 @@ impl Machine {
             State::Pulsing => Some("Pulse.".to_owned()),
             State::NoController => Some("No controller.".to_owned()),
         };
-        match refusal {
-            Some(message) => Self::error(out, ErrorCode::WrongState, &message),
-            None => out.commands.push(ControllerCommand::SetZero { axes }),
+        if let Some(message) = refusal {
+            Self::error(out, ErrorCode::WrongState, &message);
+            return;
         }
+        if axes == ZeroAxes::Z {
+            self.note_z_write();
+        }
+        out.commands.push(ControllerCommand::SetZero { axes });
     }
 }
 

@@ -11,7 +11,23 @@
     "automergeType": "pr",
     "automergeStrategy": "rebase",
     "platformAutomerge": false,
+    "customManagers": [
+        {
+            "description": "The vendored machine database (specs/cac8, ADR 5wxg): a new release tag is a PR that runs scripts/update_machine_database.py; it never merges by itself.",
+            "customType": "regex",
+            "managerFilePatterns": ["/^curvyo-connector-core/machine-database/PIN$/"],
+            "matchStrings": ["tag = \"(?<currentValue>v\\d+)\""],
+            "datasourceTemplate": "github-tags",
+            "depNameTemplate": "curvyo/machine-database",
+            "versioningTemplate": "regex:^v(?<major>\\d+)$"
+        }
+    ],
     "packageRules": [
+        {
+            "description": "A new machine database release is read by the maker (the data is vendored with a hash); it never merges by itself.",
+            "matchDepNames": ["curvyo/machine-database"],
+            "automerge": false
+        },
         {
             "description": "The Import button's GTK file chooser uses the gtk version Tauri links; gtk 0.19 conflicts with it (links = gtk-3). Moves with Tauri.",
             "matchPackageNames": ["gtk"],

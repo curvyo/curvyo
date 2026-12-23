@@ -36,3 +36,6 @@ frontend/public/models/**/*.txt -text
 # The ADR index is an add-only list of rows: when two branches add a row at the same place, keep
 # both instead of stopping with a conflict (scripts/check_docs.py fails if a row is missing).
 docs/adr/index.md merge=union
+
+# The vendored machine database is hashed byte for byte (`PIN`, `scripts/update_machine_database.py`).
+curvyo-connector-core/machine-database/** -text

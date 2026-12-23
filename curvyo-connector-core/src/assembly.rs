@@ -30,6 +30,15 @@ pub struct Job {
     pub text: Arc<str>,
 }
 
+/// The mode of a job of `dialect` and the announced `mode`: plain G-code without a mode is a laser job.
+#[must_use]
+pub fn effective_mode(dialect: Dialect, mode: Option<JobMode>) -> Option<JobMode> {
+    match (dialect, mode) {
+        (Dialect::Gcode, None) => Some(JobMode::Laser),
+        (_, mode) => mode,
+    }
+}
+
 impl Job {
     /// Its commands: lines for G-code and HPGL, ETX-ended commands for GP-GL (adrs PL29).
     #[must_use]

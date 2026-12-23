@@ -35,6 +35,10 @@ pub struct StoredList {
     /// The waiting jobs in order, an interrupted one first.
     #[serde(default)]
     pub waiting: Vec<Entry>,
+    /// Entries `parse` could not read a turn or a reference point of; `restore` reports them as
+    /// dropped. Never written.
+    #[serde(skip)]
+    pub unreadable: Vec<Dropped>,
 }
 
 /// The format of `jobs/list.json`.
@@ -49,19 +53,62 @@ impl StoredList {
     /// The file is not a job list.
     pub fn parse(bytes: &[u8]) -> Result<Self, serde_json::Error> {
         let mut value: serde_json::Value = serde_json::from_slice(bytes)?;
+        let mut unreadable = Vec::new();
         if let Some(root) = value.as_object_mut() {
+            // The current job with a turn or points that do not read goes like a waiting one:
+            // it would not even load, and the others would go with it.
+            if let Some(gone) = root.get("current").and_then(unreadable_move) {
+                unreadable.push(gone);
+                root.remove("current");
+            }
             for (key, part) in root.iter_mut() {
                 match (key.as_str(), part) {
                     ("current", entry) => lenient(entry),
                     ("waiting", serde_json::Value::Array(entries)) => {
                         entries.iter_mut().for_each(lenient);
+                        entries.retain(|e| match unreadable_move(e) {
+                            Some(gone) => {
+                                unreadable.push(gone);
+                                false
+                            }
+                            None => true,
+                        });
                     }
                     _ => {}
                 }
             }
         }
-        serde_json::from_value(value)
+        let mut list: Self = serde_json::from_value(value)?;
+        list.unreadable = unreadable;
+        Ok(list)
     }
+}
+
+/// The waiting entry whose stored `turn` or `references` does not parse: a job that would
+/// continue without its turn burns in the wrong place, so it is dropped, not repaired.
+fn unreadable_move(entry: &serde_json::Value) -> Option<Dropped> {
+    let bad =
+        |key: &str, ok: fn(&serde_json::Value) -> bool| entry.get(key).is_some_and(|v| !ok(v));
+    let turn = bad("turn", |v| {
+        serde_json::from_value::<crate::turn::Rigid>(v.clone()).is_ok()
+    });
+    let points = bad("references", |v| {
+        serde_json::from_value::<super::HandPoints>(v.clone()).is_ok()
+    });
+    (turn || points).then(|| Dropped {
+        name: entry
+            .get("name")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+        detail: format!(
+            "{} turn unreadable",
+            entry
+                .get("job_id")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default()
+        ),
+    })
 }
 
 /// Drops the map and the plan of one stored entry when either does not parse.
@@ -107,7 +154,10 @@ pub fn restore<S: std::hash::BuildHasher>(
     list: &StoredList,
     texts: &HashMap<Uuid, Arc<str>, S>,
 ) -> Restored {
-    let mut out = Restored::default();
+    let mut out = Restored {
+        dropped: list.unreadable.clone(),
+        ..Restored::default()
+    };
     let mut interrupted = Vec::new();
     let mut waiting = Vec::new();
     let current = list.current.iter().map(|c| {
@@ -182,6 +232,9 @@ mod tests {
                 run_next_by: None,
                 map: None,
                 change_plan: None,
+                run_offset: None,
+                turn: None,
+                references: Default::default(),
                 interrupted_at: None,
                 stop: None,
             },
@@ -198,6 +251,50 @@ mod tests {
                 None => i.entry.name.clone(),
             })
             .collect()
+    }
+
+    #[test]
+    fn a_stored_turn_that_does_not_parse_drops_only_that_job() {
+        let (a, ta) = entry(1, "G0 X1\n");
+        let (b, tb) = entry(2, "G0 X2\n");
+        let list = StoredList {
+            format: 1,
+            current: None,
+            waiting: vec![a.clone(), b],
+            unreadable: Vec::new(),
+        };
+        let mut value = serde_json::to_value(&list).unwrap();
+        value["waiting"][1]["turn"] = serde_json::json!({"turn": "left", "shift": 3});
+        let parsed = StoredList::parse(&serde_json::to_vec(&value).unwrap()).expect("loads");
+        let texts: HashMap<_, _> = [(a.job_id, ta), (Uuid::from_u128(2), tb)]
+            .into_iter()
+            .collect();
+        let restored = restore(&parsed, &texts);
+        assert_eq!(names(&restored), ["j1.gcode"]);
+        assert_eq!(restored.dropped.len(), 1);
+        assert!(restored.dropped[0].detail.ends_with("turn unreadable"));
+    }
+
+    #[test]
+    fn a_current_job_whose_turn_does_not_parse_is_dropped_and_the_waiting_ones_stay() {
+        let (a, _) = entry(1, "G0 X1\n");
+        let (b, _) = entry(2, "G0 X2\n");
+        let list = StoredList {
+            format: 1,
+            current: Some(StoredCurrent {
+                entry: a,
+                started: true,
+                line: 3,
+            }),
+            waiting: vec![b],
+            unreadable: Vec::new(),
+        };
+        let mut value = serde_json::to_value(&list).unwrap();
+        value["current"]["turn"] = serde_json::json!({"turn": "left", "shift": 3});
+        let parsed = StoredList::parse(&serde_json::to_vec(&value).unwrap()).expect("loads");
+        assert!(parsed.current.is_none());
+        assert_eq!(parsed.waiting.len(), 1);
+        assert_eq!(parsed.unreadable.len(), 1);
     }
 
     #[test]
@@ -220,6 +317,7 @@ mod tests {
                     format: 1,
                     current: None,
                     waiting: vec![b.clone(), c.clone()],
+                    unreadable: Vec::new(),
                 },
                 vec!["j2.gcode", "j3.gcode"],
             ),
@@ -228,6 +326,7 @@ mod tests {
                     format: 1,
                     current: Some(current(&a, false, 0)),
                     waiting: vec![b.clone()],
+                    unreadable: Vec::new(),
                 },
                 vec!["j1.gcode", "j2.gcode"],
             ),
@@ -236,6 +335,7 @@ mod tests {
                     format: 1,
                     current: Some(current(&a, true, 7)),
                     waiting: vec![b.clone(), c.clone()],
+                    unreadable: Vec::new(),
                 },
                 vec!["j1.gcode@7", "j2.gcode", "j3.gcode"],
             ),
@@ -262,6 +362,7 @@ mod tests {
             format: 1,
             current: None,
             waiting: vec![a, b, c, d],
+            unreadable: Vec::new(),
         };
         let restored = restore(&stored, &texts);
         assert_eq!(names(&restored), ["j1.gcode", "j4.gcode"]);

@@ -2,16 +2,16 @@
 //! stopped machine there with the laser off (`specs/0118` 2e, adrs R3, R4, R6).
 
 use crate::gcode_words::{strip, words};
-use crate::job_list::StopPoint;
 use crate::jog::JogStep;
 use crate::millimetres::Millimetres;
 use crate::modal::{Modal, Spindle};
 
+mod position;
+
+pub(crate) use position::{NOT_HOMED, Now, SAME, offset_change, position};
+
 /// GRBL's planner blocks until `$I` names them (`[OPT:V,15,128]` names 15).
 pub const PLANNER_BLOCKS: u32 = 16;
-
-/// Two work offsets within this distance per axis are the same (mm).
-const SAME: f64 = 0.01;
 
 /// Whether a line moves an axis: a word X, Y or Z (an arc counts one).
 fn moves(line: &str) -> bool {
@@ -45,46 +45,6 @@ pub fn restart_line(text: &str, acked: u32, run_from: u32, blocks: u32) -> u32 {
         line -= 1;
     }
     floor
-}
-
-/// What the connector knows of the machine now, for the position proof.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Now {
-    /// Homed since the connector identified the controller.
-    pub(crate) homed: bool,
-    /// The machine position the controller last reported.
-    pub(crate) machine: Option<[Millimetres; 3]>,
-    /// The work offset the controller last reported.
-    pub(crate) offset: Option<[Millimetres; 3]>,
-    /// No break of trust since a Stop interrupted the job (Frage 390 C): GRBL kept its count.
-    pub(crate) unbroken: bool,
-}
-
-/// Rule a of `specs/0132` criterion 12: the position is trusted. The work offset must be the
-/// stored one also after a Home (Curvyo writes no `G10`/`G92`), then the machine is homed, or
-/// nothing broke since a Stop and the head stands where it stopped.
-pub(crate) fn position(stop: Option<&StopPoint>, now: &Now) -> Result<(), &'static str> {
-    let stored = stop.and_then(|s| s.work_offset);
-    let (Some(stored), Some(offset), Some(_)) = (stored, now.offset, now.machine) else {
-        return Err("No position from the machine");
-    };
-    if stored
-        .iter()
-        .zip(offset)
-        .any(|(a, b)| (a.0 - b.0).abs() > SAME)
-    {
-        return Err("Work offset changed");
-    }
-    let same = |a: Option<[Millimetres; 3]>, b: Option<[Millimetres; 3]>| {
-        a.zip(b)
-            .is_some_and(|(a, b)| a.iter().zip(b).all(|(a, b)| (a.0 - b.0).abs() <= SAME))
-    };
-    let stood = stop.and_then(|s| s.machine_position);
-    if now.homed || (now.unbroken && same(stood, now.machine)) {
-        Ok(())
-    } else {
-        Err("Not homed")
-    }
 }
 
 /// A coordinate with three decimals, never `-0.000`.
@@ -209,15 +169,36 @@ fn descent_feed(modal: &Modal) -> f64 {
         .map_or(JogStep::Ten.feed().0, |f| f * scale)
 }
 
+/// How a spindle restart lifts the tool before it travels (`specs/x0k2-continue-job` adrs X8).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Retract {
+    /// `G53 G0 Z<z>`: a machine height, for a machine that homes.
+    Machine(Millimetres),
+    /// `G0 Z<z>`: a work height, for a machine whose position is the operator's word; never `G53`,
+    /// because its machine zero is wherever the board started counting.
+    Work(Millimetres),
+}
+
+impl Retract {
+    /// The block that lifts the tool, alone in its line.
+    fn line(self) -> String {
+        match self {
+            Self::Machine(z) => format!("G53 G0 Z{}", coordinate(z.0)),
+            Self::Work(z) => format!("G0 Z{}", coordinate(z.0)),
+        }
+    }
+}
+
 /// The lines of a spindle restart: the tool leaves the material straight up first. `M5`, `M9`,
-/// the fixed modes; `G53 G0 Z<safe_z>` alone in its block (machine coordinates); the travel in X
+/// the fixed modes; the retract alone in its block (`G53 G0 Z<z>` in machine coordinates, `G0 Z<z>` in work
+/// coordinates for a machine that cannot home); the travel in X
 /// and Y at that height; the coolant; `S` with `M3`/`M4`; `G4 P<spin-up>`; the descent to the
 /// line's Z at the job's feed (`G1`, never rapid); then the rebuilt state. The spindle is
 /// switched on above the material and the cut starts only after the dwell (`specs/0118` 38,
 /// Frage zgx8 A). Not yet tried on a machine.
-pub(crate) fn mill_entry(modal: &Modal, safe_z: Millimetres) -> Vec<String> {
+pub(crate) fn mill_entry(modal: &Modal, retract: Retract) -> Vec<String> {
     let mut lines = head(modal);
-    lines.push(format!("G53 G0 Z{}", coordinate(safe_z.0)));
+    lines.push(retract.line());
     lines.push(travel(modal));
     lines.extend(coolant(modal));
     lines.push(spindle(modal));
@@ -233,6 +214,16 @@ pub(crate) fn mill_entry(modal: &Modal, safe_z: Millimetres) -> Vec<String> {
         ));
     }
     lines.extend(state(modal));
+    lines
+}
+
+/// [`mill_entry`] of a sensor job: `G43.1 Z<offset>` goes out after the fixed modes and before the
+/// retract, so the stored tool length stands again before anything moves (a reset cleared it;
+/// `specs/x0k2-continue-job` adrs X7).
+pub(crate) fn sensor_entry(modal: &Modal, retract: Retract, length: Millimetres) -> Vec<String> {
+    let mut lines = mill_entry(modal, retract);
+    // Right after the fixed modes, whatever the entry's later lines are.
+    lines.insert(head(modal).len(), format!("G43.1 Z{}", short(length.0)));
     lines
 }
 
@@ -290,92 +281,6 @@ mod tests {
         );
     }
 
-    #[allow(clippy::unnecessary_wraps)] // the table's cells are options
-    fn mm(v: [f64; 3]) -> Option<[Millimetres; 3]> {
-        Some(v.map(Millimetres))
-    }
-
-    fn stop(offset: Option<[Millimetres; 3]>) -> StopPoint {
-        StopPoint {
-            machine_position: mm([-100.0, -100.0, 0.0]),
-            work_offset: offset,
-            run_from: 1,
-            exact: true,
-        }
-    }
-
-    #[test]
-    fn position_table() {
-        let zero = mm([0.0; 3]);
-        let now = |homed, machine, offset| Now {
-            homed,
-            machine,
-            offset,
-            unbroken: false,
-        };
-        let here = mm([-50.0, -50.0, 0.0]);
-        let table = [
-            (Some(stop(zero)), now(true, here, zero), Ok(())),
-            (Some(stop(zero)), now(false, here, zero), Err("Not homed")),
-            (
-                Some(stop(zero)),
-                now(true, here, mm([0.005, -0.01, 0.0])),
-                Ok(()),
-            ),
-            (
-                Some(stop(zero)),
-                now(true, here, mm([0.02, 0.0, 0.0])),
-                Err("Work offset changed"),
-            ),
-            (
-                Some(stop(zero)),
-                now(false, here, mm([5.0, 0.0, 0.0])),
-                Err("Work offset changed"),
-            ),
-            (
-                Some(stop(zero)),
-                now(true, None, zero),
-                Err("No position from the machine"),
-            ),
-            (
-                Some(stop(zero)),
-                now(true, here, None),
-                Err("No position from the machine"),
-            ),
-            (
-                Some(stop(None)),
-                now(true, here, zero),
-                Err("No position from the machine"),
-            ),
-            (
-                None,
-                now(true, here, zero),
-                Err("No position from the machine"),
-            ),
-        ];
-        for (i, (stop, now, expected)) in table.into_iter().enumerate() {
-            assert_eq!(position(stop.as_ref(), &now), expected, "row {i}");
-        }
-        // Frage 390 C: no break since a Stop and the head where it stopped also prove it.
-        let stopped = Now {
-            homed: false,
-            machine: mm([-100.0, -100.005, 0.0]),
-            offset: zero,
-            unbroken: true,
-        };
-        assert_eq!(position(Some(&stop(zero)), &stopped), Ok(()));
-        let moved = Now {
-            machine: here,
-            ..stopped
-        };
-        assert_eq!(position(Some(&stop(zero)), &moved), Err("Not homed"));
-        let broken = Now {
-            unbroken: false,
-            ..stopped
-        };
-        assert_eq!(position(Some(&stop(zero)), &broken), Err("Not homed"));
-    }
-
     #[test]
     fn numbers_are_written_plainly() {
         assert_eq!(coordinate(-0.0001), "0.000");
@@ -425,6 +330,24 @@ mod tests {
         }
     }
 
+    /// A machine that cannot home lifts the tool in work coordinates to the highest rapid Z of
+    /// the job before the entry, never with `G53` (`specs/x0k2-continue-job` criterion 21).
+    #[test]
+    fn a_work_retract_entry_matches_its_golden_file_and_writes_no_g53() {
+        let text = fixture("mill_work_retract.gcode");
+        let modal = before(&text, 10).unwrap();
+        assert_eq!(modal.rapid_z, Some(8.0));
+        let retract = Retract::Work(Millimetres(modal.rapid_z.unwrap()));
+        let entry = mill_entry(&modal, retract);
+        assert_eq!(entry.join("\n") + "\n", fixture("mill_work_retract.entry"));
+        assert!(entry.iter().all(|l| !l.contains("G53")), "{entry:?}");
+        let sensor = sensor_entry(&modal, retract, Millimetres(-2.5));
+        assert!(sensor.iter().all(|l| !l.contains("G53")), "{sensor:?}");
+        assert_eq!(sensor[3], "G43.1 Z-2.5");
+        assert_eq!(sensor[4], "G0 Z8.000");
+        assert!(crate::gcode_line::prepare(&entry.join("\n")).is_ok());
+    }
+
     #[test]
     fn refused_jobs_name_their_cause() {
         let table = [
@@ -454,7 +377,7 @@ mod tests {
 
     #[test]
     fn a_mill_entry_retracts_first_in_a_block_of_nothing_but_z() {
-        let lines = mill_entry(&mill_modal(MILL, 8), Millimetres(-1.5));
+        let lines = mill_entry(&mill_modal(MILL, 8), Retract::Machine(Millimetres(-1.5)));
         assert_eq!(lines[..3], ["M5", "M9", "G21 G90 G17 G94"]);
         assert_eq!(lines[3], "G53 G0 Z-1.500");
         assert!(
@@ -469,8 +392,25 @@ mod tests {
     }
 
     #[test]
+    fn x0k2_a_sensor_entry_writes_its_length_after_the_modes_and_before_the_retract() {
+        let plain = mill_entry(&mill_modal(MILL, 8), Retract::Machine(Millimetres(-1.5)));
+        let sensor = sensor_entry(
+            &mill_modal(MILL, 8),
+            Retract::Machine(Millimetres(-1.5)),
+            Millimetres(-2.5),
+        );
+        let at = sensor.iter().position(|l| l == "G43.1 Z-2.5").unwrap();
+        assert_eq!(sensor[at + 1], "G53 G0 Z-1.500", "{sensor:?}");
+        // Every other line is the plain entry's, byte for byte.
+        let mut rest = sensor.clone();
+        rest.remove(at);
+        assert_eq!(rest, plain);
+        assert!(plain[..at].iter().any(|l| l.contains("M5")), "{plain:?}");
+    }
+
+    #[test]
     fn a_mill_entry_travels_in_x_and_y_only_at_the_safe_height() {
-        let lines = mill_entry(&mill_modal(MILL, 8), Millimetres(0.0));
+        let lines = mill_entry(&mill_modal(MILL, 8), Retract::Machine(Millimetres(0.0)));
         let retract = lines.iter().position(|l| l.starts_with("G53")).unwrap();
         let descent = lines.iter().position(|l| l.starts_with("G1 Z")).unwrap();
         for (i, l) in lines.iter().enumerate() {
@@ -489,7 +429,7 @@ mod tests {
 
     #[test]
     fn the_spindle_is_on_before_the_descent_with_the_text_s_dwell_between() {
-        let lines = mill_entry(&mill_modal(MILL, 8), Millimetres(0.0));
+        let lines = mill_entry(&mill_modal(MILL, 8), Retract::Machine(Millimetres(0.0)));
         let on = lines.iter().position(|l| l == "S12000 M3").unwrap();
         let descent = lines.iter().position(|l| l.starts_with("G1 Z")).unwrap();
         assert_eq!(lines[on + 1], "G4 P2", "the text's own dwell");
@@ -499,14 +439,14 @@ mod tests {
     #[test]
     fn without_a_dwell_in_the_text_the_default_spin_up_is_used() {
         let text = "G21\nG90\nM4 S9000\nG0 X1 Y1 Z3\nG1 Z-1 F200\nG1 X5\n";
-        let lines = mill_entry(&mill_modal(text, 6), Millimetres(0.0));
+        let lines = mill_entry(&mill_modal(text, 6), Retract::Machine(Millimetres(0.0)));
         assert!(lines.contains(&"S9000 M4".to_owned()));
         assert!(lines.contains(&format!("G4 P{}", short(SPIN_UP_SECONDS))));
     }
 
     #[test]
     fn the_descent_is_a_feed_move_at_the_jobs_feed_never_rapid() {
-        let lines = mill_entry(&mill_modal(MILL, 8), Millimetres(0.0));
+        let lines = mill_entry(&mill_modal(MILL, 8), Retract::Machine(Millimetres(0.0)));
         assert!(lines.contains(&"G1 Z-2.000 F800".to_owned()));
         assert!(
             lines
@@ -514,18 +454,21 @@ mod tests {
                 .all(|l| !l.starts_with("G0") || l.starts_with("G53 G0"))
         );
         let inch = "G20\nM3 S1\nG0 X1 Y1\nG1 Z-0.1 F10\nG1 X2\n";
-        let lines = mill_entry(&mill_modal(inch, 5), Millimetres(0.0));
+        let lines = mill_entry(&mill_modal(inch, 5), Retract::Machine(Millimetres(0.0)));
         assert!(lines.contains(&"G1 Z-2.540 F254".to_owned()), "{lines:?}");
         let jog = mill_entry(
             &mill_modal("G0 X1 Y1\nG1 Z-1\nG1 X2\n", 3),
-            Millimetres(0.0),
+            Retract::Machine(Millimetres(0.0)),
         );
         assert!(jog.contains(&"G1 Z-1.000 F3000".to_owned()), "{jog:?}");
     }
 
     #[test]
     fn a_spindle_that_was_off_gets_no_dwell() {
-        let lines = mill_entry(&mill_modal("M5\nG0 X1 Y1 Z3\nG1 X2\n", 3), Millimetres(0.0));
+        let lines = mill_entry(
+            &mill_modal("M5\nG0 X1 Y1 Z3\nG1 X2\n", 3),
+            Retract::Machine(Millimetres(0.0)),
+        );
         assert!(lines.iter().all(|l| !l.starts_with("G4")));
     }
 }

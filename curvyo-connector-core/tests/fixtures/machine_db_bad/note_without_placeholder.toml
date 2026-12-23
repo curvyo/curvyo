@@ -1,0 +1,16 @@
+# field: note
+schema = 1
+id = "acme-l10"
+name = "Acme"
+vendor = "Acme"
+note = "why"
+
+[[sources]]
+id    = "manual"
+title = "Acme user manual"
+url   = "https://example.com/manual.pdf"
+
+[machine]
+kind       = { v = "laser", src = "manual", at = "p. 3" }
+controller = { v = "grbl", src = "manual", at = "p. 3" }
+work_area  = { v = [400, 400], src = "manual", at = "p. 3" }

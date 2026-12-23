@@ -4,7 +4,6 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::admin::{ClientEntry, ConnectorMode, LogName, Role, Secret};
-use crate::axis_values::{Acceleration, AxisValues};
 use crate::config::ConnectorConfig;
 use crate::focus::{Pulse, within_reach};
 use crate::jog::{Feed, JogAxis, JogDirection, JogStep, ZeroAxes};
@@ -14,386 +13,19 @@ use crate::points::{PointKey, PointSet, PointsTable};
 use crate::settings_lock::SettingLock;
 use crate::settings_table::{SettingKey, SettingResult, SettingWrite, SettingsTable, WriteOutcome};
 
+mod controller;
+mod job;
+mod job_list;
+mod reason;
+
+pub use controller::{ControllerInfo, ControllerSettings, State};
+pub use job::{JobKind, JobMode, JobResult, Progress};
+pub use job_list::{
+    EntryPoint, ListEntry, OffsetAxis, OffsetChange, RowNote, ToolChoice, ToolNeed,
+};
+pub use reason::{ErrorCode, RejectReason, WriteReason};
+
 pub use crate::dialect::Dialect;
-
-/// Why settings are written when the table is not the reason (additive, `specs/3q0n` S11-C8).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum WriteReason {
-    /// The maker's own measurement of an axis (slice 11).
-    Calibration,
-    /// The same, with the length the maker measured in micrometres (slice 14, S14-C4): the one
-    /// `admin.log` line names the kind and the measured value.
-    CalibrationMeasured {
-        /// The measured length, micrometres.
-        measured_um: u64,
-    },
-}
-
-impl WriteReason {
-    /// A calibration whose measured length is `mm` (rounded to a micrometre).
-    #[must_use]
-    pub fn calibration_of(mm: f64) -> Self {
-        if mm.is_finite() && mm > 0.0 && mm < 1.0e9 {
-            // invariant: positive, finite and below 1e12 micrometres, so the cast is exact enough.
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let measured_um = (mm * 1000.0).round() as u64;
-            if measured_um == 0 {
-                return Self::Calibration;
-            }
-            Self::CalibrationMeasured { measured_um }
-        } else {
-            Self::Calibration
-        }
-    }
-
-    /// The words `admin.log` carries: "calibration" or "calibration, measured 98.600 mm".
-    #[must_use]
-    pub fn word(self) -> String {
-        match self {
-            Self::Calibration => "calibration".to_owned(),
-            Self::CalibrationMeasured { measured_um } => format!(
-                "calibration, measured {}.{:03} mm",
-                measured_um / 1000,
-                measured_um % 1000
-            ),
-        }
-    }
-}
-
-/// What a job is: the work itself or its outline traced with the laser off.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum JobKind {
-    /// The job's G-code.
-    Job,
-    /// The frame: the job's outline, the laser off (`specs/0118` 2b).
-    Frame,
-}
-
-const fn gcode() -> Dialect {
-    Dialect::Gcode
-}
-
-/// What a G-code machine drives (`specs/0161` criterion 101, adrs PL29).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum JobMode {
-    /// A laser: GRBL's laser mode on.
-    Laser,
-    /// A spindle or a knife: GRBL's laser mode off.
-    Spindle,
-}
-
-/// Why a submitted job is refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum RejectReason {
-    /// A job is already held.
-    Busy,
-    /// The announced or sent size is above a limit.
-    TooLarge,
-    /// The text does not hash to the announced value, or the chunks are out of order.
-    HashMismatch,
-    /// The text has a byte outside printable ASCII and newline.
-    NotAscii,
-    /// No controller is attached.
-    NoController,
-    /// The controller's laser mode is off (GRBL `$32=0`, `specs/0127` G34).
-    LaserModeOff,
-    /// The controller's laser mode could not be read (GRBL without `$32` in `$$`, G34).
-    LaserModeUnknown,
-    /// The job list holds 20 jobs or 256 MiB (`specs/0132`).
-    ListFull,
-    /// A frame holds a line a frame may not (`specs/0118` 2b, adrs F3): the laser could turn on.
-    NotAFrame,
-    /// The job's dialect is not the controller's (`specs/0159` criterion 95).
-    DialectMismatch,
-    /// The G-code job's mode is not the controller's, or it names none (`specs/0161` 101).
-    ModeMismatch,
-}
-
-/// How a job ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum JobResult {
-    /// The controller ran all lines.
-    Completed,
-    /// The maker stopped it.
-    Stopped,
-    /// The controller reported an error.
-    Failed,
-}
-
-/// The connector's job state.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "name")]
-pub enum State {
-    /// No controller is attached.
-    NoController,
-    /// A controller is attached and no job is held.
-    Idle,
-    /// A job's chunks are arriving.
-    Receiving,
-    /// A job is assembled and waits for `Start`.
-    Ready,
-    /// Started, waiting for the button on the connector's host; a waiting `Home` carries no job.
-    AwaitingLocalStart,
-    /// The controller runs its homing cycle (`Home`); a kept `Ready` job is carried along.
-    Homing,
-    /// The controller moves the head for a jog (`specs/0118`); a kept `Ready` job is carried along.
-    Jogging,
-    /// The controller runs a frame (`specs/0118` 2b); a kept `Ready` job is carried along.
-    Framing,
-    /// The controller moves the head to a go to point (`specs/0118` 2d), laser off; a kept
-    /// `Ready` job is carried along.
-    Focusing,
-    /// The controller fires the go to point's low-power pulse (`specs/0118` 35); a kept `Ready`
-    /// job is carried along.
-    Pulsing,
-    /// The controller is running the job.
-    Running,
-    /// The job is paused.
-    Paused,
-    /// The job ended.
-    Done {
-        /// How it ended.
-        result: JobResult,
-    },
-    /// The controller reported an alarm.
-    Alarm,
-}
-
-/// Progress of the held job.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Progress {
-    /// The job.
-    pub job_id: Uuid,
-    /// Lines GRBL answered so far, counted in the job file's lines (comments and empty lines
-    /// included); a line GRBL holds before answering, such as `M0`, is `line + 1`.
-    pub line: u32,
-    /// Lines in the job.
-    pub lines: u32,
-    /// Milliseconds since the start, counted by the caller.
-    pub elapsed_ms: u64,
-    /// A restart from a line: the line it began at, through its wait, its run and its `Done`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub from_line: Option<u32>,
-    /// A restart moves the head to its line with the laser off; left out when false.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub entering: bool,
-}
-
-/// The controller the connector talks to.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ControllerInfo {
-    /// The controller's own name ("GRBL", "Fake controller").
-    pub name: String,
-    /// Its firmware version ("1.1h").
-    pub firmware: String,
-    /// The language it speaks (protocol 1); G-code in a `Welcome` of protocol 0.
-    #[serde(default = "gcode")]
-    pub dialect: Dialect,
-    /// What a G-code controller drives; absent for the others.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mode: Option<JobMode>,
-    /// The serial port the connector uses; absent for the fake controller.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub port: Option<String>,
-    /// The baud rate the connector uses.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub baud: Option<u32>,
-    /// The settings the controller reported.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub settings: Option<ControllerSettings>,
-}
-
-/// What the controller reported of its settings (GRBL `$$`); `None` for a value it did not report.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ControllerSettings {
-    /// Laser mode (GRBL `$32`).
-    pub laser_mode: Option<bool>,
-    /// The S value of full power, rounded (GRBL `$30`).
-    pub s_max: Option<u32>,
-    /// The travel of X and Y (GRBL `$130`, `$131`).
-    pub travel: Option<[Millimetres; 2]>,
-    /// The rapid rates in mm/min (GRBL `$110` to `$112`); left out when none was reported
-    /// (`specs/0174` J13).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rapid: Option<AxisValues<Feed>>,
-    /// The accelerations in mm/s² (GRBL `$120` to `$122`); left out when none was reported.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub acceleration: Option<AxisValues<Acceleration>>,
-    /// The travel of Z (GRBL `$132`); left out when not reported.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub travel_z: Option<Millimetres>,
-    /// Whether the machine homes (GRBL `$22`); left out when not reported. A machine that cannot
-    /// home has no Machine step in Continue job.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub homing: Option<bool>,
-}
-
-/// One job of the connector's job list (`specs/0132`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ListEntry {
-    /// The job.
-    pub job_id: Uuid,
-    /// The name sent with it.
-    pub name: String,
-    /// Its lines.
-    pub lines: u32,
-    /// Its size in bytes.
-    pub bytes: u64,
-    /// The client that sent it.
-    pub sent_by: String,
-    /// 1-based place among the waiting jobs; 0 for the current job and an interrupted one.
-    pub position: u32,
-    /// Marked "Run next automatically"; left out when false.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub run_next: bool,
-    /// A job that ran when the connector stopped: the line it had reached.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub interrupted_at: Option<u32>,
-    /// An interrupted job: the line a restart begins at (`specs/0118` 39); absent when none can.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub restart_line: Option<u32>,
-    /// An interrupted job: why a restart is refused now; absent when it would run.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub restart_cause: Option<String>,
-    /// An interrupted job's line was stored up to a second before a crash; left out when false.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub line_approximate: bool,
-    /// An interrupted job: the entry points a continue may begin at, the proposed one first, then
-    /// each earlier one (`specs/x0k2-continue-job` adrs X2); absent when none can.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub entry_points: Vec<EntryPoint>,
-}
-
-/// One place an interrupted job may be continued at.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct EntryPoint {
-    /// The job line it begins at.
-    pub line: u32,
-    /// The work X and Y of the move to it, in the text's coordinates.
-    pub at: [crate::millimetres::Millimetres; 2],
-    /// The operation's name, for a point the job map names.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub operation: Option<String>,
-    /// Which pass of the operation it starts, from 1.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pass: Option<u32>,
-    /// How many passes the operation has.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub passes: Option<u32>,
-    /// Set on the earliest point only: a tool change precedes it, so Earlier ends at the first
-    /// cut of this tool and not at the start of the job; left out when false.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub after_change: bool,
-}
-
-/// The code of an `Error` message.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum ErrorCode {
-    /// `Hello` carried another protocol version; the connection closes.
-    UnsupportedProtocol,
-    /// Not JSON, or a known type with a missing or wrongly typed field.
-    Malformed,
-    /// A `type` this version does not know.
-    UnknownType,
-    /// A frame above 1 MiB.
-    FrameTooLarge,
-    /// The first message was not `Hello`; the connection closes.
-    HelloRequired,
-    /// The client is not paired or authenticated.
-    PairingRequired,
-    /// The `job_id` is not the job held or assembled.
-    UnknownJob,
-    /// The command does not fit the current state.
-    WrongState,
-    /// A message only the connector sends, or one the job machine does not take.
-    UnexpectedMessage,
-    /// The connector is in maintenance mode and does not take this message (A3).
-    Maintenance,
-    /// The setup window of maintenance mode is closed (A5).
-    MaintenanceClosed,
-    /// `ApplyConfig` carried a configuration that breaks a rule; the message names the field.
-    InvalidConfig,
-    /// Only an owner may send this, or the connector is configured already (A7, A9).
-    OwnerRequired,
-    /// No client or connector is called that (A11, A19).
-    UnknownName,
-    /// `require_home` is set and the controller has not been homed since it was identified; a
-    /// job's `Start` and a restart from a line are refused (`specs/0169` 19).
-    HomeRequired,
-    /// `ReadSettings` for a controller that has no `$` settings (HPGL, GP-GL, fake;
-    /// `specs/0174` J13).
-    NotAvailable,
-    /// The controller's `$$` could not be read: `error:<n>`, no setting line, no `ok` in time, or
-    /// a reset, alarm or lost link while it waited (`specs/0174` J13).
-    NotRead,
-    /// No maintenance task has this id (`specs/zxzg-machine-maintenance`).
-    UnknownTask,
-    /// The Curvyo app asked to set or lift a settings lock: locks are the connector's own
-    /// (ADR xw54).
-    LockedAtConnector,
-    /// A lock is lifted only on the connector's host, with `curvyoctl` (ADR xw54).
-    UnlockLocalOnly,
-    /// A `MovePath` target lies outside the travel; nothing is sent (`specs/3q0n` S4c-C10).
-    OutsideTravel,
-    /// The jog device at the connector is armed with `curvyoctl` on the connector's host only
-    /// (`specs/3q0n` S6-C7, ADR 2sak).
-    ArmLocalOnly,
-    /// An input hook sent a move while it is not armed; nothing reached the controller
-    /// (`specs/3q0n` S6-C3).
-    NotArmed,
-    /// `Resume` or a row's press at a planned tool-change hold while a row before it stands open,
-    /// or while the change stands for a failure (`specs/3q0n` S7-C16, ADR bnmk).
-    ChangeNotConfirmed,
-    /// The probe pin is already closed before a probing leg; nothing was written (`specs/3q0n`
-    /// S16-C5).
-    ProbeClosed,
-    /// A motion, job or point message for a controller that has settings and Stop only
-    /// (`LinuxCNC`, `specs/3q0n` S10a-C9): "Not for `LinuxCNC` yet", no byte sent.
-    NotForController,
-}
-
-impl ErrorCode {
-    /// Every code, in the order of the golden files `errors/codes*.json`.
-    pub const ALL: [ErrorCode; 26] = [
-        ErrorCode::UnsupportedProtocol,
-        ErrorCode::Malformed,
-        ErrorCode::UnknownType,
-        ErrorCode::FrameTooLarge,
-        ErrorCode::HelloRequired,
-        ErrorCode::PairingRequired,
-        ErrorCode::UnknownJob,
-        ErrorCode::WrongState,
-        ErrorCode::UnexpectedMessage,
-        ErrorCode::Maintenance,
-        ErrorCode::MaintenanceClosed,
-        ErrorCode::InvalidConfig,
-        ErrorCode::OwnerRequired,
-        ErrorCode::UnknownName,
-        ErrorCode::HomeRequired,
-        ErrorCode::NotAvailable,
-        ErrorCode::NotRead,
-        ErrorCode::UnknownTask,
-        ErrorCode::LockedAtConnector,
-        ErrorCode::UnlockLocalOnly,
-        ErrorCode::OutsideTravel,
-        ErrorCode::ArmLocalOnly,
-        ErrorCode::NotArmed,
-        ErrorCode::ChangeNotConfirmed,
-        ErrorCode::ProbeClosed,
-        ErrorCode::NotForController,
-    ];
-}
-
-/// A line of detail under one row of a file source's table.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RowNote {
-    /// The row.
-    pub key: SettingKey,
-    /// The words.
-    pub text: String,
-}
 
 /// One protocol message, one JSON object `{ "type": "<Name>", ... }`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -683,6 +315,29 @@ pub enum Message {
         job_id: Uuid,
         /// The line the owner confirmed.
         line: u32,
+        /// A mill: the work offset the owner confirmed with "Workpiece is set up" (adrs X6);
+        /// the connector refuses when it is no longer the controller's. Absent means none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        workpiece: Option<[Millimetres; 3]>,
+        /// A laser: the machine X and Y the head stood at when the owner confirmed the reference
+        /// point, one point (adrs X4, X11); the connector shifts the job's lines by it and
+        /// refuses when the head has left it. Absent means none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        references: Vec<[Millimetres; 2]>,
+        /// A mill: `measured` after New tool and a finished measurement (adrs X7); absent means
+        /// the same tool, and no question is asked (Frage d3et B).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tool: Option<ToolChoice>,
+    },
+    /// Takes the head's machine X and Y, as the connector read them, as reference point `index`
+    /// (1 or 2) of a job that has not started (owner only, `specs/x0k2-continue-job` criterion 27,
+    /// adrs X15). A second press on the same number replaces the point. The answer is the job's
+    /// `ListEntry.references`; a refusal is an `Error` with the cause in words.
+    SetJobReference {
+        /// The job.
+        job_id: Uuid,
+        /// 1 or 2.
+        index: u8,
     },
     /// Sets or clears "Run next automatically" on a waiting job (its sender, or an owner).
     SetRunNext {

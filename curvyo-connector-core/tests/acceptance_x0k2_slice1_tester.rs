@@ -72,6 +72,8 @@ fn laser_text() -> String {
 /// One operation of tool 1 with passes at 8, 18, 24 and 38.
 fn pocket_map() -> JobMap {
     JobMap {
+        references: None,
+        marks: None,
         operations: vec![MapOperation {
             name: "Pocket 2".into(),
             tool: 1,
@@ -99,12 +101,16 @@ fn entry(
         run_next_by: None,
         map,
         change_plan,
+        run_offset: None,
+        turn: None,
+        references: Default::default(),
         interrupted_at: Some(43),
         stop: Some(StopPoint {
             machine_position: mm([-100.0, -100.0, 0.0]),
             work_offset: mm([0.0; 3]),
             run_from: 1,
             exact: true,
+            length: None,
         }),
     }
 }
@@ -146,7 +152,17 @@ fn msg(m: &mut Machine, message: Message, peer: &Peer) -> Output {
 }
 
 fn continue_at(m: &mut Machine, line: u32) -> Output {
-    msg(m, Message::ContinueJob { job_id: id(), line }, &owner())
+    msg(
+        m,
+        Message::ContinueJob {
+            job_id: id(),
+            line,
+            workpiece: None,
+            references: Vec::new(),
+            tool: None,
+        },
+        &owner(),
+    )
 }
 
 /// The interrupted row as the list shows it.
@@ -298,6 +314,8 @@ fn x0k2_c04_earlier_steps_back_one_pass_and_stops_at_the_first_released_point() 
 #[test]
 fn x0k2_c04_at_an_operation_start_earlier_goes_to_the_previous_operation_of_the_tool() {
     let map = JobMap {
+        references: None,
+        marks: None,
         operations: vec![
             MapOperation {
                 name: "Outline".into(),
@@ -327,6 +345,8 @@ fn x0k2_c04_at_an_operation_start_earlier_goes_to_the_previous_operation_of_the_
 #[test]
 fn x0k2_c05_earlier_never_crosses_a_tool_change() {
     let map = JobMap {
+        references: None,
+        marks: None,
         operations: vec![
             MapOperation {
                 name: "Outline".into(),
@@ -486,6 +506,11 @@ fn x0k2_c09_a_continue_logs_one_line_with_entry_line_and_kind() {
             name: "pocket.gcode".into(),
             line: 18,
             kind: EntryKind::Earlier(1),
+            // Criterion 16 (slice 3): a mill continue records whose word the length rests on.
+            confirmed: curvyo_connector_core::ConfirmLog {
+                tool: Some(curvyo_connector_core::ToolLog::Same),
+                ..curvyo_connector_core::ConfirmLog::default()
+            },
             by: "Laptop".into(),
         }]
     );
@@ -517,6 +542,8 @@ fn x0k2_c10_a_mill_job_without_a_map_has_one_entry_and_is_not_refused() {
 fn x0k2_e01_a_stop_between_the_proposal_and_the_stop_at_a_tool_change_gives_the_cause_and_no_entry()
 {
     let map = JobMap {
+        references: None,
+        marks: None,
         operations: vec![
             MapOperation {
                 name: "Outline".into(),
@@ -650,6 +677,9 @@ fn x0k2_c01_a_member_is_refused_continue_job_at_the_access_check() {
         &Message::ContinueJob {
             job_id: id(),
             line: 24,
+            workpiece: None,
+            references: Vec::new(),
+            tool: None,
         },
     );
     assert_eq!(denied, Err(ErrorCode::OwnerRequired));
@@ -659,7 +689,44 @@ fn x0k2_c01_a_member_is_refused_continue_job_at_the_access_check() {
         &Message::ContinueJob {
             job_id: id(),
             line: 24,
+            workpiece: None,
+            references: Vec::new(),
+            tool: None,
         },
     );
     assert_eq!(owner_ok, Ok(()));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Criterion 24 (virtual GRBL "nothing changed" case, connector half): a laser continue with
+// nothing changed sends the same commands as today's restart from the same line.
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn x0k2_c24_a_laser_continue_with_nothing_changed_sends_todays_restart_commands() {
+    let text = laser_text();
+    let mut continued = machine(entry("sign.gcode", &text, None, None, None), &text, true);
+    let mut restarted = machine(entry("sign.gcode", &text, None, None, None), &text, true);
+    let line = row(&continued)
+        .restart_line
+        .expect("a laser restart line is offered");
+    let now = continue_at(&mut continued, line);
+    let before = msg(
+        &mut restarted,
+        Message::RestartFromLine { job_id: id(), line },
+        &owner(),
+    );
+    assert!(errors(&now).is_empty(), "{:?}", now.messages);
+    assert!(errors(&before).is_empty(), "{:?}", before.messages);
+    assert!(
+        now.commands
+            .iter()
+            .any(|c| matches!(c, ControllerCommand::StartAt { .. })),
+        "the continue starts the job: {:?}",
+        now.commands
+    );
+    assert_eq!(
+        now.commands, before.commands,
+        "a continue with nothing changed sends today's bytes"
+    );
 }

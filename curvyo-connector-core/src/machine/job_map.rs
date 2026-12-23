@@ -6,7 +6,7 @@ use uuid::Uuid;
 use super::{Machine, Output};
 use crate::job_list::{Entry, Item};
 use crate::job_map::JobMap;
-use crate::message::{ErrorCode, JobMode, State};
+use crate::message::{ErrorCode, State};
 
 impl Machine {
     /// `SubmitJobMap`: the map of the held job or of a job waiting in the list, kept with the job
@@ -16,7 +16,13 @@ impl Machine {
             .held
             .as_ref()
             .filter(|h| self.state == State::Ready && h.job.job_id == job_id)
-            .map(|h| (h.job.mode, h.job.text.lines().count()));
+            .map(|h| {
+                (
+                    crate::assembly::effective_mode(h.job.dialect, h.job.mode),
+                    h.job.text.lines().count(),
+                )
+            });
+        // A job of the plain G-code dialect without a mode is a laser job (`Entry::shape`).
         let listed = || {
             self.list
                 .get(job_id)
@@ -40,11 +46,11 @@ impl Machine {
             }
             return;
         };
-        if mode != Some(JobMode::Spindle) || !map.fits(lines) {
+        if !map.fits(lines, mode) {
             Self::error(
                 out,
                 ErrorCode::Malformed,
-                "The map names a line that is no pass of a spindle job.",
+                "The map names a line that is no pass of a spindle job or no mark of a laser job.",
             );
             return;
         }
@@ -69,7 +75,8 @@ impl Machine {
             let id = item.entry.job_id;
             // A map that does not fit the text is dropped with the plan (they belong together).
             let lines = item.text.lines().count();
-            if let Some(map) = item.entry.map.as_ref().filter(|m| m.fits(lines)) {
+            let mode = item.entry.shape().mode;
+            if let Some(map) = item.entry.map.as_ref().filter(|m| m.fits(lines, mode)) {
                 self.job_maps.insert(id, map.clone());
             } else if item.entry.map.is_some() {
                 continue;

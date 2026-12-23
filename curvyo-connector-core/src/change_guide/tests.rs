@@ -378,6 +378,37 @@ fn s7_c6_the_connector_stores_the_length_of_a_sensor_change_from_the_contact() {
 }
 
 #[test]
+fn x0k2_a_continued_guide_measures_a_later_change_against_the_stored_reference() {
+    // The run before the stop measured against -30 and left a length of 0; the continued job
+    // has no reference run of its own (`specs/x0k2-continue-job` adrs X7).
+    let plan = ChangePlan {
+        safe_z: Mm(SAFE),
+        changes: vec![sensor(2, false, 40)],
+    };
+    let mut g = Guide::with_length(plan, tl(-30.0, 0.0));
+    assert_eq!(g.length(), Some(tl(-30.0, 0.0)));
+    g.step(GuideEvent::HoldReached { line: 40 });
+    confirm_all(&mut g, &[Row::SpindleOff, Row::ToolIn]);
+    g.confirm(Row::Measure, "o").unwrap();
+    g.step(GuideEvent::Probe([0.0, 0.0, -27.5]));
+    let actions = g.step(GuideEvent::HoldReached { line: 50 });
+    assert_eq!(
+        actions,
+        [
+            GuideAction::Send("G43.1 Z2.5".into()),
+            GuideAction::ReadOffsets
+        ]
+    );
+    assert_eq!(
+        g.length(),
+        Some(tl(-30.0, 2.5)),
+        "kept after the change ends"
+    );
+    g.end();
+    assert_eq!(g.length(), Some(tl(-30.0, 2.5)));
+}
+
+#[test]
 fn s7_c6_a_sensor_change_without_a_measured_reference_is_refused() {
     let mut g = guide(vec![sensor(2, false, 40)]);
     g.step(GuideEvent::HoldReached { line: 40 });
@@ -451,4 +482,11 @@ fn s7_c20_a_plan_fits_only_when_every_hold_is_an_m0_line() {
     text.push_str("M0\nG0 X1\n");
     assert!(plan.fits(&text));
     assert!(!plan.fits("G0 X0\n"));
+}
+
+fn tl(reference: f64, offset: f64) -> crate::job_list::ToolLength {
+    crate::job_list::ToolLength {
+        reference_z: Mm(reference),
+        offset: Mm(offset),
+    }
 }

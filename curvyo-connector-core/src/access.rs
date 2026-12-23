@@ -69,6 +69,7 @@ fn kind(message: &Message) -> Kind {
         Message::MoveJob { .. }
         | Message::RestartFromLine { .. }
         | Message::ContinueJob { .. }
+        | Message::SetJobReference { .. }
         | Message::AddServiceTask { .. }
         | Message::EditServiceTask { .. }
         | Message::RemoveServiceTask { .. } => Kind::OwnerList,
@@ -305,6 +306,16 @@ mod tests {
                 Message::ContinueJob {
                     job_id: id,
                     line: 12,
+                    workpiece: None,
+                    references: Vec::new(),
+                    tool: None,
+                },
+            ),
+            (
+                "SetJobReference",
+                Message::SetJobReference {
+                    job_id: id,
+                    index: 1,
                 },
             ),
             (
@@ -416,6 +427,7 @@ mod tests {
             "RemoveJob: Maintenance Maintenance PairingRequired yes yes PairingRequired yes",
             "RestartFromLine: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
             "ContinueJob: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
+            "SetJobReference: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
             "SetRunNext: Maintenance Maintenance PairingRequired yes yes PairingRequired yes",
             "LockSettings: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",
             "UnlockSettings: Maintenance Maintenance PairingRequired OwnerRequired yes PairingRequired yes",

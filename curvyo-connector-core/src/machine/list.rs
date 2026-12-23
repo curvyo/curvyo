@@ -1,6 +1,7 @@
 //! How the job machine keeps the job list: arrival while a job is held, the list messages, the
 //! chain (`specs/0132`).
 
+use crate::millimetres::Millimetres;
 use uuid::Uuid;
 
 use super::{BUSY_WORDS, Event, Held, Machine, Output, Peer, People};
@@ -37,7 +38,9 @@ impl EntryKind {
 }
 
 /// What a list change leaves for `admin.log` (`specs/0132` L6).
-#[derive(Debug, Clone, PartialEq, Eq)]
+// A value built once per press and read once by the journal: boxing a variant would only add a hop.
+#[allow(clippy::large_enum_variant)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum ListLog {
     /// An owner removed a job another client sent.
     Removed {
@@ -72,6 +75,23 @@ pub enum ListLog {
         line: u32,
         /// The proposed entry, or how many steps earlier.
         kind: EntryKind,
+        /// What the owner confirmed with it (`specs/x0k2-continue-job` criteria 12, 25).
+        confirmed: super::ConfirmLog,
+        /// The owner.
+        by: String,
+    },
+    /// An owner set a reference point by hand (`specs/x0k2-continue-job` criterion 27).
+    JobReference {
+        /// The job.
+        job_id: Uuid,
+        /// Its name.
+        name: String,
+        /// 1 or 2.
+        index: u8,
+        /// The head's machine X and Y.
+        machine: [Millimetres; 2],
+        /// The same place in work coordinates.
+        work: [Millimetres; 2],
         /// The owner.
         by: String,
     },
@@ -96,7 +116,15 @@ impl Machine {
             .as_ref()
             .filter(|_| !matches!(self.state, State::Receiving))
             .filter(|h| self.list.get(h.job.job_id).is_none())
-            .map(|h| entry_of(h).shown(0));
+            .map(|h| {
+                let mut shown = entry_of(h).shown(0);
+                // A job that runs shifted or turned: the app draws the head ring through the
+                // inverse of the map, measured from the offset the job ran with (ux-notes X37).
+                if h.turn.is_some() {
+                    shown.run_offset = h.run_offset;
+                }
+                shown
+            });
         let mut waiting = self.list.shown();
         self.decorate(&mut waiting);
         Message::JobList {
@@ -209,6 +237,9 @@ impl Machine {
                     run_next_by: None,
                     map: None,
                     change_plan: None,
+                    run_offset: None,
+                    turn: None,
+                    references: Default::default(),
                     interrupted_at: None,
                     stop: None,
                     dialect: job.dialect,
@@ -373,6 +404,11 @@ impl Machine {
                 confirmed_by: None,
             },
             from_line: None,
+            run_offset: None,
+            turn: None,
+            references: item.entry.references,
+            sent: None,
+            length: None,
         });
         self.set(State::Ready, out);
         true
@@ -447,8 +483,17 @@ impl Machine {
     /// Puts back the jobs a restart found (never the current one): nothing starts.
     pub fn restore(&mut self, items: Vec<Item>) {
         self.adopt(&items);
+        self.restored = items
+            .iter()
+            .filter(|i| i.entry.interrupted_at.is_some())
+            .map(|i| i.entry.job_id)
+            .collect();
         for item in items {
             self.list.push(item);
+        }
+        if self.no_home() {
+            // The points were set in a frame this process has not seen.
+            self.drop_hand_points();
         }
         self.plan_all();
         self.last_list = Some(self.job_list());
@@ -492,5 +537,8 @@ pub(super) fn entry_of(held: &Held) -> Entry {
         stop: None,
         dialect: held.job.dialect,
         mode: held.job.mode,
+        run_offset: held.run_offset,
+        turn: held.turn,
+        references: held.references,
     }
 }

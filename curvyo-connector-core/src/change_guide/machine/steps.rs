@@ -3,6 +3,8 @@
 use super::events::{GuideAction, GuideEvent};
 use super::{Current, Failure, Guide, POSITION_TOL, Row, RowState, TLO_TOL, short};
 use crate::change_guide::plan::MeasureKind;
+use crate::job_list::ToolLength;
+use crate::millimetres::Millimetres;
 
 impl Guide {
     /// Applies one event and returns what the connector does.
@@ -157,6 +159,10 @@ impl Guide {
             return Vec::new();
         };
         self.sent = Some(offset);
+        self.length = self.z_ref.map(|reference| ToolLength {
+            reference_z: Millimetres(reference),
+            offset: Millimetres(offset),
+        });
         vec![
             GuideAction::Send(format!("G43.1 Z{}", short(offset))),
             GuideAction::ReadOffsets,

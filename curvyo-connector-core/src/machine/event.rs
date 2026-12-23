@@ -269,6 +269,12 @@ pub enum Event {
         /// The table read after it.
         points: PointsTable,
     },
+    /// A point row was written (the line that went out): a work Z in it is the proof a new tool's
+    /// Z needs since the stop (`specs/x0k2-continue-job` adrs X7).
+    PointWritten {
+        /// The line that went out.
+        line: String,
+    },
     /// A Zero X Y or Zero Z was refused before any line went out (no `$G` answer, "Active
     /// system not known"): the status carries the sentence (`specs/3q0n` S4c-C16).
     ZeroRefused(String),

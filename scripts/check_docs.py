@@ -6,6 +6,7 @@ and the constants table of the security document against the code (ADR rz9m deci
 the repository root; exits 1 on any finding."""
 
 import re
+import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -97,6 +98,35 @@ def broken_links() -> list[str]:
                     path = target.split("#", 1)[0]
                     if path and not (md.parent / path).exists():
                         problems.append(f"{md}:{number}: link target {target} does not exist")
+    return problems
+
+
+# `specs/cac8` slice 3 (ADR qhxy, ADR 5wxg): the machine database's address is named only where the pin is
+# kept and where the update runs, and no vendor-file (LightBurn device, Fusion) name is committed.
+DATABASE_ADDRESS = "github.com/curvyo/" + "machine-database"
+ADDRESS_HOMES = ("scripts/", "docs/", "specs/", "curvyo-connector-core/machine-database/")
+VENDOR_FILE = re.compile(r"\.(lbdev|lbzip|f3d|f3z)$", re.IGNORECASE)
+
+
+def tracked_files(root: Path = ROOT) -> list[str]:
+    out = subprocess.run(["git", "ls-files"], cwd=root, capture_output=True, text=True, check=True)
+    return out.stdout.splitlines()
+
+
+def machine_database_rules(files: list[str], root: Path = ROOT) -> list[str]:
+    """The database address stays out of code, workflows and settings; no vendor file name is tracked."""
+    problems = []
+    for name in files:
+        if VENDOR_FILE.search(name):
+            problems.append(f"{name}: a vendor device or Fusion file must not be committed")
+        if name.startswith(ADDRESS_HOMES) or not (root / name).is_file():
+            continue
+        try:
+            text = (root / name).read_text(encoding="utf-8")
+        except (UnicodeDecodeError, OSError):
+            continue
+        if DATABASE_ADDRESS in text:
+            problems.append(f"{name}: names the machine database's address; only the PIN and the update script do")
     return problems
 
 
@@ -211,6 +241,7 @@ def main() -> int:
         + broken_links()
         + security_constants()
         + security_headings()
+        + machine_database_rules(tracked_files())
     )
     for finding in findings:
         print(finding)

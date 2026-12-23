@@ -74,6 +74,8 @@ fn job() -> Job {
     Job {
         text,
         map: JobMap {
+            references: None,
+            marks: None,
             operations: vec![
                 MapOperation {
                     name: "Pocket".into(),
@@ -124,12 +126,16 @@ fn item(job: &Job, acked: u32) -> Item {
             run_next_by: None,
             map: Some(job.map.clone()),
             change_plan: Some(job.plan.clone()),
+            run_offset: None,
+            turn: None,
+            references: Default::default(),
             interrupted_at: Some(acked),
             stop: Some(StopPoint {
                 machine_position: Some([-40.0, -20.0, -3.0].map(Millimetres)),
                 work_offset: Some([0.0; 3].map(Millimetres)),
                 run_from: 1,
                 exact: true,
+                length: None,
             }),
         },
         text: Arc::from(text.as_str()),
@@ -184,6 +190,9 @@ fn an_earlier_pass_of_the_tool_after_a_probed_change_runs_on_the_virtual_grbl() 
     bench.app(Message::ContinueJob {
         job_id: id(),
         line: drill[0],
+        workpiece: None,
+        references: Vec::new(),
+        tool: None,
     });
     assert_eq!(bench.state(), State::Running);
     assert!(bench.run_until(|b| matches!(b.state(), State::Done { .. }), 9_000));

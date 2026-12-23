@@ -360,6 +360,7 @@ jobs:
           python3 -I scripts/test_check_docs.py
           python3 -I scripts/check_docs.py
           python3 -I scripts/test_check_release_blockers.py
+          python3 -I scripts/test_update_machine_database.py
 
       # One `cargo fmt` per package: `--all` hands every source file of the
       # workspace to a single rustfmt call, which exceeds the Windows command
@@ -417,6 +418,22 @@ jobs:
             | jq -c '[.packages[].name | select(endswith("-core") or . == "curvyo-editor-wasm")] + ["vectrace"]')
           echo "Discovered: $crates"
           echo "crates=$crates" >> "$GITHUB_OUTPUT"
+
+  # `specs/cac8` slice 3 (ADR 5wxg): the vendored machine database equals the release `PIN` names,
+  # byte for byte, with its generated companions. Runs on pull requests and in the nightly run; it
+  # needs the network, so it is not part of the local gate.
+  machine-database-pin:
+    name: machine database pin
+    runs-on: ubuntu-latest
+    # The job loads the release's own `scripts/machines.py` (after its hash is checked against `PIN`).
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: The copy equals the pinned release
+        run: python3 -I scripts/update_machine_database.py --check
 
   # ADR 0011 §4 and §6 (note of 2026-11-03, ADR 0031): the server may reach the client's code
   # only through the two sealing crates, and no document type may reach them. Normal and build

@@ -1368,7 +1368,8 @@ fn p22_crate_forbids_unsafe_code() {
 }
 
 // P22: the crate depends only on the permitted crates (the spec lists serde, serde_json, sha2
-// and uuid; thiserror is also a dependency, see the report).
+// and uuid; thiserror is also a dependency, see the report; `toml` reads the machine database entries,
+// `specs/cac8` slice 3, MIT OR Apache-2.0, already locked through `curvyo-library-core`).
 #[test]
 fn p22_dependencies_are_limited_to_the_permitted_set() {
     let manifest =
@@ -1388,7 +1389,7 @@ fn p22_dependencies_are_limited_to_the_permitted_set() {
     }
     for name in &names {
         assert!(
-            ["serde", "serde_json", "sha2", "uuid", "thiserror"].contains(&name.as_str()),
+            ["serde", "serde_json", "sha2", "uuid", "thiserror", "toml"].contains(&name.as_str()),
             "unexpected dependency {name}"
         );
     }

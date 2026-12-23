@@ -24,6 +24,12 @@ fn interrupted(cause: Option<&str>, approximate: bool) -> ListEntry {
         restart_cause: cause.map(str::to_owned),
         line_approximate: approximate,
         entry_points: Vec::new(),
+        offset_change: Vec::new(),
+        reference: None,
+        run_offset: None,
+        turn: None,
+        references: Default::default(),
+        tool_need: None,
     }
 }
 

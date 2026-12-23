@@ -68,7 +68,16 @@ impl Machine {
             Message::RestartFromLine { job_id, line } => {
                 self.restart_from_line(job_id, line, peer, out);
             }
-            Message::ContinueJob { job_id, line } => self.continue_job(job_id, line, peer, out),
+            Message::SetJobReference { job_id, index } => {
+                self.set_job_reference(job_id, index, peer, out);
+            }
+            Message::ContinueJob {
+                job_id,
+                line,
+                workpiece,
+                references,
+                tool,
+            } => self.continue_confirmed(job_id, line, (workpiece, references, tool), peer, out),
             Message::Resume { .. }
                 if self.state == State::Paused
                     && !self.stop_pending

@@ -103,15 +103,23 @@ impl Machine {
         let Some(run) = self.focus.as_mut().and_then(|f| f.probe.take()) else {
             return;
         };
+        // A leg that did not touch ends the measurement it belonged to: what it had is gone and
+        // it starts again (criterion 19; S7-C17).
+        if !matches!(run.result, Some(ProbeResult::Contact(_))) {
+            self.forget_measure();
+        }
         let words = |text: String| Message::Probed {
             contact: None,
             text: Some(text),
         };
         let message = match run.result {
-            Some(ProbeResult::Contact(at)) => Message::Probed {
-                contact: Some(at),
-                text: None,
-            },
+            Some(ProbeResult::Contact(at)) => {
+                self.note_contact(at);
+                Message::Probed {
+                    contact: Some(at),
+                    text: None,
+                }
+            }
             Some(
                 ProbeResult::NoContact { text: detail }
                 | ProbeResult::Failed { detail }

@@ -18,17 +18,23 @@ mod list;
 mod move_path;
 mod on_message;
 mod probe;
+mod references;
 mod restart;
+mod restart_run;
 mod settings_read;
 mod settings_write;
 mod status;
 mod store;
+mod tool;
+mod workpiece;
 mod zero;
 
 pub use confirm::{Confirmation, Confirms, Peer, People, StartRule};
 pub use event::{ControllerCommand, Event};
 pub use hook_arm::HookDisarmCause;
 pub use list::{EntryKind, ListLog};
+pub use tool::ToolLog;
+pub use workpiece::{ConfirmLog, PairLog, PointSource, ReferenceLog};
 
 use std::time::Duration;
 
@@ -36,12 +42,13 @@ use uuid::Uuid;
 
 use crate::assembly::{Assembly, Job, JobShape};
 pub(crate) use crate::count::count;
-use crate::job_list::JobList;
+use crate::job_list::{JobList, ToolLength};
 use crate::jog::TravelBox;
 use crate::message::{
     Dialect, ErrorCode, JobKind, JobMode, Message, Progress, RejectReason, State,
 };
 use crate::millimetres::Millimetres;
+use crate::turn::Rigid;
 use entry_plan::Plan;
 use focus::FocusRun;
 use frame::FrameRun;
@@ -102,6 +109,17 @@ struct Held {
     people: People,
     /// A restart from a line: the line it began at.
     from_line: Option<u32>,
+    /// The work offset's X and Y when the job first started (`specs/x0k2-continue-job` X11).
+    run_offset: Option<[Millimetres; 2]>,
+    /// How the workpiece moved, when a continue shifted the job's lines.
+    turn: Option<Rigid>,
+    /// The two reference points set by hand before the first Start (adrs X15).
+    references: crate::job_list::HandPoints,
+    /// The job as it is streamed when a continue shifted its lines; `job` stays the text the
+    /// owner sent, which the list stores.
+    sent: Option<workpiece::Moved>,
+    /// The sensor length a continue wrote at its Start (`specs/x0k2-continue-job` adrs X7).
+    length: Option<crate::job_list::ToolLength>,
 }
 
 /// The state of one connector and the one job it holds.
@@ -179,6 +197,9 @@ pub struct Machine {
     breaks: u64,
     /// Entries a Stop interrupted, with the break count then (`specs/0118` adrs R4, Frage 390 C).
     unbroken: Vec<(Uuid, u64)>,
+    /// Interrupted entries `restore` brought back whose position the first machine position after
+    /// the connect still has to prove (`specs/x0k2-continue-job` adrs X8).
+    restored: Vec<Uuid>,
     /// The job holds at a tool change's `M0`: its comment (`specs/0161` 99, adrs CN41).
     change_hold: Option<String>,
     /// The input hook's arm (ADR 2sak): who armed it and its idle clock; never persisted.
@@ -192,6 +213,10 @@ pub struct Machine {
     guide: Option<crate::change_guide::Guide>,
     /// Where the last change ended, from the guide that ended it (S9-C19).
     stopped_at: Option<crate::change_guide::StopRecord>,
+    /// The reference Z and offset of the last guide that ended, until the next one begins.
+    ended_length: Option<ToolLength>,
+    /// The Z write or contact since the last stop (adrs X7).
+    measure: tool::Measure,
 }
 
 /// Controller states in which no job may start (`specs/0127` G4): the door, check mode, sleep.
@@ -241,12 +266,15 @@ impl Machine {
             entering: false,
             breaks: 0,
             unbroken: Vec::new(),
+            restored: Vec::new(),
             change_hold: None,
             hook_arm: None,
             change_plans: std::collections::BTreeMap::new(),
             job_maps: std::collections::BTreeMap::new(),
             guide: None,
             stopped_at: None,
+            ended_length: None,
+            measure: tool::Measure::default(),
         }
     }
 
@@ -291,16 +319,19 @@ impl Machine {
         self.state
     }
 
-    /// The assembled job, from `Ready` until it is replaced or discarded.
+    /// The assembled job as it is streamed (shifted lines included), from `Ready` until it is replaced or discarded.
     #[must_use]
     pub fn held_job(&self) -> Option<&Job> {
-        self.held.as_ref().map(|h| &h.job)
+        self.held
+            .as_ref()
+            .map(|h| h.sent.as_ref().map_or(&h.job, |m| &m.job))
     }
 
     /// Applies one event.
     pub fn handle(&mut self, event: Event) -> Output {
         let mut out = Output::default();
         if self.before_line(&event, &mut out) {
+            self.sync_measure();
             self.announce_list(&mut out);
             return out;
         }
@@ -328,6 +359,7 @@ impl Machine {
             }
             other => self.on_controller(other, &mut out),
         }
+        self.sync_measure();
         self.announce_list(&mut out);
         out
     }

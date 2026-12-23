@@ -6,6 +6,7 @@
 use super::plan::{ChangePlan, PlannedChange};
 use super::rows::{Actor, Row};
 use super::view::{Failure, GuideView, RowState, RowView};
+use crate::job_list::ToolLength;
 
 mod changer;
 mod events;
@@ -39,6 +40,9 @@ pub struct Guide {
     z_ref: Option<f64>,
     contact: Option<[f64; 3]>,
     sent: Option<f64>,
+    /// The reference Z and the last `G43.1` value a sensor change wrote; kept after the change
+    /// ends, so an interruption stores it (`specs/x0k2-continue-job` adrs X5).
+    length: Option<ToolLength>,
     zero_is_reference: bool,
     spindle_on: Option<bool>,
     probe_pin: Option<bool>,
@@ -58,6 +62,7 @@ impl Guide {
             z_ref: None,
             contact: None,
             sent: None,
+            length: None,
             zero_is_reference: false,
             spindle_on: None,
             probe_pin: None,
@@ -66,6 +71,23 @@ impl Guide {
             failure: None,
             stopped: None,
         }
+    }
+
+    /// A guide for `plan` that knows the sensor's reference Z of the run before it, so a change
+    /// later in a continued job measures against it (`specs/x0k2-continue-job` adrs X7).
+    #[must_use]
+    pub fn with_length(plan: ChangePlan, length: ToolLength) -> Self {
+        Self {
+            z_ref: Some(length.reference_z.0),
+            length: Some(length),
+            ..Self::new(plan)
+        }
+    }
+
+    /// The sensor's reference Z and the last offset written, when a sensor change measured one.
+    #[must_use]
+    pub fn length(&self) -> Option<ToolLength> {
+        self.length
     }
 
     /// Whether `line` is a hold of the plan.

@@ -13,7 +13,11 @@ use crate::modal::{self, Modal, Scope};
 use crate::restart;
 
 /// The cause when a change lies between the restart line and the line the controller reached.
-const STOPPED_AT_CHANGE: &str = "Stopped at a tool change";
+pub(super) const STOPPED_AT_CHANGE: &str = "Stopped at a tool change";
+
+/// The cause when a mill entry on a machine that cannot home has no rapid before it to give the
+/// retract height (`specs/x0k2-continue-job` criterion 21, adrs X8).
+pub(super) const RETRACT_UNKNOWN: &str = "Retract height unknown";
 
 /// How many pass starts of the operation the controller is in are released, newest first: the
 /// answer travels in one frame (`MAX_FRAME_BYTES`), so thousands of passes must not all go out.
@@ -49,6 +53,11 @@ pub(super) struct Plan {
     after_change: bool,
     /// Why no point is released, in words.
     pub(super) cause: Option<String>,
+    /// A laser job: the work XY of the start of its first burning move (adrs X11).
+    pub(super) reference: Option<[f64; 2]>,
+    /// The interruption lies inside a tool change: the Tool step opens by itself, and the points
+    /// of a measured new tool replace the missing ones (adrs X7).
+    pub(super) stopped_at_change: bool,
 }
 
 /// What a mill job's entries are computed from.
@@ -56,6 +65,11 @@ pub(super) struct Source<'a> {
     pub(super) map: Option<&'a JobMap>,
     pub(super) change: Option<&'a ChangePlan>,
     pub(super) mill: bool,
+    /// A Z write or a contact came since the stop: a new tool was measured (adrs X7).
+    pub(super) measured: bool,
+    /// The machine cannot home: a mill entry retracts in work coordinates to the highest Z of the
+    /// rapids before it, so a point without one is not released (adrs X8).
+    pub(super) work_retract: bool,
 }
 
 impl Plan {
@@ -69,10 +83,38 @@ impl Plan {
         }
         let job_id = item.entry.job_id;
         let mapped = match (source.mill, source.map) {
-            (true, Some(map)) => from_map(job_id, &item.text, (ceiling, acked), map, source.change),
+            (true, Some(map)) => from_map(job_id, &item.text, (ceiling, acked), map, source),
             _ => None,
         };
-        Some(mapped.unwrap_or_else(|| ceiling_only(job_id, &item.text, ceiling)))
+        let mut plan = mapped.unwrap_or_else(|| ceiling_only(job_id, &item.text, ceiling));
+        if !source.mill {
+            plan.reference = modal::first_burn(&item.text);
+        } else if source.work_retract {
+            plan.require_retract();
+        }
+        Some(plan)
+    }
+
+    /// Keeps the points that have a retract height; none left gives [`RETRACT_UNKNOWN`] (a stop at
+    /// a tool change keeps its own cause). The proposal stays the first point: a point later in the
+    /// text has every rapid an earlier one has.
+    fn require_retract(&mut self) {
+        self.points.retain(|p| p.modal.rapid_z.is_some());
+        match self.points.first() {
+            Some(first) => self.line = first.line,
+            None if self.cause.is_none() => self.cause = Some(RETRACT_UNKNOWN.to_owned()),
+            None => {}
+        }
+    }
+
+    /// The work X and Y a laser job's reference marker stands at for an entry at `line`: the start
+    /// of its first burning move, else (nothing burns, or the text cannot be followed) the
+    /// entry's own place (Proposal, adrs X11).
+    pub(super) fn reference_point(&self, line: u32) -> Option<[f64; 2]> {
+        self.reference.or_else(|| {
+            let [x, y, _] = self.point(line)?.1.modal.position;
+            Some([x?, y?])
+        })
     }
 
     /// The point at `line`, with its place in the list (0 is the proposed one).
@@ -112,6 +154,8 @@ fn ceiling_only(job_id: Uuid, text: &str, ceiling: u32) -> Plan {
             }],
             after_change: false,
             cause: None,
+            reference: None,
+            stopped_at_change: false,
         },
         Err(e) => Plan {
             job_id,
@@ -119,6 +163,8 @@ fn ceiling_only(job_id: Uuid, text: &str, ceiling: u32) -> Plan {
             points: Vec::new(),
             after_change: false,
             cause: Some(e.text(ceiling)),
+            reference: None,
+            stopped_at_change: false,
         },
     }
 }
@@ -176,21 +222,29 @@ fn from_map(
     text: &str,
     (ceiling, acked): (u32, u32),
     map: &JobMap,
-    change: Option<&ChangePlan>,
+    source: &Source<'_>,
 ) -> Option<Plan> {
     let current = map.operation_at(ceiling)?;
-    let zones = change_zones(text, map, change);
-    if zones
+    let zones = change_zones(text, map, source.change);
+    let stopped = zones
         .iter()
-        .any(|&(first, last)| first <= acked && last >= ceiling)
-    {
-        return Some(Plan {
+        .find(|&&(first, last)| first <= acked && last >= ceiling);
+    if let Some(&(_, last)) = stopped {
+        // A rebuild that fails keeps the stop at the change: never the ceiling before it, which
+        // would release tool 1's code for whatever tool is in the spindle (adrs X7).
+        let after = source
+            .measured
+            .then(|| after_new_tool(job_id, text, map, last))
+            .flatten();
+        return Some(after.unwrap_or(Plan {
             job_id,
             line: ceiling,
             points: Vec::new(),
             after_change: false,
             cause: Some(STOPPED_AT_CHANGE.to_owned()),
-        });
+            reference: None,
+            stopped_at_change: true,
+        }));
     }
     let (points, after_change) = released_points(text, (ceiling, acked), (map, current), &zones);
     let line = points.first()?.line;
@@ -200,6 +254,43 @@ fn from_map(
         points,
         after_change,
         cause: None,
+        reference: None,
+        stopped_at_change: false,
+    })
+}
+
+/// A measured new tool after a stop inside the change that ends at `last`: the first pass of the
+/// run that follows it is the one point released (adrs X7); `None` when the map names no
+/// operation after the change or the rebuild cannot give its place.
+fn after_new_tool(job_id: Uuid, text: &str, map: &JobMap, last: u32) -> Option<Plan> {
+    let op = map
+        .operations
+        .iter()
+        .find(|o| o.passes.first().is_some_and(|&l| l > last))?;
+    let line = *op.passes.first()?;
+    // invariant: `before_each` returns one result per requested line.
+    let modal = modal::before_each(text, &[line], Scope::PassStart)
+        .into_iter()
+        .next()?
+        .ok()?;
+    modal.position[2]?;
+    let point = Point {
+        line,
+        modal,
+        label: Some(Label {
+            operation: op.name.clone(),
+            pass: 1,
+            passes: u32::try_from(op.passes.len()).unwrap_or(u32::MAX),
+        }),
+    };
+    Some(Plan {
+        job_id,
+        line,
+        points: vec![point],
+        after_change: true,
+        cause: None,
+        reference: None,
+        stopped_at_change: true,
     })
 }
 
