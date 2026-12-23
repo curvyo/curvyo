@@ -4,8 +4,15 @@
 //! The probe is the handshake of a current member and no more: `Hello` with a cursor past any
 //! record, the `Proof`, one `Ping`. [`ProbeFrame`] has exactly those three variants, so the probe
 //! cannot encode a `Keyring`, `Push`, `Snapshot` or claim frame, and a room is only ever created by
-//! such a keyring frame. Sans-I/O: the caller opens the socket (after `check_encrypted`), sends the
-//! bytes that come out and feeds what arrives.
+//! such a keyring frame.
+//!
+//! The probe speaks protocol 5 in subset mode (`Hello{5, since_seq: u64::MAX}`): the relay sends
+//! the keyring and `Welcome` only, in an untagged and a tagged room alike, and the room's genesis
+//! entry must equal the one this device stores. A relay older than protocol 5 refuses that
+//! `Hello` before its `Challenge`; the probe then asks the caller for a new socket and says
+//! `Hello` in protocol 3. No refusal is ever taken as the same cloud: only the genesis is
+//! (architect review 1 of c2, must 2). Sans-I/O: the caller opens the socket (after
+//! `check_encrypted`), sends the bytes that come out and feeds what arrives.
 
 use curvyo_crypto_core::IdentityKeys;
 use curvyo_crypto_core::keyring::{Entry, EntryHash, decode_log};
@@ -13,9 +20,9 @@ use curvyo_crypto_core::keyring::{Entry, EntryHash, decode_log};
 use crate::frame::{ClientFrame, RefusalReason, RelayFrame, RoomId};
 use crate::relay::relay_proof_message;
 
-/// The protocol the probe names in its `Hello`: its three frames are protocol 3's, which every
-/// relay since `0096` admits, so it needs no fallback from protocol 4 (plan task A6, Proposal).
-pub const PROBE_PROTOCOL_VERSION: u16 = 3;
+/// The protocol the probe names when a relay refused protocol 5 before its `Challenge`: its three
+/// frames are protocol 3's, which every relay since `0096` admits (plan task A6, Proposal).
+pub const PROBE_FALLBACK_PROTOCOL: u16 = 3;
 
 /// What a probe sends: the only three frames it can build (no `Keyring`, `Push`, `Snapshot` or
 /// claim frame exists here).
@@ -53,13 +60,25 @@ pub enum ProbeError {
     NoGenesis,
 }
 
+/// Where the probe's handshake stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    /// `Hello` sent, no `Challenge` yet.
+    Hello,
+    /// The relay refused protocol 5 before its `Challenge`: the caller opens a new socket.
+    Restart,
+    Challenged,
+    Welcomed,
+}
+
 /// One room probe against one server.
 pub struct RoomProbe {
     room: RoomId,
     identity: IdentityKeys,
     genesis: EntryHash,
-    challenged: bool,
-    welcomed: bool,
+    /// The protocol of the next `Hello`: 5, or 3 after a refusal before the `Challenge`.
+    protocol: u16,
+    step: Step,
     matched: bool,
     verdict: Option<ProbeVerdict>,
 }
@@ -84,8 +103,8 @@ impl RoomProbe {
             room,
             identity,
             genesis,
-            challenged: false,
-            welcomed: false,
+            protocol: crate::frame::PROTOCOL_VERSION,
+            step: Step::Hello,
             matched: false,
             verdict: None,
         })
@@ -94,7 +113,7 @@ impl RoomProbe {
     fn encode(&self, frame: ProbeFrame) -> Vec<u8> {
         match frame {
             ProbeFrame::Hello => ClientFrame::Hello {
-                protocol: PROBE_PROTOCOL_VERSION,
+                protocol: self.protocol,
                 room: self.room,
                 since_seq: u64::MAX,
                 identity: self.identity.identity().member,
@@ -121,24 +140,24 @@ impl RoomProbe {
             return Vec::new();
         };
         match frame {
-            RelayFrame::Challenge { nonce } if !self.challenged => {
-                self.challenged = true;
+            RelayFrame::Challenge { nonce } if matches!(self.step, Step::Hello | Step::Restart) => {
+                self.step = Step::Challenged;
                 let signature = self.identity.sign(&relay_proof_message(self.room, &nonce));
                 vec![
                     self.encode(ProbeFrame::Proof(signature)),
                     self.encode(ProbeFrame::Ping),
                 ]
             }
-            RelayFrame::Welcome { .. } if self.challenged => {
-                self.welcomed = true;
+            RelayFrame::Welcome { .. } if self.step == Step::Challenged => {
+                self.step = Step::Welcomed;
                 Vec::new()
             }
-            RelayFrame::Keyring { entry } if self.welcomed => {
+            RelayFrame::Keyring { entry } if self.step == Step::Welcomed => {
                 let hash = Entry::decode(&entry).ok().and_then(|e| e.try_hash().ok());
                 self.matched |= hash == Some(self.genesis);
                 Vec::new()
             }
-            RelayFrame::Pong if self.welcomed => {
+            RelayFrame::Pong if self.step == Step::Welcomed => {
                 self.verdict = Some(if self.matched {
                     ProbeVerdict::SameCloud
                 } else {
@@ -146,11 +165,19 @@ impl RoomProbe {
                 });
                 Vec::new()
             }
+            RelayFrame::Refused {
+                reason: RefusalReason::Protocol,
+            } if self.step == Step::Hello && self.protocol > PROBE_FALLBACK_PROTOCOL => {
+                // A relay older than protocol 5: the same probe in protocol 3 on a new socket.
+                self.protocol = PROBE_FALLBACK_PROTOCOL;
+                self.step = Step::Restart;
+                Vec::new()
+            }
             RelayFrame::Refused { reason } => {
                 self.verdict = Some(match reason {
                     RefusalReason::NotAMember => ProbeVerdict::NotHeld,
                     RefusalReason::Removed => ProbeVerdict::Removed,
-                    RefusalReason::Protocol => ProbeVerdict::NotCurvyo,
+                    RefusalReason::Protocol if !self.challenged() => ProbeVerdict::NotCurvyo,
                     _ => ProbeVerdict::Unanswered,
                 });
                 Vec::new()
@@ -159,10 +186,28 @@ impl RoomProbe {
         }
     }
 
-    /// The socket closed or did not open.
+    /// Whether the caller must open a new socket and send [`first_frame`](Self::first_frame)
+    /// again (a relay older than protocol 5 refused the first `Hello`); `true` once.
+    pub fn take_restart(&mut self) -> bool {
+        if self.step == Step::Restart {
+            self.step = Step::Hello;
+            return true;
+        }
+        false
+    }
+
+    fn challenged(&self) -> bool {
+        matches!(self.step, Step::Challenged | Step::Welcomed)
+    }
+
+    /// The socket closed or did not open. A close that follows a refusal of protocol 5 decides
+    /// nothing: the caller opens a new socket.
     pub fn closed(&mut self) {
+        if self.step == Step::Restart {
+            return;
+        }
         if self.verdict.is_none() {
-            self.verdict = Some(if self.challenged {
+            self.verdict = Some(if self.challenged() {
                 ProbeVerdict::Unanswered
             } else {
                 ProbeVerdict::NotCurvyo
@@ -272,7 +317,7 @@ mod tests {
         assert_eq!(
             (protocol, room, since_seq, who),
             (
-                PROBE_PROTOCOL_VERSION,
+                crate::frame::PROTOCOL_VERSION,
                 ROOM,
                 u64::MAX,
                 identity().identity().member
@@ -357,7 +402,23 @@ mod tests {
         );
         assert_eq!(
             run(&[refused(RefusalReason::Protocol)], false),
+            None,
+            "protocol 5 refused before the challenge: asked again in 3"
+        );
+        assert_eq!(
+            run(
+                &[
+                    refused(RefusalReason::Protocol),
+                    refused(RefusalReason::Protocol)
+                ],
+                false
+            ),
             Some(ProbeVerdict::NotCurvyo)
+        );
+        assert_eq!(
+            run(&[challenge(), refused(RefusalReason::Protocol)], false),
+            Some(ProbeVerdict::Unanswered),
+            "a refusal after the challenge is no evidence of the room"
         );
         assert_eq!(run(&[], true), Some(ProbeVerdict::NotCurvyo));
         assert_eq!(run(&[challenge()], true), Some(ProbeVerdict::Unanswered));
@@ -380,5 +441,68 @@ mod tests {
             Err(ProbeError::NoGenesis)
         ));
         assert!(RoomProbe::new(ROOM, identity(), b"junk").is_err());
+    }
+
+    /// Architect review 1 of c2, must 2: a server that answers `Challenge` and then refuses
+    /// `protocol` never makes the same cloud, in either protocol; a relay older than 5 is asked
+    /// again in protocol 3 on a new socket and still has to show the genesis.
+    #[test]
+    fn a_refusal_is_never_the_same_cloud_and_an_older_relay_is_asked_in_3() {
+        let (log, held) = log();
+        let mut hostile = RoomProbe::new(ROOM, identity(), &log).unwrap();
+        hostile.receive(&challenge());
+        hostile.receive(
+            &RelayFrame::Refused {
+                reason: RefusalReason::Protocol,
+            }
+            .encode(),
+        );
+        hostile.closed();
+        assert_ne!(hostile.verdict(), Some(ProbeVerdict::SameCloud));
+
+        let mut probe = RoomProbe::new(ROOM, identity(), &log).unwrap();
+        probe.receive(
+            &RelayFrame::Refused {
+                reason: RefusalReason::Protocol,
+            }
+            .encode(),
+        );
+        probe.closed();
+        assert!(probe.take_restart());
+        assert!(!probe.take_restart(), "once");
+        assert_eq!(probe.verdict(), None);
+        let ClientFrame::Hello { protocol, .. } =
+            ClientFrame::decode(&probe.first_frame()).unwrap()
+        else {
+            panic!("not a Hello");
+        };
+        assert_eq!(protocol, PROBE_FALLBACK_PROTOCOL);
+        probe.receive(&challenge());
+        probe.receive(
+            &RelayFrame::Refused {
+                reason: RefusalReason::Protocol,
+            }
+            .encode(),
+        );
+        assert_eq!(probe.verdict(), Some(ProbeVerdict::Unanswered));
+        // The same older relay showing the genesis: the same cloud.
+        let mut probe = RoomProbe::new(ROOM, identity(), &log).unwrap();
+        probe.receive(
+            &RelayFrame::Refused {
+                reason: RefusalReason::Protocol,
+            }
+            .encode(),
+        );
+        assert!(probe.take_restart());
+        probe.receive(&challenge());
+        probe.receive(&welcome());
+        probe.receive(
+            &RelayFrame::Keyring {
+                entry: held.encode().unwrap(),
+            }
+            .encode(),
+        );
+        probe.receive(&RelayFrame::Pong.encode());
+        assert_eq!(probe.verdict(), Some(ProbeVerdict::SameCloud));
     }
 }

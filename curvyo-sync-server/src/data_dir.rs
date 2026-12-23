@@ -10,13 +10,14 @@ use crate::store::{TEMP_SUFFIX, io_err, replace, room_from_hex};
 
 /// The marker file: `format = <n>`.
 pub const MARKER: &str = "curvyo-data.toml";
-/// The format this binary reads and writes: 3 (ADR rz9m decision 1 and notes 2026-12-13 and
-/// 2026-12-14). Format 1 is the relay's layout before the cloud and the first cloud slices; 2
-/// declares `tombstones/` and `accounts/accounts.json` (the instance settings); 3 declares the
-/// accounts inside that file, `accounts/sessions.json` and `accounts/audit.log`, the directory
-/// `accounts/` with mode `0700` and the three files with mode `0600`, each created at its first
-/// write.
-pub const DATA_FORMAT: u32 = 3;
+/// The format this binary reads and writes: 4 (ADR rz9m decision 1 and notes 2026-12-13,
+/// 2026-12-14 and 2026-12-22). Format 1 is the relay's layout before the cloud and the first
+/// cloud slices; 2 declares `tombstones/` and `accounts/accounts.json` (the instance settings); 3
+/// declares the accounts inside that file, `accounts/sessions.json` and `accounts/audit.log`, the
+/// directory `accounts/` with mode `0700` and the three files with mode `0600`; 4 declares the
+/// log record kinds 2 and 3 (tagged) and a room's `snapshots/`, `staged/` and `blobs/`. Each is
+/// created at its first write.
+pub const DATA_FORMAT: u32 = 4;
 /// The lock file; the lock is held while the server runs.
 pub const LOCK: &str = "lock";
 
@@ -28,9 +29,9 @@ pub enum Opened {
     /// Rooms or backups of a relay from before the marker: opened as is, the marker and the lock
     /// file added and nothing else written (criterion 14).
     AsIs,
-    /// Marked format 1 or 2: migrated to 3 under the lock. The migration rewrites, copies and
-    /// adds nothing; it writes the marker, and only it (ADR rz9m note 2026-12-14). One write
-    /// serves 1 and 2, because the steps between write nothing else.
+    /// Marked format 1, 2 or 3: migrated to 4 under the lock. The migration rewrites, copies and
+    /// adds nothing; it writes the marker, and only it (ADR rz9m notes 2026-12-14 and
+    /// 2026-12-22). One write serves 1, 2 and 3, because the steps between write nothing else.
     Migrated {
         /// The format the marker named.
         from: u32,
@@ -96,7 +97,7 @@ impl DataDir {
         }
         let opened = match read_marker(root)? {
             Some(format) if format > DATA_FORMAT => return Err(DataDirError::Newer(format)),
-            Some(from @ (1 | 2)) => {
+            Some(from @ (1..=3)) => {
                 replace(root, MARKER, format!("format = {DATA_FORMAT}\n").as_bytes())?;
                 Opened::Migrated { from }
             }
@@ -159,7 +160,7 @@ mod tests {
         let data = DataDir::open(&dir.path().join("data")).unwrap();
         assert_eq!(data.opened, Opened::New);
         let marker = fs::read_to_string(dir.path().join("data").join(MARKER)).unwrap();
-        assert_eq!(marker, "format = 3\n");
+        assert_eq!(marker, "format = 4\n");
         drop(data);
         assert_eq!(
             DataDir::open(&dir.path().join("data")).unwrap().opened,
@@ -188,15 +189,15 @@ mod tests {
     #[test]
     fn a_newer_format_is_refused() {
         let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join(MARKER), "format = 4\n").unwrap();
+        fs::write(dir.path().join(MARKER), "format = 5\n").unwrap();
         let error = DataDir::open(dir.path()).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "this data directory was written by a newer Curvyo cloud (format 4)"
+            "this data directory was written by a newer Curvyo cloud (format 5)"
         );
         assert_eq!(
             fs::read_to_string(dir.path().join(MARKER)).unwrap(),
-            "format = 4\n"
+            "format = 5\n"
         );
         assert!(
             !dir.path().join(LOCK).exists(),
@@ -211,12 +212,12 @@ mod tests {
         }
     }
 
-    /// ADR rz9m note 2026-12-14 (plan task B1.0): format 1 and format 2 migrate to 3 by writing
-    /// the marker, nothing else; the next open finds it current, and nothing is created for the
-    /// files of format 3 (each is created at its first write).
+    /// ADR rz9m notes 2026-12-14 and 2026-12-22: formats 1, 2 and 3 migrate to 4 by writing the
+    /// marker, nothing else; the next open finds it current, and nothing is created for the
+    /// files of formats 3 and 4 (each is created at its first write).
     #[test]
-    fn formats_1_and_2_are_migrated_by_their_marker_alone() {
-        for from in [1_u32, 2] {
+    fn formats_1_to_3_are_migrated_by_their_marker_alone() {
+        for from in [1_u32, 2, 3] {
             let dir = tempfile::tempdir().unwrap();
             fs::write(dir.path().join(MARKER), format!("format = {from}\n")).unwrap();
             fs::create_dir(dir.path().join("ef".repeat(16))).unwrap();
@@ -225,7 +226,7 @@ mod tests {
             drop(data);
             assert_eq!(
                 fs::read_to_string(dir.path().join(MARKER)).unwrap(),
-                "format = 3\n"
+                "format = 4\n"
             );
             let mut names: Vec<String> = fs::read_dir(dir.path())
                 .unwrap()
@@ -244,10 +245,10 @@ mod tests {
         }
     }
 
-    /// A marker above 3 is refused before anything is written, the lock file included.
+    /// A marker above 4 is refused before anything is written, the lock file included.
     #[test]
-    fn a_marker_above_three_is_refused_before_anything_is_written() {
-        for newer in [4_u32, 99] {
+    fn a_marker_above_four_is_refused_before_anything_is_written() {
+        for newer in [5_u32, 99] {
             let dir = tempfile::tempdir().unwrap();
             fs::write(dir.path().join(MARKER), format!("format = {newer}\n")).unwrap();
             assert!(matches!(

@@ -2,8 +2,11 @@
 
 use curvyo_crypto_core::{BackupId, MemberId};
 
-use super::codec::{Reader, slot, tag};
-use super::{ClientFrame, FrameError, LinkKind, PairCloseReason, RecordKind, RoomId, TicketBytes};
+use super::codec::{Reader, count, flag, slot, tag, tagged_kind, tagged_kind_from};
+use super::{
+    BLOB_GET_MAX, ClientFrame, FETCH_TAGS_MAX, FrameError, LinkKind, PairCloseReason, RecordKind,
+    RoomId, StreamTag, TicketBytes,
+};
 
 impl ClientFrame {
     /// The message bytes.
@@ -123,8 +126,71 @@ impl ClientFrame {
                 out.push(tag::BACKUP_LINK);
                 out.extend_from_slice(signature);
             }
+            Self::TaggedPush { .. }
+            | Self::TaggedSnapshotPart { .. }
+            | Self::Fetch { .. }
+            | Self::BlobPut { .. }
+            | Self::BlobGet { .. } => self.encode_tagged(&mut out),
         }
         out
+    }
+
+    /// The frames of protocol 5 (ADR 17n3 note 2026-12-22).
+    fn encode_tagged(&self, out: &mut Vec<u8>) {
+        match self {
+            Self::TaggedPush {
+                client_id,
+                kind,
+                tag: stream,
+                envelope,
+            } => {
+                out.push(tag::TAGGED_PUSH);
+                out.extend_from_slice(&client_id.to_le_bytes());
+                out.push(tagged_kind(*kind));
+                out.extend_from_slice(stream);
+                out.extend_from_slice(envelope);
+            }
+            Self::TaggedSnapshotPart {
+                tag: stream,
+                covers_seq,
+                index,
+                last,
+                envelope,
+            } => {
+                out.push(tag::TAGGED_SNAPSHOT_PART);
+                out.extend_from_slice(stream);
+                out.extend_from_slice(&covers_seq.to_le_bytes());
+                out.extend_from_slice(&index.to_le_bytes());
+                out.push(u8::from(*last));
+                out.extend_from_slice(envelope);
+            }
+            Self::Fetch { streams } => {
+                out.push(tag::FETCH);
+                out.extend_from_slice(&wire_count(streams.len()).to_le_bytes());
+                for (stream, since_seq) in streams {
+                    out.extend_from_slice(stream);
+                    out.extend_from_slice(&since_seq.to_le_bytes());
+                }
+            }
+            Self::BlobPut {
+                client_id,
+                tag: stream,
+                envelope,
+            } => {
+                out.push(tag::BLOB_PUT);
+                out.extend_from_slice(&client_id.to_le_bytes());
+                out.extend_from_slice(stream);
+                out.extend_from_slice(envelope);
+            }
+            Self::BlobGet { tags } => {
+                out.push(tag::BLOB_GET);
+                out.extend_from_slice(&wire_count(tags.len()).to_le_bytes());
+                for stream in tags {
+                    out.extend_from_slice(stream);
+                }
+            }
+            _ => {}
+        }
     }
 
     /// Reads one message.
@@ -217,9 +283,69 @@ impl ClientFrame {
             tag::BACKUP_LINK => Self::BackupLink {
                 signature: reader.array()?,
             },
+            t @ (tag::TAGGED_PUSH
+            | tag::TAGGED_SNAPSHOT_PART
+            | tag::FETCH
+            | tag::BLOB_PUT
+            | tag::BLOB_GET) => Self::decode_tagged(t, &mut reader)?,
             _ => return Err(FrameError::Malformed),
         };
         reader.finish()?;
         Ok(frame)
     }
+
+    /// Reads the body of a frame of protocol 5 after its tag `t`.
+    fn decode_tagged(t: u8, reader: &mut Reader<'_>) -> Result<Self, FrameError> {
+        Ok(match t {
+            tag::TAGGED_PUSH => {
+                let client_id = reader.u64()?;
+                let kind = tagged_kind_from(reader.u8()?)?;
+                let stream: StreamTag = reader.array()?;
+                // The zero tag is the untagged part, which `Push` carries.
+                if kind == RecordKind::Snapshot || stream == StreamTag::default() {
+                    return Err(FrameError::Malformed);
+                }
+                Self::TaggedPush {
+                    client_id,
+                    kind,
+                    tag: stream,
+                    envelope: reader.rest_nonempty()?,
+                }
+            }
+            tag::TAGGED_SNAPSHOT_PART => Self::TaggedSnapshotPart {
+                tag: reader.array()?,
+                covers_seq: reader.u64()?,
+                index: reader.u32()?,
+                last: flag(reader.u8()?)?,
+                envelope: reader.rest_nonempty()?,
+            },
+            tag::FETCH => {
+                let n = count(reader.u16()?, FETCH_TAGS_MAX)?;
+                let mut streams = Vec::with_capacity(n);
+                for _ in 0..n {
+                    streams.push((reader.array()?, reader.u64()?));
+                }
+                Self::Fetch { streams }
+            }
+            tag::BLOB_PUT => Self::BlobPut {
+                client_id: reader.u64()?,
+                tag: reader.array()?,
+                envelope: reader.rest_nonempty()?,
+            },
+            tag::BLOB_GET => {
+                let n = count(reader.u16()?, BLOB_GET_MAX)?;
+                let mut tags = Vec::with_capacity(n);
+                for _ in 0..n {
+                    tags.push(reader.array()?);
+                }
+                Self::BlobGet { tags }
+            }
+            _ => return Err(FrameError::Malformed),
+        })
+    }
+}
+
+/// A list's length as its `count u16` field; the senders keep it within the frame's maximum.
+fn wire_count(len: usize) -> u16 {
+    u16::try_from(len).unwrap_or(u16::MAX)
 }

@@ -30,6 +30,11 @@ pub(in crate::frame) mod tag {
     pub(in crate::frame) const LINK: u8 = 0x13;
     pub(in crate::frame) const DEVICE_GROUP: u8 = 0x14;
     pub(in crate::frame) const BACKUP_LINK: u8 = 0x15;
+    pub(in crate::frame) const TAGGED_PUSH: u8 = 0x16;
+    pub(in crate::frame) const TAGGED_SNAPSHOT_PART: u8 = 0x17;
+    pub(in crate::frame) const FETCH: u8 = 0x18;
+    pub(in crate::frame) const BLOB_PUT: u8 = 0x19;
+    pub(in crate::frame) const BLOB_GET: u8 = 0x1a;
     pub(in crate::frame) const CHALLENGE: u8 = 0x81;
     pub(in crate::frame) const WELCOME: u8 = 0x82;
     pub(in crate::frame) const RELAY_KEYRING: u8 = 0x83;
@@ -49,6 +54,9 @@ pub(in crate::frame) mod tag {
     pub(in crate::frame) const USAGE: u8 = 0x91;
     pub(in crate::frame) const LINK_DONE: u8 = 0x92;
     pub(in crate::frame) const GRACE: u8 = 0x93;
+    pub(in crate::frame) const TAGGED_RECORD: u8 = 0x94;
+    pub(in crate::frame) const BLOB: u8 = 0x95;
+    pub(in crate::frame) const BLOB_STORED: u8 = 0x96;
 }
 
 impl RecordKind {
@@ -67,6 +75,45 @@ impl RecordKind {
             3 => Ok(Self::Snapshot),
             _ => Err(FrameError::Malformed),
         }
+    }
+}
+
+/// The kind byte of the tagged frames (protocol 5): 0 update, 1 asset, 2 snapshot, as the
+/// server's `log` kinds count; the older frames keep their own numbering.
+pub(in crate::frame) fn tagged_kind(kind: RecordKind) -> u8 {
+    match kind {
+        RecordKind::Update => 0,
+        RecordKind::Asset => 1,
+        RecordKind::Snapshot => 2,
+    }
+}
+
+/// A tagged frame's kind byte.
+pub(in crate::frame) fn tagged_kind_from(byte: u8) -> Result<RecordKind, FrameError> {
+    match byte {
+        0 => Ok(RecordKind::Update),
+        1 => Ok(RecordKind::Asset),
+        2 => Ok(RecordKind::Snapshot),
+        _ => Err(FrameError::Malformed),
+    }
+}
+
+/// A flag byte: 0 or 1.
+pub(in crate::frame) fn flag(byte: u8) -> Result<bool, FrameError> {
+    match byte {
+        0 => Ok(false),
+        1 => Ok(true),
+        _ => Err(FrameError::Malformed),
+    }
+}
+
+/// A `count u16` field read from the wire, within `1..=max`.
+pub(in crate::frame) fn count(value: u16, max: usize) -> Result<usize, FrameError> {
+    let value = usize::from(value);
+    if (1..=max).contains(&value) {
+        Ok(value)
+    } else {
+        Err(FrameError::Malformed)
     }
 }
 
@@ -160,6 +207,7 @@ impl NackReason {
             Self::Rate => 1,
             Self::Store => 2,
             Self::Full => 3,
+            Self::Tagged => 4,
         }
     }
 
@@ -168,6 +216,7 @@ impl NackReason {
             1 => Ok(Self::Rate),
             2 => Ok(Self::Store),
             3 => Ok(Self::Full),
+            4 => Ok(Self::Tagged),
             _ => Err(FrameError::Malformed),
         }
     }

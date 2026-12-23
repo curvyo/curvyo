@@ -682,6 +682,8 @@ fn a_restored_relay_continues_the_sequence() {
         keyring: Vec::new(),
         snapshot: None,
         records: Vec::new(),
+        streams: Vec::new(),
+        blobs: Vec::new(),
     };
     assert_eq!(
         Relay::restore_index(vec![empty]).err(),

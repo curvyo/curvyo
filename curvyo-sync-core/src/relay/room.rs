@@ -1,19 +1,26 @@
-//! One room's stored state and rules (ADR 0031 decisions 5, 6a, 10): the gapless record
-//! sequence, the keyring sent before any record, removal closing connections, and snapshot
-//! replace and prune. The records and snapshot parts are an index (ADR 1zr0 decision 6).
+//! One room's stored state with the rules that keep it whole (ADR 0031 decisions 5, 6a, 10).
+//!
+//! The record sequence is gapless; the keyring goes out before any record; a removal closes the
+//! removed member's connections; a snapshot replaces the older one, pruning what it covers. The
+//! records and snapshot parts are an index (ADR 1zr0 decision 6). A push is stored by
+//! `crate::relay::room_push`, the tagged streams of protocol 5 are `crate::relay::room_streams`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use curvyo_crypto_core::keyring::{Entry, Keyring};
 use curvyo_crypto_core::{EnvelopeHeader, EnvelopeKind, MemberId};
 
-use super::bodies::{RoomIndex, StoredRecord};
+use super::bodies::{RoomIndex, StreamTag};
 use super::quota::Allowance;
 use super::records::Records;
 use super::room_snapshot::Part;
+use super::room_streams::View;
 use super::snapshot::Snapshots;
+use super::streams::Streams;
 use super::{RelayOutput, RestoreError, StoreOp};
-use crate::frame::{ClientFrame, ConnectionId, RecordKind, RefusalReason, RelayFrame, RoomId};
+use crate::frame::{
+    ClientFrame, ConnectionId, PROTOCOL_VERSION, RefusalReason, RelayFrame, RoomId,
+};
 
 /// What a room did with an admitted connection's frame.
 pub(super) enum Handled {
@@ -24,16 +31,23 @@ pub(super) enum Handled {
     Full,
 }
 
-/// One room: its keyring, the index of its log after the newest snapshot, and its admitted
+/// One room: its keyring, the index of its live log and its snapshots, and its admitted
 /// connections.
 pub struct RoomLog {
     pub(super) room: RoomId,
     entries: Vec<(Entry, Vec<u8>)>,
     keyring: Keyring,
     pub(super) head_seq: u64,
+    /// The untagged part's snapshots.
     pub(super) snapshots: Snapshots,
+    /// The tagged streams' snapshots and the blobs.
+    pub(super) streams: Streams,
     pub(super) records: Records,
-    online: BTreeMap<ConnectionId, MemberId>,
+    pub(super) online: BTreeMap<ConnectionId, MemberId>,
+    pub(super) views: BTreeMap<ConnectionId, View>,
+    /// Whether the store holds a tagged record, snapshot or blob: the room refuses protocol 1 to
+    /// 4 (criterion 41). Once tagged, always tagged.
+    pub(super) tagged: bool,
 }
 
 impl RoomLog {
@@ -44,22 +58,26 @@ impl RoomLog {
             keyring,
             head_seq: 0,
             snapshots: Snapshots::default(),
+            streams: Streams::default(),
             records: Records::new(),
             online: BTreeMap::new(),
+            views: BTreeMap::new(),
+            tagged: false,
         }
     }
 
     /// A room from the server's startup scan: the index only, the envelopes stay on disk.
     pub(super) fn restore_index(index: RoomIndex) -> Result<Self, RestoreError> {
         let snapshots = Snapshots::from_index(index.snapshot);
+        let streams = Streams::from_index(index.streams, index.blobs);
         let records = Records::from_index(index.records);
-        Self::rebuild(index.room, index.keyring, snapshots, records)
+        Self::rebuild(index.room, index.keyring, (snapshots, streams), records)
     }
 
     fn rebuild(
         room: RoomId,
         keyring: Vec<Vec<u8>>,
-        snapshots: Snapshots,
+        (snapshots, streams): (Snapshots, Streams),
         records: Records,
     ) -> Result<Self, RestoreError> {
         let mut entries = Vec::with_capacity(keyring.len());
@@ -72,15 +90,26 @@ impl RoomLog {
         if replayed.document_id() != room.document_id() {
             return Err(RestoreError::DamagedKeyring);
         }
-        let head_seq = records.head(snapshots.covers())?;
+        let newest_cover = snapshots.covers().max(streams.newest_cover());
+        let head_seq = records.head(newest_cover, |tag| {
+            if *tag == StreamTag::default() {
+                snapshots.covers()
+            } else {
+                streams.covers(tag)
+            }
+        })?;
+        let tagged = records.any_tagged() || streams.holds_any();
         Ok(Self {
             room,
             entries,
             keyring: replayed,
             head_seq,
             snapshots,
+            streams,
             records,
             online: BTreeMap::new(),
+            views: BTreeMap::new(),
+            tagged,
         })
     }
 
@@ -96,9 +125,10 @@ impl RoomLog {
         &self.keyring
     }
 
-    /// The bytes the room stores: its keyring entries, its live record envelopes and its current
-    /// snapshot's parts (ADR 17n3 decision 6; not the files' framing, not staged parts). The
-    /// quotas, `Usage` and the admin socket's room size are this number.
+    /// The bytes the room stores: its keyring entries, its live record envelopes, its current
+    /// snapshots' parts (untagged and tagged) and its blobs (ADR 17n3 decision 6 and note
+    /// 2026-12-22; not the files' framing, not staged parts). The quotas, `Usage` and the admin
+    /// socket's room size are this number.
     #[must_use]
     pub fn stored_bytes(&self) -> super::Bytes {
         super::Bytes(self.used())
@@ -107,7 +137,14 @@ impl RoomLog {
     /// [`Self::stored_bytes`] as the relay's own arithmetic uses it.
     pub(super) fn used(&self) -> u64 {
         let entries: u64 = self.entries.iter().map(|(_, b)| b.len() as u64).sum();
-        entries + self.records.bytes() + self.snapshots.bytes()
+        entries + self.records.bytes() + self.snapshots.bytes() + self.streams.bytes()
+    }
+
+    /// Whether the room is in tagged mode: its store holds a tagged record, a tagged snapshot or
+    /// a blob (ADR 17n3 note 2026-12-22).
+    #[must_use]
+    pub fn is_tagged(&self) -> bool {
+        self.tagged
     }
 
     /// The newest record sequence.
@@ -116,7 +153,7 @@ impl RoomLog {
         self.head_seq
     }
 
-    /// The sequence the stored snapshot covers, 0 without one.
+    /// The sequence the stored untagged snapshot covers, 0 without one.
     #[must_use]
     pub fn snapshot_seq(&self) -> u64 {
         self.snapshots.covers()
@@ -131,6 +168,7 @@ impl RoomLog {
     /// failed store write).
     pub(super) fn take_online(&mut self, old: Self) {
         self.online = old.online;
+        self.views = old.views;
     }
 
     /// The member an admitted connection proved to be.
@@ -158,15 +196,18 @@ impl RoomLog {
             keyring: self.entries.iter().map(|(_, b)| b.clone()).collect(),
             snapshot: self.snapshots.index(),
             records: self.records.index(),
+            streams: self.streams.index(),
+            blobs: self.streams.blob_index(),
         }
     }
 
-    /// Admits a connection: `Welcome`, every keyring entry, then the snapshot (for a cursor of
-    /// 0 or one before it) and the records after the cursor, then the peers.
+    /// Admits a connection: `Welcome`, every keyring entry, then (all mode) the snapshots after
+    /// the cursor and the records after it, then the peers. A protocol 5 `Hello` with the cursor
+    /// `u64::MAX` is subset mode: no snapshot and no record until it fetches.
     pub(super) fn admit(
         &mut self,
         connection: ConnectionId,
-        member: MemberId,
+        (member, protocol): (MemberId, u16),
         since_seq: u64,
         out: &mut Vec<RelayOutput>,
     ) {
@@ -177,8 +218,17 @@ impl RoomLog {
             connection,
         }));
         self.send_keyring(connection, out);
-        self.records
-            .catch_up(self.room, &self.snapshots, connection, since_seq, out);
+        let subset = protocol >= PROTOCOL_VERSION && since_seq == u64::MAX;
+        if !subset {
+            self.catch_up_all(connection, since_seq, out);
+        }
+        self.views.insert(
+            connection,
+            View {
+                protocol,
+                fetched: subset.then(BTreeSet::new),
+            },
+        );
         for (&other, &other_member) in &self.online {
             out.push(send(RelayFrame::Peer {
                 connection: other,
@@ -211,7 +261,9 @@ impl RoomLog {
     pub(super) fn leave(&mut self, connection: ConnectionId, out: &mut Vec<RelayOutput>) {
         let mut ops = Vec::new();
         self.snapshots.forget(self.room, connection, &mut ops);
+        self.streams.forget(self.room, connection, &mut ops);
         out.extend(ops.into_iter().map(RelayOutput::Store));
+        self.views.remove(&connection);
         if self.online.remove(&connection).is_none() {
             return;
         }
@@ -244,7 +296,13 @@ impl RoomLog {
                 client_id,
                 kind,
                 envelope,
-            } => self.on_push(connection, client_id, kind, envelope, out)?,
+            } => self.on_push(
+                connection,
+                client_id,
+                (kind, StreamTag::default()),
+                envelope,
+                out,
+            )?,
             ClientFrame::Snapshot {
                 covers_seq,
                 envelope,
@@ -261,7 +319,13 @@ impl RoomLog {
                     last,
                     envelope,
                 };
-                return self.on_snapshot_part(connection, part, allowance, out);
+                return self.on_snapshot_part(
+                    connection,
+                    StreamTag::default(),
+                    part,
+                    allowance,
+                    out,
+                );
             }
             ClientFrame::Awareness { envelope } => {
                 self.check_envelope(&envelope, EnvelopeKind::Presence)?;
@@ -278,6 +342,13 @@ impl RoomLog {
                 connection,
                 frame: RelayFrame::Pong,
             }),
+            ClientFrame::TaggedPush { .. }
+            | ClientFrame::TaggedSnapshotPart { .. }
+            | ClientFrame::Fetch { .. }
+            | ClientFrame::BlobPut { .. }
+            | ClientFrame::BlobGet { .. } => {
+                return self.handle_tagged(connection, frame, allowance, out);
+            }
             ClientFrame::Hello { .. }
             | ClientFrame::Proof { .. }
             | ClientFrame::PairOpen
@@ -297,46 +368,6 @@ impl RoomLog {
             }
         }
         Ok(Handled::Done)
-    }
-
-    /// Stores a pushed update or asset under the next sequence, acknowledges it to the sender
-    /// and relays it to the others.
-    fn on_push(
-        &mut self,
-        connection: ConnectionId,
-        client_id: u64,
-        kind: RecordKind,
-        envelope: Vec<u8>,
-        out: &mut Vec<RelayOutput>,
-    ) -> Result<(), RefusalReason> {
-        let expected = match kind {
-            RecordKind::Update => EnvelopeKind::Update,
-            RecordKind::Asset => EnvelopeKind::Asset,
-            RecordKind::Snapshot => return Err(RefusalReason::Protocol),
-        };
-        self.check_envelope(&envelope, expected)?;
-        self.head_seq += 1;
-        let seq = self.head_seq;
-        out.push(RelayOutput::Store(StoreOp::Record {
-            room: self.room,
-            record: StoredRecord {
-                seq,
-                kind,
-                envelope: envelope.clone(),
-            },
-        }));
-        out.push(RelayOutput::Send {
-            connection,
-            frame: RelayFrame::Ack { client_id, seq },
-        });
-        self.records.push(seq, kind, &envelope);
-        let frame = RelayFrame::Record {
-            seq,
-            kind,
-            envelope,
-        };
-        self.broadcast(Some(connection), &frame, out);
-        Ok(())
     }
 
     /// Appends an entry the replay accepts, stores it, relays it to every admitted connection
@@ -395,7 +426,7 @@ impl RoomLog {
     }
 
     /// Closes every admitted connection whose member the keyring no longer lists.
-    fn close_removed(&mut self, out: &mut Vec<RelayOutput>) {
+    pub(super) fn close_removed(&mut self, out: &mut Vec<RelayOutput>) {
         let removed: Vec<ConnectionId> = self
             .online
             .iter()

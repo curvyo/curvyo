@@ -1285,3 +1285,61 @@ fn old_rooms_keep_counting_and_replace_links_undoes_a_start_over() {
     rig.relay.replace_links(before.clone());
     assert_eq!(rig.relay.links(), &before);
 }
+
+/// Architect review 1 of c2, must 1: protocol 4 (every app of a1 to c1b) is the cloud's first
+/// protocol; with a `Ticket` on a login cloud, or after `DeviceGroup`, its `Hello` is admitted to an
+/// untagged room as before protocol 5 existed, and refused `protocol` only in a tagged room, after
+/// its `Proof`.
+#[test]
+fn protocol_4_with_a_ticket_or_a_device_group_is_admitted_to_an_untagged_room() {
+    let welcomed = |out: &[RelayOutput], conn| {
+        sends(out, conn)
+            .iter()
+            .any(|f| matches!(f, RelayFrame::Welcome { .. }))
+    };
+    let mut rig = Rig::new(required_for(&[A]));
+    let (founder, _) = rig.enter(Some(A), 1, ROOM, NOW);
+    let conn = rig.connect(Some(A));
+    let out = rig.handshake(conn, &device(1), ROOM, 4, NOW);
+    assert!(welcomed(&out, conn), "{out:?}");
+
+    let mut open = Rig::new(open_for(&[A]));
+    open.enter_named(1, ROOM, OTHER, NOW);
+    let named = open.connect_named(OTHER);
+    let out = open.handshake(named, &device(1), ROOM, 4, NOW);
+    assert!(welcomed(&out, named), "{out:?}");
+
+    // The room becomes tagged: a protocol 4 `Hello` is challenged, then refused after its proof.
+    rig.at(
+        founder,
+        &ClientFrame::TaggedPush {
+            client_id: 1,
+            kind: curvyo_sync_core::RecordKind::Update,
+            tag: [7; 16],
+            envelope: update(ROOM, 40),
+        },
+        NOW,
+    );
+    let late = rig.connect(Some(A));
+    let hello = rig.at(
+        late,
+        &ClientFrame::Hello {
+            protocol: 4,
+            room: ROOM,
+            since_seq: 0,
+            identity: device(1).identity().member,
+        },
+        NOW,
+    );
+    assert!(matches!(
+        sends(&hello, late).first(),
+        Some(RelayFrame::Challenge { .. })
+    ));
+    let late = rig.connect(Some(A));
+    let out = rig.handshake(late, &device(1), ROOM, 4, NOW);
+    assert_eq!(
+        sends(&out, late),
+        vec![refused(RefusalReason::Protocol)],
+        "{out:?}"
+    );
+}

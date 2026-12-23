@@ -1,15 +1,16 @@
 //! Reads one room of the relay's store back (criteria 20, 38): the keyring and the index of the
-//! snapshot and the log, never an envelope; at startup with ends cut short by a crash truncated
-//! and temporary files removed.
+//! snapshots, the blobs and the log, never an envelope; at startup with ends cut short by a crash
+//! truncated and temporary files removed.
 
 use std::fs::{self, OpenOptions};
 use std::path::Path;
 
-use curvyo_sync_core::{RoomId, RoomIndex, SnapshotIndex};
+use curvyo_sync_core::{RoomId, RoomIndex, SnapshotIndex, StreamTag};
 
 use crate::room_files::{KEYRING, LOG, RoomFiles, decode_keyring, walk_log};
 use crate::snapshot_file::{self, SNAPSHOT};
 use crate::store::{StoreError, TEMP_SUFFIX, io_err, read_or_empty};
+use crate::stream_files;
 
 /// Truncates `path` to `len` bytes when a crash left a cut-short end after it.
 fn truncate_to(path: &Path, len: u64) -> Result<(), StoreError> {
@@ -41,6 +42,7 @@ pub(crate) fn scan_room(
         }
     }
     snapshot_file::drop_staged(dir)?;
+    stream_files::clean(dir)?;
     let found = read_room(dir, room)?;
     let (keyring_len, log_len) = found
         .as_ref()
@@ -66,20 +68,31 @@ pub(crate) fn read_room(
         return Ok(None);
     }
     let snapshot = snapshot_file::read_index(dir)?;
-    let covers = snapshot.as_ref().map_or(0, |(seq, _)| *seq);
+    let tagged = stream_files::read(dir)?;
     let (walked, log_len) = walk_log(&dir.join(LOG), u64::MAX)?;
     let mut files = RoomFiles {
         keyring_len,
         log_len,
+        snapshot,
+        streams: tagged.streams.into_iter().collect(),
+        blobs: tagged.blobs.iter().copied().collect(),
         ..RoomFiles::default()
     };
     let mut records = Vec::new();
-    // A crash between the snapshot's rename and the log's prune leaves covered records behind;
-    // they stay in the file (the next prune drops them) but leave the index.
-    for found in walked.into_iter().filter(|w| w.entry.seq > covers) {
+    // A record its own stream's snapshot covers is dead: a crash between a snapshot's rename and
+    // the log's prune, or a tagged room's records waiting for compaction, leave such records in
+    // the file (the next prune or compaction drops them); they leave the index.
+    for found in walked {
+        if found.entry.seq <= files.covers(&found.entry.tag) {
+            continue;
+        }
         files.records.insert(found.entry.seq, found.place);
+        if found.entry.tag != StreamTag::default() {
+            files.tags.insert(found.entry.seq, found.entry.tag);
+        }
         records.push(found.entry);
     }
+    let snapshot = files.snapshot.clone();
     let index = RoomIndex {
         room,
         keyring,
@@ -88,7 +101,20 @@ pub(crate) fn read_room(
             parts: places.iter().map(|p| p.length).collect(),
         }),
         records,
+        streams: files
+            .streams
+            .iter()
+            .map(|(tag, (covers_seq, places))| {
+                (
+                    *tag,
+                    SnapshotIndex {
+                        covers_seq: *covers_seq,
+                        parts: places.iter().map(|p| p.length).collect(),
+                    },
+                )
+            })
+            .collect(),
+        blobs: tagged.blobs,
     };
-    files.snapshot = snapshot;
     Ok(Some((index, files)))
 }

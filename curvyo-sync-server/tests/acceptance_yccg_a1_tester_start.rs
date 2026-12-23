@@ -318,8 +318,8 @@ fn c14_fixture_opens_as_is_and_every_room_file_stays_byte_identical() {
         .expect("criterion 14: the marker is written");
     let marker = String::from_utf8(marker).unwrap();
     assert!(
-        marker.lines().any(|l| l.trim() == "format = 3"),
-        "criterion 14: the marker says {marker:?}, not format 3 (plan task B1.0 raised it)"
+        marker.lines().any(|l| l.trim() == "format = 4"),
+        "criterion 14: the marker says {marker:?}, not format 4 (plan task B1.0 raised it)"
     );
 }
 
@@ -327,7 +327,7 @@ fn c14_fixture_opens_as_is_and_every_room_file_stays_byte_identical() {
 /// opened, nothing is rewritten and the marker keeps its text.
 #[test]
 fn c14_newer_format_is_refused_and_nothing_changes() {
-    for newer in ["format = 4\n", "format = 99\n"] {
+    for newer in ["format = 5\n", "format = 99\n"] {
         let (_root, data) = fixture_copy();
         std::fs::write(data.join("curvyo-data.toml"), newer).unwrap();
         let before = tree(&data);

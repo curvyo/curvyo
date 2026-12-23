@@ -1,5 +1,6 @@
 //! A room's `snapshot` file and the parts staged beside it in `snapshot.part/` (ADR 0031
-//! decision 11, ADR 0037 decision 7).
+//! decision 11, ADR 0037 decision 7). A tagged stream's `snapshots/<tag hex>` and its staging
+//! `staged/<tag hex>/` have the same formats (`crate::stream_files`).
 //!
 //! - `snapshot` version 2: `"CVYSNAP2"`, `covers_seq: u64`, `count: u32`, then per part `len:
 //!   u32` and the signed envelope; little-endian; replaced by write-temp-then-rename. A version 1
@@ -36,7 +37,7 @@ pub(crate) fn write(
     parts: &[Vec<u8>],
 ) -> Result<Vec<Place>, StoreError> {
     let sources: Vec<Part<'_>> = parts.iter().map(|p| Part::Bytes(p)).collect();
-    write_parts(dir, covers_seq, &sources)
+    write_parts(dir, SNAPSHOT, covers_seq, &sources)
 }
 
 /// One part to write: bytes in hand or a staged file streamed from disk.
@@ -45,8 +46,14 @@ enum Part<'a> {
     File(std::path::PathBuf),
 }
 
-fn write_parts(dir: &Path, covers_seq: u64, parts: &[Part<'_>]) -> Result<Vec<Place>, StoreError> {
-    let temp = dir.join(format!("{SNAPSHOT}{TEMP_SUFFIX}"));
+/// Writes the snapshot file `dir/name` of `parts` (temp file, then rename).
+fn write_parts(
+    dir: &Path,
+    name: &str,
+    covers_seq: u64,
+    parts: &[Part<'_>],
+) -> Result<Vec<Place>, StoreError> {
+    let temp = dir.join(format!("{name}{TEMP_SUFFIX}"));
     let damaged = || StoreError::Damaged(temp.clone());
     let mut out = File::create(&temp).map_err(io_err("create", &temp))?;
     let count = u32::try_from(parts.len()).map_err(|_| damaged())?;
@@ -81,26 +88,35 @@ fn write_parts(dir: &Path, covers_seq: u64, parts: &[Part<'_>]) -> Result<Vec<Pl
     }
     out.sync_all().map_err(io_err("sync", &temp))?;
     drop(out);
-    fs::rename(&temp, dir.join(SNAPSHOT)).map_err(io_err("rename", &temp))?;
+    fs::rename(&temp, dir.join(name)).map_err(io_err("rename", &temp))?;
     sync_dir(dir)?;
     Ok(places)
 }
 
 /// Stages part `index`; part 0 discards earlier staged parts.
 pub(crate) fn stage(dir: &Path, index: u32, envelope: &[u8]) -> Result<(), StoreError> {
-    let staging = dir.join(STAGING);
+    stage_in(&dir.join(STAGING), dir, index, envelope)
+}
+
+/// Stages part `index` in the directory `staging` inside `parent`.
+pub(crate) fn stage_in(
+    staging: &Path,
+    parent: &Path,
+    index: u32,
+    envelope: &[u8],
+) -> Result<(), StoreError> {
     if index == 0 {
-        drop_staged(dir)?;
+        drop_staging(staging, parent)?;
     }
     if !staging.is_dir() {
-        fs::create_dir(&staging).map_err(io_err("create", &staging))?;
-        sync_dir(dir)?;
+        fs::create_dir(staging).map_err(io_err("create", staging))?;
+        sync_dir(parent)?;
     }
     let path = staging.join(format!("{index:08}"));
     let mut file = File::create(&path).map_err(io_err("create", &path))?;
     file.write_all(envelope).map_err(io_err("write", &path))?;
     file.sync_all().map_err(io_err("sync", &path))?;
-    sync_dir(&staging)
+    sync_dir(staging)
 }
 
 /// Makes the `count` staged parts the snapshot covering `covers_seq`, streaming each staged
@@ -110,22 +126,36 @@ pub(crate) fn commit_staged(
     covers_seq: u64,
     count: u32,
 ) -> Result<Vec<Place>, StoreError> {
-    let staging = dir.join(STAGING);
-    let parts: Vec<Part<'_>> = (0..count)
-        .map(|index| Part::File(staging.join(format!("{index:08}"))))
-        .collect();
-    let places = write_parts(dir, covers_seq, &parts)?;
+    let places = commit_staged_in(&dir.join(STAGING), dir, SNAPSHOT, (covers_seq, count))?;
     drop_staged(dir)?;
     Ok(places)
 }
 
+/// Makes the `count` parts staged in `staging` the snapshot file `dir/name` covering
+/// `covers_seq`; the caller drops the staging.
+pub(crate) fn commit_staged_in(
+    staging: &Path,
+    dir: &Path,
+    name: &str,
+    (covers_seq, count): (u64, u32),
+) -> Result<Vec<Place>, StoreError> {
+    let parts: Vec<Part<'_>> = (0..count)
+        .map(|index| Part::File(staging.join(format!("{index:08}"))))
+        .collect();
+    write_parts(dir, name, covers_seq, &parts)
+}
+
 /// Removes the staged parts, if any.
 pub(crate) fn drop_staged(dir: &Path) -> Result<(), StoreError> {
-    let staging = dir.join(STAGING);
-    match fs::remove_dir_all(&staging) {
-        Ok(()) => sync_dir(dir),
+    drop_staging(&dir.join(STAGING), dir)
+}
+
+/// Removes the staging directory `staging` inside `parent`, if any.
+pub(crate) fn drop_staging(staging: &Path, parent: &Path) -> Result<(), StoreError> {
+    match fs::remove_dir_all(staging) {
+        Ok(()) => sync_dir(parent),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(io_err("remove", &staging)(e)),
+        Err(e) => Err(io_err("remove", staging)(e)),
     }
 }
 
@@ -139,7 +169,12 @@ pub(crate) fn read(dir: &Path) -> Result<Option<Snapshot>, StoreError> {
 /// The sequence the room's snapshot covers and each part's place, read from the lengths without
 /// reading a part; `None` without a snapshot.
 pub(crate) fn read_index(dir: &Path) -> Result<Option<(u64, Vec<Place>)>, StoreError> {
-    let path = dir.join(SNAPSHOT);
+    read_index_at(&dir.join(SNAPSHOT))
+}
+
+/// The index of the snapshot file at `path` (see [`read_index`]).
+pub(crate) fn read_index_at(path: &Path) -> Result<Option<(u64, Vec<Place>)>, StoreError> {
+    let path = path.to_owned();
     let damaged = || StoreError::Damaged(path.clone());
     let file = match File::open(&path) {
         Ok(file) => file,

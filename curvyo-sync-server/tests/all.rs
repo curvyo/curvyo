@@ -85,6 +85,8 @@ mod data_dir_format_1;
 mod delete_socket;
 #[path = "old_space.rs"]
 mod old_space;
+#[path = "pages_demo_c3.rs"]
+mod pages_demo_c3;
 #[path = "pairing_socket.rs"]
 mod pairing_socket;
 #[path = "probe_socket.rs"]

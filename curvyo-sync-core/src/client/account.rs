@@ -55,7 +55,7 @@ impl ClientSession {
             self.ticketed = self.account;
         } else if let Some(room) = self
             .device_group
-            .filter(|_| self.protocol >= crate::frame::PROTOCOL_VERSION)
+            .filter(|_| self.protocol >= crate::frame::PROTOCOL_CLOUD)
         {
             self.send(&ClientFrame::DeviceGroup { room });
             self.grouped = Some(room);

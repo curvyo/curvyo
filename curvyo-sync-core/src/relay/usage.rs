@@ -1,17 +1,23 @@
 //! The relay's quota decisions and the `Usage` frames (ADR 17n3 decision 6, criterion 11): what
-//! a push or a snapshot may add, and what each connection is told of its room's use.
+//! a push, a blob or a snapshot may add, and what each connection is told of its room's use.
 
 use super::quota::{Allowance, Bytes, Quotas, UsageSent};
 use super::{Relay, RelayOutput, Stage};
-use crate::frame::{ConnectionId, NackReason, RelayFrame, RoomId};
+use crate::frame::{ClientFrame, ConnectionId, NackReason, RelayFrame, RoomId};
 use crate::time::Millis;
 
 impl Relay {
     /// Sets the quotas (the server's start and every settings change). Lowering one below a
     /// room's use deletes nothing; the room only stops growing. Each connection is told at its
-    /// next tick that the numbers changed (`Usage`).
+    /// next tick (`Usage`), also inside the minute between two `Usage` frames.
     pub fn set_quotas(&mut self, quotas: Quotas) {
+        self.quotas_changed |= self.quotas != quotas;
         self.quotas = quotas;
+    }
+
+    /// Notes that an owner's quota changed: every connection is told at the next tick.
+    pub(super) fn owner_quotas_changed(&mut self) {
+        self.quotas_changed = true;
     }
 
     /// The quotas in force.
@@ -38,6 +44,38 @@ impl Relay {
             None => 0,
         };
         self.owner_allowance(room, self.quotas.allowance(others))
+    }
+
+    /// For a frame that stores a record or a blob: its client id and whether the quotas admit
+    /// it (a blob replacing the tag's earlier one counts only its growth). `None` for any other
+    /// frame.
+    pub(super) fn write_fits(&self, room: RoomId, frame: &ClientFrame) -> Option<(u64, bool)> {
+        match frame {
+            ClientFrame::Push {
+                client_id,
+                envelope,
+                ..
+            }
+            | ClientFrame::TaggedPush {
+                client_id,
+                envelope,
+                ..
+            } => Some((*client_id, self.push_fits(room, envelope.len() as u64))),
+            ClientFrame::BlobPut {
+                client_id,
+                tag,
+                envelope,
+            } => {
+                let (used, len) = self
+                    .rooms
+                    .get(&room)
+                    .map_or((0, envelope.len() as u64), |log| {
+                        log.blob_growth(tag, envelope.len() as u64)
+                    });
+                Some((*client_id, self.allowance(room).admits_push(used, len)))
+            }
+            _ => None,
+        }
     }
 
     /// Whether `room` may store a record of `len` more bytes.
@@ -107,16 +145,18 @@ impl Relay {
     }
 
     /// Tells each admitted protocol 4 connection whose last `Usage` differs from the room's
-    /// numbers now, at most once per `USAGE_INTERVAL_MS`.
+    /// numbers now, at most once per `USAGE_INTERVAL_MS`; after a quota change every one at once,
+    /// so a push held as `full` goes out without waiting for the minute (c1 review item 7).
     pub(super) fn usage_changes(&mut self, now: Millis, out: &mut Vec<RelayOutput>) {
         let quota = self.quotas.room.0;
+        let forced = core::mem::take(&mut self.quotas_changed);
         let mut due = Vec::new();
         for (&connection, sent) in &self.usage {
             let Some(Stage::Admitted { room, .. }) = self.connections.get(&connection) else {
                 continue;
             };
             let used = self.rooms.get(room).map_or(0, super::RoomLog::used);
-            if sent.due(used, quota, now) {
+            if forced || sent.due(used, quota, now) {
                 due.push((connection, used));
             }
         }

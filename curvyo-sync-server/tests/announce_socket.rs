@@ -80,7 +80,7 @@ async fn a_public_url_is_announced_with_exactly_four_records() {
     assert_eq!(
         adds,
         [
-            "AddService Workshop|_curvyo-cloud._tcp|8443|txtvers=1,proto=4,name=Workshop,url=https://cloud.lan:8443"
+            "AddService Workshop|_curvyo-cloud._tcp|8443|txtvers=1,proto=5,name=Workshop,url=https://cloud.lan:8443"
         ]
     );
     let text = log_text(&log);
@@ -115,7 +115,7 @@ async fn the_port_is_the_public_urls_and_the_name_its_host() {
     let add = calls.iter().find(|c| c.starts_with("AddService")).unwrap();
     assert_eq!(
         add,
-        "AddService cloud.lan|_curvyo-cloud._tcp|443|txtvers=1,proto=4,name=cloud.lan,url=https://cloud.lan"
+        "AddService cloud.lan|_curvyo-cloud._tcp|443|txtvers=1,proto=5,name=cloud.lan,url=https://cloud.lan"
     );
     assert_ne!(server.local_addr().port(), 443);
     assert!(!add.contains(&server.local_addr().port().to_string()));

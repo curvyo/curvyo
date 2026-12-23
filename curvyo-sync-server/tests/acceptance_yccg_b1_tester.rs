@@ -1018,10 +1018,10 @@ fn b1_c14_a_new_data_directory_is_format_3() {
     );
     let proc = Proc::spawn(&server_args(&data, &config));
     proc.listen_addr();
-    let text = proc.wait_for("new data directory, format 3");
-    assert!(text.contains("new data directory, format 3"), "{text}");
+    let text = proc.wait_for("new data directory, format 4");
+    assert!(text.contains("new data directory, format 4"), "{text}");
     let marker = std::fs::read_to_string(data.join("curvyo-data.toml")).unwrap();
-    assert!(marker.contains("format = 3"), "{marker}");
+    assert!(marker.contains("format = 4"), "{marker}");
 }
 
 #[test]
@@ -1036,15 +1036,15 @@ fn b1_c14_a_format_1_directory_gets_only_its_marker_rewritten() {
         "--listen".to_owned(),
         "127.0.0.1:0".to_owned(),
     ]);
-    let text = proc.wait_for("migrated from format 1 to format 3");
+    let text = proc.wait_for("migrated from format 1 to format 4");
     assert!(
         text.contains(
-            "data directory migrated from format 1 to format 3: only its marker was rewritten"
+            "data directory migrated from format 1 to format 4: only its marker was rewritten"
         ),
         "{text}"
     );
     let marker = std::fs::read_to_string(data.join("curvyo-data.toml")).unwrap();
-    assert!(marker.contains("format = 3"), "{marker}");
+    assert!(marker.contains("format = 4"), "{marker}");
 }
 
 #[test]
@@ -1052,7 +1052,7 @@ fn b1_c14_a_newer_directory_is_refused_and_not_written() {
     let dir = tempfile::tempdir().unwrap();
     let data = dir.path().join("data");
     std::fs::create_dir(&data).unwrap();
-    std::fs::write(data.join("curvyo-data.toml"), "format = 4\n").unwrap();
+    std::fs::write(data.join("curvyo-data.toml"), "format = 5\n").unwrap();
     let mut proc = Proc::spawn(&[
         "--data".to_owned(),
         data.display().to_string(),
@@ -1063,15 +1063,15 @@ fn b1_c14_a_newer_directory_is_refused_and_not_written() {
     let text = proc.text();
     assert!(
         code.is_some_and(|c| c != 0),
-        "a format 4 directory was opened: {text}"
+        "a format 5 directory was opened: {text}"
     );
     assert!(
-        text.contains("written by a newer Curvyo cloud (format 4)"),
+        text.contains("written by a newer Curvyo cloud (format 5)"),
         "{text}"
     );
     assert_eq!(
         std::fs::read_to_string(data.join("curvyo-data.toml")).unwrap(),
-        "format = 4\n"
+        "format = 5\n"
     );
     assert!(
         !data.join("accounts").exists(),

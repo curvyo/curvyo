@@ -5,7 +5,8 @@
 //! marker and lock, and the rooms' devices sync on; a directory of a newer format and a second
 //! process are refused. Since plan task B1.0 the current format is 3: the unmarked fixture is opened
 //! as is and marked 3, a directory marked 1 (cloud slices a1 to a3) or 2 (slice a4) is migrated by
-//! rewriting its marker alone, and format 4 is refused.
+//! rewriting its marker alone, and format 4 is refused. Since plan stage 1 of c2/c3 the current
+//! format is 4: 1, 2 and 3 migrate by their marker and format 5 is refused.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -92,13 +93,13 @@ async fn a_format_1_directory_opens_as_is_and_its_rooms_sync_on() {
     let server = start("127.0.0.1:0".parse().unwrap(), dir.path(), &log).await;
     let printed = String::from_utf8(log.bytes()).unwrap();
     assert!(
-        printed.contains("data directory opened as is, format 3"),
+        printed.contains("data directory opened as is, format 4"),
         "{printed}"
     );
     let after = files(dir.path());
     let added: Vec<&PathBuf> = after.keys().filter(|p| !before.contains_key(*p)).collect();
     assert_eq!(added, vec![&PathBuf::from(MARKER), &PathBuf::from(LOCK)]);
-    assert_eq!(after[&PathBuf::from(MARKER)], b"format = 3\n");
+    assert_eq!(after[&PathBuf::from(MARKER)], b"format = 4\n");
     assert!(
         !dir.path().join("tombstones").exists(),
         "created at the first deletion"
@@ -188,13 +189,13 @@ fn exited(child: &mut std::process::Child) -> (Option<i32>, String, String) {
 fn a_newer_format_is_refused_and_left_alone() {
     let dir = tempfile::tempdir().unwrap();
     copy_dir(&fixture(), dir.path());
-    fs::write(dir.path().join(MARKER), "format = 4\n").unwrap();
+    fs::write(dir.path().join(MARKER), "format = 5\n").unwrap();
     let before = files(dir.path());
     let mut child = spawn(dir.path());
     let (code, err, out) = exited(&mut child);
     assert_ne!(code, Some(0));
     assert!(
-        err.contains("this data directory was written by a newer Curvyo cloud (format 4)"),
+        err.contains("this data directory was written by a newer Curvyo cloud (format 5)"),
         "{err}"
     );
     // The first version checked only the files that were there before and the exit code, so it
@@ -222,14 +223,14 @@ async fn a_marked_format_1_directory_is_migrated_by_its_marker_alone() {
     let printed = String::from_utf8(log.bytes()).unwrap();
     assert!(
         printed.contains(
-            "data directory migrated from format 1 to format 3: only its marker was rewritten"
+            "data directory migrated from format 1 to format 4: only its marker was rewritten"
         ),
         "{printed}"
     );
     let after = files(dir.path());
     let added: Vec<&PathBuf> = after.keys().filter(|p| !before.contains_key(*p)).collect();
     assert_eq!(added, vec![&PathBuf::from(LOCK)]);
-    assert_eq!(after[&PathBuf::from(MARKER)], b"format = 3\n");
+    assert_eq!(after[&PathBuf::from(MARKER)], b"format = 4\n");
     for (path, bytes) in before
         .iter()
         .filter(|(p, _)| p.as_path() != Path::new(MARKER))
@@ -278,14 +279,52 @@ async fn a_marked_format_2_directory_is_migrated_by_its_marker_alone() {
     let printed = String::from_utf8(log.bytes()).unwrap();
     assert!(
         printed.contains(
-            "data directory migrated from format 2 to format 3: only its marker was rewritten"
+            "data directory migrated from format 2 to format 4: only its marker was rewritten"
         ),
         "{printed}"
     );
     let after = files(dir.path());
     let added: Vec<&PathBuf> = after.keys().filter(|p| !before.contains_key(*p)).collect();
     assert_eq!(added, vec![&PathBuf::from(LOCK)]);
-    assert_eq!(after[&PathBuf::from(MARKER)], b"format = 3\n");
+    assert_eq!(after[&PathBuf::from(MARKER)], b"format = 4\n");
+    for (path, bytes) in before
+        .iter()
+        .filter(|(p, _)| p.as_path() != Path::new(MARKER))
+    {
+        assert_eq!(after.get(path), Some(bytes), "{} changed", path.display());
+    }
+    server.shutdown().await.unwrap();
+}
+
+/// ADR rz9m note 2026-12-22 (plan stage 1 of c2/c3): a directory of format 3 (the fixture's rooms,
+/// an `accounts/accounts.json` and a tombstone, marked `format = 3`) is migrated to 4 by its
+/// marker alone: every other file is byte-identical, the lock is the only file added, no
+/// `snapshots/`, `staged/` or `blobs/` is created, and the start prints the line of ux-notes 20.9.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_marked_format_3_directory_is_migrated_by_its_marker_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    copy_dir(&fixture(), dir.path());
+    fs::write(dir.path().join(MARKER), "format = 3\n").unwrap();
+    let settings = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../curvyo-account-core/tests/fixtures/accounts_v1_settings.json");
+    fs::create_dir(dir.path().join("accounts")).unwrap();
+    fs::copy(settings, dir.path().join("accounts/accounts.json")).unwrap();
+    fs::create_dir(dir.path().join("tombstones")).unwrap();
+    fs::write(dir.path().join("tombstones").join("c3".repeat(16)), b"").unwrap();
+    let before = files(dir.path());
+    let log = Captured::default();
+    let server = start("127.0.0.1:0".parse().unwrap(), dir.path(), &log).await;
+    let printed = String::from_utf8(log.bytes()).unwrap();
+    assert!(
+        printed.contains(
+            "data directory migrated from format 3 to format 4: only its marker was rewritten"
+        ),
+        "{printed}"
+    );
+    let after = files(dir.path());
+    let added: Vec<&PathBuf> = after.keys().filter(|p| !before.contains_key(*p)).collect();
+    assert_eq!(added, vec![&PathBuf::from(LOCK)]);
+    assert_eq!(after[&PathBuf::from(MARKER)], b"format = 4\n");
     for (path, bytes) in before
         .iter()
         .filter(|(p, _)| p.as_path() != Path::new(MARKER))

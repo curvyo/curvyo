@@ -1,12 +1,11 @@
-//! What a client sends on its own account: pushes through the outbox, snapshots, presence,
-//! invites and removals.
+//! What a client sends on its own account: pushes through the outbox, snapshots, invites and
+//! removals.
 
 use curvyo_crypto_core::keyring::{Entry, Keyring, Payload, Role};
 use curvyo_crypto_core::{EnvelopeKind, HEADER_LEN, Identity, InviteKey, MemberId, NONCE_LEN};
 
 use super::{ClientSession, Deletion, InviteSecret, SessionError, SessionEvent, State};
-use crate::frame::{ClientFrame, MAX_MESSAGE_LEN, PROTOCOL_VERSION, RecordKind};
-use crate::time::Millis;
+use crate::frame::{ClientFrame, MAX_MESSAGE_LEN, PROTOCOL_CLOUD, RecordKind};
 
 /// A push waiting for the relay's answer.
 pub(super) struct OutItem {
@@ -19,6 +18,10 @@ pub(super) struct OutItem {
     /// The cursor when it was sent and may have been stored; `None` while no send of it can be
     /// in the room (not sent yet, or refused by a `Nack`).
     pub(super) sent_at: Option<u64>,
+    /// The workspace stream it belongs to, for a tagged push (`push_stream`).
+    pub(super) stream: Option<[u8; 16]>,
+    /// The tag its last send carried; `None` for an untagged send.
+    pub(super) tag_sent: Option<crate::frame::StreamTag>,
 }
 
 impl ClientSession {
@@ -28,6 +31,15 @@ impl ClientSession {
     /// # Errors
     /// `TooLarge` over the message limit; `SnapshotPushed`; `Ended`.
     pub fn push(&mut self, kind: RecordKind, plaintext: Vec<u8>) -> Result<u64, SessionError> {
+        self.push_item(kind, None, plaintext)
+    }
+
+    pub(super) fn push_item(
+        &mut self,
+        kind: RecordKind,
+        stream: Option<[u8; 16]>,
+        plaintext: Vec<u8>,
+    ) -> Result<u64, SessionError> {
         if self.state == State::Ended {
             return Err(SessionError::Ended);
         }
@@ -48,6 +60,8 @@ impl ClientSession {
                 sent: false,
                 nonces: Vec::new(),
                 sent_at: None,
+                stream,
+                tag_sent: None,
             },
         );
         self.flush()?;
@@ -58,7 +72,7 @@ impl ClientSession {
     /// record up to `covers_seq`, and uploads it now or on the next connection.
     ///
     /// # Errors
-    /// `NoKey` without the current key; `TooLarge`; `Ended`.
+    /// `NoKey` without the current key; `TooLarge`; `NotWhole` in subset mode; `Ended`.
     pub fn upload_snapshot(
         &mut self,
         plaintext: &[u8],
@@ -69,6 +83,9 @@ impl ClientSession {
         }
         if plaintext.len() + 1024 > MAX_MESSAGE_LEN {
             return Err(SessionError::TooLarge);
+        }
+        if !self.may_snapshot_whole() {
+            return Err(SessionError::NotWhole);
         }
         let envelope = self
             .keys
@@ -95,7 +112,8 @@ impl ClientSession {
     /// `SnapshotPart` frames now or on the next connection (ADR 0037 decision 7).
     ///
     /// # Errors
-    /// `NoKey` without the current key; `TooLarge` for a part over the message limit; `Ended`.
+    /// `NoKey` without the current key; `TooLarge` for a part over the message limit;
+    /// `NotWhole` in subset mode; `Ended`.
     pub fn upload_snapshot_parts(
         &mut self,
         parts: &[Vec<u8>],
@@ -104,17 +122,10 @@ impl ClientSession {
         if self.state == State::Ended {
             return Err(SessionError::Ended);
         }
-        if parts.iter().any(|part| part.len() + 1024 > MAX_MESSAGE_LEN) {
-            return Err(SessionError::TooLarge);
+        if !self.may_snapshot_whole() {
+            return Err(SessionError::NotWhole);
         }
-        let mut envelopes = Vec::with_capacity(parts.len());
-        for part in parts {
-            let envelope = self
-                .keys
-                .seal(EnvelopeKind::Snapshot, part)?
-                .ok_or(SessionError::NoKey)?;
-            envelopes.push(envelope);
-        }
+        let envelopes = self.seal_parts(parts)?;
         self.since_snapshot = (0, 0);
         self.snapshot_asked = false;
         self.snapshot_refused = None;
@@ -129,6 +140,22 @@ impl ClientSession {
         Ok(())
     }
 
+    /// Seals snapshot parts as signed snapshot envelopes.
+    pub(super) fn seal_parts(&mut self, parts: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, SessionError> {
+        if parts.iter().any(|part| part.len() + 1024 > MAX_MESSAGE_LEN) {
+            return Err(SessionError::TooLarge);
+        }
+        let mut envelopes = Vec::with_capacity(parts.len());
+        for part in parts {
+            let envelope = self
+                .keys
+                .seal(EnvelopeKind::Snapshot, part)?
+                .ok_or(SessionError::NoKey)?;
+            envelopes.push(envelope);
+        }
+        Ok(envelopes)
+    }
+
     pub(super) fn send_parts(&mut self, covers_seq: u64, envelopes: Vec<Vec<u8>>) {
         let count = envelopes.len();
         for (index, envelope) in (0_u32..).zip(envelopes) {
@@ -138,15 +165,6 @@ impl ClientSession {
                 last: index as usize + 1 == count,
                 envelope,
             });
-        }
-    }
-
-    /// This device's presence (the `ui-core` payload); sent at most every 50 ms while it
-    /// changes and every 2 s otherwise.
-    pub fn set_presence(&mut self, payload: Vec<u8>, now: Millis) {
-        self.presence.set(payload);
-        if self.is_online() {
-            self.send_presence(now);
         }
     }
 
@@ -334,7 +352,7 @@ impl ClientSession {
     pub fn delete_room(&mut self) -> Result<(), SessionError> {
         self.require_admin()?;
         // A relay of protocol 3 refuses the frame: no deletion is offered over a fallback.
-        if self.protocol < PROTOCOL_VERSION {
+        if self.protocol < PROTOCOL_CLOUD {
             return Err(SessionError::Offline);
         }
         let nonce = self.nonce.ok_or(SessionError::Offline)?;
@@ -347,8 +365,17 @@ impl ClientSession {
         Ok(())
     }
 
+    /// A rotation: a whole snapshot under the new epoch, or in subset mode one per stream held
+    /// whole, each covering its own cursor (ADR 17n3 note 2026-12-22, a removal in a tagged room).
     fn rotated(&mut self) {
         self.event(SessionEvent::KeyringChanged);
+        if !self.may_snapshot_whole() {
+            let whole = self.subset_whole_tags();
+            for (stream, covers_seq) in self.tagged.book.held(|tag| whole.contains(tag)) {
+                self.event(SessionEvent::StreamSnapshotDue { stream, covers_seq });
+            }
+            return;
+        }
         self.snapshot_asked = true;
         let covers_seq = self.cursor();
         self.event(SessionEvent::SnapshotDue { covers_seq });
@@ -384,6 +411,8 @@ impl ClientSession {
         if !self.is_online() || self.full_hold.is_some() {
             return Ok(());
         }
+        // Thumbnail puts go before every push of this flush: the list push naming one follows it.
+        self.send_thumbnails();
         // A picture goes out alone and its answer comes before anything queued after it: the
         // update that shows it must not be stored while the room refuses the picture, or a member
         // would build a document whose picture never arrives (`specs/yccg-cloud` c1 UX finding 15).
@@ -410,17 +439,31 @@ impl ClientSession {
             };
             let kind = item.kind;
             let plaintext = item.plaintext.clone();
+            // Tags go out only once the room is known to be tagged (`tagged`).
+            let tag = item
+                .stream
+                .filter(|_| self.tags_streams() && self.knows_tagged())
+                .map(|stream| crate::stream_tag::stream_tag(self.room, stream));
             let Some(envelope) = self.keys.seal(envelope_kind, &plaintext)? else {
                 return Ok(());
             };
             let nonce = envelope_nonce(&envelope);
-            self.send(&ClientFrame::Push {
-                client_id,
-                kind,
-                envelope,
+            self.send(&match tag {
+                Some(tag) => ClientFrame::TaggedPush {
+                    client_id,
+                    kind,
+                    tag,
+                    envelope,
+                },
+                None => ClientFrame::Push {
+                    client_id,
+                    kind,
+                    envelope,
+                },
             });
             let cursor = self.received_cursor();
             if let Some(item) = self.outbox.get_mut(&client_id) {
+                item.tag_sent = tag;
                 item.sent = true;
                 item.nonces.extend(nonce);
                 item.sent_at.get_or_insert(cursor);
@@ -430,15 +473,6 @@ impl ClientSession {
             }
         }
         Ok(())
-    }
-
-    pub(super) fn send_presence(&mut self, now: Millis) {
-        let Some(payload) = self.presence.due(now) else {
-            return;
-        };
-        if let Ok(Some(envelope)) = self.keys.seal(EnvelopeKind::Presence, &payload) {
-            self.send(&ClientFrame::Awareness { envelope });
-        }
     }
 }
 

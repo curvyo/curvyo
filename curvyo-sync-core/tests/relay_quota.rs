@@ -504,3 +504,41 @@ fn usage_follows_a_change_at_most_once_a_minute() {
         "forgotten with the connection"
     );
 }
+
+/// c1 review item 7 (debt "a refused push goes out up to a minute after the quota was raised"):
+/// a quota change is told every protocol 4 connection at the next tick, inside the minute, also
+/// when its numbers did not change (an owner's quota is not one of them); then the minute rules
+/// again.
+#[test]
+fn a_quota_change_is_told_every_connection_at_the_next_tick() {
+    let mut rig = Rig::new();
+    let (conn, _) = rig.enter(ROOM, PROTOCOL_VERSION, NOW);
+    let (other, _) = rig.enter(ROOM, PROTOCOL_VERSION, NOW);
+    rig.send(conn, &push(1, ROOM, 100));
+    let soon = NOW.plus(1_000);
+    rig.relay.set_quotas(Quotas {
+        room: Bytes(5_000_000),
+        total: None,
+    });
+    let out = rig.relay.tick(soon, 0);
+    let usage = RelayFrame::Usage {
+        used: rig.used(ROOM),
+        quota: 5_000_000,
+    };
+    assert_eq!(sends(&out, conn), vec![usage.clone()]);
+    assert_eq!(sends(&out, other), vec![usage]);
+    assert!(rig.relay.tick(soon.plus(1_000), 0).is_empty(), "once");
+    rig.relay.set_quotas(rig.relay.quotas());
+    assert!(
+        rig.relay.tick(soon.plus(2_000), 0).is_empty(),
+        "the same quotas are no change"
+    );
+    rig.relay
+        .set_owner_quotas(std::collections::BTreeMap::from([(
+            curvyo_sync_core::Owner([3; 16]),
+            Bytes(1_000),
+        )]));
+    let out = rig.relay.tick(soon.plus(3_000), 0);
+    assert_eq!(sends(&out, conn).len(), 1, "an owner's quota changed");
+    assert_eq!(sends(&out, other).len(), 1);
+}

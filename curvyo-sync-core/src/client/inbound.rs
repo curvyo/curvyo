@@ -1,13 +1,12 @@
 //! The client's handling of each relay frame.
 
+use curvyo_crypto_core::EnvelopeKind;
 use curvyo_crypto_core::keyring::Entry;
-use curvyo_crypto_core::{EnvelopeHeader, EnvelopeKind};
 
-use super::{
-    ClientOutput, ClientSession, FirstRecord, SNAPSHOT_BYTES, SNAPSHOT_RECORDS, SessionEvent,
-    Start, State,
+use super::{ClientSession, FirstRecord, SessionEvent, Start, State};
+use crate::frame::{
+    ClientFrame, ConnectionId, PROTOCOL_VERSION, RecordKind, RelayFrame, StreamTag,
 };
-use crate::frame::{ClientFrame, ConnectionId, RecordKind, RelayFrame};
 use crate::relay::relay_proof_message;
 use crate::time::Millis;
 
@@ -18,6 +17,8 @@ pub(super) struct Incoming {
     pub(super) envelope: Vec<u8>,
     /// The own push it is, when it carries the nonce of an unanswered one.
     pub(super) own: Option<u64>,
+    /// Its stream's tag; zero for the untagged part.
+    pub(super) tag: StreamTag,
 }
 
 impl ClientSession {
@@ -47,24 +48,18 @@ impl ClientSession {
                 seq,
                 kind,
                 envelope,
+            } => self.queue_record(StreamTag::default(), seq, kind, envelope),
+            RelayFrame::TaggedRecord {
+                tag,
+                seq,
+                kind,
+                envelope,
             } => {
-                self.head_seq = self.head_seq.max(seq);
-                // Only a snapshot ends the wait: updates alone give a joiner nothing to apply
-                // them to.
-                if kind == RecordKind::Snapshot {
-                    self.first_record = FirstRecord::NotAwaited;
+                // Only a connection of protocol 5 is sent one; the room holds tagged data.
+                if self.protocol >= PROTOCOL_VERSION {
+                    self.tagged.known = true;
+                    self.queue_record(tag, seq, kind, envelope);
                 }
-                // In a catch-up an own push stored with its `Ack` lost comes back as a record.
-                let own = (self.state == State::Joined { caught_up: false })
-                    .then(|| self.own_push(&envelope))
-                    .flatten();
-                self.pending.push_back(Incoming {
-                    seq,
-                    kind,
-                    envelope,
-                    own,
-                });
-                self.deliver_pending();
             }
             RelayFrame::Ack { client_id, seq } => self.on_ack(client_id, seq),
             RelayFrame::Peer {
@@ -89,7 +84,30 @@ impl ClientSession {
             | RelayFrame::PairClose { .. }
             | RelayFrame::BackupRecord { .. }
             | RelayFrame::BackupDone => {}
+            RelayFrame::Blob { tag, envelope } => self.on_blob(tag, envelope.as_deref()),
+            RelayFrame::BlobStored { client_id } => self.on_blob_stored(client_id),
         }
+    }
+
+    /// A record or snapshot part of stream `tag` (zero: untagged) waits to be handed out in order.
+    fn queue_record(&mut self, tag: StreamTag, seq: u64, kind: RecordKind, envelope: Vec<u8>) {
+        self.head_seq = self.head_seq.max(seq);
+        // Only a snapshot ends the wait: updates alone give a joiner nothing to apply them to.
+        if kind == RecordKind::Snapshot {
+            self.first_record = FirstRecord::NotAwaited;
+        }
+        // In a catch-up an own push stored with its `Ack` lost comes back as a record.
+        let own = (self.state == State::Joined { caught_up: false })
+            .then(|| self.own_push(&envelope))
+            .flatten();
+        self.pending.push_back(Incoming {
+            seq,
+            kind,
+            envelope,
+            own,
+            tag,
+        });
+        self.deliver_pending();
     }
 
     /// A `Pong` confirms the own entries before its `Ping`. The first one of a connection ends
@@ -103,6 +121,11 @@ impl ClientSession {
         let ponged = self.ponged();
         if ponged.verdict {
             self.verdict_ponged();
+            self.conversion_ponged();
+        }
+        if !ponged.fetched.is_empty() {
+            self.fetches_ponged(&ponged.fetched);
+            self.check_stream_snapshots();
         }
         let resent = ponged.ends_catch_up;
         if self.state != (State::Joined { caught_up: false }) {
@@ -116,28 +139,48 @@ impl ClientSession {
                 return;
             }
         }
+        // A protocol 5 catch-up sent every record up to the welcome's head that no snapshot it
+        // sent covers (ADR 17n3 note 2026-12-22): the cursor reaches the head only now. A subset
+        // session received only some streams: its room cursor never moves (review 1 of c2, C).
+        if self.protocol >= PROTOCOL_VERSION && self.pending.is_empty() && !self.is_subset() {
+            self.delivered = self.delivered.max(self.welcome_head);
+        }
         self.state = State::Joined { caught_up: true };
+        self.subset_caught_up();
         self.on_caught_up(now);
     }
 
     fn on_welcome(&mut self, head_seq: u64, snapshot_seq: u64, now: Millis) {
         self.state = State::Joined { caught_up: false };
+        self.retried_from = None;
         self.welcomed();
         self.head_seq = self.head_seq.max(head_seq);
+        self.welcome_head = head_seq;
         if let Start::Join { .. } = self.start {
             self.start = Start::Member;
         }
         self.link.reset_backoff();
         self.since_snapshot = (head_seq.saturating_sub(snapshot_seq), 0);
         // The relay answers in order: its pong follows the keyring and every record of the
-        // admission, so it marks the end of the catch-up (Proposal).
+        // admission, so it marks the end of the catch-up (Proposal); in subset mode also of the
+        // `Fetch` sent now.
+        self.fetch_on_welcome();
         self.send_ping();
         self.link.pinged(now);
     }
 
-    fn on_ack(&mut self, client_id: u64, seq: u64) {
+    pub(super) fn on_ack(&mut self, client_id: u64, seq: u64) {
         if let Some(item) = self.outbox.remove(&client_id) {
-            self.count_record(item.plaintext.len());
+            let len = u64::try_from(item.plaintext.len()).unwrap_or(u64::MAX);
+            match (item.tag_sent, item.stream) {
+                (Some(tag), Some(stream)) => {
+                    self.tagged.book.learn(tag, stream);
+                    self.ack_record(tag, seq, len);
+                }
+                // An untagged push in subset mode is the untagged part's record.
+                _ if self.is_subset() => self.ack_record(StreamTag::default(), seq, len),
+                _ => self.count_record(item.plaintext.len()),
+            }
             // A push refused as full or rate-limited and still held, or a share snapshot
             // refused as full, keeps its state.
             if self.full_hold.is_none()
@@ -149,11 +192,22 @@ impl ClientSession {
             // What waited behind a picture goes out now.
             let _ = self.flush();
         }
-        if self.pending.is_empty() {
+        if self.pending.is_empty() && !self.is_subset() {
             self.delivered = self.delivered.max(seq);
         }
         self.event(SessionEvent::Acked { client_id, seq });
         self.check_snapshot();
+    }
+
+    /// The own push `seq` of stream `tag` is stored: it counts toward the stream's tail, and the
+    /// stream's cursor moves to it only when no earlier record of the stream waits for a key, as
+    /// the room cursor (architect review 2 of c2, should 1).
+    fn ack_record(&mut self, tag: StreamTag, seq: u64, len: u64) {
+        if self.pending.iter().any(|p| p.tag == tag && p.seq < seq) {
+            self.tagged.book.count(tag, len);
+        } else {
+            self.tagged.book.record(tag, seq, len);
+        }
     }
 
     fn on_awareness(&mut self, connection: ConnectionId, envelope: &[u8], now: Millis) {
@@ -322,54 +376,6 @@ impl ClientSession {
         }
     }
 
-    /// Opens and hands out the waiting records in order, as far as this device holds their
-    /// keys. A record under a key the keyring does not name at all is rejected, never waited
-    /// for, so a forged header cannot stall the queue.
-    fn deliver_pending(&mut self) {
-        while let Some(incoming) = self.pending.front() {
-            let (seq, kind, envelope) = (incoming.seq, incoming.kind, &incoming.envelope);
-            let named = EnvelopeHeader::parse(envelope).is_ok_and(|h| {
-                self.keys.keyring().is_some_and(|k| {
-                    k.epochs()
-                        .iter()
-                        .any(|e| e.key_id == h.key_id && e.number == h.epoch)
-                })
-            });
-            if named && !self.keys.can_open(envelope) {
-                return;
-            }
-            let Some(Incoming { envelope, own, .. }) = self.pending.pop_front() else {
-                return;
-            };
-            self.delivered = self.delivered.max(seq);
-            if let Some(client_id) = own.filter(|id| self.outbox.contains_key(id)) {
-                // The push's own record: its answer, never a remote change.
-                self.on_ack(client_id, seq);
-                continue;
-            }
-            if kind == RecordKind::Snapshot {
-                self.since_snapshot = (0, 0);
-                self.note_snapshot_part(seq, envelope.len());
-            } else {
-                self.count_record(envelope.len());
-            }
-            let envelope_kind = match kind {
-                RecordKind::Update => EnvelopeKind::Update,
-                RecordKind::Asset => EnvelopeKind::Asset,
-                RecordKind::Snapshot => EnvelopeKind::Snapshot,
-            };
-            // A resync clears the queue; without one the next record is delivered.
-            match self.keys.open(&envelope, envelope_kind) {
-                Ok(opened) => self.event(SessionEvent::Remote {
-                    seq,
-                    kind,
-                    bytes: opened.plaintext,
-                }),
-                Err(_) => self.record_rejected(seq),
-            }
-        }
-    }
-
     /// The unanswered own push whose sent envelope carries the nonce of `envelope`.
     fn own_push(&self, envelope: &[u8]) -> Option<u64> {
         let nonce = super::outgoing::envelope_nonce(envelope)?;
@@ -384,112 +390,6 @@ impl ClientSession {
         if self.awaiting_admission {
             self.awaiting_admission = false;
             self.event(SessionEvent::Admitted);
-        }
-    }
-
-    /// Criterion 25: the record `seq` was refused, here because it did not open or by the
-    /// caller because its plaintext did not import. It is never merged, the rejection is shown
-    /// once, and the session resyncs from the room's snapshot: it reconnects with cursor 0, so
-    /// the snapshot and every record after it arrive again (ADR 0031 decision 3). A record up to
-    /// the room's head at the last resync starts none, so a record that stays damaged is
-    /// skipped instead of looping.
-    pub fn record_rejected(&mut self, seq: u64) {
-        if !self.rejected_shown {
-            self.rejected_shown = true;
-            self.event(SessionEvent::UpdateRejected);
-        }
-        self.refetch(seq);
-    }
-
-    /// History the record `seq` builds on is missing here (a record that did not import yet, a
-    /// file the background writer could not write): the room is read again from its snapshot as
-    /// for [`Self::record_rejected`], at most once per room head, but nothing was refused, so no
-    /// notice is shown (`specs/yccg-cloud` c1 fix round 8, architect review S2).
-    pub fn refetch(&mut self, seq: u64) {
-        if self.state == State::Ended || self.resynced_through.is_some_and(|t| seq <= t) {
-            return;
-        }
-        self.resynced_through = Some(seq.max(self.head_seq));
-        self.resync();
-    }
-
-    /// Reads the room again from its snapshot: the session reconnects with cursor 0, so the
-    /// snapshot and every record after it arrive again (ADR 0031 decision 3); importing them
-    /// twice changes nothing. A shared workspace downloads a document that is missing on this
-    /// computer this way (`specs/0095-workspace` criterion 41, Download again).
-    pub fn resync(&mut self) {
-        if self.state == State::Ended {
-            return;
-        }
-        self.delivered = 0;
-        self.pending.clear();
-        self.event(SessionEvent::Resyncing);
-        if matches!(self.state, State::Handshake | State::Joined { .. }) {
-            self.peers.clear();
-            for connection in self.presence.forget_all() {
-                self.event(SessionEvent::PresenceGone { connection });
-            }
-            for item in self.outbox.values_mut() {
-                item.sent = false;
-            }
-            self.state = State::Connecting;
-            self.out.push(ClientOutput::Close);
-            self.out.push(ClientOutput::Connect);
-        }
-    }
-
-    fn count_record(&mut self, len: usize) {
-        self.since_snapshot.0 += 1;
-        self.since_snapshot.1 += u64::try_from(len).unwrap_or(u64::MAX);
-    }
-
-    /// A workspace room's snapshot arrives as consecutive records of one sequence: their sizes
-    /// add up to the snapshot's.
-    fn note_snapshot_part(&mut self, seq: u64, len: usize) {
-        let len = u64::try_from(len).unwrap_or(u64::MAX);
-        let (at, bytes) = self.receiving_snapshot;
-        self.receiving_snapshot = if at == seq {
-            (seq, bytes.saturating_add(len))
-        } else {
-            (seq, len)
-        };
-        if let Some(last) = self.workspace_snapshot.as_mut() {
-            *last = self.receiving_snapshot.1;
-        }
-    }
-
-    /// Asks for a snapshot after 500 records or 4 MiB since the last one (decision 10); in a
-    /// workspace room by [`snapshot_due`](crate::snapshot_due) (ADR 0037 decision 7).
-    fn check_snapshot(&mut self) {
-        let (records, bytes) = self.since_snapshot;
-        let due = match self.workspace_snapshot {
-            Some(last) => crate::snapshot_due(bytes, records, last),
-            None => records > SNAPSHOT_RECORDS || bytes > SNAPSHOT_BYTES,
-        };
-        if self.is_online() && !self.snapshot_asked && due {
-            self.snapshot_asked = true;
-            let covers_seq = self.cursor();
-            self.event(SessionEvent::SnapshotDue { covers_seq });
-        }
-    }
-
-    fn send_pending_snapshot(&mut self) {
-        if !self.is_online() {
-            return;
-        }
-        if let Some((covers_seq, envelopes)) = self.pending_parts.take() {
-            self.send_parts(covers_seq, envelopes);
-            self.snapshot_sent();
-        }
-        if let Some((covers_seq, envelope)) = self.pending_snapshot.take() {
-            self.out.push(ClientOutput::Send(
-                ClientFrame::Snapshot {
-                    covers_seq,
-                    envelope,
-                }
-                .encode(),
-            ));
-            self.snapshot_sent();
         }
     }
 }

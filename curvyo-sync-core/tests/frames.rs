@@ -414,7 +414,7 @@ fn malformed_pairing_frames_are_refused() {
 /// `CURVYO_UPDATE_GOLDEN=1`. Protocols 1 to 3 are still admitted.
 #[test]
 fn protocol_4_frames_match_their_golden_bytes() {
-    assert_eq!(PROTOCOL_VERSION, 4);
+    assert_eq!(PROTOCOL_VERSION, 5);
     assert_eq!(OLDEST_PROTOCOL_VERSION, 1);
     let relay = [
         RelayFrame::Nack {
@@ -451,7 +451,7 @@ fn protocol_4_frames_match_their_golden_bytes() {
         "frames_v4.bin differs"
     );
     for bad in [
-        vec![0x90, 1, 0, 0, 0, 0, 0, 0, 0, 4],
+        vec![0x90, 1, 0, 0, 0, 0, 0, 0, 0, 5],
         vec![0x90, 1, 0, 0],
         vec![0x88, 15],
     ] {
@@ -461,10 +461,10 @@ fn protocol_4_frames_match_their_golden_bytes() {
 
 /// Room quotas (plan task Q1, ADR 17n3 decision 2): `Nack` reason 3 `full` and `Usage` (relay tag
 /// `0x91`, `used u64 || quota u64`, little-endian), golden in `frames_v4_quota.bin`; regenerate
-/// with `CURVYO_UPDATE_GOLDEN=1`. The protocol number stays 4.
+/// with `CURVYO_UPDATE_GOLDEN=1`. A frame of protocol 4, kept by 5.
 #[test]
 fn quota_frames_match_their_golden_bytes() {
-    assert_eq!(PROTOCOL_VERSION, 4);
+    assert_eq!(PROTOCOL_VERSION, 5);
     let relay = [
         RelayFrame::Nack {
             client_id: 7,
@@ -514,10 +514,10 @@ fn quota_frames_match_their_golden_bytes() {
 
 /// Deleting a room (plan task Q3, ADR 17n3 decision 7): the client frame `DeleteRoom` (tag
 /// `0x11`, `signature [64]`) and the refusal reason 12 `deleted`, golden in
-/// `frames_v4_delete.bin`; regenerate with `CURVYO_UPDATE_GOLDEN=1`. The protocol number stays 4.
+/// `frames_v4_delete.bin`; regenerate with `CURVYO_UPDATE_GOLDEN=1`. A frame of protocol 4, kept by 5.
 #[test]
 fn delete_room_frames_match_their_golden_bytes() {
-    assert_eq!(PROTOCOL_VERSION, 4);
+    assert_eq!(PROTOCOL_VERSION, 5);
     let client = ClientFrame::DeleteRoom {
         signature: [0x5a; 64],
     };
@@ -555,11 +555,11 @@ fn delete_room_frames_match_their_golden_bytes() {
 /// [64]`), the relay frames `LinkDone` (tag `0x92`, `outcome u8` 1 to 4) and `Grace` (tag `0x93`,
 /// `end u64` little-endian Unix seconds), and the refusal reasons 13 `login-required` and 14
 /// `account-disabled`; golden in `frames_v4_accounts.bin`, in this order, each message after its
-/// length as `u32`; regenerate with `CURVYO_UPDATE_GOLDEN=1`. The protocol number stays 4.
+/// length as `u32`; regenerate with `CURVYO_UPDATE_GOLDEN=1`. A frame of protocol 4, kept by 5.
 #[test]
 #[allow(clippy::too_many_lines)] // one golden file for six frame kinds
 fn account_frames_match_their_golden_bytes() {
-    assert_eq!(PROTOCOL_VERSION, 4);
+    assert_eq!(PROTOCOL_VERSION, 5);
     let ticket_bytes: [u8; 32] = std::array::from_fn(|i| u8::try_from(i).unwrap());
     let signature: [u8; 64] = std::array::from_fn(|i| 0x40 + u8::try_from(i).unwrap());
     let ticket = ClientFrame::Ticket {

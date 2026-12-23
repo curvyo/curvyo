@@ -5,14 +5,34 @@
 mod codec;
 mod codec_client;
 mod codec_relay;
+mod reasons;
 
 use curvyo_crypto_core::{BackupId, DocumentId, MemberId};
 
+pub use reasons::{LinkKind, LinkOutcome, NackReason, PairCloseReason, RefusalReason};
+
 /// The protocol version a client names in its `Hello`: 2 adds `SnapshotPart` (ADR 0037 decision
-/// 7), 3 the pairing frames (ADR 0040 decision 3), 4 `Nack`, `Usage`, the refusal `Rate` and `DeleteRoom` with the refusal `Deleted` (ADR 17n3
-/// decisions 6 and 7; later frames of the cloud epic join 4 until a release is cut). The relay still
-/// admits clients of protocols 1 to 3 and sends them nothing of 4.
-pub const PROTOCOL_VERSION: u16 = 4;
+/// 7), 3 the pairing frames (ADR 0040 decision 3), 4 `Nack`, `Usage`, the refusal `Rate`,
+/// `DeleteRoom` with the refusal `Deleted`, the tickets and links ([`PROTOCOL_CLOUD`]), 5 the stream
+/// tags (ADR 17n3 and ADR 0031 notes 2026-12-22: `TaggedPush`, `TaggedSnapshotPart`, `Fetch`,
+/// `BlobPut`, `BlobGet`, `TaggedRecord`, `Blob`, `BlobStored`; no frame of 1 to 4 changes). The
+/// relay still admits clients of protocols 1 to 4 in untagged rooms and sends each nothing of a
+/// later protocol.
+pub const PROTOCOL_VERSION: u16 = 5;
+/// The protocol of the cloud's first frames (`Nack`, `Usage`, `DeleteRoom`, `Ticket`, `Link`,
+/// `BackupLink`, the refusals from `Rate` on): a connection of an older one reads none of them.
+pub const PROTOCOL_CLOUD: u16 = 4;
+/// The most streams one `Fetch` names (ADR 17n3 note 2026-12-22).
+pub const FETCH_TAGS_MAX: usize = 256;
+/// The most blobs one `BlobGet` names (ADR 17n3 note 2026-12-22).
+pub const BLOB_GET_MAX: usize = 64;
+/// The largest blob envelope a `BlobPut` may carry; a larger one is refused `TooLarge` (ADR 17n3
+/// note 2026-12-22).
+pub const BLOB_ENVELOPE_MAX: usize = 65_536;
+
+/// The clear stream tag of a record, snapshot or blob (ADR 17n3 decision 1): 16 opaque bytes, all
+/// zero for the untagged part of a room.
+pub type StreamTag = [u8; 16];
 /// The oldest protocol version the relay admits.
 pub const OLDEST_PROTOCOL_VERSION: u16 = 1;
 
@@ -53,97 +73,6 @@ pub enum RecordKind {
     /// The room's newest signed snapshot; only the relay sends this kind, as the first record a
     /// client receives when its cursor lies before the snapshot (Proposal).
     Snapshot,
-}
-
-/// Why the relay refused a connection or a frame (ADR 0031 decisions 5 and 6a).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum RefusalReason {
-    /// The invite was already claimed.
-    Used,
-    /// The invite is past its expiry by the relay's clock.
-    Expired,
-    /// The identity is not a current member and offered no valid genesis or claim.
-    NotAMember,
-    /// A message is over [`MAX_MESSAGE_LEN`].
-    TooLarge,
-    /// A frame was malformed or out of order.
-    Protocol,
-    /// The identity was removed from the room's keyring.
-    Removed,
-    /// No pairing slot has that number (protocol 3).
-    Unknown,
-    /// The pairing code was locked after too many tries (protocol 3).
-    Locked,
-    /// The pairing slot already has a joiner, or the relay holds its most slots (protocol 3).
-    Busy,
-    /// A backup write's signature or write key does not check out (protocol 3).
-    Forbidden,
-    /// The source address is over its share of unauthenticated connections or was refused after
-    /// too many failed proofs (protocol 4; sent before the `Hello`, so an older client reads a
-    /// malformed frame and closes).
-    Rate,
-    /// The room was deleted from the server (protocol 4, ADR 17n3 decision 7): sent to every
-    /// connection of the room when it is deleted, and to a `Hello` for its id once the `Proof`
-    /// verifies. Terminal: the room is not created again.
-    Deleted,
-    /// The cloud requires a login and this connection has none: no valid ticket (a ticket the
-    /// relay does not know, used or expired ends the connection too), or past the grace no
-    /// account (protocol 4; criteria 29 and 42). Terminal; local work goes on.
-    LoginRequired,
-    /// The account this connection acts for, or owns the room it asked for, is disabled or was
-    /// deleted (protocol 4; criterion 34). Terminal; local work goes on.
-    AccountDisabled,
-}
-
-/// What an admin's `Link` asks for (protocol 4, ADR zway note 2026-12-14).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum LinkKind {
-    /// The room is the account's device group: at most one room per account.
-    Group,
-    /// The room is one the account's storage pays for.
-    Room,
-}
-
-/// How the relay answered a `Link`; none ends the session (a refusal would, and a bookkeeping
-/// "no" must not stop a room from syncing).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum LinkOutcome {
-    /// The room is linked to the account (also: it was already).
-    Done,
-    /// The room is linked to another account.
-    LinkedRoom,
-    /// The account already links another device group room.
-    LinkedAccount,
-    /// The server could not store the link; nothing changed.
-    Store,
-}
-
-/// Why the relay did not store a pushed record (protocol 4, ADR 17n3 decision 6). The record is
-/// not stored and not relayed; the client sends it again later.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum NackReason {
-    /// The room is over its record rate.
-    Rate,
-    /// The server cannot store: its disk is read-only or full.
-    Store,
-    /// The room is at its quota (or the instance at its total), so the record or snapshot was
-    /// not stored (criterion 11). `client_id` 0 is a snapshot, which is not a push.
-    Full,
-}
-
-/// Why a pairing ended, sent by either side and forwarded by the relay (ADR 0040 decision 4).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum PairCloseReason {
-    /// The joiner's confirmation did not check out: a wrong code (opener only).
-    Wrong,
-    /// The maker cancelled.
-    Cancelled,
-    /// The opener locked the code after too many wrong tries (opener only).
-    Locked,
-    /// The pairing finished (opener only).
-    Done,
-    /// The other side's connection ended (relay only).
-    Gone,
 }
 
 /// The 32 secret bytes of a login ticket; its `Debug` prints no byte, so a logged frame cannot
@@ -299,6 +228,53 @@ pub enum ClientFrame {
         /// connection's `Challenge`.
         signature: [u8; 64],
     },
+    /// A sealed update or asset of one stream to store and relay (protocol 5); an all-zero tag is
+    /// malformed (the untagged part is `Push`).
+    TaggedPush {
+        /// The client's own number for it, echoed in the `Ack`.
+        client_id: u64,
+        /// Update or asset; never snapshot.
+        kind: RecordKind,
+        /// The stream's tag, not zero.
+        tag: StreamTag,
+        /// The envelope.
+        envelope: Vec<u8>,
+    },
+    /// One part of a stream's signed snapshot covering that stream's records up to `covers_seq`
+    /// (protocol 5).
+    TaggedSnapshotPart {
+        /// The stream's tag.
+        tag: StreamTag,
+        /// The last record the snapshot holds.
+        covers_seq: u64,
+        /// The part's place, from 0.
+        index: u32,
+        /// Whether it is the snapshot's last part.
+        last: bool,
+        /// The signed envelope.
+        envelope: Vec<u8>,
+    },
+    /// Adds streams to a subset connection (protocol 5): per stream, its newest snapshot after
+    /// `since_seq` and its records after it; 1 to [`FETCH_TAGS_MAX`] streams.
+    Fetch {
+        /// Each stream's tag and the client's cursor in it.
+        streams: Vec<(StreamTag, u64)>,
+    },
+    /// Stores or replaces the blob of a tag (protocol 5); answered `BlobStored` or `Nack`.
+    BlobPut {
+        /// The client's own number for it, from the counter of its pushes.
+        client_id: u64,
+        /// The blob's tag.
+        tag: StreamTag,
+        /// The sealed envelope, at most [`BLOB_ENVELOPE_MAX`] bytes.
+        envelope: Vec<u8>,
+    },
+    /// Asks for the blobs of 1 to [`BLOB_GET_MAX`] tags (protocol 5); answered by one `Blob` per
+    /// tag, in the order asked.
+    BlobGet {
+        /// The tags.
+        tags: Vec<StreamTag>,
+    },
 }
 
 /// A frame the relay sends to a client.
@@ -417,6 +393,30 @@ pub enum RelayFrame {
     Grace {
         /// Unix seconds.
         end: u64,
+    },
+    /// One stored record or snapshot part of a tagged stream (protocol 5; a zero-tag one goes out
+    /// as `Record`).
+    TaggedRecord {
+        /// The stream's tag.
+        tag: StreamTag,
+        /// Its sequence (a snapshot part's: its `covers_seq`).
+        seq: u64,
+        /// What it carries.
+        kind: RecordKind,
+        /// The envelope.
+        envelope: Vec<u8>,
+    },
+    /// The answer to one tag of a `BlobGet` (protocol 5).
+    Blob {
+        /// The tag asked for.
+        tag: StreamTag,
+        /// Its stored envelope, `None` when the room holds no blob of that tag.
+        envelope: Option<Vec<u8>>,
+    },
+    /// A `BlobPut` is stored (protocol 5).
+    BlobStored {
+        /// The put's client id.
+        client_id: u64,
     },
 }
 
