@@ -28,8 +28,9 @@ impl Session {
     }
 
     /// Tries the records the open document does not hold again. Received records are no unsaved
-    /// change of this device; one that still does not go in has the room read again from it, once
-    /// per room head, and keeps the workspace "Syncing" meanwhile. `true` when the document
+    /// change of this device; one that still does not go in has its stream read again, once per
+    /// room head (`workspace_stuck`), and keeps the workspace "Syncing" meanwhile, "Not in sync"
+    /// after 60 s. `true` when the document
     /// changed.
     pub(super) fn retry_waiting_records(&mut self) -> bool {
         let Some(channel) = self.workspace_channel() else {
@@ -60,9 +61,9 @@ impl Session {
         }
         let lowest = self
             .workspace_channel()
-            .and_then(|c| c.unapplied.iter().map(|(seq, _)| *seq).min());
-        if let Some(seq) = lowest {
-            self.refetch(seq);
+            .and_then(|c| Some((c.stream?, c.unapplied.iter().map(|(seq, _)| *seq).min()?)));
+        if let Some((stream, seq)) = lowest {
+            self.repair_stream(stream, seq);
         }
         changed
     }

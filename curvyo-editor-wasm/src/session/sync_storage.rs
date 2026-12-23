@@ -61,7 +61,7 @@ pub(super) fn blocked_state(link: &SyncLink) -> Option<Blocked> {
             state: texts::cannot_store_state(waiting),
             word: "Server cannot store".to_owned(),
         }),
-        NackReason::Rate => None,
+        NackReason::Rate | NackReason::Tagged => None,
     }
 }
 

@@ -23,6 +23,9 @@ pub use super::workspace_channel::{BackgroundItem, BackgroundKind, DocumentPlace
 use super::workspace_channel::{Routed, WorkspaceChannel};
 pub use super::workspace_files::MarkerFiles;
 
+/// How many bindings wait for the page's look at most; the oldest beyond is dropped.
+const RECENT_DUE_MAX: usize = 50;
+
 /// The link of a shared workspace while it moves from one open document's session to the next.
 pub struct WorkspaceLink(pub(super) Box<SyncLink>);
 
@@ -252,6 +255,16 @@ impl Session {
             .as_ref()
             .filter(|r| r.workspace == channel.workspace)
             .map(|r| r.document);
+        // Binding a cloud document to the session is its opening for Recent (ux-notes 21.4,
+        // answer A3); a bind that keeps the bound document is none.
+        // Each binding is kept until the page takes it: openings quicker than its look are
+        // each an opening (UX review of c2/c3, M3).
+        if let Some(document) = stream.filter(|_| stream != channel.stream) {
+            if channel.recent_due.len() >= RECENT_DUE_MAX {
+                channel.recent_due.remove(0);
+            }
+            channel.recent_due.push((document, link.now));
+        }
         let waiting = channel.switch_stream(stream);
         let mut synced = record.map_or_else(DocumentVersion::never, |r| r.synced_version);
         // An acknowledgement the file lacks (its document was not open then) counts once the
@@ -312,6 +325,15 @@ impl Session {
 
     /// One opened record of the workspace room: the open document's go to the frame's queue.
     pub(super) fn route_workspace_record(&mut self, seq: u64, kind: RecordKind, bytes: &[u8]) {
+        self.route_workspace(seq, |channel| channel.route(seq, kind, bytes));
+    }
+
+    /// Routes one opened record of the workspace room with `route` (untagged or tagged).
+    pub(super) fn route_workspace(
+        &mut self,
+        seq: u64,
+        route: impl FnOnce(&mut WorkspaceChannel) -> Routed,
+    ) {
         let Some(link) = self.sync.as_mut() else {
             return;
         };
@@ -323,7 +345,8 @@ impl Session {
                 channel.authors.insert(peer, presence.label.clone());
             }
         }
-        let routed = channel.route(seq, kind, bytes);
+        let routed = route(channel);
+        let fault = channel.take_fault();
         let notices = std::mem::take(&mut channel.notices);
         let joined = !channel.joining;
         if channel.refused.is_some() {
@@ -334,6 +357,9 @@ impl Session {
         }
         for notice in notices {
             link.notice(notice, false);
+        }
+        if fault {
+            link.client.note_relay_fault();
         }
         match routed {
             Routed::Open(kind, payload) => link.remote.push_back((seq, kind, payload)),
@@ -377,7 +403,10 @@ impl Session {
             return;
         };
         let record = encode_inner_record(channel.workspace, channel.list_peer, &bytes);
-        if let Ok(client_id) = link.client.push(RecordKind::Update, record) {
+        if let Ok(client_id) =
+            link.client
+                .push_stream(RecordKind::Update, channel.workspace, record)
+        {
             channel.list_pushed.insert(client_id, version.clone());
             channel.list_exported = version;
             channel.marker_changed = true;

@@ -7,7 +7,51 @@ use super::cloud_list_glue as page;
 const NOW: f64 = 1_800_000_000_000.0;
 
 fn row(summary: &str, place: &str, shared_with: u32) -> serde_json::Value {
-    serde_json::from_str(&page::row("Box job", summary, place, shared_with, NOW, 0)).unwrap()
+    serde_json::from_str(&page::row(
+        "Box job",
+        summary,
+        (place, ""),
+        shared_with,
+        NOW,
+        0,
+    ))
+    .unwrap()
+}
+
+/// `specs/yccg-cloud` ux-notes 20.12: what a browser holds of a workspace ends its tooltip and
+/// name, worded by `curvyo-ui-core`.
+#[test]
+fn a_browser_row_says_in_tooltip_and_name_what_is_here() {
+    let summary = r#"{"modified":1799999000000,"bytes":4200000,"documents":6}"#;
+    let row = |here: &str| -> serde_json::Value {
+        serde_json::from_str(&page::row("Box job", summary, ("cloud", here), 0, NOW, 0)).unwrap()
+    };
+    assert!(
+        row("on-device")["tooltip"]
+            .as_str()
+            .unwrap()
+            .ends_with("In the cloud · On this device")
+    );
+    assert!(
+        row("on-device")["name"]
+            .as_str()
+            .unwrap()
+            .ends_with("in the cloud, on this device")
+    );
+    assert!(
+        row("kept")["tooltip"]
+            .as_str()
+            .unwrap()
+            .ends_with(" · Kept on this device")
+    );
+    assert!(
+        row("kept")["name"]
+            .as_str()
+            .unwrap()
+            .ends_with(", kept on this device")
+    );
+    assert_eq!(row("")["name"], row("other")["name"]);
+    assert!(!row("")["name"].as_str().unwrap().contains("this device"));
 }
 
 /// Criterion 45a and 45c: a row says only what the summary has, never zero.

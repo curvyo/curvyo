@@ -125,6 +125,26 @@ pub struct DiskAnswer {
     pub blocked: Vec<Vec<String>>,
     /// Documents whose file lies at the list's place: the next `index.json`.
     pub settled: Vec<([u8; 16], Vec<String>)>,
+    /// Subset mode (a browser workspace that is not kept, `specs/yccg-cloud` ux-notes 20.2):
+    /// documents the list names that are not on this device and not being received; they get no
+    /// `Write` step and are fetched only when opened.
+    pub away: Vec<AwayDocument>,
+    /// The list's time (unix ms) of each document of `settled` that has a summary: a browser's
+    /// row shows it in place of when the file arrived (`specs/yccg-cloud` c2 fault 1 a).
+    pub times: Vec<(Vec<String>, i64)>,
+}
+
+/// A listed document that is not on this device (subset mode), with what its row shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AwayDocument {
+    /// Which document.
+    pub document: [u8; 16],
+    /// Its file path at the list's place.
+    pub path: Vec<String>,
+    /// When it was saved, from the list's summary (unix ms); `None` without one.
+    pub modified: Option<i64>,
+    /// Its packed size from the list's summary; `None` without one.
+    pub bytes: Option<u64>,
 }
 
 impl Session {
@@ -182,6 +202,7 @@ impl Session {
         scan: &DiskScan,
         mut stamp: impl FnMut() -> Created,
     ) -> Option<DiskAnswer> {
+        let fetching = self.subset_fetching();
         let channel = self.workspace_channel_mut()?;
         if channel.joining {
             return None;
@@ -213,6 +234,9 @@ impl Session {
         for op in plan.ops {
             disk_step(op, scan, &tombstoned, &deleted, &mut answer.steps);
         }
+        if let Some(fetching) = fetching {
+            answer.away = take_away(&mut answer.steps, &entries, &fetching);
+        }
         for node in plan.missing {
             if let Some(entry) = entries.iter().find(|e| e.node == node) {
                 answer.missing.push(file_path(&entry.path));
@@ -228,6 +252,9 @@ impl Session {
                 .iter()
                 .any(|f| f.document == Some(id) && key(&f.path) == key(&target))
             {
+                if let Some(summary) = entry.summary {
+                    answer.times.push((target.clone(), summary.modified.get()));
+                }
                 answer.settled.push((id, target));
             }
         }
@@ -267,6 +294,14 @@ impl Session {
         self.sync.as_ref().map(|s| s.label.as_str())
     }
 
+    /// In subset mode, the documents being received now (`None` in all mode or without a link).
+    fn subset_fetching(&self) -> Option<std::collections::HashSet<[u8; 16]>> {
+        let link = self.sync.as_ref()?;
+        link.client
+            .is_subset()
+            .then(|| link.client.fetched_streams().into_iter().collect())
+    }
+
     /// Download again (criterion 41): the room is read again from its snapshot, so a document
     /// missing on this computer is written anew from it.
     pub fn workspace_download_again(&mut self) {
@@ -277,6 +312,35 @@ impl Session {
         }
         self.sync_pump();
     }
+}
+
+/// Subset mode: the `Write` steps of documents not being received become away rows.
+fn take_away(
+    steps: &mut Vec<DiskStep>,
+    entries: &[ListEntry],
+    fetching: &std::collections::HashSet<[u8; 16]>,
+) -> Vec<AwayDocument> {
+    let mut away = Vec::new();
+    steps.retain(|step| {
+        let DiskStep::Write { path, document } = step else {
+            return true;
+        };
+        if fetching.contains(document) {
+            return true;
+        }
+        let summary = entries
+            .iter()
+            .find(|e| e.document == Some(*document))
+            .and_then(|e| e.summary);
+        away.push(AwayDocument {
+            document: *document,
+            path: path.clone(),
+            modified: summary.map(|s| s.modified.get()),
+            bytes: summary.map(|s| s.bytes.0),
+        });
+        false
+    });
+    away
 }
 
 /// The steps of one planned operation: the trash of a deleted document keeps its copy first, a
@@ -357,7 +421,7 @@ fn find<'a>(entries: &'a [ListEntry], path: &[String]) -> Option<&'a ListEntry> 
 }
 
 /// The file path of a listed document: its shown path with `.curvyo`.
-fn file_path(path: &[String]) -> Vec<String> {
+pub(super) fn file_path(path: &[String]) -> Vec<String> {
     let mut file = path.to_vec();
     if let Some(last) = file.last_mut() {
         last.push_str(".curvyo");

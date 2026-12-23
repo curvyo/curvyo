@@ -35,6 +35,9 @@ mod cloud_access;
 pub mod cloud_list_glue;
 #[cfg(test)]
 mod cloud_list_glue_tests;
+pub mod cloud_recent_glue;
+#[cfg(test)]
+mod cloud_recent_glue_tests;
 #[cfg(any(target_arch = "wasm32", test))]
 mod frame_gate;
 pub mod licences;
@@ -44,6 +47,7 @@ pub mod safety_notices;
 mod scan_job;
 pub mod service_tasks;
 mod session;
+mod store_eviction_glue;
 mod trace_analysis_glue;
 mod trace_fit_glue;
 mod trace_glue;
@@ -119,6 +123,10 @@ mod wasm_cloud_access;
 mod wasm_cloud_admin;
 #[cfg(target_arch = "wasm32")]
 mod wasm_cloud_list;
+#[cfg(target_arch = "wasm32")]
+mod wasm_cloud_open_text;
+#[cfg(target_arch = "wasm32")]
+mod wasm_cloud_recent;
 #[cfg(target_arch = "wasm32")]
 mod wasm_cnc;
 #[cfg(target_arch = "wasm32")]
@@ -252,6 +260,8 @@ mod wasm_split;
 #[cfg(target_arch = "wasm32")]
 mod wasm_storage;
 #[cfg(target_arch = "wasm32")]
+mod wasm_store_eviction;
+#[cfg(target_arch = "wasm32")]
 mod wasm_stroke_to_path;
 #[cfg(target_arch = "wasm32")]
 mod wasm_svg_export;
@@ -286,8 +296,11 @@ mod wasm_workspace;
 #[cfg(target_arch = "wasm32")]
 mod wasm_workspace_state;
 #[cfg(target_arch = "wasm32")]
+mod wasm_workspace_subset;
+#[cfg(target_arch = "wasm32")]
 mod wasm_workspace_sync;
 #[cfg(target_arch = "wasm32")]
+mod wasm_workspace_thumbnails;
 #[cfg(target_arch = "wasm32")]
 mod wasm_workspace_tree;
 

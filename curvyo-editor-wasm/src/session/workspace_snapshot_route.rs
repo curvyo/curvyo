@@ -32,9 +32,12 @@ impl WorkspaceChannel {
                 Routed::Done(ok) => fine &= ok,
             }
         }
+        // A tagged room's untagged snapshot has no entry: the join goes on with the streams'.
         if complete {
             self.assembling = None;
-            self.joining = false;
+            if self.tagged.list_received {
+                self.joining = false;
+            }
         }
         match open {
             Some(bytes) => Routed::Open(RecordKind::Snapshot, bytes),
@@ -42,7 +45,7 @@ impl WorkspaceChannel {
         }
     }
 
-    fn snapshot_entry(&mut self, seq: u64, entry: StreamEntry) -> Routed {
+    pub(super) fn snapshot_entry(&mut self, seq: u64, entry: StreamEntry) -> Routed {
         if entry.stream == self.workspace {
             if self.joining {
                 let Ok(list) = WorkspaceList::from_snapshot(self.list_peer, &entry.bytes) else {
@@ -53,9 +56,16 @@ impl WorkspaceChannel {
                 self.list_synced = self.list.version();
                 self.marker_changed = true;
                 self.queue_folders();
-                return Routed::Done(true);
+                self.tagged.list_received = true;
+                return Routed::Done(self.route_held_back());
             }
             return Routed::Done(self.import_list(None, &entry.bytes));
+        }
+        if self.joining && !self.tagged.list_received {
+            // A tagged room sends its streams' snapshots by tag: a document's may come before
+            // the list that places it.
+            self.tagged.held_back.push((seq, entry));
+            return Routed::Done(true);
         }
         if self.joining {
             let Some(path) = self.document_path(entry.stream) else {

@@ -99,6 +99,23 @@ impl Session {
         link.cloud.event(&event);
         match event {
             SessionEvent::Online => {
+                if let Some(channel) = link.workspace.as_mut() {
+                    channel.caught_up();
+                    // Keep's fetch on a link that fell back below protocol 5: it read the room
+                    // from 0, so every document arrived (architect review 2 of c2, must 3); the
+                    // link goes over to all mode, so a relay upgraded later does not make it a
+                    // subset link again (architect review 3 of c2, should 1).
+                    if !link.client.is_subset() && !channel.keep_fetch.is_empty() {
+                        channel.keep_fetch.clear();
+                        channel.received = None;
+                        let cursor = link.client.cursor();
+                        link.client.use_all(cursor);
+                    }
+                    // A tagged room's join ends at the catch-up (`workspace_tagged`).
+                    if !channel.joining && link.join == Some(JoinPhase::Downloading) {
+                        link.join = Some(JoinPhase::Done);
+                    }
+                }
                 link.online = true;
                 link.resyncing = false;
                 link.ever_online = true;
@@ -154,6 +171,26 @@ impl Session {
                 link.peers.remove(&connection);
             }
             SessionEvent::SnapshotDue { covers_seq } => self.sync_snapshot_due(covers_seq),
+            SessionEvent::StreamRemote {
+                tag,
+                seq,
+                kind,
+                bytes,
+            } => self.route_workspace_tagged(tag, seq, kind, &bytes),
+            SessionEvent::StreamSnapshotDue { stream, covers_seq } => {
+                self.sync_apply_remote();
+                self.workspace_stream_snapshot_asked(stream, covers_seq);
+            }
+            SessionEvent::StreamFetched { stream } => self.workspace_stream_fetched(stream),
+            SessionEvent::Thumbnail { document, png } => {
+                self.workspace_thumbnail_arrived(document, png);
+            }
+            SessionEvent::RelayFault => {
+                link.notice(
+                    curvyo_ui_core::share_text::RELAY_FAULT_NOTICE.to_owned(),
+                    false,
+                );
+            }
             SessionEvent::UpdateRejected => self.reject_once(),
             SessionEvent::Resyncing => {
                 link.online = false;

@@ -21,6 +21,7 @@ use crate::workspace::{
 };
 use crate::workspace_documents::SHARE_MEMBER;
 use crate::workspace_ended::{has_ended_record, remove_ended_record};
+use crate::workspace_room_tagged::forget_room_tagged;
 use crate::{DocumentProbe, probe_document, share_members, with_thumbnail};
 
 /// The marker's `share.json`.
@@ -233,7 +234,7 @@ pub fn write_index(root: &Path, ids: &[([u8; 16], Vec<String>)]) -> Result<(), W
 
 /// A removed member's workspace becomes local (`specs/0095-workspace` criterion 44, ADR 0037
 /// decision 9): every document whose `share.json` names this workspace loses it (a local file),
-/// then the marker's share files and its ended record go; `workspace.toml`, the documents'
+/// then the marker's share files, its `room-tagged` file and its ended record go; `workspace.toml`, the documents'
 /// content and the kept copies of deleted documents stay. Since `specs/0097` a removal or leave
 /// keeps the way back ([`crate::end_marker_share`]); this is the end without one.
 ///
@@ -254,6 +255,7 @@ pub fn remove_marker_share(root: &Path) -> Result<(), WorkspaceError> {
             Err(error) => return Err(io_error(&path, error)),
         }
     }
+    forget_room_tagged(root)?;
     remove_ended_record(root)
 }
 

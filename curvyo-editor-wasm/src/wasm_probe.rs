@@ -52,6 +52,12 @@ impl WasmRoomProbe {
         self.outbox.pop_front()
     }
 
+    /// Whether the page must open a new socket and send `first_frame` again (a relay older than
+    /// protocol 5 refused the first `Hello`); `true` once.
+    pub fn take_restart(&mut self) -> bool {
+        self.probe.take_restart()
+    }
+
     /// The socket closed or did not open.
     pub fn closed(&mut self) {
         self.probe.closed();

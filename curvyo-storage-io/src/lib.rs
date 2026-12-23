@@ -37,6 +37,7 @@ mod workspace_around;
 mod workspace_deleted;
 mod workspace_documents;
 mod workspace_ended;
+mod workspace_room_tagged;
 mod workspace_share_files;
 
 pub use catalogue_token::{
@@ -107,6 +108,7 @@ pub use workspace_documents::{
     DocumentProbe, MAX_THUMBNAIL_BYTES, ShareMembers, probe_document, read_document, share_members,
 };
 pub use workspace_ended::{EndedMarker, MARKER_ENDED_FILE, end_marker_share, read_marker_ended};
+pub use workspace_room_tagged::{MARKER_TAGGED_FILE, mark_room_tagged, read_room_tagged};
 pub use workspace_share_files::{
     INDEX_FORMAT_VERSION, IndexEntry, JoinFolderError, MARKER_INDEX_FILE, MARKER_KEYRING_FILE,
     MARKER_LIST_FILE, MARKER_SHARE_FILE, MarkerShare, check_join_folder, create_joined_workspace,

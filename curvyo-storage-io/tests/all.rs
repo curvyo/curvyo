@@ -47,6 +47,8 @@ mod workspace_0095;
 mod workspace_around_file_0105;
 #[path = "workspace_ended_0097.rs"]
 mod workspace_ended_0097;
+#[path = "workspace_room_tagged_c2.rs"]
+mod workspace_room_tagged_c2;
 #[path = "workspace_share_0095.rs"]
 mod workspace_share_0095;
 #[path = "workspace_shared_tree_0095.rs"]

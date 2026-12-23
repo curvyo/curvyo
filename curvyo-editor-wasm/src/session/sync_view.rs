@@ -87,6 +87,7 @@ impl Session {
             waiting: self.workspace_waiting(),
             settled: self.workspace_settled(),
             syncing: self.syncing_progress(),
+            not_in_sync: self.not_in_sync(),
         };
         let workspace = workspace_json(link, counted, state, is_admin, &participants, &sync);
         let people = people_json(link, &participants, &is_code);
@@ -301,6 +302,8 @@ struct WorkspaceSync {
     waiting: usize,
     settled: bool,
     syncing: (usize, usize),
+    /// A document is stuck and nothing else syncs: the line reads "Not in sync" (20.8).
+    not_in_sync: bool,
 }
 
 /// The shared workspace as the Share tab's Workspace block and the File tab's header line show
@@ -344,7 +347,11 @@ fn workspace_json(
         ),
         // "Synced" only when settled; the words while not (`syncingLine`).
         "settled": sync.settled,
-        "syncingLine": sync_state_text(SyncState::Syncing(sync.syncing.0, sync.syncing.1)),
+        "syncingLine": sync_state_text(if sync.not_in_sync {
+            SyncState::NotInSync
+        } else {
+            SyncState::Syncing(sync.syncing.0, sync.syncing.1)
+        }),
         "receiving": receiving.map(|(done, total)| {
             curvyo_ui_core::workspace_share_text::receiving_text(done, total)
         }),
