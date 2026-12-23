@@ -1,0 +1,4 @@
+2026-11-18T15:02:11Z	continue-job	Laptop	box.gcode	67e55044-10b1-426f-9247-bb680e5fe0c8 line 1180 proposed workpiece X10.000 Y5.000 Z-2.000 -> X12.500 Y5.000 Z-1.500 tool same
+2026-11-18T15:02:11Z	continue-job	Laptop	box.gcode	67e55044-10b1-426f-9247-bb680e5fe0c8 line 1180 proposed reference X40.000 Y12.250 machine X141.500 Y62.250 shift X1.500 Y-0.750
+2026-11-18T15:02:11Z	continue-job	Laptop	box.gcode	67e55044-10b1-426f-9247-bb680e5fe0c8 line 1180 proposed references hand then X40.000 Y30.000, X240.000 Y180.000 now X41.500 Y29.250, X241.000 Y182.000 apart 0.120 turn 0.42 deg shift X1.250 Y0.500
+2026-11-18T15:02:11Z	continue-job	Laptop	box.gcode	67e55044-10b1-426f-9247-bb680e5fe0c8 line 1180 proposed tool measured

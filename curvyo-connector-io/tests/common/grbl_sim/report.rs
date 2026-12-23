@@ -60,6 +60,9 @@ impl GrblSim {
             text += &format!("|Bf:{blocks},{}", RX_SIZE - self.rx.len());
         }
         text += "|FS:0,0";
+        if self.config.override_reports {
+            text += "|Ov:100,100,100";
+        }
         let mut accessories = String::new();
         match self.spindle {
             _ if !self.spindle_powered() => {}

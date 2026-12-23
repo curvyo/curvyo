@@ -48,6 +48,8 @@ pub struct SimConfig {
     pub wco: [f64; 3],
     /// `$10` asks for `Bf:` (planner blocks and receive bytes free) in every report.
     pub buffer_reports: bool,
+    /// Every report carries the override block `Ov:`, so a spindle that is off shows as off.
+    pub override_reports: bool,
     /// Built without `DISABLE_LASER_DURING_HOLD`: with `$32=1` the laser stays on in a hold.
     pub laser_on_in_hold: bool,
     /// GRBL 1.1f's homing loop: no `?` is answered while it runs; one `?` received meanwhile
@@ -81,6 +83,7 @@ impl Default for SimConfig {
             laser_mode: true,
             wco: [0.0; 3],
             buffer_reports: false,
+            override_reports: false,
             laser_on_in_hold: false,
             quiet_homing: false,
             homing_fails: None,

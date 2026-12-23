@@ -30,7 +30,7 @@ use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{
     ControllerCommand, ControllerInfo, Event, HookDisarmCause, LogLevel, Machine, Message, Options,
-    Peer, PointKey, StartRule, State,
+    Peer, PointKey, StartRule, State, WriteOutcome,
 };
 use uuid::Uuid;
 
@@ -709,6 +709,17 @@ impl Hub {
             | Event::SettingsNotRead(_)
             | Event::SettingsNotAvailable
             | Event::SettingsRefused(_) => Self::finish_read(inner, event),
+            Event::PointsDone {
+                outcome: WriteOutcome::Written,
+                ref line,
+                ..
+            } => {
+                // The machine learns of a written point, so a Z write counts for a new tool and
+                // the list is announced (adrs X7).
+                let written = Event::PointWritten { line: line.clone() };
+                self.finish_points(inner, event);
+                return Some(written);
+            }
             Event::PointsRead(_)
             | Event::PointsNotRead(_)
             | Event::PointsRefused(_)

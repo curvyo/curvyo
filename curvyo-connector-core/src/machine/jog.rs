@@ -271,6 +271,7 @@ impl Machine {
         let before = (self.mpos, self.wco);
         self.mpos = machine.or(self.mpos);
         self.wco = offset.or(self.wco);
+        self.prove_restored(machine);
         if before != (self.mpos, self.wco) {
             out.messages.push(self.status());
         }

@@ -333,7 +333,11 @@ fn a_changed_work_offset_is_refused_also_after_a_home() {
     stored(&dir, &text(), 40, Some([5.0, 0.0, 0.0]));
     let t0 = Instant::now();
     let (hub, at) = homed_hub(&dir, t0);
-    assert_eq!(refused(&hub, at), both("Work offset changed"));
+    // A step of the continue, not a cause on the row (x0k2 criterion 11); the press is refused.
+    assert_eq!(
+        refused(&hub, at),
+        (None, Some("Work offset changed".to_owned()))
+    );
 }
 
 #[test]

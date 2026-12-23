@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{
-    ControllerInfo, MAX_CLIENT_NAME, MAX_JOB_BYTES, Message, State as JobState,
+    ControllerInfo, MAX_CLIENT_NAME, MAX_JOB_BYTES, Message, State as JobState, ToolChoice,
 };
 use curvyo_connector_io::Uuid;
 use curvyo_connector_io::client::{
@@ -584,21 +584,53 @@ pub(crate) enum ListCall {
         job_id: Uuid,
         line: u32,
     },
+    /// Set reference point `index` (1 or 2) of a job to where the head stands
+    /// (`specs/x0k2-continue-job` criterion 27).
+    SetReference {
+        job_id: Uuid,
+        index: u8,
+    },
     /// Continue an interrupted job at an entry point (`specs/x0k2-continue-job` adrs X4).
     Continue {
         job_id: Uuid,
         line: u32,
+        /// A mill: the work offset the owner confirmed (x, y, z in mm).
+        #[serde(default)]
+        workpiece: Option<[f64; 3]>,
+        /// A laser: the machine XY of the head on each reference point (mm), one or two.
+        #[serde(default)]
+        references: Vec<[f64; 2]>,
+        /// A mill: `measured` after New tool and a finished measurement; absent means the same
+        /// tool (adrs X7, Frage d3et B).
+        #[serde(default)]
+        tool: Option<ToolChoice>,
     },
 }
 
 impl ListCall {
     fn message(&self) -> Message {
-        match *self {
-            Self::Move { job_id, from, to } => Message::MoveJob { job_id, from, to },
-            Self::Remove { job_id } => Message::RemoveJob { job_id },
-            Self::RunNext { job_id, on } => Message::SetRunNext { job_id, on },
-            Self::Restart { job_id, line } => Message::RestartFromLine { job_id, line },
-            Self::Continue { job_id, line } => Message::ContinueJob { job_id, line },
+        match self {
+            Self::Continue {
+                job_id,
+                line,
+                workpiece,
+                references,
+                tool,
+            } => Message::ContinueJob {
+                job_id: *job_id,
+                line: *line,
+                workpiece: workpiece.map(|v| v.map(curvyo_connector_core::Millimetres)),
+                references: references
+                    .iter()
+                    .map(|r| r.map(curvyo_connector_core::Millimetres))
+                    .collect(),
+                tool: *tool,
+            },
+            &Self::SetReference { job_id, index } => Message::SetJobReference { job_id, index },
+            &Self::Move { job_id, from, to } => Message::MoveJob { job_id, from, to },
+            &Self::Remove { job_id } => Message::RemoveJob { job_id },
+            &Self::RunNext { job_id, on } => Message::SetRunNext { job_id, on },
+            &Self::Restart { job_id, line } => Message::RestartFromLine { job_id, line },
         }
     }
 }
@@ -650,6 +682,9 @@ pub(crate) fn connector_list_command(
         Ok(opened) => opened,
         Err(e) => return ListAnswer::Failed { error: e.into() },
     };
+    if let ListCall::SetReference { job_id, index } = call {
+        return crate::connector_restart::set_reference(&mut connection, job_id, index);
+    }
     if let ListCall::Restart { job_id, .. } | ListCall::Continue { job_id, .. } = call {
         return crate::connector_restart::restart_from_line(
             &mut connection,
@@ -802,9 +837,62 @@ pub(crate) fn connector_unwatch(state: State<'_, ConnectorState>, profile_id: St
 #[cfg(test)]
 mod tests {
     use super::*;
-    use curvyo_connector_core::{JogAxis, JogDirection, JogStep};
+    use curvyo_connector_core::{JogAxis, JogDirection, JogStep, Millimetres};
     use curvyo_connector_io::hub::{ControllerChoice, FakeSettings};
     use curvyo_connector_io::server::{RunningServer, ServerConfig};
+
+    #[test]
+    fn a_continue_call_carries_the_owners_confirmations_to_the_message() {
+        let call: ListCall = serde_json::from_str(
+            r#"{"kind":"continue","jobId":"00000000-0000-0000-0000-000000000001","line":28,
+                "workpiece":[1.0,2.0,3.0],"references":[[4.5,6.0]],"tool":"measured"}"#,
+        )
+        .unwrap();
+        let Message::ContinueJob {
+            line,
+            workpiece,
+            references,
+            tool,
+            ..
+        } = call.message()
+        else {
+            panic!("not a continue");
+        };
+        assert_eq!(line, 28);
+        assert_eq!(workpiece, Some([1.0, 2.0, 3.0].map(Millimetres)));
+        assert_eq!(references, [[4.5, 6.0].map(Millimetres)]);
+        assert_eq!(tool, Some(ToolChoice::Measured));
+        // Slice 1's call without the fields still parses.
+        let plain: ListCall = serde_json::from_str(
+            r#"{"kind":"continue","jobId":"00000000-0000-0000-0000-000000000001","line":3}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            plain.message(),
+            Message::ContinueJob { workpiece: None, ref references, tool: None, .. } if references.is_empty()
+        ));
+    }
+
+    #[test]
+    fn a_set_reference_call_becomes_the_message_and_two_confirms_pass_through() {
+        let call: ListCall = serde_json::from_str(
+            r#"{"kind":"setReference","jobId":"00000000-0000-0000-0000-000000000001","index":2}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            call.message(),
+            Message::SetJobReference { index: 2, .. }
+        ));
+        let two: ListCall = serde_json::from_str(
+            r#"{"kind":"continue","jobId":"00000000-0000-0000-0000-000000000001","line":3,
+                "references":[[1.0,2.0],[3.0,4.0]]}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            two.message(),
+            Message::ContinueJob { ref references, .. } if references.len() == 2
+        ));
+    }
 
     #[test]
     fn the_record_is_kept_under_the_profile_id_and_forgetting_removes_only_it() {

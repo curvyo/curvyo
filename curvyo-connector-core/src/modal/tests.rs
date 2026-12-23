@@ -165,9 +165,12 @@ fn the_scoped_rebuild_knows_no_axis_a_change_line_left_open() {
         pass(text, 3).unwrap().position,
         [Some(1.0), Some(2.0), None]
     );
-    // `G43.1` stays refused until slice 3 writes it (a stated departure from adrs X3), and a
-    // `G10` is taken only as `L2` or `L20`.
-    assert_eq!(pass("G0 Z3\nG43.1 Z1.25\nX", 3), word("G43.1"));
+    // `G43.1` is taken since slice 3 writes it (the departure of the slice 1 review ends): its Z
+    // is a length, so the head's Z is open afterwards. A `G10` is taken only as `L2` or `L20`.
+    assert_eq!(
+        pass("G0 X1 Y2 Z3\nG43.1 Z1.25\nX", 3).map(|m| m.position),
+        Ok([Some(1.0), Some(2.0), None])
+    );
     for text in ["G10 P0 Z1", "G10 L1 P1 Z0", "G10 L10 P1 Z0"] {
         assert_eq!(pass(&format!("G0 Z3\n{text}\nX"), 3), word("G10"), "{text}");
     }
@@ -201,4 +204,38 @@ fn before_each_gives_what_before_gives_line_by_line() {
     assert_eq!(shuffled[1], pass(CHANGED, 3));
     assert_eq!(shuffled[2], shuffled[0]);
     assert_eq!(shuffled[3], pass(CHANGED, 9));
+}
+
+#[test]
+fn x0k2_the_highest_rapid_z_counts_work_moves_only() {
+    // A rapid Z in work coordinates counts, the highest wins; a feed move, a `G53` move and a
+    // probe leg do not (adrs X8).
+    let text =
+        "G21\nG90\nG0 X1 Y1 Z4\nG0 Z9\nG1 Z-3 F300\nG0 Z6\nG53 G0 Z50\nG91 G38.2 Z-5 F50\nG90\nX";
+    let scoped = |line| {
+        before_each(text, &[line], Scope::PassStart)
+            .remove(0)
+            .unwrap()
+    };
+    assert_eq!(scoped(10).rapid_z, Some(9.0));
+    assert_eq!(scoped(4).rapid_z, Some(4.0));
+    // Inches are converted; an incremental rapid counts where it ends; a job without one has none.
+    let inch = before("G20\nG0 X1 Y1 Z0.5\nG0 Z0.25\nX", 4).unwrap();
+    assert!((inch.rapid_z.unwrap() - 12.7).abs() < 1e-9);
+    let step = before("G90\nG0 X1 Y1 Z2\nG91\nG0 Z3\nG90\nX", 6).unwrap();
+    assert_eq!(step.rapid_z, Some(5.0));
+    let none = before("G21\nG90\nG0 X1 Y1\nG1 Z-1 F300\nX", 5).unwrap();
+    assert_eq!(none.rapid_z, None);
+}
+
+#[test]
+fn x0k2_a_change_of_work_system_forgets_the_rapid_height() {
+    // The height was taken in another frame (architect review, slice 4): no rapid, no height.
+    let changed = before("G21\nG90\nG54\nG0 X1 Y1 Z50\nG55\nG0 X2 Y2\nX", 7).unwrap();
+    assert_eq!(changed.rapid_z, None);
+    let again = before("G21\nG90\nG54\nG0 X1 Y1 Z50\nG55\nG0 Z8\nX", 7).unwrap();
+    assert_eq!(again.rapid_z, Some(8.0));
+    // The same system again keeps it.
+    let same = before("G21\nG90\nG0 X1 Y1 Z50\nG54\nG0 X2 Y2\nX", 6).unwrap();
+    assert_eq!(same.rapid_z, Some(50.0));
 }

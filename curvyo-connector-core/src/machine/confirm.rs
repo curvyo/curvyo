@@ -230,6 +230,7 @@ impl Machine {
                 held.people.started_by = Some(peer.name.clone());
             }
             self.begin_guide(job_id, out);
+            self.fix_run_offset();
             out.commands.push(ControllerCommand::Start { job_id });
             self.set(State::Running, out);
         }
@@ -317,6 +318,7 @@ impl Machine {
             }
         } else {
             self.begin_guide(job_id, out);
+            self.fix_run_offset();
             out.commands.push(ControllerCommand::Start { job_id });
             self.set(State::Running, out);
         }

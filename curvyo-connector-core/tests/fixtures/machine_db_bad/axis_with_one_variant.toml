@@ -1,0 +1,20 @@
+# field: variants
+schema = 1
+id     = "acme-l10"
+name   = "Acme L10"
+vendor = "Acme"
+
+[[sources]]
+id    = "manual"
+title = "Acme user manual"
+url   = "https://example.com/manual.pdf"
+
+[machine]
+kind       = { v = "laser", src = "manual", at = "p. 3" }
+controller = { v = "grbl", src = "manual", at = "p. 3" }
+work_area  = { v = [400, 400], src = "manual", at = "p. 3" }
+
+[[variants]]
+axis = "module"
+id = "a"
+name = "A"

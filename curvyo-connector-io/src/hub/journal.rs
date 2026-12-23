@@ -115,6 +115,7 @@ impl Hub {
                 name,
                 line,
                 kind,
+                confirmed,
                 by,
             } => {
                 // The terminal and both logs name the line the continue begins at (R10).
@@ -134,6 +135,24 @@ impl Hub {
                     job_id: job_id.to_string(),
                     line: *line,
                     kind: *kind,
+                    confirmed: *confirmed,
+                };
+                self.append_admin(inner, by, &event);
+            }
+            ListLog::JobReference {
+                job_id,
+                name,
+                index,
+                machine,
+                work,
+                by,
+            } => {
+                let event = AdminEvent::JobReference {
+                    job_name: name.clone(),
+                    job_id: job_id.to_string(),
+                    index: *index,
+                    machine: *machine,
+                    work: *work,
                 };
                 self.append_admin(inner, by, &event);
             }

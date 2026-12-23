@@ -40,12 +40,14 @@ impl Machine {
             .map(|h| {
                 let started =
                     matches!(self.state, State::Running | State::Paused) || self.waits_for_resume();
+                let length = self.run_length();
                 let mut entry = self.carried(entry_of(h));
                 entry.stop = started.then(|| StopPoint {
                     machine_position: self.mpos,
                     work_offset: self.wco,
                     run_from: h.from_line.unwrap_or(1),
                     exact,
+                    length,
                 });
                 StoredCurrent {
                     entry,
@@ -58,6 +60,7 @@ impl Machine {
             format: STORED_FORMAT,
             current,
             waiting: waiting.map(|i| self.carried(i.entry.clone())).collect(),
+            unreadable: Vec::new(),
         }
     }
 

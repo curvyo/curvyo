@@ -21,6 +21,12 @@ fn entry(n: u128, name: &str, position: u32) -> ListEntry {
         restart_cause: None,
         line_approximate: false,
         entry_points: Vec::new(),
+        offset_change: Vec::new(),
+        reference: None,
+        run_offset: None,
+        turn: None,
+        references: Default::default(),
+        tool_need: None,
     }
 }
 

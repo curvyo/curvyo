@@ -68,5 +68,29 @@ class SecurityHeadings(unittest.TestCase):
         self.assertIn("### E2 Key wrap", findings[0])
 
 
+class MachineDatabaseRules(unittest.TestCase):
+    def run_rules(self, files: dict[str, str]) -> list[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, text in files.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(text, encoding="utf-8")
+            return check_docs.machine_database_rules(sorted(files), root)
+
+    def test_the_address_is_allowed_only_in_its_homes(self):
+        address = check_docs.DATABASE_ADDRESS
+        ok = {"scripts/u.py": address, "docs/a.md": address, "specs/x/s.md": address,
+              "curvyo-connector-core/machine-database/PIN": address}
+        self.assertEqual(self.run_rules(ok), [])
+        for bad in ("src/entries.rs", ".github/workflows/ci.yml", "renovate.json"):
+            self.assertEqual(len(self.run_rules({bad: f"see https://{address}"})), 1, bad)
+
+    def test_a_vendor_file_name_is_refused_but_a_lightburn_project_is_not(self):
+        self.assertEqual(len(self.run_rules({"x/a.lbdev": ""})), 1)
+        self.assertEqual(len(self.run_rules({"x/b.LBZIP": ""})), 1)
+        self.assertEqual(len(self.run_rules({"x/c.f3d": ""})), 1)
+        self.assertEqual(self.run_rules({"x/d.lbrn2": ""}), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -63,6 +63,10 @@ mod acceptance_crx6_slice1_tester;
 mod acceptance_crx6_slice2_tester;
 #[path = "acceptance_crx6_slice4_tester.rs"]
 mod acceptance_crx6_slice4_tester;
+#[path = "acceptance_x0k2_slice2_tester.rs"]
+mod acceptance_x0k2_slice2_tester;
+#[path = "acceptance_x0k2_slice4_tester.rs"]
+mod acceptance_x0k2_slice4_tester;
 #[path = "avahi_0173.rs"]
 mod avahi_0173;
 #[path = "avahi_browse_0173.rs"]
@@ -109,6 +113,10 @@ mod grbl_homing_cap;
 mod grbl_hub;
 #[path = "grbl_jog.rs"]
 mod grbl_jog;
+#[path = "grbl_mill_marks_x0k2.rs"]
+mod grbl_mill_marks_x0k2;
+#[path = "grbl_no_home_x0k2.rs"]
+mod grbl_no_home_x0k2;
 #[path = "grbl_pause_homing.rs"]
 mod grbl_pause_homing;
 #[path = "grbl_pty_end_to_end.rs"]
@@ -123,6 +131,8 @@ mod grbl_pty_pause_homing;
 mod grbl_pty_refused_m6_3q0n;
 #[path = "grbl_read_settings_0174.rs"]
 mod grbl_read_settings_0174;
+#[path = "grbl_reference_marks_x0k2.rs"]
+mod grbl_reference_marks_x0k2;
 #[path = "grbl_replies.rs"]
 mod grbl_replies;
 #[path = "grbl_restart.rs"]
@@ -137,8 +147,12 @@ mod grbl_streaming;
 mod grbl_tcp_0173;
 #[path = "grbl_travel_0131.rs"]
 mod grbl_travel_0131;
+#[path = "grbl_two_points_x0k2.rs"]
+mod grbl_two_points_x0k2;
 #[path = "grbl_virtual_cnc.rs"]
 mod grbl_virtual_cnc;
+#[path = "grbl_workpiece_x0k2.rs"]
+mod grbl_workpiece_x0k2;
 #[path = "grbl_write_settings_3q0n.rs"]
 mod grbl_write_settings_3q0n;
 #[path = "home_fake.rs"]

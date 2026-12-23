@@ -47,12 +47,16 @@ fn entry(text: &str, acked: u32, offset: [f64; 3]) -> Entry {
         run_next_by: None,
         map: None,
         change_plan: None,
+        run_offset: None,
+        turn: None,
+        references: Default::default(),
         interrupted_at: Some(acked),
         stop: Some(StopPoint {
             machine_position: mm([-100.0, -100.0, 0.0]),
             work_offset: mm(offset),
             run_from: 1,
             exact: true,
+            length: None,
         }),
     }
 }
@@ -151,9 +155,9 @@ fn the_line_backs_off_by_the_planner_and_the_causes_follow_the_position() {
         offset: mm([5.0, 0.0, 0.0]),
     });
     assert_eq!(
-        cause(&machine).as_deref(),
-        Some("Work offset changed"),
-        "also homed"
+        cause(&machine),
+        None,
+        "a changed offset is a step of the continue, not a cause (x0k2 criterion 11)"
     );
 }
 
@@ -429,6 +433,7 @@ fn an_owner_restarts_the_entry_moves_to_its_line_then_runs_as_a_job() {
                 name: "sign.gcode".into(),
                 line: 28,
                 kind: EntryKind::Proposed,
+                confirmed: curvyo_connector_core::ConfirmLog::default(),
                 by: "Laptop".into(),
             }]
         );

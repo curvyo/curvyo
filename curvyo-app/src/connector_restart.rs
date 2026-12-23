@@ -83,6 +83,41 @@ pub(crate) fn restart_from_line(
     }
 }
 
+/// Sends a `SetJobReference` and waits for its answer: the list that shows the point, or the
+/// connector's refusal with its cause (`specs/x0k2-continue-job` criterion 27).
+pub(crate) fn set_reference(connection: &mut Connection, job_id: Uuid, index: u8) -> ListAnswer {
+    if let Err(e) = connection.send(&Message::SetJobReference { job_id, index }) {
+        return ListAnswer::Failed { error: e.into() };
+    }
+    let until = Instant::now() + RESTART_WAIT;
+    loop {
+        match connection.try_recv(until) {
+            Ok(None) => {
+                return ListAnswer::Failed {
+                    error: LinkError::TimedOut,
+                };
+            }
+            Err(e) => return ListAnswer::Failed { error: e.into() },
+            Ok(Some(Frame::Core(Message::JobList {
+                current, waiting, ..
+            }))) => {
+                let slot = usize::from(index.saturating_sub(1));
+                if current.iter().chain(&waiting).any(|e| {
+                    e.job_id == job_id && e.references.get(slot).is_some_and(Option::is_some)
+                }) {
+                    return ListAnswer::Done;
+                }
+            }
+            Ok(Some(Frame::Core(message @ Message::Error { .. }))) => {
+                if let Some(answer) = answer(&message, job_id) {
+                    return answer;
+                }
+            }
+            Ok(Some(_)) => {}
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -169,12 +169,16 @@ fn interrupted_machine(require_home: bool, homed: bool) -> Machine {
         run_next_by: None,
         map: None,
         change_plan: None,
+        run_offset: None,
+        turn: None,
+        references: Default::default(),
         interrupted_at: Some(43),
         stop: Some(StopPoint {
             machine_position: mm([-100.0, -100.0, 0.0]),
             work_offset: mm([0.0; 3]),
             run_from: 1,
             exact: true,
+            length: None,
         }),
     };
     let mut machine = Machine::new(Options::default());

@@ -80,6 +80,8 @@ fn job() -> Job {
     Job {
         text,
         map: JobMap {
+            references: None,
+            marks: None,
             operations: vec![pocket, profile, drill],
         },
         plan: ChangePlan {
@@ -120,12 +122,16 @@ fn entry(text: &str, acked: u32, mode: JobMode) -> Entry {
         run_next_by: None,
         map: None,
         change_plan: None,
+        run_offset: None,
+        turn: None,
+        references: Default::default(),
         interrupted_at: Some(acked),
         stop: Some(StopPoint {
             machine_position: mm([-100.0, -100.0, -5.0]),
             work_offset: mm([0.0; 3]),
             run_from: 1,
             exact: true,
+            length: None,
         }),
     }
 }
@@ -375,6 +381,9 @@ fn continue_job_at_an_earlier_point_sends_the_mill_entry_sequence_there() {
         Message::ContinueJob {
             job_id: id(),
             line: pocket[0],
+            workpiece: None,
+            references: Vec::new(),
+            tool: None,
         },
     );
     assert_eq!(error_of(&out), None);
@@ -419,6 +428,9 @@ fn continue_job_at_the_proposal_is_the_proposed_kind_and_restart_from_line_is_it
             Message::ContinueJob {
                 job_id: id(),
                 line: pocket[2],
+                workpiece: None,
+                references: Vec::new(),
+                tool: None,
             }
         };
         let out = send(&mut m, message);
@@ -461,6 +473,9 @@ fn continue_job_refuses_with_the_causes_of_a_restart_in_the_same_order() {
         Message::ContinueJob {
             job_id: id(),
             line: pocket[2] + 1,
+            workpiece: None,
+            references: Vec::new(),
+            tool: None,
         },
     );
     assert_eq!(error_of(&out).map(|e| e.0), Some(ErrorCode::WrongState));
@@ -475,6 +490,9 @@ fn continue_job_refuses_with_the_causes_of_a_restart_in_the_same_order() {
         Message::ContinueJob {
             job_id: Uuid::from_u128(5),
             line: 1,
+            workpiece: None,
+            references: Vec::new(),
+            tool: None,
         },
     );
     assert_eq!(error_of(&out).map(|e| e.0), Some(ErrorCode::UnknownJob));
@@ -488,6 +506,9 @@ fn continue_job_refuses_with_the_causes_of_a_restart_in_the_same_order() {
         Message::ContinueJob {
             job_id: id(),
             line: pocket[1],
+            workpiece: None,
+            references: Vec::new(),
+            tool: None,
         },
     );
     assert_eq!(
@@ -506,6 +527,9 @@ fn continue_job_refuses_with_the_causes_of_a_restart_in_the_same_order() {
         Message::ContinueJob {
             job_id: id(),
             line: acked - 15,
+            workpiece: None,
+            references: Vec::new(),
+            tool: None,
         },
     );
     assert_eq!(error_of(&out).map(|e| e.0), Some(ErrorCode::HomeRequired));
@@ -622,6 +646,8 @@ fn long_job(passes: u32) -> Job {
     Job {
         text,
         map: JobMap {
+            references: None,
+            marks: None,
             operations: vec![MapOperation {
                 name: "Pocket".into(),
                 tool: 1,

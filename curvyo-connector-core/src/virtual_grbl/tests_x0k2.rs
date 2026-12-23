@@ -5,11 +5,12 @@
 use super::tests::ask;
 use super::*;
 use crate::StopPoint;
+use crate::message::{OffsetAxis, OffsetChange};
 use crate::millimetres::Millimetres;
-use crate::restart::{Now, position};
+use crate::restart::{Now, offset_change, position};
 
 #[test]
-fn a_continue_after_a_reset_that_dropped_the_tool_length_is_refused_by_the_work_offset() {
+fn a_reset_that_dropped_the_tool_length_shows_as_a_changed_work_offset() {
     let mut g = VirtualGrbl::new(GrblSettings::default());
     g.take_output();
     ask(&mut g, "G21 G90");
@@ -25,6 +26,7 @@ fn a_continue_after_a_reset_that_dropped_the_tool_length_is_refused_by_the_work_
         work_offset: mm(stored),
         run_from: 1,
         exact: true,
+        length: None,
     };
     let now = |offset| Now {
         homed: true,
@@ -33,10 +35,29 @@ fn a_continue_after_a_reset_that_dropped_the_tool_length_is_refused_by_the_work_
         unbroken: true,
     };
     assert_eq!(position(Some(&stop), &now(stored)), Ok(()));
+    assert_eq!(offset_change(Some(&stop), mm(stored)), Some(vec![]));
     g.reset();
     let after = g.modal.coords.offset();
+    // The machine is proven; the reset shows as a work offset that is not the one the job ran
+    // with, which is the Workpiece step of the flow (criterion 11), not a refusal of the button.
+    assert_eq!(position(Some(&stop), &now(after)), Ok(()));
     assert_eq!(
-        position(Some(&stop), &now(after)),
-        Err("Work offset changed")
+        offset_change(Some(&stop), mm(after)),
+        Some(vec![OffsetChange {
+            axis: OffsetAxis::Z,
+            old: Millimetres(-2.5),
+            new: Millimetres(0.0),
+        }])
     );
+    // Slice 3 (adrs X7, 2026-12-22): an entry that stored the length it ran with counts the
+    // dropped length as unchanged, so a same-tool continue shows no Workpiece step.
+    let with_length = StopPoint {
+        length: Some(crate::ToolLength {
+            reference_z: Millimetres(-40.0),
+            offset: Millimetres(-2.5),
+        }),
+        ..stop
+    };
+    assert_eq!(offset_change(Some(&with_length), mm(after)), Some(vec![]));
+    assert_eq!(offset_change(Some(&with_length), mm(stored)), Some(vec![]));
 }

@@ -10,6 +10,10 @@ impl Machine {
     /// Pause, Resume or Stop from the app. With `confirm`, the state changes only when the
     /// controller confirms (`Held`, `Resumed`, `Stopped`); a pending stop takes no other control.
     pub(super) fn control(&mut self, message: &Message, out: &mut Output) {
+        if matches!(message, Message::Stop) {
+            // A Stop ends the measurement whatever the state: the Z write before it is gone (criterion 19).
+            self.forget_measure();
+        }
         match (message, self.state) {
             (Message::Pause, State::Running) => {
                 if !self.stop_pending && !self.pause_pending {
@@ -105,7 +109,7 @@ impl Machine {
             Event::StopUnconfirmed => self.lose(Some("Could not confirm the machine stopped"), out),
             Event::Alarm { text } => {
                 self.homed = false;
-                self.breaks = self.breaks.wrapping_add(1);
+                self.broke();
                 let in_flight = self.in_flight();
                 if in_flight {
                     self.interrupt(false);
@@ -139,7 +143,8 @@ impl Machine {
             Event::LaserModeOff(off) => self.laser_off = off,
             Event::LaserModeUnknown(unknown) => self.laser_unknown = unknown,
             Event::Travel(travel) => self.travel = travel,
-            Event::HomingEnabled(on) => self.homing_on = on,
+            Event::HomingEnabled(on) => self.set_homing_on(on),
+            Event::PointWritten { line } => self.note_point_written(&line),
             Event::ZeroRefused(detail) => {
                 if matches!(self.state, State::Idle | State::Ready | State::Done { .. }) {
                     let state = self.state;
@@ -185,7 +190,10 @@ impl Machine {
             Event::ControllerReset => {
                 // A reset outside a motion: the position is not trusted any more.
                 let was_homed = std::mem::replace(&mut self.homed, false);
-                self.breaks = self.breaks.wrapping_add(1);
+                self.broke();
+                // A reset before the first position is a board that lost its place: the restart's
+                // proof of the head in place (criterion 20) does not hold any more.
+                self.restored.clear();
                 self.disarm_hook(HookDisarmCause::Reset, out);
                 if was_homed {
                     // Only `homed` changes; a stop whose reset came before `Hold:0` sends this
@@ -206,7 +214,7 @@ impl Machine {
                 Event::ControllerReset,
             ) => {
                 self.homed = false;
-                self.breaks = self.breaks.wrapping_add(1);
+                self.broke();
                 match self.state {
                     State::Jogging => self.on_jogging(Event::ControllerReset, out),
                     State::Framing => self.on_framing(Event::ControllerReset, out),
@@ -257,13 +265,13 @@ impl Machine {
             Event::ControllerConnected => {
                 self.homed = false;
                 self.travel = None;
-                self.breaks = self.breaks.wrapping_add(1);
+                self.broke();
                 self.set(State::Idle, out);
             }
             Event::LaserModeOff(off) => self.laser_off = off,
             Event::LaserModeUnknown(unknown) => self.laser_unknown = unknown,
             Event::Travel(travel) => self.travel = travel,
-            Event::HomingEnabled(on) => self.homing_on = on,
+            Event::HomingEnabled(on) => self.set_homing_on(on),
             Event::NoControllerDetail { detail }
                 if !self.sticky && self.detail.as_deref() != Some(detail.as_str()) =>
             {
@@ -278,7 +286,7 @@ impl Machine {
     /// through the reconnect (`specs/0127` G15, UX notes V7).
     pub(super) fn lose(&mut self, text: Option<&str>, out: &mut Output) {
         self.homed = false;
-        self.breaks = self.breaks.wrapping_add(1);
+        self.broke();
         if self.planner != crate::restart::PLANNER_BLOCKS {
             self.planner = crate::restart::PLANNER_BLOCKS;
             self.plan_all();

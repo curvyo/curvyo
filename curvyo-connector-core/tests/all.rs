@@ -53,6 +53,16 @@ mod acceptance_crx6_slice4_tester;
 mod acceptance_kf5v_tester;
 #[path = "acceptance_x0k2_slice1_tester.rs"]
 mod acceptance_x0k2_slice1_tester;
+#[path = "acceptance_x0k2_slice2_tester.rs"]
+mod acceptance_x0k2_slice2_tester;
+#[path = "acceptance_x0k2_slice3_tester.rs"]
+mod acceptance_x0k2_slice3_tester;
+#[path = "acceptance_x0k2_slice4_tester.rs"]
+mod acceptance_x0k2_slice4_tester;
+#[path = "acceptance_x0k2_slice6_tester.rs"]
+mod acceptance_x0k2_slice6_tester;
+#[path = "acceptance_x0k2_slice7_tester.rs"]
+mod acceptance_x0k2_slice7_tester;
 #[path = "addons_qg91.rs"]
 mod addons_qg91;
 #[path = "calibrate_3q0n_s11.rs"]
@@ -121,6 +131,12 @@ mod linuxcnc_ini_3q0n_s10a;
 mod locks_3q0n_s2;
 #[path = "machine_controls_0161.rs"]
 mod machine_controls_0161;
+#[path = "machine_db_cac8.rs"]
+mod machine_db_cac8;
+#[path = "mill_pair_x0k2_slice8.rs"]
+mod mill_pair_x0k2_slice8;
+#[path = "no_home_x0k2_slice4.rs"]
+mod no_home_x0k2_slice4;
 #[path = "owner_rule_0128.rs"]
 mod owner_rule_0128;
 #[path = "pause_pending_0133.rs"]
@@ -141,6 +157,9 @@ mod smoothie_3q0n_s10b;
 mod state_machine;
 #[path = "stopped_at_3q0n_s9.rs"]
 mod stopped_at_3q0n_s9;
+
+#[path = "acceptance_cac8_slice3_tester.rs"]
+mod acceptance_cac8_slice3_tester;
 
 /// Cargo no longer finds the files of `tests/` by itself: each is listed here, in `budget.rs`
 /// or as a `[[test]]` of `Cargo.toml`.
@@ -171,3 +190,11 @@ fn every_test_file_is_in_a_test_binary() {
     }
     assert!(missing.is_empty(), "in no test binary: {missing:?}");
 }
+#[path = "reference_marks_x0k2_slice7.rs"]
+mod reference_marks_x0k2_slice7;
+#[path = "tool_x0k2_slice3.rs"]
+mod tool_x0k2_slice3;
+#[path = "two_points_x0k2_slice6.rs"]
+mod two_points_x0k2_slice6;
+#[path = "workpiece_x0k2_slice2.rs"]
+mod workpiece_x0k2_slice2;

@@ -1,0 +1,1 @@
+{"type":"JobList","current":null,"waiting":[{"job_id":"00000000-0000-0000-0000-000000000009","name":"parts.nc","lines":4000,"bytes":91000,"sent_by":"Phone","position":0,"interrupted_at":1249,"restart_line":1249,"restart_cause":"Stopped at a tool change","tool_need":"stopped_at_change"}]}

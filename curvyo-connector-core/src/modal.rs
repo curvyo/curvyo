@@ -46,6 +46,10 @@ pub(crate) struct Modal {
     pub(crate) flood: bool,
     /// X, Y and Z in work millimetres; `None` while the text has not given it.
     pub(crate) position: [Option<f64>; 3],
+    /// The highest work Z a `G0` reached so far, in millimetres: the clearance height a retract on a
+    /// machine that cannot home goes to (`specs/x0k2-continue-job` adrs X8). Machine-coordinate
+    /// moves (`G53`) and probe legs do not count.
+    pub(crate) rapid_z: Option<f64>,
     /// The seconds of the last `G4 P` that directly followed a spindle start (`M3`/`M4`): the
     /// spin-up the job's own text waits for.
     pub(crate) spin_up: Option<f64>,
@@ -70,6 +74,7 @@ impl Default for Modal {
             mist: false,
             flood: false,
             position: [None; 3],
+            rapid_z: None,
             spin_up: None,
             started: false,
         }
@@ -151,7 +156,8 @@ impl Modal {
     fn g(&mut self, value: &str, scope: Scope, reach: &mut Reach) -> Result<(), ()> {
         let own = scope == Scope::PassStart;
         match code(value).ok_or(())? {
-            530 | 382 if own => reach.unknown = true,
+            // `G43.1`'s Z word is a length, not a place: the head's Z is not known afterwards.
+            530 | 382 | 431 if own => reach.unknown = true,
             100 if own => {
                 reach.unknown = true;
                 reach.g10 = true;
@@ -173,7 +179,12 @@ impl Modal {
             930 => self.inverse_time = true,
             940 => self.inverse_time = false,
             c @ (540 | 550 | 560 | 570 | 580 | 590) => {
-                self.work = u8::try_from(c / 10).map_err(|_| ())?;
+                let work = u8::try_from(c / 10).map_err(|_| ())?;
+                if work != self.work {
+                    // A clearance height of another frame says nothing about this one.
+                    self.rapid_z = None;
+                }
+                self.work = work;
             }
             40 | 400 | 610 => {}
             _ => return Err(()),
@@ -272,6 +283,13 @@ impl Modal {
         if reach.z_unknown {
             self.position[2] = None;
         }
+        if self.motion == 0 && axes[2].is_some() && !reach.unknown && !reach.z_unknown {
+            self.rapid_z = match (self.rapid_z, self.position[2]) {
+                (Some(high), Some(z)) => Some(high.max(z)),
+                (None, z) => z,
+                (high, None) => high,
+            };
+        }
         Ok(())
     }
 }
@@ -357,6 +375,37 @@ pub fn distance_word(line: &str) -> Option<bool> {
             Some(910) => Some(true),
             _ => None,
         })
+}
+
+/// The work X and Y where the first burning move of a laser text begins, or where it ends when
+/// the text gives no start: the first line with an X or Y word that moves with the laser on and
+/// `S` above 0 (`specs/x0k2-continue-job` adrs X11). `None` when no line burns, a word cannot be
+/// read, or the text does not give the position.
+pub(crate) fn first_burn(text: &str) -> Option<[f64; 2]> {
+    let mut modal = Modal::default();
+    for raw in text.lines() {
+        let line = strip(raw);
+        if line.is_empty() || line == "$H" {
+            continue;
+        }
+        let before = modal.position;
+        modal.line(&line, Scope::Strict).ok()?;
+        let axis = words(&line)?
+            .iter()
+            .any(|(letter, _)| matches!(letter, 'X' | 'Y'));
+        let fires =
+            matches!(modal.motion, 1..=3) && modal.spindle != Spindle::Off && modal.power > 0.0;
+        if axis && fires {
+            // Nothing was known before the move (the job burns from its first line): the move's
+            // own end is a mark the job burned (adrs X11, 2026-12-23).
+            let at = match (before[0], before[1]) {
+                (Some(x), Some(y)) => [x, y],
+                _ => [modal.position[0]?, modal.position[1]?],
+            };
+            return Some(at);
+        }
+    }
+    None
 }
 
 #[cfg(test)]

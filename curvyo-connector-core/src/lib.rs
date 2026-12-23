@@ -47,6 +47,7 @@ mod jog_gamepad;
 mod launch;
 mod local_settings;
 mod machine;
+pub mod machine_db;
 mod message;
 mod millimetres;
 mod modal;
@@ -66,6 +67,7 @@ mod settings_units;
 mod setup_form;
 pub mod smoothie_config;
 mod test_pattern;
+mod turn;
 pub mod virtual_grbl;
 
 pub use access::{Mode, admit, refusal};
@@ -110,7 +112,7 @@ pub use input_event::{
 pub use input_restart::{MAX_BACKOFF, Restarts, STABLE};
 pub use job_list::{
     Chain, Dropped, End, Entry, Item, JobList, MAX_BYTES, MAX_ENTRIES, Restored, StopPoint,
-    StoredCurrent, StoredList, next as chain_next, restore,
+    StoredCurrent, StoredList, ToolLength, next as chain_next, restore,
 };
 pub use job_map::{JobMap, MapOperation};
 pub use jog::{
@@ -136,12 +138,13 @@ pub use launch::{
 pub use local_settings::{LocalSettings, NetworkMachine, SettingsIssue};
 pub use machine::HookDisarmCause;
 pub use machine::{
-    Confirmation, Confirms, ControllerCommand, EntryKind, Event, ListLog, Machine, Options, Output,
-    Peer, People, StartRule,
+    ConfirmLog, Confirmation, Confirms, ControllerCommand, EntryKind, Event, ListLog, Machine,
+    Options, Output, PairLog, Peer, People, PointSource, ReferenceLog, StartRule, ToolLog,
 };
 pub use message::{
     ControllerInfo, ControllerSettings, Dialect, EntryPoint, ErrorCode, JobKind, JobMode,
-    JobResult, ListEntry, Message, Progress, RejectReason, RowNote, State, WriteReason,
+    JobResult, ListEntry, Message, OffsetAxis, OffsetChange, Progress, RejectReason, RowNote,
+    State, ToolChoice, ToolNeed, WriteReason,
 };
 pub use millimetres::Millimetres;
 pub use modal::distance_word;
@@ -187,5 +190,6 @@ pub use setup_form::{
     frozen_rows, other_kind_rows, setup_access, with_commas,
 };
 pub use test_pattern::{PatternAxes, test_pattern};
+pub use turn::{MATCH, MIN_SPREAD, PointsError, Rigid, Turn};
 /// The id type of jobs and frames, so callers need no `uuid` dependency of their own.
 pub use uuid::Uuid;

@@ -114,17 +114,20 @@ impl ChangePlan {
         })
     }
 
-    /// Why a restart at `line` is not offered, `None` when it is (S7-C6, Proposal): a tool length
-    /// sensor measures its offset into the controller at the change and a restart cannot assume
-    /// it, so such a job starts over; any other restart must not land inside a change, between
-    /// its first hold or measuring line and its last.
+    /// Whether a change of the plan measures with the fixed tool length sensor.
+    #[must_use]
+    pub fn has_sensor(&self) -> bool {
+        self.changes
+            .iter()
+            .any(|c| c.reference || c.measure.is_some_and(|m| m.kind.is_sensor()))
+    }
+
+    /// Why a restart at `line` is not offered, `None` when it is: it must not land inside a
+    /// change, between its first hold or measuring line and its last. A sensor job continues like
+    /// any other since slice 3 of `specs/x0k2-continue-job` (adrs X7): the connector writes the
+    /// stored length at Start.
     #[must_use]
     pub fn restart_refusal(&self, line: u32) -> Option<&'static str> {
-        let sensor =
-            |c: &PlannedChange| c.reference || c.measure.is_some_and(|m| m.kind.is_sensor());
-        if self.changes.iter().any(sensor) {
-            return Some("The tool length is measured again at the change: start the job over");
-        }
         let inside = self
             .spans()
             .any(|(first, last)| (first..=last).contains(&line));

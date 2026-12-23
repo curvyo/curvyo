@@ -123,6 +123,11 @@ impl Machine {
                         confirmed_by: None,
                     },
                     from_line: None,
+                    run_offset: None,
+                    turn: None,
+                    references: Default::default(),
+                    sent: None,
+                    length: None,
                 });
                 out.messages.push(Message::JobAccepted {
                     job_id,

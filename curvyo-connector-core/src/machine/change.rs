@@ -79,16 +79,23 @@ impl Machine {
     pub(super) fn begin_guide(&mut self, job_id: Uuid, out: &mut Output) {
         self.guide = None;
         self.stopped_at = None;
+        self.ended_length = None;
+        // A job start uses up the proof: a Z written for this job proves nothing for another.
+        self.forget_measure();
         let Some(plan) = self.change_plans.get(&job_id).cloned() else {
             return;
         };
+        let length = self.held.as_ref().and_then(|h| h.length);
         let ranges = plan
             .changes
             .iter()
             .filter_map(|c| c.measure.map(|m| (m.first, m.last)))
             .collect();
         out.commands.push(ControllerCommand::ChangeRanges(ranges));
-        self.guide = Some(Guide::new(plan));
+        self.guide = Some(match length {
+            Some(l) => Guide::with_length(plan, l),
+            None => Guide::new(plan),
+        });
     }
 
     /// The hold at the `M0` after `answered` lines was reported: the guide shows its change.
@@ -343,6 +350,7 @@ impl Machine {
     pub(super) fn end_guide(&mut self) {
         if let Some(mut guide) = self.guide.take() {
             guide.end();
+            self.ended_length = guide.length().or(self.ended_length);
             // A change that finished leaves no record; the one that was cut off does (S9-C19).
             if let Some(stop) = guide.stopped_at() {
                 self.stopped_at = Some(stop.clone());

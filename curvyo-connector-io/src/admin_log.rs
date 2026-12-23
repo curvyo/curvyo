@@ -4,7 +4,7 @@
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 
-use curvyo_connector_core::{EntryKind, Role};
+use curvyo_connector_core::{ConfirmLog, EntryKind, Millimetres, Role, ToolLog};
 use time::OffsetDateTime;
 
 use crate::job_log::{append_private, log_time};
@@ -13,7 +13,7 @@ use crate::job_log::{append_private, log_time};
 pub const ADMIN_LOG_FILE: &str = "admin.log";
 
 /// One owner action; `by` (the acting client, empty for the host) is given beside it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum AdminEvent {
     /// The first configuration, from this peer.
     Configured {
@@ -96,6 +96,23 @@ pub enum AdminEvent {
         line: u32,
         /// The proposed entry, or how many steps earlier.
         kind: EntryKind,
+        /// What the owner confirmed with it: the work offset he set up again, the reference
+        /// point he put the head on (`specs/x0k2-continue-job` criteria 12, 25).
+        confirmed: ConfirmLog,
+    },
+    /// An owner pressed Set reference 1 or 2: the head's place for a job's entry (`specs/x0k2-continue-job`
+    /// criterion 27).
+    JobReference {
+        /// The job's name.
+        job_name: String,
+        /// The job's id.
+        job_id: String,
+        /// 1 or 2.
+        index: u8,
+        /// The head's machine X and Y.
+        machine: [Millimetres; 2],
+        /// The same place in work coordinates.
+        work: [Millimetres; 2],
     },
     /// A stored job did not come back after a restart: its name, then its id and the cause.
     JobDropped {
@@ -326,14 +343,37 @@ impl AdminEvent {
                 job_id,
                 line,
                 kind,
+                confirmed,
             } => (
                 "continue-job",
                 job_name.clone(),
-                match kind {
-                    EntryKind::Proposed => format!("{job_id} line {line} proposed"),
-                    EntryKind::Earlier(n) => format!("{job_id} line {line} earlier by {n}"),
-                },
+                format!(
+                    "{}{}",
+                    match kind {
+                        EntryKind::Proposed => format!("{job_id} line {line} proposed"),
+                        EntryKind::Earlier(n) => format!("{job_id} line {line} earlier by {n}"),
+                    },
+                    confirmed_words(confirmed)
+                ),
             ),
+            Self::JobReference {
+                job_name,
+                job_id,
+                index,
+                machine,
+                work,
+            } => {
+                let xy = |v: &[Millimetres; 2]| format!("X{} Y{}", mm(v[0]), mm(v[1]));
+                (
+                    "job-reference",
+                    job_name.clone(),
+                    format!(
+                        "{job_id} reference {index} machine {} work {}",
+                        xy(machine),
+                        xy(work)
+                    ),
+                )
+            }
             Self::JobDropped { job_name, detail } => {
                 ("job-dropped", job_name.clone(), detail.clone())
             }
@@ -442,3 +482,56 @@ impl AdminLog {
 
 #[cfg(test)]
 mod tests;
+
+/// A coordinate of a log line: three decimals, a sign only when negative.
+fn mm(value: Millimetres) -> String {
+    let text = format!("{:.3}", value.0);
+    if text == "-0.000" {
+        "0.000".to_owned()
+    } else {
+        text
+    }
+}
+
+/// The words a continue's confirmations add to its `continue-job` line: the work offset old and
+/// new, then the reference point with the head's machine XY and the shift, then whose word the
+/// tool length rests on (Frage d3et B).
+fn confirmed_words(confirmed: &ConfirmLog) -> String {
+    use std::fmt::Write as _;
+    let mut words = String::new();
+    if let Some((old, new)) = confirmed.workpiece {
+        let axes = |v: [Millimetres; 3]| format!("X{} Y{} Z{}", mm(v[0]), mm(v[1]), mm(v[2]));
+        let _ = write!(words, " workpiece {} -> {}", axes(old), axes(new));
+    }
+    if let Some(r) = confirmed.reference {
+        let xy = |v: [Millimetres; 2]| format!("X{} Y{}", mm(v[0]), mm(v[1]));
+        let _ = write!(
+            words,
+            " reference {} machine {} shift {}",
+            xy(r.point),
+            xy(r.machine),
+            xy(r.shift)
+        );
+    }
+    if let Some(pair) = confirmed.pair {
+        let xy = |v: [Millimetres; 2]| format!("X{} Y{}", mm(v[0]), mm(v[1]));
+        let _ = write!(
+            words,
+            " references {} then {}, {} now {}, {} apart {} turn {:.2} deg shift {}",
+            pair.source.word(),
+            xy(pair.then[0]),
+            xy(pair.then[1]),
+            xy(pair.now[0]),
+            xy(pair.now[1]),
+            mm(pair.difference),
+            pair.degrees,
+            xy(pair.shift)
+        );
+    }
+    match confirmed.tool {
+        Some(ToolLog::Same) => words.push_str(" tool same"),
+        Some(ToolLog::Measured) => words.push_str(" tool measured"),
+        None => {}
+    }
+    words
+}
