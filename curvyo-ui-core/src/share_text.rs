@@ -246,6 +246,12 @@ pub fn expiry_text(expires_unix: u64, offset_minutes: i32) -> String {
 pub const REMOVED_NOTICE: &str =
     "You were removed from this document. Your copy stays on this device.";
 
+/// The notice, once per session, when the server sent a record or snapshot under another
+/// document's label and it was skipped (ADR 17n3 notes 2026-12-22: a reader routes by the sealed
+/// stream, never by the clear tag) **(Proposal; no UX wording yet)**.
+pub const RELAY_FAULT_NOTICE: &str =
+    "The server sent changes under the wrong document. They were skipped.";
+
 /// What a device that left shows when the leave was not given the file's name (`specs/0097`
 /// criterion 10; the named form is `membership_text::left_notice`).
 pub const LEFT_NOTICE: &str = "You left this document. Your copy stays on this device.";

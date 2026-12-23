@@ -10,7 +10,8 @@
 //! know it drops it when it renames the device, which shows that device as a computer again. The
 //! same holds for `left` (ADR 0041 decision 3, optional, `false` when absent): the maker left the
 //! workspace; written with `on: false`, so a build that does not know it reads a switch-off.
-//! The map `summaries` (`specs/yccg-cloud` c1) is described in `devices_list_summaries`.
+//! The map `summaries` (`specs/yccg-cloud` c1) is described in `devices_list_summaries`; the map
+//! `recent` and the root registers `recent_cleared` and `recent_on` (c3) in `devices_list_recent`.
 //! The recovery member's optional fields (ADR zway decision 4) are described in
 //! `devices_list_fields`; a build that predates them shows that row as a device named
 //! "Recovery code" and drops them if it renames it (no build offers that rename).
@@ -30,7 +31,7 @@ use crate::document::DocumentVersion;
 /// The devices list format this build writes and the newest it reads.
 pub const DEVICES_LIST_FORMAT_VERSION: i64 = 1;
 
-const ROOT: &str = "group";
+pub(crate) const ROOT: &str = "group";
 const DEVICES: &str = "devices";
 const WORKSPACES: &str = "workspaces";
 const KEY_FORMAT_VERSION: &str = "format_version";
