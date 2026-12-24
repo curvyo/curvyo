@@ -146,19 +146,7 @@ impl Sweep {
     }
 }
 
-/// The power of a run of `level`, in tenths of a percent: off at level 0, else
-/// `lowest + (set − lowest) · level / 255` rounded half up with `lowest` capped at `set`
-/// (Proposal), so a binary level 255 burns at the set's power.
-#[must_use]
-pub fn run_power(level: u8, set_tenths: u16, lowest_tenths: u16) -> u16 {
-    if level == 0 {
-        return 0;
-    }
-    let set = u32::from(set_tenths);
-    let lowest = u32::from(lowest_tenths).min(set);
-    let power = lowest + ((set - lowest) * u32::from(level) * 2 + 255) / 510;
-    u16::try_from(power).unwrap_or(set_tenths)
-}
+pub use machine_formats_core::laser::run_power;
 
 /// Appends the sweeps of `row` (with `levels`, one per inside dot in stretch order) to `out`, in
 /// run order: reversed when `reverse` is on, split at gaps over [`GAP_UM`].

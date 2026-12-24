@@ -1,0 +1,1 @@
+Line 3: (curvyo foo) is not a canonical extension

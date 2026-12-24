@@ -7,10 +7,11 @@
 #[path = "support/one_tool.rs"]
 mod one_tool;
 
-use curvyo_cnc_core::{
-    GcodeHeader, OutputFormat, Side, SpinUpS, ToolChange, build_job, write_gcode,
-};
+#[path = "support/round_trip.rs"]
+mod round_trip;
+use curvyo_cnc_core::{GcodeHeader, OutputFormat, Side, SpinUpS, ToolChange, build_job};
 use curvyo_document_core::Length;
+use round_trip::write_gcode;
 
 use crate::slice7_goldens::dialects;
 use crate::slice7_goldens::{

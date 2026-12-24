@@ -3,12 +3,15 @@
 //! file, the record (format 16) and the page copy. `CURVYO_BLESS=1` rewrites the goldens.
 #![allow(clippy::unwrap_used, clippy::too_many_lines)]
 
+#[path = "support/round_trip.rs"]
+mod round_trip;
 use curvyo_cnc_core::{
     CncCopy, GENERIC_GRBL_ROUTER, GcodeHeader, OutputFormat, RecordError, ToolChange, build_job,
-    differs, read_copy, read_record, write_copy, write_gcode, write_record,
+    differs, read_copy, read_record, write_copy, write_record,
 };
 use curvyo_document_core::Length;
 use curvyo_library_core::ProgramLines;
+use round_trip::write_gcode;
 
 use crate::slice7_goldens::{golden, tool_change, two_parts};
 

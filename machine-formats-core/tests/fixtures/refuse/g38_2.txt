@@ -1,0 +1,1 @@
+Line 3: G38.2 is not taken in a canonical job

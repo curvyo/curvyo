@@ -18,12 +18,15 @@ mod one_tool;
 #[path = "support/swept.rs"]
 mod swept;
 
+#[path = "support/round_trip.rs"]
+mod round_trip;
 use curvyo_cnc_core::{
     Clearing, CncJob, Depth, Direction, GcodeHeader, ItemLoops, ItemOutline, JobOperation,
     MoveKind, OpKind, OperationSettings, OutputFormat, Pattern, PocketOffset, StepDown, Tool,
-    ToolChange, ToolDiameter, build_job, centre_cut_line, pocket_item, write_gcode,
+    ToolChange, ToolDiameter, build_job, centre_cut_line, pocket_item,
 };
 use curvyo_document_core::{Length, Point, Vec2};
+use round_trip::write_gcode;
 use swept::{Fine, level_cuts, sweep};
 
 /// The page height: page y maps to work y = 150 - y.
@@ -338,7 +341,7 @@ fn c143_a_flat_mill_without_a_centre_cut_plunges_with_the_warn_line() {
 
 /// The golden pocket of criterion 142: 50 x 50 mm with an island, a 6 mm flat end mill, 12 mm
 /// deep in two levels.
-fn golden_op(clearing: Clearing) -> JobOperation {
+pub(crate) fn golden_op(clearing: Clearing) -> JobOperation {
     let items = vec![vec![rect(20.0, 20.0, 50.0, 50.0), circle(45.0, 45.0, 8.0)]];
     pocket(items, clearing, 12.0, mill(6.0))
 }

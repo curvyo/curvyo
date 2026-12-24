@@ -1,0 +1,3 @@
+(curvyo canonical 1 spindle)
+$H
+G21 G90 G17 G94

@@ -6,10 +6,9 @@ use curvyo_document_core::Point;
 
 use crate::profile_toolpath::{FLATTEN_TOLERANCE_MM, ItemLoops, ItemOutline, polyline};
 
-/// How far above Z 0 a peck retracts, mm (CN16).
-pub const PECK_CLEAR_MM: f64 = 0.5;
-/// How far above the depth reached a peck comes back down at the rapid rate, mm (CN16).
-pub const PECK_REENTRY_MM: f64 = 0.2;
+/// How far above Z 0 a peck retracts, mm (CN16): the retract plane the writer's canned cycle
+/// names, so the crate's constant is the one definition.
+pub use machine_formats_core::gcode::{PECK_CLEAR_MM, PECK_REENTRY_MM};
 /// How much wider than the drill a closed item may be before the warn check counts it, mm.
 pub const LARGER_TOLERANCE_MM: f64 = 0.01;
 

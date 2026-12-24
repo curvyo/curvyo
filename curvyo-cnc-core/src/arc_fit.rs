@@ -384,23 +384,6 @@ impl Fitter {
     }
 }
 
-/// The length in mm of the arc `arc` from `from` to `to`.
-#[must_use]
-pub fn arc_length(from: WorkPoint, to: WorkPoint, arc: ArcTo) -> f64 {
-    let c = xy(arc.centre);
-    let (a, b) = (sub(xy(from), c), sub(xy(to), c));
-    let mut sweep = cross(a, b).atan2(a.0 * b.0 + a.1 * b.1);
-    if arc.clockwise {
-        sweep = -sweep;
-    }
-    if sweep < 0.0 {
-        sweep += std::f64::consts::TAU;
-    }
-    let r = len(a);
-    let dz = to.z() - from.z();
-    ((r * sweep).powi(2) + dz * dz).sqrt()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

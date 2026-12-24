@@ -4,11 +4,14 @@
 //! `CURVYO_BLESS=1` rewrites the goldens.
 #![allow(clippy::unwrap_used, clippy::float_cmp, clippy::many_single_char_names)]
 
+#[path = "support/round_trip.rs"]
+mod round_trip;
 use curvyo_cnc_core::{
     CncJob, GcodeHeader, ItemOutline, JobOperation, MAX_LINE, OpKind, OperationSettings,
-    OutputFormat, Tool, ToolChange, build_job, builtin_tool, run_order, write_gcode,
+    OutputFormat, Tool, ToolChange, build_job, builtin_tool, run_order,
 };
 use curvyo_document_core::{Length, Point, Vec2};
+use round_trip::write_gcode;
 
 const K: f64 = 0.552_284_749_830_793_4;
 const H: f64 = 150.0;

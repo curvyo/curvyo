@@ -3,6 +3,9 @@
 //! `height_map_*.txt` (Z per cell in µm). `CURVYO_BLESS=1` rewrites the goldens.
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
+#[path = "support/round_trip.rs"]
+mod round_trip;
+use round_trip::write_gcode;
 use std::sync::Arc;
 
 use curvyo_cnc_core::height_map::{
@@ -470,7 +473,7 @@ fn c113_each_tool_kind_s_groove_and_plunge_match_their_goldens() {
 
 #[test]
 fn c110_each_move_names_the_line_that_writes_it() {
-    use curvyo_cnc_core::{GcodeHeader, OutputFormat, ToolChange, move_lines, write_gcode};
+    use curvyo_cnc_core::{GcodeHeader, OutputFormat, ToolChange, move_lines};
     let ops = c68_job();
     let job = arcs(&ops);
     let safe = Length::from_mm(5.0);

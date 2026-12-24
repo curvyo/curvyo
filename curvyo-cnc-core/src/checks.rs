@@ -7,6 +7,7 @@
 use curvyo_document_core::{DocumentSize, Point, Tolerance};
 use curvyo_geometry_core::flatten_outline;
 
+use crate::gcode::CHORD_TOLERANCE;
 use crate::job_moves::{ArcTo, CncJob, Move, MoveKind};
 use crate::profile_toolpath::{FLATTEN_TOLERANCE_MM, ItemOutline};
 use crate::stock::Stock;
@@ -97,7 +98,7 @@ pub fn outside_work_area(job: &CncJob, work_area: DocumentSize) -> Vec<usize> {
 }
 
 /// Calls `chord` with each chord of the arc of `m` from `from` (XY, work mm), flattened within
-/// [`FLATTEN_TOLERANCE_MM`] as the G-code writer flattens it, until one returns `false`; whether
+/// [`CHORD_TOLERANCE`] as the G-code writer flattens it, until one returns `false`; whether
 /// every chord returned `true`. Allocates nothing.
 fn all_chords(
     from: WorkPoint,
@@ -119,7 +120,7 @@ fn all_chords(
     if sweep.abs() < 1e-9 && radius > 0.0 {
         sweep = if arc.clockwise { -tau } else { tau };
     }
-    let step = 2.0 * (1.0 - FLATTEN_TOLERANCE_MM / radius.max(FLATTEN_TOLERANCE_MM)).acos();
+    let step = 2.0 * (1.0 - CHORD_TOLERANCE / radius.max(CHORD_TOLERANCE)).acos();
     // invariant: the count is a small positive whole number
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let count = (sweep.abs() / step.max(1e-6)).ceil().max(1.0) as usize;
@@ -164,7 +165,7 @@ pub fn outside_stock(job: &CncJob, stock: &Stock, radius: &[f64]) -> Vec<usize> 
             clear = match m.arc {
                 None => region.holds_sweep(a, b, r, inside),
                 Some(arc) => all_chords(from, m, arc, |p, q| {
-                    region.holds_sweep(p, q, r + FLATTEN_TOLERANCE_MM, inside)
+                    region.holds_sweep(p, q, r + CHORD_TOLERANCE, inside)
                 }),
             };
             if !clear {
@@ -515,6 +516,80 @@ mod tests {
             outside_stock(&job, &notched(false), &[1.0]),
             Vec::<usize>::new()
         );
+    }
+
+    /// The chords of a counter-clockwise quarter arc of `radius` from (radius, 0) to (0, radius),
+    /// as `all_chords` predicts them and as the Generic writer writes them as `G1` lines.
+    fn chords_predicted_and_written(radius: f64) -> (usize, usize) {
+        use crate::gcode::{GcodeHeader, OutputFormat, write_gcode};
+        use crate::tool_builtins::builtin_tool;
+        use crate::tool_change::ToolChange;
+        use curvyo_document_core::Length;
+        use curvyo_library_core::ProgramLines;
+
+        let at = |kind, x: f64, y: f64| Move {
+            kind,
+            to: WorkPoint::mm(x, y, -1.0),
+            feed: None,
+            operation: 0,
+            pass: 1,
+            arc: None,
+        };
+        let start = [
+            at(MoveKind::Rapid, radius, 0.0),
+            at(MoveKind::Plunge, radius, 0.0),
+        ];
+        let arc = ArcTo {
+            centre: WorkPoint::mm(0.0, 0.0, -1.0),
+            clockwise: false,
+        };
+        let quarter = Move {
+            arc: Some(arc),
+            ..at(MoveKind::Cut, 0.0, radius)
+        };
+        let tool = builtin_tool("builtin-flat-3-175").unwrap();
+        let safe = Length::from_mm(5.0);
+        let change = ToolChange::default_for(safe, Length::from_mm(60.0));
+        let header = GcodeHeader {
+            page: "chords",
+            tool: &tool,
+            safe,
+            change: &change,
+            program: &ProgramLines::default(),
+        };
+        let lines = |moves: &[Move]| {
+            let job = CncJob {
+                moves: moves.to_vec(),
+                ..CncJob::default()
+            };
+            write_gcode(&job, &header, OutputFormat::Generic, tool.rpm)
+                .lines()
+                .filter(|l| l.starts_with("G1"))
+                .count()
+        };
+        let written = lines(&[start[0], start[1], quarter]) - lines(&start);
+        let mut predicted = 0;
+        all_chords(WorkPoint::mm(radius, 0.0, -1.0), &quarter, arc, |_, _| {
+            predicted += 1;
+            true
+        });
+        (predicted, written)
+    }
+
+    #[test]
+    fn s1_c5_the_predicted_chord_count_of_an_arc_equals_the_written_count() {
+        for radius in [3.0, 40.0] {
+            let (predicted, written) = chords_predicted_and_written(radius);
+            assert!(predicted > 4, "radius {radius}: {predicted} chords");
+            assert_eq!(predicted, written, "radius {radius}");
+        }
+        // The two radii need different counts, so the test would notice a wrong tolerance.
+        assert_ne!(
+            chords_predicted_and_written(3.0).0,
+            chords_predicted_and_written(40.0).0
+        );
+        // The writer's tolerance is a constant of its own, not the generator's.
+        assert!((CHORD_TOLERANCE - FLATTEN_TOLERANCE_MM).abs() < f64::EPSILON);
     }
 }
 

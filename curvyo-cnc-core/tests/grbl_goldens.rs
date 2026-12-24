@@ -175,7 +175,7 @@ fn c12_c13_the_lines_are_grbl_1_1_lines() {
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(lines[3], "G21 G90 G17 G94");
     assert_eq!(lines[4], "M3 S12000");
-    assert_eq!(lines[5], "G0 Z5");
+    assert_eq!(lines[5], "G0 X0 Y0 Z5");
     assert_eq!(&lines[lines.len() - 3..], ["M5", "G0 Z5", "M30"]);
     for line in &lines {
         assert!(line.len() <= MAX_LINE, "{line}");

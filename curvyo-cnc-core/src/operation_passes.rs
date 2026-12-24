@@ -33,18 +33,6 @@ impl OperationSettings {
     /// peck, and so on, the last exactly at the depth (Depth 5, Peck 2: 2, 4, 5).
     #[must_use]
     pub fn peck_depths(&self) -> Vec<f64> {
-        let d = self.depth.um();
-        let p = self.peck.um();
-        if p == 0 || p >= d {
-            return vec![self.depth.get()];
-        }
-        #[allow(clippy::cast_precision_loss)] // invariant: a depth in µm is far below 2^52
-        let mut out: Vec<f64> = (1..=d / p)
-            .map(|k| k * p)
-            .filter(|&z| z < d)
-            .map(|z| z as f64 / 1_000.0)
-            .collect();
-        out.push(self.depth.get());
-        out
+        machine_formats_core::gcode::canonical::peck_depths(self.depth, self.peck)
     }
 }

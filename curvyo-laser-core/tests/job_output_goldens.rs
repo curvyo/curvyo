@@ -12,11 +12,14 @@
 
 mod job_fixtures;
 
+#[path = "support/round_trip.rs"]
+mod round_trip;
+use round_trip::write;
 use std::path::PathBuf;
 
 use curvyo_document_core::Point;
 use curvyo_laser_core::OriginCorner;
-use curvyo_laser_core::job::{JobInput, PlanCache, Start, Timeline, build_job, extension, write};
+use curvyo_laser_core::job::{JobInput, PlanCache, Start, Timeline, build_job, extension};
 use curvyo_laser_core::library::MaterialRead;
 use curvyo_laser_core::operations::OperationKind::{Cut, CutOut, Engrave, EngraveOutline, Score};
 use curvyo_laser_core::settings::SetKind;

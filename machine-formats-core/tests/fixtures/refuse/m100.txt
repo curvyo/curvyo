@@ -1,0 +1,1 @@
+Line 3: M100 is not taken in a canonical job

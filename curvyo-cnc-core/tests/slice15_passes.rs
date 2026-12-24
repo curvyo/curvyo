@@ -10,13 +10,16 @@
 #[allow(dead_code)]
 mod one_tool;
 
+#[path = "support/round_trip.rs"]
+mod round_trip;
 use curvyo_cnc_core::height_map::ToolShape;
 use curvyo_cnc_core::{
     CncJob, Depth, GcodeHeader, ItemOutline, JobOperation, Move, OpKind, OperationSettings,
     OutputFormat, Tool, ToolChange, ToolDiameter, ToolKind, build_job, grouped_order,
-    pass_operations, pass_units, write_gcode,
+    pass_operations, pass_units,
 };
 use curvyo_document_core::{Length, Point, Vec2};
+use round_trip::write_gcode;
 
 /// The page height: page y maps to work y = 150 - y.
 const H: f64 = 150.0;

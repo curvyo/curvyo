@@ -4,7 +4,7 @@
 (Work zero: front left corner of the page, Z 0 on top of the material)
 G21 G90 G17 G94
 M3 S12000
-G0 Z5
+G0 X0 Y0 Z5
 G0 X100 Y110
 G0 Z0.5
 G1 Z-1 F300

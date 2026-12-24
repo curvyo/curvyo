@@ -1,0 +1,1 @@
+Line 3: / (block delete) is not taken in a canonical job

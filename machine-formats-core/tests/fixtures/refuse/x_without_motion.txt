@@ -1,0 +1,1 @@
+Line 3: X1 needs G0, G1, G2 or G3 on the same line

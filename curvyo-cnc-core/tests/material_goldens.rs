@@ -4,12 +4,15 @@
 //! virtual GRBL), and the nine starters are pinned by a golden. `CURVYO_BLESS=1` rewrites both.
 #![allow(clippy::unwrap_used)]
 
+#[path = "support/round_trip.rs"]
+mod round_trip;
 use curvyo_cnc_core::{
     CncMaterial, Depth, FeedMmMin, Flutes, GcodeHeader, ItemOutline, JobOperation, NumberSource,
     OpKind, OperationSettings, OutputFormat, PageMaterial, Rpm, SafeRange, Tool, ToolChange,
-    ToolDiameter, ToolKind, build_job, operation_numbers, starter, write_gcode,
+    ToolDiameter, ToolKind, build_job, operation_numbers, starter,
 };
 use curvyo_document_core::{Length, Point, Vec2};
+use round_trip::write_gcode;
 
 fn rect(x: f64, y: f64, w: f64, h: f64) -> ItemOutline {
     ItemOutline {

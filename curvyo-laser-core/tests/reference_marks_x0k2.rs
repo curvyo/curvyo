@@ -7,13 +7,16 @@
 
 mod job_fixtures;
 
+#[path = "support/round_trip.rs"]
+mod round_trip;
+use round_trip::{write, write_with_marks};
 use std::path::PathBuf;
 
 use curvyo_document_core::Point;
 use curvyo_laser_core::OriginCorner;
 use curvyo_laser_core::job::{
     FrameShape, JobInput, MoveKind, PlanCache, PointUm, ReferenceMarks, Start, Timeline,
-    build_frame_job, build_job, frame_outline, write, write_with_marks,
+    build_frame_job, build_job, frame_outline,
 };
 use curvyo_laser_core::operations::OperationKind::Cut;
 use job_fixtures::{Page, leaf, line, own, plain};

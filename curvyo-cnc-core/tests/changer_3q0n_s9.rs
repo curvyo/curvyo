@@ -4,14 +4,18 @@
 //! `CURVYO_BLESS=1` rewrites the goldens.
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
+#[path = "support/round_trip.rs"]
+mod round_trip;
 use curvyo_cnc_core::{
     ChangerError, ChangerPath, ChangerSetup, Drawbar, DrawbarDwellS, DrawbarWord, FlagKind,
     GcodeHeader, HoldKind, LegKind, MachineTravel, MachineXy, MachineZ, Obstacle, OpKind,
     OutputFormat, Pocket, ProbeFeedMmMin, RouteCheck, Sensor, SpinDownS, ToolChange, build_job,
-    builtin_tool, change_legs, raised_safe_z, route_check, write_gcode, write_gcode_changer,
-    write_gcode_changer_raised, write_gcode_changer_within,
+    builtin_tool, change_legs, raised_safe_z, route_check,
 };
 use curvyo_document_core::{DocumentSize, Length};
+use round_trip::{
+    write_gcode, write_gcode_changer, write_gcode_changer_raised, write_gcode_changer_within,
+};
 
 use crate::slice7_goldens::{circle, golden, op, rect, tool_change};
 
@@ -218,7 +222,7 @@ fn s9_c02_the_order_of_one_change() {
         "G91 G38.2 Z-55 F50",
         "G90",
         "G53 G0 Z-5",
-        "(Set Z again: no tool length offset without the Curvyo connector)",
+        "(Set Z again: no tool length offset)",
         "M0",
         "G53 G0 X-60 Y-10",
     ];

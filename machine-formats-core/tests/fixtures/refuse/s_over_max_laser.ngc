@@ -1,0 +1,4 @@
+(curvyo canonical 1 laser)
+G21 G90 G17 G94
+M4 S0
+G1 X1 S1001 F100

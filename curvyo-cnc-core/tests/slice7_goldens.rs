@@ -7,14 +7,16 @@
 #[path = "support/one_tool.rs"]
 mod one_tool;
 
+#[path = "support/round_trip.rs"]
+mod round_trip;
 use crate::t049_goldens;
 use curvyo_cnc_core::{
     CncJob, Depth, GcodeHeader, ItemOutline, JobOperation, MAX_LINE, OpKind, OperationSettings,
     OutputFormat, Peck, Side, Tool, ToolChange, build_job, build_job_flat, builtin_tool,
-    write_gcode,
 };
 use curvyo_document_core::{Length, Point, Vec2};
 use one_tool::gcode_read::{self, Read, Seg, farthest, points, read};
+use round_trip::write_gcode;
 
 const K: f64 = 0.552_284_749_830_793_4;
 const H: f64 = 150.0;

@@ -14,7 +14,7 @@ mod masso;
 mod smoothie;
 mod uccnc;
 
-use super::rules::{ChangeStyle, Rules};
+use machine_formats_core::gcode::Dialect as Key;
 
 /// What one dialect is, in data: its stored key, its words, its file and its rules. Every
 /// capability a caller needs is a field here, never a comparison with a dialect.
@@ -40,11 +40,14 @@ pub(crate) struct Dialect {
     /// Whether the controller has no `M6` of its own, so Curvyo writes the tool change as a
     /// pause and offers the stick-out line and the probe (criteria 75, 76, `ux-notes.md` 22.3).
     pub manual_change: bool,
+    /// Whether the controller itself runs the job's tool changes and the connector reads its wait
+    /// (`LinuxCNC`'s `M6`, `specs/bkdk` S1-C31): the Machines tab says "Controller does this".
+    pub controller_changes: bool,
     /// The proof of a real test: `None` is "Untested on hardware" (criteria 30, 31); `Some` names
     /// the controller, machine, date and PR of the test.
     pub hardware: Option<&'static str>,
-    /// What the dialect writes differently (criteria 85 to 87).
-    pub rules: Rules,
+    /// The spelling of the dialect's writer (`mill-<dialect>`), which lives in `machine-formats-core`.
+    pub spelling: Key,
 }
 
 /// What Export job file writes for a profile: a closed list of G-code dialects (criterion 84).
@@ -111,6 +114,12 @@ impl OutputFormat {
         }
     }
 
+    /// The spelling of the dialect's writer in `machine-formats-core`: the key `mill-<dialect>`.
+    #[must_use]
+    pub const fn dialect(self) -> Key {
+        self.facts().spelling
+    }
+
     /// The stored spelling.
     #[must_use]
     pub const fn key(self) -> &'static str {
@@ -169,12 +178,18 @@ impl OutputFormat {
         self.facts().manual_change
     }
 
+    /// Whether the controller runs the tool changes itself and the connector reads its wait.
+    #[must_use]
+    pub const fn controller_changes(self) -> bool {
+        self.facts().controller_changes
+    }
+
     /// Whether a Drill is written as a canned cycle (`G98` with `G81` or `G83`): the controller
     /// then travels between the holes at the initial height, and the job's own rapids between
     /// them are not written (`specs/3q0n` S15-C8).
     #[must_use]
     pub fn writes_canned_drills(self) -> bool {
-        super::rules::rules(self).drill == super::rules::DrillStyle::Canned
+        self.dialect().writes_canned_drills()
     }
 
     /// Whether a tool-change description is written: the GRBL family, GRBL and grblHAL with
@@ -198,10 +213,7 @@ impl OutputFormat {
     /// (criterion 19). The stick-out line and the probe fields follow it.
     #[must_use]
     pub const fn probe(self) -> bool {
-        matches!(
-            self.facts().rules.change,
-            ChangeStyle::ManualPause { probe: true, .. }
-        )
+        self.dialect().probe()
     }
 
     /// Whether a real test of the controller is on record (criterion 31); false shows "Untested

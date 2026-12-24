@@ -2,6 +2,7 @@
 //! `specs/t049-cnc-controllers/plan.md`); it takes GRBL's rules so the two cannot drift.
 
 use super::Dialect;
+use machine_formats_core::gcode::Dialect as Key;
 
 pub(super) const FACTS: Dialect = Dialect {
     key: "grblstm",
@@ -12,6 +13,7 @@ pub(super) const FACTS: Dialect = Dialect {
     pick_detail: ".nc",
     can_send: true,
     manual_change: true,
+    controller_changes: false,
     hardware: None,
-    rules: super::grbl::FACTS.rules,
+    spelling: Key::GrblStm,
 };

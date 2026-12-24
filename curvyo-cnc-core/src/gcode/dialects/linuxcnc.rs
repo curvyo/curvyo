@@ -1,9 +1,7 @@
 //! `LinuxCNC`: `G43` after `M6` and blending within the flattening tolerance.
 
 use super::Dialect;
-use crate::gcode::rules::{
-    ArcWords, ChangeStyle, CommentStyle, DrillStyle, DwellUnit, LengthOffset, RESET, Rules, UNITS,
-};
+use machine_formats_core::gcode::Dialect as Key;
 
 pub(super) const FACTS: Dialect = Dialect {
     key: "linuxcnc",
@@ -12,17 +10,9 @@ pub(super) const FACTS: Dialect = Dialect {
     file_type: "LinuxCNC G-code",
     extension: "ngc",
     pick_detail: ".ngc",
-    can_send: false,
+    can_send: true,
     manual_change: false,
+    controller_changes: true,
     hardware: None,
-    rules: Rules {
-        preamble: &[UNITS, RESET, "G64 P0.01"],
-        change: ChangeStyle::M6(LengthOffset::Loaded),
-        drill: DrillStyle::Canned,
-        dwell: DwellUnit::Seconds,
-        note: None,
-        comment: CommentStyle::Parens,
-        end: &["M30"],
-        arcs: ArcWords::Helical,
-    },
+    spelling: Key::LinuxCnc,
 };

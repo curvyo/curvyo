@@ -7,7 +7,7 @@ use std::fmt::Write as _;
 use crate::job_frame::{FrameShape, outline};
 use crate::job_input::PointUm;
 use crate::job_moves::Job;
-use crate::job_write_grbl::coordinate;
+use machine_formats_core::laser::coordinate;
 
 /// The frame feed in mm/min before the machine's maximum caps it (criterion 25, Proposal).
 pub const FRAME_FEED: u32 = 3_000;

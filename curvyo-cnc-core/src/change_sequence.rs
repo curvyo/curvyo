@@ -16,20 +16,7 @@ pub enum Actor {
     You,
 }
 
-/// The three kinds of `M0` hold of a tool change.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HoldKind {
-    /// The change hold: the tool is changed here; its last You row is Measure (Release in A).
-    Change,
-    /// The measure hold after the probe: its last You row is Release.
-    Measure,
-    /// The hold after the reference run of scenario C: its Resume is Release.
-    Reference,
-    /// The changer's first hold: the old tool is out of the holder (slice 9).
-    ToolOut,
-    /// The changer's second hold: the new tool is in the holder (slice 9).
-    ToolIn,
-}
+pub use machine_formats_core::gcode::HoldKind;
 
 /// Whether the sequence is the change of a tool or the reference run before the first cut.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

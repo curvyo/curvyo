@@ -3,12 +3,15 @@
 //! `CURVYO_BLESS=1` rewrites the goldens.
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
+#[path = "support/round_trip.rs"]
+mod round_trip;
 use curvyo_cnc_core::{
     ChangeSetup, GcodeHeader, HoldKind, MachineTravel, MachineXy, MachineZ, Measure, OutputFormat,
     PlateMm, ProbeFeedMmMin, Scenario, SetupError, SetupWrite, SpinDownS, StockTop, ToolChange,
-    WorkXy, build_job, default_travel, write_gcode, write_gcode_setup,
+    WorkXy, build_job, default_travel,
 };
 use curvyo_document_core::{DocumentSize, Length};
+use round_trip::{write_gcode, write_gcode_setup};
 
 use crate::slice7_goldens::{golden, tool_change};
 
@@ -289,10 +292,7 @@ fn s7_c06_scenario_c_holds_no_offset_value_and_probes_the_reference_first() {
     let w = write_with(&setup(Scenario::Sensor), OutputFormat::Grbl);
     assert!(!w.text.contains("G43"), "no tool length value in the file");
     assert!(w.text.contains("G49\n"), "the stale offset is cleared");
-    assert!(
-        w.text
-            .contains("(Set Z again: no tool length offset without the Curvyo connector)")
-    );
+    assert!(w.text.contains("(Set Z again: no tool length offset)"));
     assert_eq!(w.holds[0].kind, HoldKind::Reference);
     assert_eq!(w.holds[0].tool, 1);
     let first_spindle = w.text.find("M3 S").unwrap();

@@ -9,6 +9,9 @@
 
 mod job_fixtures;
 
+#[path = "support/round_trip.rs"]
+mod round_trip;
+use round_trip::write;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -17,7 +20,7 @@ use curvyo_document_core::{
 };
 use curvyo_image_core::{WorkingImage, decode_working, encode_png};
 use curvyo_laser_core::job::{
-    JobInput, LeafGeometry, LeafOutline, MoveKind, PlanCache, Timeline, build_job, write,
+    JobInput, LeafGeometry, LeafOutline, MoveKind, PlanCache, Timeline, build_job,
 };
 use curvyo_laser_core::operations::OperationKind::{self, Cut, Engrave, EngraveOutline, Image};
 use curvyo_laser_core::settings::{
@@ -109,7 +112,7 @@ fn picture(x: f64, y: f64, w: f64, h: f64, pixels: WorkingImage) -> LeafGeometry
     }
 }
 
-fn options(edit: impl FnOnce(&mut ImageSettings)) -> OperationOptions {
+pub(crate) fn options(edit: impl FnOnce(&mut ImageSettings)) -> OperationOptions {
     let mut image = ImageSettings::DEFAULT;
     edit(&mut image);
     OperationOptions { image, ..plain() }
@@ -247,7 +250,7 @@ fn engrave(
     );
 }
 
-fn ramp_page(options: OperationOptions) -> Page {
+pub(crate) fn ramp_page(options: OperationOptions) -> Page {
     let mut page = Page::new();
     page.values().max_feed = FeedRate::new(12_000).unwrap();
     engrave(&mut page, Image, 1, options, vec![ramp_leaf()]);
@@ -347,6 +350,20 @@ fn raster_grey_m4() {
         (100..=140).contains(&lowest),
         "the lightest burned dot near Lowest power: {lowest}"
     );
+}
+
+/// The M3 twin of `raster_grey_m4` (`specs/bkdk-canonical-machine-interface` S1-C16): under constant
+/// power a dark stretch is `M5`, a rapid and `M3 S` again before the next burn.
+#[test]
+fn raster_grey_m3() {
+    let mut page = ramp_page(options(|s| {
+        s.dither = Dither::Grey;
+        s.lowest_power_tenths = 100;
+    }));
+    page.values().laser_mode = false;
+    let text = gcode("raster_grey_m3.gcode", &page.input);
+    assert!(text.lines().filter(|l| *l == "M5").count() > 16);
+    assert!(!text.contains("M4"));
 }
 
 #[test]
