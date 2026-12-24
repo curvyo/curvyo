@@ -50,6 +50,29 @@ pub trait Controller: Send {
     fn stop_only(&self) -> Option<&'static str> {
         None
     }
+    /// Whether the controller runs jobs (`LinuxCNC` from slice 1 of `specs/bkdk`) although it is
+    /// a file source: its job messages and Pause, Resume and Stop are not refused (S1-C27).
+    fn takes_jobs(&self) -> bool {
+        false
+    }
+    /// The words a job message is refused with (`NotForController`) while the controller takes
+    /// jobs but cannot run one here (a `LinuxCNC` connector that is not on its host).
+    fn job_refusal(&self) -> Option<&'static str> {
+        None
+    }
+    /// Why a start is refused before a byte is sent, from what the controller last reported
+    /// (a `LinuxCNC` that is off or in E-stop, S1-C42); `at` is the time since the server's start.
+    fn start_refusal(&self, _at: Duration) -> Option<(curvyo_connector_core::ErrorCode, String)> {
+        None
+    }
+    /// A pin the controller's host reports outside its own link (`halcmd getp`) is wanted now.
+    fn wants_pin(&self) -> bool {
+        false
+    }
+    /// What the pin said (`None`: no answer); events that follow (the tool-change wait).
+    fn sample_pin(&mut self, _value: Option<bool>) -> Vec<Event> {
+        Vec::new()
+    }
     /// What the running stream waits for from the hooks.
     fn addon_wait(&self) -> Option<crate::grbl::stream::AddonWait> {
         None

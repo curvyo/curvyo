@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::JoinHandle;
 
+use curvyo_connector_core::canonical::{BLOCKS_FORMAT, Blocks};
 use curvyo_connector_core::{Restored, StoredList, restore};
 use uuid::Uuid;
 
@@ -20,6 +21,7 @@ pub const LIST_FILE: &str = "list.json";
 
 enum Op {
     Text(Uuid, Arc<str>),
+    Blocks(Uuid, String),
     Remove(Uuid),
     List(String),
     Service(String),
@@ -39,6 +41,9 @@ pub struct Loaded {
     pub restored: Restored,
     /// The stored list could not be read: every job was dropped.
     pub list_dropped: Option<String>,
+    /// The block tables of the canonical jobs that came back (`jobs/<id>.blocks.json`). A file that
+    /// does not read is left out, so that job continues as dialect text.
+    pub blocks: Vec<(Uuid, Blocks)>,
 }
 
 fn dir_of(state_dir: &Path) -> PathBuf {
@@ -82,6 +87,15 @@ pub fn load(state_dir: &Path) -> Loaded {
         .map(|i| (i.entry.job_id, Arc::clone(&i.text)))
         .collect();
     remove_texts(&dir, &kept);
+    loaded.blocks = kept
+        .keys()
+        .filter_map(|id| {
+            let bytes = fs::read(dir.join(format!("{id}.blocks.json"))).ok()?;
+            let table = serde_json::from_slice::<Blocks>(&bytes).ok()?;
+            // A table of another format is not read: that job continues as dialect text.
+            (table.format == BLOCKS_FORMAT).then_some((*id, table))
+        })
+        .collect();
     loaded
 }
 
@@ -94,6 +108,7 @@ fn remove_texts(dir: &Path, keep: &HashMap<Uuid, Arc<str>>) {
         let name = entry.file_name().to_string_lossy().into_owned();
         let Some(id) = name
             .strip_suffix(".gcode")
+            .or_else(|| name.strip_suffix(".blocks.json"))
             .and_then(|s| s.parse::<Uuid>().ok())
         else {
             continue;
@@ -112,7 +127,13 @@ fn run(root: &Path, dir: &Path, receiver: &Receiver<Op>) {
                     let _ = write_private(&dir.join(format!("{id}.gcode")), text.as_bytes());
                 }
             }
+            Op::Blocks(id, json) => {
+                if make_dir(dir).is_ok() {
+                    let _ = write_private(&dir.join(format!("{id}.blocks.json")), json.as_bytes());
+                }
+            }
             Op::Remove(id) => {
+                let _ = fs::remove_file(dir.join(format!("{id}.blocks.json")));
                 let _ = fs::remove_file(dir.join(format!("{id}.gcode")));
             }
             Op::List(json) => {
@@ -150,6 +171,13 @@ impl JobStore {
     /// Writes the text of a job.
     pub fn write_text(&self, job_id: Uuid, text: Arc<str>) {
         let _ = self.sender.send(Op::Text(job_id, text));
+    }
+
+    /// Writes the block table of a canonical job beside its text.
+    pub fn write_blocks(&self, job_id: Uuid, blocks: &Blocks) {
+        if let Ok(json) = serde_json::to_string(blocks) {
+            let _ = self.sender.send(Op::Blocks(job_id, json));
+        }
     }
 
     /// Deletes the text of a job.
@@ -223,6 +251,66 @@ mod tests {
             stop: None,
             interrupt_cause: None,
         }
+    }
+
+    #[test]
+    fn a_block_table_comes_back_with_its_job_and_goes_with_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let table = Blocks {
+            format: curvyo_connector_core::canonical::BLOCKS_FORMAT,
+            canonical_sha256: "ab".into(),
+            formats_version: "0.1.0".into(),
+            base: None,
+            line_map: vec![0, 3],
+            changes: vec![],
+        };
+        {
+            let store = JobStore::new(dir.path());
+            store.write_text(Uuid::from_u128(1), Arc::from("G0 X1\n"));
+            store.write_blocks(Uuid::from_u128(1), &table);
+            // A table of a job that is not listed goes with its text.
+            store.write_blocks(Uuid::from_u128(9), &table);
+            store.write_list(&StoredList {
+                format: 1,
+                current: None,
+                waiting: vec![entry(1, "G0 X1\n")],
+                unreadable: Vec::new(),
+            });
+            store.flush();
+        }
+        let loaded = load(dir.path());
+        assert_eq!(loaded.blocks, vec![(Uuid::from_u128(1), table)]);
+        let orphan = dir
+            .path()
+            .join("jobs")
+            .join(format!("{}.blocks.json", Uuid::from_u128(9)));
+        assert!(!orphan.exists());
+    }
+
+    #[test]
+    fn a_block_table_of_another_format_is_not_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let table = Blocks {
+            format: BLOCKS_FORMAT + 1,
+            canonical_sha256: "ab".into(),
+            formats_version: "0.1.0".into(),
+            base: None,
+            line_map: vec![0, 3],
+            changes: vec![],
+        };
+        {
+            let store = JobStore::new(dir.path());
+            store.write_text(Uuid::from_u128(1), Arc::from("G0 X1\n"));
+            store.write_blocks(Uuid::from_u128(1), &table);
+            store.write_list(&StoredList {
+                format: 1,
+                current: None,
+                waiting: vec![entry(1, "G0 X1\n")],
+                unreadable: Vec::new(),
+            });
+            store.flush();
+        }
+        assert!(load(dir.path()).blocks.is_empty());
     }
 
     #[test]

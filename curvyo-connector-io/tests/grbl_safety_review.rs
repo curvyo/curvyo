@@ -114,6 +114,7 @@ fn g34_laser_mode_unknown_refuses_every_job_and_the_controller_refuses_start_too
     assert_eq!(
         out.messages,
         [Message::JobRejected {
+            detail: None,
             job_id: job_id(9),
             reason: RejectReason::LaserModeUnknown,
         }]
@@ -345,6 +346,7 @@ fn a_controller_in_the_door_state_takes_no_job() {
     assert_eq!(
         out.messages,
         [Message::JobRejected {
+            detail: None,
             job_id: job_id(5),
             reason: RejectReason::Busy,
         }]

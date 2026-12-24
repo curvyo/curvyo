@@ -151,6 +151,7 @@ mod tests {
             hook_armed: false,
             stopped_at: None,
             exit_after_job: false,
+            wait: None,
             change: None,
             stopped_by: None,
         }

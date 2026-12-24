@@ -48,6 +48,7 @@ impl DuetController {
 impl Controller for DuetController {
     fn info(&self) -> Option<ControllerInfo> {
         Some(ControllerInfo {
+            dialect_keys: None,
             name: "Duet".to_owned(),
             firmware: String::new(),
             dialect: Dialect::Gcode,

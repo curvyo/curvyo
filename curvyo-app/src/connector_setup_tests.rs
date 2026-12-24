@@ -312,6 +312,7 @@ fn crx6_5_a_member_reads_the_welcome_and_no_form() {
 #[test]
 fn crx6_5_a_member_reads_kind_port_and_baud_as_the_controller_reports_them() {
     let info = |mode, port: Option<&str>, baud| curvyo_connector_core::ControllerInfo {
+        dialect_keys: None,
         name: "GRBL".into(),
         firmware: "1.1h".into(),
         dialect: curvyo_connector_core::Dialect::Gcode,

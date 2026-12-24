@@ -66,6 +66,14 @@ pub enum ClientError {
     /// The connector sent something the protocol does not allow here.
     #[error("unexpected answer: {0}")]
     Protocol(String),
+    /// The connector refused a command with a `WrongState` that names its cause ("`LinuxCNC` is
+    /// off"); the app shows the words. A `WrongState` with the generic sentence stays
+    /// `Protocol("WrongState")`.
+    #[error("refused: {text}")]
+    Said {
+        /// The connector's own sentence.
+        text: String,
+    },
     /// The connection broke.
     #[error("connection lost: {0}")]
     Io(String),

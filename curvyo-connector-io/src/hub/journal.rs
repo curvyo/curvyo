@@ -443,9 +443,14 @@ impl Inner {
         if !write {
             return;
         }
+        let tables = inner.machine.stored_blocks();
         for (id, text) in texts {
             if inner.stored_ids.insert(id) {
                 inner.store.write_text(id, text);
+                // A canonical job's block table goes beside its text, before the list names it.
+                if let Some((_, table)) = tables.iter().find(|(t, _)| *t == id) {
+                    inner.store.write_blocks(id, table);
+                }
             }
         }
         inner.store.write_list(&stored);

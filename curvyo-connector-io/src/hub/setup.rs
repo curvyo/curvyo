@@ -156,6 +156,7 @@ impl Hub {
         };
         Message::Welcome {
             connector_name: self.name_of(inner),
+            formats: Some(curvyo_connector_core::canonical::formats()),
             controller: inner.info.clone(),
             mode: Some(mode),
             log_heads: Some(self.log_heads()),

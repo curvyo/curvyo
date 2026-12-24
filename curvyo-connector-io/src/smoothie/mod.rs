@@ -325,6 +325,7 @@ impl SmoothieController {
 impl Controller for SmoothieController {
     fn info(&self) -> Option<ControllerInfo> {
         Some(ControllerInfo {
+            dialect_keys: None,
             name: "Smoothieware".to_owned(),
             firmware: String::new(),
             dialect: Dialect::Gcode,

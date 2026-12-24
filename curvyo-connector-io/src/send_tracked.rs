@@ -4,7 +4,11 @@
 use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
-use curvyo_connector_core::{JobKind, JobShape, Message, Resolution, SendWatch};
+use uuid::Uuid;
+
+use curvyo_connector_core::{
+    JobKind, JobShape, Message, RejectDetail, RejectReason, Resolution, SendWatch,
+};
 
 use crate::client::{ClientError, Connection};
 use crate::job_send::SendError;
@@ -41,6 +45,22 @@ pub fn watched_job(watch: &SharedWatch) -> Option<uuid::Uuid> {
         .unwrap_or_else(PoisonError::into_inner)
         .as_ref()
         .map(SendWatch::job_id)
+}
+
+/// The end of a send the connector refused: the watch decides it from the `JobRejected` it would
+/// have seen.
+fn refused(
+    watch: &SharedWatch,
+    job_id: Uuid,
+    reason: RejectReason,
+    detail: Option<RejectDetail>,
+) -> SendEnd {
+    let message = Message::JobRejected {
+        job_id,
+        reason,
+        detail,
+    };
+    end_of(observe_shared(watch, &message))
 }
 
 fn end_of(resolution: Option<Resolution>) -> SendEnd {
@@ -104,6 +124,7 @@ pub fn send_tracked_measured(
     match connection.send_measured(job_id, shape, step_um, name, text, deadline) {
         Ok(sent) => {
             let accepted = Message::JobAccepted {
+                warnings: Vec::new(),
                 job_id,
                 position: sent.position,
             };
@@ -111,13 +132,15 @@ pub fn send_tracked_measured(
             let keep = sent.position.is_none().then_some(connection);
             Ok((end_of(observe_shared(watch, &accepted)), keep))
         }
-        Err(SendError::Rejected(reason)) => Ok((
-            end_of(observe_shared(
-                watch,
-                &Message::JobRejected { job_id, reason },
-            )),
-            None,
-        )),
+        Err(SendError::Rejected(reason)) => Ok((refused(watch, job_id, reason, None), None)),
+        Err(SendError::RejectedSaying(reason, text)) => {
+            let detail = RejectDetail {
+                line: 0,
+                word: String::new(),
+                text,
+            };
+            Ok((refused(watch, job_id, reason, Some(detail)), None))
+        }
         Err(SendError::Client(error)) => {
             drop(connection);
             if let Some(held) = watch

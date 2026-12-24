@@ -27,6 +27,8 @@ enum Step {
 pub struct Identified {
     /// The firmware version from the banner ("1.1h").
     pub version: String,
+    /// The banner said `GrblHAL`.
+    pub hal: bool,
     /// `$$`.
     pub settings: Settings,
     /// The first status report.
@@ -71,6 +73,7 @@ pub struct Identify {
     restarts: u8,
     got: Option<String>,
     version: String,
+    hal: bool,
     settings: Settings,
     alarm: Option<u16>,
     locked: bool,
@@ -100,6 +103,7 @@ impl Identify {
             restarts: 0,
             got: None,
             version: String::new(),
+            hal: false,
             settings: Settings::default(),
             alarm: None,
             locked: false,
@@ -110,7 +114,7 @@ impl Identify {
     /// Takes one line of GRBL output; the next command goes into `out`.
     pub fn on_reply(&mut self, reply: Reply, at: Duration, out: &mut Vec<u8>) -> Outcome {
         match reply {
-            Reply::Banner(version) => return self.on_banner(version, at, out),
+            Reply::Banner(version, hal) => return self.on_banner((version, hal), at, out),
             Reply::Alarm(n) => self.alarm = Some(n),
             Reply::Message(text) if text.contains("to unlock") => self.locked = true,
             Reply::Setting(n, value) if self.step == Step::Settings => self.settings.set(n, &value),
@@ -131,6 +135,7 @@ impl Identify {
             Reply::Report(report) if self.step == Step::Report => {
                 return Outcome::Done(Box::new(Identified {
                     version: std::mem::take(&mut self.version),
+                    hal: self.hal,
                     settings: std::mem::take(&mut self.settings),
                     report,
                     alarm: self.alarm,
@@ -153,7 +158,12 @@ impl Identify {
         Outcome::Waiting
     }
 
-    fn on_banner(&mut self, version: String, at: Duration, out: &mut Vec<u8>) -> Outcome {
+    fn on_banner(
+        &mut self,
+        (version, hal): (String, bool),
+        at: Duration,
+        out: &mut Vec<u8>,
+    ) -> Outcome {
         if version.starts_with("0.") {
             return Outcome::Failed(Failure::Unsupported);
         }
@@ -165,6 +175,7 @@ impl Identify {
             self.settings = Settings::default();
         }
         self.version = version;
+        self.hal = hal;
         self.deadline = at + self.limit;
         out.extend_from_slice(b"$I\n");
         self.step = Step::Info;

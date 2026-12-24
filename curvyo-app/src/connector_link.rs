@@ -201,6 +201,13 @@ pub(crate) enum SendAnswer {
     },
     /// The connector refused it.
     Rejected { name: String, reason: String },
+    /// The connector refused it and said why: the page shows `text` as sent (`specs/bkdk` S1-C28).
+    #[serde(rename = "rejected")]
+    RejectedSaying {
+        name: String,
+        reason: String,
+        text: String,
+    },
     /// The chosen file could not be read; nothing was sent.
     Unreadable { name: String },
     /// The connection failed.
@@ -236,6 +243,11 @@ impl SendAnswer {
                 name: name.to_owned(),
                 reason: reject_name(reason),
             },
+            FileSendError::Send(SendError::RejectedSaying(reason, text)) => Self::RejectedSaying {
+                name: name.to_owned(),
+                reason: reject_name(reason),
+                text,
+            },
             FileSendError::Send(SendError::Client(e)) => Self::Failed { error: e.into() },
         }
     }
@@ -253,6 +265,9 @@ pub(crate) enum CommandAnswer {
     Done,
     /// The state does not allow it.
     WrongState,
+    /// The connector refused with words of its own ("`LinuxCNC` is off", `specs/bkdk` S1-C42): shown
+    /// as `Not started: <text>` for a Start or Resume.
+    Refused { text: String },
     /// The job is not the one the connector holds, or this app does not know it.
     UnknownJob,
     /// `require_home` is set and the machine has not been homed (`specs/0169` criterion 19).
@@ -269,6 +284,7 @@ impl CommandAnswer {
     pub(crate) fn from_error(error: ClientError) -> Self {
         match &error {
             ClientError::Protocol(text) if text == "WrongState" => Self::WrongState,
+            ClientError::Said { text } => Self::Refused { text: text.clone() },
             ClientError::Protocol(text) if text == "UnknownJob" => Self::UnknownJob,
             ClientError::Protocol(text) if text == "HomeRequired" => Self::HomeRequired,
             ClientError::Protocol(text) if text == "UnknownType" => Self::Unsupported,
