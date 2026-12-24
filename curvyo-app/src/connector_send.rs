@@ -52,6 +52,10 @@ pub(crate) enum ResolutionView {
     Accepted,
     /// The connector refused it, with the name of the reason.
     Rejected { reason: String },
+    /// The connector refused it and said why (`specs/bkdk` S1-C28): the page reads `rejected` with
+    /// the `text` and shows it as sent.
+    #[serde(rename = "rejected")]
+    RejectedSaying { reason: String, text: String },
     /// The connector shows no such job after the transfer.
     NotReceived,
 }
@@ -62,6 +66,10 @@ impl From<Resolution> for ResolutionView {
             Resolution::Accepted => Self::Accepted,
             Resolution::Rejected(reason) => Self::Rejected {
                 reason: reject_name(reason),
+            },
+            Resolution::RejectedSaying(reason, text) => Self::RejectedSaying {
+                reason: reject_name(reason),
+                text,
             },
             Resolution::NotReceived => Self::NotReceived,
         }
@@ -567,6 +575,7 @@ mod tests {
             hook_armed: false,
             stopped_at: None,
             exit_after_job: false,
+            wait: None,
             change: None,
             stopped_by: None,
         };
@@ -594,6 +603,21 @@ mod tests {
             json,
             serde_json::json!({"kind": "resolved", "jobId": "x",
                 "resolution": {"kind": "rejected", "reason": "Busy"}})
+        );
+    }
+
+    /// `specs/bkdk` S1-C28: the connector's words travel with the refusal, under the same kind.
+    #[test]
+    fn a_refusal_with_words_is_rejected_with_text() {
+        let json = serde_json::to_value(ResolutionView::from(Resolution::RejectedSaying(
+            RejectReason::ModeMismatch,
+            "LinuxCNC takes spindle jobs only for now".to_owned(),
+        )))
+        .unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({"kind": "rejected", "reason": "ModeMismatch",
+                "text": "LinuxCNC takes spindle jobs only for now"})
         );
     }
 }

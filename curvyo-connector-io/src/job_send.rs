@@ -23,6 +23,9 @@ pub enum SendError {
     /// The connector refused the job.
     #[error("the connector refused the job: {0:?}")]
     Rejected(RejectReason),
+    /// The connector refused the job and said why in its own words (`JobRejected.detail`).
+    #[error("the connector refused the job: {1}")]
+    RejectedSaying(RejectReason, String),
     /// The connection failed.
     #[error(transparent)]
     Client(#[from] ClientError),
@@ -54,9 +57,19 @@ pub fn new_job_id() -> Result<Uuid, ClientError> {
     Ok(uuid::Builder::from_random_bytes(bytes).into_uuid())
 }
 
-fn rejection(message: &Message, job_id: Uuid) -> Option<RejectReason> {
+/// The refusal a `JobRejected` for `job_id` makes: with the connector's words when it gave some.
+fn rejection(message: &Message, job_id: Uuid) -> Option<SendError> {
     match message {
-        Message::JobRejected { job_id: id, reason } if *id == job_id => Some(*reason),
+        Message::JobRejected {
+            job_id: id,
+            reason,
+            detail,
+        } if *id == job_id => Some(match detail {
+            Some(detail) if !detail.text.is_empty() => {
+                SendError::RejectedSaying(*reason, detail.text.clone())
+            }
+            _ => SendError::Rejected(*reason),
+        }),
         _ => None,
     }
 }
@@ -151,20 +164,21 @@ impl Connection {
             curvyo_connector_core::job_messages(job_id, shape, step_um, name, text);
         let bytes = text.len() as u64;
         self.send(&submit)?;
-        if let Some(reason) = self.early_rejection(job_id)? {
-            return Err(SendError::Rejected(reason));
+        if let Some(refusal) = self.early_rejection(job_id)? {
+            return Err(refusal);
         }
         for part in &parts {
             self.send(part)?;
         }
         loop {
             let message = self.recv_message(deadline)?;
-            if let Some(reason) = rejection(&message, job_id) {
-                return Err(SendError::Rejected(reason));
+            if let Some(refusal) = rejection(&message, job_id) {
+                return Err(refusal);
             }
             if let Message::JobAccepted {
                 job_id: accepted,
                 position,
+                ..
             } = message
                 && accepted == job_id
             {
@@ -204,19 +218,19 @@ impl Connection {
         })?;
         loop {
             let message = self.recv_message(deadline)?;
-            if let Some(reason) = rejection(&message, job_id) {
-                return Err(SendError::Rejected(reason));
+            if let Some(refusal) = rejection(&message, job_id) {
+                return Err(refusal);
             }
         }
     }
 
-    fn early_rejection(&mut self, job_id: Uuid) -> Result<Option<RejectReason>, ClientError> {
+    fn early_rejection(&mut self, job_id: Uuid) -> Result<Option<SendError>, ClientError> {
         let until = Instant::now() + REJECTION_WAIT;
         while let Some(frame) = self.try_recv(until)? {
             if let Frame::Core(message) = frame
-                && let Some(reason) = rejection(&message, job_id)
+                && let Some(refusal) = rejection(&message, job_id)
             {
-                return Ok(Some(reason));
+                return Ok(Some(refusal));
             }
         }
         Ok(None)
@@ -259,8 +273,8 @@ impl Connection {
         let until = Instant::now() + COMMAND_WAIT;
         while let Some(frame) = self.try_recv(until)? {
             match frame {
-                Frame::Core(Message::Error { code, .. }) => {
-                    return Err(ClientError::Protocol(format!("{code:?}")));
+                Frame::Core(Message::Error { code, message }) => {
+                    return Err(refusal(code, message));
                 }
                 Frame::Core(status @ Message::Status { state, .. }) if state != before => {
                     return Ok(Some(status));
@@ -272,8 +286,79 @@ impl Connection {
     }
 }
 
+/// The sentence the job machine gives a `WrongState` that names no cause.
+const GENERIC_WRONG_STATE: &str = "This does not fit the current state.";
+
+/// The error of a refused command: the code's name, or the connector's own words for a
+/// `WrongState` that names its cause (`specs/bkdk` S1-C42, "`LinuxCNC` is off").
+fn refusal(code: ErrorCode, message: String) -> ClientError {
+    if code == ErrorCode::WrongState && message != GENERIC_WRONG_STATE && !message.is_empty() {
+        ClientError::Said { text: message }
+    } else {
+        ClientError::Protocol(format!("{code:?}"))
+    }
+}
+
 /// Whether the error code names a command that does not fit the state.
 #[must_use]
 pub fn is_wrong_state(error: &ClientError) -> bool {
-    matches!(error, ClientError::Protocol(text) if text == &format!("{:?}", ErrorCode::WrongState))
+    match error {
+        ClientError::Protocol(text) => text == &format!("{:?}", ErrorCode::WrongState),
+        ClientError::Said { .. } => true,
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use curvyo_connector_core::RejectDetail;
+
+    fn rejected(detail: Option<RejectDetail>) -> Message {
+        Message::JobRejected {
+            job_id: Uuid::nil(),
+            reason: RejectReason::ModeMismatch,
+            detail,
+        }
+    }
+
+    /// `specs/bkdk` S1-C28: the connector's words reach the sender, not only the reason's name.
+    #[test]
+    fn a_rejection_with_words_keeps_the_words() {
+        let detail = RejectDetail {
+            line: 0,
+            word: String::new(),
+            text: "LinuxCNC takes spindle jobs only for now".to_owned(),
+        };
+        assert_eq!(
+            rejection(&rejected(Some(detail)), Uuid::nil()),
+            Some(SendError::RejectedSaying(
+                RejectReason::ModeMismatch,
+                "LinuxCNC takes spindle jobs only for now".to_owned()
+            ))
+        );
+    }
+
+    #[test]
+    fn a_rejection_without_words_is_the_reasons_name_only() {
+        assert_eq!(
+            rejection(&rejected(None), Uuid::nil()),
+            Some(SendError::Rejected(RejectReason::ModeMismatch))
+        );
+    }
+
+    /// `specs/bkdk` S1-C42: a refused command's own words are passed on, the generic sentence is not.
+    #[test]
+    fn a_wrong_state_with_its_own_words_says_them() {
+        assert_eq!(
+            refusal(ErrorCode::WrongState, "LinuxCNC is off".to_owned()),
+            ClientError::Said {
+                text: "LinuxCNC is off".to_owned()
+            }
+        );
+        assert_eq!(
+            refusal(ErrorCode::WrongState, GENERIC_WRONG_STATE.to_owned()),
+            ClientError::Protocol("WrongState".to_owned())
+        );
+    }
 }

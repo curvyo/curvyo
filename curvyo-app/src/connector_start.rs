@@ -2,7 +2,7 @@
 //! S1 to S3): whether a status lets the press start, and `Start` for the app's own job id on the
 //! connection that got `JobAccepted`. It never starts whatever job is `Ready`.
 
-use curvyo_connector_core::{Message, State};
+use curvyo_connector_core::{ErrorCode, Message, State};
 use curvyo_connector_io::Uuid;
 use std::time::{Duration, Instant};
 
@@ -88,9 +88,9 @@ pub(crate) fn start_own_job(connection: &mut Connection, job_id: Uuid) -> StartV
         match connection.try_recv(until) {
             Ok(None) => return StartView::NoAnswer,
             Err(_) => return lost(),
-            Ok(Some(Frame::Core(Message::Error { code, .. }))) => {
+            Ok(Some(Frame::Core(Message::Error { code, message }))) => {
                 return StartView::NotStarted {
-                    reason: format!("{code:?}"),
+                    reason: reason_of(code, message),
                 };
             }
             Ok(Some(Frame::Core(status @ Message::Status { .. }))) if started(&status, job_id) => {
@@ -98,6 +98,19 @@ pub(crate) fn start_own_job(connection: &mut Connection, job_id: Uuid) -> StartV
             }
             Ok(Some(_)) => {}
         }
+    }
+}
+
+/// The reason of a refused start: the code's name, or the connector's own words for a `WrongState`
+/// that names its cause ("`LinuxCNC` is off"), which the page shows as sent.
+fn reason_of(code: ErrorCode, message: String) -> String {
+    if code == ErrorCode::WrongState
+        && !message.is_empty()
+        && message != "This does not fit the current state."
+    {
+        message
+    } else {
+        format!("{code:?}")
     }
 }
 
@@ -288,6 +301,7 @@ mod tests {
             hook_armed: false,
             stopped_at: None,
             exit_after_job: false,
+            wait: None,
             change: None,
             stopped_by: None,
         };
@@ -303,6 +317,27 @@ mod tests {
         assert_eq!(
             json,
             serde_json::json!({"kind": "notStarted", "reason": "WrongState"})
+        );
+    }
+
+    /// `specs/bkdk` S1-C42: a `WrongState` that names its cause reaches the page as sent; the
+    /// generic sentence and other codes stay the code's name.
+    #[test]
+    fn a_wrong_state_with_its_own_words_is_shown_as_sent() {
+        assert_eq!(
+            reason_of(ErrorCode::WrongState, "LinuxCNC is off".to_owned()),
+            "LinuxCNC is off"
+        );
+        assert_eq!(
+            reason_of(
+                ErrorCode::WrongState,
+                "This does not fit the current state.".to_owned()
+            ),
+            "WrongState"
+        );
+        assert_eq!(
+            reason_of(ErrorCode::UnknownJob, "anything".to_owned()),
+            "UnknownJob"
         );
     }
 }

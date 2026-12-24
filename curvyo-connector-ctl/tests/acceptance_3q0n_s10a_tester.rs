@@ -87,6 +87,7 @@ impl Rsh {
                     && !l.starts_with("get ")
                     && l != "hello EMC curvyo 1.0"
                     && l != "set enable EMCTOO"
+                    && l != "set verbose on"
             })
             .collect()
     }

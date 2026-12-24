@@ -698,6 +698,7 @@ pub(crate) fn connector_list_command(
         Err(ClientError::Protocol(code)) if code == "WrongState" || code == "UnknownJob" => {
             ListAnswer::Stale
         }
+        Err(ClientError::Said { .. }) => ListAnswer::Stale,
         Err(ClientError::Protocol(code)) if code == "OwnerRequired" => ListAnswer::OwnerRequired,
         Err(e) => ListAnswer::Failed { error: e.into() },
     }
@@ -1056,6 +1057,7 @@ mod tests {
             hook_armed: false,
             stopped_at: None,
             exit_after_job: false,
+            wait: None,
             change: None,
             stopped_by: None,
         }

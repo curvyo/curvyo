@@ -529,7 +529,7 @@ fn s10a_c09_stop_works_for_everyone_and_every_other_motion_is_refused_with_no_by
     let hello = rig.hub.exchange(&[], Instant::now()).write;
     let text = String::from_utf8(hello).unwrap();
     assert!(
-        text.starts_with("hello EMC curvyo 1.0\r\nset enable EMCTOO\r\n"),
+        text.starts_with("hello EMC curvyo 1.0\r\nset enable EMCTOO\r\nset verbose on\r\n"),
         "{text}"
     );
     let now = Instant::now();
@@ -538,7 +538,6 @@ fn s10a_c09_stop_works_for_everyone_and_every_other_motion_is_refused_with_no_by
         Message::JogStop,
         Message::JogKeep,
         Message::ReadPoints,
-        Message::Pause,
         Message::Unlock,
         Message::FireTest {
             s: 10,
@@ -586,7 +585,10 @@ fn s10a_c09_stop_works_for_everyone_and_every_other_motion_is_refused_with_no_by
     for line in sent.lines() {
         let line = line.trim();
         assert!(
-            line.is_empty() || line.starts_with("get ") || line == "set abort",
+            line.is_empty()
+                || line.starts_with("get ")
+                || line == "set abort"
+                || line == "set verbose on",
             "unexpected line {line:?}"
         );
     }

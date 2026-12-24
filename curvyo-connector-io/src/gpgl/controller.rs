@@ -222,6 +222,7 @@ impl GpglController {
 impl Controller for GpglController {
     fn info(&self) -> Option<ControllerInfo> {
         Some(ControllerInfo {
+            dialect_keys: None,
             name: "GP-GL cutter".to_owned(),
             firmware: format!("USB {}", self.device),
             dialect: Dialect::Gpgl,

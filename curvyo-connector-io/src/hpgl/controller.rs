@@ -137,6 +137,7 @@ impl HpglController {
 impl Controller for HpglController {
     fn info(&self) -> Option<ControllerInfo> {
         Some(ControllerInfo {
+            dialect_keys: None,
             name: "HPGL cutter".to_owned(),
             firmware: format!("flow control {}", self.flow.key()),
             dialect: Dialect::Hpgl,

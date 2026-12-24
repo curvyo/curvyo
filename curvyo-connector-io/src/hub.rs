@@ -13,6 +13,7 @@ mod fixed;
 mod jog_arm;
 mod journal;
 mod link;
+mod linuxcnc;
 mod locks;
 mod motion;
 mod notices;
@@ -20,6 +21,7 @@ mod owner;
 mod pairing;
 mod points;
 mod service;
+mod settings;
 mod settings_read;
 mod settings_write;
 mod setup;
@@ -41,7 +43,6 @@ use uuid::Uuid;
 use crate::admin_log::{AdminEvent, AdminLog};
 use crate::clients::Clients;
 use crate::controller::Controller;
-use crate::grbl::Timing;
 use crate::job_log::{JobLog, LogPeople, LogResult};
 use crate::job_store::{self, JobStore};
 use crate::pairing_code::PairingCodes;
@@ -52,158 +53,15 @@ use link::{controller_of, serial_port_of};
 pub use locks::Origin;
 use notices::Notices;
 pub use service::wall_now;
+pub use settings::{
+    ControllerChoice, DuetSettings, FakeSettings, HubSettings, LinuxcncSettings, SerialSettings,
+    SmoothieLink, SmoothieSettings, TcpSettings, UsbSettings,
+};
 pub use settings_read::ReadStart;
 pub use settings_read::ReadStart as FireStart;
 pub use settings_write::WriteStart;
 pub use settings_write::WriteStart as PointsStart;
 pub use setup::{ExitReason, HubMode};
-
-/// Settings of the fake controller.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct FakeSettings {
-    /// Lines per second it streams.
-    pub lines_per_second: u32,
-    /// The line at which it raises an alarm.
-    pub alarm_at_line: Option<u32>,
-}
-
-/// The serial port of a GRBL controller.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SerialSettings {
-    /// The port, as given on the command line.
-    pub port: String,
-    /// Its baud rate.
-    pub baud: u32,
-    /// The machine drives a spindle, not a laser: GRBL's laser mode off is expected and no job is
-    /// refused for it (`specs/0161-cnc-output` criterion 19, Proposal).
-    pub spindle: bool,
-    /// The limits (the tests shorten them).
-    pub timing: Timing,
-    /// An HPGL cutter with this flow control instead of GRBL (`specs/0159` criterion 93).
-    pub cutter: Option<curvyo_connector_core::FlowControl>,
-}
-
-/// A GRBL machine on the network, reached over a raw TCP line stream (`specs/0173` slice 1).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TcpSettings {
-    /// Its host name or address.
-    pub host: String,
-    /// Its TCP port.
-    pub port: u16,
-    /// As [`SerialSettings::spindle`].
-    pub spindle: bool,
-    /// The limits (the tests shorten them).
-    pub timing: Timing,
-}
-
-impl TcpSettings {
-    /// The name the hub knows the link by, as the serial port's path: `host:port`, an IPv6
-    /// literal in brackets.
-    #[must_use]
-    pub fn link_name(&self) -> String {
-        curvyo_connector_core::network_address(&self.host, u32::from(self.port))
-    }
-}
-
-/// `LinuxCNC` over `linuxcncrsh` and its INI file (ADR rgmg).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LinuxcncSettings {
-    /// The `linuxcncrsh` socket.
-    pub tcp: TcpSettings,
-    /// The machine's INI file on this host; without it the settings stay unread.
-    pub ini: Option<PathBuf>,
-}
-
-/// How a Smoothieware board's console is reached (ADR xc9v).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SmoothieLink {
-    /// Its console over a serial port.
-    Serial(SerialSettings),
-    /// Its console over the network.
-    Tcp(TcpSettings),
-}
-
-/// Smoothieware over its console (ADR xc9v): settings are its `config` file.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SmoothieSettings {
-    /// The console's link.
-    pub link: SmoothieLink,
-    /// The config file as the board's console names it.
-    pub config_file: String,
-}
-
-impl SmoothieSettings {
-    /// The name the hub knows the link by.
-    #[must_use]
-    pub fn link_name(&self) -> String {
-        match &self.link {
-            SmoothieLink::Serial(serial) => serial.port.clone(),
-            SmoothieLink::Tcp(tcp) => tcp.link_name(),
-        }
-    }
-}
-
-/// A Duet and its `config.g` on this host (ADR xc9v).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DuetSettings {
-    /// The Duet's web interface.
-    pub tcp: TcpSettings,
-    /// The machine's `config.g` on this host; without it the settings stay unread.
-    pub config_g: Option<PathBuf>,
-}
-
-/// A GP-GL cutter on USB (`specs/0159` criterion 93).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UsbSettings {
-    /// The device as `vendor:product`; `None`: the first known Silhouette or Graphtec.
-    pub device: Option<String>,
-    /// The limits (the retry of a device that is absent).
-    pub timing: Timing,
-}
-
-impl UsbSettings {
-    /// The name the hub knows the device by, as the serial port's path for GRBL.
-    #[must_use]
-    pub fn link_name(&self) -> String {
-        format!("USB {}", self.device.as_deref().unwrap_or("cutter"))
-    }
-}
-
-/// Which controller the connector has; one choice, so the flags cannot mix (addendum C2).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ControllerChoice {
-    /// None: the state stays `NoController`.
-    None,
-    /// The fake controller.
-    Fake(FakeSettings),
-    /// GRBL, or an HPGL cutter, on a serial port.
-    Serial(SerialSettings),
-    /// GRBL on a TCP socket.
-    Tcp(TcpSettings),
-    /// A GP-GL cutter on USB.
-    Usb(UsbSettings),
-    /// `LinuxCNC` over `linuxcncrsh`, its settings from an INI file.
-    Linuxcnc(LinuxcncSettings),
-    /// Smoothieware over its console, its settings from its `config` file.
-    Smoothie(SmoothieSettings),
-    /// A Duet, its settings from `config.g` on this host.
-    Duet(DuetSettings),
-}
-
-/// What the hub is made of.
-#[derive(Debug, Clone)]
-pub struct HubSettings {
-    /// The state directory (clients list and job log).
-    pub state_dir: PathBuf,
-    /// The controller.
-    pub controller: ControllerChoice,
-    /// `Start` waits for the connector's own terminal (foreground mode).
-    pub require_local_start: bool,
-    /// The name `Welcome` carries without a configuration (the host name).
-    pub connector_name: String,
-    /// Hash of the connector's own key.
-    pub spki: SpkiHash,
-}
 
 /// One authenticated connection as the hub knows it: its client's name and its close flag.
 struct SessionEntry {
@@ -375,6 +233,9 @@ fn machine_for(choice: &ControllerChoice, start_rule: StartRule, require_home: b
             Machine::confirming(options).speaking(Dialect::Gcode, Some(JobMode::Spindle))
         }
         ControllerChoice::Tcp(_) => Machine::confirming(options),
+        ControllerChoice::Linuxcnc(_) => Machine::confirming(options)
+            .speaking(Dialect::Gcode, Some(JobMode::Spindle))
+            .of_family(curvyo_connector_core::canonical::Family::LinuxCnc),
         ControllerChoice::Usb(_) => Machine::confirming(options).speaking(Dialect::Gpgl, None),
         _ => Machine::new(options),
     };
@@ -406,6 +267,7 @@ impl Hub {
         let loaded = job_store::load(&settings.state_dir);
         let service = crate::service_store::load(&settings.state_dir);
         machine.restore(loaded.restored.items.clone());
+        machine.adopt_blocks(loaded.blocks.clone());
         let hub = Self {
             inner: Mutex::new(Inner {
                 machine,
@@ -523,6 +385,12 @@ impl Hub {
     /// A message of a paired client `peer`; the answers for that client alone (statuses go to
     /// everyone subscribed, `GetStatus` is answered directly).
     pub fn handle_message(&self, message: Message, peer: &Peer, now: Instant) -> Vec<Message> {
+        // A file-source controller refuses motion and, without the adapter, job messages here, so
+        // every caller (the session, the simulator, the tests) meets the same gate (S1-C27).
+        if let Some(answer) = self.stop_only_answer(&message, now) {
+            return vec![answer];
+        }
+        self.abort_for_held_job(&message, now);
         let mut inner = self.lock();
         // A stale controller is judged before the command, so no command acts on a lost link
         // and no answer shows a dead link as `Running` (G15).
@@ -543,6 +411,11 @@ impl Hub {
                 curvyo_connector_core::EXITS_AFTER_JOB.to_lowercase()
             ));
         }
+        drop(inner);
+        if let Some(refused) = self.start_refusal(&message, now) {
+            return vec![refused];
+        }
+        let mut inner = self.lock();
         let mut direct = Vec::new();
         self.apply(
             &mut inner,
@@ -793,9 +666,17 @@ impl Hub {
                     .unwrap_or_default();
                 direct.push(message);
             }
-            Message::JobRejected { job_id, reason } => {
+            Message::JobRejected {
+                job_id,
+                reason,
+                detail,
+            } => {
                 self.log_rejection(inner, job_id, reason);
-                direct.push(Message::JobRejected { job_id, reason });
+                direct.push(Message::JobRejected {
+                    job_id,
+                    reason,
+                    detail,
+                });
             }
             Message::FireEnded { ref outcome } => {
                 // One `admin.log` line per step that fired: a refusal wrote nothing.

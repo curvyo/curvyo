@@ -39,6 +39,9 @@ fn answer_of(error: SendError) -> CommandAnswer {
         SendError::Rejected(reason) => CommandAnswer::Failed {
             error: LinkError::other(&format!("the connector refused the frame: {reason:?}")),
         },
+        SendError::RejectedSaying(_, text) => CommandAnswer::Failed {
+            error: LinkError::other(&format!("the connector refused the frame: {text}")),
+        },
         SendError::Client(error) => CommandAnswer::from_error(error),
     }
 }

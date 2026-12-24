@@ -143,6 +143,8 @@ struct Link {
     next_try: Instant,
     last_problem: Option<String>,
     said_retry: bool,
+    /// When `halcmd` may be asked again (a `LinuxCNC` job runs).
+    next_pin: Instant,
 }
 
 impl Link {
@@ -226,6 +228,25 @@ impl Link {
             self.stream = None;
             self.next_try = now + self.endpoint.timing().retry;
         }
+        self.read_pin();
+    }
+
+    /// While a `LinuxCNC` job runs, `halcmd getp` is asked on this thread, outside the hub's lock.
+    fn read_pin(&mut self) {
+        if !matches!(self.endpoint, Endpoint::Linuxcnc(_))
+            || Instant::now() < self.next_pin
+            || !self.hub.wants_pin()
+        {
+            return;
+        }
+        let value = crate::linuxcnc::pin::read(
+            "halcmd",
+            crate::linuxcnc::pin::TOOL_CHANGE,
+            crate::linuxcnc::pin::TIMEOUT,
+        );
+        let now = Instant::now();
+        self.next_pin = now + crate::linuxcnc::pin::EVERY;
+        self.hub.pin_sample(value, now);
     }
 }
 
@@ -244,6 +265,7 @@ pub(crate) fn spawn(
             next_try: Instant::now(),
             last_problem: None,
             said_retry: false,
+            next_pin: Instant::now(),
         };
         let mut buf = [0_u8; 1024];
         while !shutdown.load(Ordering::Relaxed) {

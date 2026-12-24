@@ -1377,6 +1377,16 @@ fn s10a_c06_observation_a_machine_that_reported_nothing_is_not_refused() {
 // --- motion (S10a-C9) --------------------------------------------------------------------------
 
 fn motion_messages() -> Vec<(&'static str, Message)> {
+    // `specs/bkdk` S1-C27: LinuxCNC takes jobs now; these are no longer refused by the gate.
+    const TAKEN_SINCE_BKDK: [&str; 7] = [
+        "SubmitJob",
+        "JobChunk",
+        "Start",
+        "Pause",
+        "Resume",
+        "RestartFromLine",
+        "SubmitChangePlan",
+    ];
     let id = "67e55044-10b1-426f-9247-bb680e5fe0c8";
     let raw = [
         ("Jog", r#"{"type":"Jog","axis":"X","direction":"Plus","step":"1"}"#.to_owned()),
@@ -1406,6 +1416,7 @@ fn motion_messages() -> Vec<(&'static str, Message)> {
         ("RetryChange", r#"{"type":"RetryChange"}"#.to_owned()),
     ];
     raw.into_iter()
+        .filter(|(n, _)| !TAKEN_SINCE_BKDK.contains(n))
         .map(|(n, j)| {
             (
                 n,
@@ -1468,7 +1479,12 @@ fn s10a_c09_stop_is_the_only_thing_sent_from_owner_and_member_and_never_the_mach
         assert!(matches!(a, Message::Status { .. }), "{a:?}");
     }
     std::thread::sleep(Duration::from_millis(1500));
-    let others = r.rsh.others();
+    let others: Vec<String> = r
+        .rsh
+        .others()
+        .into_iter()
+        .filter(|l| l != "set verbose on")
+        .collect();
     assert!(!others.is_empty(), "Stop sent nothing");
     assert!(others.iter().all(|l| l == "set abort"), "{others:?}");
     assert!(others.len() >= 2, "one per Stop: {others:?}");
@@ -1480,16 +1496,20 @@ fn s10a_c09_stop_is_the_only_thing_sent_from_owner_and_member_and_never_the_mach
             l.starts_with("get ")
                 || l == "hello emc curvyo 1.0"
                 || l == "set enable emctoo"
+                || l == "set verbose on"
                 || l == "set abort",
             "unexpected line on the link: {l}"
         );
+        // A `get` only reads (`get joint_homed` names "home" since bkdk slice 1).
         assert!(
-            !l.contains("machine on")
-                && !l.contains("estop off")
-                && !l.contains("mdi")
-                && !l.contains("run")
-                && !l.contains("home")
+            l.starts_with("get ")
+                || (!l.contains("machine on")
+                    && !l.contains("estop off")
+                    && !l.contains("mdi")
+                    && !l.contains("run")
+                    && !l.contains("home"))
         );
+        assert!(!l.contains("machine on") && !l.contains("estop off"));
     }
 }
 

@@ -178,9 +178,14 @@ impl GrblController {
             self.guarded_laser_mode(&self.settings),
             self.guarded_laser_mode(&fresh),
         );
+        let s_max = self.settings.s_max();
         self.settings = fresh;
         self.events
             .push(Event::HomingEnabled(self.settings.homing_enabled()));
+        if s_max != self.settings.s_max() {
+            // A canonical laser job is scaled to `$30`: a changed one is a new fact.
+            self.events.push(self.facts());
+        }
         if let Some(info) = self.info.as_mut() {
             info.settings = Some(self.settings.to_welcome());
         }

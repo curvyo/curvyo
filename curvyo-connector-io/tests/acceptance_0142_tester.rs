@@ -771,6 +771,7 @@ impl Rig {
     fn connect(&mut self) {
         let (c, g) = self.pair_client("Tester");
         self.welcome = Some(Message::Welcome {
+            formats: None,
             connector_name: g.name.clone(),
             controller: g.controller.clone(),
             mode: None,

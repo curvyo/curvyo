@@ -190,4 +190,28 @@ mod tests {
         assert!(c.out.is_empty());
         assert!(matches!(c.events.as_slice(), [Event::FireRefused { .. }]));
     }
+
+    #[test]
+    fn a_changed_maximum_power_is_told_to_the_job_machine_again() {
+        let mut c = idle();
+        c.events.clear();
+        let mut fresh = c.settings.clone();
+        fresh.set(30, "255");
+        c.take_settings(fresh.clone());
+        assert!(
+            c.events.iter().any(|e| matches!(
+                e,
+                Event::ControllerFacts(f) if f.s_max == Some(255)
+            )),
+            "{:?}",
+            c.events
+        );
+        c.events.clear();
+        c.take_settings(fresh);
+        assert!(
+            !c.events
+                .iter()
+                .any(|e| matches!(e, Event::ControllerFacts(_)))
+        );
+    }
 }

@@ -61,6 +61,7 @@ fn an_accepted_send_resolves_once_and_the_connector_holds_the_job() {
         observe_shared(
             &watch,
             &Message::JobAccepted {
+                warnings: Vec::new(),
                 job_id: id,
                 position: None
             }
@@ -193,6 +194,7 @@ fn a_dead_connector_after_the_cut_leaves_the_send_unresolved_for_the_watcher() {
         addon_failure: None,
         hook_armed: false,
         stopped_at: None,
+        wait: None,
         change: None,
         exit_after_job: false,
         stopped_by: None,

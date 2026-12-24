@@ -315,17 +315,23 @@ pub(super) fn controller_of(
             f.lines_per_second,
             f.alarm_at_line,
         ))),
-        ControllerChoice::Linuxcnc(l) => Some(Box::new(LinuxcncController::new(
-            &l.tcp.link_name(),
-            l.ini.as_ref().map(|ini| {
-                crate::settings_file::IniStore::new(
-                    Box::new(crate::settings_file::RealFs),
-                    ini.clone(),
-                    crate::linuxcnc::backup_dir(state_dir, machine),
-                )
-            }),
-            crate::linuxcnc::utc_stamp(),
-        ))),
+        ControllerChoice::Linuxcnc(l) => Some(Box::new(
+            LinuxcncController::new(
+                &l.tcp.link_name(),
+                l.ini.as_ref().map(|ini| {
+                    crate::settings_file::IniStore::new(
+                        Box::new(crate::settings_file::RealFs),
+                        ini.clone(),
+                        crate::linuxcnc::backup_dir(state_dir, machine),
+                    )
+                }),
+                crate::linuxcnc::utc_stamp(),
+            )
+            .with_runs(
+                state_dir.join("linuxcnc"),
+                Box::new(crate::settings_file::RealFs),
+            ),
+        )),
         ControllerChoice::Smoothie(s) => Some(Box::new(SmoothieController::new(
             &s.link_name(),
             &s.config_file,

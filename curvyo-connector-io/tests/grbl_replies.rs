@@ -51,7 +51,7 @@ fn banners_of_grbl_and_its_relatives() {
     let versions: Vec<_> = fixture("banners.txt")
         .iter()
         .map(|l| match parse(l) {
-            Reply::Banner(v) => v,
+            Reply::Banner(v, _) => v,
             other => panic!("{other:?}"),
         })
         .collect();

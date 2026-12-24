@@ -68,3 +68,8 @@ pub mod usb_link;
 pub mod watch;
 
 pub use uuid::Uuid;
+
+/// Runs the connector's own link thread and hub against a real `linuxcncrsh` (`specs/bkdk` step 6);
+/// ignored, started by hand with `CURVYO_SIM_RSH` (see `docs/guides/connector-without-a-machine.md`).
+#[cfg(test)]
+mod sim_linuxcnc;

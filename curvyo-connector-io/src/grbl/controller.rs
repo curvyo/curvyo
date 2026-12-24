@@ -46,6 +46,8 @@ pub struct GrblController {
     lines: Lines,
     pub(super) identify: Option<Identify>,
     pub(super) info: Option<ControllerInfo>,
+    /// The banner said `GrblHAL`: the family of a canonical translation (ADR 3vpj decision 3).
+    hal: bool,
     pub(super) settings: Settings,
     /// GRBL's receive buffer as `Bf:` reported it at identify (empty then), else 128.
     pub(super) rx_size: usize,
@@ -153,6 +155,23 @@ impl GrblController {
         self
     }
 
+    /// The family a canonical job is translated for.
+    fn family(&self) -> curvyo_connector_core::canonical::Family {
+        if self.hal {
+            curvyo_connector_core::canonical::Family::GrblHal
+        } else {
+            curvyo_connector_core::canonical::Family::Grbl
+        }
+    }
+
+    /// What a canonical translation needs of this controller: its family and `$30`.
+    pub(super) fn facts(&self) -> Event {
+        Event::ControllerFacts(curvyo_connector_core::canonical::CanonicalFacts {
+            family: self.family(),
+            s_max: self.settings.s_max(),
+        })
+    }
+
     /// The laser mode as the job guards read it: always on for a spindle machine whose `$32`
     /// was read, so only a laser is refused with laser mode off (Frage 240 B).
     pub(super) fn guarded_laser_mode(&self, settings: &Settings) -> Option<bool> {
@@ -190,6 +209,7 @@ impl GrblController {
             lines: Lines::default(),
             identify: Some(identify),
             info: None,
+            hal: false,
             settings: Settings::default(),
             rx_size: crate::grbl::flow::RX_BUFFER,
             out,
@@ -300,7 +320,11 @@ impl GrblController {
                 }
                 self.alarm_code = found.alarm;
                 self.locked = found.locked;
+                self.hal = found.hal;
                 self.info = Some(ControllerInfo {
+                    dialect_keys: Some(curvyo_connector_core::canonical::dialect_keys(
+                        self.family(),
+                    )),
                     name: "GRBL".to_owned(),
                     firmware: found.version.clone(),
                     dialect: curvyo_connector_core::Dialect::Gcode,
@@ -331,6 +355,7 @@ impl GrblController {
                 if let Some(blocks) = found.planner {
                     self.events.push(Event::Planner { blocks });
                 }
+                self.events.push(self.facts());
                 self.events.push(Event::LaserModeOff(laser_off));
                 self.events.push(Event::LaserModeUnknown(unknown));
                 self.events.push(Event::ControllerConnected);
@@ -352,7 +377,7 @@ impl GrblController {
             Reply::Ok => self.on_answer(None, at),
             Reply::Error(code) => self.on_answer(Some(code), at),
             Reply::Alarm(code) => self.on_alarm_line(code),
-            Reply::Banner(_) => self.on_banner(),
+            Reply::Banner(..) => self.on_banner(),
             Reply::Setting(number, value) => {
                 if let Some(recheck) = self.recheck.as_mut() {
                     recheck.set(number, &value);

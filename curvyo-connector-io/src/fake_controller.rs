@@ -77,6 +77,7 @@ impl FakeController {
     #[must_use]
     pub fn info() -> ControllerInfo {
         ControllerInfo {
+            dialect_keys: None,
             name: "Fake controller".to_owned(),
             firmware: "curvyo-fake 0".to_owned(),
             dialect: curvyo_connector_core::Dialect::Gcode,

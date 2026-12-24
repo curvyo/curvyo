@@ -135,6 +135,12 @@ impl FileSettings {
             .collect()
     }
 
+    /// The file's text, `None` when there is none or it cannot be read.
+    #[must_use]
+    pub fn text(&self) -> Option<String> {
+        self.store.as_ref()?.read().ok().map(|file| file.text)
+    }
+
     /// The `ReadSettings` answer: the rows of the file, or the cause there are none.
     #[must_use]
     pub fn read(&self) -> Event {

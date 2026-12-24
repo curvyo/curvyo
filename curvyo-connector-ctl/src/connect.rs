@@ -58,9 +58,10 @@ pub fn client_error(error: ClientError, who: &str, address: &str) -> CtlError {
         ClientError::ProtocolMismatch { connector } => {
             CtlError::refused(format!("{who} speaks protocol {connector}"))
         }
-        ClientError::Tls(_) | ClientError::Io(_) | ClientError::Protocol(_) => {
-            CtlError::refused(format!("{address} closed the connection"))
-        }
+        ClientError::Tls(_)
+        | ClientError::Io(_)
+        | ClientError::Protocol(_)
+        | ClientError::Said { .. } => CtlError::refused(format!("{address} closed the connection")),
     }
 }
 

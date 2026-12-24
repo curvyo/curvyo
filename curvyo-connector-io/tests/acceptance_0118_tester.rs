@@ -764,6 +764,7 @@ impl Rig {
     fn connect(&mut self) {
         let (c, g) = self.pair_client("Tester");
         self.welcome = Some(Message::Welcome {
+            formats: None,
             connector_name: g.name.clone(),
             controller: g.controller.clone(),
             mode: None,
@@ -1822,6 +1823,7 @@ fn golden_the_three_new_messages_have_exactly_these_bytes() {
         addon_failure: None,
         hook_armed: false,
         stopped_at: None,
+        wait: None,
         change: None,
         exit_after_job: false,
         stopped_by: None,

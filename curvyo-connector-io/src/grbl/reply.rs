@@ -10,8 +10,8 @@ pub enum Reply {
     Error(u16),
     /// `ALARM:<n>`.
     Alarm(u16),
-    /// `Grbl 1.1h ['$' for help]`: the version.
-    Banner(String),
+    /// `Grbl 1.1h ['$' for help]`: the version, and whether the banner says `GrblHAL`.
+    Banner(String, bool),
     /// `<Idle|MPos:...>`.
     Report(Report),
     /// `$<n>=<value>`.
@@ -121,14 +121,15 @@ fn report(inner: &str) -> Option<Report> {
     Some(out)
 }
 
-fn banner(line: &str) -> Option<String> {
-    let rest = line
-        .strip_prefix("GrblHAL ")
-        .or_else(|| line.strip_prefix("Grbl "))?;
+fn banner(line: &str) -> Option<(String, bool)> {
+    let (rest, hal) = match line.strip_prefix("GrblHAL ") {
+        Some(rest) => (rest, true),
+        None => (line.strip_prefix("Grbl ")?, false),
+    };
     let version = rest.split_whitespace().next()?;
     version
         .starts_with(|c: char| c.is_ascii_digit())
-        .then(|| version.to_owned())
+        .then(|| (version.to_owned(), hal))
 }
 
 /// Reads one line, without its line end.
@@ -161,8 +162,8 @@ pub fn parse(line: &str) -> Reply {
     {
         return Reply::Setting(n, value.to_owned());
     }
-    if let Some(version) = banner(line) {
-        return Reply::Banner(version);
+    if let Some((version, hal)) = banner(line) {
+        return Reply::Banner(version, hal);
     }
     Reply::Other(line.to_owned())
 }
