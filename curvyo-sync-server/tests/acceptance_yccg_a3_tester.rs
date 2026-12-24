@@ -113,9 +113,7 @@ impl Cloud {
             .recv_timeout(Duration::from_secs(15))
             .expect("the server prints its listen line");
         assert!(
-            first.starts_with(&format!(
-                "curvyo-sync-server: listening on 127.0.0.1:{port}"
-            )),
+            first.contains(&format!(" event=listening address=127.0.0.1:{port} ")),
             "first line: {first}"
         );
         cloud

@@ -87,8 +87,10 @@ impl AccountsTask {
         sessions.drop_ended(now);
         sessions.insert(session, now);
         if let Err(e) = accounts_store::save_sessions(&self.setup.data, &sessions) {
-            self.log
-                .line(&format!("a sign-in could not be stored: {e}"));
+            self.log.error(
+                "signin-write-failed",
+                &format!("a sign-in could not be stored: {e}"),
+            );
             self.failed(source, Some(provider.clone()), Failure::Store, false);
             return None;
         }

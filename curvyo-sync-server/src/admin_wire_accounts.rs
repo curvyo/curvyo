@@ -70,6 +70,10 @@ pub(crate) struct LinkedRoom {
     /// The members of its keyring that no linked device group lists.
     #[serde(default)]
     pub(crate) without_account: u64,
+    /// A connector's room: online since when, or offline; none for any other room (criterion
+    /// 87).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) connector: Option<crate::admin_wire::ConnectorSeen>,
 }
 
 /// One backup record linked to an account, as the operator's view lists it: its id and size,

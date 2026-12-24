@@ -42,7 +42,8 @@ pub const ADMIN_USAGE: &str = "usage: curvyo-sync-server admin rooms\n       \
      curvyo-sync-server admin quota <account> <size|none>\n       \
      curvyo-sync-server admin delete-account <account> [--confirm <account id>]\n       \
      curvyo-sync-server admin allow <reference>\n       \
-     curvyo-sync-server admin identities\n\
+     curvyo-sync-server admin identities\n       \
+     curvyo-sync-server admin backup <empty directory>\n\
      a size is a whole number with kB, MB, GB or TB (for example 5GB), or bytes; an account is its \
      id or the first 8 or more hex digits of it; \
      add --data <directory> (or --config <file>) when the server's data directory is not the default";
@@ -77,6 +78,8 @@ enum Command {
         confirm: Option<String>,
     },
     Allow(String),
+    /// A copy of the data directory into an empty directory (criterion 101).
+    Backup(String),
 }
 
 /// The words of the command line apart from the flags `--data`, `--config` and `--confirm`.
@@ -123,6 +126,7 @@ fn parse(args: &[String]) -> Result<Parsed, String> {
             confirm,
         },
         (["allow", reference], None) => Command::Allow((*reference).to_owned()),
+        (["backup", directory], None) => Command::Backup((*directory).to_owned()),
         (["delete-room", id], Some(confirm)) => Command::DeleteRoom {
             id: (*id).to_owned(),
             confirm,
@@ -158,6 +162,9 @@ pub fn run(
             return 2;
         }
     };
+    if let Command::Backup(directory) = &parsed.command {
+        return crate::admin_backup::run(&config.data, Path::new(directory), out, err);
+    }
     let (request, shown) = match prepare(&parsed.command, &config.data) {
         Ok(prepared) => prepared,
         Err((message, code)) => {
@@ -232,6 +239,7 @@ fn prepare(command: &Command, data: &Path) -> Result<(Request, Shown), (String, 
         }
         Command::Allow(text) => prepare_allow(text)?,
         Command::DeleteRoom { id, confirm } => prepare_delete_room(id, confirm)?,
+        Command::Backup(_) => return Err((not_understood(), 2)),
     })
 }
 

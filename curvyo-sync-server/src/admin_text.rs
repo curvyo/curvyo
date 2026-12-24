@@ -7,7 +7,7 @@ use curvyo_account_core::{Bytes, Effective, InstanceSettings, SettingKey};
 use crate::admin_text_accounts::{
     Change, account_setting_now, creation_line, grace_line, login_line, shown_name,
 };
-use crate::admin_wire::RoomRow;
+use crate::admin_wire::{ConnectorSeen, RoomRow};
 
 const UNITS: [(&str, u64); 4] = [
     ("TB", 1_000_000_000_000),
@@ -86,26 +86,50 @@ const HEADER: &str =
     "ROOM                              SIZE     RECORDS  DEVICES  LAST ACTIVITY     ACCOUNT";
 
 /// The `rooms` table: a header and a line per room, newest activity first; the ACCOUNT column is
-/// the display name `names` has for the room's account, `-` for an unlinked room.
+/// the display name `names` has for the room's account, `-` for an unlinked room. A CONNECTOR
+/// column follows at the right when a connector's room is listed (UX notes 23.1): "online since
+/// <UTC minute>" or "offline", empty for any other room **(Proposal: absent without one)**.
 pub(crate) fn rooms_table(rooms: &[RoomRow], names: &BTreeMap<String, String>) -> String {
-    let mut lines = vec![HEADER.to_owned()];
-    for row in rooms {
-        let account = row.account.as_ref().map_or_else(
-            || "-".to_owned(),
-            |id| names.get(id).map_or_else(|| id.clone(), |n| shown_name(n)),
-        );
+    let accounts: Vec<String> = rooms
+        .iter()
+        .map(|row| {
+            row.account.as_ref().map_or_else(
+                || "-".to_owned(),
+                |id| names.get(id).map_or_else(|| id.clone(), |n| shown_name(n)),
+            )
+        })
+        .collect();
+    let connectors = rooms.iter().any(|row| row.connector.is_some());
+    let width = accounts
+        .iter()
+        .map(|a| a.chars().count())
+        .chain([HEADER.len() - HEADER.trim_end_matches("ACCOUNT").len()])
+        .max()
+        .unwrap_or(0);
+    let mut lines = vec![if connectors {
+        format!("{HEADER:<pad$}  CONNECTOR", pad = HEADER.len() - 7 + width)
+    } else {
+        HEADER.to_owned()
+    }];
+    for (row, account) in rooms.iter().zip(accounts) {
         let last = if row.last_activity == 0 {
             "-".to_owned()
         } else {
             utc_minute(row.last_activity)
         };
-        lines.push(format!(
-            "{}  {:<7}  {:>7}  {:>7}  {last:<16}  {account}",
+        let connector = match row.connector {
+            Some(ConnectorSeen::OnlineSince(at)) => format!("online since {}", utc_minute(at)),
+            Some(ConnectorSeen::Offline) => "offline".to_owned(),
+            None => String::new(),
+        };
+        let line = format!(
+            "{}  {:<7}  {:>7}  {:>7}  {last:<16}  {account:<width$}  {connector}",
             row.room,
             approximate(row.bytes),
             row.records,
             row.devices
-        ));
+        );
+        lines.push(line.trim_end().to_owned());
     }
     lines.join("\n")
 }
@@ -210,6 +234,7 @@ mod tests {
             last_activity: 1_796_824_920,
             account: None,
             group: false,
+            connector: None,
         };
         let table = rooms_table(std::slice::from_ref(&row), &BTreeMap::new());
         let mut lines = table.lines();
@@ -237,6 +262,37 @@ mod tests {
                 .nth(1)
                 .unwrap()
                 .ends_with("2026-12-09 14:02  marc")
+        );
+    }
+
+    /// UX notes 23.1: a connector's room says "online since" or "offline" in a CONNECTOR column
+    /// at the right; another room's cell is empty.
+    #[test]
+    fn a_connectors_room_says_online_since_or_offline() {
+        let row = |n: u8, connector| RoomRow {
+            room: format!("{n:02x}").repeat(16),
+            bytes: 12_000,
+            records: 38,
+            devices: 3,
+            last_activity: 1_796_824_920,
+            account: None,
+            group: false,
+            connector,
+        };
+        let table = rooms_table(
+            &[
+                row(1, None),
+                row(2, Some(ConnectorSeen::OnlineSince(1_796_824_920))),
+                row(3, Some(ConnectorSeen::Offline)),
+            ],
+            &BTreeMap::new(),
+        );
+        assert_eq!(
+            table,
+            "ROOM                              SIZE     RECORDS  DEVICES  LAST ACTIVITY     ACCOUNT  CONNECTOR\n\
+             01010101010101010101010101010101  12 kB         38        3  2026-12-09 14:02  -\n\
+             02020202020202020202020202020202  12 kB         38        3  2026-12-09 14:02  -        online since 2026-12-09 14:02\n\
+             03030303030303030303030303030303  12 kB         38        3  2026-12-09 14:02  -        offline"
         );
     }
 

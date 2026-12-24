@@ -160,6 +160,60 @@ fn the_compose_files_put_the_proxy_in_the_servers_namespace() {
             !text.contains("0.0.0.0"),
             "{file}: a wildcard listen address"
         );
+        // Criterion 97: the published image at this version's `<major>.<minor>` tag.
+        let minor = env!("CARGO_PKG_VERSION").rsplitn(2, '.').nth(1).unwrap();
+        let image = format!("image: ghcr.io/curvyo/curvyo-sync-server:{minor}");
+        assert!(lines.contains(&image), "{file}: `{image}`");
+    }
+}
+
+/// adrs.md §e.2: the Caddy compose file mounts the settings file read-only and hands the client
+/// secret over as a compose secret; the settings file is accepted as it stands and with its two
+/// blocks uncommented.
+#[test]
+fn the_caddy_compose_file_carries_the_settings_file_and_the_secret() {
+    let lines = statements(&read("compose/caddy.yaml"));
+    for wanted in [
+        "CURVYO_SYNC_CONFIG: \"/etc/curvyo-cloud/config.toml\"",
+        "- cloud-data:/data",
+        "- ./config.toml:/etc/curvyo-cloud/config.toml:ro",
+        "- oidc-client-secret",
+        "file: ./oidc-client-secret",
+        "- \"80:80\"",
+        "- \"443:443\"",
+    ] {
+        assert!(
+            lines.iter().any(|l| l == wanted),
+            "compose/caddy.yaml: `{wanted}`"
+        );
+    }
+    let text = read("compose/config.toml");
+    let dir = tempfile::tempdir().unwrap();
+    let secret = dir.path().join("oidc-client-secret");
+    std::fs::write(&secret, "s3cret\n").unwrap();
+    let uncommented: String = text
+        .lines()
+        .map(|l| {
+            l.strip_prefix("# ")
+                .filter(|r| r.starts_with('[') || r.contains(" = "))
+                .unwrap_or(l)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        .replace("/run/secrets/oidc-client-secret", secret.to_str().unwrap());
+    for (name, body, providers) in [
+        ("as it stands", text.clone(), 0),
+        ("uncommented", uncommented, 1),
+    ] {
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, body).unwrap();
+        let config = Config::from_args_and_env(
+            ["--config".to_owned(), path.to_str().unwrap().to_owned()],
+            |_| None,
+        )
+        .unwrap_or_else(|e| panic!("compose/config.toml {name}: {e}"));
+        assert_eq!(config.oidc.len(), providers, "{name}");
+        assert_eq!(config.admins.len(), providers, "{name}");
     }
 }
 

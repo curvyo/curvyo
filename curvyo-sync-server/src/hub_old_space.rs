@@ -96,16 +96,19 @@ impl Hub {
         };
         let line = audit::line(clock::now(), &event);
         if let Err(error) = accounts_store::append_audit(self.store.root(), &line) {
-            self.log
-                .line(&format!("the audit log could not be written: {error}"));
+            self.log.error(
+                "audit-write-failed",
+                &format!("the audit log could not be written: {error}"),
+            );
             return None;
         }
         self.relay.start_over(owner);
         self.backups.start_over(owner);
         if let Err(error) = self.write_links() {
-            self.log.line(&format!(
-                "a start over could not be written, nothing changed: {error}"
-            ));
+            self.log.error(
+                "start-over-write-failed",
+                &format!("a start over could not be written, nothing changed: {error}"),
+            );
             self.relay.replace_links(self.written_links.clone());
             self.backups = std::mem::take(&mut self.backups)
                 .with_links(self.written_backup_links.clone())

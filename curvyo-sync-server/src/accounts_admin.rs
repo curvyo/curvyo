@@ -127,8 +127,10 @@ impl AccountsTask {
                 None => Ok(()),
             });
         if let Err(e) = written {
-            self.log
-                .line(&format!("the accounts could not be written: {e}"));
+            self.log.error(
+                "accounts-write-failed",
+                &format!("the accounts could not be written: {e}"),
+            );
             return false;
         }
         self.file.accounts = accounts;

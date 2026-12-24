@@ -278,6 +278,7 @@ fn the_account_commands_answer_in_the_note_s_words() {
         online: 1,
         also_used_by: vec!["ben".to_owned()],
         without_account: 0,
+        connector: None,
     };
     let text = disabled_text(
         true,
@@ -329,6 +330,7 @@ fn delete_account_and_allow_answer_in_the_notes_words() {
         online: 0,
         also_used_by: vec!["ben".to_owned()],
         without_account,
+        connector: None,
     };
     let text = delete_dry_run(
         id,

@@ -189,6 +189,7 @@ impl Raw {
         message.push(match kind {
             LinkKind::Group => 1,
             LinkKind::Room => 2,
+            LinkKind::Machine => 3,
         });
         message.extend_from_slice(&self.nonce);
         let signature = who.sign(&message);

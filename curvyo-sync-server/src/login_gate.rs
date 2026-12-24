@@ -22,7 +22,8 @@ pub(crate) fn account_of(owner: Owner) -> AccountId {
 
 /// The gate: `Required` with the grace's end while the login in force is required (a stored
 /// `required` that is forced off for want of a provider or an `https` address is open), and the
-/// accounts that are enabled.
+/// accounts that are enabled, deleting and their display names (none while the login in force is
+/// `off`, so a machine room's `Owner` frame names nobody then).
 pub(crate) fn gate_of(
     effective: Effective,
     settings: &InstanceSettings,
@@ -50,6 +51,14 @@ pub(crate) fn gate_of(
             .filter(|a| a.status == AccountStatus::Deleting)
             .map(|a| owner_of(a.id))
             .collect(),
+        names: if effective.login == curvyo_account_core::Login::Off {
+            BTreeMap::new()
+        } else {
+            accounts
+                .iter()
+                .map(|a| (owner_of(a.id), a.display_name.clone()))
+                .collect()
+        },
     }
 }
 
@@ -109,6 +118,11 @@ mod tests {
                 grace_end: Millis(1_800_000_000_000)
             }
         );
+        // The names of a machine room's `Owner` frame; none while the login is off.
+        assert_eq!(gate.names.len(), 3);
+        assert_eq!(gate.names[&Owner([1; 16])], "n");
+        let off = effective_login(Setting::Off, 1, true);
+        assert!(gate_of(off, &settings, &accounts).names.is_empty());
         assert_eq!(
             gate.deleting.into_iter().collect::<Vec<_>>(),
             [Owner([3; 16])],

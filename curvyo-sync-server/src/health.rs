@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The probe file written and removed in the data directory by each check.
-const PROBE: &str = ".healthz";
+pub(crate) const PROBE: &str = ".healthz";
 
 /// The server's readiness.
 pub struct Health {

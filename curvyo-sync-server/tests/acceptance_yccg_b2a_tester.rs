@@ -251,7 +251,7 @@ impl Proc {
     fn listen_addr(&self) -> std::net::SocketAddr {
         let text = self.wait_for("listening on ");
         let (_, rest) = text.split_once("listening on ").expect("a listen line");
-        rest.split_whitespace().next().unwrap().parse().unwrap()
+        rest.split([' ', '"']).next().unwrap().parse().unwrap()
     }
 }
 

@@ -34,6 +34,7 @@ use crate::clock;
 use crate::hub::ToHub;
 use crate::log::Log;
 use crate::login_gate::{gate_of, owner_quotas};
+use crate::metrics::Counters;
 use crate::oidc_registry::Registry;
 
 /// How many messages wait for the accounts task at most; a route that finds the inbox full
@@ -78,6 +79,8 @@ pub(crate) struct Setup {
     pub(crate) registry: Arc<Registry>,
     /// The runtime the task waits on while it reads them.
     pub(crate) runtime: Handle,
+    /// The metrics' counters; the task counts sign-ins (criterion 98).
+    pub(crate) counters: Arc<Counters>,
 }
 
 /// The account state and what it needs to act.
@@ -121,7 +124,10 @@ impl AccountsTask {
         if changed > 0
             && let Err(e) = accounts_store::save_sessions(&setup.data, &sessions)
         {
-            log.line(&format!("the sessions file could not be rewritten: {e}"));
+            log.error(
+                "sessions-write-failed",
+                &format!("the sessions file could not be rewritten: {e}"),
+            );
         }
         let task = Self {
             file: AccountsFile {
@@ -262,6 +268,7 @@ impl AccountsTask {
                     .map(|a| a.display_name.clone())
                     .collect(),
                 without_account: view.without_account,
+                connector: view.connector,
             })
             .collect()
     }
@@ -306,8 +313,10 @@ impl AccountsTask {
             Err(_) => return Reply::Error(ErrorWord::Invalid),
         };
         if let Err(e) = self.write_settings(key, next, by) {
-            self.log
-                .line(&format!("the instance settings could not be written: {e}"));
+            self.log.error(
+                "settings-write-failed",
+                &format!("the instance settings could not be written: {e}"),
+            );
             return Reply::Error(ErrorWord::Store);
         }
         let previous_quotas = quotas_of(&self.file.settings);

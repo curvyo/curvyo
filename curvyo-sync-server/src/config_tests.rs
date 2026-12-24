@@ -152,9 +152,22 @@ fn every_setting_has_a_file_key_and_a_variable() {
     let config = Config::from_args_and_env(args(&[]), env).unwrap();
     assert_eq!(config.web, Some(PathBuf::from("/w")));
     assert_eq!(config.name.as_deref(), Some("Shop"));
-    let (_dir, path) = file("log_level = \"info\"");
-    let refused = Config::from_args_and_env(args(&["--config", &path]), env_of(&[]));
-    assert!(matches!(refused, Err(ConfigError::UnknownKey(_))));
+    let (_dir, path) = file("log_level = \"debug\"");
+    let config = Config::from_args_and_env(args(&["--config", &path]), env_of(&[])).unwrap();
+    assert_eq!(config.log_level, crate::Level::Debug);
+    let env = env_of(&[("CURVYO_SYNC_LOG_LEVEL", "warn")]);
+    assert_eq!(
+        Config::from_args_and_env(args(&[]), env).unwrap().log_level,
+        crate::Level::Warn
+    );
+    let (_dir, path) = file("log_level = \"verbose\"");
+    let refused = Config::from_args_and_env(args(&["--config", &path]), env_of(&[]))
+        .unwrap_err()
+        .to_string();
+    assert_eq!(
+        refused,
+        "setting `log_level` must be one of error, warn, info, debug"
+    );
 }
 
 /// Tester defect: a value given with an unknown flag is never echoed.
@@ -235,4 +248,100 @@ fn the_start_lines_name_the_public_url() {
         .unwrap()
         .start_lines();
     assert_eq!(lines, vec!["public URL https://cloud.example.com"]);
+}
+
+/// Criterion 100: the guide's table, `--help` and the settings the server reads are one list:
+/// every key with its variable and default, and a start with nothing set has those defaults.
+#[test]
+fn the_guide_table_help_and_the_keys_agree() {
+    let guide = include_str!("../../docs/guides/cloud-operations.md");
+    let rows: Vec<Vec<String>> = guide
+        .lines()
+        .skip_while(|l| !l.starts_with("| Key | Environment | Default |"))
+        .skip(2)
+        .take_while(|l| l.starts_with("| `"))
+        .map(|l| {
+            l.split(" | ")
+                .map(|c| c.trim_matches(|ch| ch == '|' || ch == ' ').replace('`', ""))
+                .collect()
+        })
+        .collect();
+    let table = crate::config::settings_table();
+    assert_eq!(rows.len(), table.len(), "{rows:?}");
+    let help = crate::config::help();
+    for ((key, default), row) in table.iter().zip(&rows) {
+        assert_eq!(&row[0], key);
+        assert_eq!(row[1], variable(key), "{key}");
+        assert_eq!(&row[2], default, "{key}");
+        assert!(help.contains(&format!("  {key} ")), "{key} not in --help");
+        assert!(help.contains(&variable(key)), "{key}");
+    }
+    let mut known: Vec<String> = KEYS.iter().map(|k| (*k).to_owned()).collect();
+    known.extend(
+        crate::config::LIMIT_KEYS
+            .iter()
+            .map(|k| format!("limits.{k}")),
+    );
+    known.extend(
+        crate::config_metrics::METRICS_KEYS
+            .iter()
+            .map(|k| format!("metrics.{k}")),
+    );
+    known.extend(
+        crate::config_accounts::OIDC_KEYS
+            .iter()
+            .map(|k| format!("oidc.<n>.{k}")),
+    );
+    known.extend(
+        crate::config_accounts::ADMIN_KEYS
+            .iter()
+            .map(|k| format!("admin.<n>.{k}")),
+    );
+    let mut listed: Vec<String> = table.iter().map(|(k, _)| k.clone()).collect();
+    known.sort();
+    listed.sort();
+    assert_eq!(known, listed);
+
+    let empty = Config::from_args_and_env(args(&[]), env_of(&[])).unwrap();
+    assert_eq!(empty.listen.to_string(), crate::config::DEFAULT_LISTEN);
+    assert_eq!(empty.data, PathBuf::from(crate::config::DEFAULT_DATA));
+    assert!(empty.public_url.is_none() && empty.web.is_none() && empty.name.is_none());
+    assert!(empty.discovery && empty.trusted_proxies.is_empty() && empty.metrics.is_none());
+    assert_eq!(empty.log_level, crate::Level::Info);
+    assert_eq!(empty.limits, curvyo_sync_core::LimitConfig::default());
+}
+
+/// Criterion 100: each new setting of slice e by the file and by its variable; an instance
+/// setting in the file is refused pointing to the admin view.
+#[test]
+fn metrics_settings_by_file_and_variable_and_instance_settings_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let token = dir.path().join("token");
+    std::fs::write(&token, "a-metrics-token-of-length\n").unwrap();
+    let (_dir, path) = file(&format!(
+        "[metrics]\nlisten = \"127.0.0.1:9090\"\ntoken_file = \"{}\"\n",
+        token.display()
+    ));
+    let config = Config::from_args_and_env(args(&["--config", &path]), env_of(&[])).unwrap();
+    let metrics = config.metrics.unwrap();
+    assert_eq!(metrics.listen.to_string(), "127.0.0.1:9090");
+    assert_eq!(metrics.token.expose(), "a-metrics-token-of-length");
+    let token_text = token.display().to_string();
+    let env = env_of(&[
+        ("CURVYO_SYNC_METRICS_LISTEN", "0.0.0.0:9191"),
+        ("CURVYO_SYNC_METRICS_TOKEN_FILE", &token_text),
+    ]);
+    let config = Config::from_args_and_env(args(&[]), env).unwrap();
+    assert_eq!(config.metrics.unwrap().listen.to_string(), "0.0.0.0:9191");
+    for key in [
+        "login = \"required\"",
+        "grace_days = 30",
+        "room_quota = \"1 GB\"",
+    ] {
+        let (_dir, path) = file(key);
+        let refused = Config::from_args_and_env(args(&["--config", &path]), env_of(&[]))
+            .unwrap_err()
+            .to_string();
+        assert!(refused.contains("set this in the admin view"), "{refused}");
+    }
 }

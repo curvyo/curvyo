@@ -41,8 +41,10 @@ impl AccountsTask {
             self.sessions.drop_ended(now);
         }
         if moved && let Err(e) = accounts_store::save_sessions(&self.setup.data, &self.sessions) {
-            self.log
-                .line(&format!("the sessions file could not be written: {e}"));
+            self.log.error(
+                "sessions-write-failed",
+                &format!("the sessions file could not be written: {e}"),
+            );
         }
         Some((info, id))
     }
@@ -81,8 +83,10 @@ impl AccountsTask {
         }
         sessions.drop_ended(now);
         if let Err(e) = accounts_store::save_sessions(&self.setup.data, &sessions) {
-            self.log
-                .line(&format!("the sessions file could not be written: {e}"));
+            self.log.error(
+                "sessions-write-failed",
+                &format!("the sessions file could not be written: {e}"),
+            );
             return false;
         }
         self.sessions = sessions;

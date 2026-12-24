@@ -136,8 +136,10 @@ impl AccountsTask {
             accounts,
         };
         if let Err(e) = accounts_store::save_file(&self.setup.data, &file) {
-            self.log
-                .line(&format!("an account could not be marked as deleting: {e}"));
+            self.log.error(
+                "accounts-write-failed",
+                &format!("an account could not be marked as deleting: {e}"),
+            );
             return Err(ErrorWord::Store);
         }
         self.file = file;
@@ -146,10 +148,13 @@ impl AccountsTask {
         // file that cannot be written now leaves inert records, which the next start drops.
         self.sessions = sessions;
         if let Err(e) = accounts_store::save_sessions(&self.setup.data, &self.sessions) {
-            self.log.line(&format!(
-                "the sessions file could not be written; the deleted account's sessions stay \
+            self.log.warn(
+                "sessions-write-failed",
+                &format!(
+                    "the sessions file could not be written; the deleted account's sessions stay \
                  inert until the next start: {e}"
-            ));
+                ),
+            );
         }
         Ok(())
     }
@@ -198,8 +203,10 @@ impl AccountsTask {
             accounts,
         };
         if let Err(e) = accounts_store::save_file(&self.setup.data, &file) {
-            self.log
-                .line(&format!("an account could not be removed: {e}"));
+            self.log.error(
+                "accounts-write-failed",
+                &format!("an account could not be removed: {e}"),
+            );
             return false;
         }
         self.file = file;
@@ -271,13 +278,19 @@ impl AccountsTask {
         for id in pending {
             let done = self.finish_deletion(id);
             if done.complete() {
-                self.log.line(&format!("account {id}: deletion finished"));
+                self.log.info(
+                    "account-deleted",
+                    &format!("account {id}: deletion finished"),
+                );
             } else {
-                self.log.line(&format!(
-                    "account {id}: deletion not finished, {} left undone; delete the account \
+                self.log.warn(
+                    "account-deletion-unfinished",
+                    &format!(
+                        "account {id}: deletion not finished, {} left undone; delete the account \
                      again",
-                    done.unfinished()
-                ));
+                        done.unfinished()
+                    ),
+                );
             }
         }
     }

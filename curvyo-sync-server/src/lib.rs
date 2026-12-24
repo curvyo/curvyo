@@ -24,6 +24,8 @@ mod accounts_store;
 mod accounts_task;
 mod accounts_verified;
 #[cfg(unix)]
+mod admin_backup;
+#[cfg(unix)]
 mod admin_command;
 #[cfg(unix)]
 mod admin_socket;
@@ -49,7 +51,9 @@ mod clock;
 mod config;
 mod config_accounts;
 mod config_file;
+mod config_metrics;
 mod cookies;
+mod data_backup;
 mod data_dir;
 mod entropy;
 mod forwarded;
@@ -61,6 +65,7 @@ mod links_store;
 mod log;
 mod log_compaction;
 mod login_gate;
+mod metrics;
 mod oidc;
 mod oidc_http;
 mod oidc_registry;
@@ -88,14 +93,16 @@ pub use admin_command::{ADMIN_USAGE, run as admin};
 pub use admin_socket::ADMIN_SOCKET;
 pub use announce::Bus;
 pub use config::{
-    CONFIG_VARIABLE, Config, ConfigError, DEFAULT_DATA, DEFAULT_LISTEN, USAGE, variable,
+    CONFIG_VARIABLE, Config, ConfigError, DEFAULT_DATA, DEFAULT_LISTEN, USAGE, help,
+    settings_table, variable,
 };
-pub use config_accounts::{ClientSecret, OidcProvider};
+pub use config_accounts::{ClientSecret, OidcProvider, check_trust_root_variables};
+pub use config_metrics::{MetricsConfig, MetricsToken};
 pub use data_dir::{DATA_FORMAT, DataDir, DataDirError, LOCK, MARKER, Opened};
 pub use forwarded::{BadProxy, TrustedProxy, client_address};
 pub use healthcheck::healthcheck;
 pub use hub::HubError;
-pub use log::Log;
+pub use log::{Level, Log};
 pub use public_url::{BadPublicUrl, PublicUrl};
 pub use server::{Server, ServerError};
 pub use store::{StoreError, room_hex};

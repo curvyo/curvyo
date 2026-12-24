@@ -124,7 +124,7 @@ impl Announcement {
         };
         let log = log.clone();
         let advertiser = curvyo_dnssd_io::Advertiser::start(service, bus, move |reason| {
-            log.line(&format!("advertise-unavailable: {reason}"));
+            log.warn("advertise-unavailable", reason);
         });
         Some(Self { advertiser })
     }
@@ -133,7 +133,7 @@ impl Announcement {
     #[cfg(not(target_os = "linux"))]
     pub(crate) fn start(plan: &Plan, _bus: Bus, log: &Log) -> Option<Self> {
         if matches!(plan, Plan::Announce { .. }) {
-            log.line("advertise-unavailable: not supported on this platform");
+            log.warn("advertise-unavailable", "not supported on this platform");
         }
         None
     }

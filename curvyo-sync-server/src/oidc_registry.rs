@@ -234,10 +234,13 @@ impl Registry {
         match outcome {
             Ok(mut ready) => {
                 match was {
-                    Was::Fresh => self.log.line(&format!("OpenID provider {id}: ready")),
-                    Was::Down => self
+                    Was::Fresh => self
                         .log
-                        .line(&format!("OpenID provider {id}: reachable again")),
+                        .info("provider-ready", &format!("OpenID provider {id}: ready")),
+                    Was::Down => self.log.info(
+                        "provider-ready",
+                        &format!("OpenID provider {id}: reachable again"),
+                    ),
                     Was::Ready(old) => ready.keep_refresh_of(old),
                 }
                 let ready = Arc::new(ready);
@@ -247,7 +250,7 @@ impl Registry {
             Err(failure) => {
                 *slot = Slot::Down { at: Instant::now() };
                 if !matches!(was, Was::Down) {
-                    self.log.line(&format!(
+                    self.log.warn("provider-down", &format!(
                         "OpenID provider {id}: cannot read its discovery document at {} ({failure}); \
                          sign-in with it fails until it answers",
                         entry.config.issuer

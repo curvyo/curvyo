@@ -19,13 +19,15 @@ use crate::accounts_task::{ACCOUNTS_INBOX, AccountsTask, Setup, ToAccounts};
 use crate::admin_socket::AdminSocket;
 use crate::announce::{self, Announcement, Bus};
 use crate::config::Config;
+use crate::config_metrics::MetricsConfig;
 use crate::data_dir::{DATA_FORMAT, DataDir, DataDirError, Opened};
 use crate::headers::Https;
 use crate::health::Health;
 use crate::hub::{Hub, HubError, TICK_MS, ToHub};
 use crate::links_store;
-use crate::log::Log;
+use crate::log::{Level, Log};
 use crate::login_gate::{gate_of, owner_of, owner_quotas};
+use crate::metrics::Counters;
 use crate::oidc_registry::Registry;
 use crate::public_url::PublicUrl;
 use crate::routes::{AppState, serve};
@@ -81,6 +83,8 @@ pub struct Server {
     log: Log,
     /// The announcement on the local network, while there is one.
     announcement: Option<Announcement>,
+    /// The metrics endpoint and its address, when `metrics.listen` is set.
+    metrics: Option<(JoinHandle<()>, SocketAddr)>,
     /// The operator's socket in the data directory (Unix only).
     #[cfg(unix)]
     admin: Option<Box<AdminSocket>>,
@@ -104,8 +108,10 @@ impl Server {
     /// # Errors
     /// See [`ServerError`].
     pub async fn start_on(config: &Config, log: Log, bus: Bus) -> Result<Self, ServerError> {
+        let log = log.at(config.log_level);
         let (data, web, web_text) = open_files(config).await?;
         let (listener, addr) = bind(config.listen).await?;
+        let metrics_listener = bind_metrics(config).await?;
         let (stop, stop_rx) = watch::channel(false);
         let (hub_tx, hub_rx) = mpsc::unbounded_channel();
         let health = Arc::new(Health::new(config.data.clone()));
@@ -145,6 +151,7 @@ impl Server {
             config,
             data.opened,
             (&relay, &backups, &loaded.settings),
+            store.cut_rooms(),
         );
         let https = config.public_url.as_ref().is_some_and(PublicUrl::is_https);
         let effective = effective_login(loaded.settings.login, config.oidc.len(), https);
@@ -152,13 +159,23 @@ impl Server {
             .with_limits(Limits::new(config.limits))
             .with_gate(gate_of(effective, &loaded.settings, &loaded.accounts));
         relay.set_owner_quotas(owner_quotas(&loaded.accounts));
-        let hub = spawn_hub(
-            Hub::new(relay, backups, store, log.clone()),
-            hub_rx,
-            &stop,
+        let hub = Hub::new(relay, backups, store, log.clone());
+        let counters = hub.counters();
+        let hub = spawn_hub(hub, hub_rx, &stop, &log);
+        let metrics = metrics_listener
+            .zip(config.metrics.as_ref())
+            .map(|(bound, settings)| {
+                start_metrics(bound, settings, (&counters, &hub_tx), &stop, &log)
+            });
+        let accounts = start_accounts(
+            config,
+            loaded,
+            (hub_tx, counters),
+            login_tx,
+            accounts_rx,
+            &oidc,
             &log,
         );
-        let accounts = start_accounts(config, loaded, hub_tx, login_tx, accounts_rx, &oidc, &log);
         if login_now.borrow().login != Login::Off {
             oidc.start_discovery();
         }
@@ -188,6 +205,7 @@ impl Server {
             accounts,
             log,
             announcement,
+            metrics,
             #[cfg(unix)]
             admin,
             _data: data,
@@ -198,6 +216,12 @@ impl Server {
     #[must_use]
     pub fn local_addr(&self) -> SocketAddr {
         self.addr
+    }
+
+    /// The address the metrics endpoint listens on, when it is on.
+    #[must_use]
+    pub fn metrics_addr(&self) -> Option<SocketAddr> {
+        self.metrics.as_ref().map(|(_, at)| *at)
     }
 
     /// Completes when the relay stopped on an error, so the caller shuts down.
@@ -212,7 +236,7 @@ impl Server {
     /// # Errors
     /// A relay or serving error.
     pub async fn shutdown(self) -> Result<(), ServerError> {
-        self.log.line("shutting down");
+        self.log.info("stopping", "shutting down");
         if let Some(announcement) = self.announcement {
             // Freed before anything else, so the entry is gone when the process is.
             tokio::task::spawn_blocking(move || announcement.stop())
@@ -225,12 +249,15 @@ impl Server {
             admin.stop().await;
         }
         let served = self.serve.await.map_err(|_| ServerError::Panicked)?;
+        if let Some((metrics, _)) = self.metrics {
+            metrics.await.map_err(|_| ServerError::Panicked)?;
+        }
         // The accounts task holds a sender to the hub, so it ends first.
         self.accounts.await.map_err(|_| ServerError::Panicked)?;
         let hub = self.hub.await.map_err(|_| ServerError::Panicked)?;
         hub?;
         served.map_err(ServerError::Serve)?;
-        self.log.line("stopped");
+        self.log.info("stopped", "stopped");
         Ok(())
     }
 }
@@ -251,6 +278,14 @@ async fn open_files(config: &Config) -> Result<(DataDir, WebApp, String), Server
     Ok((data, web, web_line(&web_dir, &found)))
 }
 
+/// Binds `metrics.listen` when it is set.
+async fn bind_metrics(config: &Config) -> Result<Option<(TcpListener, SocketAddr)>, ServerError> {
+    match &config.metrics {
+        Some(metrics) => Ok(Some(bind(metrics.listen).await?)),
+        None => Ok(None),
+    }
+}
+
 /// Binds `listen`; the address it got (the port when asked for port 0).
 async fn bind(listen: SocketAddr) -> Result<(TcpListener, SocketAddr), ServerError> {
     let listener = TcpListener::bind(listen)
@@ -262,23 +297,43 @@ async fn bind(listen: SocketAddr) -> Result<(TcpListener, SocketAddr), ServerErr
     Ok((listener, addr))
 }
 
+/// The start line of criterion 102 (UX notes 23.2): the rooms whose unfinished writes the scan cut
+/// off, with no room id; none when it cut nothing. The server cannot tell an unclean stop from a
+/// clean one (adrs.md §e.7), so this is all it says.
+pub(crate) fn cut_line(rooms: usize) -> Option<String> {
+    match rooms {
+        0 => None,
+        1 => Some("Cut unfinished writes in 1 room; they were never acknowledged.".to_owned()),
+        n => Some(format!(
+            "Cut unfinished writes in {n} rooms; they were never acknowledged."
+        )),
+    }
+}
+
 /// The lines after the startup scan: how the directory was opened, what was found, the accounts.
 fn log_scanned(
     log: &Log,
     config: &Config,
     opened: Opened,
     (relay, backups, settings): (&Relay, &Backups, &curvyo_account_core::InstanceSettings),
+    cut_rooms: usize,
 ) {
-    log.line(&opened_line(opened));
-    log.line(&format!(
-        "startup scan done: {} rooms, {} backups, {}",
-        relay.room_ids().len(),
-        backups.count(),
-        quotas_text(&relay.quotas())
-    ));
+    log.info("data-opened", &opened_line(opened));
+    if let Some(line) = cut_line(cut_rooms) {
+        log.info("cut-unfinished-writes", &line);
+    }
+    log.info(
+        "startup-scan",
+        &format!(
+            "startup scan done: {} rooms, {} backups, {}",
+            relay.room_ids().len(),
+            backups.count(),
+            quotas_text(&relay.quotas())
+        ),
+    );
     let grace = (settings.grace_end, crate::clock::now());
     for line in accounts_lines::lines(config, settings.login, grace) {
-        log.line(&line);
+        log.info("accounts", &line);
     }
 }
 
@@ -294,18 +349,44 @@ fn spawn_hub(
     tokio::task::spawn_blocking(move || {
         let result = hub.run(inbox);
         if let Err(e) = &result {
-            log.line(&format!("stopping: {e}"));
+            log.error("hub-stopped", &format!("stopping: {e}"));
             let _ = failed.send(true);
         }
         result
     })
 }
 
+/// Serves the metrics endpoint on its bound listener; its task and address.
+fn start_metrics(
+    (listener, at): (TcpListener, SocketAddr),
+    settings: &MetricsConfig,
+    (counters, hub): (&Arc<Counters>, &mpsc::UnboundedSender<ToHub>),
+    stop: &watch::Sender<bool>,
+    log: &Log,
+) -> (JoinHandle<()>, SocketAddr) {
+    log.event(
+        Level::Info,
+        "metrics",
+        &[
+            ("address", &at.to_string()),
+            ("msg", &format!("metrics on {at}")),
+        ],
+    );
+    let task = crate::metrics::serve(
+        listener,
+        settings.token.clone(),
+        Arc::clone(counters),
+        hub.clone(),
+        stop.subscribe(),
+    );
+    (task, at)
+}
+
 /// Starts the accounts task over what the files held; its handle.
 fn start_accounts(
     config: &Config,
     loaded: Loaded,
-    hub: mpsc::UnboundedSender<ToHub>,
+    (hub, counters): (mpsc::UnboundedSender<ToHub>, Arc<Counters>),
     login: watch::Sender<Effective>,
     inbox: mpsc::Receiver<ToAccounts>,
     oidc: &Arc<Registry>,
@@ -318,6 +399,7 @@ fn start_accounts(
         https: config.public_url.as_ref().is_some_and(PublicUrl::is_https),
         registry: Arc::clone(oidc),
         runtime: tokio::runtime::Handle::current(),
+        counters,
     };
     let task = AccountsTask::new(setup, loaded, hub, login, log.clone());
     tokio::task::spawn_blocking(move || task.run(inbox))
@@ -326,14 +408,24 @@ fn start_accounts(
 /// What the start prints once it listens: the address, the version, the settings, the web app
 /// line and the announcement.
 fn log_start(log: &Log, config: &Config, addr: SocketAddr, web: &str, plan: &announce::Plan) {
-    log.line(&format!("listening on {addr}"));
-    log.line(concat!("version ", env!("CARGO_PKG_VERSION")));
+    log.event(
+        Level::Info,
+        "listening",
+        &[
+            ("address", &addr.to_string()),
+            ("msg", &format!("listening on {addr}")),
+        ],
+    );
+    log.info("version", concat!("version ", env!("CARGO_PKG_VERSION")));
     for line in config.start_lines() {
-        log.line(&line);
+        match line.strip_prefix("warning: ") {
+            Some(warning) => log.warn("setting", warning),
+            None => log.info("setting", &line),
+        }
     }
-    log.line(web);
+    log.info("web-app", web);
     if let Some(line) = plan.start_line() {
-        log.line(&line);
+        log.info("announce", &line);
     }
 }
 
@@ -429,6 +521,7 @@ fn with_stored_links(relay: Relay, stored: &[curvyo_account_core::links_file::Li
                 RoomLink {
                     owner: owner_of(link.account),
                     group: link.kind == curvyo_account_core::links_file::LinkKind::Group,
+                    machine: link.kind == curvyo_account_core::links_file::LinkKind::Machine,
                     old: link.old,
                 },
             )
@@ -449,5 +542,22 @@ async fn tick(hub: mpsc::UnboundedSender<ToHub>, mut stop: watch::Receiver<bool>
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Criterion 102, UX notes 23.2: the start line names the rooms, never a room id.
+    #[test]
+    fn the_cut_line_counts_rooms() {
+        assert_eq!(super::cut_line(0), None);
+        assert_eq!(
+            super::cut_line(1).unwrap(),
+            "Cut unfinished writes in 1 room; they were never acknowledged."
+        );
+        assert_eq!(
+            super::cut_line(2).unwrap(),
+            "Cut unfinished writes in 2 rooms; they were never acknowledged."
+        );
     }
 }

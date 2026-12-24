@@ -67,6 +67,22 @@ mod acceptance_yccg_b4_tester;
 mod acceptance_yccg_b4b_tester;
 #[path = "acceptance_yccg_c1b_tester.rs"]
 mod acceptance_yccg_c1b_tester;
+#[path = "acceptance_yccg_d_accounts_apart.rs"]
+mod acceptance_yccg_d_accounts_apart;
+#[path = "acceptance_yccg_e1_logs.rs"]
+mod acceptance_yccg_e1_logs;
+#[path = "acceptance_yccg_e1_metrics.rs"]
+mod acceptance_yccg_e1_metrics;
+#[path = "acceptance_yccg_e1_settings.rs"]
+mod acceptance_yccg_e1_settings;
+#[path = "acceptance_yccg_e2_backup.rs"]
+mod acceptance_yccg_e2_backup;
+#[path = "acceptance_yccg_e2_crash.rs"]
+mod acceptance_yccg_e2_crash;
+#[path = "acceptance_yccg_e_tester_binary.rs"]
+mod acceptance_yccg_e_tester_binary;
+#[path = "acceptance_yccg_e_tester_operator_sees.rs"]
+mod acceptance_yccg_e_tester_operator_sees;
 #[path = "accounts_socket.rs"]
 mod accounts_socket;
 #[path = "admin_socket.rs"]

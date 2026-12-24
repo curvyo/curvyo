@@ -204,8 +204,10 @@ impl AccountsTask {
                 }
             });
         if let Err(e) = saved {
-            self.log
-                .line(&format!("a sign-in could not be stored: {e}"));
+            self.log.error(
+                "signin-write-failed",
+                &format!("a sign-in could not be stored: {e}"),
+            );
             return false;
         }
         self.file = file;

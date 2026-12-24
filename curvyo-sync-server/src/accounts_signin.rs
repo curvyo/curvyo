@@ -250,12 +250,15 @@ impl AccountsTask {
 
     /// Appends the audit line of `event`; a failure is logged and reported.
     pub(crate) fn audit(&self, event: &Event) -> bool {
+        self.setup.counters.audited(event);
         let line = audit::line(clock::now(), event);
         match accounts_store::append_audit(&self.setup.data, &line) {
             Ok(()) => true,
             Err(e) => {
-                self.log
-                    .line(&format!("the audit log could not be written: {e}"));
+                self.log.error(
+                    "audit-write-failed",
+                    &format!("the audit log could not be written: {e}"),
+                );
                 false
             }
         }
@@ -270,7 +273,8 @@ impl AccountsTask {
                         source,
                         reason: Limit::Starts,
                     });
-                    self.log.line(
+                    self.log.warn(
+                        "signin-limited",
                         "sign-in attempts limited for one address; its failures are in \
                          accounts/audit.log",
                     );
@@ -291,7 +295,8 @@ impl AccountsTask {
                 source,
                 reason: Limit::Callbacks,
             });
-            self.log.line(
+            self.log.warn(
+                "signin-limited",
                 "sign-in attempts limited for one address; its failures are in \
                  accounts/audit.log",
             );
