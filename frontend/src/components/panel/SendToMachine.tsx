@@ -33,6 +33,7 @@ export function SendToMachine({
   checklist,
   onChecklist,
   onReturnFocus,
+  warning = null,
 }: {
   enabled: boolean;
   cause: string | null;
@@ -51,6 +52,9 @@ export function SendToMachine({
   checklist: boolean;
   onChecklist: () => void;
   onReturnFocus: () => void;
+  /** A start through the cloud for the first time this session (`specs/yccg-cloud` ux-notes 22.6,
+   * Frage 1tx9 A): the armed state carries the start warning's sentence. */
+  warning?: { sentence: string; onStarted: () => void } | null;
 }) {
   const arm = useDeleteArm();
   const armed = arm.armed === ARM_ID;
@@ -66,8 +70,16 @@ export function SendToMachine({
   const name = sendName(starts || starting, armed);
   const line2 = sending ? cause : starting ? "Starting" : cause;
   const describedBy = "output-send-reason";
+  const armedSentence = armed && warning !== null ? warning.sentence : null;
   const tip = pressable ? (
-    name
+    armedSentence === null ? (
+      name
+    ) : (
+      <>
+        <div>{name}</div>
+        <div className="text-muted-foreground">{armedSentence}</div>
+      </>
+    )
   ) : (
     <>
       <div>{name}</div>
@@ -87,13 +99,14 @@ export function SendToMachine({
       } else if (action === "arm") {
         // The arming press keeps focus (P9) and sends nothing.
         armedJob.current = job;
-        arm.press(ARM_ID, SEND_ARMED_NAME, () => "");
+        arm.press(ARM_ID, warning === null ? SEND_ARMED_NAME : `${SEND_ARMED_NAME}. ${warning.sentence}`, () => "");
       }
       return;
     }
     // Inside the 400 ms guard `arm.press` ignores the press; after it the confirm runs.
     arm.press(ARM_ID, SEND_ARMED_NAME, () => {
       const action = sendPress({ ...facts, armed: true });
+      if (action === "sendAndStart") warning?.onStarted();
       if (action !== "ignore") void onSend(action === "sendAndStart");
       if (pointer) onReturnFocus();
       return "";
@@ -111,6 +124,7 @@ export function SendToMachine({
           aria-disabled={pressable ? undefined : true}
           aria-busy={busy ? true : undefined}
           aria-describedby={pressable ? undefined : describedBy}
+          aria-description={armedSentence ?? undefined}
           onKeyDown={(event) => {
             // P14: a held key never arms or confirms.
             if (ignoredKey(event.key, event.repeat)) event.preventDefault();

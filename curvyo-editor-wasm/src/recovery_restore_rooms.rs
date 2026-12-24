@@ -178,6 +178,7 @@ impl RecoveryRestoreGlue {
             let input = [WorkspaceInput {
                 on: true,
                 keyring: ws_keyring,
+                machine: false,
             }];
             let plans = restore.workspace_plans(group_keyring, &input);
             for plan in &plans.plans {

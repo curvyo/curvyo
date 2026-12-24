@@ -30,6 +30,7 @@ export interface AdminTexts {
   members: string;
   online: string;
   alsoUsedBy: string;
+  connector: string;
   time: string;
   reference: string;
   reason: string;

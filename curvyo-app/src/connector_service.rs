@@ -2,9 +2,7 @@
 //! one press, one fresh connection, the answer read. The tasks themselves arrive on the watcher.
 
 use curvyo_connector_core::{IntervalCall, Message, ServiceUnit, Uuid};
-use curvyo_connector_io::client::{
-    CONNECT_TIMEOUT, ClientError, Connection, DEFAULT_PORT, open_paired_on,
-};
+use curvyo_connector_io::client::{ClientError, Connection, DEFAULT_PORT};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
@@ -146,12 +144,11 @@ pub(crate) fn connector_service_command(
         Ok(record) => record,
         Err(error) => return ServiceAnswer::Failed { error },
     };
-    match open_paired_on(
+    match crate::connector_token::open_record(
         &address,
         DEFAULT_PORT,
-        record.spki,
-        &record.token,
-        CONNECT_TIMEOUT,
+        &record,
+        &crate::connector_token::keeper(&app, &open, &profile_id),
     ) {
         Ok((mut connection, _status)) => run(&mut connection, &call),
         Err(e) => ServiceAnswer::Failed { error: e.into() },
@@ -162,7 +159,7 @@ pub(crate) fn connector_service_command(
 mod tests {
     use std::time::Instant;
 
-    use curvyo_connector_io::client::connect;
+    use curvyo_connector_io::client::{CONNECT_TIMEOUT, connect, open_paired_on};
     use curvyo_connector_io::hub::{ControllerChoice, FakeSettings};
     use curvyo_connector_io::pin_verifier::PinMode;
     use curvyo_connector_io::server::{RunningServer, ServerConfig};

@@ -47,8 +47,16 @@ export interface PickRow {
   /** A long detail is cut at its end and the name keeps at least 96 px (the Head pick,
    * `specs/qg91-machine-heads` HU20); otherwise the detail keeps its width. */
   cutDetail?: boolean;
+  /** `false`: no tooltip, the row shows its whole label (the Connector pick, `specs/yccg-cloud`
+   * ux-notes 22.13); otherwise the name is the tooltip. */
+  tooltip?: false;
 }
 
+
+/** A row's wrapper without a tooltip: the row alone. */
+function NoTip({ children }: { children: ReactNode; side?: string; content?: ReactNode }) {
+  return <>{children}</>;
+}
 
 /** What a symbol-button trigger needs to open and close the list (`specs/0173` UX notes 5.5). */
 export interface PickTrigger {
@@ -325,8 +333,9 @@ export function InlinePickList({
                 );
               }
               const Symbol = row.icon;
+              const Tip = row.tooltip === false ? NoTip : Tooltip;
               return (
-                <Tooltip
+                <Tip
                   key={row.id}
                   side="bottom"
                   content={
@@ -384,7 +393,7 @@ export function InlinePickList({
                       {row.detail}
                     </span>
                   </div>
-                </Tooltip>
+                </Tip>
               );
             });
             return run.caption === "" ? (

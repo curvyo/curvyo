@@ -13,13 +13,13 @@ use curvyo_connector_core::{
 };
 use curvyo_connector_io::Uuid;
 use curvyo_connector_io::client::{
-    CONNECT_TIMEOUT, ClientError, DEFAULT_PORT, connect, connect_on, open_paired_on,
+    CONNECT_TIMEOUT, ClientError, DEFAULT_PORT, connect, connect_on,
 };
 use curvyo_connector_io::job_send::SendError;
 use curvyo_connector_io::pin_verifier::PinMode;
 use curvyo_connector_io::record::PairingRecord;
 use curvyo_connector_io::spki::SpkiHash;
-use curvyo_connector_io::watch::{WatchEvent, watch};
+use curvyo_connector_io::watch::{WatchEvent, WatchPairing, watch_with};
 use curvyo_storage_io::CredentialStore;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -220,7 +220,12 @@ pub(crate) fn connector_test(
     address: String,
 ) -> TestAnswer {
     match load_record(&app, &open, &profile_id) {
-        Ok(record) => run_test(&address, DEFAULT_PORT, &record),
+        Ok(record) => run_test(
+            &address,
+            DEFAULT_PORT,
+            &record,
+            &crate::connector_token::keeper(&app, &open, &profile_id),
+        ),
         Err(LinkError::NotPaired) => {
             let (answer, key) = run_test_unpaired(&address, DEFAULT_PORT);
             if let Some(key) = key {
@@ -269,14 +274,13 @@ fn run_test_unpaired(address: &str, default_port: u16) -> (TestAnswer, Option<Sp
 }
 
 /// The test itself; `default_port` is what an address without a port means.
-fn run_test(address: &str, default_port: u16, record: &PairingRecord) -> TestAnswer {
-    match open_paired_on(
-        address,
-        default_port,
-        record.spki,
-        &record.token,
-        CONNECT_TIMEOUT,
-    ) {
+fn run_test(
+    address: &str,
+    default_port: u16,
+    record: &PairingRecord,
+    keep: crate::connector_token::Keep<'_>,
+) -> TestAnswer {
+    match crate::connector_token::open_record(address, default_port, record, keep) {
         Ok((connection, status)) => TestAnswer::Connected {
             controller: TestAnswer::controller_name(connection.greeting.controller.clone()),
             controller_info: connection.greeting.controller.clone().map(Box::new),
@@ -445,12 +449,11 @@ pub(crate) fn connector_send_job(
         .file_name()
         .map_or_else(|| "job".to_owned(), |n| n.to_string_lossy().into_owned());
     emit(&app, &profile_id, WatchView::Sending { name: name.clone() });
-    let mut connection = match open_paired_on(
+    let mut connection = match crate::connector_token::open_record(
         &address,
         DEFAULT_PORT,
-        record.spki,
-        &record.token,
-        CONNECT_TIMEOUT,
+        &record,
+        &crate::connector_token::keeper(&app, &open, &profile_id),
     ) {
         Ok((connection, _)) => connection,
         Err(e) => return SendAnswer::Failed { error: e.into() },
@@ -539,12 +542,11 @@ pub(crate) fn connector_command(
         Ok(record) => record,
         Err(error) => return CommandAnswer::Failed { error },
     };
-    let (mut connection, status) = match open_paired_on(
+    let (mut connection, status) = match crate::connector_token::open_record(
         &address,
         DEFAULT_PORT,
-        record.spki,
-        &record.token,
-        CONNECT_TIMEOUT,
+        &record,
+        &crate::connector_token::keeper(&app, &open, &profile_id),
     ) {
         Ok(opened) => opened,
         Err(e) => return CommandAnswer::Failed { error: e.into() },
@@ -672,12 +674,11 @@ pub(crate) fn connector_list_command(
         Ok(record) => record,
         Err(error) => return ListAnswer::Failed { error },
     };
-    let (mut connection, status) = match open_paired_on(
+    let (mut connection, status) = match crate::connector_token::open_record(
         &address,
         DEFAULT_PORT,
-        record.spki,
-        &record.token,
-        CONNECT_TIMEOUT,
+        &record,
+        &crate::connector_token::keeper(&app, &open, &profile_id),
     ) {
         Ok(opened) => opened,
         Err(e) => return ListAnswer::Failed { error: e.into() },
@@ -791,10 +792,27 @@ pub(crate) fn connector_watch(
         .insert(profile_id.clone(), Arc::clone(&stop));
     std::thread::spawn(move || {
         let state = app.state::<ConnectorState>();
-        watch(
+        let open = app.state::<OpenStore>();
+        let keep = crate::connector_token::keeper(&app, &open, &profile_id);
+        // The token is read from the store before every try: one renewed on another connection
+        // is the one that works next (criterion 80).
+        let token = || {
+            load_record(&app, &open, &profile_id)
+                .ok()
+                .filter(|stored| stored.spki == record.spki)
+                .map(|stored| stored.token)
+        };
+        let keep_token = |next: &curvyo_connector_io::token::Token| {
+            keep(&crate::connector_token::with_token(&record, next));
+        };
+        let pairing = WatchPairing {
+            spki: record.spki,
+            token: &token,
+            keep: &keep_token,
+        };
+        watch_with(
             &address,
-            record.spki,
-            &record.token,
+            &pairing,
             RETRY,
             &stop,
             &|| send_pending(&state.pending, &profile_id),
@@ -937,7 +955,7 @@ mod tests {
     #[test]
     fn test_connection_with_a_bare_ip_reaches_the_connector_on_the_default_port() {
         let (server, _dir, record) = rig();
-        let answer = run_test("127.0.0.1", server.addr().port(), &record);
+        let answer = run_test("127.0.0.1", server.addr().port(), &record, &|_| {});
         assert!(matches!(answer, TestAnswer::Connected { .. }), "{answer:?}");
     }
 
@@ -986,7 +1004,7 @@ mod tests {
     #[test]
     fn test_connection_with_garbage_says_not_a_valid_address() {
         let (_server, _dir, record) = rig();
-        let answer = run_test("not an address", DEFAULT_PORT, &record);
+        let answer = run_test("not an address", DEFAULT_PORT, &record, &|_| {});
         assert!(matches!(
             answer,
             TestAnswer::Failed {
@@ -1000,7 +1018,7 @@ mod tests {
         let (server, _dir, record) = rig();
         let port = server.addr().port();
         drop(server);
-        let answer = run_test("127.0.0.1", port, &record);
+        let answer = run_test("127.0.0.1", port, &record, &|_| {});
         let TestAnswer::Failed {
             error: LinkError::Unreachable { address },
         } = answer
@@ -1037,7 +1055,9 @@ mod tests {
             addon_failure: None,
             hook_armed: false,
             stopped_at: None,
+            exit_after_job: false,
             change: None,
+            stopped_by: None,
         }
     }
 

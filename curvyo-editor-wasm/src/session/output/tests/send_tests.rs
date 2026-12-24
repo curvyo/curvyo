@@ -285,3 +285,28 @@ fn ss13_the_job_number_changes_with_the_job_and_not_with_the_status() {
         "the Start pick changes the job (P15)"
     );
 }
+
+#[test]
+fn d3_a_machine_bound_to_a_cloud_connector_has_a_send_button_without_an_address() {
+    // `specs/yccg-cloud` ux-notes 22.5 (criterion 69): the browser's first way to a machine is
+    // its Connector pick; the address row is hidden and may be empty.
+    let (mut s, square) = laser_with_square();
+    cut(&mut s, &[square]);
+    let mut profile = connector_profile();
+    profile.connection.connector_address = String::new();
+    s.load_machine_profiles(&[(record_file_name(&profile.id), write_record(&profile))]);
+    assert!(s.pick_machine_profile(&profile.id));
+    assert!(
+        send_of(&s).is_null(),
+        "no address and no connector: no Send"
+    );
+    s.set_cloud_bound(&format!(r#"{{"{}":"ab12"}}"#, profile.id));
+    let send = send_of(&s);
+    assert_eq!(
+        send["address"], "cloud:ab12",
+        "the link store's key of a cloud-bound machine"
+    );
+    assert_eq!(send["profile_id"], profile.id);
+    s.set_cloud_bound("{}");
+    assert!(send_of(&s).is_null(), "unbound again: no Send");
+}

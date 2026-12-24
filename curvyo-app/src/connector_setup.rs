@@ -360,12 +360,11 @@ pub(crate) fn connector_setup_read(
         Ok(record) => record,
         Err(error) => return SetupAnswer::Failed { error },
     };
-    match open_paired_on(
+    match crate::connector_token::open_record(
         &address,
         DEFAULT_PORT,
-        record.spki,
-        &record.token,
-        CONNECT_TIMEOUT,
+        &record,
+        &crate::connector_token::keeper(&app, &open, &profile_id),
     ) {
         Ok((mut connection, _status)) => read(&mut connection),
         Err(e) => failed(e),
@@ -386,16 +385,18 @@ pub(crate) fn connector_setup_apply(
         Ok(record) => record,
         Err(error) => return SetupAnswer::Failed { error },
     };
-    let mut connection = match open_paired_on(
-        &address,
-        DEFAULT_PORT,
-        record.spki,
-        &record.token,
-        CONNECT_TIMEOUT,
-    ) {
-        Ok((connection, _status)) => connection,
-        Err(e) => return failed(e),
+    // A renewed token is stored at once and the rename below keeps it, not the old one.
+    let renewed = std::cell::RefCell::new(None);
+    let keep = |next: &PairingRecord| {
+        crate::connector_token::keeper(&app, &open, &profile_id)(next);
+        *renewed.borrow_mut() = Some(crate::connector_token::with_token(next, &next.token));
     };
+    let mut connection =
+        match crate::connector_token::open_record(&address, DEFAULT_PORT, &record, &keep) {
+            Ok((connection, _status)) => connection,
+            Err(e) => return failed(e),
+        };
+    let record = renewed.into_inner().unwrap_or(record);
     let answer = apply(&mut connection, &settings);
     // A renamed connector keeps the record's name in step, as `curvyoctl` keeps its known name:
     // the name the connector answered with, not the one typed.

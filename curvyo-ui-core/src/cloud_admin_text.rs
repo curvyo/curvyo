@@ -54,6 +54,8 @@ pub const MEMBERS: &str = "Members";
 pub const ONLINE: &str = "Online";
 /// Room table column: the other accounts that share a member.
 pub const ALSO_USED_BY: &str = "Also used by";
+/// Room table column of a connector's room (`specs/yccg-cloud` ux-notes 23.1, criterion 87).
+pub const CONNECTOR: &str = "Connector";
 /// Requests column: when.
 pub const TIME: &str = "Time";
 /// Requests column: what the person reads to the admin.
@@ -210,7 +212,17 @@ pub fn iso_day_text(day: &str) -> String {
     }
 }
 
-/// "13 Dec 14:32" (UTC) for a refused sign-in's Unix seconds.
+/// A connector room's Connector cell: "online since 13 Dec 14:32" (UTC) or "offline", the words
+/// of `curvyo-sync-server admin rooms` (ux-notes 23.1).
+#[must_use]
+pub fn connector_seen_text(online_since: Option<u64>) -> String {
+    online_since.map_or_else(
+        || "offline".to_owned(),
+        |at| format!("online since {}", request_time_text(at)),
+    )
+}
+
+/// "13 Dec 14:32" (UTC) for Unix seconds (a refused sign-in's time, a connector's online since).
 #[must_use]
 pub fn request_time_text(unix_seconds: u64) -> String {
     let day = day_text(unix_seconds);

@@ -1,5 +1,5 @@
 import { CircleAlert, KeyRound, PlugZap, Unlink } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { ARMED_DESTRUCTIVE_BUTTON, GLYPH, ICON_BUTTON, SMALL } from "@/components/workbench/machineStyles";
 import { SymbolButton } from "@/components/workbench/SymbolButton";
@@ -21,6 +21,9 @@ import {
   typedCode,
 } from "@/lib/connectorText";
 import { isTauri } from "@/platform/host";
+import { type ConnectorRow, boundRoom, connectorsStore, inCloudGroup, pathOf } from "@/lib/cloudConnectors";
+import { linkUsable } from "@/lib/cloudFooter";
+import { connector_cloud_word } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { FIELD_FRAME, FIELD_FRAME_LABEL, SECTION_HEADING } from "@/components/ui/looks";
 
 interface Props {
@@ -48,7 +51,10 @@ export function ConnectorGroup(props: Props) {
 }
 
 function ConnectorGroupFor({ profileId, address, reasonId, machine, pick, onPickTaken }: Props) {
-  const desktop = isTauri;
+  // A machine bound to a cloud connector reads it in the browser too (ux-notes 22.5).
+  useSyncExternalStore(connectorsStore.subscribe, connectorsStore.get, connectorsStore.get);
+  const room = profileId !== null && inCloudGroup() ? boundRoom(profileId) : "";
+  const desktop = linkUsable(isTauri, room);
   const usable = desktop && profileId !== null;
   const model = useConnectorLink(profileId, address, usable);
   const ready = usable && address !== "";
@@ -88,6 +94,7 @@ function ConnectorGroupFor({ profileId, address, reasonId, machine, pick, onPick
           machine={machine ?? { name: "", family: "" }}
           arrival={arrival}
           onArrived={() => setArrival(null)}
+          room={room}
         />
       ) : null}
     </section>
@@ -102,6 +109,7 @@ function ConnectorBody({
   machine,
   arrival,
   onArrived,
+  room,
 }: {
   model: ConnectorLinkModel;
   address: string;
@@ -110,24 +118,35 @@ function ConnectorBody({
   machine: { name: string; family: string };
   arrival: Arrival | null;
   onArrived: () => void;
+  /** The cloud connector the machine is bound to (32 hex), empty when none. */
+  room: string;
 }) {
   // Where the focus goes when a button unmounts: the Code field after Forget.
   const [focusCode, setFocusCode] = useState(false);
   if (address === "") {
     return <p className="text-xs text-[var(--panel-muted-fg)]">No connector address</p>;
   }
-  const showPair = pairRowShown({ paired: model.paired !== null, noStore: model.noStore, maintenance: model.maintenance });
+  // Bound to a cloud connector by the pick: nothing was paired for this machine, so no Pair row,
+  // no Forget pairing and no setup form (the binding ends by picking "By address", 22.5).
+  const cloudOnly = address.startsWith("cloud:");
+  const row = room === "" ? null : (connectorsStore.get().find((r) => r.room === room) ?? null);
+  const path = room === "" ? null : pathOf(profileId);
+  const showPair = !cloudOnly && pairRowShown({ paired: model.paired !== null, noStore: model.noStore, maintenance: model.maintenance });
   return (
     <>
       <LinkLine line={model.line} alert={model.alert} />
       {model.keyChanged ? (
         <KeyBlock rows={[["Stored key", model.keyChanged.stored], ["Presented key", model.keyChanged.presented]]} />
       ) : null}
-      {model.paired ? <TrustBlock model={model} onForget={() => setFocusCode(true)} /> : null}
+      {cloudOnly ? (
+        row ? <CloudTrustBlock row={row} path={path} /> : null
+      ) : model.paired ? (
+        <TrustBlock model={model} path={path} onForget={() => setFocusCode(true)} />
+      ) : null}
       {showPair ? (
         <PairRow model={model} focusOnMount={focusCode || arrival === "code"} onPaired={() => testButton.current?.focus({ preventScroll: true })} />
       ) : null}
-      {!isThisComputer(address) && (model.paired !== null || model.maintenance) ? (
+      {!cloudOnly && !isThisComputer(address) && (model.paired !== null || model.maintenance) ? (
         <SetupBlock
           model={model}
           address={address}
@@ -240,7 +259,48 @@ function KeyRow({ label, fingerprint, children }: { label: string; fingerprint: 
   );
 }
 
-function TrustBlock({ model, onForget }: { model: ConnectorLinkModel; onForget: () => void }) {
+/** The Path row (ux-notes 22.5): "Through the cloud" / "On the local network". */
+function PathRow({ path }: { path: "cloud" | "lan" | null }) {
+  if (path === null) return null;
+  return (
+    <>
+      <dt className="text-[var(--panel-muted-fg)]">{connector_cloud_word("label-path")}</dt>
+      <dd className="m-0 whitespace-nowrap text-[var(--toolbar-icon)]">{connector_cloud_word(path === "cloud" ? "path-cloud" : "path-lan")}</dd>
+    </>
+  );
+}
+
+/** The trust block of a machine bound to a cloud connector (ux-notes 22.5): Connector, Belongs
+ * to, This app, Path, Key; no Forget pairing. */
+function CloudTrustBlock({ row, path }: { row: ConnectorRow; path: "cloud" | "lan" | null }) {
+  const W = connector_cloud_word;
+  return (
+    <dl aria-label={row.label} className="grid grid-cols-[80px_minmax(0,1fr)] gap-x-1 gap-y-1 text-xs">
+      <dt className="text-[var(--panel-muted-fg)]">{W("label-connector")}</dt>
+      <dd className="m-0 min-w-0 truncate text-[var(--toolbar-icon)]" title={row.label}>
+        {row.label}
+      </dd>
+      {row.owner ? (
+        <>
+          <dt className="text-[var(--panel-muted-fg)]">{W("label-belongs-to")}</dt>
+          <dd className="m-0 min-w-0 truncate text-[var(--toolbar-icon)]" title={row.owner}>
+            {row.owner}
+          </dd>
+        </>
+      ) : null}
+      {row.role ? (
+        <>
+          <dt className="text-[var(--panel-muted-fg)]">{W("label-this-app")}</dt>
+          <dd className="m-0 whitespace-nowrap text-[var(--toolbar-icon)]">{W(row.role === "Owner" ? "role-owner" : "role-member")}</dd>
+        </>
+      ) : null}
+      <PathRow path={path} />
+      {row.fingerprint ? <KeyRow label={W("label-key")} fingerprint={row.fingerprint} /> : null}
+    </dl>
+  );
+}
+
+function TrustBlock({ model, path, onForget }: { model: ConnectorLinkModel; path: "cloud" | "lan" | null; onForget: () => void }) {
   const arm = useArm("forget-connector");
   const paired = model.paired;
   if (paired === null) return null;
@@ -288,6 +348,8 @@ function TrustBlock({ model, onForget }: { model: ConnectorLinkModel; onForget: 
           <dd className="m-0 whitespace-nowrap text-[var(--toolbar-icon)]">{model.session.role}</dd>
         </>
       ) : null}
+      {/* A machine bound by address whose connector is also enrolled gains the Path row. */}
+      <PathRow path={path} />
       <KeyRow label="Key" fingerprint={paired.fingerprint} />
     </dl>
   );

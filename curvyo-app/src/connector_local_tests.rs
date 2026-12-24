@@ -127,13 +127,18 @@ impl Rig {
             self.dir.path(),
             WAIT,
             &self.process,
-            self.record().as_ref(),
+            (self.record().as_ref(), &|_| {}),
             stop_running,
         )
     }
 
     fn status(&self) -> LocalStatus {
-        run::status(self.dir.path(), &self.process, self.record().as_ref())
+        run::status(
+            self.dir.path(),
+            &self.process,
+            self.record().as_ref(),
+            &|_| {},
+        )
     }
 
     fn join_ended(&self) {
@@ -183,7 +188,7 @@ fn a_first_start_writes_the_file_makes_the_app_owner_and_waits_for_the_answer() 
 
     // A second session of the app (a new process table) still finds it and can stop it.
     let again = LocalProcess::default();
-    let seen = run::status(rig.dir.path(), &again, rig.record().as_ref());
+    let seen = run::status(rig.dir.path(), &again, rig.record().as_ref(), &|_| {});
     assert!(running(&seen, rig.port), "{seen:?}");
     assert_eq!(rig.stop(false).status, LocalStatus::NotRunning);
     rig.join_ended();

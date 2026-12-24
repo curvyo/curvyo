@@ -12,7 +12,7 @@ use curvyo_connector_core::change_guide::ChangePlan;
 use curvyo_connector_core::{
     Dialect, JobKind, JobMap, JobMode, JobShape, Message, RejectReason, Resolution, SendWatch,
 };
-use curvyo_connector_io::client::{CONNECT_TIMEOUT, DEFAULT_PORT, open_paired_on};
+use curvyo_connector_io::client::DEFAULT_PORT;
 use curvyo_connector_io::job_send::new_job_id;
 use curvyo_connector_io::record::PairingRecord;
 use curvyo_connector_io::send_tracked::{
@@ -192,7 +192,7 @@ fn run_send(
     run_send_planned(
         address,
         default_port,
-        record,
+        (record, &|_| {}),
         held,
         job,
         (start, None, None),
@@ -205,7 +205,7 @@ fn run_send(
 fn run_send_planned(
     address: &str,
     default_port: u16,
-    record: &PairingRecord,
+    (record, keep): (&PairingRecord, crate::connector_token::Keep<'_>),
     held: &Pending,
     job: ((JobShape, Option<u32>), &str, &str),
     (start, plan, map): (bool, Option<&ChangePlan>, Option<&JobMap>),
@@ -214,13 +214,7 @@ fn run_send_planned(
     let job_id = watched_job(&held.watch);
     let mut first: Option<Message> = None;
     let mut open = || {
-        let opened = open_paired_on(
-            address,
-            default_port,
-            record.spki,
-            &record.token,
-            CONNECT_TIMEOUT,
-        );
+        let opened = crate::connector_token::open_record(address, default_port, record, keep);
         if let Ok((_, status)) = &opened
             && first.is_none()
         {
@@ -370,10 +364,11 @@ pub(crate) fn connector_send_page_job(
             bytes: text.len() as u64,
         },
     );
+    let keep = crate::connector_token::keeper(&app, &open, &args.profile_id);
     let answer = run_send_planned(
         &args.address,
         DEFAULT_PORT,
-        &record,
+        (&record, &keep),
         &held,
         ((args.shape(), args.step_um), &args.name, &text),
         (args.start, args.change_plan.as_ref(), args.job_map.as_ref()),
@@ -391,7 +386,7 @@ pub(crate) fn connector_send_page_job(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use curvyo_connector_io::client::connect;
+    use curvyo_connector_io::client::{CONNECT_TIMEOUT, connect};
     use curvyo_connector_io::hub::{ControllerChoice, FakeSettings};
     use curvyo_connector_io::pin_verifier::PinMode;
     use curvyo_connector_io::server::{RunningServer, ServerConfig};
@@ -571,7 +566,9 @@ mod tests {
             addon_failure: None,
             hook_armed: false,
             stopped_at: None,
+            exit_after_job: false,
             change: None,
+            stopped_by: None,
         };
         assert!(send_pending(&map, "p"));
         assert_eq!(

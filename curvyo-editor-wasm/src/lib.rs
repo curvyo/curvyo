@@ -41,6 +41,11 @@ mod cloud_recent_glue_tests;
 #[cfg(any(target_arch = "wasm32", test))]
 mod frame_gate;
 pub mod licences;
+pub mod machine_enrol;
+pub mod machine_job;
+pub mod machine_room;
+#[cfg(test)]
+mod machine_room_tests;
 mod ocr_pool_glue;
 mod pairing_glue;
 pub mod safety_notices;
@@ -136,11 +141,17 @@ mod wasm_colour_model;
 #[cfg(target_arch = "wasm32")]
 mod wasm_combine;
 #[cfg(target_arch = "wasm32")]
+mod wasm_connector_cloud_text;
+#[cfg(target_arch = "wasm32")]
+mod wasm_connector_log;
+#[cfg(target_arch = "wasm32")]
 mod wasm_connector_text;
 #[cfg(target_arch = "wasm32")]
 mod wasm_cut;
 #[cfg(target_arch = "wasm32")]
 mod wasm_devices;
+#[cfg(target_arch = "wasm32")]
+mod wasm_devices_machines;
 #[cfg(target_arch = "wasm32")]
 mod wasm_devices_text;
 #[cfg(target_arch = "wasm32")]
@@ -183,6 +194,8 @@ mod wasm_library;
 mod wasm_library_browser;
 #[cfg(target_arch = "wasm32")]
 mod wasm_library_fonts;
+#[cfg(target_arch = "wasm32")]
+mod wasm_machine_channel;
 #[cfg(target_arch = "wasm32")]
 mod wasm_machine_pane;
 #[cfg(target_arch = "wasm32")]

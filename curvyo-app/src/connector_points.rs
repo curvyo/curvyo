@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use curvyo_connector_core::{
     ErrorCode, Leg, Message, PointKey, PointSet, PointsTable, SettingLock, WriteOutcome,
 };
-use curvyo_connector_io::client::{CONNECT_TIMEOUT, ClientError, DEFAULT_PORT, open_paired_on};
+use curvyo_connector_io::client::{ClientError, DEFAULT_PORT};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
@@ -105,12 +105,11 @@ pub(crate) fn connector_points(
             };
         }
     };
-    let (mut connection, _) = match open_paired_on(
+    let (mut connection, _) = match crate::connector_token::open_record(
         &address,
         DEFAULT_PORT,
-        record.spki,
-        &record.token,
-        CONNECT_TIMEOUT,
+        &record,
+        &crate::connector_token::keeper(&app, &open, &profile_id),
     ) {
         Ok(opened) => opened,
         Err(e) => return failed(e),
@@ -152,12 +151,11 @@ pub(crate) fn connector_path_hold(
         Ok(record) => record,
         Err(error) => return CommandAnswer::Failed { error },
     };
-    match open_paired_on(
+    match crate::connector_token::open_record(
         &address,
         DEFAULT_PORT,
-        record.spki,
-        &record.token,
-        CONNECT_TIMEOUT,
+        &record,
+        &crate::connector_token::keeper(&app, &open, &profile_id),
     ) {
         Ok((connection, status)) => connector.holds.start_message(
             &profile_id,

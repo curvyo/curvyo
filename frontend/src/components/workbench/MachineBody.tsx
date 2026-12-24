@@ -1,5 +1,5 @@
 import { ArrowDownToLine, Crosshair, FilePlus2, MoveVertical, Plus, RefreshCw, ToggleRight, Trash2, Wind, X, Zap } from "lucide-react";
-import { type ComponentProps, useRef, useState } from "react";
+import { type ComponentProps, useRef, useState, useSyncExternalStore } from "react";
 
 import { InlinePickList } from "@/components/InlinePickList";
 import { EntryField } from "@/components/panel/EntryField";
@@ -13,6 +13,8 @@ import { ConnectorGroup } from "@/components/workbench/ConnectorGroup";
 import { type PickRequest } from "@/hooks/usePickedTest";
 import { ConnectorFind } from "@/components/workbench/ConnectorFind";
 import { ConnectorProgram } from "@/components/workbench/ConnectorProgram";
+import { ConnectorPick } from "@/components/workbench/ConnectorPick";
+import { boundRoom, connectorsStore, inCloudGroup } from "@/lib/cloudConnectors";
 import { AddOnsGroup } from "@/components/workbench/AddOnsGroup";
 import { ConnectorAddons } from "@/components/workbench/ConnectorAddons";
 import { HeadsGroup } from "@/components/workbench/HeadsGroup";
@@ -259,6 +261,10 @@ function ConnectionGroup({
   const [pick, setPick] = useState<PickRequest | null>(null);
   const picks = useRef(0);
   const addons = useAddonsSlot(row.id);
+  // A machine bound to a cloud connector hides its address and program rows; the address keeps
+  // its value (ux-notes 22.5).
+  useSyncExternalStore(connectorsStore.subscribe, connectorsStore.get, connectorsStore.get);
+  const cloudBound = inCloudGroup() && boundRoom(row.id) !== "";
   const { connector_address: address, controller_port: port, baud_rate: baud } = connection;
   const commit = (a: string, p: string, b: number) => {
     setNotice(onCommit(a, p, b));
@@ -282,7 +288,8 @@ function ConnectionGroup({
   return (
     <section aria-label="Connection" className="mt-1 flex flex-col gap-2">
       <h3 className={SECTION_HEADING}>Connection</h3>
-      {canFind(isTauri, PLATFORM) ? (
+      <ConnectorPick profileId={row.id} machine={row.name} />
+      {cloudBound ? null : canFind(isTauri, PLATFORM) ? (
         <ConnectorFind
           field={addressField(196)}
           onPick={(next, test) => {
@@ -293,6 +300,7 @@ function ConnectionGroup({
       ) : (
         addressField(228)
       )}
+      {cloudBound ? null : (
       <ConnectorProgram
         profileId={row.id}
         profileName={row.name}
@@ -301,10 +309,11 @@ function ConnectionGroup({
         family={family}
         onAddress={(next) => commit(next, port, baud)}
       />
+      )}
       {notice ? <p className="text-[11px] text-[var(--panel-muted-fg)]">{notice}</p> : null}
       <ConnectorGroup
         profileId={row.id}
-        address={address.trim()}
+        address={cloudBound && address.trim() === "" ? `cloud:${boundRoom(row.id)}` : address.trim()}
         machine={{ name: row.name, family }}
         pick={pick}
         onPickTaken={() => setPick(null)}

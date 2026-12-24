@@ -2,9 +2,9 @@
 // sections 3 to 8; architect addendum M11): Send job..., the job commands and Home, the failure
 // line of its own presses and their settle rules, on the page's one link store. The host holds the
 // pin and the token; this hook only sees answers and statuses.
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { linkStore, useLinkEntry } from "@/hooks/useLinkEntry";
+import { connectorHost, linkStore, useLinkEntry } from "@/hooks/useLinkEntry";
 import { type Busy, type LinkEntry } from "@/lib/connectorLink";
 import { rampStartRefusal } from "@/lib/connectorText";
 import {
@@ -23,8 +23,8 @@ import {
 import { type JobListMessage, type ListCall } from "@/lib/jobList";
 import { type FocusPulse } from "@/lib/focusPoint";
 import { type JogRequest } from "@/lib/jog";
-import { type OwnPress, SETTLES, heldAfterSend, refusalEnds } from "@/lib/machineControls";
-import { invoke } from "@/platform/host";
+import { type OwnPress, SETTLES, heldAfterSend, refusalEnds, stopNotSent } from "@/lib/machineControls";
+import { connector_cloud_text } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 /** A command of the toolbar or Unlock. */
 export type Command = keyof typeof SETTLES;
@@ -66,6 +66,13 @@ export interface MachineControlsModel {
   /** A press of the Focus point mode (`specs/0118` 34): the target in job file mm and the
    * profile's pulse; resolves with whether the connector took it. */
   goToPoint: (x: number, y: number, pulse: FocusPulse | null) => Promise<boolean>;
+}
+
+/** A call that threw: its own words when it has them ("Use the local network for this"), never a
+ * known refusal turned into "Connector error" (`specs/yccg-cloud` UX review M4). */
+function thrown(error: unknown): LinkError {
+  const message = error instanceof Error && error.message !== "" ? error.message : "Connector error";
+  return { kind: "other", message } as LinkError;
 }
 
 /** "Connector busy": the connector refused a command that no longer fits (UX notes section 5). */
@@ -137,6 +144,13 @@ export function useMachineControls(
     lastStatus.current = next;
   }, [entry.status]);
 
+  // "Stop did not reach ..." ends when the connector is reached again: its status shows the job.
+  const wasLost = useRef(entry.lost);
+  useEffect(() => {
+    if (wasLost.current && !entry.lost) setFailure((now) => (now?.below === true ? null : now));
+    wasLost.current = entry.lost;
+  }, [entry.lost]);
+
   const latestList = useRef(entry.jobList);
   useEffect(() => {
     latestList.current = entry.jobList;
@@ -146,13 +160,13 @@ export function useMachineControls(
   const listPress = async (call: ListCall, onRefused?: (cause: string) => void): Promise<string> => {
     if (!enabled) return "failed";
     setChangedAt(undefined);
-    const answer = await invoke<{ kind: string; error?: LinkError; cause?: string }>("connector_list_command", {
+    const answer = await connectorHost.invoke<{ kind: string; error?: LinkError; cause?: string }>("connector_list_command", {
       profileId,
       address,
       call,
-    }).catch((): { kind: string; error?: LinkError; cause?: string } => ({
+    }).catch((error: unknown): { kind: string; error?: LinkError; cause?: string } => ({
       kind: "failed",
-      error: { kind: "other", message: "Connector error" } as LinkError,
+      error: thrown(error),
     }));
     if (answer.kind === "stale" || answer.kind === "ownerRequired") {
       setChangedAt(latestList.current);
@@ -196,8 +210,8 @@ export function useMachineControls(
       // A job sent behind a held one waits in the list: it does not take the held name.
       const before = linkStore.get(profileId);
       const keep = (name: string, lines: number, bytes: number) => heldAfterSend(before, { name, lines, bytes, jobId: null });
-      const answer = await invoke<SendAnswer>("connector_send_job", { profileId, address }).catch(
-        (): SendAnswer => ({ kind: "failed", error: { kind: "other", message: "Connector error" } }),
+      const answer = await connectorHost.invoke<SendAnswer>("connector_send_job", { profileId, address }).catch(
+        (error: unknown): SendAnswer => ({ kind: "failed", error: thrown(error) }),
       );
       linkStore.patch(profileId, { sendingName: null });
       if (answer.kind === "ready") {
@@ -215,7 +229,7 @@ export function useMachineControls(
       }
     });
 
-  const command = (kind: Command) =>
+  const runCommand = (kind: Command) =>
     guard(kind, async () => {
       show(null);
       // A Start of the footer ends the page's "Not started" line (`0134` UX notes section 6).
@@ -226,10 +240,16 @@ export function useMachineControls(
         show({ text: refusal, failure: true });
         return;
       }
-      const answer = await invoke<CommandAnswer>("connector_command", { profileId, address, command: kind }).catch(
-        (): CommandAnswer => ({ kind: "failed", error: { kind: "other", message: "Connector error" } }),
+      const answer = await connectorHost.invoke<CommandAnswer>("connector_command", { profileId, address, command: kind }).catch(
+        (error: unknown): CommandAnswer => ({ kind: "failed", error: thrown(error) }),
       );
-      if (answer.kind === "failed") {
+      const what = stopNotSent(kind, address, linkStore.get(profileId), answer);
+      const unreached = what === null ? null : connector_cloud_text("stop-not-sent", what, linkStore.get(profileId).paired?.connectorName ?? "", "");
+      if (unreached !== null) {
+        // Through the cloud a Stop or Pause that found no channel within 10 s says so under the
+        // job block, which keeps the last values (`specs/yccg-cloud` ux-notes 22.2 S1, S3).
+        show({ text: unreached, failure: true, below: true });
+      } else if (answer.kind === "failed") {
         fail(answer.error);
       } else if (answer.kind === "unknownJob") {
         show({ text: UNKNOWN_JOB_TEXT, failure: true });
@@ -272,8 +292,8 @@ export function useMachineControls(
       setSentFrame(false);
       const text = bytes();
       if (text === undefined) return;
-      const answer = await invoke<CommandAnswer>("connector_send_frame", { profileId, address }, text).catch(
-        (): CommandAnswer => ({ kind: "failed", error: { kind: "other", message: "Connector error" } }),
+      const answer = await connectorHost.invoke<CommandAnswer>("connector_send_frame", { profileId, address }, text).catch(
+        (error: unknown): CommandAnswer => ({ kind: "failed", error: thrown(error) }),
       );
       await frameAnswered(answer);
     });
@@ -282,8 +302,8 @@ export function useMachineControls(
     guard("frame", async () => {
       show(null);
       setSentFrame(false);
-      const answer = await invoke<CommandAnswer>("connector_command", { profileId, address, command: "confirm_frame" }).catch(
-        (): CommandAnswer => ({ kind: "failed", error: { kind: "other", message: "Connector error" } }),
+      const answer = await connectorHost.invoke<CommandAnswer>("connector_command", { profileId, address, command: "confirm_frame" }).catch(
+        (error: unknown): CommandAnswer => ({ kind: "failed", error: thrown(error) }),
       );
       // A confirmed member's frame draws no ring here: the requester's page placement is theirs (W35).
       if (answer.kind === "failed") fail(answer.error);
@@ -302,32 +322,32 @@ export function useMachineControls(
     }
     return answer.kind === "done";
   };
-  const lostAnswer = (): CommandAnswer => ({ kind: "failed", error: { kind: "other", message: "Connector error" } });
+  const lostAnswer = (error: unknown): CommandAnswer => ({ kind: "failed", error: thrown(error) });
   const jog = {
     step: (request: JogRequest) => {
       if (!enabled) return;
-      void invoke<CommandAnswer>("connector_command", { profileId, address, command: "jog", jog: request })
+      void connectorHost.invoke<CommandAnswer>("connector_command", { profileId, address, command: "jog", jog: request })
         .catch(lostAnswer)
         .then(jogFailed);
     },
     hold: async (request: JogRequest) => {
       if (!enabled) return false;
-      const answer = await invoke<CommandAnswer>("connector_jog_hold", { profileId, address, jog: request }).catch(lostAnswer);
+      const answer = await connectorHost.invoke<CommandAnswer>("connector_jog_hold", { profileId, address, jog: request }).catch(lostAnswer);
       return jogFailed(answer);
     },
     keep: async () => {
       // Quiet when nothing is held any more: the release came first.
-      const answer = await invoke<CommandAnswer>("connector_jog_keep", { profileId }).catch(lostAnswer);
+      const answer = await connectorHost.invoke<CommandAnswer>("connector_jog_keep", { profileId }).catch(lostAnswer);
       if (answer.kind === "failed") jogFailed(answer);
       return answer.kind === "done";
     },
     release: () => {
-      void invoke<CommandAnswer>("connector_jog_release", { profileId }).catch(lostAnswer);
+      void connectorHost.invoke<CommandAnswer>("connector_jog_release", { profileId }).catch(lostAnswer);
     },
     zero: (axes: "xy" | "z") => {
       if (!enabled) return;
       const command = axes === "xy" ? "zero_xy" : "zero_z";
-      void invoke<CommandAnswer>("connector_command", { profileId, address, command })
+      void connectorHost.invoke<CommandAnswer>("connector_command", { profileId, address, command })
         .catch(lostAnswer)
         .then(jogFailed);
     },
@@ -338,7 +358,7 @@ export function useMachineControls(
     if (!enabled) return false;
     show(null);
     const point = { x, y, pulse };
-    const answer = await invoke<CommandAnswer>("connector_command", { profileId, address, command: "go_to_point", point }).catch(
+    const answer = await connectorHost.invoke<CommandAnswer>("connector_command", { profileId, address, command: "go_to_point", point }).catch(
       lostAnswer,
     );
     if (answer.kind === "failed") fail(answer.error);
@@ -349,17 +369,28 @@ export function useMachineControls(
 
   const changeCommand = (command: string) => {
     if (!enabled) return;
-    void invoke<CommandAnswer>("connector_command", { profileId, address, command })
+    void connectorHost.invoke<CommandAnswer>("connector_command", { profileId, address, command })
       .then(async (answer) => {
         if (answer.kind === "failed") fail(answer.error);
         else await refresh();
       })
       .catch(() => show({ text: BUSY_TEXT, failure: true }));
   };
-  const change = {
-    confirm: (row: string) => changeCommand(`confirm_change_${row}`),
-    retry: () => changeCommand("retry_change"),
-  };
+  // `command` and `change` keep their identity across renders: the footer publishes them to the
+  // Tool change pane, and a fresh function each render would publish on every commit (UX review
+  // M1, React #185). They call the latest render's closures.
+  const latest = useRef({ runCommand, changeCommand });
+  useLayoutEffect(() => {
+    latest.current = { runCommand, changeCommand };
+  });
+  const command = useCallback((kind: Command) => latest.current.runCommand(kind), []);
+  const change = useMemo(
+    () => ({
+      confirm: (row: string) => latest.current.changeCommand(`confirm_change_${row}`),
+      retry: () => latest.current.changeCommand("retry_change"),
+    }),
+    [],
+  );
 
   return {
     entry,

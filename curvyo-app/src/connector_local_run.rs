@@ -20,6 +20,8 @@ use curvyo_connector_io::local_setup::{self, LocalSetupError};
 use curvyo_connector_io::log_tail;
 use curvyo_connector_io::pin_verifier::PinMode;
 use curvyo_connector_io::record::PairingRecord;
+
+use crate::connector_token::{Keep, keep_renewed};
 use curvyo_connector_io::state_dir::{self, StateDirError};
 
 use crate::connector_link::effective_role;
@@ -225,7 +227,12 @@ pub(crate) fn last_line(dir: &Path) -> Option<String> {
 }
 
 /// What the pinned `Hello` on `port` finds, and whether `record` makes this app its owner.
-pub(crate) fn probe(dir: &Path, port: u16, record: Option<&PairingRecord>) -> Probe {
+pub(crate) fn probe(
+    dir: &Path,
+    port: u16,
+    record: Option<&PairingRecord>,
+    keep: Keep<'_>,
+) -> Probe {
     let Ok(spki) = state_dir::fingerprint(dir) else {
         return Probe::Silent;
     };
@@ -233,9 +240,11 @@ pub(crate) fn probe(dir: &Path, port: u16, record: Option<&PairingRecord>) -> Pr
     match connect_on(&address, port, PinMode::Expect(spki), PROBE_TIMEOUT) {
         Ok(mut connection) => {
             let owner = record.filter(|r| r.spki == spki).is_some_and(|r| {
-                connection
+                let authenticated = connection
                     .auth(&r.token, std::time::Instant::now() + PROBE_TIMEOUT)
-                    .is_ok()
+                    .is_ok();
+                keep_renewed(r, &mut connection, keep);
+                authenticated
                     && effective_role(
                         connection.greeting.mode.as_ref(),
                         connection.session.as_ref().map(|(_, role)| *role),
@@ -255,6 +264,7 @@ pub(crate) fn status(
     dir: &Path,
     process: &LocalProcess,
     record: Option<&PairingRecord>,
+    keep: Keep<'_>,
 ) -> LocalStatus {
     let loaded = config_file::load(dir);
     let config = loaded.as_ref().ok().and_then(Option::as_ref);
@@ -263,7 +273,7 @@ pub(crate) fn status(
     let status = decide(&Observed {
         port,
         has_file: config.is_some(),
-        probe: probe(dir, port, record),
+        probe: probe(dir, port, record, keep),
         child,
         starting,
         last_line: last_line(dir),
@@ -344,7 +354,12 @@ pub(crate) fn start(
         });
     }
     let dir = deps.state_dir;
-    let current = status(dir, process, record);
+    let keep = |r: &PairingRecord| {
+        if let Err(e) = (deps.save_record)(r) {
+            eprintln!("curvyo connector: the renewed token was not stored: {e}");
+        }
+    };
+    let current = status(dir, process, record, &keep);
     #[allow(clippy::cast_possible_truncation)] // invariant: `issue()` kept the port to 1..=65535
     let port = settings.listen_port as u16;
     match decide_start(&current, port, port_in_use(port, settings.reachable)) {
@@ -431,7 +446,7 @@ fn wait_for_answer(deps: &Deps<'_>, process: &LocalProcess, port: u16) -> LocalS
     loop {
         // The owner's record was stored by `write_settings`; the caller's copy is read again at
         // the next status, so a start only needs to know that something of ours answers.
-        let current = status(deps.state_dir, process, None);
+        let current = status(deps.state_dir, process, None, &|_| {});
         match current {
             LocalStatus::Starting => {}
             LocalStatus::OwnerNeeded { port } => {
@@ -467,10 +482,10 @@ pub(crate) fn stop(
     dir: &Path,
     wait: Duration,
     process: &LocalProcess,
-    record: Option<&PairingRecord>,
+    (record, keep): (Option<&PairingRecord>, Keep<'_>),
     stop_running: bool,
 ) -> Stopped {
-    let current = status(dir, process, record);
+    let current = status(dir, process, record, keep);
     let (LocalStatus::Running { port, .. }, Some(record)) = (&current, record) else {
         return Stopped {
             status: current,
@@ -481,7 +496,11 @@ pub(crate) fn stop(
     let address = SocketAddr::from(([127, 0, 0, 1], port)).to_string();
     let until = Instant::now() + wait;
     let answer = connect_on(&address, port, PinMode::Expect(record.spki), PROBE_TIMEOUT)
-        .and_then(|mut c| c.auth(&record.token, until).map(|_| c))
+        .and_then(|mut c| {
+            let answer = c.auth(&record.token, until);
+            keep_renewed(record, &mut c, keep);
+            answer.map(|_| c)
+        })
         .and_then(|mut c| c.request(&Message::Shutdown { stop_running }, until));
     let kept = |status, job_running| Stopped {
         status,
@@ -497,7 +516,7 @@ pub(crate) fn stop(
             code: ErrorCode::OwnerRequired,
             ..
         }) => return kept(LocalStatus::OwnerNeeded { port }, false),
-        Ok(_) | Err(_) => return kept(status(dir, process, Some(record)), false),
+        Ok(_) | Err(_) => return kept(status(dir, process, Some(record), keep), false),
     }
     while local_setup::is_held(dir) {
         if Instant::now() >= until {
@@ -511,7 +530,7 @@ pub(crate) fn stop(
         std::thread::sleep(POLL);
     }
     process.forget();
-    kept(status(dir, process, Some(record)), false)
+    kept(status(dir, process, Some(record), keep), false)
 }
 
 #[cfg(test)]

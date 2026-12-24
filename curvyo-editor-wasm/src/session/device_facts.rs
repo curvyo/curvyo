@@ -113,7 +113,15 @@ impl Session {
                 .iter()
                 .map(|p| hex(&p.identity.member.0))
                 .collect();
-            for plan in reconcile(group, &[WorkspaceInput { on, keyring }], link.client.me()) {
+            for plan in reconcile(
+                group,
+                &[WorkspaceInput {
+                    on,
+                    keyring,
+                    machine: false,
+                }],
+                link.client.me(),
+            ) {
                 needs_admin |= plan.needs_admin && !plan.actions.is_empty();
                 for action in plan.actions {
                     match action {

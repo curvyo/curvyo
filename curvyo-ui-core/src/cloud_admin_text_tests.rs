@@ -282,3 +282,13 @@ fn each_reason_has_its_word() {
     assert_eq!(reason_text("disabled"), "Disabled");
     assert_eq!(reason_text("full"), "Account limit");
 }
+
+#[test]
+fn d3_87_a_connector_room_reads_online_since_or_offline() {
+    assert_eq!(connector_seen_text(None), "offline");
+    assert_eq!(
+        connector_seen_text(Some(1_765_636_320)),
+        format!("online since {}", request_time_text(1_765_636_320))
+    );
+    assert_eq!(CONNECTOR, "Connector");
+}

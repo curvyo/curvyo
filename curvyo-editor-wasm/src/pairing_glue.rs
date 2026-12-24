@@ -312,6 +312,8 @@ impl PairingGlue {
                 label,
                 group_room,
             }),
+            // Only a connector opens an enrolment; the app never sees its end.
+            PairEvent::Enrolled { .. } => {}
             PairEvent::Failed(failure) => {
                 if !matches!(self.phase, PairPhase::Failed(_)) {
                     let problem = self.problem(failure);

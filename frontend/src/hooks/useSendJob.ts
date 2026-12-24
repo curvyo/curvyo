@@ -22,6 +22,9 @@ export interface SendApi {
   /** Whether a press now also starts: the session's rule over the link store's latest status of
    * `profileId`, read at the press (`0134` UX P4). */
   willStart: (profileId: string) => boolean;
+  /** Tells the session the profiles bound to an enrolled connector (`set_cloud_bound`,
+   * `specs/yccg-cloud` ux-notes 22.5): a JSON object of profile id to machine room. */
+  applyCloudBound: (json: string) => void;
 }
 
 /** The state spelling and controller word `set_send_machine` takes; no status while the
@@ -115,5 +118,16 @@ export function useSendJob(editor: JobExportEditor): SendApi {
       sync();
     });
   }, [getSession, sync, showHistoryNotice]);
-  return { press, applyLink, applyMachine, willStart };
+  const toldBound = useRef("");
+  const applyCloudBound = useCallback(
+    (json: string) => {
+      const session = getSession();
+      if (!session || toldBound.current === json) return;
+      toldBound.current = json;
+      session.set_cloud_bound(json);
+      sync();
+    },
+    [getSession, sync],
+  );
+  return { press, applyLink, applyMachine, willStart, applyCloudBound };
 }

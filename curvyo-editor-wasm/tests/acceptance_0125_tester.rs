@@ -731,6 +731,8 @@ fn s11_connection_dropped_and_a_fresh_read_fails_commits_nothing_and_keeps_the_w
         hook_armed: false,
         stopped_at: None,
         change: None,
+        exit_after_job: false,
+        stopped_by: None,
     };
     let r = curvyo_connector_io::send_tracked::observe_shared(&watch, &ready);
     assert_eq!(r, Some(Resolution::Accepted));

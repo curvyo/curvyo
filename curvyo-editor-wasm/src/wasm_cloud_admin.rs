@@ -35,6 +35,7 @@ pub fn cloud_admin_texts_json() -> String {
         ("members", texts::MEMBERS),
         ("online", texts::ONLINE),
         ("alsoUsedBy", texts::ALSO_USED_BY),
+        ("connector", texts::CONNECTOR),
         ("time", texts::TIME),
         ("reference", texts::REFERENCE),
         ("reason", texts::NAME_REASON),
@@ -113,6 +114,14 @@ pub fn cloud_admin_accounts_tooltip(n: f64) -> String {
 #[must_use]
 pub fn cloud_admin_iso_day(day: &str) -> String {
     texts::iso_day_text(day)
+}
+
+/// A connector room's Connector cell: `online_since` Unix seconds, or a negative number for
+/// "offline".
+#[wasm_bindgen]
+#[must_use]
+pub fn cloud_admin_connector_seen(online_since: f64) -> String {
+    texts::connector_seen_text((online_since >= 0.0).then(|| count(online_since)))
 }
 
 /// "13 Dec 14:32" for a refused sign-in's Unix seconds.

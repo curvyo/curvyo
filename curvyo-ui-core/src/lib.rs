@@ -56,6 +56,8 @@ mod colour_pick;
 /// One swatch: a colour with its alpha as four bytes (`0022`).
 pub mod colour_swatch;
 mod combine;
+pub mod connector_cloud_text;
+pub mod connector_enrol_text;
 mod conversion;
 mod cut;
 mod cut_pieces;

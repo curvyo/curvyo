@@ -87,7 +87,11 @@ impl Session {
         }
         let me = link.client.me();
         let keyring = link.client.keyring()?;
-        let inputs = [WorkspaceInput { on, keyring }];
+        let inputs = [WorkspaceInput {
+            on,
+            keyring,
+            machine: false,
+        }];
         let plans: Vec<Plan> = if left {
             link.leaving = true;
             reconcile_with_left(group, &inputs, &[keyring.document_id()], me)

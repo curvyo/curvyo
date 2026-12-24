@@ -1,5 +1,5 @@
 import { CircleAlert, LockOpen, Play, TriangleAlert } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { GLYPH, SMALL } from "@/components/workbench/machineStyles";
 import { JobList } from "@/components/panel/JobList";
@@ -7,7 +7,9 @@ import { ToolChangeAnnouncer } from "@/components/panel/ToolChangeAnnouncer";
 import { ToolChangeGuide } from "@/components/panel/ToolChangeGuide";
 import { ToolMeasurement } from "@/components/panel/ToolMeasurement";
 import { FrameRow } from "@/components/panel/FrameRow";
-import { Toolbar, focusToolbar } from "@/components/panel/MachineToolbar";
+import { type StartWarning, Toolbar, focusToolbar } from "@/components/panel/MachineToolbar";
+import { boundRoom, connectorsStore, inCloudGroup, pathOf } from "@/lib/cloudConnectors";
+import { footerPathKey, linkUsable, startWarnings } from "@/lib/cloudFooter";
 import { SafetyChecklist } from "@/components/panel/SafetyChecklist";
 import type { SafetyNotice } from "@/lib/safetyNotices";
 import { SymbolButton } from "@/components/workbench/SymbolButton";
@@ -31,7 +33,7 @@ import {
 } from "@/lib/machineControls";
 import { startAsks } from "@/lib/safetyStart";
 import { isTauri } from "@/platform/host";
-import { controller_warnings } from "@/wasm-bindings/curvyo_editor_wasm.js";
+import { connector_cloud_word, controller_warnings } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { SECTION_HEADING } from "@/components/ui/looks";
 import { Button } from "@/components/ui/button";
 import { pauseText } from "@/lib/addonsView";
@@ -85,9 +87,24 @@ export function MachineControls(props: Props) {
 
 function MachineControlsFor({ profileId, address, family, profile, frame, cnc = null, controls = "full", holdsRamp }: Props) {
   const heading = useId();
-  const model = useMachineControls(profileId, address, isTauri, holdsRamp);
-  const notice = footerNotice(model.entry, isTauri);
-  const paired = isTauri && model.entry.link === "paired";
+  // A machine bound to an enrolled connector is reached through its transport in either build
+  // (`specs/yccg-cloud` ux-notes 22.5, 22.6); its link store key is `cloud:<room>` without an
+  // address, as the Connection group's.
+  useSyncExternalStore(connectorsStore.subscribe, connectorsStore.get, connectorsStore.get);
+  const room = inCloudGroup() ? boundRoom(profileId) : "";
+  const usable = linkUsable(isTauri, room);
+  const linkAddress = address !== "" || room === "" ? address : `cloud:${room}`;
+  const model = useMachineControls(profileId, linkAddress, usable, holdsRamp);
+  const notice = footerNotice(model.entry, usable);
+  const paired = usable && model.entry.link === "paired";
+  const path = room === "" ? null : pathOf(profileId);
+  const pathKey = footerPathKey(path, model.entry);
+  const pathWord = pathKey === null ? null : connector_cloud_word(pathKey);
+  const startWarning: StartWarning = {
+    due: startWarnings.due(path, room),
+    sentence: connector_cloud_word("start-warning"),
+    onStarted: () => startWarnings.started(room),
+  };
   return (
     <section aria-labelledby={heading} data-machine-controls className="flex shrink-0 flex-col gap-2 px-3 pb-3">
       <div
@@ -95,9 +112,12 @@ function MachineControlsFor({ profileId, address, family, profile, frame, cnc = 
         className="my-0.5 h-px w-full shrink-0"
         style={{ background: "color-mix(in srgb, var(--toolbar-icon) 25%, transparent)" }}
       />
-      <h3 id={heading} className={`${SECTION_HEADING} leading-4`}>
-        Machine controls
-      </h3>
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 id={heading} className={`${SECTION_HEADING} leading-4`}>
+          Machine controls
+        </h3>
+        {pathWord !== null ? <span className="text-xs text-[var(--panel-muted-fg)]">{pathWord}</span> : null}
+      </div>
       {notice !== null ? (
         <p className={`text-xs ${notice.failure ? "text-[var(--destructive)]" : "text-[var(--panel-muted-fg)]"}`}>
           {notice.text}
@@ -105,7 +125,17 @@ function MachineControlsFor({ profileId, address, family, profile, frame, cnc = 
       ) : paired ? (
         <>
           <Warnings model={model} profile={profile} offsetTold={controls === "full"} />
-          <ControlsBody model={model} profileId={profileId} address={address} family={family} frame={frame} cnc={cnc} controls={controls} />
+          <ControlsBody
+            model={model}
+            profileId={profileId}
+            address={linkAddress}
+            family={family}
+            frame={frame}
+            cnc={cnc}
+            controls={controls}
+            startWarning={startWarning}
+            pathWord={pathWord}
+          />
         </>
       ) : null}
     </section>
@@ -146,6 +176,9 @@ function Warnings({
 /** What the open footer checklist will do on Confirm: the Start it opened for. */
 interface Ask {
   run: () => void;
+  /** The start goes through the cloud for the first time: the checklist says the start warning,
+   * and its Confirm counts as the warning's second press (ux-notes 22.6, UX review M5). */
+  warned: boolean;
 }
 
 function ControlsBody({
@@ -156,8 +189,12 @@ function ControlsBody({
   frame,
   cnc,
   controls,
+  startWarning,
+  pathWord,
 }: {
   model: MachineControlsModel;
+  startWarning: StartWarning;
+  pathWord: string | null;
   family: string;
   profileId: string;
   address: string;
@@ -200,6 +237,7 @@ function ControlsBody({
   const idleNow = model.entry.busy === null;
   const { confirm: confirmRow, retry: retryRow } = model.change;
   const command = model.command;
+  const stopPress = useCallback(() => command("stop"), [command]);
   useEffect(() => {
     // The pane reads the machine while it is paired: the work offset places the fixtures for the
     // route check before a job runs, and it says where a change stopped once its guide is gone
@@ -213,12 +251,17 @@ function ControlsBody({
       owner,
       stoppable: idleNow,
       idle: idleNow,
-      stop: () => command("stop"),
+      stop: stopPress,
       confirm: confirmRow,
       retry: retryRow,
     });
+  }, [paired, change, stopped, position, workOffset, owner, idleNow, confirmRow, retryRow, stopPress]);
+  // The pane loses the facts when the machine is no longer paired or the footer leaves; a change of
+  // a fact above replaces them without a `null` in between (UX review M1).
+  useEffect(() => {
+    if (!paired) return undefined;
     return () => publishToolChangeLive(null);
-  }, [paired, change, stopped, position, workOffset, owner, idleNow, confirmRow, retryRow, command]);
+  }, [paired]);
   // The state word after a homing is said once (W7).
   const before = useRef(status);
   const [spoken, setSpoken] = useState("");
@@ -289,12 +332,14 @@ function ControlsBody({
           notice={notice}
           footer
           action="Confirm and start"
+          sentence={asking.warned ? startWarning.sentence : undefined}
           onCancel={(pointer) => {
             closeAsk();
             if (!pointer) focusToolbar(toolbar);
           }}
           onConfirm={(tick, pointer) => {
-            const { run } = asking;
+            const { run, warned } = asking;
+            if (warned) startWarning.onStarted();
             if (tick) safety.hide(notice);
             closeAsk();
             run();
@@ -307,12 +352,15 @@ function ControlsBody({
         asking={asking !== null}
         onCloseAsk={closeAsk}
         onStart={(name, run) => {
-          if (notice !== null && startAsks(name, model.entry.session?.role)) setAsking({ run });
+          if (notice !== null && startAsks(name, model.entry.session?.role)) setAsking({ run, warned: startWarning.due });
           else run();
         }}
+        asksFirst={(name) => notice !== null && startAsks(name, model.entry.session?.role)}
         toolbarRef={toolbar}
         jog={jogs ? { profileId } : null}
         jobOnly={controls === "job"}
+        startWarning={startWarning}
+        pathWord={pathWord}
       />
     </>
   );

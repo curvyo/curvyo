@@ -887,6 +887,8 @@ mod font_receive;
 mod fonts;
 #[path = "device_group_library.rs"]
 mod library;
+#[path = "device_group_machines.rs"]
+mod machines;
 #[path = "device_group_recent.rs"]
 mod recent;
 #[path = "device_group_recovery.rs"]
@@ -915,6 +917,10 @@ mod summary_tests;
 #[cfg(test)]
 #[path = "device_group_recent_tests.rs"]
 mod recent_tests;
+
+#[cfg(test)]
+#[path = "device_group_machines_tests.rs"]
+mod machines_tests;
 
 #[cfg(test)]
 #[path = "device_group_library_tests.rs"]

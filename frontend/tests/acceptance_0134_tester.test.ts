@@ -189,7 +189,8 @@ test("SS9 the button's name, tooltip and accessible name come from one string", 
   const b = src("components/panel/SendToMachine.tsx");
   assert.match(b, /aria-label=\{name\}/);
   assert.match(b, /content=\{tip\}/);
-  assert.match(b, /const tip = pressable \? \(\s*name/);
+  // yccg-cloud 1tx9 A: an armed Send and start through the cloud adds the warning as line 2.
+  assert.match(b, /const tip = pressable \? \(\s*(armedSentence === null \? \(\s*)?name/);
 });
 
 test("SS1 the page press never goes through the machine-control 'start' command", () => {

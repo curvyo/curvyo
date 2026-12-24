@@ -8,9 +8,7 @@ use curvyo_connector_core::{
     SettingsSource, SettingsTable, WriteReason,
     ini::{FileHash, SettingsFile},
 };
-use curvyo_connector_io::client::{
-    CONNECT_TIMEOUT, ClientError, Connection, DEFAULT_PORT, open_paired_on,
-};
+use curvyo_connector_io::client::{ClientError, Connection, DEFAULT_PORT};
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
@@ -190,12 +188,11 @@ pub(crate) fn connector_write_settings(
             };
         }
     };
-    let mut connection = match open_paired_on(
+    let mut connection = match crate::connector_token::open_record(
         &address,
         DEFAULT_PORT,
-        record.spki,
-        &record.token,
-        CONNECT_TIMEOUT,
+        &record,
+        &crate::connector_token::keeper(&app, &open, &profile_id),
     ) {
         Ok((connection, _)) => connection,
         Err(e) => return write_failed(e),
@@ -254,12 +251,11 @@ pub(crate) fn connector_read_settings(
             };
         }
     };
-    match open_paired_on(
+    match crate::connector_token::open_record(
         &address,
         DEFAULT_PORT,
-        record.spki,
-        &record.token,
-        CONNECT_TIMEOUT,
+        &record,
+        &crate::connector_token::keeper(&app, &open, &profile_id),
     ) {
         Ok((mut connection, _)) => ask(&mut connection),
         Err(e) => failed(e),
