@@ -366,6 +366,48 @@ What is left:
   text with the Fonts tab open and compare `top -H -p $(pgrep -f WebKitWebProcess)` with the build
   before.
 
+### Typing into a filled text (2026-12-23)
+
+Since a new text is filled black without a stroke (`0074` criterion 34, commit 35992a5ef) a key
+on a 250-character line cost four times its frame before (8 ms instead of 2), and the cost grew
+with the square of the line's length (27 ms for 500 characters, 89 ms for 500 of Great Vibes).
+
+Cause: `lyon`'s fill sweeps a line across the path from top to bottom and walks the list of every
+edge that line crosses at each event. A horizontal line through one line of text crosses every
+glyph, so each of its n edges' events walked about n edges. The stroke that drew a text before
+has no such sweep. Proof, the only change being the sweep's direction in `fill.rs`: left to
+right, the 250-character frame fell from 8.0 to 1.6 ms and 500 characters of Great Vibes from 89
+to 7.7 ms, while 40 short lines got slower (8.9 to 12.1 ms, the same problem turned sideways).
+`samply` could not record here (`perf_event_paranoid` 2), so this A/B is the evidence.
+
+Fix: a fill sweeps along its path's longer side (`fill::sweep_for`): left to right when the path
+is wider than tall, else top to bottom. The flattened outline is the same, so the same points are
+filled once each; only the triangles inside differ (`fill_sweep_tests.rs` samples a grid over a
+wide row, joined script letters, a tall stack and a block, against the vertical sweep). It holds
+for every fill, not only texts.
+
+Native release, thread CPU time per typed character (ms; message | host reads | frame | key mean
+| key worst):
+
+| Case | Before | After |
+|---|---|---|
+| Source Sans 3, 250 characters, one line | 0.04 / 0.32 / 8.04 / 8.40 / 9.56 | 0.04 / 0.31 / 1.43 / 1.78 / 2.04 |
+| Source Sans 3, 500 characters, one line | 0.07 / 0.60 / 27.44 / 28.11 / 30.67 | 0.07 / 0.61 / 2.95 / 3.63 / 5.36 |
+| Source Sans 3, 40 lines, 1 000 characters | 0.25 / 1.23 / 8.85 / 10.34 / 12.50 | 0.26 / 1.33 / 9.25 / 10.84 / 12.56 |
+| Great Vibes, 250 characters, one line | 0.04 / 0.70 / 26.03 / 26.78 / 39.73 | 0.04 / 0.67 / 4.05 / 4.77 / 5.39 |
+| Great Vibes, 500 characters, one line | 0.07 / 1.29 / 89.41 / 90.78 / 116.94 | 0.06 / 1.28 / 7.80 / 9.15 / 10.08 |
+| Great Vibes, 40 lines, 1 000 characters | 0.26 / 2.46 / 20.06 / 22.78 / 25.14 | 0.26 / 2.53 / 20.64 / 23.42 / 30.22 |
+| EMS Readability (not filled), 500 characters | 0.02 / 0.35 / 1.19 / 1.56 / 1.84 | 0.02 / 0.35 / 1.12 / 1.49 / 1.64 |
+| Source Sans 3, 120 characters on a circle | 0.02 / 0.42 / 1.88 / 2.32 / 2.65 | 0.02 / 0.44 / 2.01 / 2.47 / 2.81 |
+| Source Sans 3, 250 characters, 2 000 system faces | 0.04 / 1.09 / 8.39 / 9.52 / 11.96 | 0.04 / 1.14 / 1.57 / 2.75 / 3.24 |
+| Source Sans 3, 250 characters, generated large project | 0.05 / 0.36 / 13.90 / 14.31 / 15.66 | 0.04 / 0.34 / 3.67 / 4.05 / 4.60 |
+
+What is left: a block of many lines still sweeps across a whole line's glyphs at each event, so
+40 lines of 1 000 characters stay about twice their stroked frame (9 ms, 20 ms for Great Vibes),
+and a text both wide and tall still grows faster than its length. Tessellating groups of outlines
+whose bounds do not touch one by one would make it linear for every shape, with the same
+coverage; it is more code than the sweep direction and was not needed for one line.
+
 ## Pointer latency, round 3: a move shifts, it does not tessellate (2026-12-06)
 
 Customer decision (Frage 540 A): the frame of a Select-tool move draws each moved object from the

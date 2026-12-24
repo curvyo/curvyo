@@ -1,11 +1,16 @@
 //! Tessellating a closed outline's interior with the non-zero rule
 //! (acceptance criterion 14), via `lyon`.
+//!
+//! `lyon` sweeps a line across the path and keeps every edge that line crosses in a list it walks
+//! at each event, so a sweep across the short side of a long path costs about the square of its
+//! length: a fill sweeps along the path's longer side (`docs/guides/editor-performance.md`,
+//! "Text input", "Typing into a filled text").
 
 use curvyo_document_core::Point;
 use lyon::path::Path;
 use lyon::tessellation::{
     BuffersBuilder, FillOptions, FillRule, FillTessellator, FillVertex, FillVertexConstructor,
-    VertexBuffers,
+    Orientation, VertexBuffers,
 };
 
 use crate::color::RgbaColor;
@@ -27,11 +32,33 @@ impl FillVertexConstructor<Vertex> for WithColor {
 /// Tessellates `path`'s interior by the non-zero fill rule. Degrades to
 /// "nothing drawn" on a malformed path, like the stroke does.
 pub(crate) fn fill(path: &Path, color: RgbaColor, tolerance_mm: f64) -> DrawList {
+    fill_swept(path, color, tolerance_mm, sweep_for(path))
+}
+
+/// The sweep that crosses the fewest edges at once: across a wide path (a line of text) from
+/// left to right, else from top to bottom. Both fill the same points; only the triangles differ.
+fn sweep_for(path: &Path) -> Orientation {
+    let mut points = path.iter().flat_map(|event| [event.from(), event.to()]);
+    let Some(first) = points.next() else {
+        return Orientation::Vertical;
+    };
+    let (min, max) = points.fold((first, first), |(min, max), p| (min.min(p), max.max(p)));
+    let size = max - min;
+    if size.x > size.y {
+        Orientation::Horizontal
+    } else {
+        Orientation::Vertical
+    }
+}
+
+/// [`fill`] with the sweep given.
+fn fill_swept(path: &Path, color: RgbaColor, tolerance_mm: f64, sweep: Orientation) -> DrawList {
     let mut buffers: VertexBuffers<Vertex, u32> = VertexBuffers::new();
     let mut tessellator = FillTessellator::new();
     #[allow(clippy::cast_possible_truncation)]
     let options = FillOptions::default()
         .with_fill_rule(FillRule::NonZero)
+        .with_sweep_orientation(sweep)
         .with_tolerance(tolerance_mm as f32);
     let mut output = BuffersBuilder::new(&mut buffers, WithColor(color));
     if tessellator
@@ -101,3 +128,7 @@ mod ring_tests {
         assert!(list.triangles.iter().all(|v| v.color == color));
     }
 }
+
+#[cfg(test)]
+#[path = "fill_sweep_tests.rs"]
+mod sweep_tests;
