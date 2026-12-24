@@ -78,10 +78,10 @@ impl Proc {
         let deadline = Instant::now() + Duration::from_secs(20);
         loop {
             let out = text(&self.out);
-            if let Some(addr) = out
-                .lines()
-                .find_map(|l| l.strip_prefix("curvyo-sync-server: listening on "))
-            {
+            if let Some(addr) = out.lines().find_map(|l| {
+                l.split_once(" event=listening address=")
+                    .map(|(_, r)| r.split(' ').next().unwrap_or(r))
+            }) {
                 return Some(addr.trim().to_owned());
             }
             if self.child.try_wait().unwrap().is_some() || Instant::now() > deadline {

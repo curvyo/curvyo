@@ -914,10 +914,10 @@ fn a4_guide_format_1_directory_is_migrated_by_its_marker_alone() {
     let log = root.path().join("server.log");
     let _server = Server::start(&data, &log);
     let marker = fs::read_to_string(data.join("curvyo-data.toml")).unwrap();
-    assert!(marker.contains("format = 4"), "marker: {marker}");
+    assert!(marker.contains("format = 5"), "marker: {marker}");
     assert!(
         read_text(&log).contains(
-            "data directory migrated from format 1 to format 4: only its marker was rewritten"
+            "data directory migrated from format 1 to format 5: only its marker was rewritten"
         ),
         "the start line: {}",
         read_text(&log)
@@ -941,7 +941,7 @@ fn a4_guide_a_newer_format_directory_is_refused_unchanged() {
     let root = TempDir::new().unwrap();
     let data = root.path().join("data");
     fs::create_dir(&data).unwrap();
-    fs::write(data.join("curvyo-data.toml"), "format = 5\n").unwrap();
+    fs::write(data.join("curvyo-data.toml"), "format = 6\n").unwrap();
     let before = all_files(&data);
     let out = Command::new(server_bin())
         .arg("--data")
@@ -954,7 +954,7 @@ fn a4_guide_a_newer_format_directory_is_refused_unchanged() {
     assert_ne!(out.status.code(), Some(0), "a newer directory was opened");
     let all = format!("{}{}", text(&out.stdout), text(&out.stderr));
     assert!(
-        all.contains("written by a newer Curvyo cloud (format 5)"),
+        all.contains("written by a newer Curvyo cloud (format 6)"),
         "message: {all}"
     );
     assert_eq!(all_files(&data), before, "the refused directory changed");
@@ -966,20 +966,31 @@ fn a4_guide_a_newer_format_directory_is_refused_unchanged() {
 /// ones the tests above run.
 #[test]
 fn a4_guide_describes_quota_deletion_the_admin_command_and_the_format_2_upgrade() {
-    let guide = fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../docs/guides/sync-server.md"),
-    )
-    .unwrap();
+    // The guide was split into four in stage e3 (criterion 106); the text is in the four.
+    let guide: String = [
+        "sync-server",
+        "cloud-operations",
+        "cloud-accounts",
+        "connector",
+    ]
+    .iter()
+    .map(|g| {
+        fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../docs/guides/{g}.md")),
+        )
+        .unwrap()
+    })
+    .collect();
     for wanted in [
         "## Room size, quotas and the admin command",
         "## Deleting a room",
-        "### Upgrading the data directory (format 1, 2 or 3 to 4)",
+        "### Upgrading the data directory (format 1, 2, 3 or 4 to 5)",
         "curvyo-sync-server admin rooms",
         "curvyo-sync-server admin delete-room <room id> --confirm <room id>",
         "curvyo-sync-server admin settings set room_quota 5GB",
         "2 GB per room",
         "tombstones/",
-        "data directory migrated from format 1 to format 4: only its marker was rewritten",
+        "data directory migrated from format 1 to format 5: only its marker was rewritten",
         "the server cannot store",
     ] {
         assert!(guide.contains(wanted), "the guide lacks: {wanted}");

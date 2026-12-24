@@ -80,13 +80,13 @@ async fn a_public_url_is_announced_with_exactly_four_records() {
     assert_eq!(
         adds,
         [
-            "AddService Workshop|_curvyo-cloud._tcp|8443|txtvers=1,proto=5,name=Workshop,url=https://cloud.lan:8443"
+            "AddService Workshop|_curvyo-cloud._tcp|8443|txtvers=1,proto=6,name=Workshop,url=https://cloud.lan:8443"
         ]
     );
     let text = log_text(&log);
     assert!(
         text.contains(
-            "discovery: announcing _curvyo-cloud._tcp as \"Workshop\" at https://cloud.lan:8443 \
+            "discovery: announcing _curvyo-cloud._tcp as \\\"Workshop\\\" at https://cloud.lan:8443 \
              (port 8443)"
         ),
         "{text}"
@@ -115,7 +115,7 @@ async fn the_port_is_the_public_urls_and_the_name_its_host() {
     let add = calls.iter().find(|c| c.starts_with("AddService")).unwrap();
     assert_eq!(
         add,
-        "AddService cloud.lan|_curvyo-cloud._tcp|443|txtvers=1,proto=5,name=cloud.lan,url=https://cloud.lan"
+        "AddService cloud.lan|_curvyo-cloud._tcp|443|txtvers=1,proto=6,name=cloud.lan,url=https://cloud.lan"
     );
     assert_ne!(server.local_addr().port(), 443);
     assert!(!add.contains(&server.local_addr().port().to_string()));
@@ -233,7 +233,7 @@ async fn no_avahi_is_one_line_and_the_server_runs_on() {
     let text = log_text(&log);
     assert_eq!(text.matches("advertise-unavailable").count(), 1, "{text}");
     assert!(
-        text.contains("advertise-unavailable: Avahi is not running"),
+        text.contains("event=advertise-unavailable msg=\"Avahi is not running\""),
         "{text}"
     );
     assert!(!bus.activated.exists(), "the bus was asked to start Avahi");
@@ -252,7 +252,7 @@ async fn no_avahi_is_one_line_and_the_server_runs_on() {
     )
     .await;
     let until = std::time::Instant::now() + Duration::from_secs(15);
-    while !log_text(&log).contains("advertise-unavailable: no D-Bus") {
+    while !log_text(&log).contains("event=advertise-unavailable msg=\"no D-Bus") {
         assert!(std::time::Instant::now() < until, "{}", log_text(&log));
         tokio::time::sleep(Duration::from_millis(20)).await;
     }

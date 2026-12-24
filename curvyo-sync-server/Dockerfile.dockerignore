@@ -1,8 +1,2 @@
-# Build context of curvyo-sync-server/Dockerfile (the repository root): the workspace's crates
-# and manifests, and the web app's build `frontend/dist`.
-.git
-**/target
-target-ux
-frontend/*
-!frontend/dist
-.projectatlas
+# Build context of curvyo-sync-server/Dockerfile: target/cloud-image/ as
+# scripts/cloud-image-context.sh writes it. Everything in it belongs in the image's layers.

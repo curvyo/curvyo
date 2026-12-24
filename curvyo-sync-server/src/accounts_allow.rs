@@ -68,7 +68,10 @@ impl AccountsTask {
             accounts,
         };
         if !self.audit(&event) || accounts_store::save_file(&self.setup.data, &file).is_err() {
-            self.log.line("an account could not be created for Allow");
+            self.log.error(
+                "account-write-failed",
+                "an account could not be created for Allow",
+            );
             return Err(ErrorWord::Store);
         }
         self.file = file;

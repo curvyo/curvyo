@@ -4,8 +4,9 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use crate::config::{ConfigError, KEYS, LIMIT_KEYS};
+use crate::config::{ConfigError, INSTANCE_KEYS, KEYS, LIMIT_KEYS};
 use crate::config_accounts::RawTables;
+use crate::config_metrics::METRICS_KEYS;
 
 /// The file's settings by flat key (`listen`, `limits.record_burst`), each as the text the
 /// environment variable would hold (a list joined by commas), and its `[[oidc]]` and `[[admin]]`
@@ -34,18 +35,26 @@ pub(crate) fn read(path: &Path) -> Result<(BTreeMap<String, String>, RawTables),
             }
             continue;
         }
-        if key == "limits" {
-            let toml::Value::Table(limits) = value else {
-                return Err(bad_kind("limits", "a table"));
+        let table_keys = match key.as_str() {
+            "limits" => Some(LIMIT_KEYS),
+            "metrics" => Some(METRICS_KEYS),
+            _ => None,
+        };
+        if let Some(known) = table_keys {
+            let toml::Value::Table(entries) = value else {
+                return Err(bad_kind(&key, "a table"));
             };
-            for (name, value) in limits {
-                let key = format!("limits.{name}");
-                if !LIMIT_KEYS.contains(&name.as_str()) {
-                    return Err(ConfigError::UnknownKey(key));
+            for (name, value) in entries {
+                let flat_key = format!("{key}.{name}");
+                if !known.contains(&name.as_str()) {
+                    return Err(ConfigError::UnknownKey(flat_key));
                 }
-                flat.insert(key.clone(), scalar(&key, &value)?);
+                flat.insert(flat_key.clone(), scalar(&flat_key, &value)?);
             }
             continue;
+        }
+        if INSTANCE_KEYS.contains(&key.as_str()) {
+            return Err(ConfigError::InstanceSetting(key));
         }
         if !KEYS.contains(&key.as_str()) {
             return Err(ConfigError::UnknownKey(key));

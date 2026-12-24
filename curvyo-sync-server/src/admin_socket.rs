@@ -21,7 +21,7 @@ use crate::store::io_err;
 /// The socket's file name in the data directory.
 pub const ADMIN_SOCKET: &str = "admin.sock";
 /// The private directory the socket is bound in until its mode is set.
-const PRIVATE_DIR: &str = "admin.sock.d";
+pub(crate) const PRIVATE_DIR: &str = "admin.sock.d";
 /// The mode of that directory: its owner only.
 const DIR_MODE: u32 = 0o700;
 /// The mode of the socket file: its owner only.
@@ -75,7 +75,12 @@ impl AdminSocket {
         fs::rename(&temp, &path).map_err(io_err("rename", &temp))?;
         fs::remove_dir(&private).map_err(io_err("remove", &private))?;
         let owner = fs::metadata(&path).map_err(io_err("stat", &path))?.uid();
-        let task = tokio::spawn(accept(listener, owner, Senders { hub, accounts }, stop));
+        let senders = Senders {
+            hub,
+            accounts,
+            stop: stop.clone(),
+        };
+        let task = tokio::spawn(accept(listener, owner, senders, stop));
         Ok(Self { path, task })
     }
 
@@ -97,6 +102,8 @@ pub(crate) fn peer_allowed(peer: u32, owner: u32) -> bool {
 struct Senders {
     hub: mpsc::UnboundedSender<ToHub>,
     accounts: mpsc::Sender<ToAccounts>,
+    /// Whether the server is stopping: a running backup is abandoned.
+    stop: watch::Receiver<bool>,
 }
 
 async fn accept(
@@ -122,10 +129,18 @@ async fn accept(
     }
 }
 
-/// One request: read a line, ask the hub, write the answer, close.
+/// One request: read a line, ask the hub, write the answer (a backup's two, `admin_backup.rs`),
+/// close.
 async fn serve_one(stream: UnixStream, senders: Senders) {
     let (mut read, mut write) = stream.into_split();
     let request = tokio::time::timeout(REQUEST_WAIT, read_line(&mut read)).await;
+    if let Ok(Some(line)) = &request
+        && let Some(target) = crate::admin_backup::request(line)
+    {
+        crate::admin_backup::serve(target, &senders.hub, &mut write, senders.stop.clone()).await;
+        let _ = write.shutdown().await;
+        return;
+    }
     let (reply, rude) = match request {
         Ok(Some(line)) => match Request::parse(&line) {
             Ok(request) => (ask(&senders, request).await, false),

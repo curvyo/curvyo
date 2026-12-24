@@ -12,29 +12,34 @@ use crate::snapshot_file::{self, SNAPSHOT};
 use crate::store::{StoreError, TEMP_SUFFIX, io_err, read_or_empty};
 use crate::stream_files;
 
-/// Truncates `path` to `len` bytes when a crash left a cut-short end after it.
-fn truncate_to(path: &Path, len: u64) -> Result<(), StoreError> {
+/// Truncates `path` to `len` bytes when a crash left a cut-short end after it; whether it did.
+fn truncate_to(path: &Path, len: u64) -> Result<bool, StoreError> {
     let Ok(meta) = fs::metadata(path) else {
-        return Ok(());
+        return Ok(false);
     };
     if meta.len() == len {
-        return Ok(());
+        return Ok(false);
     }
     let file = OpenOptions::new()
         .write(true)
         .open(path)
         .map_err(io_err("open", path))?;
     file.set_len(len).map_err(io_err("truncate", path))?;
-    file.sync_all().map_err(io_err("sync", path))
+    file.sync_all().map_err(io_err("sync", path))?;
+    Ok(true)
 }
 
-/// Reads one room's index back at startup; `None` for a directory a crash left without a
+/// One room read back at startup, and whether a write a crash left unfinished was cut off.
+pub(crate) struct Scanned {
+    pub(crate) found: Option<(RoomIndex, RoomFiles)>,
+    pub(crate) cut: bool,
+}
+
+/// Reads one room's index back at startup; no index for a directory a crash left without a
 /// complete keyring entry. Temporary files and staged parts are removed and the ends cut short
-/// by a crash truncated.
-pub(crate) fn scan_room(
-    dir: &Path,
-    room: RoomId,
-) -> Result<Option<(RoomIndex, RoomFiles)>, StoreError> {
+/// by a crash truncated (criterion 102: `cut` says so; a cut end was never acknowledged, since
+/// every append is synced before its `Ack`).
+pub(crate) fn scan_room(dir: &Path, room: RoomId) -> Result<Scanned, StoreError> {
     for name in [SNAPSHOT, LOG] {
         let temp = dir.join(format!("{name}{TEMP_SUFFIX}"));
         if temp.exists() {
@@ -47,11 +52,11 @@ pub(crate) fn scan_room(
     let (keyring_len, log_len) = found
         .as_ref()
         .map_or((0, 0), |(_, files)| (files.keyring_len, files.log_len));
-    truncate_to(&dir.join(KEYRING), keyring_len)?;
+    let mut cut = truncate_to(&dir.join(KEYRING), keyring_len)?;
     if found.is_some() {
-        truncate_to(&dir.join(LOG), log_len)?;
+        cut |= truncate_to(&dir.join(LOG), log_len)?;
     }
-    Ok(found)
+    Ok(Scanned { found, cut })
 }
 
 /// Reads one room's index without writing anything: the complete keyring entries, the

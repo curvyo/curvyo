@@ -32,8 +32,11 @@ fn try_start(args: &[&str], env: &[(&str, &str)]) -> Result<(Child, String), Str
     }
     let addr = line
         .trim()
-        .strip_prefix("curvyo-sync-server: listening on ")
-        .unwrap_or_else(|| panic!("first stdout line {line:?}"))
+        .split_once(" event=listening address=")
+        .map_or_else(
+            || panic!("first stdout line {line:?}"),
+            |(_, r)| r.split(' ').next().unwrap_or(r),
+        )
         .to_owned();
     Ok((child, addr))
 }

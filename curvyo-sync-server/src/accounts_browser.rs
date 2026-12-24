@@ -258,7 +258,7 @@ impl AccountsTask {
             .account_rooms(id)
             .into_iter()
             .map(|room| {
-                json!({
+                let mut row = json!({
                     "room": room.room.get(..8).unwrap_or(&room.room),
                     "bytes": room.bytes,
                     "last_write": (room.last_write != 0)
@@ -267,7 +267,12 @@ impl AccountsTask {
                     "online": room.online,
                     "also_used_by": room.also_used_by,
                     "members_without_account": room.without_account,
-                })
+                });
+                // Only a connector's room carries the key (criterion 87, UX notes 23.1).
+                if let (Some(seen), Some(fields)) = (room.connector, row.as_object_mut()) {
+                    fields.insert("connector".to_owned(), json!(seen));
+                }
+                row
             })
             .collect();
         let backups: Vec<Value> = self

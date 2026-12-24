@@ -355,9 +355,10 @@ fn an_admin_names_a_provider_and_exactly_one_of_subject_or_group() {
     );
 }
 
-/// A table of the wrong kind and the keys of the other tables are refused at the file's level.
+/// A table of the wrong kind and the keys of the other tables are refused at the file's level; a
+/// variable without an entry number reads nothing.
 #[test]
-fn the_tables_must_be_lists_of_tables_and_have_no_environment_form() {
+fn the_tables_must_be_lists_of_tables() {
     assert!(config("oidc = 3", b"s").1.is_err());
     assert!(config("admin = [1]", b"s").1.is_err());
     let (_dir, config) = config("[[oidc]]\nid = 1\n", b"s");
@@ -366,10 +367,92 @@ fn the_tables_must_be_lists_of_tables_and_have_no_environment_form() {
         (key == "CURVYO_SYNC_OIDC").then(|| "x".to_owned())
     })
     .unwrap();
-    assert!(
-        env_only.oidc.is_empty(),
-        "no environment variable reads a provider"
-    );
+    assert!(env_only.oidc.is_empty(), "a variable without a number");
+}
+
+/// Criterion 100 (lead's Proposal, ADR k68q amendment 2026-12-23): the trust roots by the
+/// environment, `CURVYO_SYNC_OIDC_<n>_<KEY>` and `CURVYO_SYNC_ADMIN_<n>_<KEY>`; the secret still
+/// only as a file path; entries given in the environment replace the file's list.
+#[test]
+fn the_trust_roots_by_the_environment() {
+    let dir = tempfile::tempdir().unwrap();
+    let secret = dir.path().join("env.secret");
+    std::fs::write(&secret, b"env-s3cret\n").unwrap();
+    let secret = secret.to_str().unwrap().to_owned();
+    let vars: Vec<(String, String)> = [
+        ("CURVYO_SYNC_OIDC_1_ID", "keycloak"),
+        ("CURVYO_SYNC_OIDC_1_NAME", "Keycloak"),
+        (
+            "CURVYO_SYNC_OIDC_1_ISSUER",
+            "https://id.example.org/realms/main",
+        ),
+        ("CURVYO_SYNC_OIDC_1_CLIENT_ID", "curvyo"),
+        ("CURVYO_SYNC_OIDC_1_CLIENT_SECRET_FILE", &secret),
+        ("CURVYO_SYNC_OIDC_1_SCOPES", "openid, profile"),
+        ("CURVYO_SYNC_OIDC_1_GROUP_CLAIM", "groups"),
+        ("CURVYO_SYNC_OIDC_2_ID", "second"),
+        ("CURVYO_SYNC_OIDC_2_NAME", "Second"),
+        ("CURVYO_SYNC_OIDC_2_ISSUER", "http://localhost:9000"),
+        ("CURVYO_SYNC_OIDC_2_CLIENT_ID", "c2"),
+        ("CURVYO_SYNC_OIDC_2_CLIENT_SECRET_FILE", &secret),
+        ("CURVYO_SYNC_ADMIN_1_PROVIDER", "keycloak"),
+        ("CURVYO_SYNC_ADMIN_1_SUBJECT", "alice"),
+        ("CURVYO_SYNC_ADMIN_2_PROVIDER", "keycloak"),
+        ("CURVYO_SYNC_ADMIN_2_GROUP", "curvyo-admins"),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v.to_owned()))
+    .collect();
+    let env = |key: &str| vars.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
+    let from_env = Config::from_args_and_env(Vec::new(), env).unwrap();
+    assert_eq!(from_env.oidc.len(), 2);
+    assert_eq!(from_env.oidc[0].id.as_str(), "keycloak");
+    assert_eq!(from_env.oidc[0].client_secret.expose(), "env-s3cret");
+    assert_eq!(from_env.oidc[0].scopes, ["openid", "profile"]);
+    assert_eq!(from_env.oidc[0].group_claim.as_deref(), Some("groups"));
+    assert_eq!(from_env.oidc[1].issuer, "http://localhost:9000");
+    assert_eq!(from_env.admins.len(), 2);
+
+    // The file's entries give way to the environment's, the file alone is read as before.
+    let file = "[[oidc]]\nid = \"file\"\nname = \"File\"\nissuer = \"https://file.example.org\"\n\
+                client_id = \"f\"\nclient_secret_file = \"SECRET\"\n\
+                [[admin]]\nprovider = \"file\"\nsubject = \"bob\"\n";
+    let (_dir, from_file) = config(file, b"file-secret");
+    let from_file = from_file.unwrap();
+    assert_eq!(from_file.oidc[0].id.as_str(), "file");
+    assert_eq!(from_file.admins.len(), 1);
+    let dir2 = tempfile::tempdir().unwrap();
+    std::fs::write(dir2.path().join("kc.secret"), b"x").unwrap();
+    let path = dir2.path().join("cloud.toml");
+    std::fs::write(
+        &path,
+        file.replace("SECRET", dir2.path().join("kc.secret").to_str().unwrap()),
+    )
+    .unwrap();
+    let both = Config::from_args_and_env(
+        vec!["--config".to_owned(), path.to_str().unwrap().to_owned()],
+        env,
+    )
+    .unwrap();
+    assert_eq!(both.oidc.len(), 2);
+    assert_eq!(both.oidc[0].id.as_str(), "keycloak");
+    assert_eq!(both.admins.len(), 2);
+
+    // A wrong entry from the environment names its variable's entry; a secret as text is unknown.
+    let bad = |key: &'static str, value: &'static str| {
+        let env = |k: &str| {
+            if k == key {
+                Some(value.to_owned())
+            } else {
+                vars.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone())
+            }
+        };
+        Config::from_args_and_env(Vec::new(), env)
+            .unwrap_err()
+            .to_string()
+    };
+    assert!(bad("CURVYO_SYNC_OIDC_1_ISSUER", "ftp://x").contains("issuer"));
+    assert!(bad("CURVYO_SYNC_ADMIN_1_PROVIDER", "kc").contains("kc"));
 }
 
 /// The operator's command does not read the secret files.
@@ -383,4 +466,42 @@ fn the_command_does_not_read_secret_files() {
     assert!(Config::from_args_and_env(args.clone(), |_| None).is_err());
     let config = Config::for_command(args, |_| None).unwrap();
     assert_eq!(config.oidc[0].client_secret.expose(), "");
+}
+
+/// The architect's condition on the environment trust roots (review, 2026-12-24): a variable
+/// that begins like a trust root but names an unknown key or a number out of range stops the
+/// start like an unknown file key; the known ones pass.
+#[test]
+fn an_unknown_or_out_of_range_trust_root_variable_is_refused() {
+    use crate::config_accounts::check_trust_root_variables;
+    assert_eq!(
+        check_trust_root_variables([
+            "PATH",
+            "CURVYO_SYNC_OIDC",
+            "CURVYO_SYNC_LISTEN",
+            "CURVYO_SYNC_OIDC_1_ISSUER",
+            "CURVYO_SYNC_OIDC_16_CLIENT_SECRET_FILE",
+            "CURVYO_SYNC_ADMIN_64_SUBJECT",
+            "CURVYO_SYNC_ADMIN_1_GROUP",
+        ]),
+        Ok(())
+    );
+    for bad in [
+        "CURVYO_SYNC_OIDC_1_ISUER",
+        "CURVYO_SYNC_OIDC_17_ISSUER",
+        "CURVYO_SYNC_OIDC_0_ISSUER",
+        "CURVYO_SYNC_OIDC_01_ISSUER",
+        "CURVYO_SYNC_OIDC_X_ISSUER",
+        "CURVYO_SYNC_OIDC_1",
+        "CURVYO_SYNC_OIDC_1_issuer",
+        "CURVYO_SYNC_ADMIN_65_SUBJECT",
+        "CURVYO_SYNC_ADMIN_1_PROVIDERS",
+        "CURVYO_SYNC_ADMIN_",
+    ] {
+        assert_eq!(
+            check_trust_root_variables([bad]),
+            Err(ConfigError::UnknownKey(bad.to_owned())),
+            "{bad}"
+        );
+    }
 }

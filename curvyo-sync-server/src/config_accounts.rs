@@ -1,5 +1,6 @@
-//! The `[[oidc]]` and `[[admin]]` tables of the settings file (ADR k68q note 2026-12-14 decision
-//! 2): the `OpenID` providers people sign in with and who is an admin, read from the file only.
+//! The trust roots (ADR k68q note 2026-12-14 decision 2, amended 2026-12-23): the `OpenID`
+//! providers people sign in with and who is an admin, as the file's `[[oidc]]` and `[[admin]]`
+//! tables or the numbered `CURVYO_SYNC_OIDC_<n>_<KEY>` and `CURVYO_SYNC_ADMIN_<n>_<KEY>` variables.
 
 use std::fmt;
 use std::io::ErrorKind;
@@ -18,7 +19,7 @@ const ISSUER_MAX: usize = 512;
 /// The most bytes of a client secret file's content.
 const SECRET_MAX: usize = 4096;
 
-const OIDC_KEYS: &[&str] = &[
+pub(crate) const OIDC_KEYS: &[&str] = &[
     "id",
     "name",
     "issuer",
@@ -29,7 +30,7 @@ const OIDC_KEYS: &[&str] = &[
     "group_claim",
     "allow_group",
 ];
-const ADMIN_KEYS: &[&str] = &["provider", "subject", "group"];
+pub(crate) const ADMIN_KEYS: &[&str] = &["provider", "subject", "group"];
 
 /// A provider's client secret: read from its file, never printed.
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -83,6 +84,89 @@ pub(crate) struct RawTables {
 pub(crate) struct Accounts {
     pub(crate) providers: Vec<OidcProvider>,
     pub(crate) admins: Vec<AdminName>,
+}
+
+impl RawTables {
+    /// The tables with the environment's entries (criterion 100): `CURVYO_SYNC_OIDC_<n>_<KEY>`
+    /// for `n` from 1 to 16 and `CURVYO_SYNC_ADMIN_<n>_<KEY>` for `n` from 1 to 64, `scopes` a
+    /// comma-separated list; when the environment names any entry of a table, its entries replace
+    /// the file's, as an environment variable replaces a file key.
+    pub(crate) fn with_env(mut self, env: &impl Fn(&str) -> Option<String>) -> Self {
+        let oidc = env_entries(env, "oidc", OIDC_KEYS, PROVIDERS_MAX);
+        if !oidc.is_empty() {
+            self.oidc = oidc;
+        }
+        let admin = env_entries(env, "admin", ADMIN_KEYS, ADMINS_MAX);
+        if !admin.is_empty() {
+            self.admin = admin;
+        }
+        self
+    }
+}
+
+/// The entries `1..=max` of the table `name` the environment names, in their numbers' order.
+fn env_entries(
+    env: &impl Fn(&str) -> Option<String>,
+    name: &str,
+    keys: &[&str],
+    max: usize,
+) -> Vec<toml::Table> {
+    (1..=max)
+        .map(|n| {
+            let mut table = toml::Table::new();
+            for key in keys {
+                let Some(text) = env(&crate::config::variable(&format!("{name}.{n}.{key}"))) else {
+                    continue;
+                };
+                let value = if *key == "scopes" {
+                    toml::Value::Array(
+                        text.split(',')
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(|s| toml::Value::String(s.to_owned()))
+                            .collect(),
+                    )
+                } else {
+                    toml::Value::String(text)
+                };
+                table.insert((*key).to_owned(), value);
+            }
+            table
+        })
+        .filter(|table| !table.is_empty())
+        .collect()
+}
+
+/// Refuses an environment variable that looks like a trust root but is none: a name that begins
+/// `CURVYO_SYNC_OIDC_` or `CURVYO_SYNC_ADMIN_` must be `<prefix><n>_<KEY>` with `n` from 1 to
+/// 16 (providers) or 64 (admins), written without a leading zero, and `KEY` one of the table's
+/// keys in capitals. A misspelt key or a number out of range would otherwise drop a provider or
+/// an admin without a word (architect's condition on the environment trust roots, 2026-12-24).
+///
+/// # Errors
+/// [`ConfigError::UnknownKey`] with the variable's name (a name is not a secret).
+pub fn check_trust_root_variables<'a>(
+    names: impl IntoIterator<Item = &'a str>,
+) -> Result<(), ConfigError> {
+    for name in names {
+        for (prefix, keys, max) in [
+            ("CURVYO_SYNC_OIDC_", OIDC_KEYS, PROVIDERS_MAX),
+            ("CURVYO_SYNC_ADMIN_", ADMIN_KEYS, ADMINS_MAX),
+        ] {
+            let Some(rest) = name.strip_prefix(prefix) else {
+                continue;
+            };
+            let known = rest.split_once('_').is_some_and(|(n, key)| {
+                let number =
+                    !n.starts_with('0') && n.parse::<usize>().is_ok_and(|n| (1..=max).contains(&n));
+                number && keys.iter().any(|k| k.to_ascii_uppercase() == key)
+            });
+            if !known {
+                return Err(ConfigError::UnknownKey(name.to_owned()));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn fail<T>(message: String) -> Result<T, ConfigError> {

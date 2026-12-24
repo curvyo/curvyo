@@ -13,6 +13,11 @@ autotests = false
 name = "all"
 path = "tests/all.rs"
 
+# The tests that measure (`docs/guides/test-suite.md`): nightly only, by the binary's name.
+[[test]]
+name = "budget"
+path = "tests/budget.rs"
+
 [lints]
 workspace = true
 

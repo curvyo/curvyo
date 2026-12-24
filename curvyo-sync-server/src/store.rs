@@ -55,6 +55,18 @@ pub enum StoreError {
     Missing(StoredRead),
 }
 
+impl StoreError {
+    /// What failed, without the path: a path can hold a room id, which the log names at `debug`
+    /// only (yccg-cloud criterion 99).
+    pub(crate) fn cause(&self) -> String {
+        match self {
+            Self::Io { action, source, .. } => format!("{action}: {source}"),
+            Self::Damaged(_) => "a stored file is damaged".to_owned(),
+            Self::Missing(_) => "a stored envelope is missing".to_owned(),
+        }
+    }
+}
+
 pub(crate) fn io_err(
     action: &'static str,
     path: &Path,
@@ -73,6 +85,8 @@ pub struct Store {
     rooms: BTreeMap<RoomId, RoomFiles>,
     /// The ids of the tombstones found at the start.
     tombstones: Vec<RoomId>,
+    /// The rooms whose unfinished writes the startup scan cut off (criterion 102).
+    cut_rooms: usize,
 }
 
 impl Store {
@@ -89,6 +103,7 @@ impl Store {
             root: root.to_owned(),
             rooms: BTreeMap::new(),
             tombstones: finish_deletions(root)?,
+            cut_rooms: 0,
         };
         let mut found = Vec::new();
         for item in fs::read_dir(root).map_err(io_err("read", root))? {
@@ -100,7 +115,9 @@ impl Store {
             if !path.is_dir() {
                 continue;
             }
-            if let Some((index, files)) = crate::room_scan::scan_room(&path, id)? {
+            let scanned = crate::room_scan::scan_room(&path, id)?;
+            store.cut_rooms += usize::from(scanned.cut);
+            if let Some((index, files)) = scanned.found {
                 store.rooms.insert(id, files);
                 found.push(index);
             }
@@ -247,6 +264,17 @@ impl Store {
     #[must_use]
     pub(crate) fn root(&self) -> &Path {
         &self.root
+    }
+
+    /// How many rooms the startup scan cut an unfinished write off (criterion 102).
+    #[must_use]
+    pub fn cut_rooms(&self) -> usize {
+        self.cut_rooms
+    }
+
+    /// The good lengths of a room's `keyring.log` and `log`: what a backup's cut copies of them.
+    pub(crate) fn good_lengths(&self, room: RoomId) -> Option<(u64, u64)> {
+        self.rooms.get(&room).map(|f| (f.keyring_len, f.log_len))
     }
 
     /// When a room's files last changed, in Unix seconds; `None` for a room without files.

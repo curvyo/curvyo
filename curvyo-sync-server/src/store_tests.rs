@@ -179,13 +179,15 @@ fn a_cut_short_end_is_dropped_and_truncated() {
     let mut ring = good_keyring.clone();
     ring.extend_from_slice(&[70, 0, 0, 0, 1, 2]);
     fs::write(room.join(KEYRING), ring).unwrap();
-    let (_, rooms) = reopen(dir.path());
+    let (cut, rooms) = reopen(dir.path());
+    assert_eq!(cut.cut_rooms(), 1, "criterion 102: the start says it cut");
     assert_eq!(rooms[0].records.len(), 1);
     assert_eq!(rooms[0].keyring.len(), 1);
     assert_eq!(fs::read(room.join(LOG)).unwrap(), good_log);
     assert_eq!(fs::read(room.join(KEYRING)).unwrap(), good_keyring);
-    // Appending after the repair continues a well-formed log.
+    // Appending after the repair continues a well-formed log; nothing is cut any more.
     let (mut store, _) = Store::open(dir.path()).unwrap();
+    assert_eq!(store.cut_rooms(), 0);
     store.apply(&record(2, RecordKind::Update, 4)).unwrap();
     assert_eq!(reopen(dir.path()).1[0].records.len(), 2);
 }

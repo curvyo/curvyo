@@ -130,7 +130,10 @@ fn assert_no_plaintext(data: &Path, log: &Captured, plain: &[&[u8]]) {
 fn assert_lifecycle_log_only(log: &Captured, listening: &str) {
     let log_text = String::from_utf8(log.bytes()).unwrap();
     for line in log_text.lines() {
-        let message = line.strip_prefix("curvyo-sync-server: ").unwrap();
+        let message = line
+            .split_once(" msg=")
+            .map(|(_, m)| m.trim_matches('"'))
+            .unwrap();
         assert!(
             message == listening
                 || message.starts_with("version ")

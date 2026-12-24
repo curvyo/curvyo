@@ -215,6 +215,7 @@ fn replies_are_the_adrs_lines() {
         last_activity: 1_800_000_000,
         account: Some(HEX.to_owned()),
         group: true,
+        connector: None,
     }]);
     assert_eq!(
         rooms.to_line(),
@@ -329,6 +330,7 @@ fn replies_survive_their_own_line() {
                 online: 4,
                 also_used_by: vec!["ben".to_owned()],
                 without_account: 2,
+                connector: None,
             }],
         },
         Reply::Enabled {
@@ -444,6 +446,7 @@ mod pages {
             last_activity: activity,
             account: Some("f".repeat(32)),
             group: false,
+            connector: Some(ConnectorSeen::OnlineSince(u64::MAX)),
         }
     }
 

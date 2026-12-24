@@ -207,11 +207,15 @@ impl Cloud {
 
     /// Waits until the start has said for every provider whether it could read it.
     async fn wait_for_discovery(&self) {
-        if !self.discovers {
+        let text = std::fs::read_to_string(&self.config).unwrap();
+        // Below `info` the provider lines are not written (criterion 99).
+        let quiet = ["error", "warn"]
+            .iter()
+            .any(|level| text.contains(&format!("log_level = \"{level}\"")));
+        if !self.discovers || quiet {
             return;
         }
-        let ids: Vec<String> = std::fs::read_to_string(&self.config)
-            .unwrap()
+        let ids: Vec<String> = text
             .lines()
             .filter_map(|l| l.strip_prefix("id = \""))
             .map(|l| l.trim_end_matches('"').to_owned())

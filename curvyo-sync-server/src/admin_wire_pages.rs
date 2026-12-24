@@ -24,8 +24,8 @@ pub(crate) const ROOMS_PAGE: usize = 1_000;
 /// The most bytes one `accounts` row takes as JSON: 32 + 32 + a 255-byte name that is all
 /// escapes at worst + two days + five numbers + the keys, rounded up.
 pub(crate) const ACCOUNT_ROW_MAX: usize = 1_024;
-/// The most bytes one `rooms` row takes as JSON.
-pub(crate) const ROOM_ROW_MAX: usize = 256;
+/// The most bytes one `rooms` row takes as JSON (with a connector's `online_since`).
+pub(crate) const ROOM_ROW_MAX: usize = 320;
 /// The envelope of a page (`{"ok":true,"accounts":[` and the end) with room to spare.
 pub(crate) const REPLY_FRAME: usize = 4_096;
 

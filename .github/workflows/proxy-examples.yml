@@ -26,6 +26,8 @@ on:
       - ".github/workflows/proxy-examples.yml"
       - "curvyo-sync-server/tests/proxy/**"
       - "curvyo-sync-server/tests/proxy_harness.rs"
+      - "curvyo-sync-server/Dockerfile"
+      - "scripts/cloud-image-context.sh"
 
 env:
   CARGO_TERM_COLOR: always
@@ -142,13 +144,48 @@ jobs:
       - name: Tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends socat
 
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+
+      # The release image's Dockerfile over an amd64 context built with musl-tools (the release
+      # job builds both architectures with zigbuild); a stand-in web app.
       - name: The image, with a stand-in web app
         run: |
+          sudo apt-get install -y --no-install-recommends musl-tools
           mkdir -p frontend/dist
           version=$(sed -nE 's/^version = "(.*)"/\1/p' curvyo-sync-server/Cargo.toml | head -1)
           echo "$version" > frontend/dist/version.txt
           echo '<!doctype html><title>Curvyo</title>' > frontend/dist/index.html
-          docker build -f curvyo-sync-server/Dockerfile -t curvyo-sync-server:local .
+          CLOUD_IMAGE_CARGO="cargo build" scripts/cloud-image-context.sh amd64
+          docker build -f curvyo-sync-server/Dockerfile -t curvyo-sync-server:local target/cloud-image
+
+      # Criterion 96 (ii), adrs.md §e.1: a read-only root with a `/data` volume, no write outside
+      # `/data`, user 65532 and the health check in the image, "healthy", then "unhealthy" once
+      # `/data` cannot be written.
+      - name: The image runs read-only as 65532 and reports its health
+        run: |
+          set -euo pipefail
+          test "$(docker inspect -f '{{.Config.User}}' curvyo-sync-server:local)" = "65532:65532"
+          docker inspect -f '{{json .Config.Healthcheck.Test}}' curvyo-sync-server:local \
+            | grep -F '"/curvyo-sync-server","healthcheck"'
+          docker volume create smoke-data
+          docker run -d --name smoke --read-only -v smoke-data:/data \
+            --health-interval 1s --health-start-period 1s --health-retries 2 curvyo-sync-server:local
+          state() { docker inspect -f '{{.State.Health.Status}}' smoke; }
+          for _ in $(seq 1 30); do [ "$(state)" = healthy ] && break; sleep 1; done
+          test "$(state)" = healthy
+          # A write outside /data fails: pointed at a directory on the read-only root, the
+          # server cannot create it and does not start (the image has no shell to try anything).
+          if docker run --rm --read-only -e CURVYO_SYNC_DATA=/srv/elsewhere curvyo-sync-server:local; then
+            echo "the server wrote outside /data" >&2; exit 1
+          fi
+          docker run --rm --volumes-from smoke --user 0 busybox:1.37 sh -c 'chmod 0500 /data && chown 0:0 /data'
+          for _ in $(seq 1 30); do [ "$(state)" = unhealthy ] && break; sleep 1; done
+          test "$(state)" = unhealthy
+          docker logs smoke
+          docker rm -f smoke
+          docker volume rm smoke-data
 
       - name: A kind cluster with ingress-nginx and cert-manager
         run: |
@@ -228,3 +265,61 @@ jobs:
         run: |
           kubectl -n curvyo describe pods || true
           kubectl -n curvyo logs deployment/curvyo-cloud --all-containers || true
+
+  # The compose example (criterion 97, adrs.md §e.2) with the image built here under its published
+  # name: Caddy in the server's namespace with its own CA for cloud.test, the healthcheck inside
+  # the container, then the harness through Caddy (the forwarded address check runs with the host
+  # proxies: Docker's published port hides the client address).
+  compose:
+    name: compose with Caddy
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest,cargo-deny
+
+      - name: Tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends socat musl-tools
+
+      - name: The image under its published name, with a stand-in web app
+        run: |
+          mkdir -p frontend/dist
+          version=$(sed -nE 's/^version = "(.*)"/\1/p' curvyo-sync-server/Cargo.toml | head -1)
+          echo "$version" > frontend/dist/version.txt
+          echo '<!doctype html><title>Curvyo</title>' > frontend/dist/index.html
+          CLOUD_IMAGE_CARGO="cargo build" scripts/cloud-image-context.sh amd64
+          docker build -f curvyo-sync-server/Dockerfile -t "ghcr.io/curvyo/curvyo-sync-server:$(echo "$version" | cut -d. -f1-2)" target/cloud-image
+
+      - name: Start the example for cloud.test
+        run: |
+          set -euo pipefail
+          cp -r docs/guides/proxy-examples "$RUNNER_TEMP/examples"
+          cd "$RUNNER_TEMP/examples"
+          sed -i 's#cloud.lan#cloud.test#g' compose/caddy.yaml caddy/Caddyfile
+          echo "not-used" > compose/oidc-client-secret
+          chmod 600 compose/oidc-client-secret
+          docker compose -f compose/caddy.yaml up -d
+          for _ in $(seq 1 30); do docker compose -f compose/caddy.yaml exec -T cloud /curvyo-sync-server healthcheck && break; sleep 1; done
+          docker compose -f compose/caddy.yaml exec -T cloud /curvyo-sync-server healthcheck
+
+      - name: TLS bridges to Caddy
+        run: |
+          for pair in 18442:127.0.0.2 18443:127.0.0.3; do
+            port=${pair%%:*}; source=${pair#*:}
+            nohup socat TCP-LISTEN:$port,bind=127.0.0.1,fork,reuseaddr \
+              OPENSSL:127.0.0.1:443,verify=0,snihost=cloud.test,bind=$source > "$RUNNER_TEMP/socat-$port.log" 2>&1 &
+          done
+          sleep 1
+
+      - name: The harness through the compose example
+        # `-p` for the same reason as in the host job.
+        run: cargo nextest run -p curvyo-sync-server --profile nightly -E 'test(/^proxy_harness::real_proxy_/) & not test(/forwards_the_client_address/)' --test-threads 1 --no-fail-fast --no-capture
+
+      - name: Logs
+        if: always()
+        run: docker compose -f "$RUNNER_TEMP/examples/compose/caddy.yaml" logs || true

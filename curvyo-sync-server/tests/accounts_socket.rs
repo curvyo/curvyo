@@ -258,7 +258,9 @@ async fn no_admin_named_is_printed_at_start() {
     let cloud = Cloud::new(&format!("{HTTPS}{PROVIDER}"));
     let log = Captured::default();
     let server = cloud.start(&log).await;
-    assert!(started(&log).contains("curvyo-sync-server: no admin named: nobody is admin; name one in an [[admin]] entry and restart"));
+    assert!(started(&log).contains(
+        "msg=\"no admin named: nobody is admin; name one in an [[admin]] entry and restart"
+    ));
     server.shutdown().await.unwrap();
     let named = Cloud::new(&format!("{HTTPS}{PROVIDER}{ADMIN}"));
     let log = Captured::default();

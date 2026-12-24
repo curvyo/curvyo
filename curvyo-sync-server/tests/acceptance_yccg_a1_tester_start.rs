@@ -65,7 +65,8 @@ impl Proc {
         let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             let found = text(&self.out).lines().find_map(|l| {
-                l.strip_prefix("curvyo-sync-server: listening on ")
+                l.split_once(" event=listening address=")
+                    .map(|(_, r)| r.split(' ').next().unwrap_or(r))
                     .map(str::to_owned)
             });
             if let Some(addr) = found {
@@ -318,8 +319,8 @@ fn c14_fixture_opens_as_is_and_every_room_file_stays_byte_identical() {
         .expect("criterion 14: the marker is written");
     let marker = String::from_utf8(marker).unwrap();
     assert!(
-        marker.lines().any(|l| l.trim() == "format = 4"),
-        "criterion 14: the marker says {marker:?}, not format 4 (plan task B1.0 raised it)"
+        marker.lines().any(|l| l.trim() == "format = 5"),
+        "criterion 14: the marker says {marker:?}, not format 5 (plan task B1.0 raised it, D2a.4 again)"
     );
 }
 
@@ -327,7 +328,7 @@ fn c14_fixture_opens_as_is_and_every_room_file_stays_byte_identical() {
 /// opened, nothing is rewritten and the marker keeps its text.
 #[test]
 fn c14_newer_format_is_refused_and_nothing_changes() {
-    for newer in ["format = 5\n", "format = 99\n"] {
+    for newer in ["format = 6\n", "format = 99\n"] {
         let (_root, data) = fixture_copy();
         std::fs::write(data.join("curvyo-data.toml"), newer).unwrap();
         let before = tree(&data);
@@ -624,11 +625,12 @@ fn c1_http_public_url_is_refused_for_a_non_loopback_host_only() {
 
 /// Fix round (2026-12-11): `name`, `web`, `log_level` and `discovery` are not settings yet and are
 /// refused in the configuration file as unknown keys, each by its name.
-/// (a2: `name` and `web` became settings; a3: `discovery` did; mechanical edits by the implementer.)
+/// (a2: `name` and `web` became settings; a3: `discovery` did; e1: `log_level` did, and an unknown
+/// level is refused naming the key, criterion 99; mechanical edits by the implementer.)
 #[test]
 #[allow(clippy::single_element_loop)]
 fn c100_settings_without_a_feature_are_refused_as_unknown_keys() {
-    for line in ["log_level = \"info\""] {
+    for line in ["log_level = \"verbose\""] {
         let key = line.split(' ').next().unwrap();
         let config_dir = tempfile::tempdir().unwrap();
         let config = config_dir.path().join("sync.toml");

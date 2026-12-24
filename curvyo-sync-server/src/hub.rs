@@ -12,12 +12,13 @@
 //! (`hub_links.rs`); the connection stays fresh and its next message routes as usual.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use curvyo_account_core::{AccountId, Secret, Tickets, TokenHash};
 use curvyo_crypto_core::BackupId;
 use curvyo_sync_core::{
-    Backups, Bytes, ClientFrame, ConnectionId, Gate, Owner, PairSlots, Quotas, Relay, RelayOutput,
-    RoomId, RoomLink, Source, StoreOp,
+    Backups, Bytes, ClientFrame, ConnectionId, Gate, Owner, PairSlots, Quotas, Relay, RelayFrame,
+    RelayOutput, RoomId, RoomLink, Source, StoreOp,
 };
 
 /// The time between two `Tick`s.
@@ -27,8 +28,9 @@ use tokio::sync::{OwnedSemaphorePermit, oneshot};
 use crate::admin_wire::{Reply, Request};
 use crate::admin_wire_accounts::RoomCounts;
 use crate::clock;
-use crate::log::Log;
+use crate::log::{Level, Log};
 use crate::login_gate::owner_of;
+use crate::metrics::{Counters, Gauges};
 use crate::outbox::{Outbox, OutboxError, Queue};
 use crate::store::{Store, StoreError};
 
@@ -68,6 +70,14 @@ pub(crate) enum ToHub {
         request: Request,
         /// Where the answer goes.
         reply: oneshot::Sender<Reply>,
+    },
+    /// The operator's `admin backup` (`admin_backup.rs`): the cut, taken between two messages of
+    /// the relay, or why none was taken.
+    BackupCut {
+        /// The directory the copy goes to.
+        target: std::path::PathBuf,
+        /// Where the cut goes.
+        reply: oneshot::Sender<Result<crate::data_backup::Cut, crate::data_backup::BackupError>>,
     },
     /// The accounts task wrote a changed quota: the relay takes it, then `done` is answered, so
     /// the admin's answer says the quota is in force.
@@ -147,6 +157,11 @@ pub(crate) enum ToHub {
         /// The answer.
         reply: oneshot::Sender<BTreeMap<AccountId, (u64, u64)>>,
     },
+    /// A metrics scrape's gauges (criterion 98).
+    Metrics {
+        /// The answer.
+        reply: oneshot::Sender<Gauges>,
+    },
     /// A second passed: pairing slots whose lifetime ended are refused as expired, and
     /// connections not admitted in time are closed.
     Tick,
@@ -186,6 +201,7 @@ pub(crate) struct Hub {
     pairs: BTreeSet<ConnectionId>,
     /// Backup connections.
     backup_connections: BTreeSet<ConnectionId>,
+    counters: Arc<Counters>,
     log: Log,
 }
 
@@ -218,7 +234,29 @@ impl Hub {
             fresh: BTreeSet::new(),
             pairs: BTreeSet::new(),
             backup_connections: BTreeSet::new(),
+            counters: Arc::default(),
             log,
+        }
+    }
+
+    /// The counters the hub adds to, shared with the metrics endpoint.
+    pub(crate) fn counters(&self) -> Arc<Counters> {
+        Arc::clone(&self.counters)
+    }
+
+    /// What a scrape reports of the hub's state now.
+    fn gauges(&self) -> Gauges {
+        let count = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
+        let special = self.pairs.len() + self.backup_connections.len();
+        Gauges {
+            connections: [
+                count(self.connections.len().saturating_sub(special)),
+                count(self.pairs.len()),
+                count(self.backup_connections.len()),
+                count(self.relay.open_channels()),
+            ],
+            rooms: count(self.relay.room_ids().len()),
+            stored_bytes: self.relay.stored_bytes().0,
         }
     }
 
@@ -272,6 +310,9 @@ impl Hub {
                 // A closed reply channel is a command that gave up; the change stands.
                 let _ = reply.send(self.admin(request)?);
             }
+            ToHub::BackupCut { target, reply } => {
+                let _ = reply.send(self.backup_cut(&target));
+            }
             ToHub::SetQuotas { quotas, done } => {
                 self.relay.set_quotas(quotas);
                 let _ = done.send(());
@@ -305,6 +346,9 @@ impl Hub {
             ToHub::OldSpace(ask) => self.old_space(ask),
             ToHub::AccountTotals { reply } => {
                 let _ = reply.send(self.account_totals());
+            }
+            ToHub::Metrics { reply } => {
+                let _ = reply.send(self.gauges());
             }
             ToHub::Tick => {
                 if !self.tickets.is_empty() {
@@ -402,6 +446,7 @@ impl Hub {
     /// a read joins the connection's backlog behind the frames before it.
     fn carry_out(&mut self, out: Vec<RelayOutput>) -> Result<(), HubError> {
         let mut closing = Vec::new();
+        let mut overflowing = Vec::new();
         let mut outputs = out.into_iter();
         while let Some(output) = outputs.next() {
             match output {
@@ -430,10 +475,20 @@ impl Hub {
                     }
                 }
                 RelayOutput::Send { connection, frame } => {
+                    self.counters.sent(&frame);
+                    // A channel's message that does not fit the outbox ends that channel `rate`
+                    // at both sides, never the connection (yccg-cloud adrs.md §d.2.1).
+                    let channel = match &frame {
+                        RelayFrame::ChannelData { channel, .. } => Some(*channel),
+                        _ => None,
+                    };
                     if let Some(outbox) = self.connections.get_mut(&connection)
                         && outbox.frame(frame.encode()).is_err()
                     {
-                        closing.push((connection, true));
+                        match channel {
+                            Some(channel) => overflowing.push((connection, channel)),
+                            None => closing.push((connection, true)),
+                        }
                     }
                 }
                 RelayOutput::Close { connection } => {
@@ -442,6 +497,10 @@ impl Hub {
                     }
                 }
             }
+        }
+        for (connection, channel) in overflowing {
+            let ends = self.relay.channel_overflow(connection, channel);
+            self.carry_out(ends)?;
         }
         for (connection, overflow) in closing {
             self.overloaded(connection, overflow)?;
@@ -456,10 +515,23 @@ impl Hub {
             return self.write_links();
         }
         if let StoreOp::Delete { room } = op {
+            let room_word = crate::store::room_hex(*room);
+            self.log
+                .event(Level::Debug, "room-deleted", &[("room", &room_word[..8])]);
             if let Some(error) = self.store.delete_room(*room)? {
-                self.log.line(&format!(
-                    "a deleted room's directory could not be removed, the next start removes it: {error}"
-                ));
+                self.log.warn(
+                    "room-remove-failed",
+                    &format!(
+                        "a deleted room's directory could not be removed, the next start removes \
+                         it: {}",
+                        error.cause()
+                    ),
+                );
+                self.log.event(
+                    Level::Debug,
+                    "room-remove-failed",
+                    &[("detail", &error.to_string())],
+                );
             }
             return Ok(());
         }
@@ -476,7 +548,15 @@ impl Hub {
         op: &StoreOp,
         error: &StoreError,
     ) -> Result<Vec<RelayOutput>, HubError> {
-        self.log.line(&format!("a store write failed: {error}"));
+        self.log.error(
+            "store-write-failed",
+            &format!("a store write failed: {}", error.cause()),
+        );
+        self.log.event(
+            Level::Debug,
+            "store-write-failed",
+            &[("detail", &error.to_string())],
+        );
         if matches!(op, StoreOp::BackupLinks) {
             // The backup links go back to what the file holds; the connection is closed without
             // its answer, so the client reads a failure and tries again.

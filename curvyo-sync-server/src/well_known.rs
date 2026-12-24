@@ -69,12 +69,12 @@ mod tests {
     fn the_body_is_the_golden_document() {
         assert_eq!(
             body("Workshop", None, Login::Off),
-            "{\"name\":\"Workshop\",\"protocols\":[1,5],\"login\":\"off\"}"
+            "{\"name\":\"Workshop\",\"protocols\":[1,6],\"login\":\"off\"}"
         );
         let url: PublicUrl = "https://cloud.lan".parse().unwrap();
         assert_eq!(
             body("Workshop", Some(&url), Login::Off),
-            "{\"name\":\"Workshop\",\"protocols\":[1,5],\"login\":\"off\",\
+            "{\"name\":\"Workshop\",\"protocols\":[1,6],\"login\":\"off\",\
              \"public_url\":\"https://cloud.lan\"}"
         );
     }
@@ -84,7 +84,7 @@ mod tests {
     fn the_login_is_the_one_in_force() {
         assert_eq!(
             body("Workshop", None, Login::Optional),
-            "{\"name\":\"Workshop\",\"protocols\":[1,5],\"login\":\"optional\"}"
+            "{\"name\":\"Workshop\",\"protocols\":[1,6],\"login\":\"optional\"}"
         );
     }
 
@@ -92,7 +92,7 @@ mod tests {
     fn a_name_is_escaped() {
         assert_eq!(
             body("a\"b\\c\u{1}", None, Login::Off),
-            "{\"name\":\"a\\\"b\\\\c\\u0001\",\"protocols\":[1,5],\"login\":\"off\"}"
+            "{\"name\":\"a\\\"b\\\\c\\u0001\",\"protocols\":[1,6],\"login\":\"off\"}"
         );
     }
 

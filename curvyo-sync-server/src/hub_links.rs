@@ -72,6 +72,8 @@ pub(crate) struct RoomView {
     pub(crate) sharing: Vec<AccountId>,
     /// The members of its keyring that no linked device group room lists.
     pub(crate) without_account: u64,
+    /// A connector's room: online since when, or offline; none for any other room.
+    pub(crate) connector: Option<crate::admin_wire::ConnectorSeen>,
 }
 
 impl Hub {
@@ -230,6 +232,9 @@ impl Hub {
                         .iter()
                         .filter(|member| !in_a_group.contains(member))
                         .count() as u64,
+                    connector: crate::admin_wire::ConnectorSeen::of(
+                        self.relay.connector_presence(&room),
+                    ),
                 })
             })
             .collect();
@@ -244,7 +249,9 @@ impl Hub {
         let current = self.relay.links().clone();
         let current_backups = self.backups.links().clone();
         let data = self.store.root().to_owned();
-        let same = |a: &RoomLink, b: &RoomLink| a.owner == b.owner && a.group == b.group;
+        let same = |a: &RoomLink, b: &RoomLink| {
+            a.owner == b.owner && a.group == b.group && a.machine == b.machine
+        };
         for (room, link) in &current {
             if !self.written_links.get(room).is_some_and(|w| same(w, link)) {
                 audit_link(&data, *room, *link)?;
@@ -280,8 +287,15 @@ impl Hub {
             .count() as u64;
         for op in ops {
             if let Err(error) = self.apply_store(op) {
-                self.log
-                    .line(&format!("a deleted backup could not be removed: {error}"));
+                self.log.error(
+                    "backup-remove-failed",
+                    &format!("a deleted backup could not be removed: {}", error.cause()),
+                );
+                self.log.event(
+                    crate::log::Level::Debug,
+                    "backup-remove-failed",
+                    &[("detail", &error.to_string())],
+                );
                 self.reload_backups();
                 return None;
             }
@@ -332,6 +346,8 @@ pub(crate) fn links_file_of(relay: &Relay, backups: &Backups) -> LinksFile {
 fn kind_of(link: RoomLink) -> LinkKind {
     if link.group {
         LinkKind::Group
+    } else if link.machine {
+        LinkKind::Machine
     } else {
         LinkKind::Room
     }

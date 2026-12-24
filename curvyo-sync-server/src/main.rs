@@ -15,6 +15,15 @@ const SHUTDOWN_LIMIT: Duration = Duration::from_secs(8);
 
 fn main() -> anyhow::Result<()> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let names: Vec<String> = std::env::vars_os()
+        .filter_map(|(name, _)| name.into_string().ok())
+        .collect();
+    if let Err(e) = curvyo_sync_server::check_trust_root_variables(names.iter().map(String::as_str))
+    {
+        // A misspelt trust root stops the start like an unknown file key.
+        eprintln!("curvyo-sync-server: {e}\n{}", curvyo_sync_server::USAGE);
+        std::process::exit(2);
+    }
     #[cfg(unix)]
     if args.first().is_some_and(|first| first == "admin") {
         // The operator's command line: blocking, one request, no runtime.
@@ -25,6 +34,10 @@ fn main() -> anyhow::Result<()> {
             &mut std::io::stderr(),
         );
         std::process::exit(code);
+    }
+    if args.as_slice() == ["--help"] {
+        print!("{}", curvyo_sync_server::help());
+        return Ok(());
     }
     let check = args.first().is_some_and(|first| first == "healthcheck");
     if check {
@@ -54,7 +67,7 @@ fn main() -> anyhow::Result<()> {
 }
 
 async fn run(config: Config) -> anyhow::Result<()> {
-    let log = Log::stdout();
+    let log = Log::stdout().at(config.log_level);
     let stop = stop_signal()?;
     let server = Server::start(&config, log.clone()).await?;
     tokio::select! {
@@ -62,7 +75,7 @@ async fn run(config: Config) -> anyhow::Result<()> {
         () = server.failed() => {}
     }
     let Ok(result) = tokio::time::timeout(SHUTDOWN_LIMIT, server.shutdown()).await else {
-        log.line("shutdown took too long; exiting");
+        log.error("shutdown-timeout", "shutdown took too long; exiting");
         return Ok(());
     };
     Ok(result?)

@@ -10,14 +10,16 @@ use crate::store::{TEMP_SUFFIX, io_err, replace, room_from_hex};
 
 /// The marker file: `format = <n>`.
 pub const MARKER: &str = "curvyo-data.toml";
-/// The format this binary reads and writes: 4 (ADR rz9m decision 1 and notes 2026-12-13,
-/// 2026-12-14 and 2026-12-22). Format 1 is the relay's layout before the cloud and the first
+/// The format this binary reads and writes: 5 (ADR rz9m decision 1 and notes 2026-12-13,
+/// 2026-12-14, 2026-12-22 and 2026-12-23). Format 1 is the relay's layout before the cloud and the first
 /// cloud slices; 2 declares `tombstones/` and `accounts/accounts.json` (the instance settings); 3
 /// declares the accounts inside that file, `accounts/sessions.json` and `accounts/audit.log`, the
 /// directory `accounts/` with mode `0700` and the three files with mode `0600`; 4 declares the
-/// log record kinds 2 and 3 (tagged) and a room's `snapshots/`, `staged/` and `blobs/`. Each is
-/// created at its first write.
-pub const DATA_FORMAT: u32 = 4;
+/// log record kinds 2 and 3 (tagged) and a room's `snapshots/`, `staged/` and `blobs/`; 5 declares
+/// the link kind `machine` and `accounts/links.json` format 2 (yccg-cloud adrs.md §d.2.1), so a
+/// format 4 binary never reads a links file it would call damaged. Each is created at its first
+/// write.
+pub const DATA_FORMAT: u32 = 5;
 /// The lock file; the lock is held while the server runs.
 pub const LOCK: &str = "lock";
 
@@ -29,9 +31,9 @@ pub enum Opened {
     /// Rooms or backups of a relay from before the marker: opened as is, the marker and the lock
     /// file added and nothing else written (criterion 14).
     AsIs,
-    /// Marked format 1, 2 or 3: migrated to 4 under the lock. The migration rewrites, copies and
-    /// adds nothing; it writes the marker, and only it (ADR rz9m notes 2026-12-14 and
-    /// 2026-12-22). One write serves 1, 2 and 3, because the steps between write nothing else.
+    /// Marked format 1 to 4: migrated to 5 under the lock. The migration rewrites, copies and adds
+    /// nothing; it writes the marker, and only it (ADR rz9m notes 2026-12-14, 2026-12-22 and
+    /// 2026-12-23). One write serves 1 to 4, because the steps between write nothing else.
     Migrated {
         /// The format the marker named.
         from: u32,
@@ -55,6 +57,9 @@ pub enum DataDirError {
     /// The marker is not `format = <n>` with `n` from 1.
     #[error("{0} is damaged")]
     BadMarker(PathBuf),
+    /// A backup that did not finish: `backup-unfinished` and no marker (criterion 101).
+    #[error("this directory is an unfinished backup, not a data directory; take the backup again")]
+    UnfinishedBackup,
 }
 
 /// The opened directory; the lock is released when it is dropped.
@@ -66,8 +71,9 @@ pub struct DataDir {
 }
 
 impl DataDir {
-    /// Creates the directory if missing, refuses a newer format before writing anything, takes
-    /// its lock, removes a marker left half-written, reads or writes the marker.
+    /// Creates the directory if missing, refuses a newer format and an unfinished backup before
+    /// writing anything, takes its lock, removes a marker left half-written and what a backup
+    /// left behind, reads or writes the marker.
     ///
     /// # Errors
     /// See [`DataDirError`].
@@ -78,6 +84,9 @@ impl DataDir {
             && format > DATA_FORMAT
         {
             return Err(DataDirError::Newer(format));
+        }
+        if read_marker(root)?.is_none() && root.join(crate::data_backup::UNFINISHED).exists() {
+            return Err(DataDirError::UnfinishedBackup);
         }
         let path = root.join(LOCK);
         let lock = OpenOptions::new()
@@ -95,9 +104,15 @@ impl DataDir {
         if leftover.exists() {
             fs::remove_file(&leftover).map_err(io_err("remove", &leftover))?;
         }
+        // A backup's flag beside its marker: the copy finished but for removing the flag.
+        let unfinished = root.join(crate::data_backup::UNFINISHED);
+        if unfinished.exists() {
+            fs::remove_file(&unfinished).map_err(io_err("remove", &unfinished))?;
+        }
+        crate::data_backup::remove_leftover_cuts(root).map_err(io_err("remove", root))?;
         let opened = match read_marker(root)? {
             Some(format) if format > DATA_FORMAT => return Err(DataDirError::Newer(format)),
-            Some(from @ (1..=3)) => {
+            Some(from @ (1..=4)) => {
                 replace(root, MARKER, format!("format = {DATA_FORMAT}\n").as_bytes())?;
                 Opened::Migrated { from }
             }
@@ -160,7 +175,7 @@ mod tests {
         let data = DataDir::open(&dir.path().join("data")).unwrap();
         assert_eq!(data.opened, Opened::New);
         let marker = fs::read_to_string(dir.path().join("data").join(MARKER)).unwrap();
-        assert_eq!(marker, "format = 4\n");
+        assert_eq!(marker, "format = 5\n");
         drop(data);
         assert_eq!(
             DataDir::open(&dir.path().join("data")).unwrap().opened,
@@ -185,19 +200,38 @@ mod tests {
         );
     }
 
+    /// Criterion 101: an interrupted backup (its flag and no marker) is refused and nothing is
+    /// written; the flag beside a marker is removed.
+    #[test]
+    fn an_unfinished_backup_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("ab".repeat(16))).unwrap();
+        fs::write(dir.path().join(crate::data_backup::UNFINISHED), "").unwrap();
+        assert!(matches!(
+            DataDir::open(dir.path()),
+            Err(DataDirError::UnfinishedBackup)
+        ));
+        assert!(!dir.path().join(LOCK).exists() && !dir.path().join(MARKER).exists());
+        fs::write(dir.path().join(MARKER), "format = 5\n").unwrap();
+        fs::create_dir(dir.path().join("backup-cut.3")).unwrap();
+        assert_eq!(DataDir::open(dir.path()).unwrap().opened, Opened::Current);
+        assert!(!dir.path().join(crate::data_backup::UNFINISHED).exists());
+        assert!(!dir.path().join("backup-cut.3").exists());
+    }
+
     /// ADR rz9m decision 1: a newer format is refused and nothing is written.
     #[test]
     fn a_newer_format_is_refused() {
         let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join(MARKER), "format = 5\n").unwrap();
+        fs::write(dir.path().join(MARKER), "format = 6\n").unwrap();
         let error = DataDir::open(dir.path()).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "this data directory was written by a newer Curvyo cloud (format 5)"
+            "this data directory was written by a newer Curvyo cloud (format 6)"
         );
         assert_eq!(
             fs::read_to_string(dir.path().join(MARKER)).unwrap(),
-            "format = 5\n"
+            "format = 6\n"
         );
         assert!(
             !dir.path().join(LOCK).exists(),
@@ -212,12 +246,12 @@ mod tests {
         }
     }
 
-    /// ADR rz9m notes 2026-12-14 and 2026-12-22: formats 1, 2 and 3 migrate to 4 by writing the
-    /// marker, nothing else; the next open finds it current, and nothing is created for the
-    /// files of formats 3 and 4 (each is created at its first write).
+    /// ADR rz9m notes 2026-12-14, 2026-12-22 and 2026-12-23: formats 1 to 4 migrate to 5 by
+    /// writing the marker, nothing else; the next open finds it current, and nothing is created
+    /// for the files of formats 3 to 5 (each is created at its first write).
     #[test]
-    fn formats_1_to_3_are_migrated_by_their_marker_alone() {
-        for from in [1_u32, 2, 3] {
+    fn formats_1_to_4_are_migrated_by_their_marker_alone() {
+        for from in [1_u32, 2, 3, 4] {
             let dir = tempfile::tempdir().unwrap();
             fs::write(dir.path().join(MARKER), format!("format = {from}\n")).unwrap();
             fs::create_dir(dir.path().join("ef".repeat(16))).unwrap();
@@ -226,7 +260,7 @@ mod tests {
             drop(data);
             assert_eq!(
                 fs::read_to_string(dir.path().join(MARKER)).unwrap(),
-                "format = 4\n"
+                "format = 5\n"
             );
             let mut names: Vec<String> = fs::read_dir(dir.path())
                 .unwrap()
@@ -245,10 +279,10 @@ mod tests {
         }
     }
 
-    /// A marker above 4 is refused before anything is written, the lock file included.
+    /// A marker above 5 is refused before anything is written, the lock file included.
     #[test]
-    fn a_marker_above_four_is_refused_before_anything_is_written() {
-        for newer in [5_u32, 99] {
+    fn a_marker_above_five_is_refused_before_anything_is_written() {
+        for newer in [6_u32, 99] {
             let dir = tempfile::tempdir().unwrap();
             fs::write(dir.path().join(MARKER), format!("format = {newer}\n")).unwrap();
             assert!(matches!(

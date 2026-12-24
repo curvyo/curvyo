@@ -19,7 +19,7 @@ use crate::store::read_or_empty;
 use crate::store::{StoreError, TEMP_SUFFIX, io_err, sync_dir};
 
 pub(crate) const SNAPSHOT: &str = "snapshot";
-const STAGING: &str = "snapshot.part";
+pub(crate) const STAGING: &str = "snapshot.part";
 const MAGIC: &[u8; 8] = b"CVYSNAP2";
 
 /// A room's newest snapshot: the sequence it covers and its parts.

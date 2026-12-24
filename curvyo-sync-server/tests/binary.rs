@@ -26,8 +26,11 @@ fn spawn(args: &[&str], env: &[(&str, &str)]) -> (Child, BufReader<ChildStdout>,
     stdout.read_line(&mut line).unwrap();
     let addr = line
         .trim()
-        .strip_prefix("curvyo-sync-server: listening on ")
-        .unwrap_or_else(|| panic!("first line {line:?}"))
+        .split_once(" event=listening address=")
+        .map_or_else(
+            || panic!("first line {line:?}"),
+            |(_, r)| r.split(' ').next().unwrap_or(r),
+        )
         .to_owned();
     (child, stdout, addr)
 }
@@ -249,7 +252,15 @@ fn lan_address() -> Option<std::net::IpAddr> {
 #[test]
 fn no_hop_encrypted_externally_key_exists() {
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let mut files = vec![root.join("../docs/guides/sync-server.md")];
+    let mut files: Vec<_> = [
+        "sync-server",
+        "cloud-operations",
+        "cloud-accounts",
+        "connector",
+    ]
+    .iter()
+    .map(|g| root.join(format!("../docs/guides/{g}.md")))
+    .collect();
     let mut dirs = vec![root.join("src"), root.join("tests")];
     while let Some(dir) = dirs.pop() {
         for item in std::fs::read_dir(dir).unwrap() {
@@ -299,10 +310,10 @@ fn a_listen_address_from_the_settings_file_is_used_as_is() {
     }
     signal(&child, "-TERM");
     assert!(wait_with_limit(&mut child, Duration::from_secs(10)).is_some_and(|s| s.success()));
-    assert!(lines[0].starts_with("curvyo-sync-server: version "));
-    assert_eq!(
-        lines[1],
-        "curvyo-sync-server: No public URL set: login and discovery are off."
+    assert!(lines[0].contains(" level=info event=version "), "{lines:?}");
+    assert!(
+        lines[1].ends_with(" msg=\"No public URL set: login and discovery are off.\""),
+        "{lines:?}"
     );
     let mut rest = String::new();
     stdout.read_to_string(&mut rest).unwrap();

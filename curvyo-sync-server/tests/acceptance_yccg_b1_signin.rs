@@ -625,7 +625,7 @@ async fn thirty_starts_a_minute() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn nothing_secret_is_written_anywhere() {
     let provider = Provider::start().await;
-    let mut who = Who::new("subject-1", "ada");
+    let mut who = Who::new("subject-1", "ada-lovelace");
     who.groups = vec!["curvyo-staff".to_owned()];
     provider.script(move |s| s.who = who);
     let entry = Entry {
@@ -657,7 +657,7 @@ async fn nothing_secret_is_written_anywhere() {
         assert!(!everything.contains(secret.as_str()), "found {secret}");
     }
     for claim in [
-        "ada@example.org",
+        "ada-lovelace@example.org",
         "mallory@example.org",
         "curvyo-staff",
         "stranger-2",
@@ -666,5 +666,5 @@ async fn nothing_secret_is_written_anywhere() {
         assert!(!everything.contains(claim), "found claim {claim}");
     }
     let audit_and_log = format!("{}{}", cloud.audit(), cloud.log_text());
-    assert!(!audit_and_log.contains("subject-1") && !audit_and_log.contains("ada"));
+    assert!(!audit_and_log.contains("subject-1") && !audit_and_log.contains("ada-lovelace"));
 }

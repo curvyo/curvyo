@@ -1,7 +1,9 @@
 # Installers of the desktop app with the connector program inside (crx6 criterion 19, spec 0169
 # plan item 12, ADR 0107 decision 1). Builds on a version tag or by hand and keeps the bundles as
 # workflow artifacts only: no GitHub Release is published, nothing is signed, there are no
-# secrets. Publishing and signing are the customer's decision and are not built.
+# secrets. Publishing and signing are the customer's decision and are not built. The `cloud-image`
+# job at the end is the one exception: it pushes the cloud's container image to ghcr.io with the
+# run's own GITHUB_TOKEN, and only on a tag with no release blocker (its comment says more).
 #
 # One job per platform; each runs scripts/build-app.sh, the same script a maker runs locally.
 # AppImage is not built: its start needs the copy of the connector to the app data folder, which
@@ -12,6 +14,16 @@ on:
   workflow_dispatch:
   push:
     tags: ["v*"]
+  # The cloud image's dry run (specs/yccg-cloud criterion 96 (i)): both architectures built,
+  # nothing pushed. The `bundle` job does not run on a pull request.
+  pull_request:
+    paths:
+      - "curvyo-sync-server/**"
+      - "curvyo-sync-core/**"
+      - "curvyo-account-core/**"
+      - "scripts/cloud-image-context.sh"
+      - "scripts/check_release_blockers.py"
+      - ".github/workflows/release.yml"
 
 permissions:
   contents: read
@@ -23,6 +35,7 @@ concurrency:
 jobs:
   bundle:
     name: bundle (${{ matrix.name }})
+    if: github.event_name != 'pull_request'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -115,3 +128,107 @@ jobs:
           name: curvyo-${{ matrix.name }}
           path: ${{ matrix.os == 'macos-latest' && 'target/release/bundle/dmg/*.dmg' || 'target/release/bundle/*/*' }}
           if-no-files-found: error
+
+  # The cloud image (specs/yccg-cloud criteria 96 and 107, adrs.md §e.1): a copy-only Dockerfile
+  # over zigbuild's static musl binaries for amd64 and arm64, the web app and the licences, with
+  # BuildKit's SBOM and provenance. Tags `<version>` and `<major>.<minor>`, never `latest`.
+  # Frage qa5n default A: the image is pushed only on a tag and only when no release blocker is
+  # ignored; otherwise the multi-arch OCI archive is attached to the run (`docker load` it, or
+  # `skopeo copy oci-archive:...`).
+  cloud-image:
+    name: cloud image (amd64, arm64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      # Not a failure: the result decides between pushing and attaching the archive.
+      - name: Release blockers
+        id: blockers
+        run: |
+          if python3 -I scripts/check_release_blockers.py; then
+            echo "clear=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "clear=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Version and tags
+        id: version
+        run: |
+          set -euo pipefail
+          version=$(sed -nE 's/^version = "(.*)"/\1/p' curvyo-sync-server/Cargo.toml | head -1)
+          minor=$(echo "$version" | cut -d. -f1-2)
+          image=ghcr.io/curvyo/curvyo-sync-server
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tags=$image:$version,$image:$minor" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ steps.blockers.outputs.clear }}" = "true" ]; then
+            echo "push=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "push=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install the pinned Rust toolchain
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install wasm-bindgen CLI matching Cargo.lock
+        run: |
+          set -euo pipefail
+          version=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | grep '^version' | head -1 | sed -E 's/version = "(.*)"/\1/')
+          cargo install wasm-bindgen-cli --version "$version" --locked
+
+      - name: The web app
+        working-directory: frontend
+        run: npm ci && npm run build:wasm && npm run build
+
+      # CI tools, not crates of the product: cargo-zigbuild (MIT OR Apache-2.0) with Zig, and
+      # cargo-deny for the licence list.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild,cargo-deny
+      - uses: mlugg/setup-zig@v2
+
+      - name: The image context (binaries, web app, licences)
+        run: scripts/cloud-image-context.sh amd64 arm64
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to the registry
+        if: steps.version.outputs.push == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build (and push when clear)
+        uses: docker/build-push-action@v6
+        with:
+          context: target/cloud-image
+          file: curvyo-sync-server/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          sbom: true
+          provenance: mode=max
+          tags: ${{ steps.version.outputs.tags }}
+          push: ${{ steps.version.outputs.push == 'true' }}
+          outputs: ${{ steps.version.outputs.push != 'true' && format('type=oci,dest={0}/curvyo-sync-server-{1}.oci.tar', runner.temp, steps.version.outputs.version) || '' }}
+
+      - name: The OCI archive, when not pushed
+        if: steps.version.outputs.push != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: curvyo-sync-server-${{ steps.version.outputs.version }}-oci
+          path: ${{ runner.temp }}/curvyo-sync-server-${{ steps.version.outputs.version }}.oci.tar
+          if-no-files-found: error
+          retention-days: 14

@@ -269,7 +269,7 @@ async fn a_discovery_document_that_cannot_be_trusted() {
             .unwrap_or_else(|| panic!("{name}: {log}"));
         assert!(line.contains(expected), "{name}: {line}");
         assert!(
-            line.ends_with("); sign-in with it fails until it answers"),
+            line.ends_with("); sign-in with it fails until it answers\""),
             "{line}"
         );
         assert!(!log.contains("OpenID provider test: ready"));

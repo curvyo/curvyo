@@ -197,3 +197,74 @@ fn a_gate_without_the_account_closes_its_connections() {
         Some(RefusalReason::AccountDisabled)
     );
 }
+
+/// Task D2a.4 (yccg-cloud adrs.md §d.2.1): `Link{machine}` writes the audit line with the kind
+/// `machine` and `links.json` as format 2.
+#[test]
+fn a_machine_link_writes_links_json_format_2() {
+    let dir = tempfile::tempdir().unwrap();
+    let admin = identity();
+    let mut hub = new_hub(dir.path());
+    set_gate(&mut hub, &[MARC]);
+    assert!(issue(&mut hub, [7; 32], MARC));
+    let mut socket = Socket::open(&mut hub);
+    socket.send(
+        &mut hub,
+        &ClientFrame::Ticket {
+            ticket: TicketBytes([7; 32]),
+        },
+    );
+    socket.send(
+        &mut hub,
+        &ClientFrame::Hello {
+            protocol: curvyo_sync_core::PROTOCOL_VERSION,
+            room: ROOM,
+            since_seq: 0,
+            identity: admin.identity().member,
+        },
+    );
+    let Some(RelayFrame::Challenge { nonce }) = socket.drain(&mut hub).pop() else {
+        panic!("a challenge");
+    };
+    let mut message = b"curvyo-relay-v1".to_vec();
+    message.extend_from_slice(&ROOM.0);
+    message.extend_from_slice(&nonce);
+    socket.send(
+        &mut hub,
+        &ClientFrame::Proof {
+            signature: admin.sign(&message),
+        },
+    );
+    socket.send(
+        &mut hub,
+        &ClientFrame::Keyring {
+            entry: genesis(&admin, ROOM),
+        },
+    );
+    socket.drain(&mut hub);
+    let mut signed = b"curvyo-link-v1".to_vec();
+    signed.extend_from_slice(&ROOM.0);
+    signed.extend_from_slice(&MARC.0);
+    signed.push(3);
+    signed.extend_from_slice(&nonce);
+    socket.send(
+        &mut hub,
+        &ClientFrame::Link {
+            kind: curvyo_sync_core::LinkKind::Machine,
+            signature: admin.sign(&signed),
+        },
+    );
+    socket.drain(&mut hub);
+    let file = std::fs::read_to_string(dir.path().join("accounts/links.json")).unwrap();
+    assert!(file.starts_with("{\n  \"format\": 2,\n"), "{file}");
+    assert!(file.contains("\"kind\": \"machine\""), "{file}");
+    let audit = std::fs::read_to_string(dir.path().join("accounts/audit.log")).unwrap();
+    assert!(
+        audit.contains(&format!(
+            "event=room-linked account={MARC} room={} kind=machine",
+            crate::store::room_hex(ROOM)
+        )),
+        "{audit}"
+    );
+    assert!(hub.relay.links()[&ROOM].machine);
+}

@@ -4,7 +4,7 @@
 use curvyo_sync_core::RoomId;
 
 use super::{Hub, HubError};
-use crate::admin_wire::{ErrorWord, Reply, Request, RoomRow};
+use crate::admin_wire::{ConnectorSeen, ErrorWord, Reply, Request, RoomRow};
 use crate::admin_wire_pages::{ROOMS_PAGE, RoomCursor, rooms_page};
 use crate::login_gate::account_of;
 
@@ -30,6 +30,16 @@ impl Hub {
         })
     }
 
+    /// The cut of a backup into `target`, refused for a target that is not empty or lies in the
+    /// data directory (criterion 101).
+    pub(super) fn backup_cut(
+        &self,
+        target: &std::path::Path,
+    ) -> Result<crate::data_backup::Cut, crate::data_backup::BackupError> {
+        crate::data_backup::check_target(target, self.store.root())?;
+        crate::data_backup::take_cut(&self.store, crate::clock::now().0)
+    }
+
     /// One page of rooms in id order; the file times are read for these rows only.
     fn rooms_page(&self, after: Option<RoomCursor>) -> Vec<RoomRow> {
         rooms_page(self.relay.room_ids(), after, ROOMS_PAGE, |id| {
@@ -43,6 +53,7 @@ impl Hub {
                 last_activity: self.store.last_activity(id).unwrap_or(0),
                 account: link.map(|l| account_of(l.owner).to_string()),
                 group: link.is_some_and(|l| l.group),
+                connector: ConnectorSeen::of(self.relay.connector_presence(&id)),
             })
         })
     }

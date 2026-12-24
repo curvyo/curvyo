@@ -445,13 +445,14 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install the pinned Rust toolchain
         run: rustup show
-      - name: Assert the curvyo dependencies of crypto-core, account-core, sync-core and sync-server
+      - name: Assert the curvyo dependencies of crypto-core, account-core, sync-core, sync-server and connector-io
         run: |
           set -euo pipefail
           meta=$(cargo metadata --no-deps --format-version=1)
           status=0
           for spec in "curvyo-crypto-core=" "curvyo-account-core=" "curvyo-sync-core=curvyo-crypto-core" \
-                      "curvyo-sync-server=curvyo-account-core,curvyo-crypto-core,curvyo-dnssd-io,curvyo-sync-core"; do
+                      "curvyo-sync-server=curvyo-account-core,curvyo-crypto-core,curvyo-dnssd-io,curvyo-sync-core" \
+                      "curvyo-connector-io=curvyo-connector-core,curvyo-crypto-core,curvyo-dnssd-io,curvyo-sync-core"; do
             crate=${spec%%=*}
             want=${spec#*=}
             got=$(echo "$meta" | jq -r --arg c "$crate" '.packages[] | select(.name == $c)
@@ -718,6 +719,7 @@ jobs:
           -p curvyo-image-core --test budget -- adjust_budgets:: --ignored --nocapture --test-threads=1
           -p curvyo-editor-wasm --lib image_adjust::budget_tests -- --ignored --nocapture --test-threads=1
           -p curvyo-editor-wasm --test budget -- acceptance_0135_tester_budget:: --nocapture --test-threads=1
+          -p curvyo-sync-server --test budget -- server_idle_budget:: --nocapture
           BUDGETS
           if [ ${#failed[@]} -gt 0 ]; then
             echo "Failed budget runs (${#failed[@]}):"

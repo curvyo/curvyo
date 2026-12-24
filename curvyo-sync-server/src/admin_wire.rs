@@ -266,6 +266,33 @@ pub(crate) struct RoomRow {
     /// Whether the room is that account's device group.
     #[serde(default)]
     pub(crate) group: bool,
+    /// A connector's room: whether its connector is online and since when; none for any other
+    /// room (criterion 87).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) connector: Option<ConnectorSeen>,
+}
+
+/// What the operator sees of a connector's room (`specs/yccg-cloud` adrs.md §d.2.13): nothing
+/// but whether its connector is online and since when.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ConnectorSeen {
+    /// Online since this Unix second (the connection's `Serving`, right after its admission).
+    OnlineSince(u64),
+    /// No connection of the connector is admitted.
+    Offline,
+}
+
+impl ConnectorSeen {
+    /// The relay's presence of a room as the admin texts carry it.
+    pub(crate) fn of(presence: Option<curvyo_sync_core::ConnectorPresence>) -> Option<Self> {
+        presence.map(|p| match p {
+            curvyo_sync_core::ConnectorPresence::Online { since } => {
+                Self::OnlineSince(since.unix_seconds())
+            }
+            curvyo_sync_core::ConnectorPresence::Offline => Self::Offline,
+        })
+    }
 }
 
 /// What the server answers.
