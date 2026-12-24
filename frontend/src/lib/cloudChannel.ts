@@ -23,6 +23,9 @@ export interface MachineRoomLike {
   connector_in_room(): boolean;
   /** This device's role in the room: `owner`, `member` or empty. */
   role?(): string;
+  /** Links the room to `account` (16 bytes) as a machine room once this device is admitted as an
+   * owner: the ticket frame goes first, the signed `Link{machine}` after the admission. */
+  link_to_account?(account: Uint8Array): void;
   /** An owner's switch-over to the connector's next identity after a rotation (criterion 80 v). */
   move_connector?(nextHex: string, lanSpkiHex: string, nonce: Uint8Array): string;
   free?(): void;
@@ -45,6 +48,11 @@ export interface CloudChannelDeps {
   room: () => MachineRoomLike | null;
   /** The machine room's socket, or `null` when the page may not open one. */
   socket: () => SocketLike | null;
+  /** This browser's login ticket for the cloud, `null` when signed out. Sent once per channel as
+   * the connection's first frame so an owner's session links a machine room enrolled before the
+   * account link (UX review S1); a failure or refusal never ends the channel (it dials again
+   * without the ticket). Omitted: no ticket is ever sent. */
+  ticket?: () => Promise<{ frame: Uint8Array; account: Uint8Array } | null>;
   now: () => number;
   random: (n: number) => Uint8Array;
   /** The member-list heads the room verified a channel with, for the next `room()` (review M1). */
@@ -124,6 +132,12 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
   let pausedUntil = 0;
   let greeting: Partial<CloudGreeting> = {};
   let waiters: ((value: CloudGreeting | CloudState) => void)[] = [];
+  // The account link rides on the first dial only; a refusal of a connection that carried the
+  // ticket dials again without it (nothing the cloud does about the link ends the channel).
+  let linkTried = false;
+  let ticketPending = false;
+  let ticketFrame: Uint8Array | null = null;
+  let ticketOnWire = false;
 
   const setState = (next: CloudState) => {
     if (state === next) return;
@@ -139,7 +153,12 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
   };
 
   const flush = () => {
-    if (!room || !socket || socket.readyState !== 1) return;
+    if (!room || !socket || socket.readyState !== 1 || ticketPending) return;
+    if (ticketFrame) {
+      socket.send(ticketFrame);
+      ticketFrame = null;
+      ticketOnWire = true;
+    }
     for (let bytes = room.next_send(); bytes !== undefined; bytes = room.next_send()) socket.send(bytes);
   };
 
@@ -210,6 +229,10 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
         case "admitted":
           break;
         case "refused":
+          if (ticketOnWire) {
+            redialWithoutTicket();
+            return;
+          }
           setState(refusalState(event.reason));
           break;
         case "owner":
@@ -253,15 +276,42 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
     handle(room.open_channel(deps.now(), deps.random(32)));
   };
 
+  const redialWithoutTicket = () => {
+    ticketOnWire = false;
+    const old = socket;
+    socket = null;
+    old?.close();
+    dial();
+  };
+
   const dial = () => {
     room?.free?.();
     room = deps.room();
     socket = room ? deps.socket() : null;
+    ticketPending = false;
+    ticketFrame = null;
     if (!room || !socket) {
       setState("lost");
       return;
     }
     const s = socket;
+    const dialled = room;
+    if (deps.ticket && !linkTried && dialled.link_to_account) {
+      linkTried = true;
+      ticketPending = true;
+      void deps
+        .ticket()
+        .catch(() => null)
+        .then((ticket) => {
+          if (room !== dialled) return;
+          ticketPending = false;
+          if (ticket) {
+            dialled.link_to_account?.(ticket.account);
+            ticketFrame = ticket.frame;
+          }
+          flush();
+        });
+    }
     s.binaryType = "arraybuffer";
     s.onopen = () => flush();
     s.onmessage = (event) => {

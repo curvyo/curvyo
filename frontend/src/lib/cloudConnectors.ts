@@ -16,6 +16,7 @@ import { createEnrolBind } from "@/lib/enrolBind";
 import { createCloudChannel } from "@/lib/cloudChannel";
 import { type CloudState, type ConnectorTransport, LAN_TEST_MS, choosePath, createCloudTransport, sameConnector } from "@/lib/connectorTransport";
 import { openChecked } from "@/lib/relaySocket";
+import { ticketFor } from "@/lib/backupLinks";
 import type { SocketLike } from "@/lib/cloudChannel";
 
 /** One `machines` entry of the devices list: `genesis` pins the room's member list (64 hex), `null`
@@ -160,6 +161,7 @@ function channelOf(room: string): Channel | null {
       WasmMachineRoom.connect(g.identity, unhex(room), g.server, g.clientName, genesisOf.get(room) ?? "", JSON.stringify(storedHeads(room)), Date.now()) ??
       null,
     heads: (heads) => storeHeads(room, heads),
+    ticket: () => ticketFor(g.server),
     socket: () => {
       const opened = openChecked(g.server);
       return opened.ok ? (opened.socket as unknown as SocketLike) : null;

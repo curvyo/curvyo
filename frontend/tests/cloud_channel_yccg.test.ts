@@ -138,3 +138,81 @@ test("m1 the heads the room verified a channel with are handed to the page's sto
   s.socket.onmessage?.({ data: new Uint8Array([1]) });
   assert.deepEqual(stored, [["ab".repeat(32)]]);
 });
+
+// UX review S1: a signed-in device sends its ticket first and links the room as the machine
+// room's owner; signed out it sends nothing; a failed or refused link never ends the channel.
+function ticketed(ticket: () => Promise<{ frame: Uint8Array; account: Uint8Array } | null>, wire: string[]) {
+  const rooms: MachineRoomLike[] = [];
+  const linked: Uint8Array[] = [];
+  const sockets: SocketLike[] = [];
+  const mk = () => {
+    const s = standIn({ onOpen: "[]" });
+    let first = true;
+    s.room.next_send = () => (first ? ((first = false), new Uint8Array([9])) : undefined);
+    s.room.link_to_account = (account) => linked.push(account);
+    s.socket.send = (bytes) => wire.push(`${rooms.length}:${bytes[0]}`);
+    sockets.push(s.socket);
+    rooms.push(s.room);
+    return s;
+  };
+  const channel = createCloudChannel({
+    room: () => mk().room,
+    socket: () => sockets[sockets.length - 1] ?? null,
+    ticket,
+    now: () => 0,
+    random: (n) => new Uint8Array(n),
+    timers: NO_TIMERS,
+  });
+  return { channel, linked, sockets, rooms };
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+test("s1 a signed-in device sends its ticket before anything and asks for the link once per channel", async () => {
+  const wire: string[] = [];
+  const t = ticketed(async () => ({ frame: new Uint8Array([7]), account: new Uint8Array(16).fill(5) }), wire);
+  void t.channel.open();
+  t.sockets[0]!.onopen?.();
+  assert.deepEqual(wire, [], "nothing goes before the ticket is ready");
+  await tick();
+  assert.deepEqual(wire, ["1:7", "1:9"], "the ticket is the first frame");
+  assert.equal(t.linked.length, 1);
+  assert.deepEqual([...t.linked[0]!], new Array(16).fill(5));
+  // The socket drops and the channel dials again: no second ticket, no second link.
+  t.sockets[0]!.onclose?.();
+  void t.channel.open();
+  await tick();
+  t.sockets[1]!.onopen?.();
+  assert.equal(t.linked.length, 1);
+  assert.deepEqual(wire.filter((w) => w.endsWith(":7")), ["1:7"]);
+});
+
+test("s1 a device that is not signed in sends no ticket and no link", async () => {
+  const wire: string[] = [];
+  const t = ticketed(async () => null, wire);
+  void t.channel.open();
+  await tick();
+  t.sockets[0]!.onopen?.();
+  assert.deepEqual(wire, ["1:9"]);
+  assert.equal(t.linked.length, 0);
+  const failing = ticketed(() => Promise.reject(new Error("offline")), []);
+  void failing.channel.open();
+  await tick();
+  assert.equal(failing.channel.state(), "connecting", "a ticket that cannot be had leaves the channel as it was");
+});
+
+test("s1 a refusal of the ticketed connection dials again without the ticket and leaves the channel up", async () => {
+  const wire: string[] = [];
+  const t = ticketed(async () => ({ frame: new Uint8Array([7]), account: new Uint8Array(16) }), wire);
+  void t.channel.open();
+  await tick();
+  t.sockets[0]!.onopen?.();
+  assert.equal(wire[0], "1:7");
+  t.rooms[0]!.receive = () => JSON.stringify([{ kind: "refused", reason: "login-required" }]);
+  t.sockets[0]!.onmessage?.({ data: new Uint8Array([1]) });
+  assert.equal(t.rooms.length, 2, "dialled again");
+  assert.notEqual(t.channel.state(), "lost", "the refusal of the ticket is not the channel's state");
+  t.sockets[1]!.onopen?.();
+  assert.deepEqual(wire.filter((w) => w.endsWith(":7")), ["1:7"], "no ticket the second time");
+  assert.equal(t.linked.length, 1);
+});

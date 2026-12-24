@@ -1411,6 +1411,39 @@ fn a_machine_link_is_made_from_an_unlinked_or_plain_room_only() {
     assert_eq!(sends(&out, old), vec![refused(RefusalReason::Protocol)]);
 }
 
+/// UX review S1: a machine room founded without a link is linked by its admin's later session
+/// (a new connection with a ticket and the same `Link{machine}`); a second link of the same
+/// session is `done` without a write; another account's session, even with a valid ticket and
+/// its own signature, is `linked-room` and the room stays the first account's.
+#[test]
+fn a_later_owner_session_links_an_unlinked_machine_room_once() {
+    let mut rig = Rig::new(open_for(&[A, B]));
+    let (first, out) = rig.enter(None, 1, ROOM, NOW);
+    assert!(matches!(sends(&out, first)[0], RelayFrame::Welcome { .. }));
+    assert!(rig.relay.links().get(&ROOM).is_none(), "founded unlinked");
+    rig.relay.disconnect(first);
+
+    let later = rig.connect(Some(A));
+    let out = rig.handshake(later, &device(1), ROOM, PROTOCOL_VERSION, NOW);
+    assert!(matches!(sends(&out, later)[0], RelayFrame::Welcome { .. }));
+    let out = rig.link(later, 1, ROOM, A, LinkKind::Machine);
+    assert_eq!(stores(&out), vec![StoreOp::Links]);
+    assert_eq!(sends(&out, later)[0], done(LinkOutcome::Done));
+    assert_eq!(rig.relay.links()[&ROOM], machine_link(A));
+
+    let again = rig.link(later, 1, ROOM, A, LinkKind::Machine);
+    assert!(stores(&again).is_empty(), "linked already: no write");
+    assert_eq!(sends(&again, later), vec![done(LinkOutcome::Done)]);
+
+    let other = rig.connect(Some(B));
+    let out = rig.handshake(other, &device(1), ROOM, PROTOCOL_VERSION, NOW);
+    assert!(matches!(sends(&out, other)[0], RelayFrame::Welcome { .. }));
+    let out = rig.link(other, 1, ROOM, B, LinkKind::Machine);
+    assert!(stores(&out).is_empty(), "no write");
+    assert_eq!(sends(&out, other), vec![done(LinkOutcome::LinkedRoom)]);
+    assert_eq!(rig.relay.links()[&ROOM], machine_link(A), "not re-linked");
+}
+
 /// Criterion 86 (task D2a.4): on a cloud that requires a login, a current member of a machine
 /// room acts for the link's account without a ticket, after the grace too, and is told the
 /// owner's name by `Owner`; a member of the same room linked as `room`, and a stranger, are

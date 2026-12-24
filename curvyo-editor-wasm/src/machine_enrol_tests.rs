@@ -243,3 +243,65 @@ fn s1_the_founding_app_links_the_machine_room_to_its_account_and_the_connector_h
         net.connector_events
     );
 }
+
+#[test]
+fn s1_a_later_session_of_the_admin_links_a_room_founded_without_the_account_link() {
+    use curvyo_sync_core::{Gate, Login, Owner};
+    let ada = Owner([0xad; 16]);
+    let mut net = Net::new();
+    net.relay = std::mem::replace(&mut net.relay, curvyo_sync_core::Relay::new()).with_gate(Gate {
+        login: Login::Open,
+        enabled: [ada].into_iter().collect(),
+        names: [(ada, "ada".to_owned())].into_iter().collect(),
+        ..Gate::default()
+    });
+    let (_, ec, _) = joined(&mut net);
+    let Some(Party::Enrol(enrol)) = net.parties.get_mut(&ec) else {
+        unreachable!()
+    };
+    let founded = enrol.pair(&entropy(4)).expect("founded");
+    let room_id = founded.room;
+    let genesis = founded.founding.genesis.try_hash().expect("hash");
+    let (room, out) = MachineRoom::found(
+        keys(1),
+        founded.room,
+        URL,
+        "Marc's laptop",
+        founded.founding,
+        net.now,
+    );
+    let ac = net.add(Party::App(Box::new(room)), false);
+    net.app_out(ac, out);
+    net.settle();
+    assert!(
+        net.relay.links().get(&room_id).is_none(),
+        "founded unlinked"
+    );
+    net.parties.remove(&ac);
+    // A later session of the same admin: its ticket first, then the same `Link{machine}`.
+    let (mut later, out) = MachineRoom::start(
+        keys(1),
+        room_id,
+        URL,
+        "Marc's laptop",
+        RoomPin {
+            genesis: Some(genesis),
+            heads: Vec::new(),
+        },
+        net.now,
+    );
+    later.link_to_account(ada.0);
+    let lc = net.add(Party::App(Box::new(later)), false);
+    let redeemed = net.relay.ticket(lc, Some(ada), net.now);
+    net.route(redeemed);
+    net.app_out(lc, out);
+    net.settle();
+    let link = net
+        .relay
+        .links()
+        .get(&room_id)
+        .copied()
+        .expect("the room is linked");
+    assert_eq!(link.owner, ada);
+    assert!(link.machine, "linked as a machine room");
+}
