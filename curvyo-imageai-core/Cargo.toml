@@ -19,8 +19,8 @@ workspace = true
 curvyo-image-core = { path = "../curvyo-image-core", version = "0.1.0" }
 # The ONNX runtime (ADR 0075 decision 1): the exact version `vectrace` pins (one copy in the
 # tree), ONNX loading only. MIT OR Apache-2.0, pure Rust; already locked and in the editor wasm.
-rten = { version = "=0.26.0", default-features = false, features = ["onnx_format"] }
-rten-tensor = { version = "=0.26.0", default-features = false }
+rten = { version = "=0.28.0", default-features = false, features = ["onnx_format"] }
+rten-tensor = { version = "=0.28.0", default-features = false }
 sha2.workspace = true
 thiserror.workspace = true
 
