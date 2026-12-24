@@ -185,6 +185,8 @@ mod acceptance_corner_radii_tester;
 mod acceptance_edit_polish_pr4_tester;
 #[path = "acceptance_otr_tester.rs"]
 mod acceptance_otr_tester;
+#[path = "acceptance_tqjr_tester.rs"]
+mod acceptance_tqjr_tester;
 #[path = "acceptance_x0k2_slice8_tester.rs"]
 mod acceptance_x0k2_slice8_tester;
 #[path = "acceptance_yccg_c1_tester.rs"]
