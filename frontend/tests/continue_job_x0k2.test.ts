@@ -48,18 +48,25 @@ const link = (s: unknown, extra: object = {}) =>
     ...extra,
   }) as never;
 
-test("W65, W66: the row's three lines name the restart line, near after a crash", () => {
+test("W65, W66: the row's lines name the line the job stopped at, near after a crash; the bar the restart line", () => {
   assert.equal(restartAt(row()), 1234);
-  assert.equal(interruptedLine(row()), "Interrupted at line 1,234");
-  assert.equal(interruptedLine(row({ line_approximate: true })), "Interrupted near line 1,234");
+  assert.equal(interruptedLine(row()), "Interrupted at line 1,249");
+  assert.equal(interruptedLine(row({ line_approximate: true })), "Interrupted near line 1,249");
   assert.equal(countsLine(row(), "Laptop"), "4,000 lines, 4.2 KiB, Phone");
-  assert.equal(rowText(row(), 2), "sign.gcode, 4,000 lines, 4.2 KiB, from Phone, interrupted at line 1,234 of 4,000");
+  assert.equal(rowText(row(), 2), "sign.gcode, 4,000 lines, 4.2 KiB, from Phone, interrupted at line 1,249 of 4,000");
   assert.equal(
     rowText(row({ line_approximate: true }), 2),
-    "sign.gcode, 4,000 lines, 4.2 KiB, from Phone, interrupted near line 1,234 of 4,000",
+    "sign.gcode, 4,000 lines, 4.2 KiB, from Phone, interrupted near line 1,249 of 4,000",
   );
   // A row that offers no line shows the stored one and has no Restart.
   assert.equal(restartAt(row({ restart_line: null })), 1249);
+});
+
+test("S6: a job stopped at line 13 whose restart begins at line 1 reads 'Interrupted at line 13'", () => {
+  const stopped = row({ interrupted_at: 13, restart_line: 1 });
+  assert.equal(interruptedLine(stopped), "Interrupted at line 13");
+  assert.equal(rowText(stopped, 2), "sign.gcode, 4,000 lines, 4.2 KiB, from Phone, interrupted at line 13 of 4,000");
+  assert.equal(restartAt(stopped), 1, "the restart still begins where the connector proposes");
 });
 
 // A mill job with a map: the proposed entry first, then each earlier pass start.

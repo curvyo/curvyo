@@ -110,16 +110,22 @@ export function countsLine(entry: ListEntry, me: string | null): string {
   return `${formatCount(entry.lines)} lines, ${formatSize(entry.bytes)}, ${senderText(entry.sent_by, me)}`;
 }
 
-/** The one line number of an interrupted job (`specs/0118` W65): the proposed entry of a continue,
- * the same in the row and the bar; the stored line when none can. */
+/** The line a continue proposes (`specs/0118` W65), the same in the bar and the confirm; the stored
+ * line when none can. Not what the row says the job was interrupted at (`stoppedAt`). */
 export function restartAt(entry: ListEntry): number {
   return entry.restart_line ?? entry.interrupted_at ?? 0;
+}
+
+/** The line a job was interrupted at: the stored stop, never the line a restart would begin at
+ * (a stop at line 13 may restart at line 1, the planner's look-back). */
+export function stoppedAt(entry: ListEntry): number {
+  return entry.interrupted_at ?? 0;
 }
 
 /** The interrupted row's second line: "Interrupted at line 1,234", "near line" after a crash. */
 export function interruptedLine(entry: ListEntry): string {
   const where = entry.line_approximate === true ? "near" : "at";
-  return `Interrupted ${where} line ${formatCount(restartAt(entry))}`;
+  return `Interrupted ${where} line ${formatCount(stoppedAt(entry))}`;
 }
 
 /** The 400 ms in which the confirm's action ignores presses (`specs/0118` W69, `sendArm.ts`). */
@@ -130,7 +136,7 @@ export function rowText(entry: ListEntry, total: number): string {
   const base = `${entry.name}, ${formatCount(entry.lines)} lines, ${formatSize(entry.bytes)}, from ${entry.sent_by}`;
   if (entry.interrupted_at != null) {
     const where = entry.line_approximate === true ? "near" : "at";
-    return `${base}, interrupted ${where} line ${formatCount(restartAt(entry))} of ${formatCount(entry.lines)}`;
+    return `${base}, interrupted ${where} line ${formatCount(stoppedAt(entry))} of ${formatCount(entry.lines)}`;
   }
   const place = `${base}, ${entry.position} of ${total}`;
   return entry.run_next ? `${place}, runs next automatically` : place;

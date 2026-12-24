@@ -741,6 +741,11 @@ W65: row, button, confirm and state line read `ListEntry.restart_line`. *Rejecte
 read: up to 15 segments unburned); GRBL's `Ln:` (needs `N` words and a build option); `Bf:` (needs `$10`
 bit 1, which Curvyo does not write, and lags a report).
 
+*Amended 2026-12-24 (Frage n2f2, JOBLIST-STOP-LINE, customer: B):* the Job list row of a stopped or
+interrupted job names the line the job stopped at (`ListEntry.interrupted_at`), so a job stopped at line
+13 reads "Interrupted at line 13". Button, confirm and state line keep `ListEntry.restart_line`, the line a
+continue begins at; W65's "one number" now holds for those three only.
+
 **R4. The position proof (rule a), `restart::position(stop, now) -> Result<(), Cause>`** (`now` = J5's
 `homed`, the last machine position and work offset). Missing now or stored: "No position from the machine"
 (W40's words; a `list.json` of slice 1 has no `stop` and reads so). The **work offset** must equal the
