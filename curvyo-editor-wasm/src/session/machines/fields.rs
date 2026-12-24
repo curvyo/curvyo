@@ -482,6 +482,16 @@ pub(super) fn cnc_fields(v: &curvyo_cnc_core::CncValues, builtin: bool) -> Vec<M
             text,
             true,
         ));
+    } else if v.output_format.controller_changes() {
+        // LinuxCNC runs its own `M6` and the connector reads the wait (`specs/bkdk` UX 1.2, S1-C31).
+        out.push(field(
+            "tool_change",
+            "Tool change",
+            "Controller does this".to_owned(),
+            "",
+            FieldKind::Text,
+            true,
+        ));
     } else if !v.output_format.uses_change_setup() {
         let text = FieldKind::Text;
         out.push(field(

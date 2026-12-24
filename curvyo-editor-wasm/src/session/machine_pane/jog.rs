@@ -97,7 +97,7 @@ impl Session {
         let link: Link = serde_json::from_str(link).unwrap_or_default();
         let facts = self.jog_facts(id);
         let view = match facts {
-            Some((family, origin, z)) if link.owner => JogView {
+            Some((family, origin, z)) if link.owner && !link.linuxcnc => JogView {
                 available: true,
                 family: family_key(family),
                 cnc: family == Family::Cnc,

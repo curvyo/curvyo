@@ -12,6 +12,7 @@ import {
   pairRowShown,
   refusalText,
 } from "../src/lib/connectorText.ts";
+import { resolutionText } from "../src/lib/connectorLink.ts";
 
 const status = (state: StatusMessage["state"], line = 0): StatusMessage => ({
   type: "Status",
@@ -42,6 +43,21 @@ test("an unreadable file and an unknown job have their own words", () => {
 
 test("a refused job keeps the words of Q13", () => {
   assert.equal(refusalText("NotAscii", null), "Not plain ASCII text");
+});
+
+test("a refused job shows the connector's own words as sent, an older connector's code gets its table words (bkdk S1-C28)", () => {
+  assert.equal(
+    refusalText("ModeMismatch", null, "LinuxCNC takes spindle jobs only for now"),
+    "Not received: LinuxCNC takes spindle jobs only for now",
+  );
+  assert.equal(
+    resolutionText({ kind: "rejected", reason: "ModeMismatch", text: "Jobs need the Curvyo adapter on the LinuxCNC host" }, null),
+    "Not received: Jobs need the Curvyo adapter on the LinuxCNC host",
+  );
+  assert.equal(refusalText("ModeMismatch", null), "Not received: Not for this machine's mode");
+  assert.equal(refusalText("DialectMismatch", null), "Not received: Not for this controller");
+  assert.equal(refusalText("NotForController", null), "Not received: Not for this controller yet");
+  assert.equal(refusalText("NotCanonical", null), "Not received: Not a canonical job");
 });
 
 test("a failed forget and an unmapped error have fixed short words; no store hides the Pair row", () => {

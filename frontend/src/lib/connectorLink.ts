@@ -150,7 +150,7 @@ type Payload =
   | { profileId: string; kind: "sendResolved"; jobId: string; resolution: Resolution };
 
 /** How a sent job ended its way to the connector (`ResolutionView` of the host). */
-export type Resolution = { kind: "accepted" } | { kind: "rejected"; reason: string } | { kind: "notReceived" };
+export type Resolution = { kind: "accepted" } | { kind: "rejected"; reason: string; text?: string } | { kind: "notReceived" };
 
 /** What the start step of a page send did (`StartView` of the host, `0134`). */
 export type StartAnswer = { kind: "started" } | { kind: "notStarted"; reason: string } | { kind: "noAnswer" };
@@ -237,7 +237,7 @@ export function resolutionText(resolution: Resolution, alarm: string | null): st
     case "accepted":
       return null;
     case "rejected":
-      return refusalText(resolution.reason, alarm);
+      return refusalText(resolution.reason, alarm, resolution.text);
     case "notReceived":
       return "Not received";
   }

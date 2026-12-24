@@ -46,6 +46,7 @@ export function WorkpieceGroup({
   step,
   confirmCause,
   setUpCause,
+  movedCause,
   onMoved,
   onSetUp,
   onHeadOn,
@@ -55,6 +56,8 @@ export function WorkpieceGroup({
   confirmCause: string | null;
   /** Why "Workpiece is set up" waits ("Connection lost", "No position from the machine"), `null` when it reads the offset. */
   setUpCause: string | null;
+  /** Why "Workpiece moved" waits ("Not for LinuxCNC yet": it uses the Jog tab's reference points), `null` when it presses. */
+  movedCause: string | null;
   onMoved: () => void;
   onSetUp: () => void;
   onHeadOn: () => void;
@@ -102,8 +105,9 @@ export function WorkpieceGroup({
           icon={MapPin}
           size="bar"
           data-workpiece-moved
+          {...greyed("Workpiece moved", movedCause)}
           onClick={(event) => {
-            if (guarded(event)) onMoved();
+            if (movedCause === null && guarded(event)) onMoved();
           }}
         >
           Workpiece moved
@@ -129,8 +133,9 @@ export function WorkpieceGroup({
               icon={MapPin}
               size="bar"
               data-workpiece-moved
+              {...greyed("Workpiece moved", movedCause)}
               onClick={(event) => {
-                if (guarded(event)) onMoved();
+                if (movedCause === null && guarded(event)) onMoved();
               }}
             >
               Workpiece moved

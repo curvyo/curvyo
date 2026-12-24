@@ -278,7 +278,7 @@ fn criteria_11_12_14_18_19_the_view_the_file_and_the_send_agree() {
         "byte-identical"
     );
     let text = String::from_utf8(job.bytes.clone()).unwrap();
-    assert!(text.contains("G21 G90 G17 G94\nM3 S12000\nG0 Z5\n"));
+    assert!(text.contains("G21 G90 G17 G94\nM3 S12000\nG0 X0 Y0 Z5\n"));
     let values = s.active_cnc().unwrap().copy.values;
     let planned = plan_time(&text, &grbl_settings(&values)).total.get();
     let v = view(&s);

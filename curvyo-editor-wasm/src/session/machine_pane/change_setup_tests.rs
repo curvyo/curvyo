@@ -159,4 +159,14 @@ fn s7_c21_the_machines_tab_names_the_scenario_or_says_manual_only() {
     let view = s.machines_view_json();
     assert!(!view.contains(line));
     assert!(view.contains("Manual only, no live link"), "{view}");
+    // LinuxCNC takes jobs from slice 1 of `specs/bkdk`: its own `M6`, no longer "no live link".
+    assert!(s.set_machine_value(&id, "output", "linuxcnc", 4).is_ok());
+    let view = s.machines_view_json();
+    assert!(
+        view.contains(
+            r#""key":"tool_change","label":"Tool change","value":"Controller does this""#
+        ),
+        "{view}"
+    );
+    assert!(!view.contains("Manual only, no live link"), "{view}");
 }

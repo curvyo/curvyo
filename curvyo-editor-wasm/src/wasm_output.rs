@@ -342,6 +342,12 @@ impl WasmSession {
         self.session.set_send_controller(dialect, mode);
     }
 
+    /// The dialect keys the page connector's controller takes, joined by commas (`specs/bkdk`
+    /// S1-C29); `""` while unknown. Session state, never saved.
+    pub fn set_send_dialect_keys(&mut self, keys: &str) {
+        self.session.set_send_dialect_keys(keys);
+    }
+
     /// What the page connector answered to `GetAddons` (`specs/qg91-machine-heads` criteria 42 to
     /// 44): `""` while unknown, `predates` for a connector before add-ons, else the JSON list of
     /// `Addons.addons`. Session state, never saved.

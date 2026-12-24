@@ -300,4 +300,11 @@ impl WasmSession {
     pub fn cnc_paused_line(&self, answered: usize) -> Option<String> {
         self.session.cnc_paused_line(answered)
     }
+
+    /// The 1-based line of the `M6` a `LinuxCNC` wait stands at, for the line `shown` the
+    /// controller reported (`specs/bkdk` UX 1.4); `undefined` without the job text or an `M6`.
+    #[must_use]
+    pub fn cnc_wait_line(&self, shown: usize) -> Option<u32> {
+        self.session.cnc_wait_line(shown)
+    }
 }

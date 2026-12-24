@@ -5,6 +5,7 @@
  * a window; the rules (catalogue, tolerance, rows to write) are the session's.
  */
 import type { LinkEntry } from "./connectorLink.ts";
+import { drivesLinuxcnc } from "./machineControls.ts";
 
 /** One row of the table, as `machine_settings_view_json` sends it. */
 export interface SettingRow {
@@ -216,6 +217,8 @@ export function linkJson(entry: LinkEntry, inTheApp: boolean): string {
     // layout, with Read and Write greyed by their cause; a member is told by the connector.
     owner: entry.session?.role !== "Member",
     connector: entry.paired?.connectorName ?? null,
+    // Only the Settings tab is built for a LinuxCNC machine (`specs/bkdk` UX 1.2).
+    ...(drivesLinuxcnc(entry) ? { linuxcnc: true } : {}),
   });
 }
 

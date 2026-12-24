@@ -2,6 +2,7 @@
 // W28 to W38): the button's name, state and cause, the frame pick, and where the head ring stands.
 // Pure, so the tests load it without a bundler.
 import { type LinkEntry } from "./connectorLink.ts";
+import { NOT_FOR_LINUXCNC, drivesLinuxcnc } from "./machineControls.ts";
 import { confirmsFrame, controllerWord, errorLine, waitingText } from "./connectorText.ts";
 import { type StatusMessage } from "./connectorText.ts";
 
@@ -32,6 +33,7 @@ export interface FrameSlot {
  * every button, before the page's. Laser mode and "Not homed" are no causes. */
 export function frameCause(entry: LinkEntry, page: PageFrame | null): string | null {
   const status = entry.status;
+  if (drivesLinuxcnc(entry)) return NOT_FOR_LINUXCNC;
   if (entry.lost) return "Connection lost";
   if (status === null || status === undefined) {
     if (entry.reading || entry.readError === null) return "Testing";

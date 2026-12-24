@@ -101,6 +101,15 @@ impl Session {
         })
     }
 
+    /// Why the active CNC page's job cannot go to the page's connector: the mode, then the dialect
+    /// keys of its controller (`specs/bkdk` S1-C29, UX 1.3).
+    pub(in crate::session) fn cnc_send_cause(&self) -> Option<&'static str> {
+        self.send_shape_cause(SendShape::SPINDLE).or_else(|| {
+            let format = self.active_cnc()?.copy.values.output_format;
+            self.send_key_cause(format.dialect().key())
+        })
+    }
+
     /// The profile id and connector address of the active CNC page's user profile, `None`
     /// without an address (a built-in has none) or on a dialect that is not sent (criterion 92).
     pub(in crate::session) fn cnc_connector(&self) -> Option<(String, String)> {
@@ -120,8 +129,7 @@ impl Session {
         let (profile_id, address) = self.cnc_connector()?;
         // `0161` criterion 101: a spindle job never goes to a connector in laser mode; nor
         // without a pairing, as on a laser page (`0125` S3).
-        if self.family_link_cause().is_some() || self.send_shape_cause(SendShape::SPINDLE).is_some()
-        {
+        if self.family_link_cause().is_some() || self.cnc_send_cause().is_some() {
             return None;
         }
         let export = self.cnc_written(true)?;
@@ -178,7 +186,56 @@ pub fn paused_line(job: &str, answered: usize) -> Option<String> {
     ))
 }
 
+/// The 1-based line of the `M6` a `LinuxCNC` wait stands at (`specs/bkdk` UX 1.4, ADR bkdk C24):
+/// the controller reports the last motion line before it (`shown`, 1-based), so the first line
+/// after it that holds `M6`, read over lines without motion only; `None` when a move comes first or
+/// no `M6` follows.
+#[must_use]
+pub fn tool_wait_line(job: &str, shown: usize) -> Option<u32> {
+    for (index, raw) in job.lines().enumerate().skip(shown) {
+        let code = raw.split(';').next().unwrap_or("");
+        let mut depth = 0u32;
+        let bare: String = code
+            .chars()
+            .filter(|&c| match c {
+                '(' => {
+                    depth += 1;
+                    false
+                }
+                ')' => {
+                    depth = depth.saturating_sub(1);
+                    false
+                }
+                _ => depth == 0,
+            })
+            .collect();
+        let words: Vec<String> = bare
+            .split_whitespace()
+            .map(str::to_ascii_uppercase)
+            .collect();
+        if words.iter().any(|w| w == "M6") {
+            return u32::try_from(index + 1).ok();
+        }
+        let moves = words.iter().any(|w| {
+            w.starts_with(['X', 'Y', 'Z', 'I', 'J', 'K'])
+                || matches!(w.as_str(), "G0" | "G1" | "G2" | "G3")
+        });
+        if moves {
+            return None;
+        }
+    }
+    None
+}
+
 impl Session {
+    /// The line of the `M6` a `LinuxCNC` wait stands at, in the CNC job this session sent last,
+    /// for the line `shown` (1-based); `None` without that text or `M6` (the shown line stays).
+    #[must_use]
+    pub fn cnc_wait_line(&self, shown: usize) -> Option<u32> {
+        self.active_cnc()?;
+        tool_wait_line(self.manufacturing.cnc.sent.as_deref()?, shown)
+    }
+
     /// The Paused line of the CNC job this session sent last, held after `answered` lines
     /// (criterion 79); `None` without one, at a pause that is no tool change and off a CNC page
     /// (a plotter page shares the footer, `specs/0159` criterion 99).
@@ -203,6 +260,18 @@ fn file_type_line(format: OutputFormat) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bkdk_s1_c31_the_wait_line_is_the_m6_line_after_the_reported_motion_line() {
+        let job = "(job)\nG21\nG1 X5 Y5\n(Tool change: T2)\nM5\nT2 M6\nG43\nG0 Z5\nM6\n";
+        // The controller says line 3 (the last move); the M6 is line 6.
+        assert_eq!(tool_wait_line(job, 3), Some(6));
+        // A move comes first: the reported line stays.
+        assert_eq!(tool_wait_line(job, 6), None);
+        assert_eq!(tool_wait_line("G0 X1\nG0 X2\n", 1), None);
+        // A comment that says M6 is no M6.
+        assert_eq!(tool_wait_line("G1 X1\n(M6 later)\nG1 X2\n", 1), None);
+    }
 
     #[test]
     fn c79_the_paused_line_names_the_m0_line_and_its_comment() {

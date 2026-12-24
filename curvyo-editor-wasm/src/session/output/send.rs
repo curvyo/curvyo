@@ -8,7 +8,19 @@ use serde::Serialize;
 
 use super::super::Session;
 use super::export::{HandOut, OUTPUT_NOTICE_MS};
-use super::send_shape::{SendShape, shape_cause};
+use super::send_shape::{SendMode, SendShape, shape_cause};
+use curvyo_connector_core::Dialect;
+
+/// The cause of a page whose dialect a `LinuxCNC` connector does not take (UX 1.3).
+const LINUXCNC_CAUSE: &str = "This connector drives a LinuxCNC machine";
+/// The cause of a connector whose controller takes no job (a `LinuxCNC` host without the adapter:
+/// `ControllerInfo.dialect_keys` is present and empty), in the connector's own words (UX 1.3).
+const JOBS_NEED_ADAPTER: &str = "Jobs need the Curvyo adapter on the LinuxCNC host";
+/// The cause of a page whose dialect the connector's GRBL-family controller does not take (a
+/// grblHAL page on a GRBL 1.1 connector, Frage vd22 A).
+const KEY_NOT_TAKEN: &str = "This connector's controller does not take this dialect";
+/// How the frontend spells "present and empty" in [`Session::set_send_dialect_keys`].
+const NO_JOBS: &str = "none";
 
 /// The Send button of the output group, present only for a profile that names a connector (S1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -71,6 +83,11 @@ pub(super) struct SendState {
     machine: SendMachine,
     /// The dialect and mode the page's connector reported for its controller; `None` before.
     controller: Option<SendShape>,
+    /// The dialect keys the connector's controller takes (`ControllerInfo.dialect_keys`); empty
+    /// while unknown or when an older connector names none.
+    keys: Vec<String>,
+    /// The controller takes no job at all: its `dialect_keys` are present and empty.
+    no_jobs: bool,
     /// What the page's connector announced of its add-ons (`specs/qg91-machine-heads` H15).
     pub(super) addons: super::addon_send::ConnectorAddons,
     /// The profiles bound to an enrolled connector, by id, with their machine room
@@ -123,6 +140,38 @@ impl Session {
         self.output.send.controller = SendShape::parse(dialect, mode);
     }
 
+    /// The dialect keys of the page connector's controller (`specs/bkdk` S1-C29, UX 1.3), set by
+    /// the frontend from its link store: the keys joined by commas, `""` while none are known, `"none"`
+    /// for a controller that takes no job.
+    pub fn set_send_dialect_keys(&mut self, keys: &str) {
+        self.output.send.no_jobs = keys.trim() == NO_JOBS;
+        self.output.send.keys = keys
+            .split(',')
+            .map(str::trim)
+            .filter(|k| !k.is_empty() && *k != NO_JOBS)
+            .map(str::to_owned)
+            .collect();
+    }
+
+    /// Why a page whose job is written in the dialect `key` cannot send to the page's connector:
+    /// the controller takes other dialect keys (a `LinuxCNC` connector for a GRBL page, or the
+    /// reverse). `None` while the keys are unknown.
+    pub(in crate::session) fn send_key_cause(&self, key: &str) -> Option<&'static str> {
+        let keys = &self.output.send.keys;
+        if keys.is_empty() || keys.iter().any(|k| k == key) {
+            return None;
+        }
+        let grbl_family = |k: &str| k.starts_with("mill-grbl") || k.starts_with("laser-grbl");
+        Some(if keys.iter().any(|k| k == "mill-linuxcnc") {
+            LINUXCNC_CAUSE
+        } else if grbl_family(key) && keys.iter().any(|k| grbl_family(k)) {
+            // A GRBL-family page and controller that differ in what the controller takes.
+            KEY_NOT_TAKEN
+        } else {
+            "This connector drives a GRBL machine"
+        })
+    }
+
     /// Why a family page's Send is greyed by the pairing (`0125` S3, as on a laser page): the
     /// spelling of the browser build, no pairing, a revoked one or a changed key; `None` while
     /// paired.
@@ -139,6 +188,18 @@ impl Session {
     /// Why the page's connector cannot take a job of `job` (`ux-notes.md` 25.3); `None` while it
     /// speaks it or is not known yet.
     pub(in crate::session) fn send_shape_cause(&self, job: SendShape) -> Option<&'static str> {
+        if self.output.send.no_jobs {
+            return Some(JOBS_NEED_ADAPTER);
+        }
+        // A laser job never goes to `LinuxCNC` (`specs/bkdk` Decision z3bf, UX 1.3).
+        let linuxcnc_only = !self.output.send.keys.is_empty()
+            && self.output.send.keys.iter().all(|k| k == "mill-linuxcnc");
+        if linuxcnc_only && job.dialect == Dialect::Gcode && job.mode == Some(SendMode::Laser) {
+            return Some("LinuxCNC takes spindle jobs only for now");
+        }
+        if linuxcnc_only && job.dialect != Dialect::Gcode {
+            return Some(LINUXCNC_CAUSE);
+        }
         shape_cause(job, self.output.send.controller)
     }
 
