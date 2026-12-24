@@ -425,7 +425,8 @@ fn g_e_every_wire_dialect_round_trips_and_has_a_cause() {
     assert_eq!(WireDialect::parse(""), None);
     // An exhaustive match: a new wire dialect must be listed in `ALL`.
     let count = |d: WireDialect| match d {
-        WireDialect::Gcode | WireDialect::Hpgl | WireDialect::Gpgl => 3,
+        // `Rs274ngc` is a job format no controller speaks: it is not in `ALL` (specs/bkdk S1-C38).
+        WireDialect::Gcode | WireDialect::Hpgl | WireDialect::Gpgl | WireDialect::Rs274ngc => 3,
     };
     assert_eq!(WireDialect::ALL.len(), count(WireDialect::Gcode));
 }

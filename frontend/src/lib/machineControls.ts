@@ -12,6 +12,7 @@ import {
   countUnit,
   errorLine,
   PAUSE_PENDING_TEXT,
+  TOOL_WAIT_RESUME_CAUSE,
   hasProgress,
   jobButtons,
   jobLineAlerts,
@@ -49,10 +50,32 @@ export function toolChangeLine(status: StatusMessage | null | undefined): string
   return status.tool_change ? `${line}: ${status.tool_change}` : line;
 }
 
+/** The cause of a control LinuxCNC does not take yet (`specs/bkdk` UX 1.4; the connector refuses them). */
+export const NOT_FOR_LINUXCNC = "Not for LinuxCNC yet";
+
+/** Whether the connector drives LinuxCNC. */
+export function drivesLinuxcnc(entry: LinkEntry): boolean {
+  const keys = entry.controller?.dialect_keys;
+  // The connector says it in `dialect_keys`; the name only for one that sends no keys. A connector
+  // without the adapter sends an empty list: the name still says whose controller it is.
+  if (Array.isArray(keys) && keys.length > 0) return keys.includes("mill-linuxcnc");
+  return entry.controller?.name === "LinuxCNC";
+}
+
+/** Why Start / Resume is greyed beyond the state's own rule (`specs/bkdk` S1-C31, S1-C42); `null` when it is not. */
+export function startResumeCause(entry: LinkEntry): string | null {
+  const status = entry.status;
+  if (status?.state.name === "Paused" && status.wait === "tool_change") return TOOL_WAIT_RESUME_CAUSE;
+  const word = controllerWord(status ?? null);
+  if (drivesLinuxcnc(entry) && (word === "Machine off" || word === "E-stop")) return `Controller state: ${word}`;
+  return null;
+}
+
 /** Home in the footer (UX notes section 4 table): the first cause that applies wins. */
 export function homeButton(entry: LinkEntry): HomeButton {
   const off = (cause: string | null): HomeButton => ({ enabled: false, busy: false, cause });
   const status = entry.status;
+  if (drivesLinuxcnc(entry)) return off(NOT_FOR_LINUXCNC);
   if (entry.busy === "home" || status?.state.name === "Homing") {
     return { enabled: false, busy: true, cause: "Homing" };
   }
@@ -101,6 +124,7 @@ export function homeButton(entry: LinkEntry): HomeButton {
  * cause, another app's is ("Jogging"). Laser mode and "Not homed" are no causes. */
 export function jogCause(entry: LinkEntry, own: boolean): string | null {
   const status = entry.status;
+  if (drivesLinuxcnc(entry)) return NOT_FOR_LINUXCNC;
   if (entry.lost) return "Connection lost";
   if (status === null || status === undefined) {
     if (entry.reading || entry.readError === null) return "Testing";

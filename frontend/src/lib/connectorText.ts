@@ -57,6 +57,8 @@ export interface StatusMessage {
   detail?: string | null;
   /** In `Done { Stopped }`: who stopped the job as `jobs.log` names it (`specs/yccg-cloud` criterion 119); absent otherwise. */
   stopped_by?: string | null;
+  /** The job waits for the controller itself (`specs/bkdk` S1-C31): `tool_change` while LinuxCNC's `M6` waits. */
+  wait?: "tool_change" | "other" | null;
   /** A Pause waits for the controller's first moment to hold (`specs/0133`); absent when false. */
   pause_pending?: boolean;
   /** The member whose start or resume waits for an owner (`specs/0128`); absent otherwise. */
@@ -140,6 +142,8 @@ export interface ControllerInfo {
   dialect?: "gcode" | "hpgl" | "gpgl";
   /** What a G-code controller drives; absent for the cutter dialects. */
   mode?: string | null;
+  /** The dialect keys it takes (`mill-linuxcnc`, `mill-grbl`, ...); absent on an older connector. */
+  dialect_keys?: string[] | null;
   port?: string | null;
   baud?: number | null;
   settings?: ControllerSettings | null;
@@ -202,13 +206,15 @@ export type PairAnswer =
 export type SendAnswer =
   | { kind: "cancelled" }
   | { kind: "ready"; name: string; lines: number; bytes: number }
-  | { kind: "rejected"; name: string; reason: string }
+  | { kind: "rejected"; name: string; reason: string; text?: string }
   | { kind: "unreadable"; name: string }
   | { kind: "failed"; error: LinkError };
 
 export type CommandAnswer =
   | { kind: "done" }
   | { kind: "wrongState" }
+  /** The connector refused with words of its own ("LinuxCNC is off", `specs/bkdk` S1-C42). */
+  | { kind: "refused"; text: string }
   | { kind: "unknownJob" }
   | { kind: "homeRequired" }
   /** The connector is older than the message sent (a typed jog, `specs/3q0n` S4-C5). */
@@ -323,13 +329,22 @@ const REFUSALS: Record<string, string> = {
   ListFull: "List full",
   // `require_home` is on and the machine was not homed (`specs/0169` criterion 19).
   HomeRequired: "Home the machine first",
+  // An older connector sends the code without words (`specs/bkdk` ux-notes 1.4, Proposal).
+  ModeMismatch: "Not received: Not for this machine's mode",
+  DialectMismatch: "Not received: Not for this controller",
+  NotForController: "Not received: Not for this controller yet",
+  NotCanonical: "Not received: Not a canonical job",
 };
 
 /** The footer's line for a Start the connector refused until the machine is homed. */
 export const HOME_REQUIRED_TEXT = "Home the machine first";
 
-/** The words of a refused job; the alarm explains a `Busy` (Q19). */
-export function refusalText(reason: string, alarm: string | null): string {
+/** The words of a refused job; the alarm explains a `Busy` (Q19). The connector's own words,
+ * when it sent some (`said`), are shown as sent: "Not received: <words>" (`specs/bkdk` S1-C28). */
+export function refusalText(reason: string, alarm: string | null, said?: string): string {
+  if (said !== undefined && said !== "") {
+    return `Not received: ${said}`;
+  }
   if (reason === "Busy" && alarm !== null) {
     return `Machine in alarm: ${alarm}`;
   }
@@ -507,6 +522,11 @@ export function waitingText(status: StatusMessage, session: Session | null): str
 /** The text of "Stopped at line 1,204 by Laptop" (`curvyo-ui-core::stopped_by`): passed in, because
  * this file loads without the wasm module; `by` is empty when the connector names none. */
 export type StoppedText = (line: number, by: string) => string;
+/** What the job block says while a LinuxCNC `M6` waits (`specs/bkdk` UX 1.4). */
+export const TOOL_WAIT_TEXT = "Waiting for the tool change at the controller";
+
+/** Why Resume does nothing while the controller's tool change waits; `null` otherwise. */
+export const TOOL_WAIT_RESUME_CAUSE = "Confirm the tool change at the controller";
 
 /** The state line of the job block (UX notes §8); `null` when there is no block. */
 export function jobStateLine(
@@ -543,6 +563,9 @@ export function jobStateLine(
     case "Pulsing":
       return neutral("Pulse");
     case "Running":
+      // A Pause or Resume the controller did not take ("No control of LinuxCNC", `specs/bkdk` UX 1.4):
+      // the run goes on, the bar stays.
+      if (stateFailure(status) !== null) return failure(stateFailure(status) as string);
       if (status.pause_pending === true) return neutral(PAUSE_PENDING_TEXT);
       // A restart from a line (`specs/0118` W73): the move first, then the job's own lines.
       if (status.job?.from_line != null) {
@@ -553,6 +576,11 @@ export function jobStateLine(
       if (controllerWord(status)?.startsWith("Cutter not ready") === true) return neutral(controllerWord(status) as string);
       return neutral("Running");
     case "Paused":
+      if (stateFailure(status) !== null) return failure(stateFailure(status) as string);
+      // LinuxCNC's M6 waits for the changer, not for this app (`specs/bkdk` S1-C31, UX 1.4).
+      if (status.wait === "tool_change") {
+        return neutral(`Paused at line ${formatCount(line + 1)}: ${TOOL_WAIT_TEXT}`);
+      }
       return neutral("Paused");
     case "Done":
       // A go to point, jog or frame from Done that ended short names its cause as from Idle and
@@ -613,7 +641,8 @@ export function jobLineAlerts(status: StatusMessage | null): boolean {
   if (status === null) return false;
   const name = status.state.name;
   const settled = name === "Idle" || name === "Ready" || (name === "Done" && status.state.result !== "Failed");
-  const failed = settled && stateFailure(status) !== null;
+  const running = name === "Running" || name === "Paused";
+  const failed = (settled || running) && stateFailure(status) !== null;
   return status.state.name === "Alarm" || isLossText(status.detail) || failed;
 }
 

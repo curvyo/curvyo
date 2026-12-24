@@ -19,12 +19,14 @@ import { type MachineControlsModel, useMachineControls } from "@/hooks/useMachin
 import { notStartedLine } from "@/lib/connectorLink";
 import { toolPressCause } from "@/lib/continueTool";
 import { senderText } from "@/lib/jobList";
-import { countUnit, formatCount, formatElapsed } from "@/lib/connectorText";
+import { TOOL_WAIT_TEXT, countUnit, formatCount, formatElapsed } from "@/lib/connectorText";
 import {
   type ControlsLine,
   afterHoming,
+  NOT_FOR_LINUXCNC,
   controlsLine,
   countsName,
+  drivesLinuxcnc,
   footerNotice,
   ownFailureBelow,
   workOffsetNotice,
@@ -54,7 +56,12 @@ interface Props {
    * On a family page (`specs/0161` criterion 79): the Paused line of a tool change read from the
    * job this app sent; `null` on a laser page.
    */
-  cnc?: { pausedLine: (answered: number) => string | null; youRows?: string[] } | null;
+  cnc?: {
+    pausedLine: (answered: number) => string | null;
+    /** The line of the `M6` a LinuxCNC wait stands at, for the line the controller reported. */
+    waitLine?: (shown: number) => number | null;
+    youRows?: string[];
+  } | null;
   /** The control set (`specs/0161` criterion 95): `full` (a laser page), `cnc` (Frame and the tool
    * change's lines) or `job` (Start / Resume, Pause and Stop on a plotter or embroidery page). The
    * jog pad is in the Machine pane's Jog tab. */
@@ -276,8 +283,17 @@ function ControlsBody({
   const shown = controlsLine(model.entry, model.own, stoppedText);
   // A CNC job held at a tool change's `M0` names the line and its comment (`specs/0161` 79).
   // A hold of a job another app sent reads the connector's comment (`specs/0161` 99).
+  // A LinuxCNC `M6` wait names the `M6` line, not the last move before it (`specs/bkdk` UX 1.4).
+  const waitAt =
+    cnc !== null && status?.state.name === "Paused" && status.wait === "tool_change" && status.job !== null
+      ? (cnc.waitLine?.(status.job.line + 1) ?? null)
+      : null;
   const own =
-    cnc !== null && status?.state.name === "Paused" && status.job !== null ? cnc.pausedLine(status.job.line) : null;
+    waitAt !== null
+      ? `Paused at line ${formatCount(waitAt)}: ${TOOL_WAIT_TEXT}`
+      : cnc !== null && status?.state.name === "Paused" && status.job !== null
+        ? cnc.pausedLine(status.job.line)
+        : null;
   // A pause by a failed hook names the add-on's cause (`specs/qg91-machine-heads` criterion 52).
   const addonPause = status?.state.name === "Paused" && status.addon_failure ? pauseText(status.addon_failure) : null;
   const paused = addonPause ?? own ?? (controls === "cnc" ? toolChangeLine(status) : null);
@@ -410,8 +426,9 @@ function JobBlock({
         {line.alarm ? (
           <SymbolButton
             name="Unlock"
-            enabled={entry.busy === null}
+            enabled={entry.busy === null && !drivesLinuxcnc(entry)}
             busy={entry.busy === "unlock"}
+            cause={drivesLinuxcnc(entry) ? NOT_FOR_LINUXCNC : null}
             side="top"
             onFocus={onUnlockFocus}
             onPress={() => model.command("unlock")}

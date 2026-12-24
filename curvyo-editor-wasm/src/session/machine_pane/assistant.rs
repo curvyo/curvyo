@@ -300,7 +300,7 @@ impl Session {
         let Some((kind, shape)) = self.shape_of(id) else {
             return r#"{"available":false}"#.to_owned();
         };
-        if !link.owner {
+        if !link.owner || link.linuxcnc {
             return r#"{"available":false}"#.to_owned();
         }
         let empty = SettingsModel::default();

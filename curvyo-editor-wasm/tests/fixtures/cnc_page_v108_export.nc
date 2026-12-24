@@ -7,7 +7,7 @@
 (Work zero: front left corner of the page, Z 0 on top of the material)
 G21 G90 G17 G94
 M3 S12000
-G0 Z5
+G0 X0 Y0 Z5
 G0 X200 Y180
 G0 Z0.5
 G1 Z-2 F300
@@ -866,7 +866,7 @@ G64 P0.01
 T1 M6
 G43
 M3 S12000
-G0 Z5
+G0 X0 Y0 Z5
 G0 X19.785 Y248.426
 G1 Z-1 F300
 G1 X20 Y248.412 F800
@@ -987,7 +987,7 @@ M30
 (Work zero: front left corner of the page, Z 0 on top of the material)
 G21 G90 G17 G94
 M3 S12000
-G0 Z5
+G0 X0 Y0 Z5
 G0 X19.578 Y68.469
 G1 Z-0.936 F300
 G1 X19.785 Y68.426 F800
@@ -1130,7 +1130,7 @@ M30
 (Work zero: front left corner of the page, Z 0 on top of the material)
 G21 G90 G17 G94
 M3 S19894
-G0 Z5
+G0 X0 Y0 Z5
 G0 X19.711 Y247.014
 G1 Z-2.5 F200
 G1 X20 Y247 F500
@@ -1185,7 +1185,7 @@ M30
 (Work zero: front left corner of the page, Z 0 on top of the material)
 G21 G90 G17 G94
 M3 S12000
-G0 Z5
+G0 X0 Y0 Z5
 G0 X19.785 Y248.426
 G1 Z-1 F300
 G1 X20 Y248.412 F800
@@ -1306,7 +1306,7 @@ M30
 (Work zero: front left corner of the page, Z 0 on top of the material)
 G21 G90 G17 G94
 M3 S12000
-G0 Z5
+G0 X0 Y0 Z5
 G0 X19.785 Y248.426
 G1 Z-1 F300
 G1 X20 Y248.412 F800
@@ -1431,7 +1431,7 @@ G40 G49 G80
 T1 M6
 G43 H1
 M3 S12000
-G0 Z5
+G0 X0 Y0 Z5
 G0 X19.785 Y248.426
 G1 Z-1 F300
 G1 X20 Y248.412 F800
@@ -1554,7 +1554,7 @@ G21 G90 G17 G94
 G40 G80
 T1 M6
 M3 S12000
-G0 Z5
+G0 X0 Y0 Z5
 G0 X19.785 Y248.426
 G1 Z-1 F300
 G1 X20 Y248.412 F800
@@ -1675,7 +1675,7 @@ M30
 ;Work zero: front left corner of the page, Z 0 on top of the material
 G21 G90 G17 G94
 M3 S12000
-G0 Z5
+G0 X0 Y0 Z5
 G0 X19.785 Y248.426
 G1 Z-1 F300
 G1 X20 Y248.412 F800
@@ -1797,7 +1797,7 @@ G0 Z5
 M453
 G21 G90 G17 G94
 M3 S12000
-G0 Z5
+G0 X0 Y0 Z5
 G0 X19.785 Y248.426
 G1 Z-1 F300
 G1 X20 Y248.412 F800
@@ -1917,7 +1917,7 @@ G0 Z5
 (Work zero: front left corner of the page, Z 0 on top of the material)
 G21 G90 G17 G94
 M3 S12000
-G0 Z5
+G0 X0 Y0 Z5
 G0 X19.785 Y248.426
 G1 Z-1 F300
 G1 X20 Y248.412 F800

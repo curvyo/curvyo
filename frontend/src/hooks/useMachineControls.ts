@@ -219,7 +219,7 @@ export function useMachineControls(
         await refresh();
       } else if (answer.kind === "rejected") {
         linkStore.patch(profileId, { held: keep(answer.name, 0, 0) ?? before.held });
-        show({ text: refusalText(answer.reason, entry.status?.alarm ?? null), failure: true });
+        show({ text: refusalText(answer.reason, entry.status?.alarm ?? null, answer.text), failure: true });
       } else if (answer.kind === "unreadable") {
         // The counts line names the chosen file, as for a refused job (`0064` UX notes §8).
         linkStore.patch(profileId, { held: keep(answer.name, 0, 0) ?? before.held });
@@ -251,6 +251,10 @@ export function useMachineControls(
         show({ text: unreached, failure: true, below: true });
       } else if (answer.kind === "failed") {
         fail(answer.error);
+      } else if (answer.kind === "refused") {
+        // The connector's own words, never the code's name or "Connector busy" (`specs/bkdk` UX 1.3).
+        show({ text: kind === "start" || kind === "resume" ? `Not started: ${answer.text}` : answer.text, failure: true });
+        await refresh();
       } else if (answer.kind === "unknownJob") {
         show({ text: UNKNOWN_JOB_TEXT, failure: true });
       } else if (answer.kind === "homeRequired") {

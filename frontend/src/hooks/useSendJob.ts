@@ -29,6 +29,13 @@ export interface SendApi {
 
 /** The state spelling and controller word `set_send_machine` takes; no status while the
  * connection is lost (UX notes section 3: "Connection lost" only sends). */
+/** The dialect keys as the session takes them: `""` while unknown (an older connector), `none` for
+ * a controller that takes no job (the key list is there and empty), else the keys joined by commas. */
+function keysOf(keys: string[] | null | undefined): string {
+  if (keys === null || keys === undefined) return "";
+  return keys.length === 0 ? "none" : keys.join(",");
+}
+
 function machineOf(entry: LinkEntry): [string, string] {
   const status = entry.lost ? null : entry.status;
   // A full job list greys Send with its cause (`specs/0132` UX notes J10).
@@ -63,13 +70,15 @@ export function useSendJob(editor: JobExportEditor): SendApi {
       const [state, word] = machineOf(entry);
       const dialect = entry.controller?.dialect ?? "";
       const mode = entry.controller?.mode ?? "";
+      const keys = keysOf(entry.controller?.dialect_keys);
       const addons = addonsAnswer(entry.addons);
-      const told = `${state}|${word}|${dialect}|${mode}|${addons}`;
+      const told = `${state}|${word}|${dialect}|${mode}|${keys}|${addons}`;
       const session = getSession();
       if (!session || toldMachine.current === told) return;
       toldMachine.current = told;
       session.set_send_machine(state, word);
       session.set_send_controller(dialect, mode);
+      session.set_send_dialect_keys(keys);
       session.set_connector_addons(addons);
       sync();
     },
@@ -83,10 +92,12 @@ export function useSendJob(editor: JobExportEditor): SendApi {
       const [state, word] = machineOf(entry);
       const dialect = entry.controller?.dialect ?? "";
       const mode = entry.controller?.mode ?? "";
+      const keys = keysOf(entry.controller?.dialect_keys);
       const addons = addonsAnswer(entry.addons);
-      toldMachine.current = `${state}|${word}|${dialect}|${mode}|${addons}`;
+      toldMachine.current = `${state}|${word}|${dialect}|${mode}|${keys}|${addons}`;
       session.set_send_machine(state, word);
       session.set_send_controller(dialect, mode);
+      session.set_send_dialect_keys(keys);
       session.set_connector_addons(addons);
       const starts = session.send_will_start();
       sync();

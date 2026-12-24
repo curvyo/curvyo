@@ -151,7 +151,7 @@ impl Session {
             // Criterion 92: absent on Mach3, Mach4 and LinuxCNC pages (`cnc_connector`).
             "send": self.cnc_connector().map(|(id, address)| {
                 // `0161` criterion 101: greyed with the connector's mode as its cause.
-                let cause = self.send_shape_cause(crate::session::output::SendShape::SPINDLE);
+                let cause = self.cnc_send_cause();
                 json!({"profileId": id, "address": address, "enabled": !job.blocked() && refusal.is_none() && cause.is_none(), "cause": cause})
             }),
             // Criterion 20: damaged values read as their defaults, with a notice.

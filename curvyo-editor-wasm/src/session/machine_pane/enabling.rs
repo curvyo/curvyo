@@ -18,6 +18,9 @@ pub struct Link {
     /// The connector's name, for the lock line; `None` when not known.
     #[serde(default)]
     pub connector: Option<String>,
+    /// The connector drives a `LinuxCNC` machine: only its Settings tab is built (`specs/bkdk` UX 1.2).
+    #[serde(default)]
+    pub linuxcnc: bool,
 }
 
 /// The cause the machine's state gives for refusing a settings read, `None` when it is taken.

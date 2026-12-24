@@ -8,7 +8,7 @@ import { ARM_TRASH, ARM_ZONE, useDeleteArm } from "@/hooks/useDeleteArm";
 import type { MachineControlsModel } from "@/hooks/useMachineControls";
 import { confirmKind, jobButtons } from "@/lib/connectorText";
 import { firstWaiting, listFull, startName } from "@/lib/jobList";
-import { homeButton, pauseButton, pausePending } from "@/lib/machineControls";
+import { NOT_FOR_LINUXCNC, drivesLinuxcnc, homeButton, pauseButton, pausePending, startResumeCause } from "@/lib/machineControls";
 import { connector_cloud_word } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import {
   MACHINE_PANE_ID,
@@ -106,7 +106,8 @@ export function Toolbar({
   // While the connection is lost nothing new starts or is sent; Pause and Stop keep the last
   // known state (`specs/yccg-cloud` ux-notes 22.2 S1, 22.6; UX review S5).
   const lostCause = entry.lost ? connector_cloud_word("connection-lost") : null;
-  const startEnabled = (buttons.start || next !== null) && idle && !entry.startStep && !entry.lost;
+  const startCause = startResumeCause(entry);
+  const startEnabled = (buttons.start || next !== null) && idle && !entry.startStep && !entry.lost && startCause === null;
   // The checklist belongs to the Start it opened for (`specs/bjx3-safety-notices` 21).
   const [askedFor, setAskedFor] = useState(startLabel);
   if (asking && (!startEnabled || startLabel !== askedFor)) onCloseAsk();
@@ -128,7 +129,9 @@ export function Toolbar({
           {
             key: "jog",
             name: "Jog",
-            enabled: true,
+            // Opening moves nothing, but the pad has nothing to do on LinuxCNC (`specs/bkdk` UX 1.4, Proposal).
+            enabled: !drivesLinuxcnc(entry),
+            cause: drivesLinuxcnc(entry) ? NOT_FOR_LINUXCNC : null,
             busy: false,
             pane: { pressed: jogShown, controls: MACHINE_PANE_ID },
             icon: <Move {...GLYPH} />,
@@ -147,7 +150,7 @@ export function Toolbar({
       busy: entry.busy === (resume ? "resume" : "start"),
       // The job block's state line names the requester and the job (`0128` UX notes 8.2).
       describedBy: confirm !== null ? "machine-controls-state" : undefined,
-      cause: lostCause ?? (startArmed && startWarning !== null ? startWarning.sentence : null),
+      cause: lostCause ?? startCause ?? (startArmed && startWarning !== null ? startWarning.sentence : null),
       armed: startWarning?.due ? { on: startArmed, attributes: { [ARM_TRASH]: START_ARM, [ARM_ZONE]: START_ARM } } : undefined,
       icon: <Play {...GLYPH} />,
       press: () => {

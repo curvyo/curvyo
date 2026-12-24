@@ -176,6 +176,60 @@ fn c102_send_is_greyed_by_the_pairing_as_on_a_laser_page() {
     assert_eq!(group(&s)["send"]["cause"], "format_not_spoken");
 }
 
+/// `specs/bkdk` S1-C29, UX 1.3: the connector's dialect keys decide whether a page's dialect goes.
+#[test]
+fn bkdk_s1_c29_send_is_greyed_when_the_connectors_dialect_keys_do_not_name_the_pages() {
+    let (mut s, _) = own_page();
+    s.set_send_link("paired");
+    // Unknown keys (an older connector) grey nothing.
+    assert_eq!(group(&s)["send"]["enabled"], true);
+    // A LinuxCNC connector does not take this GRBL page's G-code.
+    s.set_send_dialect_keys("mill-linuxcnc");
+    let send = &group(&s)["send"];
+    assert_eq!(send["enabled"], false);
+    assert_eq!(send["cause"], "format_not_spoken");
+    assert_eq!(send["text"], "This connector drives a LinuxCNC machine");
+    assert!(s.cnc_send_job().is_none());
+    // A GRBL connector that names this page's key takes it.
+    s.set_send_dialect_keys("mill-grbl,mill-grblm3,mill-grblstm,mill-grblhal,laser-grbl");
+    assert_eq!(group(&s)["send"]["enabled"], true);
+    assert!(s.cnc_send_job().is_some());
+    // A laser job never goes to LinuxCNC.
+    s.set_send_dialect_keys("mill-linuxcnc");
+    assert_eq!(
+        s.send_shape_cause(crate::session::output::SendShape::LASER),
+        Some("LinuxCNC takes spindle jobs only for now")
+    );
+}
+
+/// UX 1.3: a connector whose controller takes no job (no adapter) and a grblHAL page on a GRBL 1.1
+/// connector (Frage vd22 A) say why Send is greyed.
+#[test]
+fn bkdk_s1_c29_a_connector_without_the_adapter_and_a_dialect_the_controller_lacks_grey_send() {
+    let (mut s, _) = own_page();
+    s.set_send_link("paired");
+    s.set_send_dialect_keys("none");
+    let send = &group(&s)["send"];
+    assert_eq!(send["enabled"], false);
+    assert_eq!(send["cause"], "format_not_spoken");
+    assert_eq!(
+        send["text"],
+        "Jobs need the Curvyo adapter on the LinuxCNC host"
+    );
+    assert!(s.cnc_send_job().is_none());
+    // GRBL 1.1 names four keys: a grblHAL page's key is not among them.
+    s.set_send_dialect_keys("mill-grbl,mill-grblm3,mill-grblstm,laser-grbl");
+    assert_eq!(
+        s.send_key_cause("mill-grblhal"),
+        Some("This connector's controller does not take this dialect")
+    );
+    assert_eq!(s.send_key_cause("mill-grbl"), None);
+    assert_eq!(
+        s.send_key_cause("mill-duet"),
+        Some("This connector drives a GRBL machine")
+    );
+}
+
 #[test]
 fn x0k2_slice5_set_entry_ring_says_whether_what_shows_changed_and_clears_on_an_unplaceable_page() {
     let (mut s, _) = own_page();
