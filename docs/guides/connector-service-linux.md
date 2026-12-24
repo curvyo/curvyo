@@ -161,6 +161,67 @@ enables by name in `connector.toml` (`[[addons]]`, configuration format 4). The 
 The contract, the trust rule and the Raspberry Pi PWM setup are in
 [connector-hooks.md](connector-hooks.md).
 
+## Stopping the service while a job runs
+
+A started job completes (`specs/yccg-cloud` criterion 124). The first SIGTERM or SIGINT
+(`systemctl stop`, a reboot, Ctrl+C in a terminal) does not stop a running or paused job: the
+journal says "Exit requested: finishing <job> first; send the signal again to stop it now", the
+connector takes no new job and no start ("The connector exits after this job"), skips run next,
+and exits once the job has ended ("<job> completed; exiting"). Stop, Pause and the emergency stop
+stay available in the apps. A **second** signal stops the job as Stop would (feed hold, then reset,
+at most 6 s) and exits; `jobs.log` then says `Stopped: second signal at line <n>`. Without a
+job the connector exits at once. A stop from an app is `Stopped` in `jobs.log`, and `admin.log`
+names who stopped it (`job-stopped`, the client's name, `terminal` for the host's terminal).
+
+The unit has `TimeoutStopSec=infinity`, so systemd never kills the connector on its own while a
+job finishes; a shutdown or reboot waits for the job. To stop at once, send the second signal:
+`systemctl kill -s TERM curvyo-connector` after the first. Only SIGKILL (`systemctl kill -s KILL`)
+or a power cut end it without the safe stop.
+
+Automatic updates restart services: `needrestart` (Debian, Ubuntu) asks or restarts
+`curvyo-connector` after a library update, and `unattended-upgrades` may reboot. Both send the
+first signal only, so a running job still completes, but the restart waits for it. To keep
+`needrestart` from restarting the connector at all, add
+`$nrconf{override_rc}{qr(^curvyo-connector)} = 0;` to `/etc/needrestart/conf.d/curvyo.conf`.
+After a restart a job is never resumed by itself: it comes back "Interrupted at line <n>". After
+SIGKILL or a power cut the next start finds the job started: the journal says "<job> was
+interrupted near line <n>; it does not start by itself", `jobs.log` gets `Interrupted: ended
+without a stop near line <n>` once, and the job waits in the list for a new start.
+
+## Tokens and Rotate credentials
+
+A paired computer's token is valid for 90 days from its making. At a login 45 days or later the
+connector gives the app a new one, which replaces the old one at its first use; an app that
+connects at least every 45 days never has to pair again. The desktop app and `curvyoctl` keep the
+new token where they keep the old one: the app in the system's credential store (Secret Service
+on Linux, the login Keychain on macOS, the Credential Manager on Windows) or, without one, in its
+passphrase file; `curvyoctl` in the same kind of store, record `curvyoctl/<key hash>`. A token older than 90 days is refused
+("This token expired; pair this computer again."). The connector's own clock decides; a
+Raspberry Pi without a clock that is behind never expires a token.
+
+`curvyoctl rotate --confirm workshop-laser` (or Rotate credentials in the app) gives the connector
+a new key and removes every token: this computer keeps its pairing under the new key, every other
+client must pair again (the command lists them) and is disconnected. A running job is not touched.
+Compare the new fingerprint (journal: "Rotated the credentials: new key fingerprint ...") before you
+pair the others again.
+
+## The logs and `curvyoctl log verify`
+
+`admin.log` and `jobs.log` are append only and hash-chained: each line written since this version
+ends with ` n=<n> prev=<SHA-256 of the line before>`, after one header line `#chain v1 id=...`.
+Older lines stay before the header, unchained. On the host,
+`sudo curvyoctl log verify --state-dir /var/lib/private/curvyo-connector` (the default is
+`/var/lib/curvyo-connector`) prints one line per log, for example
+`admin.log: 120 lines, chain intact (lines 1 to 14 before chaining)` or
+`jobs.log: 300 lines, chain broken at line 212: changed`, and exits with 1 when a chain is broken.
+The last line of a log can only be checked against what the owner apps saw. A log that cannot be
+written never stops or pauses a job; the journal says so at most once a minute.
+
+## The cloud link
+
+A connector enrolled in a Curvyo cloud: enrolment, the states and their texts, Cloud only, what the
+cloud server sees and the app's rows are in [The connector through the cloud](connector.md).
+
 ## Reset
 
 `curvyoctl reset --confirm workshop-laser` stops a running job, deletes the state (clients, logs and maintenance tasks) and ends the

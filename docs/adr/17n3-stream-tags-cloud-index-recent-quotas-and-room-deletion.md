@@ -547,3 +547,14 @@ notes above where they differ.
   fetched, when and which together (tree neighbourhood); under C, the same for workspaces above 64
   documents. Recent's names and folders are sealed in the devices list; the cloud sees only that the group
   room changed and the record sizes.
+
+## Note 2026-12-23 (`yccg-cloud` slice d, architect reconciliation)
+
+Decision 2's "from ADR m3wr: `ChannelOpen`, `ChannelMsg`, `ChannelClose`" and the context line
+"Relay protocol 4 is one bump shared with ... ADR m3wr (channels)" are superseded: the channel
+frames (and `Serving`, `Owner`, the link kind `machine`) are **relay protocol 6** (ADR m3wr note
+2026-12-23), because a protocol 5 relay ends the session on an unknown tag. Protocols 4 and 5 are
+unchanged, and so is spec criterion 41: protocols 1 to 4 are refused only in tagged rooms. A
+machine room admits protocol 6 only (after a valid proof, as decision 2's tagged-room rule). The
+server is upgraded before the apps, as this ADR's consequences already say. Details:
+`specs/yccg-cloud/adrs.md` §d.2.1 and §d.7 P2.

@@ -576,3 +576,1142 @@ decision 7) and exception X2 (discovery in clear, confirmed, decision 8).
     fetched across origins (n3zg A).
   - **Frage enr4** (what Clear list and Remove erase, default A) now also covers the names and folders an entry
     carries: under A they stay, sealed, in the devices list's history.
+
+## Slices d and e, build design (2026-12-23)
+
+Architect, on `story/cloud-d-e` at `ff10e049d` (`main` as of PR #749: relay protocol 5, data
+directory format 4, subset mode, thumbnails, Recent). Written against `specification.md` criteria 67
+to 108, 113 to 119, 124, 132 and ADRs 0035, 0070, 0071, 0107, m3wr, rz9m, 1zr0, k68q, zway, 0031, 7xv5.
+Dated notes of the same day in ADRs m3wr, 0070, 0071, 0031, zway and rz9m point here. Everything
+marked **(Proposal)** is the architect's, vetoable at the demo. One new customer question
+(Frage qa5n, CLOUD-IMAGE-BLOCKER, §e.1) with a safe default; the design follows the defaults of
+the product owner's Fragen 3fhf (A, one machine per connector) and yhjb (A, rotation mid-job) and
+of the UX notes' Fragen 1tx9 (A, the start warning) and tssy (A, operator-only room removal); all
+five are defined in `specification.md`, "Open questions". Nothing else needs the customer.
+**Reconciled the same day** with `specification.md` and `ux-notes.md` 22 and 23 (§d.7): the stage
+names below are the spec's single stage list (d1, d2a to d2c, d3, e1 to e3); §d.7 answers the UX
+notes' and the product owner's open points; §d.2.2 now uses the audited `snow` crate.
+
+**Numbers that change:** relay protocol **5 to 6** (channel frames, `Owner`, link kind `machine`);
+`accounts/links.json` format **1 to 2** (kind word `machine`); data directory format **4 to 5**
+(marker only); connector `clients.json` format **2 to 3**; `admin.log` and `jobs.log` gain a chain
+header (`#chain v1`); new connector files `cloud/link.json` format 1, `cloud/identity.key`,
+`cloud/keyring.bin`; machine record stream `format_version = 1` (ADR 0070 decision 1); the devices
+list gains the map `machines` (`DEVICES_LIST_FORMAT_VERSION` stays 1, readers ignore unknown maps).
+**Unchanged:** connector `CONFIG_FORMAT` (10; "cloud only" is `listen = "127.0.0.1:7447"`, §d.2.5),
+connector protocol (`Hello.protocol` stays, every new message and field is additive), the `.curvyo`
+container `format_version`. **No new crate; one new external dependency, `snow` 0.10** (Apache-2.0
+OR MIT, in `curvyo-crypto-core`, §d.2.2); otherwise new edges only (§d.3). The machine record v1
+carries the connector's LAN key hash and the devices-list entry the bound machine profiles (§d.7 A1).
+
+### d.1 What exists today and what each criterion needs
+
+| Crit. | State | Exists (where) | Missing (built in stage) |
+|---|---|---|---|
+| 67 | missing | CPace pairing over relay slots of 5 min (`curvyo-crypto-core/src/pair_channel.rs`, `curvyo-sync-core/src/pairing/`, `relay/pair_slots.rs` `PAIR_SLOT_LIFETIME_MS`); `curvyoctl` crate | enrol label, the connector as slot opener, machine welcome, machine room genesis, `Link{machine}`, `curvyoctl enrol` (d2c) |
+| 68 | partly | LAN listener and `listen` key (`connector.toml`); no announcement on a loopback listen (`announce.rs:223`) | outbound link (d2b); "Cloud only" = loopback listen, app toggle (d3) |
+| 69 | missing | browser stubs `connector_*` as `notInTheBrowser` (`frontend/src/platform/host.ts:415`) | wasm channel, `connectorTransport.ts`, Machines tab in the browser (d3) |
+| 70 | missing (test) | relay stores no channel byte by design | marker test over data dir, logs, metrics, admin output, capture (d3) |
+| 71 | missing | X25519 and ChaCha20-Poly1305 primitives (`agreement.rs`, `chacha20poly1305` 0.11) | Noise `KK` (d2a), failure text in the app (d3) |
+| 72 | partly | a second `SubmitJob` with a held id is refused (`machine/arrival.rs:47` `knows`) | per-channel keys (d2a), ids seen in `jobs.log` (d2b) |
+| 73 | partly | roles and the member start wait (`curvyo-connector-core/src/access.rs`, ADR 0071 decision 7); admission per room | role from the connector's own keyring replay; machine-room roles from the group role (d2b, d2c) |
+| 74 | partly | relay closes a removed member's connections (ADR 0031 6a) | `reconcile` over machine rooms; connector closes channels on replay (d2c) |
+| 75 | missing | keyring replay (`crypto-core/src/keyring/`) | heads in `Hello`/`Welcome`, `KeyringEntries`, `cloud/keyring.bin` against rollback (d2c) |
+| 76 | partly | room linked to a disabled account refused `account-disabled` (`relay/gate.rs` `linked_refusal`) | link kind `machine`, connector state "owner disabled" (d2c) |
+| 77 | missing | none | `Owner` frame, `enrol --replace` (d2c) |
+| 78 | missing | 8 slots counted **before** authentication (`server_accept.rs:35`, `server.rs:30`); 3 tries per code | slot table (d1) |
+| 79 | partly | state dir `0700`, `identity.pem` `0600` refused when readable (K14), unit `UMask=0077` | same rule for every new file; arguments, environment and log test (d1, d2b) |
+| 80 | missing | tokens never expire (`clients.json` format 2 has `paired_at`) | format 3, expiry, renewal, Rotate (d1, rotation of the cloud identity d2c) |
+| 81 | missing | plain append-only `admin.log`, `jobs.log` (`admin_log.rs`, `job_log.rs`) | chain, `log verify`, refusals logged, `log_heads` (d1) |
+| 82 | partly | LAN disconnect drops only a job still arriving (`Hub::client_disconnected`) | the same for channels (d2b), "Connection lost" (d3) |
+| 83 | partly | `Welcome` carries the version | the app's minimum and text (d3) |
+| 84 | missing | presence by relay `Peer` frames; **no WebSocket keepalive in the server** (`curvyo-sync-server/src/socket.rs:91` only drops pings) | keepalive (d2a), `offline` answer (d2a), "Machine offline" (d3) |
+| 85 | not buildable as written | `0177` is Draft (one machine per connector today) | Frage 3fhf (product owner), default A: one machine room per connector enrols the connector; test of one listed machine (d3) |
+| 86 | missing | grace rule (`gate.rs` `unowned_refused`) refuses an ownerless connector after the grace | a member of a machine-linked room acts for the link's owner (d2a) |
+| 87 | partly | room deletion and tombstones, admin room list with connection counts | "machine" and "online since" in the admin list; connector state "cloud room deleted" (d2c) |
+| 88 | missing | none | credit window, token bucket, Stop and Pause first (d2a, d2b) |
+| 89 | partly | `curvyoctl` with status, jobs, audit, pair, revoke, reset | `enrol`, `cloud`, `rotate`, `log verify` (d1, d2c) |
+| 90 | exists | a connector without `cloud/` behaves as today | test only (d3) |
+| 91 | exists | rooms are separate; admission per room | test with two accounts (d3) |
+| 92 | missing | none | path rule and indicator (d3) |
+| 93 | partly | `jobs.log` names the sender | `Hello.client_name`, member fingerprint, `via=cloud` (d2b) |
+| 94 | missing | none | penetration tests (d2a to d3) |
+| 95 | missing | `docs/guides/connector-service-linux.md` | connector guide sections (d3, e) |
+| 113 | exists (LAN) | J0: `Assembly::push`/`finish`, `check_whole` (`assembly.rs`, `job_list/stored.rs`); sender hash (`job_send.rs`) | the same over the channel; cut and flipped-byte tests (d2b) |
+| 114, 115, 116 | partly | J1, J2, J4 for the LAN | channel half, owner reservation, harness (d1, d2b, d3) |
+| 117 | exists (LAN) | `Status` read from the connector | cloud path (d3) |
+| 118 | partly | configuration change refused while held or running (`hub/setup.rs`), `Shutdown` refused (`hub/exit.rs` `check_shutdown`) | `Enrol`, `--replace` refused the same way (d2c); "cloud only" is a `listen` change, already covered |
+| 119 | partly | interrupted after a restart (J16, `job_list/stored.rs` `restore`) | second-signal path and end reasons in `jobs.log` (d1) |
+| 124 | missing | one signal is awaited (`curvyo-connector-server/src/signals.rs`), `main.rs` stops at once, unit `TimeoutStopSec=15` | plan D1h1 to D1h4 (d1) |
+| 132 | partly | warning text drafted in the working tree (plan D1i) | review, docs check (d1) |
+
+### d.2 Design per missing part
+
+#### d.2.1 Relay protocol 6: channels, `Owner`, the machine link (`curvyo-sync-core/src/frame/`, `relay/channels.rs`, `relay/gate.rs`)
+
+Protocol 6, not 5: a protocol 5 relay refuses an unknown tag as `Refused{protocol}` and ends the
+session (`relay/mod.rs:242`), so an app must know before it sends a channel frame. `PROTOCOL_VERSION`
+6; `PROTOCOL_MACHINE` 6 (new constant, Appendix A). No frame of 1 to 5 changes. A protocol 6 client
+that is refused `protocol` at `Hello` falls back to 5 as c2 falls back to 4 and has no cloud machine
+(the app greys Enrol with "This cloud must be updated for machines", ux-notes 22.4, d3); the
+connector speaks 6 only and stays on the LAN path (J3, its state `cloud-too-old`: the cloud speaks
+an older protocol). A **machine room** (a room linked as `machine`, or one in which a connection
+sent `Serving`) refuses a `Hello` below 6 with a valid proof with `protocol`, exactly as criterion
+41 a and b say for a tagged room below 5 (no `protocol` answer before the proof) **(Proposal)**. No
+honest client meets it: no build before protocol 6 knows the devices list's `machines` map, so none
+ever dials a machine room; criterion 41 d's "machine rooms" are read so (§d.7 P2). **Order: servers
+before apps.** A protocol 6 server admits protocol 1 to 5 everywhere else unchanged (criterion 41
+as built); a protocol 6 app or connector on a protocol 5 server is refused `protocol` at `Hello`,
+the app falls back to 5 and shows no cloud machine, the connector stays on its LAN listener.
+
+Frames (little-endian; `channel` is a `u32` that numbers a channel **on this connection only**; the
+relay translates numbers between the two connections and never shows one side's number to the
+other):
+
+| Tag | Dir | Frame | Body |
+|---|---|---|---|
+| `0x1b` | C to R | `ChannelOpen` | `channel u32 ‖ target MemberId [32] ‖ handshake [1..=65,535, rest]` |
+| `0x1c` | C to R | `ChannelMsg` | `channel u32 ‖ bytes [1..=65,535, rest]` |
+| `0x1d` | C to R | `ChannelClose` | `channel u32 ‖ reason u8` |
+| `0x1e` | C to R | `Serving` | empty; sent once by a connector right after `Welcome` (a second one, or one outside a room: malformed) |
+| `0x97` | R to C | `ChannelIncoming` | `channel u32 ‖ from MemberId [32] ‖ handshake [rest]` |
+| `0x98` | R to C | `ChannelData` | `channel u32 ‖ bytes [rest]` |
+| `0x99` | R to C | `ChannelEnded` | `channel u32 ‖ reason u8` |
+| `0x9a` | R to C | `Owner` | `name [0..=255, rest, UTF-8]` |
+| `0x13` | C to R | `Link` | unchanged layout; kind byte gains `3 = machine` (protocol 6 only; malformed below). **Note 2026-12-24 (review S7):** this row first said `2`; 2 is `room` since protocol 4 (`frame/codec.rs` `LinkKind::tag`), so the wire value of `machine` is 3 |
+
+Channel reasons (`u8`, one enum both ways): 0 `closed`, 1 `offline`, 2 `gone`, 3 `rate`, 4 `limit`,
+5 `too-large`, 6 `protocol`. Rules of the pure `relay::Channels` (sans-I/O, clock passed in):
+- `ChannelOpen` is accepted only from an **admitted** connection, only to a `target` that has an
+  admitted connection **in the same room**; otherwise `ChannelEnded{offline}`, one answer for "not
+  a member" and "not connected", so nothing is learnt that the keyring does not already say (ADR
+  m3wr decision 4: a non-member is never admitted and so cannot ask at all). The opener's number
+  must not be open on its connection (else `protocol` for that number). The target's number is the
+  next of a per-connection counter from 1, never reused while the connection lives. If the target
+  identity has two admitted connections, the newest is the target.
+- At most **16** open channels per connection (as opener or target, `CHANNELS_PER_CONNECTION`), at
+  most **30** `ChannelOpen` per connection per minute (`CHANNEL_OPENS_PER_MINUTE`); beyond: that
+  channel `limit` or `rate`, never the connection.
+- At most **400** channel messages per second per connection, bursts **2,000** (above criterion
+  88's 1,000-message flood, which the connector, not the relay, slows)
+  (`CHANNEL_MESSAGES_PER_SECOND`, `CHANNEL_MESSAGE_BURST`); beyond, or when the other side's
+  bounded outbox is full: that channel `rate` (both sides told), never the connection. An honest
+  client never reaches it (the credit window of d.2.3 keeps at most 4 data messages in flight).
+- A body over 65,535 bytes: that channel `too-large`. A frame for a number not open: `protocol` for
+  that number.
+- Either connection ends (close, removal, refusal, room deletion): every channel of it ends and the
+  other side gets `gone`. A `ChannelClose{r}` reaches the other side as `ChannelEnded{closed}`.
+- Nothing of a channel is stored, logged or counted per room; metrics get the gauge
+  `curvyo_connections{kind="channel"}` only (rz9m decision 5).
+- `Serving` marks its connection, in memory only, as the room's connector: the admin list's
+  "online since" is that connection's admission time, and the room is known as a connector's room
+  until the server process ends (criterion 87, §d.2.13). It changes no routing. A member can mark
+  only a connection of its own in a room it is admitted to, so a false mark misleads the operator
+  about that one room and nothing else.
+
+**Machine link and admission** (criteria 76, 86; ADR zway note 2026-12-23): `Link{room, machine}`
+from an admitted **admin** of the room whose connection acts for account `A`: an unlinked room is
+linked to `A` as `machine`; a room linked to `A` as `room` becomes `machine`; anything else is
+`linked-room` (the existing outcome). A proven member of a machine-linked room whose owner is
+enabled is admitted **acting for that owner**, without a ticket and after the grace too (a new
+branch before `unowned_refused` in `Access::proof_refusal`); its connection lives in that room
+only, so it can create nothing (a genesis is a new room on another connection). Why a link kind
+and not a general rule: "every member of a linked room acts for its owner" would let collaborators
+of a shared workspace use the cloud without a login after the grace, which b2 decided against.
+`links.json` format 2 writes the kind word `"machine"`; a format 1 file reads unchanged; the file is
+written as 2 only when it holds a machine link (**Proposal**, as `"old"`). Data directory format 5
+(marker only, ADR rz9m note 2026-12-23) keeps a format 4 binary from reading a file it would call
+damaged.
+
+**`Owner` frame** (criteria 67, 77; amends ADR m3wr decision 3): sent right after `Welcome` to
+every protocol 6 connection admitted to a **machine-linked** room, with the link owner's display
+name (k68q decision 4; empty when login is `off`); again when the name changes. Not sent in any
+other room, so a workspace collaborator never learns an account name from it (the leak m3wr
+decision 3 accepted is gone). The relay `Welcome` keeps its 24 bytes in every protocol: the
+planned `owner_len ‖ owner` tail of m3wr decision 3 is **not built** (a protocol 4 or 5 decoder
+reads trailing bytes as malformed); security document E4 says so.
+
+**Keepalive** (criterion 84; ADR 0031 note 2026-12-23): the server sends a WebSocket Ping every
+**20 s** on every socket and closes a socket from which nothing (a frame, a Pong) arrived for **50 s**
+(`KEEPALIVE_PING`, `KEEPALIVE_DEAD` in `curvyo-sync-server/src/socket.rs`); the others in the room get
+`Peer{left}`. A connector whose host sleeps is "offline" within 50 s. Browsers answer pings by
+themselves; the desktop's webview socket too.
+
+#### d.2.2 The end-to-end channel: Noise `KK` (`curvyo-crypto-core/src/noise.rs`)
+
+`Noise_KK_25519_ChaChaPoly_SHA256`, Noise revision 34, **by the `snow` crate** (reconciliation of
+2026-12-23, replacing the first text "written on the primitives already locked; no `snow`"), with
+`noise.rs` a thin pure wrapper that fixes the one pattern, the prologue, the payload rule and the
+entropy (the API below is unchanged).
+
+**Why `snow` and not our own code** (the first text rejected `snow` for pulling `blake2` and
+`aes-gcm`; checked against crates.io on 2026-12-23, that reason does not hold):
+- *Audited and maintained:* one security audit by Trail of Bits (minor findings, per its README);
+  tracks Noise revision 34 (all of it but `fallback`); used widely; releases 0.10.3 and 0.9.7 on
+  2026-12-01. Its one advisory, RUSTSEC-2024-0011 (an unauthenticated nonce increment), is fixed
+  since 0.9.5. A hand-written state machine has had no audit at all, and the handshake is exactly
+  the part ADR 0008's review rule worries about.
+- *Licence:* Apache-2.0 OR MIT, inside `deny.toml`'s allow list.
+- *wasm32 and core rules:* `no_std` with `alloc`; we take `default-features = false`, features
+  `use-chacha20poly1305`, `use-sha2`, `use-curve25519` only. Its normal dependencies are then
+  `subtle` 2 (locked), `chacha20poly1305` 0.11 (locked), `sha2` 0.11 (locked, the line
+  `curvyo-crypto-core` uses) and `curve25519-dalek` 5.1 (locked); `rustc_version` (build, locked).
+  So `Cargo.lock` gains the one package `snow`. Not enabled: `getrandom`, `aes-gcm`, `blake2`,
+  `blake3`, `p256`, `ring`, Kyber, `std`. So `rand_core` and `getrandom` still stay out of the
+  core crate (its rule: callers pass every byte of entropy).
+- *Entropy without an RNG:* a resolver of our own in `noise.rs` hands snow its built-in 25519,
+  ChaChaPoly and SHA-256 and, as the random source, a value holding exactly the 32 caller-passed
+  ephemeral bytes; a second draw is an error (a `KK` side draws once). Implementing snow's resolver
+  and random traits is not a trait of ours (§5's rule is about our own traits).
+- *Gate:* the first commit of stage d2a adds `snow` and must show `cargo deny check` green and
+  `cargo build -p curvyo-crypto-core --target wasm32-unknown-unknown` green (the CI job). If
+  either fails, or the reviewer's point (3) below fails, the hand-written construction this section
+  described first is the fallback (on `hkdf`, `chacha20poly1305`, `curve25519-dalek` and `sha2`,
+  all locked) and the decision is recorded here. The PR names `snow` with its licence and reason.
+
+**What a reviewer checks** (ADR 0008's focused review, before the d and e PR): (1) the wrapper
+builds exactly this protocol name and no other, from constants, and refuses any other pattern; (2)
+the prologue bytes and the payload `0x01` both ways, and that a handshake message with another
+payload or length fails; (3) what snow wipes on drop: `snow` does not depend on `zeroize`, so the
+reviewer reads its `Drop` impls for the handshake and cipher states; whatever stays in memory is
+written into the security document §9 (memory of an app or connector process; in wasm wiping is
+best effort anyway); (4) the static keys passed come from the machine room keyring replay, never
+from the relay frame; (5) a transport message is opened strictly in order and any failure ends the
+channel (no retry with another nonce); (6) the version in `Cargo.lock` is not below 0.10.3 and the
+`cargo deny` advisories pass.
+- Protocol name (32 bytes, so `h` = the name itself); `ck = h`; `MixHash(prologue)`; pre-messages
+  `MixHash(s_i)`, `MixHash(s_r)` (the two identities' X25519 keys from the machine room keyring).
+- Prologue: `"curvyo-connector-channel-v1" ‖ room id [16] ‖ relay URL text` (C15 as written; the
+  label and the id have fixed lengths, so the URL runs to the end). The URL text is the canonical
+  relay address both sides stored at enrolment (d.2.4), byte for byte.
+- `-> e, es, ss` with payload `0x01` (channel version 1); `<- e, ee, se` with payload `0x01`. Any
+  other payload, length or tag: the handshake fails. There is no version negotiation, so nothing
+  can be downgraded; a later version is a new label.
+- `Split()`: `c1` initiator to responder, `c2` back. Transport messages at most 65,535 bytes
+  (`NOISE_MAX_MESSAGE`), so a plaintext of at most 65,519. Counter at `2^64 − 1`: the channel
+  fails (unreachable). No rekey: a channel lives one app session.
+- Pure API (no RNG, no clock): `Initiator::start(own: &IdentityKeys, peer: &Identity, prologue,
+  ephemeral: [u8; 32]) -> (Initiator, msg1)`, `Responder::accept(own, peer, prologue, ephemeral,
+  msg1) -> (Responder, msg2)`, `Initiator::finish(msg2) -> Transport`, `Transport::{seal, open}`.
+  `open` takes messages strictly in order: a replayed, reordered, dropped or altered message fails
+  AEAD and the caller tears the channel down. Our own key buffers (the static key copy, the
+  entropy) are zeroised on drop; snow's states as the reviewer's point (3) finds.
+- **Replay of the first message** (Noise's own property for `KK` message 1): a hostile relay can
+  replay an old `ChannelOpen`; the responder answers and learns nothing, the replayer cannot read
+  message 2. So message 1 carries no command, and the connector counts a channel as authenticated
+  only at the **first transport message of the initiator** that opens (d.2.5).
+- Tests (they hold the implementation whichever code runs inside): the published vectors for
+  exactly `Noise_KK_25519_ChaChaPoly_SHA256` from the cacophony vector file (the implementer copies
+  only those entries to `curvyo-crypto-core/tests/fixtures/noise_kk_vectors.json` with the source
+  URL, commit and the file's licence line, and checks the licence permits the copy; snow's own
+  vector tests use the same file), each run through `noise.rs` with the vector's fixed ephemerals
+  passed as our entropy, comparing every handshake and transport ciphertext byte for byte; our own
+  golden vector with the real prologue (`curvyo-connector-channel-v1`, a fixed room id and URL) and
+  payload `0x01`, generated once and frozen; replay, reorder, drop, flipped bit, swapped static key
+  (the connector's key replaced by another identity's: message 2 fails), wrong prologue (another
+  room or URL: fails), payload version 2 (fails), a second entropy draw (error).
+
+#### d.2.3 The channel layer inside Noise (`curvyo-sync-core/src/channel.rs`, one pure module for both ends)
+
+Each Noise plaintext is one record `kind u8 ‖ body`:
+- `0x01 More`: a part of a `curvyo-connector-core` JSON frame, more follow; `0x02 Last`: the last
+  (or only) part. Reassembled at most `MAX_FRAME_BYTES` (1 MiB, `codec.rs`), else the channel ends
+  `too-large`. So core's frames, the 256 KiB chunks and the 64 MiB job stay as they are (ADR 0070).
+- `0x03 Credit`: body `n u16`, grants `n` more `More`/`Last` records. Each side starts with a credit
+  of **4** for the other (`CHANNEL_WINDOW`), so at most 4 data records (about 256 KiB) are in
+  flight: the bound on how long a Stop can wait behind job chunks on the wire (criterion 88).
+- `0x04 Priority`: a whole frame in one record, sent at once even with no credit and consuming
+  none; only `Stop` and `Pause` are sent so (the connector checks the `type` and ends the channel
+  `protocol` for anything else). The receiver handles it before every queued frame (connector: the
+  link thread hands it to the hub directly, d.2.5). Any other kind: the channel ends `protocol`.
+- Credit binds an honest sender; the receiver does not trust it: data records beyond the credit
+  are queued, at most **1,024** records and **4 MiB** per channel (`CHANNEL_QUEUE_RECORDS`,
+  `CHANNEL_QUEUE_BYTES`), and read at the pace below; beyond either bound the channel ends `rate`.
+  So criterion 88's flood of 1,000 messages in one second is read at 50 per second, the
+  connector's memory stays bounded (at most 32 MiB for 8 channels), and a Stop or Pause in the same
+  second passes every queued record.
+- The receiver grants credit as it hands frames on, at most **50 per second** with bursts of
+  **200** (ADR m3wr decision 8, `CHANNEL_FRAMES_PER_SECOND`, `CHANNEL_FRAME_BURST`): above that the
+  sender is slowed, never closed, and a running job never waits for it (J13).
+- A channel that has not completed its handshake and first transport message within **10 s** ends
+  (`CHANNEL_HANDSHAKE_MS`). The caller passes the time.
+- API: `ChannelEnd::{initiate, accept}`, `receive(bytes, now) -> Vec<Event>` (`Frame(String)`,
+  `Priority(String)`, `Ready`, `Ended(reason)`), `send(json)` and `send_priority(json)` returning the
+  Noise messages, `tick(now)`. Used by
+  `curvyo-editor-wasm` (app) and `curvyo-connector-io` (connector); tests with both ends in one
+  process.
+
+#### d.2.4 Enrolment and the one-time code (criteria 67, 85, 89; ADR 0070 option A, ADR 0071 decision 5)
+
+**Note 2026-12-24 (review 1 M1, architect review 2 S1):** the enrolling device pins the room's
+member list to the genesis it signed (`machines.<room>.genesis`, §d.7 A1's note), and a signed-in
+enrolling device links the room as `machine` on the founding connection (UX review S1, same note).
+The joiner hears only "wrong" for a wrong code; the app counts its own wrong codes per slot and
+says the tries left from them (UX review M2).
+
+The connector **opens** the pairing slot (so the code comes from `curvyoctl` at the connector, ADR
+0071 decision 5) and the app **joins**; the app, not the connector, makes the room, so after the
+confirm the **joiner** sends the room id. Changes to the pairing code: `PairStart::new` takes a
+`PairContext` enum, `Device` (`curvyo-pair-v1`, unchanged bytes) or `Machine`
+(`curvyo-enrol-machine-v1`), which replaces the context in the channel id, every HKDF info, the seal
+associated data and the hello signature; so a device code never completes a machine enrolment and
+the reverse (ADR 0070). New `PairChannel::machine_welcome_message(room, genesis_hash)` sealed with
+the **joiner's** seal key, `PairMessage::Welcome` body `room [16] ‖ genesis entry hash [32]`, opened
+by `open_machine_welcome`; device pairing keeps its opener-sealed `Welcome{room}`. The relay slots
+are unchanged (5 minutes, one joiner at a time, `locked` after a failed confirm, ADR 0040 decision 3).
+
+Flow (every step names who acts):
+1. Owner on the host or the LAN: `curvyoctl enrol <connector> --cloud <address>`. `curvyoctl`
+   canonicalises the address with `curvyo-sync-core::server_address` (the same function the apps
+   use, so the text bound into CPace and the Noise prologue is the apps' text) and sends the owner
+   call `Enrol{url, replace: false}` over its TLS connection. Refused on a channel
+   (**Proposal**: management that can lock an owner out stays on the LAN or the host; also `Reset`,
+   `ApplyConfig`, `Shutdown`, `IssueCode`), refused while a job is held, running or paused (J10,
+   criterion 118: "A job is running; the cloud is changed after it."), refused `already-enrolled`
+   when `cloud/link.json` exists and `replace` is false.
+2. Connector: `check_encrypted(url)` (7xv5; `ws://` only to loopback, else `EnrolFailed{not-encrypted}`
+   with criterion 125's text); makes a fresh cloud identity (64 bytes from `ring::rand::SystemRandom`,
+   kept in memory); dials the pairing socket (d.2.5's TLS client); `PairOpen`; on `PairSlot` it draws
+   the secret, forms the ADR 0040 `PairCode` and answers `EnrolCode{code, expires_in_s}`; `curvyoctl`
+   prints the code and "valid for 5 minutes; type it in Curvyo: My devices, Add machine". The code is
+   in no log (`admin.log` writes `enrol-code-issued`).
+3. App ("Enrol" in the Connectors section, ux-notes 22.3; only on a device that is an admin of its
+   device group, §d.7 A7): `PairJoin`, CPace under `Machine`, confirm, sealed hellos (the
+   connector's carries its cloud identity, its name and, when it listens on the LAN, the SHA-256 of
+   its TLS SPKI). Both show the four check words and the other's fingerprint, both the **identity
+   fingerprint** in `0096`'s 16-character form (`Identity::fingerprint`, the same function for
+   devices and the connector; never the TLS key's hex, §d.7 A3): the app on screen, the connector
+   by the pushed message `EnrolCheck{words, app_fingerprint}` that `curvyoctl` prints.
+4. The maker compares and presses **Pair** in the app (entering the code alone does nothing,
+   criterion 67). The app then, on its own connection to the cloud: genesis of a new machine room
+   (admin: this device; owner by its ticket or group, n3zg A), `AddMember{connector, member}`,
+   `Link{room, machine}` when the cloud has accounts, the sealed machine record v1 (name, connector
+   identity, `lan_spki_sha256` or absent, assigned workspaces `[]`), the devices list entry
+   `machines.<room hex> = {label, profiles: []}` (§d.7 A1); waits
+   for the `Pong` that closes those writes; then sends the machine welcome over the pairing channel
+   and closes the slot. `reconcile` adds the group's other devices afterwards (d.2.6).
+5. Connector: opens the welcome, writes `cloud/` (identity key, `link.json` with url, room and the
+   genesis hash, `keyring.bin` empty) into a temporary directory and renames it into place (one
+   step: either enrolled or not), connects to the room (d.2.5) and checks the keyring: the genesis
+   entry hash equals the welcome's, the genesis admin is the app identity of the hello, it itself is
+   a member. Then `Enrolled{room_short, owner}`; else it deletes `cloud/` and answers
+   `EnrolFailed{mismatch}`. A cloud merely unreachable after the welcome leaves the enrolment in
+   place (state `connecting`).
+6. Every end is answered: `EnrolFailed{expired | wrong-code | mismatch | not-encrypted | cloud-too-old |
+   cancelled | job-running | already-enrolled}`; `curvyoctl` Ctrl-C sends `CancelEnrol`, which closes
+   the slot. `admin.log`: `enrol`, `enrolled room=<8 hex> app=<fingerprint>`, `enrol-failed reason=`.
+
+New `curvyo-connector-core` messages (additive, goldens): `Enrol{url, replace}`, `CancelEnrol`,
+`EnrolCode{code, expires_in_s}`, `EnrolCheck{words, app_fingerprint}`, `Enrolled{room_short, owner}`,
+`EnrolFailed{reason}`, `GetCloud`, `Cloud{url, room_short, owner, state, since}` with `state` one of
+`none`, `connecting`, `linked`, `owner-disabled`, `deleted`, `removed`, `cloud-too-old` (the cloud
+speaks a protocol below 6), `not-encrypted`, `rotation-pending`. `curvyoctl`: `enrol`, `cloud` (show owner and state), `rotate`, `log verify`.
+All `curvyoctl` texts in `texts.rs`.
+
+Several machines (criterion 85, Frage 3fhf of the product owner, default A): slice d enrols the
+**connector**, never a machine: one machine room per connector, its machine listed from `Welcome`
+and `Status` as on the LAN, so `0177`'s machines later need no change to the enrolment, the room
+or any message of d; the tester checks exactly one machine is listed. A machine's error is a hub
+event, never a link event, so it cannot close the cloud link.
+
+#### d.2.5 The connector's outbound link, its room and its channels (criteria 68, 72, 73, 79, 82, 84, 88, 93; ADR m3wr decision 2)
+
+Module `curvyo-connector-io/src/cloud/` (one file each): `files.rs` (the `cloud/` files),
+`tls_client.rs` (rustls client config), `link.rs` (the thread: dial, reconnect, frames),
+`channels.rs` (channel table and sessions), `keyring_store.rs` (`keyring.bin`). The room logic is
+pure in `curvyo-sync-core/src/client/machine_member.rs` (admission, keyring replay against the
+stored entries, channel accept rules), so the simulator tests it without sockets.
+- **Runs** only in configured mode with `cloud/link.json` in state `linked`, `connecting`,
+  `owner-disabled`, `cloud-too-old` or `rotation-pending`; never in maintenance or foreground mode
+  (foreground gets no cloud, **Proposal**).
+- **Transport:** before every dial `check_encrypted(url)`; a `wss://` URL is dialled with
+  `tungstenite` 0.30's client handshake over `rustls::StreamOwned<ClientConnection, TcpStream>`,
+  TLS 1.3 only (the crate's features, ADR 0035 §2), SNI from the host, roots from
+  `rustls-native-certs` loaded at each dial (an operator CA installed on the host is trusted, ADR
+  m3wr decision 2; never `webpki-roots`); a certificate error is logged with the server name and
+  retried with backoff. `ws://` only to loopback (tests, an operator's tunnel).
+- **Reconnect:** 1 s doubling to 60 s, each wait times a factor drawn uniformly in [0.5, 1.5)
+  (`SystemRandom`); back to 1 s after an admission that held 60 s. Refusals: `protocol` ->
+  `cloud-too-old`, retried every 60 s; `account-disabled` -> `owner-disabled`, every 60 s; `deleted` ->
+  `deleted`, written to `link.json`, no more dials; `not-a-member` or `removed` -> `removed`, the
+  same; `login-required` (a cloud that turned login on while the room was unlinked, after the
+  grace) -> every 60 s until an owner's app links the room (b2's link step covers machine rooms).
+  Each state change is one console line and one `admin.log` line.
+- **Member session:** `Hello{protocol 6, room, since_seq: u64::MAX}` (the connector reads no
+  records), `Proof`, then keyring entries, `Welcome`, the connector's `Serving` (d.2.1), `Owner`,
+  `Peer`, channel frames; `Ping` every
+  20 s and a dead link after 50 s without a frame (the keepalive of d.2.1 from the other side). The
+  relay's keyring must **extend** `keyring.bin` (every stored entry present): otherwise the
+  connector accepts no channel, logs "the cloud served an older member list" and keeps trying
+  (rollback protection for criterion 75). New valid entries are appended to `keyring.bin`
+  (`len u32 ‖ entry`, `fsync`, `0600`) before they take effect.
+- **Channels:** `ChannelIncoming{from}`: `from` must be a current member by the connector's own
+  replay, else `ChannelClose{protocol}` and `admin.log` `channel-refused reason=not-a-member`
+  (criterion 73; the relay's admission is defence in depth). At most **4** channels in handshake at
+  once (`CHANNELS_PENDING`), each ended after 10 s; at most **8** authenticated channels
+  (`CHANNELS_MAX`) of which the eighth only for an **admin** (J7). Authenticated means: the Noise
+  handshake finished and the initiator's first transport message opened (d.2.2). Role by the replay:
+  admin -> `Role::Owner`, member -> `Role::Member` (ADR 0070 decision 2); `Pair` and `Auth` on a
+  channel answer `UnknownType`.
+- **Sessions:** each authenticated channel runs the existing session loop of `session.rs` on its own
+  thread; the loop is generalised from `Socket` to an enum `Link { Tls(Socket), Channel(ChannelPipe) }`
+  (two variants, no trait), `ChannelPipe` being two bounded `mpsc` queues to the link thread, which
+  holds every Noise state. `Priority` frames go from the link thread straight to
+  `Hub::handle_message` (criterion 88). A channel's end, a lost link or a closed room is
+  `Hub::client_disconnected` for that peer, exactly as a LAN socket's end (J1, J2: a job still
+  arriving is abandoned, a held or running job is untouched).
+- **Peer and log** (criteria 93, J5): `curvyo-connector-core::Peer` gains `member: Option<String>`
+  (64 hex, additive) and the channel peer's `name` is the `Hello`'s new optional `client_name`
+  (at most 64 characters, control characters dropped; self-declared) followed by the first group of
+  its fingerprint, e.g. `Marc's browser (K3QF)`; `jobs.log` adds `via=cloud` and `member=<8 hex>`.
+- **Job ids seen** (criterion 72): at start the hub reads the job ids of the last 4,096 `jobs.log`
+  lines and `jobs/list.json` into a set passed to `Machine` (pure; `Machine::knows` consults it), so
+  a replayed `SubmitJob` of a finished job is refused `Busy` and a replayed `Start` of it
+  `UnknownJob`; a replay inside a channel already fails AEAD and across channels the keys differ.
+  **Note 2026-12-24 (architect review 2 S1; review 1's accepted Proposal):** as built the seen job
+  ids are kept in memory from the connector's start (each `SubmitJob` and finished job adds its id),
+  not read from `jobs.log` and `jobs/list.json` at start; a replay after a connector restart meets
+  the job list and `Machine::knows` as before.
+- **"Cloud only"** (criterion 68): no new key. The app's switch writes `listen = "127.0.0.1:7447"`
+  (configuration change, refused while a job runs, J10); `curvyoctl` on the host still works over
+  loopback, a LAN port scan finds nothing, and the announcer already announces nothing on a
+  loopback listen. Switching back writes `0.0.0.0:7447`. `CONFIG_FORMAT` stays 10 (plan D2d's
+  "`CONFIG_FORMAT` 4" is withdrawn).
+- **Secrets** (criterion 79): `cloud/` is `0700`; `identity.key` (64 raw bytes), `link.json`,
+  `keyring.bin` and a pending `next-identity.key` are created with `OpenOptions::mode(0o600)` before
+  the first byte; the start refuses any of them readable by group or others, as `identity.pem` is
+  today. Nothing secret on the command line or in the environment: the cloud address is not
+  secret and lives in `link.json`.
+- **Edges:** `curvyo-connector-io` gains `curvyo-sync-core` (frames, `check_encrypted`, channel
+  layer, machine member), `curvyo-crypto-core` (identity, Noise, keyring) and
+  `rustls-native-certs` (locked through `curvyo-storage-io`); the `dependency-edges` CI job lists them.
+
+#### d.2.6 Owner binding, roles and removal (criteria 73 to 77, 86, 91)
+
+- **Who is owner:** the cryptographic owners are the machine room's admins; the account owner is
+  the room's link (d.2.1), shown by the `Owner` frame on the connector's console ("Owner: <name>
+  (cloud <host>)", once per change) and in the app. `reconcile` (`curvyo-sync-core/src/devices.rs`)
+  treats every devices-list `machines` entry like a switched-on workspace with one difference: a
+  group device gets **its own role in the device group** in the machine room, not the writer's role
+  (DEV-ROLE A stays for workspaces), so a device-group admin is owner and another group device is a
+  member (criterion 73's Proposal); `WorkspaceInput` gains `machine: bool`. Non-group members (the
+  connector, shared persons of ADR 0070 2a, not built in this slice) are never removed by the device
+  rule. Sharing a machine through a workspace (ADR 0070 2a) is not in slice d **(Proposal; no
+  criterion asks for it)**.
+- **Removal** (74): "Remove device" in My devices removes the device from the group; `reconcile`
+  on any admin device writes `RemoveMember` and `NewEpoch` in each machine room; the relay closes
+  the removed identity's connections at once (6a), so its channels end with `gone`; the connector,
+  replaying the entry, closes that identity's remaining channels. **Its LAN pairing too, with no
+  dialog** (reconciliation 2026-12-23; the first text offered "Also revoke its local-network
+  pairing" in a removal dialog that does not exist, ux-notes D11): an app that is a member of the
+  machine room sends its member id (64 hex, optional, additive) in its LAN `Auth`; the connector
+  stores it on that client's entry (`clients.json` format 3, optional `member`); replaying a
+  `RemoveMember` of that id revokes those entries and closes their connections, logged
+  `revoked reason=removed member=<8 hex>`. The id is self-declared: a false one can only get its
+  own sender revoked. A LAN pairing that never sent a member id (an app outside the group) is
+  untouched, as before **(Proposal)**. A job the device started runs on; J5 clears `run_next_by`
+  of its waiting jobs; no Stop is offered in the removal (ADR m3wr note 2026-12-23, J5).
+- **Withholding cloud** (75): d.2.7.
+- **Disabled or deleted account** (76): the relay refuses the room `account-disabled` (or `deleted`
+  while the account is being deleted) at `Proof` and closes open connections at the gate change
+  (`standing_refusal`); the connector enters `owner-disabled`: console "The owner's account on this
+  cloud is disabled; remote use is off, the local network works", no channel, so no remote start;
+  `Cloud.state` tells LAN apps. It comes back when the account is enabled (the next dial is
+  admitted) or after a fresh enrolment. A running job is untouched.
+- **Moving to another owner** (77): `curvyoctl enrol --cloud <address> --replace` by a LAN owner,
+  refused while a job is held, running or paused (J10). It runs Rotate credentials' LAN half
+  (d.2.9: new TLS key, every token invalid, the caller gets a fresh one), then, while still
+  admitted to the old room, writes the keyring entry `RemoveMember{itself}` (a self-removal, valid
+  by `keyring/validity.rs`, ADR 0041) and waits at most 10 s for the relay's `Pong`, deletes
+  `cloud/`, closes the old room's link (the old owner's devices lose every channel at once), then
+  enrols as d.2.4. The old group's devices see the connector gone from the room's keyring and show
+  "Enrolled elsewhere" with Remove for an owner (ux-notes 22.4, §d.7 A4); when the old cloud was
+  unreachable the entry is not written and they show "Offline" until an owner removes the row. The
+  old machine room stays on the cloud until then.
+- **Login required** (86): the machine link makes the connector's admission independent of a
+  ticket; a machine room made on a cloud without accounts is unlinked, admitted during the grace
+  like every room, and linked by the owner's app at its link step (b2), after which it is admitted
+  after the grace too.
+- **Two makers** (91): one machine room per connector, each in its owner's group; admission is per
+  room, `ChannelOpen` only inside a room, the admin view shows no names of machines; the test runs
+  two accounts and two connectors and checks each sees nothing of the other.
+
+#### d.2.7 Freshness against a withholding cloud (criterion 75; amends ADR m3wr decision 5)
+
+The heads travel in the connector protocol, not the Noise payload, so the same rule works on the
+LAN path (75 asks for "through the cloud or on the LAN") and message 1 stays command-free:
+- `Hello` gains optional `keyring_heads: [hex64, ...]` (the app's heads of the machine room keyring,
+  ascending); `Welcome` gains `keyring_heads` (the connector's, as m3wr decision 5 fixed) and
+  `log_heads` (d.2.10). Both absent outside a machine room.
+- New message `KeyringEntries{entries: [base64]}` (E3 entries, at most 256 per message), sent by any
+  app that holds entries the connector's heads lack, on either path; the connector validates them by
+  its replay (signatures, admin rules, extension of `keyring.bin`), appends them and applies them:
+  a removed identity's channels close at once.
+- A **start** (`Start`, `Resume`, `Frame`, `Home`, motion, ADR 0070 decision 2's list) on a channel
+  from a peer whose `Hello` named a head the connector does not hold is refused with the new
+  `ErrorCode::KeyringBehind` ("This machine waits for your latest change"); the app then sends
+  `KeyringEntries` and repeats the start once. Stop, Pause and status are never refused for it.
+  LAN peers authenticate by token, so the wait applies to channel peers only.
+- The owner's app compares heads at every `Welcome` and shows "This machine has not seen your
+  latest change" while the connector's heads lack entries it could not deliver.
+- Residual as ADR m3wr decision 5: a withholding cloud together with a stolen owner device while no
+  honest owner device connects.
+
+#### d.2.8 Connection slots on the LAN listener (criterion 78; ADR m3wr decision 6)
+
+A pure table `curvyo-connector-io/src/slots.rs` (`Slots`, time passed in): `UNAUTHENTICATED_PER_ADDRESS
+= 2`, `UNAUTHENTICATED_TOTAL = 16`, `UNAUTHENTICATED_MS = 10_000`, `MAX_CONNECTIONS = 8` (now
+authenticated only). The accept thread asks the table before the TLS handshake and closes an
+over-limit socket at once (no TLS, no byte). A connection is unauthenticated from accept until a
+valid `Auth`, a finished `Pair`, or, in maintenance mode, the end of the window's call; it is closed
+10 s after accept unless authenticated (the deadline covers the TLS handshake, so a slow-loris TLS
+peer is cut too). On `Auth`: with 7 authenticated a non-owner is answered `Error{Busy}` and closed;
+with 8 everyone is. An existing connection is never closed for a new one (J7). The maintenance
+setup form of the app opens one connection per call (`useConnectorSetup.ts`; the implementer checks
+this, it is a risk for `0128` and `crx6`). Test: 100 idle sockets from one address, then an
+authenticated client connects, counted by events, not wall time.
+
+#### d.2.9 Tokens, renewal and Rotate credentials (criterion 80; ADR m3wr decision 6)
+
+- `clients.json` **format 3**: per client `issued` (RFC 3339 UTC, when the current token was made;
+  a format 2 entry reads `issued = paired_at`), and optional `next_sha256` with `next_issued` while a
+  renewal waits. Golden files for 2 read as 3 and for 3. Written as 3 at the next change.
+- Constants in `curvyo-connector-io/src/token.rs` (Appendix A): `TOKEN_LIFETIME_DAYS = 90`,
+  `TOKEN_RENEW_AFTER_DAYS = 45`.
+- At `Auth` only (J4): the token matches `token_sha256` or `next_sha256` (constant-time compare of
+  the hashes as today). A match of `next` makes it the current token. Expired when `now >= issued +
+  90 days` by the connector's UTC clock: `Error{TokenExpired}` (new code), `admin.log`
+  `auth-failed reason=expired`; the app says "Pair this computer again" and an owner issues a code.
+  A clock behind the issue date counts as age 0. This is the only wall-clock rule in the connector
+  and it is not on the job path (J14); a host clock set years ahead expires every token (guide).
+- Renewal: after a valid `Auth` with a current token 45 days or older and no `next` waiting, the
+  connector stores `next_sha256` and sends `TokenRenewed{token}` (additive); the app replaces its
+  stored token. Until the new one is used once, the old one stays valid to its own 90 days, so a
+  renewal lost on the wire locks nobody out.
+- **Rotate credentials** (owner call `Rotate`, from the app on either path or `curvyoctl rotate`;
+  allowed while a job runs, J12, which is the default A of the product owner's Frage yhjb; B or C
+  only add a refusal in `Hub` or a path check): (1) a new TLS key and certificate (`identity.pem` by temporary file
+  and rename); (2) every token removed from `clients.json`; the answer is `Rotated{token?,
+  spki_sha256, identity_next, unpaired: [{name, role}]}`: a **LAN caller** (an app or `curvyoctl`)
+  gets a fresh `token`, replaces its stored token and pin, and is the only paired client
+  afterwards; a **caller through the cloud** gets no token (it reaches the connector by the
+  machine room) and its own LAN pairing, if any, ends like the others; `unpaired` lists the
+  clients whose pairing ended, taken from `clients.json` in the same step (so no race with a
+  separate `ListClients`), the caller excluded when it got a token (§d.7 A5); (3) every other LAN connection and every
+  channel closed (the job goes on); (4) a new cloud identity in `cloud/next-identity.key` and state
+  `rotation-pending`; the connector's `Welcome` carries `rotation_next: "<128 hex identity>"`; the
+  first **admin** device with a channel (the caller itself when it rotates through the cloud) writes
+  `AddMember{next, member}`, the rewritten machine record (connector identity = next,
+  `lan_spki_sha256` from the connector's `Welcome` field of that name, additive), then
+  `RemoveMember{old}` in the machine room, in that order (so no app checks the new
+  identity against an old record and shows "Not verified"). **Note 2026-12-24 (review S7):** this
+  text first listed a `NewEpoch` after the removal; the switch-over writes none
+  (`curvyo-editor-wasm/src/machine_room/rotation.rs`), because the connector holds no wrap and
+  never an epoch key, so a new epoch would protect nothing from the old identity; the relay then
+  closes the old identity's connection and the connector reconnects as the new identity
+  (`next-identity.key` renamed to `identity.key` once the new identity is admitted). While pending,
+  only admin channels are accepted. When a LAN rotation happens with no owner device online, the
+  cloud half waits for the next owner app; `curvyoctl rotate` prints "The cloud identity changes when
+  an owner's Curvyo app next connects" **(Proposal)**. The app and `curvyoctl` show `unpaired` as
+  "Must pair again" (ux-notes 22.9, 22.12). A copied token used after rotation is
+  `auth-failed reason=unknown-token`. The same `lan_spki_sha256` rule keeps the record current
+  after a LAN-only rotation: an owner app whose channel `Welcome` carries a `lan_spki_sha256` that
+  differs from the record rewrites the record (the value comes through the Noise channel from the
+  connector's keyring identity, so it is the connector's word).
+
+#### d.2.10 Hash-chained logs and `curvyoctl log verify` (criterion 81; ADR m3wr decision 6)
+
+- Each of `admin.log` and `jobs.log` gets, at the first start of this version, a header line
+  `#chain v1 id=<32 hex>` (16 random bytes) appended after whatever it holds; every later line ends
+  with ` n=<decimal from 1> prev=<64 hex>`, `prev` being the SHA-256 of the previous line's bytes
+  without its newline (the header for line 1). `n` tells a removal (a gap) from a change (a hash
+  mismatch with continuous `n`) and an insertion (a repeated or decreasing `n`).
+- Pure check in `curvyo-connector-core/src/log_chain.rs`: `verify(text) -> Report{before_chaining,
+  verified, first_break: Option<Break{line, kind: Changed | Removed | Inserted}>}`, used by
+  `curvyoctl log verify` (`--state-dir <dir>` reads the files on the host; `<connector>` reads them
+  over the connection with `GetLog`), by the desktop host and by wasm. Exit 0 intact, 1 a break.
+- Heads: `Welcome.log_heads = {"admin": {"n", "hash"}, "jobs": {...}}` (the last line's `n` and
+  SHA-256; the header's when no entry). The owner app keeps the last pair per connector and asks
+  `GetLogSince{log, n}` (new, owner only, at most 1,000 lines per answer, paged); it checks that line
+  `n` hashes to the held head and the chain runs to the new head, else it shows "The connector's
+  <admin or job> log was changed after <date>".
+- Logged with time, source and reason, never a secret, code, token or key: `pair-failed` (address,
+  reason), `auth-failed` (address, `unknown-token` or `expired`), `channel-refused` (member's 8 hex,
+  `not-a-member`, `limit`, `handshake`, `rollback`), `command-refused` (client, type, error code),
+  `enrol*`, `rotated`, `cloud-state`, `token-renewed`. The address is the LAN peer's; the log stays
+  on the host (R-SYS-007).
+- A failed write (J11): the in-memory head advances only after a successful write, the failure is
+  reported on stderr at most once a minute, the hub never waits; a test injects a failing writer for
+  both logs.
+
+#### d.2.11 Job transfer, checks and completion (criteria 82, 113 to 119, 124; ADR m3wr decision 7, J0 to J16)
+
+- **113, J0:** unchanged code on both paths: `SubmitJob{bytes, sha256}`, `JobChunk`s of at most
+  256 KiB in order, `Assembly::push` (gap, repeat, more than 64 MiB, a byte outside the dialect) and
+  `Assembly::finish` (SHA-256 of the whole text) before the job is held; only a held job starts.
+  The sender's plan (hash over the whole text, then the chunks) moves from `curvyo-connector-io/src/job_send.rs`
+  to a pure `curvyo-connector-core/src/job_send.rs` that the desktop host and wasm both use (the
+  socket half stays in `-io`). Through the cloud a byte changed in transit fails the channel's AEAD
+  (the channel ends, the transfer is abandoned, `JobRejected` is never needed); a byte changed at the
+  sender is `HashMismatch`; a transfer cut at 50 percent stays `Receiving` and is dropped by
+  `client_disconnected`. A machine-limits check stays out (criterion 113's Proposal).
+- **114 to 117:** nothing on the network side reaches `Machine`: link, channel, ticket, session,
+  token, account, removal and rotation events only end sessions (J1 to J8, J12); the job streams
+  from the connector's copy on the controller thread. 115: Stop and Pause are allowed to every
+  authorised peer (owner or member) on any path, always as priority frames on a channel, and the
+  eighth slot and channel are kept for an owner. 116: after a cloud restart the connector reconnects
+  with backoff and the app reopens its room connection and channel without enrolment. 117: the app
+  shows only what `Status` says (state, line, lines, elapsed) after reconnecting.
+- **118:** `Enrol` (with or without `replace`) joins the J10 refusals; "cloud only" is a `listen`
+  change and already refused; `Rotate` is allowed (J12).
+- **119:** `jobs.log` end lines name the end: `end=completed`, `end=stopped by=<peer>`,
+  `end=failed cause=<controller text>`, `end=interrupted cause=signal` (second signal) or
+  `cause=restart` (found running at start after SIGKILL, a crash or power loss); a test asserts that
+  no cloud, app, token or log-write event appears as a cause. The app reads the end (ux-notes 22.6,
+  §d.7 A2) from two additive fields and no new variant (a new `JobResult` variant would break the
+  JSON of older apps): `Status.stopped_by: Option<String>` in `Done{Stopped}` (the peer's name as
+  `jobs.log` writes it: a device name with its fingerprint group, `curvyoctl on <host>`, or
+  `terminal`), and the job list `Entry.interrupt_cause: Option<"stop" | "signal" | "unclean">`
+  beside the existing `interrupted_at` (`signal` for the second signal, `unclean` for a job found
+  running at start; absent from older connectors, shown as today). Completed, failed and lost
+  controller keep `Done{result}` and `detail` as built.
+- **124, J9:** as decided; build per plan D1h1 to D1h4: `signals.rs` forwards every SIGTERM and
+  SIGINT as an event; `main.rs` on the first, with a job running or paused, logs "Exit requested:
+  finishing <job> first; send the signal again to stop it now", sets the hub's `exit_after_job`
+  (core: `SubmitJob` and another `Start` refused with "The connector exits after this job",
+  `run_next` skipped; `Status.exit_after_job: bool`, additive, left out when false, so the app
+  greys Send job and another Start before a press, §d.7 A6), **keeps the cloud link and the LAN
+  listener open** so Pause, Resume, Stop and
+  status work on every path, and exits when the job ends; on the second it runs today's
+  `stop_for_exit` (at most `EXIT_STOP` 6 s); with no job it exits at once. Unit file
+  `TimeoutStopSec=infinity`. A restart never resumes a job (J16). Manual check M-SYS on Debian and
+  Raspberry Pi OS stays.
+
+#### d.2.12 The app side (criteria 69, 71, 82 to 84, 90, 92, 93, 117)
+
+- **Where the channel runs:** in wasm on **both** the browser and the desktop, because the relay
+  socket and the room keys live there (ADR 0031 decision 2, ADR 0070 decision 6); the desktop's LAN
+  path stays the Rust host's (`curvyo-app`, `connector-io` client). `curvyo-editor-wasm` gains
+  `wasm_machine_channel.rs` (the machine room session in all mode, the machine record, `ChannelEnd`,
+  the connector-core frames) with the frontend opening the room socket through `openRelaySocket`
+  (its 7xv5 guard).
+- **One transport in the frontend:** `frontend/src/lib/connectorTransport.ts` with two
+  implementations chosen per connection: `host` (today's `invoke("connector_*")`) and `cloud` (the
+  wasm channel). `useConnectorLink` and `useMachineControls` call the transport, never `invoke`
+  directly. In the browser `host.ts`'s connector stubs stay for the commands the cloud path does not
+  carry.
+- **Commands on the cloud path in slice d (Proposal):** status, send a page job (G-code made in wasm,
+  plan from `job_send`), Start and an owner's confirm, Pause, Resume, Stop, the job list
+  (`MoveJob`, `RemoveJob`, `SetRunNext`), the job log, Rotate credentials, `KeyringEntries`. Not
+  carried in slice d: jog, frame, focus and go to point, fire test, probe, settings read and write,
+  maintenance tasks, add-ons, setup (`ApplyConfig`), pairing codes, reset, enrolment, shutdown. The
+  app says "Use the local network for this" there. Reason: held motion with its 300 ms keep-alive
+  over a relay hop and remote setup are their own stories; criterion 69 asks for a job.
+- **Path** (92): the app uses the LAN when it holds a LAN pairing for this connector (the pinned
+  SPKI hash of the pairing equals the machine record's `lan_spki_sha256`, §d.7 A1) and the LAN
+  test answers within 2 s, else the cloud; the path word is in the machine's state and accessible
+  description. It does not switch while its path works; when its path is lost it reconnects at once
+  by the same rule (LAN lost: the cloud; cloud lost: the LAN if paired), and the job is untouched
+  either way. The browser has the cloud path only.
+- **Texts and states:** "Machine offline" (`ChannelEnded{offline}` or no `Peer` of the connector;
+  nothing is queued, criterion 84), except that while the last `Status` read had a job held,
+  running or paused the state is "Connection lost" (ux-notes D7, accepted: the app cannot tell a
+  switched-off computer from a lost link and must not guess, criterion 117; a send is still
+  refused "Machine offline"), "Connection lost" (`0064`'s accepted word; the spec's "link lost" of
+  criterion 82 reads so) with the last true state until `Status` returns (82, 117), "The connection to this machine could not be verified" for any handshake or AEAD failure
+  or a connector identity that differs from the machine record (71; no job is sent), "Update the
+  connector" with only status, Stop and Pause offered
+  (83; `CONNECTOR_MIN_VERSION` in `curvyo-connector-core`), the once-per-session start warning of J0's
+  safety paragraph (Frage 1tx9, default A). Without a cloud, or with no `machines` entry, no cloud
+  row exists (90). The exact words of every state are ux-notes 22.14's (`connector_cloud_text`,
+  `connector_enrol_text`); this list names the conditions only.
+- **Name in the job log** (93): the app sends `Hello.client_name` = this device's own name as the
+  group's devices list holds it (`0096`'s device name, the one My devices shows); the connector
+  writes it with the first group of the member fingerprint. It is the only source: the server
+  never sees it (inside the channel), the connector has no other (§d.7 P1).
+
+#### d.2.13 Operator view, room deletion, documentation (criteria 87, 95, 132)
+
+- The admin room list (`admin_text.rs`, column CONNECTOR, ux-notes 23.1) and the admin view's
+  room table (column Connector) show for a **connector's room** "online since <UTC time>" (the
+  admission time of the connection that sent `Serving`, held in memory by the hub) or "offline",
+  and nothing for any other room. A room is a connector's room when it is linked as `machine`
+  (stored, clouds with accounts) or a connection in it sent `Serving` since the server process
+  started (memory; after a restart such a room of a cloud without accounts is known again when its
+  connector reconnects, within its 60 s backoff). The operator learns nothing else of a machine.
+  Deleting the room (criterion 13's path) refuses its connections `deleted`; the connector writes
+  state `deleted`, prints "cloud room deleted: this connector works on the local network only",
+  stops dialling, and the job runs on. Re-enrolment needs `--replace`. `admin delete-room` and the
+  CLI texts are ux-notes 23.1's; removal stays the operator's (Frage tssy, default A).
+- `docs/guides/connector.md` (new, criteria 95 and 106; the systemd values stay in
+  `connector-service-linux.md`, linked) holds "Through the cloud": enrolment, "Cloud only",
+  states and their texts, Rotate credentials, log verification, signals and the systemd values
+  (M-SYS), and "What the cloud server can and cannot see" (criterion 95); the `grbl-tcp` warning of
+  plan D1i is reviewed against criterion 132's list (README and guide). In slice e the connector
+  guide is one of the four guides (criterion 106).
+
+### e Design per part of slice e
+
+#### e.1 Container image and CI job (criteria 96, 107)
+
+Exists: a hand-built amd64 `curvyo-sync-server/Dockerfile` (distroless static nonroot, `/data`,
+the web build, loopback default kept), the `healthcheck` subcommand (`healthcheck.rs`),
+`scripts/check_release_blockers.py`. To build:
+- `.github/workflows/release.yml` gains a job `cloud-image` on `v*` tags, and the same job runs as
+  a dry run on a PR that touches the server, the `Dockerfile` or the workflow (both arches built,
+  nothing pushed; criterion 96 (i)): (1) `python3 -I scripts/check_release_blockers.py` first; (2) `npm run build` of
+  the web app; (3) `cargo zigbuild --release --locked -p curvyo-sync-server` for
+  `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl` (CI tool, MIT OR Apache-2.0, not a
+  crate of the product); (4) `/licenses/LICENSE` and `/licenses/THIRD-PARTY.tsv` from
+  `cargo deny list` (`cargo deny check` must pass first); (5) `docker buildx build --platform
+  linux/amd64,linux/arm64 --sbom=true --provenance=true` (BuildKit's own SBOM scanner, no extra tool)
+  tagged `ghcr.io/curvyo/curvyo-sync-server:<version>` and `:<major>.<minor>`, never `latest`
+  **(Proposal)**; (6) push per Frage qa5n.
+- The `Dockerfile` becomes a copy-only file taking `dist/${TARGETARCH}/curvyo-sync-server` (no build
+  stage inside, so both arches are the zigbuild outputs), `USER 65532:65532`, `VOLUME ["/data"]`,
+  `HEALTHCHECK CMD ["/curvyo-sync-server", "healthcheck"]`, no `CURVYO_SYNC_LISTEN` (loopback default
+  kept, 7xv5). The server writes nothing outside `/data`, so it runs with a read-only root.
+- The existing amd64 smoke build (`proxy-examples.yml`) gains the checks of criterion 96 (ii):
+  `docker run --read-only` with a `/data` volume, a write outside `/data` fails, `docker inspect`
+  shows user `65532` and the health check, the state turns "healthy", and "unhealthy" once `/data`
+  is made unwritable.
+- **The push and the release blocker** (Frage qa5n, CLOUD-IMAGE-BLOCKER, defined in
+  `specification.md`, "Open questions"; default A, recommendation B). Why it is asked:
+  `check_release_blockers.py` fails while the `cargo deny` ignore of RUSTSEC-2023-0071 (`rsa`
+  0.9.10 through `openidconnect`, still in `Cargo.lock`) stands, and ADR k68q decision 8 says no
+  release ships then unless the customer decides otherwise, so criterion 96's "publishes" cannot
+  happen today. Built for A: step (6) pushes only when step (1) passes; otherwise the job attaches
+  the multi-arch OCI archive to the run as an artifact (the demo loads it with `docker load`). B
+  adds a `v*-rc.*` trigger that pushes marked pre-release; C removes step (1) for this job only.
+
+#### e.2 Compose example (criterion 97)
+
+Exists: `docs/guides/proxy-examples/compose/caddy.yaml` (with nginx and traefik variants), checked by
+`.github/workflows/proxy-examples.yml` against a locally built image. To change: the image name
+becomes the published `ghcr.io/curvyo/curvyo-sync-server:<version>` (the workflow keeps building a
+local image under that name for its own run), and the file carries what follows if anything is
+missing: service `cloud`
+from the image, `read_only: true`, volume `cloud-data:/data`, `environment:
+CURVYO_SYNC_LISTEN=127.0.0.1:8787`, `CURVYO_SYNC_PUBLIC_URL`, `CURVYO_SYNC_TRUSTED_PROXIES=127.0.0.1/32`,
+the config file mounted read only at `/etc/curvyo-cloud/config.toml` with the admin name and a
+commented provider block, the client secret as a compose secret file; service `proxy` (Caddy)
+with `network_mode: "service:cloud"`, ports 80 and 443 published on the `cloud` service (the
+namespace owner), `Caddyfile` reverse-proxying to `127.0.0.1:8787`. No bridge-network variant.
+Test: the existing workflow starts it with a test CA and a test provider, runs the healthcheck, a
+pairing and a sign-in of the named admin.
+
+#### e.3 Metrics endpoint (criterion 98)
+
+`curvyo-sync-server/src/metrics.rs`, hand-written text format (rz9m decision 5; `prometheus-client`
+rejected there). Settings `metrics.listen` (unset = off; loopback in the guide; an explicit address
+used as it is) and `metrics.token_file` (required when `listen` is set; a start without it is
+refused with exit code 2, **Proposal**: criterion 98 says "behind a token"); `GET /metrics` with
+`Authorization: Bearer <token>` compared in constant time, else 401 with no body. Its own listener,
+never on the relay port. Series, all with fixed label words: `curvyo_connections{kind="room" |
+"pairing" | "backup" | "channel"}`, `curvyo_rooms`, `curvyo_stored_bytes`,
+`curvyo_refusals_total{reason=<RefusalReason word>}`, `curvyo_nacks_total{reason}`,
+`curvyo_logins_total{result="ok" | "refused" | "provider-error"}`, `curvyo_build_info{version}`.
+Counters live in the hub as plain `u64`s read by the metrics task through the hub's channel.
+**Note 2026-12-24 (architect review 2 S1; review 1's accepted Proposal):** as built the counters are
+shared atomics the hub increments and the metrics task reads, not `u64`s sent through the hub's
+channel; the series and their words are unchanged.
+Test: the marker and id grep over a scrape after a full run (criterion 108's test reuses it).
+
+#### e.4 Structured logs (criterion 99)
+
+`log.rs` becomes `Log::event(level, event, &[(key, value)])` writing `time=<RFC 3339 UTC>
+level=<word> event=<word> key=value ...` (values quoted when they hold a space; newlines
+escaped). Setting `log_level` (`error`, `warn`, `info` default, `debug`) by file and
+`CURVYO_SYNC_LOG_LEVEL`. Every existing `log.line` call becomes an event with fixed words; room ids
+only at `debug` (8 hex); never an address (the audit log is the one place), a secret, a ticket, a
+code, a session id, a cookie or content. A test runs a scripted session with markers, codes and
+tokens and greps the output.
+
+#### e.5 Configuration (criterion 100)
+
+Exists: file and `CURVYO_SYNC_*` variables for listen, data, web, public URL, trusted proxies,
+limits, discovery, name, providers and admins (`config.rs`, `config_file.rs`). To add:
+`metrics.listen`, `metrics.token_file`, `log_level`, and a table test that walks every key of the
+config struct and asserts a file spelling and a variable (`variable(key)` already derives the name),
+so a new key without both fails. Secrets only as `*_file` paths (provider client secret, metrics
+token); a test reads `/proc/<pid>/cmdline` of a started server for each secret marker. Instance
+settings stay in the data directory (1zr0 decision 4); the test also asserts that the file parser
+refuses `login`, `grace_days`, `quota` keys with "set this in the admin view".
+
+#### e.6 Backup and restore (criterion 101; rz9m decision 2 and note 2026-12-22)
+
+`curvyo-sync-server admin backup <empty dir>` over the admin socket. The hub takes the cut in its
+task: per room the lengths of `keyring.log` and `log`, the current snapshot files of every stream
+tag, the blob files; `accounts/` and `tombstones/` copied at the cut; staged parts not copied. A
+background task copies each file to its cut length, `fsync`s, writes `curvyo-data.toml` last and
+answers on the admin socket `backup done rooms=<n> bytes=<n> at=<RFC 3339>`, which the command
+prints in ux-notes 23.2's words ("Backup written: 20 rooms, 1.4 GB, consistent at ..."; the
+refusals of a non-empty directory and one inside the data directory likewise). Restore is starting a server on that directory. Client
+rule after a restore (sync-core client): a `Welcome{head_seq}` below the client's cursor (per stream
+in subset mode) makes it upload a fresh snapshot of each stream it holds and re-send keyring entries
+the relay lacks; tested in the simulator per mode. Nightly test (`--profile nightly`, it runs longer
+than 10 s): 20 rooms under writes by three clients, backup mid-run, restore into a fresh directory,
+reconnect, compare every document's text.
+
+#### e.7 Crash safety (criterion 102)
+
+As built (`fsync` per append before `Ack`, torn tails dropped at start, temporary file and rename
+for account and marker files). Nightly test: 5 writer clients, SIGKILL of the server binary at a
+random record count (seed printed), restart on the same directory, every `Ack`ed record present,
+start without repair. The start line (ux-notes 23.2, 23.5 A3): the server cannot tell an unclean
+stop from a clean one (there is no clean-stop marker, and one would be a format change), so it
+prints only what it did: when it cut torn tails, one line "Cut unfinished writes in <n> rooms; they
+were never acknowledged." (no room id, no count of records: a torn tail is bytes, not records),
+and nothing otherwise.
+
+#### e.8 Resource budget (criterion 104)
+
+Nightly test `curvyo-sync-server/tests/budget.rs`: the server binary as a child process, 100 client
+connections on 10 rooms idle for 10 minutes (keepalive pings included). Measured from
+`/proc/<pid>/stat` (`utime + stime` in clock ticks, the process's CPU time over all its threads) at
+the start and end of the window and `VmRSS` from `/proc/<pid>/status`: CPU time / 600 s < 5 percent,
+RSS < 256 MB. No wall-clock assertion beyond the window length; Linux only; no dependency.
+Process, not thread, CPU time, as criterion 104 says (the server's work spans threads); the
+spec's stage row e1 now says so too (reconciliation 2026-12-23). The Pi 4
+figure is measured by the tester at release and written into the operations guide.
+
+#### e.9 Shutdown (criterion 105)
+
+Exists and true on `main` (`curvyo-sync-server/tests/binary.rs`): SIGTERM closes every socket with
+1012, finishes appends, flushes, `SHUTDOWN_LIMIT` 8 s (`main.rs`). To add with e's new parts only: the metrics listener and a running backup stop within the same limit (a
+backup in progress is abandoned and its directory has no marker, so it is no data directory), and
+a binary test that sends SIGTERM with 100 connections and asserts exit 0 and that the store opens.
+
+#### e.10 Guides (criterion 106)
+
+The file names are criterion 106's (reconciliation 2026-12-23; the first text named others):
+`docs/guides/sync-server.md` stays the LAN and proxy guide (server, proxy examples, discovery,
+addresses) and links the other three, `cloud-accounts.md` (providers, admins, login, recovery),
+`connector.md` (the connector through the cloud, d.2.13; it links
+`connector-service-linux.md` for the service itself) and `cloud-operations.md` (image, compose,
+Kubernetes, upgrade and downgrade, backup, restore, metrics, logs, configuration table, resource
+figures, hardening checklist, the operator table). Every old anchor keeps a target (the docs check
+follows every link). Every command is in a fenced `sh` block; the tester runs each once and ticks it in the
+PR.
+
+#### e.11 The operator table test (criterion 108)
+
+The table lives in `cloud-operations.md` and is mirrored by §6 of the security document. Test
+`curvyo-sync-server/tests/operator_sees.rs` (nightly): a full scripted run (accounts, two
+workspaces with marker names and documents, thumbnails, Recent, a machine room with a simulated
+connector and a channel carrying a marker job) with every marker, room id, member id, account
+name and device name recorded; then it greps the data directory, stdout, the audit log, a metrics
+scrape and the admin socket's every listing. Each hit must match an allowed row (room ids in admin
+output and `debug` logs, account names in admin output and the audit log, sizes, times, counts);
+any other hit fails with the file and offset. The rows are read from the guide's table so the
+documentation and the test cannot drift.
+
+### d.3 and e: crates, public APIs, dependencies, numbers, decisions
+
+| Crate | New or changed public items | Edges |
+|---|---|---|
+| `curvyo-crypto-core` (wasm32) | `noise::{Initiator, Responder, Transport, NoiseError}` (wrapping `snow`); `PairContext`, `PairChannel::{machine_welcome_message, open_machine_welcome}` | **new:** `snow` 0.10 (`default-features = false`, d.2.2) |
+| `curvyo-sync-core` (wasm32) | protocol 6 frames (`Serving` included), `ChannelReason`, `LinkKind::Machine`, `relay::Channels`, `Gate` names for `Owner`, `channel::ChannelEnd`, `client::machine_member`, `reconcile` with `machine` inputs | none new |
+| `curvyo-connector-core` (wasm32) | messages and fields of d.2.4, d.2.7, d.2.9, d.2.10 (all additive); `ErrorCode::{KeyringBehind, TokenExpired}`; `Peer.member`; `Auth.member`; `Status.stopped_by`, `Status.exit_after_job`, `Entry.interrupt_cause`, `Welcome.lan_spki_sha256`, `Rotated.unpaired`; `log_chain`; `job_send` plan; `CONNECTOR_MIN_VERSION`; `Machine` takes the seen job ids and `exit_after_job` | none new |
+| `curvyo-document-core` (wasm32) | devices list `machines` map with `profiles` (`devices_list_machines.rs`), machine record v1 codec with `lan_spki_sha256` | none new |
+| `curvyo-account-core` | `links.json` format 2, `LinkKind::Machine` | none new |
+| `curvyo-connector-io` | `cloud/` module, `slots`, `clients` format 3, chained logs, `Link` enum in `session` | **new:** `curvyo-sync-core`, `curvyo-crypto-core`, `rustls-native-certs` (locked) |
+| `curvyo-connector-server` | signals, exit after the job, unit file | none new |
+| `curvyo-connector-ctl` | `enrol`, `cloud`, `rotate`, `log verify` | none new |
+| `curvyo-sync-server` | channel routing, keepalive, `Owner` names, the connector rooms (link kind or `Serving`) and `online since`, `metrics.rs`, `log.rs` events, `admin backup`, data directory format 5 | none new |
+| `curvyo-editor-wasm`, `curvyo-app`, frontend | `wasm_machine_channel.rs`, `connectorTransport.ts`, machines rows | none new |
+
+**Dependencies:** one package added to `Cargo.lock`, `snow` 0.10 (Apache-2.0 OR MIT; audited;
+every dependency it pulls with our features is already locked; reason and gate in d.2.2);
+`cargo deny` otherwise unchanged (criterion 107's one exception stays RUSTSEC-2023-0071). CI tools
+only: `cargo-zigbuild` (MIT OR Apache-2.0), `docker buildx`. The Noise vector entries are test data
+copied with their source and licence line. Rejected: a hand-written Noise `KK` (d.2.2; kept only as
+the fallback if `snow` fails the gate), `webpki-roots` (CDLA-Permissive-2.0, not allowed), `prometheus-client`, `tracing` for e.4 (the
+fixed event words fit in 60 lines of our own; `tracing` would bring a subscriber stack for one
+format), a `libc` edge for e.8 (`/proc` suffices).
+
+**Formats and protocol numbers:** relay protocol 6; `links.json` 2; data directory 5; `clients.json`
+3; log chain v1 header; `cloud/link.json` 1; machine record 1; devices list stays 1 (new map). Goldens
+for each in `tests/fixtures/` of the owning crate: `frames_v6_channels.bin`, `frames_v6_owner.bin`,
+`links_v2_machine.json`, `data-dir-format-4/` opened as 5 byte-identical but the marker,
+`clients_v2.json` read as 3 and `clients_v3.json`, `admin_log_chained.log` with one changed, one
+removed and one inserted variant, `cloud_link_v1.json`, `machine_record_v1.bin`,
+`devices_list_machines.bin`, the connector messages of d.2.4 to d.2.10, Noise vectors.
+
+**Customer decisions (CLAUDE.md §3):** platform, UI framework, document model, licence and
+accounts are untouched. Persistence and sync change only inside accepted ADRs (0070 accepted by the
+customer, m3wr and rz9m formats per change of layout); data leaving the machine is what Frage 218 A
+accepted (ADR 0070 decision 4) minus the account name in workspace rooms (d.2.1); the machine link
+lets the operator see which rooms are machines, which criterion 87 asks for. So the only question
+of this pass is Frage qa5n (e.1), raised because criterion 96 meets ADR k68q's release rule; the
+UX notes raise Fragen 1tx9 and tssy (texts and reach, not architecture). Hard rules
+checked: every byte off the machine is in TLS (connector link `wss://`, `check_encrypted` before
+every dial) and the job inside Noise as well; no TLS or CA in the server; the server never sees a
+command (channel bytes are Noise ciphertext it routes and forgets); no cloud, token or restart
+event touches `Machine` (d.2.11); core crates take time and entropy as arguments; the one new
+two-way type is an enum (`Link`), no trait of ours (snow's resolver and random traits are
+implemented, not defined); no option without a criterion.
+
+### d.4 and e: stage order, tests and risks
+
+Slices d and e are **one PR** (customer, 2026-12-23, `specification.md` "Slicing"), opened when
+both demos can be tried; the stages are commits. **The stage list is the spec's** ("Slicing", the
+stage table: d1, d2a, d2b, d2c, d3, e1, e2, e3; reconciliation 2026-12-23, which replaced this
+section's own d0 to d4 and e1 to e4 and the spec's undivided d2), and `plan.md` follows it. The
+table below adds only what each stage builds and which tests must exist. No criterion moves between
+slices. Each stage ends with its tests green (`cargo nextest run
+--workspace -E 'package(<crate>)'` for the crates it touched), the tester's check of the spec row,
+and the security document rows it builds turned from Planned to Built.
+
+| Stage | Builds | Criteria | Tests that must exist |
+|---|---|---|---|
+| d1 The connector hardened, no cloud | slots, secret files, `clients.json` 3 (with `member`), renewal, Rotate's LAN half, chained logs and `log verify`, end reasons (`stopped_by`, `interrupt_cause`), signals, `exit_after_job` and unit file, `grbl-tcp` warning review | 78, 79, 80 (LAN), 81, 89 (`log verify`, `rotate`), 113 to 115 and 118 (LAN), 119, 124, 132 | 100 idle sockets then an owner in time (events); file modes; goldens of `clients.json` 2 and 3; expiry and renewal with an injected UTC clock (renewal lost on the wire keeps the old token); log goldens with a changed, removed and inserted line; a failing log writer (J11); the LAN half of the m3wr matrix with the virtual GRBL (plan D1g); the signal test on the real binary (D1h4) |
+| d2a Protocol 6 and the channel | `snow` behind `noise.rs`, channel layer, `PairContext`, protocol 6 frames with `Serving`, `relay::Channels`, `Owner`, `Link{machine}` and admission, `links.json` 2, data directory 5, keepalive | 71, 72 (keys), 84 (relay), 86, 88 (layer) | the `snow` gate of d.2.2 (`cargo deny`, wasm32 build); Noise vectors and the d.2.2 failures; channel layer: reassembly, credit, priority without credit, 10 s handshake, rate pacing; relay simulator: open to offline or non-member gives one answer, limits, rates, `gone`, numbers per connection, nothing stored, a `Hello` below 6 to a machine room refused only after a valid proof; frame goldens; links goldens; data-directory fixture 4 opened as 5 (all files byte-identical but the marker), a format 4 binary refusing 5, downgrade before a machine link; machine-linked admission after the grace; keepalive closes a silent socket within 50 s (clock injected) |
+| d2b The connector's link and sessions | `cloud/` module, TLS client with native roots, reconnect, member session, rollback check, channel sessions, priority path, `Peer.member`, `client_name`, job ids seen, `job_send` plan in core | 68, 72, 82, 84, 88, 93 (connector side), 113 to 118 (cloud half) | in-process relay (the `curvyo-sync-server` library on loopback) with a simulated app; `wss` against a rustls stand-in with `SSL_CERT_FILE` set to a test CA; refusal of `ws://` to a LAN address (exit 2, criterion 125's text); the cloud half of the matrix (plan D2h), comparing the virtual GRBL's stream with the golden run for each disturbance (link cut, relay restart with 1012, ticket and session expiry, removal, disable, rotation, rate limits, first signal); the 50 percent cut and the flipped byte both refuse and the controller receives nothing |
+| d2c Enrolment and owners | enrol flow and messages, `curvyoctl enrol`, `cloud`, `rotate`, `--replace` with the self-removal, `reconcile` over machine rooms with group roles, removal (channels and member-linked LAN pairings), `KeyringEntries` and the start wait, rotation's cloud half and the record rewrite, connector states, the connector rooms in the admin list; at its end the spec's d2 check with a headless client in its own network namespace | 67, 70 (server side), 73 to 77, 80 (cloud), 85, 86, 87, 89, 90, 91, 94 (connector and `S`), 114 and 115 (cloud rows), 116 | simulator: enrolment end to end, five wrong codes lock the code (`PAIR_WRONG_TRIES`), a device code fails enrolment, a welcome with another genesis hash is `mismatch`, a cut after the welcome keeps the enrolment; withholding test relay (keeps the old keyring) with the removal arriving through a LAN owner and through another channel; rollback (an older keyring) refused; rotation with and without an owner online; `--replace` leaves the old room's keyring without the connector; a removed member's LAN token refused; two accounts see nothing of each other |
+| d3 The apps: browser and desktop | wasm channel, `connectorTransport.ts`, Connectors section and Connector pick, path rule, states and texts, minimum version, marker search, penetration checklist, connector guide | 69, 70 (whole run), 71 (UI), 82, 83, 84, 85 (one machine listed), 92, 93, 94 (browser part), 95, 113 and 118 (cloud path), 114 (the whole list), 117 | Vitest for the transport and the texts; one browser run (one agent, foreground) sending a job through a local cloud to a fake-controller connector; the marker search over data directory, logs, metrics, admin output and a capture of the proxy hop; the criterion 94 checklist below |
+| e1 Settings, logs, metrics, budget | `log.rs` events, `log_level`, config table test, `metrics.rs` with token, the budget test | 98, 99, 100, 104 (105 re-confirmed) | grep of markers, codes, tokens; every key by file and variable; `/proc/<pid>/cmdline`; scrape with and without the token; e.8 (nightly) |
+| e2 Backup, restore, crash | `admin backup`, client rule after a restore, the shutdown additions of e.9, nightly tests | 101, 102 (103 re-run) | e.6, e.7, e.9 tests (nightly where above 10 s) |
+| e3 Image, compose, guides, the whole-feature check | release job, copy-only `Dockerfile`, gate smoke job, compose example, the guide split, the operator table test, the pointer walk | 96, 97, 106, 107, 108; 120 to 123 re-checked | smoke job; W5 harness with the compose file; e.11 test; the tester runs every command once |
+
+**Penetration checklist (criterion 94), each a test against `K` (with the virtual GRBL) and `S`,
+asserting no crash and no line to the controller:** key swap (a `ChannelIncoming.from` that is not
+the opener; the connector's static key replaced in the opener's keyring; a forged keyring entry; an
+older keyring served: rollback); replay of message 1, of a transport message inside the channel, of
+a whole channel's messages on a new channel, of `SubmitJob` and `Start` of a finished job; reorder
+and drop of transport messages; downgrade (a protocol 5 `Hello` to a machine-linked room, payload
+version 2, a device-pairing code in an enrolment, a `ws://` LAN address); bad frames (unknown relay
+tag, unknown inner kind, a flood beyond the receive queue (ends `rate`), a `Priority` record that is not Stop or
+Pause, invalid JSON, a `ChannelMsg` for a closed number); truncated frames (each relay frame cut at
+every length below its header, a Noise message cut by one byte, a JSON part with no `Last`);
+oversized frames (a 65,536-byte channel body, reassembly beyond 1 MiB, a relay message beyond
+64 MiB, a job beyond 64 MiB); enrolment (a second joiner while one pairs, a welcome after the slot
+expired, a cancelled enrolment's welcome). Each case is also a line of the guide's audit list.
+
+**Risks:** (1) the Noise wrapper and the channel layer are new security code: the focused
+review ADR 0008 asks for (with the CPace review's reviewer, the checklist of d.2.2) before the d and
+e PR, and the vectors; if `snow` fails its gate the hand-written fallback carries more of this risk;
+(2) protocol 6 needs servers before apps; protocol 5 apps keep working everywhere but in machine
+rooms; (3) data directory 5 and `links.json` 2: a server rolled back after the first machine link
+needs the copy taken before the upgrade (the guide); (4) the frontend transport refactor touches
+the LAN machine path: its tests must stay green unchanged; (5) the 10 s unauthenticated limit could
+cut a maintenance setup form that holds its socket (checked in d1); (6) rotation's cloud half waits
+for an owner device when started on the LAN; (7) the connector's TLS client is 1.3 only: a proxy
+offering only 1.2 fails (guide); (8) a 64 MiB job in the browser costs about two copies in wasm
+memory; (9) the release blocker (Frage qa5n); (10) RAM on navi: no browser run during cargo builds.
+
+### d.5 and e: what the security document gains, by section (criteria 120 to 123)
+
+Each item is written when its stage is built (Planned until then), with the ADR decision and the
+code item it follows (criterion 121). Texts the implementer writes in this sense:
+- **§2 primitives:** C15 to Built with the exact construction of d.2.2 (protocol name, prologue,
+  65,535-byte limit, no rekey, payload `0x01`, the message 1 replay property and why it carries no
+  command; implemented by `snow` 0.10 with the features of d.2.2 behind `noise.rs`, entropy passed
+  in, the vectors that hold it; what snow wipes on drop as the review found). C2's use "Noise `KK` (Built)".
+  C7 (CPace) names both contexts.
+- **§2.1 labels:** `curvyo-enrol-machine-v1` (CPace channel id prefix, HKDF info prefix, seal
+  associated data, hello signature prefix; the same sub-labels as `curvyo-pair-v1`) Built;
+  `curvyo-connector-channel-v1` Built.
+- **§3 keys:** P6 becomes **K19 Connector cloud identity**: 64 bytes (`IdentityKeys` entropy) from
+  `ring::rand::SystemRandom` at enrolment, `cloud/identity.key` `0600` in `0700`, refused when
+  readable by others; replaced by Rotate credentials through `cloud/next-identity.key`; deleted by
+  `--reset` and `enrol --replace` only (a `deleted` or `removed` state keeps the files, so the owner
+  can read the state). **K20 Noise ephemeral and transport keys:** per
+  channel, 32 bytes of entropy from the caller (`SystemRandom` on the connector,
+  `crypto.getRandomValues` in wasm), memory only, zeroised, never reused. P7 becomes **K21 log chain
+  file id**. K14: "Rotation: Rotate credentials (Built)". K17: "90 days, renewed after 45 at `Auth`,
+  the old token valid until the new one is used or its own 90 days end; expiry checked only at
+  `Auth`; Rotate removes every token".
+- **§4 E4:** the protocol 6 table of d.2.1 (tags, layouts, reasons, limits, the numbering rule;
+  `Serving` and that it marks a connector's room in memory only; a machine room refuses below 6
+  only after a valid proof);
+  `Owner` (tag `0x9a`) and that it goes only to machine-linked rooms; `Link` kind 3 (note 2026-12-24: first written 2, see §d.2.1); the protocol 4
+  `Welcome` tail of m3wr decision 3 struck as "not built: replaced by `Owner`, the `Welcome` stays 24
+  bytes in every protocol"; the keepalive (20 s, 50 s).
+- **§4 E5:** the `Machine` context and the machine welcome (`room [16] ‖ genesis hash [32]`, sealed by
+  the joiner), and that the connector is the opener.
+- **§4 new E11 Channel records:** the inner records of d.2.3 (kinds, credit 4, the receive queue
+  of 1,024 records and 4 MiB, priority rule, 1 MiB reassembly, 10 s, 50 per second and 200 bursts), and that everything a channel carries is
+  `curvyo-connector-core` JSON.
+- **§4 E7:** `links.json` format 2 with kind `machine`, written as 2 only with a machine link; data
+  directory format 5, marker only, its downgrade rule.
+- **§4 E10:** `clients.json` format 3 fields (`issued`, `next_sha256`, `next_issued`, `member`);
+  the machine record v1 field `lan_spki_sha256` and the devices-list entry's `profiles`; `Auth.member`;
+  `Status.stopped_by` and `exit_after_job`, `Entry.interrupt_cause`, `Welcome.lan_spki_sha256`,
+  `Rotated{token?, spki_sha256, identity_next, unpaired}`; the log line format (`#chain v1 id=`, ` n= prev=`); the
+  `cloud/` files (`link.json` format 1 fields, `identity.key` 64 raw bytes, `keyring.bin` as
+  `len u32 ‖ entry`); `Welcome` fields `keyring_heads`, `log_heads`, `rotation_next`; `Hello` fields
+  `keyring_heads`, `client_name`; the messages `KeyringEntries`, `TokenRenewed`, `Rotate`/`Rotated`,
+  `GetLogSince`, the enrolment messages; `Peer.member`.
+- **§5.1:** `accounts/links.json` holds the kind `machine`; nothing of a channel is stored.
+- **§5.4:** the `cloud/` directory and its files; `admin.log` and `jobs.log` chained; the new log
+  events and that they hold LAN addresses and member fingerprints but no secret.
+- **§6:** operator row "Built in PR d", whose first sentence is written exactly so (§d.7 E-A1):
+  "The server knows which rooms are connector rooms, from two facts and nothing else: a room
+  linked to an account with the kind `machine` (`accounts/links.json` format 2, stored, only on a
+  cloud with accounts), and a room in which an admitted connection sent the frame `Serving` (tag
+  `0x1e`) since the server process started (memory only). For such a room the admin room list and
+  the admin view show "online since <time>" (the admission time of the connection that sent
+  `Serving`) or "offline"; they never show the connector's name, its machines or a job. A member
+  can send `Serving` only on its own connection in a room it is admitted to, so a false mark
+  misleads the operator about that one room." The sentences of the spec and of this document that
+  say the relay "cannot tell a machine room from a workspace" (spec criteria 29 and 34, ADR m3wr
+  decision 3, the row "Members of a linked room") are replaced by it; that the server cannot tell a
+  device group's room from a workspace's stays true. Then: per channel: that it opened, between which two member
+  identities, when, its message count and sizes and when it ended (a job transfer shows as a burst
+  up to 64 MiB), never a command, a job name or G-code; the account display name reaches only the
+  members of machine-linked rooms (replaces the row "Members of a linked room (Planned, ADR m3wr
+  decision 3)"). Connector host row: adds the senders' member fingerprints and self-declared device
+  names, the cloud's address and the owner's display name. Network observer: adds the connector's
+  `wss://` connection (address, SNI, sizes, times, keepalive every 20 s).
+- **§7:** nothing (no OpenID change).
+- **§8 threat model:** rows for a hostile cloud swapping keys (fails at the handshake or the
+  keyring extension check), replaying message 1 (an unauthenticated channel ended after 10 s),
+  replaying or reordering transport messages (AEAD), serving an older keyring (rollback refused),
+  withholding a removal (d.2.7 and the residual); a stolen connector cloud identity (impersonates
+  the connector to apps until Rotate; cannot start a job anywhere); a stolen LAN token (refused
+  after rotation or 90 days); "Stolen connector host" loses "(Planned)" on edited logs.
+- **§9 known gaps:** rotation's cloud half waits for an owner device when started on the LAN; the
+  withholding-cloud residual; tokens expire by the host's clock (a clock set ahead expires them, a
+  clock behind extends them); a channel peer's device name is self-declared (the fingerprint is
+  not); a removed device's LAN pairing ends with the removal only when that app sent its member id
+  in `Auth` (d.2.6); after `--replace` with the old cloud unreachable the old group sees "Offline",
+  not "Enrolled elsewhere"; whatever `snow` leaves unwiped in memory (d.2.2 review point 3);
+  SIGKILL and power loss (existing).
+- **§11 discrepancies:** (7) ADR m3wr decision 3's `Welcome` owner tail is not built; the `Owner`
+  frame replaces it (ADR m3wr note 2026-12-23). (8) ADR m3wr decision 5 puts the heads in the Noise
+  payload; they travel in `Hello` and `Welcome` (same note). (9) ADR 0070 decision 1's relay "ping
+  rule" did not exist until the keepalive of this slice.
+- **§12.4:** row 16 Built (`wss://` only, `check_encrypted` before every dial, native roots, TLS 1.3
+  only); row 17 "not built" kept; row 18 Built (Noise inside 16); row 9 (metrics) Built with its
+  token; row 19 and X4 per criterion 132.
+- **Appendix A**, rows for: `PROTOCOL_VERSION` 6, `PROTOCOL_MACHINE`, `CHANNELS_PER_CONNECTION`,
+  `CHANNEL_OPENS_PER_MINUTE`, `CHANNEL_MESSAGES_PER_SECOND`, `CHANNEL_MESSAGE_BURST`,
+  `CHANNEL_WINDOW`, `CHANNEL_QUEUE_RECORDS`, `CHANNEL_QUEUE_BYTES`, `CHANNEL_FRAMES_PER_SECOND`,
+  `CHANNEL_FRAME_BURST`, `CHANNEL_HANDSHAKE_MS`,
+  `NOISE_MAX_MESSAGE`, the protocol name and prologue label constants, the enrol context constant,
+  `KEEPALIVE_PING`, `KEEPALIVE_DEAD`, `CHANNELS_PENDING`, `CHANNELS_MAX`,
+  `UNAUTHENTICATED_PER_ADDRESS`, `UNAUTHENTICATED_TOTAL`, `UNAUTHENTICATED_MS`, `MAX_CONNECTIONS`,
+  `TOKEN_LIFETIME_DAYS`, `TOKEN_RENEW_AFTER_DAYS`, the `clients.json` and `links.json` format
+  constants, the data directory format constant.
+- **Slice e:** §5.1 the backup directory (a data directory; written marker last), §6 the metrics
+  series and that they carry no id, §12.4 row 9, §10 the pointer walk of criterion 121 done for the
+  final code.
+
+### d.6 Plan corrections (for the implementer's `plan.md`)
+
+D2b: protocol 6, not 4; the relay `Welcome` stays 24 bytes, owner by `Owner`. D2d: no `CONFIG_FORMAT`
+change ("cloud only" = loopback `listen`). D2e: heads in `Hello`/`Welcome`, not the Noise payload;
+`KeyringBehind`. D3a: `Owner` only in machine-linked rooms. New tasks: `Link{machine}`, admission
+after the grace, `links.json` 2 and data directory 5 (with fixtures), keepalive, `cloud/keyring.bin`
+rollback check, `PairContext`, the frontend transport, the job-id set, `log_chain` in core. Slice e:
+`metrics.token_file`, the config table test, the copy-only `Dockerfile`, Frage qa5n in E1a.
+Reconciliation additions: the plan's stages follow the spec's list (d1, d2a, d2b, d2c, d3, e1 to
+e3); `snow` behind `noise.rs` with its gate (d.2.2) in D2a's first commit; `Serving`; the machine
+record's `lan_spki_sha256` and the devices-list `profiles`; `Auth.member` and the LAN revocation on
+removal; `--replace` writes the self-removal; `Rotated.unpaired` and the record rewrite;
+`Status.stopped_by`, `Status.exit_after_job`, `Entry.interrupt_cause`; the guide file names of
+criterion 106.
+
+### d.7 Reconciliation with the spec and the UX notes (2026-12-23)
+
+Architect, the same day, after the product owner's pass (`specification.md`) and the UX notes
+(`ux-notes.md` 22 and 23) were written in parallel with this design. Only contradictions removed
+and open points answered; no scope moved. Each answer is also written into the section it changes.
+
+**UX notes 22.15 (slice d):**
+- **A1 binding.** A maker's machine profile is bound to a cloud connector in the device group's
+  devices list, not in the profile: the entry `machines.<room hex>` gains `profiles: [<profile
+  id>]` (the `id` of `curvyo-laser-core::MachineProfile` and its siblings), an additive key of the
+  same Loro map (`DEVICES_LIST_FORMAT_VERSION` stays 1). Reason: a new field in the profile record
+  would bump the record format of every family, and an older device of the group would refuse the
+  synced record as newer. A profile in two entries is bound to the first by room id order; an
+  unknown id is ignored. "Same connector": the machine record v1 carries `lan_spki_sha256` (the
+  SHA-256 of the connector's TLS SPKI, from its sealed enrolment hello, absent when it does not
+  listen on the LAN); a LAN pairing pins the same hash (ADR 0035 §3), so equal hashes are one
+  connector. Kept current after a rotation (d.2.9). The browser holds no LAN pairing.
+  **Note 2026-12-24 (review 1 M1, architect review 2 S1, M1):** each `machines.<room hex>` entry
+  also holds `genesis` (64 hex, the hash of the founding entry the enrolling device signed,
+  written by `useEnrol.ts` from `WasmMachineEnrol::genesis_hex`, never from a relay frame); it pins
+  the room's member list: only that genesis is a root, an entry without one is **refused, not
+  adopted** (no channel opens to it; the `machines` map is new with slice d, so no enrolled
+  connector lacks one). The heads this device accepted last are kept per room in localStorage
+  `curvyo.machineRoomHeads` (integrity data, no secret; from the heads served when a channel
+  verified, and from the full replay at the `Pong` after this device's own switch-over); a served
+  list must still hold them (rollback refused). A device with no stored heads checks only the
+  genesis until its first verified channel (security document §9, debt entry). The connector's
+  `cloud/link.json` requires `genesis` too (format 1, `tests/fixtures/cloud/link_v1.json`).
+  **Note 2026-12-24 (UX review S1):** the enrolling device, when signed in, sends its login ticket
+  as the founding connection's first frame and `Link{machine}` after the admission, so the room is
+  linked to its account at enrolment ("Belongs to", the connector's `Owner`); a room enrolled
+  before this note stays unlinked until it is enrolled again (debt entry).
+- **A2 end reason.** `Status.stopped_by` in `Done{Stopped}` and the job list's
+  `Entry.interrupt_cause` (`stop`, `signal`, `unclean`), both additive; completed, failed and lost
+  controller as built (d.2.11). No cloud, app, token or log cause exists to send.
+- **A3 fingerprint.** Both sides show identity fingerprints in `0096`'s 16-character form: the app
+  shows the connector's cloud identity, `curvyoctl` the app's identity. The trust block's "Key" of a
+  cloud-bound machine is the connector's cloud identity in the same form. The TLS key's hex form
+  stays the LAN pairing's (`0064`).
+- **A4 moved owner.** Yes, when the old cloud is reachable: `enrol --replace` first writes the
+  self-removal `RemoveMember{connector}` in the old machine room (d.2.6); the old group's devices
+  see the connector leave the keyring and show "Enrolled elsewhere" (ux-notes 22.4). Otherwise
+  "Offline", as the notes assumed.
+- **A5 rotation.** A LAN caller (app or `curvyoctl`) gets a fresh token and pin in
+  `Rotated.token`; a caller through the cloud gets none and needs none; `Rotated.unpaired` lists
+  the clients whose pairing ended, read in the same step (d.2.9).
+- **A6 exit flag.** `Status.exit_after_job` (d.2.11, 124 a).
+- **A7 who enrols.** An owner on both sides: `Enrol` is an owner call on the connector
+  (`OwnerRequired` for a member, ADR 0071 decision 3), and the app offers Enrol only on a device
+  that is an admin of its device group, the role that makes it an owner of the new machine room
+  (criterion 73). The app's rule is a surface rule; the connector's is the enforcing one.
+- **A8 a second enrolment.** `enrol` on an enrolled connector is refused `already-enrolled` (ADR
+  0071 decision 5's protection against a slip stays); `enrol --replace` is the explicit move that
+  criterion 77 and ADR m3wr decision 3 ask for, by an owner, refused while a job is held, running or
+  paused. `reset` still also works (it wipes everything). ADR 0071 amendment 2026-12-23 says so.
+- **A9 the flag.** `--cloud` (ADR 0071 amendment 2026-12-23 already renamed `--relay`); UX D16 is
+  decided. Criterion 125's "the connector's `--relay`" reads `curvyoctl enrol --cloud` and
+  `cloud/link.json`.
+- **A10 / D11 Stop at removal.** Accepted: no Stop in the removal; ADR m3wr J5's sentence "The
+  owner's removal dialog offers Stop the job it started" is withdrawn (m3wr note 2026-12-23). The job
+  runs on (customer principle of 2026-12-08); Stop stays in the footer for every authorised device.
+- **A11 member start.** ADR 0071 decision 7, accepted by the customer (Frage 244 A, Frage 245 A),
+  which replaced ADR 0070 decision 2's "waits for the press at the connector": a member's start
+  goes to `AwaitingLocalStart` and runs when an owner sends `Start` for it (an owner's app on
+  either path, `curvyoctl confirm-start`); an owner's start runs at once; foreground mode with
+  `--require-local-start` keeps the press at the machine. Through the cloud "owner" is an admin of
+  the machine room. So `0128`'s words, as the notes assumed (ADR 0070 note 2026-12-23).
+- **P1 / spec 82.** "link lost" is the accepted "Connection lost" (`0064`); the spec is reworded.
+- **D7.** Accepted ("Offline" never while the last status had a job held, running or paused; it
+  reads "Connection lost"; a send is still refused "Machine offline"); criterion 84 says so.
+- **Cloud too old** (not asked, found here): a protocol 5 cloud. The app greys Enrol with "This
+  cloud must be updated for machines" and lists no cloud row; the connector's state is
+  `cloud-too-old`, its console line "Cloud: cloud.example.org must be updated for machines; local
+  network only" (ux-notes 22.4, 22.12).
+- **Codes:** a cloud enrolment code takes 5 wrong tries (`PAIR_WRONG_TRIES`, criterion 67 b); the
+  UX failure table and the d2c test say five, not three.
+
+**UX notes 23.5 (slice e):**
+- **E-A1 a connector's room.** By the link kind `machine` (stored) or the `Serving` frame (memory),
+  d.2.1 and d.2.13; the security document's exact wording is in d.5 §6.
+- **E-A2 backup.** `curvyo-sync-server admin backup <empty directory>`, the output in 23.2's words
+  (e.6).
+- **E-A3 unclean start.** Only when torn tails were cut: "Cut unfinished writes in <n> rooms; they
+  were never acknowledged." (e.7).
+
+**Product owner's points:**
+- **P1 criterion 93.** The name is `Hello.client_name`, this device's own name in the group's
+  devices list, sent inside the channel; with the first group of the member fingerprint. Confirmed;
+  the criterion's "the architect confirms" is resolved.
+- **P2 protocol numbers, criterion 41.** ADR 17n3 decision 2 and ADR m3wr decision 1 put the channel
+  frames into protocol 4; they are protocol 6 (d.2.1; notes of 2026-12-23 in 17n3 and m3wr).
+  Criterion 41 as built is unchanged: protocols 1 to 4 are refused only in tagged rooms, protocol 5
+  nowhere. New for d: a machine room refuses protocols 1 to 5 after a valid proof, which no honest
+  client meets (no older build knows machine rooms); criterion 41 d's "machine rooms are never
+  tagged" stays true, and its "devices of protocol 1 to 4 keep working in them" is void because no
+  such device ever is in one. Servers before apps: a protocol 6 app or connector on a protocol 5
+  cloud is refused at `Hello` and falls back (app) or stays on the LAN (connector).
+- **P3 criterion 104.** Process CPU time (e.8); the spec's stage row e1 is corrected.
+- **P4 stages.** One list, the spec's: d1, d2 built as d2a, d2b, d2c, then d3, e1, e2, e3 (d.4).
+
+**Questions:** Fragen 1tx9, tssy and qa5n are defined in `specification.md`, "Open questions";
+this file, the UX notes and the ADRs only refer to them.

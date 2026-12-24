@@ -245,3 +245,22 @@ local address is one setting.
   snapshots, a blob) read back and served; a format 3 binary refused by it.
 - Decision 2 (slice e): the online backup copies `snapshots/`, `blobs/` and the `log` cut as for `snapshot`;
   staged parts are not copied.
+
+## Note 2026-12-23 (`yccg-cloud` slices d and e, architect build design)
+
+- Decision 1: **format 5** (slice d) adds `accounts/links.json` format 2 (the link kind `machine`).
+  Migration 4 to 5 writes the marker only; downgrade before the first machine link is the marker
+  back to 4, after it the copy taken before the upgrade. A format 4 binary refuses a format 5
+  directory (exit 2).
+- Decision 5: `metrics.listen` comes with `metrics.token_file` (criterion 98's token; the start is
+  refused without it when `listen` is set); its own listener; `curvyo_connections{kind="channel"}`
+  counts open channels.
+- Decision 6: lines `time= level= event= key=value`, `log_level` by file and
+  `CURVYO_SYNC_LOG_LEVEL`.
+- Decision 7: the release job builds both images on every `v*` tag after `check_release_blockers.py`;
+  whether it pushes while RUSTSEC-2023-0071 is ignored is Frage qa5n (CLOUD-IMAGE-BLOCKER; default:
+  push nothing, attach the OCI archive to the run). The `Dockerfile` becomes copy-only over the
+  `cargo zigbuild` outputs; no `latest` tag.
+- Decision 8: the budget test reads `/proc/<pid>/stat` (`utime + stime`) and `VmRSS` of the server
+  child process; nightly, Linux only, no new dependency.
+Details: `specs/yccg-cloud/adrs.md`, "Slices d and e, build design (2026-12-23)".

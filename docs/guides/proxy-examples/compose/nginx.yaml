@@ -3,7 +3,7 @@
 # nginx.yaml up -d`.
 services:
   cloud:
-    image: curvyo-sync-server
+    image: ghcr.io/curvyo/curvyo-sync-server:0.1
     environment:
       CURVYO_SYNC_LISTEN: "127.0.0.1:8787"
       CURVYO_SYNC_PUBLIC_URL: "https://cloud.example.org"

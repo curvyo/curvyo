@@ -1,18 +1,26 @@
-# The Curvyo cloud with Caddy in its network namespace (ADR 49wc decisions 6 and 8): the proxy
-# reaches the server on 127.0.0.1, so the plain hop never leaves the container's loopback. The
-# image is the one docs/guides/sync-server.md builds by hand (`docker build ... -t
-# curvyo-sync-server .`). Start: `docker compose -f caddy.yaml up -d`.
+# The Curvyo cloud with Caddy in its network namespace (ADR 49wc decisions 6 and 8, specs/yccg-cloud
+# criterion 97): the proxy reaches the server on 127.0.0.1, so the plain hop never leaves the
+# container's loopback. The image is the published one (docs/guides/cloud-operations.md); `0.1`
+# follows the newest 0.1.x. Next to this file: config.toml (the admin and the provider), and the
+# provider's client secret alone in oidc-client-secret, readable by the image's user only
+# (`sudo chown 65532 oidc-client-secret && chmod 600 oidc-client-secret`). Start:
+# `docker compose -f caddy.yaml up -d`.
 services:
   cloud:
-    image: curvyo-sync-server
+    image: ghcr.io/curvyo/curvyo-sync-server:0.1
     environment:
+      CURVYO_SYNC_CONFIG: "/etc/curvyo-cloud/config.toml"
       CURVYO_SYNC_LISTEN: "127.0.0.1:8787"
       CURVYO_SYNC_PUBLIC_URL: "https://cloud.lan"
       CURVYO_SYNC_TRUSTED_PROXIES: "127.0.0.1/32"
     volumes:
-      - curvyo-data:/data
-    # The proxy's port, published from the namespace both containers share.
+      - cloud-data:/data
+      - ./config.toml:/etc/curvyo-cloud/config.toml:ro
+    secrets:
+      - oidc-client-secret
+    # The proxy's ports, published from the namespace both containers share.
     ports:
+      - "80:80"
       - "443:443"
     read_only: true
     restart: unless-stopped
@@ -23,6 +31,10 @@ services:
       - ../caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
     restart: unless-stopped
+secrets:
+  # Mounted at /run/secrets/oidc-client-secret, the path config.toml names.
+  oidc-client-secret:
+    file: ./oidc-client-secret
 volumes:
-  curvyo-data: {}
+  cloud-data: {}
   caddy-data: {}

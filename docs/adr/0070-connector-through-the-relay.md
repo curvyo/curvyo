@@ -333,3 +333,19 @@ member (`OwnerRequired`); in foreground mode every paired app acts as an owner. 
 that replace the wait: the laser is off for the whole move (`M5` and `M9` first), a hold ends
 without a keep-alive after 300 ms, Stop and the release end it at once, and a jog is refused
 while a job runs, pauses, waits or homes.
+
+## Note 2026-12-23 (`specs/yccg-cloud` slice d, architect build design)
+
+Built in slice d as ADR m3wr and its note of 2026-12-23 say: relay protocol 6 (not 4) for the
+channel frames, the owner name by a separate `Owner` frame in machine-linked rooms only, the
+relay's keepalive (ping 20 s, closed after 50 s silent) which decision 5's "relay's ping rule"
+assumed and which did not exist, machine-room roles from the device-group role (a device-group
+admin is owner, another group device a member; criterion 73), enrolment with the connector as the
+slot opener and the app's sealed welcome carrying the room id and genesis hash. Decision 2a
+(sharing through a workspace) is not built in slice d. Decision 8b stays unbuilt (ADR 7xv5).
+Details: `specs/yccg-cloud/adrs.md`, "Slices d and e, build design (2026-12-23)".
+Reconciliation of the same day (§d.7 A1, A11 there): decision 2's member rule ("runs only after the
+press at the connector") is applied as ADR 0071 decision 7 replaced it (an owner's confirmation,
+Frages 244 A and 245 A), on the cloud path too. Decision A's machine record carries the LAN key as
+`lan_spki_sha256`, which is how an app tells that a LAN-paired connector and an enrolled one are
+the same; the machine profiles bound to the connector are listed in its devices-list entry.
