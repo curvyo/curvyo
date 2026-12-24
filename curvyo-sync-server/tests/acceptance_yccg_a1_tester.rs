@@ -927,7 +927,17 @@ async fn c10_message_over_64_mib_is_refused_and_writes_nothing() {
             .await
             .is_some()
     );
-    let before = tree(data.path());
+    // The room's first records are still being written when the device reports online: wait
+    // until the data directory stands still, so only the stranger's message can change it.
+    let mut before = tree(data.path());
+    for _ in 0..40 {
+        let _ = run_until(&mut [&mut a], Duration::from_millis(250), |_| false).await;
+        let now = tree(data.path());
+        if now == before {
+            break;
+        }
+        before = now;
+    }
     let mut big = connect_from("127.0.0.3", cloud.addr, None).await.unwrap();
     let _ = big.send(Message::Binary(vec![0u8; 65 << 20].into())).await;
     let seen = read_for(&mut big, Duration::from_secs(10)).await;
