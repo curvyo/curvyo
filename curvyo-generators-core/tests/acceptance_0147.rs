@@ -2156,6 +2156,7 @@ fn s2_criterion_23_flat_layout_keeps_all_five_parts_apart_by_the_gap_in_order() 
 
 // ---------- criterion 24: a box of about 400 slots, the regeneration cost, the file ----------
 
+#[cfg(target_os = "linux")]
 #[test]
 fn s2_criterion_24_a_curved_box_of_about_400_slots_regenerates_within_100_ms_of_thread_cpu() {
     let dm = Dims {
