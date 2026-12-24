@@ -1642,6 +1642,78 @@ and open points answered; no scope moved. Each answer is also written into the s
   list must still hold them (rollback refused). A device with no stored heads checks only the
   genesis until its first verified channel (security document §9, debt entry). The connector's
   `cloud/link.json` requires `genesis` too (format 1, `tests/fixtures/cloud/link_v1.json`).
+  **Note 2026-12-24 (carried heads; debt entry "A device with no stored heads accepts an older
+  member list once"; branch `fix/cloud-connector-debt`; architect, Proposal):** the heads a device
+  accepted move from localStorage into the sealed devices list, one slot per device, so every group
+  device starts from the newest heads any of them accepted. Built 2026-12-24 on the branch; supersedes
+  the localStorage sentences of the note above, which describe the state before it. Deviations from
+  the design as first written: point 4 names the `Ack` only (a `Nack` stores no heads, as built and
+  tested); `DevicesList::set_machine_heads` returns whether it wrote (`false` for no heads or an
+  unchanged slot).
+  1. **Format.** A new top-level map `machine_heads` of the devices list (beside `machines` and
+     `summaries`). Key `<room>:<member>`: the machine room id as 32 lower-case hex, a colon, and
+     the writing device's group member id (the identity `MachineRoom::start` sends in `Hello`) as
+     64 lower-case hex. Value one register `{heads: [text]}`: the entry hashes (SHA-256, E3) as 64
+     lower-case hex, ascending, no duplicates, at least one. Only the device whose member id is in
+     the key writes it (`DevicesList::set_machine_heads(room, member, heads)`); no device writes
+     another's slot. `DevicesList::machine_heads(room)` reads the union of every slot of that room
+     whose member part is 64 hex, ascending and deduplicated; an element that is not 64 hex is
+     dropped, a value without a list contributes nothing. `machines_json` adds `heads` (that
+     union) to each entry; the page's pin is `{genesis, heads}` of the entry, and `MachineRoom`
+     is unchanged: anchored when the replay roots at the pin's genesis and accepts every pin head.
+  2. **Write.** At `RoomEvent::Heads` the page calls the glue's `set_machine_heads(room, heads)`
+     for its own member id; the glue writes nothing when its slot holds the same set or the room
+     has no `machines` entry. `remove_machine` deletes the room's slots with its entry.
+     `curvyo.machineRoomHeads` is no longer read or written, and the page removes the key at
+     start; it existed on `main` from 2026-12-24 only and no release carried it, so nothing is
+     migrated.
+  3. **What "newer" is.** Reachability in the hash chain, not chain length and not the relay's
+     `seq` (unsigned, assigned by the relay; concurrent branches have no length order).
+     `Keyring::replay` accepts an entry only when every parent is accepted and its authorisation
+     holds over its own ancestors, so acceptance is monotone (more entries never un-accept one) and
+     "the replay accepts head h" means the served list holds h's signed entry and its whole
+     ancestry back to the pinned genesis (the cloud cannot make another entry with that SHA-256).
+     A device emits `Heads` only from an anchored replay, which accepts every head of every slot
+     it read; its new heads therefore descend from, or equal, every head required before, so a
+     slot only moves forward. Two devices never write one key, so concurrent writes merge without
+     conflict and the union is the same in every merge order.
+  4. **Own entries.** The heads a device carries after its switch-over hold only entries the relay
+     processed: `move_connector` sends `AddMember{next}`, `RemoveMember{old}`, then the record push
+     (`client_id` 2), and the heads are taken at that push's `Ack` (the relay answers a
+     connection's frames in order; a keepalive `Pong` already in flight could come before the two
+     entries, so the `Pong` is not used; a `Nack` stores no heads, so a refused push leaves the slot
+     as it was, test `m1_a_refused_record_push_stores_no_heads`). From then on the two entries count as served, so a later
+     channel of the same session does not hand back the pre-rotation heads. The relay drops only
+     entries its replay refuses, the same verdict as the device's replay, so an honest relay has
+     stored a confirmed own entry.
+  5. **Versions.** `DEVICES_LIST_FORMAT_VERSION` stays 1: a new map that readers before this note
+     ignore, as with `machines` and `summaries`. An old reader keeps only its own localStorage
+     check. An old writer never writes or deletes a `machine_heads` key (its `set_machine` and
+     `bind_profile` rewrite `machines.<room>`, a different key), so carried heads cannot be rolled
+     back through an old writer; this is why the heads are not a field of the `machines` register,
+     which is last-writer-wins as a whole and is rewritten by every rebinding. An old writer's
+     `remove_machine` leaves the room's slots behind; they hold hashes only and nobody reads them
+     (slots are read only for a room in `machines`).
+  6. **A served list older than the carried heads** is handled as stored heads are now: not
+     anchored, no record read, `ChannelEnded{not-verified}` once, `open_channel` sends nothing, the
+     row says "could not be verified" and tries again after `NOT_VERIFIED_PAUSE_MS`; no `Heads`
+     event, so no slot moves back. A cloud restored from an older backup therefore makes the room
+     unverifiable for the whole group, as the connector's `Rollback` already does on its side; the
+     way out is Remove and enrol again.
+  7. **Open.** (a) The floor is the heads in this device's copy of the devices list: heads a group
+     device accepted but has not synced yet, or group-room records the cloud withholds from this
+     device (a new device first of all), are not in it. (b) Apps built before this note carry and
+     read no slot. (c) Two instances of one identity (two tabs of one browser profile) write one
+     slot; Loro keeps one of two concurrent writes, and the other's heads return at its next
+     verified channel. (d) A group device can write any heads into its slot and so deny the room to
+     the group, as it can rewrite the pin (architect review 2 N1). (e) After a member-list change
+     that no group device has seen in a verified channel yet, the group carries the heads from
+     before it; the device that ran a switch-over always carries its own.
+  Rejected: heads as a field of `machines.<room>` with a forward-only merge (an old writer's
+  rewrite drops the field, a concurrent rebinding rolls it back, and a reader cannot merge without
+  the keyring); one register per room where "the longer chain wins" (no order across branches, and
+  `seq` is the relay's); keeping localStorage as a second store (the list copy is saved locally at
+  once, security document §5.2 and §5.3).
   **Note 2026-12-24 (UX review S1):** the enrolling device, when signed in, sends its login ticket
   as the founding connection's first frame and `Link{machine}` after the admission, so the room is
   linked to its account at enrolment ("Belongs to", the connector's `Owner`); a room enrolled

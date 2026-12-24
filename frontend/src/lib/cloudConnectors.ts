@@ -13,6 +13,7 @@ import {
 } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { type LogWarning, headStore, onWelcomeHeads } from "@/lib/connectorLogHeads";
 import { createEnrolBind } from "@/lib/enrolBind";
+import { createMachinePins } from "@/lib/machinePins";
 import { createCloudChannel } from "@/lib/cloudChannel";
 import { type CloudState, type ConnectorTransport, LAN_TEST_MS, choosePath, createCloudTransport, sameConnector } from "@/lib/connectorTransport";
 import { openChecked } from "@/lib/relaySocket";
@@ -26,34 +27,26 @@ export interface MachineEntry {
   label: string;
   profiles: string[];
   genesis?: string | null;
+  /** The carried heads of the room's member list: the union of every group device's slot. */
+  heads?: string[];
 }
 
-/** The member-list heads this device accepted per machine room, so a cloud that serves an older
- * list is refused (review M1). Integrity data, no secret; cleared, the check starts again from the
- * pinned genesis. */
-const HEADS_KEY = "curvyo.machineRoomHeads";
+/** The old per-browser store of the member-list heads (until 2026-12-24); the heads now live in the
+ * devices list (`machine_heads`, adrs.md §d.7 A1), so the key is removed once at start. */
+const OLD_HEADS_KEY = "curvyo.machineRoomHeads";
 
-function storedHeads(room: string): string[] {
+/** The pin of each enrolled room, `{genesis, heads}` from the devices list; a verified channel's
+ * heads go into this device's own slot through `headsWriter`. */
+let headsWriter: ((room: string, headsJson: string) => unknown) | null = null;
+const pins = createMachinePins(() => headsWriter);
+
+if (typeof window !== "undefined") {
   try {
-    const all = JSON.parse(window.localStorage.getItem(HEADS_KEY) ?? "{}") as Record<string, string[]>;
-    return Array.isArray(all[room]) ? all[room] : [];
+    window.localStorage.removeItem(OLD_HEADS_KEY);
   } catch {
-    return [];
+    // No storage (a private window): nothing was kept there.
   }
 }
-
-function storeHeads(room: string, heads: string[]): void {
-  try {
-    const all = JSON.parse(window.localStorage.getItem(HEADS_KEY) ?? "{}") as Record<string, string[]>;
-    all[room] = heads;
-    window.localStorage.setItem(HEADS_KEY, JSON.stringify(all));
-  } catch {
-    // No storage (a private window): the rollback check holds for this session only.
-  }
-}
-
-/** The pinned genesis of each enrolled room, from the devices list. */
-const genesisOf = new Map<string, string>();
 
 /** One enrolled connector as the page knows it. */
 export interface ConnectorRow {
@@ -158,9 +151,9 @@ function channelOf(room: string): Channel | null {
   if (g === null) return null;
   const channel = createCloudChannel({
     room: () =>
-      WasmMachineRoom.connect(g.identity, unhex(room), g.server, g.clientName, genesisOf.get(room) ?? "", JSON.stringify(storedHeads(room)), Date.now()) ??
+      WasmMachineRoom.connect(g.identity, unhex(room), g.server, g.clientName, pins.genesis(room), pins.headsJson(room), Date.now()) ??
       null,
-    heads: (heads) => storeHeads(room, heads),
+    heads: (accepted) => pins.onHeads(room, accepted),
     ticket: () => ticketFor(g.server),
     socket: () => {
       const opened = openChecked(g.server);
@@ -299,9 +292,8 @@ export async function setConnectors(
     }
   }
   cloudProfiles.clear();
-  genesisOf.clear();
+  pins.set(next === null ? [] : machines);
   for (const machine of next === null ? [] : machines) {
-    genesisOf.set(machine.room, machine.genesis ?? "");
     const row = rows.get(machine.room);
     rows.set(machine.room, {
       room: machine.room,
@@ -356,6 +348,12 @@ export function setRotation(room: string, rotated: ConnectorRow["rotated"]): voi
   if (!row) return;
   rows.set(room, { ...row, rotated });
   emit();
+}
+
+/** The group's write of this device's heads slot (`useConnectors` sets it); `null` outside a group
+ * on a cloud. */
+export function setHeadsWriter(next: ((room: string, headsJson: string) => unknown) | null): void {
+  headsWriter = next;
 }
 
 /** The group's binding write (`useConnectors` sets it); `null` outside a group on a cloud. */

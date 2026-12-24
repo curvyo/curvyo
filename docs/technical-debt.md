@@ -4566,12 +4566,15 @@ reasons are logged (`curvyo-connector-core/tests/end_reasons_yccg_d1.rs`), and t
   `0118` built it, opening the Jog tab moves nothing, so the button is never greyed; the pad's
   steps are refused by the connector during a job. **Resolution:** none planned unless the UX
   review asks for the greyed look again.
-- **A device with no stored heads accepts an older member list once.** A device with no stored
-  heads for the machine room (first connection on this device or browser, cleared or private
-  storage) checks only the pinned genesis until its first verified channel, so a hostile cloud can
-  serve it any older member list of the room, for example one from before a rotation (security
-  document §9, architect review 2 M1). **Resolution:** carry the heads in the sealed devices list
-  next to the genesis pin, so every group device starts from the newest heads any of them accepted.
+- **Carried machine-room heads start from the device's copy of the devices list.** The heads a
+  group device accepted of a machine room's member list are carried in the sealed devices list
+  (`machine_heads`, one slot per device), so a new device starts from the newest heads any group
+  device wrote. The floor is the heads in the device's own copy: heads another device accepted but
+  has not synced, or group-room records the cloud withholds from a new device, are not checked, and
+  before its copy holds any slot of the room only the pinned genesis is (security document §9,
+  adrs.md §d.7 A1 note "carried heads", point 7). A cloud restored from an older backup leaves the
+  room unverifiable for every group device (way out: Remove and enrol again); a group device can
+  write any heads into its slot and so deny the room to the group. **Resolution:** none planned.
 - **Whoever holds the enrolment code first enrols the connector** into a room of his choosing within
   the slot's 5 minutes; the connector shows the words but does not wait for its owner's
   confirmation (`curvyo-connector-io/src/cloud/enrol.rs`). **Resolution:** a confirmation on the

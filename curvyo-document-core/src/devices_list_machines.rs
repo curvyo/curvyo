@@ -10,6 +10,13 @@
 //! entry whose label is not a text is skipped; a profile id that is not a text is dropped; a
 //! `genesis` that is not 64 hex reads as absent, and a device opens no channel to such a room. A
 //! profile listed by two entries is bound to the first by room id order ([`DevicesList::machine_of_profile`]).
+//!
+//! The map `machine_heads` (adrs.md §d.7 A1 note "carried heads") sits beside it: one register
+//! `{heads: [text]}` per device and room, key `<room 32 hex>:<member 64 hex>`, the entry hashes of
+//! the room's member list that device accepted last (64 hex each, ascending). A device writes only
+//! its own slot; a reader takes the union of the room's slots. A map of its own, so an older writer
+//! that rewrites `machines.<room>` never drops or rolls back carried heads, and `format_version`
+//! stays 1. An element that is not 64 hex is dropped, a value without a list contributes nothing.
 
 use std::collections::HashMap;
 
@@ -22,6 +29,25 @@ const MACHINES: &str = "machines";
 const KEY_LABEL: &str = "label";
 const KEY_PROFILES: &str = "profiles";
 const KEY_GENESIS: &str = "genesis";
+const MACHINE_HEADS: &str = "machine_heads";
+const KEY_HEADS: &str = "heads";
+
+/// The valid heads of one slot, ascending and deduplicated.
+fn heads_of(fields: &HashMap<String, LoroValue>) -> Vec<[u8; 32]> {
+    let Some(LoroValue::List(list)) = fields.get(KEY_HEADS) else {
+        return Vec::new();
+    };
+    let mut out: Vec<[u8; 32]> = list
+        .iter()
+        .filter_map(|v| match v {
+            LoroValue::String(s) => unhex(s),
+            _ => None,
+        })
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
 
 /// One enrolled cloud connector as the devices list holds it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,21 +92,98 @@ impl DevicesList {
         self.write(MACHINES, &hex(&room), value)
     }
 
-    /// Removes the entry of the machine room `room` (an owner's Remove of a connector).
+    /// Removes the entry of the machine room `room` (an owner's Remove of a connector) and every
+    /// device's carried-heads slot of that room.
     ///
     /// # Errors
     /// [`DevicesListError::Encode`].
     pub fn remove_machine(&self, room: &[u8; 16]) -> Result<(), DevicesListError> {
         let machines = self.doc.get_map(MACHINES);
         let key = hex(room);
-        if machines.get(&key).is_none() {
-            return Ok(());
+        let mut changed = false;
+        if machines.get(&key).is_some() {
+            machines
+                .delete(&key)
+                .map_err(|_| DevicesListError::Encode)?;
+            changed = true;
         }
-        machines
-            .delete(&key)
-            .map_err(|_| DevicesListError::Encode)?;
-        self.doc.commit();
+        let slots = self.doc.get_map(MACHINE_HEADS);
+        let prefix = format!("{key}:");
+        let mut doomed = Vec::new();
+        slots.for_each(|slot, _| {
+            if slot.starts_with(&prefix) {
+                doomed.push(slot.to_owned());
+            }
+        });
+        for slot in doomed {
+            slots.delete(&slot).map_err(|_| DevicesListError::Encode)?;
+            changed = true;
+        }
+        if changed {
+            self.doc.commit();
+        }
         Ok(())
+    }
+
+    /// Writes the slot of the device `member` for the machine room `room`: the entry hashes of
+    /// the member list it accepted, ascending and without duplicates. Nothing is written for no
+    /// heads or when the slot already holds the same set; `true` when the slot was written. Only
+    /// the device named by `member` calls this.
+    ///
+    /// # Errors
+    /// [`DevicesListError::Encode`].
+    pub fn set_machine_heads(
+        &self,
+        room: [u8; 16],
+        member: [u8; 32],
+        heads: &[[u8; 32]],
+    ) -> Result<bool, DevicesListError> {
+        let mut sorted = heads.to_vec();
+        sorted.sort_unstable();
+        sorted.dedup();
+        if sorted.is_empty() {
+            return Ok(false);
+        }
+        let key = format!("{}:{}", hex(&room), hex(&member));
+        if self.slot_heads(&key) == sorted {
+            return Ok(false);
+        }
+        let list: Vec<LoroValue> = sorted
+            .iter()
+            .map(|h| LoroValue::from(hex(h).as_str()))
+            .collect();
+        let mut value = HashMap::new();
+        value.insert(KEY_HEADS.to_owned(), LoroValue::from(list));
+        self.write(MACHINE_HEADS, &key, value)?;
+        Ok(true)
+    }
+
+    /// The carried heads of the machine room `room`: the union of every device's slot, ascending
+    /// and without duplicates. A slot whose key does not end in a 64-hex member id contributes
+    /// nothing.
+    #[must_use]
+    pub fn machine_heads(&self, room: &[u8; 16]) -> Vec<[u8; 32]> {
+        let prefix = format!("{}:", hex(room));
+        let mut out: Vec<[u8; 32]> = entries(&self.doc.get_map(MACHINE_HEADS))
+            .into_iter()
+            .filter(|(key, _)| {
+                key.strip_prefix(&prefix)
+                    .is_some_and(|member| unhex::<32>(member).is_some())
+            })
+            .flat_map(|(_, fields)| heads_of(&fields))
+            .collect();
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
+    /// The heads in one slot, ascending (empty for an absent or odd slot).
+    fn slot_heads(&self, key: &str) -> Vec<[u8; 32]> {
+        entries(&self.doc.get_map(MACHINE_HEADS))
+            .into_iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, fields)| heads_of(&fields))
+            .unwrap_or_default()
     }
 
     /// Every enrolled connector, sorted by room id.
@@ -153,5 +256,42 @@ mod tests {
         assert_eq!(other.machines(), list.machines());
         other.remove_machine(&[0xc0; 16]).unwrap();
         assert_eq!(other.machine_of_profile("p-2"), Some([0xc1; 16]));
+    }
+
+    #[test]
+    fn machine_heads_union_round_trips() {
+        let (room, other) = ([0xc1; 16], [0xc2; 16]);
+        let (a, b) = ([0xa1; 32], [0xb2; 32]);
+        let list = DevicesList::new(1);
+        list.set_machine(room, "Laser PC", None, &[]).unwrap();
+        assert_eq!(list.machine_heads(&room), Vec::<[u8; 32]>::new());
+        assert!(
+            list.set_machine_heads(room, a, &[[3; 32], [1; 32], [3; 32]])
+                .unwrap()
+        );
+        assert!(
+            !list
+                .set_machine_heads(room, a, &[[1; 32], [3; 32]])
+                .unwrap(),
+            "the same set writes nothing"
+        );
+        assert!(!list.set_machine_heads(room, b, &[]).unwrap());
+        let peer = DevicesList::from_snapshot(2, &list.snapshot().unwrap()).unwrap();
+        assert!(
+            peer.set_machine_heads(room, b, &[[2; 32], [3; 32]])
+                .unwrap()
+        );
+        assert!(peer.set_machine_heads(other, b, &[[9; 32]]).unwrap());
+        list.import_updates(&peer.snapshot().unwrap()).unwrap();
+        assert_eq!(list.machine_heads(&room), vec![[1; 32], [2; 32], [3; 32]]);
+        assert_eq!(list.machine_heads(&other), vec![[9; 32]]);
+        // A slot moves forward on its own device, the other slot stays.
+        assert!(list.set_machine_heads(room, a, &[[4; 32]]).unwrap());
+        assert_eq!(list.machine_heads(&room), vec![[2; 32], [3; 32], [4; 32]]);
+        // Remove takes the entry and its slots, not another room's.
+        list.remove_machine(&room).unwrap();
+        assert_eq!(list.machine_heads(&room), Vec::<[u8; 32]>::new());
+        assert_eq!(list.machine_heads(&other), vec![[9; 32]]);
+        assert_eq!(list.machines(), Vec::new());
     }
 }

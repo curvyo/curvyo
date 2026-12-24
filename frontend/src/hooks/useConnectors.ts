@@ -3,7 +3,7 @@
 // `machines` map, the path rule's LAN check on the desktop, and the bindings of machine profiles.
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
-import { type ConnectorRow, type MachineEntry, connectorChannel, connectorsStore, lanCheck, pathOf, setBinder, setConnectors, setRotation } from "@/lib/cloudConnectors";
+import { type ConnectorRow, type MachineEntry, connectorChannel, connectorsStore, lanCheck, pathOf, setBinder, setConnectors, setHeadsWriter, setRotation } from "@/lib/cloudConnectors";
 import { type RotateAnswer, rotateOutcome, rotateThroughCloud } from "@/lib/connectorRotate";
 import type { CloudGroupApi } from "@/lib/devicesApi";
 import { linkStore } from "@/hooks/useLinkEntry";
@@ -62,7 +62,11 @@ export function useConnectors(cloud: CloudGroupApi | undefined, addressOf: (prof
 
   useEffect(() => {
     setBinder(group && server !== "" ? (profileId, room) => void group.bind_profile(profileId, room) : null);
-    return () => setBinder(null);
+    setHeadsWriter(group && server !== "" ? (room, headsJson) => group.set_machine_heads(room, headsJson) : null);
+    return () => {
+      setBinder(null);
+      setHeadsWriter(null);
+    };
   }, [group, server]);
 
   useEffect(() => {

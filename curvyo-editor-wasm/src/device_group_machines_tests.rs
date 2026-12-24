@@ -84,3 +84,39 @@ fn d3_92_a_profile_binds_to_one_connector_and_remove_takes_it_out() {
         "not a genesis hash"
     );
 }
+
+#[test]
+fn carried_heads_are_one_slot_per_device_and_read_as_the_union() {
+    let (mut net, a, b) = pair();
+    let room = "c0".repeat(16);
+    let (h1, h2) = ("11".repeat(32), "22".repeat(32));
+    let json = |hs: &[&String]| serde_json::to_string(hs).unwrap();
+    assert!(
+        !net.devices[a].0.set_machine_heads(&room, &json(&[&h1])),
+        "a room without an entry writes nothing"
+    );
+    net.devices[a]
+        .0
+        .set_machine(&room, "Shop laser", &"9e".repeat(32), &[]);
+    assert!(net.devices[a].0.set_machine_heads(&room, &json(&[&h1])));
+    assert!(
+        !net.devices[a].0.set_machine_heads(&room, &json(&[&h1])),
+        "the same set writes nothing"
+    );
+    assert!(!net.devices[a].0.set_machine_heads(&room, "[\"zz\"]"));
+    assert!(!net.devices[a].0.set_machine_heads(&room, "[]"));
+    net.run(500);
+    assert_eq!(rows(&net.devices[b].0)[0]["heads"], serde_json::json!([h1]));
+    assert!(net.devices[b].0.set_machine_heads(&room, &json(&[&h2])));
+    net.run(500);
+    for device in [a, b] {
+        assert_eq!(
+            rows(&net.devices[device].0)[0]["heads"],
+            serde_json::json!([h1, h2]),
+            "every device reads the union of both slots"
+        );
+    }
+    assert!(net.devices[a].0.remove_machine(&room));
+    net.run(500);
+    assert_eq!(rows(&net.devices[b].0), serde_json::json!([]));
+}

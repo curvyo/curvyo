@@ -7,7 +7,7 @@ use crate::wasm_devices::WasmDeviceGroup;
 
 #[wasm_bindgen]
 impl WasmDeviceGroup {
-    /// The enrolled connectors as JSON `[{room, label, profiles, genesis}]`.
+    /// The enrolled connectors as JSON `[{room, label, profiles, genesis, heads}]`.
     #[must_use]
     pub fn machines_json(&self) -> String {
         self.glue.machines_json()
@@ -47,6 +47,12 @@ impl WasmDeviceGroup {
     /// Removes the connector of `room` (32 hex) from the devices list.
     pub fn remove_machine(&mut self, room: &str) -> bool {
         self.glue.remove_machine(room)
+    }
+
+    /// Writes the member-list heads of `room` (32 hex) this device accepted (`heads_json`, a JSON
+    /// array of 64-hex hashes) into its own slot; `false` when nothing was written.
+    pub fn set_machine_heads(&mut self, room: &str, heads_json: &str) -> bool {
+        self.glue.set_machine_heads(room, heads_json)
     }
 
     /// The machine room `profile` is bound to (32 hex), empty when none.
