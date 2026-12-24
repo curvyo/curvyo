@@ -18,8 +18,8 @@ mod job;
 mod job_list;
 mod reason;
 
-pub use controller::{ControllerInfo, ControllerSettings, State};
-pub use job::{JobKind, JobMode, JobResult, Progress};
+pub use controller::{ControllerInfo, ControllerSettings, Formats, State};
+pub use job::{DroppedWord, JobKind, JobMode, JobResult, Progress, RejectDetail, Wait};
 pub use job_list::{
     EntryPoint, InterruptCause, ListEntry, OffsetAxis, OffsetChange, RowNote, ToolChoice, ToolNeed,
 };
@@ -562,6 +562,10 @@ pub enum Message {
         /// on the local network and from a connector before slice d.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cloud: Option<crate::cloud::WelcomeCloud>,
+        /// What the connector's text formats take (`specs/bkdk` S1-C38); absent from an older
+        /// connector and from one whose controller takes no canonical job.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        formats: Option<Formats>,
     },
     /// After `Paired` and after a valid `Auth`, before the `Status`: who this client is.
     Authenticated {
@@ -716,6 +720,9 @@ pub enum Message {
         /// The 1-based place among the waiting jobs; left out when the job became current.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         position: Option<u32>,
+        /// The words of a canonical job that were read and dropped; left out when none were.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        warnings: Vec<DroppedWord>,
     },
     /// The job list, pushed on every change and before a connection's first `Status`.
     JobList {
@@ -745,6 +752,9 @@ pub enum Message {
         job_id: Uuid,
         /// Why.
         reason: RejectReason,
+        /// Where a canonical job broke a rule (`NotCanonical`); left out otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        detail: Option<RejectDetail>,
     },
     /// The state, pushed on every change.
     Status {
@@ -820,6 +830,11 @@ pub enum Message {
         /// §d.7 A2); left out otherwise.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stopped_by: Option<String>,
+        /// The job is `Paused` because the controller waits for something only it can end (the
+        /// tool change at a `LinuxCNC`'s `M6`, `specs/bkdk` S1-C31); left out otherwise, and an
+        /// older app shows a plain Paused.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        wait: Option<Wait>,
     },
     /// A refusal that keeps the connection open, except where stated.
     Error {

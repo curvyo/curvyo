@@ -4,9 +4,11 @@
 use crate::millimetres::Millimetres;
 use uuid::Uuid;
 
+use super::canonical::Taken;
 use super::{BUSY_WORDS, Event, Held, Machine, Output, Peer, People};
 use crate::admin::Role;
 use crate::assembly::{Assembly, ChunkError, Job, JobShape};
+use crate::canonical::Refused;
 use crate::job_list::{Action, Chain, End, Entry, Item, may, next};
 use crate::message::{ErrorCode, JobKind, Message, RejectReason, State};
 
@@ -223,16 +225,27 @@ impl Machine {
 
     fn complete_waiting(&mut self, transfer: Transfer, out: &mut Output) {
         let job_id = transfer.assembly.job_id();
-        let bytes = transfer.assembly.bytes();
-        let sha256 = transfer.assembly.sha256().to_owned();
-        match transfer.assembly.finish() {
-            Ok(job) => {
+        let announced = transfer.assembly.sha256().to_owned();
+        let taken = transfer
+            .assembly
+            .finish()
+            .map_err(|reason| Refused {
+                reason,
+                detail: None,
+            })
+            .and_then(|job| self.take(job, announced));
+        match taken {
+            Ok(Taken {
+                job,
+                sha256,
+                warnings,
+            }) => {
                 self.remember(job_id);
                 let entry = Entry {
                     job_id,
                     name: job.name.clone(),
                     lines: job.commands(),
-                    bytes,
+                    bytes: job.text.len() as u64,
                     sha256,
                     sent_by: transfer.sender,
                     run_next_by: None,
@@ -254,9 +267,10 @@ impl Machine {
                 out.messages.push(Message::JobAccepted {
                     job_id,
                     position: Some(position),
+                    warnings,
                 });
             }
-            Err(reason) => Self::reject(out, job_id, reason),
+            Err(refusal) => Self::reject_with(out, job_id, refusal),
         }
     }
 

@@ -221,6 +221,7 @@ fn a_job_walks_from_plug_in_to_done_with_the_fake_controller() {
     assert_eq!(
         out.messages[0],
         Message::JobAccepted {
+            warnings: Vec::new(),
             job_id: job_id(),
             position: None
         }
@@ -279,6 +280,7 @@ fn submit_is_busy_unless_idle_or_done_and_the_held_job_is_untouched() {
         assert_eq!(
             out.messages,
             [Message::JobRejected {
+                detail: None,
                 job_id: job_id(),
                 reason: RejectReason::Busy
             }],
@@ -310,6 +312,7 @@ fn submit_without_a_controller_is_rejected() {
     assert_eq!(
         out.messages,
         [Message::JobRejected {
+            detail: None,
             job_id: job_id(),
             reason: RejectReason::NoController
         }]
@@ -492,6 +495,7 @@ fn a_zero_byte_job_is_accepted_without_chunks() {
     assert_eq!(
         out.messages[1],
         Message::JobAccepted {
+            warnings: Vec::new(),
             job_id: job_id(),
             position: None
         }
@@ -562,7 +566,8 @@ fn a_replayed_job_that_ended_is_busy_and_its_start_runs_nothing() {
         out.messages,
         [Message::JobRejected {
             job_id: job_id(),
-            reason: RejectReason::Busy
+            reason: RejectReason::Busy,
+            detail: None
         }]
     );
     let out = rig.app(Message::Start { job_id: job_id() });

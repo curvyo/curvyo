@@ -8,6 +8,10 @@ use crate::job_list::{Entry, Item};
 use crate::job_map::JobMap;
 use crate::message::{ErrorCode, State};
 
+/// The refusal of a map that names a line no pass or mark starts at.
+const NO_PASS: &str =
+    "The map names a line that is no pass of a spindle job or no mark of a laser job.";
+
 impl Machine {
     /// `SubmitJobMap`: the map of the held job or of a job waiting in the list, kept with the job
     /// until it is dropped.
@@ -46,12 +50,17 @@ impl Machine {
             }
             return;
         };
+        // A canonical job's map names blocks of the canonical text; the connector maps them to the
+        // lines of its translation (S1-C23). A line that starts no block is refused as any other.
+        let map = match self.blocks.get(&job_id) {
+            Some(table) => match table.to_output(&map) {
+                Some(mapped) => mapped,
+                None => return Self::error(out, ErrorCode::Malformed, NO_PASS),
+            },
+            None => map,
+        };
         if !map.fits(lines, mode) {
-            Self::error(
-                out,
-                ErrorCode::Malformed,
-                "The map names a line that is no pass of a spindle job or no mark of a laser job.",
-            );
+            Self::error(out, ErrorCode::Malformed, NO_PASS);
             return;
         }
         self.job_maps.insert(job_id, map);

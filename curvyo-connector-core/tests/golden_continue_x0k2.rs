@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 fn interrupted() -> ListEntry {
     let point = |line, pass| EntryPoint {
+        block: None,
         line,
         at: [Millimetres(12.5), Millimetres(30.0)],
         operation: Some("Pocket 2".into()),
@@ -36,6 +37,7 @@ fn interrupted() -> ListEntry {
             point(1100, 3),
             point(900, 2),
             EntryPoint {
+                block: None,
                 line: 40,
                 at: [Millimetres(0.0), Millimetres(0.0)],
                 operation: None,

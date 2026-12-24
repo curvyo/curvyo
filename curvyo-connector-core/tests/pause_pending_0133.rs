@@ -86,6 +86,7 @@ fn p2_status_pause_pending_matches_its_golden_file_and_old_files_are_unchanged()
         addon_failure: None,
         hook_armed: false,
         stopped_at: None,
+        wait: None,
         change: None,
         exit_after_job: false,
         stopped_by: None,

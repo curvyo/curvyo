@@ -6,13 +6,16 @@ use uuid::Uuid;
 use crate::message::{Message, RejectReason, State};
 
 /// How a sent job ended its way to the connector.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resolution {
     /// The connector holds the job (`JobAccepted`, a `JobList` that names it, or a `Status` that
     /// carries its progress).
     Accepted,
     /// The connector refused it.
     Rejected(RejectReason),
+    /// The connector refused it and said why in its own words (`JobRejected.detail`, `specs/bkdk`
+    /// S1-C28): the page shows the words, not the reason's name.
+    RejectedSaying(RejectReason, String),
     /// After the transfer ended, the connector shows no such job.
     NotReceived,
 }
@@ -56,9 +59,16 @@ impl SendWatch {
         }
         let resolution = match message {
             Message::JobAccepted { job_id, .. } if *job_id == self.job_id => Resolution::Accepted,
-            Message::JobRejected { job_id, reason } if *job_id == self.job_id => {
-                Resolution::Rejected(*reason)
-            }
+            Message::JobRejected {
+                job_id,
+                reason,
+                detail,
+            } if *job_id == self.job_id => match detail {
+                Some(detail) if !detail.text.is_empty() => {
+                    Resolution::RejectedSaying(*reason, detail.text.clone())
+                }
+                _ => Resolution::Rejected(*reason),
+            },
             // The list a connection starts with (or a push) names a job it holds, current or
             // waiting (`specs/0132` L7); it never proves the job lost, the `Status` after it does.
             Message::JobList {
@@ -141,6 +151,7 @@ mod tests {
             addon_failure: None,
             hook_armed: false,
             stopped_at: None,
+            wait: None,
             change: None,
             exit_after_job: false,
             stopped_by: None,
@@ -152,6 +163,7 @@ mod tests {
         let mut accepted = SendWatch::new(ID);
         assert_eq!(
             accepted.observe(&Message::JobAccepted {
+                warnings: Vec::new(),
                 job_id: ID,
                 position: None
             }),
@@ -160,6 +172,7 @@ mod tests {
         let mut rejected = SendWatch::new(ID);
         assert_eq!(
             rejected.observe(&Message::JobRejected {
+                detail: None,
                 job_id: ID,
                 reason: RejectReason::Busy
             }),
@@ -168,10 +181,31 @@ mod tests {
     }
 
     #[test]
+    fn a_rejection_with_words_keeps_them() {
+        let mut watch = SendWatch::new(ID);
+        assert_eq!(
+            watch.observe(&Message::JobRejected {
+                detail: Some(crate::message::RejectDetail {
+                    line: 0,
+                    word: String::new(),
+                    text: "LinuxCNC takes spindle jobs only for now".to_owned(),
+                }),
+                job_id: ID,
+                reason: RejectReason::ModeMismatch
+            }),
+            Some(Resolution::RejectedSaying(
+                RejectReason::ModeMismatch,
+                "LinuxCNC takes spindle jobs only for now".to_owned()
+            ))
+        );
+    }
+
+    #[test]
     fn an_answer_for_another_job_decides_nothing() {
         let mut watch = SendWatch::new(ID);
         assert_eq!(
             watch.observe(&Message::JobAccepted {
+                warnings: Vec::new(),
                 job_id: OTHER,
                 position: None
             }),
@@ -179,6 +213,7 @@ mod tests {
         );
         assert_eq!(
             watch.observe(&Message::JobRejected {
+                detail: None,
                 job_id: OTHER,
                 reason: RejectReason::Busy
             }),
@@ -257,6 +292,7 @@ mod tests {
         watch.transfer_ended();
         assert_eq!(
             watch.observe(&Message::JobAccepted {
+                warnings: Vec::new(),
                 job_id: ID,
                 position: None
             }),
@@ -265,6 +301,7 @@ mod tests {
         assert_eq!(watch.observe(&status(State::Ready, Some(ID))), None);
         assert_eq!(
             watch.observe(&Message::JobAccepted {
+                warnings: Vec::new(),
                 job_id: ID,
                 position: None
             }),

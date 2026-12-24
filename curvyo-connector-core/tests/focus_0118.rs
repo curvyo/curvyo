@@ -139,6 +139,7 @@ fn status(state: State, target: Option<[f64; 2]>, requested_by: Option<&str>) ->
         addon_failure: None,
         hook_armed: false,
         stopped_at: None,
+        wait: None,
         change: None,
         exit_after_job: false,
         stopped_by: None,
@@ -485,6 +486,7 @@ fn a_busy_word_during_the_pulse_stops_it_and_an_alarm_ends_it() {
 fn refuses_a_job(m: &mut Machine) {
     let out = say(m, submit(JOB_TEXT, JobKind::Job));
     assert!(out.messages.contains(&Message::JobRejected {
+        detail: None,
         job_id: job_id(),
         reason: RejectReason::Busy,
     }));
@@ -515,6 +517,7 @@ fn while_it_moves_or_pulses_other_commands_are_refused_with_its_word() {
         );
         let out = say(&mut m, submit(JOB_TEXT, JobKind::Job));
         assert!(out.messages.contains(&Message::JobRejected {
+            detail: None,
             job_id: job_id(),
             reason: RejectReason::Busy,
         }));

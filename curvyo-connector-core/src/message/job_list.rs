@@ -151,6 +151,11 @@ pub struct EntryPoint {
     /// cut of this tool and not at the start of the job; left out when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub after_change: bool,
+    /// The canonical line of the block the point starts, for a canonical job (`specs/bkdk`
+    /// S1-C23, ADR 3vpj decision 6); left out for a job of dialect text. `line` stays an output
+    /// line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub block: Option<u32>,
 }
 
 /// A line of detail under one row of a file source's table.

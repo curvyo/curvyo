@@ -99,7 +99,7 @@ impl CutMeter {
                 step_um: f64::from(step_um?),
                 at: [0.0; 2],
             }),
-            Dialect::Gcode => {
+            Dialect::Gcode | Dialect::Rs274ngc => {
                 if !text.lines().any(has_z) {
                     return None;
                 }

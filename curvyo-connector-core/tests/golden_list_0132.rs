@@ -40,6 +40,7 @@ fn all() -> Vec<(&'static str, Message)> {
         (
             "job_accepted_waiting",
             Message::JobAccepted {
+                warnings: Vec::new(),
                 job_id: job_id(),
                 position: Some(3),
             },
@@ -47,6 +48,7 @@ fn all() -> Vec<(&'static str, Message)> {
         (
             "job_rejected_list_full",
             Message::JobRejected {
+                detail: None,
                 job_id: job_id(),
                 reason: RejectReason::ListFull,
             },
@@ -107,6 +109,7 @@ fn every_list_message_matches_its_golden_file_and_round_trips() {
 fn a_job_accepted_of_a_current_job_is_byte_identical_to_protocol_zero_before() {
     let golden = fixture("messages/job_accepted.json");
     let message = Message::JobAccepted {
+        warnings: Vec::new(),
         job_id: job_id(),
         position: None,
     };

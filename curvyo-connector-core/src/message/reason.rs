@@ -72,6 +72,9 @@ pub enum RejectReason {
     DialectMismatch,
     /// The G-code job's mode is not the controller's, or it names none (`specs/0161` 101).
     ModeMismatch,
+    /// A canonical job (`rs274ngc`) breaks a rule of the canonical text or of its translation; the
+    /// `detail` of the rejection names the line, the word and the text (`specs/bkdk` S1-C21).
+    NotCanonical,
 }
 
 /// The code of an `Error` message.

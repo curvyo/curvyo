@@ -95,6 +95,7 @@ fn all() -> Vec<(&'static str, Message)> {
         (
             "welcome_maintenance",
             Message::Welcome {
+                formats: None,
                 connector_name: "workshop-pi".into(),
                 controller: None,
                 mode: Some(ConnectorMode::Maintenance { closes_in_s: 1680 }),
@@ -105,6 +106,7 @@ fn all() -> Vec<(&'static str, Message)> {
         (
             "welcome_configured",
             Message::Welcome {
+                formats: None,
                 connector_name: "workshop-laser".into(),
                 controller: None,
                 mode: Some(ConnectorMode::Configured {
@@ -117,6 +119,7 @@ fn all() -> Vec<(&'static str, Message)> {
         (
             "welcome_foreground",
             Message::Welcome {
+                formats: None,
                 connector_name: "workshop-pi".into(),
                 controller: None,
                 mode: Some(ConnectorMode::Foreground),
@@ -216,6 +219,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 addon_failure: None,
                 hook_armed: false,
                 stopped_at: None,
+                wait: None,
                 change: None,
                 exit_after_job: false,
                 stopped_by: None,

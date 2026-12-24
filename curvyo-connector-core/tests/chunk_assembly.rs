@@ -18,6 +18,7 @@ fn rejected(out: &curvyo_connector_core::Output) -> Option<RejectReason> {
 
 fn accepted(out: &curvyo_connector_core::Output) -> bool {
     out.messages.contains(&Message::JobAccepted {
+        warnings: Vec::new(),
         job_id: job_id(),
         position: None,
     })

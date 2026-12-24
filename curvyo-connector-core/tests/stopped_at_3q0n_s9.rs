@@ -28,6 +28,7 @@ fn status(stopped_at: Option<StopRecord>) -> Message {
         stopped_at: stopped_at.map(Box::new),
         exit_after_job: false,
         stopped_by: None,
+        wait: None,
     }
 }
 

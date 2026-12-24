@@ -3,6 +3,16 @@
 use super::{Machine, Message, Progress, State, Waiting};
 
 impl Machine {
+    /// The cause of a refusal while `AwaitingLocalStart`, by what waits.
+    pub(super) fn waiting_words(&self) -> &'static str {
+        match self.waiting {
+            Waiting::Home => "A home waits.",
+            Waiting::Frame => "A frame waits.",
+            Waiting::Point => "A focus point waits.",
+            Waiting::Start | Waiting::Resume | Waiting::Restart => "A start waits at the machine.",
+        }
+    }
+
     pub(super) fn shown_detail(&self) -> Option<String> {
         if self.stop_pending {
             // A stop the connector began itself names its cause (`specs/0118` adrs P6).
@@ -84,6 +94,8 @@ impl Machine {
                         result: crate::message::JobResult::Stopped,
                     }
             }),
+            wait: (self.tool_wait && self.state == State::Paused)
+                .then_some(crate::message::Wait::ToolChange),
         }
     }
 }

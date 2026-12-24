@@ -14,6 +14,15 @@ impl Machine {
     /// the job until it is dropped, so a job sent behind a running one and a restarted one
     /// keep theirs.
     pub(super) fn submit_plan(&mut self, job_id: Uuid, plan: ChangePlan, out: &mut Output) {
+        if self.blocks.contains_key(&job_id) {
+            // The connector plans the change of a canonical job from its own translation (S1-C23).
+            Self::error(
+                out,
+                ErrorCode::UnexpectedMessage,
+                "The connector plans the tool change of a canonical job",
+            );
+            return;
+        }
         let held = self
             .held
             .as_ref()
@@ -54,6 +63,12 @@ impl Machine {
         for id in known {
             if !self.knows(id) {
                 self.change_plans.remove(&id);
+            }
+        }
+        let tabled: Vec<Uuid> = self.blocks.keys().copied().collect();
+        for id in tabled {
+            if !self.knows(id) {
+                self.blocks.remove(&id);
             }
         }
         let mapped: Vec<Uuid> = self.job_maps.keys().copied().collect();

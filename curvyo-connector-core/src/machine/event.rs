@@ -81,6 +81,25 @@ pub enum Event {
         /// The job.
         job_id: Uuid,
     },
+    /// The controller waits for something only it can end, a tool change at a `LinuxCNC`'s `M6`
+    /// (`true`: `Running` becomes `Paused` with the wait named; `false`: it runs again;
+    /// `specs/bkdk` S1-C31). Curvyo's Resume does not end it.
+    ToolWait(bool),
+    /// A start the controller refused after the job went `Running`, for the sentence's reason
+    /// (`LinuxCNC`: "No control of `LinuxCNC`"): nothing ran, the job is `Ready` again.
+    StartRefused {
+        /// The sentence ("No control of `LinuxCNC`").
+        text: String,
+    },
+    /// The controller ended the run without the job being done and without a Stop (an error text,
+    /// the link lost): the job is `Done { Failed }` with `detail`, and an interrupted entry of the
+    /// list, so Continue can offer a line (`specs/bkdk` S1-C30).
+    JobInterrupted {
+        /// Milliseconds since the start.
+        elapsed_ms: u64,
+        /// The sentence ("Cannot do g1 with zero feed rate").
+        detail: String,
+    },
     /// The controller holds the job (asked for or not): `Running` becomes `Paused`.
     Held,
     /// The controller holds the job at a tool change's `M0`: GRBL stands Idle with every line
@@ -112,6 +131,9 @@ pub enum Event {
     LaserModeUnknown(bool),
     /// The controller ended its homing cycle (GRBL's `ok` to `$H`, `specs/0118` M2).
     Homed,
+    /// The controller says the machine is not homed any more (`LinuxCNC`'s joints, which the
+    /// operator homes at the controller); the flag a `Homed` set goes.
+    NotHomed,
     /// The controller refused the homing cycle and stays where it was (GRBL `error:<n>` to `$H`).
     HomingFailed {
         /// The sentence the app shows ("Homing is not enabled (error 5)").
@@ -177,6 +199,15 @@ pub enum Event {
     /// (`$130`, `$131` not reported): a go to point is clamped into it before it moves
     /// (`specs/0118` adrs P4).
     Travel(Option<TravelBox>),
+    /// The tool number `LinuxCNC` reports in the spindle (`get tool`), `None` while unknown: a
+    /// continue refuses when the job's tool at its line is another (`specs/bkdk` S1-C34).
+    ControllerTool(Option<i64>),
+    /// A command to the controller was refused without ending anything (a `NAK` to `Pause`):
+    /// its words go in the status detail while the state stays.
+    CommandRefused {
+        /// The cause, in words.
+        text: String,
+    },
     /// The go to point's target as the controller clamped it to the travel, in job file
     /// coordinates (`specs/0118` adrs P4); the move ends with `JogEnded` or `JogFailed`.
     GoToTarget {
@@ -278,6 +309,9 @@ pub enum Event {
     /// A Zero X Y or Zero Z was refused before any line went out (no `$G` answer, "Active
     /// system not known"): the status carries the sentence (`specs/3q0n` S4c-C16).
     ZeroRefused(String),
+    /// What the controller is, for the translation of a canonical job (`specs/bkdk` S1-C20): its
+    /// family and the `S` maximum it reports. A controller that never says it takes no canonical job.
+    ControllerFacts(crate::canonical::CanonicalFacts),
     /// Whether the controller has homing enabled (`$22`), when it is known: a path is refused
     /// unhomed only then.
     HomingEnabled(Option<bool>),

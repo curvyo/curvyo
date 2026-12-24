@@ -1,0 +1,1 @@
+{"type":"Welcome","connector_name":"Workshop Pi","controller":{"name":"GRBL","firmware":"grblHAL 1.1f","dialect":"gcode","mode":"spindle","port":"/dev/ttyUSB0","baud":115200,"dialect_keys":["mill-grbl","mill-grblm3","mill-grblstm","mill-grblhal","laser-grbl","laser-grblhal"]},"formats":{"version":"0.1.0","canonical":[1]}}

@@ -732,6 +732,7 @@ fn a_client_that_leaves_changes_nothing_and_a_status_without_stopped_at_still_pa
         older,
         Message::Status {
             stopped_at: None,
+            wait: None,
             ..
         }
     ));

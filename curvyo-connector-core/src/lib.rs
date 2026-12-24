@@ -13,6 +13,7 @@ mod admin;
 mod assembly;
 mod axis_values;
 mod calibrate_mark;
+pub mod canonical;
 pub mod change_guide;
 pub mod cloud;
 mod codec;
@@ -147,9 +148,9 @@ pub use machine::{
     ToolLog,
 };
 pub use message::{
-    ControllerInfo, ControllerSettings, Dialect, EntryPoint, ErrorCode, InterruptCause, JobKind,
-    JobMode, JobResult, ListEntry, Message, OffsetAxis, OffsetChange, Progress, RejectReason,
-    RowNote, State, ToolChoice, ToolNeed, WriteReason,
+    ControllerInfo, ControllerSettings, Dialect, DroppedWord, EntryPoint, ErrorCode, Formats,
+    InterruptCause, JobKind, JobMode, JobResult, ListEntry, Message, OffsetAxis, OffsetChange,
+    Progress, RejectDetail, RejectReason, RowNote, State, ToolChoice, ToolNeed, Wait, WriteReason,
 };
 pub use millimetres::Millimetres;
 pub use modal::distance_word;

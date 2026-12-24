@@ -108,7 +108,9 @@ impl Rig {
 
 fn accepted(messages: &[Message], n: u128) -> Option<Option<u32>> {
     messages.iter().find_map(|m| match m {
-        Message::JobAccepted { job_id, position } if *job_id == id(n) => Some(*position),
+        Message::JobAccepted {
+            job_id, position, ..
+        } if *job_id == id(n) => Some(*position),
         _ => None,
     })
 }
@@ -236,6 +238,7 @@ fn limits_are_twenty_jobs_and_256_mib() {
     assert_eq!(
         refusal,
         [Message::JobRejected {
+            detail: None,
             job_id: id(99),
             reason: RejectReason::ListFull
         }]
@@ -261,6 +264,7 @@ fn limits_are_twenty_jobs_and_256_mib() {
     assert_eq!(
         answer,
         [Message::JobRejected {
+            detail: None,
             job_id: id(6),
             reason: RejectReason::ListFull
         }]
@@ -286,6 +290,7 @@ fn a_frame_is_never_listed_and_a_second_equal_id_is_refused() {
     assert_eq!(
         frame,
         [Message::JobRejected {
+            detail: None,
             job_id: id(8),
             reason: RejectReason::Busy
         }]

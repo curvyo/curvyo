@@ -191,12 +191,7 @@ impl Assembly {
         if self.pending_cr {
             return Err(RejectReason::NotAscii);
         }
-        let hash = Sha256::digest(self.text.as_bytes())
-            .iter()
-            .fold(String::new(), |mut hex, b| {
-                let _ = write!(hex, "{b:02x}");
-                hex
-            });
+        let hash = sha256_hex(&self.text);
         if !self.is_full() || hash != self.sha256 {
             return Err(RejectReason::HashMismatch);
         }
@@ -209,6 +204,17 @@ impl Assembly {
             text: Arc::from(self.text),
         })
     }
+}
+
+/// SHA-256 of `text`, lower-case hex.
+#[must_use]
+pub fn sha256_hex(text: &str) -> String {
+    Sha256::digest(text.as_bytes())
+        .iter()
+        .fold(String::new(), |mut hex, b| {
+            let _ = write!(hex, "{b:02x}");
+            hex
+        })
 }
 
 /// Checks a whole stored text as chunks would be (size, ASCII, hash); the refusal's reason.

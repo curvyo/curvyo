@@ -13,10 +13,15 @@ pub enum Dialect {
     Hpgl,
     /// GP-GL, each command ended by ETX (0x03).
     Gpgl,
+    /// Canonical RS274/NGC text (`specs/bkdk`, ADR 3vpj): a job the connector translates into its
+    /// controller's G-code once. A controller never speaks it, so an older connector, which does not
+    /// know the word, answers `Malformed` and never streams the text.
+    Rs274ngc,
 }
 
 impl Dialect {
-    /// Every dialect.
+    /// Every dialect a controller speaks: `rs274ngc` is a job format only, which no controller
+    /// reports, so it is not listed here and `ControllerInfo.dialect` never names it.
     pub const ALL: [Self; 3] = [Self::Gcode, Self::Hpgl, Self::Gpgl];
 
     /// The protocol's spelling of the dialect, as serde writes it.
@@ -26,13 +31,17 @@ impl Dialect {
             Self::Gcode => "gcode",
             Self::Hpgl => "hpgl",
             Self::Gpgl => "gpgl",
+            Self::Rs274ngc => "rs274ngc",
         }
     }
 
     /// The dialect a protocol spelling names; `None` for an unknown or empty one.
     #[must_use]
     pub fn parse(word: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|d| d.word() == word)
+        Self::ALL
+            .into_iter()
+            .chain([Self::Rs274ngc])
+            .find(|d| d.word() == word)
     }
 
     /// What a job of another dialect is told about a connector whose controller speaks this one
@@ -40,7 +49,9 @@ impl Dialect {
     #[must_use]
     pub const fn controller_cause(self) -> &'static str {
         match self {
-            Self::Gcode => "This connector drives a GRBL machine",
+            // `Rs274ngc` is never a controller's dialect (the machine translates it to `Gcode`), so
+            // no controller can trigger its arm; it shares the text only to stay total.
+            Self::Gcode | Self::Rs274ngc => "This connector drives a GRBL machine",
             Self::Hpgl => "This connector drives an HPGL cutter",
             Self::Gpgl => "This connector drives a GPGL cutter",
         }
@@ -50,7 +61,7 @@ impl Dialect {
     #[must_use]
     pub const fn command_end(self) -> u8 {
         match self {
-            Self::Gcode | Self::Hpgl => b'\n',
+            Self::Gcode | Self::Hpgl | Self::Rs274ngc => b'\n',
             Self::Gpgl => 0x03,
         }
     }

@@ -1,6 +1,7 @@
 //! The job state machine of one connector: events in, new state and messages out, no clock.
 
 mod arrival;
+mod canonical;
 mod change;
 mod confirm;
 mod controls;
@@ -171,6 +172,8 @@ pub struct Machine {
     wco: Option<[Millimetres; 3]>,
     /// The box the controller's travel allows, as the controller named it.
     travel: Option<TravelBox>,
+    /// The tool `LinuxCNC` says is in the spindle.
+    tool_in_spindle: Option<i64>,
     /// `$22` as the controller last said, when it did.
     homing_on: Option<bool>,
     /// Who pressed the start or resume that waits in `AwaitingLocalStart`.
@@ -229,6 +232,15 @@ pub struct Machine {
     /// (`specs/yccg-cloud` criterion 72): a replayed `SubmitJob` of one is `Busy`, whatever became
     /// of it; a refused announcement is not remembered, so its retry under the same id works.
     seen: std::collections::VecDeque<Uuid>,
+    /// What the controller said it is, once it took canonical jobs (`specs/bkdk` S1-C20).
+    canonical: Option<crate::canonical::CanonicalFacts>,
+    /// The pause is the controller's wait for a tool change, not an operator's pause.
+    tool_wait: bool,
+    /// The controller family whose words the restart rebuild reads (ADR 3vpj decision 8).
+    family: crate::canonical::Family,
+    /// The block table of every canonical job the connector holds, by job id, kept like the maps
+    /// and plans (ADR 3vpj decision 4).
+    blocks: std::collections::BTreeMap<Uuid, std::sync::Arc<crate::canonical::Blocks>>,
 }
 
 /// How many arrived job ids the machine remembers.
@@ -274,6 +286,7 @@ impl Machine {
             mpos: None,
             wco: None,
             travel: None,
+            tool_in_spindle: None,
             homing_on: None,
             requester: None,
             sender: String::new(),
@@ -300,6 +313,10 @@ impl Machine {
             stopped_by: None,
             exit_stop: None,
             seen: std::collections::VecDeque::new(),
+            canonical: None,
+            family: crate::canonical::Family::Grbl,
+            tool_wait: false,
+            blocks: std::collections::BTreeMap::new(),
         }
     }
 
@@ -350,6 +367,12 @@ impl Machine {
             speaks: (dialect, mode),
             ..self
         }
+    }
+
+    /// The machine of a controller of `family`: its restart rebuild reads that family's words.
+    #[must_use]
+    pub fn of_family(self, family: crate::canonical::Family) -> Self {
+        Self { family, ..self }
     }
 
     /// Whether a job's `Start` and a restart from a line wait for a homed controller.
@@ -405,6 +428,7 @@ impl Machine {
             Event::HookDisarm(cause) => self.disarm_hook(cause, &mut out),
             Event::TransferAbandoned { job_id } => self.abandon(job_id, &mut out),
             Event::RunNext { job_id } => self.run_next(job_id, &mut out),
+            Event::ControllerFacts(facts) => self.canonical = Some(facts),
             Event::Planner { blocks } => {
                 if blocks > 0 && blocks != self.planner {
                     self.planner = blocks;
@@ -451,6 +475,9 @@ impl Machine {
         }
         if state != State::Jogging {
             self.jog = None;
+        }
+        if state != State::Paused {
+            self.tool_wait = false;
         }
         // A job that runs, a Hold, an alarm, a lost controller or a start that waits at the machine
         // end the arm; the jog's own states do not, and neither does the tool change's hold, where
@@ -514,19 +541,5 @@ impl Machine {
         self.frame = None;
         self.focus = None;
         self.requester = None;
-    }
-
-    /// The cause of a refusal while `AwaitingLocalStart`, by what waits.
-    fn waiting_words(&self) -> &'static str {
-        match self.waiting {
-            Waiting::Home => "A home waits.",
-            Waiting::Frame => "A frame waits.",
-            Waiting::Point => "A focus point waits.",
-            Waiting::Start | Waiting::Resume | Waiting::Restart => "A start waits at the machine.",
-        }
-    }
-
-    fn reject(out: &mut Output, job_id: Uuid, reason: RejectReason) {
-        out.messages.push(Message::JobRejected { job_id, reason });
     }
 }

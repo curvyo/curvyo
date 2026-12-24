@@ -52,3 +52,37 @@ pub struct Progress {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub entering: bool,
 }
+
+/// What a paused job waits for at the controller (`specs/bkdk` S1-C31, ADR 3vpj decision 9): not
+/// an operator's pause, so Curvyo's Resume does not end it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Wait {
+    /// `M6` stands until the changer at the controller answers (`LinuxCNC`'s HAL pin
+    /// `iocontrol.0.tool-change`).
+    ToolChange,
+    /// A wait a newer connector names that this app does not know: shown as a plain pause.
+    #[serde(other)]
+    Other,
+}
+
+/// Where a canonical job broke a rule: the line, the word and the sentence (`specs/bkdk` S1-C21,
+/// ADR 3vpj decision 3). Line 0 means no line (a refusal of the whole job).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RejectDetail {
+    /// The 1-based line of the canonical text.
+    pub line: u32,
+    /// The word that broke the rule; empty when no word did.
+    pub word: String,
+    /// The sentence, in the words of ADR bw87 decision 9 or of the translation.
+    pub text: String,
+}
+
+/// A word of a canonical job that was read and dropped, with its line (`JobAccepted.warnings`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DroppedWord {
+    /// The 1-based line of the canonical text.
+    pub line: u32,
+    /// The word (`G40`, `G43`, `G49`, `G64` or `G80`).
+    pub word: String,
+}
