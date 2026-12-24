@@ -128,6 +128,15 @@ test("the rooms of an account are read with their cut ids and the sharing", () =
   assert.equal(roomsPath("ab12"), "/api/admin/rooms?account=ab12");
 });
 
+test("d3_87 a connector's room carries its Connector cell; any other room none", () => {
+  const room = { room: "3fa9c2d1", bytes: 1, last_write: null, members: 2, online: 1, also_used_by: [], members_without_account: 0 };
+  const result = call(200, { rooms: [{ ...room, connector: { online_since: 1_797_172_330 } }, { ...room, connector: "offline" }, room] }, readRooms);
+  const rooms = (result as { value: { connector?: number | "offline" }[] }).value;
+  assert.equal(rooms[0].connector, 1_797_172_330);
+  assert.equal(rooms[1].connector, "offline");
+  assert.equal("connector" in rooms[2], false);
+});
+
 test("the refused sign-ins are read with their reason and no subject", () => {
   const row = { time: 1_797_172_330, provider: "keycloak", ref: "K7QD", reason: "no-account", name: "marc" };
   const result = call(200, { login: "optional", identities: [row] }, readIdentities);

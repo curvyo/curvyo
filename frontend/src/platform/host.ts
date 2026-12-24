@@ -416,6 +416,7 @@ const browserCommands: Record<string, (args?: Record<string, unknown>) => unknow
   connector_test: () => notInTheBrowser("connector_test"),
   connector_pair: () => notInTheBrowser("connector_pair"),
   connector_forget: () => notInTheBrowser("connector_forget"),
+  connector_rotate: () => notInTheBrowser("connector_rotate"),
   connector_send_job: () => notInTheBrowser("connector_send_job"),
   connector_command: () => notInTheBrowser("connector_command"),
   connector_read_settings: () => notInTheBrowser("connector_read_settings"),

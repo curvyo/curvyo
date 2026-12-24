@@ -115,6 +115,9 @@ gtk = "0.18"
 tempfile = "3"
 # Rewrites a copy's manifest in the `needs Curvyo <since>` test (`recovery.rs`); already in the workspace.
 zip.workspace = true
+# Ages a connector's tokens in the renewal test (`connector_token.rs`); already in the tree under
+# `curvyo-connector-io` with these features.
+time = { version = "0.3.55", default-features = false, features = ["std", "formatting", "parsing"] }
 
 [target.'cfg(target_os = "linux")'.dev-dependencies]
 # PNG fixtures for the preview tests; already the decoder of `curvyo-image-core`.

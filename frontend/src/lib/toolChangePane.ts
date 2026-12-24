@@ -161,8 +161,30 @@ export function subscribeToolChangeLive(listener: () => void): () => void {
   return () => liveListeners.delete(listener);
 }
 
-/** The machine controls' publication. */
+const sameTriple = (a: [number, number, number] | null, b: [number, number, number] | null) =>
+  a === b || (a !== null && b !== null && a[0] === b[0] && a[1] === b[1] && a[2] === b[2]);
+
+/** Whether two publications carry the same facts and the same presses (`null` equals `null`). */
+export function sameToolChangeLive(a: ToolChangeLive | null, b: ToolChangeLive | null): boolean {
+  if (a === null || b === null) return a === b;
+  return (
+    a.view === b.view &&
+    sameTriple(a.position, b.position) &&
+    sameTriple(a.offset, b.offset) &&
+    a.stopped === b.stopped &&
+    a.owner === b.owner &&
+    a.stoppable === b.stoppable &&
+    a.idle === b.idle &&
+    a.stop === b.stop &&
+    a.confirm === b.confirm &&
+    a.retry === b.retry
+  );
+}
+
+/** The machine controls' publication; one that changes nothing tells no listener (UX review M1:
+ * a listener that renders the footer again must not publish it again). */
 export function publishToolChangeLive(next: ToolChangeLive | null): void {
+  if (sameToolChangeLive(live, next)) return;
   live = next;
   for (const listener of liveListeners) listener();
 }

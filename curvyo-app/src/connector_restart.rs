@@ -150,7 +150,9 @@ mod tests {
             addon_failure: None,
             hook_armed: false,
             stopped_at: None,
+            exit_after_job: false,
             change: None,
+            stopped_by: None,
         }
     }
 

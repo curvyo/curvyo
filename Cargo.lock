@@ -1088,6 +1088,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tempfile",
+ "time",
  "zeroize",
  "zip",
 ]

@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{ErrorCode, Feed, JogAxis, Message, Millimetres, ProbeSign};
-use curvyo_connector_io::client::{CONNECT_TIMEOUT, DEFAULT_PORT, open_paired_on};
+use curvyo_connector_io::client::DEFAULT_PORT;
 use serde::Serialize;
 use tauri::{AppHandle, State};
 
@@ -89,12 +89,11 @@ pub(crate) fn connector_probe(
         Ok(record) => record,
         Err(error) => return failed(format!("{error:?}")),
     };
-    let mut connection = match open_paired_on(
+    let mut connection = match crate::connector_token::open_record(
         &address,
         DEFAULT_PORT,
-        record.spki,
-        &record.token,
-        CONNECT_TIMEOUT,
+        &record,
+        &crate::connector_token::keeper(&app, &open, &profile_id),
     ) {
         Ok((connection, _)) => connection,
         Err(e) => return failed(e.to_string()),

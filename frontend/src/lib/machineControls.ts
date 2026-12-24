@@ -359,10 +359,25 @@ function holdsJob(entry: LinkEntry): boolean {
   return !entry.lost && status !== null && status.job !== null && HOLDING.includes(status.state.name);
 }
 
+/** Which press says "<Stop|Pause> did not reach <connector>: it cannot be reached.": a Stop or
+ * Pause through the cloud (`address` `cloud:<room>`) that failed while the connector holds a job
+ * (`specs/yccg-cloud` ux-notes 22.2 S1); `null` otherwise. */
+export function stopNotSent(
+  kind: string,
+  address: string,
+  entry: LinkEntry,
+  answer: { kind: string },
+): "Stop" | "Pause" | null {
+  if ((kind !== "stop" && kind !== "pause") || !address.startsWith("cloud:") || answer.kind !== "failed") return null;
+  if (entry.status === null || entry.status.job === null || entry.status.job === undefined) return null;
+  return kind === "stop" ? "Stop" : "Pause";
+}
+
 /** The footer send's "List full" while the connector holds a job: it reads under the job's line,
  * which stays (`specs/0132` UX notes section 5, `0134` P17); `null` when there is none. */
 export function ownFailureBelow(entry: LinkEntry, own: OwnPress): string | null {
   const text = own.failure?.text ?? null;
+  if (text !== null && own.failure?.below === true && entry.status !== null) return text;
   return text !== null && text === refusalText("ListFull", null) && holdsJob(entry) ? text : null;
 }
 

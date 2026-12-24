@@ -110,7 +110,12 @@ pub(crate) fn connector_local_status(
         Err(cause) => return failed(cause),
     };
     let record = record_of(&app, &open, &profile_id);
-    LocalView::of(run::status(&dir, &process, record.as_ref()), false, false)
+    let keep = crate::connector_token::keeper(&app, &open, &profile_id);
+    LocalView::of(
+        run::status(&dir, &process, record.as_ref(), &keep),
+        false,
+        false,
+    )
 }
 
 /// Start: the file, then the program, then the answer of the connector.
@@ -181,11 +186,12 @@ pub(crate) fn connector_local_stop(
         Err(cause) => return failed(cause),
     };
     let record = record_of(&app, &open, &profile_id);
+    let keep = crate::connector_token::keeper(&app, &open, &profile_id);
     let stopped = run::stop(
         &dir,
         Duration::from_secs(WAIT_SECONDS),
         &process,
-        record.as_ref(),
+        (record.as_ref(), &keep),
         stop_running,
     );
     LocalView::of(stopped.status, false, stopped.job_running)

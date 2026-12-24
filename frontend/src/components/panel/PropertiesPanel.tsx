@@ -115,6 +115,9 @@ import { downloadCopy, isTauri, PLATFORM } from "@/platform/host";
 import { downloadCopyOffered, focusAfterOpen } from "@/lib/cloudList";
 import { projectName } from "@/lib/projectText";
 import { type CloudSectionView, useCloudList } from "@/hooks/useCloudList";
+import { useConnectors } from "@/hooks/useConnectors";
+import { enrolBind } from "@/lib/cloudConnectors";
+import { useEnrol } from "@/hooks/useEnrol";
 import { type CloudRecentDeps, cloudRecentView } from "@/hooks/cloudRecentView";
 import { useRecentThumbnails } from "@/hooks/useRecentThumbnails";
 import { useCloudOpen } from "@/hooks/useCloudOpen";
@@ -403,6 +406,14 @@ export function PropertiesPanel({
     synced: collab.view.workspace !== null && collab.view.workspace !== undefined,
     otherTab: devices.tabReason !== "" ? devices_browser_text("other-tab") : "",
   });
+  // The enrolled connectors live with the panel, not the Machines tab: the Operations footer's
+  // machine controls route through them on every tab (`specs/yccg-cloud` D3.2).
+  const connectorAddresses = new Map(
+    (workbenches.machines.view?.sections ?? []).flatMap((s) => s.rows.map((r) => [r.id, r.connection?.connector_address.trim() ?? ""] as const)),
+  );
+  const connectors = useConnectors(devicesForTabs.cloud, (id) => connectorAddresses.get(id) ?? "");
+  // An enrolment opened from a machine's Connector pick binds that machine (ux-notes 22.5).
+  const enrol = useEnrol(devicesForTabs.cloud, (room) => enrolBind.done(room));
   const cloudList = useCloudList({ devices: devicesForTabs, workspace, collab, projectInWorkspace: inWorkspaceDocument, signedIn, startFirst: startHere.first, listFetch, openSession: getSession });
   /** A press on workspace row `id` of `section` (also Recent's "gone" press, ux-notes 21.3). */
   const openCloudRow = (section: CloudSectionView, id: string, open: boolean, keyboard: boolean) => {
@@ -1150,7 +1161,7 @@ export function PropertiesPanel({
             ) : doc.view.content === "fabrics" ? (
               <FabricsTab workbenches={workbenches} library={devicesForTabs.library} onReturnFocus={returnFocus} />
             ) : doc.view.content === "machines" ? (
-              <MachinesTab workbenches={workbenches} onReturnFocus={returnFocus} library={devicesForTabs.library} />
+              <MachinesTab workbenches={workbenches} onReturnFocus={returnFocus} library={devicesForTabs.library} connectors={connectors} enrol={enrol} otherTab={devicesForTabs.tabReason} />
             ) : doc.view.content === "materials" && workbenches.cutterMaterials.view.hpgl !== undefined ? (
               // `specs/0159` UX 21.1: a plotter page's Materials tab lists its machine's cutter materials.
               <CutterMaterialsTab workbenches={workbenches} library={devicesForTabs.library} onReturnFocus={returnFocus} />

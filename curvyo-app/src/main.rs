@@ -34,11 +34,13 @@ mod connector_point;
 mod connector_points;
 mod connector_probe;
 mod connector_restart;
+mod connector_rotate;
 mod connector_send;
 mod connector_service;
 mod connector_settings;
 mod connector_setup;
 mod connector_start;
+mod connector_token;
 mod device_keys;
 mod devices;
 mod dropped_fonts;
@@ -269,6 +271,7 @@ fn commands() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
         connector_fire::connector_fire_test,
         connector_probe::connector_probe,
         connector::connector_list_command,
+        connector_rotate::connector_rotate,
         connector_service::connector_service_command,
         connector_setup::connector_setup_read,
         connector_setup::connector_setup_apply,

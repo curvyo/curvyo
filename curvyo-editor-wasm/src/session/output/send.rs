@@ -73,6 +73,9 @@ pub(super) struct SendState {
     controller: Option<SendShape>,
     /// What the page's connector announced of its add-ons (`specs/qg91-machine-heads` H15).
     pub(super) addons: super::addon_send::ConnectorAddons,
+    /// The profiles bound to an enrolled connector, by id, with their machine room
+    /// (`specs/yccg-cloud` ux-notes 22.5).
+    cloud_bound: std::collections::BTreeMap<String, String>,
 }
 
 /// The notice after an accepted send: only the fixture jobs it switched off, `None` for none
@@ -97,6 +100,14 @@ impl Session {
     /// link store: `browser`, `not_paired`, `no_longer_paired`, `key_changed` or `paired`.
     pub fn set_send_link(&mut self, spelling: &str) {
         self.output.send.link = SendLink::parse(spelling);
+    }
+
+    /// The profiles bound to an enrolled connector (`specs/yccg-cloud` ux-notes 22.5), set by the
+    /// frontend from the devices list's `machines` map: a JSON object of profile id to machine
+    /// room. Such a profile has a connector without an address, keyed `cloud:<room>`. A text that
+    /// is not such an object binds none.
+    pub fn set_cloud_bound(&mut self, json: &str) {
+        self.output.send.cloud_bound = serde_json::from_str(json).unwrap_or_default();
     }
 
     /// How the page's connector stands for a start (`0134` SS9), set by the frontend from its
@@ -153,7 +164,12 @@ impl Session {
     fn connector_of_page(&self) -> Option<(String, String)> {
         let id = self.active_copy()?.read.copy.id?;
         let record = self.manufacturing.machine.profiles.find(&id)?;
-        let address = record.connection.connector_address.trim().to_owned();
+        let mut address = record.connection.connector_address.trim().to_owned();
+        if address.is_empty()
+            && let Some(room) = self.output.send.cloud_bound.get(&id)
+        {
+            address = format!("cloud:{room}");
+        }
         (!address.is_empty() && !record.is_builtin()).then_some((id, address))
     }
 

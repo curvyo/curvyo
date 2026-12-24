@@ -9,9 +9,7 @@ use std::time::Instant;
 use curvyo_connector_core::{
     Feed, JogAxis, JogDirection, JogStep, Message, Millimetres, State as JobState,
 };
-use curvyo_connector_io::client::{
-    CONNECT_TIMEOUT, ClientError, Connection, DEFAULT_PORT, open_paired_on,
-};
+use curvyo_connector_io::client::{ClientError, Connection, DEFAULT_PORT};
 use serde::Deserialize;
 use tauri::{AppHandle, State};
 
@@ -159,12 +157,11 @@ pub(crate) fn connector_jog_hold(
         Ok(record) => record,
         Err(error) => return CommandAnswer::Failed { error },
     };
-    match open_paired_on(
+    match crate::connector_token::open_record(
         &address,
         DEFAULT_PORT,
-        record.spki,
-        &record.token,
-        CONNECT_TIMEOUT,
+        &record,
+        &crate::connector_token::keeper(&app, &open, &profile_id),
     ) {
         Ok((connection, status)) => {
             connector
@@ -198,7 +195,7 @@ pub(crate) fn connector_jog_release(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use curvyo_connector_io::client::{connect, open_paired};
+    use curvyo_connector_io::client::{CONNECT_TIMEOUT, connect, open_paired};
     use curvyo_connector_io::hub::{ControllerChoice, FakeSettings};
     use curvyo_connector_io::pin_verifier::PinMode;
     use curvyo_connector_io::server::{RunningServer, ServerConfig};

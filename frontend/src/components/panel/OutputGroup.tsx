@@ -1,6 +1,6 @@
 import { ChevronsUp, Crosshair, Download, Plus, Shirt } from "lucide-react";
 import { GLYPH, SECTION_HEADING } from "@/components/ui/looks";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { EntryField } from "@/components/panel/EntryField";
 import { OutputActions } from "@/components/panel/OutputActions";
@@ -19,6 +19,8 @@ import type { Check, StartValue } from "@/lib/outputView";
 import { parseMeasure } from "@/lib/printAndCutView";
 import { isTauri } from "@/platform/host";
 import { keepUnits } from "@/lib/keepUnits";
+import { connectorsStore, inCloudGroup } from "@/lib/cloudConnectors";
+import { linkUsable } from "@/lib/cloudFooter";
 
 /**
  * The output group at the end of the Operations tab of a laser page
@@ -49,10 +51,21 @@ export function OutputGroup({
   const startButton = useRef<HTMLButtonElement>(null);
   const [startRequest, setStartRequest] = useState(0);
   const send = api.view?.send ?? null;
-  const entry = useLinkEntry(send?.profileId ?? null, send?.address ?? "", isTauri && send !== null, true);
-  const spelling = isTauri ? sendLinkOf(entry) : "browser";
+  // A machine bound to an enrolled connector sends through its transport in either build
+  // (`specs/yccg-cloud` ux-notes 22.5): the session learns the bindings, the link its usability.
+  const connectors = useSyncExternalStore(connectorsStore.subscribe, connectorsStore.get, connectorsStore.get);
+  const bound = inCloudGroup()
+    ? JSON.stringify(Object.fromEntries(connectors.flatMap((row) => row.profiles.map((id) => [id, row.room]))))
+    : "{}";
+  const cloudBound = send !== null && send.address.startsWith("cloud:");
+  const usable = linkUsable(isTauri, cloudBound ? send.address : "");
+  const entry = useLinkEntry(send?.profileId ?? null, send?.address ?? "", usable && send !== null, true);
+  const spelling = usable ? sendLinkOf(entry) : "browser";
   const sendProfile = send?.profileId ?? null;
-  const { applyLink, applyMachine, willStart } = api.send;
+  const { applyLink, applyMachine, willStart, applyCloudBound } = api.send;
+  useEffect(() => {
+    applyCloudBound(bound);
+  }, [bound, applyCloudBound]);
   useEffect(() => {
     if (sendProfile !== null) applyLink(sendProfile, spelling);
   }, [sendProfile, spelling, applyLink]);

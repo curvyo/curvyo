@@ -279,6 +279,9 @@ export interface Room {
   online: number;
   alsoUsedBy: string[];
   withoutAccount: number;
+  /** A connector's room only (`specs/yccg-cloud` criterion 87): online since these Unix seconds,
+   * or `"offline"`; absent for any other room. */
+  connector?: number | "offline";
 }
 
 /** `GET /api/admin/rooms?account=`. */
@@ -307,7 +310,19 @@ export function readRooms(body: Record<string, unknown>): Room[] | null {
     ) {
       return null;
     }
-    rooms.push({ id, bytes, lastWrite: text(r.last_write) ?? "", members, online, alsoUsedBy: names as string[], withoutAccount: without });
+    const seen = r.connector;
+    const connector =
+      seen === "offline" ? ("offline" as const) : typeof seen === "object" && seen !== null ? whole((seen as Record<string, unknown>).online_since) : null;
+    rooms.push({
+      id,
+      bytes,
+      lastWrite: text(r.last_write) ?? "",
+      members,
+      online,
+      alsoUsedBy: names as string[],
+      withoutAccount: without,
+      ...(connector === null ? {} : { connector }),
+    });
   }
   return rooms;
 }

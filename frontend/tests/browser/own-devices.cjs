@@ -92,7 +92,7 @@ async function startRelay(again) {
     const timer = setTimeout(() => reject(new Error(`relay did not start: ${log}`)), 15000);
     const read = (chunk) => {
       log += chunk;
-      const match = /listening on (\S+)/.exec(log);
+      const match = /event=listening address=(\S+)/.exec(log);
       if (match) { clearTimeout(timer); resolve(match[1]); }
     };
     relay.stdout.on('data', read);

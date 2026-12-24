@@ -322,6 +322,12 @@ impl WasmSession {
         self.session.set_send_link(link);
     }
 
+    /// The profiles bound to an enrolled connector: a JSON object of profile id to machine room
+    /// (`specs/yccg-cloud` ux-notes 22.5). Session state, never saved.
+    pub fn set_cloud_bound(&mut self, json: &str) {
+        self.session.set_cloud_bound(json);
+    }
+
     /// How the page's connector stands for a start (`0134` SS9): the last status's state
     /// spelling (`""` before any status) and the controller's own word (`""` for none). Session
     /// state, never saved.

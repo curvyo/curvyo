@@ -4,7 +4,7 @@
 // holds the pin and the token; this hook only sees fingerprints, answers and statuses.
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { linkStore, useLinkEntry } from "@/hooks/useLinkEntry";
+import { connectorHost, linkStore, useLinkEntry } from "@/hooks/useLinkEntry";
 import { type Busy } from "@/lib/connectorLink";
 import {
   type ControllerInfo,
@@ -18,7 +18,6 @@ import {
   pairLine,
   testLine,
 } from "@/lib/connectorText";
-import { invoke } from "@/platform/host";
 
 /** What the host knows of a stored pairing. */
 type PairingState =
@@ -115,7 +114,7 @@ export function useConnectorLink(profileId: string | null, address: string, enab
       return;
     }
     void (async () => {
-      const stored = await invoke<PairingState>("connector_pairing", { profileId }).catch(
+      const stored = await connectorHost.invoke<PairingState>("connector_pairing", { profileId }).catch(
         (): PairingState => ({ kind: "failed", message: "The pairing could not be read" }),
       );
       if (mine !== generation.current) return;
@@ -161,7 +160,7 @@ export function useConnectorLink(profileId: string | null, address: string, enab
   const pair = async (code: string): Promise<boolean> => {
     const result = await guard("pair", async () => {
       setLine({ text: "Pairing", failure: false });
-      const answer = await invoke<PairAnswer>("connector_pair", { profileId, address, code });
+      const answer = await connectorHost.invoke<PairAnswer>("connector_pair", { profileId, address, code });
       const shown = pairLine(answer);
       if (answer.kind === "paired") {
         linkStore.patch(profileId as string, {
@@ -186,7 +185,7 @@ export function useConnectorLink(profileId: string | null, address: string, enab
   };
 
   const forget = () => {
-    void invoke("connector_forget", { profileId }).then(
+    void connectorHost.invoke("connector_forget", { profileId }).then(
       () => {
         linkStore.patch(profileId as string, {
           link: "not_paired",

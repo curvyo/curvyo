@@ -650,3 +650,42 @@ fn crx6_12_a_fixed_machine_reads_its_identity_as_text_and_applies_the_other_rows
             .contains("9600")
     );
 }
+
+/// `specs/yccg-cloud` criterion 78 for the maintenance setup form: the page stays open longer
+/// than the connector's 10 s cut of a silent connection, then Apply works. The form holds no
+/// connection between calls; the Test connection, kept here on purpose, is the one the cut ends,
+/// and the wait is for that cut, not for a clock (nightly: it lasts 10 s).
+#[test]
+fn d1_nightly_the_setup_form_survives_an_idle_page_longer_than_the_cut() {
+    let rig = Rig::new();
+    let started = Instant::now();
+    let mut tested = connect_on(
+        &rig.address(),
+        DEFAULT_PORT,
+        PinMode::Capture,
+        CONNECT_TIMEOUT,
+    )
+    .unwrap();
+    let captured = tested.spki;
+    let until = Instant::now() + std::time::Duration::from_secs(60);
+    let cut = loop {
+        match tested.recv_message(until) {
+            Ok(_) => {}
+            Err(e) => break e,
+        }
+    };
+    assert!(!matches!(cut, ClientError::TimedOut), "{cut:?}");
+    assert!(
+        started.elapsed() >= std::time::Duration::from_secs(10),
+        "cut only after 10 s of silence"
+    );
+    let ready = || Ok(());
+    let save = |_: &PairingRecord| Ok(());
+    let deps = FirstDeps {
+        store_ready: &ready,
+        captured: Some(captured),
+        save: &save,
+    };
+    let (settings, _) = form_of(first_setup(&deps, &rig.address(), &serial(&rig), "x"));
+    assert_eq!(settings.name.as_deref(), Some("Pi laser"));
+}

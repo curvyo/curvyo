@@ -219,6 +219,9 @@ export type CommandAnswer =
 export interface Line {
   text: string;
   failure: boolean;
+  /** A press's failure that reads under the job block, which stays ("Stop did not reach Laser PC:
+   * it cannot be reached.", `specs/yccg-cloud` ux-notes 22.2 S1). */
+  below?: boolean;
 }
 
 const neutral = (text: string): Line => ({ text, failure: false });

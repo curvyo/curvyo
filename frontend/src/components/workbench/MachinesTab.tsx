@@ -30,6 +30,11 @@ import { dueOf, dueSentence, pillText, dueTasksOf } from "@/lib/serviceState";
 import { ARM_TRASH, ARM_ZONE, type DeleteArm, useDeleteArm } from "@/hooks/useDeleteArm";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
 import type { LibrarySyncApi } from "@/lib/devicesApi";
+import { ConnectorsSection } from "@/components/workbench/ConnectorsSection";
+import { EnrolContext } from "@/components/workbench/EnrolContext";
+import type { ConnectorsApi } from "@/hooks/useConnectors";
+import type { EnrolApi } from "@/hooks/useEnrol";
+import { pathOf as profilePath } from "@/lib/cloudConnectors";
 import { profileRowKey } from "@/lib/machineBlockKeys";
 import { librarySyncOn } from "@/lib/librarySyncView";
 import { setMachineWriteFailureHandler } from "@/lib/machineProfilesFile";
@@ -526,11 +531,19 @@ export function MachinesTab({
   workbenches,
   onReturnFocus,
   library,
+  connectors,
+  enrol,
+  otherTab = "",
 }: {
   workbenches: WorkbenchesApi;
   onReturnFocus: () => void;
   /** The library sync's toggles (`specs/0116-library-sync`). */
   library?: LibrarySyncApi;
+  /** The device group's enrolled connectors and Enrol (`specs/yccg-cloud` D3.3). */
+  connectors?: ConnectorsApi;
+  enrol?: EnrolApi;
+  /** The other-tab sentence while this tab is not the browser's device, else "". */
+  otherTab?: string;
 }) {
   const view = workbenches.machines.view;
   // The "…" request opens its row (UX 2.1); read once, its row uses it up.
@@ -566,6 +579,7 @@ export function MachinesTab({
   const all = collapseAll(ids, open);
   const AllIcon = all.label === "Collapse all" ? ChevronsUp : ChevronsDown;
   return (
+    <EnrolContext.Provider value={enrol ?? null}>
     <div className="flex flex-col gap-1">
       {failed ? (
         <p role="alert" className="text-xs text-[var(--field-invalid)]">
@@ -643,9 +657,21 @@ export function MachinesTab({
         onSwitch={(notice, on) => (on ? safety.show(notice.family) : safety.hide(notice))}
         onReturnFocus={onReturnFocus}
       />
+      {connectors && enrol ? (
+      <ConnectorsSection
+        connectors={connectors}
+        enrol={enrol}
+        otherTab={otherTab}
+        pathOf={(room) => {
+          const bound = connectors.rows.find((r) => r.room === room)?.profiles ?? [];
+          return bound.some((p) => profilePath(p) === "lan") ? "lan" : "cloud";
+        }}
+      />
+      ) : null}
       <div role="status" aria-atomic="true" className="sr-only">
         {arm.status}
       </div>
     </div>
+    </EnrolContext.Provider>
   );
 }

@@ -2,11 +2,17 @@
 // that reads one profile's entry from it (`specs/0125-send-to-machine` S14).
 import { useEffect, useSyncExternalStore } from "react";
 
+import { cloudTransportOf } from "@/lib/cloudConnectors";
 import { type LinkEntry, createLinkStore } from "@/lib/connectorLink";
+import { routingHost } from "@/lib/connectorTransport";
 import { invoke, listen } from "@/platform/host";
 
+/** The page's host calls: a profile bound to a connector through the cloud goes to its cloud
+ * transport (`specs/yccg-cloud` plan D3.2), every other to the host. */
+export const connectorHost = routingHost({ invoke, listen: (event, handler) => listen(event, handler) }, cloudTransportOf);
+
 /** The one store: the Connector row and the Output group both read it. */
-export const linkStore = createLinkStore({ invoke, listen: (event, handler) => listen(event, handler) });
+export const linkStore = createLinkStore(connectorHost);
 
 const NO_ENTRY = linkStore.get("");
 
