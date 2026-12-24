@@ -22,7 +22,7 @@ fn link(room: &str, kind: LinkKind) -> Link {
 
 #[test]
 fn two_links_are_the_golden_file_sorted_by_room() {
-    assert_eq!(LINKS_FORMAT, 1);
+    assert_eq!(LINKS_FORMAT, 2);
     let links = decode(TWO).unwrap();
     assert_eq!(links.len(), 2);
     assert_eq!(links[0].kind, LinkKind::Group);
@@ -68,9 +68,43 @@ fn what_is_not_a_links_file_is_refused() {
             "{text}"
         );
     }
+    // Format 2 reads the same links; `machine` is a word of format 2 only.
     assert_eq!(
-        decode(&with("\"format\": 1", "\"format\": 2")),
-        Err(LinksFileError::Format(2))
+        decode(&with("\"format\": 1", "\"format\": 2")).unwrap(),
+        decode(TWO).unwrap()
+    );
+    assert!(matches!(
+        decode(&with("\"kind\": \"room\"", "\"kind\": \"machine\"")),
+        Err(LinksFileError::Damaged(_))
+    ));
+    for newer in [0, 3] {
+        assert_eq!(
+            decode(&with("\"format\": 1", &format!("\"format\": {newer}"))),
+            Err(LinksFileError::Format(newer))
+        );
+    }
+}
+
+const MACHINE: &str = include_str!("fixtures/links_v2_machine.json");
+
+/// yccg-cloud adrs.md §d.2.1 (criterion 86): a machine link is written as format 2, the golden
+/// file reads back to the same bytes, and the file goes back to format 1 once no machine link is
+/// left.
+#[test]
+fn a_machine_link_is_written_as_format_2_and_only_then() {
+    let links = decode(MACHINE).unwrap();
+    assert_eq!(links[1].kind, LinkKind::Machine);
+    assert_eq!(LinkKind::Machine.word(), "machine");
+    assert_eq!(encode(&links), MACHINE);
+    let without: Vec<Link> = links
+        .iter()
+        .copied()
+        .filter(|l| l.kind != LinkKind::Machine)
+        .collect();
+    assert!(encode(&without).starts_with("{\n  \"format\": 1,\n"));
+    assert_eq!(
+        LinksFileError::Format(3).to_string(),
+        "the links file has format 3, this build reads 1 and 2"
     );
 }
 

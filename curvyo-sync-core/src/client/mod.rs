@@ -16,6 +16,7 @@ mod link;
 mod outgoing;
 mod presence;
 mod probe;
+mod restore;
 mod share_verdict;
 mod snapshot_due;
 mod socket;
@@ -30,7 +31,7 @@ use curvyo_crypto_core::keyring::{Entry, Keyring};
 use curvyo_crypto_core::{EpochKey, InviteKey, MemberId};
 
 use crate::entropy::Entropy;
-use crate::frame::{ClientFrame, ConnectionId, LinkKind, NackReason, PROTOCOL_VERSION, RoomId};
+use crate::frame::{ClientFrame, ConnectionId, LinkKind, NackReason, PROTOCOL_TAGS, RoomId};
 use crate::time::Millis;
 pub use answers::{FullCause, full_cause};
 pub use api::{
@@ -134,6 +135,9 @@ pub struct ClientSession {
     resynced_through: Option<u64>,
     /// The highest sequence the relay reported or delivered.
     head_seq: u64,
+    /// The head of the last `Welcome` when it was below this session's cursor (a restored
+    /// server): the catch-up ends with fresh snapshots (`restore.rs`).
+    restored: Option<u64>,
     /// The newest sequence of the last `Welcome`: a protocol 5 catch-up holds every record up to
     /// it once it ends (snapshots of tagged streams do not move the cursor before that).
     welcome_head: u64,
@@ -145,7 +149,7 @@ pub struct ClientSession {
     thumbnails: Thumbnails,
     /// Which own keyring entries the relay holds (ADR 0041 decision 11).
     confirmation: Confirmation,
-    /// The protocol named in `Hello`: [`PROTOCOL_VERSION`], or 4 or 3 after an older relay refused it.
+    /// The protocol named in `Hello`: [`PROTOCOL_TAGS`] (5), or 4 or 3 after an older relay refused it.
     protocol: u16,
     /// The protocol a fallen-back session had when it asked again in protocol 5 after a refusal
     /// past the `Challenge`; cleared at `Welcome`, so that happens once (architect review 1 of c2,
@@ -250,12 +254,13 @@ impl ClientSession {
             rejected_shown: false,
             resynced_through: None,
             head_seq: since_seq,
+            restored: None,
             welcome_head: 0,
             tagged: TaggedState::default(),
             subset: subset::Subset::default(),
             thumbnails: Thumbnails::default(),
             confirmation,
-            protocol: PROTOCOL_VERSION,
+            protocol: PROTOCOL_TAGS,
             retried_from: None,
             retry_nacked: None,
             full_hold: None,

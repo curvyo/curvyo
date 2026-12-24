@@ -5,11 +5,14 @@
 mod admission;
 mod backups;
 mod bodies;
+mod channel_route;
+mod channels;
 mod delete;
 mod gate;
 mod guard;
 mod limits;
 mod link;
+mod machine_link;
 mod memory_store;
 mod old_space;
 mod output;
@@ -35,12 +38,17 @@ pub use backups::{BACKUP_RECORD_MAX, BACKUPS_PER_ACCOUNT_MAX, Backups, StoredBac
 pub use bodies::{
     IndexEntry, RoomIndex, SnapshotIndex, StoredRead, StoredRecord, StoredRoom, StreamTag,
 };
+pub use channels::{
+    CHANNEL_MESSAGE_BURST, CHANNEL_MESSAGES_PER_SECOND, CHANNEL_OPENS_PER_MINUTE,
+    CHANNELS_PER_CONNECTION,
+};
 pub use gate::{Gate, Login, Owner, RoomLink};
 pub use guard::REFUSED_HELLO_WAIT_MS;
 pub use limits::{
     ADMISSION_MS, FAILED_PROOF_WINDOW_MS, FAILED_PROOFS, LimitConfig, Limits, RECORD_BURST,
     RECORDS_PER_SECOND, REFUSAL_MS, Source, UNAUTHENTICATED_PER_SOURCE, UNAUTHENTICATED_TOTAL,
 };
+pub use machine_link::ConnectorPresence;
 pub use memory_store::MemoryStore;
 pub use output::{RelayOutput, StoreOp};
 pub use pair_slots::{
@@ -51,7 +59,7 @@ pub use room::RoomLog;
 pub use snapshot::STAGED_BYTES_MAX;
 
 use crate::frame::{
-    BLOB_ENVELOPE_MAX, ClientFrame, ConnectionId, FrameError, NackReason, PROTOCOL_VERSION,
+    BLOB_ENVELOPE_MAX, ClientFrame, ConnectionId, FrameError, NackReason, PROTOCOL_TAGS,
     RefusalReason, RelayFrame, RoomId,
 };
 use crate::time::Millis;
@@ -122,6 +130,12 @@ pub struct Relay {
     deleting_rooms: Vec<delete::Deleting>,
     /// The login rule, the room links and the owner of each connection.
     access: Access,
+    /// The open connector channels (protocol 6).
+    channels: channels::Channels,
+    /// Connections forgotten since the last output whose channels still end.
+    channel_gone: Vec<ConnectionId>,
+    /// Connections that sent `Serving`, with the time it came (right after their `Welcome`).
+    serving: BTreeMap<ConnectionId, Millis>,
 }
 
 impl Relay {
@@ -194,6 +208,8 @@ impl Relay {
         self.access.owners.remove(&connection);
         self.access.tickets.remove(&connection);
         self.access.groups.remove(&connection);
+        self.serving.remove(&connection);
+        self.channel_gone.push(connection);
         if let Some(limits) = self.limits.as_mut() {
             limits.closed(connection);
         }
@@ -210,6 +226,7 @@ impl Relay {
         {
             log.leave(connection, &mut out);
         }
+        self.flush_channels(&mut out);
         out
     }
 
@@ -260,6 +277,7 @@ impl Relay {
                 if let Stage::Admitted { room, .. } = next {
                     self.usage_after_welcome(connection, room, now, &mut out);
                     self.grace_after_welcome(connection, now, &mut out);
+                    self.owner_after_welcome(connection, room, &mut out);
                 }
                 self.connections.insert(connection, next);
             }
@@ -278,6 +296,7 @@ impl Relay {
             self.refresh_owners(now, true, &mut out);
         }
         self.close_removed(&mut out);
+        self.flush_channels(&mut out);
         out
     }
 
@@ -384,6 +403,10 @@ impl Relay {
         if let ClientFrame::Link { kind, signature } = &frame {
             return self.on_link(room, connection, &nonce, (*kind, signature), out);
         }
+        let mut frame = frame;
+        if let Some(verdict) = self.channel_frame(room, &mut frame, connection, now, out) {
+            return verdict;
+        }
         let tagged = matches!(
             frame,
             ClientFrame::TaggedPush { .. }
@@ -394,7 +417,7 @@ impl Relay {
         );
         // A connection of protocol 1 to 4 that sends a frame of 5 is refused (ADR 17n3 note
         // 2026-12-22).
-        if tagged && self.protocol_of(connection) < PROTOCOL_VERSION {
+        if tagged && self.protocol_of(connection) < PROTOCOL_TAGS {
             return Err(RefusalReason::Protocol);
         }
         // A read past the room's record rate closes the connection without a word: the client
@@ -444,7 +467,7 @@ impl Relay {
 
 pub(crate) use admission::relay_proof_message;
 pub(crate) use delete::delete_room_message;
-pub(crate) use link::link_message;
+pub use link::link_message;
 
 fn stage_is_fresh(stage: Stage) -> bool {
     matches!(stage, Stage::Fresh)

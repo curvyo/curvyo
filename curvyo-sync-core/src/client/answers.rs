@@ -4,7 +4,7 @@
 use super::{
     ClientSession, Deletion, FULL_RETRY_MS, FirstRecord, NACK_RETRY_MS, SessionEvent, State,
 };
-use crate::frame::{NackReason, PROTOCOL_CLOUD, PROTOCOL_VERSION, RefusalReason};
+use crate::frame::{NackReason, PROTOCOL_CLOUD, PROTOCOL_TAGS, RefusalReason};
 use crate::time::Millis;
 
 /// What a stored sealed update adds to its plaintext: the envelope's header (39), nonce (24) and
@@ -64,7 +64,7 @@ impl ClientSession {
             return;
         }
         let lower = match self.protocol {
-            PROTOCOL_VERSION => Some(PROTOCOL_CLOUD),
+            PROTOCOL_TAGS => Some(PROTOCOL_CLOUD),
             PROTOCOL_CLOUD if self.ticketed.is_none() => Some(PROTOCOL_CLOUD - 1),
             _ => None,
         };
@@ -79,9 +79,9 @@ impl ClientSession {
                 self.lose(now, true);
                 return;
             }
-            if challenged && self.protocol < PROTOCOL_VERSION && self.retried_from.is_none() {
+            if challenged && self.protocol < PROTOCOL_TAGS && self.retried_from.is_none() {
                 self.retried_from = Some(self.protocol);
-                self.protocol = PROTOCOL_VERSION;
+                self.protocol = PROTOCOL_TAGS;
                 self.lose(now, true);
                 return;
             }

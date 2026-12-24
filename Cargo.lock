@@ -1088,6 +1088,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tempfile",
+ "time",
  "zeroize",
  "zip",
 ]
@@ -1165,13 +1166,16 @@ name = "curvyo-connector-io"
 version = "0.1.0"
 dependencies = [
  "curvyo-connector-core",
+ "curvyo-crypto-core",
  "curvyo-dnssd-io",
+ "curvyo-sync-core",
  "nusb",
  "rand_core 0.6.4",
  "rcgen",
  "ring",
  "rustix",
  "rustls",
+ "rustls-native-certs",
  "rustls-pki-types",
  "serde",
  "serde_json",
@@ -1195,11 +1199,14 @@ dependencies = [
  "anyhow",
  "curvyo-connector-core",
  "curvyo-connector-io",
+ "curvyo-crypto-core",
+ "curvyo-sync-core",
  "dirs",
  "nix 0.32.0",
  "signal-hook",
  "tempfile",
  "thiserror 2.0.21",
+ "tungstenite 0.30.0",
  "uuid",
 ]
 
@@ -1214,6 +1221,7 @@ dependencies = [
  "hkdf 0.13.0",
  "proptest",
  "sha2 0.11.3",
+ "snow",
  "subtle",
  "thiserror 2.0.21",
  "zeroize",
@@ -6506,6 +6514,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f9395f0f0eee849a9b707b2f06bb92a6a422090e2123bb2ef8e87a0e61892a8e"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "snow"
+version = "0.10.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9cdc2f454d9ede9afabf52b058a4b871c856df58efb1ffa8ea1e67e32c40c42f"
+dependencies = [
+ "chacha20poly1305",
+ "curve25519-dalek 5.1.0",
+ "rustc_version",
+ "sha2 0.11.3",
+ "subtle",
 ]
 
 [[package]]

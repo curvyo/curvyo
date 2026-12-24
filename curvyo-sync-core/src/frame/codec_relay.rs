@@ -142,6 +142,10 @@ impl RelayFrame {
                 out.push(tag::BLOB_STORED);
                 out.extend_from_slice(&client_id.to_le_bytes());
             }
+            Self::ChannelIncoming { .. }
+            | Self::ChannelData { .. }
+            | Self::ChannelEnded { .. }
+            | Self::Owner { .. } => self.encode_channel(&mut out),
         }
         out
     }
@@ -243,6 +247,9 @@ impl RelayFrame {
             tag::BLOB_STORED => Self::BlobStored {
                 client_id: reader.u64()?,
             },
+            t @ (tag::CHANNEL_INCOMING | tag::CHANNEL_DATA | tag::CHANNEL_ENDED | tag::OWNER) => {
+                Self::decode_channel(t, &mut reader)?
+            }
             _ => return Err(FrameError::Malformed),
         };
         reader.finish()?;

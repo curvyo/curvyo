@@ -68,6 +68,19 @@ pub enum PairEvent {
         /// The device group's room.
         group_room: DocumentId,
     },
+    /// An enrolment finished on the connector's side (`specs/yccg-cloud` adrs.md §d.2.4): the
+    /// app founded `room` with the genesis entry `genesis_hash`; the connector checks both once
+    /// it is in the room.
+    Enrolled {
+        /// The app's identity.
+        peer: Identity,
+        /// The app's device name.
+        label: String,
+        /// The machine room.
+        room: DocumentId,
+        /// The hash of the machine room's genesis entry.
+        genesis_hash: [u8; 32],
+    },
     /// The pairing ended without a pairing; the connection is closed.
     Failed(PairFailure),
 }

@@ -1,0 +1,7 @@
+{
+  "format": 2,
+  "links": [
+    { "room": "0102030405060708090a0b0c0d0e0f10", "account": "00112233445566778899aabbccddeeff", "kind": "group" },
+    { "room": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf", "account": "00112233445566778899aabbccddeeff", "kind": "machine" }
+  ]
+}

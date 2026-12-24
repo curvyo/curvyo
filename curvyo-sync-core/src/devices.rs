@@ -15,12 +15,17 @@
 use curvyo_crypto_core::keyring::{Keyring, Payload, Role};
 use curvyo_crypto_core::{DocumentId, Identity, MemberId};
 
-/// One synced or formerly synced workspace as this device knows it.
+/// One synced or formerly synced workspace, or a machine room of the devices list's `machines`
+/// map, as this device knows it.
 pub struct WorkspaceInput<'a> {
-    /// Whether the devices list marks it on.
+    /// Whether the devices list marks it on (a machine room is always on).
     pub on: bool,
-    /// The workspace room's replayed keyring.
+    /// The room's replayed keyring.
     pub keyring: &'a Keyring,
+    /// A machine room (`specs/yccg-cloud` adrs.md §d.2.6): a group device gets its own role in
+    /// the device group there, not the writer's, so a group admin is the machine's owner and
+    /// every other group device a member (criterion 73).
+    pub machine: bool,
 }
 
 /// Which room a plan is for.
@@ -195,7 +200,8 @@ fn workspace_actions(
     };
     let mut actions = Vec::new();
     let mut withheld = Vec::new();
-    if workspace.on {
+    let on = workspace.on || workspace.machine;
+    if on {
         for device in group.participants() {
             let member = device.identity.member;
             if member == me || keyring.role(&member).is_some() {
@@ -207,6 +213,8 @@ fn workspace_actions(
                 // while denials are held back (ADR 0041 decision 4).
                 let role = if keyring.admin_set_restored() {
                     Role::Member
+                } else if workspace.machine {
+                    device.role
                 } else {
                     my_role.min(device.role)
                 };
@@ -230,8 +238,7 @@ fn workspace_actions(
             .map(|participant| participant.identity.member)
             .filter(|member| {
                 *member != me
-                    && (group.was_removed(member)
-                        || (!workspace.on && group.role(member).is_some()))
+                    && (group.was_removed(member) || (!on && group.role(member).is_some()))
             })
             .collect()
     };

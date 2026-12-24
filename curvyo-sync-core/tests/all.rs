@@ -31,16 +31,24 @@ mod acceptance_yccg_c2_tester;
 mod backup_links;
 #[path = "backups.rs"]
 mod backups;
+#[path = "channel_layer.rs"]
+mod channel_layer;
 #[path = "devices_reconcile.rs"]
 mod devices_reconcile;
+#[path = "devices_reconcile_machine.rs"]
+mod devices_reconcile_machine;
 #[path = "frames.rs"]
 mod frames;
+#[path = "frames_channels.rs"]
+mod frames_channels;
 #[path = "frames_tags.rs"]
 mod frames_tags;
 #[path = "library_blob.rs"]
 mod library_blob;
 #[path = "library_stream.rs"]
 mod library_stream;
+#[path = "machine_record.rs"]
+mod machine_record;
 #[path = "pair_slots.rs"]
 mod pair_slots;
 #[path = "pairing.rs"]
@@ -51,6 +59,8 @@ mod probe;
 mod protocol_fallback;
 #[path = "recovery_code.rs"]
 mod recovery_code;
+#[path = "relay_channels.rs"]
+mod relay_channels;
 #[path = "relay_delete.rs"]
 mod relay_delete;
 #[path = "relay_gate.rs"]
@@ -63,6 +73,8 @@ mod relay_rules;
 mod relay_tags;
 #[path = "session_timing.rs"]
 mod session_timing;
+#[path = "sim_channel.rs"]
+mod sim_channel;
 #[path = "sim_confirmation.rs"]
 mod sim_confirmation;
 #[path = "sim_conversion.rs"]
@@ -75,6 +87,8 @@ mod sim_editing;
 mod sim_gate;
 #[path = "sim_join.rs"]
 mod sim_join;
+#[path = "sim_machine_member.rs"]
+mod sim_machine_member;
 #[path = "sim_membership.rs"]
 mod sim_membership;
 #[path = "sim_offline.rs"]
@@ -85,6 +99,10 @@ mod sim_quota;
 mod sim_recovery_code;
 #[path = "sim_removal.rs"]
 mod sim_removal;
+#[path = "sim_restore.rs"]
+mod sim_restore;
+#[path = "sim_restore_subset.rs"]
+mod sim_restore_subset;
 #[path = "sim_share_verdict.rs"]
 mod sim_share_verdict;
 #[path = "sim_stored_ack.rs"]

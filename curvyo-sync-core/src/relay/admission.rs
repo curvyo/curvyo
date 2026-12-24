@@ -12,8 +12,8 @@ use curvyo_crypto_core::{MemberId, verify, verify_claim_proof};
 use super::gate::Access;
 use super::{RelayOutput, RoomLog, Stage};
 use crate::frame::{
-    ClientFrame, ConnectionId, OLDEST_PROTOCOL_VERSION, PROTOCOL_CLOUD, PROTOCOL_VERSION,
-    RefusalReason, RelayFrame, RoomId,
+    ClientFrame, ConnectionId, OLDEST_PROTOCOL_VERSION, PROTOCOL_CLOUD, PROTOCOL_MACHINE,
+    PROTOCOL_TAGS, PROTOCOL_VERSION, RefusalReason, RelayFrame, RoomId,
 };
 use crate::time::Millis;
 
@@ -39,11 +39,15 @@ pub(super) struct Claimant {
     pub(super) protocol: u16,
 }
 
-/// A connection of protocol 1 to 4 cannot read a tagged room's streams: refused `protocol`
-/// (criterion 41, ADR 17n3 note 2026-12-22). Asked only once the identity has proven that it is
-/// a member or holds an invite, so nothing of the room's mode reaches anyone else.
-fn too_old_for(log: &RoomLog, claimant: &Claimant) -> Result<(), RefusalReason> {
-    if log.is_tagged() && claimant.protocol < PROTOCOL_VERSION {
+/// A connection of protocol 1 to 4 cannot read a tagged room's streams, and one of 1 to 5 not a
+/// machine room's channels: refused `protocol` (criterion 41, ADR 17n3 note 2026-12-22;
+/// yccg-cloud adrs.md §d.2.1). Asked only once the identity has proven that it is a member or
+/// holds an invite, so nothing of the room's mode reaches anyone else.
+fn too_old_for(log: &RoomLog, claimant: &Claimant, access: &Access) -> Result<(), RefusalReason> {
+    if log.is_tagged() && claimant.protocol < PROTOCOL_TAGS {
+        return Err(RefusalReason::Protocol);
+    }
+    if claimant.protocol < PROTOCOL_MACHINE && access.is_machine_room(claimant.room) {
         return Err(RefusalReason::Protocol);
     }
     Ok(())
@@ -142,7 +146,7 @@ pub(super) fn proof(
         return Ok(Some(proven));
     };
     if log.keyring().role(&claimant.member).is_some() {
-        too_old_for(log, claimant)?;
+        too_old_for(log, claimant, rules.access)?;
         log.admit(
             connection,
             (claimant.member, claimant.protocol),
@@ -250,7 +254,7 @@ pub(super) fn genesis_or_claim(
     if invite.expires <= now.unix_seconds() {
         return Err(RefusalReason::Expired);
     }
-    too_old_for(log, claimant)?;
+    too_old_for(log, claimant, access)?;
     if entry.parents.is_empty() {
         log.send_keyring(connection, out);
         return Ok(None);

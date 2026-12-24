@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 
 use curvyo_sync_core::{
-    BLOB_GET_MAX, ClientFrame, FETCH_TAGS_MAX, FrameError, PROTOCOL_CLOUD, PROTOCOL_VERSION,
+    BLOB_GET_MAX, ClientFrame, FETCH_TAGS_MAX, FrameError, PROTOCOL_CLOUD, PROTOCOL_TAGS,
     RecordKind, RelayFrame, RoomId, stream_tag, thumbnail_tag,
 };
 
@@ -118,7 +118,7 @@ fn relay_frames() -> Vec<RelayFrame> {
 /// message); regenerate with `CURVYO_UPDATE_GOLDEN=1`.
 #[test]
 fn tag_frames_match_their_golden_bytes() {
-    assert_eq!(PROTOCOL_VERSION, 5);
+    assert_eq!(PROTOCOL_TAGS, 5);
     assert_eq!(PROTOCOL_CLOUD, 4);
     let mut bytes = Vec::new();
     let mut add = |message: Vec<u8>| {

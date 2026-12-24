@@ -103,7 +103,7 @@ impl RoomProbe {
             room,
             identity,
             genesis,
-            protocol: crate::frame::PROTOCOL_VERSION,
+            protocol: crate::frame::PROTOCOL_TAGS,
             step: Step::Hello,
             matched: false,
             verdict: None,
@@ -317,7 +317,7 @@ mod tests {
         assert_eq!(
             (protocol, room, since_seq, who),
             (
-                crate::frame::PROTOCOL_VERSION,
+                crate::frame::PROTOCOL_TAGS,
                 ROOM,
                 u64::MAX,
                 identity().identity().member

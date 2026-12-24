@@ -132,6 +132,7 @@ impl World {
             &[WorkspaceInput {
                 on: true,
                 keyring: &ws,
+                machine: false,
             }],
             member(A),
         );
@@ -217,6 +218,7 @@ impl World {
                 let input = [WorkspaceInput {
                     on: true,
                     keyring: &ws,
+                    machine: false,
                 }];
                 let plans = restore.workspace_plans(&group, &input);
                 for plan in &plans.plans {

@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 
 use super::{ClientOutput, ClientSession, SessionError, SessionEvent, State};
-use crate::frame::{ClientFrame, FETCH_TAGS_MAX, PROTOCOL_VERSION, StreamTag};
+use crate::frame::{ClientFrame, FETCH_TAGS_MAX, PROTOCOL_TAGS, StreamTag};
 use crate::relay::Bytes;
 use crate::stream_tag::stream_tag;
 
@@ -141,7 +141,7 @@ impl ClientSession {
     /// protocol 5.
     #[must_use]
     pub fn is_subset(&self) -> bool {
-        self.subset.on && self.protocol >= PROTOCOL_VERSION
+        self.subset.on && self.protocol >= PROTOCOL_TAGS
     }
 
     /// Fetches the stream `stream` from `since` on the open connection (a document opened in a
@@ -301,6 +301,13 @@ impl ClientSession {
             .collect()
     }
 
+    /// A restored room (`restore.rs`): every stream's next `Fetch` names at most its head.
+    pub(super) fn subset_rewind_all(&mut self, head: u64) {
+        for f in self.subset.streams.values_mut() {
+            f.since = f.since.min(head);
+        }
+    }
+
     /// The `Welcome` of a subset connection: one `Fetch` of every stream from its cursor; the
     /// `Ping` the caller sends next ends their catch-up.
     pub(super) fn fetch_on_welcome(&mut self) {
@@ -393,7 +400,7 @@ impl ClientSession {
     /// below protocol 5: 0 until one catch-up from 0 ended, with nothing delivered or waiting
     /// before it (must 3); `None` otherwise (subset mode, or all mode as asked).
     pub(super) fn fallback_since(&mut self) -> Option<u64> {
-        if !self.subset.on || self.protocol >= PROTOCOL_VERSION || self.subset.read_whole {
+        if !self.subset.on || self.protocol >= PROTOCOL_TAGS || self.subset.read_whole {
             return None;
         }
         self.delivered = 0;
@@ -403,7 +410,7 @@ impl ClientSession {
 
     /// A catch-up ended: a fallen-back session has read the room from 0.
     pub(super) fn subset_caught_up(&mut self) {
-        if self.subset.on && self.protocol < PROTOCOL_VERSION {
+        if self.subset.on && self.protocol < PROTOCOL_TAGS {
             self.subset.read_whole = true;
         }
     }

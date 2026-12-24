@@ -11,6 +11,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
 mod backup;
+pub mod channel;
 mod client;
 mod devices;
 pub mod discovery;
@@ -19,6 +20,8 @@ mod frame;
 mod invite_link;
 mod library_blob;
 mod library_stream;
+pub mod machine_member;
+pub mod machine_record;
 mod membership;
 mod pairing;
 mod recovery_code;
@@ -41,8 +44,9 @@ pub use devices::{
     DeviceAction, Plan, Target, WorkspaceInput, may_readmit, reconcile, reconcile_with_left,
 };
 pub use frame::{
-    BLOB_ENVELOPE_MAX, BLOB_GET_MAX, ClientFrame, ConnectionId, FETCH_TAGS_MAX, FrameError,
-    LinkKind, LinkOutcome, MAX_MESSAGE_LEN, NackReason, OLDEST_PROTOCOL_VERSION, PROTOCOL_CLOUD,
+    BLOB_ENVELOPE_MAX, BLOB_GET_MAX, CHANNEL_BODY_MAX, ChannelReason, ClientFrame, ConnectionId,
+    FETCH_TAGS_MAX, FrameError, LinkKind, LinkOutcome, MAX_MESSAGE_LEN, NackReason,
+    OLDEST_PROTOCOL_VERSION, OWNER_NAME_MAX, PROTOCOL_CLOUD, PROTOCOL_MACHINE, PROTOCOL_TAGS,
     PROTOCOL_VERSION, PairCloseReason, RecordKind, RefusalReason, RelayFrame, RoomId, TicketBytes,
 };
 pub use invite_link::{InviteKind, InviteLink, InviteLinkError};
@@ -69,13 +73,14 @@ pub use recovery_code::{
 };
 pub use relay::{
     ADMISSION_MS, BACKUP_RECORD_MAX, BACKUPS_PER_ACCOUNT_MAX, Backups, Bytes,
-    FAILED_PROOF_WINDOW_MS, FAILED_PROOFS, Gate, IndexEntry, LimitConfig, Limits, Login,
-    MemoryStore, Owner, PAIR_JOINS_PER_SLOT, PAIR_MESSAGE_MAX, PAIR_SLOT_LIFETIME_MS,
-    PAIR_SLOTS_PER_SERVER, PairSlots, Quotas, RECORD_BURST, RECORDS_PER_SECOND, REFUSAL_MS,
-    REFUSED_HELLO_WAIT_MS, ROOM_QUOTA_DEFAULT, Relay, RelayOutput, RestoreError, RoomIndex,
-    RoomLink, RoomLog, STAGED_BYTES_MAX, SnapshotIndex, Source, StoreOp, StoredBackup, StoredRead,
-    StoredRecord, StoredRoom, StreamTag, UNAUTHENTICATED_PER_SOURCE, UNAUTHENTICATED_TOTAL,
-    USAGE_INTERVAL_MS,
+    CHANNEL_MESSAGE_BURST, CHANNEL_MESSAGES_PER_SECOND, CHANNEL_OPENS_PER_MINUTE,
+    CHANNELS_PER_CONNECTION, ConnectorPresence, FAILED_PROOF_WINDOW_MS, FAILED_PROOFS, Gate,
+    IndexEntry, LimitConfig, Limits, Login, MemoryStore, Owner, PAIR_JOINS_PER_SLOT,
+    PAIR_MESSAGE_MAX, PAIR_SLOT_LIFETIME_MS, PAIR_SLOTS_PER_SERVER, PairSlots, Quotas,
+    RECORD_BURST, RECORDS_PER_SECOND, REFUSAL_MS, REFUSED_HELLO_WAIT_MS, ROOM_QUOTA_DEFAULT, Relay,
+    RelayOutput, RestoreError, RoomIndex, RoomLink, RoomLog, STAGED_BYTES_MAX, SnapshotIndex,
+    Source, StoreOp, StoredBackup, StoredRead, StoredRecord, StoredRoom, StreamTag,
+    UNAUTHENTICATED_PER_SOURCE, UNAUTHENTICATED_TOTAL, USAGE_INTERVAL_MS, link_message,
 };
 pub use server_address::{
     NOT_ENCRYPTED_TEXT, PlainAddress, check_encrypted, is_loopback_host, normalize_server_address,

@@ -3,8 +3,8 @@
 //! the maker's Pair sends the group room.
 
 use curvyo_crypto_core::{
-    DocumentId, Identity, IdentityKeys, PairChannel, PairCode, PairMessage, PairRole, PairSecret,
-    PairStart,
+    DocumentId, Identity, IdentityKeys, PairChannel, PairCode, PairContext, PairMessage, PairRole,
+    PairSecret, PairStart,
 };
 
 use super::{
@@ -40,8 +40,12 @@ enum Stage {
     Ended,
 }
 
-/// The opener's state machine.
+/// The opener's state machine: a device that adds a device to its group, or a connector that
+/// enrols in a machine room ([`PairOpener::machine`]).
 pub struct PairOpener {
+    context: PairContext,
+    /// In an enrolment, the SHA-256 of the connector's TLS SPKI its hello carries.
+    lan_spki: Option<[u8; 32]>,
     server: String,
     identity: IdentityKeys,
     label: String,
@@ -64,6 +68,36 @@ impl PairOpener {
         label: &str,
         entropy: [u8; 32],
     ) -> Result<Self, PairingError> {
+        Self::in_context(PairContext::Device, server, identity, label, entropy)
+    }
+
+    /// A connector's enrolment (`specs/yccg-cloud` adrs.md §d.2.4): the connector opens the slot
+    /// and shows the code, its hello carries `lan_spki` (the SHA-256 of its TLS SPKI when it
+    /// listens on the local network); the app that joins founds the machine room and answers
+    /// with the machine welcome, which ends the enrolment with [`PairEvent::Enrolled`]. The
+    /// connector never presses Pair.
+    ///
+    /// # Errors
+    /// As [`Self::new`].
+    pub fn machine(
+        server: &str,
+        identity: IdentityKeys,
+        label: &str,
+        lan_spki: Option<[u8; 32]>,
+        entropy: [u8; 32],
+    ) -> Result<Self, PairingError> {
+        let mut opener = Self::in_context(PairContext::Machine, server, identity, label, entropy)?;
+        opener.lan_spki = lan_spki;
+        Ok(opener)
+    }
+
+    fn in_context(
+        context: PairContext,
+        server: &str,
+        identity: IdentityKeys,
+        label: &str,
+        entropy: [u8; 32],
+    ) -> Result<Self, PairingError> {
         let server = normalize_server_address(server).ok_or(PairingError::ServerAddress)?;
         check_encrypted(&server)?;
         check_label(label)?;
@@ -71,6 +105,8 @@ impl PairOpener {
         let drawn = entropy.secret();
         let secret = PairSecret::from_entropy([drawn[0], drawn[1], drawn[2], drawn[3]]);
         Ok(Self {
+            context,
+            lan_spki: None,
             server,
             identity,
             label: label.to_owned(),
@@ -99,9 +135,9 @@ impl PairOpener {
     /// Call it after `AddMember` for the joiner was written to `group_room`.
     ///
     /// # Errors
-    /// `NotNow` before the comparison; `Crypto` if sealing fails.
+    /// `NotNow` before the comparison and in an enrolment; `Crypto` if sealing fails.
     pub fn pair(&mut self, group_room: DocumentId) -> Result<Vec<PairOutput>, PairingError> {
-        if !matches!(self.stage, Stage::Comparing { .. }) {
+        if !matches!(self.stage, Stage::Comparing { .. }) || self.context != PairContext::Device {
             return Err(PairingError::NotNow);
         }
         let Stage::Comparing {
@@ -208,6 +244,16 @@ impl PairOpener {
                 }
             }
             (Stage::Waiting { .. } | Stage::Confirming { .. }, _) => self.wrong_try(),
+            (
+                Stage::Comparing {
+                    channel,
+                    peer,
+                    label,
+                },
+                Some(welcome @ PairMessage::Welcome { .. }),
+            ) if self.context == PairContext::Machine => {
+                self.enrolled(&channel, peer, label, &welcome)
+            }
             // Nothing is expected from the joiner while the maker compares the words.
             (stage, _) => {
                 self.stage = stage;
@@ -220,11 +266,18 @@ impl PairOpener {
     /// try.
     fn answer_share(&mut self, sid: [u8; 16], peer_share: &[u8; 32]) -> Vec<PairOutput> {
         let entropy = self.entropy.secret();
-        let channel = PairStart::new(PairRole::Opener, self.secret, &self.server, sid, &entropy)
-            .and_then(|start| {
-                let share = start.share_message();
-                start.finish(peer_share).map(|channel| (share, channel))
-            });
+        let channel = PairStart::in_context(
+            self.context,
+            PairRole::Opener,
+            self.secret,
+            &self.server,
+            sid,
+            &entropy,
+        )
+        .and_then(|start| {
+            let share = start.share_message();
+            start.finish(peer_share).map(|channel| (share, channel))
+        });
         let Ok((share, channel)) = channel else {
             return self.wrong_try();
         };
@@ -246,7 +299,7 @@ impl PairOpener {
         self.wrong = 0;
         let own = self.identity.identity();
         let reply = channel
-            .confirm_message(&self.identity, &self.label)
+            .confirm_message_with(&self.identity, &self.label, self.lan_spki)
             .and_then(|reply| Ok((reply, channel.check_words(&own)?)));
         let Ok((reply, indices)) = reply else {
             return self.fail(PairFailure::Protocol);
@@ -263,6 +316,35 @@ impl PairOpener {
             peer,
             label,
         };
+        out
+    }
+
+    /// The app's machine welcome in an enrolment: the slot is used and the connector learns its
+    /// machine room; a welcome that does not open ends the enrolment `unauthentic`.
+    fn enrolled(
+        &mut self,
+        channel: &PairChannel,
+        peer: Identity,
+        label: String,
+        welcome: &PairMessage,
+    ) -> Vec<PairOutput> {
+        let Ok((room, genesis_hash)) = channel.open_machine_welcome(welcome) else {
+            return self.fail(PairFailure::Unauthentic);
+        };
+        let mut out = Vec::new();
+        send_frame(
+            &ClientFrame::PairClose {
+                reason: PairCloseReason::Done,
+            },
+            &mut out,
+        );
+        out.push(PairOutput::Close);
+        out.push(PairOutput::Event(PairEvent::Enrolled {
+            peer,
+            label,
+            room,
+            genesis_hash,
+        }));
         out
     }
 

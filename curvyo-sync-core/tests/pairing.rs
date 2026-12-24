@@ -68,7 +68,17 @@ impl World {
 
     /// Device `n` opens a code on `server`; returns the code as shown.
     fn open(&mut self, server: &str, n: u8, label: &str) -> String {
-        let mut machine = PairOpener::new(server, device(n), label, [n; 32]).unwrap();
+        let machine = PairOpener::new(server, device(n), label, [n; 32]).unwrap();
+        self.open_with(machine)
+    }
+
+    /// Connector `n` opens an enrolment code on `server` (`specs/yccg-cloud` D2c.1).
+    fn open_enrolment(&mut self, server: &str, n: u8, spki: Option<[u8; 32]>) -> String {
+        let machine = PairOpener::machine(server, device(n), "Werkstatt", spki, [n; 32]).unwrap();
+        self.open_with(machine)
+    }
+
+    fn open_with(&mut self, mut machine: PairOpener) -> String {
         let out = machine.start().unwrap();
         let conn = self.conn();
         self.opener = Some(Party {
@@ -94,7 +104,18 @@ impl World {
     /// Device `n` types `code` on `server`; returns its index.
     fn join(&mut self, server: &str, code: &str, keys: IdentityKeys, label: &str) -> usize {
         let salt = u8::try_from(self.joiners.len()).unwrap();
-        let mut machine = PairJoiner::new(server, code, keys, label, [0x40 ^ salt; 32]).unwrap();
+        let machine = PairJoiner::new(server, code, keys, label, [0x40 ^ salt; 32]).unwrap();
+        self.join_with(machine)
+    }
+
+    /// An app joins an enrolment code; returns its index.
+    fn join_enrolment(&mut self, server: &str, code: &str, keys: IdentityKeys) -> usize {
+        let salt = u8::try_from(self.joiners.len()).unwrap();
+        let machine = PairJoiner::machine(server, code, keys, "Laptop", [0x60 ^ salt; 32]).unwrap();
+        self.join_with(machine)
+    }
+
+    fn join_with(&mut self, mut machine: PairJoiner) -> usize {
         let out = machine.start().unwrap();
         let conn = self.conn();
         self.joiners.push(Party {
@@ -575,4 +596,85 @@ fn check_words_come_from_the_word_list() {
     let b = world.join(SERVER, &code, device(2), "Laptop");
     let (_, _, words) = compare(world.joiner_events(b)).unwrap();
     assert!(words.iter().all(|word| !word.is_empty()));
+}
+
+fn enrolled(events: &[PairEvent]) -> Option<(curvyo_crypto_core::Identity, RoomId, [u8; 32])> {
+    events.iter().find_map(|event| match event {
+        PairEvent::Enrolled {
+            peer,
+            room,
+            genesis_hash,
+            ..
+        } => Some((*peer, RoomId(room.0), *genesis_hash)),
+        _ => None,
+    })
+}
+
+const MACHINE_ROOM: RoomId = RoomId([0xc0; 16]);
+
+/// `specs/yccg-cloud` criterion 67 (task D2c.1): the connector opens the slot, the app joins,
+/// both compare the same words; the connector never presses Pair, the app's Pair sends the
+/// machine room and its genesis hash, and the slot is used afterwards.
+#[test]
+fn a_connector_enrols_by_the_apps_pair_through_the_slot() {
+    let mut world = World::new();
+    let code = world.open_enrolment(SERVER, 7, Some([0x5b; 32]));
+    let app = world.join_enrolment(SERVER, &code, device(2));
+    let (peer, _, words_k) = compare(world.opener_events()).expect("the connector compares");
+    let (k, label, words_app) = compare(world.joiner_events(app)).expect("the app compares");
+    assert_eq!(peer, device(2).identity());
+    assert_eq!((k, label.as_str()), (device(7).identity(), "Werkstatt"));
+    assert_eq!(words_k, words_app);
+    assert_eq!(world.joiners[app].machine.peer_lan_spki(), Some([0x5b; 32]));
+    let mut opener_pair = Ok(Vec::new());
+    world.opener_do(|m| {
+        opener_pair = m.pair(GROUP.document_id());
+        Vec::new()
+    });
+    assert_eq!(opener_pair, Err(PairingError::NotNow), "only the app pairs");
+    assert_eq!(
+        enrolled(world.opener_events()),
+        None,
+        "the code alone enrols nothing"
+    );
+    world.joiner_do(app, |m| {
+        m.enrol(MACHINE_ROOM.document_id(), [0x9e; 32]).unwrap()
+    });
+    assert_eq!(
+        enrolled(world.opener_events()),
+        Some((device(2).identity(), MACHINE_ROOM, [0x9e; 32]))
+    );
+    assert_eq!(paired(world.joiner_events(app)), Some(MACHINE_ROOM));
+    let late = world.join_enrolment(SERVER, &code, device(3));
+    assert_eq!(
+        failed(world.joiner_events(late)),
+        Some(PairFailure::Refused(RefusalReason::Used))
+    );
+    assert_no_private_key(&world.captured, &[2, 7]);
+}
+
+/// Criterion 67 b: a device pairing's joiner on an enrolment code fails as a wrong code, and
+/// five wrong tries lock the enrolment code (`PAIR_WRONG_TRIES`).
+#[test]
+fn a_device_join_fails_an_enrolment_and_five_wrong_tries_lock_it() {
+    let mut world = World::new();
+    let code = world.open_enrolment(SERVER, 7, None);
+    for n in 0..PAIR_WRONG_TRIES {
+        let joiner = if n == 0 {
+            world.join(SERVER, &code, device(3), "Laptop")
+        } else {
+            world.join_enrolment(SERVER, &wrong_code(&code, n), device(3))
+        };
+        let expected = if n + 1 < PAIR_WRONG_TRIES {
+            PairFailure::WrongCode
+        } else {
+            PairFailure::Locked
+        };
+        assert_eq!(
+            failed(world.joiner_events(joiner)),
+            Some(expected),
+            "try {n}"
+        );
+    }
+    assert_eq!(failed(world.opener_events()), Some(PairFailure::Locked));
 }

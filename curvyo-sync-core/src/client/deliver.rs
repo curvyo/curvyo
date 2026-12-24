@@ -5,7 +5,7 @@ use curvyo_crypto_core::{EnvelopeHeader, EnvelopeKind};
 
 use super::inbound::Incoming;
 use super::{ClientOutput, ClientSession, SessionEvent, State};
-use crate::frame::{PROTOCOL_VERSION, RecordKind, StreamTag};
+use crate::frame::{PROTOCOL_TAGS, RecordKind, StreamTag};
 
 impl ClientSession {
     /// Opens and hands out the waiting records in order, as far as this device holds their
@@ -37,7 +37,7 @@ impl ClientSession {
             let subset = self.is_subset();
             if subset {
                 self.fetch_received(&tag, envelope.len());
-            } else if kind != RecordKind::Snapshot || self.protocol < PROTOCOL_VERSION {
+            } else if kind != RecordKind::Snapshot || self.protocol < PROTOCOL_TAGS {
                 self.delivered = self.delivered.max(seq);
             }
             if let Some(client_id) = own.filter(|id| self.outbox.contains_key(id)) {

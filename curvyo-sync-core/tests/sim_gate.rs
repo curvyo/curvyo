@@ -69,6 +69,7 @@ fn a_ticketed_share_is_linked_and_an_unticketed_join_is_admitted() {
         RoomLink {
             owner: A,
             group: false,
+            machine: false,
             old: false
         }
     );
@@ -251,6 +252,7 @@ fn link_answers_are_events_and_the_session_goes_on() {
         RoomLink {
             owner: A,
             group: true,
+            machine: false,
             old: false
         }
     );
@@ -269,6 +271,7 @@ fn link_answers_are_events_and_the_session_goes_on() {
         RoomLink {
             owner: A,
             group: false,
+            machine: false,
             old: false
         }
     );
@@ -557,6 +560,7 @@ fn a_linked_groups_device_works_without_a_ticket_after_the_grace() {
         RoomLink {
             owner: A,
             group: false,
+            machine: false,
             old: false
         }
     );

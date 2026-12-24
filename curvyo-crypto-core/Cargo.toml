@@ -41,6 +41,12 @@ zeroize = { version = "1", default-features = false, features = ["alloc"] }
 # Constant-time comparison of the pairing confirmation tags. BSD-3-Clause; already in the tree
 # through `curve25519-dalek` and `ed25519-dalek`.
 subtle = { version = "2.6", default-features = false }
+# Noise `KK` of the connector channel (yccg-cloud adrs.md §d.2.2), the one pattern behind
+# `noise.rs`. Apache-2.0 OR MIT; audited (Trail of Bits). No default features: only the
+# ChaChaPoly, SHA-256 and 25519 primitives of its resolver; no `getrandom`, `std`, `aes-gcm`,
+# `blake2`, `ring`, `p256` or Kyber (callers pass the ephemeral entropy in). 0.10.3 or later:
+# RUSTSEC-2024-0011 is fixed since 0.9.5.
+snow = { version = "0.10.3", default-features = false, features = ["use-chacha20poly1305", "use-sha2", "use-curve25519"] }
 thiserror.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]

@@ -42,6 +42,9 @@ pub struct Gate {
     /// to one is refused `deleted`, not `account-disabled`: the account does not come back, and
     /// the room is about to be, or already is, gone (`specs/yccg-cloud` b2b UX fix M1).
     pub deleting: BTreeSet<Owner>,
+    /// Each account's display name (ADR k68q decision 4) for the frame `Owner` of a machine-linked
+    /// room (yccg-cloud adrs.md §d.2.1); empty when login is `off`; unlisted is the empty name.
+    pub names: BTreeMap<Owner, String>,
 }
 
 /// What a room is linked to.
@@ -51,6 +54,9 @@ pub struct RoomLink {
     pub owner: Owner,
     /// Whether the room is a device group of the account (at most one current per account).
     pub group: bool,
+    /// Whether the room is a connector's machine room of the account (`Link{machine}`, protocol
+    /// 6): its proven members are admitted acting for the account, after the grace too.
+    pub machine: bool,
     /// Whether the link belongs to the account's old cloud space (criterion 32d): it still counts
     /// against the account and its group still names the account's devices, but it never becomes
     /// current again.
@@ -65,6 +71,9 @@ struct Linking {
     genesis: bool,
     room: RoomId,
     previous: Option<RoomLink>,
+    /// The connections a machine link gave an owner they did not have (yccg-cloud adrs.md
+    /// §d.2.1): a failed write takes those owners back.
+    owners_given: Vec<ConnectionId>,
 }
 
 /// A link change a failed write takes back.
@@ -73,6 +82,7 @@ pub(super) struct LinkUndo {
     pub(super) genesis: bool,
     pub(super) room: RoomId,
     pub(super) previous: Option<RoomLink>,
+    pub(super) owners_given: Vec<ConnectionId>,
 }
 
 /// Everything the login rule keeps: the gate, the links, each connection's owner and the byte
@@ -93,6 +103,9 @@ pub(super) struct Access {
     pub(super) owners_stale: bool,
     /// The most each owner's linked rooms store together; none listed is unlimited.
     pub(super) quotas: BTreeMap<Owner, Bytes>,
+    /// Rooms in which an admitted connection sent `Serving` since the process started (memory
+    /// only, yccg-cloud adrs.md §d.2.1).
+    pub(super) serving_rooms: BTreeSet<RoomId>,
     linking: Option<Linking>,
     /// When the open connections are checked once more against the grace's end.
     sweep_at: Option<Millis>,
@@ -184,6 +197,7 @@ impl Access {
             RoomLink {
                 owner,
                 group: false,
+                machine: false,
                 old,
             },
         );
@@ -192,6 +206,7 @@ impl Access {
             genesis: true,
             room,
             previous: None,
+            owners_given: Vec::new(),
         });
         Ok(true)
     }
@@ -208,7 +223,15 @@ impl Access {
             genesis: false,
             room,
             previous,
+            owners_given: Vec::new(),
         });
+    }
+
+    /// `connection` acts for the machine link's account since the change awaiting its write.
+    pub(super) fn owner_given(&mut self, connection: ConnectionId) {
+        if let Some(linking) = self.linking.as_mut() {
+            linking.owners_given.push(connection);
+        }
     }
 
     pub(super) fn clear_linking(&mut self) {
@@ -222,6 +245,7 @@ impl Access {
             genesis: l.genesis,
             room: l.room,
             previous: l.previous,
+            owners_given: l.owners_given,
         })
     }
 }
@@ -289,6 +313,7 @@ impl Relay {
         self.deleting_rooms.clear();
         self.access.clear_linking();
         let before = self.access.gate.login;
+        let names_before = std::mem::take(&mut self.access.gate.names);
         let grace_was_running = self.access.grace_running(now).is_some();
         self.access.sweep_at = sweep_of(&gate, now);
         self.access.gate = gate;
@@ -298,6 +323,8 @@ impl Relay {
         if before != self.access.gate.login {
             self.regrace(now, grace_was_running, &mut out);
         }
+        self.owner_names_changed(&names_before, &mut out);
+        self.flush_channels(&mut out);
         out
     }
 

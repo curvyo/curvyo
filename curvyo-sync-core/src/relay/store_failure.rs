@@ -36,6 +36,7 @@ impl Relay {
         {
             self.nack(connection, client_id, NackReason::Store, &mut out);
         }
+        self.flush_channels(&mut out);
         out
     }
 

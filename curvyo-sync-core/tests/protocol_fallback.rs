@@ -7,7 +7,7 @@
 mod support;
 
 use curvyo_sync_core::{
-    ClientFrame, ClientOutput, ClientSession, MemoryStore, Millis, PROTOCOL_VERSION, RecordKind,
+    ClientFrame, ClientOutput, ClientSession, MemoryStore, Millis, PROTOCOL_TAGS, RecordKind,
     RefusalReason, Relay, RelayFrame, RelayOutput, SessionConfig, SessionError, SessionEvent,
     SessionStart,
 };
@@ -117,7 +117,7 @@ fn an_older_relay_is_asked_again_in_protocol_3() {
     client.push(RecordKind::Update, vec![1, 2, 3]).unwrap();
     let (hellos, events) = run(&mut client, &mut relay, 20_000);
     // Protocol 5 first, then 4 (ADR 0031 note 2026-12-22), then 3 for good.
-    assert_eq!(hellos.first(), Some(&PROTOCOL_VERSION));
+    assert_eq!(hellos.first(), Some(&PROTOCOL_TAGS));
     assert_eq!(hellos.get(1), Some(&4), "{hellos:?}");
     assert!(hellos[2..].iter().all(|p| *p == 3), "{hellos:?}");
     assert!(hellos.len() >= 3);
@@ -143,7 +143,7 @@ fn a_protocol_4_relay_admits_at_once() {
     };
     let mut client = session();
     let (hellos, events) = run(&mut client, &mut relay, 5_000);
-    assert_eq!(hellos, vec![PROTOCOL_VERSION]);
+    assert_eq!(hellos, vec![PROTOCOL_TAGS]);
     assert!(events.contains(&SessionEvent::Online));
 }
 
@@ -219,7 +219,7 @@ fn the_retry_in_protocol_5_after_a_challenge_happens_once() {
             break;
         }
     }
-    assert_eq!(hellos, vec![PROTOCOL_VERSION, 4, PROTOCOL_VERSION, 4]);
+    assert_eq!(hellos, vec![PROTOCOL_TAGS, 4, PROTOCOL_TAGS, 4]);
     assert!(s.has_ended());
     assert!(events.contains(&SessionEvent::Refused(RefusalReason::Protocol)));
 }
@@ -266,7 +266,7 @@ fn a_hello_refused_after_a_reconnect_falls_back() {
             s.received(&frame.encode(), now);
         }
     }
-    assert_eq!(hellos.first(), Some(&PROTOCOL_VERSION), "{hellos:?}");
+    assert_eq!(hellos.first(), Some(&PROTOCOL_TAGS), "{hellos:?}");
     assert!(hellos.len() >= 3, "{hellos:?}");
     assert_eq!(hellos.last(), Some(&4), "{hellos:?}");
     assert!(

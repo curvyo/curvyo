@@ -422,7 +422,11 @@ fn plan_for(
     let left = if left { vec![WS] } else { Vec::new() };
     reconcile_with_left(
         group,
-        &[WorkspaceInput { on, keyring: w }],
+        &[WorkspaceInput {
+            on,
+            keyring: w,
+            machine: false,
+        }],
         &left,
         member(me),
     )
@@ -551,6 +555,7 @@ fn a_frozen_room_takes_new_own_devices_as_members_only() {
         &[WorkspaceInput {
             on: true,
             keyring: &wk,
+            machine: false,
         }],
         member(A),
     );

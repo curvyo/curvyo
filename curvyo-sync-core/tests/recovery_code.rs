@@ -13,7 +13,7 @@ use curvyo_crypto_core::{
     DocumentId, EpochKey, IdentityKeys, RecoveryCode, verify_backup_link, wrap_epoch_key,
 };
 use curvyo_sync_core::{
-    BackupExchange, BackupOutcome, ClientFrame, DeviceAction, FrameError, PROTOCOL_VERSION,
+    BackupExchange, BackupOutcome, ClientFrame, DeviceAction, FrameError, PROTOCOL_TAGS,
     RecoveryCodeError, RefusalReason, RelayFrame, Target, WorkspaceInput, may_make_recovery_code,
     recovery_code_admission, recovery_code_removals, restore_plans,
 };
@@ -28,7 +28,7 @@ const NONCE: [u8; 32] = [0x4e; 32];
 /// message); regenerate with `CURVYO_UPDATE_GOLDEN=1`. A frame of protocol 4, kept by 5.
 #[test]
 fn backup_link_frame_matches_its_golden_bytes() {
-    assert_eq!(PROTOCOL_VERSION, 5);
+    assert_eq!(PROTOCOL_TAGS, 5);
     let keys = RecoveryCode::from_entropy(COUNTING).keys();
     let writer = keys.backup().writer();
     let signature = writer.sign_link(&ACCOUNT, &NONCE);
@@ -208,14 +208,17 @@ fn restore_plans_add_only_the_new_device_and_are_idempotent() {
         WorkspaceInput {
             on: true,
             keyring: &with_r,
+            machine: false,
         },
         WorkspaceInput {
             on: true,
             keyring: &without_r,
+            machine: false,
         },
         WorkspaceInput {
             on: true,
             keyring: &done,
+            machine: false,
         },
     ];
     let plans = restore_plans(&group, &inputs, r.identity().member, member(9));
