@@ -161,7 +161,7 @@ fn crx6_2_listports_names_the_connectors_own_folder() {
     let ports = tempfile::tempdir().unwrap();
     std::fs::write(ports.path().join("ttyUSB3"), "").unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let mut config = service::service_config(dir.path(), Duration::from_secs(1800));
+    let mut config = service::service_config(dir.path(), Duration::from_mins(30));
     config.timing.ports_dir = ports.path().to_owned();
     let server = curvyo_connector_io::server::RunningServer::start_service(&config).unwrap();
     let mut connection = curvyo_connector_io::client::connect(

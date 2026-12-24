@@ -328,7 +328,7 @@ fn acceptance_crx6_slice2_tester_c13_maintenance_first_configuration() {
         let hub = new_hub(dir.path());
         hub.set_mode(HubMode::Maintenance(MaintenanceWindow {
             opened: Instant::now(),
-            length: Duration::from_secs(1800),
+            length: Duration::from_mins(30),
         }));
         let got = apply(&hub, parse(MILL), None, origin);
         match want {

@@ -50,7 +50,7 @@ pub struct Bench {
 }
 
 pub fn cfg_for(state: &std::path::Path) -> curvyo_connector_io::server::ServiceConfig {
-    let mut cfg = service_config(state, Duration::from_secs(1800));
+    let mut cfg = service_config(state, Duration::from_mins(30));
     cfg.timing.serial = Timing {
         retry: Duration::from_millis(100),
         identify: Duration::from_secs(2),

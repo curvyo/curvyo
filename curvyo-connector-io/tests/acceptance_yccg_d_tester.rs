@@ -38,7 +38,7 @@ struct Plain {
 impl Plain {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let cfg = service_config(&dir.path().join("state"), Duration::from_secs(1800));
+        let cfg = service_config(&dir.path().join("state"), Duration::from_mins(30));
         let first = RunningServer::start_service(&cfg).unwrap();
         let mut setup =
             connect(&first.addr().to_string(), PinMode::Capture, CONNECT_TIMEOUT).unwrap();

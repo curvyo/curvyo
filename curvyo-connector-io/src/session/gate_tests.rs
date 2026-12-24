@@ -65,7 +65,7 @@ fn serve_as(
     }));
     hub.set_mode(HubMode::Maintenance(MaintenanceWindow {
         opened: Instant::now(),
-        length: Duration::from_secs(1800),
+        length: Duration::from_mins(30),
     }));
     let hub = Arc::new(hub);
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -168,7 +168,7 @@ fn a5_the_window_closes_by_the_injected_clock_and_nothing_reopens_it() {
     let opened = Instant::now();
     hub.set_mode(HubMode::Maintenance(MaintenanceWindow {
         opened,
-        length: Duration::from_secs(1800),
+        length: Duration::from_mins(30),
     }));
     let config = curvyo_connector_core::ConnectorConfig {
         format: 1,
@@ -188,7 +188,7 @@ fn a5_the_window_closes_by_the_injected_clock_and_nothing_reopens_it() {
         fixed: false,
     };
     let peer: IpAddr = "192.168.1.30".parse().unwrap();
-    let late = opened + Duration::from_secs(1800);
+    let late = opened + Duration::from_mins(30);
     let refused = hub.apply_config(config.clone(), "ctl", None, peer, Origin::default(), late);
     assert_eq!(refused.unwrap_err().code, ErrorCode::MaintenanceClosed);
     assert_eq!(

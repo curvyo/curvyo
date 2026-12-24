@@ -75,7 +75,7 @@ fn rig() -> Rig {
     .unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
     let folders = HookFolders::only(hooks.path(), dir.path()).unwrap();
-    let mut config = service_config(dir.path(), Duration::from_secs(1800));
+    let mut config = service_config(dir.path(), Duration::from_mins(30));
     config.hooks = Some((folders, Duration::from_secs(5)));
     let server = RunningServer::start_service(&config).unwrap();
     let notices = server.take_notices().unwrap();

@@ -3077,7 +3077,7 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `curvyo-connector-io/src/spake.rs` | `APP_CONFIRM` | `b"curvyo-connector pair confirm app"` |
 | `curvyo-connector-io/src/spake.rs` | `CONNECTOR_CONFIRM` | `b"curvyo-connector pair confirm connector"` |
 | `curvyo-connector-io/src/pairing_code.rs` | `CODE_LEN` | `8` |
-| `curvyo-connector-io/src/pairing_code.rs` | `VALID_FOR` | `Duration::from_secs(10 * 60)` |
+| `curvyo-connector-io/src/pairing_code.rs` | `VALID_FOR` | `Duration::from_mins(10)` |
 | `curvyo-connector-io/src/pairing_code.rs` | `ATTEMPTS` | `3` |
 | `curvyo-connector-io/src/identity.rs` | `IDENTITY_FILE` | `"identity.pem"` |
 | `curvyo-connector-io/src/identity.rs` | `VALID_DAYS` | `3650` |

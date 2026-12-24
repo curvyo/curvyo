@@ -18,7 +18,7 @@ use curvyo_sync_server::{Config, Log, Server};
 use proxy::{Entry, LARGEST_RECORD};
 
 /// The 10-minute session of criterion 2 behind a real proxy.
-const IDLE_SESSION: Duration = Duration::from_secs(10 * 60);
+const IDLE_SESSION: Duration = Duration::from_mins(10);
 
 async fn start(data: &Path, settings: &[(&str, &str)]) -> Server {
     let settings: Vec<(String, String)> = settings

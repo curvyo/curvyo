@@ -12,7 +12,7 @@ const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 /// The code's length in characters.
 pub const CODE_LEN: usize = 8;
 /// How long a code is valid.
-pub const VALID_FOR: Duration = Duration::from_secs(10 * 60);
+pub const VALID_FOR: Duration = Duration::from_mins(10);
 /// Wrong attempts a code allows.
 pub const ATTEMPTS: u8 = 3;
 

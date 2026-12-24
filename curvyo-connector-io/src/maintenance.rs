@@ -5,7 +5,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::{Duration, Instant};
 
 /// How long `ApplyConfig` is taken after a start in maintenance mode (ADR 0071 decision 2).
-pub const WINDOW: Duration = Duration::from_secs(30 * 60);
+pub const WINDOW: Duration = Duration::from_mins(30);
 
 /// Whether `ip` is on the local network: loopback, RFC 1918, link-local, 100.64.0.0/10, IPv6
 /// loopback, ULA and link-local; an IPv4-mapped IPv6 address is judged as IPv4.
@@ -111,7 +111,7 @@ mod tests {
         assert!(window.is_open(at(1799)));
         assert!(!window.is_open(at(1800)));
         assert!(!window.is_open(at(100_000)));
-        assert_eq!(window.closes_in(at(120)), Duration::from_secs(1680));
+        assert_eq!(window.closes_in(at(120)), Duration::from_mins(28));
         assert_eq!(window.closes_in(at(1800)), Duration::ZERO);
         assert_eq!(window.closes_in(at(5000)), Duration::ZERO);
     }
