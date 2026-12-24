@@ -4568,11 +4568,13 @@ reasons are logged (`curvyo-connector-core/tests/end_reasons_yccg_d1.rs`), and t
   "Belongs to", no "Owner disabled" and no admin Connector column until it is enrolled again.
   **Resolution:** an owner's later session sends its ticket and the same `Link{machine}` (the
   relay answers `done` without a write when linked).
-- **The footer's end words and the Job list rows of a cloud job** (UX review S6): "Stopped at line
-  9" lacks "by curvyoctl on Laser PC" (`stopped_by(line, client)` from `Status.stopped_by` is not
-  wired into `connectorText.ts`), and the Job list row reads "Interrupted at line 1" for jobs
-  stopped later instead of the entry's `interrupted_at`. **Resolution:** wire both, with a test
-  per end word of ux-notes 22.6.
+- **The Job list row of a stopped job names the restart line, not the stop line** (UX review S6 of
+  `specs/yccg-cloud`): a job stopped at line 13 reads "Interrupted at line 1", because row, button,
+  confirm and state line all read `ListEntry.restart_line` (ADR W65 and R3 of
+  `specs/0118-machine-control/adrs.md`: one number, the line a continue begins at after the planner
+  look-back). The reviewer read it as a wrong line. **Resolution:** Frage n2f2 (JOBLIST-STOP-LINE);
+  the change that shows `interrupted_at` in the row is kept on the local branch
+  `backup/job-end-words-row-line` until the customer answers.
 - **Jog stays pressable while a job runs and while the connection is lost** (UX review S5): as
   `0118` built it, opening the Jog tab moves nothing, so the button is never greyed; the pad's
   steps are refused by the connector during a job. **Resolution:** none planned unless the UX
