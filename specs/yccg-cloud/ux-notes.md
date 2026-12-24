@@ -4,7 +4,7 @@ Status: Draft for Ready. Owner: ux-engineer, 2026-12-09. **Slice a (PRs a0 to a4
 b1 in full (section 14, 2026-12-13); sub-slice b2 in full (section 15, 2026-12-14); sub-slice b3 in
 full (section 16, 2026-12-15); sub-slice b4 in full (section 17, 2026-12-15); sub-slice c1 in full
 (section 18, 2026-12-17); c1b in full (section 19, 2026-12-22); c2 and c3, one PR, in full (sections 20
-and 21, 2026-12-22); d and e as an outline only (section 12): each gets its full notes when it starts.**
+and 21, 2026-12-22); d in full (section 22, 2026-12-23); e in full (section 23, 2026-12-23).**
 
 Authority: `specification.md` (slice a criteria 1 to 17, 109, 125 to 131), ADR 7xv5 (the transport
 rule, its two fixed texts), ADR 49wc (public URL, discovery), `plan.md` tasks R4, R5, W3, N3, N4, Q5.
@@ -559,7 +559,8 @@ device (one block, OK in either place); operator commands; keyboard-only run of 
   "Keep a recent list" (50), New workspace in a browser (44), "Save to cloud" never the default
   for a file from disk (60), the full state of 7.2 in the File tab (58). Desktop shows the same
   lists beside local workspaces (61); no cloud, nothing new (62).
-- **d Connector through the cloud.** Machines tab: enrol by code with the `0096` code field, check
+- **d Connector through the cloud.** **Written in full in section 22 and e in section 23 (2026-12-23); the
+  items below are superseded by them.** Machines tab: enrol by code with the `0096` code field, check
   words and fingerprint, Pair pressed on the device (67); the path word "through the cloud" / "on the
   local network" on every machine (92); "link lost" and the true job state on return (82, 117);
   "The connection to this machine could not be verified" (71); "machine offline" (84); "update the
@@ -4385,3 +4386,755 @@ while the pointer is over the list).
 12. Pages demo against a cloud with login not required: pair, rows, opening, Recent; against a required
     cloud with a linked group: works; unlinked after the grace: the other-site sentence, never "Sign in".
 13. Keyboard-only run; screen reader names; coarse targets; 244px with long names; both themes.
+
+## 22. d: the machine connector through the cloud
+
+Authority: `specification.md` criteria 67 to 95, 113 to 119, 124 (132 is documentation only, plan D1i);
+ADR m3wr (decisions 1 to 9, J0 to J16), ADR 0070 (machine room, channel, enrolment, decision 2 roles), ADR
+0071 (`curvyoctl enrol` by an owner, the code in `curvyoctl`); `plan.md` d1 to d3 (D2f is the UI task).
+Built on: `specs/0064-machine-connector/ux-notes.md` (Connector group, Code field, job buttons per state, job
+block, "Connection lost", terminal lines), `specs/0128-connector-api-and-ctl` (trust block "Belongs to" and
+"This app", member start words), `specs/0118-machine-control` (the Machine controls footer, its toolbar and
+greyed causes), `specs/0132-connector-job-queue` (Job list, "Interrupted at line <n>", Restart from line),
+`specs/0173-connector-network` (Find connectors), `specs/crx6-connector-three-ways` (Apply greyed "A job is
+running", member view), `specs/0096-own-devices-sync/ux-notes.md` 3 and 4 (code field, check words, Pair and
+Words differ); `docs/design-system.md` rows "Connector group (`0064`)", "Machine controls (Operations tab)",
+"Job list (`0132`)", "Machines tab", conventions "Armed action" (its accent exception), "Hidden, not
+disabled", "No notice after a success". `0177` (several machines per connector) is Draft: these notes
+work with one machine per connector and name what `0177` adds (22.4). New texts: modules
+`curvyo-ui-core::connector_cloud_text` (one responsibility: the words of reaching a connector through the
+cloud) and `curvyo-ui-core::connector_enrol_text` (the words of enrolling a connector), 22.14; the
+connector's and `curvyoctl`'s lines live in their crates (22.12). **(Proposal)** marks a reversible choice
+of these notes; D1 to D24 number them for the veto (22.17).
+
+**One-line meaning:** an enrolled connector is a machine of your devices that each of them reaches
+through your cloud, end to end, while a started job never depends on that link.
+
+**The customer's principle governs every state below** (2026-12-08, R-MFG-013, m3wr decision 7): a started
+job runs to its end; nothing on the network, account or key side ends, pauses or alters it. On the surface
+that is the rules S1 to S6 of 22.2.
+
+**What d does not show:** no notice after an enrolment, a rotation, a reconnect or a finished job; no
+count of channels, devices or bytes; no "secure" or lock badge (the channel is always end to end, so a
+badge would be on every row and say nothing); no cloud word anywhere while this device is in no device
+group on a cloud (criterion 90); no queue in the cloud ("machine offline" is a refusal, 22.11); no remote
+update control (criterion 83).
+
+### 22.1 Where things live
+
+| Surface | d shows | Build |
+|---|---|---|
+| Machines tab, new **Connectors** section after the machine list | the device group's enrolled connectors, each with its link and machine state (22.4); **Enrol** in its heading (22.3); per connector: owner, role, path, key, version, **Rotate credentials** (22.9), the log and keyring warnings (22.10) | both; absent without a device group on a cloud |
+| Machines tab, a machine's Connection group | the **Connector** pick, by address or one of the group's connectors (22.5); for a cloud-bound machine the Connector group's link line and trust block with **Path** | both; the browser's first way to reach a machine |
+| Operations tab, Machine controls footer (`0118`) | the path word at the right of the heading; the job buttons per link state (22.6); the start warning (Frage 1tx9); refusals and end words (22.6) | both |
+| Share tab, My devices | nothing new on the surface: **Remove** (armed, as built) now also ends the removed device's reach to every connector (22.8) | both |
+| The connector's console (service journal or terminal) | enrolment, owner, cloud link, "cloud only", exit lines (22.12) | connector |
+| `curvyoctl` | `enrol`, the Cloud and Owner rows of `status`, `rotate`, `log verify` (22.12) | `curvyoctl` |
+
+### 22.2 The job-safety rules (S1 to S6; criteria 82, 113 to 119, 124)
+
+- **S1 Stop and Pause stay in place in every state.** The Machine controls toolbar never loses or moves
+  them (`0118`: everything that comes and goes sits above the toolbar). They follow `0064` §7's table by
+  job state; a link state greys them **only when the app knows that no path can carry them from this
+  device** (this device removed, the owner disabled or the room deleted with no LAN pairing, the channel
+  not verified), each with its cause as the tooltip's second line and `aria-description`. While the
+  connection is lost or being made they stay enabled: a press opens a fresh channel (LAN first, then the
+  cloud) and sends; if none opens within 10 s the second line reads "Stop did not reach Laser PC: it cannot
+  be reached." (`stop_not_sent(connector)`, alert) **(Proposal D1)**.
+- **S2 No control looks like it ends a job unless it does.** Only Stop (and Pause, which holds) acts on
+  a running job. Remove (a device), Rotate credentials, disabling an account, a removed room, Forget, the
+  Connector pick and Close never show a job word, a stop glyph or the destructive look of Stop; where one
+  of them could be mistaken for it, its armed name says the job goes on ("... a running job goes on.",
+  22.9).
+- **S3 Nothing guesses a job state.** While the connection is lost the state line says "Connection lost",
+  never "Running"; the bar and the counts keep the last values the connector sent, the elapsed time stops.
+  On return the first status read from the connector replaces state, line, percent and elapsed time in one
+  frame (criterion 117).
+- **S4 No end word names the cloud, the app, a token or a log** (criterion 119, J11). The end words are a
+  closed list (22.6, `job_end_text`); a test fails on any other.
+- **S5 A refusal that protects a job says so in the same words everywhere:** "A job is running" in the
+  app (Apply, the Connector pick, 22.6), "<connector> refused: a job is running" in `curvyoctl`, and the
+  connector's own lines of criterion 124.
+- **S6 Stop never asks and is never armed** (`0064`, unchanged); the start warning arms Start, never
+  Stop.
+
+### 22.3 Enrolling a connector (criterion 67)
+
+**Who starts it.** An owner of the connector runs `curvyoctl enrol` on any computer that holds an owner
+pairing with it (22.12), or on the connector's own computer. `curvyoctl` prints the code and waits. The maker
+enters the code on one of his devices, both sides show the same four check words and the other's
+fingerprint, and the device presses **Pair**.
+
+**Where on the device:** the Connectors section's heading line (22.4) has the bar button **Enrol**
+(`Plus`, 28px, the Maintenance section's **Task** look; name and tooltip "Enrol a connector",
+`ENROL_BUTTON`, `ENROL_NAME`). Shown to a device that is an admin of its device group (an owner, 22.8);
+absent for a member (Hidden, not disabled; the trust block's "This app: Member" is the role) **(Proposal
+D2)**. Greyed in a browser tab that is not the device (`BROWSER_OTHER_TAB`) and while the group's room
+cannot be reached ("Not connected", the section's state word), and with the cause "This cloud must be updated for machines" while the cloud speaks a relay protocol below 6 (`CLOUD_TOO_OLD`; no connector row exists then; `adrs.md` §d.7). Its press opens the **enrol form** in place
+under the heading (`docs/ui-elements.md` §17 Inline form box), focus in its Code field.
+
+**Step 1, the code.** One row: the `0064` **Code** field (212 x 28, label "Code" inside, mono, upper case,
+spaces and hyphens ignored, paste works, never stored) and **Connect** (`KeyRound`, 28 x 28, name and
+tooltip "Connect"), greyed until 8 characters of the code alphabet, so a slip never spends a try (`0064` §6).
+Enter presses Connect; Escape closes the form, focus back on Enrol. Connecting: Connect busy, the field
+read-only, status "Connecting..." (`CONNECTING`).
+
+**Step 2, compare** (0096's compare step, the same grid and words):
+- 14px "Enrol Laser PC" (`enrol_heading(connector)`, the connector's name as it sent it, ellipsis);
+- its key: 12px mono muted, the connector's identity fingerprint in 0096's form (16 characters in four
+  groups), the same text `curvyoctl` prints for it (22.15 A3);
+- label 12px "Check words" and the 2 x 2 grid of the four words (16px semibold, bordered surface);
+- the sentence "They must match in curvyoctl." (`WORDS_MATCH_CTL`; the one fact the screen needs, as
+  0096's "They must match on Laptop.");
+- the sentence of ADR 0070 decision 4, once: "The cloud sees when Laser PC is online and how much it
+  receives, never a job." (`enrol_sees(connector)`; a consequence, as 0096's sentence of criterion 1);
+- **Pair** (Apply look, 76 x 28) and **Words differ** (outline), in that Tab order. Focus goes to the
+  group, named "Enrol Laser PC. Check words: maple, otter, fjord, lamp.", never to Pair, so Enter cannot
+  enrol by reflex. Escape is Words differ.
+
+**Step 3, Pair.** "Enrolling Laser PC..." (`enrolling(connector)`, `aria-busy`, no buttons). Done: the
+form closes, the connector's row appears in the list, open, and the focus goes to its header; no notice
+(the row is the result). When the enrolment was started from a machine's Connector pick (22.5), that
+machine is bound to the new connector and the focus goes to its Test connection instead.
+
+**Failures** (alert in the form, `role="alert"`, `--field-invalid`; the form stays with **Try again**,
+which clears the field and focuses it). The words are 0096's where the mechanism is the same:
+
+| Cause | Text |
+|---|---|
+| wrong code, tries left | "Wrong code, 4 attempts left" (`0064`'s words; "1 attempt left"; a cloud enrolment code takes 5 tries, criterion 67 b, `PAIR_WRONG_TRIES`) |
+| fifth wrong code | "Too many wrong tries. This code no longer works." |
+| expired (5 minutes, criterion 67) | "This code has expired." |
+| Words differ, on either side | "Enrolment stopped. The code no longer works." (`ENROL_STOPPED`) |
+| connection lost before Pair | "Lost the connection. Nothing was enrolled." (`ENROL_LOST`) |
+| the connector refused a change of its enrolment while a job runs (criterion 118) | "Laser PC refused: a job is running." (`refused_job_running(connector)`) |
+| anything else | "Could not enrol: <cause>." (`could_not_enrol(cause)`, the cause in the connector's or relay's fixed words) |
+
+After Words differ or a failure nothing is written on either side; `curvyoctl` prints its matching line
+(22.12).
+
+### 22.4 The Connectors section (criteria 67, 69, 85, 90, 92)
+
+**Place and presence.** In the Machines tab after the machine list, 24px above: `h3` "Connectors"
+(`CONNECTORS_HEADING`, `SECTION_HEADING`) with **Enrol** at the right (22.3). Present only while this device
+is in a device group on a cloud (criterion 90: absent, with no trace, otherwise); with no connector the
+heading and Enrol stand alone, no empty text (as 39n4's lists). A connector paired only on the LAN is not
+listed here; it stays in its machines' Connection groups as today **(Proposal D3; `0177` brings one list for
+both)**.
+
+**Row** (List row look, 40px, 44 coarse; collapsible like a machine row, chevron `aria-expanded`, open state
+per connector in `curvyo.connector-rows-open`): `Server` 16px, line 1 the connector's name (14px, ellipsis,
+the name from its machine record), line 2 (12px) its state, always text, first that holds:
+
+| # | Line 2 | When | Look |
+|---|---|---|---|
+| 1 | "Not verified" | the end-to-end channel failed to establish or was torn down (criterion 71, 22.7) | `--destructive`, `CircleAlert` 12px |
+| 2 | "Deleted on the server" | the cloud deleted the machine room (criterion 87, 22.11; 7.5's word) | muted |
+| 2a | "Enrolled elsewhere" | the connector left the machine room's keyring by its own removal: another owner enrolled it with `--replace` (criterion 77, 22.8; `adrs.md` §d.7 A4) | muted |
+| 3 | "Owner disabled" | the linked account is disabled or deleted (criterion 76) | muted |
+| 4 | "Update the connector" | its version is older than this app's minimum (criterion 83) | muted |
+| 5 | "Connection lost" | a channel was open and dropped; the app is reconnecting (criterion 82) | muted |
+| 6 | "Offline" | no channel opens, the relay answers `offline`, and no job was held, running or paused at the last contact (criterion 84; otherwise row 5, D7) | muted |
+| 7 | "Connecting..." | the first channel of this session is being opened | muted |
+| 8 | "<path> · <machine state>": "Through the cloud · Idle", "On the local network · Running 42 %" | reachable (criterion 92) | `--toolbar-icon` |
+
+The machine state is `0064`'s state word (Idle, Sending, Ready, Waiting for the start at the machine,
+Running with its percent, Paused, Alarm, No controller); "Running 42 %" follows the connector's line count
+(`machine_state_text`). Line 2 changes in place; it is not live (the footer of an open page announces job
+states, 22.6).
+
+**Open body** (the trust block's `dl` look, 80px label column, 12px):
+- "Belongs to" the owner's display name (absent without accounts, criteria 67 and 77; the name the relay
+  sends, m3wr decision 3);
+- "This app" "Owner" or "Member" (22.8);
+- "Path" "Through the cloud" or "On the local network" (absent while unreachable);
+- "Key" its identity fingerprint (22.3, selectable);
+- "Version" "Curvyo connector 0.5.1";
+- with `0177` (several machines): one 28px sub-row per machine, name and its state word, and the
+  **New machine** button of the next paragraph; until then the one machine's state is line 2's;
+- the warnings of 22.10 and, for an owner, **Rotate credentials** (22.9) as the last row.
+
+**New machine** (bar button `Plus` 28px at the right of the row header (with `0177`: of each machine
+sub-row), name "New machine on Laser PC", tooltip "New machine"): adds a maker's machine of the connector's
+kind (Laser or Mill, as it reports `spindle`) named after the connector's machine, bound to it (22.5),
+opened with its Name field in rename, exactly as a pick of Add machine does (one undo step with the library
+journal) **(Proposal D4: a fresh browser on another network has no machine of its own yet, so the way from
+"I see my connector" to "I send a job" is one press)**.
+
+**Removed from the list:** a connector leaves the section when it leaves the devices list (another
+enrolment moved it and an owner pressed **Remove** in row 2a's state, 22.8, or **Remove** in row 2's state, 22.11). Nothing else removes a row: there is no
+"forget connector" in d (no criterion) **(Proposal D5)**.
+
+### 22.5 A machine through the cloud: the Connector pick and the Connector group (criteria 69, 73, 92)
+
+**The Connector pick.** While this device is in a device group on a cloud, a maker's machine's Connection
+group starts with one row: an `InlinePickList` trigger 228 x 28 **"Connector: by address"** /
+**"Connector: Laser PC"** (with `0177`: "Connector: Laser PC · Laser"; `connector_pick_label`), accessible
+name "Connector of Ortur LM3". Rows: "By address" first, then each enrolled connector (and with `0177` each
+of its machines) with its line 2 word as the row's detail (22.4), then **"Enrol a connector..."** (opens 22.3's
+form in place under the pick; done binds this machine). Without a group on a cloud the row is absent and the
+Connection group is as built (criterion 90) **(Proposal D6)**.
+
+| Pick | The Connection group shows |
+|---|---|
+| By address | as built: Connector address, Find connectors, Connector program, Connector group (`0064`, `0173`, `crx6`). The browser keeps its built rows ("Needs the desktop app", the Copy form) |
+| a cloud connector | the Connector address row and the Connector program group are hidden (Hidden, not disabled; the address keeps its value); the **Connector group** reads that connector: heading with **Test connection**, the link line (22.6 words), the trust block (below), the Controller block as built. No Pair row and no **Forget pairing** (the binding ends by picking "By address"; the enrolment is the device group's, 22.4) |
+
+**Trust block of a cloud-bound machine** (the built rows, one more): "Connector" (name; the LAN block's
+"Paired with" becomes "Connector" here because nothing was paired for this machine), "Belongs to", "This
+app", **"Path"** ("Through the cloud" / "On the local network"), "Key". **A machine bound by address whose
+connector is also enrolled** (the same connector: the LAN pairing's pinned key hash equals the machine record's `lan_spki_sha256`, `adrs.md` §d.7 A1; the binding to a cloud connector is stored in the group's devices list, so every device of the group sees the same pick) keeps its built
+trust block and gains the **Path** row; the app uses the LAN path whenever it works and the cloud otherwise
+(criterion 92, m3wr decision 9), and the row says which, at once when it changes.
+
+**Changing the pick** is a plain write (no History step, as the Connection group, ADR 0098) and is greyed
+with "A job is running" (S5) while the machine's connector reports a job held, running or paused for this
+machine, because the footer would lose that job's controls.
+
+### 22.6 Machine controls through the cloud (Operations tab footer; criteria 69, 82, 84, 113, 117 to 119)
+
+**The path word.** At the right of the footer's `h3` "Machine controls" row: 12px `--panel-muted-fg` "Through
+the cloud" / "On the local network" (`PATH_CLOUD`, `PATH_LAN`), only for a machine whose connector is
+enrolled (criterion 92) and only while it is reachable; the toolbar "Machine" gets it as its
+`aria-description`. Not live. A machine reached only on the LAN in a device with no cloud shows nothing
+(criterion 90).
+
+**Buttons per link state** (the job-state table of `0064` §7 and `0118` applies first; a link state can only
+grey more). "Last known" is the last status read.
+
+| Link state | Send job... | Start / Resume | Pause | Stop | State line |
+|---|---|---|---|---|---|
+| reachable (either path) | `0064` §7 | `0064` §7, the start warning (below) | `0064` §7 | `0064` §7 | the job block |
+| Connecting... | greyed "Connecting" | greyed "Connecting" | last known (S1) | last known (S1) | "Connecting..." (muted) |
+| Connection lost (82) | greyed "Connection lost" | greyed "Connection lost" | last known (S1) | last known (S1) | "Connection lost" (`0064`'s word, failure look); S3 |
+| Offline (84) | greyed "Machine offline" | greyed "Machine offline" | `0064` Idle row (no known job) | `0064` Idle row | "Machine offline" (`MACHINE_OFFLINE`) |
+| Update the connector (83) | greyed "Update the connector" | greyed "Update the connector" | `0064` §7 | `0064` §7 | `update_connector(connector, has, needs)` (22.11) |
+| Owner disabled (76), no LAN pairing | greyed "Owner disabled" | greyed "Owner disabled" | greyed "Owner disabled" | greyed "Owner disabled" | "Owner disabled: Laser PC takes no start through the cloud." (`owner_disabled(connector)`) |
+| Deleted on the server (87), no LAN pairing | greyed "Deleted on the server" | the same | the same | the same | `room_deleted(connector)` (22.11) |
+| Enrolled elsewhere (77), no LAN pairing | greyed "Enrolled elsewhere" | the same | the same | the same | `enrolled_elsewhere(connector)` (22.8) |
+| Not verified (71) | greyed "Not verified" | greyed "Not verified" | greyed "Not verified" | greyed "Not verified" | 22.7's sentence |
+| this device removed (74), no LAN pairing | greyed "Removed from your devices" | the same | the same | the same | "This device was removed from your devices." (0096's first sentence) |
+| the connector exits after this job (124 a) | greyed "The connector exits after this job" | the running job's Resume as `0064`; another job's Start greyed with the same cause | `0064` §7 | `0064` §7 | the job block; the second line "The connector exits after this job" (muted) |
+
+With a LAN pairing, the rows "Owner disabled", "Deleted on the server" and "Removed" do not apply ("Enrolled
+elsewhere" does: the move rotated the LAN credentials, so that pairing ended too): the LAN
+path carries everything and the path word reads "On the local network" (criterion 76's "the LAN path with
+its own pairing still works"). "Offline" never shows while the last status had a job running or paused:
+then the connector may be running it with its cloud link down (J1), so the state is "Connection lost" and
+S1 keeps Stop and Pause **(Proposal D7, accepted by the architect and written into criterion 84: the app
+cannot tell a switched-off computer from a lost link; it says only what it knows)**.
+
+**The start warning** (ADR m3wr decision 7; Frage 1tx9, defined in `specification.md`, default **A**). The first
+Start or Resume of this app session that goes **through the cloud** to a connector arms instead of acting
+(the Armed action's accent exception, as Send to machine: `--armed-accent`, 400 ms guard, 4 s, Escape and a
+press elsewhere disarm). Armed, its tooltip's second line, its `aria-description` and one polite status read:
+"If the connection drops, Curvyo cannot stop this job from here. Start only when someone can stop it at the
+machine." (`START_WARNING`). The second press starts; later starts to that connector in this session act at
+once. On the LAN path nothing changes. Send to machine (`0134`), when it will start through the cloud, uses
+the same armed state with the same sentence (it already arms). After the start the focus stays on the slot,
+which reads Pause/Stop as built **(Proposal D8)**.
+
+**A member's start** (criterion 73; the connector applies ADR 0071 decision 7, Frages 244 A and 245 A, on the
+cloud path too, `adrs.md` §d.7 A11): `0128`'s words unchanged ("Waiting for <owner> to confirm", "Start
+requested by <member>", "Confirm start"); a connector run with `--require-local-start` shows `0064`'s
+"Waiting for the start at the machine" on every path.
+
+**Refused at send or start (criterion 113).** The whole job reaches the connector and passes its checks
+before Start can be pressed (J0); a refusal stands in the state line where `0064`'s "Refused on send" texts
+stand, `CircleAlert`, `--destructive`, alert once, no bar, the counts line with the name; nothing is held and
+Start stays greyed (no job is Ready). The named reasons: `0064`'s "Not plain ASCII text", "Larger than 64 MiB",
+"Hash mismatch" (the whole-text SHA-256 differs), and new **"Not received completely (50 %)"**
+(`not_received(percent)`: the transfer ended before its last chunk; the percent of bytes that arrived) and,
+when the channel was torn down by a failed message tag, 22.7's sentence. After a Start press that the
+connector refuses: `0134`'s second line "Not started: <reason>" under "Ready: ...", same reasons.
+
+**Connection lost and the return (criteria 82, 116, 117).** S3. The `0064` link line also reads "Connection
+lost"; the app retries every 5 s while the footer or the Connector group is shown (as built) and, through the
+cloud, with the relay's backoff. On return: the first `Status` replaces the job block in one frame; the
+hidden status announces the state word once ("Running", "Completed, 5,000 lines", ...); nothing else moves;
+the focus stays where it is. A job that ended meanwhile shows its end word below. No "reconnected" text.
+
+**End words (criterion 119; S4).** The state line of a job that ended, from the connector's end reason
+(22.15 A2), `curvyo-ui-core::connector_cloud_text::job_end_text`:
+
+| End | State line | Exists |
+|---|---|---|
+| the program's end | "Completed, 5,000 lines" | `0064` |
+| Stop by a client | "Stopped at line 1,204 by Laptop" (`stopped_by(line, client)`; the client's name as the job log has it: a device name, "curvyoctl on Laser PC", "the connector's terminal") | new suffix **(Proposal D9)**; "Stopped at line 1,204" when the connector names none |
+| the machine's alarm or error | "Alarm: <meaning> (alarm <n>)", "Failed at line <n>: <cause>" | `0127` |
+| the machine's power or its link | "Lost the controller at line <n>" | `0127` |
+| the operator's second signal (124 b) | "Interrupted at line 1,204: the connector was stopped" (`interrupted_stopped(line)`) | new |
+| SIGKILL, a crash or the host's power (124 d) | "Interrupted near line 1,204: the connector ended without a stop" (`interrupted_unclean(line)`) | new; `0132`'s Job list row keeps "Interrupted near line <n>" and Restart from line |
+
+Nothing of the network, the cloud, an account, a token, a rotation or a log is in this list, and a job never
+ends for them (criterion 114, J1 to J14). A job of a removed or disabled sender that had not started keeps
+its Job list row and loses **Run next automatically** (unpressed); no word is added (J5).
+
+### 22.7 "The connection to this machine could not be verified" (criterion 71)
+
+When the Noise `KK` handshake fails, a message's tag fails, a frame is replayed, reordered or dropped (the
+tester's four cases), the channel is torn down and nothing is sent. Shown:
+- the Connector group's link line: "The connection to this machine could not be verified." (`NOT_VERIFIED`,
+  the spec's sentence), failure look, also alert when it answers the maker's press (Test, Send job,
+  Start);
+- the Machine controls state line: the same sentence, failure look, no bar (a job block of a known job keeps
+  its last values with S3);
+- the Connectors row's line 2 "Not verified" (22.4 row 1); every job button greyed "Not verified" (22.6);
+- **no retry by itself** for 60 s **(Proposal D10: a swapped key is not a lost link; retrying at once
+  hammers an attacker's relay)**; Test connection is the retry and stays enabled. A later channel that
+  verifies clears every place in the same frame.
+
+No word says "attack", "compromised" or names the cloud: the app knows only that the check failed. The
+connector's own log records the failed opening with time, source and reason (criterion 81).
+
+### 22.8 Owner and member; a removed device; owner disabled; another owner (criteria 73 to 77, 86, 91)
+
+**Roles** (criterion 73, ADR 0070 decision 2): a device-group admin is an **Owner**, every other device of
+the group a **Member**; "This app" in the trust block and the Connectors body says which (`0128`'s words). A
+member sees the connector, its state and its jobs and drives them as `0128` (a start waits for an owner);
+**Enrol**, **Rotate credentials**, the log warning's OK and (with `0177`) adding or removing machines are
+absent for a member (Hidden, not disabled; rights are drawn, the Job list rule). A device outside the
+group sees nothing: there is no row, no pick entry, no word (the connector refuses without saying whether
+the machine exists, criterion 73; two makers never see each other's connectors, criterion 91).
+
+**A device is removed** (criterion 74) with My devices' **Remove** (armed, as built): nothing new on the
+removing device (no sentence: the Armed action shows none). The removal also ends the removed device's LAN
+pairing with the connector when its app had sent its member id there, so "removed" holds on both paths
+(`adrs.md` §d.2.6). The ADR's "Stop the job it started" in the
+removal is **not** offered (ADR m3wr J5's sentence is withdrawn, m3wr note 2026-12-23) **(Proposal D11, accepted by the architect: the armed Remove has no confirm in which to offer it; a running
+job is stopped in the Machine controls footer, where Stop always is, S1; putting a stop into a removal would
+break S2)**. On the removed device: 0096 7.2's alert and, for a cloud-bound machine without a LAN pairing,
+22.6's "Removed" row; the Connectors section leaves with the group. The job it started runs on and shows on
+the owner's devices as any job, with "Sent by Laptop" where the Job list shows it.
+
+**Owner disabled** (criterion 76): the account linked to the machine room is disabled or deleted; the relay
+refuses the room. Connectors row "Owner disabled"; footer 22.6; the connector's console and its LAN apps
+read "Owner disabled" (22.12); a running job goes on (S1, S2). When an owner links the room again (re-bind,
+slice b's link) the words leave at the next channel.
+
+**The owner shown** (criterion 77): "Belongs to <display name>" in the Connectors body and the trust block,
+on the connector's console and in `curvyoctl status`, only while accounts are on (criterion 67).
+
+**Another owner** (criterion 77): a fresh enrolment by the new owner's device (22.3). The connector holds one
+machine room at a time (m3wr decision 3), so the old owner's devices lose it. Before it leaves, the connector
+removes itself from the old machine room's keyring (`adrs.md` §d.7 A4), so their row reads "Enrolled
+elsewhere" (22.4 row 2a) with **Remove** for an owner (as 22.11) and the footer `enrolled_elsewhere(connector)`;
+when the old cloud was unreachable at the move, the row reads "Offline" until an owner removes it; their running job, if any, is not touched (the connector refuses
+the move while a job runs, S5).
+
+**Login required** (criterion 86) and the grace period change nothing on the surface: the enrolment stays
+valid; the cloud's own state words of 15.4 apply to the group, not to the connector row.
+
+### 22.9 Rotate credentials (criterion 80)
+
+**Where:** the last row of an owner's Connectors body: a 28px outline text button **Rotate credentials**
+(`RotateCcwKey` 16px, the body column's full 228 width), tooltip and name "Rotate credentials" (`ROTATE`).
+
+**Armed action, destructive** (it ends every LAN pairing; nothing else of the maker is lost): first press
+arms (`--destructive` fill, white glyph, 400 ms guard, 4 s, Escape and focus leaving disarm); armed name and
+tooltip "Rotate credentials. Apps paired on the local network must pair again; a running job goes on."
+(`ROTATE_ARMED`, S2); the second press acts. **Allowed while a job runs** (J12): never greyed for a job.
+Greyed: "Connection lost", "Offline", "Not verified" (it needs a channel), and in another tab
+(`BROWSER_OTHER_TAB`).
+
+**Acting:** busy (`LoaderCircle`, `aria-busy`), up to 60 s (the spec's bound). Done: the **Key** rows show the
+new fingerprint (the visible result; no notice) and one 12px line appears under the button: "Must pair again:
+Laptop, Workshop PC" (`must_pair_again(names)`, the apps whose LAN pairing ended, from the
+connector's answer `Rotated.unpaired`, `adrs.md` §d.7 A5; a LAN caller is renewed and not listed, a caller through
+the cloud needs no token). It is a state the maker acts on, not a success notice; it stays
+until this app session ends **(Proposal D12)**; with no LAN client there is no line. The group's devices
+reconnect through the cloud by themselves (the new connector identity is in the machine room) and show
+"Connecting..." briefly. Refused or no answer: the failure line under the button, "Could not rotate the
+credentials: <cause>." (alert), the old credentials stay. Focus stays on the button.
+
+### 22.10 The log and keyring warnings (criteria 75, 81)
+
+**The log no longer extends what this app saw** (criterion 81): an owner app keeps the last log heads it read
+(`log_heads`, m3wr decision 6). When the connector's heads do not continue them, the Connectors body shows,
+above Rotate credentials, a Notice-look block (`docs/ui-elements.md` §16, `role="alert"` once): "Laser PC's
+admin log changed: it no longer continues the log this device saw on 22 Dec at 14:03. Check it on that
+computer with curvyoctl log verify." (`log_changed(connector, which, seen_at)`; which: "admin log", "job log",
+"admin and job logs") with one text button **OK**, which stores the new heads; the row's line 2 is unchanged
+(the state of the link is not the log's). Until OK the block shows on every device of that owner that saw the
+old head, and again at each opening of the section. Members never see it (they hold no head) **(Proposal
+D13)**. Focus after OK: the row header.
+
+**The connector has not seen your latest change** (criterion 75): when a channel opens and the connector's
+keyring heads lack this owner device's entries, the app sends them inside the channel (`KeyringEntries`); only
+if that has not caught up within 5 s, the Connectors body shows the 12px line "This machine has not seen your
+latest change." (`KEYRING_BEHIND`, the ADR's words, muted, polite) until it has, and a start sent meanwhile
+waits with the footer's second line "Waits until Laser PC has seen your latest change" (`start_waits(connector)`,
+muted) **(Proposal D14: the 5 s keep a normal catch-up silent)**. Emergency stop, Stop, Pause and status reads
+never wait (criterion 75).
+
+### 22.11 Update the connector, machine offline, cloud room deleted (criteria 83, 84, 87)
+
+**Update the connector** (criterion 83): link line and footer state line "Update the connector: Laser PC runs
+0.4.2, this app needs 0.5.0 or newer." (`update_connector(connector, has, needs)`; the next step is the
+words, there is no button: no remote update, criterion 83); Stop, Pause and status work, Send job and Start
+greyed (22.6) **(Proposal D15: Pause stays too, because it holds a running job; the spec names only status and
+stop)**.
+
+**Machine offline** (criterion 84): row "Offline"; footer 22.6; a Send job... or Start that races the state
+reads "Machine offline" in the second line (alert): nothing was queued, nothing waits in the cloud. When the
+connector returns: the row's path word, no notice.
+
+**Cloud room deleted** (criterion 87): the operator removed the machine room. Every device of the group:
+row "Deleted on the server"; footer `room_deleted(connector)`: "Laser PC was deleted on the server. Enrol it
+again to reach it through the cloud." (the next step is in the words, as 7.5's "Deleted on the server"); the
+Connector pick's entry shows the same detail. An owner's row body gets **Remove** (in row 2a's state too, 22.8; `Trash2`, the armed delete
+of the Machines tab, name "Remove Laser PC from your devices"), which takes the entry out of the devices list
+on every device; a bound machine falls back to "Connector: by address". The connector itself reports "cloud
+room deleted" and goes on on its LAN listener (22.12); a running job goes on (S2).
+
+### 22.12 The connector's console and `curvyoctl` (criteria 67, 77, 87, 89, 124 a)
+
+Plain lines, no colour codes, one fact per line, a failure names the next step (0064 §11, 4.2). The words
+live in `curvyo-connector-server` and `curvyo-connector-ctl/src/texts.rs`, not in `curvyo-ui-core`.
+
+**`curvyoctl enrol [<connector>] --cloud <url> [--replace]`** (D16, decided: the flag is `--cloud`, the app's
+word; ADR 0071's amendment of 2026-12-23 renamed `--relay`). Usage sentence: "Enrol the connector in your Curvyo cloud;
+a device of yours enters the code." A run:
+
+```text
+Enrolling Laser PC in cloud.example.org
+Code:        K7QM-4XTR, valid for 5 minutes
+Waiting for one of your devices to enter the code
+Device:      Marc's laptop
+Its key:     A7KQ 3MZT 9XWD 4PLR
+Check words: maple otter fjord lamp
+Waiting for Pair on Marc's laptop
+Enrolled in cloud.example.org, owner Marc Luehr
+```
+
+The last line without accounts: "Enrolled in cloud.example.org". Exit 0. Failures (exit 1; the code is spent):
+"The code expired. Nothing was enrolled.", "Too many wrong tries. The code no longer works.", "Words differ on
+Marc's laptop. Nothing was enrolled.", "Lost the connection to cloud.example.org. Nothing was enrolled.",
+"Laser PC refused: a job is running" (exit 1, the existing `refused` form, S5); an address that is not
+`https` or loopback: ADR 7xv5's fixed text, exit 2. Already enrolled without `--replace`: "Laser PC is
+enrolled in cloud.example.org, owner Marc Luehr. Enrol with --replace to move it; that binding ends." (exit 2)
+(decided, `adrs.md` §d.7 A8: a second `enrol` is refused, `--replace` is the explicit move, `reset` still wipes
+everything; ADR 0071 amendment 2026-12-23). Ctrl-C while
+waiting: "Stopped. Nothing was enrolled."
+
+**`curvyoctl status`** gains two rows after Connector (criterion 89), each absent when the connector is in no
+cloud:
+
+```text
+Cloud:      cloud.example.org, online since 2026-12-23 09:14 UTC
+Owner:      Marc Luehr
+```
+
+Cloud's other values: "cloud.example.org, link lost, trying again", "cloud.example.org, owner disabled",
+"cloud.example.org, room deleted: local network only", "cloud.example.org must be updated for machines: local
+network only" (the cloud speaks a relay protocol below 6; connector state `cloud-too-old`). Owner is absent without accounts. "Cloud only: no listening port" as a row "Local network: off" when
+"cloud only" is set (criterion 68).
+
+**`curvyoctl rotate [<connector>] --confirm <connector name>`** (the `reset` confirm form; Proposal D17):
+"Rotate the connector's key and tokens; apps paired on the local network pair again." Output:
+
+```text
+Rotated the credentials of Laser PC
+New LAN key:     3F2A 9C10 77B4 E2D1 0A5C 61F8 9B3E 4D27
+New cloud key:   N4VC 8RTE 2KQM 7WXA (when an owner's Curvyo app next connects)
+Must pair again: Laptop (owner), Workshop PC (member)
+A running job goes on.
+```
+
+"New LAN key" is the TLS key in `0064`'s hex form (what a LAN pairing pins); "New cloud key" the connector's
+next cloud identity in 0096's form (`Rotated.identity_next`), which takes effect when an owner's app completes
+the cloud half (`adrs.md` §d.2.9; the parenthesis only while that waits; the line is absent without an
+enrolment). The job line only while a job runs. This computer's own pairing is renewed by the answer and it
+is not listed (`Rotated.unpaired`, `adrs.md` §d.7 A5).
+
+**`curvyoctl log verify [<connector>]`**:
+
+```text
+admin.log: 1,204 lines, chain intact (lines 1 to 12 before chaining)
+jobs.log:  311 lines, chain broken at line 207: changed, removed or inserted
+```
+
+Exit 0 when both are intact, 1 otherwise; the line numbers are the file's. Reading is allowed during a job.
+
+**The connector's console** (service journal; foreground terminal the same), in addition to `0064` §11 and
+the start banner ("Configured: Laser PC, belongs to <LAN owner label>"):
+
+| When | Line |
+|---|---|
+| start, enrolled | "Cloud: cloud.example.org, owner Marc Luehr" (without accounts: "Cloud: cloud.example.org") |
+| link up | "Cloud: online" |
+| link down | "Cloud: link lost; trying again" (once per loss, not per retry) |
+| link back | "Cloud: online again after 2 min 14 s" |
+| enrolled now | "Cloud: enrolled by Marc's laptop, owner Marc Luehr" |
+| moved | "Cloud: enrolled by Ben's laptop, owner Ben Weber; the binding to Marc Luehr ended" (the old room was told, 22.8) |
+| owner disabled (76) | "Cloud: owner disabled on cloud.example.org; the local network still works" |
+| room deleted (87) | "Cloud: room deleted on cloud.example.org; local network only" |
+| the cloud speaks a relay protocol below 6 (J3, state `cloud-too-old`) | "Cloud: cloud.example.org must be updated for machines; local network only" |
+| "cloud only" (68) | "Cloud only: no listening port" in place of "Listening on ..." |
+| channel refused or failed (81) | in `admin.log` only, with time, source and reason; nothing on the console per attempt |
+| first signal with a job (124 a, the spec's words) | "Exit requested: finishing Lid.gcode first; send the signal again to stop it now" |
+| a new job refused meanwhile | "Refused Box.gcode: the connector exits after this job" |
+| the job ended, exit | "Lid.gcode completed; exiting" (or its end word, 22.6) |
+| second signal (124 b) | "Stopping Lid.gcode at line 1,204 for the exit" then "Lid.gcode interrupted at line 1,204; exiting" |
+| start after SIGKILL or power loss (124 d) | "Lid.gcode was interrupted near line 1,204; it does not start by itself" |
+
+The app shows the connector's refusal "The connector exits after this job" as 22.6's state.
+
+### 22.13 Keyboard, focus, screen reader; components
+
+| Control | Keys and focus | Name, role, announcement |
+|---|---|---|
+| Enrol | Enter or Space opens the form, focus to Code | button "Enrol a connector"; absent for a member |
+| Code, Connect | Enter connects; Escape closes, focus to Enrol | field "Code"; Connect greyed until 8 characters |
+| Compare | focus on the group; Tab to Pair, Words differ; Escape = Words differ | group "Enrol Laser PC. Check words: maple, otter, fjord, lamp."; failures assertive once |
+| Done | focus to the new row's header (or the bound machine's Test connection) | no announcement beyond the row |
+| Connectors row | as a machine row: Enter or Space toggles, Right opens, Left closes | "Laser PC, connector, through the cloud, idle" (`connector_row_name`) |
+| New machine | Enter or Space; focus to the new machine's Name field in rename | "New machine on Laser PC" |
+| Connector pick | the `InlinePickList` keys (Up, Down, Home, End, Enter, Escape) | "Connector of Ortur LM3"; rows named "Laser PC, through the cloud" |
+| Rotate credentials | armed: Enter or Space twice; Escape disarms; focus stays | name changes to the armed name while armed (`0064` Forget's pattern) |
+| Log warning OK | Enter or Space; focus to the row header | block `role="alert"` once |
+| Start (armed through the cloud) | second press within 4 s; Escape disarms | armed description `START_WARNING`, polite once |
+| Greyed job buttons | keep the Tab stop and roving focus (`0064` §3) | cause as tooltip line 2 and `aria-description` |
+
+Focus never moves on a link change, a reconnect, a state change or a warning that answers no press. Hit
+targets 28px (36 coarse), rows 40px (44 coarse). Nothing colour-only: every state is a word; failures carry
+`CircleAlert`. Reduced motion: only `LoaderCircle` turns (as built). Both themes: existing tokens only.
+
+**Components reused:** List row, the machine row's chevron and open state, the trust block `dl`, the `0064`
+Code field, 0096's check-word grid, Inline form box, `InlinePickList`, `SymbolButton`, the Armed action
+(`useArm`, its accent exception), the Notice look, the Machine controls footer. **New:** none as a component;
+the hooks `useConnectors` (the group's machine rooms and their link states) and `useCloudChannel` (Proposal
+names). **New glyphs:** `Server` (already used in the Jog tab), `RotateCcwKey`. Into `docs/design-system.md`
+when built: a row "Connectors section (`yccg` d)", the Connector pick and the Path row in "Connector group
+(`0064`)", the path word and the link-state greying in "Machine controls (Operations tab)", Start through the
+cloud in the Armed action's accent exception; the safety rules are in "Interaction conventions" now (A started
+job completes).
+
+### 22.14 Text names
+
+`curvyo-ui-core::connector_enrol_text` (new):
+
+| Name | Text | Where |
+|---|---|---|
+| `ENROL_BUTTON`, `ENROL_NAME` | Enrol / Enrol a connector | Connectors heading button |
+| `CONNECT`, `CONNECTING` | Connect / Connecting... | form |
+| `enrol_heading(connector)` | Enrol Laser PC | compare |
+| `WORDS_MATCH_CTL` | They must match in curvyoctl. | compare |
+| `enrol_sees(connector)` | The cloud sees when Laser PC is online and how much it receives, never a job. | compare |
+| `enrolling(connector)` | Enrolling Laser PC... | step 3 |
+| `ENROL_STOPPED`, `ENROL_LOST` | Enrolment stopped. The code no longer works. / Lost the connection. Nothing was enrolled. | alerts |
+| `could_not_enrol(cause)` | Could not enrol: <cause>. | alert |
+
+`curvyo-ui-core::connector_cloud_text` (new):
+
+| Name | Text | Where |
+|---|---|---|
+| `CONNECTORS_HEADING` | Connectors | Machines tab |
+| `PATH_CLOUD`, `PATH_LAN` | Through the cloud / On the local network | path word, Path row, line 2 |
+| `NOT_VERIFIED`, `NOT_VERIFIED_WORD` | The connection to this machine could not be verified. / Not verified | link line, state line / row, cause |
+| `MACHINE_OFFLINE`, `OFFLINE_WORD` | Machine offline / Offline | state line, refusal / row |
+| `CONNECTION_LOST` | Connection lost | reused from `0064` (TypeScript today, moves here) |
+| `owner_disabled(connector)`, `OWNER_DISABLED_WORD` | Owner disabled: Laser PC takes no start through the cloud. / Owner disabled | state line / row, cause |
+| `room_deleted(connector)` | Laser PC was deleted on the server. Enrol it again to reach it through the cloud. | state line |
+| `update_connector(connector, has, needs)`, `UPDATE_WORD` | Update the connector: Laser PC runs 0.4.2, this app needs 0.5.0 or newer. / Update the connector | link line, state line / row, cause |
+| `REMOVED_WORD` | Removed from your devices | cause |
+| `ENROLLED_ELSEWHERE_WORD`, `enrolled_elsewhere(connector)` | Enrolled elsewhere / Laser PC was enrolled by another owner. It takes no jobs from your devices now. | row 2a, cause / state line |
+| `CLOUD_TOO_OLD` | This cloud must be updated for machines | Enrol cause (22.4) |
+| `EXITS_AFTER_JOB` | The connector exits after this job | cause, second line |
+| `START_WARNING` | If the connection drops, Curvyo cannot stop this job from here. Start only when someone can stop it at the machine. | armed Start |
+| `stop_not_sent(connector)` | Stop did not reach Laser PC: it cannot be reached. | second line (also "Pause did not reach ...") |
+| `not_received(percent)` | Not received completely (50 %) | refusal |
+| `job_end_text(end)`, `stopped_by(line, client)`, `interrupted_stopped(line)`, `interrupted_unclean(line)` | 22.6's table | state line |
+| `machine_state_text(state)` | Idle / Running 42 % / ... | row line 2 |
+| `connector_row_name(...)`, `connector_pick_label(...)` | Laser PC, connector, through the cloud, idle / Connector: Laser PC | names |
+| `ROTATE`, `ROTATE_ARMED`, `must_pair_again(names)` | Rotate credentials / ... a running job goes on. / Must pair again: Laptop, Workshop PC | Connectors body |
+| `log_changed(connector, which, seen_at)` | Laser PC's admin log changed: ... curvyoctl log verify. | warning |
+| `KEYRING_BEHIND`, `start_waits(connector)` | This machine has not seen your latest change. / Waits until Laser PC has seen your latest change | body, second line |
+| `refused_job_running(connector)` | Laser PC refused: a job is running. | enrol form; S5 |
+
+Reused: `BROWSER_OTHER_TAB`, 0096's "This device was removed from your devices.", the `0064`, `0127`, `0128`,
+`0132` and `0134` words (TypeScript in `connectorText.ts` today; they move into `connector_cloud_text` only where
+this slice formats them with a name or a number). Tests: every sentence naming a button contains its constant;
+`job_end_text` is exhaustive over the end reasons and contains none of the words cloud, app, token, log, account.
+
+### 22.15 Cannot be designed as written: answered (architect, 2026-12-23)
+
+The questions these notes put to the architect and the product owner, with the answers of the reconciliation
+(`adrs.md` §d.7, where each is worked out; the notes above are corrected to them).
+
+| Item | Question | Answer |
+|---|---|---|
+| A1 binding | how a machine profile names a cloud connector, and how the app knows a LAN-paired and an enrolled connector are the same | the group's devices-list entry of the connector lists the bound profiles (`profiles`); the machine record's `lan_spki_sha256` equals the LAN pairing's pinned key hash (22.5) |
+| A2 end reason | `Status` carries the end of 22.6's table | `Status.stopped_by` for a stop, the job list's `interrupt_cause` (`stop`, `signal`, `unclean`) beside `interrupted_at`; the rest as built |
+| A3 fingerprint at enrolment | the identity or the TLS key | the identities, 0096's 16-character form, both ways; "Key" of a cloud-bound machine the same |
+| A4 moved owner | can the old group learn that the connector left | yes, when the old cloud is reachable: the connector removes itself from the old room's keyring; row 2a "Enrolled elsewhere" (22.4, 22.8); else "Offline" |
+| A5 rotation | who gets new credentials; where "must pair again" comes from | a LAN caller (app or `curvyoctl`) is renewed; a caller through the cloud needs no token; the names are `Rotated.unpaired` |
+| A6 exit flag | `Status` says "exits after this job" | yes, `Status.exit_after_job` |
+| A7 who enrols | owner only | yes: the connector refuses `Enrol` from a member; the app shows Enrol only to a device-group admin (22.3) |
+| A8 a second enrolment | `reset` (ADR 0071) or a fresh enrolment (m3wr) | refused without `--replace`; `--replace` moves it (22.12); ADR 0071 amended |
+| A9 the flag word | `--cloud` or `--relay` | `--cloud` (D16 decided) |
+| A10 Stop in the removal | J5's removal dialog | not offered (D11 accepted; J5's sentence withdrawn) |
+| A11 member start through the cloud | ADR 0070 decision 2 or `0128` | ADR 0071 decision 7 (Frages 244 A, 245 A): waits for an owner's confirm, `0128`'s words |
+| P1 criterion 82 | "link lost" | reworded "Connection lost" in the spec |
+| P2 criterion 69 "listed with their online state" | in the Connectors section and the Connector pick | as 22.4 (a reading, no change of the criterion) |
+| P3 criterion 83 | Pause works too (D15) | yes; criterion 83 names it |
+
+### 22.16 For the customer, through the lead: Frage 1tx9 (CLOUD-START-WARN)
+
+Defined in `specification.md`, "Open questions" (options A, B, C; recommendation and default A). These notes are
+designed for A (22.6).
+
+### 22.17 Proposals (vetoable at the demo) and open UX questions
+
+D1 Stop and Pause stay enabled while the connection is lost or being made, greyed only when no path can carry
+them (S1). D2 Enrol only for an owner, absent for a member. D3 LAN-only connectors are not in the Connectors
+section. D4 New machine on a connector row. D5 no "forget connector". D6 the Connector pick row only with a
+group on a cloud. D7 "Offline" never while a job was last known running. D8 the start warning as an armed
+accent Start. D9 "Stopped at line n by <client>". D10 no automatic retry for 60 s after a failed
+verification. D11 no Stop in the device removal. D12 "Must pair again" stays for the session. D13 the log
+warning for owners only, with OK. D14 the keyring line only after 5 s. D15 Pause works with an old connector.
+D16 `--cloud`. D17 `rotate --confirm <name>`. D18 the Connectors section after the machine list. D19 the
+path word in the footer heading row, not in the state line. D20 the enrol form under the Connectors heading
+and from the pick. D21 the "Connector" label in a cloud-bound trust block. D22 Remove only in "Deleted on the
+server". D23 "Not received completely (50 %)". D24 console link lines once per change. Settled by the architect on 2026-12-23 (`adrs.md` §d.7), no longer
+vetoable here: D7 (now criterion 84's text), D11 (ADR m3wr J5's sentence withdrawn), D16 (ADR 0071 amendment).
+New with the reconciliation: row 2a "Enrolled elsewhere" (22.4) and the Enrol cause "This cloud must be updated
+for machines" (Proposals, vetoable at the demo).
+
+- **CONN-CLOUD-PLACE:** the Connectors section in the Machines tab (22.4) / a Connectors block in the Share
+  tab's My devices. Default: the Machines tab (the connector is a machine's way, and the footer that drives
+  it is the Operations tab's).
+- **CONN-CLOUD-PATH-WORD:** the path in the footer heading row (22.6) / in the state line. Default: heading
+  row (the state line holds the job).
+- **CONN-CLOUD-ROTATE:** armed action (22.9) / Inline confirm with a sentence. Default: armed (the Armed
+  action rule of the panel; the armed name carries the consequence).
+
+### 22.18 Review checklist (d)
+
+1. No cloud or no group: no Connectors section, no Connector pick, no path word, no console Cloud line, the
+   connector and the app as today (criterion 90).
+2. Enrol: `curvyoctl enrol` prints the code (5 minutes); Enrol in the Connectors heading (owner only); the
+   code field greys Connect until 8 characters; compare shows name, key, the four words identical to
+   `curvyoctl`, both sentences; focus on the group, never Pair; Pair enrols, Words differ stops on both sides;
+   every failure word for word; no notice; the new row open, focus on its header.
+3. Browser on another network: the row "Through the cloud · Idle"; New machine; the Connector pick; send a
+   job, see progress and the result as from the desktop; the job log names the browser (criterion 93).
+4. Path: a desktop with a LAN pairing shows "On the local network"; pull its LAN cable: "Through the cloud"
+   at once on the row, the Path row and the footer (criterion 92).
+5. Link loss during a job (cable pulled at the client, then at the connector): "Connection lost", bar and
+   counts held, elapsed stopped, Stop and Pause enabled; Stop pressed: "Stop did not reach ..." after 10 s or
+   the stop arrives; return: true state in one frame, announced once (criteria 82, 117).
+6. Offline: the computer switched off with no job: "Offline", Send job greyed "Machine offline", a racing
+   send refused; never "Offline" while a job was last running.
+7. Start warning (Frage 1tx9 A): first cloud start arms with the sentence; second press starts; later starts
+   at once; the LAN path never arms.
+8. Refusals: the transfer cut at 50 percent: "Not received completely (50 %)", one byte changed: "Hash
+   mismatch" or the not-verified sentence; nothing reached the virtual GRBL; Start greyed (criterion 113).
+9. Not verified (key swap, replay, reorder, drop): the sentence in link line and footer, "Not verified" on
+   the row, every job button greyed with it, no retry for 60 s, Test retries (criterion 71).
+10. Member: no Enrol, no Rotate, no log OK; start waits for an owner with `0128`'s words (criterion 73).
+11. Removal: the removed device's alert and "Removed" greying; the owner's device sees the job run on; no stop
+    in the removal (criterion 74).
+12. Owner disabled, room deleted, update the connector: each word, each greying, Stop and Pause per S1, LAN
+    still working where paired (criteria 76, 83, 87).
+13. Rotate credentials mid-job: armed name says the job goes on; the new key; "Must pair again" names; the job
+    stream unchanged (criteria 80, 114).
+14. Log changed (a line edited on the host): the warning on the owner's device, OK stores the head; `curvyoctl
+    log verify` reports the line (criterion 81).
+15. Keyring behind (withholding test relay): the line only after 5 s, a start waits with its words, Stop
+    never waits (criterion 75).
+16. End words: each reason of 22.6's table from the virtual GRBL; none names the cloud, the app or a token
+    (criterion 119).
+17. Exit: first SIGTERM mid-job: the console line, Send job greyed "The connector exits after this job",
+    Pause, Resume, Stop work from the browser; the job completes and the connector exits; second signal: the
+    interrupted line and the end word (criterion 124).
+18. `curvyoctl status`, `rotate`, `log verify`, `enrol --replace` word for word (criterion 89).
+19. Keyboard-only run of every step; screen reader names and the one announcement per state; coarse targets;
+    244px with long names; both themes.
+
+## 23. e: operations
+
+Authority: `specification.md` criteria 87 (the operator's half), 96 to 102, 104 to 108; ADR rz9m (backup,
+metrics, image), ADR 1zr0 (the admin socket); 7.6 (`admin rooms`, `admin delete-room`), 14.7 and 15.11
+(operator text style), 15.7 and 15.8 (the admin view and its room table). Slice e has almost no app surface:
+**the admin view gains one column, the admin command one column and one sentence; everything else is
+operator text** (one fact per line, the next step in every error, no names or content, 4.2). Nothing else is
+added to the app **(Proposal E1)**. Operator texts live in `curvyo-sync-server`, not in `curvyo-ui-core`.
+
+### 23.1 A connector's room for the operator and the admin (criterion 87)
+
+**`curvyo-sync-server admin rooms`** (7.6) gains a column at the right:
+
+```text
+ROOM                              SIZE     RECORDS  DEVICES  LAST ACTIVITY     CONNECTOR
+3fa9c2d1e07b4a55c0de11aa98b2f310  412 MB    18204        3   2026-12-09 14:02
+7be01c44a2d95e3f810c6a7d22e9b041   12 KB       38        3   2026-12-23 09:14  online since 2026-12-23 09:14
+c40d9a17e6b2f58d3a1e09c7b4f62d85    9 KB       21        2   2026-12-20 18:40  offline
+```
+
+CONNECTOR is empty for a room that is not a connector's, "online since <UTC time>" while the connector's
+connection is admitted, "offline" otherwise; it is the only thing said about a connector (no name, no
+machine, no job, criterion 87's "cannot start, stop or read a job"). How the server knows a room is a
+connector's (23.5 A1, answered): the room is linked with the kind `machine` (clouds with accounts, stored)
+or the connector's connection sent the frame `Serving` since the server started (memory); "online since" is
+that connection's admission time. On a cloud without accounts a connector's room is blank after a server
+restart until its connector reconnects (within a minute).
+
+**`admin delete-room <id> --confirm <id>`** on a connector's room answers, in place of 7.6's last sentence:
+"Deleted room <id> (12 KB). Its connector falls back to its local network; a running job goes on."
+(the consequence, S2 of 22.2). Nothing else changes in the command; the connector reports "cloud room
+deleted" (22.12) and the group's devices show "Deleted on the server" (22.11).
+
+**The admin view** (15.7, 15.8): the room table of Disable and Delete gains the column **Connector**
+("Online since 09:14", "Offline" or "-", the same source), after Online, because disabling an owner ends
+remote starts on that connector (criterion 76) and the admin should see it before confirming. 15.8's
+sentence "The view never says workspace, machine or device" becomes "never says workspace or device; it
+says connector only where the server knows it" **(Proposal E2)**. The admin view gets **no** room list
+and **no** Delete room of its own: criteria 13 and 87 give removal to the operator (Frage tssy, defined in
+`specification.md`, default A).
+
+### 23.2 Operator texts of slice e (criteria 96, 101, 102, 105)
+
+| Command or moment | Lines |
+|---|---|
+| `curvyo-sync-server healthcheck` (96; the image's health check) | exit 0 and "ok: serving on 127.0.0.1:8787, data directory format 4"; exit 1 and "not ready: <cause>" ("the data directory is not open yet", "no answer on 127.0.0.1:8787 in 2 s") |
+| `admin backup <directory>` (101) | "Backing up 20 rooms (1.4 GB) to /backup/2026-12-23 while serving" then "Backup written: 20 rooms, 1.4 GB, consistent at 2026-12-23 14:02:11 UTC"; failures "Could not write /backup/2026-12-23: <cause>. The data directory is unchanged." and "/backup/2026-12-23 is not empty. Choose an empty directory." |
+| starting on a restored copy (101) | the usual start lines; nothing says "restored" (a restore is a copy of the directory, ADR rz9m) |
+| start after SIGKILL (102) | only when the start cut torn tails: "Cut unfinished writes in 2 rooms; they were never acknowledged." (no room id); otherwise the usual start lines, because the server cannot tell an unclean stop from a clean one (`adrs.md` §e.7, 23.5 A3) |
+| shutdown signal (105) | "Stopping: closing 12 connections" then "Stopped: everything stored" within 10 s; a second signal: "Stopping now" |
+
+Each line is one fact; none names a room id with content, an account with a room, or a device. The metrics
+names (98) are the architect's fixed word list (rz9m decision 5); there is no UI for them.
+
+### 23.3 The guides' words (criteria 95, 106)
+
+The connector guide and the operations guide use the app's and the console's words exactly, so a maker who
+reads one finds it in the other: "Enrol", "Connectors", "Through the cloud", "On the local network",
+"Rotate credentials", "Must pair again", "Update the connector", "Machine offline", "Deleted on the server",
+"Owner disabled", "The connection to this machine could not be verified.", "cloud only", `curvyoctl enrol`,
+`rotate`, `log verify`, and the console lines of 22.12 and 23.2 verbatim. No screenshot of a state text (the
+text is the source; a test greps the guides for the constants of 22.14) **(Proposal E3)**.
+
+### 23.4 For the customer, through the lead: Frage tssy (CLOUD-ADMIN-ROOM)
+
+Defined in `specification.md`, "Open questions" (options A and B; recommendation and default A: operator only).
+These notes are designed for A (23.1).
+
+### 23.5 For the architect: answered (2026-12-23)
+
+| Item | Question | Answer (`adrs.md` §d.7) |
+|---|---|---|
+| A1 a connector's room | how the server tells a connector's room from a workspace; does the security document's sentence change | by the link kind `machine` (stored) or the connector's `Serving` frame (memory); the security document's "cannot tell a machine room from a workspace" is replaced by the exact sentence in `adrs.md` §d.5 §6 (23.1) |
+| A2 backup command | name and output | `curvyo-sync-server admin backup <empty directory>`, 23.2's words |
+| A3 the unclean start | does the start report dropped records | only cut torn tails, by rooms, in one line (23.2); no clean-stop marker exists |
+
+### 23.6 Review checklist (e)
+
+1. `admin rooms` with an online and an offline connector and a workspace room: the column word for word,
+   empty for the workspace.
+2. `admin delete-room` on a connector's room: the sentence; the connector's console line; the devices show
+   "Deleted on the server"; a running job goes on.
+3. The admin view's Disable confirm for an account with a connector: the Connector column; no other change.
+4. Health check, backup (while 5 devices write), the restored start, the start after SIGKILL and the shutdown:
+   each line word for word, no name or id with content in any (criterion 99's marker grep).
+5. The guides: every word of 23.3 present and spelled as the UI spells it.

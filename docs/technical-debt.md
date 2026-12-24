@@ -3742,7 +3742,7 @@ memory (`useWorkspaceSync` and `useDevices`) and grey the three controls through
 
 `GET /api/me` and `POST /api/ticket` with any cookie reach the accounts task, whose inbox holds 1,024 messages; a flood from one
 source keeps it full, so sign-ins and ticket requests answer 503 `busy` while it lasts (the relay and the devices of a linked group
-do not wait on it). Today the operator rate-limits `/api` at the reverse proxy (`docs/guides/sync-server.md`, "Busy cloud"). Fix: a
+do not wait on it). Today the operator rate-limits `/api` at the reverse proxy (`docs/guides/cloud-accounts.md`, "Busy cloud"). Fix: a
 per-source budget in `curvyo-sync-server` for the routes that reach the task, like the relay's limits against strangers.
 
 ## Sign out everywhere does not close the account's ticketed relay connections
@@ -4516,3 +4516,74 @@ direction word is gone: the closing round reads the word through the page's orig
   - Next step: a `refactorer` chore moves `list.rs`'s waiting-transfer functions (`submit_waiting` to `abandon`) into
     `list_transfer.rs`, and the `continue-job` words of `admin_log.rs` (`confirmed_words`, `mm`) into
     `admin_log/continue_words.rs`.
+
+## `snow` leaves the Noise handshake state in memory (`yccg-cloud` stage d2a, 2026-12-23)
+
+`snow` 0.10.3 (C15) has no `Drop` impl and does not use `zeroize`. `curvyo-crypto-core/src/noise/`
+wraps the boxed X25519 and ChaCha20-Poly1305 holders so their keys are overwritten on drop, and
+`sha2`'s `zeroize` feature wipes the hash states, but the handshake's chaining key, hash and cipher
+key copy (`SymmetricStateData`) and the stack copies inside `snow` stay in freed memory until reused.
+A reader of the process memory at that moment already holds the live transport keys, so the gap is
+narrow; security document §9.
+
+**Resolution:** propose `Drop` with `zeroize` for `SymmetricState`, `CipherState` and the stack
+buffers upstream (snow), and drop the wrappers once a release does it.
+
+## d1: what the hardened LAN connector leaves (`yccg-cloud` stage d1, 2026-12-23)
+
+Resolved in stages d2 and d3 (pruned 2026-12-24, architect review N8): the app stores a renewed
+token (`curvyo-app/src/connector_token.rs`), Rotate credentials and the log-heads check are in the
+app (`curvyo-app/src/connector_rotate.rs`, `frontend/src/lib/connectorLogHeads.ts`), the end
+reasons are logged (`curvyo-connector-core/tests/end_reasons_yccg_d1.rs`), and the LAN matrix is
+`curvyo-connector-io/tests/job_completes.rs`. Left:
+- **The 10 s cut of an unauthenticated connection** is tested in `slots.rs` units only, not over a
+  socket (it would be a 10 s test, nightly).
+
+## d: what the cloud connector leaves (security document §9) (`yccg-cloud` slice d, architect review 1, 2026-12-24)
+
+- **Rotation's cloud half waits for an owner device.** Rotate credentials started on the LAN or
+  with `curvyoctl rotate` changes the cloud identity only when an owner's app next opens a channel
+  (adrs.md §d.2.9); until then the old identity stays a member of the machine room.
+  **Resolution:** none planned; `curvyoctl rotate` says so.
+- **A withholding cloud with a stolen owner device** keeps a removed member's channel while no
+  honest owner device connects (adrs.md §d.2.7, ADR m3wr decision 5). **Resolution:** inherent to a
+  connector that learns removals only from its room; an owner device on the LAN ends it.
+- **Tokens expire by the host's clock** (a clock set ahead expires them early, one behind the issue
+  date extends them; adrs.md §d.2.9). **Resolution:** the guide's clock note; no fix planned.
+- **A channel peer's device name is self-declared** (`Hello.client_name`); the fingerprint group is
+  not. **Resolution:** none; the fingerprint is the check.
+- **A removed device's LAN pairing ends only when it sent `Auth.member`** (adrs.md §d.2.6).
+  **Resolution:** Rotate credentials ends every pairing.
+- **`enrol --replace` with the old cloud unreachable** leaves the old group's row "Offline", not
+  "Enrolled elsewhere". **Resolution:** none planned.
+- **`curvyo-connector-io/src/session.rs` holds the accept path** (architect review 2 S2): the module
+  is 742 lines (717 on `main`); the connection loop and its dispatch (`run`, `on_text`, `on_core`,
+  `on_logged_in`, about 95 lines, over §5's 60) stay together on purpose, but the accept path
+  (`not_found`, `accept_path`, `serve`, `serve_in`) is a responsibility of its own.
+  **Resolution:** move the accept path to `session/accept.rs` and split `on_logged_in` by message
+  kind, a behaviour-preserving move.
+- **A machine room enrolled before the account link stays unlinked** (UX review S1): only the
+  enrolling device links the room to its account (`Link{machine}` on the founding connection,
+  since 2026-12-24); a room enrolled earlier, or by a device that was not signed in, shows no
+  "Belongs to", no "Owner disabled" and no admin Connector column until it is enrolled again.
+  **Resolution:** an owner's later session sends its ticket and the same `Link{machine}` (the
+  relay answers `done` without a write when linked).
+- **The footer's end words and the Job list rows of a cloud job** (UX review S6): "Stopped at line
+  9" lacks "by curvyoctl on Laser PC" (`stopped_by(line, client)` from `Status.stopped_by` is not
+  wired into `connectorText.ts`), and the Job list row reads "Interrupted at line 1" for jobs
+  stopped later instead of the entry's `interrupted_at`. **Resolution:** wire both, with a test
+  per end word of ux-notes 22.6.
+- **Jog stays pressable while a job runs and while the connection is lost** (UX review S5): as
+  `0118` built it, opening the Jog tab moves nothing, so the button is never greyed; the pad's
+  steps are refused by the connector during a job. **Resolution:** none planned unless the UX
+  review asks for the greyed look again.
+- **A device with no stored heads accepts an older member list once.** A device with no stored
+  heads for the machine room (first connection on this device or browser, cleared or private
+  storage) checks only the pinned genesis until its first verified channel, so a hostile cloud can
+  serve it any older member list of the room, for example one from before a rotation (security
+  document §9, architect review 2 M1). **Resolution:** carry the heads in the sealed devices list
+  next to the genesis pin, so every group device starts from the newest heads any of them accepted.
+- **Whoever holds the enrolment code first enrols the connector** into a room of his choosing within
+  the slot's 5 minutes; the connector shows the words but does not wait for its owner's
+  confirmation (`curvyo-connector-io/src/cloud/enrol.rs`). **Resolution:** a confirmation on the
+  connector side (`curvyoctl` prompt) is a product decision for a later story.

@@ -486,3 +486,23 @@ The customer answered Frage jf5e **A** ("it should announce itself, just then").
     addresses, the journal's claim line, and the fingerprint the app shows in its setup form for
     comparison with the console line.
   - *Who decided.* The customer chose the announcement (jf5e A) over the typed-address default.
+
+## Amendment 2026-12-23: enrolment, rotation and log verification (`specs/yccg-cloud` slice d)
+
+Additive owner calls and answers in `curvyo-connector-core` (protocol unchanged, goldens):
+`Enrol{url, replace}`, `CancelEnrol`, `EnrolCode`, `EnrolCheck`, `Enrolled`, `EnrolFailed`,
+`GetCloud`/`Cloud`, `Rotate`/`Rotated`, `GetLogSince`, `KeyringEntries`, `TokenRenewed`; error codes
+`KeyringBehind`, `TokenExpired`; `Hello.client_name` and `keyring_heads`, `Welcome.keyring_heads`,
+`log_heads`, `rotation_next`, `Peer.member`. `curvyoctl` gains `enrol --cloud <address>
+[--replace]` (the flag named `--relay` in decision 10 becomes `--cloud`), `cloud`, `rotate`, `log
+verify`. `Enrol`, `Reset`, `ApplyConfig`, `Shutdown` and `IssueCode` are refused on a cloud
+channel (LAN or host only); `Enrol` is refused while a job is held, running or paused (decision 8's
+J10 rule). `clients.json` format 3 (`issued`, `next_sha256`, `next_issued`). Details:
+`specs/yccg-cloud/adrs.md`, "Slices d and e, build design (2026-12-23)".
+
+Reconciliation of the same day (`specs/yccg-cloud/adrs.md` §d.7 A8, A11): decision 5's "a second
+`enrol` is refused until `reset`" now reads "until `reset`, or with `enrol --replace`", the
+explicit move to another owner that spec criterion 77 asks for (owner only, refused while a job is
+held, running or paused; it rotates the LAN credentials and leaves the old machine room).
+Decision 7 is the member start rule through the cloud as well: a machine room member's start
+waits for an owner's `Start`, an admin of the machine room is an owner.

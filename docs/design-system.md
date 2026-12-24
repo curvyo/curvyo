@@ -834,6 +834,17 @@ values, not an implementation site, for those four rows.
   unchanged) because their second press keeps or makes instead of losing; timings
   and keys stay as above, a repeated keydown is ignored. Every other armed press,
   Inline delete confirm included, stays `--destructive`.
+- **A started job completes** (customer principle 2026-12-08, R-MFG-013; `specs/yccg-cloud`
+  ux-notes 22.2, draft until slice d is built): every machine UI keeps Stop and Pause in their place
+  in every state; a connection state greys them only when the app knows no path can carry them from
+  this device (the cause as the tooltip's second line), and while a connection is lost or being made
+  a press opens a fresh one and sends. Only Stop (and Pause, which holds) may look like it acts on a
+  running job: removing a device, rotating credentials, disabling an account, unbinding a machine
+  never show a job word or Stop's look, and where one could be taken for it, its armed name says "a
+  running job goes on". While the link is lost the job's state reads "Connection lost", never a
+  guessed state; the first status after the return replaces it in one frame. End words name only
+  what ended the job (its end, a Stop and by whom, the machine, the connector process), never the
+  network, the app, a token or a log. Stop never asks and is never armed.
 - **List row** (2026-10-10, `0020`, `0045`): one row component for the History
   list and the formats list. Fixed height per row type (History 44 px, 32 px for
   the Now row, 24 px for a branch header; formats and Layers 28 px) so a list can be

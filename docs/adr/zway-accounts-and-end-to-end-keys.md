@@ -374,3 +374,17 @@ backup record v1, the backup file v1 and the devices list `format_version` 1 are
   as it is. What a ticketed connection of an old device adds is current (the relay cannot tell its group).
 - Residual: a stolen old-group device acts for the account after Start over until "Delete old cloud space"
   (the person no longer holds an admin key of the old group to remove it). Security document §8.
+
+## Note 2026-12-23 (`yccg-cloud` slice d): the machine link
+
+`Link` gains the kind `machine` (wire value 3, relay protocol 6; **corrected 2026-12-24**, review S7:
+this note first said 2, which is `room` since protocol 4, `frame/codec.rs` `LinkKind::tag`): an admin of a room acting for
+account A links an unlinked room, or turns A's `room` link, into a `machine` link; anything else
+answers `linked-room`. A proven member of a machine-linked room whose owner is enabled is admitted
+acting for that owner without a ticket, after the grace too, so an enrolled connector (which never
+signs in) keeps working on a login-required cloud (criterion 86); no other room kind gets this, so
+b2's rule that collaborators sign in after the grace stands. A disabled owner refuses the room
+`account-disabled` as before. `accounts/links.json` format 2 writes the kind word `machine` (a
+file without one is written as format 1); data directory format 5 (ADR rz9m note 2026-12-23). The
+relay sends the owner's display name (`Owner` frame) only in machine-linked rooms (ADR m3wr note
+2026-12-23).

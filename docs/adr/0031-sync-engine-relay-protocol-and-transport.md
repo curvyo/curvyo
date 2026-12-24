@@ -374,3 +374,13 @@ record of the room brought and that is not in flight. No frame, field, protocol 
   a word.
 - Decision 10: snapshots are per stream tag; a tag's snapshot prunes only that tag's records. The relay still
   never reads a snapshot.
+
+## Note 2026-12-23 (`specs/yccg-cloud` slice d, architect build design)
+
+Relay protocol 6 adds the channel frames (`ChannelOpen`
+`0x1b`, `ChannelMsg` `0x1c`, `ChannelClose` `0x1d`, `ChannelIncoming` `0x97`, `ChannelData`
+`0x98`, `ChannelEnded` `0x99`), `Owner` `0x9a` and the `Link` kind `machine`; no frame of 1 to 5
+changes, clients of 1 to 5 are admitted as before except to machine-linked rooms. The server
+sends a WebSocket ping every 20 s and closes a socket silent for 50 s. Channel bytes are routed in
+memory and never stored, logged or counted per room. Details: `specs/yccg-cloud/adrs.md`,
+"Slices d and e, build design (2026-12-23)".

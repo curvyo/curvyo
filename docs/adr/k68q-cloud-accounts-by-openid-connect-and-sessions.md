@@ -460,6 +460,17 @@ verifier; recorded as the resolution of the debt entry of decision 6.
   (needs `group_claim`); unknown keys refused. `[[admin]]` at most 64, keys `provider` (an `[[oidc]]`
   id) and exactly one of `subject` (1 to 255 characters, no control character) or `group` (needs that
   provider's `group_claim`).
+  - Amendment 2026-12-23 (`yccg-cloud` stage e1 leftovers, **(Proposal)** of the lead; criterion 100
+    wins over "file only"): every key of the n-th entry is also the variable
+    `CURVYO_SYNC_OIDC_<n>_<KEY>` (n 1 to 16) or `CURVYO_SYNC_ADMIN_<n>_<KEY>` (n 1 to 64), `scopes`
+    comma-separated; when the environment names any entry of a table, its entries replace the
+    file's list of that table as a whole; the client secret stays a file path in both forms; the
+    checks and messages are the same (`curvyo-sync-server/src/config_accounts.rs`
+    `RawTables::with_env`). Still no flag. Architect's condition (review of 2026-12-24): a variable
+    that begins `CURVYO_SYNC_OIDC_` or `CURVYO_SYNC_ADMIN_` with an unknown key or a number out of
+    range (or with a leading zero) stops the start like an unknown file key ("unknown setting
+    `<name>`", exit 2; `check_trust_root_variables`), so a typo never drops a provider or an
+    admin without a word.
 - Note 2026-12-14, review fixes of b1 (architect's review and tester's findings): a sign-in start reads the
   provider's discovery document and key set again (one read at a time per provider, shared by the
   starts that arrive meanwhile) so that a provider that is down is answered `unreachable` at once

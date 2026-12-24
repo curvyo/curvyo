@@ -36,7 +36,7 @@ code that carries each fact. Where the code and an ADR disagree, the disagreemen
 | Id | Primitive | Exact parameters | Library | Used for | Status | Pointer |
 |---|---|---|---|---|---|---|
 | C1 | XChaCha20-Poly1305 AEAD | key 32 bytes, nonce 24 bytes, tag 16 bytes appended to the ciphertext | `chacha20poly1305` 0.11, no default features | envelopes (E1), key wraps (E2), pairing seals (E6), backup record (E9), desktop key file (E16) | Built | `curvyo-crypto-core/src/aead.rs` `seal`, `open`; test vector draft-irtf-cfrg-xchacha-03 A.3.1 in the same file; desktop key file `curvyo-storage-io/src/credentials.rs` `read_file`, `write_file` |
-| C2 | X25519 | RFC 7748, clamped scalar; an all-zero shared secret is refused (`BadPublicKey`) | `curve25519-dalek` 5 (`MontgomeryPoint`), not `x25519-dalek` (ADR 0031 decision 13 note) | key wraps (E2); Noise `KK` (Planned) | Built | `curvyo-crypto-core/src/agreement.rs` `public_key`, `shared_secret`; RFC 7748 §5.2 and §6.1 vectors there |
+| C2 | X25519 | RFC 7748, clamped scalar; an all-zero shared secret is refused (`BadPublicKey`) | `curve25519-dalek` 5 (`MontgomeryPoint`), not `x25519-dalek` (ADR 0031 decision 13 note) | key wraps (E2); Noise `KK` (C15, Built in stage d2a) | Built | `curvyo-crypto-core/src/agreement.rs` `public_key`, `shared_secret`; RFC 7748 §5.2 and §6.1 vectors there |
 | C3 | Ed25519 | RFC 8032; verification is `verify_strict` (no malleable signatures, no small-order keys) | `ed25519-dalek` 3 | identity signatures: keyring entries, signed envelopes, relay admission proof, pairing hello, backup writes, backup links (PR b4a), invite claims | Built | `curvyo-crypto-core/src/identity.rs` `IdentityKeys::sign`, `verify` |
 | C4 | HKDF-SHA-256 | RFC 5869; salts and info strings per use in §3 | `hkdf` 0.13, `sha2` 0.11 | wrap key and nonce, invite key, backup keys, pairing keys, check words; recovery code (Built, PR b4a) | Built | `wrap.rs` `derive`; `invite.rs` `InviteKey::from_seed`; `backup.rs` `BackupKeys::derive`; `pair_channel.rs` `PairStart::finish`, `PairChannel::check_words` |
 | C5 | SHA-256 | FIPS 180-4 | `sha2` 0.11 (crypto-core), `ring` 0.17 (connector) | `key_id`, keyring entry hash, identity fingerprint, PRF input, connector token hash, SPKI pin, job text hash; stream tag (`sha2` 0.11 in sync-core; a workspace client derives it for its tagged pushes and snapshots since plan stage 2 of c2/c3; the thumbnail hash of the list's `thumb` register, the first 16 bytes of SHA-256 of the PNG, since plan stage 4, `curvyo-sync-core/src/thumbnail.rs` `thumbnail_hash`) | Built | `curvyo-sync-core/src/stream_tag.rs` `stream_tag`, `thumbnail_tag` (vectors computed with Python `hashlib` in `curvyo-sync-core/tests/frames_tags.rs`); `keys.rs` `EpochKey::key_id`; `keyring/entry.rs`; `identity.rs` `Identity::fingerprint`; `curvyo-connector-io/src/token.rs` `Token::sha256_hex`; `spki.rs` `SpkiHash::of_spki_der`; `curvyo-connector-core/src/assembly.rs` `Assembly::finish` |
@@ -49,7 +49,7 @@ code that carries each fact. Where the code and an ADR disagree, the disagreemen
 | C12 | AES-GCM-256 | WebCrypto `AES-GCM`, key 256 bits non-extractable, IV 12 random bytes per write, tag 128 bits (WebCrypto default), associated data = UTF-8 record name | browser WebCrypto | browser key records (E17) | Built | `frontend/src/lib/deviceKeyStore.ts` `sealRecord`, `openRecord`, `IndexedDbKeyStore.key` |
 | C13 | TLS 1.3 server | `rustls` 0.23 with the `ring` provider, TLS 1.3 only (explicit version list), no client authentication; certificate self-signed ECDSA P-256 with SHA-256; the app checks only that the presented key's SPKI SHA-256 equals the pin (no name, chain or date check) | `rustls`, `rcgen`, `ring` | connector LAN listener | Built | `curvyo-connector-io/src/server_tls.rs` `server_config`; `identity.rs` `create`; `pin_verifier.rs` |
 | C14 | ECDSA P-256 / SHA-256 | the connector's certificate key | `rcgen` (`PKCS_ECDSA_P256_SHA256`) | connector TLS identity | Built | `curvyo-connector-io/src/identity.rs` `create` |
-| C15 | Noise `KK` | `Noise_KK_25519_ChaChaPoly_SHA256`, static keys = the two identities' X25519 keys from the machine room keyring, prologue `"curvyo-connector-channel-v1" ‖ machine room id [16] ‖ relay URL text`; transport messages at most 65,535 bytes | hand-written on C1, C2, `sha2`, `hkdf` | app-to-connector channel through the relay (ADR 0070, ADR m3wr) | **Planned** | ADR 0070 "End to end"; no code |
+| C15 | Noise `KK` | `Noise_KK_25519_ChaChaPoly_SHA256` (`NOISE_PROTOCOL_NAME`), Noise revision 34; the protocol name is 32 bytes, so `h` = the name and `ck` = `h`; static keys = the two identities' X25519 keys (K1 bytes 32..64) from the machine room keyring, never from a relay frame, mixed as the pre-messages `s_i`, `s_r`; prologue `"curvyo-connector-channel-v1"` (27 bytes, `CHANNEL_PROLOGUE_LABEL`) ‖ machine room id [16] ‖ relay URL text (the canonical relay address both sides stored at enrolment, byte for byte, to the end); `-> e, es, ss` and `<- e, ee, se`, each with the payload `0x01` (`CHANNEL_VERSION`) and exactly 49 bytes (`NOISE_HANDSHAKE_LEN`: ephemeral 32, payload 1, tag 16); any other length, tag or payload fails the handshake, and there is no version negotiation, so nothing can be downgraded (a later version is a new label); `Split()`: `c1` initiator (app) to responder (connector), `c2` back; transport messages at most 65,535 bytes (`NOISE_MAX_MESSAGE`), so a plaintext of at most 65,519 (`NOISE_MAX_PLAINTEXT`); no rekey (a channel lives one app session); the counter at `2^64 - 1` fails the channel (unreachable); transport messages are opened strictly in order and any failure fails the transport for good (`Transport::has_failed`; no retry with another nonce): a replayed, reordered, dropped, cut or altered message ends the channel; an all-zero X25519 result (a low-order key) fails the handshake (the wrapper's check, as C2); the entropy is the caller's 32 bytes per side (K20), handed to `snow` as a random source that gives exactly one 32-byte draw and fails any other; replay of message 1 is possible (Noise `KK`'s own property): the responder answers with a fresh ephemeral and the replayer cannot read message 2, so message 1 carries no command and the connector counts a channel as authenticated only at the initiator's first transport message (stage d2b) | `snow` 0.10.3 (Apache-2.0 OR MIT, audited by Trail of Bits; RUSTSEC-2024-0011 fixed since 0.9.5) with `default-features = false` and only `use-chacha20poly1305`, `use-sha2`, `use-curve25519` (no `getrandom`, `std`, `aes-gcm`, `blake2`, `ring`, `p256`, Kyber); its own 25519 (`curve25519-dalek` 5.1), ChaCha20-Poly1305 (`chacha20poly1305` 0.11) and SHA-256 (`sha2` 0.11) | app-to-connector channel through the relay (ADR 0070, ADR m3wr) | **Built (stage d2a)**; used by the channel layer (E11) from stage d2b on | yccg-cloud adrs.md §d.2.2; `curvyo-crypto-core/src/noise/mod.rs` `Prologue::new`, `Initiator::start`, `Initiator::finish`, `Responder::accept`, `Transport::seal`, `Transport::open`; `noise/resolver.rs` `ChannelResolver`, `OneDraw`; the published cacophony vectors of exactly this protocol (`curvyo-crypto-core/tests/fixtures/noise_kk_vectors.json`, copied from snow 0.10.3's `tests/vectors/cacophony.txt`, The Unlicense) byte for byte in `noise/vectors.rs`; the frozen golden of the real prologue and payload `tests/fixtures/noise_kk_channel_v1.bin` and the failures (key swap, another room or URL, replay, reorder, drop, flipped bit, cut, oversize, payload version 2) in `tests/noise_channel.rs` and `noise/handshake_tests.rs` |
 | C16 | OpenID Connect relying party | authorization code flow with PKCE `S256`; ID token signature RS256 (RSASSA-PKCS1-v1_5, SHA-256, RSA modulus at least 2,048 bits) or ES256 (P-256, SHA-256) only, by `set_allowed_algs`; every HMAC, PSS, EdDSA, ES384, ES512 and `none` refused | `openidconnect` 4.1 without default features (RustCrypto `rsa` 0.9 and `p256` 0.14 inside; Frage qe0w B), HTTP through a closure on `ureq` 3 | sign-in to a cloud | **Built (PR b1)** | ADR k68q decision 8; `curvyo-sync-server/src/oidc.rs` (`Ready::authorization_url`, `exchange`, `verifier`), `oidc_http.rs`; a refusal case per check in `tests/acceptance_yccg_b1_tokens.rs` (`the_signature_algorithms`: none, bad RS256 and ES256 signatures, HS256 with the client secret, RS384, PS256, ES384) |
 | C17 | TLS between browser or app and the cloud | not in the server; done by the operator's reverse proxy or ingress; the hop to the server on loopback by default; where the operator binds another address, the hop's encryption is the operator's responsibility (§12.3 X5) | operator's proxy | cloud transport | **Built (a2)**: the server has no TLS code (`curvyo-sync-server/tests/web_socket.rs` `a_tls_handshake_gets_no_tls_answer`); the examples (`docs/guides/proxy-examples/`: nginx, traefik, Caddy, each also in the server's network namespace, and Kubernetes with the TLS sidecar of §12.5) set `ssl_protocols TLSv1.2 TLSv1.3` where the proxy has the setting and keep the hop on loopback; they are linted in the gate (`tests/proxy_examples.rs`) and run against the real proxies only in the nightly workflow `.github/workflows/proxy-examples.yml` (Frage eypw A, answered 2026-12-09; the hop: Frage 4vp1, answered 2026-12-09) | ADR 49wc, ADR 7xv5 |
 
@@ -94,12 +94,13 @@ Every label below is used verbatim as bytes. No two uses share a label.
 | `curvyo-backup-v1` | HKDF salt of the backup keys, PRF input preimage, prefix of the backup record's associated data | C4, C5, C1 | Built | `backup.rs` `CONTEXT` |
 | `wrap`, `id`, `write` | HKDF info strings of the three backup keys | C4 | Built | `backup.rs` `BackupKeys::derive` |
 | `curvyo-backup-write-v1` | prefix of the backup write signature message | C3 | Built | `backup.rs` `WRITE_CONTEXT` |
-| `curvyo-pair-v1` | CPace channel identifier prefix, HKDF info prefix, pairing seal associated data, hello signature prefix | C7, C4, C1, C3 | Built | `pair_channel.rs` `CONTEXT` |
-| ` confirm opener`, ` confirm joiner`, ` seal opener`, ` seal joiner`, ` words key`, ` words`, ` sig` (each with a leading space) | second part of the pairing HKDF info or signature message, after `curvyo-pair-v1` | C4, C3 | Built | `pair_channel.rs` `PairStart::finish`, `check_words`, `signed_message` |
+| `curvyo-pair-v1` | CPace channel identifier prefix, HKDF info prefix, pairing seal associated data, hello signature prefix of a device pairing (`PairContext::Device`) | C7, C4, C1, C3 | Built | `pair_channel.rs` `PAIR_CONTEXT` |
+| `curvyo-enrol-machine-v1` | the same four places for an enrolment of a connector into its machine room (`PairContext::Machine`), so a device pairing's code never completes an enrolment and the other way round | C7, C4, C1, C3 | Built (stage d2c) | `pair_channel.rs` `ENROL_MACHINE_CONTEXT` |
+| ` confirm opener`, ` confirm joiner`, ` seal opener`, ` seal joiner`, ` words key`, ` words`, ` sig` (each with a leading space) | second part of the pairing HKDF info or signature message, after `curvyo-pair-v1` or `curvyo-enrol-machine-v1` | C4, C3 | Built | `pair_channel.rs` `PairStart::finish`, `check_words`, `signed_message` |
 | `CPaceRistretto255`, `CPaceRistretto255_ISK` | CPace `DSI` and ISK prefix | C7 | Built | `pake.rs` `DSI`, `DSI_ISK` |
 | `curvyo-connector-app/0` | SPAKE2 identity A | C8 | Built | `curvyo-connector-io/src/spake.rs` `APP_ID` |
 | `curvyo-connector pair confirm app`, `curvyo-connector pair confirm connector` | HMAC messages | C9 | Built | `spake.rs` `APP_CONFIRM`, `CONNECTOR_CONFIRM` |
-| `curvyo-connector-channel-v1` | Noise prologue prefix | C15 | Planned | ADR 0070 |
+| `curvyo-connector-channel-v1` | Noise prologue prefix | C15 | Built (stage d2a) | `curvyo-crypto-core/src/noise/mod.rs` `CHANNEL_PROLOGUE_LABEL` |
 | `curvyo-stream-tag-v1` | prefix of the stream tag hash | C5 | Built (clients since plan stage 2 of c2/c3) | `curvyo-sync-core/src/stream_tag.rs` `LABEL` |
 | `CVTHUMB1` | the first 8 bytes of a thumbnail blob's plaintext, before the document id (a format mark inside the seal, not a key derivation) | C1 | Built (plan stage 4 of c2/c3) | `curvyo-sync-core/src/thumbnail.rs` `MAGIC` |
 | `curvyo-delete-room-v1` | prefix of the `DeleteRoom` signature message: `"curvyo-delete-room-v1" ‖ room [16] ‖ nonce [32]`, 21 + 16 + 32 = 69 bytes | C3 | Built (PR a4 task Q3) | `curvyo-sync-core/src/relay/delete.rs` `DELETE_TAG`, `delete_room_message` |
@@ -211,9 +212,18 @@ decision 13.
 
 **K14 Connector TLS key.** ECDSA P-256 private key with a self-signed certificate valid 3,650 days
 from one day before creation. Stored in `identity.pem` in the connector's state directory, file
-mode `0600`, directory `0700`; a file readable by others is refused at start. Rotation: none
-(Built); "Rotate credentials" (Planned, ADR m3wr decision 6). Deletion: `--reset` empties the
-state directory. Built: `curvyo-connector-io/src/identity.rs`, `state_dir.rs`.
+mode `0600`, directory `0700`; a file readable by others is refused at start. Rotation:
+"Rotate credentials" (Built in slice d1 for the local network, ADR m3wr decision 6,
+`specs/yccg-cloud` criterion 80 v): an owner's `Rotate` (or `curvyoctl rotate --confirm <name>`)
+makes a new key and certificate, written to a temporary file that is renamed over `identity.pem`
+(`identity.rs` `replace`); the listener's TLS configuration is swapped, so every later connection
+shows the new key, while the caller's own TLS session goes on. Every K17 token is removed but the
+input hooks' (K17), the caller gets a fresh token under its own name and role in `Rotated`, every
+other connection is closed, and `admin.log` gets one `rotated` line with the number of clients that
+must pair again. A running job is not touched; Rotate is allowed while it runs (Frage yhjb A). A
+failure before `clients.json` is written leaves the old tokens; the new key is then already in
+place. Deletion: `--reset` empties the state directory. Built: `curvyo-connector-io/src/identity.rs`,
+`state_dir.rs`, `hub/credentials.rs` `Hub::rotate`.
 
 **K15 Connector pairing code.** 8 characters of Crockford base 32 (40 bits) from `SystemRandom`;
 valid 10 minutes, one use, 3 wrong attempts. Memory only. Built:
@@ -225,14 +235,48 @@ valid 10 minutes, one use, 3 wrong attempts. Memory only. Built:
 **K17 Connector client token.** 32 random bytes (`SystemRandom`), sent as 64 lower-case hex
 characters inside TLS on every connection. The connector stores only SHA-256 hex in
 `clients.json` (E19); the app stores the token in its credential store record
-`connector/<profile id>` (E18). Lifetime: no expiry (Built); 90 days with renewal after 45 days
-(Planned, ADR m3wr decision 6). Revocation: `RevokeClient` by an owner or `--revoke`, which also
-closes that client's connections. Built: `curvyo-connector-io/src/token.rs`, `clients.rs`,
+`connector/<profile id>` (E18). Lifetime (Built in slice d1, ADR m3wr decision 6,
+`specs/yccg-cloud` criterion 80): `TOKEN_LIFETIME_DAYS` (90) days from the token's `issued` date,
+checked at `Auth` only, by the host's UTC clock (`clients.rs` `token_age`); a clock before `issued`
+counts as age 0, so a host without a clock never expires a token. An expired token is answered
+`Error{TokenExpired}` and logged `auth-failed` with the address and `expired`, never the token. A
+token `TOKEN_RENEW_AFTER_DAYS` (45) days or older, with no successor waiting, gets one: 32 fresh
+random bytes, sent once in `TokenRenewed{token}` right after `Authenticated`; its SHA-256 is stored
+as `next_sha256` with `next_issued`, and `admin.log` gets `token-renewed`. The old token keeps
+working until the first `Auth` with the successor, which makes the successor current (its hash
+and date replace the old ones) and drops the old one. `curvyoctl` stores a successor at once
+(`connect.rs` `owner`). The desktop app stores it at once in the same credential store record
+`connector/<profile id>` (E18: the OS credential store through `keyring`, Linux Secret Service,
+macOS login Keychain, Windows Credential Manager, or without one the passphrase file), from every
+connection it opens, the standing status connection included, which reads the stored record again
+at every connection try; a failed store is written to the app's standard error, never the token
+(`curvyo-app/src/connector_token.rs` `open_record`, `keeper`; `curvyo-connector-io/src/watch.rs`
+`watch_with`). The webview never sees a token. `Hub::login` and Rotate credentials hold one lock
+(`Hub.credentials`), so two logins at the same moment never make two successors. An input hook's token (ADR 2sak) is neither renewed nor expired: it never
+leaves the host and is made new at each start (**Proposal**). Revocation: `RevokeClient` by an
+owner or `--revoke`, which also closes that client's connections; Rotate credentials (K14) removes
+all. Built: `curvyo-connector-io/src/token.rs`, `clients.rs`, `hub/credentials.rs` `Hub::login`,
 `hub/owner.rs` `Hub::revoke`.
 
 **K18 Connector key pin.** SHA-256 of the connector's DER `SubjectPublicKeyInfo`, stored by the
 app in E18; public value, integrity-relevant. Printed as 8 groups of 4 upper-case hex characters
 (first 16 bytes). Built: `spki.rs`.
+
+**K20 Noise ephemeral and transport keys** (C15; yccg-cloud adrs.md §d.2.2, §d.5). Per channel and
+side, 32 bytes of entropy from the caller (`SystemRandom` on the connector, `crypto.getRandomValues`
+in wasm, from stage d2b and d3 on), passed to `Initiator::start` or `Responder::accept` and never
+reused; the X25519 ephemeral secret is those bytes, the two transport keys come from `Split()`.
+Memory only, never stored or logged. Wiping: our copy of the entropy is a `Zeroizing` buffer that
+`snow` takes once (`OneDraw`); the boxed key holders `snow` asks the resolver for are wrapped so that
+the X25519 private keys (the static copy and the ephemeral) and the two ChaCha20-Poly1305 keys are
+overwritten with zeros on drop (`WipingDh`, `WipingCipher`); the SHA-256 states are wiped on drop by
+`sha2`'s `zeroize` feature. The app's founding secrets at an enrolment (`FoundingEntropy`'s epoch 0
+key and wrap secret, `Founded.epoch_key`, `curvyo-editor-wasm/src/machine_enrol.rs`) are
+overwritten on drop (review S9; a `Drop` and a `Zeroizing` holder; in wasm best effort, the page's
+own copies of the 104 bytes from `crypto.getRandomValues` are JavaScript memory and not wiped).
+What `snow` 0.10.3 itself leaves in memory (it has no `Drop` and no
+`zeroize` at all, read in its sources on 2026-12-23) is in §9. Built in stage d2a: `noise/mod.rs`,
+`noise/resolver.rs`.
 
 Planned (cloud epic):
 
@@ -360,9 +404,10 @@ Built (PR b1, `curvyo-sync-server/src/config_accounts.rs`): one trailing `\n` or
 names the key, the provider id and the file, never its content (`cannot read client_secret_file <path>
 (permission denied)`). The operator's `admin` command does not read the file.
 
-**P6 Connector machine-room identity and Noise keys** (ADR 0070, ADR m3wr decision 6). A K1-format
+**P6 Connector machine-room identity** (ADR 0070, ADR m3wr decision 6). A K1-format
 identity of the connector in its machine room, in a `0600` file of the state directory (file name
-fixed by the implementer in slice d and added here then). Noise ephemerals per channel, memory only.
+fixed by the implementer in slice d and added here then). The Noise ephemeral and transport keys are
+K20 (Built in stage d2a).
 
 **P7 Log chain file id** (ADR m3wr decision 6). 16 random bytes as hex in the header line of
 `admin.log` and `jobs.log`.
@@ -532,7 +577,7 @@ hash. Role byte: 1 admin, 2 member. Lists are a `u16` count then the items.
 `keyring.log` file (server room directory and desktop share folders): `"CYKR" ‖ version u8 (1) ‖
 (length u32 ‖ entry)*` (`keyring/log.rs`).
 
-### E4 Relay frames, protocols 3 and 4 (Built; ADR 0031 decision 5, ADR 0037 decision 7, ADR 0040 decision 3; `curvyo-sync-core/src/frame/codec.rs`)
+### E4 Relay frames, protocols 3 to 6 (Built; ADR 0031 decision 5, ADR 0037 decision 7, ADR 0040 decision 3; `curvyo-sync-core/src/frame/codec.rs`)
 
 One binary WebSocket message is one frame: tag `u8`, then the fields; a message over 64 MiB
 (`MAX_MESSAGE_LEN`) is refused `too-large`; trailing bytes and unknown tags are malformed.
@@ -684,10 +729,80 @@ useless to it (no server holds the room; sharing again makes a new room id and a
 client writes nothing about the deletion to disk, so none of it needs a format number: a device that
 was closed before it learned of it learns it again on its next connect.
 
-**Planned, relay protocol 4** (ADR 17n3 decision 2, zway decision 1, m3wr decision 1; tag numbers
-are assigned when built and entered here; `Nack` reason `full` (3) and `Usage` (relay tag `0x91`,
-`used u64 ‖ quota u64`, the room's own quota) and `DeleteRoom` (`0x11`) with refusal reason 12 `deleted` are Built, see above): `ChannelOpen{target}`, `ChannelMsg{channel,
-bytes}`, `ChannelClose{channel, reason}`.
+**Relay protocol 4, the rest** (ADR 17n3 decision 2, zway decision 1, m3wr decision 1): `Nack` reason `full` (3) and `Usage` (relay tag `0x91`,
+`used u64 ‖ quota u64`, the room's own quota) and `DeleteRoom` (`0x11`) with refusal reason 12 `deleted` are Built, see above. The channel
+frames planned here for protocol 4 are built in protocol 6 (below; yccg-cloud adrs.md §d.7 P2, ADR 17n3 and m3wr notes 2026-12-23).
+
+**Built, relay protocol 6, connector channels: frames and relay** (stage d2a of slices d and e; yccg-cloud adrs.md §d.2.1;
+`curvyo-sync-core/src/frame/mod.rs` `PROTOCOL_VERSION` = 6, `PROTOCOL_MACHINE` = 6, `PROTOCOL_TAGS` = 5, `PROTOCOL_CLOUD` = 4;
+codec `frame/codec_channel.rs`; goldens `curvyo-sync-core/tests/fixtures/frames_v6_channels.bin`, `frames_v6_owner.bin`,
+`tests/frames_channels.rs`; relay `relay/channels.rs`, `relay/channel_route.rs`, tests `tests/relay_channels.rs`). No frame of
+protocols 1 to 5 changes. Little-endian; `channel u32` numbers a channel on this connection only:
+client `ChannelOpen` `0x1b` `channel u32 ‖ target member [32] ‖ handshake [1 or more, rest]`; `ChannelMsg` `0x1c`
+`channel u32 ‖ bytes [1 or more, rest]`; `ChannelClose` `0x1d` `channel u32 ‖ reason u8`; `Serving` `0x1e` (no body);
+relay `ChannelIncoming` `0x97` `channel u32 ‖ from member [32] ‖ handshake [1 or more, rest]`; `ChannelData` `0x98`
+`channel u32 ‖ bytes [1 or more, rest]`; `ChannelEnded` `0x99` `channel u32 ‖ reason u8`; `Owner` `0x9a` `name [0 to 255
+bytes, rest, UTF-8]` (`OWNER_NAME_MAX`; longer or not UTF-8: malformed); `Link` `0x13` keeps its layout and its kind byte gains
+3 = `machine` (1 device group and 2 room stay; adrs.md §d.2.1 says "2 = machine", which is taken by `room`: the discrepancy is
+§11's). Channel reasons, one byte both ways (`ChannelReason`): 0 `closed`, 1 `offline`, 2 `gone`, 3 `rate`, 4 `limit`,
+5 `too-large`, 6 `protocol`; any other byte, an empty body, trailing bytes and a `Serving` with a body are malformed (the connection
+is refused `protocol`, as for every malformed frame). A body over 65,535 bytes (`CHANNEL_BODY_MAX`) reads, so that only the channel
+ends. What the relay does (`relay::Channels`, sans-I/O, the clock passed in):
+- A channel frame or `Serving` from a connection below protocol 6 is refused `protocol` (as a tagged frame below 5).
+- `ChannelOpen` from an admitted connection goes to the target's newest admitted connection of protocol 6 or later in the
+  **same room** (not the opener's own); the target gets `ChannelIncoming` with the next number of its own counter from 1,
+  which skips any number the target holds open and is never given twice while the connection lives, and the opener's
+  member id. A target that is not a member, not connected, connected only below protocol 6 or only in another room gets
+  the one answer `ChannelEnded{offline}` (byte-identical for all of them). A number the opener holds open already: that
+  number is answered `protocol` and the channel that held it ends (the other side hears `gone`).
+- At most 16 open channels per connection, as opener or target (`CHANNELS_PER_CONNECTION`): beyond, `limit` for that
+  channel; at most 30 `ChannelOpen` per connection in any 60 s (`CHANNEL_OPENS_PER_MINUTE`, refused ones counted):
+  beyond, `rate`; a handshake over 65,535 bytes: `too-large`. Never the connection.
+- `ChannelMsg` on an open number is forwarded as `ChannelData` under the other side's number; at most 400 channel messages
+  per connection per second with bursts of 2,000 (`CHANNEL_MESSAGES_PER_SECOND`, `CHANNEL_MESSAGE_BURST`, a token bucket
+  refilled in whole milliseconds), beyond: that channel ends `rate` at both sides; a body over 65,535 bytes ends it
+  `too-large` at both sides; when the server cannot queue a `ChannelData` because the receiver's outbox is full
+  (`curvyo-sync-server/src/hub.rs` `carry_out`, `Relay::channel_overflow`), that channel ends `rate` at both sides and both
+  connections stay. A `ChannelMsg` or `ChannelClose` for a number that is not open is answered `ChannelEnded{protocol}`.
+- `ChannelClose{r}` of any `r` reaches the other side as `ChannelEnded{closed}`. When a connection ends for any reason
+  (close, refusal, removal, room deletion, a store failure that drops the room), each of its channels ends and the other
+  side gets `ChannelEnded{gone}`.
+- Nothing of a channel is stored, logged or counted per room: no store operation comes out of a channel frame. The count
+  of open channels (`Relay::open_channels`) is for the gauge `curvyo_connections{kind="channel"}` of slice e.
+- `Serving` (once per connection, after `Welcome`; a second one is malformed) marks the connection's room, in memory
+  until the process ends, as a machine room (`Access::serving_rooms`); it changes no routing. The relay keeps the time of
+  each open connection's `Serving` (`Relay::serving`, memory, dropped when the connection ends) for the operator's
+  "online since" (criterion 87, stage d2c, `relay/machine_link.rs` `connector_presence`): for a connector's room (linked
+  as `machine` or marked) `admin rooms` shows a CONNECTOR column with "online since <UTC minute>" (the newest admitted
+  connection that sent `Serving`) or "offline", and the admin view's room JSON (`GET /api/admin/rooms`) carries
+  `"connector": {"online_since": <Unix seconds>}` or `"connector": "offline"` for such a room only. No other room gets a
+  value, and nothing else of a machine (no name, no job, no channel) is shown.
+- A machine room refuses a `Hello` below protocol 6 with `Refused{protocol}`, and only after its `Proof` verifies (an
+  invalid proof is refused `not-a-member` as anywhere), as a tagged room refuses one below 5 (criterion 41 as built is
+  unchanged; `relay/admission.rs` `too_old_for`). A connection of protocol 5 admitted before the mark stays.
+The document session (`ClientSession`) still names protocol 5 (`PROTOCOL_TAGS`) in its `Hello` and falls back to 4 and 3
+as before; it ignores channel frames. `/.well-known/curvyo-cloud` names `protocols: [1, 6]` and the TXT `proto=6`.
+Keepalive (every protocol; `curvyo-sync-server/src/socket.rs` `Keepalive`, criterion 84 relay part): the server sends an empty
+WebSocket Ping every 20 s (`KEEPALIVE_PING`) on every relay socket and drops a socket from which nothing (a message, a ping, a
+pong) arrived for 50 s (`KEEPALIVE_DEAD`), without a close frame; the hub then ends it as any closed socket (`Peer{left}` to the
+room, its channels `gone`). The ping carries no bytes.
+**Machine link and `Owner`** (Built in stage d2a, task D2a.4; criterion 86; `relay/link.rs` `link_room`,
+`relay/machine_link.rs`, `relay/owner.rs` `owner_at_proof`): `Link{machine}` (kind byte 3) from an admitted admin whose
+connection carries a ticket of account `A`, signed as every `Link` (`"curvyo-link-v1" ‖ room [16] ‖ account [16] ‖ 3 ‖
+nonce [32]`), on a connection of protocol 6 or later (below: `Refused{protocol}`): an unlinked room is linked to `A` as
+`machine`; a room linked to `A` as `room` becomes `machine`; a room linked as `group`, linked to another account or in
+`A`'s old cloud space answers `LinkDone{linked-room}` and changes nothing; a machine link never goes back to `room` and
+`Link{group}` on it is `linked-room`; an unchanged link is `done` without a write. Admission: a proven identity that the
+keyring of a machine-linked room lists as a current member, with no ticket and no named device group, acts for the
+link's account (no `Grace` frame, admitted after the grace too); a stranger, and a member of a room linked as `room`,
+stay `login-required` after the grace; a disabled account refuses its machine room `account-disabled` (a deleting one
+`deleted`) as any linked room. When a room becomes machine-linked, its admitted connections without an owner act for
+the account from then on. `Owner` (`0x9a`, `name` = the account's display name, empty when the login in force is
+`off`, `Gate.names`) goes right after `Welcome` to each connection of protocol 6 or later admitted to a machine-linked
+room, to the room's admitted connections when the link is made (after `LinkDone`), and again to them when the gate
+changes the account's name; never in any other room, so a collaborator of a shared workspace never learns an account
+name from it. A machine-linked room is a machine room for the protocol rule above (a `Hello` below 6 refused after
+its proof). The link is stored (`accounts/links.json` format 2, E7 and §5.1).
 
 **Built, relay protocol 5, stream tags: frames and relay** (plan stage 1 of PRs c2 and c3; ADR 17n3 notes
 2026-12-22, ADR 0031 note 2026-12-22; replaces the earlier plan of `Hello.streams` and a tagged `Push`
@@ -919,7 +1034,8 @@ and is never written to a log, a file, storage or a URL. Pairing connections sen
 login). The relay therefore learns from every room connection which device group the device names: that
 association is no new fact, since the device's identity is in both rooms' public keyrings.
 
-Protocol 4 `Welcome` (tag `0x82`, Planned, ADR m3wr decision 3, fixed 2026-12-09):
+Protocol 4 `Welcome` owner tail (tag `0x82`, ADR m3wr decision 3, fixed 2026-12-09): **not built**, replaced by the
+protocol 6 frame `Owner` (above; §11 item 11); the relay `Welcome` stays 24 bytes in every protocol. The struck layout:
 
 | Offset | Field | Size | Meaning |
 |---|---|---|---|
@@ -968,6 +1084,24 @@ joiner identity [64] ‖ opener identity [64]`, 6 bytes) read as the low 48 bits
 BIP-39 English list (`curvyo-sync-core/data/bip39-english.txt`). The server URL text is part of
 CI, so two devices that name one server by two different URLs cannot pair.
 
+**Enrolment of a connector (Built in stage d2c; yccg-cloud adrs.md §d.2.4; `PairStart::in_context`,
+`confirm_message_with`, `machine_welcome_message`, `open_machine_welcome`).** The same three
+messages with the label `"curvyo-enrol-machine-v1"` in place of `"curvyo-pair-v1"` everywhere
+above (CI, every HKDF info, every associated data, the signature message). The connector is the
+**opener** (it opens the relay slot and shows the code), the owner's app the joiner. In an
+enrolment both hellos carry one more field after the label: `flag u8` (`0` none, `1` followed by
+`lan_spki_sha256 [32]`, the SHA-256 of the connector's LAN TLS SubjectPublicKeyInfo, which the
+connector sends and the app stores in the machine record); the signature covers it: the message is
+`label ‖ " sig" ‖ sender role ‖ sid ‖ transcript ‖ identity [64] ‖ label text ‖ flag ‖ [hash]`.
+Another flag, a missing hash after `1`, or trailing bytes fail the hello. The Welcome of an
+enrolment is the **joiner's** (kind 3, nonce `3 ‖ 2 ‖ 22 zero bytes`, sealed with
+`seal_joiner`), and its plaintext is exactly 48 bytes: machine room id [16] ‖ SHA-256 of the
+room's E3 genesis entry [32]; the opener opens only this form, the joiner never opens one. A
+device pairing's welcome (`welcome_message`) is refused in an enrolment and the machine welcome in
+a device pairing (`Malformed`). After the Welcome the opener sends `PairClose{Done}`. Goldens:
+`curvyo-crypto-core/tests/fixtures/enrol_confirm_connector_v1.bin`,
+`enrol_machine_welcome_v1.bin`. Five wrong codes lock the slot as for a device pairing.
+
 ### E6 Backup record v1 and backup writes (Built; ADR 0040 decision 13; `backup.rs`)
 
 Record: `version u8 (1) ‖ nonce [24] ‖ C1(key = K11 wrap, associated data = "curvyo-backup-v1" ‖
@@ -991,6 +1125,131 @@ device of the group can link or delete the record without the code. So the recor
 in each device's data directory and in every backup of it: whoever reads that directory can delete, replace or
 move the listing of the recovery record, never read it (§8). `devices_list_v1_recovery` is the golden file and
 the list's `DEVICES_LIST_FORMAT_VERSION` stays 1 (readers ignore unknown fields).
+
+**Machine rooms in the devices list and the machine record v1** (Built in stage d2c as data formats
+and the reconcile rule; the apps write them from stage d3; yccg-cloud adrs.md §d.2.4 step 4, §d.2.6,
+§d.7 A1). The devices list gains the map `machines` (`curvyo-document-core/src/devices_list_machines.rs`):
+key the machine room id (32 lower-case hex), value one register `{label: text, profiles: [text],
+genesis: text}`, the connector's name, the ids of the machine profiles bound to it and the SHA-256 entry
+hash (E3) of the machine room's genesis entry as 64 lower-case hex (the room's **pin**, review M1 of
+2026-12-24, an additive key like `profiles`); a profile listed twice is bound to the first entry by room
+id; an entry without a text label is skipped; a `genesis` that is not 64 hex reads as absent, and an app
+opens no channel to such an entry (below); a rebinding keeps the pin it read, and `set_machine` never
+replaces the pin of an existing entry. Golden `curvyo-document-core/tests/fixtures/devices_list_machines.bin`. Sealed in the group room like the rest
+of the list, **cleartext at rest** on every device of the group; `DEVICES_LIST_FORMAT_VERSION` stays 1. The
+**machine record v1** (`curvyo-sync-core/src/machine_record.rs`, golden
+`curvyo-sync-core/tests/fixtures/machine_record_v1.bin`) is the plaintext of the one record an enrolling
+app seals (E1) into the machine room: `"CMR" ‖ 0x01 ‖ name len u16 big-endian ‖ UTF-8 name (1 to 255
+bytes) ‖ connector identity [64] ‖ 0x00 | 0x01 ‖ SHA-256 of the connector's TLS SPKI [32] ‖ workspace
+count u16 ‖ workspace ids [16 each]`; any other version, a cut record or trailing bytes are refused. The
+server sees a sealed record of its size. The connector reads no records. `reconcile` treats each
+`machines` room like a switched-on workspace (`WorkspaceInput.machine`), adds each group device with its
+own group role (a group admin is the machine's owner, criterion 73), removes a device the group removed
+(criterion 74) and never removes a member outside the group (the connector).
+
+**The apps' side of a machine room (Built in stage d3; yccg-cloud adrs.md §d.2.4, §d.2.5, §d.2.12,
+§d.7 A1, P1; `curvyo-editor-wasm/src/machine_enrol.rs`, `machine_room/`, `wasm_machine_channel.rs`,
+`frontend/src/lib/cloudChannel.ts`, `connectorTransport.ts`, `cloudConnectors.ts`).**
+- **Enrolment, the joiner.** `PairJoiner::machine` with the code the connector shows, the device's
+  group identity (K1) and 32 bytes from `crypto.getRandomValues`. Pair takes 104 more bytes from
+  `crypto.getRandomValues`, split as machine room id [16] ‖ epoch 0 key [32] ‖ the device's wrap
+  of that key [32] ‖ the record's nonce [24] (`FoundingEntropy`). The app writes the genesis (E3)
+  with itself as the one Admin and its epoch 0 wrap, then `AddMember` of the connector's identity
+  as a Member **without** a wrap, and seals the machine record v1 (above) as an asset record (E1)
+  under the epoch 0 key, signed by its identity, `client_id` 1. The joiner's welcome (48 bytes,
+  E5 enrolment) is sent only after the relay acknowledged that record (`Ack{client_id: 1}`,
+  `RoomEvent::RecordStored`), so a connector never enters a room without its record. A cancelled
+  enrolment or one whose slot expired sends no welcome (`machine_enrol_tests.rs`). Then the app
+  writes the devices list entry `machines[<room hex>] = {label: <the connector's name from its
+  hello>, profiles: [], genesis: <64 hex of the genesis it wrote>}` (`WasmMachineEnrol::genesis_hex`);
+  that is all an enrolment stores on a device. The epoch key lives in
+  wasm memory only and is unwrapped again from the keyring at every session.
+- **Every later session.** `MachineRoom::start` sends `Hello{protocol 6}` with the device's group
+  identity, answers the challenge (C3 signature of `"curvyo-relay-v1"` ‖ room ‖ nonce), replays
+  the served keyring (`Keyring::replay`, refused entries dropped), unwraps the epoch keys its
+  wraps give, and reads the machine record only from an asset record **signed by an Admin** of the
+  replayed keyring; a member-signed record is ignored (test `d3_71_a_record_signed_by_a_member`).
+  The record names the connector's identity; a channel opens only to that identity and only
+  while it is a member of the replayed keyring (else the row reads "Enrolled elsewhere").
+- **The member list's anchor** (review M1, 2026-12-24; `machine_room/mod.rs` `RoomPin`,
+  `record.rs` `is_foreign_root`). `MachineRoom::start` takes the room's pin: the `genesis` of the
+  devices-list entry (the devices list is sealed in the group room, whose own keyring the device
+  stores, so the cloud can neither read nor swap it) and the heads this device accepted last. A
+  genesis entry served with another hash is dropped before the replay, so the only root is the
+  pinned one (a lower-hash forged root, its `AddMember`s and a record its admin signed are never
+  read); a member list that does not hold every stored head (`Keyring::is_accepted`) is a rollback.
+  Either way, and for an entry without a pin, the app reads no record, says "could not be verified"
+  at the first record (`ChannelEnded{not-verified}`), and `open_channel` sends nothing (no
+  `ChannelOpen`, no job byte). Tests `m1_a_forged_lower_hash_root_with_a_foreign_connector_opens_no_channel`,
+  `m1_a_member_list_from_before_the_rotation_is_refused`, `m1_an_entry_without_a_pin_opens_no_channel`
+  (`curvyo-editor-wasm/src/machine_room_pin_tests.rs`). **Entries without a pin are refused, not
+  adopted** (the stricter choice): every enrolment writes the pin and the `machines` map is new with
+  slice d, so no enrolled connector lacks one; such an entry is removed and enrolled again. When a
+  channel verifies, the app hands the heads of the member list **as the relay served it** (the relay
+  never serves a device its own writes, so none of them count) to the page (`RoomEvent::Heads`, JSON
+  `{kind: "heads"}`), which keeps them per room in localStorage `curvyo.machineRoomHeads` (§5.2); the
+  next session passes them back as the pin's heads. The device that runs the switch-over of a rotated
+  connector (`move_connector`) sends a `Ping` after its `AddMember`/`RemoveMember`; the relay answers a
+  connection's frames in order, so at the `Pong` it holds both entries and the app hands the heads of
+  its full replay, own entries included (architect review 2 M1, 2026-12-24, test
+  `m1_the_rotating_device_keeps_the_post_rotation_heads_and_refuses_the_old_list`). Residual: a device with no stored heads for the room (first connection on this device or browser, cleared or private storage) checks only the pinned genesis until its first verified channel, so a hostile cloud can serve it any older member list of the room, for example one from before a rotation.
+  Clearing that storage resets the rollback check to the pinned genesis (the forged-root check
+  stays).
+- **The channel.** Noise `KK` (C15) as initiator, static keys from the replayed keyring (the
+  connector's participant identity, which must equal the record's identity byte for byte, else "Not
+  verified" before anything is sent: review S1, test
+  `s1_a_record_whose_connector_key_differs_from_the_member_list_opens_no_channel`), the
+  prologue's room id the record's room and its relay text the normalized address the app dials
+  (`normalize_server_address`, as the connector stored at enrolment), 32 fresh bytes from
+  `crypto.getRandomValues` per channel. The first transport message is the inner `Hello` with
+  `client_name` (the device's own name in the devices list, criterion 93: it travels only inside
+  the channel), the device's keyring heads (hex) and the app version; the server sees none of it.
+  On the connector's `Error{code: KeyringBehind}` the app sends `KeyringEntries` with the entries
+  it holds (signed E3 entries; the connector verifies them itself). Stop and Pause go as priority
+  messages. A failed handshake, tag, replay, reorder or drop ends the channel ("Not verified"); the
+  page does not open it again by itself for 60 s (Proposal D10). Nothing of the channel is stored.
+- **What travels where.** Through the cloud the app carries only `SubmitJob` with its `JobChunk`s
+  (the job text, its name, dialect, mode), `Status`, `Stop`, `Pause`, the job list and its moves;
+  every other command is refused in the page before anything is sent ("Use the local network for
+  this", adrs.md §d.2.12). A browser always uses the cloud. The desktop app uses the LAN when the
+  profile's LAN pairing names the same connector and its test answers within 2 s: the pairing's
+  fingerprint (the first 16 bytes of the pinned SPKI hash) must begin the record's
+  `lan_spki_sha256` (`sameConnector`). That comparison chooses only the path; the LAN path still
+  checks its full pin (K18) and the cloud path the Noise handshake **(Proposal)**.
+- **The admin view** shows a connector's room with "online since <UTC minute>" or "offline" from
+  the relay's `Serving` time (criterion 87); no other room gets the cell.
+- **Rotate credentials from the app** (Built in stage d3; criterion 80, ux-notes 22.9). On the
+  desktop with a LAN path the app's `connector_rotate` command (`curvyo-app/src/connector_rotate.rs`)
+  opens the profile's pinned TLS link (K18) with its token, sends `Rotate`, and on `Rotated` writes
+  the new pairing record (the new token and the new SPKI pin) over the old one in the key store
+  (E8, the same record and protection as Pair); the webview gets only the new fingerprint and the
+  names that must pair again, never the token. Through the cloud the request goes inside the Noise
+  channel and gives no token (above). **The switch-over is the owner app's:** at the next channel's
+  `Welcome.cloud.rotation_next` (the next identity's 64 public bytes) an app whose replayed keyring
+  makes it an Admin (`MachineRoom::move_connector`, `machine_room/rotation.rs`) writes, on its
+  heads, `AddMember{next identity, Member, no wrap}` (E3), then a new machine record v1 naming the
+  next identity and the `lan_spki_sha256` the welcome names, sealed under the latest epoch key with
+  a 24-byte nonce from `crypto.getRandomValues` (`client_id` 2), then `RemoveMember{old}`. A
+  Member's app writes nothing (test `d3_80_the_owner_moves_the_room...`). Nothing new is stored on
+  the device.
+- **The log heads seen** (Built in stage d3; criterion 81, ux-notes 22.10). An owner's app reads
+  `Welcome.log_heads` (`{admin, jobs}`, each `{n, hash}` of the chained log, §5.4) at every
+  channel, and keeps the heads it accepted per machine room in localStorage
+  `curvyo.connector-log-heads` (`{<room hex>: {heads, at}}`, `at` in Unix seconds;
+  `frontend/src/lib/connectorLogHeads.ts`) **(Proposal)**. When the heads differ it asks
+  `GetLogSince{log, n}` inside the channel (paged, at most 50 pages) and checks the lines with
+  `log_chain::continues` (wasm `connector_log_continues`: each line's `prev` is the SHA-256 of the
+  line before, starting at the seen head, ending at the welcome's head). Lines that continue are
+  accepted silently; lines that do not, or a head at or below the seen `n` with another hash, show
+  the warning until OK, which stores the new heads. Members never check. The log lines live in
+  memory only.
+- **Cloud-bound machines in the page** (Built in stage d3). A machine bound to a connector by the
+  Connector pick has no address; the session reads it as `cloud:<room hex>` (`Session::set_cloud_bound`,
+  the binding map passed in from the devices list, memory only), so its Send button and footer use
+  the cloud transport. A start held by `KeyringBehind` is sent once more 1 s after the entries;
+  a second refusal ends the start with "This machine waits for your latest change." A connector
+  whose version is below `CONNECTOR_MIN_VERSION` takes no job and no start from the page (Stop,
+  Pause and status still go). Nothing new is stored.
 
 ### E7 Server files (Built; ADR 0031 decision 11, ADR rz9m decision 1 and note 2026-12-22, ADR 1zr0 decision 7; `curvyo-sync-server/src/store.rs`, `room_files.rs`, `snapshot_file.rs`, `stream_files.rs`, `log_compaction.rs`, `backup_file.rs`)
 
@@ -1016,7 +1275,7 @@ extended.
 | `<room hex>/blobs/<tag hex>` (data format 4) | the blob's envelope as sent (E1, asset kind); replaced by temp file, `fsync`, rename, directory `fsync`; a leftover `.tmp` is removed by the startup scan |
 | `backups/<id hex>` | `version u8 (1) ‖ write key [32] ‖ record (E6)`; replaced by temp file and rename |
 | `.healthz` | probe file written and removed by each readiness check |
-| `curvyo-data.toml` | `format = <n>` and a newline (TOML), `n` = `DATA_FORMAT` (3 since PR b1 task B1.0, 4 since plan stage 1 of c2/c3); written at the first start when absent (rooms or `backups/` present: "opened as is", only the marker and `lock` written; otherwise "new"); marked 1, 2 or 3: migrated to 4, only the marker rewritten (§5.1); a larger `n` is refused before anything is written, the lock file included, and before the server listens; a leftover `curvyo-data.toml.tmp` is removed (ADR rz9m decision 1; `data_dir.rs`, Built in PR a1) |
+| `curvyo-data.toml` | `format = <n>` and a newline (TOML), `n` = `DATA_FORMAT` (3 since PR b1 task B1.0, 4 since plan stage 1 of c2/c3, 5 since stage d2a task D2a.4); written at the first start when absent (rooms or `backups/` present: "opened as is", only the marker and `lock` written; otherwise "new"); marked 1 to 4: migrated to 5, only the marker rewritten (§5.1); a larger `n` is refused before anything is written, the lock file included, and before the server listens; a leftover `curvyo-data.toml.tmp` is removed (ADR rz9m decision 1; `data_dir.rs`, Built in PR a1) |
 | `lock` | empty; an exclusive advisory lock (`File::try_lock`, `flock` on Linux) held while the server runs; a second process on the directory is refused (ADR 1zr0 decision 7; `data_dir.rs`, Built in PR a1) |
 | `accounts/accounts.json` | JSON, `format` 1: instance settings (quotas, `login`, `create_on_first_login`) and the accounts (id, provider, issuer, subject, display name, created, last sign-in); exact layout, modes and goldens in §5.1 |
 | `accounts/sessions.json` | JSON, `format` 1: `hash` (SHA-256 of the session token, 64 hex), `account`, `kind`, `created`, `last_use` (Unix seconds rounded down to the hour), `admin_until`; §5.1 |
@@ -1045,9 +1304,37 @@ my devices, a removed device) and is written again at the next Back up or passke
 
 - App credential store `connector/<profile id>`: JSON `{"format": 1, "spki_sha256": "<64 hex>",
   "token": "<64 hex>", "connector_name": "..."}` (`curvyo-connector-io/src/record.rs`).
-- Connector `clients.json`: format 2; per client `name`, `role` (`owner` or `member`),
-  `token_sha256` (64 hex), paired time (RFC 3339 UTC); format 1 is read with every client as a
-  member (`clients.rs`). Planned format 3 adds the token's issue date (ADR m3wr decision 6).
+- Connector `clients.json` (Built in slice d1): format 3; per client `name`, `role` (`owner` or
+  `member`), `token_sha256` (64 hex), `paired_at` and `issued` (RFC 3339 UTC, the pairing and the
+  current token's making), and only when set `next_sha256` (64 hex) and `next_issued` (the
+  waiting successor of K17), `member` (a device-group member id, slice d2c; absent on the local
+  network) and `hook` (the input hook's id). Written `0600` by temporary file and rename. Format 1
+  is read with every client as a member, formats 1 and 2 without `issued`; at start such a file
+  is rewritten as format 3 with `issued` = the time of that first start (`Clients::upgrade`,
+  criterion 80 iv; see §11 item 7). A format above 3 is refused (`clients.rs`).
+- Connector logs `admin.log` and `jobs.log` (Built in slice d1, ADR m3wr decision 6,
+  `curvyo-connector-core/src/log_chain.rs`, `curvyo-connector-io/src/chained_log.rs`): the lines
+  written before slice d1 stay as they are; before the first line written after it, one header
+  line `#chain v1 id=<32 lower-case hex>` (`CHAIN_HEADER`, `CHAIN_ID_BYTES` 16 bytes from
+  `ring::rand::SystemRandom`). Every later line is `<entry> n=<n> prev=<64 lower-case hex>`: the
+  entry as before (tab-separated fields), one space, `n` counting from 1 after the header, and
+  `prev` the SHA-256 of the previous line's UTF-8 bytes without its line end (the header's for
+  `n=1`). The head advances only after a successful write. `curvyoctl log verify` reports per log
+  the line count, the lines before chaining, and the first break: a hash mismatch with continuous
+  `n` is *changed* (reported at the changed line), a gap in `n` *removed*, a repeated or decreasing
+  `n` *inserted*. The last line can only be checked against a head held elsewhere (`log_heads`).
+  End reasons (Built in slice d1, criterion 119, adrs.md §d.7 A2 and A6): the result column of
+  `jobs.log` is `Completed`, `Stopped`, `Failed: <controller's cause>`, `Stopped: second signal at
+  line <n>` (the second termination signal) or `Interrupted: ended without a stop near line <n>`
+  (a job found started at the next start, after SIGKILL or power loss; written once, and nothing
+  starts by itself). Who stopped a job is in `admin.log` as `job-stopped` with the client's name
+  (`terminal` for the host's own terminal) and in `Status.stopped_by`; the job list entry carries
+  `interrupt_cause` (`stop`, `signal`, `unclean`). Both fields are left out when empty, so an older
+  app decodes the status unchanged. No token, rotation, cloud, app or log event is a cause: a log
+  write error is never an end (`curvyo-connector-io/src/job_log.rs`, `hub/journal.rs`).
+  `GetLog` answers the entries without the header and chain fields (older apps read it as
+  before); `GetLogSince{log, n}` (owner) answers the raw lines from line `n` (with `n = 0` from the
+  header), so an owner app can check the chain.
 - Job transfer messages (JSON frames of `curvyo-connector-core/src/message.rs`): `SubmitJob{job_id,
   name, kind, dialect, mode, bytes u64, sha256 (64 lower-case hex of the whole text)}`, then
   `JobChunk{job_id, index u32 from 0, text ≤ 256 KiB}`, then `Start{job_id}`. The connector checks
@@ -1055,12 +1342,84 @@ my devices, a removed device) and is written again at the next Back up or passke
   job is held (`assembly.rs` `Assembly::push`, `Assembly::finish`); a stored job is checked again
   the same way when the connector restarts (`job_list/stored.rs` `restore` via `check_whole`).
   The sender computes the hash over the whole text before the first chunk
-  (`curvyo-connector-io/src/job_send.rs`).
+  (`curvyo-connector-core/src/job_send.rs` `job_messages`, since stage d2b; before in
+  `curvyo-connector-io/src/job_send.rs`).
 - Connector `Welcome` (JSON of `curvyo-connector-core/src/message.rs`, inside TLS or the Noise
-  channel; Planned additive fields, ADR m3wr decisions 5 and 6): `keyring_heads` (array of 64
-  lower-case hex, the SHA-256 entry hashes (E3) of the machine room keyring's heads, ascending;
-  absent outside a machine room) and `log_heads` (`{"admin": hex64, "jobs": hex64}`, the SHA-256 of
-  each log's last line, or of its header line while it has no entry).
+  channel; additive fields, ADR m3wr decisions 5 and 6): `log_heads` (Built in slice d1)
+  `{"admin": {"n": <u64>, "hash": "<64 hex>"}, "jobs": {...}}`, per log the `n` of its last line
+  (0 for the header) and the SHA-256 of that line; a log without a header yet has no field, and
+  `log_heads` is absent from older connectors (see §11 item 8). `keyring_heads` (Built in slice
+  d, `curvyo-connector-io/src/hub/cloud.rs`, read back in `session/channel.rs`: array of 64 lower-case hex, the SHA-256 entry hashes (E3) of the machine room keyring's
+  heads, ascending; absent outside a machine room).
+- Through the cloud (Built in stage d2b, adrs.md §d.2.5): `Hello` gains `client_name` (optional;
+  only an app through a channel sends it, absent on the LAN and then the bytes of before); the
+  connector names the channel's peer `<client_name without control characters, at most 64
+  characters, else "app"> (<first group of the member's fingerprint>)`, self-declared but for the
+  group, with the role from its own replay of the machine room keyring (admin: owner, member:
+  member); `Peer` gains `member` (64 hex, absent on the LAN). On a channel `Pair`, `Auth` and the
+  pairing frames answer `Error{UnknownType}`. `Stop` and `Pause` sent as priority records (E11)
+  go from the link thread to the hub at once, before every frame the session has not read; any
+  other priority record ends the channel `protocol` (E11; `cloud/channels.rs` `Channels::priority`,
+  `MachineMember::close_with`; test
+  `cloud_m2_a_priority_record_that_is_not_stop_or_pause_ends_the_channel_protocol`, review M2 of
+  2026-12-24); ending a channel never touches a running job. Frames queue for a session at most `SESSION_BACKLOG`
+  (1,024), then the channel ends. At most `CHANNELS_PENDING` (4) channels in their handshake, each
+  ended after 10 s; at most `CHANNELS_MAX` (8) authenticated, the 8th only for an admin; a member
+  the served keyring drops loses its channels at once.
+- Job ids seen (Built in stage d2b, criterion 72): the job machine keeps, in memory, the ids of the
+  last `SEEN_JOBS` (4,096) jobs that arrived whole; a `SubmitJob` with one of them is refused
+  `Busy` whatever became of the job, and a `Start` of a job that ended finds no job. A refused
+  announcement is not remembered. Not stored: across a restart a replay is already refused by
+  the channel (fresh Noise keys per channel; inside one channel AEAD), and `jobs.log` carries no
+  job id to read back (deviation from adrs.md §d.2.5, which read the ids from `jobs.log`).
+- The sender's messages of a job (`SubmitJob` with size and SHA-256, then the chunks) come from
+  `curvyo-connector-core/src/job_send.rs` `job_messages` (Built in stage d2b), the same for the
+  LAN client and a cloud channel.
+- Connector connection limits (Built in slice d1, `specs/yccg-cloud` criterion 78,
+  `curvyo-connector-io/src/slots.rs`): at most `UNAUTHENTICATED_PER_ADDRESS` (2) unauthenticated
+  connections per source address and `UNAUTHENTICATED_TOTAL` (16) in all; a connection over
+  either limit is closed right after accept. An unauthenticated connection is closed
+  `UNAUTHENTICATED_MS` (10 s) after accept, the TLS handshake included. At most `MAX_CONNECTIONS`
+  (8) authenticated connections, the 8th place kept for an owner; an `Auth`, a pairing or a
+  maintenance `ApplyConfig` without a place is answered `Error{Busy}` and closed. Nothing open is
+  ever closed for a newcomer (ADR m3wr J7).
+
+### E11 Channel records (Built in stage d2a; yccg-cloud adrs.md §d.2.3; `curvyo-sync-core/src/channel/`)
+
+Inside a C15 channel each Noise plaintext is one record `kind u8 ‖ body`
+(`channel/record.rs`); everything a channel carries is `curvyo-connector-core` JSON text:
+- `0x01` (`RECORD_MORE`): a part of a frame, more parts follow; `0x02` (`RECORD_LAST`): the last
+  (or only) part. A part's body is at most 65,518 bytes (`CHANNEL_RECORD_BODY_MAX`, the Noise
+  plaintext limit less the kind byte). Parts are joined into one frame of at most 1 MiB
+  (`CHANNEL_FRAME_MAX` = `MAX_FRAME_BYTES` of `curvyo-connector-core/src/codec.rs`); a longer one
+  ends the channel `too-large`; a frame that is not UTF-8 ends it `protocol`.
+- `0x03` (`RECORD_CREDIT`): body `n u16` little-endian, exactly 2 bytes: `n` more data records
+  (`More`, `Last`) may be sent. Each side starts with a credit of 4 for the other
+  (`CHANNEL_WINDOW`), so at most 4 data records (about 256 KiB) are in flight. The receiver grants
+  one credit for every data record it hands on, in one `Credit` record after each hand-on. The
+  initiator's first transport message is `Credit{0}`, sent as soon as the answer verifies, so the
+  responder counts the channel as authenticated (`Ready`) before the first command.
+- `0x04` (`RECORD_PRIORITY`): a whole frame in one record (1 to 65,518 bytes), sent at once even
+  with no credit and consuming none, handed on before every queued frame. Only `Stop` and `Pause`
+  are sent so; the connector checks the `type` and ends the channel `protocol` for anything else
+  (built with review M2, 2026-12-24; until then it was handed on as an ordinary frame). A priority frame sent before the answer arrived goes out right after `Credit{0}`,
+  before any data record.
+- Any other kind, an empty plaintext or a `Credit` body of another length: the channel ends
+  `protocol`.
+
+The receiver does not trust credit: every data record is queued, at most 1,024 records
+(`CHANNEL_QUEUE_RECORDS`) and 4 MiB (`CHANNEL_QUEUE_BYTES`) per channel; past either bound the
+channel ends `rate`. Queued records are handed on at most 50 frames per second
+(`CHANNEL_FRAMES_PER_SECOND`) with bursts of 200 (`CHANNEL_FRAME_BURST`): a token bucket of 200,
+refilled by 50 per second in whole milliseconds from the time the caller passes, where a `Last`
+needs one token and a `More` none (the 1 MiB bound limits them); a clock that went back refills
+nothing. So a flood of 1,000 frames in one second is handed on as 200 at once and 50 per second
+after it (16 s for the rest), the sender is slowed and never closed, and a `Stop` or `Pause` in the
+same second passes every queued frame. A channel that is not `Ready` within 10 s of its start
+(`CHANNEL_HANDSHAKE_MS`; at the responder, the initiator's first transport message) ends. Any
+failure ends the channel for good at this end (`ChannelEnd`); the caller closes it at the relay
+with the reason of `ChannelFailure::reason` (`protocol` for an unverified message or the 10 s,
+`rate`, `too-large`). Tests: `curvyo-sync-core/tests/channel_layer.rs`.
 
 ## 5. Data inventory
 
@@ -1073,8 +1432,11 @@ my devices, a removed device) and is written again at the next Back up or passke
 | `<room hex>/snapshot`, `snapshot.part/` | signed snapshot parts | sealed | sizes (padded to 64 KiB), signer, time | replaced by the next snapshot | as above |
 | `backups/<id hex>` | passkey backup records and, since PR b4a, recovery code records (the same file, E6) | sealed (E6) | that a backup exists, its public write key, size, times; whether it belongs to a passkey or a code is not stated, but the size and a restore's traffic can hint it (the label is 13 bytes for `Recovery code`, the server address is its own; §6) | until a signed delete | `BackupDelete`; deleting the account deletes the linked ones |
 | `.healthz` | empty probe | none | nothing | removed at once | itself |
-| standard output | log lines | clear | lifecycle events and counts, the public URL, and on a failed store write the file's path (which holds the room id) and the error; never a client address or a message body (`curvyo-sync-server/src/log.rs`, `hub.rs` `write_failed`) | the operator's log system | the operator's |
-| `curvyo-data.toml` (Built in PR a1; format 2 Built in PR a4 task Q3; format 3 Built in PR b1 task B1.0) | `format = <n>\n`: 1 in PR a1 to a3 (marker only); 2 in PR a4 (declares `tombstones/` and `accounts/accounts.json` with instance settings only, each created at its first write; ADR rz9m note 2026-12-13); **3 from PR b1** (declares, beside format 2, the accounts inside `accounts/accounts.json`, `accounts/sessions.json` and `accounts/audit.log`, the directory `accounts/` with mode `0700` and the three files with mode `0600`, each created at its first write; ADR rz9m note 2026-12-14): a directory marked 1 or 2 is migrated at the start, under the lock, by rewriting the marker (temp file, `fsync`, rename, directory `fsync`) and nothing else (no file rewritten, copied or added, no mode changed; 1 to 3 is that one write because the steps between write nothing else), and the start prints `data directory migrated from format <n> to format 3: only its marker was rewritten`; a directory without a marker that holds rooms or `backups/` is the pre-marker layout, opened as is and marked 3 (`data directory opened as is, format 3`); **4 from plan stage 1 of c2/c3** (ADR rz9m note 2026-12-22; declares the `log` kinds 2 and 3 and a room's `snapshots/`, `staged/` and `blobs/`, each created at its first write; `data_dir.rs`): a directory marked 1, 2 or 3 is migrated by rewriting its marker alone, as above, and the start prints `data directory migrated from format <n> to format 4: only its marker was rewritten`; a directory without a marker that holds rooms is opened as is and marked 4; going back: while no tagged data is written the marker may be set back to 3 by hand, after that only a copy taken before the upgrade restores an earlier version (`docs/guides/sync-server.md`); a marker above 4 is refused before anything is written (`this data directory was written by a newer Curvyo cloud (format <n>)`) | clear | the format | permanent | none (ADR rz9m decision 1) |
+| `backup-cut.<n>/` (Built in stage e2; criterion 101, ADR rz9m decision 2; `curvyo-sync-server/src/data_backup.rs` `take_cut`) | hard links to every file a running `admin backup` copies, taken in the hub between two messages of the relay (no copy of a byte, the same inodes); directories `0700` | as the linked files | nothing beyond the linked files | while the copy runs | removed when the copy ends (`Cut`'s drop) and at the next start under the lock (`data_dir.rs` `DataDir::open`, `remove_leftover_cuts`) |
+| a backup copy `<target>/` outside the data directory (Built in stage e2; `data_backup.rs` `write`) | a data directory: every file of the data directory but `lock`, `admin.sock`, `admin.sock.d`, `.healthz`, temporary `*.tmp` files, `snapshot.part/` and `staged/` (staged snapshot parts), each `keyring.log` and `log` cut at the good length the store held at the cut, `accounts/audit.log` cut after its last whole line at the cut, every other file whole as it was at the cut; `backup-unfinished` (empty) first, the marker `curvyo-data.toml` (`format = 5`) last; directories `0700`, files `0600`, each synced | as in the data directory (sealed records, clear account files, session hashes, the audit log with its addresses) | everything this section lists for the data directory, at the cut's time | the operator's | the operator's; a directory with `backup-unfinished` and no marker is refused by `DataDir::open` (`DataDirError::UnfinishedBackup`); with a marker, the flag is removed at the start |
+| standard output | log lines, `key=value`: `time` (UTC, whole seconds), `level`, `event` (a fixed word), fields (Built in stage e1, criterion 99) | clear | at every level: lifecycle events and counts, the server's own listen address, version and settings (public URL, the cloud's name), the OpenID provider ids and issuer URLs, the account id of a finished or unfinished deletion, and the cause of a failed write without its path, the count of rooms whose unfinished writes the startup scan cut off without any room id (`event=cut-unfinished-writes`, since stage e2; `server.rs` `cut_line`, `room_scan.rs` `scan_room`, `Store::cut_rooms`); at `debug` only (`log_level`, default `info`): a deleted room's id as its first 8 hex digits (`event=room-deleted`) and a failed write's full error with the file's path (which holds a room id or a backup id); never, at any level, a client address (the audit log only), a secret, a ticket, a one-time code, a session id, a cookie, an account's name or a message body (`curvyo-sync-server/src/log.rs`; `hub.rs` `write_failed`, `apply_store`; test `tests/acceptance_yccg_e1_logs.rs`) | the operator's log system | the operator's |
+| `curvyo-data.toml` (Built in PR a1; format 2 Built in PR a4 task Q3; format 3 Built in PR b1 task B1.0) | `format = <n>\n`: 1 in PR a1 to a3 (marker only); 2 in PR a4 (declares `tombstones/` and `accounts/accounts.json` with instance settings only, each created at its first write; ADR rz9m note 2026-12-13); **3 from PR b1** (declares, beside format 2, the accounts inside `accounts/accounts.json`, `accounts/sessions.json` and `accounts/audit.log`, the directory `accounts/` with mode `0700` and the three files with mode `0600`, each created at its first write; ADR rz9m note 2026-12-14): a directory marked 1 or 2 is migrated at the start, under the lock, by rewriting the marker (temp file, `fsync`, rename, directory `fsync`) and nothing else (no file rewritten, copied or added, no mode changed; 1 to 3 is that one write because the steps between write nothing else), and the start prints `data directory migrated from format <n> to format 3: only its marker was rewritten`; a directory without a marker that holds rooms or `backups/` is the pre-marker layout, opened as is and marked 3 (`data directory opened as is, format 3`); **4 from plan stage 1 of c2/c3** (ADR rz9m note 2026-12-22; declares the `log` kinds 2 and 3 and a room's `snapshots/`, `staged/` and `blobs/`, each created at its first write; `data_dir.rs`): a directory marked 1, 2 or 3 is migrated by rewriting its marker alone, as above, and the start prints `data directory migrated from format <n> to format 4: only its marker was rewritten`; a directory without a marker that holds rooms is opened as is and marked 4; going back: while no tagged data is written the marker may be set back to 3 by hand, after that only a copy taken before the upgrade restores an earlier version (`docs/guides/cloud-operations.md`, "Upgrade and downgrade"); **5 from stage d2a of slice d** (task D2a.4, ADR rz9m note 2026-12-23; declares the link kind `machine` and `accounts/links.json` format 2, so that a format 4 binary, whose reader refuses a links file of format 2, never opens a directory that may hold one): a directory marked 1 to 4 is migrated by rewriting its marker alone, as above (`data directory migrated from format <n> to format 5: only its marker was rewritten`; the golden format 4 directory `curvyo-sync-server/tests/fixtures/data-dir-format-4-tagged/` stays byte-identical but the marker, `tests/data_dir_format_1.rs`); a directory without a marker that holds rooms is opened as is and marked 5; going back: while `links.json` holds no machine link (`"format": 1` or no file) the marker may be set back to 4 by hand; a marker above 5 is refused before anything is written (`this data directory was written by a newer Curvyo cloud (format <n>)`) | clear | the format | permanent | none (ADR rz9m decision 1) |
+| `metrics.token_file` (outside the data directory; Built in stage e1) | the scrape token, 16 to 4096 bytes of text | clear, the operator's file | read once at start, never printed, never in the arguments or the environment (`config_metrics.rs` `MetricsToken`, test `tests/acceptance_yccg_e1_settings.rs`) | the operator's | the operator's |
 | `lock` (Built in PR a1) | empty file, locked while the server runs | clear | that a server ran here | permanent | none |
 | `accounts/accounts.json` (Built in PR a4 task Q2, extended in PR b1; `curvyo-account-core` `encode`/`decode`, `curvyo-sync-server/src/accounts_store.rs`; declared by data format 2, accounts and mode by format 3) | pretty JSON, two-space indent, final newline, written by hand, every string through `serde_json::to_string`; `format` 1; `settings` `room_quota` (always set, default `ROOM_QUOTA_DEFAULT` = 2,000,000,000, at least `QUOTA_MIN` = 1,000,000 bytes), `total_quota` (`null` is unset), `login` (`"off"` default, `"optional"` or `"required"`; a b1 build refuses `"required"` as damaged), `grace_days` (0 to 365, default 30), `grace_end` (Unix seconds, set exactly while `login` is `"required"`, else `null`; any other combination is a damaged file), `create_on_first_login` (`false` default), in this order; `accounts` sorted by id, each `id` (32 lower-case hex), `provider`, `issuer`, `subject`, `display_name`, `created`, `last_sign_in` (`YYYY-MM-DD`), `quota` (bytes, at least 1,000,000, or `null`), `status` (`"enabled"`, `"disabled"` or `"deleting"`; `deleting` is written by an account deletion, §7.1); a file of PR a4 or b1 without `login`, `grace_days`, `grace_end`, `create_on_first_login`, `quota` or `status` reads with the defaults and is written back with every key; goldens `curvyo-account-core/tests/fixtures/accounts_v1_b2_defaults.json`, `accounts_v1_b2_two_accounts.json` and `accounts_v1_b2.json` (read fixtures of earlier builds `accounts_v1_defaults.json`, `accounts_v1_two_accounts.json`, `accounts_v1_settings.json`); an unknown or missing key, another `format`, a duplicate id or (issuer, subject), more than 10,000 accounts or an invalid value (a `display_name` over 64 characters or 255 bytes, the bound of `claims::display_name`, included) stops the start; mode `0600` in `accounts/` mode `0700`, both created or set at the first write of a format 3 binary; written through a new temporary file created with mode `0600` (a leftover one is removed first, never reused), `fsync`, rename, directory `fsync` | clear | who has an account (provider, issuer, subject, display name, first and last sign-in day), the login switch | until account deletion | account deletion (ADR k68q decision 1) |
 | `accounts/sessions.json` (Built in PR b1 as a reader and writer; first written by the first sign-in; mode `0600`; `curvyo-account-core` `encode_sessions`/`decode_sessions`) | pretty JSON as above; `format` 1; `sessions` sorted by `hash`: `hash` (64 lower-case hex: SHA-256 of the token's 32 raw bytes), `account`, `kind` (`"browser"` or, from PR b3, `"app"`: a desktop's session, §7.2; any other word, or admin rights on an `app` session, refuses the file), `created` (Unix seconds), `last_use` (Unix seconds, rounded down to the hour), `admin_until` (Unix seconds or `null`; always `null` for `app`); goldens `sessions_v1_empty.json`, `sessions_v1_two.json`, `sessions_v1_app.json` (one of each kind); ended sessions are dropped at load and at every write (a write of the hourly `last_use` step included); at load also the sessions of an account whose provider is no longer an `[[oidc]]` entry are dropped and every `admin_until` is cleared (the file is rewritten when anything changed); a sign-in started with a session cookie removes that session when it stores the new one (a desktop sign-in removes none); at most 100 live sessions per account, both kinds together (the oldest goes, Proposal); same temporary-file rule | clear (hashes only) | session count and times per account | until sign-out, idle 7 d, absolute 30 d | sign-out, disable, deletion |
@@ -1083,6 +1445,7 @@ my devices, a removed device) and is written again at the next Back up or passke
 | `accounts/links.json` (Built in PR b2a; written by the hub, `curvyo-sync-server/src/links_store.rs`, `hub_links.rs` `write_links`; text `curvyo-account-core/src/links_file.rs`, golden `links_v1_two.json`; declared by data format 3, ADR rz9m note 2026-12-14 (b2)) | pretty JSON as above, one link per line: `{ "room": "<32 hex>", "account": "<32 hex>", "kind": "group" }`; `format` 1; `links` sorted by room; `kind` `"group"` or `"room"`; at most one `group` per account and one link per room (anything else is a damaged file and stops the start); created at the first link; mode `0600` in `accounts/` mode `0700`, same temporary-file rule (a leftover is removed at the start). Write order: the hub appends the `room-linked` line, then writes the whole file (temporary file, `fsync`, rename, directory `fsync`); a failed append or write undoes the link in memory, the requester of a `Link` is told `LinkDone{store}`, the hub keeps running and the next change writes the file again. At the start links of tombstoned or absent rooms are dropped and the file is rewritten without them | clear | which room ids belong to which account and which one is an account's device group (criterion 30) | until the room or the account is deleted | room deletion, account deletion |
 | `accounts/links.json`, the `backups` list (Built in PR b4a; `curvyo-account-core/src/links_file.rs` `BackupLink`, `encode_file`; golden `links_v1_backups.json`) | the same file gains `"backups": [` one `{ "backup": "<32 hex>", "account": "<32 hex>" }` per line, sorted by record; the key is written only while a backup link exists (a file of room links alone keeps its bytes) and a file without it reads as none; written with the same temporary-file rule and the `backup-linked account=<hex> backup=<hex>` audit line (`audit.log`) | clear | which backup record ids belong to which account (not what they hold; whether one is a passkey's or a code's is not stated, the size and a restore's traffic can hint it) | until the record is deleted or the account is deleted | `BackupDelete` (drops the link), account deletion: after the account's rooms, each linked record's file is deleted, then `links.json` is written once, then `accounts.json` loses the account; a record that could not be deleted keeps the account listed as `deleting` |
 | Built in PR b4b, changes to `accounts/links.json` and `accounts/audit.log` (`curvyo-account-core/src/links_file.rs`, `audit.rs`; ADR k68q note 2026-12-16; data format stays 3 and `format` stays 1: no build of either has been released, so no tag exists) | `links.json`: a link of the account's old cloud space (§7.3) carries the key `"old": true` after its other keys, in a room link and in a backup link alike; the key is written only when true, so a file without old links keeps its bytes; `"old": false`, `"old": null` and any other value are a damaged file that stops the start; at most one **current** `group` link per account (a second one without `old` is a damaged file), any number of old `group` links; a file written by an older build is read as it was (no key is no old link); golden `curvyo-account-core/tests/fixtures/links_v1_old_space.json` (the two older goldens keep their bytes: decoded and encoded they are byte-equal); a build before PR b4b refuses the new key (`deny_unknown_fields`). `write_links` writes no `room-linked` or `backup-linked` line for a change of `old` alone. `audit.log`: three events, keys in this order: `start-over account=<32 hex> rooms=<n> backups=<n>` (the hub, before `links.json` is written; `n` is the number of room links and of backup links being marked old; written only when something is marked), `old-space-deleted account=<32 hex> rooms=<n> backups=<n>` (before any old room or record is deleted; step 2 of §7.3), `fresh-signin-refused act=start-over\|delete-old account=<32 hex> provider=<id> source=<IpAddr> reason=not-fresh\|other-account` (the sign-in of either act was refused; the existing `account-delete-refused` is unchanged); golden `audit_v1_lines.txt` has one line of each at its end | clear | which of an account's links were its current ones before a Start over and when the person started over (so that, and when, the person lost every key of that space); the size and the last write time of the old space; never a name, never which old room was which workspace (the old device groups' room ids are in `GET /api/account` only, answered to the account itself, and are in `links.json` as before) | until the old space or the account is deleted | Delete old cloud space (§7.3), account deletion (§7.1: old and current links alike) |
+| `accounts/links.json` format 2 (Built in stage d2a of slice d, task D2a.4; `curvyo-account-core/src/links_file.rs` `LINKS_FORMAT` 2, `LINKS_FORMAT_ROOMS` 1; golden `curvyo-account-core/tests/fixtures/links_v2_machine.json`; declared by data format 5) | the same layout with the `kind` word `"machine"` (a connector's machine room, `Link{machine}`, E4); the file is written as `"format": 2` only while it holds a machine link, else as `"format": 1` with the bytes of before; a format 1 file reads as before, `"machine"` in a format 1 file and any format other than 1 and 2 are a damaged file that stops the start; the audit line is `room-linked account=<32 hex> room=<32 hex> kind=machine` | clear | which rooms are connectors' machine rooms and which account owns each (criterion 87); not the connector's name, its machines or any job | until the room or the account is deleted | as the links above |
 | `tombstones/<room hex>` (Built, format 2, PR a4 task Q3; `curvyo-sync-server/src/store.rs` `TOMBSTONES`, `Store::delete_room`) | a zero-length file named by the room id's 32 lowercase hex digits; the directory `tombstones/` (default mode, created by the server) exists only after the first deletion; the server never removes a tombstone | clear | that a room id was deleted | permanent | none |
 | Built (plan stage 1 of c2/c3, written since plan stage 2, when a client of protocol 5 converts or makes a workspace room; data format 4, ADR rz9m note 2026-12-22; `room_files.rs`, `stream_files.rs`, `log_compaction.rs`) room `log` kinds 2 and 3, `snapshots/<tag hex>`, `staged/<tag hex>/`, `blobs/<tag hex>` | `log` kind 2 (tagged update) and 3 (tagged asset): `seq u64 ‖ kind u8 ‖ len u32 ‖ tag [16] ‖ envelope`; kinds 0 and 1 unchanged (the zero tag); a tag's snapshot in the multi-part format of `snapshot`, its staged parts, a blob's envelope (temporary file, `fsync`, rename, directory `fsync`) | sealed; stream tag clear | which records form one document (Frage bk1e A), sizes, times, thumbnail sizes and replacement times | until replaced, pruned by a snapshot of the same tag, or room deletion | room deletion; dead records leave a `log` as E7 says |
 | `admin.sock` (Built, PR a4 task Q4; `curvyo-sync-server/src/admin_socket.rs`) | a Unix stream socket file, mode `0600` (`SOCKET_MODE`), owned by the user the server runs as; exists while the server runs (removed at shutdown, a stale one is removed at the next start under the lock); `admin.sock.d/` (mode `0700`) exists only for the moment between binding and the rename | clear (the socket never leaves the machine and carries no key) | nothing a connection to it does not show: room ids, sizes, counts, times (see below) | while the server runs | the server, at shutdown |
@@ -1106,6 +1469,7 @@ close. Requests and replies (keys in this order; `<hex>` is 32 lowercase hex dig
 |---|---|
 | `{"command":"rooms"}`, then `{"command":"rooms","after":{"room":"<hex>"}}` | `{"ok":true,"rooms":[{"room":"<hex>","bytes":n,"records":n,"devices":n,"last_activity":<Unix s>}]}`, a page is **in room id order** (the command sorts the joined pages newest `last_activity` first, then the id); `bytes` = `RoomLog::stored_bytes`, `records` = live records, `devices` = current members of the keyring, `last_activity` = newest modification time of `keyring.log`, `log`, `snapshot` (0 when none), **at most 1,000 rows** (a page; the three file times are read for the page's rows only), the next request names the last row's `room`, a page of fewer rows is the last |
 | `{"command":"delete-room","room":"<hex>"}` | `{"ok":true,"bytes":n}` after the same deletion as an admin's `DeleteRoom` (tombstone first), `bytes` as listed |
+| `{"command":"backup","directory":"<absolute path>"}` (Built in stage e2; `admin_backup.rs`; the one request with two reply lines) | `{"ok":true,"backup":"started","rooms":n,"bytes":n}` once the hub took the cut, then `{"ok":true,"backup":"written","rooms":n,"bytes":n,"at":<Unix s>}` once the copy is synced and marked; refused `{"ok":false,"error":"not-empty"}` or `"inside-data"` (the target's canonical path starts with the data directory's) before any cut, `{"ok":false,"error":"write","cause":"<the I/O error's text, without a path of the data directory>"}` when the copy fails, `invalid` for a missing, relative or extra key; the command sends the path made absolute with its working directory and prints UX notes 23.2's lines; the copy holds no more than the data directory (above) |
 | `{"command":"settings"}` | `{"ok":true,"settings":{"room_quota":n,"total_quota":n|null,"login":"off"|"optional","create_on_first_login":bool},"effective_login":{"login":"off"|"optional","off_because":null|"no-provider"|"no-https"}}` |
 | `{"command":"settings-set","key":"room_quota"|"total_quota","value":n|null}`, `{"command":"settings-set","key":"login","value":"off"|"optional"}`, `{"command":"settings-set","key":"create_on_first_login","value":true|false}` | the same as `settings` after the change, plus `,"unreachable":[<provider ids>]` after turning login on (empty until sign-in discovery exists); the audit line `settings-set key=<key> by=operator` is appended first, then the new settings are written to `accounts/accounts.json` (new temporary file, `fsync`, rename, directory `fsync`), then a changed quota goes to the relay (`ToHub::SetQuotas`, answered once `Relay::set_quotas` ran); turning login on is refused `no-provider` without an `[[oidc]]` entry and `no-https` without an https `public_url` (nothing is written); `"required"` is `invalid` |
 | `{"command":"accounts"}`, then `{"command":"accounts","after":{"created":"YYYY-MM-DD","account":"<hex>"}}` | `{"ok":true,"accounts":[{"account":"<hex>","provider":"<id>","name":"<s>","created":"YYYY-MM-DD","last_sign_in":"YYYY-MM-DD","admin":bool,"sessions":n,"status":"enabled"\|"disabled"\|"deleting","quota":n\|null,"rooms":n,"bytes":n}]}`, by `created` then id, **at most 500 rows** (a page); the next request names the last row's `created` and `account`; a page of fewer than 500 rows is the last; no e-mail, group or token exists to print |
@@ -1141,6 +1505,8 @@ wrong command line, a `--confirm` that is not the room id, which is refused befo
 | localStorage | `curvyo.cloud-signed-in` | the text `1`, set while this browser was signed in to the cloud of its origin; read to say "Your sign-in has ended." after a session ended; no name, no token (`frontend/src/lib/account.ts` `SIGNED_IN_FLAG`; Built in PR b1) | cleartext |
 | localStorage | `curvyo.cloud-signed-in-provider` | the id of the OpenID provider of the last session of this browser (`[a-z0-9-]`, at most 32 characters; never a name, a token or a subject), kept so "Sign in again" goes straight to that provider (`frontend/src/lib/account.ts` `PROVIDER_FLAG`; Built in PR b2a) | cleartext |
 | IndexedDB `curvyo-keys`, `records` | `backup-keys` | the passkey backup's record id and write entropy (E9, PR b4a) | sealed by K3 |
+| localStorage | `curvyo.machineRoomHeads` | per machine room (32 hex) the heads (64 hex each) of the member list the relay served when this device's last channel verified (Built with review M1, 2026-12-24; `frontend/src/lib/cloudConnectors.ts` `storeHeads`) **(Proposal)**; a served list must still hold them (rollback refused), or, on the device that ran a switch-over, the heads of its full replay at the `Pong` after its entries (architect review 2 M1); no key, no name; the room ids tie this browser to its connectors; residual: a device with no stored heads for the room (first connection on this device or browser, cleared or private storage) checks only the pinned genesis until its first verified channel, so a hostile cloud can serve it any older member list of the room, for example one from before a rotation | cleartext |
+| localStorage | `curvyo.connector-log-heads` | per machine room (32 hex) the connector's log heads an owner's app accepted (`{admin, jobs}` each `{n, hash}`, the chain's line number and SHA-256 hex) and when (Unix seconds); written at the first channel and at OK on the log warning (Built in stage d3, criterion 81; `frontend/src/lib/connectorLogHeads.ts`) **(Proposal)**; no log line, no name, no key; the room ids tie this browser to its connectors | cleartext |
 | localStorage | `curvyo.restore-partly` | the room (32 hex) of a group this browser joined by a recovery code while some workspaces had not yet received it; removed when they have arrived (PR b4a; `frontend/src/hooks/useRestoreDevices.ts`) | cleartext |
 | IndexedDB `curvyo-workspaces` database version 2, `files` (Built in PR c2 stage 3b; ADR 17n3 notes 2026-12-22; `lib/workspaceStore.ts`, `platform/workspaceDb.ts`, `platform/browserStreams.ts`) | `<id>|s|<stream hex>`, `<id>|u`, `<id>|a|<document hex>`, `<id>|k`, `<id>|tagged`; `<id>|t|<document hex>` (Built in plan stage 4, `platform/browserThumbnails.ts`) | `<id>|s|<stream>`: the object `{cursor}`, the relay sequence through which that stream (a document, or the workspace's list, whose stream id is the workspace id) is in its file; written only from what the session hands out (`workspace_stored_streams`: that stream's catch-up ended, lowered below every record of it not yet in its file), never at a push; `<id>|u`: the same for the untagged part, a number; `<id>|a|<document>`: when this browser last opened the document (Unix ms, a number); `<id>|k`: `true` while "Keep on this device" is on; `<id>|tagged`: `true` once this browser knows the workspace's room is tagged (relay protocol 5), handed out by the session and passed back at the next start (`workspace_assume_tagged`); absent means unknown; since architect review 2 of c2 (should 2) a subset session ignores it (its list's fetch at every `Welcome` shows a tagged room, and `Nack{tagged}` covers an untagged push before that, `sim_subset_safety.rs` `a_subset_browser_ignores_a_stale_tagged_flag`), so only a kept workspace's all-mode link uses it; a wrong value there (a server restored from a backup made before the conversion, or a move by "Change address..." to an older copy) tags the room early: the first tagged push or thumbnail `BlobPut` makes the relay close every protocol 1 to 4 connection of the room and refuse them from then on; nothing of the room is lost (`curvyo-sync-core/tests/sim_conversion.rs` `a_wrong_stored_tagged_flag_loses_nothing`); removed with the marker's share files; `<id>|t|<document>`: the object `{hash, png}`, the document's thumbnail as it arrived from the room and passed the checks of E4 "Thumbnail blobs" (`hash` 32 hex, equal to the list's `thumb` when it was stored; `png` at most 16,384 bytes), replacing the document's earlier one; its hashes go into the session at each link start (`workspace_hold_thumbnails`), so a picture held is not fetched again; never evicted, removed with the workspace's other records. **The upgrade from version 1** runs inside IndexedDB's version change, in one transaction: for each `w|<id>` whose `<id>|m|share.json` is readable, every document of `<id>|i` whose `<id>|e|` file is there gets `<id>|a|<document>` = its stored `modified` x 1000 and `<id>|s|<document>` = `{cursor: server_seq}` of that `share.json`, and the workspace gets `<id>|s|<id>` and `<id>|u` with the same cursor; nothing of version 1 is changed and no workspace is kept (criterion 52 e). A page of an older build then gets `VersionError` and opens nothing. **Keep off** writes the same cursors from the marker for every file of the workspace, then deletes `<id>|k` (one transaction); nothing is deleted (criterion 53 d). **Eviction** (`lib/storeEviction.ts`, `platform/browserStreams.ts` `evictWithinCap`): while the documents' `<id>|e|` bytes together pass 500,000,000 bytes, or the browser's quota from `navigator.storage.estimate()` where that is smaller, the least recently opened document goes (a tie by workspace and document id); never the open document, a document of a workspace with `<id>|k`, or a document whose file holds changes beyond the version its room acknowledged (its container's `share.json` `synced_version`; a file that does not open or has none is never evicted, `container_unacknowledged`); an eviction deletes that document's `<id>|e|<path>`, `<id>|s|<document>` and `<id>|a|<document>` and its workspace's `<id>|u` (since architect review 2 of c2, must 2: `<id>|u` promises that every untagged record up to it is in the files, which the eviction makes false; `lib/workspaceStore.ts` `evictionKeys`) in one transaction and nothing else: the index `<id>|i`, the marker `<id>|m|` with the list, the kept copies `<id>|d|` and thumbnails stay. It is silent. It runs after an opening, after Keep off and, since c2 stage 3 leftovers, after every document write of the store that makes a document's bytes larger (a save, a received or restored document; `lib/growthEviction.ts`, one run at a time); while a workspace has a link on this page (the open workspace, and since architect review 3 of c2, must 2, every workspace whose background runner lives, `lib/backgroundWorkspace.ts` `setLinkedWorkspaces`: its session holds the cursors of what it fetched and would write `<id>|u` and `<id>|s|<document>` back over an eviction) none of its documents is evicted **(Proposal)**. A cancelled opening removes the partial `<id>|e|` file it left and the document's row of the index `<id>|i` in one transaction, unless the document is on this device (`dropPartial`; the index row since UX review of c2/c3, M5: without it the next scan showed the document as missing). Never synced or sent | cleartext |
 
@@ -1166,10 +1532,131 @@ delete, replace or move the listing of the recovery record, but not read it (§8
 ### 5.4 Connector state directory (Built)
 
 `identity.pem` (K14, `0600`), `clients.json` (E10, token hashes), `connector.toml`
-(configuration), `admin.log` and `jobs.log` (`0600`, append only, not chained until ADR m3wr
-decision 6), `jobs/<job id>.gcode` (job texts in **cleartext**, `0600`) and `jobs/list.json`,
+(configuration), `admin.log` and `jobs.log` (`0600`, append only, hash-chained since slice d1,
+E10), `jobs/<job id>.gcode` (job texts in **cleartext**, `0600`) and `jobs/list.json`,
 `lock`. Directory `0700`. Nothing of it leaves the host except over an authenticated connection
 to an owner.
+
+`cloud/` (Built in stage d2b of slice d, `curvyo-connector-io/src/cloud/files.rs`; written by the
+enrolment of stage d2c, `cloud/enrol.rs`): the folder `0700`; every file created `0600` before its
+first byte (temporary file, `fsync`, rename) and **refused at start** when group or others may
+read it, like `identity.pem` (criterion 79). Absent `link.json`: no cloud link. The enrolment
+writes `identity.key`, `link.json` and an empty `keyring.bin` into `cloud.new/` (`0700`) and
+renames that folder to `cloud/` in one step (`files::install`), only after the app's sealed
+machine welcome: a cancelled, expired or failed enrolment leaves no file. A welcome whose room
+does not match (below) deletes `cloud/` again (`files::remove`), as does `enrol --replace` before
+it enrols anew.
+- `cloud/link.json`, format 1 (`LINK_FORMAT`), UTF-8 JSON written pretty with a final line end:
+  `{"format": 1, "url": "<cloud address>", "room": "<32 lower-case hex>", "genesis": "<64
+  lower-case hex>", "state": "linked" | "deleted" | "removed"}`; `genesis` (**required**
+  since review S2 of 2026-12-24, written by every enrolment) is the SHA-256 entry hash (E3) of the
+  machine room's genesis entry as the app named it in its sealed machine welcome (E5); unknown
+  fields, a missing `genesis`, another format, a room that is not 16 bytes or a genesis that is
+  not 32 bytes stop the start ("damaged"). Golden
+  `curvyo-connector-io/tests/fixtures/cloud/link_v1.json`, read and written byte for byte. Clear:
+  the cloud's address, the machine room id and the genesis hash (none is secret). **Room check**
+  (in the pure session since review S2: `MemberKeyring::pinned`, `curvyo-sync-core/src/machine_member/keyring.rs`):
+  a served or handed-over genesis entry with another hash is dropped before the replay
+  (`KeyringEntries` with one is refused whole), so a foreign root never ends a channel, removes a
+  member or reaches `keyring.bin`; a served keyring whose root is not `genesis` ends the
+  connection at the `Pong` (`MemberOutput::Mismatch`) before anything takes effect; and in a fresh
+  enrolment the genesis author must be the app identity of the sealed hello. Otherwise nothing is
+  stored, no channel is taken and the console says "Cloud: the cloud served another machine room
+  than the one this connector was enrolled in; no channel is taken". An enrolment still waiting
+  ends `EnrolFailed{mismatch}` and deletes `cloud/`; **one that already answered `Enrolled`** (the
+  30 s `ENROL_WAIT` passed) and never reached its room (an empty `keyring.bin`, also after a
+  restart) is abandoned by the link: `cloud/` is deleted, `admin.log` writes `enrol-failed
+  reason=mismatch`, the console says "Cloud: the cloud never served the machine room this
+  connector was enrolled in; the enrolment is removed. Enrol again", and the link does not dial
+  again (review S6, test `cloud_s6_a_room_mismatch_before_the_first_admission_removes_the_enrolment`).
+  The same holds for a long-enrolled connector whose `keyring.bin` was lost or emptied: a hostile
+  cloud that then serves a mismatch makes it delete `cloud/`, `identity.key` included, and stop
+  dialling. That is a denial only (the owner enrols it again; no key or job leaves), which the
+  cloud can cause anyway by refusing the room (architect review 2 N3, 2026-12-24).
+  A connector that holds its room in `keyring.bin` retries a mismatch with the backoff (a hostile
+  or misconfigured cloud).
+  `deleted` and `removed` are written by the link when the relay refuses `deleted`, `not-a-member`
+  or `removed`; the link then stays off. Kept until the connector is reset.
+- `cloud/identity.key`: exactly 64 raw bytes, the entropy of the connector's member identity
+  (`IdentityKeys::from_entropy`: Ed25519 and X25519 keys, the member id and the fingerprint follow
+  from it). **Secret.** Read at start, the buffer zeroised after the keys are made; never logged,
+  never in an argument or the environment. Another length stops the start.
+- `jobs.log` (E10): a job started, or else sent, by a client that came through the cloud ends its
+  line with one more field, `TAB via=cloud member=<first 8 lower-case hex of the member id>`; a
+  LAN line keeps its six fields and its bytes.
+- `admin.log` (E10) gains `cloud <state> <url>` (one line per change of the link's state:
+  `connecting`, `linked`, `certificate`, `cloud-too-old`, `owner-disabled`, `login-required`,
+  `deleted`, `removed`) and `channel-refused member=<8 hex> reason=not-a-member|limit|handshake|starting|rotation`,
+  at most one line per opener and reason a minute, the next one with ` count=<n>` (this refusal
+  and those left out) when more than one came (review S4; `cloud/link.rs` `RefusalLog`, the table
+  of openers starts afresh past 1,024).
+- `cloud/keyring.bin` (Built in stage d2c; `curvyo-connector-io/src/cloud/keyring_store.rs`;
+  criterion 75): the machine room's keyring entries the connector accepted, records
+  `len u32 little-endian ‖ E3 entry [len]`, nothing else, in causal order; `0600` in the `0700`
+  folder; each append is one write followed by `fsync` **before** the entries take effect (a
+  failed append ends the connection and the next one reads the file again). Clear: entries are
+  signed public keyring data (identities, roles, epoch wraps sealed to members). A record longer
+  than 1 MiB or one that does not decode stops the start (`damaged`); a record cut at the end (a
+  crash during an append) is ignored, and the next append first cuts the file back to the last
+  whole record (review S5, test `s5_an_append_after_a_torn_tail_reads_back_whole`). Served entries
+  the replay does not accept (refused, or waiting for a parent) are kept across connections up to
+  `SERVED_CAP` (4,096) beyond the accepted ones, oldest dropped first (review S4). At each connection the relay's whole keyring (everything
+  up to the `Pong` that answers the connector's `Ping` sent right after `Serving`) must hold every
+  entry of the file; otherwise the connector logs "Cloud: the cloud served an older member list
+  than this connector holds; no channel is taken" and drops the connection (a rollback, retried
+  with the backoff). Golden: `curvyo-connector-io/tests/fixtures/cloud/keyring_v1.bin`.
+- `KeyringEntries { entries }` (any authenticated client, LAN or channel; at most 256, each E3 in
+  lower-case hex): handed to the link, which takes them only if every one decodes and is accepted
+  by its replay of what it holds (signature, author's right, known parents); then they are
+  appended to `keyring.bin` and take effect at once: a removed member's channels end, so does the
+  channel of a member whose role changed (it was opened with the old rights; review S3, test
+  `s3_a_demoted_admin_loses_its_channel`), and every LAN
+  pairing whose `clients.json` record carries that `member` (stored from `Auth.member`, 64 hex) is
+  revoked (`Revoked <name> (removed from the machine room, member <8 hex>)`). A cloud that
+  withholds a removal therefore cannot keep a removed member in.
+- **Enrolment** (Built in stage d2c; `cloud/enrol.rs`, `cloud/runtime.rs`; adrs.md §d.2.4,
+  §d.2.6; criteria 67, 77): an owner's `Enrol{url, replace}` on the LAN or the host (refused
+  `WrongState` on a channel, **Proposal**; refused `OwnerRequired` for a member by the access gate)
+  starts one thread per enrolment, only in configured mode. Before any byte: the address is
+  canonicalised (`normalize_server_address`) and `check_encrypted` refuses a plain address to
+  another computer (`EnrolFailed{not-encrypted}`); an existing `cloud/link.json` without `replace`
+  is `already-enrolled`; a job received, ready, awaiting a start, homing, running or paused is
+  `job-running`. The connector's new cloud identity is 64 bytes from `ring::rand::SystemRandom`,
+  held in memory (zeroised after `cloud/` is written), and 32 more bytes are the `CPace` and code
+  entropy; it dials the pairing socket with the link's TLS client (TLS 1.3, native roots) and opens
+  the slot (`PairOpener::machine`, E5, `curvyo-enrol-machine-v1`); its hello carries the
+  connector's name and, unless it listens on loopback only, the SHA-256 of its TLS SPKI. The code
+  goes only to the asking connection (`EnrolCode`), never into a log (`admin.log` writes
+  `enrol-code-issued`); the words, the app's identity fingerprint and its device name go back as
+  `EnrolCheck`. Entering the code alone enrols nothing: only the app's machine welcome after Pair
+  does. Then `cloud/` is installed, the link starts, and at its first admission (at most 30 s,
+  `ENROL_WAIT`) the room check above runs; `Enrolled{room_short, owner}` answers, also when the
+  cloud is unreachable after the welcome (the enrolment stays, state `connecting`). Ends:
+  `EnrolFailed{expired | wrong-code | mismatch | cancelled | unreachable | cloud-too-old}`;
+  `CancelEnrol` or the asking connection's end cancels (`PairClose{cancelled}`). `admin.log`:
+  `enrol <url>`, `enrol-code-issued`, `enrolled room=<8 hex> app=<fingerprint>`,
+  `enrol-failed reason=<word>`.
+- **Move** (`enrol --replace`, criterion 77): the LAN half of Rotate credentials first (new TLS
+  key, every token removed, the caller's fresh token in `Rotated`), then the connector writes
+  `RemoveMember{itself}` signed with its cloud identity on its heads into the old machine room
+  (`MachineMember::leave`) and waits at most 10 s (`LEAVE_WAIT`) for the relay's `Refused{removed}`
+  that shows the relay took it; `admin.log` `cloud-left room=<8 hex> told|not-told`; then the link
+  stops, `cloud/` is deleted, and the enrolment runs as above.
+- **Rotation's cloud half** (Built in stage d2c; `cloud/runtime.rs` `rotate`, `cloud/link.rs`;
+  §d.2.9, criterion 80): Rotate credentials on an enrolled connector draws 64 bytes from
+  `ring::rand::SystemRandom`, writes them to `cloud/next-identity.key` (`0600` before its first
+  byte, like `identity.key`; zeroised in memory after the write) and names the new identity's 64
+  public bytes in hex in `Rotated.identity_next` and in each channel's `Welcome.cloud.rotation_next`.
+  A second Rotate while one waits keeps that identity. While it waits the link takes only an admin's
+  channel. When the relay refuses the old identity (`not-a-member` or `removed`, the owner's app
+  moved the room), the link dials as the next identity; at its first admission
+  `next-identity.key` is renamed over `identity.key` (one rename). Through a channel Rotate gives
+  no LAN token.
+- **Keyring freshness** (§d.2.7, criterion 75): a channel's `Welcome.cloud` names the link's
+  keyring heads (64 hex each) and the SHA-256 of the TLS SPKI unless the connector listens on
+  loopback only. A start (job, motion, change row, continue) through a channel whose
+  `Hello.keyring_heads` names an entry the link does not hold is refused `KeyringBehind` and runs
+  nothing; Stop, Pause and status reads never are. Nothing new is stored.
 
 ### 5.5 Where a recovery code can go outside Curvyo (Built in PR b4a)
 
@@ -1251,11 +1738,13 @@ IndexedDB record and no URL, and sends it to no server (the server learns only t
 | Same, Built in plan stage 4 of c2/c3 (thumbnail blobs, E4 "Thumbnail blobs") | per document that has one, its thumbnail blob's tag, sealed size (the PNG's plus 103 bytes, so roughly how much detail the 160 x 112 or 80 x 56 picture has) and the times it is put or replaced, and by which connection; that a save's put arrives in the same burst as the list push that names it and shortly after the document's own pushes, so by timing which blob tag belongs to which document stream tag (the two tags are not computable from each other); per browser connection the tags of its `BlobGet`s and when: right after a workspace's list changed, every listed document's whose thumbnail it does not hold under the current hash, in ascending tag order, at most 64 per frame, so how many of the workspace's thumbnails this browser lacked, and later the ones replaced since; which asked tags have no blob (answered empty). A desktop asks for none | the pictures, the document ids and names, the `thumb` hashes (sealed in the list), which rows a browser shows (no request depends on scrolling, Frage 1hhm B) |
 | Same, Built in plan stage 5 of c2/c3 (Recent, E1 "Recent") | nothing new in kind: an opening, Remove, Clear list or the switch adds one sealed devices-list record in the group room, an opening at most once per `SUMMARY_EXPORT_WINDOW_MS` (15 s) per device after the first; so the relay sees, by size and time, that the group's list changed shortly after a device bound a document (it can relate the time to that device's workspace room traffic), not that the record is a Recent entry | document ids, workspace ids, names, folder names and times of Recent entries, the switch, what was removed or cleared |
 | Same, Planned additions (Built since plan stage 2 of c2/c3: per tag the sizes and times of records and snapshots, hence which records form one document, documents per workspace, each one's size and edit times, and a workspace room's conversion upload; thumbnails since stage 4, row above; the rest Planned) | with stream tags which records form one document, documents per workspace, each one's size, edit and open times, thumbnail sizes (ADR 17n3 decision 9); exactly (ADR 17n3 notes 2026-12-22): per tag the sizes and times of records, snapshots and thumbnail blobs and when a blob is replaced; which tags a browser fetches and when, that is which documents it opens (a desktop, or a browser workspace kept on the device, fetches all and shows none), and which workspace lists it fetches and when (at the first press on a workspace row, an opening from Recent into it, Save to cloud's folder pick; never at the File tab's start, never for Recent); a workspace room's one-time conversion upload; from Recent only that the group room changed and its record sizes, which vary with the length of the opened document's name as list records already do (the names are sealed in the devices list); thumbnails (ADR 17n3 notes 2026-12-22, Frage 1hhm, default B): under B a browser fetches every thumbnail of a workspace right after its list, in tag order, and later only replaced ones, which tells the server nothing beyond the list fetch and the replacement times; under A (fetched near the view) it would learn which documents' thumbnails a browser fetched, when and which together, hence which documents sit next to each other in the sealed tree (same folder, neighbours by name), never a name or picture; under C the same as A for workspaces above 64 documents; channel open times and sizes to connectors | document content, names, thumbnails, Recent, G-code, job names |
+| Whoever scrapes the metrics endpoint with its token (Built in stage e1, criterion 98; `curvyo-sync-server/src/metrics.rs`) | seven families: `curvyo_connections{kind}` (`room`, `pairing`, `backup`, `channel`: open connections, a channel counted once), `curvyo_rooms`, `curvyo_stored_bytes` (the sum over rooms), `curvyo_refusals_total{reason}` (the 14 refusal words), `curvyo_nacks_total{reason}` (`rate`, `store`, `full`, `tagged`), `curvyo_logins_total{result}` (`ok`: a browser or app sign-in; `provider-error`: the provider answered an error or refused the code; `refused`: any other failure or a refusal by the filters, **Proposal**), `curvyo_build_info{version}`; counters from the process's start, gauges at the scrape | any id (room, account, member, backup), name, address, document name, or a per-room or per-account figure; every label is a word of the fixed lists (test: a scrape after a job through the cloud holds neither the job's marker, the room id nor the connector's name, `curvyo-connector-server/tests/d3_marker_run_yccg.rs`, stage e3) |
 | Reverse proxy / ingress (ADR 49wc; the server reads only its `X-Forwarded-For`, and only when the proxy is listed, Built in PR a1) | everything the server sees, plus every request's headers, the session cookie, bearer tokens and relay tickets in transit, the OpenID authorization code in the callback | content (sealed end to end), keys |
 | Network observer between browser or app and the proxy (TLS) | addresses, server name (SNI), sizes, timing | anything inside TLS |
 | Network observer on a plain HTTP hop (Built today: a relay on a LAN address over `ws://`; Planned: only on a hop to a server the operator bound to a non-loopback address without encrypting that hop, see §12.3 X5) | everything the server sees, plus cookies, tokens, tickets and codes in transit | content (sealed), keys, the pairing code (CPace) |
 | Active attacker on a plain HTTP hop (same condition) | as above, and can drop, delay, replay or inject frames on connections it sits on: store junk records, replace a room's snapshot (clients refuse it; the relay prunes the log tail it claims to cover), exhaust a quota; one online guess per pairing try (at most 5 per code, 1 in 2^25 each) | forge a record, keyring entry, backup write, `DeleteRoom` or job; read content |
-| Members of a linked room (Planned, ADR m3wr decision 3) | the linking account's display name in the relay `Welcome`, collaborators of a shared workspace included (Proposal) | anything else of the account |
+| Relay / server operator, of a connector (Built in stage d2b, `curvyo-connector-io/src/cloud/`) | one connection per connector to its machine room with protocol 6: the member id, the source address, `Hello{since_seq: u64::MAX}` (it reads no records), the `Serving` mark, a `Ping` every 20 s; per channel: who opened it to the connector and when, its number, the sizes and times of its Noise messages, and how it ended (`closed`, `limit` when the connector holds 4 handshakes or its last place is an owner's, `protocol` for an opener its own keyring does not list); reconnects after a lost link (1 s doubling to 60 s, each wait times 0.5 to 1.5) and the 60 s retries after a refusal | any connector frame (Hello's `client_name`, jobs, job names, G-code, statuses, logs), the connector's name, its machines; every frame is inside the Noise channel (C15, E11) |
+| Members of a machine-linked room (Built in stage d2a; replaces the planned row "Members of a linked room" of ADR m3wr decision 3) | the linking account's display name, by the frame `Owner` (E4), only in rooms linked as `machine`; the relay `Welcome` stays 24 bytes | anything else of the account; in any other room not even the name |
 | Observer on the machine's network with a `grbl-tcp` controller (Built; documented exception X4, Frage xznn answered 2026-12-09) | the whole job text, the controller's status and settings, in clear; and, like any peer there, it can command the controller directly | documents, keys, tokens |
 | Observer on the local network (multicast) | DNS-SD announcements: service type, name, port, TXT `txtvers`, `proto`, `name` (cloud: `url`; Built, `specs/crx6-connector-three-ways` slice 4: a connector in maintenance mode also `setup=open`, under its host name, while its setup window is open), and Avahi's host name and addresses (§12.3 X2, confirmed by the customer on 2026-12-09; the setup mark by Frage jf5e A on 2026-12-22) | anything else |
 | `models.curvyo.org`, the AI model host (Built; ADR 0076, Frage fhad A answered 2026-12-12 for a cloud's origin) | when the maker runs Remove background, Upscale or Denoise in Adjust and the model is not stored yet: one `GET` per model file (and `Range` resumes) with the client's IP address, the time, which model and version (the path), and the user agent (and the TLS server name) | document data, the picture, any cookie (`credentials: "omit"`), any referrer (`referrerPolicy: "no-referrer"`, and the cloud's own `Referrer-Policy: no-referrer`), the cloud's address |
@@ -1789,7 +2278,7 @@ eypw A. "Stopped by" names the decision.
 |---|---|---|---|
 | Unauthenticated peer that reaches the server | fetch the web app, see `ok` on `/healthz`, try admission and sign-in starts | learn whether a room, account or machine exists; read or write a record; hold more than 16 unauthenticated connections per address (512 in total) | ADR 17n3 decision 6, keyring admission (ADR 0031) |
 | Internet peer (cloud reachable publicly) | the same from many addresses; create rooms where login is not required | the same; create rooms where login is required | ADR zway decision 3, ADR 17n3 decision 6, quotas |
-| Curious or malicious operator | everything in §6 for the server; withhold, delay, delete records; disable accounts; change the config file, hence name admins and providers | read content, names, thumbnails, Recent, jobs; forge keyring entries; swap keys unnoticed in pairing or a channel; start a job; unlock keys with a login | ADR 0008 sealing, ADR 0010 signed keyrings, CPace and check words (ADR 0040), Noise `KK` (ADR 0070), ADR zway decision 4 (no escrow) |
+| Curious or malicious operator | everything in §6 for the server; withhold, delay, delete records; disable accounts; change the config file or the environment, hence name admins and providers | read content, names, thumbnails, Recent, jobs; forge keyring entries; swap keys unnoticed in pairing or a channel; start a job; unlock keys with a login | ADR 0008 sealing, ADR 0010 signed keyrings, CPace and check words (ADR 0040), Noise `KK` (ADR 0070), ADR zway decision 4 (no escrow) |
 | Reverse proxy or ingress (honest-but-curious or compromised) | everything the operator sees; replay a captured session, bearer or ticket while valid, hence act as any signed-in account including an admin (delete rooms and accounts, change quotas) | read content or keys; forge records or keyring entries; start a job without an owner's device key | sealing, keyring, Noise; residual: account impersonation by the TLS terminator, inherent to TLS termination (ADR 49wc decision 7) |
 | Attacker on the proxy-to-server hop | nothing while the hop is loopback (the server's default listen, ADR 7xv5 decision 5); where the operator bound a non-loopback address and the hop is not encrypted (no mesh mTLS, no encrypted cluster network): sealed room records, but the whole cleartext HTTP, including session cookies, OpenID callback parameters and relay tickets, and with them sessions to replay (active: as §6 "active attacker on a plain HTTP hop") | content, keys (sealed end to end) | loopback default (ADR 7xv5); beyond that the operator's responsibility (Frage 4vp1, answered 2026-12-09; X5); `technical-debt.md` "The server cannot check that the hop to it is encrypted" |
 | Attacker on the workshop network | today: everything on a plain `ws://` relay link and a `grbl-tcp` link; after ADR 7xv5: the `grbl-tcp` link only (kept as the documented exception X4, Frage xznn) and the announcements | read or alter any TLS link (relay, connector listener, `curvyoctl`, downloads) | ADR 7xv5; TLS 1.3 with pinning (ADR 0035) |
@@ -1801,10 +2290,18 @@ eypw A. "Stopped by" names the decision.
 | Another local user of the same computer (Built in PR b3) | read the loopback port, the `state` and the challenge from the process list (on Linux they are in the argument list of the program that opens the browser); make the desktop's sign-in fail with a forged request (a denial only, counted by the throttle); **residual:** lure the person into opening a start address he made with his own challenge and port, which, where the provider signs the person in silently, gives him an app session of that person | bind the app's port (Linux `SO_REUSEPORT` needs the same user, Windows refuses another account's reuse), redeem the app's own code (no verifier), obtain admin rights or delete the account | PKCE; app sessions are never admin; the session shows as "Desktop app" in the sessions list and is revoked there. Recorded as `technical-debt.md` "A desktop sign-in link can be replayed by another user of a shared computer" |
 | Malicious web page in the person's browser (Built in PR b3) | navigate to a start address; send requests to a guessed loopback port | call any bearer route (it has no token, and no CORS preflight is ever granted), end or answer the app's sign-in (it does not know the `state`) | 7.2 bearer rule and listener |
 | Stolen browser profile | act as that browser device; use its session until it ends | survive removal from My devices; keep a session after "Sign out everywhere" or a disable | ADR 0040 §8 removal and rotation, ADR k68q decision 5 |
-| Stolen connector host | read job texts and token hashes, run jobs while enrolled | read documents; stay in the machine room after removal or rotation; edit logs unnoticed by owner apps (Planned) | ADR m3wr decisions 5, 6 |
+| Stolen connector host | read job texts and token hashes, run jobs while enrolled | read documents; stay in the machine room after removal or rotation; edit `admin.log` or `jobs.log` unnoticed by an owner app: the chain (§5.4) and the owner app's check of `Welcome.log_heads` with `GetLogSince` (E10, `connectorLogHeads.ts`, criterion 81) show the warning; a holder who rewrites a log before any owner app saw its heads is not detected (first use) | ADR m3wr decisions 5, 6 |
+| Hostile cloud swapping keys in a channel (Built in slice d) | route a `ChannelOpen` to any connection, answer with its own handshake, serve its own keyring entries and records | complete a handshake to the app or the connector: both take the peer's static key from their own replay of the machine room keyring (C15; connector `machine_member` looks `from` up in its replay; app `MachineRoom::connector_of_keyring`), and the app's replay takes only the genesis pinned in the sealed devices list (review M1, §4 "The member list's anchor"), so a forged lower-hash root, its members and its record are never read; no `ChannelOpen` and no job byte leaves | Noise `KK` (yccg-cloud adrs.md §d.2.2 point 4), `RoomPin`; tests `m1_a_forged_lower_hash_root_with_a_foreign_connector_opens_no_channel`, `d3_71_a_changed_channel_message_ends_the_channel_not_verified` |
+| Hostile cloud replaying handshake message 1 (Built in slice d) | replay an app's message 1 to the connector, which answers with a fresh ephemeral | read the answer, send a command, or make the channel count: the connector counts a channel as authenticated only at the initiator's first transport message, so a replayed one is never `Ready` and is ended after `CHANNEL_HANDSHAKE_MS` (10 s) | C15, E11, adrs.md §d.2.3 |
+| Hostile cloud replaying, reordering, dropping or cutting transport messages (Built in slice d) | delay and drop channel messages (a denial) | have a replayed, reordered, cut or altered message taken: AEAD with the counter nonce, opened strictly in order; the first failure ends the channel ("Not verified"); a running job is not touched | C15 `Transport::open`, ADR m3wr J1 |
+| Hostile cloud serving an older keyring (Built in slice d) | serve the machine room keyring of before a removal or a rotation, to keep an old identity in use | have it taken: the connector refuses a served ring that does not extend `cloud/keyring.bin` (`Rollback`, test `cloud_75_a_cloud_serving_an_older_keyring_is_refused`); the app refuses one that lacks a head it accepted before (`curvyo.machineRoomHeads`, test `m1_a_member_list_from_before_the_rotation_is_refused`); the device that ran the switch-over keeps the heads of its full replay at the `Pong` after its entries (test `m1_the_rotating_device_keeps_the_post_rotation_heads_and_refuses_the_old_list`); residual: a device with no stored heads for the room (first connection on this device or browser, cleared or private storage) checks only the pinned genesis until its first verified channel, so a hostile cloud can serve it any older member list of the room, for example one from before a rotation | `keyring.bin`, `RoomPin`, review M1 |
+| Hostile cloud withholding a removal (Built in slice d) | not deliver a `RemoveMember` to the connector | keep a removed member's channel once any app of the room that holds the entry connects, on the cloud or the LAN: `Hello.keyring_heads`, `KeyringBehind`, `KeyringEntries` (E10) deliver it and the connector ends that member's channels; residual: while no honest owner device connects and the withholding cloud works with a stolen owner device | yccg-cloud adrs.md §d.2.7, ADR m3wr decision 5; known gap in §9 |
+| Thief of the connector's cloud identity (`cloud/identity.key`, K19; Built in slice d) | connect to the machine room as the connector and impersonate it to the apps (receive their channels, statuses and the jobs they send) until an owner rotates or removes it | read documents or the group's rooms; start a job on the machine; stay after Rotate credentials (the owner app's switch-over removes the old identity, the relay refuses it) or a removal | K19 file mode `0600` in `0700`, Rotate credentials (adrs.md §d.2.9) |
+| Thief of a LAN token (`clients.json` holds only its hash; a copied app credential; Built in slice d1) | use the connector on the LAN as that client until the token is replaced | use it after Rotate credentials (every token removed) or 90 days after it was issued by the host's clock (`TOKEN_LIFETIME_DAYS`); `auth-failed reason=unknown-token` or `expired` | adrs.md §d.2.9, K17; known gap in §9 (the host's clock) |
+| Whoever holds a connector's enrolment code first (Built in slice d) | within the slot's 5 minutes and before the owner, join the code and enrol the connector into a machine room of his choosing: the connector shows the words but does not wait for its owner to confirm them (`cloud/enrol.rs` `on_event`, `PairEvent::Compare` only shows) | learn the code by guessing within the tries (CPace, five wrong tries lock it, criterion 67b); stay unnoticed: `curvyoctl cloud` names the room's owner on a cloud with accounts, and `enrol --replace` by the owner moves the connector | CPace (ADR 0040), the code's 5-minute slot; known gap in §9 |
 | Removed member (device or person) | keep local copies | read records after the rotation, connect, open a channel | ADR 0031 decision 6a, ADR m3wr decision 5; residual: withholding cloud and stolen owner device with no honest owner online |
 | Recovery code or passkey holder (Built in PR b4a) | everything an admin of the device group can, also with a linked group and no sign-in: restore a device; read every synced workspace in which the group's identities are added; add identities to the group and to those workspaces; remove the person's devices (each then loses the group and its workspaces); delete every room in which the recovery member is an admin (`DeleteRoom`), the group room included; start a new key epoch (`NewEpoch`); make a new code or remove the code, which locks the person out of the code they hold; rewrite the devices list, its `used` and `used_for` fields included | survive "New recovery code" or "Remove" by another device (a passkey: removal of the backup); hide the identity it adds from the group's keyring (the new keyring entry stays visible to every device; the Recovery code row's "Used ... for ..." is only what the list says, which the holder can rewrite) | ADR zway decision 4 (the recovery member is a group admin; a narrower role is the ADR zway note 2026-12-15 (S5) and a debt entry), ADR 0040 decision 13 |
-| Server with the whole data directory, the person's session, 10 tickets and every `/api` answer, and no code (Built in PR b4a; criterion 31d) | read every file; call `/api` as the person; open relay connections as the account | open any record, snapshot, wrap or backup record; become a member of a room (a ticket owner is not a member); find a record by guessing (2^128 ids); learn the code, its keys, the identity or write entropy (none is stored; the record id and the public keys are stored by design) | 128-bit code, AEAD (E6), keyring admission; test `curvyo-sync-server/tests/acceptance_yccg_b4_no_key_at_rest.rs` |
+| Server with the whole data directory, the person's session, 10 tickets and every `/api` answer, and no code (Built in PR b4a; criterion 31d) | read every file; call `/api` as the person; open relay connections as the account | open any record, snapshot, wrap or backup record; become a member of a room (a ticket owner is not a member); find a record by guessing (2^128 ids); learn the code, its keys, the identity or write entropy (none is stored; the record id and the public keys are stored by design) | 128-bit code, AEAD (E6), keyring admission; test `curvyo-sync-server/tests/acceptance_yccg_b4_tester.rs` `c31d_the_data_directory_session_and_audit_hold_no_code_or_key_and_nothing_opens` |
 | Stolen code plus the person's session (Built in PR b4a) | the above plus what the session allows (link, tickets, sessions list) | delete the account or start over without a fresh provider sign-in | ADR k68q decision 8 item 6 |
 | Malicious server swapping or withholding a recovery record (Built in PR b4a) | withhold it (the restore answers "This code does not work on this server"), serve the same id's record | forge or alter a record (AEAD with the id in the associated data), make a code open another group (the record must hold the identity the code derives) | E6, `RecoveryCodeKeys::check` |
 | Replay of an old recovery record after "New recovery code" (Built in PR b4a) | serve the old code's record to the old code | make the old identity a member again (the relay answers `removed`); with a colluding relay: old epochs only | `RemoveMember` and `NewEpoch`, ADR 0040 decision 8 |
@@ -1862,7 +2359,33 @@ Each has its entry in `docs/technical-debt.md`:
 - Relay memory: closed in PR a1 (index in memory, envelopes on disk, staging capped): "The relay
   holds staged and current snapshot parts in memory, and staging has no size limit".
 - The pairing secret is `Copy`: "The pairing code's secret is `Copy` and never wiped".
-- Connector logs neither chained nor rotated: "`jobs.log` and `admin.log` are never rotated".
+- `snow` wipes nothing itself (stage d2a, K20; adrs.md §d.2.2 review point 3, read in `snow`
+  0.10.3's sources on 2026-12-23: no `Drop` impl and no `zeroize` anywhere). Left in memory after
+  a channel ends, until the allocator reuses it: the handshake's chaining key `ck`, hash `h` and
+  the handshake cipher key (`SymmetricStateData`, inside the `HandshakeState` that is dropped when
+  the transport begins), the remote static and ephemeral public keys, and the copies `snow` makes
+  on its stack (each DH result, the split keys, a private key while it is set). The private keys
+  and the transport keys in the boxed holders are overwritten (K20). In wasm wiping is best effort
+  in any case: "`snow` leaves the Noise handshake state in memory".
+- Connector logs are hash-chained since slice d1 (§5.4) but never rotated: "`jobs.log` and `admin.log` are never rotated".
+- Slice d (yccg-cloud), each in `technical-debt.md` "d: what the cloud connector leaves (security
+  document §9)":
+  - Rotate credentials started on the LAN changes the cloud identity only when an owner's app next
+    connects (adrs.md §d.2.9): until then the old cloud identity stays a member of the machine room.
+  - A withholding cloud together with a stolen owner device, while no honest owner device
+    connects, keeps a removed member's channel (adrs.md §d.2.7, ADR m3wr decision 5).
+  - Tokens expire by the host's clock: a clock set ahead expires them early, a clock behind the
+    issue date counts as age 0 and extends them (adrs.md §d.2.9).
+  - A channel peer's device name (`Hello.client_name`) is self-declared; only the fingerprint group
+    the connector appends is not (E10).
+  - A removed device's LAN pairing ends with its removal only when that app sent its member id in
+    `Auth.member` (adrs.md §d.2.6); an older app's pairing stays until Rotate credentials.
+  - `enrol --replace` while the old cloud is unreachable leaves the old group's row "Offline", not
+    "Enrolled elsewhere".
+  - Whoever holds the enrolment code first enrols the connector, within the slot's 5 minutes, into a
+    machine room of his choosing, since the connector does not wait for its owner to confirm the
+    words (`curvyo-connector-io/src/cloud/enrol.rs`, `PairEvent::Compare` only shows them; §8).
+- The app's rollback check of a machine room's member list (E6 "The apps' side of a machine room", the member list's anchor; §8 "Hostile cloud serving an older keyring"): a device with no stored heads for the room (first connection on this device or browser, cleared or private storage) checks only the pinned genesis until its first verified channel, so a hostile cloud can serve it any older member list of the room, for example one from before a rotation: "A device with no stored heads accepts an older member list once".
 - Hand-written cryptographic code: "`curvyo-crypto-core` is our code in the path of every byte".
 - Passkey backup bound to one origin and server: "A passkey backup is tied to one web origin and one
   server address".
@@ -1935,6 +2458,23 @@ Code and ADR text that disagree, as found on 2026-12-08. The code is what §2 to
 6. Two encodings of one stored value, not contradicting an ADR but listed for an auditor:
    desktop room keys are binary `0x01 ‖ (epoch u32 ‖ key [32])*` (`room_keys.rs`), browser room
    keys are JSON `[[epoch, hex]]` (`deviceKeyStore.ts` `writeRoomKeys`).
+7. **`specs/yccg-cloud/adrs.md` §d.2.9** says a format 2 `clients.json` is upgraded with
+   `issued` = `paired_at`; the spec's criterion 80 (iv) says the first start of the new connector.
+   The code follows the spec (`Clients::upgrade` with the start time), so no token paired before
+   slice d1 expires right at the update.
+8. **§E10 before slice d1** planned `log_heads` as `{"admin": hex64, "jobs": hex64}`; the code
+   sends `{"n", "hash"}` per log, so an app can tell a removal from a change without reading the
+   whole log.
+9. **`specs/yccg-cloud/adrs.md` §d.2.1 and ADR zway's note 2026-12-23** gave the `Link` kind byte
+   `2 = machine`; 2 is `room` since protocol 4 (`frame/codec.rs` `LinkKind::tag`), so `machine` is
+   3 (stage d2a). Both texts carry a dated correction of 2026-12-24 (review S7); adrs.md §d.2.9's
+   `NewEpoch` at the switch-over was struck the same day (none is written; the connector holds no
+   epoch key).
+10. **ADR 0031 and the protocol 4 plan** put the channel frames into protocol 4 and the old §E4
+   listed them under "Planned, relay protocol 4"; they are protocol 6 (adrs.md §d.7 P2), §E4.
+11. **ADR m3wr decision 3's `Welcome` owner tail** is not built; the relay `Welcome` stays 24
+   bytes in every protocol and the owner's name travels in the protocol 6 frame `Owner` (adrs.md
+   §d.2.1).
 
 ## 12. Transport encryption rule (normative)
 
@@ -2007,7 +2547,8 @@ exceptions are exactly X1 to X5 (12.3); a new one needs an ADR and the customer.
   is used as it is: no refusal, no exit code, no extra setting, no warning at start (customer,
   2026-12-09, Frage 4vp1; ADR 7xv5 decision 5). Built in a0 for `listen`
   (`curvyo-sync-server/src/config.rs:10` `DEFAULT_LISTEN`, no refusal path exists); `metrics.listen`
-  follows the same rule when it is built. Past a non-loopback address the rule is the operator's
+  follows the same rule (Built in stage e1: unset, no metrics port is open; set, it is used as it is,
+  `curvyo-sync-server/src/config_metrics.rs`). Past a non-loopback address the rule is the operator's
   responsibility (X5).
 
 ### 12.3 Exceptions, one by one
@@ -2093,16 +2634,16 @@ network or not Curvyo's traffic).
 | 6 | Cloud web app, `/.well-known`, `/api` | `curvyo-sync-server/src/web.rs`, `web_response.rs`, `well_known.rs`, `headers.rs` (Built in a2); `api.rs`, `api_oidc.rs`, `cookies.rs` (Built in b1, ADR 1zr0 decision 2, ADR k68q note 2026-12-14) | browser, app | plain HTTP on the server's port (loopback by default, 7); `https://` at the proxy | **complies (Built, a2)**: the server has no TLS and answers a TLS handshake with no TLS record (`tests/web_socket.rs` `a_tls_handshake_gets_no_tls_answer`); every answer carries the CSP with `connect-src 'self' blob: https://models.curvyo.org` and HSTS behind an `https` `public_url` (headers below) | **Built (a2)**: the page asks its own origin for `/.well-known/curvyo-cloud` by a relative path, and only when `check_encrypted` accepts the origin's relay address (`https`, or `http` on loopback) and the page is a secure context (`frontend/src/lib/cloudOrigin.ts` `originAddress`, `asksWellKnown`; `hooks/useCloudOrigin.ts`); a `public_url` the rule refuses is never followed; every other-origin URL in the built `dist/` is on a reviewed list (`frontend/scripts/distOrigins.ts`, a CI step after the build). **Built (b2a)**: the page also calls `POST /api/ticket` (a relative path, JSON, body `{}`, one per relay socket of a browser with a session; `frontend/src/lib/relayCredentialState.ts`) and `GET /api/account` (the linked device group room of the signed-in account; `hooks/useAccount.ts`), both on its own origin with the session cookie; **Built (b4a)**: `GET /api/account` also answers `backups: [{id, bytes}]`, the ids (32 hex) and sizes of the backup records linked to the account (criterion 33 c; the page does not show them); **Built (b4b)**: `GET /api/account` also answers `old` (the account's old cloud space: counts, bytes, the last write day and the room ids of its old device groups, no names; §7.3), and the page calls `POST /api/account/start-over` and `POST /api/account/delete-old` (relative paths, JSON `{"name": ...}`, the session cookie, the same origin; the answer is a provider authorization URL the page navigates to, as for `POST /api/account/delete`); **Built (c1b)**: `POST /api/account/found` (JSON `{}`, the same kind of answer) and `POST /api/account/confirmed` (JSON `{"act": ...}`, answered `200`, `409` or a refusal), relative paths on the same origin with the session cookie (§7.4) |
 | 7 | Relay and HTTP listener | `curvyo-sync-server/src/config.rs` `DEFAULT_LISTEN` | anyone | plain HTTP and WebSocket on `127.0.0.1:8787` by default (`config.rs:10`) | **complies (Built, a0)**; an address the operator sets on purpose is used, the hop is then X5 | none (ADR 7xv5 decision 5) |
 | 8 | Proxy or ingress to server | operator's proxy (ADR 49wc decision 6); examples `docs/guides/proxy-examples/` (Built in a2) | proxy | plain HTTP | complies on loopback (X1): every example sets `listen = "127.0.0.1:8787"` and puts the proxy on the same host, in the server's network namespace (`network_mode: "service:cloud"`) or in its pod; beyond a non-loopback bind the hop's encryption is outside Curvyo's control and the operator's responsibility (X5) | none in code; guide states it; the examples are linted in the gate (`curvyo-sync-server/tests/proxy_examples.rs`) and run nightly (`proxy-examples.yml`, harness `tests/proxy_harness.rs`) |
-| 9 | Metrics | Planned `metrics.listen` (ADR rz9m decision 5) | Prometheus | plain HTTP | as 7 | same rule; scrape through the sidecar or the mesh |
+| 9 | Metrics | `metrics.listen` (Built in stage e1, ADR rz9m decision 5; off unless set, its own listener, never the relay port) | Prometheus | plain HTTP, `Authorization: Bearer <token>` compared in constant time, else 401 with no body | as 7 | same rule; scrape through the sidecar or the mesh; the token crosses that hop |
 | 10 | `/healthz`, `healthcheck` | `curvyo-sync-server/src/health.rs`; subcommand `healthcheck.rs` (Built in a2, ahead of E1a: the Kubernetes example's probes need it) | image, kubelet | plain HTTP to the listen address, a wildcard one asked on loopback | complies on loopback (X1) | exec probes only |
 | 11 | Connector LAN listener and maintenance mode | `curvyo-connector-io/src/server.rs`, `server_tls.rs` (ADR 0035, 0071) | apps, `curvyoctl` | TLS 1.3, self-signed key pinned by SPKI; maintenance mode on the same TLS listener, key captured at first contact (`--insecure`); Built (`specs/crx6-connector-three-ways` slice 4): maintenance mode is announced (row 21) | complies (first-contact authentication is ADR 0071's fingerprint check, also for a connector picked from Find connectors) | none |
 | 12 | Connector pairing (SPAKE2) | `curvyo-connector-io/src/spake.rs` | app | inside 11 | complies | none |
 | 13 | App to connector | `curvyo-connector-io/src/client.rs` | connector | TLS 1.3 pinned (`pin_verifier.rs`) | complies | none |
 | 14 | `curvyoctl` | `curvyo-connector-ctl/src/connect.rs` over `client::connect` | connector | TLS 1.3, pinned or captured | complies | none |
 | 15 | App-started local connector | `curvyo-app/src/connector_local_run.rs` (ADR 0107) | `127.0.0.1:7447`, or `0.0.0.0` with Reachable | TLS as 11 | complies | none |
-| 16 | Connector to cloud | Planned `curvyo-connector-io` `relay_link.rs` (ADR m3wr decision 2) | cloud | Planned `ws://` to a LAN cloud | would violate | `wss://` only, `ws://` only to loopback (m3wr decision 2 amended) |
+| 16 | Connector to cloud | Built in stage d2b: `curvyo-connector-io/src/cloud/tls_client.rs` `dial` (ADR m3wr decision 2) | cloud | `wss://`: TLS 1.3 only (ring provider, no `tls12`), the host's roots from `rustls-native-certs` loaded at each dial, SNI from the host; `ws://` only to loopback (`check_encrypted` before any byte or name lookup) | complies | `ws://` to another computer in `link.json` stops the start: exit 2 with criterion 125's sentence (`curvyo-connector-server`) |
 | 17 | Built-in relay | Planned (ADR 0070 decision 8b) | apps | Planned `ws://` on the LAN | would violate | not built in this epic |
-| 18 | App to connector channel | Planned Noise `KK` (C15) inside 16 | connector | Noise inside the relay socket | complies once 16 is `wss://` | none |
+| 18 | App to connector channel | Built in stage d2b (connector side): Noise `KK` (C15) inside 16, `curvyo-sync-core/src/machine_member/mod.rs` with `channel/` | connector | Noise inside the relay socket; every connector frame inside it | complies | none |
 | 19 | `grbl-tcp` controller link | `curvyo-connector-io/src/tcp_link.rs` (`specs/0173`) | GRBL controller | plain TCP: job text, status, `$$` | exception (X4, customer, 2026-12-09) | warning in README and connector guide; no code change |
 | 20 | Serial and USB controller links | `serial_link.rs`, `usb_link.rs` | cable | not a network | out of scope | none |
 | 21 | Connector announcement | `curvyo-dnssd-io/src/advertise.rs`; TXT `curvyo-connector-core/src/dns_sd.rs`; Built (slice 4): the record follows the mode in `curvyo-connector-io/src/announce.rs` | multicast | clear (X2) | exception (confirmed 2026-12-09; `setup=open` in maintenance mode, Frage jf5e A, 2026-12-22, Built in `specs/crx6-connector-three-ways` slice 4) | none |
@@ -2221,7 +2762,7 @@ only: nothing is announced on the network"). Avahi registers one service:
 | Instance label | the cloud's name, at most 63 bytes (cut at a character boundary), the DNS label limit |
 | Port | the port of the public URL (443 when it names none), never the server's own port |
 | TXT `txtvers` | `1` |
-| TXT `proto` | the newest relay protocol the server speaks (`PROTOCOL_VERSION`, 5 today) |
+| TXT `proto` | the newest relay protocol the server speaks (`PROTOCOL_VERSION`, 6 since stage d2a of slice d) |
 | TXT `name` | the setting `name`, else the host of the public URL, else "Curvyo cloud" (`well_known.rs` `cloud_name`; the machine's host name is never read), cut so that `name=` and the value fit one 255-byte TXT string |
 | TXT `url` | the public URL as the operator wrote it, `https://...`; a URL that does not fit one TXT string (251 bytes) is not announced and the start line says so |
 
@@ -2246,7 +2787,7 @@ the transport rule's own form (an ASCII host and port), which is what the maker 
 repeated in the TXT records counts once, the first (RFC 6763 section 6.4).
 
 **When it stops.** The registration is freed before the process ends (shutdown frees it first). Without
-D-Bus or Avahi the server logs one line `advertise-unavailable: <reason>` and runs on; it never starts
+D-Bus or Avahi the server logs one line `event=advertise-unavailable msg="<reason>"` at `warn` and runs on; it never starts
 the Avahi daemon (every call carries `NoAutoStart`) and never retries in a loop. In a container the
 announcement needs the host's D-Bus and host networking; in Kubernetes the pod is not on the LAN and
 the example sets `discovery = false`.
@@ -2406,6 +2947,25 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `curvyo-crypto-core/src/invite.rs` | `INVITE_INFO` | `b"curvyo-invite-key-v1"` |
 | `curvyo-crypto-core/src/backup.rs` | `BACKUP_RECORD_VERSION` | `1` |
 | `curvyo-crypto-core/src/backup.rs` | `BACKUP_SERVER_MAX` | `1024` |
+| `curvyo-crypto-core/src/noise/mod.rs` | `NOISE_PROTOCOL_NAME` | `"Noise_KK_25519_ChaChaPoly_SHA256"` |
+| `curvyo-crypto-core/src/noise/mod.rs` | `CHANNEL_PROLOGUE_LABEL` | `b"curvyo-connector-channel-v1"` |
+| `curvyo-crypto-core/src/noise/mod.rs` | `CHANNEL_VERSION` | `0x01` |
+| `curvyo-crypto-core/src/noise/mod.rs` | `NOISE_MAX_MESSAGE` | `65_535` |
+| `curvyo-crypto-core/src/noise/mod.rs` | `NOISE_TAG_LEN` | `16` |
+| `curvyo-crypto-core/src/noise/mod.rs` | `NOISE_MAX_PLAINTEXT` | `NOISE_MAX_MESSAGE - NOISE_TAG_LEN` |
+| `curvyo-crypto-core/src/noise/mod.rs` | `NOISE_HANDSHAKE_LEN` | `32 + 1 + NOISE_TAG_LEN` |
+| `curvyo-sync-core/src/channel/mod.rs` | `CHANNEL_WINDOW` | `4` |
+| `curvyo-sync-core/src/channel/mod.rs` | `CHANNEL_HANDSHAKE_MS` | `10_000` |
+| `curvyo-sync-core/src/channel/mod.rs` | `CHANNEL_FRAME_MAX` | `1024 * 1024` |
+| `curvyo-sync-core/src/channel/pace.rs` | `CHANNEL_FRAMES_PER_SECOND` | `50` |
+| `curvyo-sync-core/src/channel/pace.rs` | `CHANNEL_FRAME_BURST` | `200` |
+| `curvyo-sync-core/src/channel/pace.rs` | `CHANNEL_QUEUE_RECORDS` | `1_024` |
+| `curvyo-sync-core/src/channel/pace.rs` | `CHANNEL_QUEUE_BYTES` | `4 * 1024 * 1024` |
+| `curvyo-sync-core/src/channel/record.rs` | `RECORD_MORE` | `0x01` |
+| `curvyo-sync-core/src/channel/record.rs` | `RECORD_LAST` | `0x02` |
+| `curvyo-sync-core/src/channel/record.rs` | `RECORD_CREDIT` | `0x03` |
+| `curvyo-sync-core/src/channel/record.rs` | `RECORD_PRIORITY` | `0x04` |
+| `curvyo-sync-core/src/channel/record.rs` | `CHANNEL_RECORD_BODY_MAX` | `NOISE_MAX_PLAINTEXT - 1` |
 | `curvyo-crypto-core/src/backup.rs` | `BACKUP_LABEL_MAX` | `256` |
 | `curvyo-crypto-core/src/backup.rs` | `CONTEXT` | `b"curvyo-backup-v1"` |
 | `curvyo-crypto-core/src/backup.rs` | `WRITE_CONTEXT` | `b"curvyo-backup-write-v1"` |
@@ -2422,7 +2982,9 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `curvyo-crypto-core/src/recovery_code.rs` | `RECOVERY_CODE_LABEL` | `"Recovery code"` |
 | `curvyo-crypto-core/src/recovery_code.rs` | `RESTORE_SEEDS_LABEL` | `b"curvyo-restore-seeds-v1"` |
 | `curvyo-sync-core/src/relay/backups.rs` | `BACKUPS_PER_ACCOUNT_MAX` | `64` |
-| `curvyo-crypto-core/src/pair_channel.rs` | `CONTEXT` | `b"curvyo-pair-v1"` |
+| `curvyo-crypto-core/src/pair_channel.rs` | `PAIR_CONTEXT` | `"curvyo-pair-v1"` |
+| `curvyo-crypto-core/src/pair_channel.rs` | `ENROL_MACHINE_CONTEXT` | `"curvyo-enrol-machine-v1"` |
+| `curvyo-connector-core/src/cloud.rs` | `KEYRING_ENTRIES_MAX` | `256` |
 | `curvyo-crypto-core/src/pair_channel.rs` | `PAIR_MESSAGE_VERSION` | `1` |
 | `curvyo-crypto-core/src/pair_channel.rs` | `KIND_SHARE` | `1` |
 | `curvyo-crypto-core/src/pair_channel.rs` | `KIND_CONFIRM` | `2` |
@@ -2436,7 +2998,15 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `curvyo-crypto-core/src/pake.rs` | `DSI_ISK` | `b"CPaceRistretto255_ISK"` |
 | `curvyo-crypto-core/src/pake.rs` | `HASH_BLOCK` | `128` |
 | `curvyo-sync-core/src/relay/admission.rs` | `PROOF_TAG` | `b"curvyo-relay-v1"` |
-| `curvyo-sync-core/src/frame/mod.rs` | `PROTOCOL_VERSION` | `5` |
+| `curvyo-sync-core/src/frame/mod.rs` | `PROTOCOL_VERSION` | `6` |
+| `curvyo-sync-core/src/frame/mod.rs` | `PROTOCOL_TAGS` | `5` |
+| `curvyo-sync-core/src/frame/mod.rs` | `PROTOCOL_MACHINE` | `6` |
+| `curvyo-sync-core/src/frame/mod.rs` | `CHANNEL_BODY_MAX` | `65_535` |
+| `curvyo-sync-core/src/frame/codec_channel.rs` | `OWNER_NAME_MAX` | `255` |
+| `curvyo-sync-core/src/relay/channels.rs` | `CHANNELS_PER_CONNECTION` | `16` |
+| `curvyo-sync-core/src/relay/channels.rs` | `CHANNEL_OPENS_PER_MINUTE` | `30` |
+| `curvyo-sync-core/src/relay/channels.rs` | `CHANNEL_MESSAGES_PER_SECOND` | `400` |
+| `curvyo-sync-core/src/relay/channels.rs` | `CHANNEL_MESSAGE_BURST` | `2_000` |
 | `curvyo-sync-core/src/frame/mod.rs` | `PROTOCOL_CLOUD` | `4` |
 | `curvyo-sync-core/src/frame/mod.rs` | `FETCH_TAGS_MAX` | `256` |
 | `curvyo-sync-core/src/frame/mod.rs` | `BLOB_GET_MAX` | `64` |
@@ -2458,7 +3028,11 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `curvyo-sync-core/src/relay/limits.rs` | `RECORDS_PER_SECOND` | `100` |
 | `curvyo-sync-core/src/relay/limits.rs` | `RECORD_BURST` | `1_000` |
 | `curvyo-sync-server/src/data_dir.rs` | `MARKER` | `"curvyo-data.toml"` |
-| `curvyo-sync-server/src/data_dir.rs` | `DATA_FORMAT` | `4` |
+| `curvyo-sync-server/src/data_dir.rs` | `DATA_FORMAT` | `5` |
+| `curvyo-account-core/src/links_file.rs` | `LINKS_FORMAT` | `2` |
+| `curvyo-account-core/src/links_file.rs` | `LINKS_FORMAT_ROOMS` | `1` |
+| `curvyo-sync-server/src/socket.rs` | `KEEPALIVE_PING` | `Duration::from_secs(20)` |
+| `curvyo-sync-server/src/socket.rs` | `KEEPALIVE_DEAD` | `Duration::from_secs(50)` |
 | `curvyo-sync-server/src/store.rs` | `TOMBSTONES` | `"tombstones"` |
 | `curvyo-sync-server/src/admin_socket.rs` | `ADMIN_SOCKET` | `"admin.sock"` |
 | `curvyo-sync-server/src/admin_socket.rs` | `SOCKET_MODE` | `0o600` |
@@ -2507,9 +3081,7 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `curvyo-connector-io/src/pairing_code.rs` | `ATTEMPTS` | `3` |
 | `curvyo-connector-io/src/identity.rs` | `IDENTITY_FILE` | `"identity.pem"` |
 | `curvyo-connector-io/src/identity.rs` | `VALID_DAYS` | `3650` |
-| `curvyo-connector-io/src/clients.rs` | `FORMAT` | `2` |
 | `curvyo-connector-io/src/record.rs` | `FORMAT` | `1` |
-| `curvyo-connector-io/src/server.rs` | `MAX_CONNECTIONS` | `8` |
 | `curvyo-connector-core/src/assembly.rs` | `MAX_JOB_BYTES` | `64 * 1024 * 1024` |
 | `curvyo-connector-core/src/assembly.rs` | `MAX_CHUNK_BYTES` | `256 * 1024` |
 | `frontend/src/lib/deviceKeyStore.ts` | `KEY_RECORD_FORMAT_VERSION` | `1` |
@@ -2631,3 +3203,33 @@ ADR rz9m decision 9 finds `const <name>` in the file and compares the text.
 | `curvyo-editor-wasm/src/cloud_recent_glue.rs` | `RECENT_SHOWN` | `12` |
 | `frontend/src/lib/snapshotFiles.ts` | `SNAPSHOT_RETRY_MS` | `60_000` |
 | `frontend/src/lib/newWorkspaceFlow.ts` | `DELETE_TIMEOUT_MS` | `15_000` |
+| `curvyo-connector-io/src/slots.rs` | `UNAUTHENTICATED_PER_ADDRESS` | `2` |
+| `curvyo-connector-io/src/slots.rs` | `UNAUTHENTICATED_TOTAL` | `16` |
+| `curvyo-connector-io/src/slots.rs` | `UNAUTHENTICATED_MS` | `10_000` |
+| `curvyo-connector-io/src/slots.rs` | `MAX_CONNECTIONS` | `8` |
+| `curvyo-connector-io/src/clients.rs` | `FORMAT` | `3` |
+| `curvyo-connector-io/src/clients.rs` | `TOKEN_LIFETIME_DAYS` | `90` |
+| `curvyo-connector-io/src/clients.rs` | `TOKEN_RENEW_AFTER_DAYS` | `45` |
+| `curvyo-connector-core/src/log_chain.rs` | `CHAIN_HEADER` | `"#chain v1 id="` |
+| `curvyo-connector-core/src/log_chain.rs` | `CHAIN_ID_BYTES` | `16` |
+| `curvyo-connector-io/src/hub/journal.rs` | `LOG_FAILURE_EVERY` | `Duration::from_secs(60)` |
+| `curvyo-connector-io/src/hub/exit.rs` | `EXIT_STOP` | `Duration::from_secs(6)` |
+| `curvyo-connector-core/src/machine/mod.rs` | `EXITS_AFTER_JOB` | `"The connector exits after this job"` |
+| `curvyo-connector-core/src/machine/mod.rs` | `SEEN_JOBS` | `4_096` |
+| `curvyo-sync-core/src/machine_member/mod.rs` | `CHANNELS_PENDING` | `4` |
+| `curvyo-sync-core/src/machine_member/mod.rs` | `CHANNELS_MAX` | `8` |
+| `curvyo-sync-core/src/machine_member/mod.rs` | `MEMBER_PING_MS` | `20_000` |
+| `curvyo-sync-core/src/machine_member/mod.rs` | `MEMBER_DEAD_MS` | `50_000` |
+| `curvyo-sync-core/src/machine_member/mod.rs` | `MEMBER_ADMISSION_MS` | `10_000` |
+| `curvyo-connector-io/src/cloud/files.rs` | `LINK_FORMAT` | `1` |
+| `curvyo-connector-io/src/cloud/link.rs` | `BACKOFF_FIRST` | `Duration::from_secs(1)` |
+| `curvyo-connector-io/src/cloud/link.rs` | `BACKOFF_MAX` | `Duration::from_secs(60)` |
+| `curvyo-connector-io/src/cloud/link.rs` | `REFUSED_RETRY` | `Duration::from_secs(60)` |
+| `curvyo-connector-io/src/cloud/link.rs` | `STEADY` | `Duration::from_secs(60)` |
+| `curvyo-connector-io/src/cloud/channels.rs` | `SESSION_BACKLOG` | `1_024` |
+| `curvyo-connector-io/src/cloud/tls_client.rs` | `DIAL_TIMEOUT` | `Duration::from_secs(10)` |
+| `curvyo-connector-io/src/cloud/enrol.rs` | `ENROL_WAIT` | `Duration::from_secs(30)` |
+| `curvyo-connector-io/src/cloud/enrol.rs` | `CODE_WAIT` | `Duration::from_secs(5 * 60 + 15)` |
+| `curvyo-connector-io/src/cloud/runtime.rs` | `LEAVE_WAIT` | `Duration::from_secs(10)` |
+| `curvyo-sync-core/src/machine_record.rs` | `MAGIC` | `b"CMR\x01"` |
+| `curvyo-sync-core/src/machine_record.rs` | `MACHINE_NAME_MAX` | `255` |

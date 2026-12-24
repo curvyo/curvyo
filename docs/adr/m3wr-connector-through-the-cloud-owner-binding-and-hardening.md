@@ -274,3 +274,41 @@ tries, bearer tokens stored as SHA-256 and never expiring, the key in `identity.
   join the hand-written Noise `KK` in the focused security review.
 - `clients.json` and both logs change format (additive, golden files).
 - Under any answer to Frage sw00 the channel stays end to end.
+
+## Note 2026-12-23 (`yccg-cloud` slices d and e, architect build design)
+
+Details: `specs/yccg-cloud/adrs.md`, "Slices d and e, build design (2026-12-23)". Amends, all
+**(Proposal)**, no customer question:
+- Decision 1: the channel frames join relay **protocol 6**, not 4 (a protocol 5 relay ends the
+  session on an unknown tag); a machine-linked room refuses a `Hello` below 6.
+- Decision 3: the owner's display name travels in a new relay frame `Owner` (`0x9a`), sent only in
+  rooms linked with the new kind `machine`; the relay `Welcome` stays 24 bytes in every protocol
+  (its planned `owner_len ‖ owner` tail is not built). So collaborators of a shared workspace no
+  longer receive an account name. A member of a machine-linked room whose owner is enabled is
+  admitted acting for that owner, after the grace too (criterion 86).
+- Decision 5: the keyring heads travel in the connector protocol's `Hello` and `Welcome` (both
+  paths), not in the Noise payload, whose payload is the channel version byte only; a start from a
+  peer whose heads the connector lacks is refused `KeyringBehind` and repeated by the app after
+  `KeyringEntries`. The connector keeps the entries it validated (`cloud/keyring.bin`) and refuses
+  a cloud that serves an older keyring.
+- Decision 6: slots counted after authentication (2 per address, 16 unauthenticated, 10 s; 8
+  authenticated, the eighth for an owner; 8 channels, 4 in handshake); a renewal keeps the old token
+  valid until the new one is used; Rotate credentials changes the cloud identity through
+  `cloud/next-identity.key`, written by the first owner device that connects; log lines carry
+  `n=` besides `prev=` so a removal, a change and an insertion are told apart.
+- Decision 8: the channel carries credit (4 data records in flight) and a priority record for Stop
+  and Pause; the 50 per second, 200 burst bucket paces the credit.
+- "Cloud only" is `listen = "127.0.0.1:7447"`; no configuration format change.
+- (Reconciliation, same day, with the spec and the UX notes.) J5: the sentence "The owner's
+  removal dialog offers 'Stop the job it started' when one runs (UX note)" is withdrawn: My
+  devices' Remove is an armed action with no dialog, and a stop inside a removal would make a
+  removal look like it ends a job (ux-notes 22.8, D11); Stop stays where it always is. A removal
+  also ends the removed device's LAN pairing when that app sent its member id in `Auth`.
+- Decision 3: moving to another owner (`curvyoctl enrol --replace`) first writes the connector's
+  self-removal in the old machine room, so the old owner's devices learn that it left; the relay
+  learns a connector's room from the link kind `machine` or the connector's `Serving` frame
+  (protocol 6, tag `0x1e`), and the security document's "cannot tell a machine room from a
+  workspace" is replaced by the exact wording of `specs/yccg-cloud/adrs.md` §d.5 §6.
+- Decision 1 and ADR 0070 decision 9: Noise `KK` is the `snow` crate (0.10, audited, Apache-2.0 OR
+  MIT, no new transitive package) behind a pure wrapper in `curvyo-crypto-core`, with a
+  hand-written fallback only if it fails its `cargo deny` and wasm32 gate (§d.2.2).

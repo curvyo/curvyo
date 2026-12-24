@@ -1,0 +1,15 @@
+# The settings file of compose/caddy.yaml, mounted read-only at /etc/curvyo-cloud/config.toml
+# (docs/guides/cloud-accounts.md). The listen address, the public address and the trusted proxy
+# are in caddy.yaml's environment. Uncomment both blocks together: an admin names a provider.
+
+# [[oidc]]
+# id = "keycloak"
+# name = "Keycloak"
+# issuer = "https://id.example.org/realms/main"
+# client_id = "curvyo"
+# client_secret_file = "/run/secrets/oidc-client-secret"
+
+# The administrator: the provider's subject of the person who runs this cloud.
+# [[admin]]
+# provider = "keycloak"
+# subject = "replace-with-your-subject"
