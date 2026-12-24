@@ -1719,8 +1719,8 @@ and open points answered; no scope moved. Each answer is also written into the s
   as the founding connection's first frame and `Link{machine}` after the admission, so the room is
   linked to its account at enrolment ("Belongs to", the connector's `Owner`); a room enrolled
   before this note stays unlinked until a later signed-in session of its admin links it (2026-12-24: that session
-  sends the same `Link{machine}` once the keyring served after the `Welcome` shows it as an admin; a member sends the ticket on its first dial of each channel, never the `Link`, so the
-  connection acts for the member's account; a refused ticketed connection is dialled again once without the ticket and,
+  sends the same `Link{machine}` once the keyring served after the `Welcome` shows it as an admin; only a device that already knows itself as an owner (admin) of the room sends the ticket, on the first dial of a channel that has that knowledge; a member never sends a ticket, so the cloud learns nothing about the account a member uses;
+  **Frage 7zr0: B (customer, 2026-12-24)**: the knowledge is a flag per server and room in the browser's localStorage, set only from a verified, pin-checked keyring and cleared when a verified keyring shows the device as no longer an admin, and a wrong flag only makes a dial send a ticket (the `Link` stays gated by the keyring); accepted cost: an owner in a fresh browser links such a room on its second connection, never by an extra redial; a refused ticketed connection is dialled again once without the ticket and,
   when the channel was ready, the app shows it lost and opens it again by itself, so Stop and Pause work again;
   the ticket request is waited for 3 s at most).
 - **A2 end reason.** `Status.stopped_by` in `Done{Stopped}` and the job list's

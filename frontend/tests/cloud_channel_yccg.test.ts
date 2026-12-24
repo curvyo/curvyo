@@ -178,7 +178,10 @@ test("m1 a reopen after the rotation stores the post-rotation heads, never older
 
 // UX review S1: a signed-in device sends its ticket first and links the room as the machine
 // room's owner; signed out it sends nothing; a failed or refused link never ends the channel.
-function ticketed(ticket: () => Promise<{ frame: Uint8Array; account: Uint8Array } | null>, wire: string[]) {
+function ticketed(ticket: () => Promise<{ frame: Uint8Array; account: Uint8Array } | null>, wire: string[], known = true) {
+  // The device's knowledge of itself as an admin of the room (the page keeps it in its storage).
+  const flag = { value: known, get: () => flag.value, set: (v: boolean) => void (flag.value = v) };
+  let tickets = 0;
   const rooms: MachineRoomLike[] = [];
   const linked: Uint8Array[] = [];
   const sockets: SocketLike[] = [];
@@ -195,17 +198,21 @@ function ticketed(ticket: () => Promise<{ frame: Uint8Array; account: Uint8Array
   const channel = createCloudChannel({
     room: () => mk().room,
     socket: () => sockets[sockets.length - 1] ?? null,
-    ticket,
+    ticket: () => {
+      tickets += 1;
+      return ticket();
+    },
+    knownOwner: flag,
     now: () => 0,
     random: (n) => new Uint8Array(n),
     timers: NO_TIMERS,
   });
-  return { channel, linked, sockets, rooms };
+  return { channel, linked, sockets, rooms, flag, tickets: () => tickets };
 }
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-test("s1 a signed-in device sends its ticket before anything and asks for the link once per channel", async () => {
+test("s1 a signed-in device that knows itself as an admin sends its ticket before anything and asks for the link once per channel", async () => {
   const wire: string[] = [];
   const t = ticketed(async () => ({ frame: new Uint8Array([7]), account: new Uint8Array(16).fill(5) }), wire);
   void t.channel.open();
@@ -319,7 +326,7 @@ test("s1 a ticket that never arrives does not hold the connection back for more 
   s.room.next_send = () => (sentHello ? undefined : ((sentHello = true), new Uint8Array([9])));
   s.room.link_to_account = () => undefined;
   s.socket.send = (bytes) => wire.push(`h:${bytes[0]}`);
-  const channel = createCloudChannel({ room: () => s.room, socket: () => s.socket, ticket: () => new Promise(() => undefined), now: () => 0, random: (n) => new Uint8Array(n), timers });
+  const channel = createCloudChannel({ room: () => s.room, socket: () => s.socket, ticket: () => new Promise(() => undefined), knownOwner: { get: () => true, set: () => undefined }, now: () => 0, random: (n) => new Uint8Array(n), timers });
   void channel.open();
   s.socket.onopen?.();
   assert.deepEqual(wire, [], "held back while the ticket is pending");
@@ -327,4 +334,97 @@ test("s1 a ticket that never arrives does not hold the connection back for more 
   (limit as unknown as () => void)();
   await tick();
   assert.deepEqual(wire, ["h:9"], "the Hello goes without a ticket after the limit");
+});
+
+// Frage 7zr0: B (customer, 2026-12-24): only a device that already knows itself as an admin of the
+// room sends its ticket; the knowledge is learned from a verified channel's keyring only.
+const verified = (role: string, rooms: MachineRoomLike[], n: number) => {
+  rooms[n]!.role = () => role;
+  rooms[n]!.has_channel = () => true;
+  rooms[n]!.receive = () => JSON.stringify([{ kind: "record", name: "Shop laser", fingerprint: "K3QF", lanSpki: null }, { kind: "heads", heads: ["ab".repeat(32)] }]);
+};
+
+test("7zr0 a member signed in sends no ticket request and no ticket frame, across reconnects", async () => {
+  const wire: string[] = [];
+  const t = ticketed(async () => ({ frame: new Uint8Array([7]), account: new Uint8Array(16) }), wire, false);
+  void t.channel.open();
+  await tick();
+  t.sockets[0]!.onopen?.();
+  verified("member", t.rooms, 0);
+  t.sockets[0]!.onmessage?.({ data: new Uint8Array([1]) });
+  for (let i = 1; i < 3; i += 1) {
+    t.sockets[i - 1]!.onclose?.();
+    void t.channel.open();
+    await tick();
+    t.sockets[i]!.onopen?.();
+    verified("member", t.rooms, i);
+    t.sockets[i]!.onmessage?.({ data: new Uint8Array([1]) });
+  }
+  assert.equal(t.tickets(), 0, "the ticket is never even asked for");
+  assert.equal(t.linked.length, 0);
+  assert.deepEqual(wire.filter((w) => w.endsWith(":7")), []);
+  assert.equal(t.flag.value, false);
+});
+
+test("7zr0 an owner in a fresh browser dials without a ticket, learns the flag from the verified keyring, then sends ticket and link", async () => {
+  const wire: string[] = [];
+  const t = ticketed(async () => ({ frame: new Uint8Array([7]), account: new Uint8Array(16).fill(3) }), wire, false);
+  void t.channel.open();
+  await tick();
+  t.sockets[0]!.onopen?.();
+  assert.equal(t.tickets(), 0);
+  assert.deepEqual(wire, ["1:9"], "the first dial carries no ticket");
+  assert.equal(t.flag.value, false, "nothing is learned before a verified keyring");
+  verified("owner", t.rooms, 0);
+  t.sockets[0]!.onmessage?.({ data: new Uint8Array([1]) });
+  assert.equal(t.flag.value, true, "the flag is stored after the verified keyring");
+  assert.equal(t.tickets(), 0, "no extra redial just to link");
+  t.sockets[0]!.onclose?.();
+  void t.channel.open();
+  await tick();
+  t.sockets[1]!.onopen?.();
+  assert.equal(t.tickets(), 1);
+  assert.deepEqual(wire.slice(1), ["2:7", "2:9"], "the second dial sends the ticket first");
+  assert.equal(t.linked.length, 1);
+});
+
+test("7zr0 a keyring that shows no admin role clears the flag; the next dial sends no ticket", async () => {
+  const wire: string[] = [];
+  const t = ticketed(async () => ({ frame: new Uint8Array([7]), account: new Uint8Array(16) }), wire, false);
+  t.flag.value = true;
+  // The first dial of a channel that was never ticketed: demoted before it sent anything.
+  void t.channel.open();
+  await tick();
+  t.sockets[0]!.onopen?.();
+  assert.equal(t.tickets(), 1, "the flag was set at this dial");
+  verified("member", t.rooms, 0);
+  t.sockets[0]!.onmessage?.({ data: new Uint8Array([1]) });
+  assert.equal(t.flag.value, false, "the verified keyring shows a member: the flag is gone");
+});
+
+test("7zr0 a demoted owner's next dial after the flag was cleared sends no ticket", async () => {
+  const wire: string[] = [];
+  const t = ticketed(async () => ({ frame: new Uint8Array([7]), account: new Uint8Array(16) }), wire, true);
+  void t.channel.open();
+  await tick();
+  t.sockets[0]!.onopen?.();
+  assert.equal(t.tickets(), 1);
+  verified("member", t.rooms, 0);
+  t.sockets[0]!.onmessage?.({ data: new Uint8Array([1]) });
+  assert.equal(t.flag.value, false);
+  t.sockets[0]!.onclose?.();
+  void t.channel.open();
+  await tick();
+  t.sockets[1]!.onopen?.();
+  assert.equal(t.tickets(), 1, "no second ticket request");
+});
+
+test("7zr0 a signed-out owner sends nothing", async () => {
+  const wire: string[] = [];
+  const t = ticketed(async () => null, wire, true);
+  void t.channel.open();
+  await tick();
+  t.sockets[0]!.onopen?.();
+  assert.deepEqual(wire, ["1:9"]);
+  assert.equal(t.linked.length, 0);
 });
