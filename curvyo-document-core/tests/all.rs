@@ -373,6 +373,8 @@ mod library_list_0116;
 mod library_list_presets_0151;
 #[path = "linked_clone.rs"]
 mod linked_clone;
+#[path = "loro_1_20_bytes.rs"]
+mod loro_1_20_bytes;
 #[path = "loro_revival_canary.rs"]
 mod loro_revival_canary;
 #[path = "machine_profile.rs"]
