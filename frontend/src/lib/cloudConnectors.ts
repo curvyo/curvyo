@@ -14,6 +14,7 @@ import {
 import { type LogWarning, headStore, onWelcomeHeads } from "@/lib/connectorLogHeads";
 import { createEnrolBind } from "@/lib/enrolBind";
 import { createMachinePins } from "@/lib/machinePins";
+import { ownerFlag } from "@/lib/machineOwnerFlag";
 import { createCloudChannel } from "@/lib/cloudChannel";
 import { type CloudState, type ConnectorTransport, LAN_TEST_MS, choosePath, createCloudTransport, sameConnector } from "@/lib/connectorTransport";
 import { openChecked } from "@/lib/relaySocket";
@@ -155,6 +156,7 @@ function channelOf(room: string): Channel | null {
       null,
     heads: (accepted) => pins.onHeads(room, accepted),
     ticket: () => ticketFor(g.server),
+    knownOwner: ownerFlag(typeof window === "undefined" ? null : window.localStorage, g.server, room),
     socket: () => {
       const opened = openChecked(g.server);
       return opened.ok ? (opened.socket as unknown as SocketLike) : null;

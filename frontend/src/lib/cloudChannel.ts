@@ -50,9 +50,15 @@ export interface CloudChannelDeps {
   socket: () => SocketLike | null;
   /** This browser's login ticket for the cloud, `null` when signed out. Sent once per channel as
    * the connection's first frame so an owner's session links a machine room enrolled before the
-   * account link (UX review S1); a failure or refusal never ends the channel (it dials again
+   * account link (UX review S1), and only when `knownOwner` says this device knows itself as an
+   * admin of the room (Frage 7zr0: B); a failure or refusal never ends the channel (it dials again
    * without the ticket). Omitted: no ticket is ever sent. */
   ticket?: () => Promise<{ frame: Uint8Array; account: Uint8Array } | null>;
+  /** Whether this device knows itself as an admin of the room: read at each dial (no ticket
+   * request without it), set at each verified channel from the room's keyring (cleared when it
+   * shows no admin role). A wrong `true` only makes a dial send a ticket; the room's own admin
+   * check still gates the `Link`. Omitted: no ticket is ever sent. */
+  knownOwner?: { get: () => boolean; set: (owner: boolean) => void };
   now: () => number;
   random: (n: number) => Uint8Array;
   /** The member-list heads the room verified a channel with (review M1); the page writes them into its slot of the devices list. */
@@ -256,6 +262,13 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
           } catch {
             // The heads return at the next verified channel.
           }
+          // A verified, pin-checked keyring is the only source of the owner flag.
+          try {
+            const role = room?.role?.();
+            if (role !== undefined) deps.knownOwner?.set(role === "owner");
+          } catch {
+            // No storage: the flag stays as it was.
+          }
           break;
         case "message":
           try {
@@ -299,10 +312,10 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
     const old = socket;
     socket = null;
     old?.close();
-    dial();
+    dial(false);
   };
 
-  const dial = () => {
+  const dial = (withTicket = true) => {
     room?.free?.();
     room = deps.room();
     socket = room ? deps.socket() : null;
@@ -314,7 +327,7 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
     }
     const s = socket;
     const dialled = room;
-    if (deps.ticket && !linkTried && dialled.link_to_account) {
+    if (withTicket && deps.ticket && !linkTried && dialled.link_to_account && deps.knownOwner?.get()) {
       linkTried = true;
       ticketPending = true;
       let timer: unknown = null;
