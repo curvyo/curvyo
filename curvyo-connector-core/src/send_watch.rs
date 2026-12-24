@@ -142,6 +142,8 @@ mod tests {
             hook_armed: false,
             stopped_at: None,
             change: None,
+            exit_after_job: false,
+            stopped_by: None,
         }
     }
 
@@ -300,6 +302,7 @@ mod tests {
             turn: None,
             references: Default::default(),
             tool_need: None,
+            interrupt_cause: None,
         };
         let list = |current, waiting| Message::JobList {
             current,

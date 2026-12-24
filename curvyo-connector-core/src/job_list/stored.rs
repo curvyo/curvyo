@@ -11,6 +11,7 @@ use super::{Entry, Item};
 use crate::assembly::check_whole;
 use crate::change_guide::ChangePlan;
 use crate::job_map::JobMap;
+use crate::message::InterruptCause;
 
 /// The stored form of the current job.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -144,6 +145,9 @@ pub struct Restored {
     pub items: Vec<Item>,
     /// The jobs that did not.
     pub dropped: Vec<Dropped>,
+    /// The job found running without a stop (SIGKILL, a crash, the host's power): its name and
+    /// its last recorded line (`specs/yccg-cloud` criterion 119).
+    pub unclean: Option<(String, u32)>,
 }
 
 /// Rebuilds the list from the stored one and the texts found (by job id): a current job that
@@ -160,10 +164,17 @@ pub fn restore<S: std::hash::BuildHasher>(
     };
     let mut interrupted = Vec::new();
     let mut waiting = Vec::new();
+    // A started job whose end was not written (no stop, no second signal) ended uncleanly.
+    out.unclean = list
+        .current
+        .iter()
+        .find(|c| c.started && c.entry.interrupt_cause.is_none())
+        .map(|c| (c.entry.name.clone(), c.line));
     let current = list.current.iter().map(|c| {
         let mut entry = c.entry.clone();
         if c.started {
             entry.interrupted_at = Some(c.line);
+            entry.interrupt_cause = entry.interrupt_cause.or(Some(InterruptCause::Unclean));
         }
         entry
     });
@@ -237,6 +248,7 @@ mod tests {
                 references: Default::default(),
                 interrupted_at: None,
                 stop: None,
+                interrupt_cause: None,
             },
             Arc::from(text),
         )

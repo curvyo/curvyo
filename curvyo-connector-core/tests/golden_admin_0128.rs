@@ -98,6 +98,8 @@ fn all() -> Vec<(&'static str, Message)> {
                 connector_name: "workshop-pi".into(),
                 controller: None,
                 mode: Some(ConnectorMode::Maintenance { closes_in_s: 1680 }),
+                log_heads: None,
+                cloud: None,
             },
         ),
         (
@@ -108,6 +110,8 @@ fn all() -> Vec<(&'static str, Message)> {
                 mode: Some(ConnectorMode::Configured {
                     owner: Some("Marc's workshop".into()),
                 }),
+                log_heads: None,
+                cloud: None,
             },
         ),
         (
@@ -116,6 +120,8 @@ fn all() -> Vec<(&'static str, Message)> {
                 connector_name: "workshop-pi".into(),
                 controller: None,
                 mode: Some(ConnectorMode::Foreground),
+                log_heads: None,
+                cloud: None,
             },
         ),
         (
@@ -211,6 +217,8 @@ fn all() -> Vec<(&'static str, Message)> {
                 hook_armed: false,
                 stopped_at: None,
                 change: None,
+                exit_after_job: false,
+                stopped_by: None,
             },
         ),
     ]

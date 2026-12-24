@@ -80,6 +80,16 @@ pub fn load_or_create(dir: &Path) -> Result<Identity, IdentityError> {
     }
 }
 
+/// Replaces the key and certificate in `dir` with a new pair (Rotate credentials,
+/// `specs/yccg-cloud` criterion 80): written to a `0600` temporary file and renamed over the old
+/// one, so a crash leaves either the old or the new pair.
+///
+/// # Errors
+/// [`IdentityError`]: the old pair stays.
+pub fn replace(dir: &Path) -> Result<Identity, IdentityError> {
+    create(dir, &dir.join(IDENTITY_FILE))
+}
+
 fn parse(path: &Path, bytes: &[u8]) -> Result<Identity, IdentityError> {
     let damaged = |reason| IdentityError::Damaged {
         path: path.to_owned(),

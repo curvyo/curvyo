@@ -76,6 +76,7 @@ fn item() -> Item {
             turn: None,
             references: Default::default(),
             interrupted_at: Some(43),
+            interrupt_cause: None,
             stop: Some(StopPoint {
                 machine_position: Some([-40.0, -20.0, 0.0].map(Millimetres)),
                 work_offset: Some([0.0; 3].map(Millimetres)),

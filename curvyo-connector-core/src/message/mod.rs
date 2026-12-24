@@ -21,7 +21,7 @@ mod reason;
 pub use controller::{ControllerInfo, ControllerSettings, State};
 pub use job::{JobKind, JobMode, JobResult, Progress};
 pub use job_list::{
-    EntryPoint, ListEntry, OffsetAxis, OffsetChange, RowNote, ToolChoice, ToolNeed,
+    EntryPoint, InterruptCause, ListEntry, OffsetAxis, OffsetChange, RowNote, ToolChoice, ToolNeed,
 };
 pub use reason::{ErrorCode, RejectReason, WriteReason};
 
@@ -39,6 +39,14 @@ pub enum Message {
         software: String,
         /// Its version.
         version: String,
+        /// The client's own name for itself, sent by an app through the cloud (at most 64
+        /// characters, self-declared; `specs/yccg-cloud` criterion 93); absent on the LAN.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        client_name: Option<String>,
+        /// The heads of the app's replay of the machine room's keyring, 64 hex each, ascending
+        /// (`specs/yccg-cloud` criterion 75); left out outside a machine room.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        keyring_heads: Vec<String>,
     },
     /// Pairing with a code.
     Pair {
@@ -51,6 +59,11 @@ pub enum Message {
     Auth {
         /// The token.
         token: String,
+        /// The app's member id in the connector's machine room, 64 hex, when it is a member
+        /// (`specs/yccg-cloud` adrs.md §d.2.6): its removal from the room ends this pairing.
+        /// Self-declared; left out otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        member: Option<String>,
     },
     /// Asks for a `Status`.
     GetStatus,
@@ -441,6 +454,85 @@ pub enum Message {
         /// How many lines, clamped to 1 to 1,000.
         last: u32,
     },
+    /// Asks for a chained log from line `n` on (owner, `specs/yccg-cloud` criterion 81): with
+    /// `n = 0` the header and the first lines, else line `n` and the lines after it; at most 1,000
+    /// lines, answered by `LogLines` with the raw lines, chain fields included.
+    GetLogSince {
+        /// Which log.
+        log: LogName,
+        /// The chain number to start at.
+        n: u64,
+    },
+    /// Rotate credentials (owner, `specs/yccg-cloud` criterion 80): a new TLS key, every token
+    /// removed, every other connection closed; a running job goes on.
+    Rotate,
+    /// Enrols the connector in a machine room of the cloud at `url` (owner, on the local network
+    /// or the host only; `specs/yccg-cloud` criterion 67): answered by `EnrolCode`, `EnrolCheck`
+    /// and then `Enrolled` or `EnrolFailed`. `replace` moves an enrolled connector (criterion 77).
+    Enrol {
+        /// The cloud's address as `server_address` canonicalises it.
+        url: String,
+        /// Leave the current machine room first.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        replace: bool,
+    },
+    /// Ends the enrolment this connection started; the code stops working.
+    CancelEnrol,
+    /// The enrolment's one-time code, to type in Curvyo: My devices, Add machine.
+    EnrolCode {
+        /// The code as printed (`XXXX-XXXX`).
+        code: Secret,
+        /// Seconds it stays valid.
+        expires_in_s: u32,
+    },
+    /// An app typed the code: the words and its fingerprint to compare with the app's screen.
+    EnrolCheck {
+        /// The four check words.
+        words: Vec<String>,
+        /// The app's identity fingerprint, 16 characters in four groups.
+        app_fingerprint: String,
+        /// The device name the app's sealed hello carried; left out when absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        app_name: Option<String>,
+    },
+    /// The enrolment is done and the connector is in its machine room.
+    Enrolled {
+        /// The machine room's first 8 hex.
+        room_short: String,
+        /// The room's account as the cloud names it; empty when it names none.
+        owner: String,
+    },
+    /// The enrolment ended without one.
+    EnrolFailed {
+        /// Why.
+        reason: crate::cloud::EnrolFailure,
+    },
+    /// Asks for the cloud link's state.
+    GetCloud,
+    /// Answer to `GetCloud`.
+    Cloud {
+        /// The cloud's address; left out when not enrolled.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        url: Option<String>,
+        /// The machine room's first 8 hex; left out when not enrolled.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        room_short: Option<String>,
+        /// The room's account as the cloud last named it; left out when unknown.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        owner: Option<String>,
+        /// The link's state.
+        state: crate::cloud::CloudState,
+        /// When the state began, RFC 3339 UTC; left out when not enrolled.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        since: Option<String>,
+    },
+    /// Keyring entries of the machine room the connector's heads lack (`specs/yccg-cloud`
+    /// criterion 75): each the E3 encoding in hex, at most `KEYRING_ENTRIES_MAX`; the connector
+    /// checks them by its replay and applies them at once. Answered by `Cloud`.
+    KeyringEntries {
+        /// The entries, hex.
+        entries: Vec<String>,
+    },
     /// Stops a running job, deletes the connector's state and ends it (owner).
     Reset {
         /// The connector's name, typed by the owner as the confirmation.
@@ -461,6 +553,15 @@ pub enum Message {
         /// Maintenance, configured or foreground; absent from a connector before slice 5.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         mode: Option<ConnectorMode>,
+        /// The heads of `admin.log` and `jobs.log` (`specs/yccg-cloud` criterion 81); absent from
+        /// a connector before slice d.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        log_heads: Option<crate::admin::LogHeads>,
+        /// On a channel through the cloud: the machine room's heads, a pending rotation's next
+        /// identity and the TLS key hash (`specs/yccg-cloud` adrs.md §d.2.7, §d.2.9); left out
+        /// on the local network and from a connector before slice d.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cloud: Option<crate::cloud::WelcomeCloud>,
     },
     /// After `Paired` and after a valid `Auth`, before the `Status`: who this client is.
     Authenticated {
@@ -506,6 +607,26 @@ pub enum Message {
     LogLines {
         /// The lines without their line ends.
         lines: Vec<String>,
+    },
+    /// Answer to `Rotate`: the caller's fresh token (a caller on the local network), the new TLS
+    /// key's SPKI hash and the clients whose pairing ended, the caller excluded.
+    Rotated {
+        /// The caller's new token; absent for a caller through the cloud.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        token: Option<Secret>,
+        /// SHA-256 of the new TLS key's SPKI, 64 lower-case hex characters.
+        spki_sha256: String,
+        /// The connector's next cloud identity, while the cloud half waits (slice d2c).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        identity_next: Option<String>,
+        /// The clients that must pair again.
+        unpaired: Vec<crate::admin::Unpaired>,
+    },
+    /// After a valid `Auth` with a token 45 days or older: its successor. The old token stays
+    /// valid until this one is used once, or to its own 90 days.
+    TokenRenewed {
+        /// The new token.
+        token: Secret,
     },
     /// Answer to `Reset`, sent before the connector deletes its state and ends.
     ResetDone,
@@ -690,6 +811,15 @@ pub enum Message {
         /// it reads as none (`specs/3q0n` S9-C19, ADR qyhc).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         stopped_at: Option<Box<crate::change_guide::StopRecord>>,
+        /// The connector exits when the running job ends: a first termination signal arrived
+        /// (`specs/yccg-cloud` criterion 124 a); left out when false.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        exit_after_job: bool,
+        /// In `Done { Stopped }`: who stopped the job, as `jobs.log` names it (a client's name,
+        /// `terminal` for the connector's own terminal; `specs/yccg-cloud` criterion 119, adrs
+        /// §d.7 A2); left out otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stopped_by: Option<String>,
     },
     /// A refusal that keeps the connection open, except where stated.
     Error {

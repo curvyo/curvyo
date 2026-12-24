@@ -30,6 +30,7 @@ fn interrupted(cause: Option<&str>, approximate: bool) -> ListEntry {
         turn: None,
         references: Default::default(),
         tool_need: None,
+        interrupt_cause: None,
     }
 }
 
@@ -61,6 +62,8 @@ fn status(state: State, line: u32, entering: bool) -> Message {
         hook_armed: false,
         stopped_at: None,
         change: None,
+        exit_after_job: false,
+        stopped_by: None,
     }
 }
 

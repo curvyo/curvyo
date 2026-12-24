@@ -87,6 +87,8 @@ fn p2_status_pause_pending_matches_its_golden_file_and_old_files_are_unchanged()
         hook_armed: false,
         stopped_at: None,
         change: None,
+        exit_after_job: false,
+        stopped_by: None,
     };
     let golden = fixture("messages/status_pause_pending.json");
     assert_eq!(encode(&message).unwrap(), golden);

@@ -180,6 +180,7 @@ fn interrupted_machine(require_home: bool, homed: bool) -> Machine {
             exact: true,
             length: None,
         }),
+        interrupt_cause: None,
     };
     let mut machine = Machine::new(Options::default());
     machine.set_require_home(require_home);

@@ -11,6 +11,8 @@ fn hello(protocol: u32) -> Message {
         protocol,
         software: "curvyo-app".to_owned(),
         version: "0.1.0".to_owned(),
+        client_name: None,
+        keyring_heads: Vec::new(),
     }
 }
 
@@ -50,6 +52,7 @@ fn another_first_message_closes() {
         Message::Stop,
         Message::Auth {
             token: "t".to_owned(),
+            member: None,
         },
     ] {
         let mut handshake = Handshake::new();

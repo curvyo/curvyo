@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "url": "wss://cloud.example.org",
+  "room": "c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0",
+  "genesis": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+  "state": "linked"
+}

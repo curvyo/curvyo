@@ -50,6 +50,8 @@ fn status(
         hook_armed: false,
         stopped_at: None,
         change: None,
+        exit_after_job: false,
+        stopped_by: None,
     }
 }
 
@@ -86,6 +88,8 @@ fn all() -> Vec<(&'static str, Message)> {
                 protocol: 0,
                 software: "curvyo-app".into(),
                 version: "0.1.0".into(),
+                client_name: None,
+                keyring_heads: Vec::new(),
             },
         ),
         (
@@ -99,6 +103,7 @@ fn all() -> Vec<(&'static str, Message)> {
             "auth",
             Message::Auth {
                 token: "c2VjcmV0LXRva2Vu".into(),
+                member: None,
             },
         ),
         ("get_status", Message::GetStatus),
@@ -154,6 +159,8 @@ fn all() -> Vec<(&'static str, Message)> {
                 connector_name: "Workshop Pi".into(),
                 controller: Some(controller()),
                 mode: None,
+                log_heads: None,
+                cloud: None,
             },
         ),
         (
@@ -162,6 +169,8 @@ fn all() -> Vec<(&'static str, Message)> {
                 connector_name: "Workshop Pi".into(),
                 controller: None,
                 mode: None,
+                log_heads: None,
+                cloud: None,
             },
         ),
         (
@@ -212,6 +221,8 @@ fn all() -> Vec<(&'static str, Message)> {
                     settings: None,
                 }),
                 mode: None,
+                log_heads: None,
+                cloud: None,
             },
         ),
         (
@@ -269,6 +280,8 @@ fn all() -> Vec<(&'static str, Message)> {
                 hook_armed: false,
                 stopped_at: None,
                 change: None,
+                exit_after_job: false,
+                stopped_by: None,
             },
         ),
         (
@@ -293,6 +306,8 @@ fn all() -> Vec<(&'static str, Message)> {
                 hook_armed: false,
                 stopped_at: None,
                 change: None,
+                exit_after_job: false,
+                stopped_by: None,
             },
         ),
         (
@@ -355,6 +370,8 @@ fn every_error_code_is_fixed_by_the_golden_file() {
     let (arm, change) = arm.split_at(2);
     let (change, probe) = change.split_at(1);
     let (probe, linuxcnc) = probe.split_at(1);
+    // `codes_yccg_d1.json` (`TokenExpired`) is checked in `golden_yccg_d1.rs`.
+    let (linuxcnc, _yccg_d1) = linuxcnc.split_at(1);
     assert_eq!(
         serde_json::to_string(old).unwrap(),
         fixture("errors/codes.json")
@@ -449,4 +466,35 @@ fn a_frame_is_refused_above_one_mebibyte_before_parsing_and_taken_at_exactly_one
     let frame = format!("{head}{token}{tail}");
     assert_eq!(frame.len(), MAX_FRAME_BYTES);
     assert!(matches!(decode(&frame), Ok(Message::Auth { .. })));
+}
+
+/// `specs/yccg-cloud` criterion 93 (plan D2b.3): an app's `Hello` through the cloud carries its
+/// own name; a `Hello` without one stays the bytes of before, and a `Peer` without a member too.
+#[test]
+fn a_hello_may_name_the_client_and_a_peer_its_member() {
+    let named: Message = serde_json::from_str(
+        r#"{"type":"Hello","protocol":4,"software":"curvyo-app","version":"1","client_name":"Marc's browser"}"#,
+    )
+    .unwrap();
+    assert!(matches!(
+        named,
+        Message::Hello { client_name: Some(ref n), .. } if n == "Marc's browser"
+    ));
+    let plain = Message::Hello {
+        protocol: 4,
+        software: "curvyo-app".into(),
+        version: "1".into(),
+        client_name: None,
+        keyring_heads: Vec::new(),
+    };
+    assert!(
+        !serde_json::to_string(&plain)
+            .unwrap()
+            .contains("client_name")
+    );
+    let peer = curvyo_connector_core::Peer::new("Laptop", curvyo_connector_core::Role::Member);
+    assert_eq!(
+        serde_json::to_string(&peer).unwrap(),
+        r#"{"name":"Laptop","role":"Member"}"#
+    );
 }

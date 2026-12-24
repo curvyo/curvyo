@@ -54,7 +54,9 @@ fn point(x: f64, y: f64, length: Option<u16>) -> Message {
 }
 
 fn log(dir: &tempfile::TempDir) -> String {
-    std::fs::read_to_string(dir.path().join("jobs.log")).unwrap_or_default()
+    std::fs::read_to_string(dir.path().join("jobs.log"))
+        .map(|t| curvyo_connector_core::log_chain::entries(&t))
+        .unwrap_or_default()
 }
 
 #[test]

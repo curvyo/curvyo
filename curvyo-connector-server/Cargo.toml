@@ -34,6 +34,14 @@ signal-hook = "0.4.6"
 [dev-dependencies]
 tempfile = "3"
 uuid.workspace = true
+# The d2 check (`tests/d2_check_yccg.rs`, `specs/yccg-cloud` plan D2c.7) drives a real connector
+# and a real `curvyo-sync-server` with the headless app of `curvyo-connector-io`'s tests
+# (`tests/common/cloud_relay.rs`): its identity, keyring and Noise channel (`curvyo-crypto-core`,
+# `curvyo-sync-core`) over a WebSocket (`tungstenite`). All three are already in the tree through
+# `curvyo-connector-io`; dev-dependencies only.
+curvyo-crypto-core = { path = "../curvyo-crypto-core", version = "0.1.0" }
+curvyo-sync-core = { path = "../curvyo-sync-core", version = "0.1.0" }
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 
 [target.'cfg(unix)'.dev-dependencies]
 nix = { version = "0.32", default-features = false, features = ["signal"] }

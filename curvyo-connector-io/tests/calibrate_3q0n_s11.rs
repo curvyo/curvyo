@@ -253,7 +253,9 @@ fn s11_c08_the_write_has_base_and_reason_and_a_stale_proposal_is_not_sent() {
         // A write without a reason keeps its old words.
         let _ = write(c, row(101, "700", None), None);
         let _ = write(c, row(102, "810", None), None);
-        let log = std::fs::read_to_string(state.join("admin.log")).unwrap();
+        let log = std::fs::read_to_string(state.join("admin.log"))
+            .map(|t| curvyo_connector_core::log_chain::entries(&t))
+            .unwrap();
         let written: Vec<Vec<&str>> = log
             .lines()
             .filter(|l| l.contains("setting-written"))

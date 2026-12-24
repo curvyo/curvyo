@@ -453,7 +453,9 @@ fn s12_c05_a_step_that_fires_writes_one_admin_log_line_with_client_power_and_dur
         // A refused step (S above `$30`) writes no line.
         fire(c, 1_001, 200);
         answer(c);
-        let log = std::fs::read_to_string(state.join("admin.log")).unwrap();
+        let log = std::fs::read_to_string(state.join("admin.log"))
+            .map(|t| curvyo_connector_core::log_chain::entries(&t))
+            .unwrap();
         let lines: Vec<_> = log
             .lines()
             .filter(|l| l.contains("\tfire-test\t"))

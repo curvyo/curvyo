@@ -86,6 +86,7 @@ fn entry(text: &str, mode: JobMode) -> Entry {
         turn: None,
         references: Default::default(),
         interrupted_at: Some(43),
+        interrupt_cause: None,
         stop: Some(StopPoint {
             machine_position: mm3(STOPPED),
             work_offset: mm3([0.0; 3]),

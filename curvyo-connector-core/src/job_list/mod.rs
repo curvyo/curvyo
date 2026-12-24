@@ -17,7 +17,7 @@ use crate::assembly::JobShape;
 use crate::change_guide::ChangePlan;
 use crate::job_map::JobMap;
 use crate::machine::Peer;
-use crate::message::{Dialect, JobKind, JobMode, ListEntry};
+use crate::message::{Dialect, InterruptCause, JobKind, JobMode, ListEntry};
 use crate::millimetres::Millimetres;
 use crate::turn::Rigid;
 
@@ -76,6 +76,10 @@ pub struct Entry {
     /// The line it had reached when the connector stopped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interrupted_at: Option<u32>,
+    /// Why it was interrupted, when a stop or the connector's end did it (`specs/yccg-cloud`
+    /// criterion 119); absent for an alarm, a lost controller and in an older `list.json`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interrupt_cause: Option<InterruptCause>,
     /// Where it stood then; `None` for a job that never started and in a slice-1 `list.json`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop: Option<StopPoint>,
@@ -155,6 +159,7 @@ impl Entry {
             position,
             run_next: self.run_next_by.is_some(),
             interrupted_at: self.interrupted_at,
+            interrupt_cause: self.interrupt_cause,
             restart_line: None,
             restart_cause: None,
             line_approximate: false,
@@ -374,6 +379,7 @@ mod tests {
                 references: Default::default(),
                 interrupted_at: interrupted,
                 stop: None,
+                interrupt_cause: None,
             },
             text: Arc::from("G0\n"),
         }

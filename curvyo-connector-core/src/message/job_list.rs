@@ -5,6 +5,19 @@ use crate::settings_table::SettingKey;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+/// Why a started job was interrupted (`specs/yccg-cloud` criterion 119, adrs §d.7 A2). Nothing
+/// of the network, the cloud, an app, a token or a log is a cause: none exists to name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum InterruptCause {
+    /// A Stop of a client, of the terminal, or of an owner's shutdown that agreed to stop it.
+    Stop,
+    /// The operator's second termination signal stopped it (criterion 124 b).
+    Signal,
+    /// It was found running at a start: SIGKILL, a crash or the host's power (criterion 124 d).
+    Unclean,
+}
+
 /// One job of the connector's job list (`specs/0132`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ListEntry {
@@ -26,6 +39,10 @@ pub struct ListEntry {
     /// A job that ran when the connector stopped: the line it had reached.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interrupted_at: Option<u32>,
+    /// Why an interrupted job ended (`specs/yccg-cloud` criterion 119, adrs §d.7 A2); absent
+    /// for an alarm or a lost controller and from a connector before slice d.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interrupt_cause: Option<InterruptCause>,
     /// An interrupted job: the line a restart begins at (`specs/0118` 39); absent when none can.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restart_line: Option<u32>,

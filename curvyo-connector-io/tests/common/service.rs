@@ -170,7 +170,17 @@ impl Service {
         panic!("no such terminal line in {seen:?}");
     }
 
+    /// A file of the state directory; a log as its entries, without the chain header and fields
+    /// (`specs/yccg-cloud` criterion 81).
     pub fn file(&self, name: &str) -> String {
-        std::fs::read_to_string(self.dir.path().join(name)).unwrap_or_default()
+        let text = std::fs::read_to_string(self.dir.path().join(name)).unwrap_or_default();
+        if std::path::Path::new(name)
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("log"))
+        {
+            curvyo_connector_core::log_chain::entries(&text)
+        } else {
+            text
+        }
     }
 }

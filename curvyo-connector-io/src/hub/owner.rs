@@ -135,13 +135,84 @@ impl Hub {
         Ok(())
     }
 
-    /// `GetLog { log, last }`: the raw last lines, `last` clamped to 1 to 1,000.
-    #[must_use]
-    pub fn log_lines(&self, log: LogName, last: u32) -> Vec<String> {
-        let path = match log {
+    /// `Auth.member` of the client `name`: stored with its pairing (§d.2.6).
+    pub fn bind_member(&self, name: &str, member: &str) {
+        if let Err(e) = self.clients.set_member(name, member) {
+            self.notice(format!("Cannot store the member id of {name}: {e}"));
+        }
+    }
+
+    /// The machine room's keyring removed `member` (64 hex): every LAN pairing bound to it ends
+    /// and its connections close, the last owner's too (the member is gone either way).
+    pub fn revoke_member(&self, member: &str) {
+        let mut inner = self.lock();
+        let bound: Vec<_> = self
+            .clients
+            .list()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|c| c.member.as_deref() == Some(member))
+            .collect();
+        for record in bound {
+            let name = record.name;
+            if self.clients.remove(&name).is_err() {
+                continue;
+            }
+            for session in inner.sessions.iter().filter(|s| s.name == name) {
+                if let Some(close) = session.close.upgrade() {
+                    close.store(true, Ordering::Relaxed);
+                }
+            }
+            inner.sessions.retain(|s| s.name != name);
+            let short = member.get(..8).unwrap_or(member);
+            let _ = inner.notices.send(format!(
+                "Revoked {name} (removed from the machine room, member {short})"
+            ));
+            let event = AdminEvent::Revoked {
+                name: name.clone(),
+                role: record.role.into(),
+            };
+            self.append_admin(&inner, "", &event);
+        }
+    }
+
+    fn log_path(&self, log: LogName) -> &std::path::Path {
+        match log {
             LogName::Jobs => self.job_log.path(),
             LogName::Admin => self.admin_log.path(),
-        };
-        last_lines(path, clamp(last)).unwrap_or_default()
+        }
+    }
+
+    /// `GetLog { log, last }`: the last entries, `last` clamped to 1 to 1,000, as they read
+    /// before the chain: the header is left out and each line loses its chain fields, so an app
+    /// of before slice d reads them unchanged (`specs/yccg-cloud` criterion 81).
+    #[must_use]
+    pub fn log_lines(&self, log: LogName, last: u32) -> Vec<String> {
+        let wanted = clamp(last);
+        let lines = last_lines(self.log_path(log), wanted + 1).unwrap_or_default();
+        let entries: Vec<String> = lines
+            .iter()
+            .filter_map(|l| curvyo_connector_core::log_chain::entry(l))
+            .map(str::to_owned)
+            .collect();
+        let skip = entries.len().saturating_sub(wanted);
+        entries[skip..].to_vec()
+    }
+
+    /// `GetLogSince { log, n }`: the raw chained lines from `n` on, at most 1,000.
+    #[must_use]
+    pub fn log_since(&self, log: LogName, n: u64) -> Vec<String> {
+        crate::chained_log::since(self.log_path(log), n, clamp(u32::MAX)).unwrap_or_default()
+    }
+
+    /// The heads of both logs, for `Welcome`.
+    #[must_use]
+    pub fn log_heads(&self) -> curvyo_connector_core::LogHeads {
+        curvyo_connector_core::LogHeads {
+            admin: crate::chained_log::head(self.admin_log.path())
+                .ok()
+                .flatten(),
+            jobs: crate::chained_log::head(self.job_log.path()).ok().flatten(),
+        }
     }
 }

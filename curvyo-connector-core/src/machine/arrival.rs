@@ -44,8 +44,8 @@ impl Machine {
         };
         if let Some(reason) = refusal {
             Self::reject(out, job_id, reason);
-        } else if self.knows(job_id) {
-            // The same id twice is no second job.
+        } else if self.knows(job_id) || self.seen.contains(&job_id) {
+            // The same id twice is no second job, also once the first one arrived and ended.
             Self::reject(out, job_id, RejectReason::Busy);
         } else if !self.becomes_current() {
             self.submit_waiting((job_id, name, shape), (bytes, sha256), sender, out);
@@ -110,6 +110,7 @@ impl Machine {
         let sha256 = assembly.sha256().to_owned();
         match assembly.finish() {
             Ok(job) => {
+                self.remember(job_id);
                 let lines = job.commands();
                 self.held = Some(Held {
                     job,
@@ -140,5 +141,15 @@ impl Machine {
                 self.set(State::Idle, out);
             }
         }
+    }
+}
+
+impl Machine {
+    /// Records `job_id` as announced, dropping the oldest beyond [`super::SEEN_JOBS`].
+    pub(super) fn remember(&mut self, job_id: Uuid) {
+        if self.seen.len() >= super::SEEN_JOBS {
+            self.seen.pop_front();
+        }
+        self.seen.push_back(job_id);
     }
 }

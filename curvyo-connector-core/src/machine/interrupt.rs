@@ -18,6 +18,8 @@ impl Machine {
     /// keeps its position through the asked reset, so the same machine position proves it until
     /// the next break. `Done { Completed }`, `Failed` and a job that never started never come
     /// here; a connector restart does through `stored::restore`.
+    /// A Stop (`unbroken`) names its cause, the connector's exit stop or a stop; an alarm and a
+    /// lost controller name none (criterion 119).
     pub(super) fn interrupt(&mut self, unbroken: bool) {
         if self.returning().is_some() {
             // A restart before its line goes back unchanged (R8).
@@ -30,6 +32,10 @@ impl Machine {
         let length = self.run_length();
         let mut entry = self.carried(entry_of(held));
         entry.interrupted_at = Some(held.line);
+        entry.interrupt_cause = unbroken.then(|| {
+            self.exit_stop
+                .unwrap_or(crate::message::InterruptCause::Stop)
+        });
         entry.stop = Some(StopPoint {
             machine_position: self.mpos,
             work_offset: self.wco,

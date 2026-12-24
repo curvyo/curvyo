@@ -96,7 +96,9 @@ fn a_frame_moves_the_head_in_passed_time_and_leaves_no_result_line() {
     assert_eq!(hub.state(), State::Ready, "the Ready job is kept");
     assert_eq!(position(&hub).unwrap(), [0.0, 0.0], "ends where it began");
     // The fake's alarm at line 2 did not touch the frame.
-    let log = std::fs::read_to_string(dir.path().join("jobs.log")).unwrap();
+    let log = std::fs::read_to_string(dir.path().join("jobs.log"))
+        .map(|t| curvyo_connector_core::log_chain::entries(&t))
+        .unwrap();
     assert!(log.contains("\t\tFrame: Laptop\t"), "{log}");
     assert!(
         !log.contains("Completed") && !log.contains("Stopped"),

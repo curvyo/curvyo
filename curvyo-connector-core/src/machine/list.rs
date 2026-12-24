@@ -227,6 +227,7 @@ impl Machine {
         let sha256 = transfer.assembly.sha256().to_owned();
         match transfer.assembly.finish() {
             Ok(job) => {
+                self.remember(job_id);
                 let entry = Entry {
                     job_id,
                     name: job.name.clone(),
@@ -244,6 +245,7 @@ impl Machine {
                     stop: None,
                     dialect: job.dialect,
                     mode: job.mode,
+                    interrupt_cause: None,
                 };
                 let position = self.list.push(Item {
                     entry,
@@ -461,10 +463,11 @@ impl Machine {
             .get(job_id)
             .and_then(|i| i.entry.run_next_by.clone());
         let Some(by) = by else { return };
-        if self.state
-            != (State::Done {
-                result: crate::message::JobResult::Completed,
-            })
+        if self.exit_after_job
+            || self.state
+                != (State::Done {
+                    result: crate::message::JobResult::Completed,
+                })
         {
             return;
         }
@@ -540,5 +543,6 @@ pub(super) fn entry_of(held: &Held) -> Entry {
         run_offset: held.run_offset,
         turn: held.turn,
         references: held.references,
+        interrupt_cause: None,
     }
 }

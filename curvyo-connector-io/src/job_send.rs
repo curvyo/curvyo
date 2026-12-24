@@ -1,17 +1,16 @@
-//! Sending a job and the job controls over an authenticated connection.
+//! Sending a job and the job controls over an authenticated connection; the messages of a job
+//! come from `curvyo_connector_core::job_messages`.
 
 use std::time::{Duration, Instant};
 
 use curvyo_connector_core::{
-    ErrorCode, JobKind, JobShape, MAX_CHUNK_BYTES, MAX_JOB_BYTES, Message, RejectReason, State,
+    ErrorCode, JobKind, JobShape, MAX_JOB_BYTES, Message, RejectReason, State,
 };
-use ring::digest;
 use ring::rand::{SecureRandom, SystemRandom};
 use uuid::Uuid;
 
 use crate::client::{ClientError, Connection};
 use crate::frames::Frame;
-use crate::hex;
 
 /// How long the connector gets to answer a job command.
 const COMMAND_WAIT: Duration = Duration::from_millis(600);
@@ -53,21 +52,6 @@ pub fn new_job_id() -> Result<Uuid, ClientError> {
         .fill(&mut bytes)
         .map_err(|_| ClientError::Io("no random bytes are available".to_owned()))?;
     Ok(uuid::Builder::from_random_bytes(bytes).into_uuid())
-}
-
-fn chunks(text: &str) -> Vec<&str> {
-    let mut parts = Vec::new();
-    let mut rest = text;
-    while !rest.is_empty() {
-        let mut end = rest.len().min(MAX_CHUNK_BYTES);
-        while !rest.is_char_boundary(end) {
-            end -= 1;
-        }
-        let (part, tail) = rest.split_at(end);
-        parts.push(part);
-        rest = tail;
-    }
-    parts
 }
 
 fn rejection(message: &Message, job_id: Uuid) -> Option<RejectReason> {
@@ -163,32 +147,15 @@ impl Connection {
         text: &str,
         deadline: Instant,
     ) -> Result<SentJob, SendError> {
-        let JobShape {
-            kind,
-            dialect,
-            mode,
-        } = shape;
+        let (submit, parts) =
+            curvyo_connector_core::job_messages(job_id, shape, step_um, name, text);
         let bytes = text.len() as u64;
-        let sha256 = hex::encode(digest::digest(&digest::SHA256, text.as_bytes()).as_ref());
-        self.send(&Message::SubmitJob {
-            job_id,
-            name: name.to_owned(),
-            kind,
-            dialect,
-            mode,
-            bytes,
-            sha256,
-            step_um,
-        })?;
+        self.send(&submit)?;
         if let Some(reason) = self.early_rejection(job_id)? {
             return Err(SendError::Rejected(reason));
         }
-        for (index, part) in chunks(text).into_iter().enumerate() {
-            self.send(&Message::JobChunk {
-                job_id,
-                index: u32::try_from(index).unwrap_or(u32::MAX),
-                text: part.to_owned(),
-            })?;
+        for part in &parts {
+            self.send(part)?;
         }
         loop {
             let message = self.recv_message(deadline)?;
@@ -201,7 +168,7 @@ impl Connection {
             } = message
                 && accepted == job_id
             {
-                let lines = dialect.command_count(text);
+                let lines = shape.dialect.command_count(text);
                 return Ok(SentJob {
                     job_id,
                     lines,

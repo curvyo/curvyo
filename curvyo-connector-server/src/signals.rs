@@ -1,4 +1,6 @@
-//! SIGINT and SIGTERM as a wake-up of the main thread (`specs/0064-machine-connector/adrs.md` C11).
+//! SIGINT and SIGTERM as events for the main thread (`specs/0064-machine-connector/adrs.md` C11,
+//! `specs/yccg-cloud` criterion 124): every signal is forwarded, so a first one lets a running
+//! job finish and a second one stops it.
 //!
 //! A handler is installed process-wide, so whichever thread the kernel picks, the signal only
 //! reaches the main thread's `wait`. Blocking the signals and `sigwait` is not enough: `serialport`
@@ -16,7 +18,11 @@ pub fn install() -> std::io::Result<Signals> {
     Signals::new([SIGINT, SIGTERM])
 }
 
-/// Waits for SIGINT or SIGTERM.
-pub fn wait(signals: &mut Signals) {
-    let _ = signals.forever().next();
+/// Calls `each` for every SIGINT or SIGTERM until it returns false.
+pub fn forward(signals: &mut Signals, mut each: impl FnMut() -> bool) {
+    for _ in signals.forever() {
+        if !each() {
+            return;
+        }
+    }
 }

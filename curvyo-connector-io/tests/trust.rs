@@ -80,6 +80,8 @@ fn q7_a_man_in_the_middle_is_one_wrong_attempt_and_nothing_is_stored() {
                 protocol: curvyo_connector_core::PROTOCOL_VERSION,
                 software: "relay".into(),
                 version: "0".into(),
+                client_name: None,
+                keyring_heads: Vec::new(),
             },
         );
         let _hello = app.read().unwrap();
@@ -90,6 +92,8 @@ fn q7_a_man_in_the_middle_is_one_wrong_attempt_and_nothing_is_stored() {
                 connector_name: up.greeting.name.clone(),
                 controller: None,
                 mode: None,
+                log_heads: None,
+                cloud: None,
             },
         );
         loop {
@@ -197,6 +201,8 @@ fn q11_another_protocol_version_is_named() {
                 protocol: 7,
                 software: "future".into(),
                 version: "9".into(),
+                client_name: None,
+                keyring_heads: Vec::new(),
             },
         );
         let _ = socket.read();

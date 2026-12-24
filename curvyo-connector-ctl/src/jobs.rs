@@ -113,7 +113,9 @@ fn status_of(owner: &Owner) -> Result<Seen<'_>, CtlError> {
 /// # Errors
 /// The failure in words.
 pub fn status(ctx: &mut Context, name: Option<&str>) -> Result<String, CtlError> {
-    let owner = connect::owner(ctx, name)?;
+    let mut owner = connect::owner(ctx, name)?;
+    // Each absent when the connector is in no cloud (`specs/yccg-cloud` criterion 89).
+    let cloud = crate::cloud::ask(&mut owner.connection);
     let s = status_of(&owner)?;
     let greeting = &owner.connection.greeting;
     let connector = match &greeting.mode {
@@ -122,11 +124,10 @@ pub fn status(ctx: &mut Context, name: Option<&str>) -> Result<String, CtlError>
         }
         _ => greeting.name.clone(),
     };
-    let mut rows = vec![
-        ("Connector", connector),
-        ("Controller", controller_words(greeting.controller.as_ref())),
-        ("State", state_words(&s)),
-    ];
+    let mut rows = vec![("Connector", connector)];
+    rows.extend(cloud.as_ref().map(crate::cloud::rows).unwrap_or_default());
+    rows.push(("Controller", controller_words(greeting.controller.as_ref())));
+    rows.push(("State", state_words(&s)));
     if let Some(job) = s.job {
         rows.push((
             "Job",

@@ -774,6 +774,8 @@ impl Rig {
             connector_name: g.name.clone(),
             controller: g.controller.clone(),
             mode: None,
+            log_heads: None,
+            cloud: None,
         });
         self.conn = Some(c);
     }

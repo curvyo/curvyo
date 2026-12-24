@@ -233,7 +233,9 @@ fn s2_c04_locks_list_who_and_when_and_are_logged() {
                 all: false,
             },
         );
-        let log = std::fs::read_to_string(state.join("admin.log")).unwrap();
+        let log = std::fs::read_to_string(state.join("admin.log"))
+            .map(|t| curvyo_connector_core::log_chain::entries(&t))
+            .unwrap();
         let lines: Vec<Vec<&str>> = log
             .lines()
             .filter(|l| l.contains("settings-"))

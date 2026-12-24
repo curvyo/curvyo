@@ -31,6 +31,10 @@ pub struct Peer {
     /// The client is the connector's input hook (ADR 2sak): its motion waits for an arm.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub hook: bool,
+    /// The member id (64 hex) of a peer that came through the cloud, from its machine room's
+    /// keyring (`specs/yccg-cloud` criterion 93); `None` on the LAN.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member: Option<String>,
 }
 
 impl Peer {
@@ -41,6 +45,16 @@ impl Peer {
             name: name.into(),
             role,
             hook: false,
+            member: None,
+        }
+    }
+
+    /// A client that came through the cloud: `member` is its member id in 64 hex.
+    #[must_use]
+    pub fn cloud(name: impl Into<String>, role: Role, member: String) -> Self {
+        Self {
+            member: Some(member),
+            ..Self::new(name, role)
         }
     }
 

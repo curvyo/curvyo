@@ -374,7 +374,9 @@ fn s6_c03_c09_a_dial_moves_the_head_only_after_curvyoctl_jog_arm() {
         "the tick before the arm moved the head: {text}"
     );
     assert!(rig.dir.path().join("state/admin.log").exists());
-    let log = std::fs::read_to_string(rig.dir.path().join("state/admin.log")).unwrap();
+    let log = std::fs::read_to_string(rig.dir.path().join("state/admin.log"))
+        .map(|t| curvyo_connector_core::log_chain::entries(&t))
+        .unwrap();
     assert!(
         log.contains("jog-armed") && log.contains("input-hook-added"),
         "{log}"
@@ -412,7 +414,9 @@ fn s6_c05_c09_unplugging_cancels_the_held_jog_and_disarms() {
         rig.machine.bytes()[before..].contains(&0x85)
     });
     poll("the arm is gone", || !armed(&mut ctl));
-    let log = std::fs::read_to_string(rig.dir.path().join("state/admin.log")).unwrap();
+    let log = std::fs::read_to_string(rig.dir.path().join("state/admin.log"))
+        .map(|t| curvyo_connector_core::log_chain::entries(&t))
+        .unwrap();
     assert!(
         log.contains("jog-disarmed") && log.contains("device-gone"),
         "{log}"

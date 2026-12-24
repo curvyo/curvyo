@@ -72,6 +72,7 @@ fn entry(text: &str, mode: Option<JobMode>, interrupted: Option<u32>) -> Entry {
         turn: None,
         references: Default::default(),
         interrupted_at: interrupted,
+        interrupt_cause: None,
         stop: interrupted.map(|_| StopPoint {
             machine_position: mm([-100.0, -100.0, 0.0]),
             work_offset: mm([0.0; 3]),

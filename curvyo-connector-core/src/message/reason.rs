@@ -138,11 +138,21 @@ pub enum ErrorCode {
     /// A motion, job or point message for a controller that has settings and Stop only
     /// (`LinuxCNC`, `specs/3q0n` S10a-C9): "Not for `LinuxCNC` yet", no byte sent.
     NotForController,
+    /// `Auth` with a token 90 days or older (`TOKEN_LIFETIME_DAYS`, `specs/yccg-cloud` criterion
+    /// 80): the client pairs again.
+    TokenExpired,
+    /// The connector holds as many connections as it takes; the last place is kept for an
+    /// owner (`specs/yccg-cloud` criterion 78).
+    Busy,
+    /// A start through the cloud from an app whose `Hello` named a keyring head the connector
+    /// does not hold: "This machine waits for your latest change"; the app sends
+    /// `KeyringEntries` and starts once more (`specs/yccg-cloud` criterion 75).
+    KeyringBehind,
 }
 
 impl ErrorCode {
     /// Every code, in the order of the golden files `errors/codes*.json`.
-    pub const ALL: [ErrorCode; 26] = [
+    pub const ALL: [ErrorCode; 29] = [
         ErrorCode::UnsupportedProtocol,
         ErrorCode::Malformed,
         ErrorCode::UnknownType,
@@ -169,5 +179,8 @@ impl ErrorCode {
         ErrorCode::ChangeNotConfirmed,
         ErrorCode::ProbeClosed,
         ErrorCode::NotForController,
+        ErrorCode::TokenExpired,
+        ErrorCode::Busy,
+        ErrorCode::KeyringBehind,
     ];
 }

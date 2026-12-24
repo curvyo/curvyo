@@ -79,12 +79,23 @@ fn kind(message: &Message) -> Kind {
         | Message::ListClients
         | Message::RevokeClient { .. }
         | Message::GetLog { .. }
+        | Message::GetLogSince { .. }
+        | Message::Rotate
+        | Message::Enrol { .. }
+        | Message::CancelEnrol
         | Message::Reset { .. }
         | Message::Shutdown { .. } => Kind::OwnerCall,
         // The job and control messages, `GetStatus`, `ReadSettings`, `Unlock`, `Home` (a member's
         // waits for an owner, `specs/0118` 37), `JogStop`, the task reads and Mark done; and the
         // answers only a connector sends (the job machine refuses those as unexpected).
         Message::GetStatus
+        | Message::GetCloud
+        | Message::KeyringEntries { .. }
+        | Message::EnrolCode { .. }
+        | Message::EnrolCheck { .. }
+        | Message::Enrolled { .. }
+        | Message::EnrolFailed { .. }
+        | Message::Cloud { .. }
         | Message::ReadSettings
         | Message::GetSettingsLocks
         | Message::SettingsLocks { .. }
@@ -115,6 +126,8 @@ fn kind(message: &Message) -> Kind {
         | Message::Clients { .. }
         | Message::ClientRevoked { .. }
         | Message::LogLines { .. }
+        | Message::Rotated { .. }
+        | Message::TokenRenewed { .. }
         | Message::ResetDone
         | Message::ShuttingDown
         | Message::Paired { .. }
@@ -225,6 +238,8 @@ mod tests {
                     protocol: 0,
                     software: "x".into(),
                     version: "0".into(),
+                    client_name: None,
+                    keyring_heads: Vec::new(),
                 },
             ),
             ("ListPorts", Message::ListPorts),
@@ -242,7 +257,13 @@ mod tests {
                     client_name: "c".into(),
                 },
             ),
-            ("Auth", Message::Auth { token: "x".into() }),
+            (
+                "Auth",
+                Message::Auth {
+                    token: "x".into(),
+                    member: None,
+                },
+            ),
             ("GetStatus", Message::GetStatus),
             ("Start", Message::Start { job_id: id }),
             ("Pause", Message::Pause),

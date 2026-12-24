@@ -221,6 +221,7 @@ mod tests {
             references: Default::default(),
             interrupted_at: None,
             stop: None,
+            interrupt_cause: None,
         }
     }
 

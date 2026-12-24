@@ -136,6 +136,7 @@ fn item(job: &Job, acked: u32, turn: Option<Rigid>) -> Item {
             turn,
             references: Default::default(),
             interrupted_at: Some(acked),
+            interrupt_cause: None,
             stop: Some(StopPoint {
                 machine_position: Some([-110.0, -30.0, -3.0].map(Millimetres)),
                 work_offset: Some([0.0; 3].map(Millimetres)),

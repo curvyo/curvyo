@@ -48,6 +48,8 @@ fn hello(protocol: u32) -> Message {
         protocol,
         software: "app".into(),
         version: "1.0.0".into(),
+        client_name: None,
+        keyring_heads: Vec::new(),
     }
 }
 
@@ -82,6 +84,7 @@ fn all_messages() -> Vec<Message> {
         },
         Message::Auth {
             token: "tok".into(),
+            member: None,
         },
         Message::GetStatus,
         submit(j1(), JobKind::Job, "G0\n"),
@@ -94,6 +97,8 @@ fn all_messages() -> Vec<Message> {
             connector_name: "shop".into(),
             controller: None,
             mode: None,
+            log_heads: None,
+            cloud: None,
         },
         Message::Paired {
             token: "tok".into(),
@@ -126,6 +131,8 @@ fn all_messages() -> Vec<Message> {
             hook_armed: false,
             stopped_at: None,
             change: None,
+            exit_after_job: false,
+            stopped_by: None,
         },
         Message::Error {
             code: ErrorCode::Malformed,
@@ -447,6 +454,8 @@ fn p3_status_nulls_are_present() {
         hook_armed: false,
         stopped_at: None,
         change: None,
+        exit_after_job: false,
+        stopped_by: None,
     })
     .unwrap();
     let v: Value = serde_json::from_str(&text).unwrap();
@@ -486,6 +495,8 @@ fn p3_status_with_job_and_position_round_trips() {
         hook_armed: false,
         stopped_at: None,
         change: None,
+        exit_after_job: false,
+        stopped_by: None,
     };
     let text = encode(&msg).unwrap();
     assert_eq!(decode(&text).unwrap(), msg);

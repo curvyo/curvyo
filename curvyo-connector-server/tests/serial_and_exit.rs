@@ -9,7 +9,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-use curvyo_connector_core::{Message, State};
+use curvyo_connector_core::{InterruptCause, ListEntry, Message, State};
 use curvyo_connector_io::client::{CONNECT_TIMEOUT, connect, open_paired};
 use curvyo_connector_io::pin_verifier::PinMode;
 use nix::sys::signal::{Signal, kill};
@@ -171,7 +171,7 @@ fn g2_g3_a_missing_port_is_named_retried_and_the_program_keeps_running() {
 }
 
 #[test]
-fn g16_sigterm_stops_a_running_job_and_logs_it_before_exiting() {
+fn g16_a_second_sigterm_stops_a_running_job_and_logs_it_before_exiting() {
     let dir = tempfile::tempdir().unwrap();
     let mut running = Running::start(
         dir.path(),
@@ -204,21 +204,237 @@ fn g16_sigterm_stops_a_running_job_and_logs_it_before_exiting() {
             break;
         }
     }
+    // The first SIGTERM lets the job finish (`specs/yccg-cloud` criterion 124 a); the second one
+    // stops it as before.
+    running.signal(Signal::SIGTERM);
+    running.until(|l| l.starts_with("Exit requested: finishing long.gcode first"));
     running.signal(Signal::SIGTERM);
     // The stop notice and the job's end line come from two threads, so their order varies;
     // both must come before "Exiting".
     let start = running.seen.len();
     running.until(|l| l == "Exiting");
     let after_signal = &running.seen[start..];
-    for line in ["Stopping long.gcode", "Job long.gcode: Stopped"] {
+    // The end names the second signal and its line (`specs/yccg-cloud` criterion 119).
+    for line in [
+        "Stopping long.gcode",
+        "Job long.gcode: Stopped: second signal at line ",
+    ] {
         assert!(
-            after_signal.iter().any(|l| l == line),
+            after_signal.iter().any(|l| l.starts_with(line)),
             "{line:?} missing before Exiting; seen: {after_signal:?}"
         );
     }
     assert_eq!(running.exit_code(), 0);
+    let log = std::fs::read_to_string(dir.path().join("jobs.log"))
+        .map(|t| curvyo_connector_core::log_chain::entries(&t))
+        .unwrap();
+    assert!(
+        log.contains("\tlong.gcode\tStopped: second signal at line "),
+        "{log}"
+    );
+    // The next start does not take the signal's stop for an unclean end, and starts nothing.
+    let mut again = Running::start(dir.path(), &["--fake-controller"]);
+    let address = again.value("Listening on ");
+    let (mut connection, status) =
+        open_paired(&address, record.spki, &record.token, CONNECT_TIMEOUT).unwrap();
+    assert!(!matches!(
+        status,
+        Message::Status {
+            state: State::Running,
+            ..
+        }
+    ));
+    let entry = first_listed(&mut connection);
+    assert_eq!(entry.interrupt_cause, Some(InterruptCause::Signal));
     let log = std::fs::read_to_string(dir.path().join("jobs.log")).unwrap();
-    assert!(log.contains("\tlong.gcode\tStopped\t"), "{log}");
+    assert!(!log.contains("ended without a stop"), "{log}");
+    assert!(
+        !again
+            .seen
+            .iter()
+            .any(|l| l.contains("was interrupted near line"))
+    );
+}
+
+/// The interrupted entry the job list shows first, from the connection's first job list.
+fn first_listed(connection: &mut curvyo_connector_io::client::Connection) -> ListEntry {
+    match connection.job_list.take() {
+        Some(Message::JobList { waiting, .. }) => waiting.into_iter().next().unwrap(),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// `specs/yccg-cloud` criteria 119 and 124 d: after SIGKILL the next start finds the job
+/// interrupted near its last recorded line, writes that end, and nothing starts by itself.
+#[test]
+fn d1_after_sigkill_the_next_start_shows_the_job_interrupted_and_starts_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut running = Running::start(
+        dir.path(),
+        &["--fake-controller", "--fake-lines-per-second", "20"],
+    );
+    let address = running.value("Listening on ");
+    let code = running.value("Pairing code: ");
+    let code = code.split(',').next().unwrap().to_owned();
+    let record = connect(&address, PinMode::Capture, CONNECT_TIMEOUT)
+        .unwrap()
+        .pair(&code, "Laptop", Instant::now() + WAIT)
+        .unwrap();
+    let (mut connection, _) =
+        open_paired(&address, record.spki, &record.token, CONNECT_TIMEOUT).unwrap();
+    let job = connection
+        .send_job(
+            "long.gcode",
+            &"G1 X1\n".repeat(10_000),
+            Instant::now() + WAIT,
+        )
+        .unwrap();
+    connection
+        .send(&Message::Start { job_id: job.job_id })
+        .unwrap();
+    // Until the stored list holds the job as started past its first lines (written once a
+    // second while it runs).
+    let list = dir.path().join("jobs").join("list.json");
+    let until = Instant::now() + WAIT;
+    loop {
+        let stored = std::fs::read(&list)
+            .ok()
+            .and_then(|b| curvyo_connector_core::StoredList::parse(&b).ok())
+            .and_then(|l| l.current);
+        if stored.is_some_and(|c| c.started && c.line > 0) {
+            break;
+        }
+        assert!(Instant::now() < until, "the running job was not stored");
+        std::thread::yield_now();
+    }
+    running.signal(Signal::SIGKILL);
+    let _ = running.child.wait();
+    drop(connection);
+    let mut again = Running::start(dir.path(), &["--fake-controller"]);
+    let line = again.until(|l| l.starts_with("long.gcode was interrupted near line "));
+    assert!(line.ends_with("; it does not start by itself"), "{line}");
+    // The notice and the listening line come from two threads, in either order.
+    let seen = again
+        .seen
+        .iter()
+        .find_map(|l| l.strip_prefix("Listening on ").map(str::to_owned));
+    let address = seen.unwrap_or_else(|| again.value("Listening on "));
+    let (mut connection, status) =
+        open_paired(&address, record.spki, &record.token, CONNECT_TIMEOUT).unwrap();
+    assert!(
+        matches!(
+            status,
+            Message::Status {
+                state: State::Idle | State::NoController,
+                ..
+            }
+        ),
+        "nothing starts by itself: {status:?}"
+    );
+    let entry = first_listed(&mut connection);
+    assert_eq!(entry.interrupt_cause, Some(InterruptCause::Unclean));
+    assert!(entry.interrupted_at.is_some_and(|l| l > 0));
+    let log = std::fs::read_to_string(dir.path().join("jobs.log"))
+        .map(|t| curvyo_connector_core::log_chain::entries(&t))
+        .unwrap();
+    assert!(
+        log.contains("\tlong.gcode\tInterrupted: ended without a stop near line "),
+        "{log}"
+    );
+    // Only once: a further start writes no second line.
+    drop(connection);
+    drop(again);
+    let mut third = Running::start(dir.path(), &["--fake-controller"]);
+    third.value("Listening on ");
+    let log = std::fs::read_to_string(dir.path().join("jobs.log")).unwrap();
+    assert_eq!(log.matches("ended without a stop").count(), 1, "{log}");
+}
+
+/// `specs/yccg-cloud` criterion 124 (a, b): with a job running, a first SIGTERM refuses a new
+/// job, the status says it, and the program exits once the job completed, the job's end in
+/// `jobs.log` being `Completed`.
+#[test]
+fn d1_a_first_sigterm_lets_the_running_job_complete_then_exits() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut running = Running::start(
+        dir.path(),
+        &["--fake-controller", "--fake-lines-per-second", "20"],
+    );
+    let address = running.value("Listening on ");
+    let code = running.value("Pairing code: ");
+    let code = code.split(',').next().unwrap().to_owned();
+    let record = connect(&address, PinMode::Capture, CONNECT_TIMEOUT)
+        .unwrap()
+        .pair(&code, "Laptop", Instant::now() + WAIT)
+        .unwrap();
+    let (mut connection, _) =
+        open_paired(&address, record.spki, &record.token, CONNECT_TIMEOUT).unwrap();
+    let job = connection
+        .send_job("short.gcode", &"G1 X1\n".repeat(40), Instant::now() + WAIT)
+        .unwrap();
+    connection
+        .send(&Message::Start { job_id: job.job_id })
+        .unwrap();
+    loop {
+        let message = connection.recv_message(Instant::now() + WAIT).unwrap();
+        if matches!(
+            message,
+            Message::Status {
+                state: State::Running,
+                ..
+            }
+        ) {
+            break;
+        }
+    }
+    running.signal(Signal::SIGTERM);
+    running.until(|l| l.starts_with("Exit requested: finishing short.gcode first"));
+    // `request` skips a pushed `Status`: the answer to `GetStatus` is read as one.
+    connection.send(&Message::GetStatus).unwrap();
+    let status = loop {
+        let message = connection.recv_message(Instant::now() + WAIT).unwrap();
+        if matches!(message, Message::Status { .. }) {
+            break message;
+        }
+    };
+    assert!(
+        matches!(
+            status,
+            Message::Status {
+                exit_after_job: true,
+                ..
+            }
+        ),
+        "the status says the connector exits after the job: {status:?}"
+    );
+    connection
+        .send(&Message::SubmitJob {
+            job_id: uuid::Uuid::from_u128(7),
+            name: "next.gcode".to_owned(),
+            kind: curvyo_connector_core::JobKind::Job,
+            dialect: curvyo_connector_core::Dialect::Gcode,
+            mode: Some(curvyo_connector_core::JobMode::Laser),
+            bytes: 6,
+            sha256: String::new(),
+            step_um: None,
+        })
+        .unwrap();
+    loop {
+        if let Message::Error { message, .. } =
+            connection.recv_message(Instant::now() + WAIT).unwrap()
+        {
+            assert_eq!(message, curvyo_connector_core::EXITS_AFTER_JOB);
+            break;
+        }
+    }
+    running.until(|l| l == "short.gcode completed; exiting");
+    running.until(|l| l == "Exiting");
+    assert_eq!(running.exit_code(), 0);
+    let log = std::fs::read_to_string(dir.path().join("jobs.log"))
+        .map(|t| curvyo_connector_core::log_chain::entries(&t))
+        .unwrap();
+    assert!(log.contains("\tshort.gcode\tCompleted\t"), "{log}");
+    assert!(!running.seen.iter().any(|l| l.starts_with("Stopping")));
 }
 
 #[test]

@@ -85,6 +85,7 @@ fn apply(
 
 fn lines(dir: &std::path::Path) -> usize {
     std::fs::read_to_string(dir.join("admin.log"))
+        .map(|t| curvyo_connector_core::log_chain::entries(&t))
         .unwrap_or_default()
         .lines()
         .count()
@@ -293,7 +294,9 @@ fn acceptance_crx6_slice2_tester_c13_origin_and_role_matrix() {
                     new.fixed
                 );
                 assert_eq!(lines(dir.path()), log + 1, "row {i} one admin.log line");
-                let last = std::fs::read_to_string(dir.path().join("admin.log")).unwrap();
+                let last = std::fs::read_to_string(dir.path().join("admin.log"))
+                    .map(|t| curvyo_connector_core::log_chain::entries(&t))
+                    .unwrap();
                 assert!(
                     last.lines().last().unwrap().contains("fixed"),
                     "row {i}: {last}"

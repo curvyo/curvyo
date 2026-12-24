@@ -63,6 +63,7 @@ fn item(text: &str, exact: bool) -> Item {
                 exact,
                 length: None,
             }),
+            interrupt_cause: None,
         },
         text: Arc::from(text),
     }

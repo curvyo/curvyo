@@ -118,6 +118,7 @@ fn mill(acked: u32, sensor: bool, stored: Option<ToolLength>, live: [f64; 3]) ->
             turn: None,
             references: Default::default(),
             interrupted_at: Some(acked),
+            interrupt_cause: None,
             stop: Some(StopPoint {
                 machine_position: Some(mm3([-100.0, -100.0, -5.0])),
                 work_offset: Some(mm3([0.0, 0.0, -12.0])),
@@ -441,6 +442,7 @@ fn c18_a_laser_job_has_no_tool_step() {
             turn: None,
             references: Default::default(),
             interrupted_at: Some(43),
+            interrupt_cause: None,
             stop: Some(StopPoint {
                 machine_position: Some(mm3([-50.0, -50.0, 0.0])),
                 work_offset: Some(mm3([0.0; 3])),

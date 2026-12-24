@@ -43,6 +43,16 @@ pub fn submit(text: &str, kind: JobKind) -> Message {
     }
 }
 
+/// [`submit`] under another id: a new send after a job that arrived, which keeps its id
+/// (`specs/yccg-cloud` criterion 72).
+pub fn submit_new(text: &str, kind: JobKind) -> Message {
+    let mut message = submit(text, kind);
+    if let Message::SubmitJob { job_id, .. } = &mut message {
+        *job_id = "00000000-0000-4000-8000-0000000000aa".parse().unwrap();
+    }
+    message
+}
+
 pub fn chunk(index: u32, text: &str) -> Message {
     Message::JobChunk {
         job_id: job_id(),

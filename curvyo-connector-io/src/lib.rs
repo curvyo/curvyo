@@ -11,8 +11,10 @@
 pub mod admin_log;
 pub(crate) mod announce;
 pub mod avahi;
+pub mod chained_log;
 pub mod client;
 pub mod clients;
+pub mod cloud;
 pub mod config_file;
 pub mod controller;
 pub mod controller_link;
@@ -52,6 +54,7 @@ mod service_store;
 mod service_tick;
 mod session;
 pub mod settings_file;
+pub mod slots;
 pub mod smoothie;
 pub mod spake;
 pub mod spki;

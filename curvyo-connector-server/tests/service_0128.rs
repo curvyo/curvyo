@@ -216,7 +216,8 @@ fn a30_the_unit_file_has_the_hardening_of_the_spec() {
         "UMask=0077",
         "SupplementaryGroups=dialout",
         "Restart=on-failure",
-        "TimeoutStopSec=15",
+        // `specs/yccg-cloud` criterion 124 (d): systemd never escalates a stop to SIGKILL.
+        "TimeoutStopSec=infinity",
         "KillSignal=SIGTERM",
         "NoNewPrivileges=yes",
         "ProtectSystem=strict",
@@ -238,4 +239,33 @@ fn a30_the_unit_file_has_the_hardening_of_the_spec() {
     ] {
         assert!(!unit.contains(flag), "{flag}");
     }
+}
+
+/// `specs/yccg-cloud` criterion 125 for the connector (plan D2b.1): a `link.json` with a `ws://`
+/// cloud address to another computer stops the start with exit 2 and the sentence alone, before
+/// anything is bound or sent.
+#[test]
+fn a_plain_cloud_address_to_another_computer_stops_the_start_with_exit_2() {
+    let dir = tempfile::tempdir().unwrap();
+    curvyo_connector_io::config_file::store(dir.path(), &fake()).unwrap();
+    curvyo_connector_io::cloud::files::store(
+        dir.path(),
+        &curvyo_connector_io::cloud::CloudLink {
+            url: "ws://192.168.1.20:8787".into(),
+            room: curvyo_connector_io::cloud::RoomId([0xc0; 16]),
+            genesis: [0x5e; 32],
+            state: curvyo_connector_io::cloud::LinkState::Linked,
+        },
+    )
+    .unwrap();
+    curvyo_connector_io::cloud::files::store_identity(dir.path(), &[7; 64]).unwrap();
+    let (code, _, err) = run(dir.path(), &["--listen", "127.0.0.1:0"]);
+    assert_eq!(code, 2, "{err}");
+    assert_eq!(
+        err,
+        format!(
+            "curvyo-connector-server: {}\n",
+            curvyo_connector_io::cloud::NOT_ENCRYPTED_TEXT
+        )
+    );
 }

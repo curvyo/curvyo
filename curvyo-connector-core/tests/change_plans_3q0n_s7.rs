@@ -103,6 +103,7 @@ fn interrupted(plan: &ChangePlan, homed: bool) -> Machine {
                 exact: true,
                 length: None,
             }),
+            interrupt_cause: None,
         },
         text: Arc::from(text.as_str()),
     }]);

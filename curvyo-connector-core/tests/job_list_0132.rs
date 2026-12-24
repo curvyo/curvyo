@@ -772,6 +772,7 @@ fn restored_jobs_wait_in_order_nothing_starts_and_an_interrupted_job_cannot_be_s
             references: Default::default(),
             interrupted_at: interrupted,
             stop: None,
+            interrupt_cause: None,
         },
         text: Arc::from(TEXT),
     };

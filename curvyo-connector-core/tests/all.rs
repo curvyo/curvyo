@@ -83,6 +83,10 @@ mod confirming_machine;
 mod continue_job_x0k2;
 #[path = "duet_3q0n_s10c.rs"]
 mod duet_3q0n_s10c;
+#[path = "end_reasons_yccg_d1.rs"]
+mod end_reasons_yccg_d1;
+#[path = "exit_after_job_yccg_d1.rs"]
+mod exit_after_job_yccg_d1;
 #[path = "fire_3q0n_s12.rs"]
 mod fire_3q0n_s12;
 #[path = "focus_0118.rs"]
@@ -109,6 +113,10 @@ mod golden_meter_zxzg;
 mod golden_restart_0118;
 #[path = "golden_service_zxzg.rs"]
 mod golden_service_zxzg;
+#[path = "golden_yccg_d1.rs"]
+mod golden_yccg_d1;
+#[path = "golden_yccg_d2c.rs"]
+mod golden_yccg_d2c;
 #[path = "handshake.rs"]
 mod handshake;
 #[path = "home_0118.rs"]

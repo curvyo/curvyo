@@ -27,6 +27,7 @@ fn entry(n: u128, name: &str, position: u32) -> ListEntry {
         turn: None,
         references: Default::default(),
         tool_need: None,
+        interrupt_cause: None,
     }
 }
 

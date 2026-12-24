@@ -174,6 +174,7 @@ fn stored(
         turn: None,
         references: Default::default(),
         interrupted_at: Some(interrupted),
+        interrupt_cause: None,
         stop: Some(StopPoint {
             machine_position: mm([-100.0, -100.0, -5.0]),
             work_offset: mm([0.0; 3]),

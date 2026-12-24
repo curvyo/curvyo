@@ -191,7 +191,9 @@ fn crx6_13_the_mark_is_set_and_lifted_only_by_curvyoctl_on_the_host() {
             let held = hub.config().unwrap();
             assert_eq!(held.fixed, if want.is_ok() { to.fixed } else { from.fixed });
             if want.is_ok() {
-                let admin = std::fs::read_to_string(dir.path().join("admin.log")).unwrap();
+                let admin = std::fs::read_to_string(dir.path().join("admin.log"))
+                    .map(|t| curvyo_connector_core::log_chain::entries(&t))
+                    .unwrap();
                 let lines: Vec<&str> = admin
                     .lines()
                     .filter(|l| l.contains("config-changed"))

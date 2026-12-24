@@ -1,5 +1,6 @@
 //! `admin.log`: one line per owner action, append only, `0600`, never leaving the host (A18;
-//! addendum D9). Five tab-separated fields: time, event, by, subject, detail.
+//! addendum D9). Five tab-separated fields: time, event, by, subject, detail; each line chained
+//! (`crate::chained_log`, `specs/yccg-cloud` criterion 81).
 
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
@@ -7,7 +8,7 @@ use std::path::{Path, PathBuf};
 use curvyo_connector_core::{ConfirmLog, EntryKind, Millimetres, Role, ToolLog};
 use time::OffsetDateTime;
 
-use crate::job_log::{append_private, log_time};
+use crate::job_log::log_time;
 
 /// The file name in the state directory.
 pub const ADMIN_LOG_FILE: &str = "admin.log";
@@ -256,6 +257,88 @@ pub enum AdminEvent {
         /// The call came from the connector's own host (always true: a remote lift is refused).
         local: bool,
     },
+    /// A pairing attempt from this address failed (`specs/yccg-cloud` criterion 81); never the
+    /// code.
+    PairFailed {
+        /// The address.
+        peer: IpAddr,
+        /// `wrong-code`, `no-code`, `expired`, `timed-out`.
+        reason: &'static str,
+    },
+    /// An `Auth` from this address was refused; never the token.
+    AuthFailed {
+        /// The address.
+        peer: IpAddr,
+        /// `unknown-token` or `expired`.
+        reason: &'static str,
+    },
+    /// A command of the acting client was refused.
+    CommandRefused {
+        /// The message type.
+        kind: String,
+        /// The error code.
+        code: String,
+    },
+    /// The acting client's token was renewed (criterion 80).
+    TokenRenewed,
+    /// The acting client (`terminal` for the connector's own) stopped this running job
+    /// (criterion 119); `jobs.log` keeps its fixed word "Stopped".
+    JobStopped {
+        /// The job's name.
+        job_name: String,
+    },
+    /// Rotate credentials: the clients whose pairing ended.
+    Rotated {
+        /// How many must pair again.
+        unpaired: usize,
+    },
+    /// The cloud link changed its state (`specs/yccg-cloud` adrs.md §d.2.5): the state's word and
+    /// the cloud's address.
+    CloudState {
+        /// `connecting`, `linked`, `owner-disabled`, `cloud-too-old`, `login-required`,
+        /// `deleted`, `removed`, `certificate`.
+        state: &'static str,
+        /// The cloud's address (not secret).
+        url: String,
+    },
+    /// An owner started an enrolment in the cloud at `url` (`specs/yccg-cloud` adrs.md §d.2.4).
+    Enrol {
+        /// The cloud's address (not secret).
+        url: String,
+    },
+    /// The cloud gave the enrolment its slot; the code itself is in no log.
+    EnrolCodeIssued,
+    /// The enrolment is done: the machine room's first 8 hex and the app's fingerprint.
+    Enrolled {
+        /// The machine room's first 8 hex.
+        room: String,
+        /// The enrolling app's identity fingerprint.
+        app: String,
+    },
+    /// The enrolment ended without one; the reason's word.
+    EnrolFailed {
+        /// `expired`, `wrong-code`, `mismatch`, `cancelled`, `unreachable`, ...
+        reason: &'static str,
+    },
+    /// Before a move the connector removed itself from its machine room (criterion 77):
+    /// whether the cloud took the removal.
+    CloudLeft {
+        /// The old machine room's first 8 hex.
+        room: String,
+        /// The cloud took the self-removal.
+        told: bool,
+    },
+    /// A channel through the cloud was refused (criterion 73): the opener's member id in 8 hex.
+    /// At most one line per opener and reason a minute (review S4).
+    ChannelRefused {
+        /// The first 8 hex of the opener's member id.
+        member: String,
+        /// `not-a-member`, `limit`, `handshake`, `starting` or `rotation`.
+        reason: &'static str,
+        /// This refusal and the ones of the minute before that were not written; written as
+        /// ` count=<n>` only above 1.
+        count: u32,
+    },
 }
 
 fn origin_word(local: bool) -> &'static str {
@@ -433,6 +516,47 @@ impl AdminEvent {
                 keys.clone(),
                 origin_word(*local).to_owned(),
             ),
+            Self::PairFailed { peer, reason } => {
+                ("pair-failed", peer.to_string(), (*reason).to_owned())
+            }
+            Self::AuthFailed { peer, reason } => {
+                ("auth-failed", peer.to_string(), (*reason).to_owned())
+            }
+            Self::CommandRefused { kind, code } => ("command-refused", kind.clone(), code.clone()),
+            Self::TokenRenewed => ("token-renewed", String::new(), String::new()),
+            Self::JobStopped { job_name } => ("job-stopped", job_name.clone(), String::new()),
+            Self::CloudState { state, url } => ("cloud", (*state).to_owned(), url.clone()),
+            Self::Enrol { url } => ("enrol", url.clone(), String::new()),
+            Self::EnrolCodeIssued => ("enrol-code-issued", String::new(), String::new()),
+            Self::Enrolled { room, app } => {
+                ("enrolled", format!("room={room}"), format!("app={app}"))
+            }
+            Self::EnrolFailed { reason } => {
+                ("enrol-failed", String::new(), format!("reason={reason}"))
+            }
+            Self::CloudLeft { room, told } => (
+                "cloud-left",
+                format!("room={room}"),
+                if *told { "told" } else { "not-told" }.to_owned(),
+            ),
+            Self::ChannelRefused {
+                member,
+                reason,
+                count,
+            } => (
+                "channel-refused",
+                format!("member={member}"),
+                if *count > 1 {
+                    format!("reason={reason} count={count}")
+                } else {
+                    format!("reason={reason}")
+                },
+            ),
+            Self::Rotated { unpaired } => (
+                "rotated",
+                String::new(),
+                format!("{unpaired} must pair again"),
+            ),
         }
     }
 }
@@ -476,7 +600,7 @@ impl AdminLog {
     /// # Errors
     /// The I/O error.
     pub fn append(&self, at: OffsetDateTime, by: &str, event: &AdminEvent) -> std::io::Result<()> {
-        append_private(&self.path, &format_line(at, by, event))
+        crate::chained_log::append(&self.path, &format_line(at, by, event))
     }
 }
 

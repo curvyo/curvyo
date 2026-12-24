@@ -83,6 +83,7 @@ fn a3_every_other_message_answers_maintenance() {
         },
         Message::Auth {
             token: "ab".repeat(32),
+            member: None,
         },
         Message::GetConfig,
         Message::IssueCode {

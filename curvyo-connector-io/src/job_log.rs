@@ -5,6 +5,7 @@ use std::fs::OpenOptions;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use curvyo_connector_core::InterruptCause;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
@@ -50,6 +51,15 @@ pub enum LogResult {
         /// The owner.
         by: String,
     },
+    /// The connector's own end interrupted the job at this line (`specs/yccg-cloud` criterion
+    /// 119): the operator's second signal, or found running at a start after SIGKILL, a crash or
+    /// a power loss. A stop of a client stays [`LogResult::Stopped`].
+    Interrupted {
+        /// The line it reached (an unclean end: its last recorded line).
+        line: u32,
+        /// `Signal` or `Unclean`.
+        cause: InterruptCause,
+    },
 }
 
 /// The clients behind a line: who sent the job, who pressed Start, which owner confirmed it.
@@ -61,6 +71,10 @@ pub struct LogPeople {
     pub started_by: String,
     /// The owner who confirmed the start; empty for a start that ran at once and for Enter.
     pub confirmed_by: String,
+    /// The first 8 hex of the member id of who started (else sent) the job when that client came
+    /// through the cloud: the line ends `TAB via=cloud member=<8 hex>` (`specs/yccg-cloud`
+    /// criterion 93); `None` on the LAN, and the line has its six fields as before.
+    pub cloud_member: Option<String>,
 }
 
 impl LogResult {
@@ -83,6 +97,15 @@ impl LogResult {
             Self::Discarded => "Discarded".to_owned(),
             Self::Added(line) => format!("Added line: {}", clean(line)),
             Self::Restart { line, by } => format!("Continue from line {line}: {}", clean(by)),
+            // The second signal's stop keeps the word of the stop it is (`0127` G16).
+            Self::Interrupted {
+                line,
+                cause: InterruptCause::Signal | InterruptCause::Stop,
+            } => format!("Stopped: second signal at line {line}"),
+            Self::Interrupted {
+                line,
+                cause: InterruptCause::Unclean,
+            } => format!("Interrupted: ended without a stop near line {line}"),
         }
     }
 }
@@ -103,7 +126,7 @@ pub fn log_time(at: OffsetDateTime) -> String {
 }
 
 /// `<time> TAB <job name> TAB <result> TAB <sent by> TAB <started by> TAB <confirmed by>`,
-/// without the line end (addendum D9).
+/// without the line end (addendum D9); a job through the cloud adds `TAB via=cloud member=<8 hex>`.
 #[must_use]
 pub fn format_line(
     at: OffsetDateTime,
@@ -111,7 +134,7 @@ pub fn format_line(
     result: &LogResult,
     people: &LogPeople,
 ) -> String {
-    format!(
+    let line = format!(
         "{}\t{}\t{}\t{}\t{}\t{}",
         log_time(at),
         clean(name),
@@ -119,7 +142,11 @@ pub fn format_line(
         clean(&people.sent_by),
         clean(&people.started_by),
         clean(&people.confirmed_by)
-    )
+    );
+    match &people.cloud_member {
+        Some(member) => format!("{line}\tvia=cloud member={}", clean(member)),
+        None => line,
+    }
 }
 
 /// Appends one line to the private log at `path`, made `0600` at creation.
@@ -167,7 +194,7 @@ impl JobLog {
         result: &LogResult,
         people: &LogPeople,
     ) -> std::io::Result<()> {
-        append_private(&self.path, &format_line(at, name, result, people))
+        crate::chained_log::append(&self.path, &format_line(at, name, result, people))
     }
 
     /// Where the log is.
@@ -243,6 +270,7 @@ mod tests {
             sent_by: "Phone".into(),
             started_by: "Phone".into(),
             confirmed_by: "Laptop".into(),
+            cloud_member: None,
         };
         log.append(t(780), "sign.gcode", &LogResult::Completed, &people)
             .unwrap();
@@ -252,7 +280,9 @@ mod tests {
         };
         log.append(t(840), "cut.gcode", &LogResult::Discarded, &discarded)
             .unwrap();
-        let text = std::fs::read_to_string(dir.path().join(JOB_LOG_FILE)).unwrap();
+        let text = curvyo_connector_core::log_chain::entries(
+            &std::fs::read_to_string(dir.path().join(JOB_LOG_FILE)).unwrap(),
+        );
         assert_eq!(text, include_str!("../tests/fixtures/jobs_v2.log"));
     }
 
@@ -266,7 +296,9 @@ mod tests {
             .unwrap();
         log.append(t(960), "", &LogResult::FocusPulse("Laptop".into()), &none)
             .unwrap();
-        let text = std::fs::read_to_string(dir.path().join(JOB_LOG_FILE)).unwrap();
+        let text = curvyo_connector_core::log_chain::entries(
+            &std::fs::read_to_string(dir.path().join(JOB_LOG_FILE)).unwrap(),
+        );
         assert_eq!(text, include_str!("../tests/fixtures/jobs_focus.log"));
     }
 
@@ -287,7 +319,37 @@ mod tests {
             ..LogPeople::default()
         };
         log.append(t, "sign.gcode", &restart, &people).unwrap();
-        let text = std::fs::read_to_string(dir.path().join(JOB_LOG_FILE)).unwrap();
+        let text = curvyo_connector_core::log_chain::entries(
+            &std::fs::read_to_string(dir.path().join(JOB_LOG_FILE)).unwrap(),
+        );
         assert_eq!(text, include_str!("../tests/fixtures/jobs_restart.log"));
+    }
+
+    /// `specs/yccg-cloud` criterion 93 (plan D2b.3): a job through the cloud ends its line with
+    /// `via=cloud` and the member's first 8 hex; a LAN line keeps its six fields.
+    #[test]
+    fn a_job_through_the_cloud_names_its_member() {
+        let at = OffsetDateTime::from_unix_timestamp(1_700_000_000).unwrap();
+        let people = LogPeople {
+            sent_by: "Marc's browser (K3QF)".into(),
+            started_by: "Marc's browser (K3QF)".into(),
+            cloud_member: Some("0a1b2c3d".into()),
+            ..LogPeople::default()
+        };
+        assert_eq!(
+            format_line(at, "sign.gcode", &LogResult::Completed, &people),
+            "2023-11-14T22:13:20Z\tsign.gcode\tCompleted\tMarc's browser (K3QF)\t\
+             Marc's browser (K3QF)\t\tvia=cloud member=0a1b2c3d"
+        );
+        let lan = LogPeople {
+            cloud_member: None,
+            ..people
+        };
+        assert_eq!(
+            format_line(at, "sign.gcode", &LogResult::Completed, &lan)
+                .split('\t')
+                .count(),
+            6
+        );
     }
 }

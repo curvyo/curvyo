@@ -54,6 +54,7 @@ fn item(text: &str) -> Item {
             turn: None,
             references: Default::default(),
             interrupted_at: Some(43),
+            interrupt_cause: None,
             stop: Some(StopPoint {
                 machine_position: Some([-60.0, -10.0, 0.0].map(Millimetres)),
                 work_offset: Some([0.0; 3].map(Millimetres)),

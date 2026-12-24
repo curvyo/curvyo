@@ -39,6 +39,10 @@ impl Session {
                 if self.updates.is_none() {
                     self.updates = Some(self.hub.subscribe());
                 }
+                if let Some(place) = &self.place {
+                    // The first owner of a maintenance connector: the table has a place for it.
+                    let _ = place.authenticate(true);
+                }
                 self.close = Some(self.hub.register_session(client_name));
                 self.maintenance_epoch = None;
                 self.peer = Some(Peer::new(client_name, Role::Owner));
@@ -83,6 +87,31 @@ impl Session {
             Message::GetLog { log, last } => Message::LogLines {
                 lines: self.hub.log_lines(log, last),
             },
+            Message::GetLogSince { log, n } => Message::LogLines {
+                lines: self.hub.log_since(log, n),
+            },
+            // A caller through the cloud gets no token: it reaches the connector by its room.
+            Message::Rotate => match self.hub.rotate(&peer.name, peer.role, self.cloud.is_none()) {
+                Ok(rotation) => Message::Rotated {
+                    token: rotation
+                        .token
+                        .map(|t| curvyo_connector_core::Secret::new(t.to_hex().to_string())),
+                    spki_sha256: rotation.spki.to_hex(),
+                    identity_next: crate::cloud::runtime::rotate(&self.hub),
+                    unpaired: rotation.unpaired,
+                },
+                Err(e) => curvyo_connector_core::Message::Error {
+                    code: curvyo_connector_core::ErrorCode::WrongState,
+                    message: format!("Could not rotate the credentials: {e}."),
+                },
+            },
+            Message::Enrol { url, replace } => return self.on_enrol(socket, &url, replace, peer),
+            Message::CancelEnrol => {
+                if let Some(enrolment) = &self.enrolment {
+                    enrolment.cancel();
+                }
+                return true;
+            }
             Message::Reset { connector_name } => {
                 return self.on_reset(socket, &connector_name, peer);
             }
@@ -92,6 +121,67 @@ impl Session {
             other => other,
         };
         send(socket, answer)
+    }
+
+    /// `Enrol` (§d.2.4): on the local network or the connector's host only (management that can
+    /// lock an owner out stays off the cloud, **Proposal**); one enrolment per connection. Its
+    /// answers follow from [`Self::flush_enrolment`].
+    fn on_enrol(&mut self, socket: &mut Socket, url: &str, replace: bool, peer: &Peer) -> bool {
+        if self.cloud.is_some() {
+            return send(
+                socket,
+                Message::Error {
+                    code: curvyo_connector_core::ErrorCode::WrongState,
+                    message: "Enrol on the local network or on the connector's computer."
+                        .to_owned(),
+                },
+            );
+        }
+        if self.enrolment.is_some() {
+            return send(
+                socket,
+                Message::Error {
+                    code: curvyo_connector_core::ErrorCode::WrongState,
+                    message: "An enrolment runs on this connection.".to_owned(),
+                },
+            );
+        }
+        match crate::cloud::begin_enrolment(&self.hub, url, replace, (&peer.name, peer.role)) {
+            Ok(enrolment) => {
+                self.enrolment = Some(enrolment);
+                true
+            }
+            Err(answer) => send(socket, *answer),
+        }
+    }
+
+    /// The enrolment's answers in order; it ends with `Enrolled` or `EnrolFailed`.
+    pub(super) fn flush_enrolment(&mut self, socket: &mut Socket) -> bool {
+        let Some(enrolment) = &self.enrolment else {
+            return true;
+        };
+        let mut over = false;
+        let mut answers = Vec::new();
+        loop {
+            match enrolment.messages.try_recv() {
+                Ok(message) => {
+                    over |= matches!(
+                        message,
+                        Message::Enrolled { .. } | Message::EnrolFailed { .. }
+                    );
+                    answers.push(message);
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    over = true;
+                    break;
+                }
+            }
+        }
+        if over {
+            self.enrolment = None;
+        }
+        answers.into_iter().all(|m| send(socket, m))
     }
 
     /// `Shutdown`: refused with `WrongState` while a job or a go to point would be stopped and
@@ -116,7 +206,11 @@ impl Session {
         if let Err(refused) = self.hub.check_reset(connector_name) {
             return send(socket, refused.message());
         }
-        if self.hub.stop_for_exit(Instant::now()).is_some() {
+        if self
+            .hub
+            .stop_for_owner_exit(Instant::now(), &peer.name)
+            .is_some()
+        {
             self.hub.await_exit_stop();
         }
         let _ = send(socket, Message::ResetDone);

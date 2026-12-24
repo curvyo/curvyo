@@ -140,6 +140,8 @@ fn status(state: State, target: Option<[f64; 2]>, requested_by: Option<&str>) ->
         hook_armed: false,
         stopped_at: None,
         change: None,
+        exit_after_job: false,
+        stopped_by: None,
     }
 }
 

@@ -17,6 +17,15 @@ workspace = true
 
 [dependencies]
 curvyo-connector-core = { path = "../curvyo-connector-core", version = "0.1.0" }
+# The connector's outbound cloud link (`specs/yccg-cloud` adrs.md §d.2.5): relay frames,
+# `check_encrypted`, the channel layer and the machine member session (`curvyo-sync-core`), the
+# identity, Noise and the keyring (`curvyo-crypto-core`). Both are workspace crates.
+curvyo-crypto-core = { path = "../curvyo-crypto-core", version = "0.1.0" }
+curvyo-sync-core = { path = "../curvyo-sync-core", version = "0.1.0" }
+# The host's trust store for the cloud's `wss://` certificate, loaded at each dial (ADR m3wr
+# decision 2; never `webpki-roots`). Already locked through `curvyo-storage-io`. Apache-2.0 OR
+# ISC OR MIT.
+rustls-native-certs = "0.8"
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -34,7 +43,7 @@ tungstenite = { version = "0.30", default-features = false, features = ["handsha
 # The pairing PAKE (ADR 0035 §4). MIT OR Apache-2.0.
 spake2 = "0.4"
 # `rcgen` validity dates and RFC 3339 in `jobs.log`. MIT OR Apache-2.0.
-time = { version = "0.3.55", default-features = false, features = ["std", "formatting"] }
+time = { version = "0.3.55", default-features = false, features = ["std", "formatting", "parsing"] }
 zeroize = "1"
 # The serial port of the GRBL controller (`specs/0064-machine-connector/adrs.md` C1): exclusive
 # open, arbitrary baud rates, and a pty pair for the tests. MPL-2.0; no libudev (no enumeration).

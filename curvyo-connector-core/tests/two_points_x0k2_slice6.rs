@@ -93,6 +93,7 @@ fn entry(text: &str, references: [Option<[Millimetres; 2]>; 2]) -> Entry {
         turn: None,
         references,
         interrupted_at: Some(43),
+        interrupt_cause: None,
         stop: Some(StopPoint {
             machine_position: mm3([-100.0, -100.0, -5.0]),
             work_offset: mm3([0.0; 3]),

@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use curvyo_connector_core::{
-    Confirmation, Confirms, ListLog, LogLevel, Message, People, RejectReason, State,
+    Confirmation, Confirms, InterruptCause, ListLog, LogLevel, Message, People, RejectReason, State,
 };
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -14,18 +14,52 @@ use crate::admin_log::AdminEvent;
 use crate::hub_log::{logged_outcome, rejection_line, terminal_alarm};
 use crate::job_log::{LogPeople, LogResult};
 
+/// The shortest time between two terminal lines about a failed log write (J11).
+const LOG_FAILURE_EVERY: Duration = Duration::from_secs(60);
+
 /// The shortest time between two writes of the running job's line.
 const LINE_PERIOD: Duration = Duration::from_secs(1);
 
-fn log_people(people: Option<&People>) -> LogPeople {
-    people.map_or_else(LogPeople::default, |p| LogPeople {
-        sent_by: p.sent_by.clone(),
-        started_by: p.started_by.clone().unwrap_or_default(),
-        confirmed_by: p.confirmed_by.clone().unwrap_or_default(),
-    })
-}
-
 impl Hub {
+    /// The clients behind a line; a job started, or else sent, through the cloud names its
+    /// member (`specs/yccg-cloud` criterion 93).
+    fn log_people(&self, people: Option<&People>) -> LogPeople {
+        let Some(p) = people else {
+            return LogPeople::default();
+        };
+        let started_by = p.started_by.clone().unwrap_or_default();
+        let members = self
+            .cloud_members
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let acting = if started_by.is_empty() {
+            &p.sent_by
+        } else {
+            &started_by
+        };
+        let cloud_member = members.get(acting).map(|m| m.chars().take(8).collect());
+        LogPeople {
+            sent_by: p.sent_by.clone(),
+            started_by,
+            confirmed_by: p.confirmed_by.clone().unwrap_or_default(),
+            cloud_member,
+        }
+    }
+
+    /// The peer `name` came through the cloud as the member `member` (64 hex).
+    pub(crate) fn cloud_peer(&self, name: &str, member: &str) {
+        self.cloud_members
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(name.to_owned(), member.to_owned());
+    }
+
+    /// One `admin.log` line by `by` from outside the hub's turn (the cloud link).
+    pub(crate) fn admin_event(&self, by: &str, event: &AdminEvent) {
+        let inner = self.lock();
+        self.append_admin(&inner, by, event);
+    }
+
     /// Appends one `jobs.log` line; a failure is a terminal line.
     pub(super) fn append_job_line(
         &self,
@@ -41,19 +75,30 @@ impl Hub {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         if let Err(e) = self.job_log.append(at, name, result, people) {
-            let _ = inner
-                .notices
-                .send_at(LogLevel::Error, format!("Cannot write the job log: {e}"));
+            self.log_write_failed(inner, &format!("Cannot write the job log: {e}"));
         }
     }
 
     /// Appends one `admin.log` line by `by` (empty: the host); a failure is a terminal line.
     pub(super) fn append_admin(&self, inner: &Inner, by: &str, event: &AdminEvent) {
         if let Err(e) = self.admin_log.append(OffsetDateTime::now_utc(), by, event) {
-            let _ = inner
-                .notices
-                .send_at(LogLevel::Error, format!("Cannot write the admin log: {e}"));
+            self.log_write_failed(inner, &format!("Cannot write the admin log: {e}"));
         }
+    }
+
+    /// A failed log write (J11): one terminal line a minute at most; nothing waits and nothing
+    /// reaches the job.
+    fn log_write_failed(&self, inner: &Inner, line: &str) {
+        let now = std::time::Instant::now();
+        let mut told = self
+            .log_failure_told
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if told.is_some_and(|at| now.saturating_duration_since(at) < LOG_FAILURE_EVERY) {
+            return;
+        }
+        *told = Some(now);
+        let _ = inner.notices.send_at(LogLevel::Error, line.to_owned());
     }
 
     /// A frame went to the controller: one `jobs.log` line `Frame: <client>` and one terminal
@@ -124,7 +169,7 @@ impl Hub {
                     "Continue {name} from line {} by {by}",
                     curvyo_connector_core::count(*line)
                 ));
-                let people = log_people(inner.machine.people());
+                let people = self.log_people(inner.machine.people());
                 let result = LogResult::Restart {
                     line: *line,
                     by: by.clone(),
@@ -166,9 +211,50 @@ impl Hub {
         }
     }
 
-    /// What a restart dropped from the stored job list, one `admin.log` line each.
+    /// A stop's end as the logs keep it (`specs/yccg-cloud` criterion 119): the second signal's
+    /// is [`LogResult::Interrupted`]; a client's or the terminal's stays "Stopped" in `jobs.log`
+    /// and names the stopper in `admin.log`. Nothing else is touched.
+    fn end_of(&self, inner: &Inner, result: LogResult, status: &Message, name: &str) -> LogResult {
+        let Message::Status {
+            stopped_by, job, ..
+        } = status
+        else {
+            return result;
+        };
+        if result != LogResult::Stopped {
+            return result;
+        }
+        if inner.machine.exit_stop() == Some(InterruptCause::Signal) {
+            return LogResult::Interrupted {
+                line: job.as_ref().map_or(0, |j| j.line),
+                cause: InterruptCause::Signal,
+            };
+        }
+        if let Some(by) = stopped_by {
+            let event = AdminEvent::JobStopped {
+                job_name: name.to_owned(),
+            };
+            self.append_admin(inner, by, &event);
+        }
+        result
+    }
+
+    /// What a restart dropped from the stored job list, one `admin.log` line each; a job found
+    /// running without a stop is written interrupted at its last recorded line, and nothing
+    /// starts (criterion 119, ADR m3wr J16).
     pub(super) fn log_restore(&self, loaded: &crate::job_store::Loaded) {
         let Ok(inner) = self.inner.lock() else { return };
+        if let Some((name, line)) = &loaded.restored.unclean {
+            let result = LogResult::Interrupted {
+                line: *line,
+                cause: InterruptCause::Unclean,
+            };
+            self.append_job_line(&inner, name, &result, &LogPeople::default());
+            let _ = inner.notices.send(format!(
+                "{name} was interrupted near line {}; it does not start by itself",
+                curvyo_connector_core::count(*line)
+            ));
+        }
         if let Some(detail) = &loaded.list_dropped {
             let event = AdminEvent::JobListDropped {
                 detail: detail.clone(),
@@ -268,9 +354,10 @@ impl Hub {
         }
         let status = inner.machine.status();
         let current = inner.machine.people().cloned().or(people);
-        let people = log_people(current.as_ref());
+        let people = self.log_people(current.as_ref());
         let name = inner.job_name.clone();
         if let Some((result, shown)) = logged_outcome(before, after, &status) {
+            let result = self.end_of(inner, result, &status, &name);
             let text = shown.unwrap_or_else(|| result.text());
             self.append_job_line(inner, &name, &result, &people);
             let _ = inner.notices.send(format!("Job {name}: {text}"));

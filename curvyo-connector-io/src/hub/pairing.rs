@@ -20,18 +20,6 @@ impl Hub {
         self.clients.accepts(token).unwrap_or(false)
     }
 
-    /// The name and role of the client `token` belongs to, and whether it is the connector's
-    /// input hook. The list is read every time, so a revoke or a role change from another
-    /// process counts from the next login (addendum D4).
-    #[must_use]
-    pub fn login(&self, token: &str) -> Option<(String, Role, bool)> {
-        self.clients
-            .find(token)
-            .ok()
-            .flatten()
-            .map(|c| (c.name, c.role.into(), c.hook.is_some()))
-    }
-
     /// The name of the paired app `token` belongs to.
     #[must_use]
     pub fn client_name(&self, token: &str) -> Option<String> {
@@ -63,6 +51,13 @@ impl Hub {
     /// [`Refusal`] when there is no valid code or an exchange is running.
     pub fn begin_pair(&self, now: Instant) -> Result<Password, Refusal> {
         self.lock().codes.begin(now)
+    }
+
+    /// A refused pairing attempt from `peer`, in `admin.log` with the reason, never the code
+    /// (`specs/yccg-cloud` criterion 81).
+    pub fn log_pair_failed(&self, peer: std::net::IpAddr, reason: &'static str) {
+        let inner = self.lock();
+        self.append_admin(&inner, "", &AdminEvent::PairFailed { peer, reason });
     }
 
     /// The running attempt failed or was abandoned: the attempts left.

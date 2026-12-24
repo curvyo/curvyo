@@ -67,6 +67,8 @@ mod acceptance_crx6_slice4_tester;
 mod acceptance_x0k2_slice2_tester;
 #[path = "acceptance_x0k2_slice4_tester.rs"]
 mod acceptance_x0k2_slice4_tester;
+#[path = "acceptance_yccg_d_tester.rs"]
+mod acceptance_yccg_d_tester;
 #[path = "avahi_0173.rs"]
 mod avahi_0173;
 #[path = "avahi_browse_0173.rs"]
@@ -83,6 +85,8 @@ mod crx6_setup;
 mod duet_3q0n_s10c;
 #[path = "end_to_end.rs"]
 mod end_to_end;
+#[path = "enrol_cloud.rs"]
+mod enrol_cloud;
 #[path = "fire_3q0n_s12.rs"]
 mod fire_3q0n_s12;
 #[path = "focus_hub.rs"]
@@ -155,6 +159,8 @@ mod grbl_virtual_cnc;
 mod grbl_workpiece_x0k2;
 #[path = "grbl_write_settings_3q0n.rs"]
 mod grbl_write_settings_3q0n;
+#[path = "hardening_yccg_d1.rs"]
+mod hardening_yccg_d1;
 #[path = "home_fake.rs"]
 mod home_fake;
 #[path = "hook_arm_3q0n_s6.rs"]
@@ -167,6 +173,12 @@ mod hpgl_pty_0159;
 mod hpgl_stream_budget;
 #[path = "hub_addons_qg91.rs"]
 mod hub_addons_qg91;
+#[path = "job_completes.rs"]
+mod job_completes;
+#[path = "job_completes_cloud.rs"]
+mod job_completes_cloud;
+#[path = "job_completes_cloud_d2c.rs"]
+mod job_completes_cloud_d2c;
 #[path = "job_flow.rs"]
 mod job_flow;
 #[path = "job_list_0132.rs"]
@@ -203,6 +215,8 @@ mod probe_3q0n_s16;
 mod probe_modal_3q0n_s16;
 #[path = "restart_hub.rs"]
 mod restart_hub;
+#[path = "rotation_cloud.rs"]
+mod rotation_cloud;
 #[path = "send_tracked.rs"]
 mod send_tracked;
 #[path = "server_behaviour.rs"]

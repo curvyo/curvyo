@@ -97,6 +97,7 @@ fn entry(name: &str, text: &str, mode: Option<JobMode>, map: Option<JobMap>) -> 
         turn: None,
         references: Default::default(),
         interrupted_at: Some(43),
+        interrupt_cause: None,
         stop: Some(StopPoint {
             machine_position: mm([-100.0, -100.0, 0.0]),
             work_offset: mm([0.0; 3]),
