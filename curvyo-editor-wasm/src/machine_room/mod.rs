@@ -136,6 +136,9 @@ pub struct MachineRoom {
     /// The account this connection's ticket stands for: an admin links the room to it as
     /// `machine` once admitted (`specs/yccg-cloud` adrs.md §d.2.1; UX review S1).
     link_account: Option<[u8; 16]>,
+    /// Whether the `Link` went out on this connection (it goes once, the moment the keyring
+    /// shows this device as an admin).
+    link_sent: bool,
     /// Whether the next `Pong` confirms this device's own keyring writes (a switch-over), so
     /// their heads become the next pin (architect review 2 M1).
     heads_at_pong: bool,
@@ -191,6 +194,7 @@ impl MachineRoom {
             founding: None,
             nonce: None,
             link_account: None,
+            link_sent: false,
             heads_at_pong: false,
         };
         (me, vec![RoomEvent::Send(hello.encode())])
@@ -292,6 +296,10 @@ impl MachineRoom {
             RelayFrame::Keyring { entry } => {
                 if let Ok(entry) = Entry::decode(&entry) {
                     self.learn_served(entry);
+                }
+                // A later session learns the keyring after `Welcome`: the link waits for it.
+                if self.stage == Stage::Admitted {
+                    self.send_link(&mut out);
                 }
             }
             RelayFrame::Record {

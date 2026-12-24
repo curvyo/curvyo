@@ -4562,12 +4562,6 @@ reasons are logged (`curvyo-connector-core/tests/end_reasons_yccg_d1.rs`), and t
   (`not_found`, `accept_path`, `serve`, `serve_in`) is a responsibility of its own.
   **Resolution:** move the accept path to `session/accept.rs` and split `on_logged_in` by message
   kind, a behaviour-preserving move.
-- **A machine room enrolled before the account link stays unlinked** (UX review S1): only the
-  enrolling device links the room to its account (`Link{machine}` on the founding connection,
-  since 2026-12-24); a room enrolled earlier, or by a device that was not signed in, shows no
-  "Belongs to", no "Owner disabled" and no admin Connector column until it is enrolled again.
-  **Resolution:** an owner's later session sends its ticket and the same `Link{machine}` (the
-  relay answers `done` without a write when linked).
 - **Jog stays pressable while a job runs and while the connection is lost** (UX review S5): as
   `0118` built it, opening the Jog tab moves nothing, so the button is never greyed; the pad's
   steps are refused by the connector during a job. **Resolution:** none planned unless the UX
