@@ -12,7 +12,7 @@ use super::{MachineRoom, RoomEvent};
 
 /// The push id of a switched-over record (1 is the founding record's, whose `Ack` is
 /// [`RoomEvent::RecordStored`]).
-const MOVE_PUSH: u64 = 2;
+pub(super) const MOVE_PUSH: u64 = 2;
 
 impl MachineRoom {
     /// Moves the room to the connector's `next` identity with its new TLS key hash `lan_spki`
@@ -89,6 +89,10 @@ impl MachineRoom {
             return out;
         };
         self.write_entry(&mut out, add);
+        self.write_entry(&mut out, remove);
+        // The record push goes last: the relay answers a connection's frames in order, so its
+        // `Ack` says the relay holds the two entries, and their heads become this device's pin
+        // (it is never served its own). A keepalive `Pong` says nothing of that.
         Self::send(
             &mut out,
             &ClientFrame::Push {
@@ -97,11 +101,7 @@ impl MachineRoom {
                 envelope: sealed,
             },
         );
-        self.write_entry(&mut out, remove);
-        // The relay answers a connection's frames in order: at the `Pong` it holds the two
-        // entries, and their heads become this device's pin (it is never served its own).
-        Self::send(&mut out, &ClientFrame::Ping);
-        self.heads_at_pong = true;
+        self.heads_at_ack = true;
         self.record = Some(record.clone());
         out.push(RoomEvent::Record(record));
         out

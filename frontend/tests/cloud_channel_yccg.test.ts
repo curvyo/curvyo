@@ -139,6 +139,43 @@ test("m1 the heads the room verified a channel with are handed to the page's sto
   assert.deepEqual(stored, [["ab".repeat(32)]]);
 });
 
+test("m1 a reopen after the rotation stores the post-rotation heads, never older ones", () => {
+  const OLD = "01".repeat(32);
+  const NEW = "02".repeat(32);
+  const stored: string[][] = [];
+  // The room as the Rust side behaves: its pin is the heads it last verified, and the switch-over's
+  // confirmation moves it to the full replay, so a reopen on the same room emits the new heads.
+  let pin = OLD;
+  let opened = false;
+  const s = standIn({ onOpen: "[]" });
+  s.room.role = () => "owner";
+  s.room.has_channel = () => opened;
+  s.room.open_channel = () => {
+    opened = true;
+    return JSON.stringify([{ kind: "ready" }, { kind: "heads", heads: [pin] }]);
+  };
+  s.room.move_connector = () => {
+    pin = NEW;
+    return JSON.stringify([{ kind: "heads", heads: [NEW] }]);
+  };
+  const channel = createCloudChannel({ room: () => s.room, socket: () => s.socket, now: () => 0, random: (n) => new Uint8Array(n), timers: NO_TIMERS, heads: (h) => stored.push(h) });
+  void channel.open();
+  s.room.receive = () =>
+    JSON.stringify([
+      { kind: "record", name: "Shop laser", fingerprint: "K3QF", lanSpki: null },
+      message({ type: "Welcome", connector_name: "Shop laser", controller: null, cloud: { rotation_next: "ab".repeat(64), lan_spki_sha256: "cd".repeat(32) } }),
+    ]);
+  s.socket.onmessage?.({ data: new Uint8Array([1]) });
+  // The relay drops the old connector's channel; the page opens it again on the same room.
+  s.room.receive = () => JSON.stringify([{ kind: "ended", word: "lost" }]);
+  opened = false;
+  s.socket.onmessage?.({ data: new Uint8Array([1]) });
+  s.room.receive = () => "[]";
+  void channel.open();
+  assert.equal(stored.at(-1)?.[0], NEW, JSON.stringify(stored));
+  assert.ok(stored.slice(stored.findIndex((h) => h[0] === NEW)).every((h) => h[0] === NEW), "no older heads after the switch-over");
+});
+
 // UX review S1: a signed-in device sends its ticket first and links the room as the machine
 // room's owner; signed out it sends nothing; a failed or refused link never ends the channel.
 function ticketed(ticket: () => Promise<{ frame: Uint8Array; account: Uint8Array } | null>, wire: string[]) {

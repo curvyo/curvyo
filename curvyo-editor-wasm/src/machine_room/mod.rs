@@ -10,11 +10,14 @@
 //! list: only the pinned genesis is a root, and a served list must still hold every head this
 //! device accepted before (review M1, 2026-12-24).
 
+mod channel_end;
 mod link;
 mod pin;
 mod record;
 mod rotation;
 
+pub use channel_end::ChannelEndWord;
+use channel_end::end_word;
 pub use pin::RoomPin;
 
 use curvyo_crypto_core::IdentityKeys;
@@ -29,45 +32,6 @@ use curvyo_sync_core::{
 
 /// The interval of the app's `Ping` (the relay closes a socket silent for 50 s).
 pub const ROOM_PING_MS: u64 = 20_000;
-
-/// Why the channel to the connector ended, as the app's states need it (ux-notes 22.4, 22.6).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ChannelEndWord {
-    /// The relay answered `offline`: the connector is not connected (criterion 84).
-    Offline,
-    /// The handshake or a message failed to verify (criterion 71).
-    NotVerified,
-    /// A channel that was open ended otherwise: the connector or its link went away
-    /// ("Connection lost", criterion 82).
-    Lost,
-    /// The relay's limits ended it (`limit`, `rate`, `too-large`); the app opens again later.
-    Limited,
-}
-
-impl ChannelEndWord {
-    /// The word the frontend reads.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Offline => "offline",
-            Self::NotVerified => "not-verified",
-            Self::Lost => "lost",
-            Self::Limited => "limited",
-        }
-    }
-}
-
-/// The app's word for the relay's end of a channel that was `ready` or not.
-fn end_word(reason: ChannelReason, ready: bool) -> ChannelEndWord {
-    match reason {
-        ChannelReason::Offline | ChannelReason::Gone if !ready => ChannelEndWord::Offline,
-        ChannelReason::Limit | ChannelReason::Rate | ChannelReason::TooLarge => {
-            ChannelEndWord::Limited
-        }
-        ChannelReason::Protocol if !ready => ChannelEndWord::NotVerified,
-        _ => ChannelEndWord::Lost,
-    }
-}
 
 /// What a received frame, a call or the passing time produced, in order.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,7 +82,8 @@ pub struct MachineRoom {
     stage: Stage,
     pin: RoomPin,
     entries: Vec<Entry>,
-    /// The entries the relay served (not those this device wrote), for [`RoomEvent::Heads`].
+    /// The entries the relay served, plus this device's own once the relay confirmed its switch-over
+    /// (not those it wrote before), for [`RoomEvent::Heads`].
     served: Vec<Entry>,
     keyring: Option<Keyring>,
     /// Whether this session already said the room could not be verified.
@@ -139,9 +104,9 @@ pub struct MachineRoom {
     /// Whether the `Link` went out on this connection (it goes once, the moment the keyring
     /// shows this device as an admin).
     link_sent: bool,
-    /// Whether the next `Pong` confirms this device's own keyring writes (a switch-over), so
-    /// their heads become the next pin (architect review 2 M1).
-    heads_at_pong: bool,
+    /// Whether the `Ack` of the switch-over's record push confirms this device's own keyring
+    /// writes, so their heads become the next pin (architect review 2 M1).
+    heads_at_ack: bool,
 }
 
 /// The room an enrolling app founds (plan D3.1, adrs.md §d.2.4 step 4).
@@ -195,7 +160,7 @@ impl MachineRoom {
             nonce: None,
             link_account: None,
             link_sent: false,
-            heads_at_pong: false,
+            heads_at_ack: false,
         };
         (me, vec![RoomEvent::Send(hello.encode())])
     }
@@ -308,7 +273,14 @@ impl MachineRoom {
                 ..
             } => self.read_record(&envelope, &mut out),
             RelayFrame::Ack { client_id: 1, .. } => out.push(RoomEvent::RecordStored),
-            RelayFrame::Pong if self.heads_at_pong => self.confirmed_heads(&mut out),
+            RelayFrame::Ack {
+                client_id: rotation::MOVE_PUSH,
+                ..
+            } if self.heads_at_ack => self.confirmed_heads(&mut out),
+            RelayFrame::Nack {
+                client_id: rotation::MOVE_PUSH,
+                ..
+            } => self.heads_at_ack = false,
             RelayFrame::Owner { name } => {
                 self.owner = Some(name.clone());
                 out.push(RoomEvent::Owner(name));

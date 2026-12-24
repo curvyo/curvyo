@@ -845,7 +845,8 @@ Each Noise plaintext is one record `kind u8 ‖ body`:
 
 **Note 2026-12-24 (review 1 M1, architect review 2 S1):** the enrolling device pins the room's
 member list to the genesis it signed (`machines.<room>.genesis`, §d.7 A1's note), and a signed-in
-enrolling device links the room as `machine` on the founding connection (UX review S1, same note).
+enrolling device links the room as `machine` on the founding connection (UX review S1, same note); a room
+enrolled without that link is linked by a later signed-in session of its admin (2026-12-24, same `Link{machine}`).
 The joiner hears only "wrong" for a wrong code; the app counts its own wrong codes per slot and
 says the tries left from them (UX review M2).
 
@@ -1637,14 +1638,15 @@ and open points answered; no scope moved. Each answer is also written into the s
   adopted** (no channel opens to it; the `machines` map is new with slice d, so no enrolled
   connector lacks one). The heads this device accepted last are kept per room in localStorage
   `curvyo.machineRoomHeads` (integrity data, no secret; from the heads served when a channel
-  verified, and from the full replay at the `Pong` after this device's own switch-over); a served
+  verified, and from the full replay at the `Ack` of the record push that ends this device's own switch-over); a served
   list must still hold them (rollback refused). A device with no stored heads checks only the
   genesis until its first verified channel (security document §9, debt entry). The connector's
   `cloud/link.json` requires `genesis` too (format 1, `tests/fixtures/cloud/link_v1.json`).
   **Note 2026-12-24 (UX review S1):** the enrolling device, when signed in, sends its login ticket
   as the founding connection's first frame and `Link{machine}` after the admission, so the room is
   linked to its account at enrolment ("Belongs to", the connector's `Owner`); a room enrolled
-  before this note stays unlinked until it is enrolled again (debt entry).
+  before this note stays unlinked until a later signed-in session of its admin links it (2026-12-24: that session
+  sends the same `Link{machine}` once the keyring served after the `Welcome` shows it as an admin; a member sends none).
 - **A2 end reason.** `Status.stopped_by` in `Done{Stopped}` and the job list's
   `Entry.interrupt_cause` (`stop`, `signal`, `unclean`), both additive; completed, failed and lost
   controller as built (d.2.11). No cloud, app, token or log cause exists to send.

@@ -57,10 +57,12 @@ impl MachineRoom {
         }
     }
 
-    /// At the `Pong` after this device's switch-over: the heads of its full replay, own entries
-    /// included (the relay never serves a device its own; architect review 2 M1).
+    /// At the `Ack` of this device's switch-over: its own entries count as served from now on, so
+    /// the heads of the full replay are this session's pin, also at a reopen of the channel (the
+    /// relay never serves a device its own entries; architect review 2 M1).
     pub(super) fn confirmed_heads(&mut self, out: &mut Vec<RoomEvent>) {
-        self.heads_at_pong = false;
+        self.heads_at_ack = false;
+        self.served = self.entries.clone();
         out.push(RoomEvent::Heads(self.heads_hex()));
     }
 
