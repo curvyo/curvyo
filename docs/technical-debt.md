@@ -4582,3 +4582,41 @@ reasons are logged (`curvyo-connector-core/tests/end_reasons_yccg_d1.rs`), and t
   the slot's 5 minutes; the connector shows the words but does not wait for its owner's
   confirmation (`curvyo-connector-io/src/cloud/enrol.rs`). **Resolution:** a confirmation on the
   connector side (`curvyoctl` prompt) is a product decision for a later story.
+
+## What bkdk slice 1 leaves (`specs/bkdk-canonical-machine-interface`, 2026-12-25)
+
+- **Canonical text cost, measured in the debug profile only (bkdk S1-C19, 2026-12-24).** On `cnc_grbl_adaptive` the text is
+  128,205 bytes against 128,270 (ratio 1.00); thread CPU time: build 1.0 ms, write 2.7 ms, parse 14 ms, translate 3.8 ms
+  (the dialect write 3.4 ms). On `raster_grey_m4` 5,728 bytes against 6,350 (0.90); parse 0.46 ms. The parse is over the
+  spike's 10 ms guess; no release-profile number exists yet (the release run did not build `curvyo-editor-wasm`'s tests).
+  Next step: measure with `--release` on the two crates only; if parse stays over 10 ms, parse words without the per-line
+  `Vec` and `String` the lexer allocates.
+- **Generic arc chords from the canonical text differ by up to 1 micrometre (bkdk S1-C6, 2026-12-24).** The canonical form
+  holds an arc's centre on the whole-micrometre grid, the Generic writer chords the generator's unrounded centre. The round
+  trip accepts that on `G1` lines of Generic only (`tests/support/round_trip.rs`); every other dialect is byte-equal. Next
+  step: let the Generic writer chord from the grid values, which rewrites the `cnc_generic_*` goldens (a format decision).
+- **The CNC writer assumes the head starts at 0, 0, 0 (found by the bkdk step-3 architect review, 2026-12-24).** `gcode/mod.rs`
+  starts `at: [Some(0); 3]`, so a first move to 0 on an axis writes no word for it (`cnc_grbl_face_work_area.nc:7`: `G0 Y150`
+  with no `X0`). A foreign canonical text reaches this: `G0 X0 Y5` as a first move is written `G0 Y5`. Next step: a `fix/` PR
+  that writes the first move's axes in full, which changes the goldens that start that way. Trigger: before the connector
+  sends a foreign canonical job to a machine. **2026-12-25 (architect, bkdk `adrs.md` C24):** it blocks the bkdk slice PR
+  and is fixed on that branch (S1-C43), not in a `fix/` PR, because the writer moved there. This entry goes with that commit.
+- **Bare numbers in the public shape of `machine-formats-core` (bkdk slice 1, CLAUDE.md §5, 2026-12-25).** `Program`, `Step`
+  and the laser program carry bare `f64`, `&'static str` and integers, moved unchanged from the generators, and `units.rs`
+  moved whole, generator-only units included. Accepted while the crate is a workspace member. Next step: newtype them and
+  trim `units.rs` to what the writers read before the cut tags `v0.1.0` (bkdk `adrs.md` C9, C24). Trigger: the cut PR.
+- **Continue on GRBL may go back over a tool change it already passed (found by the bkdk architect review, 2026-12-25).**
+  `restart::restart_line` (`curvyo-connector-core/src/restart/mod.rs:26`) goes back `blocks` motion lines from the
+  acknowledged line and stops only at `run_from`. GRBL drains its planner before it answers an `M0` or a spindle
+  word (grblHAL an `M6` too), so every line before an acknowledged change has run. Without a job map, a stop at lines 29 to 37 of
+  `hello_mill.mill-grbl.gcode` proposes lines 9 to 15, tool 1's pocket, with tool 2 in the spindle. Next step: a
+  `fix/` PR on main. It floors the restart line at the line after the last change word (`M0`, `M1`, `M6`, `T`) at or
+  before the acknowledged line, as `entry_plan::last_change_before` reads it, with a test on that golden.
+- **A LinuxCNC program aborted at its own screen ends as Done (bkdk slice 1, ADR 3vpj decision 9, 2026-12-25).** IDLE with no
+  error, E-stop off and the machine on cannot tell a finished program from an abort. Continue is then not offered. Next
+  step: Done only when the last sampled line reached the job's last motion line, else interrupted; check it on the
+  simulator.
+- **An older app can send GRBL dialect text to a LinuxCNC connector (bkdk slice 1, ADR 3vpj decision 1, 2026-12-25).**
+  Until slice 1 LinuxCNC refused every job. Now it takes `gcode` jobs, and an app without `dialect_keys` keeps Send
+  enabled for a GRBL page there. Dialect text is the client's (C5), and the connector cannot tell its dialect. Accepted.
+  The PR's demo list names it.

@@ -117,9 +117,33 @@ The controller's stored positions and work zeros (`3q0n` slice 4c, ADR sznq). Ow
 A connector with `kind = "linuxcnc-rsh"` (`port`, `host` defaults to `127.0.0.1`, config format 8) and
 `ini = "/abs/path/mill.ini"` runs on the LinuxCNC host and reads and writes that file; without `ini`
 the Settings tab has no rows ("Settings need the Curvyo adapter on the LinuxCNC host"). The
-`linuxcncrsh` password travels in clear text; the connector takes Stop (`set abort`) and settings
-only, every other motion message answers "Not for LinuxCNC yet", and it never sends `set machine on`
-or `set estop off`.
+`linuxcncrsh` password travels in clear text. Since `specs/bkdk` slice 1 the connector also takes
+**jobs**: Send, Start, Pause, Resume, Stop and Continue job. Every other motion message (Home, Jog,
+Frame, points, probe) still answers "Not for LinuxCNC yet", and the connector never sends
+`set machine on` or `set estop off`: somebody else switches the machine on.
+
+- **A job is a file run.** The connector writes the job as `<state>/linuxcnc/run-<id>.ngc` on the
+  LinuxCNC host and, before `set run`, checks it: `get estop` and `get machine`, `set mode auto`,
+  `get error` read until `ERROR OK`, `set open <absolute path>`, `get error` again, and `get program`
+  equal to that path. An ACK from `linuxcncrsh` only means "received", so a start that fails any of
+  these reads is "Not started: <words>" and nothing runs. Without `ini` (not on the LinuxCNC host)
+  every job message answers "Jobs need the Curvyo adapter on the LinuxCNC host".
+- **Machine off or in E-stop** (S1-C42): Start answers "LinuxCNC is off" with no `set` sent; Start in
+  the app is greyed "Controller state: Machine off" or "... E-stop". A `NAK` while the machine is on
+  means another session has control: "Not started: No control of LinuxCNC", and the next Start sends
+  `set enable` again.
+- **The end of a run** is read after `PROGRAM_STATUS IDLE` from `get error`, `get estop` and
+  `get machine`: our Stop is Stopped, an error text is an interrupted job (it comes back as an
+  interrupted row), E-stop or machine off is an Alarm, otherwise Completed.
+- **The `M6` wait** is read from HAL, never from the job text: while a job runs the connector asks
+  `halcmd getp iocontrol.0.tool-change` (read-only) and shows Paused with "Waiting for the tool change
+  at the controller" while it is TRUE. It needs `halcmd` on the connector's `PATH` (source
+  `linuxcnc-env`); without it the job shows plain Running and a notice says so. Resume is refused
+  there: the tool change is confirmed at the controller. Pause during the wait does nothing.
+- **Continue job** writes an entry file (retract in machine coordinates `G53 G0 Z`, travel, spindle with
+  its dwell, descent at feed, the tool length `G43` when it was on) followed by the job from its line,
+  and runs it from its first line; never `set run <n>`. A stop inside a canned cycle is refused.
+- `get spindle` is never sent: on LinuxCNC 2.9.9 it ends `linuxcncrsh` and LinuxCNC with it.
 
 - **Keys** are `ini:SECTION.NAME` (upper case); a lock key is quoted: `"ini:AXIS_X.MAX_VELOCITY" = {}`
   (format 8). Only numeric keys Curvyo names are written; a key that stands twice or whose value runs
@@ -131,7 +155,7 @@ or `set estop off`.
   LinuxCNC reads the file at its start: "Takes effect after LinuxCNC restarts"; Curvyo never restarts it.
 - `curvyoctl settings export -f f.ini` writes the INI text; `import -f` and `diff -f` take an INI text
   and change only the numeric keys both files have.
-- Unverified until the machine simulator (issue 57) shows it: the `linuxcncrsh` replies and state words.
+- Verified on the LinuxCNC 2.9.9 simulator (2026-12-24): the verbose echo, `SET X ACK|NAK`, the `get` replies named above. Not verified: a `NAK` to Pause or Resume (shown as a terminal notice only), the `G98` return height, `rel_act_pos` as the work position on a machine with `G92`.
 
 ## Known gaps
 
