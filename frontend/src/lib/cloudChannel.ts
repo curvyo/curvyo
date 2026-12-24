@@ -55,7 +55,7 @@ export interface CloudChannelDeps {
   ticket?: () => Promise<{ frame: Uint8Array; account: Uint8Array } | null>;
   now: () => number;
   random: (n: number) => Uint8Array;
-  /** The member-list heads the room verified a channel with, for the next `room()` (review M1). */
+  /** The member-list heads the room verified a channel with (review M1); the page writes them into its slot of the devices list. */
   heads?: (heads: string[]) => void;
   timers?: { set: (run: () => void, ms: number) => unknown; clear: (handle: unknown) => void; every: (run: () => void, ms: number) => unknown };
 }
@@ -244,7 +244,12 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
         case "ready":
           break;
         case "heads":
-          deps.heads?.(event.heads);
+          // Keeping the heads is the page's business; a failure there never ends the channel.
+          try {
+            deps.heads?.(event.heads);
+          } catch {
+            // The heads return at the next verified channel.
+          }
           break;
         case "message":
           try {

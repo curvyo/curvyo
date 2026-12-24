@@ -32,9 +32,10 @@ fn genesis_of(text: &str) -> Option<[u8; 32]> {
 }
 
 impl DeviceGroupGlue {
-    /// The enrolled connectors as JSON: `[{room, label, profiles, genesis}]`, by room id (one
-    /// machine per connector, Frage 3fhf A); `genesis` is the room's pinned root (64 hex) or
-    /// `null`.
+    /// The enrolled connectors as JSON: `[{room, label, profiles, genesis, heads}]`, by room id
+    /// (one machine per connector, Frage 3fhf A); `genesis` is the room's pinned root (64 hex) or
+    /// `null`, `heads` the carried heads of its member list (64 hex each, ascending): the union of
+    /// every group device's slot.
     #[must_use]
     pub fn machines_json(&self) -> String {
         let rows: Vec<serde_json::Value> = self
@@ -47,6 +48,12 @@ impl DeviceGroupGlue {
                     "label": m.label,
                     "profiles": m.profiles,
                     "genesis": m.genesis.map(|g| hex(&g)),
+                    "heads": self
+                        .list
+                        .machine_heads(&m.room)
+                        .iter()
+                        .map(|h| hex(h))
+                        .collect::<Vec<_>>(),
                 })
             })
             .collect();
@@ -144,6 +151,38 @@ impl DeviceGroupGlue {
             return false;
         };
         if self.list.remove_machine(&room).is_err() {
+            return false;
+        }
+        self.files_changed = true;
+        self.bump();
+        self.export_list();
+        self.pump();
+        true
+    }
+
+    /// Writes the heads of the member list of `room` (32 hex) this device accepted into its own
+    /// slot (`heads_json`: a JSON array of 64-hex hashes). Nothing is written, and `false`
+    /// returned, for a room that has no entry in the list, a text that is not a list of hashes, no
+    /// heads, or the set the slot already holds. Never touches another device's slot.
+    pub fn set_machine_heads(&mut self, room: &str, heads_json: &str) -> bool {
+        let Some(room) = room_of(room) else {
+            return false;
+        };
+        if !self.list.machines().iter().any(|m| m.room == room) {
+            return false;
+        }
+        let Ok(texts) = serde_json::from_str::<Vec<String>>(heads_json) else {
+            return false;
+        };
+        let Some(heads) = texts
+            .iter()
+            .map(|t| genesis_of(t))
+            .collect::<Option<Vec<[u8; 32]>>>()
+        else {
+            return false;
+        };
+        let me = self.client.me().0;
+        if !matches!(self.list.set_machine_heads(room, me, &heads), Ok(true)) {
             return false;
         }
         self.files_changed = true;

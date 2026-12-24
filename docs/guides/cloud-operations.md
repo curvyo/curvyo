@@ -228,6 +228,13 @@ it holds when it reconnects, so those writes come back too; a write that no retu
 is lost. A device that was paired after the backup is not in the copy's keyring and must be added
 again. Restore only onto a stopped server's directory or an empty one.
 
+A copy taken before a connector's member list changed (a Rotate credentials, a removal, another
+owner's enrolment) serves the older list: the apps of the group carry the heads they accepted in their
+devices list and refuse it, and the connector refuses it too (`Rollback`), so every device shows
+that connector as "Not verified" and sends it nothing. This is the check working, not a fault of the
+copy: the way out is **Remove** on the connector in the app and enrol it again. A running job on a
+channel that is already open is not touched.
+
 **After a crash** (a SIGKILL, a power loss) start the server again on the same directory; it needs
 no repair. Every write a device was told was stored (its `Ack`) is on disk, because each one is
 synced before the answer goes out; a write cut short by the crash was never acknowledged, and the

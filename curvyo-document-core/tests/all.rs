@@ -249,6 +249,8 @@ mod credits_derived;
 mod dash_format;
 #[path = "devices_list_0096.rs"]
 mod devices_list_0096;
+#[path = "devices_list_machine_heads_golden.rs"]
+mod devices_list_machine_heads_golden;
 #[path = "devices_list_machines_golden.rs"]
 mod devices_list_machines_golden;
 #[path = "devices_list_recovery_code.rs"]

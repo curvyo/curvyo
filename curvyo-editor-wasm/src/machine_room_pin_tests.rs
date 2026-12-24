@@ -5,6 +5,7 @@
 
 use curvyo_crypto_core::keyring::{Entry, EntryHash, Payload, RecipientWrap};
 use curvyo_crypto_core::{EnvelopeKind, EpochKey, Sealing, seal, wrap_epoch_key};
+use curvyo_document_core::DevicesList;
 use curvyo_sync_core::machine_record::MachineRecord;
 use curvyo_sync_core::{ClientFrame, ConnectionId, RecordKind, RelayFrame, RoomId};
 
@@ -479,4 +480,126 @@ fn m1_a_refused_record_push_stores_no_heads() {
         ),
         Vec::new()
     );
+}
+
+/// The page's pin of `room` from a copy of the devices list: the entry's genesis and the union of
+/// every group device's carried heads.
+fn carried_pin(list: &DevicesList, genesis: Option<EntryHash>) -> RoomPin {
+    RoomPin {
+        genesis,
+        heads: list
+            .machine_heads(&ROOM)
+            .into_iter()
+            .map(EntryHash)
+            .collect(),
+    }
+}
+
+/// What the relay serves any device before a rotation (kept for a hostile replay).
+fn frames_before_rotation(net: &mut Net) -> Vec<Vec<u8>> {
+    let (room, out) = MachineRoom::start(
+        keys(1),
+        RoomId(ROOM),
+        URL,
+        "Marc's laptop",
+        net.pin(),
+        net.now,
+    );
+    let probe = net.app(room, out);
+    let frames = net
+        .delivered
+        .iter()
+        .filter(|(c, bytes)| {
+            *c == probe
+                && matches!(
+                    RelayFrame::decode(bytes),
+                    Ok(RelayFrame::Keyring { .. } | RelayFrame::Record { .. })
+                )
+        })
+        .map(|(_, b)| b.clone())
+        .collect();
+    net.parties.remove(&probe);
+    frames
+}
+
+#[test]
+fn m1_carried_heads_refuse_an_older_list_on_a_new_device() {
+    let (mut net, ac) = enrolled();
+    net.connector(2);
+    let old_frames = frames_before_rotation(&mut net);
+
+    // The rotating device writes the heads of its switch-over into its own slot of the list.
+    net.app_events.clear();
+    net.act(ac, |r| r.move_connector(keys(3).identity(), None, [8; 24]));
+    let heads: Vec<[u8; 32]> = reported_heads(&net).into_iter().map(|h| h.0).collect();
+    let mine = DevicesList::new(1);
+    assert!(
+        mine.set_machine_heads(ROOM, keys(1).identity().member.0, &heads)
+            .unwrap()
+    );
+
+    // A new device of the group (no localStorage, only the synced list) starts from the union.
+    let theirs = DevicesList::from_snapshot(2, &mine.snapshot().unwrap()).unwrap();
+    let pin = carried_pin(&theirs, net.genesis);
+    assert_ne!(pin.heads, Vec::new());
+    let (mut room, mut out) = hostile(pin, &old_frames);
+    out.extend(room.open_channel(T0, [0x52; 32]));
+    out.extend(room.send_message(r#"{"type":"Job","name":"cut"}"#, false));
+    assert!(!channel_bytes(&out), "the older list is refused: {out:?}");
+    assert!(
+        out.contains(&RoomEvent::ChannelEnded(ChannelEndWord::NotVerified)),
+        "{out:?}"
+    );
+    assert!(
+        !out.iter().any(|e| matches!(e, RoomEvent::Heads(_))),
+        "no Heads event, so no slot moves back: {out:?}"
+    );
+
+    // Control: with no slot in its copy the same device checks only the genesis and takes it.
+    let empty = DevicesList::new(3);
+    let (mut fooled, _) = hostile(carried_pin(&empty, net.genesis), &old_frames);
+    assert!(channel_opens(&fooled.open_channel(T0, [0x53; 32])));
+}
+
+#[test]
+fn m1_the_rotating_device_carries_the_post_rotation_heads_after_a_reopen() {
+    let (mut net, ac) = enrolled();
+    net.connector(2);
+    let old_frames = frames_before_rotation(&mut net);
+    net.app_events.clear();
+    net.act(ac, |r| r.move_connector(keys(3).identity(), None, [8; 24]));
+    net.connector(3);
+    let list = DevicesList::new(1);
+    let own = keys(1).identity().member.0;
+    let heads: Vec<[u8; 32]> = reported_heads(&net).into_iter().map(|h| h.0).collect();
+    assert!(list.set_machine_heads(ROOM, own, &heads).unwrap());
+
+    // The page's reopen (a fresh session of the same device, the relay serves it its own
+    // entries now) starts from the carried heads, verifies and reports the same heads again.
+    let (room, out) = MachineRoom::start(
+        keys(1),
+        RoomId(ROOM),
+        URL,
+        "Marc's laptop",
+        carried_pin(&list, net.genesis),
+        net.now,
+    );
+    let reopened = net.app(room, out);
+    net.app_events.clear();
+    net.act(reopened, |r| r.open_channel(T0, [0x54; 32]));
+    assert!(net.room(reopened).channel_ready());
+    let again: Vec<[u8; 32]> = reported_heads(&net).into_iter().map(|h| h.0).collect();
+    assert_eq!(
+        again, heads,
+        "the reopen verifies against its carried heads"
+    );
+    assert!(
+        !list.set_machine_heads(ROOM, own, &again).unwrap(),
+        "the slot holds the same set, so nothing is written"
+    );
+
+    // And a hostile relay's pre-rotation list is refused at the next start.
+    let (mut room, mut out) = hostile(carried_pin(&list, net.genesis), &old_frames);
+    out.extend(room.open_channel(T0, [0x55; 32]));
+    assert!(!channel_bytes(&out), "the rollback is refused: {out:?}");
 }

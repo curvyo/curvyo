@@ -71,7 +71,10 @@ it: the connector dials out.
   frame, settings and setup say "Use the local network for this". "Not verified" means the
   encrypted channel failed its check (a changed, replayed, reordered or dropped message, or a
   key that is not the room's): nothing was sent and the app does not try again by itself for
-  60 s; Test connection retries. A job sent through the cloud is in the job list with the
+  60 s; Test connection retries. An app also says it when the cloud serves the connector's member
+  list as it was before a change this group has seen (a server restored from an older backup);
+  the group's devices carry what they accepted in the devices list, so the way out is Remove and
+  enrol again (`cloud-operations.md`, Backup and restore). A job sent through the cloud is in the job list with the
   sending device's name and the first group of its key, for example `Laptop (K3QF)`.
 - **What the cloud server sees.** Who (a member key of the room) opens a channel to the connector,
   when, how long and how many bytes; whether the connector is online (`admin rooms`, the admin
