@@ -49,6 +49,11 @@
             "allowedVersions": "<0.7"
         },
         {
+            "description": "kurbo stays below 0.13.2: its new offset_cubic gives 16 cubics for a circle inset and 12 for an ellipse offset where specs/0038 criteria 35 and 37 ask for 4 and at most 8, and it moves the offset, stroke-to-path and CNC goldens (#729). Lifted by specs/wh49-kurbo-0-13-2.",
+            "matchPackageNames": ["kurbo"],
+            "allowedVersions": "<0.13.2"
+        },
+        {
             "description": "write-fonts is pinned to the version that reads with skrifa's read-fonts (ADR 0100 decision 2): one PR for both; a bump re-cuts the stitch font converter's goldens.",
             "matchPackageNames": ["skrifa", "write-fonts"],
             "groupName": "fontations"
