@@ -3,9 +3,7 @@
 //! instead of msec" is ticked, so the file writes milliseconds and says so in its header.
 
 use super::Dialect;
-use crate::gcode::rules::{
-    ArcWords, ChangeStyle, CommentStyle, DrillStyle, DwellUnit, LengthOffset, RESET, Rules, UNITS,
-};
+use machine_formats_core::gcode::Dialect as Key;
 
 pub(super) const FACTS: Dialect = Dialect {
     key: "uccnc",
@@ -16,15 +14,7 @@ pub(super) const FACTS: Dialect = Dialect {
     pick_detail: ".nc",
     can_send: false,
     manual_change: false,
+    controller_changes: false,
     hardware: None,
-    rules: Rules {
-        preamble: &[UNITS, RESET],
-        change: ChangeStyle::M6(LengthOffset::Numbered),
-        drill: DrillStyle::Canned,
-        dwell: DwellUnit::Milliseconds,
-        note: Some("Dwell P in milliseconds: UCCNC's default (Dwell in seconds unticked)"),
-        comment: CommentStyle::Parens,
-        end: &["M30"],
-        arcs: ArcWords::FlatArcs,
-    },
+    spelling: Key::Uccnc,
 };

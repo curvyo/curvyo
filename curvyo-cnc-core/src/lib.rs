@@ -72,12 +72,15 @@ mod tool_file;
 mod tool_kind;
 mod tool_runs;
 mod tools;
-mod units;
+mod units {
+    //! The unit newtypes live in `machine-formats-core`, which the writer reads them from.
+    pub use machine_formats_core::units::*;
+}
 mod vcarve;
 mod vcarve_options;
 mod work;
 
-pub use arc_fit::{ArcFits, arc_length, fit_arcs, fit_arcs_held};
+pub use arc_fit::{ArcFits, fit_arcs, fit_arcs_held};
 pub use bore::{BoreRings, bore_item};
 pub use builtins::{BUILTINS, Builtin, DEFAULT_BUILTIN, GENERIC_GRBL_ROUTER, builtin};
 pub use chamfer::chamfer_item;
@@ -116,10 +119,11 @@ pub use entry::{Entry, HalfTurn, RampAngle, helix, helix_turns, ramp_legs};
 pub use face::{Raster, RasterSpan, face_item, work_area_item};
 pub use flat_options::{Area, FlatOptions, RasterAngle, Style};
 pub use gcode::{
-    FRAME_FEED_MM_MIN, FrameHeader, FrameShape, GcodeHeader, MAX_LINE, OutputFormat, PassStart,
-    SetupWrite, WrittenHold, frame_outline, move_lines, number, pass_starts, write_frame,
-    write_gcode, write_gcode_changer, write_gcode_changer_raised, write_gcode_changer_within,
-    write_gcode_setup, written,
+    CHORD_TOLERANCE, CanonicalJob, FRAME_FEED_MM_MIN, FrameHeader, FrameShape, GcodeHeader,
+    MAX_LINE, OutputFormat, PassStart, SetupWrite, WrittenHold, canonical_job, change_plan_changer,
+    change_plan_described, frame_outline, move_lines, number, pass_starts, write_canonical,
+    write_frame, write_gcode, write_gcode_changer, write_gcode_changer_raised,
+    write_gcode_changer_within, write_gcode_setup, written,
 };
 pub use item_form::{
     Circle, FORM_TOLERANCE_MM, MIN_POLYGON_SIDES, Rectangle, circle, rectangle, regular_polygon,
@@ -128,6 +132,7 @@ pub use item_form::{
 pub use job::{
     JobOperation, OperationLoops, build_job, build_job_flat, item_loops, job_from_loops,
 };
+pub use job_moves::arc_length;
 pub use job_moves::{ArcTo, CncJob, DrillCycle, JobMarks, Move, MoveKind, OperationReport, Skip};
 pub use job_reference_marks::{
     NoMarks, REFERENCE_MARKS_FIELD, ReferenceMarks, SPOT_DEPTH_MM, Site, cutting_bounds,
@@ -186,8 +191,7 @@ pub use stock_legacy::{LEGACY_STOCK_FIELD, LegacyStock};
 pub use stock_region::StockRegion;
 pub use tool_builtins::{BUILTIN_TOOL_IDS, builtin_tool, builtin_tools, is_builtin_tool};
 pub use tool_change::{
-    ChangeStep, DEFAULT_CHANGE_HEIGHT_MM, REMOVE_CLIP, ToolChange, change_steps, change_text,
-    stick_out_text,
+    DEFAULT_CHANGE_HEIGHT_MM, REMOVE_CLIP, ToolChange, change_text, stick_out_text,
 };
 pub use tool_feeds::{
     DEFAULT_MATERIAL, FeedRow, MAX_FEED_ROWS, MAX_TOOL_NAME_CHARS, material_names, no_feeds_text,

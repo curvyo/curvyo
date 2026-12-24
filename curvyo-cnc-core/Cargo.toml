@@ -15,6 +15,10 @@ path = "tests/all.rs"
 [lints]
 workspace = true
 
+[target.'cfg(unix)'.dev-dependencies]
+# Thread CPU time for the canonical-text budget (S1-C19), as in `curvyo-document-core`.
+rustix = { version = "1.1", features = ["time"] }
+
 [dependencies]
 # The machine database entries a profile is made from (`specs/cac8` MS14, ADR 5wxg decision 1).
 curvyo-connector-core = { path = "../curvyo-connector-core", version = "0.1.0" }
@@ -22,6 +26,8 @@ curvyo-extension-core = { path = "../curvyo-extension-core", version = "0.1.0" }
 curvyo-document-core = { path = "../curvyo-document-core", version = "0.1.0" }
 curvyo-geometry-core = { path = "../curvyo-geometry-core", version = "0.1.0" }
 curvyo-library-core = { path = "../curvyo-library-core", version = "0.1.0" }
+# The writers (ADR g155): the typed program, the dialects, the units the writer reads.
+machine-formats-core = { path = "../machine-formats-core", version = "0.1.0" }
 libm.workspace = true
 serde.workspace = true
 serde_json.workspace = true

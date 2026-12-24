@@ -3,35 +3,44 @@
 
 use crate::job_frame::FrameShape;
 use crate::job_moves::Job;
+use machine_formats_core::laser::{Dialect, Written, write as write_program};
+
 use crate::job_write_addon::AirOut;
 use crate::job_write_frame::write_frame_grbl;
-use crate::job_write_grbl::{Written, write_grbl, write_grbl_air, write_grbl_marked};
+use crate::job_write_program::program_of;
 use crate::machine_profile::OutputFormat;
+
+/// The dialect key of the writer that spells `format`: `laser-grbl` or `laser-grblhal`.
+#[must_use]
+pub const fn dialect(format: OutputFormat) -> Dialect {
+    match format {
+        OutputFormat::Grbl => Dialect::Grbl,
+        OutputFormat::GrblHal => Dialect::GrblHal,
+    }
+}
 
 /// The bytes of `job` in `format`.
 #[must_use]
 pub fn write(format: OutputFormat, job: &Job) -> Vec<u8> {
-    match format {
-        OutputFormat::Grbl | OutputFormat::GrblHal => write_grbl(job),
-    }
+    write_with_air(format, job, job.air.as_ref())
 }
 
 /// The bytes of `job` in `format` with the Air pump's flow written as `air` says, not as the
 /// job's own [`Job::air`] (Send, `specs/qg91-machine-heads` adrs H15).
 #[must_use]
 pub fn write_with_air(format: OutputFormat, job: &Job, air: Option<&AirOut>) -> Vec<u8> {
-    match format {
-        OutputFormat::Grbl | OutputFormat::GrblHal => write_grbl_air(job, air),
-    }
+    write_with_marks(format, job, air).bytes
 }
 
 /// [`write_with_air`] with where the two reference crosses lie in the bytes (`specs/x0k2-continue-job`
 /// adrs X14), for the job map Send sends beside the text.
 #[must_use]
 pub fn write_with_marks(format: OutputFormat, job: &Job, air: Option<&AirOut>) -> Written {
-    match format {
-        OutputFormat::Grbl | OutputFormat::GrblHal => write_grbl_marked(job, air),
-    }
+    write_program(
+        &program_of(job),
+        dialect(format),
+        air.map(AirOut::drive).as_ref(),
+    )
 }
 
 /// The bytes of the frame of `job` in `format` (`specs/0118` 2b), laser off; `None` when no move

@@ -1,0 +1,9 @@
+(curvyo canonical 1 laser)
+G21 G90 G17 G94
+(curvyo raster 6)
+G1 X1 Y0 F1000 S1
+G1 X2 Y0 S2
+G1 X3 Y0 S3
+G1 X4 Y0 S4
+G1 X5 Y0 S5
+G0 X0 Y0

@@ -3,9 +3,7 @@
 //! are not listed, so they are not written.
 
 use super::Dialect;
-use crate::gcode::rules::{
-    ArcWords, ChangeStyle, CommentStyle, DrillStyle, DwellUnit, LengthOffset, Rules, UNITS,
-};
+use machine_formats_core::gcode::Dialect as Key;
 
 pub(super) const FACTS: Dialect = Dialect {
     key: "masso",
@@ -16,15 +14,7 @@ pub(super) const FACTS: Dialect = Dialect {
     pick_detail: ".nc",
     can_send: false,
     manual_change: false,
+    controller_changes: false,
     hardware: None,
-    rules: Rules {
-        preamble: &[UNITS, "G40 G80"],
-        change: ChangeStyle::M6(LengthOffset::None),
-        drill: DrillStyle::Canned,
-        dwell: DwellUnit::Milliseconds,
-        note: None,
-        comment: CommentStyle::Parens,
-        end: &["M30"],
-        arcs: ArcWords::FlatArcs,
-    },
+    spelling: Key::Masso,
 };

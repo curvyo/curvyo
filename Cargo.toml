@@ -32,6 +32,7 @@ members = [
     "curvyo-storage-io",
     "curvyo-dnssd-io",
     "curvyo-app",
+    "machine-formats-core",
 ]
 
 [workspace.package]

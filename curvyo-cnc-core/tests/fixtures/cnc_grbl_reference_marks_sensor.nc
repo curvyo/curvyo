@@ -12,7 +12,7 @@ G53 G0 X-30 Y-40
 G91 G38.2 Z-55 F100
 G90
 G53 G0 Z-5
-(Set Z again: no tool length offset without the Curvyo connector)
+(Set Z again: no tool length offset)
 M0
 G0 X10 Y20
 G0 Z5
@@ -54,7 +54,7 @@ G53 G0 X-30 Y-40
 G91 G38.2 Z-55 F100
 G90
 G53 G0 Z-5
-(Set Z again: no tool length offset without the Curvyo connector)
+(Set Z again: no tool length offset)
 M0
 M3 S12000
 G4 P3

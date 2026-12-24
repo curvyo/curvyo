@@ -8,11 +8,10 @@ use std::fmt::Write as _;
 use curvyo_document_core::{Length, Point};
 use curvyo_geometry_core::convex_hull;
 
-use super::rules::CommentStyle;
-use super::text::{comment, number};
 use crate::job_moves::{CncJob, Move, MoveKind};
 use crate::units::FeedMmMin;
 use crate::work::WorkPoint;
+use machine_formats_core::gcode::{CommentStyle, comment, number};
 
 /// The frame feed in mm/min before the machine's X and Y rates cap it (`specs/0118` criterion 25).
 pub const FRAME_FEED_MM_MIN: f64 = 3_000.0;

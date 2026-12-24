@@ -37,10 +37,16 @@ mod acceptance_x0k2_slice1_tester;
 mod bn46_followups;
 #[path = "bn46_operations.rs"]
 mod bn46_operations;
+#[path = "canonical_budget.rs"]
+mod canonical_budget;
 #[path = "changer_3q0n_s9.rs"]
 mod changer_3q0n_s9;
+#[path = "formats_edge_bkdk.rs"]
+mod formats_edge_bkdk;
 #[path = "grbl_goldens.rs"]
 mod grbl_goldens;
+#[path = "guide_typed_steps_bkdk.rs"]
+mod guide_typed_steps_bkdk;
 #[path = "height_map_0161.rs"]
 mod height_map_0161;
 #[path = "keep_out_3q0n_s15.rs"]
@@ -59,6 +65,8 @@ mod pass_starts_x0k2;
 mod program_lines_3q0n;
 #[path = "reference_marks_x0k2.rs"]
 mod reference_marks_x0k2;
+#[path = "safe_before_drill_bkdk.rs"]
+mod safe_before_drill_bkdk;
 #[path = "slice13_clearing.rs"]
 mod slice13_clearing;
 #[path = "slice15_passes.rs"]
@@ -79,6 +87,12 @@ mod t049_goldens;
 mod tool_change_3q0n_s7;
 #[path = "tool_records.rs"]
 mod tool_records;
+
+#[path = "acceptance_bkdk_s1_step12_tester.rs"]
+mod acceptance_bkdk_s1_step12_tester;
+
+#[path = "acceptance_bkdk_s1_step3_tester.rs"]
+mod acceptance_bkdk_s1_step3_tester;
 
 #[path = "acceptance_cac8_slice3_tester.rs"]
 mod acceptance_cac8_slice3_tester;
@@ -112,3 +126,5 @@ fn every_test_file_is_in_a_test_binary() {
     }
     assert!(missing.is_empty(), "in no test binary: {missing:?}");
 }
+#[path = "acceptance_bkdk_s1_step6_tester.rs"]
+mod acceptance_bkdk_s1_step6_tester;

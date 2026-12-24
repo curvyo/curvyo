@@ -15,13 +15,16 @@ mod one_tool;
 #[path = "support/swept.rs"]
 mod swept;
 
+#[path = "support/round_trip.rs"]
+mod round_trip;
 use curvyo_cnc_core::{
     AngleDeg, CncJob, Depth, Direction, Entry, FeedMmMin, Flutes, GcodeHeader, ItemOutline,
     JobOperation, MoveKind, NumberSource, OpKind, OperationSettings, OutputFormat, PageMaterial,
     Rpm, SafeRange, Side, Skip, StepDown, Style, TipMm, Tool, ToolChange, ToolDiameter, ToolKind,
-    build_job, operation_numbers, starter, write_gcode,
+    build_job, operation_numbers, starter,
 };
 use curvyo_document_core::{Length, Point, Vec2};
+use round_trip::write_gcode;
 use swept::{Fine, level_cuts, sweep};
 
 const H: f64 = 150.0;

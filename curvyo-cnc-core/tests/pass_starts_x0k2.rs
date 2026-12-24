@@ -3,11 +3,14 @@
 //! pass.
 #![allow(clippy::unwrap_used, clippy::many_single_char_names)]
 
+#[path = "support/round_trip.rs"]
+mod round_trip;
 use curvyo_cnc_core::{
     Depth, GcodeHeader, ItemOutline, JobOperation, MoveKind, OpKind, OperationSettings,
-    OutputFormat, Side, Tool, build_job, move_lines, pass_starts, write_gcode,
+    OutputFormat, Side, Tool, build_job, move_lines, pass_starts,
 };
 use curvyo_document_core::{Length, Point, Vec2};
+use round_trip::write_gcode;
 
 fn rect(x: f64, y: f64, w: f64, h: f64) -> ItemOutline {
     let p = [(x, y), (x + w, y), (x + w, y + h), (x, y + h)];

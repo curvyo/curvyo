@@ -3,7 +3,7 @@
 (Work zero: front left corner of the page, Z 0 on top of the material)
 G21 G90 G17 G94
 M3 S12000
-G0 Z5
+G0 X0 Y0 Z5
 G0 X50.519 Y75.29
 G1 Z-1 F300
 G1 X50.012 Y75.64 F800

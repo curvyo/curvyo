@@ -11,6 +11,9 @@
 
 mod job_fixtures;
 
+#[path = "support/round_trip.rs"]
+mod round_trip;
+use round_trip::write;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -21,7 +24,7 @@ use curvyo_geometry_core::{
     Outline, StrokeShape, WidthPoint, WidthProfile, stroke_outline, variable_stroke_outline,
 };
 use curvyo_laser_core::job::{
-    JobInput, LeafOutline, LeafStroke, MoveKind, PlanCache, PointUm, build_job, write,
+    JobInput, LeafOutline, LeafStroke, MoveKind, PlanCache, PointUm, build_job,
 };
 use curvyo_laser_core::operations::OperationKind::{Cut, CutOut, Engrave, EngraveOutline, Score};
 use curvyo_laser_core::settings::{Burn, CutLength, CutSettings, OperationOptions, Role, TabCount};

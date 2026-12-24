@@ -83,6 +83,8 @@ mod adjust_job;
 mod burn_document_goldens;
 #[path = "burn_goldens.rs"]
 mod burn_goldens;
+#[path = "canonical_budget.rs"]
+mod canonical_budget;
 #[path = "crop_limits_agree.rs"]
 mod crop_limits_agree;
 #[path = "fixture_jobs_limits_0103.rs"]
@@ -93,6 +95,8 @@ mod fixture_sets_align;
 mod fixtures_stored;
 #[path = "focus_pulse_0118.rs"]
 mod focus_pulse_0118;
+#[path = "formats_edge_bkdk.rs"]
+mod formats_edge_bkdk;
 #[path = "frame_goldens_0118.rs"]
 mod frame_goldens_0118;
 #[path = "image_adjust_goldens.rs"]
@@ -171,6 +175,12 @@ mod test_grid_goldens;
 mod tester_mh26;
 #[path = "user_origin_0118.rs"]
 mod user_origin_0118;
+
+#[path = "acceptance_bkdk_s1_step12_tester.rs"]
+mod acceptance_bkdk_s1_step12_tester;
+
+#[path = "acceptance_bkdk_s1_step3_tester.rs"]
+mod acceptance_bkdk_s1_step3_tester;
 
 #[path = "acceptance_cac8_slice3_tester.rs"]
 mod acceptance_cac8_slice3_tester;

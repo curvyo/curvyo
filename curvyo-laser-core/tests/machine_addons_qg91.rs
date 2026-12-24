@@ -7,10 +7,13 @@
 
 mod job_fixtures;
 
+#[path = "support/round_trip.rs"]
+mod round_trip;
+use round_trip::write;
 use std::path::PathBuf;
 
 use curvyo_document_core::Point;
-use curvyo_laser_core::job::{AirOut, PlanCache, build_job, write};
+use curvyo_laser_core::job::{AirOut, PlanCache, build_job};
 use curvyo_laser_core::operations::OperationKind::Cut;
 use curvyo_laser_core::settings::{SettingsDamage, SettingsRead, read_settings};
 use curvyo_laser_core::{

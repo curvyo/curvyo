@@ -8,12 +8,15 @@
 
 mod job_fixtures;
 
+#[path = "support/round_trip.rs"]
+mod round_trip;
+use round_trip::write;
 use std::path::PathBuf;
 
 use curvyo_document_core::{Point, Vec2};
 use curvyo_laser_core::job::{
     BlockSource, Cause, GateFacts, JobInput, LeafOutline, PlanCache, Targets, Timeline, build_job,
-    gate, write,
+    gate,
 };
 use curvyo_laser_core::operations::OperationKind::{Cut, CutOut};
 use curvyo_laser_core::settings::{

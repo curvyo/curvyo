@@ -9,13 +9,16 @@
 
 mod job_fixtures;
 
+#[path = "support/round_trip.rs"]
+mod round_trip;
+use round_trip::write;
 use std::sync::Arc;
 
 use curvyo_document_core::{Color, GradientBox, GradientFill, PlacedGradient, Point};
 use curvyo_laser_core::FeedRate;
 use curvyo_laser_core::job::{
     Built, Cause, GateFacts, JobInput, LeafGeometry, MoveKind, Names, PlanCache, Severity,
-    Timeline, build_job, check_text, estimate_text, gate, lengths_text, prepare_job, write,
+    Timeline, build_job, check_text, estimate_text, gate, lengths_text, prepare_job,
 };
 use curvyo_laser_core::operations::OperationKind::{Cut, Engrave, EngraveOutline, Image, Score};
 use curvyo_laser_core::settings::{Dither, ImageSettings, OperationOptions, Role};

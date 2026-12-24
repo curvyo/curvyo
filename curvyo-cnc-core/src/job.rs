@@ -13,7 +13,7 @@ use crate::bore::{bore_item, bore_moves};
 use crate::chamfer::chamfer_item;
 use crate::clearing::pocket_item;
 use crate::dogbone::{dogbone_item, dogbone_moves};
-use crate::drill::drill_point;
+use crate::drill::{PECK_CLEAR_MM, drill_point};
 use crate::face::{face_item, face_moves};
 use crate::job_moves::{ArcTo, CncJob, DrillCycle, Move, MoveKind, OperationReport};
 use crate::job_passes::{Tabs, drill_moves, push_loop, vcarve_moves};
@@ -30,6 +30,7 @@ use crate::tools::Tool;
 use crate::units::FeedMmMin;
 use crate::vcarve::vcarve;
 use crate::work::{WorkPoint, page_to_work, work_to_page};
+use machine_formats_core::gcode::Mm;
 
 /// What an operation of `settings` with `tool` makes of the item of `outlines` with its own
 /// tabs `own`: a Profile's loops with their tab lifts, a Pocket's rings, a Drill's point, a
@@ -421,6 +422,7 @@ fn emit_job(
             .push((s.kind == OpKind::Drill).then_some(DrillCycle {
                 depth: s.depth,
                 peck: s.peck,
+                retract: Mm(PECK_CLEAR_MM),
             }));
     }
     let (moves, fits) = moves.finish();

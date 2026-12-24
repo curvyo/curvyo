@@ -501,10 +501,7 @@ fn b_and_d_set_the_work_z_from_the_plate_thickness_once_per_probe_and_c_never_se
             !c.text.contains("G43") && !c.text.contains("G10") && !c.text.contains("G92"),
             "C writes no length value"
         );
-        assert!(
-            c.text
-                .contains("(Set Z again: no tool length offset without the Curvyo connector)")
-        );
+        assert!(c.text.contains("(Set Z again: no tool length offset)"));
         let a = write_with(&setup(Scenario::Manual, 0.0, 3.0, None), format, 3, false);
         assert!(!a.text.contains("G38") && !a.text.contains("G10") && !a.text.contains("G43"));
     }

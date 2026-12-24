@@ -3,14 +3,17 @@
 //! lines. `CURVYO_BLESS=1` rewrites the goldens.
 #![allow(clippy::unwrap_used, clippy::many_single_char_names)]
 
+#[path = "support/round_trip.rs"]
+mod round_trip;
 use curvyo_cnc_core::{
     ChangeSetup, Clearance, CncJob, Depth, GcodeHeader, ItemOutline, JobOperation, KeepOut, Level,
     MachineXy, MachineZ, Measure, MoveKind, OpKind, OperationSettings, OutputFormat,
     ProbeFeedMmMin, RaiseOver, Side, SpinDownS, StockTop, Tool, ToolChange, Top, WorkPoint, WorkXy,
     build_job, builtin_tool, default_travel, move_lines, pass_starts, raise_over_fixtures,
-    with_marks, write_gcode, write_gcode_setup,
+    with_marks,
 };
 use curvyo_document_core::{Length, Point, Vec2};
+use round_trip::{write_gcode, write_gcode_setup};
 
 const HEIGHT: f64 = 150.0;
 

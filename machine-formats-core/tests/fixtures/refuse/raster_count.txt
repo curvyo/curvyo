@@ -1,0 +1,1 @@
+Line 3: the raster line has 5 blocks, the marker says 6

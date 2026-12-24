@@ -1,0 +1,1 @@
+Line 6: output 1 is not mapped on this machine

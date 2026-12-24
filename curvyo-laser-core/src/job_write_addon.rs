@@ -1,5 +1,8 @@
-//! The add-on lines of a job file (`specs/qg91-machine-heads` adrs H15; criteria 38 to 41): an
-//! Air pump's flow at each operation boundary, as grblHAL `M67` or as connector markers.
+//! The add-on side of a job file (`specs/qg91-machine-heads` adrs H15; criteria 38 to 41): which
+//! Air pump drive a machine has and the flow of each block. The lines themselves are written by
+//! `machine-formats-core` ([`machine_formats_core::laser::AirDrive`]).
+
+use machine_formats_core::laser::AirDrive;
 
 use crate::job_input::BlockInput;
 use crate::machine_profile::ProfileValues;
@@ -44,44 +47,37 @@ impl AirOut {
         }
     }
 
+    /// The drive as the writer reads it.
+    #[must_use]
+    pub fn drive(&self) -> AirDrive {
+        match self {
+            Self::Analog { output } => AirDrive::Analog {
+                output: output.get(),
+            },
+            Self::Marker { id, flow_capable } => AirDrive::Marker {
+                id: id.as_str().to_owned(),
+                flow_capable: *flow_capable,
+            },
+        }
+    }
+
     /// The value written for `flow`.
     #[must_use]
-    pub const fn value(&self, flow: FlowPercent) -> u8 {
-        match self {
-            Self::Marker {
-                flow_capable: false,
-                ..
-            } => {
-                if flow.get() > 0 {
-                    100
-                } else {
-                    0
-                }
-            }
-            _ => flow.get(),
-        }
+    pub fn value(&self, flow: FlowPercent) -> u8 {
+        self.drive().value(flow.get())
     }
 
     /// The lines that set `flow` before an operation, laser off.
     #[must_use]
     pub fn set_lines(&self, flow: FlowPercent) -> Vec<String> {
-        let value = self.value(flow);
-        match self {
-            Self::Analog { output } => vec![format!("M67 E{} Q{value}", output.get())],
-            Self::Marker { id, .. } => {
-                vec!["G4 P0".to_owned(), marker_line(id, value)]
-            }
-        }
+        self.drive().set_lines(flow.get())
     }
 
     /// The lines after the last operation: the analog output to 0; a marker job writes none (the
     /// connector's `end` event stops the pump, ADR gy9m decision 2).
     #[must_use]
     pub fn end_lines(&self) -> Vec<String> {
-        match self {
-            Self::Analog { output } => vec![format!("M67 E{} Q0", output.get())],
-            Self::Marker { .. } => Vec::new(),
-        }
+        self.drive().end_lines()
     }
 }
 
@@ -89,7 +85,7 @@ impl AirOut {
 /// `addon::marker` (ADR gy9m R5).
 #[must_use]
 pub fn marker_line(id: &HookAddonId, value: u8) -> String {
-    format!("(curvyo addon {} {value})", id.as_str())
+    machine_formats_core::laser::marker_line(id.as_str(), value)
 }
 
 /// The flow of the operation block `block` on a machine of `values`: its own `air_flow_pct`, else
@@ -107,30 +103,6 @@ pub fn block_flow(block: &BlockInput, values: &ProfileValues) -> Option<FlowPerc
     Some(own.unwrap_or(pump.default_flow))
 }
 
-/// What the writer tracks of the flow lines: the last value written.
-#[derive(Debug, Default)]
-pub(crate) struct FlowState {
-    last: Option<u8>,
-}
-
-impl FlowState {
-    /// The lines before a block of `flow`: written when the value differs from the previous
-    /// operation's, always for the first.
-    pub(crate) fn before(&mut self, air: &AirOut, flow: FlowPercent) -> Vec<String> {
-        let value = air.value(flow);
-        if self.last == Some(value) {
-            return Vec::new();
-        }
-        self.last = Some(value);
-        air.set_lines(flow)
-    }
-
-    /// Whether any flow line was written.
-    pub(crate) const fn wrote(&self) -> bool {
-        self.last.is_some()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,7 +112,7 @@ mod tests {
     }
 
     #[test]
-    fn an_on_off_hook_writes_0_or_100() {
+    fn the_product_types_write_what_the_drive_writes() {
         let air = AirOut::Marker {
             id: id(),
             flow_capable: false,
@@ -151,23 +123,9 @@ mod tests {
             air.set_lines(FlowPercent::new(40).unwrap()),
             ["G4 P0", "(curvyo addon air 100)"]
         );
-    }
-
-    #[test]
-    fn the_state_writes_only_changes() {
-        let air = AirOut::Analog {
+        let analog = AirOut::Analog {
             output: AnalogOutput::new(2).unwrap(),
         };
-        let mut state = FlowState::default();
-        let forty = FlowPercent::new(40).unwrap();
-        assert_eq!(state.before(&air, forty), ["M67 E2 Q40"]);
-        assert_eq!(state.before(&air, forty), Vec::<String>::new());
-        assert_eq!(state.before(&air, FlowPercent::OFF), ["M67 E2 Q0"]);
-        assert_eq!(air.end_lines(), ["M67 E2 Q0"]);
-        let marker = AirOut::Marker {
-            id: id(),
-            flow_capable: true,
-        };
-        assert_eq!(marker.end_lines(), Vec::<String>::new());
+        assert_eq!(analog.end_lines(), ["M67 E2 Q0"]);
     }
 }

@@ -4,12 +4,15 @@
 //! the golden.
 #![allow(clippy::unwrap_used, clippy::float_cmp, clippy::many_single_char_names)]
 
+#[path = "support/round_trip.rs"]
+mod round_trip;
 use curvyo_cnc_core::{
     ChangerSetup, Clearance, CncJob, CrossKind, GcodeHeader, KeepOut, Level, MachineXy, MachineZ,
     MoveKind, Obstacle, OutputFormat, PathLeg, RaiseOver, RouteCheck, Tolerance, ToolChange, Top,
-    Xyz, change_legs, crossings, raise_over_fixtures, route_check, write_gcode,
+    Xyz, change_legs, crossings, raise_over_fixtures, route_check,
 };
 use curvyo_document_core::Length;
+use round_trip::write_gcode;
 
 use crate::changer_3q0n_s9::changer;
 use crate::slice7_goldens::{drill_peck, golden, two_parts};

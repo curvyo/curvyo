@@ -1,0 +1,13 @@
+[package]
+name = "machine-formats-core"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+# AGPL while it is a workspace member; the cut publishes it under MIT OR Apache-2.0 (ADR g155 decision 5, Frage js0z A).
+license.workspace = true
+description = "The machine writers of Curvyo: a typed program in, the text of a controller's dialect out. Pure, no Curvyo dependency (ADR g155)."
+
+[lints]
+workspace = true
+
+[dependencies]

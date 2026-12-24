@@ -2,9 +2,7 @@
 //! is an `M0` pause without probe, a Drill is plain moves, `G4 P` seconds with a decimal point.
 
 use super::Dialect;
-use crate::gcode::rules::{
-    ArcWords, ChangeStyle, CommentStyle, DrillStyle, DwellUnit, Rules, UNITS,
-};
+use machine_formats_core::gcode::Dialect as Key;
 
 pub(super) const FACTS: Dialect = Dialect {
     key: "generic",
@@ -15,18 +13,7 @@ pub(super) const FACTS: Dialect = Dialect {
     pick_detail: ".nc",
     can_send: false,
     manual_change: true,
+    controller_changes: false,
     hardware: None,
-    rules: Rules {
-        preamble: &[UNITS],
-        change: ChangeStyle::ManualPause {
-            stop: "M0",
-            probe: false,
-        },
-        drill: DrillStyle::Plain,
-        dwell: DwellUnit::SecondsWithPoint,
-        note: None,
-        comment: CommentStyle::Parens,
-        end: &["M30"],
-        arcs: ArcWords::Chords,
-    },
+    spelling: Key::Generic,
 };

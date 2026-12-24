@@ -4,9 +4,7 @@
 //! probe words are GRBL's (`G38.2`, `G10 L20 P0`).
 
 use super::Dialect;
-use crate::gcode::rules::{
-    ArcWords, ChangeStyle, CommentStyle, DrillStyle, DwellUnit, Rules, UNITS,
-};
+use machine_formats_core::gcode::Dialect as Key;
 
 pub(super) const FACTS: Dialect = Dialect {
     key: "smoothie",
@@ -17,18 +15,7 @@ pub(super) const FACTS: Dialect = Dialect {
     pick_detail: ".gcode",
     can_send: false,
     manual_change: true,
+    controller_changes: false,
     hardware: None,
-    rules: Rules {
-        preamble: &[UNITS],
-        change: ChangeStyle::ManualPause {
-            stop: "M600",
-            probe: true,
-        },
-        drill: DrillStyle::Plain,
-        dwell: DwellUnit::SecondsWord,
-        note: None,
-        comment: CommentStyle::Semicolon,
-        end: &[],
-        arcs: ArcWords::FlatArcs,
-    },
+    spelling: Key::Smoothie,
 };

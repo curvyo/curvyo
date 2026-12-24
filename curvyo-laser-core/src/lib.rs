@@ -83,8 +83,9 @@ mod job_sweep_order;
 mod job_timeline;
 mod job_write;
 mod job_write_addon;
+mod job_write_canonical;
 mod job_write_frame;
-mod job_write_grbl;
+mod job_write_program;
 mod job_write_ramp;
 mod job_write_ticks;
 pub mod lbrn2;
@@ -261,16 +262,17 @@ pub mod job {
         Head, Timeline, duration_text, estimate_text, length_text, lengths_text, readout_text,
     };
     pub use crate::job_write::{
-        extension, file_type, name, write, write_frame, write_with_air, write_with_marks,
+        dialect, extension, file_type, name, write, write_frame, write_with_air, write_with_marks,
     };
     pub use crate::job_write_addon::{AirOut, block_flow, marker_line};
+    pub use crate::job_write_canonical::{canonical_context, canonical_program, write_canonical};
     pub use crate::job_write_frame::FRAME_FEED;
-    pub use crate::job_write_grbl::{MarkSpan, Written, coordinate, s_value};
     pub use crate::output_settings::{
         DEFAULT_MATERIAL_FIELD, FIXTURE_MATERIAL_FIELD, OutputSettings, REFERENCE_MARKS_FIELD,
         ReferenceMarks, START_FIELD, Start, USER_ORIGIN_FIELD, USER_ORIGIN_LIMIT_UM,
         read_default_material, read_output_settings, register_key,
     };
+    pub use machine_formats_core::laser::{MarkSpan, Written, coordinate, s_value};
 }
 
 /// The tabs of cut paths (`specs/0139-laser-cut-path-options` slice 1): the own tabs of an item

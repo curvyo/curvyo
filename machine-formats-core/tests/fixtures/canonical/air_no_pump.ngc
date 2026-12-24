@@ -1,0 +1,11 @@
+(curvyo canonical 1 laser)
+G21
+G90
+M4 S0
+M8
+G0 X0 Y0
+G1 X5 Y0 S500 F6000
+M9
+G0 X0 Y0
+M5
+M2

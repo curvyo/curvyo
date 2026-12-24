@@ -1,0 +1,14 @@
+(curvyo canonical 1 spindle)
+(all_words_outputs: the output words, parsed in slice 1 and not yet mapped)
+G21 G90 G17 G94
+M3 S12000
+G0 Z5
+M62 P1
+M63 P1
+M64 P1
+M65 P1
+M67 E1 Q0.5
+M68 E1 Q0.5
+G0 Z5
+M5
+M2
