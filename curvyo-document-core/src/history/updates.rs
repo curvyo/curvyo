@@ -11,6 +11,16 @@ use crate::document::{
     CURRENT_FORMAT_VERSION, Document, DocumentVersion, KEY_FORMAT_VERSION, OBJECTS_TREE, ROOT_MAP,
 };
 
+/// Whether `error` is Loro 1.21's spelling of "pending on trimmed history": the bytes cannot be merged
+/// onto this replica's history (`specs/tqjr-loro-1-21/adrs.md` L2). Loro 1.20 accepted such bytes and
+/// reported the part it could not apply as `pending`.
+pub(crate) fn cannot_merge_onto_history(error: &loro::LoroError) -> bool {
+    matches!(
+        error,
+        loro::LoroError::ImportUpdatesThatDependsOnOutdatedVersion
+    )
+}
+
 pub(crate) fn format_is_readable(doc: &LoroDoc) -> bool {
     let root = doc.get_map(ROOT_MAP);
     match root.get(KEY_FORMAT_VERSION) {
@@ -150,7 +160,13 @@ fn check_on_trial(
     opaque_ok: bool,
 ) -> Result<(), SyncError> {
     let before = trial.oplog_vv();
-    let status = trial.import(bytes).map_err(|_| SyncError::Malformed)?;
+    let status = trial.import(bytes).map_err(|error| {
+        if cannot_merge_onto_history(&error) {
+            SyncError::Pending
+        } else {
+            SyncError::Malformed
+        }
+    })?;
     if status.pending.is_some() {
         return Err(SyncError::Pending);
     }
@@ -180,12 +196,14 @@ impl Document {
     pub fn from_updates(peer_id: u64, bytes: &[u8]) -> Result<Self, SyncError> {
         let (_, updates) = unframe(bytes).ok_or(SyncError::Malformed)?;
         let trial = LoroDoc::new();
-        if trial
-            .import(updates)
-            .map_err(|_| SyncError::Malformed)?
-            .pending
-            .is_some()
-        {
+        let status = trial.import(updates).map_err(|error| {
+            if cannot_merge_onto_history(&error) {
+                SyncError::Pending
+            } else {
+                SyncError::Malformed
+            }
+        })?;
+        if status.pending.is_some() {
             return Err(SyncError::Pending);
         }
         Self::from_loro_snapshot(peer_id, updates).map_err(|_| SyncError::Malformed)

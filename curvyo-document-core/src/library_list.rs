@@ -18,6 +18,7 @@ use loro::{
 };
 
 use crate::document::DocumentVersion;
+use crate::history::updates::cannot_merge_onto_history;
 
 /// The newest library list format this build reads. A list is written as version 1 and becomes
 /// version 2 when its first font entry is set (ADR 0040 decision 11: a build that reads only
@@ -280,9 +281,20 @@ impl LibraryList {
             .map_err(|_| LibraryListError::Malformed)?;
         let trial = self.doc.fork();
         let before = trial.oplog_vv();
-        trial
-            .import(bytes)
-            .map_err(|_| LibraryListError::Malformed)?;
+        if let Err(error) = trial.import(bytes) {
+            if !cannot_merge_onto_history(&error) {
+                return Err(LibraryListError::Malformed);
+            }
+            // Loro 1.21 refuses state-only bytes whose history does not attach to this replica's;
+            // 1.20 took them and parked the change as pending (`tqjr` L2): the same answer.
+            if writes_newer_format(&alone, &VersionVector::default()) {
+                return Err(LibraryListError::FormatTooNew);
+            }
+            return Ok(Merged {
+                pending: true,
+                seen: false,
+            });
+        }
         if writes_newer_format(&alone, &VersionVector::default())
             || writes_newer_format(&trial, &before)
         {
