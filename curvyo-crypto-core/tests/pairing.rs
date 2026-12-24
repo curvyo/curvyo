@@ -7,8 +7,8 @@
 mod support;
 
 use curvyo_crypto_core::{
-    CryptoError, DocumentId, PAIR_SLOTS, PairChannel, PairCode, PairMessage, PairRole, PairSecret,
-    PairStart,
+    CryptoError, DocumentId, PAIR_SLOTS, PairChannel, PairCode, PairContext, PairMessage, PairRole,
+    PairSecret, PairStart,
 };
 use proptest::prelude::*;
 use support::{device, golden};
@@ -307,4 +307,135 @@ proptest! {
         prop_assert_eq!(PairCode::parse(&shown).unwrap(), code);
         prop_assert_eq!(PairCode::parse(&shown.replace('-', "").to_lowercase()).unwrap(), code);
     }
+}
+
+/// `CPace` in `context` between a joiner and an opener with the same code.
+fn channels_in(joiner: PairContext, opener: PairContext) -> (PairChannel, PairChannel) {
+    let j = PairStart::in_context(
+        joiner,
+        PairRole::Joiner,
+        secret(1),
+        SERVER,
+        SID,
+        &[0x0b; 32],
+    )
+    .unwrap();
+    let o = PairStart::in_context(
+        opener,
+        PairRole::Opener,
+        secret(1),
+        SERVER,
+        SID,
+        &[0x0a; 32],
+    )
+    .unwrap();
+    let j_share = share_of(&j.share_message());
+    let o_share = share_of(&o.share_message());
+    (j.finish(&o_share).unwrap(), o.finish(&j_share).unwrap())
+}
+
+const GENESIS: [u8; 32] = [0x9e; 32];
+const SPKI: [u8; 32] = [0x5b; 32];
+
+/// `specs/yccg-cloud` criterion 67 (task D2c.1): in an enrolment the connector opens, the app
+/// joins; the connector's hello carries its TLS key hash, the app's welcome names the machine room
+/// and its genesis hash, sealed by the joiner; both see the same words.
+#[test]
+fn an_enrolment_carries_the_spki_hash_and_the_joiners_machine_welcome() {
+    let (mut app, mut connector) = channels_in(PairContext::Machine, PairContext::Machine);
+    let app_keys = device(2);
+    let k = device(7);
+    let hello = connector
+        .open_confirm(&app.confirm_message(&app_keys, "Marc's laptop").unwrap())
+        .unwrap();
+    assert_eq!(hello.lan_spki_sha256, None);
+    let hello = app
+        .open_confirm(
+            &connector
+                .confirm_message_with(&k, "Werkstatt", Some(SPKI))
+                .unwrap(),
+        )
+        .unwrap();
+    assert_eq!(hello.identity, k.identity());
+    assert_eq!(hello.label, "Werkstatt");
+    assert_eq!(hello.lan_spki_sha256, Some(SPKI));
+    assert_eq!(
+        app.check_words(&app_keys.identity()).unwrap(),
+        connector.check_words(&k.identity()).unwrap()
+    );
+    assert!(
+        connector.welcome_message(ROOM).is_err(),
+        "the opener sends no welcome in an enrolment"
+    );
+    let welcome = app.machine_welcome_message(ROOM, GENESIS).unwrap();
+    assert_eq!(
+        connector.open_machine_welcome(&welcome).unwrap(),
+        (ROOM, GENESIS)
+    );
+    assert!(app.machine_welcome_message(ROOM, GENESIS).is_err(), "once");
+    assert!(app.open_welcome(&welcome).is_err());
+}
+
+/// Criterion 67 b (ADR 0070): the context is bound into `CPace`, so a device code never completes
+/// an enrolment and an enrolment code never pairs a device: the confirmation fails at once.
+#[test]
+fn a_device_code_never_completes_an_enrolment() {
+    for (joiner, opener) in [
+        (PairContext::Device, PairContext::Machine),
+        (PairContext::Machine, PairContext::Device),
+    ] {
+        let (mut app, mut connector) = channels_in(joiner, opener);
+        assert_eq!(
+            connector.open_confirm(&app.confirm_message(&device(2), "Laptop").unwrap()),
+            Err(CryptoError::Unauthentic),
+            "{joiner:?} against {opener:?}"
+        );
+    }
+}
+
+/// A device pairing's hello carries no SPKI hash, and an enrolment welcome sealed by the opener
+/// (a reflection) or changed in transit does not open.
+#[test]
+fn an_enrolment_welcome_is_the_joiners_and_whole() {
+    let (mut joiner, _) = channels_in(PairContext::Device, PairContext::Device);
+    assert_eq!(
+        joiner.confirm_message_with(&device(2), "Laptop", Some(SPKI)),
+        Err(CryptoError::Malformed)
+    );
+    let (mut app, mut connector) = channels_in(PairContext::Machine, PairContext::Machine);
+    connector
+        .open_confirm(&app.confirm_message(&device(2), "Laptop").unwrap())
+        .unwrap();
+    app.open_confirm(&connector.confirm_message(&device(7), "K").unwrap())
+        .unwrap();
+    let PairMessage::Welcome { mut sealed } = app.machine_welcome_message(ROOM, GENESIS).unwrap()
+    else {
+        unreachable!()
+    };
+    sealed[3] ^= 1;
+    assert_eq!(
+        connector.open_machine_welcome(&PairMessage::Welcome { sealed }),
+        Err(CryptoError::Unauthentic)
+    );
+}
+
+/// The golden enrolment messages: the connector's hello with its SPKI hash and the app's machine
+/// welcome, from fixed entropy and keys.
+#[test]
+fn golden_enrolment_messages_are_stable() {
+    let (mut app, mut connector) = channels_in(PairContext::Machine, PairContext::Machine);
+    connector
+        .open_confirm(&app.confirm_message(&device(2), "Laptop").unwrap())
+        .unwrap();
+    let hello = connector
+        .confirm_message_with(&device(7), "Werkstatt", Some(SPKI))
+        .unwrap();
+    app.open_confirm(&hello).unwrap();
+    golden("enrol_confirm_connector_v1.bin", &hello.to_bytes());
+    golden(
+        "enrol_machine_welcome_v1.bin",
+        &app.machine_welcome_message(ROOM, GENESIS)
+            .unwrap()
+            .to_bytes(),
+    );
 }

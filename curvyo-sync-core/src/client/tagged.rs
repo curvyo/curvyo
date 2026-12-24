@@ -11,7 +11,7 @@ use curvyo_crypto_core::EnvelopeKind;
 
 use super::streams::StreamBook;
 use super::{ClientSession, SessionError, SessionEvent, State};
-use crate::frame::{ClientFrame, PROTOCOL_VERSION, RecordKind, StreamTag};
+use crate::frame::{ClientFrame, PROTOCOL_TAGS, RecordKind, StreamTag};
 use crate::stream_tag::stream_tag;
 use crate::workspace_stream::{
     StreamEntry, decode_inner_record, encode_snapshot_stream, split_snapshot,
@@ -47,7 +47,7 @@ impl ClientSession {
     /// [`SessionEvent::StreamSnapshotDue`] for one stream (ADR 17n3 notes 2026-12-22).
     #[must_use]
     pub fn tags_streams(&self) -> bool {
-        self.workspace_snapshot.is_some() && self.protocol >= PROTOCOL_VERSION
+        self.workspace_snapshot.is_some() && self.protocol >= PROTOCOL_TAGS
     }
 
     /// Whether the room is known to hold tagged data (criterion 41 d: converted, or made by a

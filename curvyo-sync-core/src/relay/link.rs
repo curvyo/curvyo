@@ -7,7 +7,9 @@ use curvyo_crypto_core::verify;
 use super::gate::{Owner, RoomLink};
 use super::quota::Allowance;
 use super::{Relay, RelayOutput, RoomLog, Stage, StoreOp};
-use crate::frame::{ConnectionId, LinkKind, LinkOutcome, RefusalReason, RelayFrame, RoomId};
+use crate::frame::{
+    ConnectionId, LinkKind, LinkOutcome, PROTOCOL_MACHINE, RefusalReason, RelayFrame, RoomId,
+};
 
 const LINK_TAG: &[u8] = b"curvyo-link-v1";
 
@@ -15,12 +17,8 @@ const LINK_TAG: &[u8] = b"curvyo-link-v1";
 /// nonce [32]`, the nonce being the `Challenge` nonce of the connection the frame is sent on and
 /// the account the connection's ticket account. It binds the consent to one account and one
 /// connection.
-pub(crate) fn link_message(
-    room: RoomId,
-    account: [u8; 16],
-    kind: LinkKind,
-    nonce: &[u8; 32],
-) -> Vec<u8> {
+#[must_use]
+pub fn link_message(room: RoomId, account: [u8; 16], kind: LinkKind, nonce: &[u8; 32]) -> Vec<u8> {
     let mut message = Vec::with_capacity(LINK_TAG.len() + 16 + 16 + 1 + 32);
     message.extend_from_slice(LINK_TAG);
     message.extend_from_slice(&room.0);
@@ -44,6 +42,10 @@ impl Relay {
     ) -> Result<Option<Stage>, RefusalReason> {
         let (kind, signature) = request;
         if !self.is_protocol_4(connection) {
+            return Err(RefusalReason::Protocol);
+        }
+        // `machine` is a kind of protocol 6 (yccg-cloud adrs.md §d.2.1).
+        if kind == LinkKind::Machine && self.protocol_of(connection) < PROTOCOL_MACHINE {
             return Err(RefusalReason::Protocol);
         }
         let owner = *self
@@ -73,6 +75,9 @@ impl Relay {
             connection,
             frame: RelayFrame::LinkDone { outcome },
         });
+        if changed {
+            self.machine_linked(room, out);
+        }
         Ok(None)
     }
 
@@ -81,6 +86,9 @@ impl Relay {
     /// `linked-account`; a `group` link never goes back to `room`; an unchanged link is `done`
     /// without a write. A room of the owner's old cloud space stays old: `Link{group}` is
     /// `linked-account` (the account has moved on), `Link{room}` `done` without a write.
+    /// `Link{machine}` (yccg-cloud adrs.md §d.2.1) links an unlinked room or turns the owner's
+    /// `room` link into `machine`; a group, an old link or another account's room is
+    /// `linked-room`. A machine link never goes back to `room` and never becomes a group.
     fn link_room(
         &mut self,
         connection: ConnectionId,
@@ -92,10 +100,18 @@ impl Relay {
         if existing.is_some_and(|link| link.owner != owner) {
             return (LinkOutcome::LinkedRoom, false);
         }
+        let machine_misfit = match kind {
+            LinkKind::Machine => existing.is_some_and(|link| link.group || link.old),
+            LinkKind::Group => existing.is_some_and(|link| link.machine),
+            LinkKind::Room => false,
+        };
+        if machine_misfit {
+            return (LinkOutcome::LinkedRoom, false);
+        }
         if existing.is_some_and(|link| link.old) {
             let outcome = match kind {
                 LinkKind::Group => LinkOutcome::LinkedAccount,
-                LinkKind::Room => LinkOutcome::Done,
+                LinkKind::Room | LinkKind::Machine => LinkOutcome::Done,
             };
             return (outcome, false);
         }
@@ -107,9 +123,11 @@ impl Relay {
         if group && other_group {
             return (LinkOutcome::LinkedAccount, false);
         }
+        let machine = kind == LinkKind::Machine || existing.is_some_and(|link| link.machine);
         let wanted = RoomLink {
             owner,
             group,
+            machine,
             old: false,
         };
         if existing == Some(wanted) {
@@ -123,8 +141,8 @@ impl Relay {
 
     /// The write of [`StoreOp::Links`] failed: the change goes back. The requester of a `Link` is
     /// told `LinkDone{store}` (nothing changed); the creator of a room is closed, its `Welcome`
-    /// dropped with the write, and reconnects at once. The shell drops the outputs that followed
-    /// the failed write.
+    /// dropped with the write, and reconnects at once; the connections a machine link gave an
+    /// owner lose it again. The shell drops the outputs that followed the failed write.
     pub fn links_failed(&mut self) -> Vec<RelayOutput> {
         let mut out = Vec::new();
         let Some(undo) = self.access.take_linking() else {
@@ -134,6 +152,9 @@ impl Relay {
             Some(link) => self.access.links.insert(undo.room, link),
             None => self.access.links.remove(&undo.room),
         };
+        for given in &undo.owners_given {
+            self.access.owners.remove(given);
+        }
         self.access.owners_stale = true;
         let connection = undo.connection;
         if !self.connections.contains_key(&connection) {

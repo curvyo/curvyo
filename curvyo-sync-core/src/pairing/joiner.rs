@@ -3,7 +3,8 @@
 //! words and waits for the opener's Pair, which names the group room.
 
 use curvyo_crypto_core::{
-    IdentityKeys, PairChannel, PairCode, PairMessage, PairRole, PairSecret, PairStart,
+    DocumentId, IdentityKeys, PairChannel, PairCode, PairContext, PairMessage, PairRole,
+    PairSecret, PairStart,
 };
 
 use super::{
@@ -33,8 +34,12 @@ enum Stage {
     Ended,
 }
 
-/// The joiner's state machine.
+/// The joiner's state machine: a device that joins a group, or an app that enrols a connector
+/// ([`PairJoiner::machine`]).
 pub struct PairJoiner {
+    context: PairContext,
+    /// In an enrolment, the connector's TLS key hash its hello carried.
+    peer_lan_spki: Option<[u8; 32]>,
     server: String,
     slot: u16,
     secret: PairSecret,
@@ -58,11 +63,40 @@ impl PairJoiner {
         label: &str,
         entropy: [u8; 32],
     ) -> Result<Self, PairingError> {
+        Self::in_context(PairContext::Device, server, code, identity, label, entropy)
+    }
+
+    /// The app's side of a connector's enrolment (`specs/yccg-cloud` adrs.md §d.2.4): it joins
+    /// the connector's code, shows the words and the connector's fingerprint, and after the
+    /// maker's Pair founds the machine room and calls [`Self::enrol`].
+    ///
+    /// # Errors
+    /// As [`Self::new`].
+    pub fn machine(
+        server: &str,
+        code: &str,
+        identity: IdentityKeys,
+        label: &str,
+        entropy: [u8; 32],
+    ) -> Result<Self, PairingError> {
+        Self::in_context(PairContext::Machine, server, code, identity, label, entropy)
+    }
+
+    fn in_context(
+        context: PairContext,
+        server: &str,
+        code: &str,
+        identity: IdentityKeys,
+        label: &str,
+        entropy: [u8; 32],
+    ) -> Result<Self, PairingError> {
         let server = normalize_server_address(server).ok_or(PairingError::ServerAddress)?;
         check_encrypted(&server)?;
         check_label(label)?;
         let code = PairCode::parse(code)?;
         Ok(Self {
+            context,
+            peer_lan_spki: None,
             server,
             slot: code.slot(),
             secret: code.secret(),
@@ -84,6 +118,53 @@ impl PairJoiner {
         self.stage = Stage::Joining;
         let mut out = Vec::new();
         send_frame(&ClientFrame::PairJoin { slot: self.slot }, &mut out);
+        Ok(out)
+    }
+
+    /// In an enrolment, the SHA-256 of the connector's TLS SPKI its hello carried, once the
+    /// comparison is shown; `None` when it does not listen on the local network.
+    #[must_use]
+    pub fn peer_lan_spki(&self) -> Option<[u8; 32]> {
+        self.peer_lan_spki
+    }
+
+    /// The maker pressed Pair in an enrolment and the app founded `room` with the genesis entry
+    /// `genesis_hash`, added the connector and waited for the relay: the machine welcome goes to
+    /// the connector and the enrolment ends here (criterion 67).
+    ///
+    /// # Errors
+    /// `NotNow` before the comparison or in a device pairing; `Crypto` if sealing fails.
+    pub fn enrol(
+        &mut self,
+        room: DocumentId,
+        genesis_hash: [u8; 32],
+    ) -> Result<Vec<PairOutput>, PairingError> {
+        if !matches!(self.stage, Stage::Waiting { .. }) || self.context != PairContext::Machine {
+            return Err(PairingError::NotNow);
+        }
+        let Stage::Waiting {
+            mut channel,
+            peer,
+            label,
+        } = std::mem::replace(&mut self.stage, Stage::Ended)
+        else {
+            return Err(PairingError::NotNow);
+        };
+        let welcome = channel.machine_welcome_message(room, genesis_hash)?;
+        let mut out = Vec::new();
+        send_message(&welcome, &mut out);
+        send_frame(
+            &ClientFrame::PairClose {
+                reason: PairCloseReason::Done,
+            },
+            &mut out,
+        );
+        out.push(PairOutput::Close);
+        out.push(PairOutput::Event(PairEvent::Paired {
+            peer,
+            label,
+            group_room: room,
+        }));
         Ok(out)
     }
 
@@ -131,7 +212,8 @@ impl PairJoiner {
     }
 
     fn joined(&mut self, sid: [u8; 16]) -> Vec<PairOutput> {
-        match PairStart::new(
+        match PairStart::in_context(
+            self.context,
             PairRole::Joiner,
             self.secret,
             &self.server,
@@ -160,6 +242,7 @@ impl PairJoiner {
                 let Ok(hello) = channel.open_confirm(&confirm) else {
                     return self.fail(Some(PairCloseReason::Cancelled), PairFailure::Unauthentic);
                 };
+                self.peer_lan_spki = hello.lan_spki_sha256;
                 let Ok(indices) = channel.check_words(&self.identity.identity()) else {
                     return self.fail(Some(PairCloseReason::Cancelled), PairFailure::Protocol);
                 };
@@ -182,7 +265,7 @@ impl PairJoiner {
                     label,
                 },
                 welcome @ PairMessage::Welcome { .. },
-            ) => match channel.open_welcome(&welcome) {
+            ) if self.context == PairContext::Device => match channel.open_welcome(&welcome) {
                 Ok(group_room) => vec![
                     PairOutput::Close,
                     PairOutput::Event(PairEvent::Paired {

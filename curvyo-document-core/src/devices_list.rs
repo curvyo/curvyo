@@ -11,7 +11,8 @@
 //! same holds for `left` (ADR 0041 decision 3, optional, `false` when absent): the maker left the
 //! workspace; written with `on: false`, so a build that does not know it reads a switch-off.
 //! The map `summaries` (`specs/yccg-cloud` c1) is described in `devices_list_summaries`; the map
-//! `recent` and the root registers `recent_cleared` and `recent_on` (c3) in `devices_list_recent`.
+//! `recent` and the root registers `recent_cleared` and `recent_on` (c3) in `devices_list_recent`;
+//! the map `machines` (d2c) in `devices_list_machines`.
 //! The recovery member's optional fields (ADR zway decision 4) are described in
 //! `devices_list_fields`; a build that predates them shows that row as a device named
 //! "Recovery code" and drops them if it renames it (no build offers that rename).

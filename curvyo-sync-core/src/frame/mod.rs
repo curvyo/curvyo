@@ -3,22 +3,37 @@
 //! of the message.
 
 mod codec;
+mod codec_channel;
 mod codec_client;
 mod codec_relay;
 mod reasons;
 
 use curvyo_crypto_core::{BackupId, DocumentId, MemberId};
 
-pub use reasons::{LinkKind, LinkOutcome, NackReason, PairCloseReason, RefusalReason};
+pub use codec_channel::OWNER_NAME_MAX;
+pub use reasons::{
+    ChannelReason, LinkKind, LinkOutcome, NackReason, PairCloseReason, RefusalReason,
+};
 
 /// The protocol version a client names in its `Hello`: 2 adds `SnapshotPart` (ADR 0037 decision
 /// 7), 3 the pairing frames (ADR 0040 decision 3), 4 `Nack`, `Usage`, the refusal `Rate`,
 /// `DeleteRoom` with the refusal `Deleted`, the tickets and links ([`PROTOCOL_CLOUD`]), 5 the stream
-/// tags (ADR 17n3 and ADR 0031 notes 2026-12-22: `TaggedPush`, `TaggedSnapshotPart`, `Fetch`,
-/// `BlobPut`, `BlobGet`, `TaggedRecord`, `Blob`, `BlobStored`; no frame of 1 to 4 changes). The
-/// relay still admits clients of protocols 1 to 4 in untagged rooms and sends each nothing of a
-/// later protocol.
-pub const PROTOCOL_VERSION: u16 = 5;
+/// tags ([`PROTOCOL_TAGS`]), 6 the connector channels ([`PROTOCOL_MACHINE`]; yccg-cloud adrs.md
+/// §d.2.1: `ChannelOpen`, `ChannelMsg`, `ChannelClose`, `Serving`, `ChannelIncoming`,
+/// `ChannelData`, `ChannelEnded`, `Owner`, the link kind `machine`; no frame of 1 to 5 changes).
+/// The newest protocol the relay speaks; it still admits clients of protocols 1 to 5 wherever
+/// they could go before and sends each nothing of a later protocol.
+pub const PROTOCOL_VERSION: u16 = 6;
+/// The protocol of the stream tags (ADR 17n3 and ADR 0031 notes 2026-12-22: `TaggedPush`,
+/// `TaggedSnapshotPart`, `Fetch`, `BlobPut`, `BlobGet`, `TaggedRecord`, `Blob`, `BlobStored`); a
+/// tagged room admits it and later ones. The document session names it in its `Hello`.
+pub const PROTOCOL_TAGS: u16 = 5;
+/// The protocol of the connector channels and machine rooms (yccg-cloud adrs.md §d.2.1): a
+/// machine room admits it and later ones, only after a valid proof.
+pub const PROTOCOL_MACHINE: u16 = 6;
+/// The longest handshake or message body one channel frame carries; a longer one ends that
+/// channel `too-large` (the Noise message limit).
+pub const CHANNEL_BODY_MAX: usize = 65_535;
 /// The protocol of the cloud's first frames (`Nack`, `Usage`, `DeleteRoom`, `Ticket`, `Link`,
 /// `BackupLink`, the refusals from `Rate` on): a connection of an older one reads none of them.
 pub const PROTOCOL_CLOUD: u16 = 4;
@@ -275,6 +290,32 @@ pub enum ClientFrame {
         /// The tags.
         tags: Vec<StreamTag>,
     },
+    /// Opens a channel to the newest admitted connection of `target` in this room (protocol 6).
+    ChannelOpen {
+        /// This connection's number for the channel.
+        channel: u32,
+        /// The member the channel goes to.
+        target: MemberId,
+        /// The first Noise message, 1 or more bytes.
+        handshake: Vec<u8>,
+    },
+    /// A Noise message on an open channel (protocol 6), 1 or more bytes.
+    ChannelMsg {
+        /// This connection's number for the channel.
+        channel: u32,
+        /// The message.
+        bytes: Vec<u8>,
+    },
+    /// Ends a channel (protocol 6); the other side gets `ChannelEnded{closed}`.
+    ChannelClose {
+        /// This connection's number for the channel.
+        channel: u32,
+        /// Why.
+        reason: ChannelReason,
+    },
+    /// Marks this connection as its room's connector, in memory only (protocol 6): sent once,
+    /// right after `Welcome`.
+    Serving,
 }
 
 /// A frame the relay sends to a client.
@@ -417,6 +458,35 @@ pub enum RelayFrame {
     BlobStored {
         /// The put's client id.
         client_id: u64,
+    },
+    /// Another member opened a channel to this connection (protocol 6).
+    ChannelIncoming {
+        /// This connection's number for the channel, from the relay's counter.
+        channel: u32,
+        /// The opener's member id.
+        from: MemberId,
+        /// The opener's first Noise message.
+        handshake: Vec<u8>,
+    },
+    /// A Noise message on an open channel (protocol 6).
+    ChannelData {
+        /// This connection's number for the channel.
+        channel: u32,
+        /// The message.
+        bytes: Vec<u8>,
+    },
+    /// A channel ended (protocol 6).
+    ChannelEnded {
+        /// This connection's number for the channel.
+        channel: u32,
+        /// Why.
+        reason: ChannelReason,
+    },
+    /// The display name of the account a machine-linked room belongs to (protocol 6), at most
+    /// 255 bytes of UTF-8; empty when the cloud has no login.
+    Owner {
+        /// The name.
+        name: String,
     },
 }
 

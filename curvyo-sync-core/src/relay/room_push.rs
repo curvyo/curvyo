@@ -6,7 +6,7 @@ use super::bodies::{StoredRecord, StreamTag};
 use super::room::RoomLog;
 use super::{RelayOutput, StoreOp};
 use crate::frame::{
-    ConnectionId, NackReason, PROTOCOL_VERSION, RecordKind, RefusalReason, RelayFrame,
+    ConnectionId, NackReason, PROTOCOL_TAGS, RecordKind, RefusalReason, RelayFrame,
 };
 
 impl RoomLog {
@@ -31,7 +31,7 @@ impl RoomLog {
         let speaks_tags = self
             .views
             .get(&connection)
-            .is_some_and(|view| view.protocol >= PROTOCOL_VERSION);
+            .is_some_and(|view| view.protocol >= PROTOCOL_TAGS);
         if tag == StreamTag::default() && speaks_tags && self.is_tagged() {
             out.push(RelayOutput::Send {
                 connection,

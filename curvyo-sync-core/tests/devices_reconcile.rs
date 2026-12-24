@@ -254,6 +254,7 @@ impl Dev {
             .map(|keyring| WorkspaceInput {
                 on: self.switch.on,
                 keyring,
+                machine: false,
             })
             .collect();
         let left = if self.switch.left {

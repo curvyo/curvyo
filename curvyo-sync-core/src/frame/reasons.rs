@@ -47,6 +47,9 @@ pub enum LinkKind {
     Group,
     /// The room is one the account's storage pays for.
     Room,
+    /// The room is a connector's machine room the account owns (protocol 6, yccg-cloud adrs.md
+    /// §d.2.1): its proven members are admitted acting for the owner.
+    Machine,
 }
 
 /// How the relay answered a `Link`; none ends the session (a refusal would, and a bookkeeping
@@ -93,4 +96,55 @@ pub enum PairCloseReason {
     Done,
     /// The other side's connection ended (relay only).
     Gone,
+}
+
+/// Why a connector channel ended (protocol 6, yccg-cloud adrs.md §d.2.1): one byte, the same
+/// enum in `ChannelClose` (client to relay) and `ChannelEnded` (relay to client).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ChannelReason {
+    /// The other end closed it (a `ChannelClose` of any reason reaches the other side so).
+    Closed,
+    /// The target is not a member of the room or has no admitted connection: one answer for both.
+    Offline,
+    /// The other end's connection ended.
+    Gone,
+    /// The channel is over its message rate, or the other side's outbox is full.
+    Rate,
+    /// The connection holds its most channels or opened too many this minute.
+    Limit,
+    /// A channel body is over 65,535 bytes.
+    TooLarge,
+    /// A frame for a number that is not open, a number already open, or a failed channel.
+    Protocol,
+}
+
+impl ChannelReason {
+    /// The wire byte.
+    #[must_use]
+    pub fn to_byte(self) -> u8 {
+        match self {
+            Self::Closed => 0,
+            Self::Offline => 1,
+            Self::Gone => 2,
+            Self::Rate => 3,
+            Self::Limit => 4,
+            Self::TooLarge => 5,
+            Self::Protocol => 6,
+        }
+    }
+
+    /// The reason of a wire byte; `None` for an unknown one.
+    #[must_use]
+    pub fn from_byte(byte: u8) -> Option<Self> {
+        Some(match byte {
+            0 => Self::Closed,
+            1 => Self::Offline,
+            2 => Self::Gone,
+            3 => Self::Rate,
+            4 => Self::Limit,
+            5 => Self::TooLarge,
+            6 => Self::Protocol,
+            _ => return None,
+        })
+    }
 }

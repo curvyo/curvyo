@@ -369,6 +369,12 @@ impl ClientSession {
     /// whole, each covering its own cursor (ADR 17n3 note 2026-12-22, a removal in a tagged room).
     fn rotated(&mut self) {
         self.event(SessionEvent::KeyringChanged);
+        self.snapshot_everything();
+    }
+
+    /// Asks the app for a whole snapshot at the cursor, or in subset mode for one per stream held
+    /// whole, each at its own cursor.
+    pub(super) fn snapshot_everything(&mut self) {
         if !self.may_snapshot_whole() {
             let whole = self.subset_whole_tags();
             for (stream, covers_seq) in self.tagged.book.held(|tag| whole.contains(tag)) {

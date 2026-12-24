@@ -35,6 +35,10 @@ pub(in crate::frame) mod tag {
     pub(in crate::frame) const FETCH: u8 = 0x18;
     pub(in crate::frame) const BLOB_PUT: u8 = 0x19;
     pub(in crate::frame) const BLOB_GET: u8 = 0x1a;
+    pub(in crate::frame) const CHANNEL_OPEN: u8 = 0x1b;
+    pub(in crate::frame) const CHANNEL_MSG: u8 = 0x1c;
+    pub(in crate::frame) const CHANNEL_CLOSE: u8 = 0x1d;
+    pub(in crate::frame) const SERVING: u8 = 0x1e;
     pub(in crate::frame) const CHALLENGE: u8 = 0x81;
     pub(in crate::frame) const WELCOME: u8 = 0x82;
     pub(in crate::frame) const RELAY_KEYRING: u8 = 0x83;
@@ -57,6 +61,10 @@ pub(in crate::frame) mod tag {
     pub(in crate::frame) const TAGGED_RECORD: u8 = 0x94;
     pub(in crate::frame) const BLOB: u8 = 0x95;
     pub(in crate::frame) const BLOB_STORED: u8 = 0x96;
+    pub(in crate::frame) const CHANNEL_INCOMING: u8 = 0x97;
+    pub(in crate::frame) const CHANNEL_DATA: u8 = 0x98;
+    pub(in crate::frame) const CHANNEL_ENDED: u8 = 0x99;
+    pub(in crate::frame) const OWNER: u8 = 0x9a;
 }
 
 impl RecordKind {
@@ -163,6 +171,7 @@ impl LinkKind {
         match self {
             Self::Group => 1,
             Self::Room => 2,
+            Self::Machine => 3,
         }
     }
 
@@ -170,6 +179,7 @@ impl LinkKind {
         match tag {
             1 => Ok(Self::Group),
             2 => Ok(Self::Room),
+            3 => Ok(Self::Machine),
             _ => Err(FrameError::Malformed),
         }
     }
@@ -300,6 +310,13 @@ impl<'a> Reader<'a> {
         let rest = self.bytes.to_vec();
         self.bytes = &[];
         Ok(rest)
+    }
+
+    /// The trailing bytes field, empty or not.
+    pub(in crate::frame) fn rest(&mut self) -> Vec<u8> {
+        let rest = self.bytes.to_vec();
+        self.bytes = &[];
+        rest
     }
 
     pub(in crate::frame) fn finish(self) -> Result<(), FrameError> {

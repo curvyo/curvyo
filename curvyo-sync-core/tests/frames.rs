@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use curvyo_crypto_core::{BackupId, MemberId};
 use curvyo_sync_core::{
     ClientFrame, ConnectionId, FrameError, LinkKind, LinkOutcome, MAX_MESSAGE_LEN, NackReason,
-    OLDEST_PROTOCOL_VERSION, PROTOCOL_VERSION, PairCloseReason, RecordKind, RefusalReason,
-    RelayFrame, RoomId, TicketBytes,
+    OLDEST_PROTOCOL_VERSION, PROTOCOL_TAGS, PairCloseReason, RecordKind, RefusalReason, RelayFrame,
+    RoomId, TicketBytes,
 };
 
 fn client_frames() -> Vec<ClientFrame> {
@@ -414,7 +414,7 @@ fn malformed_pairing_frames_are_refused() {
 /// `CURVYO_UPDATE_GOLDEN=1`. Protocols 1 to 3 are still admitted.
 #[test]
 fn protocol_4_frames_match_their_golden_bytes() {
-    assert_eq!(PROTOCOL_VERSION, 5);
+    assert_eq!(PROTOCOL_TAGS, 5);
     assert_eq!(OLDEST_PROTOCOL_VERSION, 1);
     let relay = [
         RelayFrame::Nack {
@@ -464,7 +464,7 @@ fn protocol_4_frames_match_their_golden_bytes() {
 /// with `CURVYO_UPDATE_GOLDEN=1`. A frame of protocol 4, kept by 5.
 #[test]
 fn quota_frames_match_their_golden_bytes() {
-    assert_eq!(PROTOCOL_VERSION, 5);
+    assert_eq!(PROTOCOL_TAGS, 5);
     let relay = [
         RelayFrame::Nack {
             client_id: 7,
@@ -517,7 +517,7 @@ fn quota_frames_match_their_golden_bytes() {
 /// `frames_v4_delete.bin`; regenerate with `CURVYO_UPDATE_GOLDEN=1`. A frame of protocol 4, kept by 5.
 #[test]
 fn delete_room_frames_match_their_golden_bytes() {
-    assert_eq!(PROTOCOL_VERSION, 5);
+    assert_eq!(PROTOCOL_TAGS, 5);
     let client = ClientFrame::DeleteRoom {
         signature: [0x5a; 64],
     };
@@ -559,7 +559,7 @@ fn delete_room_frames_match_their_golden_bytes() {
 #[test]
 #[allow(clippy::too_many_lines)] // one golden file for six frame kinds
 fn account_frames_match_their_golden_bytes() {
-    assert_eq!(PROTOCOL_VERSION, 5);
+    assert_eq!(PROTOCOL_TAGS, 5);
     let ticket_bytes: [u8; 32] = std::array::from_fn(|i| u8::try_from(i).unwrap());
     let signature: [u8; 64] = std::array::from_fn(|i| 0x40 + u8::try_from(i).unwrap());
     let ticket = ClientFrame::Ticket {

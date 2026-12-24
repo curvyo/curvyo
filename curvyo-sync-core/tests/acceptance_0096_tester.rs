@@ -935,7 +935,11 @@ fn removes(plan: &Plan) -> Vec<MemberId> {
 }
 
 fn ws_input(ws: &Keyring, on: bool) -> WorkspaceInput<'_> {
-    WorkspaceInput { on, keyring: ws }
+    WorkspaceInput {
+        on,
+        keyring: ws,
+        machine: false,
+    }
 }
 
 /// Criteria 9 and 16: switching on admits every group device with the admin's role; once

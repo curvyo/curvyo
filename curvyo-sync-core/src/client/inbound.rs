@@ -4,9 +4,7 @@ use curvyo_crypto_core::EnvelopeKind;
 use curvyo_crypto_core::keyring::Entry;
 
 use super::{ClientSession, FirstRecord, SessionEvent, Start, State};
-use crate::frame::{
-    ClientFrame, ConnectionId, PROTOCOL_VERSION, RecordKind, RelayFrame, StreamTag,
-};
+use crate::frame::{ClientFrame, ConnectionId, PROTOCOL_TAGS, RecordKind, RelayFrame, StreamTag};
 use crate::relay::relay_proof_message;
 use crate::time::Millis;
 
@@ -56,7 +54,7 @@ impl ClientSession {
                 envelope,
             } => {
                 // Only a connection of protocol 5 is sent one; the room holds tagged data.
-                if self.protocol >= PROTOCOL_VERSION {
+                if self.protocol >= PROTOCOL_TAGS {
                     self.tagged.known = true;
                     self.queue_record(tag, seq, kind, envelope);
                 }
@@ -77,13 +75,18 @@ impl ClientSession {
             RelayFrame::LinkDone { outcome } => self.on_link_done(outcome),
             RelayFrame::Grace { end } => self.event(SessionEvent::Grace { end }),
             // Pairing and backup frames belong to their own connections, never to a room
-            // session.
+            // session; channel frames to a machine room's member session (stage d2b and d3): a
+            // document session opens no channel and reads none.
             RelayFrame::PairSlot { .. }
             | RelayFrame::PairJoined { .. }
             | RelayFrame::PairMsg { .. }
             | RelayFrame::PairClose { .. }
             | RelayFrame::BackupRecord { .. }
-            | RelayFrame::BackupDone => {}
+            | RelayFrame::BackupDone
+            | RelayFrame::ChannelIncoming { .. }
+            | RelayFrame::ChannelData { .. }
+            | RelayFrame::ChannelEnded { .. }
+            | RelayFrame::Owner { .. } => {}
             RelayFrame::Blob { tag, envelope } => self.on_blob(tag, envelope.as_deref()),
             RelayFrame::BlobStored { client_id } => self.on_blob_stored(client_id),
         }
@@ -142,19 +145,22 @@ impl ClientSession {
         // A protocol 5 catch-up sent every record up to the welcome's head that no snapshot it
         // sent covers (ADR 17n3 note 2026-12-22): the cursor reaches the head only now. A subset
         // session received only some streams: its room cursor never moves (review 1 of c2, C).
-        if self.protocol >= PROTOCOL_VERSION && self.pending.is_empty() && !self.is_subset() {
+        if self.protocol >= PROTOCOL_TAGS && self.pending.is_empty() && !self.is_subset() {
             self.delivered = self.delivered.max(self.welcome_head);
         }
         self.state = State::Joined { caught_up: true };
         self.subset_caught_up();
         self.on_caught_up(now);
+        self.snapshot_after_restore();
     }
 
     fn on_welcome(&mut self, head_seq: u64, snapshot_seq: u64, now: Millis) {
         self.state = State::Joined { caught_up: false };
         self.retried_from = None;
         self.welcomed();
-        self.head_seq = self.head_seq.max(head_seq);
+        if !self.welcome_below_cursor(head_seq) {
+            self.head_seq = self.head_seq.max(head_seq);
+        }
         self.welcome_head = head_seq;
         if let Start::Join { .. } = self.start {
             self.start = Start::Member;

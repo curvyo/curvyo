@@ -53,6 +53,7 @@ impl Relay {
             out.push(RelayOutput::Close { connection });
             out.extend(self.disconnect(connection));
         }
+        self.flush_channels(&mut out);
         out
     }
 

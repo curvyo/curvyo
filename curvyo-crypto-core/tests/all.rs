@@ -25,6 +25,8 @@ mod keyring_forks;
 mod keyring_join;
 #[path = "keyring_lifecycle.rs"]
 mod keyring_lifecycle;
+#[path = "noise_channel.rs"]
+mod noise_channel;
 #[path = "pairing.rs"]
 mod pairing;
 #[path = "recovery_code.rs"]

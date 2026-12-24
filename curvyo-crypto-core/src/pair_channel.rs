@@ -4,14 +4,23 @@
 //! Pairing messages v1, each `version u8 = 1 ‖ kind u8 ‖ body`:
 //! - kind 1 `Share`: the sender's `CPace` share (32 bytes);
 //! - kind 2 `Confirm`: the sender's confirmation tag (32 bytes) ‖ sealed hello;
-//! - kind 3 `Welcome`: sealed group room id (opener only).
+//! - kind 3 `Welcome`: sealed group room id (opener only); in a machine enrolment the sealed
+//!   machine room id and its genesis entry hash, `room [16] ‖ genesis hash [32]` (joiner only).
 //!
 //! A sealed body is XChaCha20-Poly1305 under the sender's seal key with the nonce
-//! `kind ‖ sender role ‖ 22 zero bytes` and the associated data `version ‖ kind ‖
-//! "curvyo-pair-v1" ‖ sid ‖ sender role`. The keys are fresh per pairing and each kind is sealed
-//! at most once per sender, so a nonce is never reused. A hello is `identity (64) ‖ label length
-//! u8 ‖ label (UTF-8, 1 to 255 bytes) ‖ ed25519 signature (64)` over `"curvyo-pair-v1 sig" ‖
-//! sender role ‖ sid ‖ transcript ‖ identity ‖ label`.
+//! `kind ‖ sender role ‖ 22 zero bytes` and the associated data `version ‖ kind ‖ context ‖ sid ‖
+//! sender role`. The keys are fresh per pairing and each kind is sealed at most once per sender,
+//! so a nonce is never reused. A hello is `identity (64) ‖ label length u8 ‖ label (UTF-8, 1 to
+//! 255 bytes) ‖ ed25519 signature (64)` over `context ‖ " sig" ‖ sender role ‖ sid ‖ transcript ‖
+//! identity ‖ label`; in a machine enrolment `label` is followed, in the hello and in the signed
+//! bytes, by `spki flag u8 (0 or 1) ‖ the SHA-256 of the connector's TLS SPKI (32, only with the
+//! flag 1)`.
+//!
+//! The context ([`PairContext`]) is `curvyo-pair-v1` for a device pairing and
+//! `curvyo-enrol-machine-v1` for a connector's enrolment (`specs/yccg-cloud` adrs.md §d.2.4): it
+//! is in the `CPace` channel id, every HKDF info, every seal's associated data and the hello's
+//! signed bytes, so a device code never completes an enrolment and an enrolment code never pairs a
+//! device.
 
 use hkdf::Hkdf;
 use sha2::Sha256;
@@ -24,8 +33,29 @@ use crate::pair_code::PairSecret;
 use crate::pake::{CpaceParty, lv_cat, transcript_ir};
 use crate::{CryptoError, DocumentId, aead};
 
-/// The context string that binds every pairing message to this protocol version.
-const CONTEXT: &[u8] = b"curvyo-pair-v1";
+/// The context string that binds every message of a device pairing to this protocol version.
+pub const PAIR_CONTEXT: &str = "curvyo-pair-v1";
+/// The context string that binds every message of a connector's enrolment (`specs/yccg-cloud`
+/// adrs.md §d.2.4).
+pub const ENROL_MACHINE_CONTEXT: &str = "curvyo-enrol-machine-v1";
+
+/// What a pairing pairs: a device with its group, or a connector with a new machine room.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PairContext {
+    /// A device joins the maker's device group (ADR 0040).
+    Device,
+    /// A connector is enrolled in a machine room the app founds (ADR 0070 option A).
+    Machine,
+}
+
+impl PairContext {
+    fn label(self) -> &'static [u8] {
+        match self {
+            Self::Device => PAIR_CONTEXT.as_bytes(),
+            Self::Machine => ENROL_MACHINE_CONTEXT.as_bytes(),
+        }
+    }
+}
 /// The format version of pairing messages.
 pub const PAIR_MESSAGE_VERSION: u8 = 1;
 
@@ -70,7 +100,8 @@ pub enum PairMessage {
         /// The sealed hello.
         sealed: Vec<u8>,
     },
-    /// The opener's sealed group room id.
+    /// The opener's sealed group room id, or in an enrolment the joiner's sealed machine room
+    /// and genesis hash.
     Welcome {
         /// The sealed room id.
         sealed: Vec<u8>,
@@ -141,19 +172,21 @@ pub struct PairHello {
     pub identity: Identity,
     /// The device name the peer chose.
     pub label: String,
+    /// In an enrolment, the SHA-256 of the connector's TLS SPKI when it listens on the local
+    /// network (`specs/yccg-cloud` adrs.md §d.7 A1); `None` otherwise and in a device pairing.
+    pub lan_spki_sha256: Option<[u8; 32]>,
 }
 
 /// The first step of a pairing: this side's `CPace` share.
 pub struct PairStart {
+    context: PairContext,
     role: PairRole,
     sid: [u8; 16],
     party: CpaceParty,
 }
 
 impl PairStart {
-    /// Starts `CPace` with the code's secret as password, the relay's `sid` and the channel
-    /// identifier `lv_cat("curvyo-pair-v1", server_url)`; the scalar comes from 32 passed-in
-    /// bytes.
+    /// Starts a device pairing's `CPace` ([`PairContext::Device`]), as [`Self::in_context`].
     ///
     /// # Errors
     /// `Malformed` for entropy that gives the zero scalar.
@@ -164,9 +197,30 @@ impl PairStart {
         sid: [u8; 16],
         entropy: &[u8; 32],
     ) -> Result<Self, CryptoError> {
-        let channel_id = lv_cat(&[CONTEXT, server_url.as_bytes()]);
+        Self::in_context(PairContext::Device, role, secret, server_url, sid, entropy)
+    }
+
+    /// Starts `CPace` with the code's secret as password, the relay's `sid` and the channel
+    /// identifier `lv_cat(context, server_url)`; the scalar comes from 32 passed-in bytes.
+    ///
+    /// # Errors
+    /// `Malformed` for entropy that gives the zero scalar.
+    pub fn in_context(
+        context: PairContext,
+        role: PairRole,
+        secret: PairSecret,
+        server_url: &str,
+        sid: [u8; 16],
+        entropy: &[u8; 32],
+    ) -> Result<Self, CryptoError> {
+        let channel_id = lv_cat(&[context.label(), server_url.as_bytes()]);
         let party = CpaceParty::new(&secret.password(), &channel_id, &sid, entropy)?;
-        Ok(Self { role, sid, party })
+        Ok(Self {
+            context,
+            role,
+            sid,
+            party,
+        })
     }
 
     /// The `Share` message to send.
@@ -188,6 +242,7 @@ impl PairStart {
         let transcript = transcript_ir(&joiner, b"", &opener, b"");
         let isk = Zeroizing::new(self.party.isk(&self.sid, peer_share, &transcript)?);
         let hkdf = Hkdf::<Sha256>::new(Some(&self.sid), isk.as_slice());
+        let context = self.context.label();
         let derive = |parts: &[&[u8]]| -> Result<Zeroizing<[u8; 32]>, CryptoError> {
             let mut key = Zeroizing::new([0; 32]);
             hkdf.expand_multi_info(parts, key.as_mut_slice())
@@ -195,13 +250,14 @@ impl PairStart {
             Ok(key)
         };
         Ok(PairChannel {
+            context: self.context,
             role: self.role,
             sid: self.sid,
-            confirm_opener: derive(&[CONTEXT, b" confirm opener", &transcript])?,
-            confirm_joiner: derive(&[CONTEXT, b" confirm joiner", &transcript])?,
-            seal_opener: derive(&[CONTEXT, b" seal opener"])?,
-            seal_joiner: derive(&[CONTEXT, b" seal joiner"])?,
-            words_key: derive(&[CONTEXT, b" words key"])?,
+            confirm_opener: derive(&[context, b" confirm opener", &transcript])?,
+            confirm_joiner: derive(&[context, b" confirm joiner", &transcript])?,
+            seal_opener: derive(&[context, b" seal opener"])?,
+            seal_joiner: derive(&[context, b" seal joiner"])?,
+            words_key: derive(&[context, b" words key"])?,
             transcript,
             sealed_confirm: false,
             sealed_welcome: false,
@@ -212,6 +268,7 @@ impl PairStart {
 
 /// The keyed channel of one pairing after `CPace`.
 pub struct PairChannel {
+    context: PairContext,
     role: PairRole,
     sid: [u8; 16],
     transcript: Vec<u8>,
@@ -250,7 +307,7 @@ impl PairChannel {
 
     fn associated_data(&self, kind: u8, sender: PairRole) -> Vec<u8> {
         let mut data = vec![PAIR_MESSAGE_VERSION, kind];
-        data.extend_from_slice(CONTEXT);
+        data.extend_from_slice(self.context.label());
         data.extend_from_slice(&self.sid);
         data.push(sender.byte());
         data
@@ -258,7 +315,7 @@ impl PairChannel {
 
     fn signed_message(&self, sender: PairRole, identity: &Identity, label: &[u8]) -> Vec<u8> {
         let mut message = Vec::with_capacity(self.transcript.len() + 160);
-        message.extend_from_slice(CONTEXT);
+        message.extend_from_slice(self.context.label());
         message.extend_from_slice(b" sig");
         message.push(sender.byte());
         message.extend_from_slice(&self.sid);
@@ -278,18 +335,37 @@ impl PairChannel {
         keys: &IdentityKeys,
         label: &str,
     ) -> Result<PairMessage, CryptoError> {
-        let label = label.as_bytes();
+        self.confirm_message_with(keys, label, None)
+    }
+
+    /// [`Self::confirm_message`] whose hello, in an enrolment, also carries the SHA-256 of the
+    /// connector's TLS SPKI (`lan_spki_sha256`); a device pairing's hello carries none.
+    ///
+    /// # Errors
+    /// As [`Self::confirm_message`]; `Malformed` for an SPKI hash in a device pairing.
+    pub fn confirm_message_with(
+        &mut self,
+        keys: &IdentityKeys,
+        label: &str,
+        lan_spki_sha256: Option<[u8; 32]>,
+    ) -> Result<PairMessage, CryptoError> {
+        let mut label = label.as_bytes().to_vec();
         let label_len = u8::try_from(label.len()).map_err(|_| CryptoError::Malformed)?;
         if label.is_empty() || self.sealed_confirm {
             return Err(CryptoError::Malformed);
         }
+        if self.context == PairContext::Device && lan_spki_sha256.is_some() {
+            return Err(CryptoError::Malformed);
+        }
         self.sealed_confirm = true;
         let identity = keys.identity();
-        let signature = keys.sign(&self.signed_message(self.role, &identity, label));
+        let extension = self.hello_extension(lan_spki_sha256);
+        label.extend_from_slice(&extension);
+        let signature = keys.sign(&self.signed_message(self.role, &identity, &label));
         let mut hello = Writer::default();
         hello.raw(&identity.to_bytes());
         hello.u8(label_len);
-        hello.raw(label);
+        hello.raw(&label);
         hello.raw(&signature);
         let sealed = aead::seal(
             self.seal_key(self.role),
@@ -328,20 +404,48 @@ impl PairChannel {
         let mut reader = Reader::new(&hello);
         let identity = Identity::from_bytes(&reader.array()?);
         let label_len = usize::from(reader.u8()?);
-        let label = reader.take(label_len)?;
+        let label = reader.take(label_len)?.to_vec();
+        let lan_spki_sha256 = match self.context {
+            PairContext::Device => None,
+            PairContext::Machine => match reader.u8()? {
+                0 => None,
+                1 => Some(reader.array::<32>()?),
+                _ => return Err(CryptoError::Malformed),
+            },
+        };
         let signature = reader.array()?;
         reader.finish()?;
         if label.is_empty() {
             return Err(CryptoError::Malformed);
         }
+        let mut signed = label.clone();
+        signed.extend_from_slice(&self.hello_extension(lan_spki_sha256));
         verify(
             &identity.member,
-            &self.signed_message(peer, &identity, label),
+            &self.signed_message(peer, &identity, &signed),
             &signature,
         )?;
-        let label = String::from_utf8(label.to_vec()).map_err(|_| CryptoError::Malformed)?;
+        let label = String::from_utf8(label).map_err(|_| CryptoError::Malformed)?;
         self.peer = Some(identity);
-        Ok(PairHello { identity, label })
+        Ok(PairHello {
+            identity,
+            label,
+            lan_spki_sha256,
+        })
+    }
+
+    /// What follows the label in a hello: nothing in a device pairing; in an enrolment the SPKI
+    /// flag and hash.
+    fn hello_extension(&self, lan_spki_sha256: Option<[u8; 32]>) -> Vec<u8> {
+        match (self.context, lan_spki_sha256) {
+            (PairContext::Device, _) => Vec::new(),
+            (PairContext::Machine, None) => vec![0],
+            (PairContext::Machine, Some(hash)) => {
+                let mut bytes = vec![1];
+                bytes.extend_from_slice(&hash);
+                bytes
+            }
+        }
     }
 
     /// The opener's `Welcome` message naming the group room. Made once per pairing, and only
@@ -350,7 +454,11 @@ impl PairChannel {
     /// # Errors
     /// `Malformed` on the joiner's side, before a checked `Confirm` or on a second call.
     pub fn welcome_message(&mut self, room: DocumentId) -> Result<PairMessage, CryptoError> {
-        if self.role != PairRole::Opener || self.sealed_welcome || self.peer.is_none() {
+        if self.role != PairRole::Opener
+            || self.context != PairContext::Device
+            || self.sealed_welcome
+            || self.peer.is_none()
+        {
             return Err(CryptoError::Malformed);
         }
         self.sealed_welcome = true;
@@ -372,7 +480,7 @@ impl PairChannel {
         let PairMessage::Welcome { sealed } = message else {
             return Err(CryptoError::Malformed);
         };
-        if self.role != PairRole::Joiner {
+        if self.role != PairRole::Joiner || self.context != PairContext::Device {
             return Err(CryptoError::Malformed);
         }
         let room = aead::open(
@@ -383,6 +491,69 @@ impl PairChannel {
         )?;
         let room: [u8; 16] = room.try_into().map_err(|_| CryptoError::Malformed)?;
         Ok(DocumentId(room))
+    }
+
+    /// The joiner's `Welcome` of an enrolment: the machine room it founded and the hash of that
+    /// room's genesis entry, sealed under the joiner's seal key (`specs/yccg-cloud` adrs.md
+    /// §d.2.4). Made once, and only after the opener's `Confirm` checked out.
+    ///
+    /// # Errors
+    /// `Malformed` on the opener's side, in a device pairing, before a checked `Confirm` or on a
+    /// second call.
+    pub fn machine_welcome_message(
+        &mut self,
+        room: DocumentId,
+        genesis_hash: [u8; 32],
+    ) -> Result<PairMessage, CryptoError> {
+        if self.role != PairRole::Joiner
+            || self.context != PairContext::Machine
+            || self.sealed_welcome
+            || self.peer.is_none()
+        {
+            return Err(CryptoError::Malformed);
+        }
+        self.sealed_welcome = true;
+        let mut body = room.0.to_vec();
+        body.extend_from_slice(&genesis_hash);
+        let sealed = aead::seal(
+            self.seal_key(PairRole::Joiner),
+            &Self::nonce(KIND_WELCOME, PairRole::Joiner),
+            &self.associated_data(KIND_WELCOME, PairRole::Joiner),
+            &body,
+        )?;
+        Ok(PairMessage::Welcome { sealed })
+    }
+
+    /// Opens the joiner's enrolment `Welcome` on the opener's (the connector's) side: the machine
+    /// room and its genesis entry hash.
+    ///
+    /// # Errors
+    /// `Unauthentic` for a changed seal; `Malformed` on the joiner's side, in a device pairing,
+    /// for another kind of message or a wrong length.
+    pub fn open_machine_welcome(
+        &self,
+        message: &PairMessage,
+    ) -> Result<(DocumentId, [u8; 32]), CryptoError> {
+        let PairMessage::Welcome { sealed } = message else {
+            return Err(CryptoError::Malformed);
+        };
+        if self.role != PairRole::Opener || self.context != PairContext::Machine {
+            return Err(CryptoError::Malformed);
+        }
+        let body = aead::open(
+            self.seal_key(PairRole::Joiner),
+            &Self::nonce(KIND_WELCOME, PairRole::Joiner),
+            &self.associated_data(KIND_WELCOME, PairRole::Joiner),
+            sealed,
+        )?;
+        if body.len() != 48 {
+            return Err(CryptoError::Malformed);
+        }
+        let mut room = [0; 16];
+        room.copy_from_slice(&body[..16]);
+        let mut hash = [0; 32];
+        hash.copy_from_slice(&body[16..]);
+        Ok((DocumentId(room), hash))
     }
 
     /// The four check words as indices below 2,048 (11 bits each, up to 44 bits): derived over
@@ -402,7 +573,7 @@ impl PairChannel {
         Hkdf::<Sha256>::new(None, self.words_key.as_slice())
             .expand_multi_info(
                 &[
-                    CONTEXT,
+                    self.context.label(),
                     b" words",
                     &self.transcript,
                     &joiner.to_bytes(),

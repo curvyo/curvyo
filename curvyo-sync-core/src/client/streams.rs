@@ -150,6 +150,19 @@ impl StreamBook {
         self.streams.remove(tag);
     }
 
+    /// Whether any stream's cursor is above `head` (a restored room's `Welcome`).
+    pub(super) fn any_above(&self, head: u64) -> bool {
+        self.streams.values().any(|s| s.cursor > head)
+    }
+
+    /// Every stream's cursor goes back to at most `head` (a restored room).
+    pub(super) fn rewind_all(&mut self, head: u64) {
+        for stream in self.streams.values_mut() {
+            stream.cursor = stream.cursor.min(head);
+            stream.asked = false;
+        }
+    }
+
     /// The stream `tag` is read again from `since` (a resync): its cursor goes back to it.
     pub(super) fn rewind(&mut self, tag: &StreamTag, since: u64) {
         if let Some(stream) = self.streams.get_mut(tag) {

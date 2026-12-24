@@ -20,6 +20,7 @@ mod identity;
 mod invite;
 pub mod keyring;
 mod keys;
+pub mod noise;
 mod nonce;
 mod pair_channel;
 mod pair_code;
@@ -42,7 +43,8 @@ pub use invite::{InviteId, InviteKey, verify_claim_proof};
 pub use keys::{DocumentId, EpochKey, KeyId};
 pub use nonce::NonceStream;
 pub use pair_channel::{
-    PAIR_MESSAGE_VERSION, PairChannel, PairHello, PairMessage, PairRole, PairStart,
+    ENROL_MACHINE_CONTEXT, PAIR_CONTEXT, PAIR_MESSAGE_VERSION, PairChannel, PairContext, PairHello,
+    PairMessage, PairRole, PairStart,
 };
 pub use pair_code::{PAIR_SLOTS, PairCode, PairSecret};
 pub use recovery_code::{

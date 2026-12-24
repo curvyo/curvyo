@@ -18,9 +18,7 @@ use super::room_streams::View;
 use super::snapshot::Snapshots;
 use super::streams::Streams;
 use super::{RelayOutput, RestoreError, StoreOp};
-use crate::frame::{
-    ClientFrame, ConnectionId, PROTOCOL_VERSION, RefusalReason, RelayFrame, RoomId,
-};
+use crate::frame::{ClientFrame, ConnectionId, PROTOCOL_TAGS, RefusalReason, RelayFrame, RoomId};
 
 /// What a room did with an admitted connection's frame.
 pub(super) enum Handled {
@@ -218,7 +216,7 @@ impl RoomLog {
             connection,
         }));
         self.send_keyring(connection, out);
-        let subset = protocol >= PROTOCOL_VERSION && since_seq == u64::MAX;
+        let subset = protocol >= PROTOCOL_TAGS && since_seq == u64::MAX;
         if !subset {
             self.catch_up_all(connection, since_seq, out);
         }
@@ -363,7 +361,11 @@ impl RoomLog {
             | ClientFrame::Ticket { .. }
             | ClientFrame::DeviceGroup { .. }
             | ClientFrame::Link { .. }
-            | ClientFrame::BackupLink { .. } => {
+            | ClientFrame::BackupLink { .. }
+            | ClientFrame::ChannelOpen { .. }
+            | ClientFrame::ChannelMsg { .. }
+            | ClientFrame::ChannelClose { .. }
+            | ClientFrame::Serving => {
                 return Err(RefusalReason::Protocol);
             }
         }

@@ -82,6 +82,7 @@ mod corner_radii_codec;
 mod derived_assets;
 mod devices_list;
 mod devices_list_fields;
+mod devices_list_machines;
 mod devices_list_recent;
 mod devices_list_summaries;
 mod display_unit;
@@ -436,6 +437,7 @@ pub use devices_list::{
     DEVICES_LIST_FORMAT_VERSION, DevicesList, DevicesListError, SyncedWorkspace,
 };
 pub use devices_list_fields::{DeviceEntry, RecoveryCodeEntry};
+pub use devices_list_machines::MachineEntry;
 pub use devices_list_recent::{RECENT_KEPT, RECENT_REPEAT_MS, RecentEntry};
 pub use display_unit::DisplayUnit;
 pub use document::{CURRENT_FORMAT_VERSION, Document, DocumentVersion};

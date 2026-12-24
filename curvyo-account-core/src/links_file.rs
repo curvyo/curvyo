@@ -9,6 +9,10 @@
 //! `"old": true` after its other keys; the key is written only when true, so a file without old
 //! links keeps its bytes, and `"old": false` and `"old": null` are damaged files.
 //!
+//! Format 2 (yccg-cloud adrs.md §d.2.1) adds the kind word `"machine"`: a connector's machine room
+//! whose proven members act for the account. A file is written as 2 only when it holds a machine
+//! link, so a file without one keeps format 1 and its bytes; format 1 never holds `machine`.
+//!
 //! The relay (the hub) owns the file; this module is only its text.
 
 use std::collections::BTreeSet;
@@ -18,8 +22,11 @@ use serde::Deserialize;
 
 use crate::ids::{AccountId, hex, unhex};
 
-/// The file's `format` number.
-pub const LINKS_FORMAT: u32 = 1;
+/// The newest `format` number this build reads and writes: 2, the format of a file that holds a
+/// machine link.
+pub const LINKS_FORMAT: u32 = 2;
+/// The `format` number of a file without a machine link, written so that it keeps its bytes.
+pub const LINKS_FORMAT_ROOMS: u32 = 1;
 
 /// A backup record as the account files name it: its 16-byte id, 32 lower-case hex digits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -64,6 +71,9 @@ pub enum LinkKind {
     Group,
     /// Any other room of the account.
     Room,
+    /// A connector's machine room of the account (format 2 only): its proven members are admitted
+    /// acting for the account.
+    Machine,
 }
 
 impl LinkKind {
@@ -73,6 +83,7 @@ impl LinkKind {
         match self {
             Self::Group => "group",
             Self::Room => "room",
+            Self::Machine => "machine",
         }
     }
 }
@@ -84,7 +95,7 @@ pub struct Link {
     pub room: RoomRef,
     /// The account.
     pub account: AccountId,
-    /// Group or plain room.
+    /// Group, plain room or machine room.
     pub kind: LinkKind,
     /// Whether the link belongs to the account's old cloud space (set aside by Start over).
     pub old: bool,
@@ -117,7 +128,7 @@ pub enum LinksFileError {
     #[error("the links file is damaged: {0}")]
     Damaged(String),
     /// A `format` this build does not read.
-    #[error("the links file has format {0}, this build reads {LINKS_FORMAT}")]
+    #[error("the links file has format {0}, this build reads 1 and {LINKS_FORMAT}")]
     Format(u32),
 }
 
@@ -159,7 +170,8 @@ pub fn encode(links: &[Link]) -> String {
 }
 
 /// The file's text, the links sorted by room and by record, written by hand so that every byte
-/// is here; the `backups` key only when there is a backup link.
+/// is here; the `backups` key only when there is a backup link; format 2 only when a link is a
+/// machine link.
 #[must_use]
 pub fn encode_file(file: &LinksFile) -> String {
     let mut sorted = file.rooms.clone();
@@ -199,7 +211,12 @@ pub fn encode_file(file: &LinksFile) -> String {
             .collect();
         format!(",\n  \"backups\": [\n{}\n  ]", lines.join(",\n"))
     };
-    format!("{{\n  \"format\": {LINKS_FORMAT},\n  \"links\": {list}{tail}\n}}\n")
+    let format = if file.rooms.iter().any(|l| l.kind == LinkKind::Machine) {
+        LINKS_FORMAT
+    } else {
+        LINKS_FORMAT_ROOMS
+    };
+    format!("{{\n  \"format\": {format},\n  \"links\": {list}{tail}\n}}\n")
 }
 
 /// The `old` key of a link of the old cloud space; nothing for a current one.
@@ -226,7 +243,8 @@ fn old_flag(old: Option<bool>) -> Result<bool, LinksFileError> {
 /// The links in a file's text, sorted by room.
 ///
 /// # Errors
-/// See [`LinksFileError`]: an unknown or missing key, another `format` or `kind`, a room or an
+/// See [`LinksFileError`]: an unknown or missing key, another `format` or `kind` (`machine` in a
+/// format 1 file), a room or an
 /// account that is not hex, a room twice, `"old": false`, or two current `group` links of one
 /// account.
 pub fn decode(text: &str) -> Result<Vec<Link>, LinksFileError> {
@@ -241,7 +259,7 @@ pub fn decode_file(text: &str) -> Result<LinksFile, LinksFileError> {
     let damaged = |what: &str| LinksFileError::Damaged(format!("a link's {what}"));
     let file: File =
         serde_json::from_str(text).map_err(|e| LinksFileError::Damaged(e.to_string()))?;
-    if file.format != LINKS_FORMAT {
+    if !(LINKS_FORMAT_ROOMS..=LINKS_FORMAT).contains(&file.format) {
         return Err(LinksFileError::Format(file.format));
     }
     let mut links = Vec::new();
@@ -254,6 +272,7 @@ pub fn decode_file(text: &str) -> Result<LinksFile, LinksFileError> {
             kind: match record.kind.as_str() {
                 "group" => LinkKind::Group,
                 "room" => LinkKind::Room,
+                "machine" if file.format >= LINKS_FORMAT => LinkKind::Machine,
                 _ => return Err(damaged("kind")),
             },
             old: old_flag(record.old)?,

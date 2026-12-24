@@ -131,6 +131,10 @@ impl ClientFrame {
             | Self::Fetch { .. }
             | Self::BlobPut { .. }
             | Self::BlobGet { .. } => self.encode_tagged(&mut out),
+            Self::ChannelOpen { .. }
+            | Self::ChannelMsg { .. }
+            | Self::ChannelClose { .. }
+            | Self::Serving => self.encode_channel(&mut out),
         }
         out
     }
@@ -288,6 +292,9 @@ impl ClientFrame {
             | tag::FETCH
             | tag::BLOB_PUT
             | tag::BLOB_GET) => Self::decode_tagged(t, &mut reader)?,
+            t @ (tag::CHANNEL_OPEN | tag::CHANNEL_MSG | tag::CHANNEL_CLOSE | tag::SERVING) => {
+                Self::decode_channel(t, &mut reader)?
+            }
             _ => return Err(FrameError::Malformed),
         };
         reader.finish()?;

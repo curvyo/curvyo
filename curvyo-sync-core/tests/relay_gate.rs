@@ -306,6 +306,7 @@ impl Rig {
         let byte = match kind {
             LinkKind::Group => 1,
             LinkKind::Room => 2,
+            LinkKind::Machine => 3,
         };
         let nonce = self.nonces[&conn];
         let signature = device(who).sign(&link_message(room, account, byte, &nonce));
@@ -317,6 +318,7 @@ fn link(owner: Owner, group: bool) -> RoomLink {
     RoomLink {
         owner,
         group,
+        machine: false,
         old: false,
     }
 }
@@ -1185,6 +1187,7 @@ fn old_link(owner: Owner, group: bool) -> RoomLink {
     RoomLink {
         owner,
         group,
+        machine: false,
         old: true,
     }
 }
@@ -1341,5 +1344,200 @@ fn protocol_4_with_a_ticket_or_a_device_group_is_admitted_to_an_untagged_room() 
         sends(&out, late),
         vec![refused(RefusalReason::Protocol)],
         "{out:?}"
+    );
+}
+
+fn machine_link(owner: Owner) -> RoomLink {
+    RoomLink {
+        machine: true,
+        ..link(owner, false)
+    }
+}
+
+fn owner_frames(out: &[RelayOutput], to: ConnectionId) -> Vec<RelayFrame> {
+    let mut frames = sends(out, to);
+    frames.retain(|f| matches!(f, RelayFrame::Owner { .. }));
+    frames
+}
+
+fn named(owners: &[(Owner, &str)], gate: Gate) -> Gate {
+    Gate {
+        names: owners.iter().map(|(o, n)| (*o, (*n).to_owned())).collect(),
+        ..gate
+    }
+}
+
+/// yccg-cloud adrs.md §d.2.1 (task D2a.4): `Link{machine}` links an unlinked room or turns the
+/// owner's `room` link into `machine`; a group, another account's room and an old link answer
+/// `linked-room`; a machine link never goes back to `room` and never becomes a group. Below
+/// protocol 6 the kind is out of place.
+#[test]
+fn a_machine_link_is_made_from_an_unlinked_or_plain_room_only() {
+    let mut rig = Rig::new(open_for(&[A, B]));
+    let admin = rig.room_of(A, 1, ROOM);
+    let out = rig.link(admin, 1, ROOM, A, LinkKind::Machine);
+    assert_eq!(stores(&out), vec![StoreOp::Links]);
+    assert_eq!(sends(&out, admin)[0], done(LinkOutcome::Done));
+    assert_eq!(rig.relay.links()[&ROOM], machine_link(A));
+    for kind in [LinkKind::Machine, LinkKind::Room] {
+        let out = rig.link(admin, 1, ROOM, A, kind);
+        assert!(stores(&out).is_empty(), "{kind:?}");
+        assert_eq!(sends(&out, admin), vec![done(LinkOutcome::Done)]);
+    }
+    let out = rig.link(admin, 1, ROOM, A, LinkKind::Group);
+    assert_eq!(sends(&out, admin), vec![done(LinkOutcome::LinkedRoom)]);
+    assert_eq!(rig.relay.links()[&ROOM], machine_link(A), "never back");
+
+    let plain = rig.room_of(A, 2, OTHER);
+    rig.link(plain, 2, OTHER, A, LinkKind::Room);
+    let out = rig.link(plain, 2, OTHER, A, LinkKind::Machine);
+    assert_eq!(stores(&out), vec![StoreOp::Links]);
+    assert_eq!(rig.relay.links()[&OTHER], machine_link(A));
+
+    let group = rig.room_of(A, 3, THIRD);
+    rig.link(group, 3, THIRD, A, LinkKind::Group);
+    let out = rig.link(group, 3, THIRD, A, LinkKind::Machine);
+    assert_eq!(sends(&out, group), vec![done(LinkOutcome::LinkedRoom)]);
+    assert_eq!(rig.relay.links()[&THIRD], link(A, true));
+    let thief = rig.enter(Some(B), 1, ROOM, NOW).0;
+    let out = rig.link(thief, 1, ROOM, B, LinkKind::Machine);
+    assert_eq!(sends(&out, thief), vec![done(LinkOutcome::LinkedRoom)]);
+
+    let fourth = RoomId([0xd3; 16]);
+    rig.room_of(A, 4, fourth);
+    let old = rig.connect(Some(A));
+    rig.handshake(old, &device(4), fourth, 5, NOW);
+    let out = rig.link(old, 4, fourth, A, LinkKind::Machine);
+    assert_eq!(sends(&out, old), vec![refused(RefusalReason::Protocol)]);
+}
+
+/// Criterion 86 (task D2a.4): on a cloud that requires a login, a current member of a machine
+/// room acts for the link's account without a ticket, after the grace too, and is told the
+/// owner's name by `Owner`; a member of the same room linked as `room`, and a stranger, are
+/// `login-required` after the grace; a disabled owner refuses the room.
+#[test]
+fn a_member_of_a_machine_room_is_admitted_for_its_owner_after_the_grace() {
+    let mut rig = Rig::new(named(&[(A, "Marc")], open_for(&[A])));
+    let admin = rig.room_of(A, 1, ROOM);
+    rig.add_member(admin, ROOM, 2);
+    rig.relay
+        .set_gate(named(&[(A, "Marc")], required_for(&[A])), NOW);
+    let plain = rig.room_of(A, 1, OTHER);
+    rig.link(plain, 1, OTHER, A, LinkKind::Room);
+    rig.add_member(plain, OTHER, 2);
+    let out = rig.link(admin, 1, ROOM, A, LinkKind::Machine);
+    assert_eq!(
+        owner_frames(&out, admin),
+        vec![RelayFrame::Owner {
+            name: "Marc".into()
+        }],
+        "the room's connections are told at the link"
+    );
+
+    let connector = rig.relay.connect();
+    let out = rig.handshake(connector, &device(2), ROOM, PROTOCOL_VERSION, AFTER_GRACE);
+    let frames = sends(&out, connector);
+    assert!(
+        matches!(frames[0], RelayFrame::Welcome { .. }),
+        "{frames:?}"
+    );
+    assert!(!frames.iter().any(|f| matches!(f, RelayFrame::Grace { .. })));
+    assert_eq!(
+        owner_frames(&out, connector),
+        vec![RelayFrame::Owner {
+            name: "Marc".into()
+        }]
+    );
+    let in_plain = rig.relay.connect();
+    let out = rig.handshake(in_plain, &device(2), OTHER, PROTOCOL_VERSION, AFTER_GRACE);
+    assert_eq!(
+        sends(&out, in_plain),
+        vec![refused(RefusalReason::LoginRequired)],
+        "a room link is no machine link"
+    );
+    let stranger = rig.relay.connect();
+    let out = rig.handshake(stranger, &device(5), ROOM, PROTOCOL_VERSION, AFTER_GRACE);
+    assert_eq!(
+        sends(&out, stranger),
+        vec![refused(RefusalReason::LoginRequired)]
+    );
+    // The owner disabled: the room is refused, the open connector closed.
+    let out = rig.relay.set_gate(required_for(&[]), AFTER_GRACE);
+    assert_eq!(
+        words(&out, connector),
+        vec![refused(RefusalReason::AccountDisabled)]
+    );
+    let again = rig.relay.connect();
+    let out = rig.handshake(again, &device(2), ROOM, PROTOCOL_VERSION, AFTER_GRACE);
+    assert_eq!(
+        sends(&out, again),
+        vec![refused(RefusalReason::AccountDisabled)]
+    );
+}
+
+/// yccg-cloud adrs.md §d.2.1 (amends ADR m3wr decision 3): `Owner` goes only to machine-linked
+/// rooms, right after `Welcome` and again when the account's name changes; the empty name when
+/// the gate names nobody (login `off`); never in a plain or unlinked room.
+#[test]
+fn owner_is_sent_only_in_machine_rooms_and_again_when_the_name_changes() {
+    let mut rig = Rig::new(open_for(&[A]));
+    let admin = rig.room_of(A, 1, ROOM);
+    let (unlinked, out) = rig.enter(Some(A), 1, ROOM, NOW);
+    assert_eq!(owner_frames(&out, unlinked), vec![]);
+    rig.link(admin, 1, ROOM, A, LinkKind::Machine);
+    let plain = rig.room_of(A, 2, OTHER);
+    rig.link(plain, 2, OTHER, A, LinkKind::Room);
+    let (in_plain, out) = rig.enter(Some(A), 2, OTHER, NOW);
+    assert_eq!(owner_frames(&out, in_plain), vec![]);
+    let (member, out) = rig.enter(Some(A), 1, ROOM, NOW);
+    assert_eq!(
+        owner_frames(&out, member),
+        vec![RelayFrame::Owner {
+            name: String::new()
+        }],
+        "no name while the gate names nobody"
+    );
+    let out = rig
+        .relay
+        .set_gate(named(&[(A, "Marc")], open_for(&[A])), NOW);
+    let told = RelayFrame::Owner {
+        name: "Marc".into(),
+    };
+    assert_eq!(owner_frames(&out, member), vec![told]);
+    assert_eq!(owner_frames(&out, in_plain), vec![]);
+    let out = rig
+        .relay
+        .set_gate(named(&[(A, "Marc")], open_for(&[A])), NOW);
+    assert_eq!(
+        owner_frames(&out, member),
+        vec![],
+        "an unchanged name is not sent again"
+    );
+}
+
+/// d2b's known gap (plan D2a.4 build note): a machine link whose write fails takes back the
+/// owner it gave the room's connections, so an unticketed connector is `login-required` once the
+/// grace ends, as it was before the link.
+#[test]
+fn a_failed_machine_link_write_takes_back_the_owners_it_gave() {
+    let mut rig = Rig::new(required_for(&[A]));
+    let admin = rig.room_of(A, 1, ROOM);
+    rig.add_member(admin, ROOM, 2);
+    let connector = rig.relay.connect();
+    let out = rig.handshake(connector, &device(2), ROOM, PROTOCOL_VERSION, NOW);
+    assert!(
+        matches!(sends(&out, connector)[0], RelayFrame::Welcome { .. }),
+        "{out:?}"
+    );
+    let out = rig.link(admin, 1, ROOM, A, LinkKind::Machine);
+    assert_eq!(stores(&out), vec![StoreOp::Links]);
+    let told = rig.relay.links_failed();
+    assert_eq!(sends(&told, admin), vec![done(LinkOutcome::Store)]);
+    assert!(!rig.relay.links()[&ROOM].machine, "the link went back");
+    let out = rig.relay.tick(AFTER_GRACE, 0);
+    assert_eq!(
+        words(&out, connector),
+        vec![refused(RefusalReason::LoginRequired)],
+        "the owner the failed link gave is taken back"
     );
 }

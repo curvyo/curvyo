@@ -25,7 +25,8 @@ impl Relay {
     /// none, with no refusal. Not "any linked group that lists the identity": an admin can add
     /// any public key to his own group without its consent, so only the group the device names
     /// itself counts. Every other rule reads the owner this returns; answer B would return the
-    /// ticket's account only.
+    /// ticket's account only. Last, a current member of a room linked as `machine` acts for the
+    /// link's account.
     pub(super) fn owner_at_proof(
         &self,
         connection: ConnectionId,
@@ -34,13 +35,17 @@ impl Relay {
         if let Some(owner) = self.access.tickets.get(&connection) {
             return Some(*owner);
         }
-        let group = self.access.groups.get(&connection)?;
-        let link = self.access.links.get(group).filter(|link| link.group)?;
-        let listed = self
-            .rooms
-            .get(group)
-            .is_some_and(|log| log.keyring().role(member).is_some());
-        listed.then_some(link.owner)
+        let named = self.access.groups.get(&connection).and_then(|group| {
+            let link = self.access.links.get(group).filter(|link| link.group)?;
+            let listed = self
+                .rooms
+                .get(group)
+                .is_some_and(|log| log.keyring().role(member).is_some());
+            listed.then_some(link.owner)
+        });
+        // A proven member of a machine-linked room acts for the link's account (yccg-cloud
+        // adrs.md §d.2.1, criterion 86).
+        named.or_else(|| self.machine_owner(connection, member))
     }
 
     /// Derives again the owner of every open connection that named a group, after that group's

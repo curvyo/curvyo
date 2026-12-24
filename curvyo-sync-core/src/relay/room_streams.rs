@@ -12,7 +12,7 @@ use super::room::{Handled, RoomLog};
 use super::room_snapshot::Part;
 use super::{RelayOutput, StoreOp};
 use crate::frame::{
-    BLOB_ENVELOPE_MAX, ClientFrame, ConnectionId, FETCH_TAGS_MAX, PROTOCOL_VERSION, RefusalReason,
+    BLOB_ENVELOPE_MAX, ClientFrame, ConnectionId, FETCH_TAGS_MAX, PROTOCOL_TAGS, RefusalReason,
     RelayFrame,
 };
 
@@ -38,8 +38,7 @@ impl View {
         if *tag == StreamTag::default() {
             return true;
         }
-        self.protocol >= PROTOCOL_VERSION
-            && self.fetched.as_ref().is_none_or(|set| set.contains(tag))
+        self.protocol >= PROTOCOL_TAGS && self.fetched.as_ref().is_none_or(|set| set.contains(tag))
     }
 }
 
@@ -291,7 +290,7 @@ impl RoomLog {
         let old: Vec<ConnectionId> = self
             .views
             .iter()
-            .filter(|(_, view)| view.protocol < PROTOCOL_VERSION)
+            .filter(|(_, view)| view.protocol < PROTOCOL_TAGS)
             .map(|(c, _)| *c)
             .collect();
         for connection in old {
