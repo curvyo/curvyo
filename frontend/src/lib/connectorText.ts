@@ -55,6 +55,8 @@ export interface StatusMessage {
   alarm: string | null;
   /** The sentence that explains the state (`specs/0127`); absent when there is none. */
   detail?: string | null;
+  /** In `Done { Stopped }`: who stopped the job as `jobs.log` names it (`specs/yccg-cloud` criterion 119); absent otherwise. */
+  stopped_by?: string | null;
   /** A Pause waits for the controller's first moment to hold (`specs/0133`); absent when false. */
   pause_pending?: boolean;
   /** The member whose start or resume waits for an owner (`specs/0128`); absent otherwise. */
@@ -502,12 +504,17 @@ export function waitingText(status: StatusMessage, session: Session | null): str
   return fitName((n) => `${n} waits for ${owner} to confirm`, member);
 }
 
+/** The text of "Stopped at line 1,204 by Laptop" (`curvyo-ui-core::stopped_by`): passed in, because
+ * this file loads without the wasm module; `by` is empty when the connector names none. */
+export type StoppedText = (line: number, by: string) => string;
+
 /** The state line of the job block (UX notes §8); `null` when there is no block. */
 export function jobStateLine(
   status: StatusMessage,
   held: HeldJob | null,
   session: Session | null = null,
   unit: CountUnit = "lines",
+  stoppedText?: StoppedText,
 ): Line | null {
   const lines = status.job?.lines ?? held?.lines ?? 0;
   const line = status.job?.line ?? 0;
@@ -562,7 +569,7 @@ export function jobStateLine(
         case "Stopped":
           // A cutter buffers what it received and has no abort every model takes (criterion 97).
           if (unit === "commands") return neutral(CUTTER_STOPPED_TEXT);
-          return neutral(`Stopped at line ${formatCount(line)}`);
+          return neutral(stoppedText ? stoppedText(line, status.stopped_by ?? "") : `Stopped at line ${formatCount(line)}`);
         case "Failed":
           return failure(status.detail ?? `Failed at line ${formatCount(line)}`);
       }

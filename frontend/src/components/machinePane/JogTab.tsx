@@ -24,6 +24,7 @@ import { useMachineControls } from "@/hooks/useMachineControls";
 import { useProbe } from "@/hooks/useProbe";
 import { useSafetyNotices } from "@/hooks/useSafetyNotices";
 import type { WorkbenchesApi } from "@/hooks/useWorkbenches";
+import { stoppedText } from "@/lib/endText";
 import { confirmKind, jobButtons } from "@/lib/connectorText";
 import { type JogRequest, DEFAULT_STEP, STEP_FEEDS, pressedStep, stepsOf } from "@/lib/jog";
 import { HOOK_FOOTER, hookArmed } from "@/lib/jogHook";
@@ -154,7 +155,7 @@ function JogTabFor({ profileId, address, view, workbenches, frame, pageProfileId
     before.current = status;
     setSpoken(words ?? "");
   }, [status, entry.held]);
-  const line = controlsLine(entry, model.own);
+  const line = controlsLine(entry, model.own, stoppedText);
   const failure = line?.failure === true ? line.text : isPositionFailure(points.failure) ? points.failure : null;
   const home = homeButton(entry);
   // Home waits for a Go to position with the words of that move (UX notes section 6).

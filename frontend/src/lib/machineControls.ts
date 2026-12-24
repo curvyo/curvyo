@@ -17,6 +17,7 @@ import {
   jobLineAlerts,
   jobStateLine,
   refusalText,
+  type StoppedText,
   waitingText,
 } from "./connectorText.ts";
 import { type ListEntry } from "./jobList.ts";
@@ -324,7 +325,7 @@ function barOf(status: StatusMessage, line: Line): Bar | null {
 /** The one state line of the Operations tab (Frage 262 A): the footer's own press first, then a
  * Send to machine press of the Output group, then the connector's job in the `0064` form;
  * `null` when there is nothing to say. */
-export function controlsLine(entry: LinkEntry, own: OwnPress = NO_PRESS): ControlsLine | null {
+export function controlsLine(entry: LinkEntry, own: OwnPress = NO_PRESS, stoppedText?: StoppedText): ControlsLine | null {
   if (own.sending && entry.sendingName !== null) {
     return pressed({ text: `Sending ${entry.sendingName}`, failure: false });
   }
@@ -343,7 +344,7 @@ export function controlsLine(entry: LinkEntry, own: OwnPress = NO_PRESS): Contro
   if (status.state.name === "Idle" && status.detail?.startsWith("Not started: Continue from line") === true) {
     return entry.stoppedHere ? null : { ...pressed({ text: status.detail, failure: false }), muted: true };
   }
-  const line = jobStateLine(status, held, entry.session, countUnit(entry.controller));
+  const line = jobStateLine(status, held, entry.session, countUnit(entry.controller), stoppedText);
   if (line === null) return null;
   const bar = barOf(status, line);
   if (entry.lost) return { text: "Connection lost", failure: true, alarm: false, alerts: false, bar };

@@ -33,6 +33,7 @@ import {
 } from "@/lib/machineControls";
 import { startAsks } from "@/lib/safetyStart";
 import { isTauri } from "@/platform/host";
+import { stoppedText } from "@/lib/endText";
 import { connector_cloud_word, controller_warnings } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { SECTION_HEADING } from "@/components/ui/looks";
 import { Button } from "@/components/ui/button";
@@ -272,7 +273,7 @@ function ControlsBody({
   }, [status, model.entry.held]);
   // The live regions stay in the tree while paired, so a line that appears with the job block
   // ("Homing" after Idle) is still read, and a polite line that turns into an alert is read once.
-  const shown = controlsLine(model.entry, model.own);
+  const shown = controlsLine(model.entry, model.own, stoppedText);
   // A CNC job held at a tool change's `M0` names the line and its comment (`specs/0161` 79).
   // A hold of a job another app sent reads the connector's comment (`specs/0161` 99).
   const own =
