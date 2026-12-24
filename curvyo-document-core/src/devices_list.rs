@@ -258,18 +258,23 @@ impl DevicesList {
         self.write(DEVICES, &hex(&entry.member), value)
     }
 
-    /// Removes the device `member`; nothing when it is not listed.
+    /// Removes the device `member` and its carried-heads slots (`<room>:<member>`, one per machine
+    /// room); nothing when it is neither listed nor holds a slot.
     ///
     /// # Errors
     /// [`DevicesListError::Encode`].
     pub fn remove_device(&self, member: &[u8; 32]) -> Result<(), DevicesListError> {
         let devices = self.doc.get_map(DEVICES);
         let key = hex(member);
-        if devices.get(&key).is_none() {
-            return Ok(());
+        let mut changed = false;
+        if devices.get(&key).is_some() {
+            devices.delete(&key).map_err(|_| DevicesListError::Encode)?;
+            changed = true;
         }
-        devices.delete(&key).map_err(|_| DevicesListError::Encode)?;
-        self.doc.commit();
+        changed |= self.remove_member_heads(member)?;
+        if changed {
+            self.doc.commit();
+        }
         Ok(())
     }
 

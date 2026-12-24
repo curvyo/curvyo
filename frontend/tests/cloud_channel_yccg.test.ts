@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { type MachineRoomLike, type SocketLike, NOT_VERIFIED_PAUSE_MS, createCloudChannel, endState, refusalState } from "../src/lib/cloudChannel.ts";
+import { type MachineRoomLike, type SocketLike, NOT_VERIFIED_PAUSE_MS, TICKET_MS, createCloudChannel, endState, refusalState } from "../src/lib/cloudChannel.ts";
 
 const NO_TIMERS = { set: () => 0, clear: () => undefined, every: () => 0 };
 
@@ -252,4 +252,79 @@ test("s1 a refusal of the ticketed connection dials again without the ticket and
   t.sockets[1]!.onopen?.();
   assert.deepEqual(wire.filter((w) => w.endsWith(":7")), ["1:7"], "no ticket the second time");
   assert.equal(t.linked.length, 1);
+});
+
+// Architect review Must 1: a refusal of the ticketed connection after the channel was ready leaves
+// no dead channel behind: the state goes lost, the ticketless redial opens the channel again by
+// itself, and a Stop sent afterwards reaches the new room.
+test("s1 a refusal of the ticketed connection after the channel was ready reopens it on the ticketless redial", async () => {
+  const wire: string[] = [];
+  const t = ticketed(async () => ({ frame: new Uint8Array([7]), account: new Uint8Array(16) }), wire);
+  const states: string[] = [];
+  t.channel.subscribe((e) => {
+    if ("state" in e) states.push(e.state);
+  });
+  const first = t.channel.open();
+  await tick();
+  t.sockets[0]!.onopen?.();
+  t.rooms[0]!.open_channel = () => greeting;
+  t.rooms[0]!.receive = () => JSON.stringify([{ kind: "record", name: "Shop laser", fingerprint: "K3QF", lanSpki: null }]);
+  t.sockets[0]!.onmessage?.({ data: new Uint8Array([1]) });
+  assert.equal(typeof (await first), "object");
+  assert.equal(t.channel.state(), "ready");
+  // The cloud refuses the account's connection mid-session (e.g. the member's account is disabled).
+  t.rooms[0]!.receive = () => JSON.stringify([{ kind: "refused", reason: "account-disabled" }]);
+  t.sockets[0]!.onmessage?.({ data: new Uint8Array([1]) });
+  assert.equal(t.rooms.length, 2, "dialled again");
+  assert.equal(t.channel.state(), "lost", "the channel does not look ready while it has no channel");
+  assert.equal(states.at(-1), "lost");
+  // A Stop in the gap is dropped and not delivered to the new room.
+  const sentBefore = t.rooms[1]!.send_message;
+  let delivered = 0;
+  t.rooms[1]!.send_message = (text, priority) => {
+    delivered += 1;
+    return sentBefore(text, priority);
+  };
+  t.channel.send({ type: "Stop" }, true);
+  assert.equal(delivered, 0, "a Stop in the gap is not sent");
+  // The ticketless connection is admitted: the channel opens again without a user action.
+  let opened = false;
+  t.rooms[1]!.has_channel = () => opened;
+  t.rooms[1]!.open_channel = () => {
+    opened = true;
+    return greeting;
+  };
+  t.rooms[1]!.receive = () => "[]";
+  t.sockets[1]!.onopen?.();
+  t.sockets[1]!.onmessage?.({ data: new Uint8Array([1]) });
+  assert.equal(t.channel.state(), "ready");
+  assert.deepEqual(wire.filter((w) => w.endsWith(":7")), ["1:7"], "no ticket the second time");
+  t.channel.send({ type: "Stop" }, true);
+  assert.equal(delivered, 1, "a Stop afterwards reaches the new room");
+});
+
+test("s1 a ticket that never arrives does not hold the connection back for more than 3 s", async () => {
+  const wire: string[] = [];
+  let limit: (() => void) | null = null;
+  const timers = {
+    set: (run: () => void, ms: number) => {
+      if (ms === TICKET_MS) limit = run;
+      return 1;
+    },
+    clear: () => undefined,
+    every: () => 0,
+  };
+  const s = standIn({ onOpen: "[]" });
+  let sentHello = false;
+  s.room.next_send = () => (sentHello ? undefined : ((sentHello = true), new Uint8Array([9])));
+  s.room.link_to_account = () => undefined;
+  s.socket.send = (bytes) => wire.push(`h:${bytes[0]}`);
+  const channel = createCloudChannel({ room: () => s.room, socket: () => s.socket, ticket: () => new Promise(() => undefined), now: () => 0, random: (n) => new Uint8Array(n), timers });
+  void channel.open();
+  s.socket.onopen?.();
+  assert.deepEqual(wire, [], "held back while the ticket is pending");
+  assert.ok(limit, "a time limit was set for the ticket");
+  (limit as unknown as () => void)();
+  await tick();
+  assert.deepEqual(wire, ["h:9"], "the Hello goes without a ticket after the limit");
 });

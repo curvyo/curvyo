@@ -10,8 +10,8 @@ use super::{MachineRoom, RoomEvent};
 impl MachineRoom {
     /// Links the room to `account` as `machine` once this admin is admitted (the founding one at
     /// the `Welcome`, a later session when the keyring served after it shows the admin role): the caller sent
-    /// that account's login ticket as the connection's first frame (the relay answers
-    /// `forbidden` otherwise, which ends nothing). The relay then names the owner to the
+    /// that account's login ticket as the connection's first frame (the relay refuses
+    /// the connection for a `Link` it does not accept, which ends it). The relay then names the owner to the
     /// connector (`Owner`), and the room counts to the account (`specs/yccg-cloud` adrs.md
     /// §d.2.1, criteria 76, 77; UX review S1).
     pub fn link_to_account(&mut self, account: [u8; 16]) {

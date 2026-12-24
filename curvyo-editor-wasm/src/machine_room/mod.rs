@@ -258,29 +258,14 @@ impl MachineRoom {
                 self.stage = Stage::Over;
                 out.push(RoomEvent::Refused(reason));
             }
-            RelayFrame::Keyring { entry } => {
-                if let Ok(entry) = Entry::decode(&entry) {
-                    self.learn_served(entry);
-                }
-                // A later session learns the keyring after `Welcome`: the link waits for it.
-                if self.stage == Stage::Admitted {
-                    self.send_link(&mut out);
-                }
-            }
+            RelayFrame::Keyring { entry } => self.on_keyring(&entry, &mut out),
             RelayFrame::Record {
                 kind: RecordKind::Asset,
                 envelope,
                 ..
             } => self.read_record(&envelope, &mut out),
-            RelayFrame::Ack { client_id: 1, .. } => out.push(RoomEvent::RecordStored),
-            RelayFrame::Ack {
-                client_id: rotation::MOVE_PUSH,
-                ..
-            } if self.heads_at_ack => self.confirmed_heads(&mut out),
-            RelayFrame::Nack {
-                client_id: rotation::MOVE_PUSH,
-                ..
-            } => self.heads_at_ack = false,
+            RelayFrame::Ack { client_id, .. } => self.on_ack(client_id, &mut out),
+            RelayFrame::Nack { client_id, .. } => self.on_nack(client_id),
             RelayFrame::Owner { name } => {
                 self.owner = Some(name.clone());
                 out.push(RoomEvent::Owner(name));
@@ -301,6 +286,34 @@ impl MachineRoom {
             _ => {}
         }
         out
+    }
+
+    /// A served keyring entry: learned, and a later session's pending link goes once it shows the
+    /// admin role (the keyring arrives after `Welcome`).
+    fn on_keyring(&mut self, entry: &[u8], out: &mut Vec<RoomEvent>) {
+        if let Ok(entry) = Entry::decode(entry) {
+            self.learn_served(entry);
+        }
+        if self.stage == Stage::Admitted {
+            self.send_link(out);
+        }
+    }
+
+    /// The relay stored a push: the founding record, or the rotation's move (which confirms the
+    /// heads only when one is waiting for it).
+    fn on_ack(&mut self, client_id: u64, out: &mut Vec<RoomEvent>) {
+        if client_id == 1 {
+            out.push(RoomEvent::RecordStored);
+        } else if client_id == rotation::MOVE_PUSH && self.heads_at_ack {
+            self.confirmed_heads(out);
+        }
+    }
+
+    /// The relay refused a push: a refused rotation move confirms no heads.
+    fn on_nack(&mut self, client_id: u64) {
+        if client_id == rotation::MOVE_PUSH {
+            self.heads_at_ack = false;
+        }
     }
 
     /// Opens the channel to the connector of the record, with `ephemeral` fresh entropy, and says
