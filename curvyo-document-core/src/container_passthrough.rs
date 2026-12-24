@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read};
 
+use loro::{Frontiers, LoroDoc};
 use zip::ZipArchive;
 
 use crate::error::OpenError;
@@ -50,6 +51,11 @@ pub(crate) struct Passthrough {
     /// The file lists a feature this build does not know (and does not refuse): nodes of an
     /// unknown kind are then opaque nodes, not damage (ADR dqvc decision 11c).
     pub(crate) opaque_ok: bool,
+    /// The `document.loro` bytes of the opened file with the frontiers they stood at, taken before
+    /// any open-time write. A save of a document that has not changed since writes them back, so
+    /// an unchanged file keeps its bytes whatever Loro's encoder writes today
+    /// (`specs/tqjr-loro-1-21/adrs.md` L4).
+    pub(crate) opened_loro: Option<(Frontiers, Vec<u8>)>,
 }
 
 impl Passthrough {
@@ -79,6 +85,14 @@ impl Passthrough {
             self.members.push((name, bytes));
         }
         Ok(())
+    }
+
+    /// The opened `document.loro` bytes when `doc` has not changed since the open: no pending
+    /// change and the same frontiers.
+    pub(crate) fn unchanged_loro(&self, doc: &LoroDoc) -> Option<&[u8]> {
+        let (frontiers, bytes) = self.opened_loro.as_ref()?;
+        (doc.get_pending_txn_len() == 0 && doc.oplog_frontiers() == *frontiers)
+            .then_some(bytes.as_slice())
     }
 
     /// `written_by` for the next save: this build first, then the earlier ones without it.

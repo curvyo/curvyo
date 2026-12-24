@@ -120,7 +120,10 @@ fn pack_members(
             feature: notice.feature.clone(),
         });
     }
-    let loro_bytes = document.export_loro_snapshot()?;
+    let loro_bytes = match pass.unchanged_loro(document.loro()) {
+        Some(opened) => opened.to_vec(),
+        None => document.export_loro_snapshot()?,
+    };
     let json_bytes = document.export_json()?;
     let manifest = Manifest {
         format_version: CURRENT_FORMAT_VERSION,
@@ -242,6 +245,8 @@ pub fn unpack(peer_id: u64, bytes: &[u8]) -> Result<Document, OpenError> {
     document.mark_referenced_derived_assets();
     document.set_workspace_share(share);
     document.legacy_share.set(legacy);
+    // Before the migration writes: a migrated document differs from these bytes and is re-encoded.
+    pass.opened_loro = Some((document.loro().oplog_frontiers(), loro_bytes));
     document.migrate_page_kinds(manifest.format_version);
     *document.passthrough.borrow_mut() = pass;
     Ok(document)

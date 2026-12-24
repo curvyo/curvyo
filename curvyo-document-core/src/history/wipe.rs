@@ -99,6 +99,8 @@ impl Document {
     fn replace_loro(&mut self, fresh: LoroDoc) {
         self.loro = fresh;
         *self.import_trial.borrow_mut() = None;
+        // The opened bytes hold the log that was just removed: a save must not write it back.
+        self.passthrough.borrow_mut().opened_loro = None;
         *self.step_index.borrow_mut() = super::StepIndex::default();
         *self.container_index.borrow_mut() = super::ContainerIndex::default();
         *self.object_index.borrow_mut() = super::ObjectIndex::default();

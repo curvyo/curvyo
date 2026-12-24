@@ -665,6 +665,21 @@ fn an_unknown_kind_is_listed_kept_and_saved_back_unchanged() {
     );
 }
 
+/// `specs/tqjr-loro-1-21` L4: a save of an unchanged file writes back the opened bytes, but the
+/// opened bytes are those before the open-time migration only when the migration wrote nothing; a
+/// migrated open, save and reopen keeps the migration.
+#[test]
+fn a_migrated_open_saved_and_reopened_keeps_the_migration() {
+    let bytes = read_golden(MIGRATION);
+    let d = unpack(2, &bytes).unwrap();
+    let saved = pack(&d, "t").unwrap();
+    let again = unpack(3, &saved).unwrap();
+    assert_eq!(again.pages().len(), 3, "the pages the migration made");
+    assert_eq!(again.pages(), d.pages());
+    assert_eq!(again.export_json().unwrap(), d.export_json().unwrap());
+    assert_eq!(again.own_step_count(), 0);
+}
+
 #[test]
 fn a_format_36_file_converts_on_open_without_a_step_and_looks_the_same() {
     let bytes = read_golden(MIGRATION);
