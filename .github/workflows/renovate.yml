@@ -1,8 +1,9 @@
 name: renovate
 on:
   schedule:
-    # Once a day.
-    - cron: "0 4 * * *"
+    # Every hour: a run rebases a pull request that is behind `main`, a later run merges it once
+    # its checks are green. With one run a day `main` had moved again before the merge.
+    - cron: "40 * * * *"
   workflow_dispatch:
 
 jobs:
