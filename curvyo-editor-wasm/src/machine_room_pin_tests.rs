@@ -352,7 +352,7 @@ fn m1_the_rotating_device_keeps_the_post_rotation_heads_and_refuses_the_old_list
     net.parties.remove(&probe);
 
     // The owner device that founded the room runs the switch-over; the relay never serves it
-    // its own entries, so the heads come at the `Pong` after them.
+    // its own entries, so the heads come at the `Ack` of the record push after them.
     net.app_events.clear();
     net.act(ac, |r| r.move_connector(keys(3).identity(), None, [8; 24]));
     let heads = reported_heads(&net);
@@ -381,5 +381,102 @@ fn m1_the_rotating_device_keeps_the_post_rotation_heads_and_refuses_the_old_list
     assert!(
         out.contains(&RoomEvent::ChannelEnded(ChannelEndWord::NotVerified)),
         "{out:?}"
+    );
+}
+
+#[test]
+fn m1_a_reopen_after_the_rotation_emits_the_post_rotation_heads() {
+    let (mut net, ac) = enrolled();
+    net.connector(2);
+    net.act(ac, |r| r.move_connector(keys(3).identity(), None, [8; 24]));
+    net.connector(3);
+    // The channel to the rotated connector, ended and opened again on the same room (the page's
+    // reopen after Rotate credentials): the relay never serves this device its own entries.
+    net.app_events.clear();
+    net.act(ac, |r| r.open_channel(T0, [0x50; 32]));
+    assert!(net.room(ac).channel_ready());
+    net.act(ac, MachineRoom::close_channel);
+    assert!(!net.room(ac).has_channel());
+    net.app_events.clear();
+    net.act(ac, |r| r.open_channel(T0, [0x51; 32]));
+    assert!(net.room(ac).channel_ready());
+    let full = net.room(ac).heads_hex();
+    let emitted: Vec<Vec<String>> = net
+        .app_events
+        .iter()
+        .filter_map(|e| match e {
+            RoomEvent::Heads(h) => Some(h.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        emitted,
+        vec![full],
+        "the reopen emits the post-rotation heads"
+    );
+}
+
+/// The events of the app for one frame of the relay.
+fn app_gets(net: &mut Net, c: ConnectionId, frame: &RelayFrame) -> Vec<RoomEvent> {
+    let out = net.room(c).receive(&frame.encode(), T0);
+    out.into_iter()
+        .filter(|e| !matches!(e, RoomEvent::Send(_)))
+        .collect()
+}
+
+#[test]
+fn m1_a_keepalive_pong_between_the_move_and_the_ack_stores_no_heads() {
+    let (mut net, ac) = enrolled();
+    net.connector(2);
+    let out = net
+        .room(ac)
+        .move_connector(keys(3).identity(), None, [8; 24]);
+    // The record push is the last frame the move sends.
+    let last = out
+        .iter()
+        .rev()
+        .find_map(|e| match e {
+            RoomEvent::Send(b) => ClientFrame::decode(b).ok(),
+            _ => None,
+        })
+        .expect("a frame");
+    assert!(
+        matches!(last, ClientFrame::Push { client_id: 2, .. }),
+        "{last:?}"
+    );
+    assert_eq!(app_gets(&mut net, ac, &RelayFrame::Pong), Vec::new());
+    let acked = app_gets(
+        &mut net,
+        ac,
+        &RelayFrame::Ack {
+            client_id: 2,
+            seq: 3,
+        },
+    );
+    assert_eq!(acked, vec![RoomEvent::Heads(net.room(ac).heads_hex())]);
+}
+
+#[test]
+fn m1_a_refused_record_push_stores_no_heads() {
+    let (mut net, ac) = enrolled();
+    net.connector(2);
+    let _ = net
+        .room(ac)
+        .move_connector(keys(3).identity(), None, [8; 24]);
+    let nack = RelayFrame::Nack {
+        client_id: 2,
+        reason: curvyo_sync_core::NackReason::Store,
+    };
+    assert_eq!(app_gets(&mut net, ac, &nack), Vec::new());
+    assert_eq!(
+        app_gets(
+            &mut net,
+            ac,
+            &RelayFrame::Ack {
+                client_id: 2,
+                seq: 3
+            }
+        ),
+        Vec::new()
     );
 }

@@ -305,3 +305,31 @@ fn s1_a_later_session_of_the_admin_links_a_room_founded_without_the_account_link
     assert_eq!(link.owner, ada);
     assert!(link.machine, "linked as a machine room");
 }
+
+#[test]
+fn s1_a_member_device_with_a_ticket_sends_no_link() {
+    use curvyo_sync_core::{Gate, Login, Owner};
+    let ada = Owner([0xad; 16]);
+    let (mut net, _) = enrolled();
+    net.relay = std::mem::replace(&mut net.relay, curvyo_sync_core::Relay::new()).with_gate(Gate {
+        login: Login::Open,
+        enabled: [ada].into_iter().collect(),
+        ..Gate::default()
+    });
+    // The connector's identity as an app is a member of the room, not an admin.
+    let (mut member, out) =
+        MachineRoom::start(keys(2), RoomId(ROOM), URL, "Laser PC", net.pin(), net.now);
+    member.link_to_account(ada.0);
+    let mc = net.add(Party::App(Box::new(member)), false);
+    let redeemed = net.relay.ticket(mc, Some(ada), net.now);
+    net.route(redeemed);
+    net.app_out(mc, out);
+    net.settle();
+    assert_eq!(net.room(mc).role(), Some(Role::Member));
+    assert!(
+        !net.sent.iter().any(|(c, bytes)| *c == mc
+            && matches!(ClientFrame::decode(bytes), Ok(ClientFrame::Link { .. }))),
+        "a member sends no Link"
+    );
+    assert!(net.relay.links().get(&RoomId(ROOM)).is_none());
+}

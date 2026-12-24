@@ -62,6 +62,8 @@ struct Net {
     opener_events: Vec<PairEvent>,
     /// Every message the relay delivered, by connection (for a hostile relay's replay).
     delivered: Vec<(ConnectionId, Vec<u8>)>,
+    /// Every message a party sent the relay, by connection.
+    sent: Vec<(ConnectionId, Vec<u8>)>,
     /// The machine room's genesis hash as the connector's welcome named it.
     genesis: Option<EntryHash>,
 }
@@ -82,6 +84,7 @@ impl Net {
             connector_events: Vec::new(),
             opener_events: Vec::new(),
             delivered: Vec::new(),
+            sent: Vec::new(),
             genesis: None,
         }
     }
@@ -203,6 +206,7 @@ impl Net {
 
     fn settle_relay(&mut self) {
         while let Some((c, bytes)) = self.to_relay.pop_front() {
+            self.sent.push((c, bytes.clone()));
             let out = if self.pairing.contains(&c) {
                 self.slots.receive(c, &bytes, self.now, [0x31; 32])
             } else {
