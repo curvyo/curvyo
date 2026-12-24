@@ -125,6 +125,23 @@ impl DevicesList {
         Ok(())
     }
 
+    /// Deletes every carried-heads slot of the device `member` (its `*:<member>` slots); `true`
+    /// when one was deleted. The caller commits.
+    pub(crate) fn remove_member_heads(&self, member: &[u8; 32]) -> Result<bool, DevicesListError> {
+        let slots = self.doc.get_map(MACHINE_HEADS);
+        let suffix = format!(":{}", hex(member));
+        let mut doomed = Vec::new();
+        slots.for_each(|slot, _| {
+            if slot.ends_with(&suffix) {
+                doomed.push(slot.to_owned());
+            }
+        });
+        for slot in &doomed {
+            slots.delete(slot).map_err(|_| DevicesListError::Encode)?;
+        }
+        Ok(!doomed.is_empty())
+    }
+
     /// Writes the slot of the device `member` for the machine room `room`: the entry hashes of
     /// the member list it accepted, ascending and without duplicates. Nothing is written for no
     /// heads or when the slot already holds the same set; `true` when the slot was written. Only
@@ -288,6 +305,11 @@ mod tests {
         // A slot moves forward on its own device, the other slot stays.
         assert!(list.set_machine_heads(room, a, &[[4; 32]]).unwrap());
         assert_eq!(list.machine_heads(&room), vec![[2; 32], [3; 32], [4; 32]]);
+        // Removing a device takes its slots in every room and no other device's.
+        let gone = DevicesList::from_snapshot(3, &list.snapshot().unwrap()).unwrap();
+        gone.remove_device(&b).unwrap();
+        assert_eq!(gone.machine_heads(&room), vec![[4; 32]]);
+        assert_eq!(gone.machine_heads(&other), Vec::<[u8; 32]>::new());
         // Remove takes the entry and its slots, not another room's.
         list.remove_machine(&room).unwrap();
         assert_eq!(list.machine_heads(&room), Vec::<[u8; 32]>::new());

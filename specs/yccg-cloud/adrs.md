@@ -1640,10 +1640,10 @@ and open points answered; no scope moved. Each answer is also written into the s
   `curvyo.machineRoomHeads` (integrity data, no secret; from the heads served when a channel
   verified, and from the full replay at the `Ack` of the record push that ends this device's own switch-over); a served
   list must still hold them (rollback refused). A device with no stored heads checks only the
-  genesis until its first verified channel (security document §9, debt entry). The connector's
+  genesis until its first verified channel (security document §9, debt entry "Carried machine-room heads start from the device's copy of the devices list"). The connector's
   `cloud/link.json` requires `genesis` too (format 1, `tests/fixtures/cloud/link_v1.json`).
-  **Note 2026-12-24 (carried heads; debt entry "A device with no stored heads accepts an older
-  member list once"; branch `fix/cloud-connector-debt`; architect, Proposal):** the heads a device
+  **Note 2026-12-24 (carried heads; debt entry "Carried machine-room heads start from the device's
+  copy of the devices list"; architect, Proposal):** the heads a device
   accepted move from localStorage into the sealed devices list, one slot per device, so every group
   device starts from the newest heads any of them accepted. Built 2026-12-24 on the branch; supersedes
   the localStorage sentences of the note above, which describe the state before it. Deviations from
@@ -1663,7 +1663,8 @@ and open points answered; no scope moved. Each answer is also written into the s
      is unchanged: anchored when the replay roots at the pin's genesis and accepts every pin head.
   2. **Write.** At `RoomEvent::Heads` the page calls the glue's `set_machine_heads(room, heads)`
      for its own member id; the glue writes nothing when its slot holds the same set or the room
-     has no `machines` entry. `remove_machine` deletes the room's slots with its entry.
+     has no `machines` entry. `remove_machine` deletes the room's slots with its entry, and `remove_device` deletes the removed
+     device's slots (`*:<member>`) in every room.
      `curvyo.machineRoomHeads` is no longer read or written, and the page removes the key at
      start; it existed on `main` from 2026-12-24 only and no release carried it, so nothing is
      migrated.
@@ -1718,7 +1719,10 @@ and open points answered; no scope moved. Each answer is also written into the s
   as the founding connection's first frame and `Link{machine}` after the admission, so the room is
   linked to its account at enrolment ("Belongs to", the connector's `Owner`); a room enrolled
   before this note stays unlinked until a later signed-in session of its admin links it (2026-12-24: that session
-  sends the same `Link{machine}` once the keyring served after the `Welcome` shows it as an admin; a member sends none).
+  sends the same `Link{machine}` once the keyring served after the `Welcome` shows it as an admin; a member sends the ticket on its first dial of each channel, never the `Link`, so the
+  connection acts for the member's account; a refused ticketed connection is dialled again once without the ticket and,
+  when the channel was ready, the app shows it lost and opens it again by itself, so Stop and Pause work again;
+  the ticket request is waited for 3 s at most).
 - **A2 end reason.** `Status.stopped_by` in `Done{Stopped}` and the job list's
   `Entry.interrupt_cause` (`stop`, `signal`, `unclean`), both additive; completed, failed and lost
   controller as built (d.2.11). No cloud, app, token or log cause exists to send.

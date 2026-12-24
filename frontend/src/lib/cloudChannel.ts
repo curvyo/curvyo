@@ -64,6 +64,9 @@ export interface CloudChannelDeps {
 export const NOT_VERIFIED_PAUSE_MS = 60_000;
 /** How long an open waits for the greeting. */
 export const OPEN_MS = 15_000;
+/** How long the login ticket is waited for; later the first dial goes without it, so the Hello and
+ * a Stop are never held back longer. */
+export const TICKET_MS = 3_000;
 
 const REAL_TIMERS = {
   set: (run: () => void, ms: number) => setTimeout(run, ms),
@@ -138,6 +141,9 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
   let ticketPending = false;
   let ticketFrame: Uint8Array | null = null;
   let ticketOnWire = false;
+  // Set when a ready channel's connection was refused: the ticketless redial opens the channel
+  // again without anyone asking (Stop and Pause must work again at once).
+  let reopen = false;
 
   const setState = (next: CloudState) => {
     if (state === next) return;
@@ -230,7 +236,7 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
           break;
         case "refused":
           if (ticketOnWire) {
-            redialWithoutTicket();
+            redialWithoutTicket(state === "ready");
             return;
           }
           setState(refusalState(event.reason));
@@ -268,7 +274,7 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
       }
     }
     if (room && room.admitted() && record !== null && !room.connector_in_room()) setState("enrolledElsewhere");
-    if (room && room.admitted() && record !== null && room.connector_in_room() && !room.has_channel() && waiters.length > 0) {
+    if (room && room.admitted() && record !== null && room.connector_in_room() && !room.has_channel() && (waiters.length > 0 || reopen)) {
       openChannel();
     }
     flush();
@@ -276,13 +282,20 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
 
   const openChannel = () => {
     if (!room) return;
+    reopen = false;
     greeting = {};
     setState("connecting");
     handle(room.open_channel(deps.now(), deps.random(32)));
   };
 
-  const redialWithoutTicket = () => {
+  const redialWithoutTicket = (wasReady: boolean) => {
     ticketOnWire = false;
+    if (wasReady) {
+      // The room the channel ran on is gone: nothing ready is left to show, and `send` drops.
+      greeting = {};
+      reopen = true;
+      setState("lost");
+    }
     const old = socket;
     socket = null;
     old?.close();
@@ -304,10 +317,13 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
     if (deps.ticket && !linkTried && dialled.link_to_account) {
       linkTried = true;
       ticketPending = true;
-      void deps
-        .ticket()
-        .catch(() => null)
+      let timer: unknown = null;
+      const limit = new Promise<null>((resolve) => {
+        timer = timers.set(() => resolve(null), TICKET_MS);
+      });
+      void Promise.race([deps.ticket().catch(() => null), limit])
         .then((ticket) => {
+          timers.clear(timer);
           if (room !== dialled) return;
           ticketPending = false;
           if (ticket) {
@@ -369,7 +385,8 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
       return answer;
     },
     send(message: ConnectorMessage, priority = false) {
-      if (!room) return;
+      // A lost channel has no room to send on; the caller's state read says so (never "sent").
+      if (!room || state === "lost") return;
       handle(room.send_message(JSON.stringify(message), priority));
     },
     subscribe(handler) {

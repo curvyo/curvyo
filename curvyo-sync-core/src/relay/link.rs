@@ -31,7 +31,8 @@ pub fn link_message(room: RoomId, account: [u8; 16], kind: LinkKind, nonce: &[u8
 impl Relay {
     /// A `Link` from a connection admitted to `room`: obeyed when the connection has an owner,
     /// the signature covers that owner and this connection's nonce and the identity is a current
-    /// admin; otherwise `forbidden`. The answer is a [`RelayFrame::LinkDone`], never a refusal.
+    /// admin; otherwise `forbidden`. The answer to an accepted `Link` is a [`RelayFrame::LinkDone`]; a `Link`
+    /// that is not accepted is a refusal, which ends the connection (`dispatch` refuses on `Err`).
     pub(super) fn on_link(
         &mut self,
         room: RoomId,
