@@ -61,7 +61,7 @@ flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 # forbids (ADR 0014 §11). `loro` and the `loro-*` crates under it move together, only with
 # `tests/loro_revival_canary.rs` green: the exact pin names `loro` only, `Cargo.lock` holds the rest
 # (specs/tqjr-loro-1-21/adrs.md L1).
-loro = { version = "=1.21.2", default-features = false }
+loro = { version = "=1.21.3", default-features = false }
 kurbo = { version = "0.13", default-features = false, features = ["std"] }
 lyon = "1"
 # Pinned exactly: a polygon boolean engine whose rare defects would ruin a workpiece, so every
