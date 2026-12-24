@@ -1,8 +1,8 @@
 //! What each controller kind reports of the facts a person would otherwise have to confirm
 //! (`specs/3q0n` "What Curvyo can know", S10a-C8): one entry per fact and kind, never empty. A
 //! fact is shown only from a report; where the cell says `NotReported` the guide's row stays
-//! the operator's word. The `LinuxCNC` field names are **unverified** until the machine simulator
-//! (issue 57) shows them (ADR rgmg, Risks).
+//! the operator's word. The `LinuxCNC` field names were run on the 2.9.9 simulator on 2026-12-24 (`specs/bkdk`
+//! step 6), except `get spindle`, which ended `LinuxCNC` there.
 
 /// A fact about the machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,10 +61,11 @@ pub const FACTS: [(Fact, Report, Report); 8] = [
         Reported("MPos, WPos, WCO"),
         Reported("get abs_act_pos"),
     ),
+    // `get spindle` ends `linuxcncrsh` and LinuxCNC with it (simulator, 2026-12-24): not reported.
     (
         Fact::Spindle,
         Reported("A: accessory field, when sent"),
-        Reported("get spindle"),
+        NotReported,
     ),
     (Fact::MotorsEnergised, NotReported, NotReported),
     (Fact::ToolInSpindle, NotReported, Reported("get tool")),

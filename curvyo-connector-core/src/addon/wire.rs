@@ -60,6 +60,7 @@ pub fn with_failure(
             stopped_at,
             exit_after_job,
             stopped_by,
+            wait,
             ..
         } => crate::message::Message::Status {
             state,
@@ -83,6 +84,7 @@ pub fn with_failure(
             stopped_at,
             exit_after_job,
             stopped_by,
+            wait,
         },
         other => other,
     }

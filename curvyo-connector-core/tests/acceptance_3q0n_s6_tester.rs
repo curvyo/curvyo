@@ -340,6 +340,7 @@ fn hook_armed(m: &Machine) -> bool {
         Message::Status {
             hook_armed: true,
             stopped_at: None,
+            wait: None,
             ..
         }
     )

@@ -9,11 +9,15 @@ use crate::job_list::Item;
 use crate::job_map::JobMap;
 use crate::message::EntryPoint;
 use crate::millimetres::Millimetres;
-use crate::modal::{self, Modal, Scope};
+use crate::modal::{self, Modal, Reader, Scope};
 use crate::restart;
 
 /// The cause when a change lies between the restart line and the line the controller reached.
 pub(super) const STOPPED_AT_CHANGE: &str = "Stopped at a tool change";
+
+/// The cause of a `LinuxCNC` continue that the connector cannot take (UX 1.5): a stop inside a tool
+/// change, where another controller's Tool step would ask for a measurement.
+pub(super) const NOT_FOR_LINUXCNC: &str = "Not for LinuxCNC yet";
 
 /// The cause when a mill entry on a machine that cannot home has no rapid before it to give the
 /// retract height (`specs/x0k2-continue-job` criterion 21, adrs X8).
@@ -70,6 +74,11 @@ pub(super) struct Source<'a> {
     /// The machine cannot home: a mill entry retracts in work coordinates to the highest Z of the
     /// rapids before it, so a point without one is not released (adrs X8).
     pub(super) work_retract: bool,
+    /// The output lines of the tool-change blocks of a canonical job (ADR 3vpj decision 7): no
+    /// entry candidate lies inside one, and a stop inside one is a stop at a tool change.
+    pub(super) change_blocks: Vec<(u32, u32)>,
+    /// Whose words the rebuild reads: the controller family's (ADR 3vpj decision 8).
+    pub(super) reader: Reader,
 }
 
 impl Plan {
@@ -86,7 +95,8 @@ impl Plan {
             (true, Some(map)) => from_map(job_id, &item.text, (ceiling, acked), map, source),
             _ => None,
         };
-        let mut plan = mapped.unwrap_or_else(|| ceiling_only(job_id, &item.text, ceiling));
+        let mut plan =
+            mapped.unwrap_or_else(|| ceiling_only(job_id, &item.text, ceiling, source.reader));
         if !source.mill {
             plan.reference = modal::first_burn(&item.text);
         } else if source.work_retract {
@@ -123,7 +133,7 @@ impl Plan {
     }
 
     /// The points as the app sees them.
-    pub(super) fn shown(&self) -> Vec<EntryPoint> {
+    pub(super) fn shown(&self, blocks: Option<&crate::canonical::Blocks>) -> Vec<EntryPoint> {
         let last = self.points.len().saturating_sub(1);
         self.points
             .iter()
@@ -136,14 +146,16 @@ impl Plan {
                 pass: p.label.as_ref().map(|l| l.pass),
                 passes: p.label.as_ref().map(|l| l.passes),
                 after_change: self.after_change && i == last,
+                // Only a pass start of the map names its block; the ceiling alone is today's line.
+                block: p.label.as_ref().and_then(|_| blocks?.block_of(p.line)),
             })
             .collect()
     }
 }
 
 /// Today's restart: the ceiling alone, rebuilt strictly.
-fn ceiling_only(job_id: Uuid, text: &str, ceiling: u32) -> Plan {
-    match modal::before(text, ceiling) {
+fn ceiling_only(job_id: Uuid, text: &str, ceiling: u32, reader: Reader) -> Plan {
+    match modal::before_each_for(reader, text, &[ceiling], Scope::Strict).remove(0) {
         Ok(modal) => Plan {
             job_id,
             line: ceiling,
@@ -191,13 +203,20 @@ fn last_change_before(text: &str, acked: u32) -> u32 {
         .map_or(0, |(i, _)| u32::try_from(i + 1).unwrap_or(u32::MAX))
 }
 
-/// The lines of every tool change of the job as `(first, last)`: the plan's spans and, between two
+/// The lines of every tool change of the job as `(first, last)`: the plan's spans, the change
+/// blocks of a canonical job and, between two
 /// operations of different tools, from the first change word after the last pass of the one to
 /// the line before the first pass of the other. A zone may be empty (`last < first`) when the
 /// text writes no change word there.
-fn change_zones(text: &str, map: &JobMap, change: Option<&ChangePlan>) -> Vec<(u32, u32)> {
+fn change_zones(
+    text: &str,
+    map: &JobMap,
+    change: Option<&ChangePlan>,
+    blocks: &[(u32, u32)],
+) -> Vec<(u32, u32)> {
     let lines: Vec<&str> = text.lines().collect();
     let mut zones: Vec<(u32, u32)> = change.map(|c| c.spans().collect()).unwrap_or_default();
+    zones.extend_from_slice(blocks);
     for pair in map.operations.windows(2) {
         let [old, new] = pair else { continue };
         let (Some(&from), Some(&to)) = (old.passes.last(), new.passes.first()) else {
@@ -225,16 +244,30 @@ fn from_map(
     source: &Source<'_>,
 ) -> Option<Plan> {
     let current = map.operation_at(ceiling)?;
-    let zones = change_zones(text, map, source.change);
+    let zones = change_zones(text, map, source.change, &source.change_blocks);
     let stopped = zones
         .iter()
         .find(|&&(first, last)| first <= acked && last >= ceiling);
     if let Some(&(_, last)) = stopped {
+        if source.reader == Reader::LinuxCnc {
+            // No measurement step on `LinuxCNC` (the operator changes the tool at the controller): a
+            // step that waits for one would be a dead end, so Continue is greyed on this row
+            // (`specs/bkdk` UX 1.5).
+            return Some(Plan {
+                job_id,
+                line: ceiling,
+                points: Vec::new(),
+                after_change: false,
+                cause: Some(NOT_FOR_LINUXCNC.to_owned()),
+                reference: None,
+                stopped_at_change: false,
+            });
+        }
         // A rebuild that fails keeps the stop at the change: never the ceiling before it, which
         // would release tool 1's code for whatever tool is in the spindle (adrs X7).
         let after = source
             .measured
-            .then(|| after_new_tool(job_id, text, map, last))
+            .then(|| after_new_tool(job_id, text, map, last, source.reader))
             .flatten();
         return Some(after.unwrap_or(Plan {
             job_id,
@@ -246,7 +279,12 @@ fn from_map(
             stopped_at_change: true,
         }));
     }
-    let (points, after_change) = released_points(text, (ceiling, acked), (map, current), &zones);
+    let (points, after_change) = released_points(
+        (text, source.reader),
+        (ceiling, acked),
+        (map, current),
+        &zones,
+    );
     let line = points.first()?.line;
     Some(Plan {
         job_id,
@@ -262,14 +300,20 @@ fn from_map(
 /// A measured new tool after a stop inside the change that ends at `last`: the first pass of the
 /// run that follows it is the one point released (adrs X7); `None` when the map names no
 /// operation after the change or the rebuild cannot give its place.
-fn after_new_tool(job_id: Uuid, text: &str, map: &JobMap, last: u32) -> Option<Plan> {
+fn after_new_tool(
+    job_id: Uuid,
+    text: &str,
+    map: &JobMap,
+    last: u32,
+    reader: Reader,
+) -> Option<Plan> {
     let op = map
         .operations
         .iter()
         .find(|o| o.passes.first().is_some_and(|&l| l > last))?;
     let line = *op.passes.first()?;
     // invariant: `before_each` returns one result per requested line.
-    let modal = modal::before_each(text, &[line], Scope::PassStart)
+    let modal = modal::before_each_for(reader, text, &[line], Scope::PassStart)
         .into_iter()
         .next()?
         .ok()?;
@@ -298,7 +342,7 @@ fn after_new_tool(job_id: Uuid, text: &str, map: &JobMap, last: u32) -> Option<P
 /// outside every change, whose state the scoped rebuild gives with X, Y and Z: every pass of the
 /// current operation newest first, then the first of each earlier operation of the run.
 fn released_points(
-    text: &str,
+    (text, reader): (&str, Reader),
     (ceiling, acked): (u32, u32),
     (map, current): (&JobMap, usize),
     zones: &[(u32, u32)],
@@ -337,7 +381,7 @@ fn released_points(
                 .find(|&l| l <= ceiling && !inside(l)),
         );
     }
-    let rebuilt = modal::before_each(text, &candidates, Scope::PassStart);
+    let rebuilt = modal::before_each_for(reader, text, &candidates, Scope::PassStart);
     let point = |op: usize, line: u32| {
         let at = candidates.iter().position(|&l| l == line)?;
         let modal = rebuilt[at].as_ref().ok()?;

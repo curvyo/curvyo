@@ -20,7 +20,7 @@ pub(crate) enum Spindle {
 #[derive(Debug, Clone, PartialEq)]
 #[allow(clippy::struct_excessive_bools)] // one flag per G-code group, each written on its own
 pub(crate) struct Modal {
-    /// The motion word: 0 to 3, or 80.
+    /// The motion word: 0 to 3, 80, or (`LinuxCNC` only) the canned cycle's 81 to 83.
     pub(crate) motion: u8,
     /// The plane: 17, 18 or 19.
     pub(crate) plane: u8,
@@ -55,6 +55,20 @@ pub(crate) struct Modal {
     pub(crate) spin_up: Option<f64>,
     /// The line just taken started the spindle, so a `G4 P` right after it is the spin-up.
     started: bool,
+    /// The tool in the spindle after the last `M6` (`LinuxCNC` reader only).
+    pub(crate) tool: Option<u32>,
+    /// `G43`: the tool length offset is on (`LinuxCNC` reader only).
+    pub(crate) length_offset: bool,
+    /// The canned cycle in force, with its `R` and `Q` (`LinuxCNC` reader only).
+    pub(crate) cycle: Option<linuxcnc::Cycle>,
+    /// `G99`: a cycle returns to `R`; false is `G98` (`LinuxCNC` reader only).
+    pub(crate) return_to_r: bool,
+    /// `G64 P<tolerance>`: the path blending the job asked for (`LinuxCNC` reader only).
+    pub(crate) path_tolerance: Option<f64>,
+    /// The last `T` word, which an `M6` makes the tool.
+    next_tool: Option<u32>,
+    /// A program end (`M2`, `M30`) was taken; nothing after it is read.
+    ended: bool,
 }
 
 impl Default for Modal {
@@ -77,6 +91,33 @@ impl Default for Modal {
             rapid_z: None,
             spin_up: None,
             started: false,
+            tool: None,
+            length_offset: false,
+            cycle: None,
+            return_to_r: false,
+            path_tolerance: None,
+            next_tool: None,
+            ended: false,
+        }
+    }
+}
+
+/// Whose words a rebuild reads: a match on this picks the reader, there is no trait (ADR 3vpj
+/// decision 8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Reader {
+    /// GRBL's words, today's rebuild.
+    #[default]
+    Grbl,
+    /// The words `mill-linuxcnc` writes, with canned cycles, tools and the length offset.
+    LinuxCnc,
+}
+
+impl From<crate::canonical::Family> for Reader {
+    fn from(family: crate::canonical::Family) -> Self {
+        match family {
+            crate::canonical::Family::LinuxCnc => Self::LinuxCnc,
+            crate::canonical::Family::Grbl | crate::canonical::Family::GrblHal => Self::Grbl,
         }
     }
 }
@@ -296,13 +337,25 @@ impl Modal {
 
 /// The state lines 1 to `line - 1` of `text` leave: comments, blank lines, `N` words and a `$H`
 /// line are skipped, the last word of each group wins.
+#[cfg(test)]
 pub(crate) fn before(text: &str, line: u32) -> Result<Modal, Unrebuildable> {
     before_each(text, &[line], Scope::Strict).remove(0)
 }
 
 /// [`before`] for each of `lines` in one pass over the text, in the order given: a refused word
 /// refuses every line after it, as it does one by one.
+#[cfg(test)]
 pub(crate) fn before_each(
+    text: &str,
+    lines: &[u32],
+    scope: Scope,
+) -> Vec<Result<Modal, Unrebuildable>> {
+    before_each_for(Reader::Grbl, text, lines, scope)
+}
+
+/// [`before_each`] with the words of `reader`.
+pub(crate) fn before_each_for(
+    reader: Reader,
     text: &str,
     lines: &[u32],
     scope: Scope,
@@ -319,9 +372,12 @@ pub(crate) fn before_each(
         let upto = take.min(all.len());
         while taken < upto && refused.is_none() {
             let stripped = strip(all[taken]);
-            if !stripped.is_empty()
-                && let Err(cause) = modal.line(&stripped, scope)
-            {
+            let step = match reader {
+                _ if stripped.is_empty() => Ok(()),
+                Reader::Grbl => modal.line(&stripped, scope),
+                Reader::LinuxCnc => linuxcnc::line(&mut modal, &stripped),
+            };
+            if let Err(cause) = step {
                 refused = Some(cause);
             }
             taken += 1;
@@ -329,7 +385,7 @@ pub(crate) fn before_each(
         taken = taken.max(upto);
         out[i] = Some(match &refused {
             Some(cause) => Err(cause.clone()),
-            None => finish(&modal, &all, take),
+            None => finish(reader, &modal, &all, take),
         });
     }
     out.into_iter()
@@ -338,7 +394,12 @@ pub(crate) fn before_each(
 }
 
 /// The checks of the state after the first `take` lines.
-fn finish(modal: &Modal, all: &[&str], take: usize) -> Result<Modal, Unrebuildable> {
+fn finish(
+    reader: Reader,
+    modal: &Modal,
+    all: &[&str],
+    take: usize,
+) -> Result<Modal, Unrebuildable> {
     if modal.position[0].is_none() || modal.position[1].is_none() {
         return Err(Unrebuildable::HeadPosition);
     }
@@ -352,6 +413,16 @@ fn finish(modal: &Modal, all: &[&str], take: usize) -> Result<Modal, Unrebuildab
         });
         if !named {
             return Err(Unrebuildable::Word(format!("G{}", modal.motion)));
+        }
+    }
+    if reader == Reader::LinuxCnc
+        && let Some(cycle) = &modal.cycle
+    {
+        // A cycle's `Z`, `R` and `Q` stand in the state, but an entry cannot write a cycle without
+        // making the hole: line n has to name its own motion, as an arc does (Proposal).
+        let at = all.get(take).map(|l| strip(l)).unwrap_or_default();
+        if !linuxcnc::names_motion(&at) {
+            return Err(Unrebuildable::Word(format!("G{}", cycle.code)));
         }
     }
     Ok(modal.clone())
@@ -408,5 +479,8 @@ pub(crate) fn first_burn(text: &str) -> Option<[f64; 2]> {
     None
 }
 
+pub(crate) mod linuxcnc;
+#[cfg(test)]
+mod linuxcnc_tests;
 #[cfg(test)]
 mod tests;

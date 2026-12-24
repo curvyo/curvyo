@@ -67,6 +67,21 @@ pub struct ControllerInfo {
     /// The settings the controller reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings: Option<ControllerSettings>,
+    /// The dialect keys a canonical job may be translated to for this controller (`mill-grbl`,
+    /// `laser-grbl`, ...); left out when the controller takes no canonical job (`specs/bkdk`
+    /// S1-C38, ADR 3vpj decision 2).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dialect_keys: Option<Vec<String>>,
+}
+
+/// What the connector's text formats take (`Welcome.formats`, `specs/bkdk` S1-C38).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Formats {
+    /// The version of the formats crate the connector was built with (`0.1.0` while it is a
+    /// workspace member, its release tag after the cut).
+    pub version: String,
+    /// The versions of the canonical text the connector reads (the `<v>` of the E1 line).
+    pub canonical: Vec<u32>,
 }
 
 /// What the controller reported of its settings (GRBL `$$`); `None` for a value it did not report.

@@ -23,6 +23,14 @@ impl Machine {
                     }
                 }
             }
+            (Message::Resume { .. }, State::Paused) if self.tool_wait => {
+                // Only the changer at the controller ends this wait: `set resume` leaves it standing.
+                Self::error(
+                    out,
+                    ErrorCode::WrongState,
+                    "Confirm the tool change at the controller",
+                );
+            }
             (Message::Resume { .. }, State::Paused) => {
                 if !self.stop_pending {
                     out.commands.push(ControllerCommand::Resume);
@@ -89,6 +97,23 @@ impl Machine {
             | (Message::Pause, State::Paused)
             | (Message::Resume { .. }, State::Running) => {}
             _ => Self::wrong_state(out),
+        }
+    }
+
+    /// A command was refused and nothing ended (a `NAK` to `Pause`): the cause shows in the status
+    /// while a job runs, the state stays.
+    fn command_refused(&mut self, text: String, out: &mut Output) {
+        if matches!(self.state, State::Running | State::Paused) {
+            self.detail = Some(text);
+            self.sticky = false;
+            out.messages.push(self.status());
+        }
+    }
+
+    /// Sets the homed level and tells the clients when it changed.
+    fn set_homed(&mut self, homed: bool, out: &mut Output) {
+        if std::mem::replace(&mut self.homed, homed) != homed {
+            out.messages.push(self.status());
         }
     }
 
@@ -180,13 +205,9 @@ impl Machine {
             {
                 self.on_homing(event, out);
             }
-            Event::Homed => {
-                // A job's own `$H` ended in `ok`.
-                if !self.homed {
-                    self.homed = true;
-                    out.messages.push(self.status());
-                }
-            }
+            // A job's own `$H` ended in `ok`, or the controller says it is (not) homed.
+            Event::Homed => self.set_homed(true, out),
+            Event::NotHomed => self.set_homed(false, out),
             Event::ControllerReset => {
                 // A reset outside a motion: the position is not trusted any more.
                 let was_homed = std::mem::replace(&mut self.homed, false);
@@ -254,6 +275,8 @@ impl Machine {
                 | Event::Resumed
                 | Event::PauseDeferred),
             ) => self.on_framing(event, out),
+            (_, Event::ControllerTool(tool)) => self.tool_in_spindle = tool,
+            (_, Event::CommandRefused { text }) => self.command_refused(text, out),
             (_, event) => return Some(event),
         }
         None
@@ -384,6 +407,31 @@ impl Machine {
             Event::Held if self.state == State::Running && !self.stop_pending => {
                 self.set(State::Paused, out);
             }
+            Event::ToolWait(true) if self.state == State::Running && !self.stop_pending => {
+                self.set(State::Paused, out);
+                self.tool_wait = true;
+                out.messages.push(self.status());
+            }
+            Event::ToolWait(false) if self.tool_wait && self.state == State::Paused => {
+                self.set(State::Running, out);
+            }
+            Event::StartRefused { text }
+                if self.state == State::Running && held.line == 0 && !self.entering =>
+            {
+                held.elapsed_ms = 0;
+                held.run_offset = None;
+                self.pause_pending = false;
+                self.set_with(State::Ready, format!("Not started: {text}"), false, out);
+            }
+            Event::JobInterrupted { elapsed_ms, detail } => {
+                held.elapsed_ms = elapsed_ms;
+                let done = State::Done {
+                    result: JobResult::Failed,
+                };
+                self.interrupt(false);
+                self.set_with(done, detail, false, out);
+                self.job_ended(End::Failed, out);
+            }
             Event::ChangeHeld => self.on_change_held(out),
             Event::PauseDeferred
                 if self.state == State::Running && !self.stop_pending && !self.pause_pending =>
@@ -391,7 +439,9 @@ impl Machine {
                 self.pause_pending = true;
                 out.messages.push(self.status());
             }
-            Event::Resumed if self.state == State::Paused && !self.stop_pending => {
+            Event::Resumed
+                if self.state == State::Paused && !self.stop_pending && !self.tool_wait =>
+            {
                 self.set(State::Running, out);
             }
             Event::Stopped if self.stop_pending => {

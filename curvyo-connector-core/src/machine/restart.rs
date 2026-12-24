@@ -3,7 +3,7 @@
 
 use uuid::Uuid;
 
-use super::entry_plan::{Plan, Source};
+use super::entry_plan::{Plan, RETRACT_UNKNOWN, Source};
 use super::list::EntryKind;
 use super::tool::{NOT_MEASURED, ToolRun};
 use super::workpiece::{Applied, Confirmed, Moved};
@@ -30,6 +30,10 @@ pub(super) const POSITION_UNKNOWN: &str = "Position unknown";
 /// The cause of an entry with a stored change plan on a machine that cannot home: its positions
 /// are machine positions, which name no place after a reset (adrs X8; `specs/3q0n` S7-C23).
 const CHANGE_NEEDS_HOME: &str = "Tool change needs a homed machine";
+
+/// The cause of a continue on `LinuxCNC` while its joints are not homed (S1-C34): the operator
+/// homes at the controller, so the answer is no `HomeRequired`.
+pub(super) const LINUXCNC_NOT_HOMED: &str = "LinuxCNC is not homed";
 
 /// How far below the top of the Z travel a retract without a change plan stops: the top is where
 /// the limit switch trips, and a homed GRBL stands its pull-off (`$27`, 1 mm as shipped) below it.
@@ -65,6 +69,12 @@ impl Machine {
             mill: mill(item),
             measured: self.measured_for(item),
             work_retract: self.no_home(),
+            reader: self.family.into(),
+            change_blocks: self
+                .blocks
+                .get(&item.entry.job_id)
+                .map(|b| b.change_spans())
+                .unwrap_or_default(),
         }
     }
 
@@ -157,7 +167,13 @@ impl Machine {
         // a Stop-and-same-place proof is enough for a laser only. A machine that cannot home
         // retracts in work coordinates and has nothing to home.
         let homed = || {
-            (mill(item) && !self.homed && !self.no_home()).then(|| restart::NOT_HOMED.to_owned())
+            (mill(item) && !self.homed && !self.no_home()).then(|| {
+                if self.family == crate::canonical::Family::LinuxCnc {
+                    LINUXCNC_NOT_HOMED.to_owned()
+                } else {
+                    restart::NOT_HOMED.to_owned()
+                }
+            })
         };
         state
             .or_else(word)
@@ -179,6 +195,14 @@ impl Machine {
         )
     }
 
+    /// `LinuxCNC` names its Z travel from the INI; without it, and without a change plan's safe Z,
+    /// the top a retract goes below is unknown (a fixed height could run X and Y into the material).
+    fn z_top_unknown(&self, job_id: Uuid) -> bool {
+        self.family == crate::canonical::Family::LinuxCnc
+            && !self.change_plans.contains_key(&job_id)
+            && self.travel.and_then(|t| t.z).is_none()
+    }
+
     /// How the spindle restart at `modal` lifts the tool: in work coordinates to the highest Z of
     /// the rapids before the entry on a machine that cannot home, else in machine coordinates
     /// ([`Self::retract_z`]). `None` when such a machine has no rapid to take the height from.
@@ -187,7 +211,8 @@ impl Machine {
             return modal.rapid_z.map(|z| Retract::Work(Millimetres(z)));
         }
         // `G53` only on a machine that is homed: the press checked it, this keeps it so.
-        self.homed.then(|| Retract::Machine(self.retract_z(job_id)))
+        (self.homed && !self.z_top_unknown(job_id))
+            .then(|| Retract::Machine(self.retract_z(job_id)))
     }
 
     /// The first cause that refuses a continue of `item` at `line` now; `None` when it would run:
@@ -211,6 +236,10 @@ impl Machine {
                 && self.tool_cause(item, plan).is_some()
                 && self.machine_cause(item).as_deref() == Some(POSITION_UNKNOWN)
         };
+        let top_unknown = || {
+            (mill(item) && !self.no_home() && self.z_top_unknown(item.entry.job_id))
+                .then(|| RETRACT_UNKNOWN.to_owned())
+        };
         plan.cause
             .clone()
             .map(|cause| {
@@ -221,6 +250,7 @@ impl Machine {
                 }
             })
             .or_else(change_needs_home)
+            .or_else(top_unknown)
             .or_else(changes)
             .or_else(|| self.tool_cause(item, plan))
             .or_else(|| {
@@ -244,7 +274,7 @@ impl Machine {
                 // A changed offset is a step of the flow, never a cause (criterion 11); a press
                 // without the confirm is still refused (`Machine::workpiece`).
                 shown.restart_cause = self.restart_cause(plan, plan.line, item);
-                shown.entry_points = plan.shown();
+                shown.entry_points = plan.shown(self.blocks.get(&plan.job_id).map(|b| &**b));
                 shown.tool_need = self.tool_need(item, plan);
                 // A mill takes the two reference points too (slice 8, criterion 40); the one
                 // point of the laser's first step is the laser's alone.
@@ -376,7 +406,12 @@ impl Machine {
         }
         let machine_retract = mill(item) && !self.no_home();
         if !self.homed && (self.change_plans.contains_key(&job_id) || machine_retract) {
-            Self::error(out, ErrorCode::HomeRequired, "Home the machine first");
+            if self.family == crate::canonical::Family::LinuxCnc {
+                // Curvyo does not home LinuxCNC: its operator does, at the controller.
+                Self::error(out, ErrorCode::WrongState, LINUXCNC_NOT_HOMED);
+            } else {
+                Self::error(out, ErrorCode::HomeRequired, "Home the machine first");
+            }
             return true;
         }
         false

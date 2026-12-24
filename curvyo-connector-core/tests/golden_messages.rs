@@ -49,6 +49,7 @@ fn status(
         addon_failure: None,
         hook_armed: false,
         stopped_at: None,
+        wait: None,
         change: None,
         exit_after_job: false,
         stopped_by: None,
@@ -68,6 +69,7 @@ fn progress(line: u32, elapsed_ms: u64) -> Progress {
 
 fn controller() -> ControllerInfo {
     ControllerInfo {
+        dialect_keys: None,
         name: "/dev/ttyUSB0".to_owned(),
         firmware: "Grbl 1.1h".to_owned(),
         dialect: curvyo_connector_core::Dialect::Gcode,
@@ -156,6 +158,7 @@ fn all() -> Vec<(&'static str, Message)> {
         (
             "welcome",
             Message::Welcome {
+                formats: None,
                 connector_name: "Workshop Pi".into(),
                 controller: Some(controller()),
                 mode: None,
@@ -166,6 +169,7 @@ fn all() -> Vec<(&'static str, Message)> {
         (
             "welcome_no_controller",
             Message::Welcome {
+                formats: None,
                 connector_name: "Workshop Pi".into(),
                 controller: None,
                 mode: None,
@@ -182,6 +186,7 @@ fn all() -> Vec<(&'static str, Message)> {
         (
             "job_accepted",
             Message::JobAccepted {
+                warnings: Vec::new(),
                 job_id: job_id(),
                 position: None,
             },
@@ -189,6 +194,7 @@ fn all() -> Vec<(&'static str, Message)> {
         (
             "job_rejected",
             Message::JobRejected {
+                detail: None,
                 job_id: job_id(),
                 reason: RejectReason::HashMismatch,
             },
@@ -210,8 +216,10 @@ fn all() -> Vec<(&'static str, Message)> {
         (
             "welcome_hpgl",
             Message::Welcome {
+                formats: None,
                 connector_name: "Workshop Pi".into(),
                 controller: Some(ControllerInfo {
+                    dialect_keys: None,
                     name: "HPGL cutter".to_owned(),
                     firmware: "flow control xon-xoff".to_owned(),
                     dialect: curvyo_connector_core::Dialect::Hpgl,
@@ -228,6 +236,7 @@ fn all() -> Vec<(&'static str, Message)> {
         (
             "job_rejected_dialect_mismatch",
             Message::JobRejected {
+                detail: None,
                 job_id: job_id(),
                 reason: RejectReason::DialectMismatch,
             },
@@ -279,6 +288,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 addon_failure: None,
                 hook_armed: false,
                 stopped_at: None,
+                wait: None,
                 change: None,
                 exit_after_job: false,
                 stopped_by: None,
@@ -305,6 +315,7 @@ fn all() -> Vec<(&'static str, Message)> {
                 addon_failure: None,
                 hook_armed: false,
                 stopped_at: None,
+                wait: None,
                 change: None,
                 exit_after_job: false,
                 stopped_by: None,

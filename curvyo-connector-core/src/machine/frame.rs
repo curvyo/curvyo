@@ -166,6 +166,7 @@ impl Machine {
         let peer = run.peer.clone();
         run.job = Some(job);
         out.messages.push(Message::JobAccepted {
+            warnings: Vec::new(),
             job_id,
             position: None,
         });

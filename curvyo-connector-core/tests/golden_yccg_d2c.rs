@@ -123,6 +123,7 @@ fn cloud_and_keyring() -> Vec<(&'static str, Message)> {
                 connector_name: "workshop-laser".into(),
                 controller: None,
                 mode: None,
+                formats: None,
                 log_heads: None,
                 cloud: Some(WelcomeCloud {
                     keyring_heads: vec!["9e".repeat(32)],

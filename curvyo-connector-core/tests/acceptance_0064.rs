@@ -94,6 +94,7 @@ fn all_messages() -> Vec<Message> {
         Message::Resume { skip_addons: false },
         Message::Stop,
         Message::Welcome {
+            formats: None,
             connector_name: "shop".into(),
             controller: None,
             mode: None,
@@ -104,10 +105,12 @@ fn all_messages() -> Vec<Message> {
             token: "tok".into(),
         },
         Message::JobAccepted {
+            warnings: Vec::new(),
             job_id: j1(),
             position: None,
         },
         Message::JobRejected {
+            detail: None,
             job_id: j1(),
             reason: RejectReason::Busy,
         },
@@ -130,6 +133,7 @@ fn all_messages() -> Vec<Message> {
             addon_failure: None,
             hook_armed: false,
             stopped_at: None,
+            wait: None,
             change: None,
             exit_after_job: false,
             stopped_by: None,
@@ -284,6 +288,7 @@ fn has_error(out: &Output) -> bool {
 
 fn rejected_with(out: &Output, job: Uuid, reason: RejectReason) -> bool {
     out.messages.contains(&Message::JobRejected {
+        detail: None,
         job_id: job,
         reason,
     })
@@ -364,6 +369,7 @@ fn p2_fixed_encoding_per_message() {
         ),
         (
             Message::JobAccepted {
+                warnings: Vec::new(),
                 job_id: j1(),
                 position: None,
             },
@@ -371,6 +377,7 @@ fn p2_fixed_encoding_per_message() {
         ),
         (
             Message::JobRejected {
+                detail: None,
                 job_id: j1(),
                 reason: RejectReason::HashMismatch,
             },
@@ -453,6 +460,7 @@ fn p3_status_nulls_are_present() {
         addon_failure: None,
         hook_armed: false,
         stopped_at: None,
+        wait: None,
         change: None,
         exit_after_job: false,
         stopped_by: None,
@@ -494,6 +502,7 @@ fn p3_status_with_job_and_position_round_trips() {
         addon_failure: None,
         hook_armed: false,
         stopped_at: None,
+        wait: None,
         change: None,
         exit_after_job: false,
         stopped_by: None,
@@ -644,6 +653,7 @@ fn p8_chunks_assemble_and_job_is_accepted() {
     f.send(chunk(j1(), 1, &text[5..12]));
     let last = f.send(chunk(j1(), 2, &text[12..]));
     assert!(last.messages.contains(&Message::JobAccepted {
+        warnings: Vec::new(),
         job_id: j1(),
         position: None
     }));
@@ -685,6 +695,7 @@ fn p8_zero_byte_job_is_accepted() {
     let mut f = idle();
     let out = f.send(submit(j1(), JobKind::Job, ""));
     assert!(out.messages.contains(&Message::JobAccepted {
+        warnings: Vec::new(),
         job_id: j1(),
         position: None
     }));
@@ -881,6 +892,7 @@ fn p12_chunk_for_unknown_job_id_leaves_assembly_untouched() {
     assert_eq!(f.state(), State::Receiving, "assembly untouched");
     let ok = f.send(chunk(j1(), 1, &text[3..]));
     assert!(ok.messages.contains(&Message::JobAccepted {
+        warnings: Vec::new(),
         job_id: j1(),
         position: None
     }));
@@ -911,6 +923,7 @@ fn p13_submit_while_busy_joins_the_list_and_keeps_held_job() {
         let out = f.send(chunk(j2(), 0, "G1\n"));
         assert!(
             out.messages.contains(&Message::JobAccepted {
+                warnings: Vec::new(),
                 job_id: j2(),
                 position: Some(1)
             }),
@@ -1400,7 +1413,18 @@ fn p22_dependencies_are_limited_to_the_permitted_set() {
     }
     for name in &names {
         assert!(
-            ["serde", "serde_json", "sha2", "uuid", "thiserror", "toml"].contains(&name.as_str()),
+            [
+                "serde",
+                "serde_json",
+                "sha2",
+                "uuid",
+                "thiserror",
+                "toml",
+                // The canonical text is parsed and translated here (`specs/bkdk`, ADR g155 and 3vpj
+                // decision 3): a pure core crate with no `curvyo-*` dependency.
+                "machine-formats-core",
+            ]
+            .contains(&name.as_str()),
             "unexpected dependency {name}"
         );
     }

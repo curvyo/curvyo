@@ -196,6 +196,7 @@ fn c57_the_addon_messages_match_their_goldens() {
                 addon_failure: Some(failure),
                 hook_armed: false,
                 stopped_at: None,
+                wait: None,
                 change: None,
                 exit_after_job: false,
                 stopped_by: None,

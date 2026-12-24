@@ -61,6 +61,7 @@ fn status(state: State, line: u32, entering: bool) -> Message {
         addon_failure: None,
         hook_armed: false,
         stopped_at: None,
+        wait: None,
         change: None,
         exit_after_job: false,
         stopped_by: None,

@@ -64,6 +64,7 @@ fn status(
         stopped_at: None,
         exit_after_job: false,
         stopped_by: None,
+        wait: None,
     }
 }
 

@@ -64,6 +64,7 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
                 addon_failure: None,
                 hook_armed: false,
                 stopped_at: None,
+                wait: None,
                 change: None,
                 exit_after_job: false,
                 stopped_by: None,
@@ -90,6 +91,7 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
                 addon_failure: None,
                 hook_armed: false,
                 stopped_at: None,
+                wait: None,
                 change: None,
                 exit_after_job: false,
                 stopped_by: None,
@@ -116,6 +118,7 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
                 addon_failure: None,
                 hook_armed: false,
                 stopped_at: None,
+                wait: None,
                 change: None,
                 exit_after_job: false,
                 stopped_by: None,
@@ -124,8 +127,10 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
         (
             "welcome_grbl",
             Message::Welcome {
+                formats: None,
                 connector_name: "Workshop Pi".into(),
                 controller: Some(ControllerInfo {
+                    dialect_keys: None,
                     name: "GRBL".into(),
                     firmware: "1.1h".into(),
                     dialect: curvyo_connector_core::Dialect::Gcode,
@@ -527,6 +532,7 @@ fn g34_laser_mode_off_refuses_every_job_and_changes_nothing() {
     m.handle(Event::ControllerConnected);
     let out = app(&mut m, submit(JOB_TEXT, JobKind::Job));
     let rejected = Message::JobRejected {
+        detail: None,
         job_id: job_id(),
         reason: RejectReason::LaserModeOff,
     };
@@ -557,6 +563,7 @@ fn g34_laser_mode_unknown_refuses_every_job_until_an_identify_reads_it() {
     m.handle(Event::ControllerConnected);
     let out = app(&mut m, submit(JOB_TEXT, JobKind::Job));
     let rejected = Message::JobRejected {
+        detail: None,
         job_id: job_id(),
         reason: RejectReason::LaserModeUnknown,
     };
@@ -594,6 +601,7 @@ fn a_controller_in_door_check_or_sleep_is_busy_for_a_new_job() {
         assert_eq!(
             out.messages,
             [Message::JobRejected {
+                detail: None,
                 job_id: job_id(),
                 reason: RejectReason::Busy,
             }],

@@ -2,8 +2,10 @@
 
 use uuid::Uuid;
 
+use super::canonical::Taken;
 use super::{BUSY_WORDS, Held, Machine, Output, Waiting};
 use crate::assembly::{Assembly, ChunkError, JobShape};
+use crate::canonical::Refused;
 use crate::machine::People;
 use crate::message::{Dialect, ErrorCode, Message, RejectReason, State};
 
@@ -20,7 +22,7 @@ impl Machine {
         let refusal = match self.state {
             State::NoController => Some(RejectReason::NoController),
             // Before any byte is assembled (`specs/0159` criterion 95, adrs PL29).
-            _ if shape.dialect != self.speaks.0 => Some(RejectReason::DialectMismatch),
+            _ if !self.takes_dialect(shape.dialect) => Some(RejectReason::DialectMismatch),
             _ if shape.dialect == Dialect::Gcode && shape.mode != self.speaks.1 => {
                 Some(RejectReason::ModeMismatch)
             }
@@ -43,7 +45,11 @@ impl Machine {
             _ => None,
         };
         if let Some(reason) = refusal {
-            Self::reject(out, job_id, reason);
+            let refused = Refused {
+                reason,
+                detail: None,
+            };
+            Self::reject_with(out, job_id, self.mode_words(refused));
         } else if self.knows(job_id) || self.seen.contains(&job_id) {
             // The same id twice is no second job, also once the first one arrived and ended.
             Self::reject(out, job_id, RejectReason::Busy);
@@ -107,9 +113,20 @@ impl Machine {
 
     fn complete(&mut self, assembly: Assembly, out: &mut Output) {
         let job_id = assembly.job_id();
-        let sha256 = assembly.sha256().to_owned();
-        match assembly.finish() {
-            Ok(job) => {
+        let announced = assembly.sha256().to_owned();
+        let taken = assembly
+            .finish()
+            .map_err(|reason| Refused {
+                reason,
+                detail: None,
+            })
+            .and_then(|job| self.take(job, announced));
+        match taken {
+            Ok(Taken {
+                job,
+                sha256,
+                warnings,
+            }) => {
                 self.remember(job_id);
                 let lines = job.commands();
                 self.held = Some(Held {
@@ -133,11 +150,12 @@ impl Machine {
                 out.messages.push(Message::JobAccepted {
                     job_id,
                     position: None,
+                    warnings,
                 });
                 self.set(State::Ready, out);
             }
-            Err(reason) => {
-                Self::reject(out, job_id, reason);
+            Err(refusal) => {
+                Self::reject_with(out, job_id, refusal);
                 self.set(State::Idle, out);
             }
         }

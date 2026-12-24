@@ -7,6 +7,9 @@ use crate::message::{JobMode, Message, State};
 use crate::millimetres::Millimetres;
 use crate::restart;
 
+/// The cause of a `LinuxCNC` continue while the controller names no tool in the spindle.
+pub(super) const TOOL_UNKNOWN: &str = "LinuxCNC did not report the tool in the spindle";
+
 impl Machine {
     /// The restart goes to the controller: the entry lines, then the job from its line.
     pub(super) fn run_restart(&mut self, out: &mut Output) {
@@ -45,7 +48,13 @@ impl Machine {
             let Some(retract) = self.retract(job_id, modal) else {
                 return self.give_back(Some(RETRACT_UNKNOWN.to_owned()), out);
             };
+            if let Some(cause) = self.tool_mismatch(modal) {
+                return self.give_back(Some(cause), out);
+            }
             match length {
+                _ if self.family == crate::canonical::Family::LinuxCnc => {
+                    restart::linuxcnc_entry(modal, retract)
+                }
                 Some(length) => restart::sensor_entry(modal, retract, length.offset),
                 None => restart::mill_entry(modal, retract),
             }
@@ -67,6 +76,23 @@ impl Machine {
         out.commands.push(start);
         self.entering = true;
         self.set(State::Running, out);
+    }
+
+    /// Why a `LinuxCNC` continue cannot go on: the tool in the spindle is not the job's at the
+    /// line (the entry's `G43` would take the other tool's length).
+    fn tool_mismatch(&self, modal: &crate::modal::Modal) -> Option<String> {
+        if self.family != crate::canonical::Family::LinuxCnc {
+            return None;
+        }
+        match (modal.tool, self.tool_in_spindle) {
+            (Some(want), Some(have)) if i64::from(want) != have => Some(format!(
+                "Tool {have} is in the spindle, the job is at tool {want}"
+            )),
+            // The job is at a tool and the controller has not said which one stands: `G43` would
+            // take any tool's length.
+            (Some(_), None) => Some(TOOL_UNKNOWN.to_owned()),
+            _ => None,
+        }
     }
 
     /// The entry goes back to the list as it was, nothing has burned: no job result.
@@ -121,6 +147,13 @@ impl Machine {
                 _ => return false,
             },
             Event::Stopped if self.stop_pending => self.give_back(None, out),
+            Event::StartRefused { text } if self.entering => {
+                let detail = format!("Not started: {text}");
+                self.give_back(Some(detail), out);
+            }
+            Event::JobInterrupted { detail, .. } if self.entering => {
+                self.give_back(Some(detail.clone()), out);
+            }
             Event::JobFailed { .. } => self.give_back(None, out),
             Event::JobFailedWith { detail, .. } => self.give_back(Some(detail.clone()), out),
             Event::Alarm { .. } => {

@@ -107,6 +107,8 @@ fn state(modal: &Modal) -> [String; 2] {
     words.push(if modal.inverse_time { "G93" } else { "G94" });
     let motion = match modal.motion {
         2 | 3 => "G1".to_owned(),
+        // A canned cycle is not restarted here: a bare `G8x F` would drill at the next move.
+        81..=89 => "G80".to_owned(),
         other => format!("G{other}"),
     };
     let motion = match modal.feed {
@@ -217,6 +219,28 @@ pub(crate) fn mill_entry(modal: &Modal, retract: Retract) -> Vec<String> {
     lines
 }
 
+/// [`mill_entry`] for `LinuxCNC` (`specs/bkdk` S1-C34): the words are the same RS274 ones, and what
+/// an abort resets in the interpreter stands again right after the fixed modes: the tool length
+/// offset the job had on (`G43`, the tool in the spindle), its path blending (`G64 P`) and the
+/// return of its cycles (`G99`; `G98` is the default). The tool is not changed: the one in the
+/// spindle is the machine's own business, and the job's next `M6` is the dialect's.
+pub(crate) fn linuxcnc_entry(modal: &Modal, retract: Retract) -> Vec<String> {
+    let mut lines = mill_entry(modal, retract);
+    let mut restored = Vec::new();
+    if modal.length_offset {
+        restored.push("G43".to_owned());
+    }
+    if let Some(tolerance) = modal.path_tolerance {
+        restored.push(format!("G64 P{}", short(tolerance)));
+    }
+    if modal.return_to_r {
+        restored.push("G99".to_owned());
+    }
+    let at = head(modal).len();
+    lines.splice(at..at, restored);
+    lines
+}
+
 /// [`mill_entry`] of a sensor job: `G43.1 Z<offset>` goes out after the fixed modes and before the
 /// retract, so the stored tool length stands again before anything moves (a reset cleared it;
 /// `specs/x0k2-continue-job` adrs X7).
@@ -238,6 +262,27 @@ mod tests {
             let _ = writeln!(text, "G1 X{i} Y0 F600 S500");
             text
         })
+    }
+
+    #[test]
+    fn linuxcnc_entry_restores_what_an_abort_resets_right_after_the_fixed_modes() {
+        let mut modal = Modal::default();
+        modal.length_offset = true;
+        modal.path_tolerance = Some(0.01);
+        modal.return_to_r = true;
+        modal.position = [Some(1.0), Some(2.0), Some(-1.0)];
+        let entry = linuxcnc_entry(&modal, Retract::Machine(Millimetres(-2.0)));
+        assert_eq!(
+            entry[..6],
+            ["M5", "M9", "G21 G90 G17 G94", "G43", "G64 P0.01", "G99"],
+            "{entry:?}"
+        );
+        let plain = linuxcnc_entry(&Modal::default(), Retract::Machine(Millimetres(-2.0)));
+        assert!(
+            plain
+                .iter()
+                .all(|l| !l.starts_with("G64") && l != "G99" && l != "G43")
+        );
     }
 
     #[test]

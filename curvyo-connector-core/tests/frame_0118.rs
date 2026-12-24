@@ -156,6 +156,7 @@ fn the_wire_additions_match_their_golden_files() {
         (
             "reject_not_a_frame",
             Message::JobRejected {
+                detail: None,
                 job_id: job_id(),
                 reason: RejectReason::NotAFrame,
             },

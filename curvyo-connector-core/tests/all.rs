@@ -41,6 +41,8 @@ mod acceptance_3q0n_s6_tester;
 mod acceptance_3q0n_s7_tester;
 #[path = "acceptance_3q0n_s9_tester.rs"]
 mod acceptance_3q0n_s9_tester;
+#[path = "acceptance_bkdk_s1_step5_tester.rs"]
+mod acceptance_bkdk_s1_step5_tester;
 #[path = "acceptance_crx6_slice1_tester.rs"]
 mod acceptance_crx6_slice1_tester;
 #[path = "acceptance_crx6_slice2_tester.rs"]
@@ -67,6 +69,10 @@ mod acceptance_x0k2_slice7_tester;
 mod addons_qg91;
 #[path = "calibrate_3q0n_s11.rs"]
 mod calibrate_3q0n_s11;
+#[path = "canonical_bkdk.rs"]
+mod canonical_bkdk;
+#[path = "canonical_continue_bkdk.rs"]
+mod canonical_continue_bkdk;
 #[path = "change_guide_3q0n_s7.rs"]
 mod change_guide_3q0n_s7;
 #[path = "change_plans_3q0n_s7.rs"]
@@ -99,6 +105,8 @@ mod golden_0169;
 mod golden_0174;
 #[path = "golden_admin_0128.rs"]
 mod golden_admin_0128;
+#[path = "golden_canonical_bkdk.rs"]
+mod golden_canonical_bkdk;
 #[path = "golden_continue_x0k2.rs"]
 mod golden_continue_x0k2;
 #[path = "golden_fixed_crx6.rs"]
@@ -135,6 +143,8 @@ mod jog_3q0n_s4_c7;
 mod jog_devices_3q0n_s5;
 #[path = "linuxcnc_ini_3q0n_s10a.rs"]
 mod linuxcnc_ini_3q0n_s10a;
+#[path = "linuxcnc_machine_bkdk.rs"]
+mod linuxcnc_machine_bkdk;
 #[path = "locks_3q0n_s2.rs"]
 mod locks_3q0n_s2;
 #[path = "machine_controls_0161.rs"]

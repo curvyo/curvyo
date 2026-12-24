@@ -83,14 +83,16 @@ fn list_in(out: &Output) -> Option<Snap> {
 
 fn accepted_in(out: &Output, job: Uuid) -> Option<Option<u32>> {
     out.messages.iter().find_map(|m| match m {
-        Message::JobAccepted { job_id, position } if *job_id == job => Some(*position),
+        Message::JobAccepted {
+            job_id, position, ..
+        } if *job_id == job => Some(*position),
         _ => None,
     })
 }
 
 fn rejected_in(out: &Output, job: Uuid) -> Option<RejectReason> {
     out.messages.iter().find_map(|m| match m {
-        Message::JobRejected { job_id, reason } if *job_id == job => Some(*reason),
+        Message::JobRejected { job_id, reason, .. } if *job_id == job => Some(*reason),
         _ => None,
     })
 }
