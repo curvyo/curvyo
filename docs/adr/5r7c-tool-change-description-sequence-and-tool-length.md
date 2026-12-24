@@ -115,7 +115,8 @@ Options for where the sequence's G-code is generated:
    - C runs in another sender up to the probe. Its measure hold's comment is
      `(Set Z again: no tool length offset without the Curvyo connector)`. The export's report
      row says "Scenario C: tool length is applied only through the Curvyo connector". This is a
-     state, not a hint.
+     state, not a hint. *(Amended by `specs/bkdk-canonical-machine-interface` S1-C4, 2026-12-24: the
+     measure hold's comment now reads `(Set Z again: no tool length offset)`.)*
    - Sending C to a connector without bnmk's `ChangePlan` is refused by the app.
 8. **Resume after a jog in a hold.** With a plan, the connector resumes with
    `G53 G0 Z<plan.safe_z>`, not with `change_height()`, which skips `G53` and would go to the

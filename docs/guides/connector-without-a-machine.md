@@ -44,6 +44,27 @@ target/release/machsim-server --live --machine probe-router --job probe-demo --t
 These steps are taken from the simulator's README as of 2026-12-17; they were not run for this
 guide.
 
+### LinuxCNC (`machsim-ctl`)
+
+A LinuxCNC 2.9.9 simulation in the same repository; start it with
+
+```bash
+target/machine-simulations/target/debug/machsim-ctl run --controller linuxcnc --events <file>
+```
+
+It prints `tcp 127.0.0.1:<port>` (`linuxcncrsh`) after 10 to 20 seconds. Point a connector with
+`kind = "linuxcnc-rsh"` and `ini = "<path to the machine's INI>"` at it (`curvyoctl apply-config -f`).
+For a job:
+
+1. Source the simulator's `firmware/linuxcnc-env.sh`, so `halcmd` is on the `PATH` of the connector.
+2. Switch the machine on in a separate session (`linuxcncrsh`, `set enable EMCTOO`, `set estop off`,
+   `set machine on`): Curvyo never does. Home it there too (`set home 0` to `2`).
+3. Send a mill job from a LinuxCNC page, then Start. A job with a second tool waits at `M6`: the
+   simulator's HAL loop answers `tool-changed` by itself, so break it by hand to see the wait:
+   `halcmd unlinkp iocontrol.0.tool-changed`, `halcmd setp iocontrol.0.tool-changed 0`; answer the
+   change with `halcmd setp iocontrol.0.tool-changed 1`.
+4. Never `get spindle` on it: it ends the simulator. Stop it by its process id, not by name.
+
 ### The built-in virtual GRBL
 
 A GRBL 1.1 on a pseudo-terminal, part of this repository. As a router:
