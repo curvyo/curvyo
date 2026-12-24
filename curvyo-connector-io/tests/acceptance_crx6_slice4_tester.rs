@@ -18,7 +18,7 @@ mod on_linux {
     use super::common::dbus_bus::{FakeAvahi, PrivateBus};
     use super::common::service::{Service, fake_config};
 
-    const LONG: Duration = Duration::from_secs(1800);
+    const LONG: Duration = Duration::from_mins(30);
 
     fn config(name: &str, advertise: bool) -> ConnectorConfig {
         let mut config = fake_config(20);

@@ -74,6 +74,6 @@ mod tests {
             "Cloud: cloud.example.org must be updated for machines; local network only"
         );
         assert_eq!(span(Duration::from_secs(45)), "45 s");
-        assert_eq!(span(Duration::from_secs(3780)), "1 h 3 min");
+        assert_eq!(span(Duration::from_mins(63)), "1 h 3 min");
     }
 }

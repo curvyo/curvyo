@@ -44,7 +44,7 @@ impl Bench {
     /// mode, and its owner's LAN connection.
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let cfg = service_config(&state(&dir), Duration::from_secs(1800));
+        let cfg = service_config(&state(&dir), Duration::from_mins(30));
         let first = RunningServer::start_service(&cfg).unwrap();
         let mut setup =
             connect(&first.addr().to_string(), PinMode::Capture, CONNECT_TIMEOUT).unwrap();

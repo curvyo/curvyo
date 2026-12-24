@@ -62,7 +62,7 @@ pub fn service_config(dir: &std::path::Path, window: Duration) -> ServiceConfig 
 
 /// A fresh connector in maintenance mode with a 30-minute window.
 pub fn service() -> Service {
-    service_in(tempfile::tempdir().unwrap(), Duration::from_secs(1800))
+    service_in(tempfile::tempdir().unwrap(), Duration::from_mins(30))
 }
 
 pub fn service_in(dir: tempfile::TempDir, window: Duration) -> Service {

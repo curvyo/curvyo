@@ -250,7 +250,7 @@ mod tests {
     use crate::maintenance::MaintenanceWindow;
     use crate::spki::SpkiHash;
 
-    const WINDOW: Duration = Duration::from_secs(1800);
+    const WINDOW: Duration = Duration::from_mins(30);
 
     fn config(advertise: bool) -> ConnectorConfig {
         ConnectorConfig {

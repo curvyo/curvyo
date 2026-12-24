@@ -138,8 +138,7 @@ fn restart(s: Service) -> Service {
 
 fn start_on(dir: tempfile::TempDir) -> Service {
     let server =
-        RunningServer::start_service(&service_config(dir.path(), Duration::from_secs(1800)))
-            .unwrap();
+        RunningServer::start_service(&service_config(dir.path(), Duration::from_mins(30))).unwrap();
     let notices = server.take_notices().unwrap();
     Service {
         server,

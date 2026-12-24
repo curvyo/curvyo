@@ -273,7 +273,7 @@ fn a7_of_two_setups_at_once_exactly_one_wins() {
 #[test]
 fn a20_a31_a_reset_connector_starts_fresh_and_a_configured_one_keeps_its_listen() {
     let dir = tempfile::tempdir().unwrap();
-    let s = service_in(dir, Duration::from_secs(1800));
+    let s = service_in(dir, Duration::from_mins(30));
     let old_key = s.server.spki();
     let (mut owner, token) = s.setup(20);
     let answer = owner
@@ -303,7 +303,7 @@ fn a20_a31_a_reset_connector_starts_fresh_and_a_configured_one_keeps_its_listen(
     server.wipe().unwrap();
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     // The next start: maintenance, a new key, the old token unknown.
-    let again = service_in(dir, Duration::from_secs(1800));
+    let again = service_in(dir, Duration::from_mins(30));
     assert_ne!(again.server.spki(), old_key);
     assert!(matches!(
         mode_of(&again),

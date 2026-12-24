@@ -49,7 +49,7 @@ impl Bench {
         // Laser mode on (`$32=1`): the jobs are a laser's.
         let pty = VirtualPty::plug_with(&link, &[(32, "1")]);
         let state = dir.path().join("state");
-        let mut cfg = service_config(&state, Duration::from_secs(1800));
+        let mut cfg = service_config(&state, Duration::from_mins(30));
         cfg.timing.serial = Timing {
             retry: Duration::from_millis(100),
             identify: Duration::from_secs(2),

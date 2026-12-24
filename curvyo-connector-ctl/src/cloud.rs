@@ -17,7 +17,7 @@ use crate::error::CtlError;
 use crate::texts::labelled;
 
 /// How long `enrol` waits for its last answer: the code's 5 minutes, then the first admission.
-const ENROL_ANSWER: Duration = Duration::from_secs(6 * 60);
+const ENROL_ANSWER: Duration = Duration::from_mins(6);
 /// How long `GetCloud` may take.
 const CLOUD_ANSWER: Duration = Duration::from_secs(5);
 

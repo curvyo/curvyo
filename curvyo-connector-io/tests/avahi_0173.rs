@@ -237,7 +237,7 @@ mod on_linux {
         }
     }
 
-    const LONG: Duration = Duration::from_secs(1800);
+    const LONG: Duration = Duration::from_mins(30);
 
     // crx6 criterion 20: the maintenance record is the host name with exactly four TXT keys.
     #[test]
@@ -414,7 +414,7 @@ mod on_linux {
 
     #[test]
     fn c21_advertise_is_shown_and_set_like_any_other_key() {
-        let s = service_in(tempfile::tempdir().unwrap(), Duration::from_secs(1800));
+        let s = service_in(tempfile::tempdir().unwrap(), Duration::from_mins(30));
         let mut connection = s.insecure();
         let answer = s.apply(&mut connection, config("a", None, false));
         assert!(

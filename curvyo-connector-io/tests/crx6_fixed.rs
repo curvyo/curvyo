@@ -217,7 +217,7 @@ fn crx6_13_a_first_configuration_follows_the_same_rule_in_maintenance_mode() {
         let t0 = Instant::now();
         hub.set_mode(HubMode::Maintenance(MaintenanceWindow {
             opened: t0,
-            length: Duration::from_secs(1800),
+            length: Duration::from_mins(30),
         }));
         let got = hub
             .apply_config(
