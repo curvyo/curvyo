@@ -1,0 +1,5 @@
+2026-11-18T14:20:01Z	unlocked	Laptop		
+#chain v1 id=5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e
+2026-12-23T09:14:00Z	paired	Laptop	owner	 n=1 prev=e2e399490eb17591a567ae12b53e794c1abb435d31e4b6d78f2b8c1b93db5d8e
+2026-12-23T09:16:00Z	auth-failed		192.168.1.20	expired n=3 prev=69f1eae094da78100d9a1904518d95aadc7afecf6297492a5d95d7bb3f8852fa
+2026-12-23T09:17:00Z	rotated	Laptop		1 must pair again n=4 prev=f185ed2190450378ee2bc22e7ca2bc95be79af1d422e79078556f51385fdffba

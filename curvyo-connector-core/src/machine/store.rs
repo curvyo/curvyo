@@ -42,6 +42,9 @@ impl Machine {
                     matches!(self.state, State::Running | State::Paused) || self.waits_for_resume();
                 let length = self.run_length();
                 let mut entry = self.carried(entry_of(h));
+                // A second signal's stop is written before it is sent: the next start knows the
+                // end was the operator's, not an unclean one (criterion 119).
+                entry.interrupt_cause = self.exit_stop.filter(|_| started);
                 entry.stop = started.then(|| StopPoint {
                     machine_position: self.mpos,
                     work_offset: self.wco,

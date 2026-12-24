@@ -45,7 +45,7 @@ pub(crate) use crate::count::count;
 use crate::job_list::{JobList, ToolLength};
 use crate::jog::TravelBox;
 use crate::message::{
-    Dialect, ErrorCode, JobKind, JobMode, Message, Progress, RejectReason, State,
+    Dialect, ErrorCode, InterruptCause, JobKind, JobMode, Message, Progress, RejectReason, State,
 };
 use crate::millimetres::Millimetres;
 use crate::turn::Rigid;
@@ -217,7 +217,28 @@ pub struct Machine {
     ended_length: Option<ToolLength>,
     /// The Z write or contact since the last stop (adrs X7).
     measure: tool::Measure,
+    /// A first termination signal arrived: no new job starts, run next waits, the running job
+    /// goes on (`specs/yccg-cloud` criterion 124 a).
+    exit_after_job: bool,
+    /// Who sent the Stop of the running job, as the job log names it (criterion 119).
+    stopped_by: Option<String>,
+    /// The connector stops the running job to exit, and why (a second signal, criterion 124 b):
+    /// the stored list and the interrupted entry carry it.
+    exit_stop: Option<InterruptCause>,
+    /// The ids of the last [`SEEN_JOBS`] jobs that arrived whole in this process
+    /// (`specs/yccg-cloud` criterion 72): a replayed `SubmitJob` of one is `Busy`, whatever became
+    /// of it; a refused announcement is not remembered, so its retry under the same id works.
+    seen: std::collections::VecDeque<Uuid>,
 }
+
+/// How many arrived job ids the machine remembers.
+const SEEN_JOBS: usize = 4_096;
+
+/// The job log's and the status's name for the connector's own terminal as the stopper.
+pub const TERMINAL_NAME: &str = "terminal";
+
+/// The refusal of a new job or start after a first termination signal (criterion 124 a).
+pub const EXITS_AFTER_JOB: &str = "The connector exits after this job";
 
 /// Controller states in which no job may start (`specs/0127` G4): the door, check mode, sleep.
 const BUSY_WORDS: [&str; 3] = ["Door", "Check", "Sleep"];
@@ -275,7 +296,40 @@ impl Machine {
             stopped_at: None,
             ended_length: None,
             measure: tool::Measure::default(),
+            exit_after_job: false,
+            stopped_by: None,
+            exit_stop: None,
+            seen: std::collections::VecDeque::new(),
         }
+    }
+
+    /// The connector is about to stop the running job to exit for `cause` (criterion 124 b): the
+    /// list written next and the interrupted entry carry it, so the next start does not find the
+    /// job ended uncleanly.
+    pub fn mark_exit_stop(&mut self, cause: InterruptCause) {
+        self.exit_stop = Some(cause);
+    }
+
+    /// Why the connector stops the running job to exit, after [`Machine::mark_exit_stop`].
+    #[must_use]
+    pub fn exit_stop(&self) -> Option<InterruptCause> {
+        self.exit_stop
+    }
+
+    /// A first termination signal arrived (criterion 124 a): from now on `SubmitJob`, `Start`,
+    /// a restart and a continue are refused with [`EXITS_AFTER_JOB`] and run next does not run;
+    /// Pause, Resume, Stop and status work as before. The status shows it.
+    pub fn exit_after_job(&mut self) -> Output {
+        self.exit_after_job = true;
+        let mut out = Output::default();
+        out.messages.push(self.status());
+        out
+    }
+
+    /// Whether [`Machine::exit_after_job`] was called.
+    #[must_use]
+    pub fn exits_after_job(&self) -> bool {
+        self.exit_after_job
     }
 
     /// A connector whose Pause, Resume and Stop take effect only when the controller confirms

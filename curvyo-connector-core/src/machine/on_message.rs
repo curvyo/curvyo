@@ -6,14 +6,51 @@ use super::{
 };
 
 impl Machine {
-    pub(super) fn on_message(&mut self, message: Message, peer: &Peer, out: &mut Output) {
-        if self.hook_refused(&message, peer, out) {
-            return;
+    /// After a first termination signal no job is taken or started (`specs/yccg-cloud`
+    /// criterion 124 a); Stop, Pause and the rest stay.
+    fn exit_refuses(&self, message: &Message, out: &mut Output) -> bool {
+        let refused = self.exit_after_job
+            && matches!(
+                message,
+                Message::SubmitJob { .. }
+                    | Message::Start { .. }
+                    | Message::RestartFromLine { .. }
+                    | Message::ContinueJob { .. }
+            );
+        if refused {
+            Self::error(out, ErrorCode::WrongState, super::EXITS_AFTER_JOB);
         }
-        if self.takes_as_request(&message, peer, out)
-            || self.frame_refuses(&message, out)
-            || self.focus_refuses(&message, out)
-        {
+        refused
+    }
+
+    /// Who sent the Stop of the running job, for the end line and the status (criterion 119).
+    fn note_stopper(&mut self, message: &Message, peer: &Peer) {
+        let stops_job =
+            matches!(self.state, State::Running | State::Paused) || self.waits_for_resume();
+        if matches!(message, Message::Stop) && stops_job && !self.stop_pending {
+            let name = if peer.name.is_empty() {
+                super::TERMINAL_NAME
+            } else {
+                peer.name.as_str()
+            };
+            self.stopped_by = Some(name.to_owned());
+        }
+    }
+
+    /// Whether `message` is answered before the dispatch: refused, or taken as a request.
+    fn answered_first(&mut self, message: &Message, peer: &Peer, out: &mut Output) -> bool {
+        if self.hook_refused(message, peer, out) {
+            return true;
+        }
+        self.note_stopper(message, peer);
+        self.exit_refuses(message, out)
+            || self.takes_as_request(message, peer, out)
+            || self.frame_refuses(message, out)
+            || self.focus_refuses(message, out)
+    }
+
+    pub(super) fn on_message(&mut self, message: Message, peer: &Peer, out: &mut Output) {
+        if self.answered_first(&message, peer, out) {
             return;
         }
         match message {

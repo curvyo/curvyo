@@ -50,7 +50,9 @@ fn a_fresh_directory_gets_the_file_the_key_an_owner_and_an_admin_line() {
             .unwrap(),
         "the token logs in"
     );
-    let admin = std::fs::read_to_string(dir.path().join("admin.log")).unwrap();
+    let admin = std::fs::read_to_string(dir.path().join("admin.log"))
+        .map(|t| curvyo_connector_core::log_chain::entries(&t))
+        .unwrap();
     assert!(
         admin.ends_with("\tconfigured\tmarc-laptop\t\tlocal file\n"),
         "{admin}"

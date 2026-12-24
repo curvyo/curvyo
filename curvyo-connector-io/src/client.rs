@@ -99,6 +99,9 @@ pub struct Connection {
     pub job_list: Option<Message>,
     /// What this client says it is in `Hello`.
     kind: ClientKind,
+    /// The successor token a login got in `TokenRenewed` (`specs/yccg-cloud` criterion 80): the
+    /// caller stores it in place of the old one, which works until the new one is used.
+    pub renewed: Option<Token>,
 }
 
 fn is_idle(error: &tungstenite::Error) -> bool {
@@ -270,6 +273,7 @@ pub fn connect_on_as(
             controller: None,
             mode: None,
         },
+        renewed: None,
         spki: verifier
             .seen()
             .ok_or_else(|| ClientError::Tls("no key was presented".to_owned()))?,
@@ -388,12 +392,15 @@ impl Connection {
             protocol: PROTOCOL_VERSION,
             software: self.kind.software().to_owned(),
             version: env!("CARGO_PKG_VERSION").to_owned(),
+            client_name: None,
+            keyring_heads: Vec::new(),
         })?;
         match self.recv_message(deadline)? {
             Message::Welcome {
                 connector_name,
                 controller,
                 mode,
+                ..
             } => {
                 self.greeting = Greeting {
                     protocol,
@@ -423,6 +430,7 @@ impl Connection {
     pub fn auth(&mut self, token: &Token, deadline: Instant) -> Result<Message, ClientError> {
         self.send(&Message::Auth {
             token: token.to_hex().to_string(),
+            member: None,
         })?;
         loop {
             match self.recv_message(deadline)? {
@@ -431,8 +439,10 @@ impl Connection {
                 }
                 list @ Message::JobList { .. } => self.job_list = Some(list),
                 status @ Message::Status { .. } => return Ok(status),
+                Message::TokenRenewed { token } => self.renewed = Token::from_hex(token.expose()),
+                // An expired token asks for a new pairing, as an unknown one does.
                 Message::Error {
-                    code: ErrorCode::PairingRequired,
+                    code: ErrorCode::PairingRequired | ErrorCode::TokenExpired,
                     ..
                 } => return Err(ClientError::NoLongerPaired),
                 Message::Error {

@@ -14,6 +14,7 @@ mod assembly;
 mod axis_values;
 mod calibrate_mark;
 pub mod change_guide;
+pub mod cloud;
 mod codec;
 mod config;
 mod count;
@@ -38,6 +39,7 @@ mod input_event;
 mod input_restart;
 mod job_list;
 mod job_map;
+mod job_send;
 mod jog;
 mod jog_arm;
 mod jog_devices;
@@ -46,6 +48,7 @@ mod jog_entry;
 mod jog_gamepad;
 mod launch;
 mod local_settings;
+pub mod log_chain;
 mod machine;
 pub mod machine_db;
 mod message;
@@ -71,7 +74,7 @@ mod turn;
 pub mod virtual_grbl;
 
 pub use access::{Mode, admit, refusal};
-pub use admin::{ClientEntry, ConnectorMode, LogName, Role, Secret};
+pub use admin::{ClientEntry, ConnectorMode, LogHeads, LogName, Role, Secret, Unpaired};
 pub use assembly::{Job, JobShape, MAX_CHUNK_BYTES, MAX_JOB_BYTES};
 pub use axis_values::{Acceleration, AxisValues};
 pub use calibrate_mark::{MarkAxis, MarkError, mill_legs};
@@ -115,6 +118,7 @@ pub use job_list::{
     StoredCurrent, StoredList, ToolLength, next as chain_next, restore,
 };
 pub use job_map::{JobMap, MapOperation};
+pub use job_send::job_messages;
 pub use jog::{
     EDGE, Feed, JOG_DEAD_MAN, JogAxis, JogDirection, JogStep, TravelBox, ZeroAxes, clamp,
 };
@@ -138,13 +142,14 @@ pub use launch::{
 pub use local_settings::{LocalSettings, NetworkMachine, SettingsIssue};
 pub use machine::HookDisarmCause;
 pub use machine::{
-    ConfirmLog, Confirmation, Confirms, ControllerCommand, EntryKind, Event, ListLog, Machine,
-    Options, Output, PairLog, Peer, People, PointSource, ReferenceLog, StartRule, ToolLog,
+    ConfirmLog, Confirmation, Confirms, ControllerCommand, EXITS_AFTER_JOB, EntryKind, Event,
+    ListLog, Machine, Options, Output, PairLog, Peer, People, PointSource, ReferenceLog, StartRule,
+    ToolLog,
 };
 pub use message::{
-    ControllerInfo, ControllerSettings, Dialect, EntryPoint, ErrorCode, JobKind, JobMode,
-    JobResult, ListEntry, Message, OffsetAxis, OffsetChange, Progress, RejectReason, RowNote,
-    State, ToolChoice, ToolNeed, WriteReason,
+    ControllerInfo, ControllerSettings, Dialect, EntryPoint, ErrorCode, InterruptCause, JobKind,
+    JobMode, JobResult, ListEntry, Message, OffsetAxis, OffsetChange, Progress, RejectReason,
+    RowNote, State, ToolChoice, ToolNeed, WriteReason,
 };
 pub use millimetres::Millimetres;
 pub use modal::distance_word;

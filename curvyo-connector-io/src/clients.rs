@@ -1,5 +1,7 @@
 //! `clients.json`: the paired clients, each by name, role and the SHA-256 of its token, never the
-//! token. Format 1 (slice 2) reads with every client as a member; it is written as format 2.
+//! token, with the token's issue date and a successor waiting for its first use (format 3,
+//! `specs/yccg-cloud` criterion 80). Format 1 (slice 2) reads with every client as a member,
+//! format 1 and 2 without issue dates; [`Clients::upgrade`] writes them as format 3.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,9 +15,16 @@ use curvyo_connector_core::Role;
 use crate::identity::{make_dir, write_private};
 use crate::token::Token;
 
+mod tokens;
+pub use tokens::{Login, token_age};
+
 /// The file name in the state directory.
 pub const CLIENTS_FILE: &str = "clients.json";
-const FORMAT: u32 = 2;
+const FORMAT: u32 = 3;
+/// A token expires this many days after its issue (criterion 80).
+pub const TOKEN_LIFETIME_DAYS: i64 = 90;
+/// A token this many days old is renewed at its next `Auth` (criterion 80).
+pub const TOKEN_RENEW_AFTER_DAYS: i64 = 45;
 
 /// A client's role as the file spells it (lower case, ADR 0071).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,6 +65,19 @@ pub struct ClientRecord {
     pub token_sha256: String,
     /// When it paired, RFC 3339 UTC.
     pub paired_at: String,
+    /// When the current token was made, RFC 3339 UTC; `None` only in a format 1 or 2 file before
+    /// [`Clients::upgrade`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issued: Option<String>,
+    /// SHA-256 of the successor token sent by `TokenRenewed`, until it is used once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_sha256: Option<String>,
+    /// When the successor was made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_issued: Option<String>,
+    /// The device-group member id this client gave at `Auth` (slice d2c); absent on the LAN.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member: Option<String>,
     /// The id of the `[[inputs]]` entry this client is the input hook of (ADR 2sak): the
     /// connector reads the client's kind from here, never from what it greets with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -77,6 +99,14 @@ struct ReadRecord {
     role: Option<FileRole>,
     token_sha256: String,
     paired_at: String,
+    #[serde(default)]
+    issued: Option<String>,
+    #[serde(default)]
+    next_sha256: Option<String>,
+    #[serde(default)]
+    next_issued: Option<String>,
+    #[serde(default)]
+    member: Option<String>,
     #[serde(default)]
     hook: Option<String>,
 }
@@ -158,14 +188,23 @@ impl Clients {
             .map(|r| {
                 let role = match (file.format, r.role) {
                     (1, None) => FileRole::Member,
-                    (FORMAT, Some(role)) => role,
+                    (2 | FORMAT, Some(role)) => role,
                     _ => return Err(damaged(format!("the role of {}", r.name))),
+                };
+                let issued = match (file.format, r.issued) {
+                    (1 | 2, None) => None,
+                    (FORMAT, Some(issued)) => Some(issued),
+                    _ => return Err(damaged(format!("the issue date of {}", r.name))),
                 };
                 Ok(ClientRecord {
                     name: r.name,
                     role,
                     token_sha256: r.token_sha256,
                     paired_at: r.paired_at,
+                    issued,
+                    next_sha256: r.next_sha256,
+                    next_issued: r.next_issued,
+                    member: r.member,
                     hook: r.hook,
                 })
             })
@@ -204,11 +243,16 @@ impl Clients {
     ) -> Result<(), ClientsError> {
         let mut clients = self.list()?;
         clients.retain(|c| c.name != name);
+        let at = paired_at.format(&Rfc3339).unwrap_or_default();
         clients.push(ClientRecord {
             name: name.to_owned(),
             role: role.into(),
             token_sha256: token_sha256.to_owned(),
-            paired_at: paired_at.format(&Rfc3339).unwrap_or_default(),
+            paired_at: at.clone(),
+            issued: Some(at),
+            next_sha256: None,
+            next_issued: None,
+            member: None,
             hook: None,
         });
         self.save(clients)
@@ -232,11 +276,16 @@ impl Clients {
             .find(|c| c.name == name && c.hook.as_deref() == Some(id))
             .map_or(FileRole::Owner, |c| c.role);
         clients.retain(|c| c.name != name);
+        let at = paired_at.format(&Rfc3339).unwrap_or_default();
         clients.push(ClientRecord {
             name: name.to_owned(),
             role,
             token_sha256: token_sha256.to_owned(),
-            paired_at: paired_at.format(&Rfc3339).unwrap_or_default(),
+            paired_at: at.clone(),
+            issued: Some(at),
+            next_sha256: None,
+            next_issued: None,
+            member: None,
             hook: Some(id.to_owned()),
         });
         self.save(clients)
@@ -322,6 +371,56 @@ impl Clients {
     }
 }
 
+impl Clients {
+    /// Binds `name` to the device-group member id it gave at `Auth` (`specs/yccg-cloud`
+    /// §d.2.6): when the machine room's keyring removes that member, this pairing ends too.
+    /// Nothing is written when it is already bound so.
+    ///
+    /// # Errors
+    /// [`ClientsError`].
+    pub fn set_member(&self, name: &str, member: &str) -> Result<(), ClientsError> {
+        let mut clients = self.list()?;
+        let mut changed = false;
+        for client in clients.iter_mut().filter(|c| c.name == name) {
+            if client.member.as_deref() != Some(member) {
+                client.member = Some(member.to_owned());
+                changed = true;
+            }
+        }
+        if changed { self.save(clients) } else { Ok(()) }
+    }
+
+    /// Stores `next_sha256` as the successor of `name`'s token, made at `now`.
+    ///
+    /// # Errors
+    /// [`ClientsError`].
+    pub fn set_next(
+        &self,
+        name: &str,
+        next_sha256: &str,
+        now: OffsetDateTime,
+    ) -> Result<(), ClientsError> {
+        let mut clients = self.list()?;
+        for client in clients.iter_mut().filter(|c| c.name == name) {
+            client.next_sha256 = Some(next_sha256.to_owned());
+            client.next_issued = Some(now.format(&Rfc3339).unwrap_or_default());
+        }
+        self.save(clients)
+    }
+
+    /// Rotate credentials: every token removed but the input hooks' (they never leave the host
+    /// and are made new at each start, **Proposal**); the removed clients, oldest first.
+    ///
+    /// # Errors
+    /// [`ClientsError`].
+    pub fn remove_all(&self) -> Result<Vec<ClientRecord>, ClientsError> {
+        let (kept, removed): (Vec<_>, Vec<_>) =
+            self.list()?.into_iter().partition(|c| c.hook.is_some());
+        self.save(kept)?;
+        Ok(removed)
+    }
+}
+
 /// Equality of two byte strings of public length without an early exit.
 fn same(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len()
@@ -329,187 +428,4 @@ fn same(a: &[u8], b: &[u8]) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn time(secs: i64) -> OffsetDateTime {
-        OffsetDateTime::from_unix_timestamp(secs).unwrap()
-    }
-
-    #[test]
-    fn a_pairing_is_stored_as_a_hash_and_found_again() {
-        let dir = tempfile::tempdir().unwrap();
-        let clients = Clients::new(dir.path());
-        assert_eq!(clients.list().unwrap(), Vec::new());
-        let token = Token::generate().unwrap();
-        clients
-            .add(
-                "Studio laptop",
-                Role::Member,
-                &token.sha256_hex(),
-                time(1_700_000_000),
-            )
-            .unwrap();
-        assert!(clients.accepts(&token.to_hex()).unwrap());
-        assert!(
-            !clients
-                .accepts(&Token::generate().unwrap().to_hex())
-                .unwrap()
-        );
-        assert!(!clients.accepts("not hex").unwrap());
-        let text = fs::read_to_string(dir.path().join(CLIENTS_FILE)).unwrap();
-        assert!(!text.contains(token.to_hex().as_str()));
-        assert!(text.contains(&token.sha256_hex()));
-    }
-
-    /// S6-C1: a hook's record keeps its role through a new token, is marked in the file, and
-    /// an ordinary record has no mark.
-    #[test]
-    fn s6_c01_a_minted_hook_keeps_its_role_and_is_marked() {
-        let dir = tempfile::tempdir().unwrap();
-        let clients = Clients::new(dir.path());
-        clients
-            .mint_hook("dial", "hook-dial", &"aa".repeat(32), time(1))
-            .unwrap();
-        let first = clients.list().unwrap();
-        assert_eq!(first[0].role, FileRole::Owner);
-        assert_eq!(first[0].hook.as_deref(), Some("dial"));
-        // The owner demotes it by hand; the next start's token keeps the role.
-        let text = std::fs::read_to_string(dir.path().join(CLIENTS_FILE)).unwrap();
-        std::fs::write(
-            dir.path().join(CLIENTS_FILE),
-            text.replace("\"owner\"", "\"member\""),
-        )
-        .unwrap();
-        clients
-            .mint_hook("dial", "hook-dial", &"bb".repeat(32), time(2))
-            .unwrap();
-        let again = clients.list().unwrap();
-        assert_eq!((again.len(), again[0].role), (1, FileRole::Member));
-        assert_eq!(again[0].token_sha256, "bb".repeat(32));
-        clients
-            .add("Laptop", Role::Owner, &"cc".repeat(32), time(3))
-            .unwrap();
-        let listed = clients.list().unwrap();
-        assert_eq!(
-            listed.iter().find(|c| c.name == "Laptop").unwrap().hook,
-            None
-        );
-        assert!(clients.remove("hook-dial").unwrap());
-    }
-
-    #[test]
-    fn the_file_matches_its_golden_file() {
-        let dir = tempfile::tempdir().unwrap();
-        let clients = Clients::new(dir.path());
-        clients
-            .add(
-                "Studio laptop",
-                Role::Owner,
-                &"ab".repeat(32),
-                time(1_700_000_000),
-            )
-            .unwrap();
-        clients
-            .add(
-                "Workshop tablet",
-                Role::Member,
-                &"cd".repeat(32),
-                time(1_700_000_060),
-            )
-            .unwrap();
-        let text = fs::read_to_string(dir.path().join(CLIENTS_FILE)).unwrap();
-        let golden = include_str!("../tests/fixtures/clients_v2.json");
-        assert_eq!(text.trim_end(), golden.trim_end());
-    }
-
-    #[test]
-    fn pairing_again_under_a_name_replaces_and_revoke_removes() {
-        let dir = tempfile::tempdir().unwrap();
-        let clients = Clients::new(dir.path());
-        let one = Token::generate().unwrap();
-        let two = Token::generate().unwrap();
-        clients
-            .add("laptop", Role::Member, &one.sha256_hex(), time(1))
-            .unwrap();
-        clients
-            .add("laptop", Role::Owner, &two.sha256_hex(), time(2))
-            .unwrap();
-        assert_eq!(clients.list().unwrap().len(), 1);
-        assert!(!clients.accepts(&one.to_hex()).unwrap());
-        assert!(clients.accepts(&two.to_hex()).unwrap());
-        assert!(clients.remove("laptop").unwrap());
-        assert!(!clients.remove("laptop").unwrap());
-        assert!(!clients.accepts(&two.to_hex()).unwrap());
-    }
-
-    #[test]
-    fn a_damaged_file_is_an_error_naming_it() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join(CLIENTS_FILE), "{").unwrap();
-        let error = Clients::new(dir.path()).list().unwrap_err().to_string();
-        assert!(error.contains(CLIENTS_FILE), "{error}");
-    }
-
-    #[test]
-    fn a8_format_one_reads_as_members_and_is_written_as_format_two_on_the_next_change() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join(CLIENTS_FILE);
-        fs::write(&path, include_str!("../tests/fixtures/clients.json")).unwrap();
-        let clients = Clients::new(dir.path());
-        let list = clients.list().unwrap();
-        assert_eq!(list.len(), 2);
-        assert!(list.iter().all(|c| c.role == FileRole::Member));
-        // Reading changes nothing on disk.
-        assert!(fs::read_to_string(&path).unwrap().contains("\"format\": 1"));
-        clients.drop_owners().unwrap();
-        assert!(fs::read_to_string(&path).unwrap().contains("\"format\": 1"));
-        clients
-            .add("Laptop", Role::Owner, &"ef".repeat(32), time(1_700_000_120))
-            .unwrap();
-        let text = fs::read_to_string(&path).unwrap();
-        assert!(text.contains("\"format\": 2"), "{text}");
-        assert_eq!(text.matches("\"role\": \"member\"").count(), 2);
-        assert_eq!(text.matches("\"role\": \"owner\"").count(), 1);
-    }
-
-    #[test]
-    fn a_newer_format_or_a_missing_role_in_format_two_is_damaged() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join(CLIENTS_FILE);
-        fs::write(&path, r#"{"format":3,"clients":[]}"#).unwrap();
-        let error = Clients::new(dir.path()).list().unwrap_err().to_string();
-        assert!(error.contains("newer connector"), "{error}");
-        fs::write(
-            &path,
-            r#"{"format":2,"clients":[{"name":"a","token_sha256":"ab","paired_at":"x"}]}"#,
-        )
-        .unwrap();
-        assert!(Clients::new(dir.path()).list().is_err());
-    }
-
-    #[test]
-    fn a_setup_drops_left_over_owners_and_find_names_the_role() {
-        let dir = tempfile::tempdir().unwrap();
-        let clients = Clients::new(dir.path());
-        let owner = Token::generate().unwrap();
-        let member = Token::generate().unwrap();
-        clients
-            .add("Laptop", Role::Owner, &owner.sha256_hex(), time(1))
-            .unwrap();
-        clients
-            .add("Phone", Role::Member, &member.sha256_hex(), time(2))
-            .unwrap();
-        let found = clients.find(&owner.to_hex()).unwrap().unwrap();
-        assert_eq!(
-            (found.name.as_str(), found.role),
-            ("Laptop", FileRole::Owner)
-        );
-        clients.drop_owners().unwrap();
-        assert_eq!(clients.find(&owner.to_hex()).unwrap(), None);
-        assert_eq!(
-            clients.find(&member.to_hex()).unwrap().unwrap().role,
-            FileRole::Member
-        );
-    }
-}
+mod tests;

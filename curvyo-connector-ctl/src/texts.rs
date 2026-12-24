@@ -95,7 +95,7 @@ pub struct CommandHelp {
 }
 
 /// Every command's own help.
-pub const COMMANDS: [CommandHelp; 25] = [
+pub const COMMANDS: [CommandHelp; 29] = [
     CommandHelp {
         name: "analyse",
         usage: "Usage: curvyoctl analyse <file> [--accel <x>,<y>] [--rapid <mm/min>]",
@@ -195,6 +195,35 @@ pub const COMMANDS: [CommandHelp; 25] = [
         usage: "Usage: curvyoctl reset [<connector>] --confirm <connector name>",
         sentence: "Stop the connector's job, delete all its state and stop it.",
         options: &["--confirm <name>   the connector's name, typed in full"],
+    },
+    CommandHelp {
+        name: "rotate",
+        usage: "Usage: curvyoctl rotate [<connector>] --confirm <connector name>",
+        sentence: "Give the connector a new key and unpair every other client; a job runs on.",
+        options: &["--confirm <name>   the connector's name, typed in full"],
+    },
+    CommandHelp {
+        name: "enrol",
+        usage: "Usage: curvyoctl enrol [<connector>] --cloud <address> [--replace]",
+        sentence: "Enrol the connector in your Curvyo cloud; a device of yours enters the code.",
+        options: &[
+            "--cloud <address>   the cloud's address, https:// or wss://",
+            "--replace           move an enrolled connector; its old binding ends",
+        ],
+    },
+    CommandHelp {
+        name: "cloud",
+        usage: "Usage: curvyoctl cloud [<connector>]",
+        sentence: "Show the connector's cloud, its state and its owner.",
+        options: &[],
+    },
+    CommandHelp {
+        name: "log",
+        usage: "Usage: curvyoctl log verify [--state-dir <dir>]",
+        sentence: "Check the hash chain of admin.log and jobs.log on this host.",
+        options: &[
+            "--state-dir <dir>   the connector's state directory (/var/lib/curvyo-connector)",
+        ],
     },
     CommandHelp {
         name: "login",

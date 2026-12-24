@@ -10,7 +10,7 @@
 
 mod common;
 
-use common::{JOB_TEXT, Rig, chunk, job_id, last_status, sha256_hex, submit};
+use common::{JOB_TEXT, Rig, chunk, job_id, last_status, sha256_hex, submit, submit_new};
 use curvyo_connector_core::{
     ControllerCommand, ErrorCode, Event, JobKind, JobResult, Message, Millimetres, Options,
     RejectReason, State,
@@ -111,7 +111,7 @@ const EVENTS: [&str; 19] = [
 fn event(name: &str) -> Event {
     let other: uuid::Uuid = "00000000-0000-4000-8000-000000000001".parse().unwrap();
     match name {
-        "Submit" => Event::Message(submit(JOB_TEXT, JobKind::Job), Peer::host()),
+        "Submit" => Event::Message(submit_new(JOB_TEXT, JobKind::Job), Peer::host()),
         "Chunk" => Event::Message(chunk(0, JOB_TEXT), Peer::host()),
         "GetStatus" => Event::Message(Message::GetStatus, Peer::host()),
         "Start" => Event::Message(Message::Start { job_id: job_id() }, Peer::host()),
@@ -139,6 +139,8 @@ fn event(name: &str) -> Event {
                 protocol: 0,
                 software: "x".into(),
                 version: "0".into(),
+                client_name: None,
+                keyring_heads: Vec::new(),
             },
             Peer::host(),
         ),
@@ -256,7 +258,7 @@ fn a_failed_job_ends_in_done_failed_and_the_next_job_is_accepted() {
     let e = rig.controller.fail();
     rig.send(e);
     assert_eq!(rig.machine.state(), done(JobResult::Failed));
-    rig.app(submit(JOB_TEXT, JobKind::Job));
+    rig.app(submit_new(JOB_TEXT, JobKind::Job));
     assert_eq!(rig.machine.state(), State::Receiving);
 }
 
@@ -545,4 +547,25 @@ fn a_client_lost_mid_transfer_drops_the_half_received_job() {
     assert!(out.messages.iter().all(is_error), "{:?}", out.messages);
     let out = rig.send(event("Submit"));
     assert_eq!(rig.machine.state(), State::Receiving, "{:?}", out.messages);
+}
+
+/// `specs/yccg-cloud` criterion 72 (replay, plan D2b.3): the announcement of a job that arrived
+/// and ended is refused `Busy` when it comes again, and a replayed `Start` of it runs nothing.
+#[test]
+fn a_replayed_job_that_ended_is_busy_and_its_start_runs_nothing() {
+    let mut rig = running();
+    let e = rig.controller.finish();
+    rig.send(e);
+    assert_eq!(rig.machine.state(), done(JobResult::Completed));
+    let out = rig.app(submit(JOB_TEXT, JobKind::Job));
+    assert_eq!(
+        out.messages,
+        [Message::JobRejected {
+            job_id: job_id(),
+            reason: RejectReason::Busy
+        }]
+    );
+    let out = rig.app(Message::Start { job_id: job_id() });
+    assert_eq!(out.commands, []);
+    assert_eq!(rig.machine.state(), done(JobResult::Completed));
 }

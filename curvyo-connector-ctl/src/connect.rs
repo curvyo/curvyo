@@ -129,6 +129,11 @@ pub fn owner(ctx: &mut Context, name: Option<&str>) -> Result<Owner, CtlError> {
     let status = connection
         .auth(&token, Instant::now() + ANSWER)
         .map_err(|e| client_error(e, &entry.name, &entry.address))?;
+    // A renewed token replaces the stored one; the old one works until the new one is used
+    // (`specs/yccg-cloud` criterion 80).
+    if let Some(renewed) = connection.renewed.take() {
+        secrets::put(ctx.store()?, &spki, &renewed)?;
+    }
     Ok(Owner {
         entry,
         connection,

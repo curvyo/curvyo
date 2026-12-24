@@ -54,6 +54,7 @@ mod on_linux {
 
     fn lines_of(dir: &Path) -> Vec<String> {
         std::fs::read_to_string(dir.join("admin.log"))
+            .map(|t| curvyo_connector_core::log_chain::entries(&t))
             .unwrap_or_default()
             .lines()
             .filter(|l| l.contains("\tadvertise-unavailable\t"))
@@ -387,6 +388,8 @@ fn crx6_slice4_without_mdns_is_one_line_and_nothing_else() {
     })
     .unwrap();
     server.shutdown();
-    let log = std::fs::read_to_string(dir.path().join("admin.log")).unwrap_or_default();
+    let log = std::fs::read_to_string(dir.path().join("admin.log"))
+        .map(|t| curvyo_connector_core::log_chain::entries(&t))
+        .unwrap_or_default();
     assert!(log.contains("\tadvertise-unavailable\t"), "{log}");
 }

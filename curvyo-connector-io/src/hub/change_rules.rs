@@ -6,7 +6,7 @@ use curvyo_connector_core::{ConnectorConfig, ErrorCode, State};
 use super::Refused;
 
 /// Whether a job is held or running: a configuration change waits (A16).
-fn job_in_hand(state: State) -> bool {
+pub(crate) fn job_in_hand(state: State) -> bool {
     matches!(
         state,
         State::Receiving

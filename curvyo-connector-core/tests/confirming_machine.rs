@@ -8,7 +8,7 @@
 
 mod common;
 
-use common::{JOB_TEXT, chunk, fixture, job_id, submit};
+use common::{JOB_TEXT, chunk, fixture, job_id, submit, submit_new};
 use curvyo_connector_core::Peer;
 use curvyo_connector_core::{
     ControllerCommand, ControllerInfo, ControllerSettings, Event, JobKind, JobResult, Machine,
@@ -65,6 +65,8 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
                 hook_armed: false,
                 stopped_at: None,
                 change: None,
+                exit_after_job: false,
+                stopped_by: None,
             },
         ),
         (
@@ -89,6 +91,8 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
                 hook_armed: false,
                 stopped_at: None,
                 change: None,
+                exit_after_job: false,
+                stopped_by: None,
             },
         ),
         (
@@ -113,6 +117,8 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
                 hook_armed: false,
                 stopped_at: None,
                 change: None,
+                exit_after_job: false,
+                stopped_by: None,
             },
         ),
         (
@@ -137,6 +143,8 @@ fn g19_g21_the_new_fields_match_their_golden_files_and_old_files_still_decode() 
                     }),
                 }),
                 mode: None,
+                log_heads: None,
+                cloud: None,
             },
         ),
     ];
@@ -326,7 +334,7 @@ fn g7_g29_a_failure_with_its_sentence_from_running_or_paused() {
         };
         assert_eq!(job.unwrap().line, 3, "the bar holds the acknowledged count");
         // The next send clears the sentence.
-        app(&mut m, submit(JOB_TEXT, JobKind::Job));
+        app(&mut m, submit_new(JOB_TEXT, JobKind::Job));
         assert_eq!(detail(&m), None);
     }
 }
@@ -367,7 +375,7 @@ fn g15_a_loss_names_the_line_and_stays_through_the_reconnect_until_the_next_send
             job_id: waiting[0].job_id,
         },
     );
-    app(&mut m, submit(JOB_TEXT, JobKind::Job));
+    app(&mut m, submit_new(JOB_TEXT, JobKind::Job));
     assert_eq!(detail(&m), None);
 }
 

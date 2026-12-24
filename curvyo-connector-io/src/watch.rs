@@ -113,12 +113,53 @@ pub fn watch(
     retry: Duration,
     stop: &AtomicBool,
     send_pending: &dyn Fn() -> bool,
+    on_event: impl FnMut(WatchEvent),
+) {
+    let held = std::cell::RefCell::new(Token::from_hex(&token.to_hex()));
+    let pairing = WatchPairing {
+        spki,
+        token: &|| {
+            held.borrow()
+                .as_ref()
+                .and_then(|t| Token::from_hex(&t.to_hex()))
+        },
+        keep: &|renewed| *held.borrow_mut() = Token::from_hex(&renewed.to_hex()),
+    };
+    watch_with(address, &pairing, retry, stop, send_pending, on_event);
+}
+
+/// The pairing a watcher logs in with: the token is read again before every try, so a token
+/// renewed on another connection is the one the next try uses, and a successor this watcher gets
+/// in `TokenRenewed` goes to `keep` (`specs/yccg-cloud` criterion 80).
+pub struct WatchPairing<'a> {
+    /// The pinned key.
+    pub spki: SpkiHash,
+    /// The stored token now; `None` when the pairing is gone, which ends the watcher.
+    pub token: &'a dyn Fn() -> Option<Token>,
+    /// Keeps a successor token in place of the stored one.
+    pub keep: &'a dyn Fn(&Token),
+}
+
+/// [`watch`] with a [`WatchPairing`].
+pub fn watch_with(
+    address: &str,
+    pairing: &WatchPairing<'_>,
+    retry: Duration,
+    stop: &AtomicBool,
+    send_pending: &dyn Fn() -> bool,
     mut on_event: impl FnMut(WatchEvent),
 ) {
     let mut active = false;
     while !stop.load(Ordering::Relaxed) {
-        match open_paired(address, spki, token, CONNECT_TIMEOUT) {
+        let Some(token) = (pairing.token)() else {
+            on_event(WatchEvent::Failed(ClientError::NoLongerPaired));
+            return;
+        };
+        match open_paired(address, pairing.spki, &token, CONNECT_TIMEOUT) {
             Ok((mut connection, status)) => {
+                if let Some(renewed) = connection.renewed.take() {
+                    (pairing.keep)(&renewed);
+                }
                 active = is_active(&status);
                 let first_list = connection.job_list.take();
                 on_event(WatchEvent::Status(status));

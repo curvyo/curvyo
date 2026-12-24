@@ -197,6 +197,8 @@ fn c57_the_addon_messages_match_their_goldens() {
                 hook_armed: false,
                 stopped_at: None,
                 change: None,
+                exit_after_job: false,
+                stopped_by: None,
             },
         ),
     ];

@@ -26,8 +26,8 @@ use crate::spki::SpkiHash;
 use crate::state_dir::{self, Lock, StateDirError};
 use crate::supervisor;
 
-/// Most connections at once; the next one is closed after accept.
-pub const MAX_CONNECTIONS: usize = 8;
+/// Most authenticated connections at once (the slot table's, `crate::slots`).
+pub use crate::slots::MAX_CONNECTIONS;
 
 /// What a server is started with.
 #[derive(Debug, Clone)]
@@ -117,6 +117,9 @@ pub enum ServerError {
     /// No random bytes for the pairing code.
     #[error("no random bytes are available")]
     Random,
+    /// The cloud link's files or address (`specs/yccg-cloud` criteria 79, 125).
+    #[error(transparent)]
+    Cloud(#[from] crate::cloud::CloudError),
 }
 
 /// A running connector.
@@ -221,6 +224,10 @@ impl RunningServer {
         };
         let closes_at = utc_clock(service.timing.maintenance_window);
         let announce = Record::at_start(&mode, &service.host_name);
+        let configured = matches!(mode, HubMode::Configured(_));
+        if configured {
+            crate::cloud::check(dir)?;
+        }
         let ports_dir = service.timing.ports_dir.clone();
         let server = Self::start_with(
             &identity,
@@ -257,6 +264,15 @@ impl RunningServer {
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(thread);
         }
+        // The link runs in configured mode only: maintenance and foreground get no cloud
+        // (adrs.md §d.2.5); a service set up in maintenance mode can enrol once configured.
+        crate::cloud::start(
+            &server.hub,
+            dir,
+            crate::cloud::tls_client::native_roots,
+            &server.shutdown,
+            configured,
+        )?;
         server.announcer.begin(announce);
         Ok(server)
     }
@@ -287,13 +303,9 @@ impl RunningServer {
         let (exit_sender, exits) = channel();
         hub.set_exit(exit_sender.clone());
         let shutdown = Arc::new(AtomicBool::new(false));
+        hub.set_tls(tls);
         let threads = vec![
-            crate::server_accept::spawn_acceptor(
-                listener,
-                tls,
-                Arc::clone(&hub),
-                Arc::clone(&shutdown),
-            ),
+            crate::server_accept::spawn_acceptor(listener, Arc::clone(&hub), Arc::clone(&shutdown)),
             crate::service_tick::spawn(Arc::clone(&hub), Arc::clone(&shutdown)),
             supervisor::spawn(
                 Arc::clone(&hub),
@@ -394,6 +406,32 @@ impl RunningServer {
         self.hub.stop_for_exit(Instant::now())
     }
 
+    /// [`RunningServer::stop_for_exit`] for the owner `by` whose `Shutdown` agreed to stop the
+    /// job: the job log names a stop, not a signal (`specs/yccg-cloud` criterion 119).
+    #[must_use]
+    pub fn stop_for_owner_exit(&self, by: &str) -> Option<String> {
+        self.hub.stop_for_owner_exit(Instant::now(), by)
+    }
+
+    /// A first termination signal (`specs/yccg-cloud` criterion 124 a): the running or paused
+    /// job's name when it is let finish first; `None` when the connector exits at once.
+    #[must_use]
+    pub fn exit_after_job(&self) -> Option<String> {
+        self.hub.exit_after_job()
+    }
+
+    /// Whether a job or a go to point would be stopped by an exit now.
+    #[must_use]
+    pub fn exit_would_stop(&self) -> bool {
+        self.hub.exit_would_stop()
+    }
+
+    /// The current `Status`.
+    #[must_use]
+    pub fn status(&self) -> curvyo_connector_core::Message {
+        self.hub.status()
+    }
+
     /// After [`RunningServer::stop_for_exit`] named something: waits until the controller
     /// confirmed the stop (at most G12's limits), so its reset goes out before the port closes.
     pub fn await_exit_stop(&self) {
@@ -441,6 +479,7 @@ impl RunningServer {
         for thread in threads {
             let _ = thread.join();
         }
+        crate::cloud::join(&self.hub);
     }
 }
 

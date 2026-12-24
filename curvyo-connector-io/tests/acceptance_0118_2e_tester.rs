@@ -611,7 +611,9 @@ mod hub_part {
             at,
         );
         assert!(error_of(&answers).is_none(), "{answers:?}");
-        let jobs = std::fs::read_to_string(dir.path().join("jobs.log")).unwrap_or_default();
+        let jobs = std::fs::read_to_string(dir.path().join("jobs.log"))
+            .map(|t| curvyo_connector_core::log_chain::entries(&t))
+            .unwrap_or_default();
         assert!(
             jobs.contains(&format!("Continue from line {n}")),
             "jobs.log: {jobs:?}"
@@ -620,7 +622,9 @@ mod hub_part {
             jobs.contains("Laptop"),
             "the client name is in the job's log: {jobs:?}"
         );
-        let admin = std::fs::read_to_string(dir.path().join("admin.log")).unwrap_or_default();
+        let admin = std::fs::read_to_string(dir.path().join("admin.log"))
+            .map(|t| curvyo_connector_core::log_chain::entries(&t))
+            .unwrap_or_default();
         assert!(
             admin.contains("sign.gcode"),
             "admin.log names the job: {admin:?}"

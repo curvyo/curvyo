@@ -275,7 +275,9 @@ impl Rig {
     }
 
     fn admin_log(&self) -> String {
-        std::fs::read_to_string(self.dir.path().join("state/admin.log")).unwrap_or_default()
+        std::fs::read_to_string(self.dir.path().join("state/admin.log"))
+            .map(|t| curvyo_connector_core::log_chain::entries(&t))
+            .unwrap_or_default()
     }
 
     fn starts(&self) -> usize {

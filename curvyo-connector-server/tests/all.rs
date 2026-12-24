@@ -11,6 +11,12 @@ mod acceptance_0064_q;
 mod acceptance_0173_tester;
 #[path = "acceptance_3q0n_s6_tester.rs"]
 mod acceptance_3q0n_s6_tester;
+#[path = "d2_check_yccg.rs"]
+mod d2_check_yccg;
+#[path = "d3_keyring_check_yccg.rs"]
+mod d3_keyring_check_yccg;
+#[path = "d3_marker_run_yccg.rs"]
+mod d3_marker_run_yccg;
 #[path = "hook_pwm_sysfs_gy9m.rs"]
 mod hook_pwm_sysfs_gy9m;
 #[path = "input_hook.rs"]

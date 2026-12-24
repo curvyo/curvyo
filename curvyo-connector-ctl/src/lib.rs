@@ -7,6 +7,7 @@
 mod analyse;
 mod args;
 mod audit;
+mod cloud;
 mod connect;
 mod context;
 mod error;
@@ -17,11 +18,13 @@ mod hook;
 mod jobs;
 mod jog;
 mod known;
+mod log_verify;
 mod login;
 mod passphrase;
 mod people;
 mod points;
 mod reset;
+mod rotate;
 mod secrets;
 mod settings;
 mod settings_calibrate;
@@ -94,6 +97,11 @@ fn dispatch(command: &Command, ctx: &mut Context) -> Result<(String, Option<CtlE
         Command::Clients(c) => done(people::clients(ctx, c.as_deref())?),
         Command::Revoke(c, name) => done(people::revoke(ctx, c.as_deref(), name)?),
         Command::Reset(c, confirm) => done(reset::reset(ctx, c.as_deref(), confirm)?),
+        Command::Rotate(c, confirm) => done(rotate::rotate(ctx, c.as_deref(), confirm)?),
+        Command::LogVerify(dir) => done(log_verify::verify(dir)?),
+        Command::Cloud(c) => done(cloud::cloud(ctx, c.as_deref())?),
+        // `run_code` streams the enrolment's lines; nothing is left to print here.
+        Command::Enrol { .. } => done(String::new()),
         Command::Login { address, code } => done(login::login(ctx, address, code)?),
         Command::Logout(c) => done(login::logout(ctx, c.as_deref())?),
         Command::Whoami(c) => done(login::whoami(ctx, c.as_deref())?),
@@ -147,7 +155,15 @@ pub fn run_code(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    let result = parse(args).and_then(|command| dispatch(&command, ctx));
+    let result = parse(args).and_then(|command| match &command {
+        Command::Enrol {
+            connector,
+            cloud,
+            replace,
+        } => cloud::enrol(ctx, connector.as_deref(), cloud, *replace, out)
+            .map(|()| (String::new(), None)),
+        _ => dispatch(&command, ctx),
+    });
     let code = match result {
         Ok((text, refusal)) => {
             let _ = out.write_all(text.as_bytes());

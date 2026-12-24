@@ -83,6 +83,21 @@ pub enum Command {
     Revoke(Option<String>, String),
     /// `reset`.
     Reset(Option<String>, String),
+    /// `rotate`: a connector and the confirmation.
+    Rotate(Option<String>, String),
+    /// `log verify`: the state directory.
+    LogVerify(PathBuf),
+    /// `enrol`: a connector, the cloud's address and `--replace` (`specs/yccg-cloud` 67, 77).
+    Enrol {
+        /// Which connector.
+        connector: Option<String>,
+        /// `--cloud`.
+        cloud: String,
+        /// `--replace`.
+        replace: bool,
+    },
+    /// `cloud`: the link's state and owner.
+    Cloud(Option<String>),
     /// `login`.
     Login {
         /// The connector's address.
@@ -147,13 +162,15 @@ fn shape(command: &str) -> Option<(&'static [&'static str], &'static [&'static s
         "analyse" => (&["--accel", "--rapid"], &[], 1),
         "identify" | "ports" => (&["--insecure"], &[], 1),
         "apply-config" => (&["--insecure", "-f", "--fingerprint"], &[], 1),
-        "get-config" | "status" | "stop" | "unlock" | "clients" | "logout" | "whoami" => {
+        "enrol" => (&["--cloud"], &["--replace"], 1),
+        "get-config" | "status" | "stop" | "unlock" | "clients" | "logout" | "whoami" | "cloud" => {
             (&[], &[], 1)
         }
         "confirm-start" | "revoke" | "fixed" => (&[], &[], 2),
         "jobs" | "audit" => (&["--last"], &[], 1),
         "pair" => (&["--name"], &["--owner"], 1),
-        "reset" => (&["--confirm"], &[], 1),
+        "reset" | "rotate" => (&["--confirm"], &[], 1),
+        "log" => (&["--state-dir"], &[], 1),
         "login" => (&["--code"], &[], 1),
         "version" => (&[], &[], 0),
         "settings" => (
@@ -383,6 +400,38 @@ fn accel(text: &str) -> Result<(u32, u32), CtlError> {
     Ok((take(x).ok_or_else(bad)?, take(y).ok_or_else(bad)?))
 }
 
+/// `rotate --confirm <name>`, `log verify [--state-dir <dir>]`, `enrol --cloud <address>
+/// [--replace]` and `cloud` (`specs/yccg-cloud` 89).
+fn rotate_or_log(command: &'static str, line: &Line) -> Result<Command, CtlError> {
+    match command {
+        "enrol" => {
+            return Ok(Command::Enrol {
+                connector: line.first(),
+                cloud: line
+                    .value("--cloud")
+                    .ok_or_else(|| usage(command, "enrol needs --cloud <address>"))?,
+                replace: line.flags.iter().any(|f| f == "--replace"),
+            });
+        }
+        "cloud" => return Ok(Command::Cloud(line.first())),
+        _ => {}
+    }
+    if command == "rotate" {
+        return Ok(Command::Rotate(
+            line.first(),
+            line.value("--confirm")
+                .ok_or_else(|| usage(command, "rotate needs --confirm <connector name>"))?,
+        ));
+    }
+    if line.first().as_deref() != Some("verify") {
+        return Err(usage(command, "log needs verify"));
+    }
+    Ok(Command::LogVerify(line.value("--state-dir").map_or_else(
+        || PathBuf::from(crate::log_verify::SERVICE_STATE_DIR),
+        PathBuf::from,
+    )))
+}
+
 /// Parses the words after the program name.
 ///
 /// # Errors
@@ -467,6 +516,7 @@ pub fn parse(words: &[String]) -> Result<Command, CtlError> {
             line.value("--confirm")
                 .ok_or_else(|| usage(command, "reset needs --confirm <connector name>"))?,
         ),
+        "rotate" | "log" | "enrol" | "cloud" => rotate_or_log(command, &line)?,
         "login" => {
             let address = line
                 .first()

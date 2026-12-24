@@ -777,12 +777,13 @@ fn a24_local_state_file_is_private_and_holds_no_token() {
 // ---------------------------------------------------------------- roles, owner calls, clients
 
 #[test]
-fn a8_a32_clients_file_is_format_2_with_roles() {
+fn a8_a32_clients_file_is_format_3_with_roles() {
     let lab = Lab::fresh("a8");
     lab.configure();
     let clients = fs::read_to_string(lab.state.join("clients.json")).expect("clients.json");
     let compact: String = clients.chars().filter(|c| !c.is_whitespace()).collect();
-    assert!(compact.contains("\"format\":2"), "format 2: {clients}");
+    // Format 3 since `specs/yccg-cloud` d1 (token issue dates).
+    assert!(compact.contains("\"format\":3"), "format 3: {clients}");
     assert!(
         compact.contains("\"role\":\"owner\""),
         "owner role: {clients}"
@@ -891,7 +892,8 @@ fn a18_admin_log_is_private_and_names_actions_without_codes() {
         .mode()
         & 0o777;
     assert_eq!(mode, 0o600, "admin.log mode");
-    let log = fs::read_to_string(&log_path).unwrap();
+    // The entries without the hash chain's header and fields (`specs/yccg-cloud` criterion 81).
+    let log = curvyo_connector_core::log_chain::entries(&fs::read_to_string(&log_path).unwrap());
     let lower = log.to_lowercase();
     assert!(lower.contains("configured"), "{log}");
     assert!(
@@ -1341,7 +1343,8 @@ fn a30_unit_file_has_the_hardening_and_the_service_guide_names_the_groups() {
         "StateDirectory=curvyo-connector",
         "SupplementaryGroups=dialout",
         "Restart=on-failure",
-        "TimeoutStopSec=15",
+        // `specs/yccg-cloud` criterion 124 (d): systemd never escalates a stop to SIGKILL.
+        "TimeoutStopSec=infinity",
         "NoNewPrivileges=yes",
         "ProtectSystem=strict",
         "ProtectHome=",

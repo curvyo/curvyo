@@ -767,6 +767,8 @@ impl Rig {
             connector_name: g.name.clone(),
             controller: g.controller.clone(),
             mode: None,
+            log_heads: None,
+            cloud: None,
         });
         self.conn = Some(c);
     }
@@ -1821,6 +1823,8 @@ fn golden_the_three_new_messages_have_exactly_these_bytes() {
         hook_armed: false,
         stopped_at: None,
         change: None,
+        exit_after_job: false,
+        stopped_by: None,
     };
     assert_eq!(
         read("status_homing.json").trim_end(),

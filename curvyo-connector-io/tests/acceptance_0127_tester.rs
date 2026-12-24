@@ -731,6 +731,8 @@ impl Rig {
             connector_name: g.name.clone(),
             controller: g.controller.clone(),
             mode: None,
+            log_heads: None,
+            cloud: None,
         });
         self.conn = Some(c);
     }
@@ -2257,6 +2259,23 @@ fn g15_unplugged_during_hold() {
 /// Hang guard for the signal tests, not a speed requirement.
 const EXIT_BOUND: Duration = Duration::from_secs(30);
 
+/// `specs/yccg-cloud` criterion 124: the first signal lets the job finish (the status says so),
+/// the second one stops it. The tests of G16 send both.
+fn first_signal_then_second(r: &mut Rig, sig: &str) {
+    r.signal(sig);
+    r.wait(10.0, |m| {
+        matches!(
+            m,
+            Message::Status {
+                exit_after_job: true,
+                ..
+            }
+        )
+    })
+    .expect("the status says the connector exits after the job");
+    r.signal(sig);
+}
+
 #[test]
 fn g16_sigterm_and_sigint_during_a_job_stop_the_machine_and_exit_cleanly() {
     for sig in ["TERM", "INT"] {
@@ -2274,7 +2293,7 @@ fn g16_sigterm_and_sigint_during_a_job_stop_the_machine_and_exit_cleanly() {
         // Functional check only (CLAUDE.md section 5: no wall-time assertion); the bound merely
         // keeps a hung child from hanging the suite. The 6 s of G16 is the product's EXIT_STOP.
         let t = Instant::now();
-        r.signal(sig);
+        first_signal_then_second(&mut r, sig);
         let status = loop {
             if let Some(s) = r.child.try_wait().unwrap() {
                 break s;
@@ -2332,7 +2351,7 @@ fn g16_sigterm_while_paused() {
     r.wait_state(5.0, |s| matches!(s, State::Paused))
         .expect("Paused");
     let t = Instant::now();
-    r.signal("TERM");
+    first_signal_then_second(&mut r, "TERM");
     loop {
         if let Some(s) = r.child.try_wait().unwrap() {
             assert_eq!(s.code(), Some(0), "{s:?}");

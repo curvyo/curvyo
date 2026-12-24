@@ -62,6 +62,8 @@ fn status(
         hook_armed: false,
         change: None,
         stopped_at: None,
+        exit_after_job: false,
+        stopped_by: None,
     }
 }
 

@@ -65,6 +65,7 @@ fn item(text: &str, mode: JobMode, stopped_at: [f64; 3]) -> Item {
             turn: None,
             references: Default::default(),
             interrupted_at: Some(30),
+            interrupt_cause: None,
             stop: Some(StopPoint {
                 machine_position: Some(stopped_at.map(Millimetres)),
                 work_offset: Some([0.0; 3].map(Millimetres)),

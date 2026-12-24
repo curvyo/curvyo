@@ -159,6 +159,7 @@ fn q9_an_unpaired_client_gets_pairing_required_and_changes_nothing() {
     connection
         .send(&Message::Auth {
             token: "00".repeat(32),
+            member: None,
         })
         .unwrap();
     assert!(matches!(

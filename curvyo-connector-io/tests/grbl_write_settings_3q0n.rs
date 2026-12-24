@@ -175,7 +175,9 @@ fn s1_c14_every_taken_row_is_one_admin_log_line() {
         else {
             panic!("not written");
         };
-        let log = std::fs::read_to_string(state.join("admin.log")).unwrap();
+        let log = std::fs::read_to_string(state.join("admin.log"))
+            .map(|t| curvyo_connector_core::log_chain::entries(&t))
+            .unwrap();
         let lines: Vec<&str> = log
             .lines()
             .filter(|l| l.contains("setting-written"))

@@ -3,6 +3,10 @@
 
 mod addons;
 mod change_rules;
+mod cloud;
+pub(crate) use change_rules::job_in_hand;
+pub use cloud::HandOver;
+mod credentials;
 mod exit;
 mod fire;
 mod fixed;
@@ -43,6 +47,7 @@ use crate::job_store::{self, JobStore};
 use crate::pairing_code::PairingCodes;
 use crate::spki::SpkiHash;
 
+pub use credentials::{AuthAnswer, RotateError, Rotation};
 use link::{controller_of, serial_port_of};
 pub use locks::Origin;
 use notices::Notices;
@@ -297,6 +302,25 @@ pub struct Hub {
     exit: Mutex<Option<Sender<ExitReason>>>,
     /// The folder `ListPorts` reads device names from (`/dev`; the tests give another).
     ports_dir: Mutex<PathBuf>,
+    /// The listener's TLS configuration and the key's hash, both replaced by Rotate credentials
+    /// (`specs/yccg-cloud` criterion 80).
+    tls: Mutex<(Option<std::sync::Arc<rustls::ServerConfig>>, SpkiHash)>,
+    /// When a failed log write was last reported on the terminal (J11).
+    log_failure_told: Mutex<Option<Instant>>,
+    /// Held while a login reads and renews a token or a rotation replaces them, so two logins
+    /// at once never both send a successor (`specs/yccg-cloud` criterion 80).
+    credentials: Mutex<()>,
+    /// The names of the peers that came through the cloud, with their member id in 64 hex, for
+    /// `jobs.log`'s `via=cloud` (`specs/yccg-cloud` criterion 93).
+    cloud_members: Mutex<std::collections::BTreeMap<String, String>>,
+    /// The cloud link as `GetCloud` answers it.
+    cloud_view: Mutex<cloud::CloudView>,
+    /// Keyring entries handed over by apps, for the link thread (§d.2.5).
+    cloud_learn: Mutex<Vec<Vec<Vec<u8>>>>,
+    /// The keyring entries the cloud link holds of the machine room (§d.2.7).
+    cloud_known: Mutex<cloud::Known>,
+    /// The cloud link's runtime in configured mode (`cloud::start`).
+    pub(crate) cloud_runtime: Mutex<Option<crate::cloud::runtime::Runtime>>,
 }
 
 /// A refused owner or setup call: the code and the sentence of its `Error`.
@@ -378,6 +402,7 @@ impl Hub {
             machine.handle(Event::ControllerConnected);
         }
         let info = controller.as_ref().and_then(|c| c.info());
+        let settings_spki = settings.spki;
         let loaded = job_store::load(&settings.state_dir);
         let service = crate::service_store::load(&settings.state_dir);
         machine.restore(loaded.restored.items.clone());
@@ -426,7 +451,18 @@ impl Hub {
             settings,
             exit: Mutex::new(None),
             ports_dir: Mutex::new(PathBuf::from("/dev")),
+            tls: Mutex::new((None, settings_spki)),
+            log_failure_told: Mutex::new(None),
+            credentials: Mutex::new(()),
+            cloud_members: Mutex::new(std::collections::BTreeMap::new()),
+            cloud_view: Mutex::new(cloud::CloudView::default()),
+            cloud_learn: Mutex::new(Vec::new()),
+            cloud_known: Mutex::new((std::collections::BTreeSet::new(), Vec::new())),
+            cloud_runtime: Mutex::new(None),
         };
+        // Tokens of a connector before slice d carry no issue date: they get this first start's
+        // (criterion 80 iv).
+        let _ = hub.clients.upgrade(time::OffsetDateTime::now_utc());
         hub.log_restore(&loaded);
         hub.log_service_restore(service.dropped.as_deref());
         {
@@ -437,8 +473,14 @@ impl Hub {
                 .into_iter()
                 .map(|(id, _)| id)
                 .collect();
-            // What a restart found is on disk already; nothing is written until it changes.
-            inner.last_stored = Some((inner.machine.stored(), Duration::ZERO));
+            if loaded.restored.unclean.is_some() {
+                // The job found running is written interrupted now, so its end line is written
+                // once and the next start does not find it running again (criterion 119).
+                inner.sync_store(Duration::ZERO, false);
+            } else {
+                // What a restart found is on disk already; nothing is written until it changes.
+                inner.last_stored = Some((inner.machine.stored(), Duration::ZERO));
+            }
         }
         (hub, receiver)
     }
@@ -454,7 +496,7 @@ impl Hub {
     /// Hash of the connector's key.
     #[must_use]
     pub fn spki(&self) -> SpkiHash {
-        self.settings.spki
+        self.tls.lock().unwrap_or_else(PoisonError::into_inner).1
     }
 
     /// The current `Status`.
@@ -492,6 +534,14 @@ impl Hub {
             && let Some(answer) = self.addon_resume(&mut inner, skip_addons, peer)
         {
             return answer;
+        }
+        if let Message::SubmitJob { name, .. } = &message
+            && inner.machine.exits_after_job()
+        {
+            let _ = inner.notices.send(format!(
+                "Refused {name}: {}",
+                curvyo_connector_core::EXITS_AFTER_JOB.to_lowercase()
+            ));
         }
         let mut direct = Vec::new();
         self.apply(

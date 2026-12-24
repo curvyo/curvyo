@@ -112,6 +112,7 @@ fn entry(
             exact: true,
             length: None,
         }),
+        interrupt_cause: None,
     }
 }
 

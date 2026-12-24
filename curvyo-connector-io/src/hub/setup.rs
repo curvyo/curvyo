@@ -158,6 +158,8 @@ impl Hub {
             connector_name: self.name_of(inner),
             controller: inner.info.clone(),
             mode: Some(mode),
+            log_heads: Some(self.log_heads()),
+            cloud: None,
         }
     }
 
@@ -347,7 +349,7 @@ impl Hub {
             || {
                 let lines = last_lines(self.admin_log.path(), 1000).unwrap_or_default();
                 let found = lines.iter().rev().find_map(|l| {
-                    let mut f = l.split('\t');
+                    let mut f = curvyo_connector_core::log_chain::entry(l)?.split('\t');
                     let (_, event, by, _, detail) =
                         (f.next()?, f.next()?, f.next()?, f.next()?, f.next()?);
                     (event == "configured").then(|| format!("{by} from {detail}"))

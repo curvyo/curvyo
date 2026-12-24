@@ -50,6 +50,7 @@ fn interrupted() -> ListEntry {
         turn: None,
         references: Default::default(),
         tool_need: None,
+        interrupt_cause: None,
     }
 }
 
@@ -65,6 +66,7 @@ fn workpiece_step() -> ListEntry {
         position: 0,
         run_next: false,
         interrupted_at: Some(1249),
+        interrupt_cause: None,
         restart_line: Some(1100),
         restart_cause: Some("Work offset changed".into()),
         line_approximate: false,

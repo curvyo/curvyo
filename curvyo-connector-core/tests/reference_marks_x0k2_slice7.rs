@@ -86,6 +86,7 @@ fn entry(acked: u32, map: Option<JobMap>, hand: [Option<[Millimetres; 2]>; 2]) -
         turn: None,
         references: hand,
         interrupted_at: Some(acked),
+        interrupt_cause: None,
         stop: Some(StopPoint {
             machine_position: mm3([-100.0, -100.0, -5.0]),
             work_offset: mm3([0.0; 3]),

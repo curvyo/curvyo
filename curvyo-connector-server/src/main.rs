@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod args;
+mod exit_flow;
 mod serial_notes;
 #[cfg(unix)]
 mod signals;
@@ -155,6 +156,16 @@ fn start_foreground(args: &Args) -> Result<RunningServer> {
 }
 
 /// The service (A1, A31): configured by `connector.toml`, else maintenance mode.
+/// Whether the start failed on a plain cloud address.
+fn is_plain_cloud(error: &anyhow::Error) -> bool {
+    matches!(
+        error.downcast_ref::<curvyo_connector_io::server::ServerError>(),
+        Some(curvyo_connector_io::server::ServerError::Cloud(
+            curvyo_connector_io::cloud::CloudError::NotEncrypted(_)
+        ))
+    )
+}
+
 fn start_service(args: &Args) -> Result<RunningServer> {
     let folders = match &args.hooks_dir {
         Some(dir) => curvyo_connector_io::hooks::HookFolders::only(dir, &args.state_dir)
@@ -240,15 +251,28 @@ fn run(args: &Args) -> Result<ExitCode> {
             }
             start_foreground(args)?
         }
-        None => start_service(args)?,
+        None => match start_service(args) {
+            Ok(server) => server,
+            Err(e) if is_plain_cloud(&e) => {
+                // A `ws://` cloud address to another computer (`specs/yccg-cloud` criterion
+                // 125): the sentence alone, exit 2, nothing sent.
+                eprintln!(
+                    "curvyo-connector-server: {}",
+                    curvyo_connector_io::cloud::NOT_ENCRYPTED_TEXT
+                );
+                return Ok(ExitCode::from(2));
+            }
+            Err(e) => return Err(e),
+        },
     };
     let exits = server.take_exits();
     #[cfg(unix)]
     {
         let sender = server.exit_sender();
+        // Every signal is forwarded: the first lets a running job finish, the second stops it
+        // (`specs/yccg-cloud` criterion 124).
         std::thread::spawn(move || {
-            signals::wait(&mut signals);
-            let _ = sender.send(ExitReason::Signal);
+            signals::forward(&mut signals, || sender.send(ExitReason::Signal).is_ok());
         });
     }
     let printer = server.take_notices().map(terminal::print_notices);
@@ -256,14 +280,30 @@ fn run(args: &Args) -> Result<ExitCode> {
     if args.foreground_flag.is_some() {
         terminal::read_commands(Arc::clone(&server));
     }
-    let reason = exits
+    let first = exits
+        .as_ref()
         .and_then(|e| e.recv().ok())
         .unwrap_or(ExitReason::Signal);
+    let reason = match (first, &exits) {
+        (ExitReason::Signal, Some(exits)) => match server.exit_after_job() {
+            Some(job) => match exit_flow::wait_for_job(&server, exits, &job) {
+                exit_flow::After::Exit | exit_flow::After::Stop(None) => ExitReason::Signal,
+                exit_flow::After::Stop(Some(by)) => ExitReason::Shutdown { by },
+                exit_flow::After::Reset { by } => ExitReason::Reset { by },
+            },
+            None => ExitReason::Signal,
+        },
+        (other, _) => other,
+    };
     let code = match reason {
-        // An owner's `Shutdown` takes the same path as SIGTERM (ADR 0107 decision 9).
+        // An owner's `Shutdown` and a second signal stop the job (ADR 0107 decision 9, G16).
         ExitReason::Signal | ExitReason::Shutdown { .. } => {
             let log = log_level(&server);
-            stop_for_exit(&server, log);
+            let owner = match &reason {
+                ExitReason::Shutdown { by } if !by.is_empty() => Some(by.as_str()),
+                _ => None,
+            };
+            stop_for_exit(&server, log, owner);
             // The serial thread's last write is done and every notice printed before "Exiting".
             server.close();
             finish(printer);
@@ -291,10 +331,17 @@ fn finish(printer: Option<std::thread::JoinHandle<()>>) {
 /// A running or paused job or a go to point is stopped as a client's Stop would (G16); then the
 /// program exits.
 /// A second signal during the stop is not awaited, so it changes nothing.
-fn stop_for_exit(server: &RunningServer, log: LogLevel) {
-    if let Some(name) = server.stop_for_exit() {
-        journal!(log, LogLevel::Info, "Stopping {name}");
-        server.await_exit_stop();
+fn stop_for_exit(server: &RunningServer, log: LogLevel, owner: Option<&str>) {
+    if log.shows(LogLevel::Info) {
+        let _ = exit_flow::stop_now(server, owner);
+    } else {
+        let stopped = match owner {
+            Some(by) => server.stop_for_owner_exit(by),
+            None => server.stop_for_exit(),
+        };
+        if stopped.is_some() {
+            server.await_exit_stop();
+        }
     }
 }
 

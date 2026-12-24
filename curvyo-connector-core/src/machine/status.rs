@@ -77,6 +77,13 @@ impl Machine {
                 .as_ref()
                 .and_then(crate::change_guide::Guide::view),
             stopped_at: self.stopped_at.clone().map(Box::new),
+            exit_after_job: self.exit_after_job,
+            stopped_by: self.stopped_by.clone().filter(|_| {
+                self.state
+                    == State::Done {
+                        result: crate::message::JobResult::Stopped,
+                    }
+            }),
         }
     }
 }

@@ -108,6 +108,8 @@ fn m1_home_and_homing_match_their_golden_files() {
                 hook_armed: false,
                 stopped_at: None,
                 change: None,
+                exit_after_job: false,
+                stopped_by: None,
             },
         ),
         (
@@ -132,6 +134,8 @@ fn m1_home_and_homing_match_their_golden_files() {
                 hook_armed: false,
                 stopped_at: None,
                 change: None,
+                exit_after_job: false,
+                stopped_by: None,
             },
         ),
     ];

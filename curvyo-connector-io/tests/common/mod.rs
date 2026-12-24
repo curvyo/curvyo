@@ -3,6 +3,8 @@
 //! condition with a long deadline, never by sleep.
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
 
+pub mod cloud_bench;
+pub mod cloud_relay;
 pub mod dbus_bus;
 pub mod grbl_bench;
 pub mod grbl_sim;

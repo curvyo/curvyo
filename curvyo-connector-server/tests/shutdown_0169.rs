@@ -171,7 +171,9 @@ fn the_app_written_file_starts_configured_and_an_owners_shutdown_ends_it_with_0(
         Some("Exiting"),
         "{lines:?}"
     );
-    let admin = std::fs::read_to_string(dir.path().join("admin.log")).unwrap();
+    let admin = std::fs::read_to_string(dir.path().join("admin.log"))
+        .map(|t| curvyo_connector_core::log_chain::entries(&t))
+        .unwrap();
     assert!(admin.contains("\tshutdown\tmarc-laptop\t\t\n"), "{admin}");
     assert!(
         admin.contains("\tconfigured\tmarc-laptop\t\tlocal file\n"),

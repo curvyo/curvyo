@@ -137,6 +137,7 @@ fn item(job: &Job, acked: u32) -> Item {
                 exact: true,
                 length: None,
             }),
+            interrupt_cause: None,
         },
         text: Arc::from(text.as_str()),
     }

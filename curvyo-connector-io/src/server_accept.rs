@@ -1,49 +1,78 @@
-//! The connector's accept loop: one session thread per connection, up to the server's limit.
+//! The connector's accept loop: one session thread per connection, within the slot table's
+//! limits (`crate::slots`, `specs/yccg-cloud` criterion 78).
 
 use std::net::TcpListener;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::hub::Hub;
-use crate::server::MAX_CONNECTIONS;
 use crate::session;
+use crate::slots::{SlotId, Slots};
 
-/// One open connection; dropping it frees its place.
-struct Slot(Arc<AtomicUsize>);
+/// One open connection's place; dropping it frees it.
+pub(crate) struct Place {
+    slots: Arc<Mutex<Slots>>,
+    id: SlotId,
+}
 
-impl Drop for Slot {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
+impl Place {
+    /// When this connection is cut unless it authenticated by then.
+    pub(crate) fn deadline(&self) -> Option<Instant> {
+        self.slots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .deadline(self.id)
+    }
+
+    /// The connection authenticated: whether the table holds a place for it.
+    pub(crate) fn authenticate(&self, owner: bool) -> crate::slots::Admission {
+        self.slots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .authenticate(self.id, owner)
     }
 }
 
-/// The listener's thread: one thread per accepted connection, at most
-/// [`MAX_CONNECTIONS`] at once, until `shutdown`.
+impl Drop for Place {
+    fn drop(&mut self) {
+        self.slots
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .release(self.id);
+    }
+}
+
+/// The listener's thread: one thread per accepted connection the slot table takes, until
+/// `shutdown`. A connection over a limit is closed at once, before TLS and before any byte. The
+/// TLS configuration is the hub's current one, so a rotation counts from the next accept.
 pub(crate) fn spawn_acceptor(
     listener: TcpListener,
-    tls: Arc<rustls::ServerConfig>,
     hub: Arc<Hub>,
     shutdown: Arc<AtomicBool>,
 ) -> JoinHandle<()> {
-    let open = Arc::new(AtomicUsize::new(0));
+    let slots = Arc::new(Mutex::new(Slots::new()));
     std::thread::spawn(move || {
         while !shutdown.load(Ordering::Relaxed) {
             match listener.accept() {
                 Ok((stream, peer)) => {
-                    if open.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS
-                        || stream.set_nonblocking(false).is_err()
-                    {
-                        open.fetch_sub(1, Ordering::SeqCst);
+                    let id = slots
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .accept(peer.ip(), Instant::now());
+                    let Some(id) = id else { continue };
+                    let place = Place {
+                        slots: Arc::clone(&slots),
+                        id,
+                    };
+                    if stream.set_nonblocking(false).is_err() {
                         continue;
                     }
-                    let (tls, hub, shutdown) =
-                        (Arc::clone(&tls), Arc::clone(&hub), Arc::clone(&shutdown));
-                    let slot = Slot(Arc::clone(&open));
+                    let Some(tls) = hub.tls() else { continue };
+                    let (hub, shutdown) = (Arc::clone(&hub), Arc::clone(&shutdown));
                     std::thread::spawn(move || {
-                        let _slot = slot;
-                        session::serve(stream, peer.ip(), &tls, hub, &shutdown);
+                        session::serve_in(stream, peer.ip(), &tls, hub, &shutdown, Some(place));
                     });
                 }
                 Err(_) => std::thread::sleep(Duration::from_millis(20)),

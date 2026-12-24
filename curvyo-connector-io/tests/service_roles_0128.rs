@@ -27,13 +27,14 @@ fn requested_by(status: &Message) -> Option<&str> {
 }
 
 #[test]
-fn a8_login_and_pairing_say_who_the_client_is_and_clients_json_is_format_2() {
+fn a8_login_and_pairing_say_who_the_client_is_and_clients_json_is_format_3() {
     let (s, mut owner) = configured();
     let (token, _phone) = s.pair(&mut owner, "Phone", Role::Member);
     let phone = s.login(&token);
     assert_eq!(phone.session, Some(("Phone".to_owned(), Role::Member)));
     let clients = s.file("clients.json");
-    assert!(clients.contains("\"format\": 2"), "{clients}");
+    // Format 3 since `specs/yccg-cloud` d1 (token issue dates).
+    assert!(clients.contains("\"format\": 3"), "{clients}");
     assert!(clients.contains("\"name\": \"Phone\",\n      \"role\": \"member\""));
 }
 

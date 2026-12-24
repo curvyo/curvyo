@@ -43,6 +43,7 @@ mod on_linux {
 
     fn lines_of(dir: &Path) -> Vec<String> {
         std::fs::read_to_string(dir.join("admin.log"))
+            .map(|t| curvyo_connector_core::log_chain::entries(&t))
             .unwrap_or_default()
             .lines()
             .filter(|l| l.contains("\tadvertise-unavailable\t"))
@@ -446,7 +447,9 @@ fn c22_without_mdns_the_key_is_accepted_and_one_line_says_so() {
     })
     .unwrap();
     server.shutdown();
-    let log = std::fs::read_to_string(dir.path().join("admin.log")).unwrap();
+    let log = std::fs::read_to_string(dir.path().join("admin.log"))
+        .map(|t| curvyo_connector_core::log_chain::entries(&t))
+        .unwrap();
     assert!(
         log.contains("\tadvertise-unavailable\tconnector\t\tnot supported on this platform"),
         "{log}"

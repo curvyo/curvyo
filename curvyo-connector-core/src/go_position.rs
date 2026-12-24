@@ -512,6 +512,8 @@ mod tests {
             hook_armed: false,
             change: None,
             stopped_at: None,
+            exit_after_job: false,
+            stopped_by: None,
         };
         let here = Here::of_status(&message, Some(true), None).unwrap();
         assert_eq!(here.word, Some("Door"));

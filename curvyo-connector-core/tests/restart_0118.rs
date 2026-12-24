@@ -58,6 +58,7 @@ fn entry(text: &str, acked: u32, offset: [f64; 3]) -> Entry {
             exact: true,
             length: None,
         }),
+        interrupt_cause: None,
     }
 }
 

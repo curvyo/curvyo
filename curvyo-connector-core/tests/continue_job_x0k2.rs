@@ -133,6 +133,7 @@ fn entry(text: &str, acked: u32, mode: JobMode) -> Entry {
             exact: true,
             length: None,
         }),
+        interrupt_cause: None,
     }
 }
 

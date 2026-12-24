@@ -154,7 +154,9 @@ fn c12_one_jobs_log_line_per_pad_session_and_any_other_line_ends_the_run() {
     at += ms(3_000);
     hub.tick(at);
     press(&mut at, &shop, one(JogStep::One));
-    let log = std::fs::read_to_string(dir.path().join("jobs.log")).unwrap();
+    let log = std::fs::read_to_string(dir.path().join("jobs.log"))
+        .map(|t| curvyo_connector_core::log_chain::entries(&t))
+        .unwrap();
     let results: Vec<&str> = log.lines().map(|l| l.split('\t').nth(2).unwrap()).collect();
     assert_eq!(
         results,

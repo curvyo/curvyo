@@ -58,6 +58,8 @@ pub fn with_failure(
             hook_armed,
             change,
             stopped_at,
+            exit_after_job,
+            stopped_by,
             ..
         } => crate::message::Message::Status {
             state,
@@ -79,6 +81,8 @@ pub fn with_failure(
             hook_armed,
             change,
             stopped_at,
+            exit_after_job,
+            stopped_by,
         },
         other => other,
     }

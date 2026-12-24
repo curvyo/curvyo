@@ -21,6 +21,27 @@ pub enum LogName {
     Admin,
 }
 
+/// A client whose pairing a rotation ended (`specs/yccg-cloud` criterion 80).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Unpaired {
+    /// Its name.
+    pub name: String,
+    /// Its role.
+    pub role: Role,
+}
+
+/// The heads of the two chained logs as `Welcome` carries them; a log not chained yet (no line
+/// written since the connector of slice d first started) has none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LogHeads {
+    /// `admin.log`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub admin: Option<crate::log_chain::LogHead>,
+    /// `jobs.log`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jobs: Option<crate::log_chain::LogHead>,
+}
+
 /// The connector's mode as `Welcome` shows it (A17).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "name")]

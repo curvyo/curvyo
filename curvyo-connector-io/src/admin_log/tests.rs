@@ -87,7 +87,9 @@ fn a18_the_log_matches_its_golden_file() {
     for (s, by, event) in events {
         log.append(t(s), by, &event).unwrap();
     }
-    let text = std::fs::read_to_string(dir.path().join(ADMIN_LOG_FILE)).unwrap();
+    let text = curvyo_connector_core::log_chain::entries(
+        &std::fs::read_to_string(dir.path().join(ADMIN_LOG_FILE)).unwrap(),
+    );
     assert_eq!(text, include_str!("../../tests/fixtures/admin.log"));
     #[cfg(unix)]
     {
@@ -120,7 +122,9 @@ fn a_confirmed_home_is_a_start_confirmed_line_that_names_home() {
         },
     )
     .unwrap();
-    let text = std::fs::read_to_string(dir.path().join(ADMIN_LOG_FILE)).unwrap();
+    let text = curvyo_connector_core::log_chain::entries(
+        &std::fs::read_to_string(dir.path().join(ADMIN_LOG_FILE)).unwrap(),
+    );
     assert_eq!(text, include_str!("../../tests/fixtures/admin_home.log"));
 }
 
@@ -142,7 +146,9 @@ fn a_continue_names_owner_job_line_and_kind() {
         .unwrap();
     log.append(t, "Laptop", &event(EntryKind::Earlier(2)))
         .unwrap();
-    let text = std::fs::read_to_string(dir.path().join(ADMIN_LOG_FILE)).unwrap();
+    let text = curvyo_connector_core::log_chain::entries(
+        &std::fs::read_to_string(dir.path().join(ADMIN_LOG_FILE)).unwrap(),
+    );
     assert_eq!(
         text,
         include_str!("../../tests/fixtures/admin_continue.log")
@@ -202,7 +208,9 @@ fn a_continue_logs_the_workpiece_and_the_reference_it_was_given() {
     for confirmed in [mill, laser, two, measured] {
         log.append(t, "Laptop", &event(confirmed)).unwrap();
     }
-    let text = std::fs::read_to_string(dir.path().join(ADMIN_LOG_FILE)).unwrap();
+    let text = curvyo_connector_core::log_chain::entries(
+        &std::fs::read_to_string(dir.path().join(ADMIN_LOG_FILE)).unwrap(),
+    );
     assert_eq!(
         text,
         include_str!("../../tests/fixtures/admin_continue_confirmed.log")
@@ -229,7 +237,9 @@ fn a_set_reference_is_one_line_with_machine_and_work_place() {
         },
     )
     .unwrap();
-    let text = std::fs::read_to_string(dir.path().join(ADMIN_LOG_FILE)).unwrap();
+    let text = curvyo_connector_core::log_chain::entries(
+        &std::fs::read_to_string(dir.path().join(ADMIN_LOG_FILE)).unwrap(),
+    );
     assert_eq!(
         text,
         include_str!("../../tests/fixtures/admin_job_reference.log")
@@ -264,7 +274,9 @@ fn the_line_of_two_points_says_marks_or_hand() {
         };
         log.append(t, "Laptop", &event).unwrap();
     }
-    let text = std::fs::read_to_string(dir.path().join(ADMIN_LOG_FILE)).unwrap();
+    let text = curvyo_connector_core::log_chain::entries(
+        &std::fs::read_to_string(dir.path().join(ADMIN_LOG_FILE)).unwrap(),
+    );
     let lines: Vec<&str> = text.lines().collect();
     assert!(
         lines[0].contains(" references marks then X40.000 Y30.000"),

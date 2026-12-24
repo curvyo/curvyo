@@ -300,7 +300,9 @@ fn ac10_a_damaged_service_file_is_kept_aside_and_logged() {
     let hub = hub(&dir, Instant::now(), None);
     assert_eq!(tasks(&hub).len(), 0);
     assert!(dir.path().join("service.json.damaged").exists());
-    let admin = std::fs::read_to_string(dir.path().join("admin.log")).unwrap();
+    let admin = std::fs::read_to_string(dir.path().join("admin.log"))
+        .map(|t| curvyo_connector_core::log_chain::entries(&t))
+        .unwrap();
     assert!(admin.contains("\tservice-dropped\t"), "{admin}");
 }
 
@@ -322,7 +324,9 @@ fn ac9_mark_done_resets_the_counter_and_a_second_press_logs_nothing() {
     assert_eq!((after[0].counted_s, after[0].due), (0, false));
     assert!(after[0].last_done.is_some());
     hub.service_call(done, &owner(), t0 + secs(1_001));
-    let admin = std::fs::read_to_string(dir.path().join("admin.log")).unwrap();
+    let admin = std::fs::read_to_string(dir.path().join("admin.log"))
+        .map(|t| curvyo_connector_core::log_chain::entries(&t))
+        .unwrap();
     assert_eq!(admin.matches("\tservice-done\t").count(), 1, "{admin}");
 }
 

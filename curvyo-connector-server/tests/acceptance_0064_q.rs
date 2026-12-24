@@ -611,7 +611,9 @@ fn q13_refusals_name_the_reason_hold_nothing_and_are_logged() {
     let (state, job, _) = get_status(&mut c);
     assert_eq!(state, State::Ready);
     assert_eq!(job.unwrap().0, held, "the held job is untouched");
-    let log = std::fs::read_to_string(dir.path().join("jobs.log")).unwrap();
+    let log = std::fs::read_to_string(dir.path().join("jobs.log"))
+        .map(|t| curvyo_connector_core::log_chain::entries(&t))
+        .unwrap();
     for needle in [
         "umlaut.gcode\tRejected: NotAscii",
         "big.txt\tRejected: TooLarge",
@@ -835,6 +837,7 @@ fn q17_without_the_flag_start_runs_at_once() {
 
 fn log_lines(dir: &std::path::Path) -> Vec<Vec<String>> {
     std::fs::read_to_string(dir.join("jobs.log"))
+        .map(|t| curvyo_connector_core::log_chain::entries(&t))
         .unwrap()
         .lines()
         .map(|l| l.split('\t').map(str::to_owned).collect())
