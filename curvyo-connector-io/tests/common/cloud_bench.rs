@@ -4,6 +4,7 @@
 //!
 //! The enrolled state is a fixture: `cloud/link.json` and `cloud/identity.key` are written before
 //! the start, the machine room is founded by the owner's app with the connector an admin.
+#![cfg(target_os = "linux")]
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
 
 use std::sync::atomic::Ordering;

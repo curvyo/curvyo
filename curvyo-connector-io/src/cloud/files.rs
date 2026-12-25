@@ -135,6 +135,7 @@ pub(super) fn check_private(path: &Path) -> Result<(), CloudFileError> {
 }
 
 #[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)] // the same signature as the Unix check
 pub(super) fn check_private(_path: &Path) -> Result<(), CloudFileError> {
     Ok(())
 }

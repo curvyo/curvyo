@@ -2,6 +2,7 @@
 //! the connector binary advertises through a fake Avahi (a zbus service written for these tests)
 //! on a private `dbus-daemon`, reached through `DBUS_SYSTEM_BUS_ADDRESS`. No real Avahi runs.
 //! The binary is `target/debug/curvyo-connector-server` (build the server crate first).
+#![cfg(target_os = "linux")]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::fs::{self, File};
