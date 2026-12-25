@@ -81,7 +81,7 @@ impl Session {
     /// Whether every selected leaf is a member of the active laser page and of no other page, and
     /// nothing selected is a placement (criterion 4).
     fn fuse_on_one_page(&self, leaves: &[NodeId]) -> bool {
-        let Some(page) = self.active_manufacturing().and_then(|m| m.page) else {
+        let Some(page) = self.active_manufacturing().and_then(|m| m.page.clone()) else {
             return false;
         };
         if self

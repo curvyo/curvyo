@@ -109,7 +109,13 @@ fn frage_335_a_new_cut_frames_its_outline_and_exports() {
 #[test]
 fn frage_335_a_cut_without_numbers_outside_the_bed_is_outside_the_work_area() {
     let (mut s, _) = laser_with_square();
-    let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+    let origin = s
+        .active_manufacturing()
+        .unwrap()
+        .page
+        .clone()
+        .unwrap()
+        .origin;
     let far = crate::session::align_test_support::draw_rect(
         &mut s,
         (origin.x + 395.0, origin.y + 200.0),

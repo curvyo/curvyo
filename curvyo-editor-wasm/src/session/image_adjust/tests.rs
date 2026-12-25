@@ -38,7 +38,13 @@ pub(super) fn laser_page() -> Session {
 }
 
 pub(super) fn place(s: &Session, w: f64, h: f64) -> NodeId {
-    let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+    let origin = s
+        .active_manufacturing()
+        .unwrap()
+        .page
+        .clone()
+        .unwrap()
+        .origin;
     s.document
         .add_images(&[NewImage {
             bytes: Arc::from(ramp_png(40, 20).as_slice()),

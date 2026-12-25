@@ -539,7 +539,7 @@ impl Session {
     #[must_use]
     pub fn fixtures_view(&self) -> Option<FixturesView> {
         let fixtures = self.active_fixtures()?;
-        let home = self.sets_home(&self.active_fixture_page()?);
+        let home = self.sets_home(&*self.active_fixture_page()?);
         let state = ViewState {
             home,
             selected: self.selected_fixture(),

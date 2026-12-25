@@ -62,10 +62,14 @@ impl Session {
         which: FixtureJobSwitch,
         on: bool,
     ) -> bool {
+        // A job lives under its fixture on the output page and changes no drawing node, so the
+        // drawing read (and the leaf index built on it) stays.
         let write = |this: &mut Self| {
-            this.document
-                .set_fixture_job_switch(id, which, on)
-                .unwrap_or(false)
+            this.keeping_read(|this| {
+                this.document
+                    .set_fixture_job_switch(id, which, on)
+                    .unwrap_or(false)
+            })
         };
         self.editable_job(id)
             && match which {

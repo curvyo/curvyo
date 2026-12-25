@@ -104,7 +104,7 @@ impl Session {
 
     /// The User origin row while User origin is picked (W43), `None` otherwise.
     pub(super) fn user_origin_view(&self) -> Option<UserOriginView> {
-        let settings = read_output_settings(&self.active_manufacturing()?);
+        let settings = read_output_settings(&*self.active_manufacturing()?);
         let point = settings
             .user_origin
             .filter(|_| settings.start == Start::UserOrigin)?;
@@ -130,7 +130,8 @@ impl Session {
         let (Start::UserOrigin, Some(origin)) = (settings.start, settings.user_origin) else {
             return none;
         };
-        let (Some(page), Some((frame, _))) = (manufacturing.page, self.print_and_cut_frame())
+        let (Some(page), Some((frame, _))) =
+            (manufacturing.page.clone(), self.print_and_cut_frame())
         else {
             return none;
         };

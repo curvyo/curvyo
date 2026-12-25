@@ -194,7 +194,7 @@ impl Session {
         };
         let Some(origin) = self
             .active_manufacturing()
-            .and_then(|m| m.page.map(|page| page.origin))
+            .and_then(|m| m.page.clone().map(|page| page.origin))
         else {
             return Vec::new();
         };

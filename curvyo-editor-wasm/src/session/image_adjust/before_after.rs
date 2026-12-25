@@ -175,7 +175,7 @@ impl crate::session::Session {
         };
         let origin = self
             .active_manufacturing()
-            .and_then(|m| m.page)
+            .and_then(|m| m.page.clone())
             .map_or(curvyo_document_core::Point::new(0.0, 0.0), |p| p.origin);
         let before = self.job_pixels(&leaf.asset).map(|pixels| PaneImageView {
             width: pixels.width,

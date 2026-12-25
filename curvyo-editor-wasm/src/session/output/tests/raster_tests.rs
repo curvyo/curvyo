@@ -45,7 +45,13 @@ pub(super) fn place_image(
     name: &str,
     (x, y, w, h): (f64, f64, f64, f64),
 ) -> NodeId {
-    let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+    let origin = s
+        .active_manufacturing()
+        .unwrap()
+        .page
+        .clone()
+        .unwrap()
+        .origin;
     s.document
         .add_images(&[NewImage {
             bytes: Arc::from(bytes),

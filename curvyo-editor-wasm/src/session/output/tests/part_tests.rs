@@ -21,7 +21,7 @@ fn boxed() -> (Session, NodeId) {
 fn boxed_kind(kind: &str) -> (Session, NodeId) {
     let mut s = Session::new(300_101);
     s.add_page_of_kind("curvyo.laser", None).unwrap();
-    let page = s.active_manufacturing().unwrap().page.unwrap();
+    let page = s.active_manufacturing().unwrap().page.clone().unwrap();
     s.set_tool(Tool::Generators);
     s.set_generator_kind(kind);
     s.resize_viewport(1600.0, 900.0);
@@ -167,7 +167,7 @@ fn detach_needs_an_operation_to_copy() {
 fn a_saved_and_reopened_box_keeps_the_detached_lid() {
     let (mut s, id) = boxed();
     assert!(s.detach_selected_part("lid"));
-    let page = s.active_manufacturing().unwrap().page.unwrap().id;
+    let page = s.active_manufacturing().unwrap().page.clone().unwrap().id;
     let bytes = s.pack("0.1.0").unwrap();
     let mut again = Session::open(9, &bytes).unwrap();
     assert!(again.activate_page(&page));
@@ -238,7 +238,7 @@ fn criterion_16_a_curved_top_lists_strip_end_plates_front_base() {
 fn a_qr_codes_finder_is_detached_from_the_parts_group_and_the_background_is_not_listed() {
     let mut s = Session::new(300_102);
     s.add_page_of_kind("curvyo.laser", None).unwrap();
-    let page = s.active_manufacturing().unwrap().page.unwrap();
+    let page = s.active_manufacturing().unwrap().page.clone().unwrap();
     s.set_tool(Tool::Generators);
     s.set_generator_kind("curvyo.codes/qr");
     s.resize_viewport(1600.0, 900.0);

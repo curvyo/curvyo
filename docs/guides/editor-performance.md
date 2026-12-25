@@ -594,3 +594,30 @@ Still open: the drop of one object, 4.3 ms against 2 (the commit 1.2 ms, the rea
 Only an incremental read (`docs/technical-debt.md`, "Every editing step in a very large document
 pays for the whole-document read") brings it under 2 ms; deferring the read to the next frame
 would only move it out of the measure.
+
+## Operations view on a page with 50 fixture jobs (2026-12-25, `0103` criterion 26)
+
+Budget test 26 b (`fixture_jobs_budget`: change a fixture job switch, then the Operations view
+with 1,000 items and 50 jobs, 16 ms thread CPU time) cost 19.5 to 21.4 ms in release since
+2026-12-24 and passed on CI only through its 1.6 factor.
+
+Cause, two repeated reads (probed with timers inside `operations_view`):
+
+- `Session::active_manufacturing` read the whole output page from the document on every call:
+  profile copy, 10 holders, 200 slots and 50 jobs, 0.25 to 0.3 ms a read. One Operations view
+  calls it dozens of times (every `active_*` accessor of the page facts, the job, the leaves,
+  the tab), together about 8 ms.
+- A fixture job switch dropped the drawing read, although a job lives under its fixture and
+  changes no drawing node. The next view read all 1,000 objects again and rebuilt the leaf
+  index on it, about 5 ms.
+
+Fix: `active_output_page` keeps the snapshot as an `Arc` for the document version it was read
+at (`session/manufacturing/mod.rs`), and the job switch writes through `keeping_read`
+(`session/fixtures/jobs/commands.rs`; the test build checks a kept read against a fresh one).
+Pinned by `a_job_switch_keeps_the_read_and_the_views_equal_a_fresh_sessions`.
+
+| Test (release, thread CPU ms) | Before | After |
+|---|---|---|
+| 26 a, one tick and the views, 200 parts | 13.0 | 4.1 |
+| 26 b, switch and views, 1,000 items | 19.5 to 21.4 | 5.8 |
+| 26 c, the section's first rows | 1.1 | 1.1 |

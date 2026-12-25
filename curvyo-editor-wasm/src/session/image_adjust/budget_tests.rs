@@ -44,7 +44,13 @@ fn png(side: u32) -> Vec<u8> {
 fn page(side: u32, count: usize) -> (Session, NodeId) {
     let mut s = Session::new(290_155);
     s.add_page_of_kind("curvyo.laser", None).unwrap();
-    let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+    let origin = s
+        .active_manufacturing()
+        .unwrap()
+        .page
+        .clone()
+        .unwrap()
+        .origin;
     let big: Arc<[u8]> = Arc::from(png(side).as_slice());
     let small: Arc<[u8]> = Arc::from(png(8).as_slice());
     let images: Vec<NewImage> = (0..count)

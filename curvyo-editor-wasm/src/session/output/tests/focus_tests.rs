@@ -10,7 +10,13 @@ use super::{cut, laser_with_square, undo_label};
 use crate::session::Session;
 
 fn page_point(s: &Session, x: f64, y: f64) -> (f64, f64) {
-    let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+    let origin = s
+        .active_manufacturing()
+        .unwrap()
+        .page
+        .clone()
+        .unwrap()
+        .origin;
     (origin.x + x, origin.y + y)
 }
 

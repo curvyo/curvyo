@@ -250,7 +250,13 @@ fn part_d_a_check_button_selects_its_items_or_reveals_its_operation() {
 fn criterion_10_the_runs_line_selects_the_running_items_and_output_off_selects_its_items() {
     // `0101` criterion 17 as amended: the counts and the select buttons are unchanged.
     let (mut s, square) = laser_with_square();
-    let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+    let origin = s
+        .active_manufacturing()
+        .unwrap()
+        .page
+        .clone()
+        .unwrap()
+        .origin;
     let off_item = draw_rect(
         &mut s,
         (origin.x + 50.0, origin.y + 10.0),

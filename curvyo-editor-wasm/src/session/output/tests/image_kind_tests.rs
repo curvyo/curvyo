@@ -203,7 +203,13 @@ fn criterion_48_an_image_on_a_placed_page_does_not_warn() {
 /// top-left is the laser page's at 4 px per mm.
 fn overlay_colours(s: &mut Session) -> Vec<curvyo_render_core::RgbaColor> {
     s.resize_viewport(2000.0, 2000.0);
-    let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+    let origin = s
+        .active_manufacturing()
+        .unwrap()
+        .page
+        .clone()
+        .unwrap()
+        .origin;
     let view = curvyo_document_core::ViewTransform::new(4.0, origin);
     let objects = s.render_objects();
     let (_, overlay) = s.operation_looked_artwork(&objects, view).unwrap();

@@ -37,7 +37,13 @@ pub(super) fn laser_with_square() -> (Session, NodeId) {
     // These tests are about the work alone: a new page's reference marks (`specs/x0k2-continue-job`
     // criterion 35, tested in `reference_marks_tests.rs`) are switched off.
     assert!(s.set_reference_marks(false));
-    let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+    let origin = s
+        .active_manufacturing()
+        .unwrap()
+        .page
+        .clone()
+        .unwrap()
+        .origin;
     let at = |x: f64, y: f64| (origin.x + x, origin.y + y);
     let square = draw_rect(&mut s, at(10.0, 10.0), at(30.0, 30.0));
     s.selection.set(&[]);

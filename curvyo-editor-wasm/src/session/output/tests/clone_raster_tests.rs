@@ -207,7 +207,13 @@ fn criterion_46_an_image_and_its_clone_on_a_placed_page_burn_through_the_placeme
 fn criterion_46_a_clone_of_a_text_cuts() {
     let mut s = crate::session::text_tests::session();
     s.add_page_of_kind("curvyo.laser", None).unwrap();
-    let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+    let origin = s
+        .active_manufacturing()
+        .unwrap()
+        .page
+        .clone()
+        .unwrap()
+        .origin;
     let at = curvyo_document_core::Point::new(origin.x + 20.0, origin.y + 40.0);
     s.set_tool(Tool::Text);
     s.pointer_down(at, false);

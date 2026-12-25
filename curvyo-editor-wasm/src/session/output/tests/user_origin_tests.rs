@@ -69,7 +69,7 @@ fn c30_another_pick_keeps_the_point_and_hides_the_row() {
 fn c31_the_toolpath_is_drawn_where_the_job_burns_and_the_items_stay() {
     let (mut s, square) = laser_with_square();
     cut(&mut s, &[square]);
-    let page = s.active_manufacturing().unwrap().page.unwrap();
+    let page = s.active_manufacturing().unwrap().page.clone().unwrap();
     let min_x = |s: &crate::session::Session| {
         let job = s.laser_job().unwrap();
         let (look, _) = s.toolpath_look(&job);
@@ -120,6 +120,7 @@ fn c31_the_bed_check_names_the_distance() {
         .active_manufacturing()
         .unwrap()
         .page
+        .clone()
         .unwrap()
         .size
         .width
