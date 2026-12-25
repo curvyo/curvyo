@@ -38,7 +38,7 @@ impl Session {
         if self.active_cnc().is_some() {
             return self.cnc_reference_marks_canvas(held);
         }
-        let page = self.active_manufacturing()?.page?;
+        let page = self.active_manufacturing()?.page.clone()?;
         let job = self.held_laser_job().filter(|_| !self.toolpath_view_on())?;
         let mut centres = job.built.job.marks?;
         if let Some((index, x, y)) = held.filter(|h| h.0 < 2) {
@@ -138,7 +138,7 @@ impl Session {
     pub(in crate::session) fn page_point_of_screen(&self, x: f64, y: f64) -> Option<PointUm> {
         let origin = match self.active_cnc() {
             Some(cnc) => cnc.page.origin,
-            None => self.active_manufacturing()?.page?.origin,
+            None => self.active_manufacturing()?.page.clone()?.origin,
         };
         let at = self.view().screen_to_document(x, y);
         (at.x.is_finite() && at.y.is_finite())

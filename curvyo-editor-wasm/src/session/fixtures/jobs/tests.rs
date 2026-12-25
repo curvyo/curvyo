@@ -326,3 +326,54 @@ fn criterion_18_a_running_part_takes_its_kind_look_and_output_off_the_not_assign
     assert!(s.set_fixture_job_switch(cut, FixtureJobSwitch::Show, false));
     assert!(look_colours(&s).is_empty(), "Show off: fixture ink");
 }
+
+/// A job switch keeps the drawing read and reads the page snapshot again: the views after it are
+/// the ones a session opened on the saved document shows, and the cached snapshot holds the new
+/// switch (the page snapshot is cached per document version).
+#[test]
+fn a_job_switch_keeps_the_read_and_the_views_equal_a_fresh_sessions() {
+    let mut s = laser();
+    let (_, [a, _]) = holder_with_slots(&mut s);
+    let _ = s
+        .document
+        .create_rect(curvyo_document_core::RectBounds::from_corners(
+            curvyo_document_core::Point::new(10.0, 10.0),
+            curvyo_document_core::Point::new(20.0, 20.0),
+        ));
+    let job = s.add_fixture_job("cut").unwrap();
+    let key = FixturePartKey {
+        node: a,
+        suffix: None,
+    };
+    assert!(
+        s.document
+            .set_fixture_job_targets(job, &[key], true)
+            .unwrap()
+    );
+    assert!(s.set_fixture_job_switch(job, FixtureJobSwitch::Output, true));
+    let _ = (s.operations_view_json(), s.fixture_jobs_view_json());
+    let read = s.document_read();
+    let output_of = |s: &Session| {
+        s.active_manufacturing()
+            .unwrap()
+            .fixtures
+            .iter()
+            .any(|f| f.jobs.iter().any(|j| j.output))
+    };
+    assert!(output_of(&s));
+
+    assert!(s.set_fixture_job_switch(job, FixtureJobSwitch::Output, false));
+    assert!(std::sync::Arc::ptr_eq(&read, &s.document_read()));
+    assert!(!output_of(&s), "the snapshot is read again after the write");
+
+    let page = s.active_page().id;
+    let bytes = s.pack_for_save().unwrap();
+    let mut fresh = Session::open(2, &bytes).unwrap();
+    fresh.resize_viewport(1200.0, 800.0);
+    assert!(fresh.activate_page(&page));
+    assert_eq!(s.operations_view_json(), fresh.operations_view_json());
+    // The selection is session state, so only the groups and the running count are compared.
+    let (kept, opened) = (jobs(&s), jobs(&fresh));
+    assert_eq!(format!("{:?}", kept.groups), format!("{:?}", opened.groups));
+    assert_eq!(kept.running, opened.running);
+}

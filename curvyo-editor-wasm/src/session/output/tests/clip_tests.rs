@@ -11,7 +11,13 @@ use crate::session::Session;
 fn laser_with_clip_group() -> (Session, Vec<NodeId>) {
     let mut s = Session::new(670_001);
     s.add_page_of_kind("curvyo.laser", None).unwrap();
-    let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+    let origin = s
+        .active_manufacturing()
+        .unwrap()
+        .page
+        .clone()
+        .unwrap()
+        .origin;
     let at = |x: f64, y: f64| (origin.x + x, origin.y + y);
     let content = draw_rect(&mut s, at(10.0, 10.0), at(30.0, 30.0));
     let clip = draw_rect(&mut s, at(20.0, 20.0), at(40.0, 40.0));
@@ -67,7 +73,13 @@ fn a_clipped_image_burns_only_its_dots_inside_and_cuts_as_frame_and_clip() {
             "Photo 1",
             (50.0, 50.0, 20.0, 10.0),
         );
-        let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+        let origin = s
+            .active_manufacturing()
+            .unwrap()
+            .page
+            .clone()
+            .unwrap()
+            .origin;
         let clip = s.document.create_rect(curvyo_document_core::RectBounds {
             origin: curvyo_document_core::Point::new(origin.x + 52.0, origin.y + 52.0),
             width: curvyo_document_core::Length::from_mm(4.0),

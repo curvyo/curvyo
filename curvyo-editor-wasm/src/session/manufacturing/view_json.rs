@@ -104,7 +104,7 @@ impl Session {
     pub fn fixture_named(&self, name: &str) -> Option<NodeId> {
         self.active_manufacturing()?
             .fixtures
-            .into_iter()
+            .iter()
             .find(|f| f.id.full_id() == name)
             .map(|f| f.id)
     }

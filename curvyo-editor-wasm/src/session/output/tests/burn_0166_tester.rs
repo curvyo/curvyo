@@ -17,7 +17,13 @@ const DASH_WARN: &str = "1 item has dash pieces under 1 mm that may fall out.";
 fn laser_with_short_dash() -> (Session, NodeId) {
     let mut s = Session::new(166_901);
     s.add_page_of_kind("curvyo.laser", None).unwrap();
-    let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+    let origin = s
+        .active_manufacturing()
+        .unwrap()
+        .page
+        .clone()
+        .unwrap()
+        .origin;
     let id = s.document.create_path(
         &[
             NewAnchor::corner(

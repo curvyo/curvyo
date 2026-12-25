@@ -186,7 +186,13 @@ fn assert_stroke_to_path_parity(mut s: Session, id: NodeId, reassign: bool) {
 #[test]
 fn criterion_11_an_open_line_with_round_caps() {
     let (mut s, _) = laser_with_square();
-    let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+    let origin = s
+        .active_manufacturing()
+        .unwrap()
+        .page
+        .clone()
+        .unwrap()
+        .origin;
     let id = s.document.create_path(
         &[
             NewAnchor::corner(
@@ -230,7 +236,13 @@ fn criterion_11_a_dashed_stroke() {
 fn criterion_11_a_text() {
     let mut s = crate::session::text_tests::session();
     s.add_page_of_kind("curvyo.laser", None).unwrap();
-    let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+    let origin = s
+        .active_manufacturing()
+        .unwrap()
+        .page
+        .clone()
+        .unwrap()
+        .origin;
     s.set_tool(Tool::Text);
     crate::session::text_tests::click(&mut s, Point::new(origin.x + 10.0, origin.y + 30.0));
     crate::session::text_tests::type_text(&mut s, "Hi");

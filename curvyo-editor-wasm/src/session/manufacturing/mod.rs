@@ -12,7 +12,10 @@ mod placed_drag;
 mod tests;
 mod view_json;
 
-use curvyo_document_core::{ManufacturingSnapshot, NodeId};
+use std::cell::RefCell;
+use std::sync::Arc;
+
+use curvyo_document_core::{DocumentVersion, ManufacturingSnapshot, NodeId};
 use curvyo_ui_core::ExtensionSettings;
 
 use super::{Session, Workbench};
@@ -20,6 +23,9 @@ use super::{Session, Workbench};
 pub(super) use commands::add_laser_page_in;
 pub(super) use machine::saved_jobs;
 pub(super) use placed_drag::{NOT_GROUPED_NOTICE, OFF_PAGE_NOTICE};
+
+/// The active output page, the document version and the snapshot read there (`None` when gone).
+type HeldPage = (NodeId, DocumentVersion, Option<Arc<ManufacturingSnapshot>>);
 
 /// What the session keeps for laser pages.
 #[derive(Debug, Default)]
@@ -38,22 +44,36 @@ pub(super) struct ManufacturingState {
     pub(super) cnc: super::cnc::CncState,
     /// The Operations view effects of plotter and embroidery items (`0159` `adrs.md` OV3).
     pub(super) effects: super::operations::family_look::FamilyEffects,
+    /// The active output page's snapshot for the document version it was read at.
+    page_snapshot: RefCell<Option<HeldPage>>,
 }
 
 impl Session {
     /// The manufacturing of the active laser page, `None` on another page, on an output page of
     /// another machine family (ADR 0097: the laser's tools leave those pages) or when it is gone.
-    pub(in crate::session) fn active_manufacturing(&self) -> Option<ManufacturingSnapshot> {
+    pub(in crate::session) fn active_manufacturing(&self) -> Option<Arc<ManufacturingSnapshot>> {
         self.active_output_page()
             .filter(|m| m.process == curvyo_laser_core::PROCESS_ID)
     }
 
-    /// The manufacturing of the active output page of any process, `None` on another page.
-    pub(in crate::session) fn active_output_page(&self) -> Option<ManufacturingSnapshot> {
-        match self.workbench() {
-            Workbench::Manufacturing(id) => self.document.manufacturing(id),
-            _ => None,
+    /// The manufacturing of the active output page of any process, `None` on another page. Read
+    /// from the document once per document version: the fixtures, sets and profile copy of a
+    /// page with 50 fixture jobs cost 0.3 ms a read, and a view asks for it dozens of times.
+    pub(in crate::session) fn active_output_page(&self) -> Option<Arc<ManufacturingSnapshot>> {
+        let Workbench::Manufacturing(id) = self.workbench() else {
+            return None;
+        };
+        let version = self.document.version();
+        let mut held = self.manufacturing.page_snapshot.borrow_mut();
+        if let Some((held_id, held_version, snapshot)) = held.as_ref()
+            && *held_id == id
+            && *held_version == version
+        {
+            return snapshot.clone();
         }
+        let snapshot = self.document.manufacturing(id).map(Arc::new);
+        *held = Some((id, version, snapshot.clone()));
+        snapshot
     }
 
     /// Whether the extension of `process` is compiled in and switched on.

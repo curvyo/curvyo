@@ -40,7 +40,13 @@ fn ramp_png() -> Vec<u8> {
 fn engraved(operations: usize) -> (Session, NodeId) {
     let mut s = Session::new(290_137);
     s.add_page_of_kind("curvyo.laser", None).unwrap();
-    let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+    let origin = s
+        .active_manufacturing()
+        .unwrap()
+        .page
+        .clone()
+        .unwrap()
+        .origin;
     let image = s
         .document
         .add_images(&[NewImage {

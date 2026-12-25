@@ -205,7 +205,10 @@ pub(super) fn capped_step(mut k: i64, interval: Interval, area_mm2: f64, most: f
 impl Session {
     /// The page corner of the active laser page in document mm.
     fn laser_page_origin(&self) -> Option<Point> {
-        self.active_manufacturing()?.page.map(|page| page.origin)
+        self.active_manufacturing()?
+            .page
+            .clone()
+            .map(|page| page.origin)
     }
 
     /// The Toolpath view's dot pictures as image objects in document mm: an item the play

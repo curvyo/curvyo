@@ -8,7 +8,13 @@ use crate::session::Session;
 fn new_page_with_square() -> (Session, curvyo_document_core::NodeId) {
     let mut s = Session::new(290_002);
     s.add_page_of_kind("curvyo.laser", None).unwrap();
-    let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+    let origin = s
+        .active_manufacturing()
+        .unwrap()
+        .page
+        .clone()
+        .unwrap()
+        .origin;
     let at = |x: f64, y: f64| (origin.x + x, origin.y + y);
     let square = super::draw_rect(&mut s, at(40.0, 40.0), at(60.0, 60.0));
     s.selection.set(&[]);
@@ -151,7 +157,13 @@ fn c36_a_press_grabs_a_cross_only_in_the_select_tool_and_only_where_no_object_is
     );
     s.set_tool(crate::session::Tool::Select);
     // An object with its outline through mark 1 wins: the press is the work's.
-    let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+    let origin = s
+        .active_manufacturing()
+        .unwrap()
+        .page
+        .clone()
+        .unwrap()
+        .origin;
     let [x, y] = drawn.marks[0];
     let at = s.screen_to_document(x, y);
     let _ = (

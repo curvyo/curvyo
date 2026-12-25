@@ -45,7 +45,13 @@ fn drawn_sizes(drawn: &[ObjectSnapshot]) -> Vec<(f64, f64)> {
 fn laser_with_dashed_line() -> (Session, NodeId) {
     let mut s = Session::new(166_801);
     s.add_page_of_kind("curvyo.laser", None).unwrap();
-    let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+    let origin = s
+        .active_manufacturing()
+        .unwrap()
+        .page
+        .clone()
+        .unwrap()
+        .origin;
     let id = s.document.create_path(
         &[
             NewAnchor::corner(

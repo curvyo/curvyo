@@ -167,7 +167,7 @@ impl Session {
     /// The active output page while it holds the laser's fixtures ([`holds_fixtures`]).
     pub(in crate::session) fn active_fixture_page(
         &self,
-    ) -> Option<curvyo_document_core::ManufacturingSnapshot> {
+    ) -> Option<std::sync::Arc<curvyo_document_core::ManufacturingSnapshot>> {
         self.active_output_page()
             .filter(|m| holds_fixtures(&m.process))
     }

@@ -14,7 +14,13 @@ const PHOTO: &[u8] =
 
 /// The photo golden placed on the active laser page as an untouched original (no import rule).
 fn place_photo(s: &Session) -> NodeId {
-    let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+    let origin = s
+        .active_manufacturing()
+        .unwrap()
+        .page
+        .clone()
+        .unwrap()
+        .origin;
     s.document
         .add_images(&[NewImage {
             bytes: Arc::from(PHOTO),

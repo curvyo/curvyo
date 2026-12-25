@@ -18,7 +18,13 @@ use crate::session::Session;
 pub(super) fn laser_with_taper() -> (Session, NodeId) {
     let mut s = Session::new(166_001);
     s.add_page_of_kind("curvyo.laser", None).unwrap();
-    let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+    let origin = s
+        .active_manufacturing()
+        .unwrap()
+        .page
+        .clone()
+        .unwrap()
+        .origin;
     let id = s.document.create_path(
         &[
             NewAnchor::corner(
@@ -113,7 +119,13 @@ pub(super) fn drawn_for(s: &Session, id: NodeId) -> Vec<ObjectSnapshot> {
 
 /// The box of a drawn object's anchors in page mm.
 fn drawn_box(s: &Session, object: &ObjectSnapshot) -> Box4 {
-    let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+    let origin = s
+        .active_manufacturing()
+        .unwrap()
+        .page
+        .clone()
+        .unwrap()
+        .origin;
     let path = object.drawn_path().unwrap();
     let points: Vec<Point> = path
         .subpaths()
@@ -277,7 +289,13 @@ fn criterion_5_an_item_carries_its_own_burn() {
 #[test]
 fn criterion_5_a_group_gives_its_leaves_its_value() {
     let (mut s, square) = laser_with_stroked_square();
-    let origin = s.active_manufacturing().unwrap().page.unwrap().origin;
+    let origin = s
+        .active_manufacturing()
+        .unwrap()
+        .page
+        .clone()
+        .unwrap()
+        .origin;
     let other = crate::session::align_test_support::draw_rect(
         &mut s,
         (origin.x + 50.0, origin.y + 10.0),

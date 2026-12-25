@@ -20,7 +20,7 @@ pub(super) struct ReadKey {
 }
 
 /// The active laser page's manufacturing with its fixtures as read.
-pub(super) type ActiveRead = Option<Arc<(ManufacturingSnapshot, PageFixtures)>>;
+pub(super) type ActiveRead = Option<Arc<(Arc<ManufacturingSnapshot>, PageFixtures)>>;
 
 /// The last reads and the key they were made for.
 #[derive(Debug, Default)]
