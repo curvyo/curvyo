@@ -21,6 +21,10 @@ fn fixture(name: &str, doc: &Document, valid: bool) {
     }
 }
 
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "the test builds its input with the system's float math, which differs from Linux in the last digit"
+)]
 #[test]
 fn sketch_current_format_goldens() {
     let doc = Document::new(901);
@@ -243,6 +247,10 @@ fn revision_3_relations(plate: &mut Sketch) {
     }
 }
 
+#[cfg_attr(
+    target_os = "macos",
+    ignore = "the test builds its input with the system's float math, which differs from Linux in the last digit"
+)]
 #[test]
 fn slot_and_converted_goldens() {
     let doc = Document::new(902);

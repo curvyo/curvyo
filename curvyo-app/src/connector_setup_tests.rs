@@ -18,6 +18,13 @@ use curvyo_connector_io::server::{RunningServer, ServerTiming, ServiceConfig};
 
 use super::*;
 
+/// A device name `ListPorts` names on this system: `cu.*` on macOS, `ttyUSB*` on Linux.
+const PORT: &str = if cfg!(target_os = "macos") {
+    "cu.usbserial-3"
+} else {
+    "ttyUSB3"
+};
+
 struct Rig {
     server: RunningServer,
     dir: tempfile::TempDir,
@@ -28,7 +35,7 @@ impl Rig {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let ports = tempfile::tempdir().unwrap();
-        std::fs::write(ports.path().join("ttyUSB3"), "").unwrap();
+        std::fs::write(ports.path().join(PORT), "").unwrap();
         let server = RunningServer::start_service(&ServiceConfig {
             listen: "127.0.0.1:0".parse().unwrap(),
             state_dir: dir.path().to_owned(),
@@ -48,7 +55,7 @@ impl Rig {
     }
 
     fn port_path(&self) -> String {
-        format!("{}/ttyUSB3", self.ports.path().display())
+        format!("{}/{PORT}", self.ports.path().display())
     }
 
     fn file(&self) -> PathBuf {

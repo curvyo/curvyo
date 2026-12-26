@@ -452,7 +452,8 @@ fn a3_maintenance_refuses_every_other_call_and_writes_no_byte_to_a_serial_port()
         .expect("python3 is needed for the pty check");
     let probe_out = collect(probe.stdout.take().expect("stdout"));
     let _probe = Guard(probe);
-    wait_for("pty slave", &probe_out, |t| t.contains("/dev/pts/"));
+    // `/dev/pts/<n>` on Linux, `/dev/ttys<n>` on macOS.
+    wait_for("pty slave", &probe_out, |t| t.contains("/dev/"));
 
     let lab = Lab::fresh("a3");
     ok(&ctl(
