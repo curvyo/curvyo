@@ -184,6 +184,7 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
         greeting.connectorName = String(message.connector_name ?? record?.name ?? "");
         greeting.controllerInfo = (message.controller ?? null) as CloudGreeting["controllerInfo"];
         greeting.logHeads = (message.log_heads ?? null) as CloudGreeting["logHeads"];
+        greeting.formats = (message.formats ?? null) as CloudGreeting["formats"];
         // A rotation waits for an owner's app (adrs.md §d.2.9): this one moves the room to the
         // connector's next identity; the relay then refuses the old one.
         const cloud = (message.cloud ?? null) as { rotation_next?: string; lan_spki_sha256?: string } | null;
@@ -217,6 +218,7 @@ export function createCloudChannel(deps: CloudChannelDeps): CloudChannel & {
             controllerInfo: greeting.controllerInfo ?? null,
             status: greeting.status,
             logHeads: greeting.logHeads ?? null,
+            formats: greeting.formats ?? null,
           } as CloudGreeting);
         } else {
           // A later open of the ready channel answers with the connector's latest status, never

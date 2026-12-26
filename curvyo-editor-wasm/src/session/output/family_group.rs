@@ -15,6 +15,7 @@ use super::view_json::{
     CheckActionView, CheckTargetView, CheckView, ExportView, OutputGroupView, RunsLineView,
     TotalView,
 };
+use crate::session::machines::config_check;
 
 /// The ids of a JSON list of node ids.
 fn ids(value: &Value) -> Vec<NodeId> {
@@ -158,6 +159,31 @@ fn mill_marks_row(view: &Value) -> Option<ReferenceMarksView> {
 }
 
 impl Session {
+    /// The checks, the first block and Export's state with the cause of a config this Curvyo
+    /// cannot read added (S1b-C23); Send is the connector's and stays as it is.
+    fn with_config_cause(
+        &self,
+        family: &FamilyPage,
+        mut checks: Vec<CheckView>,
+        first_block: Option<String>,
+        allowed: bool,
+    ) -> (Vec<CheckView>, Option<String>, bool) {
+        let cause = match family {
+            FamilyPage::Cnc(page) => page
+                .copy
+                .id
+                .as_deref()
+                .and_then(|id| self.config_export_cause(id)),
+            _ => None,
+        };
+        checks.extend(cause.map(config_check));
+        (
+            checks,
+            first_block.or_else(|| cause.map(str::to_owned)),
+            allowed && cause.is_none(),
+        )
+    }
+
     /// The output group of the family page `family`.
     pub(in crate::session) fn family_output_group(&self, family: &FamilyPage) -> OutputGroupView {
         let view = self.family_view(family).unwrap_or(Value::Null);
@@ -169,7 +195,8 @@ impl Session {
             .iter()
             .find(|c| c.severity == "block")
             .map(|c| c.text.clone());
-        let allowed = view["exportAllowed"] == true;
+        let (checks, first_block, allowed) =
+            self.with_config_cause(family, checks, first_block, view["exportAllowed"] == true);
         let nothing = checks.iter().any(|c| c.text.starts_with("Nothing runs"));
         let total = &view["total"];
         let runs_text = total["runs"].as_str().unwrap_or_default();

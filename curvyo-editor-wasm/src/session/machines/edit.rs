@@ -61,6 +61,10 @@ impl Session {
         text: &str,
         now_ms: i64,
     ) -> Result<Option<String>, String> {
+        // A row the connector holds is no write of the record (S1b-C14, S1b-C27).
+        if let Some(routed) = self.route_config_edit(id, key, text) {
+            return routed;
+        }
         let family = self.family_of_record(id).ok_or_else(String::new)?;
         let offered = self.pages_matching(family, id);
         let notice = match family {
@@ -125,6 +129,14 @@ impl Session {
                 None
             }
         };
+        self.follow_offer_after(family, id, offered);
+        Ok(notice)
+    }
+
+    /// The offer to update the pages that used the record `id` as it was (`offered`, read before
+    /// the record changed) and differ from it now (Frage 434 C); also after a config was taken
+    /// from the connector (Frage vg4t B).
+    pub(super) fn follow_offer_after(&mut self, family: Family, id: &str, offered: Vec<NodeId>) {
         let name = self.record_name(id).unwrap_or_default();
         let mut pages: Vec<NodeId> = offered
             .into_iter()
@@ -143,7 +155,6 @@ impl Session {
             name,
             pages,
         });
-        Ok(notice)
     }
 
     /// The CNC record `id` with the field `key` set from `text`, or with the controller's settings
@@ -232,7 +243,7 @@ impl Session {
     }
 
     /// The output pages of the open project whose copy names the record `id` and equals it now.
-    fn pages_matching(&self, family: Family, id: &str) -> Vec<NodeId> {
+    pub(super) fn pages_matching(&self, family: Family, id: &str) -> Vec<NodeId> {
         self.document
             .manufacturings()
             .into_iter()

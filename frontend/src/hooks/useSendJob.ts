@@ -36,6 +36,13 @@ function keysOf(keys: string[] | null | undefined): string {
   return keys.length === 0 ? "none" : keys.join(",");
 }
 
+/** What `set_send_s_max` takes: `none` when the controller reported settings with no `S` maximum
+ * (`specs/bkdk` S1b-C21), else `""` (a number, or settings not read yet). */
+function sMaxOf(entry: LinkEntry): string {
+  const settings = entry.controller?.settings;
+  return settings !== undefined && settings !== null && (settings.s_max === null || settings.s_max === undefined) ? "none" : "";
+}
+
 function machineOf(entry: LinkEntry): [string, string] {
   const status = entry.lost ? null : entry.status;
   // A full job list greys Send with its cause (`specs/0132` UX notes J10).
@@ -72,13 +79,15 @@ export function useSendJob(editor: JobExportEditor): SendApi {
       const mode = entry.controller?.mode ?? "";
       const keys = keysOf(entry.controller?.dialect_keys);
       const addons = addonsAnswer(entry.addons);
-      const told = `${state}|${word}|${dialect}|${mode}|${keys}|${addons}`;
+      const sMax = sMaxOf(entry);
+      const told = `${state}|${word}|${dialect}|${mode}|${keys}|${addons}|${sMax}`;
       const session = getSession();
       if (!session || toldMachine.current === told) return;
       toldMachine.current = told;
       session.set_send_machine(state, word);
       session.set_send_controller(dialect, mode);
       session.set_send_dialect_keys(keys);
+      session.set_send_s_max(sMax);
       session.set_connector_addons(addons);
       sync();
     },
@@ -94,10 +103,12 @@ export function useSendJob(editor: JobExportEditor): SendApi {
       const mode = entry.controller?.mode ?? "";
       const keys = keysOf(entry.controller?.dialect_keys);
       const addons = addonsAnswer(entry.addons);
-      toldMachine.current = `${state}|${word}|${dialect}|${mode}|${keys}|${addons}`;
+      const sMax = sMaxOf(entry);
+      toldMachine.current = `${state}|${word}|${dialect}|${mode}|${keys}|${addons}|${sMax}`;
       session.set_send_machine(state, word);
       session.set_send_controller(dialect, mode);
       session.set_send_dialect_keys(keys);
+      session.set_send_s_max(sMax);
       session.set_connector_addons(addons);
       const starts = session.send_will_start();
       sync();
@@ -111,9 +122,9 @@ export function useSendJob(editor: JobExportEditor): SendApi {
     if (!session) return;
     const job = session.send_job();
     if (!job) return;
-    const { bytes, name, profile_id: profile, address: to, token, dialect, mode, step_um: stepUm, plan_json: planJson, map_json: mapJson } = job;
+    const { bytes, name, profile_id: profile, address: to, token, dialect, mode, step_um: stepUm, plan_json: planJson, map_json: mapJson, tools_json: toolsJson } = job;
     sync();
-    await linkStore.sendPage(profile, to, { token, name, bytes, start, dialect, mode: mode ?? null, stepUm: stepUm ?? null, changePlan: planJson ? JSON.parse(planJson) : null, jobMap: mapJson ? JSON.parse(mapJson) : null }, (accepted) => {
+    await linkStore.sendPage(profile, to, { token, name, bytes, start, dialect, mode: mode ?? null, stepUm: stepUm ?? null, changePlan: planJson ? JSON.parse(planJson) : null, jobMap: mapJson ? JSON.parse(mapJson) : null, tools: toolsJson ? JSON.parse(toolsJson) : null }, (accepted) => {
       const now = getSession();
       if (!now) return;
       if (accepted) {

@@ -362,6 +362,19 @@ impl Session {
         self.press_history(Direction::Redo)
     }
 
+    /// Undoes or redoes `step` in the project only and goes on to the step next to it (S1b-C27).
+    fn pass_over_step(&mut self, direction: Direction, step: StepRef) -> HistoryResult {
+        let wrote = self.history_step(direction, step).is_ok_and(|r| r.wrote);
+        let stack = &mut self.history.stack;
+        match (direction, wrote) {
+            (Direction::Undo, true) => stack.undone(step),
+            (Direction::Redo, true) => stack.redone(step),
+            (Direction::Undo, false) => stack.consume_undo(),
+            (Direction::Redo, false) => stack.consume_redo(),
+        }
+        self.press_history(direction)
+    }
+
     fn press_history(&mut self, direction: Direction) -> HistoryResult {
         // Undo and Redo cancel an open Find centre lines bar first (`0117` UX notes §4).
         self.centre_lines_close();
@@ -414,6 +427,11 @@ impl Session {
                 changed: false,
             };
         };
+        // The rows of a machine the connector holds are not undone here (S1b-C27): a step that
+        // only edited them is passed over and the step next to it is acted on.
+        if self.config_passes_over(target.step) {
+            return self.pass_over_step(direction, target.step);
+        }
         let name = target.name.clone();
         self.document.set_step_time((self.history.clock)());
         let report = self.history_step(direction, target.step);

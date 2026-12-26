@@ -87,6 +87,7 @@ const deps = {
     JSON.stringify({ type: "SubmitJob", job_id: jobId, name, bytes: text.length }),
     JSON.stringify({ type: "JobChunk", job_id: jobId, index: 0, text }),
   ],
+  fileCheck: () => ({ kind: "plain" as const }),
   newJobId: () => "6f9619ff-8b86-d011-b42d-00c04fc964ff",
   word: (key: string) => words[key] ?? key,
 };
@@ -259,4 +260,32 @@ test("d3 75 a start the connector holds for its keyring is sent once more after 
   fire.splice(0).forEach((run) => run());
   assert.equal((await answer).kind, "done");
   assert.equal(fake.sent.filter((s) => s.message.type === "Start").length, 2);
+});
+
+test("bkdk architect must 2: a watched cloud connector that announced canonical versions is asked for its machine config", async () => {
+  const fake = fakeChannel(() => undefined);
+  const plain = fake.channel.open;
+  fake.channel.open = async () => {
+    const greeting = (await plain()) as CloudGreeting;
+    return { ...greeting, formats: { version: "0.1.0", canonical: [1] } } as CloudGreeting;
+  };
+  const transport = createCloudTransport("p1", fake.channel, deps);
+  const seen: unknown[] = [];
+  const off = cloudEvents.listen<unknown>("connector-event", (e) => seen.push(e.payload));
+  await transport.invoke("connector_test", { profileId: "p1" });
+  await transport.invoke("connector_watch", { profileId: "p1" });
+  assert.deepEqual(fake.sent.at(-1)?.message, { type: "GetMachineConfig" });
+  const held = { type: "MachineConfig", config: { format: 1 }, base: "b1" } as ConnectorMessage;
+  fake.push(held);
+  fake.push({ type: "Error", code: "UnknownType", message: "later" } as ConnectorMessage);
+  off();
+  assert.deepEqual(seen, [{ profileId: "p1", kind: "machineConfig", config: held }]);
+});
+
+test("bkdk a cloud connector that announced no canonical versions is never asked for a config", async () => {
+  const fake = fakeChannel(() => undefined);
+  const transport = createCloudTransport("p1", fake.channel, deps);
+  await transport.invoke("connector_test", { profileId: "p1" });
+  await transport.invoke("connector_watch", { profileId: "p1" });
+  assert.equal(fake.sent.some((s) => s.message.type === "GetMachineConfig"), false);
 });

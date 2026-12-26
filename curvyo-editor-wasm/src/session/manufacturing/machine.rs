@@ -93,6 +93,12 @@ impl MachineState {
     pub(in crate::session) fn queue(&mut self, write: LibraryWrite) {
         self.outbox.push(HostWrite::Library(write));
     }
+
+    /// The writes waiting for the host (tests).
+    #[cfg(test)]
+    pub(in crate::session) fn pending_writes(&self) -> usize {
+        self.outbox.len()
+    }
 }
 
 impl Session {

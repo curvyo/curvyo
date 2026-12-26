@@ -32,7 +32,7 @@ pub(super) fn connector_profile_id(s: &mut Session) -> String {
 }
 
 /// A laser page with a square and a Cut, on a profile that names a connector, paired.
-fn paired_page() -> (Session, NodeId) {
+pub(super) fn paired_page() -> (Session, NodeId) {
     let (mut s, square) = laser_with_square();
     cut(&mut s, &[square]);
     let id = load_connector_profile(&mut s);

@@ -64,6 +64,7 @@ const deps = {
     JSON.stringify({ type: "SubmitJob", job_id: jobId, name, bytes: text.length, dialect, mode }),
     JSON.stringify({ type: "JobChunk", job_id: jobId, index: 0, text }),
   ],
+  fileCheck: () => ({ kind: "plain" as const }),
   newJobId: () => "6f9619ff-8b86-d011-b42d-00c04fc964ff",
   word: (key: string) => words[key] ?? key,
 };
@@ -165,4 +166,31 @@ test("m5 the first cloud start says the start warning in the safety checklist th
   assert.match(controls, /if \(warned\) startWarning\.onStarted\(\);/);
   const toolbar = source("components/panel/MachineToolbar.tsx");
   assert.match(toolbar, /if \(startWarning === null \|\| !startWarning\.due \|\| asksFirst\(startLabel\)\) \{/);
+});
+
+test("S1b-C31 Send job... through the cloud sends an E1 file as rs274ngc and never a refused one as G-code", async () => {
+  const e1 = "(curvyo canonical 1 spindle)\nG21\nM2\n";
+  const sentDialects: string[] = [];
+  const open = (profile: string, check: { kind: "plain" } | { kind: "canonical" } | { kind: "refused"; text: string }) => {
+    const c = channelOf((message, push) => {
+      if (message.type === "SubmitJob") {
+        sentDialects.push(String(message.dialect));
+        push({ type: "JobAccepted", job_id: message.job_id });
+      }
+    });
+    const transport = createCloudTransport(profile, c.channel, { ...deps, fileCheck: () => check, pickFile: async () => ({ name: "hello.ngc", text: e1 }) });
+    return { c, transport };
+  };
+  const canonical = open("c1", { kind: "canonical" });
+  const answer = await canonical.transport.invoke<{ kind: string }>("connector_send_job", { profileId: "c1" });
+  assert.equal(answer.kind, "ready");
+  assert.deepEqual(sentDialects, ["rs274ngc"], "the E1 file goes as the canonical format");
+  const refused = open("c2", { kind: "refused", text: "Line 1: canonical 2 needs a newer connector" });
+  const no = await refused.transport.invoke("connector_send_job", { profileId: "c2" });
+  assert.deepEqual(no, { kind: "rejected", name: "hello.ngc", reason: "NotCanonical", text: "Line 1: canonical 2 needs a newer connector" });
+  assert.deepEqual(sentDialects, ["rs274ngc"], "a refused file sends nothing, never as G-code");
+  assert.equal(refused.c.sent.length, 0);
+  const plain = open("c3", { kind: "plain" });
+  await plain.transport.invoke("connector_send_job", { profileId: "c3" });
+  assert.equal(sentDialects[1], "gcode", "any other file goes as before");
 });

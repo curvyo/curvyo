@@ -220,6 +220,10 @@ impl Session {
             "max": travel.max,
             "read": read,
             "controller_macro": profile.values.output_format.has_controller_changer(),
+            // A machine whose connector holds the description: its steps are the connector's
+            // (S1b-C14), so a lock greys Next and a write's failure stands under the actions.
+            "lock": self.config_lock(id),
+            "write": self.config_write_of(id, &["tool_change", "changer"]),
         })
         .to_string()
     }

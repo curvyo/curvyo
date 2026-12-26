@@ -24,6 +24,7 @@ fn field(
         choices: None,
         rows: None,
         state: None,
+        locked: None,
     }
 }
 

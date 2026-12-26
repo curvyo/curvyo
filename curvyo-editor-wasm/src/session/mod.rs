@@ -50,6 +50,8 @@ mod clone_view;
 mod clones;
 mod close_path;
 mod cnc;
+#[cfg(test)]
+mod connector_stand_in;
 mod corner_preview;
 #[cfg(test)]
 mod node_clipboard_tests;
@@ -986,6 +988,9 @@ pub struct Session {
     library_journal: library_journal::Journal,
     /// The Machines tab's offer to update the pages after an edit (Frage 434 C).
     machines_follow: Option<machines::FollowOffer>,
+    /// What the connectors hold of the connected machines' configs, in memory only
+    /// (`specs/bkdk-canonical-machine-interface` S1b-C13 to S1b-C19; Frage hcqq B).
+    config_links: machines::ConfigLinks,
     /// The device group's library sync (`library_sync.rs`, `specs/0116-library-sync`).
     library: library_sync::LibrarySyncState,
     /// The Test grid tool (`test_grid/`, `specs/0112`).
@@ -1158,6 +1163,7 @@ impl Session {
             materials: materials::MaterialsState::default(),
             library_journal: library_journal::Journal::default(),
             machines_follow: None,
+            config_links: machines::ConfigLinks::default(),
             library: library_sync::LibrarySyncState::default(),
             test_grid: test_grid::TestGridTool::default(),
             generators: generators::GeneratorsState::default(),
@@ -1316,6 +1322,7 @@ impl Session {
             materials: materials::MaterialsState::default(),
             library_journal: library_journal::Journal::default(),
             machines_follow: None,
+            config_links: machines::ConfigLinks::default(),
             library: library_sync::LibrarySyncState::default(),
             test_grid: test_grid::TestGridTool::default(),
             generators: generators::GeneratorsState::default(),

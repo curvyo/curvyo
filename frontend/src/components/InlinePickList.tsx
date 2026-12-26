@@ -103,6 +103,8 @@ export function InlinePickList({
   initiallyOpen = false,
   replacement,
   reopen = 0,
+  describedBy,
+  invalid = false,
 }: {
   /** The symbol left of the label (`docs/ui-elements.md` §0 Icon rule). */
   icon?: LucideIcon;
@@ -142,6 +144,10 @@ export function InlinePickList({
   /** When this number changes the list opens afresh (`onOpen` runs) and the button takes the
    * focus: back from a cancelled confirm. */
   reopen?: number;
+  /** The id of a line that explains the pick's refusal: `aria-describedby` on the button. */
+  describedBy?: string;
+  /** The pick's value was refused: `aria-invalid` on the button. */
+  invalid?: boolean;
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   const button = useRef<HTMLButtonElement>(null);
@@ -262,6 +268,8 @@ export function InlinePickList({
         type="button"
         className={className}
         aria-label={ariaLabel}
+        aria-describedby={describedBy}
+        aria-invalid={invalid || undefined}
         data-pick-list={name}
         aria-expanded={open}
         aria-controls={replacement ? boxId : listId}

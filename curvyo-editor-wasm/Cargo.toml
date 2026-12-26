@@ -47,6 +47,7 @@ curvyo-embroidery-core = { path = "../curvyo-embroidery-core", version = "0.1.0"
 # `tests/embroidery_travel_budget.rs`); already in the build through embroidery-core.
 curvyo-inkstitch-core = { path = "../curvyo-inkstitch-core", version = "0.1.0" }
 curvyo-cnc-core = { path = "../curvyo-cnc-core", version = "0.1.0" }
+machine-formats-core = { path = "../machine-formats-core", version = "0.1.0" }
 # The named work areas of plotter and embroidery machines, edited in the Machines tab (lead
 # decision 2026-11-28); already in the build through the family cores.
 curvyo-library-core = { path = "../curvyo-library-core", version = "0.1.0" }

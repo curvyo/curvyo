@@ -42,6 +42,63 @@ impl WasmSession {
         }
     }
 
+    /// The connector's answer for machine `id`, a `MachineConfig` message as JSON or the word
+    /// `unsupported`, taken as this connection's current word (`specs/bkdk-canonical-machine-interface`
+    /// S1b-C13, S1b-C19). `owner` is this app's role at the connector. Whether the copy changed.
+    pub fn machine_config_take(
+        &mut self,
+        id: &str,
+        answer: &str,
+        owner: bool,
+        connector: &str,
+        now_ms: f64,
+    ) -> bool {
+        self.session
+            .connector_config_take(id, answer, owner, connector, millis(now_ms))
+    }
+
+    /// The connection of machine `id` ended: its Setup row is absent and its copy edits as today.
+    pub fn machine_config_lost(&mut self, id: &str, now_ms: f64) {
+        self.session.connector_config_lost(id, millis(now_ms));
+    }
+
+    /// The config link of machine `id` for the Connection group and the rows as JSON, `null` while
+    /// the connector is out of reach.
+    pub fn machine_config_view_json(&self, id: &str) -> String {
+        self.session.machine_config_view_json(id)
+    }
+
+    /// The last write of machine `id` as JSON `{key, state, text?}`, `null` for none; it outlives
+    /// the link.
+    pub fn machine_config_write_json(&self, id: &str) -> String {
+        self.session.machine_config_write_json(id)
+    }
+
+    /// Move of machine `id`: `{"plan": {"config", "base"}}` to send, or `{"error"}`.
+    pub fn machine_config_move(&mut self, id: &str) -> String {
+        match self.session.machine_config_move(id) {
+            Ok(plan) => format!("{{\"plan\":{plan}}}"),
+            Err(error) => serde_json::json!({ "error": error }).to_string(),
+        }
+    }
+
+    /// Keep the connector's setup for machine `id`: the copy takes it. Whether it changed.
+    pub fn machine_config_keep(&mut self, id: &str, now_ms: f64) -> bool {
+        self.session.machine_config_keep(id, millis(now_ms))
+    }
+
+    /// The edit of a row that waits to go to the connector, once, as JSON; empty when none waits.
+    pub fn machine_config_outgoing_json(&mut self) -> String {
+        self.session.machine_config_outgoing_json()
+    }
+
+    /// The connector's answer to a write of machine `id` (the host's `ConfigAnswer` as JSON): it
+    /// ends the write; the copy follows from the watcher's push.
+    pub fn machine_config_answer(&mut self, id: &str, answer: &str, now_ms: f64) {
+        self.session
+            .machine_config_answer(id, answer, millis(now_ms));
+    }
+
     /// Duplicates machine `id` ("+ Machine" duplicates the built-in): the new id, empty when
     /// refused.
     pub fn duplicate_machine(&mut self, id: &str, random: &[u8], now_ms: f64) -> String {

@@ -33,6 +33,16 @@ impl SendShape {
         mode: Some(SendMode::Spindle),
     };
 
+    /// The same job sent as canonical text (`rs274ngc`, `specs/bkdk` S1b-C20): the connector
+    /// translates it, and the mode is the one the page's job has.
+    #[must_use]
+    pub const fn canonical(self) -> Self {
+        Self {
+            dialect: Dialect::Rs274ngc,
+            mode: self.mode,
+        }
+    }
+
     /// The shape the protocol's spellings name (`gcode`, `hpgl`, `gpgl`; `laser`, `spindle`, `""`
     /// for none); `None` for an unknown or empty dialect.
     #[must_use]

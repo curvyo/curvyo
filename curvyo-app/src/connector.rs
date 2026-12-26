@@ -389,7 +389,7 @@ fn pick_job_file(app: &AppHandle) -> Option<PathBuf> {
         .dialog()
         .file()
         .set_title("Send job")
-        .add_filter("G-code and text", &["gcode", "nc", "txt"])
+        .add_filter("G-code and text", &["gcode", "nc", "ngc", "txt"])
         .add_filter("All files", &["*"]);
     if let Some(dir) = job_dir_file(app)
         .and_then(|file| std::fs::read_to_string(file).ok())
@@ -426,7 +426,7 @@ fn send_file(
     let bytes = std::fs::read(path).map_err(io)?;
     // A byte outside UTF-8 becomes U+FFFD, which the connector refuses as "not ASCII".
     let text = String::from_utf8_lossy(&bytes);
-    Ok(connection.send_job(name, &text, deadline)?)
+    Ok(connection.send_file_text(name, &text, deadline)?)
 }
 
 /// Send job (Q13): the OS file dialog, then the transfer.
@@ -739,6 +739,13 @@ enum WatchView {
     },
     /// The connector predates add-ons (criterion 44).
     AddonsUnsupported,
+    /// The machine config the connector holds: the first read after connecting, then every
+    /// change (`specs/bkdk-canonical-machine-interface` S1b-C3).
+    MachineConfig {
+        config: Message,
+    },
+    /// The connector predates the machine config (S1b-C7).
+    MachineConfigUnsupported,
     Sending {
         name: String,
     },
@@ -836,6 +843,8 @@ pub(crate) fn connector_watch(
                     WatchEvent::ServiceUnsupported => WatchView::ServiceUnsupported,
                     WatchEvent::Addons(addons) => WatchView::Addons { addons },
                     WatchEvent::AddonsUnsupported => WatchView::AddonsUnsupported,
+                    WatchEvent::MachineConfig(config) => WatchView::MachineConfig { config },
+                    WatchEvent::MachineConfigUnsupported => WatchView::MachineConfigUnsupported,
                     WatchEvent::Controller(controller) => WatchView::Controller { controller },
                     WatchEvent::Lost => WatchView::Lost,
                     WatchEvent::Failed(e) => WatchView::Failed { error: e.into() },

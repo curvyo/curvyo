@@ -109,7 +109,7 @@ test("S7-C24, S7-C25: the steps exist for a mill with the session's facts only, 
   assert.ok(unknown > steps.indexOf('step === "tool" ? ('), "the button is inside the Tool change branch");
   assert.equal(steps.split("I don&apos;t know").length - 1, 1);
   // Nothing is written by a Skip: the store runs only when no step was skipped.
-  assert.match(steps, /last && setup\.skipped\.length === 0 \? setup\.store\(\)/);
+  assert.match(steps, /writes = last && setup\.skipped\.length === 0;[\s\S]*writes \? setup\.store\(\)/);
   assert.doesNotMatch(steps, /toast|notice\(|Saved|stored\./i, "no success notice");
 });
 

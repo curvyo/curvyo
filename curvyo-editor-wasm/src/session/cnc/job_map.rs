@@ -1,7 +1,7 @@
 //! The job map of a sent CNC job: operations with their names, tools and pass start lines
 //! (`specs/x0k2-continue-job` adrs X1).
 
-use curvyo_cnc_core::{CncJob, pass_starts};
+use curvyo_cnc_core::{CncJob, PassStart, pass_starts};
 use curvyo_connector_core::{JobMap, MapOperation, Millimetres};
 
 use super::CncPage;
@@ -15,8 +15,20 @@ pub(in crate::session) fn job_map(
     moves: &CncJob,
     lines: &[usize],
 ) -> Option<JobMap> {
+    job_map_of(page, view, moves, &pass_starts(&moves.moves, lines), lines)
+}
+
+/// [`job_map`] for the pass `starts` already found, over the same `lines` (the lines of a text
+/// are the blocks of a canonical job's text, S1b-C20).
+pub(in crate::session) fn job_map_of(
+    page: &CncPage,
+    view: &CncJobView,
+    moves: &CncJob,
+    starts: &[PassStart],
+    lines: &[usize],
+) -> Option<JobMap> {
     let mut operations: Vec<(usize, MapOperation)> = Vec::new();
-    for start in pass_starts(&moves.moves, lines) {
+    for start in starts {
         if operations
             .last()
             .is_none_or(|(op, _)| *op != start.operation)

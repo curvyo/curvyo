@@ -42,7 +42,8 @@ pub struct WasmSentJob {
     pub address: String,
     /// The token `send_job_done` and `send_job_failed` take.
     pub token: u32,
-    /// The job's dialect: `gcode`, `hpgl` or `gpgl` (`specs/0159` criterion 96).
+    /// The job's dialect: `gcode`, `hpgl`, `gpgl` or `rs274ngc` (canonical text, `specs/bkdk`
+    /// S1b-C20) (`specs/0159` criterion 96).
     #[wasm_bindgen(getter_with_clone)]
     pub dialect: String,
     /// A G-code job's mode, `laser` or `spindle`; `undefined` for the cutter dialects.
@@ -58,6 +59,10 @@ pub struct WasmSentJob {
     /// adrs X1); `undefined` otherwise.
     #[wasm_bindgen(getter_with_clone)]
     pub map_json: Option<String>,
+    /// The tool table of a canonical job as JSON (`SubmitJob.tools`, `specs/bkdk` S1b-C20);
+    /// `undefined` for a job sent as dialect text.
+    #[wasm_bindgen(getter_with_clone)]
+    pub tools_json: Option<String>,
 }
 
 #[wasm_bindgen]
@@ -348,6 +353,12 @@ impl WasmSession {
         self.session.set_send_dialect_keys(keys);
     }
 
+    /// Whether the page connector's controller reported settings without an `S` maximum:
+    /// `"none"` for that, anything else for not (`specs/bkdk` S1b-C21).
+    pub fn set_send_s_max(&mut self, s_max: &str) {
+        self.session.set_send_s_max(s_max);
+    }
+
     /// What the page connector answered to `GetAddons` (`specs/qg91-machine-heads` criteria 42 to
     /// 44): `""` while unknown, `predates` for a connector before add-ons, else the JSON list of
     /// `Addons.addons`. Session state, never saved.
@@ -380,6 +391,9 @@ impl WasmSession {
                 .as_ref()
                 .and_then(|p| serde_json::to_string(p).ok()),
             map_json: job.map.as_ref().and_then(|m| serde_json::to_string(m).ok()),
+            tools_json: (!job.tools.is_empty())
+                .then(|| serde_json::to_string(&job.tools).ok())
+                .flatten(),
         })
     }
 

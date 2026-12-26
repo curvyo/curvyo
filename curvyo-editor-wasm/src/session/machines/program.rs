@@ -25,6 +25,10 @@ pub struct ProgramView {
     pub footer_flags: Vec<String>,
     /// The viewer may edit the fields (an owner, on a machine of their own).
     pub editable: bool,
+    /// Why the fields are read-only while the connector holds them: the block of `ux-notes.md`
+    /// 2.3, a config of a newer format, or a member (their description for assistive technology).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub locked: Option<String>,
 }
 
 /// The group of `program` for a family whose writer fills `names`.
@@ -32,13 +36,15 @@ pub(in crate::session) fn program_view(
     program: &ProgramLines,
     names: &[&str],
     editable: bool,
+    locked: Option<String>,
 ) -> ProgramView {
     ProgramView {
         header: text_of(&program.header),
         footer: text_of(&program.footer),
         header_flags: field_flags(&program.header, LINE_LENGTH, names),
         footer_flags: field_flags(&program.footer, LINE_LENGTH, names),
-        editable,
+        editable: editable && locked.is_none(),
+        locked,
     }
 }
 

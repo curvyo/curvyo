@@ -88,6 +88,6 @@ test("s9_c22_the_macro_needs_grbl_hal_skip_writes_nothing_and_there_is_no_hint_o
   const tool = source("components/machinePane/ToolChangeSteps.tsx");
   assert.match(tool, /Fix the pockets first/);
   // The same last-step rule as slice 7: the store runs only when no step was skipped.
-  assert.match(tool, /last && setup\.skipped\.length === 0 \? setup\.store\(\)/);
+  assert.match(tool, /writes = last && setup\.skipped\.length === 0;[\s\S]*writes \? setup\.store\(\)/);
   assert.equal(tool.split("I don&apos;t know").length - 1, 1, "only on Tool change");
 });

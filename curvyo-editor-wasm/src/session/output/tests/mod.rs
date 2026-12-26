@@ -6,6 +6,7 @@ mod burn_0166_tester;
 mod burn_cut_out_tests;
 mod burn_engrave_tests;
 mod burn_tests;
+mod canonical_send_tests;
 mod clip_tests;
 mod clone_raster_tests;
 mod drag_picture_tests;

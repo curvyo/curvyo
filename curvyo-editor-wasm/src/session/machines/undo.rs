@@ -300,6 +300,7 @@ impl Session {
         if undo {
             self.machines_follow = None;
         }
+        self.config_rebase(records);
         let current = records.iter().all(|r| {
             let expected = if undo { &r.after } else { &r.before };
             self.machine_record_text(&r.id) == *expected

@@ -1,9 +1,11 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import type { EditorSession } from "@/hooks/useEditorSession";
 import type { TestCutView } from "@/components/TestCutBar";
 import { storeExtensions } from "@/lib/extensionsFile";
 import { flushCncToolWrites } from "@/lib/cncToolsFile";
+import { type ConfigView, type ConfigWrite, flushConfigWrite, moveConfig, takeConfigs, type Given } from "@/lib/machineConfigLink";
+import { linkStore, connectorHost } from "@/hooks/useLinkEntry";
 import { flushMachineWrites } from "@/lib/machineProfilesFile";
 import { flushMaterialWrites } from "@/lib/materialsFile";
 import type { CncView } from "@/lib/cncView";
@@ -166,6 +168,7 @@ export function useWorkbenches(editor: EditorSession) {
     const session = getSession();
     return session ? (JSON.parse(session.manufacturing_view_json()) as ManufacturingView | null) : null;
   }, [getSession, syncRevision]);
+  const addressOfRef = useRef<(id: string) => string>(() => "");
   const run = useCallback(
     <T,>(command: (session: NonNullable<ReturnType<typeof getSession>>) => T): T | undefined => {
       const session = getSession();
@@ -175,6 +178,7 @@ export function useWorkbenches(editor: EditorSession) {
       const result = command(session);
       sync();
       void flushMachineWrites(session, sync);
+      void flushConfigWrite(session, addressOfRef.current, (command, args) => connectorHost.invoke(command, args), sync);
       void flushCncToolWrites(session, sync);
       void flushMaterialWrites(session, sync);
       return result;
@@ -201,6 +205,21 @@ export function useWorkbenches(editor: EditorSession) {
     const session = getSession();
     return session ? decodeMachinesView(session.machines_view_json()) : null;
   }, [getSession, syncRevision]);
+  // The connector's machine config goes to the session once per change, per machine.
+  const given = useRef<Given>(new Map());
+  useEffect(() => {
+    const rows = (machinesView?.sections ?? []).flatMap((section) => section.rows);
+    const ids = rows.filter((r) => r.connection !== null && !r.builtin).map((r) => r.id);
+    addressOfRef.current = (id) => rows.find((r) => r.id === id)?.connection?.connector_address ?? "";
+    const take = () => {
+      const session = getSession();
+      if (session && takeConfigs(session, ids, (id) => linkStore.get(id), given.current, Date.now())) sync();
+      // An edit that waited behind a write goes out once the push arrived.
+      if (session) void flushConfigWrite(session, addressOfRef.current, (command, args) => connectorHost.invoke(command, args), sync);
+    };
+    take();
+    return linkStore.subscribe(take);
+  }, [machinesView, getSession, sync]);
   const fabricsView = useMemo<FabricsView>(() => {
     void syncRevision;
     const session = getSession();
@@ -326,6 +345,21 @@ export function useWorkbenches(editor: EditorSession) {
     /** The Machines tab (ADR 0098 decisions 4 and 5): its view and its edits. */
     machines: {
       view: machinesView,
+      /** The config link of `id` (Setup row, block), `null` while the connector is out of reach. */
+      configView: (id: string) => JSON.parse(getSession()?.machine_config_view_json(id) ?? "null") as ConfigView | null,
+      /** The last write of `id`'s config, which outlives the link: its failure stays told. */
+      configWrite: (id: string) => JSON.parse(getSession()?.machine_config_write_json(id) ?? "null") as ConfigWrite | null,
+      /** Move the copy's setup to the connector: `null` on success, else the cause. */
+      configMove: (id: string) => {
+        const session = getSession();
+        return session
+          ? moveConfig(session, id, addressOfRef.current, (command, args) => connectorHost.invoke(command, args), sync)
+          : Promise.resolve("Needs a newer connector");
+      },
+      /** Keep the connector's setup: the copy takes it. */
+      configKeep: (id: string) => {
+        if (getSession()?.machine_config_keep(id, Date.now())) sync();
+      },
       /** A field from typed text: `{ notice }`, `{ error }` or `{}`. */
       set: (id: string, field: string, text: string) =>
         JSON.parse(run((session) => session.set_machine_value(id, field, text, Date.now())) ?? "{}") as {

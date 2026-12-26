@@ -9,6 +9,7 @@ import {
   connector_log_continues,
   connector_min_version,
   connector_version_ok,
+  machine_file_check,
   machine_job_messages,
 } from "@/wasm-bindings/curvyo_editor_wasm.js";
 import { type LogWarning, headStore, onWelcomeHeads } from "@/lib/connectorLogHeads";
@@ -213,7 +214,7 @@ function pickJobFile(): Promise<{ name: string; text: string } | null | "unreada
   return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = ".gcode,.nc,.txt";
+    input.accept = ".gcode,.nc,.ngc,.txt";
     input.addEventListener("cancel", () => resolve(null), { once: true });
     input.addEventListener(
       "change",
@@ -241,8 +242,15 @@ function transportOf(room: string, profileId: string): ConnectorTransport | null
   const channel = channelOf(room);
   if (!channel) return null;
   const transport = createCloudTransport(profileId, channel, {
-    jobMessages: (jobId, name, text, dialect, mode, stepUm) =>
-      JSON.parse(machine_job_messages(jobId, name, text, dialect, mode, stepUm ?? undefined)) as string[],
+    jobMessages: (jobId, name, text, dialect, mode, stepUm, tools) =>
+      JSON.parse(
+        machine_job_messages(jobId, name, text, dialect, mode, stepUm ?? undefined, tools ? JSON.stringify(tools) : undefined),
+      ) as string[],
+    fileCheck: (text, canonical) =>
+      JSON.parse(machine_file_check(text, canonical ? JSON.stringify(canonical) : undefined)) as
+        | { kind: "plain" }
+        | { kind: "canonical" }
+        | { kind: "refused"; text: string },
     newJobId: () => crypto.randomUUID(),
     word: (k) => connector_cloud_word(k) || k,
     versionOk: (version) => connector_version_ok(version),

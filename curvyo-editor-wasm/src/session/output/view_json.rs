@@ -336,6 +336,9 @@ impl Session {
         } else {
             gate.first_block().map(|i| check_text(i, names).whole())
         };
+        // A config this Curvyo cannot read greys Export beside the other checks (S1b-C23); Send
+        // is the connector's and stays as it is.
+        let config_cause = self.page_config_export_cause();
         let mut send = self.send_view(&job, first_block.clone());
         if view_only && let Some(send) = send.as_mut() {
             send.enabled = false;
@@ -369,13 +372,14 @@ impl Session {
                 .map(|i| check_view(i, names))
                 .chain(self.head_mismatch_checks())
                 .chain(self.addon_checks())
+                .chain(config_cause.map(crate::session::machines::config_check))
                 .collect(),
             total: self
                 .total_view(&job, facts.summary.as_ref())
                 .map(|total| if stale { stale_total(total) } else { total }),
             export: ExportView {
-                enabled: gate.export_allowed() && !view_only,
-                tooltip: first_block,
+                enabled: gate.export_allowed() && !view_only && config_cause.is_none(),
+                tooltip: first_block.or_else(|| config_cause.map(str::to_owned)),
                 file_type: file_type(format),
                 extension: extension(format),
             },

@@ -777,3 +777,9 @@ fn every_test_file_is_in_a_test_binary() {
     }
     assert!(missing.is_empty(), "in no test binary: {missing:?}");
 }
+
+#[path = "acceptance_bkdk_s1b_4_tester.rs"]
+mod acceptance_bkdk_s1b_4_tester;
+
+#[path = "acceptance_bkdk_s1b_5_tester.rs"]
+mod acceptance_bkdk_s1b_5_tester;

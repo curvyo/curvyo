@@ -179,7 +179,7 @@ fn c102_send_is_greyed_by_the_pairing_as_on_a_laser_page() {
 /// `specs/bkdk` S1-C29, UX 1.3: the connector's dialect keys decide whether a page's dialect goes.
 #[test]
 fn bkdk_s1_c29_send_is_greyed_when_the_connectors_dialect_keys_do_not_name_the_pages() {
-    let (mut s, _) = own_page();
+    let (mut s, id) = own_page();
     s.set_send_link("paired");
     // Unknown keys (an older connector) grey nothing.
     assert_eq!(group(&s)["send"]["enabled"], true);
@@ -190,8 +190,14 @@ fn bkdk_s1_c29_send_is_greyed_when_the_connectors_dialect_keys_do_not_name_the_p
     assert_eq!(send["cause"], "format_not_spoken");
     assert_eq!(send["text"], "This connector drives a LinuxCNC machine");
     assert!(s.cnc_send_job().is_none());
-    // A GRBL connector that names this page's key takes it.
+    // A GRBL connector that names this page's key takes it, once its config answer is read.
     s.set_send_dialect_keys("mill-grbl,mill-grblm3,mill-grblstm,mill-grblhal,laser-grbl");
+    assert_eq!(
+        group(&s)["send"]["text"],
+        "Reading the connector's setup",
+        "the keys come with the config the connector holds"
+    );
+    s.connector_config_take(&id, "unsupported", true, "workshop-pi", 5);
     assert_eq!(group(&s)["send"]["enabled"], true);
     assert!(s.cnc_send_job().is_some());
     // A laser job never goes to LinuxCNC.
@@ -250,4 +256,22 @@ fn x0k2_slice5_set_entry_ring_says_whether_what_shows_changed_and_clears_on_an_u
         !s.set_entry_ring(50.0, 100.0, true),
         "nothing left to clear"
     );
+}
+
+/// `specs/bkdk` ux-notes 2.1 "after the causes of 1.3": a controller that does not take the
+/// page's key is said before "Reading the connector's setup" and before "Saving ...".
+#[test]
+fn bkdk_s1b_the_slice_1_causes_come_before_the_setup_causes_on_a_cnc_page() {
+    let (mut s, id) = own_page();
+    s.set_send_link("paired");
+    s.set_send_dialect_keys("mill-linuxcnc");
+    assert_eq!(
+        group(&s)["send"]["text"],
+        "This connector drives a LinuxCNC machine"
+    );
+    // the keys come with the config: once it is read, only the setup causes of the section follow
+    s.set_send_dialect_keys("mill-grbl,mill-grblm3,mill-grblstm,mill-grblhal,laser-grbl");
+    assert_eq!(group(&s)["send"]["text"], "Reading the connector's setup");
+    s.connector_config_take(&id, "unsupported", true, "workshop-pi", 5);
+    assert_eq!(group(&s)["send"]["enabled"], true);
 }
