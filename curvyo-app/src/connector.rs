@@ -294,6 +294,11 @@ fn run_test(
             ),
             client_name: connection.session.as_ref().map(|(name, _)| name.clone()),
             owner_label: owner_label(connection.greeting.mode.as_ref()),
+            canonical: connection
+                .greeting
+                .formats
+                .as_ref()
+                .map(|formats| formats.canonical.clone()),
         },
         Err(e) => TestAnswer::Failed { error: e.into() },
     }

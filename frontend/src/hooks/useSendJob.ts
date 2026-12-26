@@ -5,6 +5,7 @@ import { listFull } from "@/lib/jobList";
 import { linkStore } from "@/hooks/useLinkEntry";
 import { type LinkEntry } from "@/lib/connectorLink";
 import { addonsAnswer } from "@/lib/addonsView";
+import { canonicalOf } from "@/lib/sendCanonical";
 import { controllerWord } from "@/lib/connectorText";
 import { flushMaterialWrites } from "@/lib/materialsFile";
 import { parseExportNotice } from "@/lib/outputText";
@@ -80,7 +81,8 @@ export function useSendJob(editor: JobExportEditor): SendApi {
       const keys = keysOf(entry.controller?.dialect_keys);
       const addons = addonsAnswer(entry.addons);
       const sMax = sMaxOf(entry);
-      const told = `${state}|${word}|${dialect}|${mode}|${keys}|${addons}|${sMax}`;
+      const canonical = canonicalOf(entry);
+      const told = `${state}|${word}|${dialect}|${mode}|${keys}|${addons}|${sMax}|${canonical}`;
       const session = getSession();
       if (!session || toldMachine.current === told) return;
       toldMachine.current = told;
@@ -88,6 +90,7 @@ export function useSendJob(editor: JobExportEditor): SendApi {
       session.set_send_controller(dialect, mode);
       session.set_send_dialect_keys(keys);
       session.set_send_s_max(sMax);
+      session.set_send_canonical(canonical);
       session.set_connector_addons(addons);
       sync();
     },
@@ -104,11 +107,13 @@ export function useSendJob(editor: JobExportEditor): SendApi {
       const keys = keysOf(entry.controller?.dialect_keys);
       const addons = addonsAnswer(entry.addons);
       const sMax = sMaxOf(entry);
-      toldMachine.current = `${state}|${word}|${dialect}|${mode}|${keys}|${addons}|${sMax}`;
+      const canonical = canonicalOf(entry);
+      toldMachine.current = `${state}|${word}|${dialect}|${mode}|${keys}|${addons}|${sMax}|${canonical}`;
       session.set_send_machine(state, word);
       session.set_send_controller(dialect, mode);
       session.set_send_dialect_keys(keys);
       session.set_send_s_max(sMax);
+      session.set_send_canonical(canonical);
       session.set_connector_addons(addons);
       const starts = session.send_will_start();
       sync();

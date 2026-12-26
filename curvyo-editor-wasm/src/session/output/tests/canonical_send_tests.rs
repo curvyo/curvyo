@@ -106,36 +106,122 @@ fn s1b_c21_a_controller_with_no_s_maximum_greys_send_of_a_moved_laser_machine() 
     assert_eq!(s.send_job().unwrap().shape.dialect, Dialect::Rs274ngc);
 }
 
-/// S1b-C20 (Proposal), architect should 8: a laser job that homes first, or that has reference
-/// marks, carries what the text cannot say, so it goes as the copy's dialect text.
+/// S1b-C35 and C36 (Frage r4q1): a laser job that homes first is canonical 2 with `(curvyo home)`, one with
+/// reference marks names them in its canonical lines; the connector's translation is the dialect
+/// text Export writes, byte for byte, and its map is the dialect map.
 #[test]
-fn s1b_c20_a_laser_job_that_homes_or_has_marks_goes_as_dialect_text() {
+fn s1b_c35_a_laser_job_that_homes_or_has_marks_goes_canonical_and_reaches_the_export() {
     let (mut s, _) = paired_page();
     let id = profile_id(&s);
     let config = config_of(&s, &id);
     tell(&mut s, &id, &serde_json::to_value(&config).unwrap());
+    let max = s
+        .manufacturing
+        .machine
+        .profiles
+        .find(&id)
+        .unwrap()
+        .values
+        .max_power
+        .get();
+
+    assert!(s.set_start("home_then_origin"));
+    let exported = s.export_job("/home/m/Coasters.curvyo").unwrap();
     let sent = s.send_job().unwrap();
     assert_eq!(
         sent.shape.dialect,
         Dialect::Rs274ngc,
-        "canonical to begin with"
+        "homes first, still canonical"
     );
+    let text = String::from_utf8(sent.bytes.clone()).unwrap();
+    assert!(text.starts_with("(curvyo canonical 2 laser)\n"), "{text}");
+    assert!(text.contains("\n(curvyo home)\nG21"), "{text}");
+    let held = connector_takes(&sent, Some(config.clone()), Family::Grbl, u32::from(max));
+    assert!(held.refusals.is_empty(), "{:?}", held.refusals);
+    assert_eq!(held.text.as_bytes(), exported.bytes.as_slice());
+    assert!(held.text.contains("$H\n"));
     s.send_job_failed(sent.token);
 
-    assert!(s.set_start("home_then_origin"));
+    // reference marks, on a page of its own: the same map as the dialect text gives
+    let (mut s, _) = paired_page();
+    let id = profile_id(&s);
+    assert!(s.set_reference_marks(true));
+    let dialect = s.send_job().unwrap();
+    assert_eq!(dialect.shape.dialect, Dialect::Gcode, "not moved: as today");
+    let dialect_marks = dialect.map.clone().and_then(|m| m.marks);
+    assert!(dialect_marks.is_some());
+    s.send_job_failed(dialect.token);
+    tell(&mut s, &id, &serde_json::to_value(&config).unwrap());
+    let exported = s.export_job("/home/m/Coasters.curvyo").unwrap();
     let sent = s.send_job().unwrap();
-    assert_eq!(sent.shape.dialect, Dialect::Gcode, "homes first");
-    s.send_job_failed(sent.token);
+    assert_eq!(
+        sent.shape.dialect,
+        Dialect::Rs274ngc,
+        "reference marks, canonical"
+    );
+    let held = connector_takes(&sent, Some(config), Family::Grbl, u32::from(max));
+    assert!(held.refusals.is_empty(), "{:?}", held.refusals);
+    assert_eq!(held.text.as_bytes(), exported.bytes.as_slice());
+    assert_eq!(
+        held.map.and_then(|m| m.marks),
+        dialect_marks,
+        "the same marks span"
+    );
+}
 
-    // reference marks, on a page of its own
+/// Architect 6: a marks job with air assist (`M8` before the first move) names the same marks
+/// span in the connector's output as the dialect text does, so the span does not start a line
+/// early or late when a block starts with an air line.
+#[test]
+fn s1b_c36_reference_marks_with_air_assist_name_the_same_span_as_the_dialect_text() {
+    let (mut s, _) = paired_page();
+    let id = profile_id(&s);
+    assert!(s.set_machine_air_assist(true));
+    assert!(s.set_reference_marks(true));
+    let dialect = s.send_job().unwrap();
+    let dialect_text = String::from_utf8(dialect.bytes.clone()).unwrap();
+    assert!(dialect_text.contains("\nM8\n"), "{dialect_text}");
+    let dialect_marks = dialect.map.clone().and_then(|m| m.marks).unwrap();
+    s.send_job_failed(dialect.token);
+    let config = config_of(&s, &id);
+    tell(&mut s, &id, &serde_json::to_value(&config).unwrap());
+    let exported = s.export_job("/home/m/Coasters.curvyo").unwrap();
+    let sent = s.send_job().unwrap();
+    assert_eq!(sent.shape.dialect, Dialect::Rs274ngc);
+    let max = config.laser.as_ref().map_or(1000, |_| {
+        u32::from(
+            s.manufacturing
+                .machine
+                .profiles
+                .find(&id)
+                .unwrap()
+                .values
+                .max_power
+                .get(),
+        )
+    });
+    let held = connector_takes(&sent, Some(config), Family::Grbl, max);
+    assert!(held.refusals.is_empty(), "{:?}", held.refusals);
+    assert_eq!(held.text.as_bytes(), exported.bytes.as_slice());
+    assert_eq!(held.map.and_then(|m| m.marks), Some(dialect_marks));
+}
+
+/// S1b-C36: a connector that announced canonical versions without 2 greys Send for a job that needs it.
+#[test]
+fn s1b_c36_a_job_that_needs_canonical_2_greys_send_on_a_connector_that_lacks_it() {
     let (mut s, _) = paired_page();
     let id = profile_id(&s);
     let config = config_of(&s, &id);
     tell(&mut s, &id, &serde_json::to_value(&config).unwrap());
-    assert!(s.set_reference_marks(true));
-    let sent = s.send_job().unwrap();
-    assert_eq!(sent.shape.dialect, Dialect::Gcode, "reference marks");
-    assert!(sent.map.is_some_and(|m| m.marks.is_some()));
+    assert!(s.set_start("home_then_origin"));
+    s.set_send_canonical("1");
+    assert_eq!(
+        super::view(&s)["send"]["text"],
+        "This machine needs a newer connector"
+    );
+    assert!(s.send_job().is_none());
+    s.set_send_canonical("1,2");
+    assert!(s.send_job().is_some());
 }
 
 /// Architect must 1 and 2, the architect's question on a differing copy, default A: a laser page is not sent the copy's text while the
@@ -202,4 +288,37 @@ fn s1b_the_slice_1_causes_come_before_the_setup_causes_on_a_laser_page() {
         super::view(&s)["send"]["text"],
         "LinuxCNC takes spindle jobs only for now"
     );
+}
+
+/// Architect 6: a marks job on an analog air pump (`M67` before the first move, `M8` in its
+/// first burn) names, through the connector, the span the dialect text names, flow lines included.
+#[test]
+fn s1b_c36_reference_marks_with_an_air_pump_name_the_same_span_as_the_dialect_text() {
+    let (mut s, id) = super::addons_tests::pump_page_on(&["controller", "grblhal"]);
+    assert!(s.set_machine_air_assist(true));
+    assert!(s.set_reference_marks(true));
+    let dialect = s.send_job().unwrap();
+    let dialect_text = String::from_utf8(dialect.bytes.clone()).unwrap();
+    assert!(dialect_text.contains("\nM67 "), "{dialect_text}");
+    let dialect_marks = dialect.map.clone().and_then(|m| m.marks).unwrap();
+    s.send_job_failed(dialect.token);
+    let config = config_of(&s, &id);
+    tell(&mut s, &id, &serde_json::to_value(&config).unwrap());
+    let exported = s.export_job("/home/m/Coasters.curvyo").unwrap();
+    let sent = s.send_job().unwrap();
+    assert_eq!(sent.shape.dialect, Dialect::Rs274ngc);
+    let max = u32::from(
+        s.manufacturing
+            .machine
+            .profiles
+            .find(&id)
+            .unwrap()
+            .values
+            .max_power
+            .get(),
+    );
+    let held = connector_takes(&sent, Some(config), Family::GrblHal, max);
+    assert!(held.refusals.is_empty(), "{:?}", held.refusals);
+    assert_eq!(held.text.as_bytes(), exported.bytes.as_slice());
+    assert_eq!(held.map.and_then(|m| m.marks), Some(dialect_marks));
 }

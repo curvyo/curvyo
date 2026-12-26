@@ -1,6 +1,6 @@
 # Canonical machine interface: one G-code language into the connector, dialects in one place
 
-Status: In progress (slice 1: PR #763 merged; slice 1b: PR #767; Fragen r4q1 and ndek open, default A each, built). History: concept 2026-12-15; `linuxcncrsh` probe 2026-12-23 (see "Probe result"); spike 2026-12-17; revised 2026-12-17 for Frage mhd0 B and Frage 3drq C; revised 2026-12-23 by the product owner: slices 1 and 1b have numbered acceptance criteria, restated after the architect's ADRs and three reviews. Revised again 2026-12-23 for the customer's answers given in chat that day: Fragen fssz C, hcqq B, 0wpc B, 7c26 A, js0z A, 2xpa B and vg4t B are answered; Frage 0faj is answered in his words and is moot, because the probe found the file run (nothing to confirm); Frage 9xh5 was answered C on 2026-12-24, so every Frage of the 2026-12-23 batch is answered. None blocks the start of slice 1, and nothing is built before it.
+Status: In progress (slice 1: PR #763 merged; slice 1b: PR #767; Frage r4q1 answered 2026-12-26 (no fallback: what canonical cannot say gets an extension, E6 to E8, criteria S1b-C32 to S1b-C36) and Frage ndek answered A (as built)). History: concept 2026-12-15; `linuxcncrsh` probe 2026-12-23 (see "Probe result"); spike 2026-12-17; revised 2026-12-17 for Frage mhd0 B and Frage 3drq C; revised 2026-12-23 by the product owner: slices 1 and 1b have numbered acceptance criteria, restated after the architect's ADRs and three reviews. Revised again 2026-12-23 for the customer's answers given in chat that day: Fragen fssz C, hcqq B, 0wpc B, 7c26 A, js0z A, 2xpa B and vg4t B are answered; Frage 0faj is answered in his words and is moot, because the probe found the file run (nothing to confirm); Frage 9xh5 was answered C on 2026-12-24, so every Frage of the 2026-12-23 batch is answered. None blocks the start of slice 1, and nothing is built before it.
 Priority: Could (Should once a second live G-code controller kind is scheduled)
 Origin: Customer, 2026-12-15 ("only an idea for now: plan it in theory, refine it, play it through, carry it out later if it fits"). The measurements are the architect's; every design choice below is **(Proposal)**.
 
@@ -288,8 +288,8 @@ The spike wrote the shortest `f64` spelling and `F` and `S` on every block; its 
 - The maker's header and footer lines and `$H` belong to the machine config, never to the program. A foreign file's own
   comments stay comments.
 
-**Declared Curvyo extensions.** Places where the text means something RS274/NGC does not say. Five; the list is closed
-(R1).
+**Declared Curvyo extensions.** Places where the text means something RS274/NGC does not say. Eight (E6 to E8 added
+2026-12-26 for Frage r4q1, canonical version 2); the list is closed (R1).
 - **E1** A header line `(curvyo canonical 1 laser)` or `(curvyo canonical 1 spindle)`: the version of the form (see
   "Versions") and the **job mode**. The mode is a required part of every canonical job, today's wire `JobMode {laser,
   spindle}` carried on: a field of the typed program and this word in the text. The parser never guesses it from the
@@ -317,6 +317,15 @@ The spike wrote the shortest `f64` spelling and `F` and `S` on every block; its 
   - Without E5: a foreign program sends the same blocks as plain `G1 X Y S` in laser mode. Each is its own block and is
     translated one to one with `S` scaled: no merge, and a dark stretch moves at the feed. The burn is the same; the file
     is longer. A reader that ignores the marker, which is a comment, gets exactly this, so E5 degrades safely.
+- **E6 to E8 (canonical 2; Frage r4q1 answered 2026-12-26; job data of a moved machine's job; grammar and refusals in ADR bw87's
+  note of that date, ADR x7wr decisions 9 to 12; S1b-C32 to S1b-C36).** Each stands alone on a comment-only line.
+  - **E6** `(curvyo change_safe_z <z>)`, spindle jobs only: the changer's safe Z, in machine Z, for the change of the `T<n> M6`
+    on the next line that is not blank (not the program's first). The connector checks it against the changer; it never
+    clamps.
+  - **E7** `(curvyo stock_centre <x> <y>)`, spindle jobs only, once, before the first move: the centre of the stock top in
+    work X and Y, read only for a plate on the workpiece without a stored touch point.
+  - **E8** `(curvyo home)`, laser jobs only, once, before the first move: the controller's homing cycle first (not `G28`).
+  - The writer writes `canonical 2` only for a job that holds one of them; version 1 keeps its meaning and refuses them.
 
 **Resume (Proposal after the spike's K4).** Restart works on the dialect text the controller was sent, with today's
 logic. The canonical program only names the blocks. Four things are kept apart:
@@ -690,7 +699,7 @@ thread CPU time, never wall time (CLAUDE.md §5).
   `(curvyo canonical 2 ...)` it is refused with "canonical 2 needs a newer connector"; the mode is a field of the typed
   program.
 - **S1-C9** Given any `(curvyo ...)` comment other than the E1 line, `(curvyo raster N)` and `(curvyo addon <id> <value>)`,
-  then it is refused with its line (R1: the list of extensions is closed); an ordinary comment in parentheses is kept
+  then it is refused with its line (R1: the list of extensions is closed; E6 to E8 of canonical 2 are added by Frage r4q1, S1b-C32 to S1b-C36); an ordinary comment in parentheses is kept
   as a comment.
 - **S1-C10** Given a file using each word of the subset (`G0 G1 G2 G3`, `G4 P`, `G98 G81`, `G98 G83`, `M0`, `M2` and
   `M30`, `M3`/`M4` with `S`, `M5`, `T<n> M6`, `M7 M8 M9`, `M62` to `M65`, `M67`, `M68`, and once per program `G21`,
@@ -1017,16 +1026,14 @@ The UI texts are those of `ux-notes.md`; the rows that follow a Frage default ar
   dialect text from the profile), then Curvyo sends canonical text (format `rs274ngc`) with the job's tool table, and
   its GRBL jobs reach the virtual GRBL as the same bytes as the golden dialect text for the same job (for a laser job where the profile's maximum power equals the virtual GRBL's `$30`, Frage 7c26 A), header lines,
   change descriptions and air choice included (the `3q0n` goldens: S3-C1, S3-C3, S7-C2), with only the lines
-  S1-C1 lists. **Fallback (2026-12-26 **(Proposal)**, built; Frage r4q1 A):** a job that carries what canonical text and the
-  config cannot say goes as dialect text from this Curvyo's copy, exactly as before slice 1b, nothing dropped and nothing
-  shown to the operator: a tool change raised over a fixture (job data, S9-C4), a profile change height or spin-up that is not
-  the default (30 mm or the safe height, 3 s; only a job with more than one tool carries a change, so a one-tool job is
-  canonical whatever they are), a job with more than one tool and a plate on the workpiece at the stock's centre (scenario D;
-  closing round of slice 1b, **accepted behaviour changed, the product owner confirms**), a laser job that homes first, a laser job with reference marks (the canonical program
-  cannot name their blocks). A key the copy's dialect lacks is checked for such a job too (S1b-C24) and a laser job's
-  fallback is not checked with the copy's key. **Narrowed:** the equality with the dialect text, and the Continue entry of
-  S1-C24 (including the drill-continue entry, which S1b-C20 names for the first hole only), hold for the jobs that go canonical; a fallback job has the dialect
-  text's own entry, which is the same as before slice 1b.
+  S1-C1 lists. **No fallback (Frage r4q1, answered 2026-12-26: "That should not exist. If it cannot be expressed canonically we need a fitting
+  extension"; **(Proposal)** for the design, architect C25):** every moved machine's job goes canonical and the connector
+  translates it; no job goes as dialect text from the copy while the connector holds the section of its mode. What
+  canonical text and the config could not say before has its place now: a tool change raised over a fixture (job data, E6),
+  a profile's change height or spin-up (config, S1b-C33), the stock's centre of a plate on the workpiece (job data, E7), a
+  laser job that homes first (job data, E8) and reference marks (the canonical lines name them); S1b-C32 to S1b-C36. A key
+  the copy's dialect lacks is checked for every job (S1b-C24). The equality with the dialect text, and the Continue entry of
+  S1-C24 (including the drill-continue entry, which S1b-C20 names for the first hole only), hold for every job of a moved machine.
 - **S1b-C21** Given a laser machine on a controller that reports `$30` (Frage 7c26 A, 2026-12-23), then the translator
   scales a laser `S` with the controller's `$30` (golden for `$30=1000` and `$30=255`), the config holds no maximum, and
   the output changes where the profile's maximum power and `$30` differ (Export job file from the copy scales with the
@@ -1073,6 +1080,49 @@ The UI texts are those of `ux-notes.md`; the rows that follow a Frage default ar
 - **S1b-C31** Given Send job... with a file whose first line that is not blank and not `%` does not begin with `(curvyo canonical` (a file with an E1 line further
   down included), then it is sent as plain text, format `gcode`, exactly as today (a `(curvyo ...)` word in it is a
   comment to the controller) and every existing Send job... test passes without edits.
+- **S1b-C32** *Raised change (case 1, E6).* Given a moved CNC machine whose changer has written moves and a job with two tools whose
+  second change is raised over a fixture (job data, `3q0n` S9-C4), then Curvyo sends canonical text in which the line
+  `(curvyo change_safe_z <z>)` (machine Z, three decimals at most) stands on the line before that `T<n> M6`, never before the
+  program's first, and the file's E1 line reads `canonical 2`; the job reaches the virtual GRBL as the same bytes as the dialect
+  golden of the same job (`mill-grbl`, `canonical/change_raised.ngc`), the probe's travel grown by the raise as `with_safe_z`
+  does. The connector refuses with the line, in these words, and sends no byte: a machine without a changer with written moves
+  "Line n: a raised change needs a changer with written moves", a z below the changer's safe Z "Line n: change safe Z -20 is
+  below the changer's safe Z (Z -10)", a z above the Z travel's top where it is known "Line n: change safe Z 5 is above the
+  Z travel (Z -60 to 0)"; it never clamps. A job whose changes are not raised carries no E6 and stays `canonical 1`.
+- **S1b-C33** *Change height and spin-up (case 2, config).* Given a profile whose change height is 45 mm and spin-up 7 s, then
+  Move stores both in the connector's spindle section (`change_height_mm` 0.5 to 1 000 mm on a micrometre grid, default 30;
+  `spin_up_s` 0 to 30 s, default 3; each written only when it is not the default, so a stored config without them keeps its
+  bytes and the config format stays 1, unreleased), the pair of `curvyo-cnc-core` carries both without loss (a round trip over
+  the `3q0n` goldens and a profile with 45 mm and 7 s), a job with more than one tool reaches the virtual GRBL as the same bytes
+  as the dialect golden of that profile, and a value outside its range is refused at `SetMachineConfig`
+  ("spindle.change_height_mm: 0.2 is outside 0.5 to 1000", "spindle.spin_up_s: 40 is outside 0 to 30"; the change height is a
+  work Z and is not checked against the travel). The pair of `curvyo-laser-core` does not change. Both rows join the key list of
+  the copy comparison (S1b-C19): a differing page gets the block and the grey-out of Frage ndek A, and a write of either row is
+  no History step (0wpc B).
+- **S1b-C34** *Stock centre (case 3, E7, scenario D).* Given a moved CNC machine whose measure is a plate on the workpiece with no
+  stored touch point and a job with more than one tool, then Curvyo sends `(curvyo stock_centre <x> <y>)` (work X and Y, once,
+  after the header comments and before the first move; `canonical 2`), the job reaches the virtual GRBL as the same bytes as the
+  dialect golden of the same job (`canonical/stock_centre.ngc`), and with a touch point stored the line is absent and the stored
+  point wins (golden `cnc_*_toolchange_d.nc`, equal as before). A hand-written file with a plate on the workpiece and neither
+  the point nor E7 is refused "Line n: a plate on the workpiece needs its touch point in the machine config or the job's
+  stock centre". A job with one tool carries no E7.
+- **S1b-C35** *Home first (case 4, E8).* Given a moved laser machine and a job whose Start is "Home, then machine origin" (a page
+  register, not the config: two pages of one laser may differ), then Curvyo sends `(curvyo home)` (laser only, once, before the
+  first move; `canonical 2`) and the translator writes `$H` where the dialect writer writes it, so the job reaches the virtual
+  GRBL as the same bytes as the dialect golden (`canonical/laser_home.ngc`, `laser-grbl`); Require Home is unchanged. A job with
+  another Start carries no E8.
+- **S1b-C36** *Reference marks (case 5, no new datum) and the shared rules of E6 to E8.* Given a moved laser machine and a job
+  with reference marks, then Curvyo sends canonical text with the marks' map named in canonical lines, and the map the
+  connector returns equals the dialect map of the same job (a test of its own), the bytes equal the dialect golden. For E6
+  to E8 as a group: the writer writes the lowest version that holds the job, so every job without one stays `canonical 1`
+  and every existing golden keeps its bytes; an E6, E7 or E8 line in a `canonical 1` file, E6 or E7 in a laser job, E8 in a
+  spindle job, one given twice, E7 or E8 after the first move, E6 without `T<n> M6` on the next line that is not blank, and
+  a malformed number are each refused by name with their line (the table of ADR bw87's note of 2026-12-26, for example
+  "Line n: (curvyo home) needs canonical 2"); a connector that reads canonical 1 only refuses a version-2 job "Line 1:
+  canonical 2 needs a newer connector" and sends no byte; before that, Send is greyed "This machine needs a newer
+  connector" from the connector's announced canonical versions (`Welcome.formats.canonical`); the wire gains no message, field
+  or error code; and the app's tests of the five cases assert the canonical path, no test keeps a `None` branch of
+  `canonical_of` or `canonical_text`.
 
 ## Accepted behaviour this story changes
 
@@ -1127,7 +1177,7 @@ S12-C11; `cac8` slices 1 to 3.
 - **Refusal words.** A laser job on a controller that reports no `$30` is now "The controller reports no S maximum" (slice 1
   said a bare `NotCanonical`; S1b-C21). A config that breaks a rule is refused at Send with the field path first, for example
   "Not received: spindle.dialect: mill-linuxcnc is not for a GRBL controller" (adrs.md C18). Other new job-time words: "a plate on
-  the workpiece needs its touch point in the machine config" (only for a hand-written canonical file; the app's own multi-tool job without a stored touch point falls back, scenario D), "T2 is in no pocket of the magazine", "spindle.changer.path: ...",
+  the workpiece needs its touch point in the machine config or the job's stock centre" (only for a hand-written canonical file; the app's own multi-tool job without a stored touch point sends E7 instead, scenario D, S1b-C34), "T2 is in no pocket of the magazine", "spindle.changer.path: ...",
   "The air add-on air-pump is not configured on this connector". A canonical job whose text holds a byte outside printable ASCII
   is refused `NotAscii`, without a line ("Not received: ...").
 - **Send greyed** (the app, before anything is sent): "The controller reports no S maximum" for a laser job on a controller that
@@ -1140,25 +1190,25 @@ S12-C11; `cac8` slices 1 to 3.
   connector drives (after "Keep" until the pages are updated); the causes come in one order for CNC and laser (waiting, the `S`
   maximum, the key, the copy): the checks and the text would be the copy's, the machine's would not. An app of a
   release before slice 1b does not read the config and streams the copy's dialect text to a connector that holds one; that
-  older-app case is not covered by the connector and is accepted, a fallback job is sent only while the copy equals the
-  section.
+  older-app case is not covered by the connector and is accepted.
+- **Send greyed, more (Frage r4q1, 2026-12-26).** "This machine needs a newer connector" also for a job that needs canonical 2
+  (E6 to E8) when the connector announces only version 1 (S1b-C36).
 - **Export greyed** "This machine needs a newer Curvyo" for a key the app's crate does not know (S1b-C23); Send stays enabled.
 - **A header or footer line with CR or LF** is refused at `SetMachineConfig` (`InvalidConfig` with the path) and by the reader
   (S1b-C4); a doubtful line otherwise is stored as typed.
 - **A probe distance** is held to 1 to 1 000 mm when a profile is written to the config (Move); a larger or smaller value in the
   profile is stored at the nearest bound, and the distance is on a micrometre grid.
 - **A file whose E1 line names the other mode** is refused `ModeMismatch` before its body is read (S1b-C30).
-- **Send and Export differ** where the config cannot say what the profile does (S1b-C20 fallback, Frage r4q1: the job then
-  goes as before, so no difference arises, scenario D below included), and in one place where it does: a laser `S` where the
-  profile's Max power and `$30` differ (S1b-C21).
-- **Scenario D, a plate on the workpiece (as built).** Move stores the profile's description as it is: the touch point is
-  stored when the profile has one (work X and Y) and absent when the profile means the stock's centre; Move does not refuse the
-  second. The connector checks no position of a plate on the workpiece (a work position, not a machine one). Send of a job
-  with **one tool** is unaffected (it has no change). Send of a job with **more than one tool** and no stored touch point goes
-  as the dialect text of the copy, which writes the stock's centre: the same fallback as a change raised over a fixture
-  (S1b-C20). The closing round of slice 1b built this instead of the refusal "Not received: a plate on the workpiece needs its
-  touch point in the machine config" (architect review should 5; **confirmed by the product owner 2026-12-26**: a multi-tool job with a plate on the workpiece and no stored touch point goes as dialect text from the copy, the Frage r4q1 fallback), so Send and Export agree there
-  too. With a touch point stored, Send and Export agree (golden `cnc_*_toolchange_d.nc`).
+- **Send and Export differ** in one place only: a laser `S` where the profile's Max power and `$30` differ (S1b-C21). The
+  fallback of the first build is gone (Frage r4q1, 2026-12-26: no fallback, extensions E6 to E8, S1b-C32 to S1b-C36), so a
+  moved machine's job always goes canonical and no other difference arises.
+- **Scenario D, a plate on the workpiece (restated 2026-12-26 for Frage r4q1).** Move stores the profile's description as it
+  is: the touch point is stored when the profile has one (work X and Y) and absent when the profile means the stock's centre;
+  Move does not refuse the second. The connector checks no position of a plate on the workpiece (a work position, not a machine
+  one). Send of a job with **one tool** is unaffected (it has no change). Send of a job with **more than one tool** and no
+  stored touch point goes canonical with the stock's centre as job data, `(curvyo stock_centre <x> <y>)` (E7, S1b-C34), so Send
+  and Export agree. With a touch point stored, Send and Export agree too (golden `cnc_*_toolchange_d.nc`). The earlier
+  build's dialect-text fallback is withdrawn.
 
 **Slice 1, added 2026-12-25 (what the built branch changes beyond the rows above; for the PR)**
 - **`3q0n` S10a-C9, wider than the row above:** LinuxCNC now also takes Pause, Resume, Start and Continue job; Home,
@@ -1450,18 +1500,20 @@ must read it).
   "Accepted behaviour this story changes" and in the PR.
 
 **Frage [r4q1] (FALLBACK): A moved machine's job that the connector's config cannot express (a tool change raised over a fixture, a changed change height or spin-up, a laser job that homes first or has reference marks, a multi-tool job with a plate on the workpiece and no stored touch point (scenario D)).** (2026-12-26)
-- A. It is sent as before, as finished dialect text from this Curvyo's copy; nothing tells the operator (built).
+- A. It is sent as before, as finished dialect text from this Curvyo's copy; nothing tells the operator (built first).
 - B. Send is refused with the cause named.
 - C. It is sent canonical and the part the config cannot say is dropped.
-- Recommendation and default: **A** (2026-12-26). It is the only choice that changes no byte a maker has sent and drops nothing;
-  the cost is that such a job is not translated with the connector's config, so a header line edited at the connector does
-  not reach it until the copy is updated (S1b-C20 fallback).
+- Recommendation and default was **A**. **Answered 2026-12-26, in the customer's words (translated): "That should not exist. If it
+  cannot be expressed canonically we need a fitting extension."** So none of A to C: no fallback. What canonical text and the
+  config cannot say gets an extension (E6 to E8 and two config fields, S1b-C32 to S1b-C36; architect C25, ADR x7wr decisions 9
+  to 12, ADR bw87's note of 2026-12-26). S1b-C20's fallback is gone, scenario D sends E7, and the cost is canonical version 2:
+  an older connector refuses such a job by name and the app greys Send beforehand.
 
 **Frage [ndek] (COPYDIFF): Send to machine while this page's copy differs from the connector's setup (after "Keep the connector's" and before "Update n pages", or while the block of S1b-C19 stands).** (2026-12-26)
 - A. Send is greyed until the page is updated, with the cause named (built).
 - B. Send goes out canonical and the checks (change route, safe Z, fixtures) run on the connector's setup.
 - C. Send goes out with the connector's setup while the checks ran on the page's copy (the first build).
-- Recommendation and default: **A** (2026-12-26). The checks and the text then always come from one setup. A narrows S1b-C13's
+- Recommendation and default: **A** (2026-12-26). **Answered 2026-12-26: A (as built).** The checks and the text then always come from one setup. A narrows S1b-C13's
   sentence "Send uses the connector's config: the connector wins" and is listed under "Accepted behaviour this story changes"
   (Send was enabled).
 

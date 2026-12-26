@@ -567,7 +567,7 @@ fn s1b_c10_a_plate_on_the_workpiece_needs_its_touch_point_in_the_config() {
     assert_eq!(line, 15, "the line of T2 M6");
     assert_eq!(
         text,
-        "Line 15: a plate on the workpiece needs its touch point in the machine config"
+        "Line 15: a plate on the workpiece needs its touch point in the machine config or the job's stock centre"
     );
     let mut m = mill(Some(described(on_stock(Some(
         WorkXy::new(100.0, 75.0).unwrap(),

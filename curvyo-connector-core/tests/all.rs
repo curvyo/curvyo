@@ -232,3 +232,7 @@ mod acceptance_bkdk_s1b_4_tester;
 
 #[path = "acceptance_bkdk_s1b_5_tester.rs"]
 mod acceptance_bkdk_s1b_5_tester;
+#[path = "acceptance_bkdk_s1b_6_tester.rs"]
+mod acceptance_bkdk_s1b_6_tester;
+#[path = "acceptance_bkdk_s1b_r3_tester.rs"]
+mod acceptance_bkdk_s1b_r3_tester;

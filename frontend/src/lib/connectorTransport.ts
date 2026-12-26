@@ -300,6 +300,7 @@ export function createCloudTransport(profileId: string, channel: CloudChannel, d
       role: opened.role,
       clientName: opened.clientName,
       ownerLabel: opened.ownerLabel,
+      canonical: opened.formats?.canonical ?? null,
     } as TestAnswer;
   };
 

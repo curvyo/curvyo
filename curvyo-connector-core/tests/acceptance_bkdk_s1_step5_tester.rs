@@ -190,10 +190,11 @@ fn s1_c21_text_without_mode_line_is_refused_at_line_one_and_never_guessed() {
 }
 
 #[test]
-fn s1_c21_canonical_2_needs_a_newer_connector() {
+fn s1_c21_canonical_3_needs_a_newer_connector() {
+    // canonical 2 is read since E6 to E8 (Frage r4q1, S1b-C36)
     let ngc = canonical_hello().replacen(
         "(curvyo canonical 1 spindle)",
-        "(curvyo canonical 2 spindle)",
+        "(curvyo canonical 3 spindle)",
         1,
     );
     let mut m = connected(Dialect::Gcode, Some(JobMode::Spindle));
@@ -204,7 +205,7 @@ fn s1_c21_canonical_2_needs_a_newer_connector() {
         detail
             .unwrap()
             .2
-            .contains("canonical 2 needs a newer connector")
+            .contains("canonical 3 needs a newer connector")
     );
     assert!(m.held_job().is_none());
 }

@@ -43,6 +43,8 @@ mod canonical_budget;
 mod canonical_map_bkdk;
 #[path = "canonical_one_tool_bkdk.rs"]
 mod canonical_one_tool_bkdk;
+#[path = "change_height_r4q1.rs"]
+mod change_height_r4q1;
 #[path = "changer_3q0n_s9.rs"]
 mod changer_3q0n_s9;
 #[path = "formats_edge_bkdk.rs"]
@@ -87,6 +89,8 @@ mod slice5_goldens;
 mod slice6_goldens;
 #[path = "slice7_goldens.rs"]
 mod slice7_goldens;
+#[path = "stock_point_wins_r4q1.rs"]
+mod stock_point_wins_r4q1;
 #[path = "t049_goldens.rs"]
 mod t049_goldens;
 #[path = "tool_change_3q0n_s7.rs"]

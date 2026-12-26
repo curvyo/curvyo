@@ -5,7 +5,7 @@ use machine_formats_core::gcode::canonical::{
     self as canonical, Facts, Family, Instruction, Reader, Refusal, Setup, ToolEntry, ToolNo,
     default_key, parse, write_dialect,
 };
-use machine_formats_core::gcode::{AirChoice, MachineConfig};
+use machine_formats_core::gcode::{AirChoice, Coord, MachineConfig};
 
 use super::blocks::{BLOCKS_FORMAT, Blocks};
 use crate::job_send::canonical_lead;
@@ -221,7 +221,7 @@ fn change_lines(parsed: &canonical::Parsed) -> Vec<u32> {
         .body
         .iter()
         .zip(&parsed.lines)
-        .filter(|(instruction, _)| matches!(instruction, Instruction::ToolChange(_)))
+        .filter(|(instruction, _)| matches!(instruction, Instruction::ToolChange { .. }))
         .map(|(_, &line)| line)
         .collect()
 }
@@ -301,6 +301,12 @@ fn mode_first(
     }
 }
 
+/// The Z travel the controller reported, as coordinates; none when it is not known or not finite.
+fn z_travel(travel: &TravelBox) -> Option<[Coord; 2]> {
+    let [low, high] = travel.z?;
+    Some([Coord::new(low)?, Coord::new(high)?])
+}
+
 /// [`canonize`] with the stored config and the job's tool table: the key is the section's of the
 /// job's mode (the kind's default where the config holds none), and the section's lines,
 /// description or changer, probe fields and air choice are written (`specs/bkdk` S1b-C9 to
@@ -341,6 +347,7 @@ pub fn canonize(
     let setup = Setup {
         config,
         tools: &tools,
+        z_travel: held.travel.and_then(z_travel),
     };
     let translated = write_dialect(&parsed, key, &formats, &setup).map_err(|r| Refused::of(&r))?;
     let changes = change_lines(&parsed);

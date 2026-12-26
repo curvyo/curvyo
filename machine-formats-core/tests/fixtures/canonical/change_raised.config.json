@@ -1,0 +1,54 @@
+{
+  "format": 1,
+  "spindle": {
+    "dialect": "mill-grbl",
+    "probe": {
+      "on": true,
+      "plate_mm": 12.5,
+      "feed_mm_min": 60.0,
+      "distance_mm": 30.0
+    },
+    "changer": {
+      "path": "written",
+      "pockets": [
+        {
+          "tool": 1,
+          "at_mm": [
+            -100.0,
+            -20.0
+          ],
+          "pick_z_mm": -30.0
+        },
+        {
+          "tool": 2,
+          "at_mm": [
+            -120.0,
+            -20.0
+          ],
+          "pick_z_mm": -30.0
+        }
+      ],
+      "drawbar": {
+        "word": "M8",
+        "dwell_s": 0.5
+      },
+      "sensor": {
+        "at_mm": [
+          -30.0,
+          -40.0
+        ],
+        "top_z_mm": -45.0
+      },
+      "safe_z_mm": -5.0,
+      "spin_down_s": 3.0,
+      "probe_feed_mm_min": 50.0,
+      "max_probe_travel_mm": 40.0,
+      "route_mm": [
+        [
+          -60.0,
+          -20.0
+        ]
+      ]
+    }
+  }
+}

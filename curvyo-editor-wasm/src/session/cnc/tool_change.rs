@@ -27,7 +27,7 @@ pub(in crate::session) struct ChangeWritten {
 }
 
 /// The stock's top in work coordinates, for scenario D.
-fn stock_top(page: &CncPage) -> Option<StockTop> {
+pub(super) fn stock_top(page: &CncPage) -> Option<StockTop> {
     let stock = page.stock.as_deref()?;
     let (min, max) = stock.region.bounds();
     Some(StockTop {

@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "spindle": {
+    "dialect": "mill-grbl",
+    "change": {
+      "safe_z_mm": -5.0,
+      "change_at_mm": [
+        -20.0,
+        -30.0
+      ],
+      "spin_down_s": 3.0,
+      "measure": {
+        "plate_on_stock": {
+          "thickness_mm": 10.0
+        }
+      },
+      "probe_feed_mm_min": 50.0,
+      "max_probe_travel_mm": 40.0,
+      "route_mm": [
+        [
+          -20.0,
+          -60.0
+        ]
+      ]
+    },
+    "probe": {
+      "on": true,
+      "plate_mm": 12.5,
+      "feed_mm_min": 60.0,
+      "distance_mm": 30.0
+    }
+  }
+}

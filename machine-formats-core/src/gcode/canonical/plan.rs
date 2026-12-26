@@ -3,8 +3,10 @@
 //!
 //! The step order is the one `curvyo-cnc-core`'s `change_sequence` and `changer_sequence` give
 //! the app's Export. These are two copies: the round-trip test of `curvyo-cnc-core` compares the
-//! bytes they write (S1b-C20) and skips a job the connector cannot know the numbers of (see
-//! `tests/support/round_trip.rs`), so a change to one needs the other by hand (a debt, plan.md).
+//! bytes they write for every job (S1b-C20, S1b-C32 to S1b-C34; see `tests/support/round_trip.rs`),
+//! so a change to one needs the other by hand (a debt, plan.md).
+
+use std::collections::BTreeMap;
 
 use crate::gcode::{
     Block, ChangeDescription, ChangePlan, Changer, ChangerPath, Coord, Dialect, DrawbarWord,
@@ -32,6 +34,16 @@ fn probe(travel: Coord, feed: ProbeFeedMmMin) -> Option<Step> {
     })
 }
 
+/// What the job says of its changes besides its tools: the raised safe Z of some changes (E6, by
+/// run index, machine Z in mm) and the stock's centre (E7, work X and Y in mm).
+#[derive(Debug, Clone, Default)]
+pub(super) struct JobFacts {
+    /// Keyed by run index (the first tool run is 0, so the change into run `i` is `i`), not by
+    /// `JobData.raises`' change index.
+    pub raised: BTreeMap<usize, Coord>,
+    pub stock_centre: Option<[Coord; 2]>,
+}
+
 /// The plan of `section` for a job of `runs` written in `dialect`: the changer's, else the
 /// description's (only when there is no changer), else none (the dialect's own change).
 ///
@@ -42,6 +54,7 @@ pub(super) fn plan(
     section: &SpindleSection,
     dialect: Dialect,
     runs: &[ToolRun],
+    facts: &JobFacts,
 ) -> Result<Option<ChangePlan>, PlanError> {
     if let Some(changer) = &section.changer {
         match changer.path {
@@ -57,14 +70,16 @@ pub(super) fn plan(
                     text: "the changer's written moves are for GRBL and grblHAL only".to_owned(),
                 });
             }
-            ChangerPath::Written => return changer_plan(changer, runs).map(Some),
+            ChangerPath::Written => return changer_plan(changer, runs, &facts.raised).map(Some),
             // the controller runs `T<n> M6` itself: a description is not written whenever a
             // changer exists, as in the app's Export
             ChangerPath::ControllerMacro => return Ok(None),
         }
     }
     match &section.change {
-        Some(change) if dialect.uses_change_setup() => described_plan(change, runs).map(Some),
+        Some(change) if dialect.uses_change_setup() => {
+            described_plan(change, runs, facts.stock_centre).map(Some)
+        }
         _ => Ok(None),
     }
 }
@@ -74,7 +89,7 @@ fn described_block(
     change: &ChangeDescription,
     run: &ToolRun,
     old_tool: Option<usize>,
-    reference: bool,
+    (reference, stock_centre): (bool, Option<[Coord; 2]>),
 ) -> Result<Block, PlanError> {
     let safe = change.safe_z_mm.get();
     let mut steps = Vec::new();
@@ -87,14 +102,18 @@ fn described_block(
                 steps.push(xy(*at_mm));
             }
             Measure::PlateOnStock { at_mm, .. } => {
-                // the stock's centre is job data the connector never gets; a guessed touch point
+                // a stored touch point wins; else the job's stock centre (E7); a guessed point
                 // would put the probe over nothing
-                let at = at_mm.ok_or_else(|| PlanError {
-                    run: Some(0),
-                    text: "a plate on the workpiece needs its touch point in the machine config"
-                        .to_owned(),
-                })?;
-                steps.push(Step::WorkXy(at.x.get(), at.y.get()));
+                let at = at_mm
+                    .map(|at| [at.x, at.y])
+                    .or(stock_centre)
+                    .ok_or_else(|| PlanError {
+                        run: Some(0),
+                        text: "a plate on the workpiece needs its touch point in the machine \
+                               config or the job's stock centre"
+                            .to_owned(),
+                    })?;
+                steps.push(Step::WorkXy(at[0].get(), at[1].get()));
             }
         }
         Ok(())
@@ -159,22 +178,29 @@ fn block(run: &ToolRun, old_tool: Option<usize>, reference: bool, steps: Vec<Ste
 }
 
 /// A reference run for a sensor, then a block per change.
-fn described_plan(change: &ChangeDescription, runs: &[ToolRun]) -> Result<ChangePlan, PlanError> {
+fn described_plan(
+    change: &ChangeDescription,
+    runs: &[ToolRun],
+    stock_centre: Option<[Coord; 2]>,
+) -> Result<ChangePlan, PlanError> {
     let reference = match (&change.measure, runs.first()) {
-        (Measure::Sensor { .. }, Some(first)) => Some(described_block(change, first, None, true)?),
+        (Measure::Sensor { .. }, Some(first)) => {
+            Some(described_block(change, first, None, (true, stock_centre))?)
+        }
         _ => None,
     };
-    let changes = runs
-        .iter()
-        .enumerate()
-        .skip(1)
-        .map(|(i, run)| {
-            described_block(change, run, Some(runs[i - 1].number), false).map_err(|mut e| {
-                e.run = Some(i);
-                e
+    let changes =
+        runs.iter()
+            .enumerate()
+            .skip(1)
+            .map(|(i, run)| {
+                described_block(change, run, Some(runs[i - 1].number), (false, stock_centre))
+                    .map_err(|mut e| {
+                        e.run = Some(i);
+                        e
+                    })
             })
-        })
-        .collect::<Result<_, _>>()?;
+            .collect::<Result<_, _>>()?;
     Ok(ChangePlan { reference, changes })
 }
 
@@ -185,7 +211,11 @@ fn pocket_of(changer: &Changer, number: usize) -> Option<&Pocket> {
 }
 
 /// The changer's plan: the sensor's reference run, then a block per change through the magazine.
-fn changer_plan(changer: &Changer, runs: &[ToolRun]) -> Result<ChangePlan, PlanError> {
+fn changer_plan(
+    changer: &Changer,
+    runs: &[ToolRun],
+    raised: &BTreeMap<usize, Coord>,
+) -> Result<ChangePlan, PlanError> {
     if let Some((i, run)) = runs
         .iter()
         .enumerate()
@@ -210,18 +240,39 @@ fn changer_plan(changer: &Changer, runs: &[ToolRun]) -> Result<ChangePlan, PlanE
     };
     let reference = runs
         .first()
-        .map(|first| described_block(&sensor, first, None, true))
+        .map(|first| described_block(&sensor, first, None, (true, None)))
         .transpose()?;
     let per_change = runs
         .iter()
         .enumerate()
         .skip(1)
-        .map(|(i, run)| changer_block(changer, &runs[i - 1], run))
+        .map(|(i, run)| match raised.get(&i) {
+            Some(&z) => changer_block(&raise(changer, z), &runs[i - 1], run),
+            None => changer_block(changer, &runs[i - 1], run),
+        })
         .collect();
     Ok(ChangePlan {
         reference,
         changes: per_change,
     })
+}
+
+/// The changer with its safe Z raised to `z` for one change; the probe may go as far further down,
+/// so it still reaches the sensor (the app's `ChangerSetup::with_safe_z`). A `z` that is not higher
+/// changes nothing.
+fn raise(changer: &Changer, z: Coord) -> Changer {
+    let by = z.get() - changer.safe_z_mm.get();
+    let (safe, Some(travel)) = (z, Coord::new(changer.max_probe_travel_mm.get() + by)) else {
+        return changer.clone();
+    };
+    if by <= 0.0 {
+        return changer.clone();
+    }
+    Changer {
+        safe_z_mm: safe,
+        max_probe_travel_mm: travel,
+        ..changer.clone()
+    }
 }
 
 /// The steps of the change from `old`'s tool (back to its pocket) to `run`'s (picked, then

@@ -64,7 +64,8 @@ fn assert_same_passes(ops: &[JobOperation], format: OutputFormat) -> usize {
     let rpm = ops[0].tool.rpm;
     let dialect = pass_starts(&job.moves, &move_lines(&job, &header, format, rpm));
 
-    let (built, starts) = canonical_job_mapped(&job, &header, rpm);
+    let (built, starts) =
+        canonical_job_mapped(&job, &header, rpm, &curvyo_cnc_core::JobData::default());
     assert_eq!(starts.len(), job.moves.len(), "one block per move");
     let written = canonical::write(&built.program);
     let blocks: Vec<usize> = starts.iter().map(|&k| written.lines[k] as usize).collect();

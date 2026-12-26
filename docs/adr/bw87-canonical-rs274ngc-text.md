@@ -197,3 +197,51 @@ Options for numbering the blocks on the wire:
   could damage a machine.
 - `G53`, `G28` and `G30` are refused in programs. A machine move in machine coordinates is written
   only by the change strategy, from the machine config.
+
+## Note, 2026-12-26: canonical 2, extensions E6 to E8 (Frage r4q1; ADR x7wr decision 10)
+
+Frage r4q1 was answered "no fallback, extensions" (customer, 2026-12-26). Three job data that a moved machine's job
+carried only in dialect text get an extension each. Where each datum lives, and why it is the job's and not the
+config's, is ADR x7wr decisions 9 to 11. Everything here is **(Proposal)**.
+
+- **Version.** The `<v>` of E1 becomes 2 for these three extensions (decision 7). No meaning of version 1 changes.
+  - The writer writes the lowest version that holds the program: `canonical 1` unless one of E6 to E8 is in it, so every
+    existing golden keeps its bytes.
+  - `VERSION` is 2, and the connector's `CANONICAL_VERSIONS` is `[1, 2]`.
+  - A reader of version 1 refuses a version-2 file with decision 2's words, by name, and drops nothing.
+  - An E6 to E8 line in a `canonical 1` file is refused, so version 1 stays as published.
+- **Form.** Each extension stands alone on a comment-only line, as E5 and the add-on marker do. Numbers follow decision
+  5: mm with at most three decimals, rounded once to the micrometre grid on the way in.
+- **Place of E7 and E8.** The writer puts them after the header comments, directly before the first word line, because
+  an extension line ends the header: the title (`program.header`) and a laser job's notes stay what they are today. A
+  comment a foreign file puts after them is a body comment.
+- **E6 `(curvyo change_safe_z <z>)`**, spindle jobs only. It is the changer's safe Z, in machine Z, for the change of
+  the `T<n> M6` on the next line that is not blank. That `T<n> M6` is not the program's first.
+  - The extension's line names no block. The change keeps its `T<n> M6` line, so 3vpj's `changes`, the line map and
+    the guide do not change.
+  - The changer is raised for that change as ADR x7wr decision 10 says: the safe Z becomes z and the probe's travel
+    grows by as much.
+  - Typed: `Instruction::ToolChange { tool: ToolNo, safe_z: Option<Length> }`.
+- **E7 `(curvyo stock_centre <x> <y>)`**, spindle jobs only, once, before the first motion block. It gives the centre
+  of the stock top in work X and Y. Typed: `Program.stock_centre: Option<[Length; 2]>`.
+- **E8 `(curvyo home)`**, laser jobs only, once, before the first motion block. It means the controller's homing cycle
+  first. It is not `G28`, which stays refused. Typed: `Program.home_first: bool`.
+- **Parse refusals** (`NotCanonical`, decision 9's form):
+
+  | Case | Text |
+  |---|---|
+  | E6, E7 or E8 in a `canonical 1` file | "Line n: (curvyo home) needs canonical 2" |
+  | E6 or E7 in a laser job, E8 in a spindle job | "Line n: (curvyo home) is not taken in a spindle job" |
+  | E7 or E8 given twice | "Line n: (curvyo home) is given twice" |
+  | E7 or E8 after the first motion block | "Line n: (curvyo home) after the first move is not taken in a canonical job" |
+  | E6 whose next line that is not blank holds no `T<n> M6` | "Line n: (curvyo change_safe_z) needs T<n> M6 on the next line" |
+  | E6 before the program's first `T<n> M6` | "Line n: (curvyo change_safe_z) before the first tool is not taken" |
+  | E6 or E7 with a missing or extra number, or a number that is not one; E8 with a number | "Line n: (curvyo home 1) is not a canonical extension" (R1) |
+
+  The translation's refusals of E6 and E7 against the config are in ADR x7wr decision 10 and the feature's C18.
+- **Goldens** (decision 8). Each is equal to the dialect golden of the same job that the app writes today:
+  - `canonical/change_raised.ngc`: two changes, the second raised, a changer with written moves, on `mill-grbl` (the
+    virtual GRBL's key);
+  - `canonical/stock_centre.ngc`: scenario D without a stored touch point, two tools;
+  - `canonical/laser_home.ngc`, on `laser-grbl`;
+  - one `refuse/` golden per row of the table above.

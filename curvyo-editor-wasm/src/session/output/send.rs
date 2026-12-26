@@ -12,6 +12,8 @@ use super::send_shape::{SendMode, SendShape, shape_cause};
 use crate::session::machines::Mode;
 use curvyo_connector_core::Dialect;
 
+mod canonical;
+
 /// The cause of a page whose dialect a `LinuxCNC` connector does not take (UX 1.3).
 const LINUXCNC_CAUSE: &str = "This connector drives a LinuxCNC machine";
 /// The cause of a connector whose controller takes no job (a `LinuxCNC` host without the adapter:
@@ -23,11 +25,6 @@ const KEY_NOT_TAKEN: &str = "This connector's controller does not take this dial
 /// How the frontend spells "present and empty" in [`Session::set_send_dialect_keys`] and "reported
 /// none" in [`Session::set_send_s_max`].
 const NO_JOBS: &str = "none";
-/// The cause of a stored dialect key the controller does not list and this app does not know
-/// (S1b-C23); the connector's own refusal of it is the backstop.
-const NEEDS_NEWER_CONNECTOR: &str = "This machine needs a newer connector";
-/// The cause of a laser job on a controller that reports no `S` maximum (S1b-C21).
-const NO_S_MAX: &str = "The controller reports no S maximum";
 
 /// The Send button of the output group, present only for a profile that names a connector (S1).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -100,6 +97,9 @@ pub(super) struct SendState {
     no_jobs: bool,
     /// The controller reported settings and no `S` maximum among them (`$30`).
     no_s_max: bool,
+    /// The canonical versions the connector reads (`Welcome.formats.canonical`); empty while
+    /// unknown or when a connector names none.
+    canonical: Vec<u32>,
     /// What the page's connector announced of its add-ons (`specs/qg91-machine-heads` H15).
     pub(super) addons: super::addon_send::ConnectorAddons,
     /// The profiles bound to an enrolled connector, by id, with their machine room
@@ -178,44 +178,13 @@ impl Session {
         self.output.send.no_s_max = s_max.trim() == NO_JOBS;
     }
 
-    /// Why a canonical job of the machine `id` and `mode` cannot go to the page's connector: the
-    /// key its stored section names is not among the keys the controller takes, and for a key
-    /// this app does not know either, "This machine needs a newer connector" (S1b-C23). `None`
-    /// while the keys are unknown.
-    pub(in crate::session) fn canonical_key_cause(
-        &self,
-        id: &str,
-        mode: super::super::machines::Mode,
-    ) -> Option<&'static str> {
-        let key = self.config_section_key(id, mode)?;
-        let keys = &self.output.send.keys;
-        if keys.is_empty() || keys.contains(&key) {
-            return None;
-        }
-        if self.config_section_known(id, mode) {
-            self.send_key_cause(&key)
-        } else {
-            Some(NEEDS_NEWER_CONNECTOR)
-        }
-    }
-
-    /// Why a laser page whose machine is moved cannot send: the controller reports no `S`
-    /// maximum (S1b-C21), or its key is not taken (S1b-C23). `None` for a machine that is not
-    /// moved, which is sent dialect text as before.
-    pub(in crate::session) fn laser_canonical_cause(&self, id: &str) -> Option<&'static str> {
-        use super::super::machines::Mode;
-        // One order in every family (ux-notes 2.1): waiting, the S maximum, the key, the copy.
-        if let Some(cause) = self.config_wait_cause(id) {
-            return Some(cause);
-        }
-        if !self.config_sends_canonical(id, Mode::Laser) {
-            return None;
-        }
-        if self.output.send.no_s_max {
-            return Some(NO_S_MAX);
-        }
-        self.canonical_key_cause(id, Mode::Laser)
-            .or_else(|| self.laser_config_copy_cause(id))
+    /// The canonical versions the page connector reads (`Welcome.formats.canonical`, S1b-C36), set
+    /// by the frontend from its link store: the versions joined by commas, `""` while unknown.
+    pub fn set_send_canonical(&mut self, versions: &str) {
+        self.output.send.canonical = versions
+            .split(',')
+            .filter_map(|v| v.trim().parse().ok())
+            .collect();
     }
 
     /// Why a page whose job is written in the dialect `key` cannot send to the page's connector:
@@ -379,31 +348,33 @@ impl Session {
         state.next = state.next.wrapping_add(1);
         state.pending = Some((token, effects));
         let air = super::addon_send::send_air(&job.input.machine.values, &self.output.send.addons);
-        let written =
-            curvyo_laser_core::job::write_with_marks(format, &job.built.job, air.as_ref());
         // S1b-C20: a machine whose connector holds the laser section is sent canonical text, which
-        // the connector translates with its config; a job the text cannot say as the config does
-        // (it homes first, or it has reference marks whose map cannot name blocks) is sent as
-        // dialect text from the copy, as before **(Proposal)**.
-        let canonical = (written.marks.is_none()
-            && self.config_sends_canonical(&profile_id, Mode::Laser))
-        .then(|| curvyo_laser_core::job::canonical_text(&job.built.job, air.as_ref()))
-        .flatten();
+        // the connector translates with its config; a job that homes first carries E8 and a job
+        // with reference marks names them in the lines of the text (S1b-C35, S1b-C36). Any other
+        // machine is sent the dialect text of its copy, as before.
+        let (bytes, shape, marks) = if self.config_sends_canonical(&profile_id, Mode::Laser) {
+            let canonical = curvyo_laser_core::job::canonical_job(&job.built.job, air.as_ref());
+            (
+                canonical.text.into_bytes(),
+                SendShape::LASER.canonical(),
+                canonical.marks.map(|m| (m.centres, m.lines)),
+            )
+        } else {
+            let written =
+                curvyo_laser_core::job::write_with_marks(format, &job.built.job, air.as_ref());
+            (
+                written.bytes,
+                SendShape::LASER,
+                written.marks.map(|m| (m.centres, m.lines)),
+            )
+        };
         // The marks' lines and centres in the bytes sent: the connector takes them as the job's
         // reference points after the first Start (`specs/x0k2-continue-job` criterion 38).
-        let map = written.marks.map(|marks| curvyo_connector_core::JobMap {
+        let map = marks.map(|(centres, lines)| curvyo_connector_core::JobMap {
             operations: Vec::new(),
-            references: Some(
-                marks
-                    .centres
-                    .map(|c| c.map(curvyo_connector_core::Millimetres)),
-            ),
-            marks: Some(marks.lines),
+            references: Some(centres.map(|c| c.map(curvyo_connector_core::Millimetres))),
+            marks: Some(lines),
         });
-        let (bytes, shape) = match canonical {
-            Some(text) => (text.into_bytes(), SendShape::LASER.canonical()),
-            None => (written.bytes, SendShape::LASER),
-        };
         Some(SentJobFile {
             bytes,
             name: job.input.name.clone(),

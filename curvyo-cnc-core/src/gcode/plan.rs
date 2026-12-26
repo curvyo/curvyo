@@ -153,8 +153,9 @@ fn changer_block(
         steps: Vec::new(),
     };
     // The writer's own limit: a raise above the Z travel's top is written at the top.
-    let raised = raised.and_then(|z| MachineZ::new(z.get().min(z_top)));
-    let local = raised.map(|z| base.with_safe_z(z));
+    let local = raised
+        .and_then(|z| base.raised_safe_z(z, MachineZ::new(z_top)?))
+        .map(|z| base.with_safe_z(z));
     let changer = local.as_ref().unwrap_or(base);
     let pocket = |r: &crate::tool_runs::ToolRun| changer.pocket_of(u32::try_from(r.number).ok()?);
     let (Some((_, from)), Some((_, to))) = (pocket(old), pocket(run)) else {

@@ -8,10 +8,12 @@
 #[path = "cpu_time/mod.rs"]
 mod cpu_time;
 
+#[path = "support/canonical_context.rs"]
+mod canonical_context;
+
+use canonical_context::canonical_context;
 use cpu_time::cpu_time_of;
-use curvyo_laser_core::job::{
-    PlanCache, build_job, canonical_context, canonical_program, write, write_canonical,
-};
+use curvyo_laser_core::job::{PlanCache, build_job, canonical_program, write, write_canonical};
 use curvyo_laser_core::settings::Dither;
 use machine_formats_core::gcode::canonical;
 

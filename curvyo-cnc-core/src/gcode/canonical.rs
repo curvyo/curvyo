@@ -3,9 +3,16 @@
 //! by the crate's writers.
 
 use machine_formats_core::gcode::canonical::{self as c, Unsupported};
+
+/// What a canonical job carries beyond its moves (E6, E7).
+pub use c::JobData;
 use machine_formats_core::gcode::{self as fm, ChangePlan, JobTool};
 
+use std::collections::BTreeMap;
+
 use super::{GcodeHeader, OutputFormat, PassStart, Prepared, SetupWrite, pass_starts};
+use crate::change_setup::{ChangeSetup, MachineZ, Measure, StockTop};
+use crate::changer_setup::{ChangerPath, ChangerSetup};
 use crate::job_moves::CncJob;
 use crate::units::Rpm;
 
@@ -19,7 +26,68 @@ pub struct CanonicalJob {
     pub tools: Vec<(usize, JobTool)>,
 }
 
-/// The canonical program of `job` with the spindle at `rpm` at the start and, for each move of `job`, the index in the program's body of the
+/// How the page changes tools, as the job's Export reads it: the changer, else the description.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ChangeSource<'a> {
+    /// The page's changer.
+    pub changer: Option<&'a ChangerSetup>,
+    /// The page's description (written only when there is no changer).
+    pub setup: Option<&'a ChangeSetup>,
+    /// The stock's top on the page, scenario D's source of the touch point.
+    pub stock: Option<&'a StockTop>,
+}
+
+/// The job data Export writes into the lines of the changes (E6, E7) and a canonical job must say
+/// in its text, because the connector's config does not hold them (`specs/bkdk` S1b-C32, S1b-C34):
+/// - a change raised over a fixture (`raised`, by the change's index, held to the Z travel's top
+///   `z_top` as the writer holds it) where the changer writes moves and the raise lifts its safe Z;
+/// - the centre of the stock for a plate on the workpiece with no stored touch point, where the
+///   job changes tools and the description is what Export writes.
+#[must_use]
+pub fn canonical_data(
+    job: &CncJob,
+    source: ChangeSource<'_>,
+    format: OutputFormat,
+    (raised, z_top): (&BTreeMap<usize, MachineZ>, MachineZ),
+) -> JobData {
+    let um = |mm: f64| -> i64 {
+        // invariant: machine coordinates in µm are far below 2^53
+        #[allow(clippy::cast_possible_truncation)]
+        let v = (mm * 1000.0).round() as i64;
+        v
+    };
+    let mut data = JobData::default();
+    if !format.uses_change_setup() || job.runs.len() < 2 {
+        return data;
+    }
+    match (source.changer, source.setup) {
+        (Some(changer), _) => {
+            if changer.path != ChangerPath::Written {
+                return data;
+            }
+            for (&change, z) in raised {
+                if change + 1 >= job.runs.len() {
+                    continue;
+                }
+                if let Some(z) = changer.raised_safe_z(*z, z_top) {
+                    data.raises.insert(change, c::Length(um(z.get())));
+                }
+            }
+        }
+        (None, Some(setup)) => {
+            if let (Measure::OnStock { at: None, .. }, Some(stock)) = (&setup.measure, source.stock)
+            {
+                let centre = stock.centre();
+                data.stock_centre = Some([c::Length(um(centre.x())), c::Length(um(centre.y()))]);
+            }
+        }
+        (None, None) => {}
+    }
+    data
+}
+
+/// The canonical program of `job` with the spindle at `rpm` at the start, `data` its raised changes and
+/// the stock's centre (E6, E7) and, for each move of `job`, the index in the program's body of the
 /// instruction the move starts as (`machine_formats_core::gcode::canonical::from_spindle_job_mapped`):
 /// the block a pass of the job's map names (`SubmitJobMap`, `specs/bkdk` S1-C23, S1b-C20).
 #[must_use]
@@ -27,10 +95,11 @@ pub fn canonical_job_mapped(
     job: &CncJob,
     header: &GcodeHeader<'_>,
     rpm: Rpm,
+    data: &JobData,
 ) -> (CanonicalJob, Vec<usize>) {
     let prepared = Prepared::new(job, header);
     let (program, starts) =
-        c::from_spindle_job_mapped(&prepared.program, &prepared.title, prepared.safe, rpm);
+        c::from_spindle_job_mapped(&prepared.program, &prepared.title, prepared.safe, rpm, data);
     let mut tools: Vec<(usize, JobTool)> = Vec::new();
     for run in &prepared.program.runs {
         if !tools.iter().any(|(n, _)| *n == run.number) {

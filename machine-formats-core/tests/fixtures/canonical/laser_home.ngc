@@ -1,0 +1,10 @@
+(curvyo canonical 2 laser)
+(laser_home: home first)
+(curvyo home)
+G21 G90 G17 G94
+M4 S0
+G0 X5 Y5
+G1 X20 Y5 F6000 S500
+M5
+G0 X0 Y0
+M2

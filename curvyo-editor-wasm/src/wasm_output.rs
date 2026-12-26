@@ -353,6 +353,12 @@ impl WasmSession {
         self.session.set_send_dialect_keys(keys);
     }
 
+    /// The canonical versions the page connector reads, joined by commas
+    /// (`Welcome.formats.canonical`, `specs/bkdk` S1b-C36); `""` while unknown.
+    pub fn set_send_canonical(&mut self, versions: &str) {
+        self.session.set_send_canonical(versions);
+    }
+
     /// Whether the page connector's controller reported settings without an `S` maximum:
     /// `"none"` for that, anything else for not (`specs/bkdk` S1b-C21).
     pub fn set_send_s_max(&mut self, s_max: &str) {

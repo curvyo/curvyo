@@ -115,6 +115,11 @@ fn profiles() -> Vec<CncValues> {
                 v.change.plate = PlateMm::new(12.5).unwrap();
                 v.change.probe_feed = ProbeFeedMmMin::new(75.0).unwrap();
                 v.change.probe_distance = Length::from_mm(30.0);
+                // not the defaults (30 mm, 3 s), so the pair is lossless for them too (S1b-C33)
+                if (n + s + c) % 4 == 1 {
+                    v.change.change_height = Length::from_mm(45.0);
+                    v.change.spin_up = curvyo_cnc_core::SpinUpS::new(7.0).unwrap();
+                }
                 if (n + s + c) % 3 == 0 {
                     v.program.header = vec!["G21".to_owned(), "(a maker's line)".to_owned()];
                     v.program.footer = vec!["M30".to_owned()];
@@ -173,8 +178,9 @@ fn s1b_c01_the_section_leaves_what_it_does_not_hold_to_the_profile() {
     let mut other = profiles().remove(100);
     other.change.probe = true;
     let written = profile_with_config(&v, &config_from_profile(&other));
-    assert_eq!(written.change.change_height, v.change.change_height);
-    assert_eq!(written.change.spin_up, v.change.spin_up);
+    // the change height and the spin-up are the section's since Frage r4q1 (S1b-C33)
+    assert_eq!(written.change.change_height, other.change.change_height);
+    assert_eq!(written.change.spin_up, other.change.spin_up);
     assert_eq!(written.spindle_max, v.spindle_max);
     assert_eq!(written.name, v.name);
     assert_eq!(written.work_area, v.work_area);

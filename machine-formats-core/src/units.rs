@@ -173,6 +173,15 @@ mm_unit!(
 );
 
 mm_unit!(
+    /// The work Z above Z0 at which the head waits for the dialect's own change in mm, 0.5 to
+    /// 1 000 (the profile's smallest safe height to its largest Z travel), rounded to
+    /// micrometres (ADR x7wr decision 9).
+    ChangeHeightMm,
+    0.5,
+    1_000.0
+);
+
+mm_unit!(
     /// How far the manual pause's probe moves down at most in mm, 1 to 1 000 (criterion 76: from
     /// 1 mm to the Z travel, which is at most 1 000 mm).
     ProbeDistance,

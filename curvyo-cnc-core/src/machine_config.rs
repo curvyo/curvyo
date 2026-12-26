@@ -8,7 +8,7 @@ use machine_formats_core::gcode::{
     DrawbarWord as FmWord, MachineConfig, Measure, PauseProbe, Pocket as FmPocket,
     Sensor as FmSensor, SpindleSection, WorkXy as FmWorkXy, Xy,
 };
-use machine_formats_core::units::ProbeDistance;
+use machine_formats_core::units::{ChangeHeightMm, ProbeDistance};
 
 use crate::change_setup::{ChangeSetup, MachineXy, MachineZ, Measure as SetupMeasure, WorkXy};
 use crate::changer_setup::{ChangerPath, ChangerSetup, Drawbar, DrawbarWord, Pocket, Sensor};
@@ -173,7 +173,7 @@ fn changer_setup_of(changer: &Changer) -> ChangerSetup {
 }
 
 /// The config of `values`: its `spindle` section holds the dialect, the header and footer lines,
-/// the tool-change description, the manual pause's probe fields and the changer; `laser` is
+/// the tool-change description, the manual pause's probe fields, the change height and spin-up and the changer; `laser` is
 /// absent, because a CNC profile never fills the laser's section.
 #[must_use]
 pub fn config_from_profile(values: &CncValues) -> MachineConfig {
@@ -197,6 +197,16 @@ pub fn config_from_profile(values: &CncValues) -> MachineConfig {
         )
         .unwrap_or_else(|| unreachable!()),
     };
+    // The change height is held within 0.5 to 1 000 mm as the probe distance is; a valid profile
+    // keeps it from its safe height to its Z travel, so the pair is lossless on the micrometre grid.
+    section.change_height_mm = ChangeHeightMm::new(
+        change
+            .change_height
+            .as_mm()
+            .clamp(ChangeHeightMm::MIN, ChangeHeightMm::MAX),
+    )
+    .unwrap_or_else(|| unreachable!());
+    section.spin_up_s = change.spin_up;
     section.changer = values.changer.as_deref().map(changer_of);
     MachineConfig {
         spindle: Some(section),
@@ -205,7 +215,7 @@ pub fn config_from_profile(values: &CncValues) -> MachineConfig {
 }
 
 /// `values` with the fields of `config`'s `spindle` section written into them: the output format,
-/// the program lines, the description, the probe fields and the changer. A config without a
+/// the program lines, the description, the probe fields, the change height, the spin-up and the changer. A config without a
 /// `spindle` section leaves them as they are; the laser's section is never read.
 #[must_use]
 pub fn profile_with_config(values: &CncValues, config: &MachineConfig) -> CncValues {
@@ -227,7 +237,8 @@ pub fn profile_with_config(values: &CncValues, config: &MachineConfig) -> CncVal
         plate: section.probe.plate_mm,
         probe_feed: section.probe.feed_mm_min,
         probe_distance: Length::from_mm(section.probe.distance_mm.get()),
-        ..values.change
+        change_height: Length::from_mm(section.change_height_mm.get()),
+        spin_up: section.spin_up_s,
     };
     out.changer = section
         .changer

@@ -102,6 +102,9 @@ export interface LinkEntry {
   machineConfig: unknown;
   /** What the connector's controller reported at its last identify (`specs/0127` G19). */
   controller: ControllerInfo | null;
+  /** The canonical versions the connector reads (`Welcome.formats.canonical`, `specs/bkdk`
+   * S1b-C36), `null` while unknown or when it names none. */
+  canonical: number[] | null;
   /** The connection dropped while a job was in flight; the last values stay. */
   lost: boolean;
   held: HeldJob | null;
@@ -192,6 +195,7 @@ const EMPTY: LinkEntry = {
   addons: NO_ADDONS,
   machineConfig: null,
   controller: null,
+  canonical: null,
   lost: false,
   held: null,
   pageJobId: null,
@@ -464,7 +468,7 @@ export function createLinkStore(host: LinkHost, timers: SendTimers = REAL_TIMERS
         answer.role && answer.clientName
           ? { role: answer.role, clientName: answer.clientName, ownerLabel: answer.ownerLabel ?? null }
           : get(profileId).session;
-      patch(profileId, { controller: answer.controllerInfo ?? null, session, discarded: null });
+      patch(profileId, { controller: answer.controllerInfo ?? null, canonical: answer.canonical ?? null, session, discarded: null });
       setStatus(profileId, answer.status);
       void host.invoke("connector_watch", { profileId, address }).catch(() => undefined);
     } else if (answer.kind === "failed") {

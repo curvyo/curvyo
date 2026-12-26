@@ -145,10 +145,14 @@ cargo run -p curvyo-connector-server --bin curvyo-connector-server -- --fake-con
 ## Canonical jobs from Curvyo (bkdk slice 1b)
 
 When the connector holds the machine config of the job's mode (spindle or laser), Curvyo sends the job as canonical
-text (format `rs274ngc`, first line `(curvyo canonical 1 <mode>)`) with the job's tool table, and the connector
-translates it once to the controller's dialect with its own config; the bytes equal what Export writes while the page's copy says what the connector holds. A page whose job the canonical text
-cannot say (a change raised over a fixture, a changed spin-up or change height with several tools, a laser job that
-homes first or has reference marks) still sends dialect text. Send job... reads the first line of a file the same way:
+text (format `rs274ngc`, first line `(curvyo canonical 1 <mode>)`, or `2` when the job needs E6 to E8) with the job's tool table, and the connector
+translates it once to the controller's dialect with its own config; the bytes equal what Export writes while the page's copy says what the connector holds. There is no dialect-text fallback for a machine the connector holds a config for
+(Frage r4q1): a change raised over a fixture is `(curvyo change_safe_z <z>)` (E6), the stock's centre for a plate on the
+workpiece is `(curvyo stock_centre <x> <y>)` (E7), a laser job that homes first is `(curvyo home)` (E8), all canonical 2;
+the change height and the spin-up are fields of the spindle section (`change_height_mm`, default 30, and `spin_up_s`,
+default 3, each written only when not the default; config format stays 1); reference marks are named in the canonical
+lines of the job map. A connector that announced canonical versions without 2 greys Send for such a job ("This machine
+needs a newer connector"). Send job... reads the first line of a file the same way:
 `(curvyo canonical` sends it as `rs274ngc`, anything else as `gcode`. A LAN or cloud connector without the version
 refuses it in the app. On a GRBL controller the laser section needs the controller's `$30`; without it Send is greyed
 ("The controller reports no S maximum").
