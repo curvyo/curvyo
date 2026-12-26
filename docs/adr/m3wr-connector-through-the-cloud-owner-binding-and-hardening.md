@@ -250,7 +250,9 @@ tries, bearer tokens stored as SHA-256 and never expiring, the key in `identity.
    Motion that needs a person's hold (jogs, held moves) still stops within 300 ms without
    keep-alive (ADR 0070 amendment 2026-11-23). A start through the cloud shows once per session
    "If the link drops, Curvyo cannot stop this job from here; start only when someone can stop it
-   at the machine", and a connector run with `--require-local-start` needs Enter at the machine on
+   at the machine" (**amended 2026-12-26, Frage 1tx9 C, customer decision: the app shows no such
+   sentence and does not arm the first Start; the sentence lives in the connector guide,
+   `docs/guides/connector.md`, and a Start through the cloud acts at the first press**), and a connector run with `--require-local-start` needs Enter at the machine on
    every path, the cloud included.
 8. **Priority and rates** (criterion 88). The connector reads each channel through a token bucket
    (Proposal: 50 messages per second, bursts of 200); `Stop` and `Pause` jump the queue; job

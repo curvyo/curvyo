@@ -7,9 +7,9 @@ import { ToolChangeAnnouncer } from "@/components/panel/ToolChangeAnnouncer";
 import { ToolChangeGuide } from "@/components/panel/ToolChangeGuide";
 import { ToolMeasurement } from "@/components/panel/ToolMeasurement";
 import { FrameRow } from "@/components/panel/FrameRow";
-import { type StartWarning, Toolbar, focusToolbar } from "@/components/panel/MachineToolbar";
+import { Toolbar, focusToolbar } from "@/components/panel/MachineToolbar";
 import { boundRoom, connectorsStore, inCloudGroup, pathOf } from "@/lib/cloudConnectors";
-import { footerPathKey, linkUsable, startWarnings } from "@/lib/cloudFooter";
+import { footerPathKey, linkUsable } from "@/lib/cloudFooter";
 import { SafetyChecklist } from "@/components/panel/SafetyChecklist";
 import type { SafetyNotice } from "@/lib/safetyNotices";
 import { SymbolButton } from "@/components/workbench/SymbolButton";
@@ -108,11 +108,6 @@ function MachineControlsFor({ profileId, address, family, profile, frame, cnc = 
   const path = room === "" ? null : pathOf(profileId);
   const pathKey = footerPathKey(path, model.entry);
   const pathWord = pathKey === null ? null : connector_cloud_word(pathKey);
-  const startWarning: StartWarning = {
-    due: startWarnings.due(path, room),
-    sentence: connector_cloud_word("start-warning"),
-    onStarted: () => startWarnings.started(room),
-  };
   return (
     <section aria-labelledby={heading} data-machine-controls className="flex shrink-0 flex-col gap-2 px-3 pb-3">
       <div
@@ -141,7 +136,6 @@ function MachineControlsFor({ profileId, address, family, profile, frame, cnc = 
             frame={frame}
             cnc={cnc}
             controls={controls}
-            startWarning={startWarning}
             pathWord={pathWord}
           />
         </>
@@ -184,9 +178,6 @@ function Warnings({
 /** What the open footer checklist will do on Confirm: the Start it opened for. */
 interface Ask {
   run: () => void;
-  /** The start goes through the cloud for the first time: the checklist says the start warning,
-   * and its Confirm counts as the warning's second press (ux-notes 22.6, UX review M5). */
-  warned: boolean;
 }
 
 function ControlsBody({
@@ -197,11 +188,9 @@ function ControlsBody({
   frame,
   cnc,
   controls,
-  startWarning,
   pathWord,
 }: {
   model: MachineControlsModel;
-  startWarning: StartWarning;
   pathWord: string | null;
   family: string;
   profileId: string;
@@ -349,14 +338,12 @@ function ControlsBody({
           notice={notice}
           footer
           action="Confirm and start"
-          sentence={asking.warned ? startWarning.sentence : undefined}
           onCancel={(pointer) => {
             closeAsk();
             if (!pointer) focusToolbar(toolbar);
           }}
           onConfirm={(tick, pointer) => {
-            const { run, warned } = asking;
-            if (warned) startWarning.onStarted();
+            const { run } = asking;
             if (tick) safety.hide(notice);
             closeAsk();
             run();
@@ -369,14 +356,12 @@ function ControlsBody({
         asking={asking !== null}
         onCloseAsk={closeAsk}
         onStart={(name, run) => {
-          if (notice !== null && startAsks(name, model.entry.session?.role)) setAsking({ run, warned: startWarning.due });
+          if (notice !== null && startAsks(name, model.entry.session?.role)) setAsking({ run });
           else run();
         }}
-        asksFirst={(name) => notice !== null && startAsks(name, model.entry.session?.role)}
         toolbarRef={toolbar}
         jog={jogs ? { profileId } : null}
         jobOnly={controls === "job"}
-        startWarning={startWarning}
         pathWord={pathWord}
       />
     </>

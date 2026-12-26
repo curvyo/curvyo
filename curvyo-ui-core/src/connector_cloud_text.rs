@@ -40,8 +40,6 @@ pub const ENROLLED_ELSEWHERE_WORD: &str = "Enrolled elsewhere";
 pub const CLOUD_TOO_OLD: &str = "This cloud must be updated for machines";
 /// The cause and second line while the connector exits after its job (criterion 124 a).
 pub const EXITS_AFTER_JOB: &str = "The connector exits after this job";
-/// The armed Start's sentence of the first start through the cloud (Frage 1tx9 A).
-pub const START_WARNING: &str = "If the connection drops, Curvyo cannot stop this job from here. Start only when someone can stop it at the machine.";
 /// A command the cloud path does not carry in slice d (adrs.md §d.2.12).
 pub const USE_THE_LAN: &str = "Use the local network for this";
 /// Rotate credentials, its name and tooltip.

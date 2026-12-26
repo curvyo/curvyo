@@ -58,6 +58,12 @@ it: the connector dials out.
 - **A member's start** through the cloud waits for an owner, as on the local network.
 - **A started job completes.** Neither a lost cloud link nor anything the cloud does stops, pauses
   or resumes a job; an app that loses its channel loses only the job it was still sending.
+
+> **Start through the cloud only when someone can stop it at the machine.** If the connection
+> drops while a job runs, you can no longer stop or pause that job from the device you started it
+> on, and it runs to its end. The app does not warn you before a Start or Resume through the cloud:
+> the first press starts, as on the local network. Whether a job is safe to start from somewhere
+> else is your decision (customer decision of 2026-12-26, Frage 1tx9 C).
 - **In the app.** Every device of the group lists the connector under **Connectors** with one
   line: `Through the cloud · Idle` (or `On the local network · Running 42 %`) while it answers,
   otherwise `Connecting...`, `Offline`, `Connection lost`, `Not verified`, `Owner

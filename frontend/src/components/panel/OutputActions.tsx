@@ -7,21 +7,10 @@ import type { OutputApi } from "@/hooks/useOutput";
 import type { OutputGroup } from "@/lib/outputView";
 import { armEnds, sendPress } from "@/lib/sendArm";
 import { sendCauseText } from "@/lib/sendText";
-import { boundRoom, inCloudGroup, pathOf } from "@/lib/cloudConnectors";
-import { startWarnings } from "@/lib/cloudFooter";
-import { connector_cloud_word } from "@/wasm-bindings/curvyo_editor_wasm.js";
 
 /** Puts the keyboard back on the Send button once the row is drawn again. */
 function focusSend(): void {
   requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-send-job]")?.focus());
-}
-
-/** The start warning's sentence while a send and start to `profileId` goes through the cloud for
- * the first time this session (`specs/yccg-cloud` ux-notes 22.6, Frage 1tx9 A), else `null`. */
-function cloudStartWarning(profileId: string): { sentence: string; onStarted: () => void } | null {
-  const room = inCloudGroup() ? boundRoom(profileId) : "";
-  if (!startWarnings.due(room === "" ? null : pathOf(profileId), room)) return null;
-  return { sentence: connector_cloud_word("start-warning"), onStarted: () => startWarnings.started(room) };
 }
 
 /**
@@ -60,13 +49,9 @@ export function OutputActions({
     setOpen(null);
   }
   if (send !== null && notice !== null && open !== null) {
-    // The first start through the cloud says the start warning in the checklist, whose Confirm
-    // counts as its second press (`specs/yccg-cloud` ux-notes 22.6, Frage 1tx9 A; UX review M5).
-    const warning = send.starts ? cloudStartWarning(send.profileId) : null;
     return (
       <SafetyChecklist
         notice={notice}
-        sentence={warning?.sentence}
         onCancel={(pointer) => {
           setOpen(null);
           if (!pointer) focusSend();
@@ -77,7 +62,6 @@ export function OutputActions({
           // The built armed path over a fresh status (`0134` P4): a job that became held while
           // the checklist was read is only sent, not started.
           const action = sendPress({ pressable, starts: send.starts, armed: true, fresh: () => willStart(send.profileId) });
-          if (action === "sendAndStart") warning?.onStarted();
           if (action !== "ignore") void api.send.press(action === "sendAndStart");
           if (pointer) onReturnFocus();
           else focusSend();
@@ -102,7 +86,6 @@ export function OutputActions({
             onSend={(start) => api.send.press(start)}
             willStart={() => willStart(send.profileId)}
             onReturnFocus={onReturnFocus}
-            warning={cloudStartWarning(send.profileId)}
           />
         )}
       </div>

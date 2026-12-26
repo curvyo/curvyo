@@ -29,7 +29,6 @@ pub fn connector_cloud_word(key: &str) -> String {
         "enrolled-elsewhere-word" => cloud::ENROLLED_ELSEWHERE_WORD,
         "cloud-too-old" => cloud::CLOUD_TOO_OLD,
         "exits-after-job" => cloud::EXITS_AFTER_JOB,
-        "start-warning" => cloud::START_WARNING,
         "use-the-lan" => cloud::USE_THE_LAN,
         "rotate" => cloud::ROTATE,
         "by-address" => cloud::PICK_BY_ADDRESS,
