@@ -124,3 +124,5 @@ default, counts one damaged value and is never rewritten on read. Pick, Reset, S
 three field edits (`focus_pulse_on` / `_off`, `edit_pulse_power`, `edit_pulse_length`) write them
 with the map; "Differs from profile" compares them exactly. `format_version` 61 (next free at
 merge). Details: `specs/0118-machine-control/adrs.md` P7, P8.
+
+**2026-12-25 (bkdk slice 1b, Frage vg4t B, S1b-C25):** a machine config the connector holds and the app takes is a change of the profile record like a local edit. R4's offer "Update <n> pages" (ADR 0098 decision 5) is made after it, too; the pages keep their copy until it is pressed. The rules of this ADR are unchanged.

@@ -137,3 +137,5 @@ Options:
   - The CNC writer emits no coolant words today, so nothing collides with it.
   - Stock GRBL 1.1 builds have `M7` disabled (`ENABLE_M7`). This is to verify on SIM-T1, and the
     assistant offers `M8` first.
+
+**2026-12-25 (bkdk slice 1b, Frage vg4t B, S1b-C25):** for a machine that is connected, the record holds a copy of the config the connector holds, and Send writes from the connector's config (the page's job goes as canonical text, bkdk S1b-C20); a config the connector holds and the app takes is a change of the record like a local edit, and R4's offer "Update <n> pages" (ADR 0098 decision 5) is made after it, too; the pages keep their copy until it is pressed. The mechanism of this ADR is unchanged.

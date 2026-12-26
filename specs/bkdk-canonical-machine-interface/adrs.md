@@ -465,8 +465,8 @@ Frage 2xpa B, 2026-12-23).**
 - `GetMachineConfig` is any paired client's. It is answered `MachineConfig`, and a push follows on each change.
 - `SetMachineConfig` is an owner's. Its refusals:
   - `InvalidConfig` with the field;
-  - `ConfigChanged` (new code, `ErrorCode::ALL` 27), followed by the current `MachineConfig`.
-- `InvalidConfig` names the field as a dotted path (`spindle.change.safe_z`), its value and the rule (texts in C18).
+  - `ConfigChanged` (new code, `ErrorCode::ALL` 30), followed by the current `MachineConfig`.
+- `InvalidConfig` names the field as a dotted path (`spindle.change.safe_z_mm`), its value and the rule (texts in C18).
   Where the connector knows no travel, it checks no position.
 - Format 1 has **no merge per field or section**. `base` is one SHA-256 of the whole file, so a stale `base` is
   `ConfigChanged` even when another owner changed only an untouched field of the other section. Nothing is stored.
@@ -521,15 +521,21 @@ app shows it, in the words of `ux-notes.md`. `curvyoctl send` and `ux-notes.md` 
 | a LinuxCNC job without `ini` | `NotForController` | "Jobs need the Curvyo adapter on the LinuxCNC host" (rgmg's name for the connector on that host) | Send greyed with the same words |
 | Start on LinuxCNC, off or in E-stop | `WrongState` | "LinuxCNC is off" (S1-C42) | Start greyed "Controller state: Machine off" or "Controller state: E-stop"; a Start that races the state: "Not started: LinuxCNC is off" |
 | Start on LinuxCNC, machine on, a `NAK` (control lost to another session) | `WrongState` | "No control of LinuxCNC" (S1-C42) | "Not started: No control of LinuxCNC" |
-| a laser job, the controller reports no `$30` (or 0, or above 65535) | `NotCanonical` | "The controller reports no maximum power ($30 must be 1 to 65535)" (line 1, word `S`; a laser's power is never scaled to a guessed maximum) | the same words |
+| a laser job, the controller reports no `$30` (or 0, or above 65535) | `NotCanonical` | "The controller reports no S maximum" (line 1, word `S`; a laser's power is never scaled to a guessed maximum) | the same words |
 | a map line that starts no block | `Malformed` | "The map names a line that is no pass of a spindle job or no mark of a laser job." (today's text) | as built |
 | a change plan for a canonical job | `UnexpectedMessage` | "The connector plans the tool change of a canonical job" (S1-C23) | none (the app sends no plan for it) |
 | config: a position outside the travel | `InvalidConfig` | "spindle.change.position.x: 900 is outside the travel (X 0 to 800)" | the field's refusal look with S7-C4's words (2.4); at Move: "Not moved: <the row's rule>" (2.2) |
-| config: safe Z above the Z travel | `InvalidConfig` | "spindle.change.safe_z: 5 is above the Z travel (-60 to 0)" | as the row above; at Move: "Not moved: Safe Z is above the machine's Z travel." (2.2) |
-| config: safe Z below the Z travel | `InvalidConfig` | "spindle.change.safe_z: -70 is below the Z travel (-60 to 0)" (2.8) | as the row above |
+| config: safe Z above the Z travel | `InvalidConfig` | "spindle.change.safe_z_mm: 5 is above the Z travel (Z -60 to 0)" | as the row above; at Move: "Not moved: Safe Z is above the machine's Z travel." (2.2) |
+| config: safe Z below the Z travel | `InvalidConfig` | "spindle.change.safe_z_mm: -70 is below the Z travel (Z -60 to 0)" (2.8) | as the row above |
 | config: a pocket near another | `InvalidConfig` | "spindle.changer.pockets.3: within 1 mm of pocket 2" | as the row above |
 | config: a number outside its range | `InvalidConfig` | "<path>: <value> is outside <min> to <max>" | as the row above |
 | config: a dialect key of another controller or mode | `InvalidConfig` | "spindle.dialect: mill-linuxcnc is not for a GRBL controller" | not reached from the app: such rows are `aria-disabled` "Not taken by <connector>" (2.6) |
+| config: a changer the dialect cannot use (stored, and again when a job is taken) | `InvalidConfig`; `NotCanonical` at a job | "spindle.changer.path: the controller's changer macro needs grblHAL", "spindle.changer.path: the changer's written moves are for GRBL and grblHAL only" (the app's Output check says the same in its own sentence) | at Move: "Not moved: <the row's rule>"; at Send: "Not received: <the words>" |
+| a job: a tool of the program in no pocket of the changer | `NotCanonical` | "Line 15: T2 is in no pocket of the magazine" (the line of the tool's first change) | the same words |
+| a job: a plate on the workpiece with no touch point | `NotCanonical` | "a plate on the workpiece needs its touch point in the machine config" (the stock's centre is job data the connector never gets) | the same words |
+| a laser job: the air marker's add-on is not configured on the connector or takes no flow steps | `NotCanonical` | "The air add-on air-pump is not configured on this connector", "The air add-on air-pump takes no flow steps (set flow = true)" (the translation writes percent steps, and a marker no add-on answers is only a comment, so the laser would run without air) | the same words |
+| a canonical job whose translated text has a byte outside printable ASCII (a header line typed with one) | `NotAscii`, no line | none (the config's line is stored as typed, so there is no line of the job to name) | "Not received: <the reason's words>" |
+| a job-time refusal of the stored section against the controller (a key, a position) | `NotCanonical`, line 0 | the words of a `Set` (the field path first), never a line of the job | "Not received: spindle.dialect: mill-linuxcnc is not for a GRBL controller": the path is the operator's name of the field (ux-notes.md 2.4) **(Proposal)** |
 | config: an unknown field | `InvalidConfig` | "unknown field spindle.changer.drawbar_wrd" (S1b-C6) | not reached from the app |
 | config: a newer format | `InvalidConfig` | "format: 3 was written by a newer version (this one reads 1 to 1)". N is 1 while format 1 is the only one, and it rises with format 2 | not reached from the app |
 | config written by a member | `OwnerRequired` | today's text | no Move and no write for a member; a raced press: "Not moved: this app is a member" |
@@ -547,7 +553,7 @@ app shows it, in the words of `ux-notes.md`. `curvyoctl send` and `ux-notes.md` 
 - `machine-formats-core` builds for `wasm32-unknown-unknown`. While it is a member, CI finds it by its suffix; after the
   cut, it is appended by name, and its own CI also builds it.
 - `cnc-core`, `laser-core` and `connector-core` stay wasm32 with the new edge.
-- `base` is hashed in `-io`, so no hash crate enters core.
+- `base` is hashed in core with `sha2`, which core already uses; no new crate enters core.
 
 **C20 (2026-12-23, checked on the second pass): the order of slice 1.**
 
@@ -720,3 +726,26 @@ names a customer answer.
 | the open did not take | Start refused | the `get error` text, or "LinuxCNC did not open the job file" | "Not started: <text>" |
 | errors that do not drain | Start refused | "LinuxCNC keeps reporting errors" | "Not started: <text>" |
 | a change plan or a Restart from line on LinuxCNC | `NotForController` | "Not for LinuxCNC yet" | none (the app sends neither) |
+
+**C16/C18, note (2026-12-25, architect review of slice 1b step 1): a line break inside a program line.** The config
+reader refuses a header or footer line that holds CR or LF, with the dotted path (`spindle.header[1]`): a line break is
+not a "doubtful line" that C16 keeps as typed, because the translator would stream it as extra commands. Step 1 owns the
+read-side refusal; steps 2 and 3 own that `SetMachineConfig` words it as `InvalidConfig` (C18) and that the translator
+writes each line as one line.
+
+**Translator note for step 3 (2026-12-25).** `choice_of` in `curvyo-laser-core` maps a Controller drive to `analog` also
+on plain GRBL, to keep the profile lossless. The translator must not write `M67` for `laser-grbl`.
+
+## Decisions of slice 1b step 3 (review 2026-12-25) **(Proposal)**
+
+- `SubmitJob.tools` carries `name` as well as `description` and `rpm`: the goldens print two texts (the header's
+  description, the pause's name). `rpm` is on the wire for the app's table and is not read by the translation: the
+  program's own `M3 S` words decide the speed. The crate's `ToolEntry` has no `rpm` and a `ToolNo`.
+- Whenever a changer is stored, the section's description is not written (the app's Export does the same): a grblHAL
+  macro changer writes `T<n> M6`.
+- `{s_max}` stays as typed in a spindle job's lines (3q0n S3-C6's golden); S1b-C9 is read for a laser job, which has a
+  maximum. The product owner restates S1b-C9.
+- A stored file that names a dialect key this connector does not know (format 1, written by a newer connector) is held
+  as it is, not moved aside; canonical jobs are refused with "This machine needs a newer connector" and dialect text is
+  taken (S1b-C23). A file that is no JSON or breaks another rule of its own format is kept as `.damaged` as before.
+- The air marker of a laser config is checked when the job is taken against the connector's own add-ons (id, `flow`).

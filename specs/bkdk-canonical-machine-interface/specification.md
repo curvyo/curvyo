@@ -1,6 +1,6 @@
 # Canonical machine interface: one G-code language into the connector, dialects in one place
 
-Status: In progress (slice 1: PR #763; slice 1b Ready; Frage vd22 answered A). History: concept 2026-12-15; `linuxcncrsh` probe 2026-12-23 (see "Probe result"); spike 2026-12-17; revised 2026-12-17 for Frage mhd0 B and Frage 3drq C; revised 2026-12-23 by the product owner: slices 1 and 1b have numbered acceptance criteria, restated after the architect's ADRs and three reviews. Revised again 2026-12-23 for the customer's answers given in chat that day: Fragen fssz C, hcqq B, 0wpc B, 7c26 A, js0z A, 2xpa B and vg4t B are answered; Frage 0faj is answered in his words and is moot, because the probe found the file run (nothing to confirm); Frage 9xh5 was answered C on 2026-12-24, so every Frage of the 2026-12-23 batch is answered. None blocks the start of slice 1, and nothing is built before it.
+Status: In progress (slice 1: PR #763 merged; slice 1b: PR #767; Fragen r4q1 and ndek open, default A each, built). History: concept 2026-12-15; `linuxcncrsh` probe 2026-12-23 (see "Probe result"); spike 2026-12-17; revised 2026-12-17 for Frage mhd0 B and Frage 3drq C; revised 2026-12-23 by the product owner: slices 1 and 1b have numbered acceptance criteria, restated after the architect's ADRs and three reviews. Revised again 2026-12-23 for the customer's answers given in chat that day: Fragen fssz C, hcqq B, 0wpc B, 7c26 A, js0z A, 2xpa B and vg4t B are answered; Frage 0faj is answered in his words and is moot, because the probe found the file run (nothing to confirm); Frage 9xh5 was answered C on 2026-12-24, so every Frage of the 2026-12-23 batch is answered. None blocks the start of slice 1, and nothing is built before it.
 Priority: Could (Should once a second live G-code controller kind is scheduled)
 Origin: Customer, 2026-12-15 ("only an idea for now: plan it in theory, refine it, play it through, carry it out later if it fits"). The measurements are the architect's; every design choice below is **(Proposal)**.
 
@@ -757,7 +757,9 @@ thread CPU time, never wall time (CLAUDE.md §5).
   several tools, the lines that name a tool (the header's `(T<n>: <name>)` and the change pause's `Tool change: <name>`)
   read `T<n>` until the tool names travel in `SubmitJob.tools` (slice 1b); every other line is equal. The header line
   "Work zero: front left corner of the page" is a comment that is untrue for a foreign job; it stays in slice 1 (a
-  comment, no effect on any machine) and is worded neutrally for a canonical job in slice 1b with the header lines.
+  comment, no effect on any machine) and is worded neutrally for a canonical job in slice 1b with the header lines. **Restated 2026-12-26 (Proposal):** it stays in
+  canonical jobs in slice 1b too, because S1b-C20's byte equality with the dialect text wins; the neutral wording waits for
+  the formats cut (`curvyo/machine-formats`).
 - **S1-C21** Given canonical text that breaks a rule of S1-C8 to S1-C12, S1-C17 or S1-C41, a byte outside printable ASCII,
   newline and CR LF, a size above the limit, or a hash that does not match, then the job is answered `Rejected` with the
   reason (`NotAscii`, `TooLarge`, `HashMismatch` as today; the new reason `NotCanonical` with line, word and text for
@@ -938,10 +940,12 @@ The UI texts are those of `ux-notes.md`; the rows that follow a Frage default ar
   the connector knows; safe Z above the Z travel or below its lower limit, the rule of `3q0n` S7-C4; a pocket repeating
   a position within 1 mm; a number outside the field's range), then `SetMachineConfig` is refused with `InvalidConfig`
   and the field named as a dotted path with its value and the rule in words, as adrs.md C18 writes it
-  ("spindle.change.safe_z: 5 is above the Z travel (-60 to 0)"), nothing stored; where the connector
+  ("spindle.change.safe_z_mm: 5 is above the Z travel (Z -60 to 0)"), nothing stored; where the connector
   knows no travel, positions are not checked there (the app's check stays); given a header, footer or change-description
   line that is doubtful (not printable ASCII, over the line length, an unknown `{name}`, a modal change
-  `G20 G91 G18 G19 G93`), then it is stored as typed and never refused.
+  `G20 G91 G18 G19 G93`), then it is stored as typed and never refused; the one exception is a header or footer line
+  that holds CR or LF, which is refused with its path (`spindle.header[1]`), because the translator would stream it as extra
+  commands (2026-12-26 **(Proposal)**, built).
 - **S1b-C5** Given a `SetMachineConfig` whose `base` is not the stored one, then it is refused with the new error code
   `ConfigChanged`, nothing stored, and the current `MachineConfig` follows as the next message to that connection (two owners never overwrite each other unseen).
 - **S1b-C6** Given a config of a format higher than the connector reads, then `SetMachineConfig` is refused with
@@ -957,8 +961,10 @@ The UI texts are those of `ux-notes.md`; the rows that follow a Frage default ar
 
 - **S1b-C9** Given a config with header lines and footer lines, when a canonical job is streamed, then they appear exactly as
   typed, header lines after the dialect's own start-up lines and before the first move, footer lines after the last move,
-  one per row (golden per dialect; `3q0n` S3-C1 spelled for the connector), and `{s_max}`, `{tool}` and `{rpm}` are replaced
-  by the translator at the connector, `{s_max}` from the `S` maximum it translates with, every other text written unchanged.
+  one per row (golden per dialect; `3q0n` S3-C1 spelled for the connector), and `{tool}` and `{rpm}` are replaced
+  by the translator at the connector, every other text written unchanged. `{s_max}` is replaced in a laser job's lines, from the `S`
+  maximum (`$30`) it translates with; in a spindle job's lines it stays as typed, as the `3q0n` S3-C6 golden has it
+  (as built, adrs.md C18, 2026-12-26 **(Proposal)**: a spindle job has no `S` maximum of its own to name).
 - **S1b-C10** Given a config with a tool-change description (scenario A to D) or a changer, and a job that carries its tool
   table (`SubmitJob.tools`: number, description, speed), then the streamed change lines and the tool comments are those
   of `3q0n` S7-C2 and S9's goldens (`cnc_grbl_tool_change.nc`, `cnc_grbl_toolchange_a.nc` to `_d.nc`,
@@ -979,7 +985,7 @@ The UI texts are those of `ux-notes.md`; the rows that follow a Frage default ar
   copy; at connect the copy is compared once: equal, nothing happens; different, S1b-C19 applies and the copy stays
   untouched until the owner picks. While S1b-C19's choice block stands, the rows of `ux-notes.md` 2.1 are read-only
   **(Proposal, UX)**, so the screen, Export job file and Send cannot differ unseen (the pane and Export show the
-  untouched copy, Send uses the connector's config: the connector wins); after the pick all three agree, except for a laser `S` where the profile's maximum power and the controller's `$30` differ (7c26 A, S1b-C21).
+  untouched copy, Send uses the connector's config: the connector wins, narrowed by Frage ndek A: while the page's copy differs, Send is greyed until the page is updated); after the pick all three agree, except for a laser `S` where the profile's maximum power and the controller's `$30` differ (7c26 A, S1b-C21).
 - **S1b-C14** Given an owner editing the Program group (header and footer lines), the Output format pick, or the Set up
   steps Tool change, Change position and Tool changer of a connected machine with a config, then the edit is sent as
   `SetMachineConfig`, the field keeps the typed text until the answer and takes the value then (the connector's rows also include the probe
@@ -1011,7 +1017,16 @@ The UI texts are those of `ux-notes.md`; the rows that follow a Frage default ar
   dialect text from the profile), then Curvyo sends canonical text (format `rs274ngc`) with the job's tool table, and
   its GRBL jobs reach the virtual GRBL as the same bytes as the golden dialect text for the same job (for a laser job where the profile's maximum power equals the virtual GRBL's `$30`, Frage 7c26 A), header lines,
   change descriptions and air choice included (the `3q0n` goldens: S3-C1, S3-C3, S7-C2), with only the lines
-  S1-C1 lists.
+  S1-C1 lists. **Fallback (2026-12-26 **(Proposal)**, built; Frage r4q1 A):** a job that carries what canonical text and the
+  config cannot say goes as dialect text from this Curvyo's copy, exactly as before slice 1b, nothing dropped and nothing
+  shown to the operator: a tool change raised over a fixture (job data, S9-C4), a profile change height or spin-up that is not
+  the default (30 mm or the safe height, 3 s; only a job with more than one tool carries a change, so a one-tool job is
+  canonical whatever they are), a job with more than one tool and a plate on the workpiece at the stock's centre (scenario D;
+  closing round of slice 1b, **accepted behaviour changed, the product owner confirms**), a laser job that homes first, a laser job with reference marks (the canonical program
+  cannot name their blocks). A key the copy's dialect lacks is checked for such a job too (S1b-C24) and a laser job's
+  fallback is not checked with the copy's key. **Narrowed:** the equality with the dialect text, and the Continue entry of
+  S1-C24 (including the drill-continue entry, which S1b-C20 names for the first hole only), hold for the jobs that go canonical; a fallback job has the dialect
+  text's own entry, which is the same as before slice 1b.
 - **S1b-C21** Given a laser machine on a controller that reports `$30` (Frage 7c26 A, 2026-12-23), then the translator
   scales a laser `S` with the controller's `$30` (golden for `$30=1000` and `$30=255`), the config holds no maximum, and
   the output changes where the profile's maximum power and `$30` differ (Export job file from the copy scales with the
@@ -1048,12 +1063,13 @@ The UI texts are those of `ux-notes.md`; the rows that follow a Frage default ar
 - **S1b-C30** Given an owner's app connected to a connector, when Send job... (a file from disk) is given a file whose
   first line that is not blank and not `%` begins with `(curvyo canonical` (the E1 line; Frage 0wpc B, 2026-12-23), then the file is sent
   as format `rs274ngc` (mode from the E1 line, size and hash as for any job), held, and translated by the connector
-  with the machine's config (the defaults of S1-C20 where it holds none); a refusal (`NotCanonical` with line and word,
-  `ModeMismatch`, S1-C21) is shown with its reason and nothing is held; when the connector's `formats.canonical` is
+  with the machine's config (the defaults of S1-C20 where it holds none); a file whose E1 line names another mode than the controller's (a laser file to a spindle controller or the
+  reverse) is refused `ModeMismatch` before its body is read (2026-12-26 **(Proposal)**, built; a fault of the E1 line itself keeps
+  its own words); another refusal (`NotCanonical` with line and word, S1-C21) is shown with its reason and nothing is held; when the connector's `formats.canonical` is
   absent or lacks the file's E1 version (a newer canonical version, an older connector, S1-C23), the app refuses the
-  file locally with the words of `ux-notes.md` 1.4 and sends nothing, never as `gcode`. Given the hand-written `hello_mill.ngc` of S1-C18, then Send job... followed by Start streams to the virtual GRBL
+  file locally with the words of `ux-notes.md` 1.4 and sends nothing, never as `gcode`; the cloud transport (the browser build's Send job...) makes the same file check, and it is required: an E1 file is never sent as `gcode` there either (decision of the lead, 2026-12-26). Given the hand-written `hello_mill.ngc` of S1-C18, then Send job... followed by Start streams to the virtual GRBL
   the text of its `mill-grbl` golden (manual change pause, expanded pecks) and, *Simulator*, to the LinuxCNC simulator the
-  text of its `mill-linuxcnc` golden (`T2 M6`, `G43`, `G83`), and both jobs end Done. Who may send is unchanged.
+  text of its `mill-linuxcnc` golden (`T2 M6`, `G43`, `G98 G81`), and both jobs end Done. Who may send is unchanged.
 - **S1b-C31** Given Send job... with a file whose first line that is not blank and not `%` does not begin with `(curvyo canonical` (a file with an E1 line further
   down included), then it is sent as plain text, format `gcode`, exactly as today (a `(curvyo ...)` word in it is a
   comment to the controller) and every existing Send job... test passes without edits.
@@ -1101,10 +1117,48 @@ rows below carry the decided text.
 | History (Ctrl+Z, "Edit machine") | Every edit of these rows (Program lines, Output format pick, Set up steps Tool change / Change position / Tool changer, probe fields, air choice) is an Edit machine step undone by Ctrl+Z | For a moved machine, connected, none is a History step and Ctrl+Z skips these rows (0wpc B, answered 2026-12-23; S1b-C27); an offline edit is a step as today that Ctrl+Z passes over once connected (hcqq B); a machine that is not moved is unchanged |
 | ADR 0098 decision 5 (Frage 434 C): page copies follow the library profile on local edits only, via "Update n pages" | A page copy follows a record change after a local edit, by the offer "Update n pages"; the library never writes a page by itself | Unchanged (vg4t B, answered 2026-12-23): the page copies of a moved machine keep their copy and "Update n pages" is offered (S1b-C13); the option A of adrs.md C22 is not built |
 | Laser `S` scale | The laser writer scales with the profile's maximum power | For a moved machine the writer scales with the controller's `$30` and the config holds no maximum (7c26 A, answered 2026-12-23; S1b-C21); the output changes where profile and `$30` differ |
+| Send to machine while the page's copy differs from the connector's setup (Frage ndek A) | Send is enabled | Greyed "Keep the connector's setup first" while the block of S1b-C19 stands, then "Update this page to the connector's setup" until the page is updated (after Keep or a push); S1b-C13's "the connector wins" holds for what the connector translates, not for a differing page |
 | Send job... (a file from disk) | The file is sent as plain text, whatever it holds | A file whose first line that is not blank and not `%` begins with `(curvyo canonical` (the E1 line) is sent as a canonical job (format `rs274ngc`); every other file as plain text as before (0wpc B, answered 2026-12-23; S1b-C30, S1b-C31) |
 
 Not touched: `3q0n` S1-C12 (as amended by `cac8`), `3q0n`'s own S1b-C13, S4c-C7 (the profile keeps its Change height), S12-C4 and
 S12-C11; `cac8` slices 1 to 3.
+
+**Slice 1b, as built 2026-12-26 (what the built branch changes beyond the table; for the PR; Proposal each unless named)**
+- **Refusal words.** A laser job on a controller that reports no `$30` is now "The controller reports no S maximum" (slice 1
+  said a bare `NotCanonical`; S1b-C21). A config that breaks a rule is refused at Send with the field path first, for example
+  "Not received: spindle.dialect: mill-linuxcnc is not for a GRBL controller" (adrs.md C18). Other new job-time words: "a plate on
+  the workpiece needs its touch point in the machine config" (only for a hand-written canonical file; the app's own multi-tool job without a stored touch point falls back, scenario D), "T2 is in no pocket of the magazine", "spindle.changer.path: ...",
+  "The air add-on air-pump is not configured on this connector". A canonical job whose text holds a byte outside printable ASCII
+  is refused `NotAscii`, without a line ("Not received: ...").
+- **Send greyed** (the app, before anything is sent): "The controller reports no S maximum" for a laser job on a controller that
+  reports none (S1b-C21); "This machine needs a newer connector" for a stored key the connector does not know (S1b-C23).
+  Send was enabled before in both cases. Closing round of slice 1b, built to default A of the architect's pending customer
+  question "Send while this page's copy differs from the connector's setup" (Frage ndek), three more:
+  "Reading the connector's setup" while a connector that announced dialect keys has not answered `GetMachineConfig` (the
+  browser path asks it too), "Saving the connector's setup" while a config write is on its way or queued, "Keep the connector's setup first" while the
+  block of S1b-C19 stands, and "Update this page to the connector's setup" while the page's copy differs from the section the
+  connector drives (after "Keep" until the pages are updated); the causes come in one order for CNC and laser (waiting, the `S`
+  maximum, the key, the copy): the checks and the text would be the copy's, the machine's would not. An app of a
+  release before slice 1b does not read the config and streams the copy's dialect text to a connector that holds one; that
+  older-app case is not covered by the connector and is accepted, a fallback job is sent only while the copy equals the
+  section.
+- **Export greyed** "This machine needs a newer Curvyo" for a key the app's crate does not know (S1b-C23); Send stays enabled.
+- **A header or footer line with CR or LF** is refused at `SetMachineConfig` (`InvalidConfig` with the path) and by the reader
+  (S1b-C4); a doubtful line otherwise is stored as typed.
+- **A probe distance** is held to 1 to 1 000 mm when a profile is written to the config (Move); a larger or smaller value in the
+  profile is stored at the nearest bound, and the distance is on a micrometre grid.
+- **A file whose E1 line names the other mode** is refused `ModeMismatch` before its body is read (S1b-C30).
+- **Send and Export differ** where the config cannot say what the profile does (S1b-C20 fallback, Frage r4q1: the job then
+  goes as before, so no difference arises, scenario D below included), and in one place where it does: a laser `S` where the
+  profile's Max power and `$30` differ (S1b-C21).
+- **Scenario D, a plate on the workpiece (as built).** Move stores the profile's description as it is: the touch point is
+  stored when the profile has one (work X and Y) and absent when the profile means the stock's centre; Move does not refuse the
+  second. The connector checks no position of a plate on the workpiece (a work position, not a machine one). Send of a job
+  with **one tool** is unaffected (it has no change). Send of a job with **more than one tool** and no stored touch point goes
+  as the dialect text of the copy, which writes the stock's centre: the same fallback as a change raised over a fixture
+  (S1b-C20). The closing round of slice 1b built this instead of the refusal "Not received: a plate on the workpiece needs its
+  touch point in the machine config" (architect review should 5; **confirmed by the product owner 2026-12-26**: a multi-tool job with a plate on the workpiece and no stored touch point goes as dialect text from the copy, the Frage r4q1 fallback), so Send and Export agree there
+  too. With a touch point stored, Send and Export agree (golden `cnc_*_toolchange_d.nc`).
 
 **Slice 1, added 2026-12-25 (what the built branch changes beyond the rows above; for the PR)**
 - **`3q0n` S10a-C9, wider than the row above:** LinuxCNC now also takes Pause, Resume, Start and Continue job; Home,
@@ -1136,7 +1190,7 @@ Proposal each, vetoable at the demo.
   does this" and the cause "This connector drives a LinuxCNC machine" are `ux-notes.md` 1.2 and 1.3 and are acceptance
   items of S1-C29 (built in closing rounds 1 and 2). S1-C33 has its test (`modal/linuxcnc_tests.rs`).
 - **(i)** Tool names of a multi-tool job: S1-C20 narrowed above. The header line "Work zero: front left corner of the
-  page" waits for slice 1b. **The writer's start at 0, 0, 0 blocks the slice PR** (S1-C43): the connector now sends a
+  page" stays in canonical jobs after slice 1b (2026-12-26, S1-C20). **The writer's start at 0, 0, 0 blocks the slice PR** (S1-C43): the connector now sends a
   foreign canonical job, and `G0 X0 Y5` written as `G0 Y5` moves only Y from wherever X stands.
 - **(j)** `units.rs`: the units are not trimmed in this slice; a dated note in ADR g155's C9 says the published crate's
   unit types are to be cut to what the writer reads at the cut (architect). Bare `f64`, `&'static str` and integers in the
@@ -1394,6 +1448,22 @@ must read it).
 - B. Send stays enabled as before this slice.
 - Recommendation: **A**. Answered 2026-12-25: **A**. It changes accepted behaviour (Send was enabled) and is listed in
   "Accepted behaviour this story changes" and in the PR.
+
+**Frage [r4q1] (FALLBACK): A moved machine's job that the connector's config cannot express (a tool change raised over a fixture, a changed change height or spin-up, a laser job that homes first or has reference marks, a multi-tool job with a plate on the workpiece and no stored touch point (scenario D)).** (2026-12-26)
+- A. It is sent as before, as finished dialect text from this Curvyo's copy; nothing tells the operator (built).
+- B. Send is refused with the cause named.
+- C. It is sent canonical and the part the config cannot say is dropped.
+- Recommendation and default: **A** (2026-12-26). It is the only choice that changes no byte a maker has sent and drops nothing;
+  the cost is that such a job is not translated with the connector's config, so a header line edited at the connector does
+  not reach it until the copy is updated (S1b-C20 fallback).
+
+**Frage [ndek] (COPYDIFF): Send to machine while this page's copy differs from the connector's setup (after "Keep the connector's" and before "Update n pages", or while the block of S1b-C19 stands).** (2026-12-26)
+- A. Send is greyed until the page is updated, with the cause named (built).
+- B. Send goes out canonical and the checks (change route, safe Z, fixtures) run on the connector's setup.
+- C. Send goes out with the connector's setup while the checks ran on the page's copy (the first build).
+- Recommendation and default: **A** (2026-12-26). The checks and the text then always come from one setup. A narrows S1b-C13's
+  sentence "Send uses the connector's config: the connector wins" and is listed under "Accepted behaviour this story changes"
+  (Send was enabled).
 
 **Decisions of the product owner (Proposal; each was a Frage and is now reported in the PR):**
 - **Decision 8g5t (LINUXCNC-CONTINUE):** Continue job works on LinuxCNC in slice 1: the connector writes an entry file

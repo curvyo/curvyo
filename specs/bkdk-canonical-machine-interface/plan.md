@@ -370,3 +370,418 @@ a no-op there; the wait is `Paused` with `Status.wait = "tool_change"`.
 - **Open, not this PR**: `svg_export_property` (item e, bug on main); `restart_line` before a passed tool change in a dialect job (architect M9, `fix/` PR); a LinuxCNC program aborted at its own screen ends as Done (`docs/technical-debt.md`); an older app can send dialect text to a LinuxCNC connector (accepted); bare numbers in the public shape and `units.rs` before tag `v0.1.0`; the header line "Work zero" and multi-tool names (slice 1b); step 7 (`curvyoctl send`) is not built (Frage fssz C); the Simulator checklist of S1-C30 to S1-C34 stays the tester's.
 - **Sizes justified**: `hub.rs` 658 lines (the hub's one message route and its turn, a linear match; the settings moved out), `machine/list.rs` 557, `message/mod.rs` 711 (additive wire types), `gcode::write` ~105 lines (one linear emit sequence, moved unchanged), `canonical/block.rs` ~500, `parse` ~100, `raster`, `Reverse::instruction`, `m_block`, `from_spindle_job` over 60 lines (one pass each). `Run::take` and `machine/mod.rs` are under the limits now.
 - **`--path` list for the cut** (adrs.md C24): `curvyo-cnc-core/src/gcode/{canned,chords,m6_change,manual_change,pass_starts,rules,text,writer,header,changer_write,setup_change}.rs`, `curvyo-cnc-core/src/gcode/dialects/*.rs`, `curvyo-cnc-core/src/units.rs`, `curvyo-laser-core/src/job_write.rs`, `job_write_addon.rs`, `job_write_grbl.rs`, `machine-formats-core/`. Not listed: `curvyo-cnc-core/src/gcode/mod.rs`. `git log --follow` loses the history of renamed files that are not in this list.
+
+# Slice 1b: the machine config held by the connector (`adrs.md` C15 to C22, C21 order)
+
+Implementer, 2026-12-25. Slice 1's sections above stay. Each step leaves the full gate green; steps 1 to 4 are invisible (no wire, no UI),
+the switch of step 5 comes last (C21).
+
+## Slice 1b, step 1: the config type and the profile pairs (S1b-C1; ADR x7wr decisions 1, 2 and 7)
+
+Affected: `machine-formats-core` (new `gcode/config/`: the type, its two sections, the format rules; serde derive, which ADR g155
+decision 1 allows from slice 1b; `serde_json` only as a dev-dependency for the goldens **(Proposal)**: ADR g155 lists `thiserror` and `serde` only, so the architect confirms; the byte form is `serde_json::to_string_pretty` plus one `\n`, which step 2's `-io` writer must match), `curvyo-cnc-core`
+(`machine_config.rs`: the `spindle` pair), `curvyo-laser-core` (`machine_config.rs`: the `laser` pair). No new crate, no trait, no wire,
+no UI, no record or `format_version` change.
+
+- [x] 1. (S1b-C1) The unit newtypes read and write as numbers (`Serialize`/`Deserialize` in the `mm_unit!` macro, out of range refused with
+  the range); `Coord` (a finite mm value), `Xy` and `WorkXy`. Test first: range refusals, `[x, y]` spelling, non-finite refused.
+- [x] 2. (S1b-C1) `MachineConfig` with `spindle` (dialect `mill-*` key, header and footer lines, tool-change description of scenarios A to D,
+  the probe fields of the manual pause, the changer) and `laser` (dialect `laser-*` key, header and footer lines, the air choice); no maximum,
+  no output map, no home first, no peck. Test first: a section's fields exactly (the JSON of a full config), defaults write today's bytes.
+- [x] 3. (S1b-C1; x7wr decision 2) The format rules: `format` 1 (`FORMAT_NEWEST`), `MachineConfig::format()`, a reader of formats 1 to N, an unknown field
+  refused with its name, a newer format worded "format: 3 was written by a newer version (this one reads 1 to 1)", `ConfigHeader` so the caller can
+  read the number before the rest. Test first.
+- [x] 4. (S1b-C1) Goldens `tests/fixtures/config/config_v1.json` (full) and `config_v1_stock.json`, `config_v1_laser_marker.json`, `config_v1_empty.json`: read then write gives the same
+  bytes; a config that uses no field of a newer format is written at the lowest format that holds it.
+- [x] 5. (S1b-C1; x7wr decision 7) `curvyo-cnc-core`: `config_from_profile` and `profile_with_config` for the `spindle` section over every scenario
+  A to D, the changer, program lines and every `OutputFormat`; both directions lossless; the page copy (`CncValues`) and the record share them.
+- [x] 6. (S1b-C1; x7wr decision 7) `curvyo-laser-core`: the same pair for the `laser` section: dialect, program lines and the air choice
+  (`none`, analog, marker), the pump's values of the drive not in use kept.
+- [x] 7. Checks: fmt, clippy, nextest of `machine-formats-core`, `curvyo-cnc-core` and `curvyo-laser-core`, doc, wasm32 check of the formats crate.
+
+Step 1 as built (2026-12-25): `gcode::config/` in `machine-formats-core` (type, sections, `check_format`, `ConfigHeader`), goldens in
+`tests/fixtures/config/`, tests `s1b_c01_*` in `machine-formats-core/tests/config_bkdk.rs`, `curvyo-cnc-core/tests/machine_config_bkdk.rs` and
+`curvyo-laser-core/tests/machine_config_bkdk.rs`. **(Proposal)**: the pairs take `&CncValues` / `&ProfileValues` (record and page copy both), no `facts`
+argument (nothing in the section needs it); a Hook drive with no add-on is the air choice `none` and a pump whose choice already equals the config's is
+left untouched; `air_assist` (`M8`/`M9`) stays the profile's; the config's JSON spells measure as an externally tagged enum, units as plain numbers
+with their range checked at read (`ProbeDistance` 1 to 1 000 mm is a new unit); `Coord` and `Xy` are bare-number wrappers (debt: "bare numbers before v0.1.0").
+Open: the dotted-path `InvalidConfig` texts of C18 are step 2's (serde's messages name no path); round trip "over every 3q0n profile golden" is read as the
+slice 7 scenarios A to D, the slice 9 changers, program lines, probe fields and all 12 output formats built in code (no profile file golden exists).
+
+Review round (2026-12-25, implementer): applied the architect's must (a line break inside a header or footer line is refused on read with its dotted
+path, `spindle.header[1]`), and should 2 to 8: an out-of-range probe distance is held at its bound (`ToolChange::clamped`'s rule) instead of becoming 25 mm,
+an unknown output format and the laser's output and add-on id are `unreachable!()` under their invariants, "no air" removes only the pump, a laser section
+without `air` reads as no pump, `PlateOnStock.at_mm` is a `WorkXy`, ADR g155 and x7wr carry the notes, `MachineConfig` says the caller reads `ConfigHeader`
+first. Also the module docs, the plan's names and the translator note (no `M67` for `laser-grbl`, `adrs.md`).
+
+### Known for the PR (slice 1b, step 1)
+
+- Not verified: the wasm32 build of the formats crate (step 7 of this plan); no UI or wire exists yet.
+- **(Proposal)**: a probe distance outside 1 to 1 000 mm is held at the nearest bound when a profile is written to the config; `ProbeDistance` rounds to
+  micrometres, so that pair is lossless only on that grid; the probe section is always written (canonical form); `WorkXy` is its own public type.
+- Not applied: architect may 11 (`Coord` rounding / `float_roundtrip`) is a note in ADR x7wr decision 3 for step 2 and changes no code now; UX may (frontend maps
+  a newer-format refusal by its code, not its text) belongs to the wire and UI steps.
+- Accepted behaviour changed: none.
+
+
+## Slice 1b, step 2: the connector's store, Reset and messages (S1b-C2 to S1b-C7, S1b-C28; adrs.md C15, C16, C18, C21 step 2; ADR x7wr decisions 3, 4 and 6)
+
+Implementer, 2026-12-25. S1b-C8 is not built (Frage 9xh5 C). Affected: `curvyo-connector-core` (new `machine_config.rs`: read raw JSON into the typed config with
+dotted paths, the travel and dialect-key rules, the file bytes and `base`; wire: three messages, `ErrorCode::ConfigChanged`, access table, `KNOWN_TYPES`;
+`Machine` refuses canonical jobs while the stored config is newer), `curvyo-connector-io` (`machine_config_store.rs`, `hub/machine_config.rs`,
+`session/machine_config.rs`, `AdminEvent::MachineConfigSet`, `state_dir::empty` keeps the file), docs (Reset section of the service guide, ADR 0071 list of events).
+No new crate. One dependency: `serde_path_to_error` 0.1 in `curvyo-connector-core` (already in `Cargo.lock` through axum; MIT OR Apache-2.0) **(Proposal)**,
+because serde names no path. No trait, no UI, no TypeScript, no format change. Wire additions are additive: new goldens only.
+
+- [x] 1. (S1b-C2, S1b-C3, S1b-C5) Wire: `GetMachineConfig`, `SetMachineConfig { config, base }`, `MachineConfig { config?, base? }` (the config is raw JSON on the wire,
+  so a newer format or an unknown field reaches the handler and is answered `InvalidConfig` with its path, not a codec `Malformed`); `ErrorCode::ConfigChanged` at the end of
+  `ALL`; the three names in `KNOWN_TYPES`; the access table (`GetMachineConfig` any paired client, `SetMachineConfig` an owner's). Test first: goldens
+  `messages/get_machine_config.json`, `set_machine_config*.json`, `machine_config*.json`, `errors/codes_bkdk.json`, the access test, the `UnknownType` of an older connector (a type its codec does not know).
+- [x] 2. (S1b-C4, S1b-C6) `machine_config::read` (raw JSON to the typed config: the header first, then the typed read with serde's path, the C18 words) and
+  `machine_config::check` (positions against the travel the machine knows, safe Z against the Z travel, pockets within 1 mm, the dialect key against the controller's keys).
+  Doubtful lines are never refused. Test first, one test per refusal of C18.
+- [x] 3. (S1b-C2, S1b-C6) The store: `machine-config.json` as `to_string_pretty` plus `\n`, re-read before the hash is taken, `base` = SHA-256 hex of the bytes, written atomically
+  before the answer, a newer file kept untouched. Test first: the bytes, a restart keeps config and base, a newer file is never rewritten.
+- [x] 4. (S1b-C2, S1b-C3, S1b-C5, S1b-C6) The hub and the session: Get answers and subscribes, Set checks owner, content, base and file under one lock, answers, pushes to every other
+  connection that asked, one `admin.log` line; a stale base is `ConfigChanged` followed by the current `MachineConfig`; a canonical job is refused with "This machine's config needs a newer connector" while the file is newer.
+  Test first on the service harness: owner, member, a connection that never asked, two owners.
+- [x] 5. (S1b-C28) Reset keeps `machine-config.json` (`state_dir::empty`, the wire `Reset` and `--reset` share it). Test: a Reset, a new setup on the same directory, the same `MachineConfig`.
+- [x] 6. Docs (Reset in `docs/guides/connector-service-linux.md`, the event name in ADR 0071), checks: fmt, clippy, nextest of `curvyo-connector-core`, `curvyo-connector-io`,
+  and every crate the new variants reach, doc.
+
+Decisions **(Proposal)**: dotted paths name the real JSON fields (`spindle.change.safe_z_mm`, `spindle.change.change_at_mm.x`), which keeps C18's `spindle.change.safe_z` as a prefix; the one
+exception is the pocket spacing, worded exactly as C18 (`spindle.changer.pockets.3: within 1 mm of pocket 2`, list indices from 0 like every other path; architect decision 2026-12-25); the travel is the machine's (`Event::Travel`, so LinuxCNC
+and GRBL both give it); a `Set` is checked in the order owner, content, newer stored file, `base`; a stored file of a newer format is answered to `Get` as it is and every `Set` is refused with the
+format words; a file that is not JSON or breaks a rule of its own format is kept as `machine-config.json.damaged` and the connector starts with none (`admin.log` says so); the caller of a `Set`
+gets the answer and no second push; `ErrorCode::ALL` grows from 29 to 30 (the ADR's "27" is stale), and `golden_yccg_d2c.rs` narrows its slice to `28..29`.
+
+Step 2 as built (2026-12-25): core `machine_config.rs` (`read`, `check`, `file_text`, `load`, `stored_newer`), wire in `message/mod.rs`, `reason.rs`, `codec.rs`, `access.rs`;
+io `machine_config_store.rs`, `hub/machine_config.rs`, `session/machine_config.rs`, `AdminEvent::MachineConfigSet` and `MachineConfigDropped`, `state_dir::empty`. Tests: `curvyo-connector-core/tests/machine_config_bkdk.rs`
+(S1b-C4, C6, the bytes of C2, the machine's refusal), `golden_machine_config_bkdk.rs` (goldens, S1b-C3 access, C5 code, C7), `curvyo-connector-io/tests/machine_config_bkdk.rs` (C2, C3, C4, C5, C6, C28 over the wire),
+`state_dir.rs` unit test (C28). New goldens only: `messages/get_machine_config.json`, `set_machine_config.json`, `set_machine_config_first.json`, `machine_config.json`, `machine_config_none.json`,
+`error_config_changed.json`, `errors/codes_bkdk.json`. Also **(Proposal)**: a config is canonical when stored (a missing `probe` is written with its defaults, a missing laser `air` as `"none"`), so the
+answer can differ from what the owner sent in those fields; a non-object config is refused (serde would read a JSON array as a struct); the travel rules read the job machine's travel (`Machine::travel`), so
+they apply to GRBL and LinuxCNC alike once the controller reported one, and not at all before; the `route_mm` points, `pick_z_mm` and a plate on the stock (work coordinates) are not checked against the travel.
+Open: S1b-C7's app half (treat `UnknownType` as holding no config) and S1b-C28's button ("not offered again") are the app's, step 4; the older-connector answer is shown with the codec of this build (types it does not know).
+
+### Known for the PR (slice 1b, step 2)
+
+- Review round 2026-12-25 applied: pocket paths are indices from 0 (core test updated); `load` returns `ConfigRefusal`; only a missing file is "no config" (another read error is named in `admin.log`, nothing is moved);
+  a queued push goes out before a Get or Set answer; `rebuild` re-applies the newer-config flag (unit test in `hub/machine_config.rs`, with the new getter `Machine::config_newer`, a public read-only addition to the
+  core crate for the architect); `set_machine_config` is split into `accept_config` and the write; module docs are one sentence; ADR x7wr, adrs.md C16/C19 and ADR 0071 text corrected; tester's
+  `c5_a_stale_base...` reads the follow-up `MachineConfig` it never read (test bug, no assertion weakened).
+- Unverified: the Windows and macOS builds of `write_private` and `sync_dir` for the new file (nightly); the `-io` store was only run on Linux.
+- For step 3 (the translator): check the dialect key at job time and do not assume `Set` checked positions; `pick_z_mm` (written under `G53`) and `route_mm` are not checked against the travel and need a Z-travel check there.
+- Growth of `hub.rs`, `session.rs` and `message/mod.rs` is wiring only (a field, a match arm, a message); the logic sits in the four new modules. No debt entry.
+- Not for this PR: `svg_export_property::ac146_ac152_strokes_as_paths` fails on main (text export rounding near 0.0005); it needs a `fix/` branch. Its `.proptest-regressions` change must stay out of this story's commit.
+- Open: S1b-C7 app half and the S1b-C28 button (step 4).
+
+
+## Slice 1b, step 3: translation with the config and `SubmitJob.tools` (S1b-C9 to S1b-C12, S1b-C21, S1b-C26, S1b-C29; adrs.md C12, C15, C21 step 3, C23; ADR x7wr decisions 1 and 5)
+
+Implementer, 2026-12-25. Affected: `machine-formats-core` (`gcode/canonical/`: new `setup.rs` (`Setup`, `ToolEntry`), `plan.rs` (the typed steps of a described change or the changer from the spindle section), `spindle.rs` (the spindle half of `translate.rs`, which was 279 lines and would pass 500 with this step); `write_dialect_with` beside the unchanged `write_dialect`; `Dialect::uses_change_setup` and `has_controller_changer` move here from `curvyo-cnc-core`, whose `OutputFormat` delegates), `curvyo-connector-core` (`SubmitJob.tools`, `Machine::set_machine_config`, `canonize_with`, the job-time check of the section, `Blocks.base`), `curvyo-connector-io` (the hub tells the machine the config at start, after every `Set` and after every rebuild), tests in `curvyo-cnc-core` and `curvyo-laser-core` (the permanent round trip now also sends every golden through a connector that holds the matching config). No new crate, no dependency, no trait, no format change; one wire addition (`tools`, optional).
+
+- [x] 1. (S1b-C11) The translator with no config is today's: `write_dialect` stays and calls the new entry with an empty `Setup`; every slice 1 golden and test passes unedited.
+- [x] 2. (S1b-C9) Header and footer lines of the section after the dialect's start-up lines and after the last move, one per row, `{tool}` and `{rpm}` filled for a spindle job and `{s_max}` for a laser job. Test: the program-lines goldens of 3q0n for every mill dialect and `laser-grbl`, `laser-grblhal`, through the connector.
+- [x] 3. (S1b-C10) The typed steps of scenarios A to D and the changer from the section (`plan.rs`), written by the existing writer; the pause's probe fields from `section.probe`. Test: the goldens `cnc_{grbl,grblhal,grblm3,grblstm}_toolchange_{a..d}.nc`, `cnc_*_tool_change*.nc` and the changer goldens through the connector, byte for byte; a cnc-core test that `plan.rs` makes the plan `plan::described` and `plan::changer` make.
+- [x] 4. (S1b-C10) `SubmitJob.tools` on the wire (additive; golden): number, name, description, rpm; the table names the header's tool lines and the change pauses. Test: wire golden, the round trip.
+- [x] 5. (S1b-C21) A laser `S` is scaled with the controller's `$30` (goldens for 1000 and 255); the air choice is `M67` only on `laser-grblhal`, markers on both. Test: connector goldens, `laser-grbl` with `analog` writes no `M67`.
+- [~] 6. (S1b-C12) Two owners: a `Set` by one is pushed to the machine of the hub and the next job is translated with the new line; the second owner's write on the old `base` is `ConfigChanged` (step 2 built the refusal). Built: the hub tells the machine after start, `Set` and rebuild (`ConfigState::tell`). Open: no test over the service that a job after a `Set` uses the new line (the two-owner push and stale `base` are the tester's `machine_config_bkdk`); the core side is S1b-C29's test.
+- [x] 7. (S1b-C29) A held job keeps its translation when the config changes. Test: hold, `Set`, start, the streamed text is the held text.
+- [~] 8. (S1b-C26) A described tool-change job interrupted at every output line: the entry Continue proposes equals the dialect-text job's (the S1-C24 check, with the config). Test: `translate_config_bkdk.rs` (every line interrupted; a stop in a change is a stop at it or the entry after the measured new tool). Open: not compared line by line with a dialect-text job plus `SubmitChangePlan`.
+- [x] 9. The job-time check of the section: the dialect key against the controller's keys, the positions, the route points and the pick heights against the travel (step 2 left the last two unchecked), every tool of the job in a pocket, a changer the dialect can write. Test: one refusal per case, with its words.
+
+Decisions **(Proposal)**:
+- `SubmitJob.tools` carries `name` as well as `description` (ADR x7wr decision 5 and the spec name `{ number, description?, rpm? }`): the goldens print two texts, `(T2: Flat 3.175 mm, 2 flutes)` in the header (the description) and `Tool change: T2 Flat 3.175 mm` in the pause (the name), and one string cannot be both. A tool the table does not list is named `T<n>`.
+- The table's `rpm` is accepted and not used: the program's own `M3 S` words decide what is written, so a table that disagrees can never write another speed.
+- A plate on the workpiece (scenario D) with no touch point in the config is refused ("a plate on the workpiece needs its touch point in the machine config", on the line of the first change): the stock's centre is job data the connector never gets. The goldens `_d` are proved with a config whose `at_mm` is that centre.
+- A changer's per-change raise (S9-C4) is job data too; the connector writes the config's safe Z. The app's check of a keep-out stays in the app (S1b-C22).
+- `{s_max}` stays as typed in a spindle job's lines: 3q0n S3-C6's golden says so, and S1b-C9's "`{s_max}` replaced" is read for a laser job, which has a maximum.
+- The change height and the spin-up are not in the config (ADR x7wr decision 1): a canonical job gets 30 mm (or the safe height) and 3 s, so Send and Export differ where the profile changed them. The round trip only compares where they are the defaults.
+- The block table records the `base` of the config held at assembly, also when the config has no section for the job's mode.
+- A translated text with a byte outside printable ASCII (a header line typed with one) is refused `NotAscii`, as dialect text is.
+
+### Review round of step 3 (2026-12-25)
+
+Applied: the laser refusal reads "The controller reports no S maximum" (S1b-C21, ux-notes; slice 1's two tests that pinned the old words and adrs.md C18 follow); a macro changer wins over a description (`plan.rs` returns no plan, test `s1b_c10_a_changer_macro_wins_over_a_description...`); a stored file that names a dialect key this connector does not know is held (`Held.unreadable`, not moved aside) and the machine refuses canonical jobs with "This machine needs a newer connector" (S1b-C23); the changer-vs-dialect rules are checked on a `Set` too (`spindle.changer.path: ...`); the laser air marker is checked against the connector's add-ons when the job is taken (`Machine::set_addons`, told by the hub at start, after every config change and every rebuild); `ToolEntry` has a `ToolNo` and no `rpm`; position refusals read `...at_mm.x` and `route_mm.2.y` (one notation, adrs.md); `canonize_with` and `take` are under 60 lines again; the doc claim about the two copies of the change sequence is corrected; adrs.md C18 and ux-notes list the new words.
+
+### Tasks added for the next steps (app, not built here)
+
+- [ ] 4a. (S1b-C21, ux-notes 290) Send is greyed in place with "The controller reports no S maximum" for a laser job on a controller that reports none (the app reads it from the facts the connector sends).
+- [ ] 4b. (S1b-C23) The app refuses a stored section the connector cannot read before Send with "This machine needs a newer connector" (the connector's refusal is the backstop, built).
+
+### Known for the PR (slice 1b, step 3)
+
+- **Ask the customer before step 5 (CLAUDE.md §3, architect must 3)**, three behaviour differences between Send and Export that a canonical job gets with the config: (1) a change's raise over a fixture (S9-C4) is job data and is dropped, so a change route can cross the fixture the maker raised it for; (2) the spin-up (3 s) and the change height (30 mm or the safe Z) are not in the config, so Send writes the defaults where the profile changed them; (3) a plate on the workpiece (scenario D) is refused without a touch point and Move never stores one. Defaults if unanswered: record them in the PR description, keep the refusals.
+- **Tester's test left failing** (`acceptance_bkdk_s1b_3_tester.rs`, `refusals_a_dialect_key_the_controller_lacks_and_an_unknown_key`): its helper stores `mill-future` through `machine_config::read`, which refuses an unknown key (S1b-C6), so the half about the unknown key cannot be set up. The behaviour it asks for is built (file held, "This machine needs a newer connector", tests `a_stored_dialect_key_the_connector_does_not_know...` in the hub and `s1b_c23_a_config_this_connector_cannot_read...` in the core); the tester restates the setup with `set_config_unreadable(true)`.
+- **Proposals**: the config refusals at Send lead with the field path (ux-notes); the new texts of adrs.md C18; `SubmitJob.tools` has `name`; `{s_max}` stays as typed in spindle lines (the product owner restates S1b-C9); `NotAscii` has no line.
+- **Debt**: two copies of the change sequence (`machine-formats-core` `plan.rs` and `curvyo-cnc-core` `gcode/plan.rs`); the round trip compares bytes and skips jobs with a raise or a profile change height or spin-up, so a divergence there is not caught. Retire when `curvyo-cnc-core` writes through the formats crate.
+- **Open for the product owner**: the header line "Work zero: front left corner of the page" is still written into canonical jobs (every CNC golden carries it, S1b-C20 wants byte equality); the neutral wording the spec promised for slice 1b conflicts with that.
+- **Not applied (may)**: passing the tool table to `submit` instead of `announced_tools` (a signature change through four functions for no behaviour); the two public `Held` types (different crates' modules, renaming is a separate refactor); the module docs of `setup.rs` and `spindle.rs` with "and" (reworded below only where it was one line); the empty change block of the let-else in `plan.rs` (unreachable after `check_tools`, the invariant is commented); the virtual-GRBL drive of the S1b-C26 test (tester's).
+- **Size**: `machine/mod.rs` is 556 lines (549 before this step; the file is the machine's state, one field group added); splitting it is a refactorer's move, not this story's.
+- Not verified: tester gaps unchanged (C10 byte goldens through the connector for every dialect, C12 hub wiring of a job after `Set`, C21 grblHAL `M67` on a real controller, C26 `SubmitChangePlan` comparison, job-time travel checks over the service).
+
+## Slice 1b, step 4: the app's copy of the config, the Setup row and Move (S1b-C13 to S1b-C19, S1b-C22 to S1b-C24, S1b-C27; adrs.md C21 step 4, C22; Fragen vg4t B, 0wpc B, hcqq B, 9xh5 C)
+
+Implementer, 2026-12-25. Affected: `curvyo-connector-core` (`machine_db::default_key`), `curvyo-connector-io` (`watch.rs` asks `GetMachineConfig`; `Connection::machine_config_call`), `curvyo-app` (`WatchView::MachineConfig`, command `connector_machine_config_command`), `curvyo-editor-wasm` (`session/machines/config_link/`: the link, the routing of rows, the block, Move, the view; Export grey; wasm exports), frontend wiring. Jobs are still sent as dialect text (step 5 switches).
+
+- [x] 1. (S1b-C24) The database's default key per controller (`machine_db::default_key`); a machine made from the database starts at it. Test: cnc-core and laser-core `machine_config_bkdk` iterate every entry.
+- [x] 2. (S1b-C13) The link holds what the connector said once per connection; an equal copy changes nothing, a push replaces the copy (own write returns twice, idempotent). Test: `config_link` `s1b_c13_*`.
+- [x] 3. (S1b-C19) A differing copy: the owner gets the block and the copy stays; "Keep the connector's" takes it; a member takes it silently. Test: `s1b_c19_*`.
+- [x] 4. (S1b-C14, S1b-C15, S1b-C27) Rows of ux-notes 2.1 on a moved connected machine are a `SetMachineConfig` and no History step; undo passes over such steps; offline edits are History steps as today. Test: `s1b_c14_*`, `s1b_c15_*`, `s1b_c27_*`.
+- [x] 5. (S1b-C16, S1b-C17) Offer "Update n pages" after a taken config. Test: `s1b_c16/c17_*`.
+- [x] 6. (S1b-C18) Move: plan JSON, keeps the other mode's section, unsupported greyed, member refused. Test: `s1b_c18_*`; app command test over `RunningServer` (`null` base, stale base).
+- [x] 7. (S1b-C23) A newer format or an unreadable key locks the rows ("Needs a newer Curvyo to edit") and greys Export with "This machine needs a newer Curvyo". Test: `s1b_c23_*`.
+- [x] 8. Watcher asks `GetMachineConfig` after the two earlier asks; an older connector's `UnknownType` is `MachineConfigUnsupported`. Test: `watch.rs` unit tests.
+- [~] 9. (S1b-C22) The route checks run in the app on the page copy before Send and Export, as before; the copy is what Send writes in this step. Not new code; no new test.
+
+Decisions **(Proposal)**:
+- `curvyo-editor-wasm` gets a direct edge to `machine-formats-core` (the config types); no new crate.
+- `default_key` has no entry for controllers without a dialect key (redline, buildbotics, carbide-motion): no key is invented.
+- Write failures show under the Setup row, not per field.
+
+### Known for the PR (slice 1b, step 4)
+
+- Deferred to step 5: tasks 4a and 4b (Send greys "no S maximum" and "needs a newer connector"); the connector still takes dialect text.
+- Built after the tester and the two reviews (2026-12-25): one `is_moved` for the undo (needs the section held; a member's undo passes over too); an edit that leaves the connector's section unchanged goes to the record; the copy and `base` come from the watcher's push only (the write answer sets the write state), one write in flight per machine with the next edit queued behind a stored one and dropped after any refusal; typed `ConfigWrite::Refused(ErrorCode)` across the crate edge; refusal causes (member, block, newer) instead of an empty message; Move busy, named, focus to Test connection, failure line as an alert that survives a dropped connection; the block as a named group with `dl` rows and "Keep <connector>'s setup"; the app waits for the role before taking the first answer (a member must not take silently by default).
+- Not built, open for the lead or UX: the member look and `aria-readonly`/`aria-description` on the locked rows in the Machine pane, the field-level refusal look (ux-notes 2.4; the write failure still shows under the Setup row, the plan's Proposal, which the UX review rejects), the Set up tab's step line, the Setup row placement after Key in the trust block, the Program heading "<connector> · n", the "Not taken by <connector>" rows (2.6), the row-name wording of an invalid config (the connector's words with the field path pass through), the failure of an edit after a dropped connection (the link and its write state are gone with it), the failure kept across a remount.
+- Not applied (architect): item 10 (`machine_db::default_key` and `OutputFormat::from_database_key` are in crates that must not depend on each other; the cnc/laser `machine_config_bkdk` tests compare them per database entry); item 11 (C22 stays `[~]`: not new code, a test of the unchanged route checks is the tester's); item 4 (step-3 test helper, the step-3 owner).
+- An edit queued behind a stored write waits for its push; if the push never comes it stays queued until the connection ends.
+- Known red: `acceptance_bkdk_s1b_3_tester.rs` `refusals_a_dialect_key_the_controller_lacks_and_an_unknown_key` (step 3, see above).
+
+## Slice 1b, step 5 and 6: the switch and the notes (S1b-C20, S1b-C30, S1b-C31, S1b-C25, S1b-C21 4a, S1b-C23 4b; adrs.md C17, C21 steps 5 and 6, C22)
+
+Implementer, 2026-12-25. Affected: `machine-formats-core` (`from_spindle_job_mapped`: the block each move starts), `curvyo-cnc-core` (`canonical_job_mapped`), `curvyo-connector-core` (`job_send.rs`: `job_messages_with_tools`, `canonical_lead`; `Formats` read by the clients), `curvyo-connector-io` (`Greeting.formats`; the tools reach `SubmitJob`), `curvyo-app` (`SendArgs.tools`; Send job... classifies the file), `curvyo-editor-wasm` (the session decides canonical text; exports), frontend wiring (tools, the cloud path), `docs/`. No new crate, no dependency, no trait, no format change, no project-file change.
+
+- [x] 1. (S1b-C30, S1b-C31) One classifier `canonical_lead(text)` in `curvyo-connector-core`: the first line that is not blank and not `%` begins with `(curvyo canonical` gives the E1 version (or none when the word after it is no number); any other file is plain. Test: unit tests for blank and `%` lines first, an E1 line further down (plain), a comment `(curvyo ...)` that is not the E1 word, the version read.
+- [x] 2. (S1b-C30) The clients read `Welcome.formats`: `Greeting.formats`; Send job... on the app host sends an E1 file as `rs274ngc` (mode from the file, the connector decides), refuses locally with the two words of ux-notes 1.4 when `formats.canonical` lacks the version or is absent, never as `gcode`; every other file as before. Test: `curvyo-app` and `curvyo-connector-io` tests over `RunningServer`; `hello_mill.ngc` against the virtual GRBL's `mill-grbl` golden bytes.
+- [x] 3. (S1b-C30) The cloud path of Send job... (the browser build's transport) classifies with the same function (wasm export) and refuses the same way. Test: frontend `connectorTransport` test.
+- [x] 4. (S1b-C20) `SubmitJob.tools` reaches the wire from the app: `job_messages_with_tools` (additive; `job_messages` stays), `send_measured`, `send_tracked_measured`, `SendArgs.tools`, the wasm `machine_job_messages`. Test: a golden of the message through `RunningServer`, the cloud `jobMessages` test.
+- [x] 5. (S1b-C20) A CNC page whose machine is moved sends canonical text, the tools and no change plan; the map names the canonical blocks of each pass; the dialect text the connector will stream (Export's bytes, from the copy) is the text the guide reads for "Paused at line n". Test: `curvyo-editor-wasm` session tests: the bytes are canonical, a `Machine` holding `config_from_profile(page)` translates them to `cnc_export()`'s bytes, its mapped `JobMap` equals today's dialect-text map.
+- [x] 6. (S1b-C20) A laser page whose machine is moved sends canonical text. Test: same, through a `Machine` with `$30` equal to the page's maximum power.
+- [x] 7. (S1b-C20) The gating stays on the page's shape (G-code and mode); only the wire dialect changes. A machine that is not moved, an unreadable stored section or a connector without canonical capability sends dialect text from the copy as today. Test: one per case.
+- [x] 8. (S1b-C21 4a, S1b-C23 4b) Send greyed in place with "The controller reports no S maximum" for a laser job on a controller that reports none, and with "This machine needs a newer connector" for a stored key the connector does not know. Test: session tests.
+- [x] 9. (S1b-C25) The project file is untouched: no `format_version` and no feature change; every project round-trip test passes without edits. Test: the `curvyo-document-core` project tests and `git diff --stat` over the format files.
+- [x] 10. (S1b-C25, C22) Notes in specs 3q0n and ADRs hg07, 5r7c, qyhc (the copy of a moved machine), 0039 and 0098 (R4's offer also follows a taken config); the guides; `docs/technical-debt.md`; `python3 scripts/check_docs.py`.
+
+Decisions **(Proposal)**:
+- "Moved" for the send is: the connector holds the section of the job's mode, whether or not the block of S1b-C19 stands (the connector translates with what it holds, so what Send writes is the connector's config; the block shows the difference).
+- A job that carries what canonical text and the config cannot say goes as dialect text from the copy, as today, so nothing is silently dropped: a change raised over a fixture (job data), a profile change height or spin-up that is not the default (not in the config, adrs.md step 3 notes), a laser job that homes first, a laser job with reference marks (the canonical program has no marks' span, so its map cannot name blocks). Each is a debt row.
+
+**Known for the PR (step 5 and 6):** the three Send/Export differences of step 3 (fixture raise dropped, spin-up and change height defaults, plate scenario D refused without a touch point) were not put to the customer; the defaults stand. The LinuxCNC simulator half of S1b-C20 is not run (Simulator). `acceptance_bkdk_s1b_3_tester::refusals_a_dialect_key_the_controller_lacks_and_an_unknown_key` stays red (tester's, untouched). Cloud `sendFile` check and the `tools` param have no frontend test yet.
+
+### Review round of step 5 and 6 (2026-12-25)
+
+Applied: a laser E1 line on a spindle controller (or the reverse) is refused `ModeMismatch` before the body is read (`mode_first` in `intake.rs`; the tester's test now passes, a fault of the E1 line itself keeps its words); the page's Send on a moved machine checks the copy's key when the job falls back to the copy's dialect text (S1b-C24, test `s1b_c24_a_fallback_job_...`); the lines the guide reads (`sent`) are kept only when the page's copy says what the connector holds, else none (after "Keep the connector's" the page copy still differs until "Update pages", UX 2.10) (S1b-C22 B, test `s1b_c22_a_copy_that_differs_...`; the guide `connector-without-a-machine.md` says so); the cloud `JobRejected.detail.text` reaches the operator (`connectorTransport.ts`); the change height and spin-up defaults are the cnc-core constants (`DEFAULT_CHANGE_HEIGHT_MM`, `DEFAULT_SPIN_UP_S`) and a golden proves a one-tool job with other values round-trips (`canonical_one_tool_bkdk.rs`); the Send job... golden is compared in full (`send_file_bkdk_s1b.rs`); 3q0n note and the notes of hg07, 5r7c and qyhc say what adrs.md C21 asks; spec G81 for the hello_mill golden (tester F3); ux-notes 2.6 states the order of the two Send causes; the `canonical_lead` doc says "literal prefix".
+
+Not applied: (7) `fileCheck` required in the cloud transport: the tester's test `S1b-C31 the default when no check is wired is plain` pins the default, the lead decides between the two; (8) `from_spindle_job` is folded into `from_spindle_job_mapped` (no caller); folding `job_messages`, `job_texts`, `canonical_job` into the new versions is not: tester and integration tests call them (a signature change through ~15 test files for no behaviour), debt row; (9) no test of `hello_mill` against `mill-linuxcnc` is missing, the tester's `c30_hello_mill_translated_for_linuxcnc...` covers it, and no CNC send-path test against 3q0n goldens S3-C1/S3-C3/S7-C2 was added (the round trip to Export's bytes is what the existing session test compares); (10) the split of `send_job` (68 lines) and `connector_send.rs` (655 lines) is justified in the PR as one sequence each, a refactorer's move; (11), (13), (14) may: not applied. (6) is the product owner's: S1b-C20 names only the first hole for drill continue and the fallback cases narrow it; restate it or put it on the demo veto list. UX 3 (fallback cases are invisible to the operator, options A keep, B refuse, C send canonical and drop) is the customer's question; default A stands.
+
+Tester's `acceptance_bkdk_s1b_3_tester::refusals_a_dialect_key_...` stays red, untouched: its setup stores `mill-future` through `machine_config::read`, which refuses an unknown key (S1b-C6), against the step-3 decision that such a file is held. The tester restates it with `set_config_unreadable(true)` or the lead moves it to its own fix.
+
+**Known for the PR (review round of step 5 and 6):**
+- **(Proposal)** F2: a file whose E1 line names another mode than the controller's is refused `ModeMismatch` before its body is read; the spec is silent on the precedence, the tester asked the lead. The product owner adds it to S1b-C30.
+- `cnc_send_cause` now builds the whole job (G-code, map, canonical text) when a moved machine's section key is taken but the copy's key is not, to know whether the job falls back; Send generates twice then. Not measured; only on that rare path.
+- Should 5's golden covers a one-tool job with a probe, a change height of 47 mm and a 9 s spin-up; a one-tool job with a changer is not covered.
+- The ux-notes 2.6 line on the order of the two Send causes is the implementer's wording, for UX to confirm. The laser fallback (homing, marks) is not checked with the copy's key, as before.
+- `rm -rf target/debug/incremental` freed 81 GB when the disk was full (a cache, it rebuilds).
+
+### Closing round (slice 1b, 2026-12-26)
+
+Built after the architect, UX and coverage reviews of the five wip commits and the product owner's edits of the spec (kept; scenario D
+and the greyed-Send list there were changed where the architect's should 5 and must 1 and 2 needed it, marked "closing round" in the
+spec).
+
+**Applied.**
+- Architect must 1 and 2 (default A of the pending customer question "Send while this page's copy differs from the connector's
+  setup"; Frage ndek): Send is greyed "Reading the connector's setup" while a connector that announced dialect
+  keys has not answered `GetMachineConfig`, "Saving the connector's setup" while a config write is on its way or queued, and "Update
+  this page to the connector's setup" while the page's copy differs from the connector's section (CNC `cnc_send_cause`, laser
+  `laser_canonical_cause`; `config_link/send.rs`). The causes are static strings (the connector's name is not in them, a
+  **Proposal**). The cloud transport asks `GetMachineConfig` on a watched connection that announced canonical versions or dialect
+  keys and emits the answer as the LAN does (`connectorTransport.ts`). An app before slice 1b is named in the spec.
+- Architect must 3: the tester's red test restated with `set_config_unreadable(true)` (the one allowed tester edit, assertions
+  untouched).
+- Architect must 4: `canonize`, `write_dialect`, `job_messages`, `job_texts`, `canonical_job` are the former `_with`/`_mapped` forms
+  (callers pass `Held::default()`, `Setup::default()`, `&[]`, `""`, `.0`). This touched call sites of tester files
+  (`acceptance_bkdk_s1_step3_tester`, `acceptance_bkdk_s1_step4_tester`, `acceptance_bkdk_s1b_5_tester`) by arity only; no assertion
+  changed.
+- Architect should 5 (scenario D falls back for more than one tool when the touch point is the stock's centre; spec paragraph
+  changed, **the product owner confirms**), 7 (a push that adds the mode's section to a connection that saw none is a first answer),
+  8 (fallback tests: change height, spin-up, scenario D, laser homing, laser marks; the two defaults are defined once in
+  `machine-formats-core` `change_steps.rs` and re-exported by `curvyo-cnc-core`, still `f64`), 6 (Send greyed while a write is on its
+  way), 10 (a stored file with a readable header and a value this release refuses is held `unreadable`, never moved to `.damaged`),
+  11 (the canonical block of `cnc_written` is `canonical_for_send`; `tell_machine_addons` moved to `hub/machine_config.rs`;
+  `serde_path_to_error` is a workspace dependency).
+- UX must 1 (`config_lock`: `ProgramView.locked`, `MachineFieldView.locked`, `aria-description` on the locked rows, the Program group
+  is not editable while locked), 2 for the Program group (the typed text kept while the write is on its way or refused, `readOnly`,
+  `aria-busy`, `aria-invalid`, the sentence under the field), 5 (Program heading from the session), 8 (a write that was on its way
+  when the connection dropped becomes `Lost`, a late answer is ignored, `machine_config_write_json` outlives the link), 9 (the Move
+  failure line is built from the session's write), the block rows (`this Curvyo x · workshop-pi y`, leaf rows in 2.1 order, equal
+  counts show the first line that differs), the persistent polite region, and the ux-notes edits 3, 4, 6, 7 and the Keep label.
+- Coverage gaps 1 (partly: the connector takes every scenario golden A to D of the four GRBL dialects and a changer job; a ledger per
+  test thread counts taken and skipped), 3 (a job sent after a second store streams the second header, over the service), 7 (every
+  dialect writes the maker's lines and nothing else), 8 (changer), and the fallback tests above.
+
+**Not applied.** Each with its reason.
+- Architect should 9 (`formats.version` equal): `Welcome.formats` is not plumbed through the LAN host into the link store; the guide
+  lines are information, not a line sent. For the architect.
+- Architect should 6's `SubmitJob.config_base` backstop: a wire change, for the architect.
+- Architect should 11: the cloud `fileCheck` stays optional because the tester's test pins the default (the lead decides);
+  `machine/mod.rs` (565 lines) is justified in the PR.
+- Architect may (one `Held` rename, one enum for the three setters, module docs with "and", duplicate "needs a newer connector"
+  strings, laser Send greyed for no S max on a fallback job).
+- UX must 2 for entry fields (`FieldView`): only the refusal sentence is shown; the kept draft, `readOnly`, `aria-busy` and the 3 s
+  alert of `changed` need `EntryField` to take a draft from outside. UX should "async Set up failure" in `ToolChangeSteps`, the §5
+  design-system rows (the UX engineer's own docs task).
+- Coverage (mandatory ones, not written): 2 (C26 through the virtual GRBL: `s1b_c26_a_job_with_a_described_change_is_interrupted_...`
+  asserts more than five offered entries, so it is not vacuous, but the virtual GRBL drive and the three spike fixtures are not
+  done), 5 (C22: with the copy equal to the section the route checks are the unchanged ones; no new test), 10 (C29 progress and
+  "Interrupted at line n" after a config change), 14 (cloud `tools` reach `jobMessages`), gap 1's 3q0n goldens S3-C1, S3-C3, S7-C2
+  through `Machine::handle` and the LinuxCNC half. Gap 4 already existed (`s1b_c21_an_analog_pump_is_m67_on_laser_grblhal...`).
+  Gaps 6, 9, 11, 12, 13 (UI-level) are not written. 15: `git diff` shows no `format_version` change.
+
+(The final list of slice 1b is at the end of this file, under closing round 4.)
+
+### Closing round 2 (slice 1b, 2026-12-26)
+
+Tester verdict: gate PASS, criteria PARTIAL. Fixed:
+- C9 laser: the footer assertion is now `ends_with("\n255\n")` and no `{s_max}` is left anywhere (an unreplaced footer fails).
+- C21: `$30 = 1000` is a full golden, `raster_grey_m4.laser-grbl.s1000.gcode` (connector-core fixtures), compared byte for byte like 255.
+- C20 fallbacks: change height 45, spin-up 7 s and scenario D without a touch point assert that the sent bytes equal Export's bytes; the
+  default two-tool canonical job asserts that the connector's translation equals Export's text.
+
+Open, stated in the PR (not built): C20 and C26 are not streamed to the virtual GRBL for a moved machine; C30 LinuxCNC half is Simulator,
+not run; scenario D change and the pending question "Send while the copy differs" (Frage ndek; built default A); `fileCheck`
+optional (lead); architect should 9 and `config_base`; coverage gaps 2, 5, 6, 9 to 14 and the 3q0n goldens S3-C1, S3-C3, S7-C2.
+
+### Closing round 3 (slice 1b, 2026-12-26)
+
+Tester verdict after round 2: gate PASS, criteria PARTIAL (C9 laser half, C12, C26, C31). No product finding; tests only.
+- C9 laser: the whole translated program is compared with a golden, `raster_grey_m4.laser-grbl.s255.header_footer.gcode`
+  (the s255 golden plus the filled header line after `G17` and the filled footer `255` at the end; checked by `diff` against the
+  s255 golden). The tester's `ends_with` and no-`{s_max}` assertions stay.
+- C12: the whole wire after a second store is compared: `$I`, `$$`, then the `mill-grbl` golden's streamed lines with B's `G4P0.2`
+  after `G21 G90 G17 G94`; the `G4P0.1` assertion stays.
+- C31: the whole wire of the plain file is `$I`, `$$`, `G21`, `G0Z5`, `M5` (nothing added), instead of one 3-line window.
+- C26 stays open: a virtual-GRBL drive was tried (`GrblBench`, described plate-less change, stop in the first pass, Continue). A stop
+  before the first pass start offers no entry point (`restart_line` 1, "Starts at the head position"), and `ContinueJob` at line 1
+  was refused without a message the bench shows; the bench needs a way to read the machine's answer first. The test was not kept.
+
+### Closing round 4 (slice 1b, 2026-12-26)
+
+The UX engineer's list of 2026-12-26 and the tester's open items, built; the lead's decisions applied.
+
+**Built.**
+- UX (a): the Set up steps of tool change and changer read the config link. `machine_change_view_json` carries `lock` (the rows'
+  words) and `write` (the last write of the keys `tool_change` and `changer`); Next is not armed while the machine is locked, is
+  busy while the write is on its way, a moved machine keeps its answers until the connector answered (a refusal keeps them), and
+  the failure ("Changed by another owner. Nothing was stored.", the connector's words, "Not saved: Connection lost") stands in an
+  alert line under the last step's actions (`useToolChangeSetup`, `ToolChangeSteps`; tests `round4_tests.rs`, `bkdk_s1b_closing4.test.ts`).
+- UX (b): the Output format pick (and every pick) shows the connector's refusal under it (`MachineBody` `FieldView`).
+- UX (c): Machines tab entry fields keep the typed text while the write is on its way or refused, are `readOnly` and `aria-busy`
+  while it is on its way and `aria-invalid` after a refusal; `EntryField` takes `busy` and `keep` and the outcome `"pending"`. The
+  field waits for the push of a stored write as for the write itself (`machine_config_write_json` says `writing` until the push
+  arrived, `awaiting_key` in the link), so the old text does not flash back.
+- UX (d): "Changed by another owner" and "Not saved: Connection lost" end after 3 s (`useWriteAlert`, `writeAlert`); a refusal of the
+  connector stays until the next write. The typed text stays after "changed".
+- UX (e), (f): the block is in the inline form frame, rows wrap in the `cac8` look with the spoken sentence `sr-only`; the "Needs a
+  newer Curvyo to edit" line has `Info` 12 px. `docs/design-system.md` rows "Connector setup row" and "Rows the connector holds" say it.
+- UX (g): while the block stands Send's cause is "Keep the connector's setup first" (**Proposal**); "Update this page to the
+  connector's setup" stays for after Keep or a push.
+- UX (h): one order of Send's causes for CNC and laser: waiting (Reading, Saving), the S maximum, the key, the copy
+  (`config_wait_cause`, `config_copy_cause`; tests `s1b_c20_the_send_causes_of_a_cnc_page_come_in_one_order`, `s1b_c21_..._laser_page_...`).
+  ux-notes 2.1 states it.
+- S1b-C26 through the virtual GRBL (`grbl_continue_bkdk_s1b.rs`): the two-tool job of the S1-C24 check, placed inside the simulator's
+  travel, with a described plate change (G53 moves, probe), canonical and as the dialect text the connector translates it to, is run and
+  stopped after every output line; the offers are the same, and a stop in a change is a stop at it. **Cause of "the bench could not
+  read the answer to ContinueJob at line 1":** the product carries the reason (`Error WrongState "Starts at the head position"`; read in
+  the core and the bench, and `curvyo-app` `connector_restart::answer` turns a WrongState message into the refusal's cause; not run
+  through a real service); `Bench::record` kept only statuses, so the answer was lost in the bench. The
+  bench now keeps every answer (`Bench::answers`) and the test reads the refusal. The simulator also took `G10 L20 P0` for an
+  error, which GRBL 1.1 accepts (P0 is the active system): fixed in the simulator. No product bug.
+- S1b-C9: one whole-program golden per mill dialect that takes jobs, `hello_mill.<key>.header_footer.gcode` for `mill-grbl`,
+  `mill-grblm3`, `mill-grblstm`, `mill-grblhal` (the filter-based check is replaced; the laser half keeps its golden).
+- S1b-C20/C30: the hello_mill wire compare starts at the first byte (`\u{18}$I`, `$$`, then the golden), as the C12 test.
+- `fileCheck` of the cloud transport is required (an E1 file never goes as G-code by default). The tester's test "S1b-C31 the
+  default when no check is wired is plain" is changed to the required form with the lead's allowance; two older transport tests
+  pass a plain check.
+- Architect should 9 (guide lines kept only when `Welcome.formats` version equals this build's): about 100 lines over four
+  places, so a debt row (`docs/technical-debt.md`, "The guide lines ... without comparing the formats version").
+
+**Closing round 5 (UX must, tester's unproven criteria).**
+- UX must (a): the last Set up step of a moved machine stays current until the connector stored the description. `useToolChangeSetup`
+  exposes `moved` and `stage` (`idle`, `waiting`, `stored`, `failed`; the pure `nextStoreStage` in `machineConfigLink.ts`);
+  `ToolChangeStep` keeps the key or click of its Next and calls `onDone` only when the stage turns `stored`. A refusal, "Changed by another
+  owner" or a lost connection leaves the step open with the failure line and the kept answers; a second Next writes again.
+  Tests: `nextStoreStage` cases in `bkdk_s1b_closing4.test.ts` (the hook and the step are not run in a browser).
+- S1b-C26 (`grbl_continue_bkdk_s1b.rs`): every line is judged (the lines reached are exactly 1..=last line, each compared or a stop in a change; the
+  earlier allowance of three unreached trailing lines was not needed and is removed); inside a change the restart is at or before the change and not before the dialect job's own
+  restart line (the dialect restarts at the pass start; the canonical job at the change); the continue test follows the same stop on the
+  dialect bench and compares the bytes the controller gets after Continue (the rebuilt state and the rest). File runtime about 1 s.
+- S1b-C20 wire (`send_file_bkdk_s1b.rs`): a stored plate description over the service: the wire is the core's translation line by line
+  up to the probe (`G53` moves, `G91 G38.2`); the virtual controller has no plate, so the probe alarms and the connector resets it.
+- S1b-C31 cloud: `cloud_job_path_de_yccg.test.ts` sends an E1 file through `createCloudTransport` with a canonical check (SubmitJob
+  `rs274ngc`), a refused one (no message, `NotCanonical` with the words) and a plain one (`gcode`).
+- UX must (b): a failed write carries `at_ms` (`Write`, `WriteView`; set from `now_ms` in `machine_config_answer` and in
+  `connector_config_lost(id, now_ms)`, which `takeConfigs` gives); `useWriteAlert` measures the 3 s from it with no mount-time stamp, so
+  a remount neither shows the alert again nor announces it. Test: `s1b_c14_a_timed_failure_carries_the_time_of_its_answer`.
+- UX should: the Next cause while writing is "Saving the connector's setup", a locked Next has the greyed two-line tooltip ("Next" / cause);
+  the row name `dt` of the block is `aria-hidden` (spoken once); the Output format pick has `aria-describedby` on its refusal line and
+  `aria-invalid` while it stands (`InlinePickList` takes `describedBy` and `invalid`). Source only, not run in a browser.
+- Tester (a) S1b-C26 core test `c26_a_described_change_job_...`: it was green and not vacuous (56 of 56 stops list a restart row, equal on both
+  sides; restarts past the head are counted). Neither side is sent a `SubmitJobMap` on purpose (the passes are the app's canonical lines);
+  the map-fed comparison with in-change restarts differing on purpose is `grbl_continue_bkdk_s1b.rs`. A comment says so.
+- Tester (c) S1b-C9: the goldens loop over the mill keys of `dialect_keys` for GRBL and grblHAL (four: `mill-grbl`, `mill-grblm3`,
+  `mill-grblstm`, `mill-grblhal`), one file each (equal bytes where the writer gives them), and assert the looped keys equal the table's.
+- Not done: the air wire (an analog or marker pump needs a laser simulator with
+  add-ons, not in the service bench); the app's `connector_restart::answer` through a real service; the other review items stay in
+  the list below.
+
+### Known for the PR (final, slice 1b)
+
+One list, complete.
+
+- **Demo changes (accepted behaviour changed):** Send is greyed (was enabled) for a differing copy, a config not yet read and a write in
+  flight; a multi-tool scenario D job with the stock's centre goes as dialect text instead of being refused (product owner to
+  confirm); a `.damaged` file is no longer made for a readable header; a connector write is no History step for a moved machine
+  (0wpc B).
+- **Customer question (architect):** "Send while this page's copy differs from the connector's setup": A grey (built), B send canonical
+  with the checks on the connector's setup, C as built before; default A. Also not put to the customer: the three Send/Export
+  differences of step 3 (fixture raise dropped, spin-up and change height defaults, plate scenario D refused without a touch point);
+  the defaults stand.
+- **Proposals:** the static Send causes ("Reading the connector's setup", "Saving the connector's setup", "Keep the connector's
+  setup first", "Update this page to the connector's setup") and their one order; leaf rows of the block and their wording; the lock
+  sentences ("workshop-pi holds another setup", "This app is a member"); a stored file with a refused value is held, not moved;
+  scenario D falls back to dialect text; the two defaults live in `machine-formats-core`; a file whose E1 line names another mode
+  than the controller's is refused `ModeMismatch` before its body is read (the product owner adds it to S1b-C30); the 3 s alert.
+- **Question for the lead (tester):** the footer's `{tool}` is the first run's tool, so `hello_mill.mill-grbl.header_footer.gcode`
+  has `M201 P1` after T2 ran; S1b-C9 does not say which tool the footer names. Also: a spindle job keeps a literal `{s_max}` line
+  in a header, accepted as a Proposal, and no test streams it to a real controller (GRBL probably answers an error).
+- **Tester notes for the PR:** the Send tests edited with the lead's allowance (two older cloud tests pass a plain check, the acceptance
+  test for the default is the required form); `stepFailure("lost")` stays until the next write while a field's lost alert ends after 3 s
+  (a Settings-style failure line); two `ConfigChanged` answers in a row without a "writing" render share one 3 s stamp.
+- **Not built (UX should/may):** locked Set up steps keep their cards and fields editable (only Next is unarmed; ux 2.3 asks for the read-only member look).
+- **Not proven (tester):** the LinuxCNC half of S1b-C20/C30; the air choice and the analog pump on the wire; a real service for the app's restart answer; screen-reader behaviour; the browser build's file check beyond the transport test; the Next button of the steps (source and `nextStoreStage` only).
+- **Not built (UX 2.4, pick):** an Output format pick snaps back to the old value until the push arrives and has no `aria-busy`
+  (it has `aria-invalid` and `aria-describedby` while its refusal stands).
+- **Not verified:** the LinuxCNC simulator half of S1b-C20 and C30; the browser/cloud path of `GetMachineConfig` (fake channel test
+  only); the kept draft of fields and the block's announcement in a screen reader (source-level tests only, no browser run);
+  the flash-free hand-over from a typed text to the pushed one (reasoned, not seen).
+- **Not built:** `SubmitJob.config_base` backstop (architect should 6, a wire change); the formats-version check of the guide lines (debt row); folding `job_messages`, `job_texts`, `canonical_job` into the new versions (debt row); the architect's may list (one
+  `Held` rename, one enum for the three setters, module docs with "and", duplicate "needs a newer connector" strings, laser Send
+  greyed for no S maximum on a fallback job); `machine/mod.rs` (565 lines) and `connector_send.rs` (655 lines) and `send_job`
+  (68 lines) are justified as one sequence each, a refactorer's move.
+- **Coverage still open:** C22 with an equal copy (no new test), C29 progress and "Interrupted at line n" after a config change,
+  cloud `tools` reach `jobMessages`, the 3q0n goldens S3-C1, S3-C3, S7-C2 through `Machine::handle`, UI-level gaps 6, 9, 11, 12, 13.
+- **Fallbacks to dialect text (debt rows):** a change raised over a fixture, a profile change height or spin-up that is not the
+  default, a laser job that homes first, a laser job with reference marks, scenario D with several tools and the stock's centre.
+- **Tester files touched:** by arity only (`acceptance_bkdk_s1_step3_tester`, `_step4_tester`, `acceptance_bkdk_s1b_5_tester`); the
+  setup of `acceptance_bkdk_s1b_3_tester::refusals_a_dialect_key...` restated with `set_config_unreadable(true)`; the S1b-C31 default
+  test changed to the required form (lead's allowance); `connector_transport_yccg` and `cloud_job_path_de_yccg` pass a plain check.
+- **Closing round 5:** a failed write carries `at_ms` (the 3 s alert counts from the answer, not from a mount); the Next cause and tooltip, the
+  aria changes and the Set up step that stays open until the write is stored are source-tested only; the S1b-C9 dialect goldens for
+  `mill-grblm3` and `mill-grblstm` have the bytes of `mill-grbl` because the golden job uses none of the words they differ in; the
+  S1b-C26 core test feeds no `SubmitJobMap` to either side (the io test does).
+- **Format:** no `format_version` change; no project file change.
+- **Dependencies:** none new (`serde_path_to_error` is a workspace dependency since the closing round).
+- **Simulator and bench (tests only):** `Bench::answers`; the virtual GRBL takes `G10 L20 P0`.

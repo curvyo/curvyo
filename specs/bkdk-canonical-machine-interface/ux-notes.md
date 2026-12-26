@@ -3,7 +3,8 @@
 ux-engineer, 2026-12-23, fifth pass (the customer's answers of 2026-12-23 applied: Frage fssz C, hcqq B, 0wpc B,
 7c26 A, 0faj, js0z A, 2xpa B, vg4t B; Frage 9xh5 C, 2026-12-24). Sixth pass 2026-12-25: review of the step 6 build;
 section 1 gained the words the build needs (Unlock, the Jog toggle and the Machine pane on LinuxCNC, the refused Send
-job..., the `NAK` lines, the wait line's number, a stop at a tool change), each marked where it is new. These notes cover slice 1 (S1-C1 to S1-C42) and slice 1b (S1b-C1 to S1b-C31) of
+job..., the `NAK` lines, the wait line's number, a stop at a tool change), each marked where it is new. Seventh pass 2026-12-26: section 2 follows the slice 1b build where it differs by
+decision (each such place says "built 2026-12-26"), and section 5's rows are in `docs/design-system.md`. These notes cover slice 1 (S1-C1 to S1-C42) and slice 1b (S1b-C1 to S1b-C31) of
 [specification.md](specification.md) in the product owner's restated revision of 2026-12-23 (Status Ready). Slices 2
 to 5 get notes when they are scheduled. Everything marked **(Proposal)** is vetoable at the demo. Light theme only.
 
@@ -185,6 +186,12 @@ built places; none is a tip:
 - "Tool 2 is in the spindle, the job is at tool 3": Continue job's cause on the interrupted row (`x0k2` section 9,
   after the job-text causes);
 - "Retract height unknown": the same place, as on a GRBL machine without limit switches (built words);
+- "T2 is in no pocket of the magazine" (after "Line n: ") and "a plate on the workpiece needs its touch point in the
+  machine config": Send job...'s "Not received: ..." line, from a changer or a described change the job cannot use
+  (review 2026-12-25; "magazine" is the word of the changer step);
+- the config refusals at Send ("Not received: spindle.dialect: mill-linuxcnc is not for a GRBL controller", a position
+  outside the travel, "spindle.changer.path: ...", "The air add-on air-pump is not configured on this connector"):
+  the field's path leads, as in a `Set`'s refusal (2.4), because it names the field exactly **(Proposal)**; a row with the field's label as words is a later polish, not built;
 - "LinuxCNC did not report how the program ended" and "LinuxCNC did not answer after the program was started": the
   interrupted row's line and the job block's Stopped line (alert, as built for an interrupted job).
 
@@ -292,11 +299,24 @@ place with **"The controller reports no S maximum"** (tooltip line 2, sr-only de
 and Send job... with a laser E1 file shows "Not received: The controller reports no S maximum". Export is not greyed
 for it (it scales with the page).
 
+**Send waits on the setup (built 2026-12-26, default A of the architect's pending question "Send while this page's
+copy differs from the connector's setup"; Frage ndek).** Send is greyed in place, after the causes of 1.3:
+- **"Reading the connector's setup"** while a connector that announced dialect keys has not answered `GetMachineConfig`;
+- **"Saving the connector's setup"** while a config write is on its way or queued (2.4);
+- **"Keep the connector's setup first"** while the block of 2.3 stands (the step the owner can take is Keep, not Update
+  pages; closing round 4, **Proposal**);
+- **"Update this page to the connector's setup"** while the page's copy differs from the connector's section of its mode
+  and the block does not stand: after Keep or a push until Update pages (2.10).
+
+**One order of Send's causes, CNC and laser alike (closing round 4):** the waiting causes first (Reading, Saving, because
+what follows is read from a config that is not final), then "The controller reports no S maximum" (laser), then the key
+causes of 2.6, then the copy's causes (Keep first, Update this page). The words name no connector (static,
+**Proposal**). Export is never greyed for them.
+
 ### 2.2 The Setup row (migration, S1b-C18)
 
-**Place.** The row is the last row of the trust block in the "Connector group (`0064`)", inside the machine's
-Connection group in the Machines tab, after "Key" (S1b-C18 adopts it). One place, never both. The row is a `dl` row on
-the trust block's grid: 80 px label column, 12 px.
+**Place.** The row stands in the machine's Connection group, directly under the Connector group (after its Controller
+block) and above Add-ons, on the trust block's grid: 80 px label column, 12 px. One place, never both.
 
 | State | Label | Value | Control at the right |
 |---|---|---|---|
@@ -309,7 +329,8 @@ the trust block's grid: 80 px label column, 12 px.
 | Connector out of reach, no connector address, browser build, never paired | (the row is absent; nothing is stored, S1b-C18) | | |
 
 - **Move** (its one-line meaning is in Frage 9xh5, answered C 2026-12-24; Move as agreed in Frage 3drq C):
-  - Accessible name and tooltip: "Move this machine's setup to workshop-pi".
+  - Outline text button with `ArrowRightLeft` 16 px (built 2026-12-26). Accessible name and tooltip: "Move this
+    machine's setup to workshop-pi".
   - One press, not armed. Nothing is lost: the profile's values become the copy.
   - It sends `SetMachineConfig` on the current `base` (`null` when the connector holds no config at all), with this
     machine's mode section added to the sections the connector already holds; the other mode's section stays as it
@@ -319,14 +340,16 @@ the trust block's grid: 80 px label column, 12 px.
   - No notice.
   - It is offered whether or not the profile holds only defaults (S1b-C18).
 - **Failure:** one failure line under the row (`--destructive`, `CircleAlert`, `role="alert"`), "Not moved: <cause>":
-  - "Not moved: Safe Z is above the machine's Z travel." (`InvalidConfig`: the app names the field by its row and the
-    rule in S7-C4's words; the dotted path of S1b-C4 is for `curvyoctl`, 2.8);
+  - "Not moved: spindle.change.safe_z_mm: 40 is above the Z travel (Z -80 to 0)" (`InvalidConfig`: the connector's words,
+    path first **(Proposal)**);
   - "Not moved: Connection lost";
   - "Not moved: this app is a member" (rights changed between the draw and the press);
   - "Not moved: Changed by another owner" (`ConfigChanged`: another client wrote between the draw and the press; the
-    words of 2.4) **(Proposal)**. The row then reads what the connector now holds for this mode.
+    words of 2.4) **(Proposal)**. The row then reads what the connector now holds for this mode;
+  - "Not moved: Needs a newer connector" (an older connector answers `UnknownType` at the press, S1b-C7; built
+    2026-12-26).
 
-  The line stays until the next press or state change.
+  The line stays until the next press; it outlives a dropped connection (built 2026-12-26).
 - **No dismiss, no nag.** The row is a state readout with one action. It stays while the condition holds and says
   nothing more.
 - **Before the press,** jobs go as dialect text with today's bytes (S1b-C18).
@@ -344,25 +367,29 @@ B). The Setup row's value reads "On workshop-pi". Under it, in place, stands the
 workshop-pi holds another setup for Bed mill.
 Header lines            this Curvyo 2 lines · workshop-pi 1 line
 Safe Z                  this Curvyo −2 · workshop-pi −5 mm
-[ Keep the connector's ]
+[ Keep workshop-pi's setup ]
 ```
 
 - **Rows:** the look of the "Machine differences (`cac8`)" rows. Each row has a 20 px name and a value text, and wraps
   to 36 px. A row is a `dl` entry, not a Tab stop, with an sr-only text: "Safe Z, this Curvyo −2 mm, workshop-pi −5 mm".
-  Lines are given as counts. At most 6 rows show; the rest read "and 3 more". Order: as in section 2.1, top down. The
-  "this Curvyo" values are read from the untouched copy; nothing is held aside (S1b-C19).
-- **Keep the connector's:** the Apply look, the default. One press, not armed: the copy takes the connector's values.
-  Name "Keep workshop-pi's setup".
+  Lines are given as counts; when both counts are equal, the row shows the first line that differs ("line 2: ...").
+  Each row names one field (a leaf row, built 2026-12-26, **Proposal**). At most 6 rows show; the rest read "and 3 more".
+  Order: as in section 2.1, top down. The "this Curvyo" values are read from the untouched copy; nothing is held aside
+  (S1b-C19).
+- **Keep workshop-pi's setup:** the Apply look with `Check`, the default. One press, not armed: the copy takes the
+  connector's values. The label names the connector (built 2026-12-26; was "Keep the connector's").
 - **While the block stands:**
   - the rows of 2.1 show the record's untouched copy (S1b-C13, S1b-C19); Export job file writes from the page copies,
-    which follow nothing while the block stands (S1b-C19; 2.10); Send uses the connector's config (the connector wins);
-  - the rows of 2.1 are read-only in the member look, with the block's sentence as their `aria-description`
-    (S1b-C13): an edit now would have to be written over a config this app has not taken, so the pick comes first.
+    which follow nothing while the block stands (S1b-C19; 2.10); Send is greyed "Keep the connector's
+    setup first" (2.1; was "Update this page to the connector's setup" until closing round 4);
+  - the rows of 2.1 are read-only in the member look, with **"workshop-pi holds another setup"** as their
+    `aria-description` (S1b-C13; built 2026-12-26, **Proposal**: the sentence without the machine's name): an edit now
+    would have to be written over a config this app has not taken, so the pick comes first.
     After the pick the screen, Export and Send agree (Export once the pages are updated, Frage vg4t B, 2.10).
 - **Disconnect or restart before a pick:** the block hides, the rows show the copy again (editable, hcqq B), and
   the next connect shows the block again. Nothing is lost, because the copy was never touched.
 - **Member:** never sees the block and takes the connector's config silently (S1b-C19).
-- **Focus:** the block appears by a status, so the focus never moves to it. Keep the connector's is the only control (Frage 9xh5 C; there is no Use mine).
+- **Focus:** the block appears by a status, so the focus never moves to it. Keep is the only control (Frage 9xh5 C; there is no Use mine).
   After the press the focus goes to Test connection.
 - **Announcement:** polite, once when the block appears: "workshop-pi holds another setup for Bed mill". It is
   something to act on.
@@ -376,7 +403,7 @@ An owner's app, connected.
   `aria-busy`, and nothing else changes. This is the Settings tab's "Writing" rule, `3q0n` 1.4. The field takes the
   value on the answer.
 - **`InvalidConfig`:** the field's refusal look (`--field-invalid`, `aria-invalid`, the message under the field: the
-  connector's rule words, which equal S7-C4's where both exist). The focus stays.
+  connector's words, path first). The focus stays.
 - **`ConfigChanged`** (S1b-C14): the field or step keeps the owner's typed text, because one `base` covers the whole
   config, and an unrelated footer change by another owner must not wipe several typed header lines. Every other row
   takes the current values from the answer.
@@ -391,7 +418,7 @@ An owner's app, connected.
   - **(Proposal)** An edit of a 2.1 row made while not connected writes the copy and is an "Edit machine" step, as
     today (hcqq B). Once connected, Ctrl+Z and Ctrl+Shift+Z pass over such steps too, so an undo never writes to the
     connector.
-  - The page copies' own step "Update pages from <machine>" (2.10) stays an undo step, as built.
+  - The page copies' own step "Update <n> pages" (2.10) stays an undo step, as built.
 - **Connection lost before the answer:** the field returns to the copy's value. The alert reads **"Not saved:
   Connection lost"**.
 - **A push while the owner is typing** (another client stored a change): a focused field keeps its uncommitted text.
@@ -412,7 +439,7 @@ again.
 |---|---|---|
 | Connector out of reach | editable, written to the copy, as today | none |
 | Browser build | editable, as today (`3q0n` 4.1; Frage 0wpc B: the browser build's editing follows hcqq B); the browser build has no connection, so nothing more applies | none |
-| Member | read-only, as `3q0n` 1.7 and 4.4 (S1b-C15) | the member's line, as built |
+| Member | read-only, as `3q0n` 1.7 and 4.4 (S1b-C15); while the connector holds the mode's section the rows carry "This app is a member" as `aria-description` (built 2026-12-26, **Proposal**) | the member's line, as built |
 | A machine without a connector (S1b-C17) | everything as accepted | none |
 
 - **Export job file** writes from the page's copy in every row of this table (R-SYS-002). It is never greyed for being
@@ -425,10 +452,10 @@ Not chosen: read-only rows while the connector is out of reach (hcqq A).
 ### 2.6 Dialect key, versions, newer formats (S1b-C23, S1b-C24)
 
 - **Output format pick of a moved machine:**
-  - Rows the connector's controller does not take are listed `aria-disabled` at 40 %, with line 2 "Not taken by
-    workshop-pi". The rule is the list rule of `cac8` 10: no row is left out without words. A pick of such a row
-    cannot be made, so the connector's `InvalidConfig` "dialect: ... is not for a GRBL controller" is not reached from
-    the app.
+  - Every row stays pickable; the connector's refusal shows under the pick in 2.4's look, e.g. "spindle.dialect:
+    mill-linuxcnc is not for a GRBL controller" **(Proposal; marked rows are a later polish)**.
+  - When both causes of Send apply, the S-maximum cause ("The controller reports no S maximum") shows before the
+    key cause; the order of all causes is the one of 2.1.
   - A pick sends `SetMachineConfig` (2.4).
   - A new config started from a machine-database entry starts from the controller kind's default dialect key; the
     vendored database holds no dialect key today (S1b-C24).
@@ -437,12 +464,12 @@ Not chosen: read-only rows while the connector is out of reach (hcqq A).
   - The Output check line reads the same, with `TriangleAlert`.
   - Send stays enabled, because the connector translates.
 - **The connector does not know the key:** Send is greyed "This machine needs a newer connector".
-- **A downgraded connector holds a newer config (S1b-C6):** Send is greyed "This machine's config needs a newer
-  connector". The Setup row value is unchanged.
+- **A downgraded connector holds a newer config (S1b-C6):** Send stays enabled and the connector's "Not received: ..."
+  answers it. The Setup row value is unchanged.
 - **The config is newer than the app:**
-  - the rows of 2.1 are read-only in the member look of `3q0n` 1.7 and 4.4 (plain text, no frame, not a Tab stop; done
-    Set up steps show their summary as a plain row, no Change; the Output format pick shows its plain line);
-  - a state line under the Settings bar and at the top of the Set up tab reads `Info` 12 px + **"Needs a newer Curvyo
+  - the rows of 2.1 are read-only in the member look of `3q0n` 1.7 and 4.4 (plain text, no frame, not a Tab stop; the Output
+    format pick shows its plain line);
+  - a state line under the Setup row (12 px, `--panel-muted-fg`, not live) reads `Info` 12 px + **"Needs a newer Curvyo
     to edit"**, 12 px `--panel-muted-fg`, not live. It names a state (the `cac8` 11 precedent), not a tip; the body
     rows carry it as `aria-description`;
   - Export job file is greyed "This machine needs a newer Curvyo".
@@ -476,13 +503,15 @@ change of the record's copy from the connector: a push (another client's write o
 The keys are the rows of 2.1 only; Max power is not one of them (2.1). Not connected, R3 and R4 act as today.
 
 **The pages keep their copy (Frage vg4t B, answered 2026-12-23; his answer Frage 434 C stands).**
-- After the config was taken, the machine's unfolded body in the Machines tab shows R4's inline confirm
-  **"Update <n> pages"** or **"Keep"**, as built. For a push it stands there the same way **(Proposal)**. It counts the
-  pages of the open project whose copy equalled the record before; it ends as R4's offer ends (the next edit, a tab or
-  page switch, an undo). This "Keep" is R4's and is not 2.3's "Keep the connector's".
-- Update is its own undo step "Update pages from <machine>", as built.
-- A page not updated shows **"Differs from profile"** with Reset from profile (R3), and Export writes its old lines,
-  while Send uses the connector's config. That row is what the operator sees of the difference; no other line says it.
+- After the config was taken, the machine's unfolded body in the Machines tab shows R4's inline confirm, in its built
+  words (2026-12-26): **"2 pages use Bed mill. Update them too?"** ("1 page uses Bed mill. Update it too?") with
+  **Keep pages** and **Update pages**. For a push it stands there the same way **(Proposal)**. It counts the pages of
+  the open project whose copy equalled the record before; it ends as R4's offer ends (the next edit, a tab or page
+  switch, an undo). Keep pages is R4's and is not 2.3's "Keep workshop-pi's setup".
+- Update is its own undo step "Update <n> pages", as built.
+- A page not updated shows **"Differs from profile"** with Reset from profile (R3), and Export writes its old lines;
+  Send is greyed "Update this page to the connector's setup" (2.1, built 2026-12-26; was "Send uses the connector's
+  config"). That row and Send's cause are what the operator sees of the difference; no other line says it.
 - The focus never moves to the offer, and it is not announced beyond what R4 does today.
 
 Not chosen: pages that follow the connector by themselves (vg4t A, `adrs.md` C22 option A, not built).
@@ -532,14 +561,21 @@ the air choice; Frage 9xh5 C carries its consequence (types again after Keep, 2.
 
 Slice 1's rows were written into `docs/design-system.md` on 2026-12-25 (rows "Send to machine button (`0125`)",
 "Job list (`0132`)", "LinuxCNC controls (`bkdk` slice 1)", "Output format pick", "CNC machine controls"); they describe
-the target of these notes, so a row and the build differ until the review's changes are built. Slice 1b's rows land
-with slice 1b.
+the target of these notes, so a row and the build differ until the review's changes are built. Slice 1b's rows were
+written on 2026-12-26 as built: the new rows "Connector setup row (`bkdk` slice 1b)" (the Setup row, Move, its failure
+line, the setup block with Keep, the live region) and "Rows the connector holds (`bkdk` slice 1b)" (heading, locked
+rows, the refusal look, undo, the page offer, Send job...), and additions to "Send to machine button (`0125`)",
+"Output format pick", "Command-line output (`curvyoctl`, `0128`)", "Machines tab (machine families, 2026-11-28)" (the
+page offer) and the keyboard row "Undo". The Setup row stands after the Connector group, not in its trust block, and the
+setup block is not an "Inline confirm" (no frame, no Cancel), so those two rows are unchanged; "Machine differences
+(`cac8`)" is unchanged too. The list below is what was asked:
 
 - **"Output format pick":** the LinuxCNC row unlocks the Connection group. Rows a moved machine's connector does not
-  take are `aria-disabled` with "Not taken by <connector>".
+  take stay pickable; the connector's refusal shows under the pick.
 - **"Send to machine button (`0125`)":** the causes "This connector drives a LinuxCNC machine", "LinuxCNC takes
   spindle jobs only for now", "Jobs need the Curvyo adapter on the LinuxCNC host", "This machine needs a newer
-  connector", "This machine's config needs a newer connector", "The controller reports no S maximum".
+  connector", "The controller reports no S maximum", "Reading the connector's setup", "Saving the connector's setup",
+  "Keep the connector's setup first", "Update this page to the connector's setup" (the architect's question on a differing copy, default A).
 - **"Machine controls (Operations tab) (`0118`)"** and **"CNC machine controls":** LinuxCNC enables Start, Resume,
   Pause, Stop and Send job... (an E1 file goes as a canonical job, its refusals in the "Not received: " line, 1.4);
   Start's causes "Controller state: Machine off" and "... E-stop"; Home, Jog and Frame are
@@ -581,7 +617,7 @@ with slice 1b.
      `G20` after the E1 line: "Not received: Line <n>: G20 is not taken in a canonical job".
   1. Move: one press, the row reads "On workshop-pi", focus on Test connection.
   2. A second install with other header lines connects: the block of 2.3 shows, the rows show this install's copy
-     read-only, and Send streams workshop-pi's lines. Keep: one press; there is no Use mine.
+     read-only, and Send is greyed "Update this page to the connector's setup". Keep: one press; there is no Use mine.
   3. Edit in one app: the other app shows the value without a notice.
   4. Commit with a stale `base`: "Changed by another owner", the typed text stays.
   5. Edit a header line of a moved machine, then Ctrl+Z: the line stays on workshop-pi and in the other app, History
@@ -590,5 +626,6 @@ with slice 1b.
      file writes. Edit a header line, start the connector: the block of 2.3 shows that line.
   7. A member: no Move, no block, every row read-only.
   8. With a page of the moved machine open: edit a header line in the other app. The page shows
-     "Differs from profile" and Export writes the old line; the machine's body offers "Update <n> pages", and after
-     Update, Export writes the new line.
+     "Differs from profile", Export writes the old line and Send is greyed "Update this page to the connector's
+     setup"; the machine's body offers "1 page uses Bed mill. Update it too?", and after Update pages, Export writes the
+     new line and Send is enabled.
