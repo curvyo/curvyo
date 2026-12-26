@@ -583,11 +583,10 @@ Architect, on `story/cloud-d-e` at `ff10e049d` (`main` as of PR #749: relay prot
 directory format 4, subset mode, thumbnails, Recent). Written against `specification.md` criteria 67
 to 108, 113 to 119, 124, 132 and ADRs 0035, 0070, 0071, 0107, m3wr, rz9m, 1zr0, k68q, zway, 0031, 7xv5.
 Dated notes of the same day in ADRs m3wr, 0070, 0071, 0031, zway and rz9m point here. Everything
-marked **(Proposal)** is the architect's, vetoable at the demo. One new customer question
-(Frage qa5n, CLOUD-IMAGE-BLOCKER, §e.1) with a safe default; the design follows the defaults of
-the product owner's Fragen 3fhf (A, one machine per connector) and yhjb (A, rotation mid-job) and
-of the UX notes' Fragen 1tx9 (A, the start warning) and tssy (A, operator-only room removal); all
-five are defined in `specification.md`, "Open questions". Nothing else needs the customer.
+marked **(Proposal)** is the architect's, vetoable at the demo. Five customer questions came with it, **all answered on 2026-12-26**: Frage 3fhf A (one machine per
+connector), yhjb A (rotation mid-job), 1tx9 C (no start warning in the app, the guide says it), tssy A
+(operator-only room removal) and qa5n B (a pre-release tag pushes the image, §e.1); they are defined and
+answered in `specification.md`, "Open questions" and "Answered". Nothing else needs the customer.
 **Reconciled the same day** with `specification.md` and `ux-notes.md` 22 and 23 (§d.7): the stage
 names below are the spec's single stage list (d1, d2a to d2c, d3, e1 to e3); §d.7 answers the UX
 notes' and the product owner's open points; §d.2.2 now uses the audited `snow` crate.
@@ -626,7 +625,7 @@ carries the connector's LAN key hash and the devices-list entry the bound machin
 | 82 | partly | LAN disconnect drops only a job still arriving (`Hub::client_disconnected`) | the same for channels (d2b), "Connection lost" (d3) |
 | 83 | partly | `Welcome` carries the version | the app's minimum and text (d3) |
 | 84 | missing | presence by relay `Peer` frames; **no WebSocket keepalive in the server** (`curvyo-sync-server/src/socket.rs:91` only drops pings) | keepalive (d2a), `offline` answer (d2a), "Machine offline" (d3) |
-| 85 | not buildable as written | `0177` is Draft (one machine per connector today) | Frage 3fhf (product owner), default A: one machine room per connector enrols the connector; test of one listed machine (d3) |
+| 85 | not buildable as written | `0177` is Draft (one machine per connector today) | Frage 3fhf (product owner), answered A on 2026-12-26: one machine room per connector enrols the connector; test of one listed machine (d3) |
 | 86 | missing | grace rule (`gate.rs` `unowned_refused`) refuses an ownerless connector after the grace | a member of a machine-linked room acts for the link's owner (d2a) |
 | 87 | partly | room deletion and tombstones, admin room list with connection counts | "machine" and "online since" in the admin list; connector state "cloud room deleted" (d2c) |
 | 88 | missing | none | credit window, token bucket, Stop and Pause first (d2a, d2b) |
@@ -909,7 +908,7 @@ New `curvyo-connector-core` messages (additive, goldens): `Enrol{url, replace}`,
 speaks a protocol below 6), `not-encrypted`, `rotation-pending`. `curvyoctl`: `enrol`, `cloud` (show owner and state), `rotate`, `log verify`.
 All `curvyoctl` texts in `texts.rs`.
 
-Several machines (criterion 85, Frage 3fhf of the product owner, default A): slice d enrols the
+Several machines (criterion 85, Frage 3fhf of the product owner, answered A on 2026-12-26): slice d enrols the
 **connector**, never a machine: one machine room per connector, its machine listed from `Welcome`
 and `Status` as on the LAN, so `0177`'s machines later need no change to the enrolment, the room
 or any message of d; the tester checks exactly one machine is listed. A machine's error is a hub
@@ -1090,8 +1089,8 @@ authenticated client connects, counted by events, not wall time.
   stored token. Until the new one is used once, the old one stays valid to its own 90 days, so a
   renewal lost on the wire locks nobody out.
 - **Rotate credentials** (owner call `Rotate`, from the app on either path or `curvyoctl rotate`;
-  allowed while a job runs, J12, which is the default A of the product owner's Frage yhjb; B or C
-  only add a refusal in `Hub` or a path check): (1) a new TLS key and certificate (`identity.pem` by temporary file
+  allowed while a job runs, J12, which is the customer's answer A to the product owner's Frage yhjb
+  (2026-12-26; B and C, a refusal in `Hub` or a path check, were declined)): (1) a new TLS key and certificate (`identity.pem` by temporary file
   and rename); (2) every token removed from `clients.json`; the answer is `Rotated{token?,
   spki_sha256, identity_next, unpaired: [{name, role}]}`: a **LAN caller** (an app or `curvyoctl`)
   gets a fresh `token`, replaces its stored token and pin, and is the only paired client
@@ -1222,8 +1221,8 @@ authenticated client connects, counted by events, not wall time.
   criterion 82 reads so) with the last true state until `Status` returns (82, 117), "The connection to this machine could not be verified" for any handshake or AEAD failure
   or a connector identity that differs from the machine record (71; no job is sent), "Update the
   connector" with only status, Stop and Pause offered
-  (83; `CONNECTOR_MIN_VERSION` in `curvyo-connector-core`), the once-per-session start warning of J0's
-  safety paragraph (Frage 1tx9, default A). Without a cloud, or with no `machines` entry, no cloud
+  (83; `CONNECTOR_MIN_VERSION` in `curvyo-connector-core`), no start warning (a Start acts at the first press; J0's safety
+  sentence lives in the connector guide, Frage 1tx9 C, answered 2026-12-26). Without a cloud, or with no `machines` entry, no cloud
   row exists (90). The exact words of every state are ux-notes 22.14's (`connector_cloud_text`,
   `connector_enrol_text`); this list names the conditions only.
 - **Name in the job log** (93): the app sends `Hello.client_name` = this device's own name as the
@@ -1243,7 +1242,7 @@ authenticated client connects, counted by events, not wall time.
   Deleting the room (criterion 13's path) refuses its connections `deleted`; the connector writes
   state `deleted`, prints "cloud room deleted: this connector works on the local network only",
   stops dialling, and the job runs on. Re-enrolment needs `--replace`. `admin delete-room` and the
-  CLI texts are ux-notes 23.1's; removal stays the operator's (Frage tssy, default A).
+  CLI texts are ux-notes 23.1's; removal stays the operator's (Frage tssy A, answered 2026-12-26).
 - `docs/guides/connector.md` (new, criteria 95 and 106; the systemd values stay in
   `connector-service-linux.md`, linked) holds "Through the cloud": enrolment, "Cloud only",
   states and their texts, Rotate credentials, log verification, signals and the systemd values
@@ -1266,8 +1265,8 @@ the web build, loopback default kept), the `healthcheck` subcommand (`healthchec
   crate of the product); (4) `/licenses/LICENSE` and `/licenses/THIRD-PARTY.tsv` from
   `cargo deny list` (`cargo deny check` must pass first); (5) `docker buildx build --platform
   linux/amd64,linux/arm64 --sbom=true --provenance=true` (BuildKit's own SBOM scanner, no extra tool)
-  tagged `ghcr.io/curvyo/curvyo-sync-server:<version>` and `:<major>.<minor>`, never `latest`
-  **(Proposal)**; (6) push per Frage qa5n.
+  tagged `ghcr.io/curvyo/curvyo-sync-server:<version>` and `:<major>.<minor>` (a pre-release tag
+  only `:<version>`), never `latest` **(Proposal)**; (6) push per Frage qa5n B (below).
 - The `Dockerfile` becomes a copy-only file taking `dist/${TARGETARCH}/curvyo-sync-server` (no build
   stage inside, so both arches are the zigbuild outputs), `USER 65532:65532`, `VOLUME ["/data"]`,
   `HEALTHCHECK CMD ["/curvyo-sync-server", "healthcheck"]`, no `CURVYO_SYNC_LISTEN` (loopback default
@@ -1276,14 +1275,22 @@ the web build, loopback default kept), the `healthcheck` subcommand (`healthchec
   `docker run --read-only` with a `/data` volume, a write outside `/data` fails, `docker inspect`
   shows user `65532` and the health check, the state turns "healthy", and "unhealthy" once `/data`
   is made unwritable.
-- **The push and the release blocker** (Frage qa5n, CLOUD-IMAGE-BLOCKER, defined in
-  `specification.md`, "Open questions"; default A, recommendation B). Why it is asked:
-  `check_release_blockers.py` fails while the `cargo deny` ignore of RUSTSEC-2023-0071 (`rsa`
-  0.9.10 through `openidconnect`, still in `Cargo.lock`) stands, and ADR k68q decision 8 says no
-  release ships then unless the customer decides otherwise, so criterion 96's "publishes" cannot
-  happen today. Built for A: step (6) pushes only when step (1) passes; otherwise the job attaches
-  the multi-arch OCI archive to the run as an artifact (the demo loads it with `docker load`). B
-  adds a `v*-rc.*` trigger that pushes marked pre-release; C removes step (1) for this job only.
+- **The push and the release blocker** (Frage qa5n, CLOUD-IMAGE-BLOCKER, **answered B by the customer on
+  2026-12-26**, defined in `specification.md`). Why it was asked: `check_release_blockers.py` fails while
+  the `cargo deny` ignore of RUSTSEC-2023-0071 (`rsa` 0.9.10 through `openidconnect`, still in
+  `Cargo.lock`) stands, and ADR k68q decision 8 says no release ships then unless the customer decides
+  otherwise. Built as B, in the `cloud-image` job of `release.yml`, three cases: (a) a tag `v*-rc.*`
+  (a pre-release) pushes the multi-arch image (amd64 and arm64, one manifest list with the SBOM and
+  provenance) tagged with the version of the tag alone (`1.0.0-rc.1`; never `latest`, never `<major>.<minor>`,
+  which a pre-release must not move), marked pre-release by the label `org.curvyo.release-channel=pre-release`
+  and the same annotation on the index (the registry has no pre-release flag of its own; the `-rc.` in the tag
+  is the visible mark), whatever `check_release_blockers.py` says; `packages: write` stays on that job only
+  and the login is the run's own `GITHUB_TOKEN`; (b) a full `v*` tag runs step (1) and pushes `<version>` and
+  `<major>.<minor>` only when it passes, so it stays blocked while the ignore stands and starts by itself
+  once the ignore is gone; (c) every other run (a blocked full tag, a pull request's dry run, by hand) pushes
+  nothing and attaches the multi-arch OCI archive to the run (`docker load`). A and C were declined.
+  `scripts/test_release_workflow.py` pins the rules in the workflow file (CI runs it); a real push can only
+  be seen at the first `-rc` tag.
 
 #### e.2 Compose example (criterion 97)
 
@@ -1444,8 +1451,9 @@ accounts are untouched. Persistence and sync change only inside accepted ADRs (0
 customer, m3wr and rz9m formats per change of layout); data leaving the machine is what Frage 218 A
 accepted (ADR 0070 decision 4) minus the account name in workspace rooms (d.2.1); the machine link
 lets the operator see which rooms are machines, which criterion 87 asks for. So the only question
-of this pass is Frage qa5n (e.1), raised because criterion 96 meets ADR k68q's release rule; the
-UX notes raise Fragen 1tx9 and tssy (texts and reach, not architecture). Hard rules
+of this pass was Frage qa5n (e.1), raised because criterion 96 meets ADR k68q's release rule; the
+UX notes raised Fragen 1tx9 and tssy (texts and reach, not architecture); all three were answered on
+2026-12-26. Hard rules
 checked: every byte off the machine is in TLS (connector link `wss://`, `check_encrypted` before
 every dial) and the job inside Noise as well; no TLS or CA in the server; the server never sees a
 command (channel bytes are Noise ciphertext it routes and forgets); no cloud, token or restart
@@ -1791,5 +1799,5 @@ and open points answered; no scope moved. Each answer is also written into the s
 - **P3 criterion 104.** Process CPU time (e.8); the spec's stage row e1 is corrected.
 - **P4 stages.** One list, the spec's: d1, d2 built as d2a, d2b, d2c, then d3, e1, e2, e3 (d.4).
 
-**Questions:** Fragen 1tx9, tssy and qa5n are defined in `specification.md`, "Open questions";
-this file, the UX notes and the ADRs only refer to them.
+**Questions:** Fragen 1tx9, tssy and qa5n were answered on 2026-12-26 (C, A, B), see `specification.md`,
+"Answered"; this file, the UX notes and the ADRs only refer to them.

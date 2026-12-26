@@ -2941,6 +2941,12 @@ Left (not built in this run): c1 review items 1, 3, 5, 6; review findings 4, 7 (
 
 ### Slices d and e: build plan (implementer, 2026-12-23, on `story/cloud-d-e` at `703173fa6`)
 
+> **Note 2026-12-26 (customer answers to Fragen 3fhf, yhjb, 1tx9, tssy, qa5n: A, A, C, A, B).** The plan below
+> was written for the defaults (all A) and is not rewritten. Two answers change the build, as `fix/cloud-answers`:
+> 1tx9 C removes the start warning (D3.4 and the "Path word and start warning" item: no arming, no
+> `createStartWarnings`, no `START_WARNING`; the guide carries the sentence) and qa5n B makes a `v*-rc.*` tag push
+> the image (E3.1: the full-release push stays blocked). 3fhf, yhjb and tssy are what was built.
+
 Replaces the first task lists of slices d and e (D1a to D3d, E1a to E3e), which followed the old
 stage cut. Follows the ONE stage list of `specification.md` "Slicing" (d1, d2 as d2a, d2b, d2c, then
 d3, e1, e2, e3) and `adrs.md` "Slices d and e, build design (2026-12-23)" with §d.6 (plan

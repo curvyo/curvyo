@@ -220,7 +220,7 @@ makes a new key and certificate, written to a temporary file that is renamed ove
 shows the new key, while the caller's own TLS session goes on. Every K17 token is removed but the
 input hooks' (K17), the caller gets a fresh token under its own name and role in `Rotated`, every
 other connection is closed, and `admin.log` gets one `rotated` line with the number of clients that
-must pair again. A running job is not touched; Rotate is allowed while it runs (Frage yhjb A). A
+must pair again. A running job is not touched; Rotate is allowed while it runs (customer decision, Frage yhjb A, 2026-12-26). A
 failure before `clients.json` is written leaves the old tokens; the new key is then already in
 place. Deletion: `--reset` empties the state directory. Built: `curvyo-connector-io/src/identity.rs`,
 `state_dir.rs`, `hub/credentials.rs` `Hub::rotate`.
