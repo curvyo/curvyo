@@ -1,8 +1,9 @@
 # The Curvyo cloud with Caddy in its network namespace (ADR 49wc decisions 6 and 8, specs/yccg-cloud
 # criterion 97): the proxy reaches the server on 127.0.0.1, so the plain hop never leaves the
 # container's loopback. The image is the published one (docs/guides/cloud-operations.md); `0.1`
-# follows the newest 0.1.x. Next to this file: config.toml (the admin and the provider), and the
-# provider's client secret alone in oidc-client-secret, readable by the image's user only
+# follows the newest 0.1.x of a full release. Until one is published (a release blocker stands),
+# use the pre-release tag, for example `0.1.0-rc.1`, or the OCI archive of a release run.
+# Next to this file: config.toml (the admin and the provider), and the provider's client secret alone in oidc-client-secret, readable by the image's user only
 # (`sudo chown 65532 oidc-client-secret && chmod 600 oidc-client-secret`). Start:
 # `docker compose -f caddy.yaml up -d`.
 services:
