@@ -38,6 +38,7 @@ mod job_passes;
 mod job_pocket;
 mod job_reference_marks;
 mod keep_out;
+mod machine_config;
 mod machine_db_profile;
 pub mod machine_read;
 mod manifest;
@@ -120,10 +121,10 @@ pub use face::{Raster, RasterSpan, face_item, work_area_item};
 pub use flat_options::{Area, FlatOptions, RasterAngle, Style};
 pub use gcode::{
     CHORD_TOLERANCE, CanonicalJob, FRAME_FEED_MM_MIN, FrameHeader, FrameShape, GcodeHeader,
-    MAX_LINE, OutputFormat, PassStart, SetupWrite, WrittenHold, canonical_job, change_plan_changer,
-    change_plan_described, frame_outline, move_lines, number, pass_starts, write_canonical,
-    write_frame, write_gcode, write_gcode_changer, write_gcode_changer_raised,
-    write_gcode_changer_within, write_gcode_setup, written,
+    MAX_LINE, OutputFormat, PassStart, SetupWrite, WrittenHold, canonical_job_mapped,
+    canonical_pass_starts, change_plan_changer, change_plan_described, frame_outline, move_lines,
+    number, pass_starts, write_canonical, write_frame, write_gcode, write_gcode_changer,
+    write_gcode_changer_raised, write_gcode_changer_within, write_gcode_setup, written,
 };
 pub use item_form::{
     Circle, FORM_TOLERANCE_MM, MIN_POLYGON_SIDES, Rectangle, circle, rectangle, regular_polygon,
@@ -143,6 +144,7 @@ pub use keep_out::{
     Reach, SIDE_MARGIN_MM, TOLERANCE_MM, Tolerance, Top, Xyz, crossings, default_height,
     grow_polygon,
 };
+pub use machine_config::{config_from_profile, profile_with_config};
 pub use machine_db_profile::{output_format_of, pick_state, profile_from};
 pub use manifest::{ADD_PAGE_COMMIT_LABEL, PROCESS_ID, WORD, manifest};
 pub use material::{CncMaterial, MATERIAL_COPY_FIELD, MAX_NOTE_CHARS, SAFE_RANGE_FIELD};
@@ -191,7 +193,8 @@ pub use stock_legacy::{LEGACY_STOCK_FIELD, LegacyStock};
 pub use stock_region::StockRegion;
 pub use tool_builtins::{BUILTIN_TOOL_IDS, builtin_tool, builtin_tools, is_builtin_tool};
 pub use tool_change::{
-    DEFAULT_CHANGE_HEIGHT_MM, REMOVE_CLIP, ToolChange, change_text, stick_out_text,
+    DEFAULT_CHANGE_HEIGHT_MM, DEFAULT_SPIN_UP_S, REMOVE_CLIP, ToolChange, change_text,
+    stick_out_text,
 };
 pub use tool_feeds::{
     DEFAULT_MATERIAL, FeedRow, MAX_FEED_ROWS, MAX_TOOL_NAME_CHARS, material_names, no_feeds_text,

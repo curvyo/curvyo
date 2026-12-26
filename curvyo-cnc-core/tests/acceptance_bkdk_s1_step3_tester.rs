@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use curvyo_cnc_core::{
-    CanonicalJob, Clearing, GcodeHeader, OutputFormat, ToolChange, build_job, canonical_job,
+    CanonicalJob, Clearing, GcodeHeader, OutputFormat, ToolChange, build_job, canonical_job_mapped,
     write_canonical, write_gcode,
 };
 use curvyo_document_core::Length;
@@ -84,7 +84,7 @@ fn s1_c6_cnc_job_round_trips_strictly_in_all_twelve_dialects() {
 
         for format in OutputFormat::ALL {
             let direct = write_gcode(&job, &header, format, rpm);
-            let built = canonical_job(&job, &header, rpm);
+            let built = canonical_job_mapped(&job, &header, rpm).0;
             let written = canonical::write(&built.program);
             let parsed = canonical::parse(&written.text).unwrap_or_else(|r| {
                 panic!(

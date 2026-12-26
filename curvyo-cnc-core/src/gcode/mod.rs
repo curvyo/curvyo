@@ -28,7 +28,7 @@ use crate::tool_change::ToolChange;
 use crate::tools::{Tool, ToolKind};
 use crate::units::Rpm;
 
-pub use canonical::{CanonicalJob, canonical_job, write_canonical};
+pub use canonical::{CanonicalJob, canonical_job_mapped, canonical_pass_starts, write_canonical};
 pub use dialects::OutputFormat;
 pub use plan::{changer as change_plan_changer, described as change_plan_described};
 

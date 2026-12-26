@@ -39,6 +39,10 @@ mod bn46_followups;
 mod bn46_operations;
 #[path = "canonical_budget.rs"]
 mod canonical_budget;
+#[path = "canonical_map_bkdk.rs"]
+mod canonical_map_bkdk;
+#[path = "canonical_one_tool_bkdk.rs"]
+mod canonical_one_tool_bkdk;
 #[path = "changer_3q0n_s9.rs"]
 mod changer_3q0n_s9;
 #[path = "formats_edge_bkdk.rs"]
@@ -51,6 +55,8 @@ mod guide_typed_steps_bkdk;
 mod height_map_0161;
 #[path = "keep_out_3q0n_s15.rs"]
 mod keep_out_3q0n_s15;
+#[path = "machine_config_bkdk.rs"]
+mod machine_config_bkdk;
 #[path = "machine_db_cac8.rs"]
 mod machine_db_cac8;
 #[path = "machine_differences_cac8.rs"]
@@ -94,6 +100,8 @@ mod acceptance_bkdk_s1_step12_tester;
 #[path = "acceptance_bkdk_s1_step3_tester.rs"]
 mod acceptance_bkdk_s1_step3_tester;
 
+#[path = "acceptance_bkdk_s1b_1_tester.rs"]
+mod acceptance_bkdk_s1b_1_tester;
 #[path = "acceptance_cac8_slice3_tester.rs"]
 mod acceptance_cac8_slice3_tester;
 

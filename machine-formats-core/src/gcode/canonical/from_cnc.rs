@@ -24,9 +24,19 @@ fn feed_of(feed: Option<FeedMmMin>) -> Option<Feed> {
 }
 
 /// The canonical program of `typed` written for `title`, with the head at work zero at the start,
-/// the spindle at `rpm` and `safe` the height the job ends at.
+/// the spindle at `rpm` and `safe` the height the job ends at, and, for each move of `typed`, the
+/// index in the program's body of the
+/// instruction the move starts as: a move the writer drops (it goes nowhere) takes the next
+/// instruction, and the moves of a hole take the hole's. A client names the block of a pass by
+/// it (`SubmitJobMap`, S1-C23).
 #[must_use]
-pub fn from_spindle_job(typed: &Typed, title: &str, safe: Mm, rpm: Rpm) -> Program {
+pub fn from_spindle_job_mapped(
+    typed: &Typed,
+    title: &str,
+    safe: Mm,
+    rpm: Rpm,
+) -> (Program, Vec<usize>) {
+    let mut starts: Vec<usize> = Vec::with_capacity(typed.moves.len());
     let mut program = Program::new(JobMode::Spindle);
     program.header = vec![clean_comment(title)];
     let mut b = Build {
@@ -73,9 +83,11 @@ pub fn from_spindle_job(typed: &Typed, title: &str, safe: Mm, rpm: Rpm) -> Progr
         {
             if let Some((lead, holes, end)) = b.holes(typed, i, cycle, safe) {
                 for lift in &typed.moves[i..i + lead] {
+                    starts.push(b.out.len());
                     b.motion(lift);
                 }
-                for hole in holes {
+                for (hole, moves) in holes {
+                    starts.extend(std::iter::repeat_n(b.out.len(), moves));
                     b.push(Instruction::Drill(hole));
                 }
                 i = end;
@@ -87,6 +99,7 @@ pub fn from_spindle_job(typed: &Typed, title: &str, safe: Mm, rpm: Rpm) -> Progr
                 .position(|n| n.operation != m.operation)
                 .map_or(typed.moves.len(), |n| i + n);
         }
+        starts.push(b.out.len());
         b.motion(m);
         i += 1;
     }
@@ -94,7 +107,7 @@ pub fn from_spindle_job(typed: &Typed, title: &str, safe: Mm, rpm: Rpm) -> Progr
     b.push(Instruction::Traverse(Axes::z(Length(um(safe.0)))));
     b.out.push(Instruction::End);
     program.body = b.out;
-    program
+    (program, starts)
 }
 
 fn tool_no(number: usize) -> ToolNo {
@@ -105,6 +118,9 @@ struct Build {
     out: Vec<Instruction>,
     head: Head,
 }
+
+/// The end of a drill run, its holes with the moves each takes, and the move after the run.
+type HoleRun = (usize, Vec<(DrillHole, usize)>, usize);
 
 impl Build {
     fn push(&mut self, instruction: Instruction) {
@@ -157,13 +173,7 @@ impl Build {
     /// The holes of the Drill whose moves start at `start`, and the index after its moves, when
     /// the moves are exactly what the holes expand to and the head stands at the clear height.
     #[allow(clippy::similar_names)] // invariant: left and right of one comparison
-    fn holes(
-        &self,
-        typed: &Typed,
-        start: usize,
-        cycle: DrillCycle,
-        safe: Mm,
-    ) -> Option<(usize, Vec<DrillHole>, usize)> {
+    fn holes(&self, typed: &Typed, start: usize, cycle: DrillCycle, safe: Mm) -> Option<HoleRun> {
         let operation = typed.moves[start].operation;
         let end = typed.moves[start..]
             .iter()
@@ -233,12 +243,25 @@ impl Build {
         }
         let holes = spots
             .iter()
-            .map(|at| DrillHole {
-                at: [Length(um(at[0])), Length(um(at[1]))],
-                bottom: Length(-cycle.depth.um()),
-                retract: Length(um(cycle.retract.0)),
-                peck: (cycle.peck.um() > 0).then_some(Length(cycle.peck.um())),
-                feed: feed_of(plunge),
+            .map(|at| {
+                let hole = DrillHole {
+                    at: [Length(um(at[0])), Length(um(at[1]))],
+                    bottom: Length(-cycle.depth.um()),
+                    retract: Length(um(cycle.retract.0)),
+                    peck: (cycle.peck.um() > 0).then_some(Length(cycle.peck.um())),
+                    feed: feed_of(plunge),
+                };
+                let moves = expand_hole(
+                    [Mm(at[0]), Mm(at[1])],
+                    cycle.depth,
+                    cycle.peck,
+                    cycle.retract,
+                    safe,
+                    plunge,
+                    operation,
+                )
+                .len();
+                (hole, moves)
             })
             .collect();
         Some((lead, holes, end))

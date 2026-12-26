@@ -5,6 +5,12 @@
 use super::program::{ChangeNumbers, JobTool, Mm};
 use crate::units::{PlateMm, ProbeFeedMmMin, Rpm, SpinUpS};
 
+/// The default Change height above Z = 0 in mm (`specs/0161` criterion 75): what a canonical job
+/// is written with, raised to the safe height; the profile's own value is job data.
+pub const DEFAULT_CHANGE_HEIGHT_MM: f64 = 30.0;
+/// The default Spin-up in seconds, written the same way.
+pub const DEFAULT_SPIN_UP_S: f64 = 3.0;
+
 /// The comment before the second pause of a probed change.
 pub const REMOVE_CLIP: &str = "Remove the probe clip.";
 

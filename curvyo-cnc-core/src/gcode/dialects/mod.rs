@@ -196,17 +196,14 @@ impl OutputFormat {
     /// their twins (`specs/3q0n` S7-C21). Every other dialect ignores it.
     #[must_use]
     pub const fn uses_change_setup(self) -> bool {
-        matches!(
-            self,
-            Self::Grbl | Self::GrblM3 | Self::GrblHal | Self::GrblStm
-        )
+        self.dialect().uses_change_setup()
     }
 
     /// Whether the controller runs `T<n> M6` as its own changer (grblHAL's ATC, `specs/3q0n` slice
     /// 9, path 2). An assumption until the machine simulator shows it (issue #55).
     #[must_use]
     pub const fn has_controller_changer(self) -> bool {
-        matches!(self, Self::GrblHal)
+        self.dialect().has_controller_changer()
     }
 
     /// Whether the manual change offers the probe: the controller reads GRBL's probe words

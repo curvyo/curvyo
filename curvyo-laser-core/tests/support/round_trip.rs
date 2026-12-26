@@ -8,6 +8,10 @@
 use curvyo_laser_core::OutputFormat;
 use curvyo_laser_core::job::{AirOut, Job, Written, canonical_context, canonical_program};
 use machine_formats_core::gcode::canonical;
+use machine_formats_core::gcode::{
+    AirChoice, AirFlow, AirOutput, HookId, LaserSection, MachineConfig,
+};
+use machine_formats_core::laser::Dialect;
 
 fn check(format: OutputFormat, job: &Job, air: Option<&AirOut>, direct: &[u8]) {
     let built = canonical_program(job, air);
@@ -45,9 +49,39 @@ fn check(format: OutputFormat, job: &Job, air: Option<&AirOut>, direct: &[u8]) {
     }
 }
 
-/// S1-C20: a connector on a GRBL controller whose `$30` is the job's maximum power holds, byte for
-/// byte, the text the job streams today, when it has no header or footer lines, no air pump
-/// (the config's, slice 1b) and does not home.
+/// The machine config of the job's machine: the format's dialect, the maker's lines and the
+/// air pump, as the profile pair writes them (S1b-C1). `None` for an air pump whose add-on takes
+/// no percent steps (the config's marker always does).
+fn config_of(format: OutputFormat, job: &Job, air: Option<&AirOut>) -> Option<LaserSection> {
+    let context = canonical_context(job, air);
+    let mut section = LaserSection::new(match format {
+        OutputFormat::Grbl => Dialect::Grbl,
+        OutputFormat::GrblHal => Dialect::GrblHal,
+    });
+    section.header = context.header_lines;
+    section.footer = context.footer_lines;
+    section.air = match air {
+        None => AirChoice::None,
+        Some(AirOut::Analog { output }) => AirChoice::Analog {
+            output: AirOutput::new(output.get()).unwrap(),
+            default_flow_pct: AirFlow::new(100).unwrap(),
+        },
+        Some(AirOut::Marker {
+            id,
+            flow_capable: true,
+        }) => AirChoice::Marker {
+            hook: HookId::new(id.as_str()).unwrap(),
+            default_flow_pct: AirFlow::new(100).unwrap(),
+        },
+        Some(AirOut::Marker { .. }) => return None,
+    };
+    Some(section)
+}
+
+/// S1-C20, S1b-C9, S1b-C21: a connector on a GRBL or grblHAL controller whose `$30` is the job's
+/// maximum power and which holds the config of the job's machine holds, byte for byte, the text
+/// the job streams today: header and footer lines (with `{s_max}`) and the air pump included. A
+/// job that homes is not compared (the config has no "home first").
 fn connector_takes(
     format: OutputFormat,
     job: &Job,
@@ -55,23 +89,39 @@ fn connector_takes(
     canonical_text: &str,
     direct: &[u8],
 ) {
-    use curvyo_connector_core::canonical::{CanonicalFacts, Family, sha256_hex};
-    use curvyo_connector_core::{Dialect, Event, JobKind, JobMode, Machine, Message, Options};
+    use curvyo_connector_core::canonical::{CanonicalFacts, Family, StoredConfig, sha256_hex};
+    use curvyo_connector_core::{
+        Dialect as WireDialect, Event, JobKind, JobMode, Machine, Message, Options,
+    };
     let context = canonical_context(job, air);
-    if format != OutputFormat::Grbl
-        || air.is_some()
-        || context.homes
-        || !context.header_lines.is_empty()
-        || !context.footer_lines.is_empty()
-        || canonical_text.len() as u64 > curvyo_connector_core::MAX_JOB_BYTES
-    {
+    let Some(section) = config_of(format, job, air) else {
+        return;
+    };
+    if context.homes || canonical_text.len() as u64 > curvyo_connector_core::MAX_JOB_BYTES {
         return;
     }
-    let mut m = Machine::new(Options::default()).speaking(Dialect::Gcode, Some(JobMode::Laser));
+    let family = match format {
+        OutputFormat::Grbl => Family::Grbl,
+        OutputFormat::GrblHal => Family::GrblHal,
+    };
+    let mut m = Machine::new(Options::default())
+        .speaking(WireDialect::Gcode, Some(JobMode::Laser))
+        .of_family(family);
     m.handle(Event::ControllerConnected);
     m.handle(Event::ControllerFacts(CanonicalFacts {
-        family: Family::Grbl,
+        family,
         s_max: Some(u32::from(context.max_power)),
+    }));
+    // a marker pump names an add-on of the connector that takes flow steps (S1b-C10)
+    if let machine_formats_core::gcode::AirChoice::Marker { hook, .. } = &section.air {
+        m.set_addons(vec![(hook.as_str().to_owned(), true)]);
+    }
+    m.set_machine_config(Some(StoredConfig {
+        config: MachineConfig {
+            spindle: None,
+            laser: Some(section),
+        },
+        base: "base".to_owned(),
     }));
     let peer = curvyo_connector_core::Peer::new("Laptop", curvyo_connector_core::Role::Owner);
     let id = curvyo_connector_core::Uuid::from_u128(20);
@@ -80,11 +130,12 @@ fn connector_takes(
             job_id: id,
             name: "job.ngc".into(),
             kind: JobKind::Job,
-            dialect: Dialect::Rs274ngc,
+            dialect: WireDialect::Rs274ngc,
             mode: None,
             bytes: canonical_text.len() as u64,
             sha256: sha256_hex(canonical_text),
             step_um: None,
+            tools: Vec::new(),
         },
         peer.clone(),
     ));

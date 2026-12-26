@@ -9,6 +9,7 @@ pub mod canonical;
 mod change_steps;
 mod changer_write;
 mod chords;
+mod config;
 mod dialects;
 mod header;
 mod m6_change;
@@ -23,9 +24,16 @@ mod writer;
 use crate::units::{FeedMmMin, Rpm};
 
 pub use canned::{PECK_CLEAR_MM, PECK_REENTRY_MM};
-pub use change_steps::{ChangeStep, REMOVE_CLIP, change_steps, change_text};
+pub use change_steps::{
+    ChangeStep, DEFAULT_CHANGE_HEIGHT_MM, DEFAULT_SPIN_UP_S, REMOVE_CLIP, change_steps, change_text,
+};
 pub use changer_write::SET_Z_AGAIN;
 pub use chords::CHORD_TOLERANCE;
+pub use config::{
+    AirChoice, AirFlow, AirOutput, ChangeDescription, Changer, ChangerPath, ConfigHeader, Coord,
+    Drawbar, DrawbarWord, FORMAT_NEWEST, FormatError, HookId, LaserSection, MachineConfig, Measure,
+    PauseProbe, Pocket, Sensor, SpindleSection, WorkXy, Xy, check_format,
+};
 pub use dialects::{Dialect, KEY_PREFIX};
 pub use pass_starts::{PassStart, pass_starts};
 pub use program::{

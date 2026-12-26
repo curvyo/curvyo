@@ -90,6 +90,7 @@ mod job_write_ramp;
 mod job_write_ticks;
 pub mod lbrn2;
 mod library_merge;
+mod machine_config;
 mod machine_db_profile;
 mod machine_profile;
 mod machine_profile_addons;
@@ -265,7 +266,9 @@ pub mod job {
         dialect, extension, file_type, name, write, write_frame, write_with_air, write_with_marks,
     };
     pub use crate::job_write_addon::{AirOut, block_flow, marker_line};
-    pub use crate::job_write_canonical::{canonical_context, canonical_program, write_canonical};
+    pub use crate::job_write_canonical::{
+        canonical_context, canonical_program, canonical_text, write_canonical,
+    };
     pub use crate::job_write_frame::FRAME_FEED;
     pub use crate::output_settings::{
         DEFAULT_MATERIAL_FIELD, FIXTURE_MATERIAL_FIELD, OutputSettings, REFERENCE_MARKS_FIELD,
@@ -421,6 +424,7 @@ pub use grid_layout::{
 pub use head_spot::{SpotSize, grid_interval_range, new_interval};
 pub use head_watts::{mismatch, remembered, scale_lowest, scale_power, scale_settings, set_watts};
 pub use library_merge::{merge_machine_record, merge_material_record};
+pub use machine_config::{config_from_profile, profile_with_config};
 pub use machine_db_profile::{output_format_of, pick_state, profile_from};
 pub use machine_profile::{
     Acceleration, BaudRate, Connection, DefaultNumbers, FeedRate, FocusPulse, GENERIC_LASER_ID,

@@ -14,7 +14,8 @@ use curvyo_cnc_core::{
 };
 use curvyo_document_core::{DocumentSize, Length};
 use round_trip::{
-    write_gcode, write_gcode_changer, write_gcode_changer_raised, write_gcode_changer_within,
+    connector_ledger, write_gcode, write_gcode_changer, write_gcode_changer_raised,
+    write_gcode_changer_within,
 };
 
 use crate::slice7_goldens::{circle, golden, op, rect, tool_change};
@@ -84,6 +85,21 @@ fn write(ops: &[curvyo_cnc_core::JobOperation], c: &ChangerSetup, format: Output
     write_gcode_changer(&job, &header, c, None, format, job.runs[0].tool.rpm)
         .unwrap()
         .text
+}
+
+/// S1b-C10, coverage gap 8: a job with the written changer of a magazine is taken by the connector
+/// holding the same config, byte for byte, on GRBL and grblHAL.
+#[test]
+fn s1b_c10_the_connector_takes_a_changer_job() {
+    for format in [OutputFormat::Grbl, OutputFormat::GrblHal] {
+        let before = connector_ledger();
+        let _ = write(&three_tools(), &changer(3), format);
+        assert_eq!(
+            connector_ledger(),
+            (before.0 + 1, before.1),
+            "{format:?}: the changer job was not taken by the connector"
+        );
+    }
 }
 
 #[test]

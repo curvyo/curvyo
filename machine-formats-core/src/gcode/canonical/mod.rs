@@ -7,16 +7,19 @@ mod expand;
 mod from_cnc;
 mod lex;
 mod parse;
+mod plan;
 mod program;
 mod raster;
 mod refusal;
+mod setup;
+mod spindle;
 mod to_cnc;
 mod translate;
 mod units;
 mod write;
 
 pub use expand::peck_depths;
-pub use from_cnc::from_spindle_job;
+pub use from_cnc::from_spindle_job_mapped;
 pub use parse::{Parsed, Warning, parse};
 pub(crate) use program::head_after;
 pub use program::{
@@ -24,6 +27,7 @@ pub use program::{
 };
 pub(crate) use raster::raster_is_line;
 pub use refusal::{Reader, Reason, Refusal};
+pub use setup::{Setup, ToolEntry};
 pub(crate) use to_cnc::unsupported;
 pub use to_cnc::{SpindleJob, Unsupported, to_spindle_job};
 pub use translate::{Facts, Family, Translation, default_key, write_dialect};

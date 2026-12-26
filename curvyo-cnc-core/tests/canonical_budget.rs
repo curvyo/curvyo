@@ -10,7 +10,8 @@ mod cpu_time;
 
 use cpu_time::cpu_time_of;
 use curvyo_cnc_core::{
-    GcodeHeader, OutputFormat, ToolChange, build_job, canonical_job, write_canonical, write_gcode,
+    GcodeHeader, OutputFormat, ToolChange, build_job, canonical_job_mapped, write_canonical,
+    write_gcode,
 };
 use curvyo_document_core::Length;
 use machine_formats_core::gcode::canonical;
@@ -35,7 +36,7 @@ fn s1_c19_the_canonical_text_of_the_largest_golden_costs_what_the_report_says() 
     let format = OutputFormat::Grbl;
 
     let (dialect, t_dialect) = cpu_time_of(|| write_gcode(&job, &header, format, rpm));
-    let (built, t_build) = cpu_time_of(|| canonical_job(&job, &header, rpm));
+    let (built, t_build) = cpu_time_of(|| canonical_job_mapped(&job, &header, rpm).0);
     let (written, t_write) = cpu_time_of(|| canonical::write(&built.program));
     let (parsed, t_parse) = cpu_time_of(|| canonical::parse(&written.text).unwrap());
     let back = curvyo_cnc_core::CanonicalJob {
