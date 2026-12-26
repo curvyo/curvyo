@@ -424,7 +424,8 @@ test("0088 B3 B4: several shapes are counted by the primitive, 4 in the mixed pi
   await withApp(async (s) => {
     await openTrace(s, path.join(PICTURES, "mixed.png"));
     await openAdvanced(s);
-    const before = await counts(s);
+    // The counts of the first preview, which is ready once the bar is at rest.
+    const before = await waitFor("the counts", async () => ((await resting(s)) ? await counts(s) : null), 120_000);
     await s.evaluate(`document.querySelector('${BAR} [aria-label="Recognise shapes"]').click()`);
     await waitFor("4 shapes set", async () => ((await shapesSet(s))?.[1] === "4" ? true : null), 60_000);
     assert.deepEqual(await counts(s), before);

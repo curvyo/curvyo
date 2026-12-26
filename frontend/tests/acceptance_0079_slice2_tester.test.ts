@@ -257,7 +257,15 @@ test("criteria 6b and 16 in Chromium: fold closed by default, kept across reload
       await send("Input.insertText", { text: s });
       await sleep(300);
       await press("Escape", 27);
-      await waitFor("the block", async () => ((await state()).block ? true : null), 10_000);
+      // The app may open the File tab a moment after a reload (unsaved work it found): the
+      // Fonts tab is chosen again until its block shows.
+      await waitFor("the block", async () => {
+        if ((await state()).block) {
+          return true;
+        }
+        await fontsTab();
+        return null;
+      }, 20_000);
     };
     await send("Page.enable");
     await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });

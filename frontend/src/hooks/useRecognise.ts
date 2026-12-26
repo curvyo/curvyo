@@ -89,6 +89,8 @@ export function useRecognise(
   const [searched, setSearched] = useState<string | null>(null);
   const [barNotice, setBarNotice] = useState<RecogniseBarNotice | null>(null);
   const runId = useRef(0);
+  // The session has ended the run (the result may be written); only the progress hold is left.
+  const ended = useRef(false);
   const counter = useRef(0);
   const fieldRef = useRef<HTMLDivElement | null>(null);
   const focusField = useRef(false);
@@ -109,6 +111,10 @@ export function useRecognise(
   }, []);
 
   const stop = useCallback(() => {
+    if (ended.current) {
+      // Nothing is left to stop: the result shows when the progress hold is over.
+      return;
+    }
     runId.current += 1;
     getSession()?.recognise_stop();
     setSlot({ kind: "stopped" });
@@ -230,8 +236,12 @@ export function useRecognise(
             }
             continue;
           }
+          // An applied result is in the document already: it is shown whatever happened during
+          // the hold (a Stop, a leave).
+          ended.current = true;
           await settle();
-          if (runId.current !== mine) {
+          ended.current = false;
+          if (outcome.kind !== "applied" && runId.current !== mine) {
             return;
           }
           if (outcome.kind === "applied") {
