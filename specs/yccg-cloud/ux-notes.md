@@ -4426,7 +4426,7 @@ update control (criterion 83).
 |---|---|---|
 | Machines tab, new **Connectors** section after the machine list | the device group's enrolled connectors, each with its link and machine state (22.4); **Enrol** in its heading (22.3); per connector: owner, role, path, key, version, **Rotate credentials** (22.9), the log and keyring warnings (22.10) | both; absent without a device group on a cloud |
 | Machines tab, a machine's Connection group | the **Connector** pick, by address or one of the group's connectors (22.5); for a cloud-bound machine the Connector group's link line and trust block with **Path** | both; the browser's first way to reach a machine |
-| Operations tab, Machine controls footer (`0118`) | the path word at the right of the heading; the job buttons per link state (22.6); the start warning (Frage 1tx9); refusals and end words (22.6) | both |
+| Operations tab, Machine controls footer (`0118`) | the path word at the right of the heading; the job buttons per link state (22.6); refusals and end words (22.6) | both |
 | Share tab, My devices | nothing new on the surface: **Remove** (armed, as built) now also ends the removed device's reach to every connector (22.8) | both |
 | The connector's console (service journal or terminal) | enrolment, owner, cloud link, "cloud only", exit lines (22.12) | connector |
 | `curvyoctl` | `enrol`, the Cloud and Owner rows of `status`, `rotate`, `log verify` (22.12) | `curvyoctl` |
@@ -4455,8 +4455,8 @@ update control (criterion 83).
 - **S5 A refusal that protects a job says so in the same words everywhere:** "A job is running" in the
   app (Apply, the Connector pick, 22.6), "<connector> refused: a job is running" in `curvyoctl`, and the
   connector's own lines of criterion 124.
-- **S6 Stop never asks and is never armed** (`0064`, unchanged); the start warning arms Start, never
-  Stop.
+- **S6 Stop never asks and is never armed** (`0064`, unchanged); Start through the cloud is not armed
+  either (Frage 1tx9 C, 22.6).
 
 ### 22.3 Enrolling a connector (criterion 67)
 
@@ -4604,7 +4604,7 @@ grey more). "Last known" is the last status read.
 
 | Link state | Send job... | Start / Resume | Pause | Stop | State line |
 |---|---|---|---|---|---|
-| reachable (either path) | `0064` §7 | `0064` §7, the start warning (below) | `0064` §7 | `0064` §7 | the job block |
+| reachable (either path) | `0064` §7 | `0064` §7, no start warning (below) | `0064` §7 | `0064` §7 | the job block |
 | Connecting... | greyed "Connecting" | greyed "Connecting" | last known (S1) | last known (S1) | "Connecting..." (muted) |
 | Connection lost (82) | greyed "Connection lost" | greyed "Connection lost" | last known (S1) | last known (S1) | "Connection lost" (`0064`'s word, failure look); S3 |
 | Offline (84) | greyed "Machine offline" | greyed "Machine offline" | `0064` Idle row (no known job) | `0064` Idle row | "Machine offline" (`MACHINE_OFFLINE`) |
@@ -4624,15 +4624,16 @@ then the connector may be running it with its cloud link down (J1), so the state
 S1 keeps Stop and Pause **(Proposal D7, accepted by the architect and written into criterion 84: the app
 cannot tell a switched-off computer from a lost link; it says only what it knows)**.
 
-**The start warning** (ADR m3wr decision 7; Frage 1tx9, defined in `specification.md`, default **A**). The first
-Start or Resume of this app session that goes **through the cloud** to a connector arms instead of acting
-(the Armed action's accent exception, as Send to machine: `--armed-accent`, 400 ms guard, 4 s, Escape and a
-press elsewhere disarm). Armed, its tooltip's second line, its `aria-description` and one polite status read:
-"If the connection drops, Curvyo cannot stop this job from here. Start only when someone can stop it at the
-machine." (`START_WARNING`). The second press starts; later starts to that connector in this session act at
-once. On the LAN path nothing changes. Send to machine (`0134`), when it will start through the cloud, uses
-the same armed state with the same sentence (it already arms). After the start the focus stays on the slot,
-which reads Pause/Stop as built **(Proposal D8)**.
+**No start warning** (ADR m3wr decision 7; Frage 1tx9, answered **C** by the customer on 2026-12-26).
+*Amended 2026-12-26, Frage 1tx9: C.* These notes were first written for default A: the first Start or Resume of
+an app session through the cloud armed instead of acting and said "If the connection drops, Curvyo cannot stop
+this job from here. Start only when someone can stop it at the machine." (`START_WARNING`). The customer chose
+no warning in the app: a Start, a Resume and Send to machine's start through the cloud **act at the first
+press**, as on the LAN path, with no armed state, no accent fill, no second tooltip line, no extra status read
+and no memory per session. `START_WARNING`, its word key and `createStartWarnings` are removed. The sentence's
+meaning lives in `docs/guides/connector.md` (a quoted paragraph after "A started job completes"). A Start whose
+safety checklist is due asks as built (`bjx3`), without the sentence. After the start the focus stays on the slot,
+which reads Pause/Stop as built.
 
 **A member's start** (criterion 73; the connector applies ADR 0071 decision 7, Frages 244 A and 245 A, on the
 cloud path too, `adrs.md` §d.7 A11): `0128`'s words unchanged ("Waiting for <owner> to confirm", "Start
@@ -4893,7 +4894,6 @@ The app shows the connector's refusal "The connector exits after this job" as 22
 | Connector pick | the `InlinePickList` keys (Up, Down, Home, End, Enter, Escape) | "Connector of Ortur LM3"; rows named "Laser PC, through the cloud" |
 | Rotate credentials | armed: Enter or Space twice; Escape disarms; focus stays | name changes to the armed name while armed (`0064` Forget's pattern) |
 | Log warning OK | Enter or Space; focus to the row header | block `role="alert"` once |
-| Start (armed through the cloud) | second press within 4 s; Escape disarms | armed description `START_WARNING`, polite once |
 | Greyed job buttons | keep the Tab stop and roving focus (`0064` §3) | cause as tooltip line 2 and `aria-description` |
 
 Focus never moves on a link change, a reconnect, a state change or a warning that answers no press. Hit
@@ -4906,8 +4906,7 @@ Code field, 0096's check-word grid, Inline form box, `InlinePickList`, `SymbolBu
 the hooks `useConnectors` (the group's machine rooms and their link states) and `useCloudChannel` (Proposal
 names). **New glyphs:** `Server` (already used in the Jog tab), `RotateCcwKey`. Into `docs/design-system.md`
 when built: a row "Connectors section (`yccg` d)", the Connector pick and the Path row in "Connector group
-(`0064`)", the path word and the link-state greying in "Machine controls (Operations tab)", Start through the
-cloud in the Armed action's accent exception; the safety rules are in "Interaction conventions" now (A started
+(`0064`)", the path word and the link-state greying in "Machine controls (Operations tab)", the safety rules are in "Interaction conventions" now (A started
 job completes).
 
 ### 22.14 Text names
@@ -4941,7 +4940,6 @@ job completes).
 | `ENROLLED_ELSEWHERE_WORD`, `enrolled_elsewhere(connector)` | Enrolled elsewhere / Laser PC was enrolled by another owner. It takes no jobs from your devices now. | row 2a, cause / state line |
 | `CLOUD_TOO_OLD` | This cloud must be updated for machines | Enrol cause (22.4) |
 | `EXITS_AFTER_JOB` | The connector exits after this job | cause, second line |
-| `START_WARNING` | If the connection drops, Curvyo cannot stop this job from here. Start only when someone can stop it at the machine. | armed Start |
 | `stop_not_sent(connector)` | Stop did not reach Laser PC: it cannot be reached. | second line (also "Pause did not reach ...") |
 | `not_received(percent)` | Not received completely (50 %) | refusal |
 | `job_end_text(end)`, `stopped_by(line, client)`, `interrupted_stopped(line)`, `interrupted_unclean(line)` | 22.6's table | state line |
@@ -4981,15 +4979,16 @@ The questions these notes put to the architect and the product owner, with the a
 
 ### 22.16 For the customer, through the lead: Frage 1tx9 (CLOUD-START-WARN)
 
-Defined in `specification.md`, "Open questions" (options A, B, C; recommendation and default A). These notes are
-designed for A (22.6).
+Answered **C** by the customer on 2026-12-26 (`specification.md`, "Answered"; A, the armed first start, and B,
+once per connector and device, declined). These notes were designed for A and are amended (22.6): no warning in the
+app, the guide says it.
 
 ### 22.17 Proposals (vetoable at the demo) and open UX questions
 
 D1 Stop and Pause stay enabled while the connection is lost or being made, greyed only when no path can carry
 them (S1). D2 Enrol only for an owner, absent for a member. D3 LAN-only connectors are not in the Connectors
 section. D4 New machine on a connector row. D5 no "forget connector". D6 the Connector pick row only with a
-group on a cloud. D7 "Offline" never while a job was last known running. D8 the start warning as an armed
+group on a cloud. D7 "Offline" never while a job was last known running. D8 (withdrawn 2026-12-26, Frage 1tx9 C) the start warning as an armed
 accent Start. D9 "Stopped at line n by <client>". D10 no automatic retry for 60 s after a failed
 verification. D11 no Stop in the device removal. D12 "Must pair again" stays for the session. D13 the log
 warning for owners only, with OK. D14 the keyring line only after 5 s. D15 Pause works with an old connector.
@@ -5026,8 +5025,8 @@ for machines" (Proposals, vetoable at the demo).
    the stop arrives; return: true state in one frame, announced once (criteria 82, 117).
 6. Offline: the computer switched off with no job: "Offline", Send job greyed "Machine offline", a racing
    send refused; never "Offline" while a job was last running.
-7. Start warning (Frage 1tx9 A): first cloud start arms with the sentence; second press starts; later starts
-   at once; the LAN path never arms.
+7. No start warning (Frage 1tx9 C): the first cloud Start sends at once, no armed state, no sentence; the LAN
+   path as before; the connector guide carries the paragraph.
 8. Refusals: the transfer cut at 50 percent: "Not received completely (50 %)", one byte changed: "Hash
    mismatch" or the not-verified sentence; nothing reached the virtual GRBL; Start greyed (criterion 113).
 9. Not verified (key swap, replay, reorder, drop): the sentence in link line and footer, "Not verified" on
@@ -5090,8 +5089,8 @@ deleted" (22.12) and the group's devices show "Deleted on the server" (22.11).
 remote starts on that connector (criterion 76) and the admin should see it before confirming. 15.8's
 sentence "The view never says workspace, machine or device" becomes "never says workspace or device; it
 says connector only where the server knows it" **(Proposal E2)**. The admin view gets **no** room list
-and **no** Delete room of its own: criteria 13 and 87 give removal to the operator (Frage tssy, defined in
-`specification.md`, default A).
+and **no** Delete room of its own: criteria 13 and 87 give removal to the operator (Frage tssy A, answered 2026-12-26 in
+`specification.md`).
 
 ### 23.2 Operator texts of slice e (criteria 96, 101, 102, 105)
 
@@ -5117,8 +5116,8 @@ text is the source; a test greps the guides for the constants of 22.14) **(Propo
 
 ### 23.4 For the customer, through the lead: Frage tssy (CLOUD-ADMIN-ROOM)
 
-Defined in `specification.md`, "Open questions" (options A and B; recommendation and default A: operator only).
-These notes are designed for A (23.1).
+Answered **A** (operator only) by the customer on 2026-12-26 (`specification.md`, "Answered"; B, Delete room in
+the admin view, declined). These notes are as designed (23.1).
 
 ### 23.5 For the architect: answered (2026-12-23)
 
