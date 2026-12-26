@@ -7,6 +7,7 @@ mod common;
 
 use std::io::Read as _;
 use std::net::TcpStream;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt as _;
 use std::time::Instant;
 
@@ -264,6 +265,7 @@ fn d1_rotate_while_a_job_runs_unpairs_the_others_and_the_job_completes() {
 
 /// Criterion 79: the key, the client list and the logs are readable by the connector's user
 /// only; the token is in none of them.
+#[cfg(unix)] // file modes are a Unix notion; Windows keeps the files under the user's ACL
 #[test]
 fn d1_secret_files_are_0600_and_hold_no_token() {
     let (s, mut owner, token) = configured();
